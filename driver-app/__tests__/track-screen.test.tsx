@@ -19,7 +19,7 @@ import {
 import { APP_COPY, FAULT_LINES } from "../src/screens/app-copy";
 import { TrackScreen } from "../src/screens/TrackScreen";
 import { TripTracker } from "../src/screens/TripTracker";
-import { SITE, actions, engineState, renderScreen, resetHooks, setEngine, setSession } from "./helpers/screen-hooks";
+import { actions, engineState, renderScreen, resetHooks, setEngine, setSession } from "./helpers/screen-hooks";
 
 const journey = loadCampaignJourney as jest.Mock;
 const ASSIGNMENT = { id: "job", campaignName: "Abuja launch", plateNumber: "ABC-123", vehicleId: "car" };
