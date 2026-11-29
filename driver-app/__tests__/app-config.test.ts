@@ -27,6 +27,7 @@ describe("Android permissions", () => {
       "android.permission.FOREGROUND_SERVICE",
       "android.permission.FOREGROUND_SERVICE_LOCATION",
       "android.permission.POST_NOTIFICATIONS",
+      "android.permission.CAMERA",
     ]);
     expect(android.blockedPermissions).toEqual(
       expect.arrayContaining([
@@ -35,6 +36,27 @@ describe("Android permissions", () => {
       ]),
     );
     expect(android.allowBackup).toBe(false);
+  });
+
+  it("takes installation photos with the camera, and never reads storage or records sound", () => {
+    const config = appConfig({ config: {} } as never);
+    expect(config.android!.blockedPermissions).toEqual(
+      expect.arrayContaining([
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE",
+        "android.permission.READ_MEDIA_IMAGES",
+        "android.permission.READ_MEDIA_VIDEO",
+        "android.permission.RECORD_AUDIO",
+      ]),
+    );
+    expect(config.plugins).toContainEqual([
+      "expo-image-picker",
+      {
+        cameraPermission: "Allow Cardvert to use the camera to photograph the advert on your car.",
+        photosPermission: false,
+        microphonePermission: false,
+      },
+    ]);
   });
 });
 

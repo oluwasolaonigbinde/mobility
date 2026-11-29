@@ -408,6 +408,11 @@ export class TripEngine {
    * the last start failed and no fix has proved the recorder since. It goes with that
    * fix, and with nothing else. (Start says the same line of its own accord before
    * there is a trip.)
+   *
+   * A "Resume trip" the phone was not ready for (`resumeCapture`) goes the same way:
+   * its reasons stand until the trip shows as recording again. The recorder may never
+   * have been switched off (the phone's Location was off, and is on again), so fixes
+   * come back with no second tap, and then "Resume trip" is no longer there to clear it.
    */
   private patch(patch: Partial<EngineState>): void {
     if (this.closed) return;
@@ -417,6 +422,10 @@ export class TripEngine {
     if (this.wanted() && this.asked?.outcome === "failed" && this.proofAtMs === null)
       next.error ??= copy.CAPTURE_START_FAILED;
     else if (this.trip && next.error === copy.CAPTURE_START_FAILED) next.error = undefined;
+    if (this.trip && next.capture === "running" && next.error === copy.START_BLOCKED) {
+      next.error = undefined;
+      next.blockers = [];
+    }
     for (const listener of this.listeners) listener(next);
   }
 

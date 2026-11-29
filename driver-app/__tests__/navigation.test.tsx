@@ -118,8 +118,26 @@ describe("driver portal shell", () => {
     expect(openURL).not.toHaveBeenCalled();
   });
 
+  it("switches to the native Jobs screen", async () => {
+    // Jobs (PR2) reads its own list; an empty answer is enough for the shell.
+    api.GET.mockImplementation(async (path: string) =>
+      path === "/api/v1/me"
+        ? { data: { user: { id: "driver-1", full_name: "Ada Driver" } } }
+        : path === "/api/v1/driver/installation-evidence/policy"
+          ? { data: { required_views: ["front"], evidence_validity_hours: 168 } }
+          : path === "/api/v1/driver/campaign-assignments/active"
+            ? { data: { assignment: null, photo_status: "ready" } }
+            : { data: { items: [] } },
+    );
+    await renderApp();
+    await fireEvent.press(screen.getByRole("tab", { name: "Jobs" }));
+    expect(await screen.findByText("No jobs yet")).toBeTruthy();
+    expect(screen.getByRole("header", { name: "Jobs" })).toBeTruthy();
+    expect(screen.getByRole("tab", { name: "Jobs" }).props.accessibilityState).toMatchObject({ selected: true });
+    expect(openURL).not.toHaveBeenCalled();
+  });
+
   it.each([
-    ["Jobs", "https://cardvert.example/driver/assignments"],
     ["Earnings", "https://cardvert.example/driver/earnings"],
   ])("opens %s on the website and stays on the current screen", async (tab, url) => {
     await renderApp();

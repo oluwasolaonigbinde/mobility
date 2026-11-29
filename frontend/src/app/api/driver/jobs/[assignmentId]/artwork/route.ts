@@ -3,9 +3,12 @@ import { readDriverJobArtwork } from "@/lib/api/audit-batch2";
 import { ApiError } from "@/lib/api/errors";
 import { isUuidParam, storageUrl } from "@/lib/api/route-params";
 import { getSessionToken } from "@/lib/auth/session";
+import {
+  acceptedArtworkType,
+  ARTWORK_RASTER_TYPES,
+  readArtworkBytes,
+} from "@/lib/files/artwork-download";
 
-const MAX_BYTES = 25 * 1024 * 1024;
-const RASTERS = ["image/png", "image/jpeg", "image/webp"];
 function unavailable(status: number) {
   return new Response(null, {
     status,
@@ -32,43 +35,22 @@ export async function GET(
       redirect: "error",
       signal: AbortSignal.timeout(15000),
     });
-    const mime = upstream.headers.get("content-type")?.split(";")[0];
-    if (
-      !upstream.ok ||
-      !mime ||
-      ![...RASTERS, "application/pdf"].includes(mime) ||
-      Number(upstream.headers.get("content-length")) > MAX_BYTES
-    ) {
+    const mime = acceptedArtworkType(upstream);
+    if (!mime) {
       await upstream.body?.cancel();
       return unavailable(404);
     }
     const reader = upstream.body?.getReader();
     if (!reader) return unavailable(404);
-    const chunks: Uint8Array[] = [];
-    let size = 0;
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      size += value.length;
-      if (size > MAX_BYTES) {
-        await reader.cancel();
-        return unavailable(413);
-      }
-      chunks.push(value);
-    }
-    const bytes = new Uint8Array(size);
-    let offset = 0;
-    for (const chunk of chunks) {
-      bytes.set(chunk, offset);
-      offset += chunk.length;
-    }
+    const bytes = await readArtworkBytes(reader);
+    if (!bytes) return unavailable(413);
     return new Response(bytes, {
       headers: {
         "content-type": mime,
         "cache-control": "private, no-store",
         "x-content-type-options": "nosniff",
         "content-security-policy": "default-src 'none'; sandbox",
-        ...(RASTERS.includes(mime)
+        ...(ARTWORK_RASTER_TYPES.includes(mime)
           ? {}
           : {
               "content-disposition": `attachment; filename="campaign-advert.${mime === "application/pdf" ? "pdf" : "mp4"}"`,

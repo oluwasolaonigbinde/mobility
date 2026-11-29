@@ -486,14 +486,17 @@ in `src/navigation/web-links.ts`.
 
 | Tab or link | Website page |
 |---|---|
-| Jobs | `/driver/assignments` |
 | Earnings | `/driver/earnings` |
 | Profile | `/driver/profile` |
 | Help | `/driver/help` |
 | Notification bell | `/driver` (the website has no notifications page; the bell panel is in its header) |
 | Sign in: "Start an application →" | `/apply` (PR5) |
 | Change password: "Back to Profile" | `/driver/profile` |
-| Home and Track links to Jobs, Profile, Help or Earnings, including a journey step's own link (for example `/driver/assignments#photos-…`) | the same `/driver/...` page (`websitePathUrl` accepts only `/driver` pages and `/apply`) |
+| Home and Track links to Profile, Help or Earnings, including a journey step's own link | the same `/driver/...` page (`websitePathUrl` accepts only `/driver` pages and `/apply`) |
+
+Since stage 2 the Jobs tab is native (`src/screens/JobsScreen.tsx`), and every
+link to `/driver/assignments` opens it; `?assignment_id=` shows that one job, and a
+`#photos-…` anchor is ignored because the job with a photo task is listed first.
 
 ## Screens
 

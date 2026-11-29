@@ -2903,8 +2903,8 @@ segment/cell tables, and the recommendation-free export schema v5/renderer v2.
 ## 23. Identity evolution & production-PWA readiness
 
 **[TARGET — D177 / REQ-343: standalone Android driver app. Stage 1 of 5
-(tracking core) is built in this change; full CI and the owner's real-phone
-check are pending]** Pilot drivers use a standalone Android app (`driver-app/`,
+(tracking core) is merged; stage 2 (jobs and installation photos) is built in
+this change; full CI and the owner's real-phone check are pending]** Pilot drivers use a standalone Android app (`driver-app/`,
 Expo/React Native) that covers the whole driver journey and keeps tracking with
 the screen off during an active trip. D177 supersedes D18's and D3's screen-on
 pilot and after-pilot native timing. The web driver app at `/driver` stays and
@@ -2919,7 +2919,12 @@ is unchanged. The app uses the same backend trip, evidence and seal contract
   `driver/daily-earnings-loader.ts`), `driver/daily-earnings.ts`, `format.ts`,
   `api/public-action-message.ts`, `api/errors.ts`, `trips/fix-point.ts` (fix to
   point and miles), `trips/tracker-messages.ts`, `auth/sign-in-rules.ts`,
-  `auth/password-rules.ts` and the generated `api/schema.d.ts`. `frontend/src/lib/driver-app-shared.test.ts` lists them and
+  `auth/password-rules.ts` and the generated `api/schema.d.ts`. Stage 2 adds the
+  Jobs page rules and wording (`driver/assignments.ts`,
+  `assignments/installation-views.ts`), the artwork type and size checks
+  (`files/artwork-download.ts`) and the installation-photo upload steps
+  (`files/installation-photo-upload.ts`), split out of the website's Jobs page,
+  artwork route and upload helper. `frontend/src/lib/driver-app-shared.test.ts` lists them and
   fails if one starts loading Next, React or server-only code.
 - **Public route.** The edge passes one exact list of method + path pairs
   straight to the API (`@native_api` in `Caddyfile`), with the same
@@ -2952,6 +2957,19 @@ is unchanged. The app uses the same backend trip, evidence and seal contract
 | GET | `/api/v1/driver/vehicles/{id}` | 1 | 64 KiB |
 | GET | `/api/v1/driver/vehicles/{id}/evidence-current` | 1 | 64 KiB |
 | GET | `/api/v1/driver/current-job` | 1 | 64 KiB |
+| GET | `/api/v1/driver/campaign-assignments` | 2 | 64 KiB |
+| GET | `/api/v1/driver/campaign-assignments/active` | 2 | 64 KiB |
+| GET | `/api/v1/driver/campaign-assignments/{id}` | 2 | 64 KiB |
+| POST | `/api/v1/driver/campaign-assignments/{id}/accept` | 2 | 64 KiB |
+| POST | `/api/v1/driver/campaign-assignments/{id}/decline` | 2 | 64 KiB |
+| POST | `/api/v1/driver/campaign-assignments/{id}/deactivate` | 2 | 64 KiB |
+| POST | `/api/v1/driver/campaign-assignments/{id}/artwork/download` | 2 | 64 KiB |
+| GET | `/api/v1/driver/campaign-assignments/{id}/installation-evidence` | 2 | 64 KiB |
+| POST | `/api/v1/driver/campaign-assignments/{id}/installation-evidence` | 2 | 64 KiB |
+| GET | `/api/v1/driver/installation-evidence/policy` | 2 | 64 KiB |
+| POST | `/api/v1/driver/files/uploads` | 2 | 64 KiB |
+| POST | `/api/v1/driver/files/uploads/{id}/confirm` | 2 | 64 KiB |
+| GET | `/api/v1/driver/files/{id}` | 2 | 64 KiB |
 | GET | `/api/v1/driver/earnings/days` | 1 | 64 KiB |
 | GET | `/api/v1/driver/trips/current` | 1 | 64 KiB |
 | POST | `/api/v1/driver/trips/start` | 1 | 64 KiB |
@@ -3001,6 +3019,24 @@ is unchanged. The app uses the same backend trip, evidence and seal contract
   device owns the trip are deleted at once; the phone keeps only a note that the
   trip is not complete there. Backups and cleartext traffic are off; logs carry
   no coordinates or tokens.
+- **Stage 2: jobs and installation photos.** The Jobs tab is native: the
+  website's current, offer and past jobs with the same reads, states, wording,
+  accept, decline and stop (confirmed), and links from Home open it instead of
+  the website. Artwork: the app asks the API for the short-lived link, then
+  fetches it itself with no bearer, https only, no credentials in the link, no
+  redirects (`redirect: "error"`, and a redirected or 3xx reply is refused), a
+  15-second limit, PNG, JPEG, WebP or PDF only, and a 25 MB cap counted while
+  the body streams, whatever `Content-Length` says. Images show in the app; a
+  PDF opens in the phone's own viewer. Installation photos come from the camera
+  or the gallery (`expo-image-picker`, camera permission only; no microphone,
+  media-library or video permission). Before any upload the app refuses a photo
+  that is not JPEG, PNG or WebP or is over 20 MB. The upload is the website's
+  presigned flow unchanged: create (exact type, size and SHA-256), a multipart
+  POST straight to storage carrying no bearer, confirm, wait for the scan, then
+  send the file ids; the server still refuses another driver's file. Photo and
+  artwork copies live only in the app's cache and are deleted after upload,
+  removal, replacement, leaving the screen, sign-out or an account switch. No
+  route, schema or money rule changed.
 - **One phone per trip (owner, 29 Nov 2026).** A trip belongs to the phone
   that started it. Any other phone signed in to the app as that driver only
   shows that the trip is being recorded on another device: it records nothing,
@@ -4618,3 +4654,9 @@ Money semantics outside D164 are unchanged. Launch gates are unchanged.
 - Edge and API: `Caddyfile` `@native_api`; the edge strips `X-Cardvert-Native-Client` everywhere and sets it only on that route; with it present the API refuses non-driver accounts at login (`403 DRIVER_APP_ONLY`, no session) and on every authenticated route. The edge has the fixed address `10.255.254.20`, trusted for login client-IP limits alongside the frontend's `10.255.254.10` (§10); registration trust is unchanged.
 - §9 baselines are unchanged: no route or response schema changed, and `openapi.json` and `schema.d.ts` are byte-identical. The website's pure driver modules were split from Next-bound files so the app imports them instead of copying; web behaviour is unchanged.
 - Launch gates are unchanged. Not yet proven: the owner's locked-phone trip, OEM battery behaviour, separate rate-limit buckets for two clients through the deployed edge, and a stable signing key.
+
+## Amendment / changelog 1.181 - REQ-343 / D177 (standalone Android driver app, stage 2: jobs and installation photos, 29 Nov 2026)
+
+- §23's allowlist table gains stage 2's 13 pairs (34 in all): the driver's job list, the active job, one job, accept, decline, stop, the artwork link, the installation-evidence policy, list and submit, and the driver file upload create, confirm and read. Each was checked against the backend routes; body caps are unchanged (64 KiB; 2 MiB on trip End only). Admin assignment and evidence routes, feedback and `analytics-summary` stay off the list.
+- The app's Jobs tab, artwork view and installation-photo upload are described in §23 ("Stage 2"). The website's Jobs page rules, artwork checks and photo upload steps were split into `frontend/src/lib` so the app imports them; web behaviour and its tests are unchanged.
+- §9 baselines are unchanged: no route or response schema changed. Launch gates are unchanged.

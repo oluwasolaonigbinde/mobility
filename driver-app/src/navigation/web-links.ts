@@ -6,7 +6,6 @@ import { Linking } from "react-native";
  * Each later PR swaps its own screen in and removes its entry here.
  */
 export const WEBSITE_PAGES = {
-  jobs: "/driver/assignments",
   earnings: "/driver/earnings",
   // Profile's native screen links here for everything but sign-out until PR4.
   profile: "/driver/profile",

@@ -34,23 +34,33 @@ and remind the owner of the open ones at each update. Last updated 29 Nov 2026.
   - **Dropped:** there is no takeover and no trip token. The server's existing
     rules decide what counts.
   - **Resolved:** stage 1 passed its final Sol review on that basis.
-- [ ] **Stage 1 follow-ups.** These don't block; decide whether any is worth
-  doing later.
+- [x] **Stage 1 server-side follow-ups** (owner, 29 Nov 2026: keep them as
+  follow-ups, not part of the app port). Each needs a server change if it is
+  ever picked up:
   - **Late points:** a phone that stays offline the whole time can still
     deliver late points to a trip that was ended elsewhere. The server has no
     check on which device sent them.
   - **Website:** the website's driver page can still pick up and continue a
     trip that was started in the app.
+- [x] **Fixed in stage 2** (29 Nov 2026): the screen no longer says "Paused"
+  once GPS or precise location is back and locations are saving; End is hidden,
+  not greyed out, on a trip running on another phone.
+- [ ] **App follow-ups.** These don't block; decide whether any is worth doing
+  later.
   - **Lost or reinstalled phone:** the trip can't be ended from the app on
     another phone. It ends from the website or by the server's 2-hour
     auto-end.
-  - **Paused after a fix:** after GPS or precise location comes back, the
-    screen can still say "Paused" while new locations are being saved.
-  - **End button:** on a trip running elsewhere, End is shown greyed out
-    rather than hidden.
-  - **Real-phone check:** recording with the screen locked, and recovery after
-    Android closes the app, still need checking on a real phone. The tests
-    only simulate them.
+  - **Photos dropped when leaving Jobs:** photos chosen but not yet sent are
+    deleted when the driver leaves the Jobs tab, as when leaving the web page,
+    so a driver who glances at Home has to take them again.
+  - **Camera on low-memory phones:** Android can close the app while the camera
+    is open, and that photo is lost; it could be recovered on reopening.
+  - **Retry after a lost reply:** if the reply to "send photos" is lost after
+    the server accepted it, a retry resends the same photos; the next reload
+    shows them as in review.
+  - **Real-phone check:** recording with the screen locked, recovery after
+    Android closes the app, and stage 2's accept and photo upload still need
+    checking on a real phone. The tests only simulate them.
 
 ## Domain (REQ-033, REQ-043)
 

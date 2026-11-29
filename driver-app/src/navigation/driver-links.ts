@@ -14,8 +14,14 @@ export function useDriverLink(): (href: string) => void {
   const { websiteBaseUrl } = useAppConfig();
   return useCallback(
     (href: string) => {
-      const path = href.split("#")[0]?.split("?")[0] ?? "";
+      const [beforeHash = ""] = href.split("#");
+      const [path = "", query = ""] = beforeHash.split("?");
       if (path === "/driver") navigation.navigate("Portal", { screen: "Home" });
+      else if (path === "/driver/assignments") {
+        // `#photos-…` only scrolls on the website; the job with a photo task is listed first.
+        const assignmentId = new URLSearchParams(query).get("assignment_id") ?? undefined;
+        navigation.navigate("Portal", { screen: "Jobs", params: assignmentId ? { assignmentId } : {} });
+      }
       else if (path === "/driver/track") navigation.navigate("Portal", { screen: "Track" });
       else if (path === "/driver/capabilities") navigation.navigate("PhoneCheck");
       else {

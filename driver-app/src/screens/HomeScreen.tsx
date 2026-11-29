@@ -1,5 +1,4 @@
-import { useFocusEffect, useNavigation } from "@react-navigation/native";
-import { useCallback, useRef } from "react";
+import { useNavigation } from "@react-navigation/native";
 import { StyleSheet, View } from "react-native";
 import { loadCampaignJourney } from "@web/lib/driver/campaign-journey-loader";
 import { loadDailyEarnings } from "@web/lib/driver/daily-earnings-loader";
@@ -21,7 +20,7 @@ import { JobAreas } from "./JobAreas";
 import { PhonePrompt } from "./PhonePrompt";
 import { Screen } from "./Screen";
 import { TripTracker } from "./TripTracker";
-import { useLoad } from "./use-load";
+import { useLoad, useReloadOnFocus } from "./use-load";
 
 /**
  * Home's reads. `/me` goes first: as the website's FreshDriverAuthority does when
@@ -32,17 +31,6 @@ export async function loadHome(api: ApiClient) {
   if (!me) throw new Error("No answer from Cardvert");
   const [work, earnings] = await Promise.all([loadCampaignJourney(api), loadDailyEarnings(api)]);
   return { firstName: me.user.full_name.split(" ")[0] ?? "", work, earnings };
-}
-
-/** Reloads a loaded screen each time its tab comes back into view. */
-export function useReloadOnFocus(reload: () => void) {
-  const first = useRef(true);
-  useFocusEffect(
-    useCallback(() => {
-      if (first.current) first.current = false;
-      else reload();
-    }, [reload]),
-  );
 }
 
 /**

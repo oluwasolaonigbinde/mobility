@@ -207,7 +207,9 @@ describe("Start", () => {
     setEngine(engineState({ error: "Check Jobs before starting." }));
     await tracker({ assignment: ASSIGNMENT });
     await fireEvent.press(screen.getByRole("link", { name: "Open Jobs" }));
-    expect(openURL).toHaveBeenCalledWith(`${SITE}/driver/assignments`);
+    // Jobs is a native screen since PR2.
+    expect(await screen.findByText("route:Portal/Jobs")).toBeTruthy();
+    expect(openURL).not.toHaveBeenCalled();
   });
 });
 
@@ -277,17 +279,30 @@ describe("live trip", () => {
   });
 
   it.each([
+    ["the phone's location was off", "location_off"],
+    ["precise location was not allowed", "location_permission"],
+  ] as const)("says it is tracking again once fixes are saved after %s, and keeps the line about the gap", async (_case, fault) => {
+    // The loss stays on the trip's record; the recorder is saving fresh fixes again.
+    setEngine(live({ gps: "granted", lastFixAccuracyM: 7.6, faults: [fault] }));
+    await tracker();
+    expect(screen.getByTestId("tracking-health")).toHaveTextContent("Tracking");
+    expect(screen.queryByText(/No new locations are being recorded/)).toBeNull();
+    expect(screen.getByText("Accurate to about 8 m")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: RESUME_ACTION })).toBeNull();
+    // What was lost is still said: the trip can no longer be declared complete.
+    expect(screen.getByText(FAULT_LINES[fault])).toBeTruthy();
+  });
+
+  it.each([
     ["a trip this phone did not start", { startedElsewhere: true, capture: "off" }],
     ["a trip stopped here for another device", { capture: "stopped", captureStop: "another_device" }],
+    ["a trip another device took while this phone's End was unanswered", { capture: "stopped", captureStop: "another_device", authorityUncertain: true }],
   ] as const)("says %s is being recorded on another device, and offers nothing to do about it", async (_case, patch) => {
     setEngine(live(patch));
     await tracker({ assignment: ASSIGNMENT });
     expect(screen.getAllByText(ANOTHER_DEVICE)).toHaveLength(1);
-    // The trip is ended on the device that records it, and nothing here offers a retry.
-    const end = screen.getByRole("button", { name: "End trip" });
-    expect(end.props.accessibilityState).toMatchObject({ disabled: true });
-    await fireEvent.press(end);
-    expect(actions.requestEnd).not.toHaveBeenCalled();
+    // The trip is ended on the device that records it: no End here, not even a greyed one.
+    expect(screen.queryByRole("button", { name: /End trip|Check trip status|Ending|Checking/ })).toBeNull();
     expect(screen.queryByRole("button", { name: RESUME_ACTION })).toBeNull();
     expect(screen.queryByRole("button", { name: "Start trip" })).toBeNull();
     expect(screen.queryByText(/continue this trip/i)).toBeNull();

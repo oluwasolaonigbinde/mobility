@@ -123,7 +123,9 @@ it("keeps an unknown offer status quiet and never offers Start without readiness
   expect(screen.queryByRole("link", { name: "Offer status unavailable" })).toBeNull();
   expect(screen.queryByRole("button", { name: "Start trip" })).toBeNull();
   await fireEvent.press(screen.getByRole("link", { name: "Check details" }));
-  expect(openURL).toHaveBeenCalledWith(`${SITE}/driver/assignments`);
+  // Jobs is a native screen since PR2.
+  expect(await screen.findByText("route:Portal/Jobs")).toBeTruthy();
+  expect(openURL).not.toHaveBeenCalled();
 });
 
 it("adds only the matching authoritative job's frozen areas", async () => {
@@ -168,7 +170,8 @@ it("welcomes a waiting driver with only confirmed completed steps", async () => 
   expect(screen.getByText("Your identity and bank details are approved")).toBeTruthy();
   expect(screen.getByText("Your car is approved")).toBeTruthy();
   await fireEvent.press(screen.getByRole("link", { name: "See jobs" }));
-  expect(openURL).toHaveBeenCalledWith(`${SITE}/driver/assignments`);
+  expect(await screen.findByText("route:Portal/Jobs")).toBeTruthy();
+  expect(openURL).not.toHaveBeenCalled();
 });
 
 it("asks a waiting driver without a city to add one", async () => {
@@ -231,7 +234,9 @@ it("sends installation photos to the job's photo section on the website", async 
   journey.mockResolvedValue({ ...ready, journey: { canStart: false, steps: [] }, photoStatus: "installation_required" });
   await open();
   await fireEvent.press(screen.getByRole("link", { name: "Send installation photos" }));
-  expect(openURL).toHaveBeenCalledWith(`${SITE}/driver/assignments#photos-job`);
+  // The job with a photo task is listed first on Jobs; the website's #photos- anchor only scrolls.
+  expect(await screen.findByText("route:Portal/Jobs")).toBeTruthy();
+  expect(openURL).not.toHaveBeenCalled();
 });
 
 it.each([

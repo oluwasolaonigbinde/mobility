@@ -345,6 +345,98 @@ describe("recording health", () => {
     expect(device.alerts.shown).toEqual(["location_off"]);
   });
 
+  it("says it is recording again once fixes are saved after location came back, with nothing left of a refused Resume", async () => {
+    const device = createDevice();
+    const { runtime, engine } = await startedTrip(device);
+    await drive(device, runtime, 3);
+    // The phone's location is switched off: no fix comes, and the loss is on the trip.
+    device.capture.ready.locationServices = false;
+    await runtime.onLocationError();
+    device.clock.advance(20_000);
+    await runtime.tick();
+    expect(engine.getState()).toMatchObject({ capture: "needs_resume", gps: "unavailable" });
+    // The driver taps "Resume trip" before switching it back on, and is told why not.
+    await engine.resume();
+    expect(engine.getState().error).toBe(copy.START_BLOCKED);
+    expect(engine.getState().blockers.map((row) => row.label)).toEqual([copy.READINESS.locationServices.label]);
+    // Location is switched back on. The recorder was never switched off, so the phone
+    // hands the app fixes again, and they are saved.
+    device.capture.ready.locationServices = true;
+    const saved = engine.getState().bufferedCount + engine.getState().syncedCount;
+    await drive(device, runtime, 2);
+    expect(engine.getState().bufferedCount + engine.getState().syncedCount).toBe(saved + 2);
+    // The app says it is recording, and the refusal has gone with nothing to tap.
+    expect(engine.getState()).toMatchObject({
+      capture: "running",
+      gps: "granted",
+      error: undefined,
+      blockers: [],
+      // The gap stays on the trip: it can no longer be declared complete.
+      faults: ["location_off"],
+    });
+    expect(device.capture.stops).toBe(0);
+  });
+
+  it("keeps a refused Resume on screen while no fix has come since", async () => {
+    const device = createDevice();
+    const { runtime, engine } = await startedTrip(device);
+    await drive(device, runtime, 3);
+    device.capture.ready.locationServices = false;
+    await runtime.onLocationError();
+    device.clock.advance(20_000);
+    await runtime.tick();
+    await engine.resume();
+    // The clock runs and the app is opened again with location still off.
+    device.clock.advance(20_000);
+    await runtime.tick();
+    await runtime.foreground();
+    expect(engine.getState()).toMatchObject({ capture: "needs_resume", error: copy.START_BLOCKED });
+    expect(engine.getState().blockers).toHaveLength(1);
+  });
+
+  it("stays stopped and sends nothing when the phone still can't save as the app is opened", async () => {
+    const device = createDevice();
+    const { runtime, engine, trip } = await startedTrip(device);
+    await drive(device, runtime, 2); // two points saved, not sent yet
+    device.store.failWrites = new Error("database or disk is full");
+    await drive(device, runtime, 1); // this one can't be saved
+    const stopped = {
+      trip: { id: trip.id },
+      storageReady: false,
+      capture: "stopped",
+      error: copy.CAPTURE_STORAGE_FAILED,
+      bufferedCount: 2,
+    };
+    expect(engine.getState()).toMatchObject(stopped);
+    expect(device.capture.running).toBe(false);
+    // The driver opens the app while the disk is still full: the phone is tried again
+    // and still can't save, so nothing changes and nothing leaves the phone.
+    await runtime.foreground();
+    await minuteLater(device, runtime);
+    await drive(device, runtime, 2);
+    await engine.flush(trip.id);
+    expect(engine.getState()).toMatchObject(stopped);
+    expect(engine.getState().faults).toEqual(["storage"]);
+    expect(device.backend.callsTo("/pings")).toHaveLength(0);
+    expect(device.capture.running).toBe(false);
+    expect(device.capture.starts).toBe(1);
+    // Space is freed. Opening the app finds that the phone can save again: the two
+    // points are sent, the gap is on the trip's record, and "Resume trip" is offered.
+    device.store.failWrites = null;
+    await runtime.foreground();
+    expect(engine.getState()).toMatchObject({
+      storageReady: true,
+      error: undefined,
+      capture: "needs_resume",
+      faults: ["storage"],
+      bufferedCount: 0,
+    });
+    expect(device.backend.callsTo("/pings")).toHaveLength(1);
+    const reopened = boot(device);
+    await reopened.start();
+    expect(engineOf(reopened).getState().faults).toEqual(["storage"]);
+  });
+
   it("records that notifications were switched off, without an alert it could not show", async () => {
     const device = createDevice();
     const { runtime, engine } = await startedTrip(device);

@@ -8,16 +8,22 @@ import { z } from "zod";
 import { createApiClient } from "@/lib/api/client";
 import { ApiError } from "@/lib/api/errors";
 import { getSessionToken } from "@/lib/auth/session";
+import {
+  ASSIGNMENT_ACTION_MESSAGES,
+  INVALID_ASSIGNMENT_MESSAGE,
+  SERVER_UNREACHABLE_MESSAGE,
+  type AssignmentAction,
+} from "@/lib/driver/assignments";
 
 export async function assignmentAction({
   assignmentId,
   action,
 }: {
   assignmentId: string;
-  action: "accept" | "decline" | "deactivate";
+  action: AssignmentAction;
 }): Promise<{ error?: string }> {
   if (!z.string().uuid().safeParse(assignmentId).success)
-    return { error: "Something went wrong. Refresh and try again." };
+    return { error: INVALID_ASSIGNMENT_MESSAGE };
   try {
     const api = createApiClient(await getSessionToken());
     if (action === "accept") {
@@ -39,15 +45,8 @@ export async function assignmentAction({
   } catch (error) {
     unstable_rethrow(error);
     if (error instanceof ApiError)
-      return {
-        error: publicActionError(error, {
-          VEHICLE_APPROVAL_REQUIRED:
-            "Your car isn't ready for this job. Check your documents in Profile or contact Terrax Media.",
-          VEHICLE_BOOKED_FOR_THESE_DATES:
-            "This car is already booked on another campaign for some of these dates. A car can only run one campaign at a time.",
-        }),
-      };
-    return { error: "Could not reach the server." };
+      return { error: publicActionError(error, ASSIGNMENT_ACTION_MESSAGES) };
+    return { error: SERVER_UNREACHABLE_MESSAGE };
   }
   revalidatePath("/driver/assignments");
   return {};

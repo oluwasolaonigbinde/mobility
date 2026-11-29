@@ -439,15 +439,7 @@ ALL_METHODS = ("GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS")
 # Calls that later stages add, calls that are never exposed, and path tricks.
 # None of them may reach the API from the edge.
 NOT_NATIVE: tuple[tuple[str, str], ...] = (
-    # Later stages of the driver app.
-    ("GET", "/api/v1/driver/campaign-assignments"),
-    ("GET", "/api/v1/driver/campaign-assignments/active"),
-    ("GET", f"/api/v1/driver/campaign-assignments/{SAMPLE_ID}"),
-    ("POST", f"/api/v1/driver/campaign-assignments/{SAMPLE_ID}/accept"),
-    ("POST", f"/api/v1/driver/campaign-assignments/{SAMPLE_ID}/artwork/download"),
-    ("GET", f"/api/v1/driver/campaign-assignments/{SAMPLE_ID}/installation-evidence"),
-    ("GET", "/api/v1/driver/installation-evidence/policy"),
-    ("POST", "/api/v1/driver/files/uploads"),
+    # Later stages of the driver app (PR3 to PR5).
     ("GET", f"/api/v1/driver/trips/{SAMPLE_ID}/earnings-breakdown"),
     ("GET", "/api/v1/driver/fraud-holds"),
     ("POST", f"/api/v1/driver/fraud-holds/{SAMPLE_ID}/disputes"),
@@ -467,6 +459,14 @@ NOT_NATIVE: tuple[tuple[str, str], ...] = (
     ("POST", "/api/v1/auth/driver-account-setup/complete"),
     # Never exposed to the app.
     ("GET", "/api/v1/admin/users"),
+    ("GET", "/api/v1/admin/campaign-assignments"),
+    ("GET", f"/api/v1/admin/campaign-assignments/{SAMPLE_ID}"),
+    ("POST", f"/api/v1/admin/campaign-assignments/{SAMPLE_ID}/activate"),
+    ("GET", f"/api/v1/admin/campaign-assignments/{SAMPLE_ID}/installation-evidence"),
+    ("POST", f"/api/v1/admin/campaign-assignments/{SAMPLE_ID}/files/uploads"),
+    ("POST", f"/api/v1/admin/files/{SAMPLE_ID}/download"),
+    ("GET", f"/api/v1/advertiser/files/{SAMPLE_ID}"),
+    ("GET", "/api/v1/admin/installation-evidence/policy"),
     ("GET", "/api/v1/admin/badge-summary"),
     ("POST", f"/api/v1/admin/drivers/{SAMPLE_ID}/profile"),
     ("POST", "/api/v1/feedback"),
@@ -493,6 +493,26 @@ NOT_NATIVE: tuple[tuple[str, str], ...] = (
     ("POST", "/api/v1/driver/trips/current/end"),
     ("POST", "/api/v1/driver/trips/start/pings"),
     ("POST", f"/api/v1/driver/trips/{SAMPLE_ID}/{SAMPLE_ID}/end"),
+    ("GET", "/api/v1/driver/campaign-assignments/not-a-uuid"),
+    ("GET", f"/api/v1/driver/campaign-assignments/{SAMPLE_ID}/"),
+    ("GET", "/api/v1/driver/campaign-assignments/"),
+    ("GET", "/api/v1/driver/campaign-assignments/active/"),
+    ("POST", "/api/v1/driver/campaign-assignments/active/accept"),
+    ("POST", f"/api/v1/driver/campaign-assignments/{SAMPLE_ID[:-1]}/accept"),
+    ("POST", f"/api/v1/driver/campaign-assignments/{SAMPLE_ID}/accept/"),
+    ("POST", f"/api/v1/driver/campaign-assignments/{SAMPLE_ID}/{SAMPLE_ID}/decline"),
+    ("POST", f"/api/v1/driver/campaign-assignments/{SAMPLE_ID}/artwork"),
+    ("GET", f"/api/v1/driver/campaign-assignments/{SAMPLE_ID}/artwork/download"),
+    ("POST", f"/api/v1/driver/campaign-assignments/{SAMPLE_ID}/installation-evidence/{SAMPLE_ID}"),
+    ("GET", "/api/v1/driver/installation-evidence"),
+    ("GET", "/api/v1/driver/files"),
+    ("GET", "/api/v1/driver/files/uploads"),
+    ("POST", "/api/v1/driver/files/uploads/"),
+    ("POST", "/api/v1/driver/files/uploads/not-a-uuid/confirm"),
+    ("POST", f"/api/v1/driver/files/uploads/{SAMPLE_ID}0/confirm"),
+    ("GET", f"/api/v1/driver/files/{SAMPLE_ID}/download"),
+    ("GET", f"/api/v1/driver/files/%7B{SAMPLE_ID}%7D"),
+    ("POST", f"/api/v1/driver/files/uploads/{SAMPLE_ID}/confirm/../../../../admin/users"),
     # Path tricks: the edge matches the path as received, with no clean-up.
     ("GET", "/api/v1/admin/../me"),
     ("GET", "/api/v1/admin/%2e%2e/me"),
@@ -540,7 +560,7 @@ def assert_goes_to_the_website(reply, method: str, target: str) -> None:
 
 
 def test_native_allowlist_has_no_duplicate_or_shadowed_pairs() -> None:
-    assert len(set(NATIVE_PAIRS)) == len(NATIVE_PAIRS) == 21
+    assert len(set(NATIVE_PAIRS)) == len(NATIVE_PAIRS) == 34
     assert {method for method, _ in NATIVE_PAIRS} == {"GET", "POST"}
     assert not set(NATIVE_PAIRS) & {(method, path) for method, path in NOT_NATIVE}
 

@@ -4,24 +4,7 @@ import { useRef, useState, useTransition } from "react";
 import { assignmentAction } from "./actions";
 import { Button } from "@/components/ui/button";
 import { ConfirmationDialog } from "@/components/ui/confirmation-dialog";
-import type { components } from "@/lib/api/schema";
-
-type Status = components["schemas"]["CampaignAssignmentStatus"];
-
-/** One primary next step per status — a driver mid-traffic gets one button. */
-const nextStep: Partial<
-  Record<
-    Status,
-    {
-      action: "accept" | "decline" | "deactivate";
-      label: string;
-      variant: "primary" | "ghost" | "danger";
-    }
-  >
-> = {
-  offered: { action: "accept", label: "Accept job", variant: "primary" },
-  active: { action: "deactivate", label: "Stop this job", variant: "ghost" },
-};
+import { assignmentNextStep, type DriverAssignmentStatus as Status } from "@/lib/driver/assignments";
 
 export function AssignmentActions({
   assignmentId,
@@ -39,7 +22,7 @@ export function AssignmentActions({
   const [error, setError] = useState<string | undefined>();
   const [confirming, setConfirming] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
-  const step = status === "offered" && !canAccept ? undefined : nextStep[status];
+  const step = assignmentNextStep(status, canAccept);
   if (!step && status === "accepted") {
     return (
       <p className="text-muted mt-4 text-center text-xs">

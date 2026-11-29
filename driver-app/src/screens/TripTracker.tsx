@@ -37,10 +37,14 @@ const SETUP_LABELS: ReadonlySet<string> = new Set([
   READINESS.locationServices.label,
 ]);
 
-/** The web tracker's health, from what the native recorder reports. */
+/**
+ * The web tracker's health, from what the native recorder reports now. `faults` is not
+ * read here: it is the trip's record of what was lost earlier, and stays for the whole
+ * trip, also once fixes are being saved again (the lines below the panel say it).
+ */
 function health(state: EngineState): "active" | "degraded" | "stopped" {
   if (state.capture === "stopped" || state.captureStop) return "stopped";
-  return state.capture === "running" && state.faults.length === 0 ? "active" : "degraded";
+  return state.capture === "running" ? "active" : "degraded";
 }
 
 function presentation(state: EngineState, hasEvidenceIssue: boolean) {
@@ -77,7 +81,8 @@ function useMinuteClock(): number {
  * engine's state: the same Start, live trip, End, health panel, notices and errors.
  * The app adds Resume, the inline End confirmation (the web uses the browser's
  * confirm box), mid-trip faults, a way to the tracking setup when Start is refused
- * for a permission, and the line for a trip that is being recorded on another device.
+ * for a permission, and the line for a trip that is being recorded on another device
+ * (which has no End here).
  */
 export function TripTracker({
   assignment,
@@ -142,16 +147,15 @@ export function TripTracker({
     const tone = TONE_COLOR[shown.tone] ?? colors.ink;
     const simple =
       health(state) === "active" &&
+      state.faults.length === 0 &&
       !error &&
       !hasEvidenceIssue &&
       !state.authorityUncertain &&
       state.gps !== "unavailable";
+    // Another device records this trip, so it is ended there: no End is offered here.
+    const elsewhere = state.captureStop === "another_device" || state.startedElsewhere;
     const stopLine =
-      state.captureStop === "job_stopped"
-        ? JOB_STOPPED
-        : state.captureStop === "another_device" || state.startedElsewhere
-          ? ANOTHER_DEVICE
-          : null;
+      state.captureStop === "job_stopped" ? JOB_STOPPED : elsewhere ? ANOTHER_DEVICE : null;
     const canResume =
       state.capture === "needs_resume" &&
       !state.captureStop &&
@@ -212,7 +216,7 @@ export function TripTracker({
               onPress={() => void trip.cancelEnd()}
             />
           </Panel>
-        ) : (
+        ) : elsewhere ? null : (
           <Button
             title={
               busy
@@ -228,9 +232,6 @@ export function TripTracker({
             disabled={
               busy ||
               (!state.serverTripVerified && !state.authorityUncertain) ||
-              // Another device records this trip, so it is ended there, not here.
-              state.startedElsewhere ||
-              state.captureStop === "another_device" ||
               storageReady !== true
             }
             onPress={() => void trip.requestEnd()}

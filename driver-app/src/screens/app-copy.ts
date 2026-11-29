@@ -66,6 +66,13 @@ export const APP_COPY = {
 
   // Home: the website's "Add Cardvert to your Home Screen" prompt, for the app.
   phonePrompt: "Set up this phone so Cardvert can record your trips with the screen off.",
+
+  // Jobs: a phone offers the gallery beside the camera; a browser's file input does both.
+  chooseFromGallery: "Choose photo",
+  cameraDenied: "Allow Cardvert to use the camera, or choose a photo you already took.",
+  photoPickFailed: "That photo couldn't be opened. Try again.",
+  // Jobs: a PDF advert opens in the phone's own viewer.
+  documentOpenFailed: "This advert couldn't be opened on this phone.",
 } as const;
 
 /** A problem that broke recording during the open trip; each one makes it not complete. */
