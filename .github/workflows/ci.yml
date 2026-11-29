@@ -637,8 +637,13 @@ jobs:
         run: |
           apk=android/app/build/outputs/apk/release/app-release.apk
           build_tools="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -n 1)"
-          signer="$("$build_tools/apksigner" verify --print-certs "$apk" \
-            | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')"
+          set -o pipefail
+          certs="$("$build_tools/apksigner" verify --print-certs "$apk")"
+          echo "$certs"
+          # Newer apksigner labels signers by SDK range ("Signer (minSdkVersion=...)")
+          # instead of "Signer #1", so read every signer's digest and require one key.
+          signer="$(printf '%s\n' "$certs" \
+            | sed -n 's/^Signer .* certificate SHA-256 digest: //p' | sort -u)"
           if [ "$signer" != "$ANDROID_PREVIEW_CERT_SHA256" ]; then
             echo "::error::APK is not signed with the preview test key (got '$signer')"
             exit 1
