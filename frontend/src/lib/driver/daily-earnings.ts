@@ -1,5 +1,5 @@
 import type { components } from "@/lib/api/schema";
-import { formatMoneyExact } from "@/lib/format";
+import { formatMoney, formatMoneyExact } from "@/lib/format";
 
 type Day = components["schemas"]["DriverEarningsDayRead"];
 export type EarningsTotals = components["schemas"]["DriverEarningsTotalsRead"];
@@ -55,4 +55,50 @@ export function presentEarningsDay(day: Day): EarningsDay {
   if (!(Number(beforeDeduction) > 0)) return { ...base, amount: day.amount, status: note };
   // The day shows the cash that went out; the deduction is still to come.
   return { ...base, amount: beforeDeduction, status: `${status} · ${note}` };
+}
+
+/** The Home "Your earnings" card, as the lines it shows. */
+export interface HomeEarnings {
+  /** One entry per currency earned today, e.g. "Today ₦1,500" and "Paying tonight". */
+  today: { currency: string; headline: string; status: string }[];
+  /** The single line shown instead when nothing was earned today. */
+  headline: string;
+  /** The latest payment, shown under today's figures. */
+  lastPaid: string | null;
+  /** One entry per currency with earnings this week, e.g. "This week ₦9,000". */
+  weeks: { currency: string; line: string }[];
+}
+
+export function presentHomeEarnings(
+  days: EarningsDay[],
+  totals: EarningsTotals[],
+  now: Date,
+): HomeEarnings {
+  const today = watDay(now);
+  const yesterday = watDay(new Date(now.getTime() - 86400000));
+  const paid = days
+    .filter((day) => day.paidAt && Number(day.amount) > 0)
+    .sort((a, b) => Date.parse(b.paidAt!) - Date.parse(a.paidAt!))[0];
+  const lastPaid = paid
+    ? `${formatMoney(paid.amount, paid.currency)} · ${
+        watDay(new Date(paid.paidAt!)) === yesterday ? "Paid yesterday" : paid.status
+      }`
+    : null;
+  return {
+    today: days
+      .filter((day) => day.day === today && Number(day.amount) !== 0)
+      .map((day) => ({
+        currency: day.currency,
+        headline: `Today ${formatMoney(day.amount, day.currency)}`,
+        status: day.status,
+      })),
+    headline: lastPaid ?? (days.length ? "See your earnings" : "No earnings yet"),
+    lastPaid,
+    weeks: totals
+      .filter((total) => Number(total.this_week) !== 0)
+      .map((total) => ({
+        currency: total.currency,
+        line: `This week ${formatMoney(total.this_week, total.currency)}`,
+      })),
+  };
 }

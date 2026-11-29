@@ -64,6 +64,65 @@
 		}
 	}
 
+	# Only the edge may say a request came through the native driver route.
+	request_header -X-Cardvert-Native-Client
+
+	# Native driver app (D177): exact method + path pairs, one per line. The whole
+	# "METHOD PATH" string is matched at once, against the path as received (not
+	# cleaned), so a method never pairs with another line's path and a path with
+	# dot segments or doubled slashes matches nothing. Query strings are allowed.
+	@native_api expression <<CEL
+		({http.request.method} + " " + {http.request.uri.path}).matches(
+			"^(?:GET /api/v1/me"
+			+ "|POST /api/v1/auth/login"
+			+ "|POST /api/v1/auth/refresh"
+			+ "|POST /api/v1/auth/logout"
+			+ "|POST /api/v1/auth/change-password"
+			+ "|POST /api/v1/auth/password-reset/request"
+			+ "|POST /api/v1/auth/password-reset/complete"
+			+ "|GET /api/v1/driver/profile"
+			+ "|GET /api/v1/driver/kyc/current"
+			+ "|GET /api/v1/driver/vehicles"
+			+ "|GET /api/v1/driver/vehicles/[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}"
+			+ "|GET /api/v1/driver/vehicles/[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}/evidence-current"
+			+ "|GET /api/v1/driver/current-job"
+			+ "|GET /api/v1/driver/earnings/days"
+			+ "|GET /api/v1/driver/trips/current"
+			+ "|POST /api/v1/driver/trips/start"
+			+ "|GET /api/v1/driver/trips/[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}"
+			+ "|POST /api/v1/driver/trips/[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}/pings"
+			+ "|GET /api/v1/driver/trips/[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}/evidence"
+			+ "|POST /api/v1/driver/trips/[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}/end"
+			+ "|POST /api/v1/driver/trips/[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}/evidence/reconcile"
+			+ ")$")
+	CEL
+	handle @native_api {
+		# Every native call is small JSON; only a long trip's End manifest is larger.
+		@native_trip_end path_regexp ^/api/v1/driver/trips/[^/]+/end$
+		request_body @native_trip_end {
+			max_size 2097152
+		}
+		@native_small_body not path_regexp ^/api/v1/driver/trips/[^/]+/end$
+		request_body @native_small_body {
+			max_size 65536
+		}
+		reverse_proxy api:8000 {
+			header_up -Forwarded
+			header_up -X-Forwarded-For
+			header_up -X-Forwarded-Host
+			header_up -X-Forwarded-Proto
+			header_up -X-Real-IP
+			header_up -CF-Connecting-IP
+			header_up -True-Client-IP
+			header_up -Fly-Client-IP
+			header_up -X-Azure-ClientIP
+			header_up -X-Envoy-External-Address
+			header_up X-Client-IP {http.request.remote.host}
+			header_up X-Request-ID {http.request.uuid}
+			header_up X-Cardvert-Native-Client 1
+		}
+	}
+
 	handle {
 		reverse_proxy frontend:3000 {
 			header_up -Forwarded

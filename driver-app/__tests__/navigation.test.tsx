@@ -1,0 +1,158 @@
+jest.mock("../src/runtime/hooks", () => jest.requireActual("./helpers/screen-hooks").hooksModule);
+jest.mock("@web/lib/driver/campaign-journey-loader", () => ({ loadCampaignJourney: jest.fn() }));
+jest.mock("@web/lib/driver/daily-earnings-loader", () => ({ loadDailyEarnings: jest.fn() }));
+jest.mock("../src/tracking/phone-check", () => ({ readPhoneReadiness: jest.fn() }));
+
+import { fireEvent, render, screen } from "@testing-library/react-native";
+import { Linking } from "react-native";
+import { loadCampaignJourney } from "@web/lib/driver/campaign-journey-loader";
+import { loadDailyEarnings } from "@web/lib/driver/daily-earnings-loader";
+import { LAPSE_ALERT_TITLE } from "../src/engine/copy";
+import { RootNavigator } from "../src/navigation/RootNavigator";
+import { websitePageUrl, websitePathUrl } from "../src/navigation/web-links";
+import { SESSION_COPY } from "../src/session/session";
+import { readPhoneReadiness } from "../src/tracking/phone-check";
+import { api, engineState, resetHooks, setEngine, setSession, wrap } from "./helpers/screen-hooks";
+
+let openURL: jest.SpyInstance;
+beforeEach(() => {
+  resetHooks();
+  api.GET.mockResolvedValue({ data: { user: { id: "driver-1", full_name: "Ada Driver" } } });
+  (loadCampaignJourney as jest.Mock).mockResolvedValue({
+    journey: { canStart: false, steps: [] },
+    activationAssignment: null,
+    trackerAssignment: null,
+    currentTrip: null,
+    photoStatus: "unavailable",
+    visualAssignment: null,
+  });
+  (loadDailyEarnings as jest.Mock).mockResolvedValue({ state: "ready", data: { totals: [], days: [] } });
+  (readPhoneReadiness as jest.Mock).mockResolvedValue({
+    preciseLocation: true,
+    approximateOnly: false,
+    notifications: true,
+    locationServices: true,
+    batteryUnrestricted: true,
+    evidenceCheck: true,
+  });
+  openURL = jest.spyOn(Linking, "openURL").mockResolvedValue(undefined);
+});
+afterEach(() => openURL.mockRestore());
+
+const renderApp = () => render(wrap(<RootNavigator />));
+
+describe("root routing by session status", () => {
+  it("shows a splash while the saved session loads", async () => {
+    setSession({ status: "loading" });
+    await renderApp();
+    expect(screen.getByLabelText("Loading")).toBeTruthy();
+    expect(screen.queryByRole("tab", { name: "Home" })).toBeNull();
+  });
+
+  it("shows Sign in when signed out", async () => {
+    setSession({ status: "signed_out", driverId: null });
+    await renderApp();
+    expect(screen.getByRole("header", { name: "Sign in" })).toBeTruthy();
+    expect(screen.queryByRole("tab", { name: "Home" })).toBeNull();
+  });
+
+  it("shows only Change password until the password is changed", async () => {
+    setSession({ status: "must_change_password" });
+    await renderApp();
+    expect(screen.getByRole("header", { name: "Change password" })).toBeTruthy();
+    expect(screen.queryByRole("tab", { name: "Home" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Back to Profile" })).toBeNull();
+    setSession({ status: "active" });
+    expect(await screen.findByRole("tab", { name: "Home" })).toBeTruthy();
+  });
+
+  it("keeps the portal and Track while a trip records after a lapse, with a way to sign in", async () => {
+    setSession({ status: "lapsed", lapseReason: "expired" });
+    setEngine(engineState({ trip: { id: "trip-1" }, capture: "running", sessionUsable: false }));
+    await renderApp();
+    expect(screen.getByRole("tab", { name: "Track" })).toBeTruthy();
+    await fireEvent.press(screen.getByRole("tab", { name: "Track" }));
+    expect(screen.getByRole("button", { name: "End trip" })).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: LAPSE_ALERT_TITLE }));
+    expect(await screen.findByRole("header", { name: "Sign in" })).toBeTruthy();
+    expect(screen.getByText(SESSION_COPY.signedOut)).toBeTruthy();
+    // Signed back in: the portal again, without the banner.
+    setSession({ status: "active" });
+    expect(await screen.findByRole("tab", { name: "Home" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: LAPSE_ALERT_TITLE })).toBeNull();
+  });
+
+  it("shows Sign in after a lapse with no trip on the phone", async () => {
+    setSession({ status: "lapsed", lapseReason: "revoked" });
+    await renderApp();
+    expect(screen.getByRole("header", { name: "Sign in" })).toBeTruthy();
+    expect(screen.getByRole("alert")).toHaveTextContent(SESSION_COPY.signedOut);
+  });
+
+  it("tells a non-driver account that the app is for drivers", async () => {
+    setSession({ status: "lapsed", lapseReason: "not_driver" });
+    setEngine(engineState({ trip: { id: "trip-1" } }));
+    await renderApp();
+    expect(screen.getByRole("alert")).toHaveTextContent("This app is for Cardvert drivers.");
+    expect(screen.queryByRole("tab", { name: "Home" })).toBeNull();
+  });
+});
+
+describe("driver portal shell", () => {
+  it("shows the web tabs, header links and Home", async () => {
+    await renderApp();
+    for (const label of ["Home", "Jobs", "Track", "Earnings", "Profile"])
+      expect(screen.getByRole("tab", { name: label })).toBeTruthy();
+    expect(screen.getByRole("tab", { name: "Home" }).props.accessibilityState).toMatchObject({ selected: true });
+    expect(screen.getByRole("link", { name: "Help" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Notifications" })).toBeTruthy();
+    expect(screen.getByText("Cardvert")).toBeTruthy();
+    expect(await screen.findByRole("header", { name: "Here’s your next step." })).toBeTruthy();
+  });
+
+  it("switches to the native Track screen", async () => {
+    await renderApp();
+    await fireEvent.press(screen.getByRole("tab", { name: "Track" }));
+    expect(screen.getByRole("header", { name: "Track" })).toBeTruthy();
+    expect(screen.getByRole("tab", { name: "Track" }).props.accessibilityState).toMatchObject({ selected: true });
+    expect(openURL).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["Jobs", "https://cardvert.example/driver/assignments"],
+    ["Earnings", "https://cardvert.example/driver/earnings"],
+  ])("opens %s on the website and stays on the current screen", async (tab, url) => {
+    await renderApp();
+    await fireEvent.press(screen.getByRole("tab", { name: tab }));
+    expect(openURL).toHaveBeenCalledWith(url);
+    expect(screen.getByRole("tab", { name: "Home" }).props.accessibilityState).toMatchObject({ selected: true });
+  });
+
+  it("switches to the native Profile screen, with Sign out and the website link", async () => {
+    await renderApp();
+    await fireEvent.press(screen.getByRole("tab", { name: "Profile" }));
+    expect(screen.getByRole("header", { name: "Profile" })).toBeTruthy();
+    expect(screen.getByRole("tab", { name: "Profile" }).props.accessibilityState).toMatchObject({ selected: true });
+    expect(screen.getByRole("button", { name: "Sign out" })).toBeTruthy();
+    expect(openURL).not.toHaveBeenCalled();
+    await fireEvent.press(screen.getByRole("link", { name: "Open your profile on the website" }));
+    expect(openURL).toHaveBeenCalledWith("https://cardvert.example/driver/profile");
+  });
+
+  it("opens Help and notifications on the website", async () => {
+    await renderApp();
+    await fireEvent.press(screen.getByRole("link", { name: "Help" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Notifications" }));
+    expect(openURL.mock.calls).toEqual([["https://cardvert.example/driver/help"], ["https://cardvert.example/driver"]]);
+  });
+
+  it("builds website links only on an https origin, and only to driver pages", () => {
+    expect(websitePageUrl("https://cardvert.example/ignored/path", "help")).toBe("https://cardvert.example/driver/help");
+    expect(() => websitePageUrl("http://cardvert.example", "help")).toThrow(/https/);
+    expect(websitePathUrl("https://cardvert.example", "/driver/assignments#photos-1")).toBe(
+      "https://cardvert.example/driver/assignments#photos-1",
+    );
+    for (const path of ["//evil.example/driver", "https://evil.example", "/admin", "/drivers", "driver"])
+      expect(() => websitePathUrl("https://cardvert.example", path)).toThrow();
+  });
+});

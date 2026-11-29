@@ -88,6 +88,14 @@ describe("multi-tab logout", () => {
     window.removeEventListener("cardvert-driver-logout", trackerStop);
   });
 
+  it("reports a sign-out request that never answered, without leaving the page", async () => {
+    const navigate = vi.fn();
+    await expect(
+      runSignOutFlow(vi.fn().mockRejectedValue(new Error("transport lost")), navigate),
+    ).resolves.toBe("Sign-out on every device could not be confirmed. Please try again.");
+    expect(navigate).not.toHaveBeenCalled();
+  });
+
   it("keeps an unconfirmed outage local and reports it inline", async () => {
     vi.stubGlobal("BroadcastChannel", FakeBroadcastChannel);
     const navigate = vi.fn();

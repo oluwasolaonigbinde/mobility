@@ -2326,3 +2326,96 @@ it("finishes a restored signed v2 End without overstating completeness", async (
     expect(screen.queryByRole("button", { name: /Check trip status/ })).not.toBeInTheDocument(),
   );
 });
+
+describe("shared tracker wording on failed uploads, End and Start", () => {
+  const fix = {
+    timestamp: Date.now(),
+    coords: { latitude: 9.06, longitude: 7.49, accuracy: 10, speed: 5, heading: 90 },
+  } as GeolocationPosition;
+
+  async function captureOnce(queue: ReturnType<typeof fakeQueue>) {
+    const runtime = installRuntime();
+    pingQueue.openPingQueue.mockResolvedValue(queue);
+    render(<TripTracker assignment={null} initialTrip={TRIP} driverId={DRIVER_ID} />);
+    await waitFor(() => expect(runtime.watchPosition).toHaveBeenCalledTimes(1));
+    const capture = runtime.watchPosition.mock.calls[0]![0] as PositionCallback;
+    await act(async () => capture(fix));
+  }
+
+  const backlogQueue = () =>
+    fakeQueue({
+      listBatches: vi.fn().mockResolvedValue([BATCH]),
+      unsyncedCount: vi.fn().mockResolvedValue(1),
+      pendingCount: vi.fn().mockResolvedValue(20),
+    });
+
+  it("says the batch couldn't be matched when the server's receipts can't be adopted", async () => {
+    actions.getTripEvidenceAction.mockResolvedValue(undefined);
+    actions.sendPingBatchAction.mockResolvedValue({
+      error: "taken",
+      acknowledged: false,
+      retryable: true,
+      sequenceTaken: true,
+    });
+    const queue = backlogQueue();
+    await captureOnce(queue);
+    await waitFor(() =>
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        "Cardvert couldn't match this trip's saved locations. They are kept on this phone and will be tried again.",
+      ),
+    );
+    expect(queue.dropBatch).not.toHaveBeenCalled();
+  });
+
+  it("keeps a batch whose acknowledgement carries no receipt", async () => {
+    actions.sendPingBatchAction.mockResolvedValue({ acknowledged: true, acceptedCount: 1 });
+    const queue = backlogQueue();
+    await captureOnce(queue);
+    await waitFor(() =>
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        "Cardvert could not confirm these location updates were saved. Keep the app open while it checks.",
+      ),
+    );
+    expect(queue.acknowledgeBatch).not.toHaveBeenCalled();
+  });
+
+  it("refuses to upload or end while the trip's location format is unknown", async () => {
+    actions.getCurrentTripAction.mockResolvedValue({
+      trip: { ...(TRIP as object), evidenceProtocolVersion: undefined },
+      outcome: "started",
+    });
+    actions.getTripEvidenceAuthorityAction.mockResolvedValue(null);
+    const queue = backlogQueue();
+    await captureOnce(queue);
+    await waitFor(() =>
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        "Cardvert couldn't check how this trip's locations should be saved. Try again.",
+      ),
+    );
+    expect(actions.sendPingBatchAction).not.toHaveBeenCalled();
+
+    queue.unsyncedCount.mockResolvedValue(0);
+    await userEvent.click(screen.getByRole("button", { name: /End trip/ }));
+    await waitFor(() => expect(window.confirm).toHaveBeenCalled());
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Cardvert couldn't check how this trip's locations should be saved. Try again.",
+    );
+    expect(actions.endTripAction).not.toHaveBeenCalled();
+  });
+
+  it("says the trip status is unconfirmed when tracking can't begin after Start", async () => {
+    pingQueue.openPingQueue.mockResolvedValue(fakeQueue());
+    const runtime = installRuntime();
+    runtime.watchPosition.mockImplementation(() => {
+      throw new Error("watch refused");
+    });
+    render(<TripTracker assignment={ASSIGNMENT} initialTrip={null} driverId={DRIVER_ID} />);
+    await userEvent.click(await screen.findByRole("button", { name: /Start trip/ }));
+    await waitFor(() =>
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        "Cardvert couldn't confirm your trip status. Check again before continuing.",
+      ),
+    );
+    expect(actions.startTripAction).toHaveBeenCalledTimes(1);
+  });
+});

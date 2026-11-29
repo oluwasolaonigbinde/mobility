@@ -1,0 +1,317 @@
+import { useFocusEffect, useNavigation } from "@react-navigation/native";
+import { useCallback, useRef } from "react";
+import { StyleSheet, View } from "react-native";
+import { loadCampaignJourney } from "@web/lib/driver/campaign-journey-loader";
+import { loadDailyEarnings } from "@web/lib/driver/daily-earnings-loader";
+import { presentHomeEarnings } from "@web/lib/driver/daily-earnings";
+import { frozenJob } from "@web/lib/driver/frozen-job";
+import type { ApiClient } from "../api/client";
+import { Button } from "../components/Button";
+import { Icon, IconTile } from "../components/Icon";
+import { Notice } from "../components/Notice";
+import { Panel } from "../components/Panel";
+import { LoadingBlocks } from "../components/Skeleton";
+import { AppText } from "../components/Text";
+import { TextLink } from "../components/TextLink";
+import { useDriverLink } from "../navigation/driver-links";
+import { useApiClients, useSession, useTrip } from "../runtime/hooks";
+import { colors, radius } from "../theme/tokens";
+import { APP_COPY } from "./app-copy";
+import { JobAreas } from "./JobAreas";
+import { PhonePrompt } from "./PhonePrompt";
+import { Screen } from "./Screen";
+import { TripTracker } from "./TripTracker";
+import { useLoad } from "./use-load";
+
+/**
+ * Home's reads. `/me` goes first: as the website's FreshDriverAuthority does when
+ * offline, the job and earnings are hidden unless the server answered just now.
+ */
+export async function loadHome(api: ApiClient) {
+  const { data: me } = await api.GET("/api/v1/me");
+  if (!me) throw new Error("No answer from Cardvert");
+  const [work, earnings] = await Promise.all([loadCampaignJourney(api), loadDailyEarnings(api)]);
+  return { firstName: me.user.full_name.split(" ")[0] ?? "", work, earnings };
+}
+
+/** Reloads a loaded screen each time its tab comes back into view. */
+export function useReloadOnFocus(reload: () => void) {
+  const first = useRef(true);
+  useFocusEffect(
+    useCallback(() => {
+      if (first.current) first.current = false;
+      else reload();
+    }, [reload]),
+  );
+}
+
+/**
+ * The website's driver Home (`driver/(portal)/page.tsx`): the greeting and factual
+ * heading, the next-step card with "Your next job", the compact Start, and "Your
+ * earnings" for today.
+ */
+export function HomeScreen() {
+  const session = useSession();
+  const { api } = useApiClients();
+  const { state: trip } = useTrip();
+  const active = session.status === "active";
+  // A trip starting or ending changes what Home says, as the web page refreshes.
+  const { result, reloading, reload } = useLoad(() => loadHome(api), {
+    enabled: active,
+    key: trip?.trip?.id ?? null,
+  });
+  useReloadOnFocus(reload);
+
+  if (!active) return <LapsedHome />;
+  if (result.state === "loading")
+    return (
+      <Screen>
+        <LoadingBlocks />
+      </Screen>
+    );
+  if (result.state === "error")
+    return (
+      <Screen onRefresh={reload} refreshing={reloading}>
+        <Notice
+          title="Reconnect to check today"
+          detail="Your current job and earnings are hidden while offline."
+          onRetry={reload}
+        />
+      </Screen>
+    );
+  return (
+    <Screen onRefresh={reload} refreshing={reloading}>
+      <HomeContent {...result.data} reload={reload} />
+    </Screen>
+  );
+}
+
+/** Signed out mid-trip: the trip keeps recording, so Home points at it. */
+function LapsedHome() {
+  const navigation = useNavigation();
+  return (
+    <Screen>
+      <View style={styles.intro}>
+        <AppText variant="h1">You’re on a trip now.</AppText>
+      </View>
+      <Panel>
+        <AppText variant="muted">{APP_COPY.lapsedHomeDetail}</AppText>
+        <View style={styles.action}>
+          <Button
+            title="View live trip"
+            size="large"
+            accessibilityRole="link"
+            onPress={() => navigation.navigate("Portal", { screen: "Track" })}
+          />
+        </View>
+      </Panel>
+    </Screen>
+  );
+}
+
+function HomeContent({
+  firstName,
+  work,
+  earnings,
+  reload,
+}: Awaited<ReturnType<typeof loadHome>> & { reload: () => void }) {
+  const navigation = useNavigation();
+  const openLink = useDriverLink();
+  const assignment = work.activationAssignment;
+  const next =
+    work.journey.steps.find((step) => step.state === "degraded") ??
+    work.journey.steps.find((step) => step.state !== "complete" && step.id !== "tracking");
+  const money =
+    earnings.state === "ready"
+      ? presentHomeEarnings(earnings.data.days, earnings.data.totals, new Date())
+      : null;
+  const noOffer = next?.id === "offer" && /^No (current|campaign) offer/.test(next.title);
+
+  const link = (title: string, href: string) => (
+    <Button title={title} size="large" accessibilityRole="link" onPress={() => openLink(href)} />
+  );
+
+  let action;
+  if (work.currentTrip) {
+    action = (
+      <Button
+        title="View live trip"
+        size="large"
+        accessibilityRole="link"
+        onPress={() => navigation.navigate("Portal", { screen: "Track" })}
+      />
+    );
+  } else if (work.currentJobError) {
+    action = link("Contact support", "/driver/help");
+  } else if (work.journey.canStart && work.photoStatus === "ready") {
+    action = <TripTracker assignment={work.trackerAssignment} compact />;
+  } else if (next?.state === "degraded") {
+    action = (
+      <View role="status" style={styles.degraded}>
+        <AppText variant="muted">
+          {next.title}. {next.detail}{" "}
+        </AppText>
+        <TextLink
+          title="Check details"
+          onPress={() => openLink(next.href)}
+          textStyle={styles.checkDetails}
+        />
+      </View>
+    );
+  } else {
+    action = link(
+      work.journey.canStart && work.photoStatus === "unavailable"
+        ? "Check photo status"
+        : work.photoStatus === "installation_required"
+          ? "Send installation photos"
+          : noOffer
+            ? work.needsServiceCity
+              ? "Add your city"
+              : "See jobs"
+            : (next?.title ?? "See jobs"),
+      work.photoStatus === "installation_required"
+        ? `/driver/assignments#photos-${assignment?.id}`
+        : noOffer && work.needsServiceCity
+          ? "/driver/profile"
+          : (next?.href ?? "/driver/assignments"),
+    );
+  }
+
+  return (
+    <>
+      <View style={styles.intro}>
+        <AppText variant="label" style={styles.hello}>
+          Hello, {firstName}
+        </AppText>
+        <AppText variant="h1">
+          {work.currentTrip
+            ? "You’re on a trip now."
+            : assignment
+              ? "Here’s your current job."
+              : noOffer
+                ? "No job yet."
+                : "Here’s your next step."}
+        </AppText>
+      </View>
+      <Panel>
+        <AppText variant="h2">{assignment?.campaignName ?? "Your next job"}</AppText>
+        {assignment ? (
+          <View style={styles.plate}>
+            <Icon name="car" size={16} />
+            <AppText variant="small">Car {assignment.plateNumber}</AppText>
+          </View>
+        ) : null}
+        {noOffer ? (
+          <>
+            <AppText style={styles.waiting}>
+              {work.needsServiceCity
+                ? "Add the city you drive in so Terrax Media can find a job for you."
+                : "You’re all set. We’ll message you when a job is ready."}
+            </AppText>
+            <View style={styles.done}>
+              {work.journey.steps
+                .filter(
+                  (step) =>
+                    step.state === "complete" &&
+                    ["application", "person_payee", "vehicle"].includes(step.id),
+                )
+                .map((step) => (
+                  <View key={step.id} style={styles.doneRow}>
+                    <View style={styles.check}>
+                      <Icon name="check" size={16} color={colors.green} />
+                    </View>
+                    <AppText variant="small" style={styles.flex}>
+                      {step.id === "application"
+                        ? "Your driver account is active"
+                        : step.id === "vehicle"
+                          ? "Your car is approved"
+                          : "Your identity and bank details are approved"}
+                    </AppText>
+                  </View>
+                ))}
+            </View>
+          </>
+        ) : null}
+        {assignment ? (
+          <JobAreas
+            job={work.visualAssignment?.id === assignment.id ? work.visualAssignment.job : frozenJob(null)}
+          />
+        ) : null}
+        {work.currentJobError ? (
+          <AppText role="alert" variant="muted" style={styles.jobError}>
+            {work.currentJobError}
+          </AppText>
+        ) : null}
+        <View style={styles.action}>{action}</View>
+      </Panel>
+      {money === null ? (
+        <Notice
+          title="Today’s earnings unavailable"
+          detail="Try again to check your complete earnings history."
+          onRetry={reload}
+        />
+      ) : (
+        <Panel>
+          <View style={styles.moneyHeading}>
+            <IconTile name="wallet" tone="gold" />
+            <AppText variant="label" style={styles.moneyTitle}>
+              Your earnings
+            </AppText>
+          </View>
+          {money.today.length ? (
+            money.today.map((day) => (
+              <View key={day.currency}>
+                <AppText variant="h1">{day.headline}</AppText>
+                <AppText style={styles.mutedBase}>{day.status}</AppText>
+              </View>
+            ))
+          ) : (
+            <AppText variant="h1">{money.headline}</AppText>
+          )}
+          {money.today.length && money.lastPaid ? (
+            <AppText style={[styles.mutedBase, styles.gap3]}>{money.lastPaid}</AppText>
+          ) : null}
+          {money.weeks.map((week) => (
+            <AppText key={week.currency} style={[styles.mutedBase, styles.gap3]}>
+              {week.line}
+            </AppText>
+          ))}
+          <TextLink title="Earnings" onPress={() => openLink("/driver/earnings")} textStyle={styles.earningsLink} />
+        </Panel>
+      )}
+      <PhonePrompt />
+    </>
+  );
+}
+
+const styles = StyleSheet.create({
+  intro: { paddingTop: 12, paddingBottom: 20 },
+  hello: { fontSize: 16, lineHeight: 24, marginBottom: 4 },
+  plate: {
+    marginTop: 12,
+    alignSelf: "flex-start",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    borderWidth: 1,
+    borderColor: colors.edge,
+    borderRadius: radius.full,
+    backgroundColor: "#ffffff",
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+  },
+  waiting: { marginTop: 12 },
+  done: { marginTop: 16, gap: 12 },
+  doneRow: { flexDirection: "row", alignItems: "center", gap: 12 },
+  check: { borderRadius: radius.full, backgroundColor: "#e3f4dd", padding: 4 },
+  flex: { flex: 1 },
+  jobError: { marginTop: 12 },
+  action: { marginTop: 20 },
+  degraded: { flexDirection: "row", flexWrap: "wrap", alignItems: "center" },
+  checkDetails: { color: colors.green, fontWeight: "600" },
+  moneyHeading: { marginBottom: 16, flexDirection: "row", alignItems: "center", gap: 12 },
+  moneyTitle: { fontSize: 16, lineHeight: 24 },
+  mutedBase: { fontSize: 16, lineHeight: 24, color: colors.muted, marginTop: 4 },
+  gap3: { marginTop: 12 },
+  earningsLink: { fontSize: 16, lineHeight: 24 },
+});

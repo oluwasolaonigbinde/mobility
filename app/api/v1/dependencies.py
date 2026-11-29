@@ -23,9 +23,19 @@ from app.core.security import decode_token_claims
 from app.core.trip_enqueue import TripProcessingEnqueuer, build_trip_enqueuer
 from app.db.session import get_session
 from app.models.user import User, UserRole, UserStatus
+from app.services.auth import driver_app_only_error
 from app.services.users import get_user_by_id
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/v1/auth/login", auto_error=False)
+
+# D177: the edge removes this header from every incoming request and sets it
+# only on the native driver app's route, so its presence means "driver app".
+NATIVE_CLIENT_HEADER = "X-Cardvert-Native-Client"
+
+
+def is_native_client(request: Request) -> bool:
+    return NATIVE_CLIENT_HEADER in request.headers
+
 
 SessionDependency = Annotated[AsyncSession, Depends(get_session)]
 SettingsDependency = Annotated[Settings, Depends(get_settings)]
@@ -135,6 +145,8 @@ async def get_current_user(
             "Session has reached its maximum lifetime",
             status_code=status.HTTP_401_UNAUTHORIZED,
         )
+    if is_native_client(request) and user.role != UserRole.DRIVER:
+        raise driver_app_only_error()
     allowed_while_password_change_required = {
         f"{settings.api_v1_prefix}/me",
         f"{settings.api_v1_prefix}/auth/change-password",

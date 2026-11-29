@@ -30,6 +30,16 @@ describe("requestPasswordResetAction", () => {
     });
   });
 
+  it("refuses an invalid email before any request and keeps what was typed", async () => {
+    const form = new FormData();
+    form.set("email", "not-an-email");
+    await expect(requestPasswordResetAction({}, form)).resolves.toEqual({
+      error: "Enter a valid email address",
+      email: "not-an-email",
+    });
+    expect(mocks.post).not.toHaveBeenCalled();
+  });
+
   it("never exposes backend error text", async () => {
     mocks.post.mockRejectedValueOnce(
       new ApiError(500, { code: "INTERNAL", message: "smtp provider secret.internal" }),

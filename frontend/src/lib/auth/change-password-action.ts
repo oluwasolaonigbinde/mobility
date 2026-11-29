@@ -2,22 +2,11 @@
 
 import { publicActionError } from "@/lib/api/public-action-error";
 import { redirect, unstable_rethrow } from "next/navigation";
-import { z } from "zod";
 import { createApiClient } from "@/lib/api/client";
 import { ApiError } from "@/lib/api/errors";
 import { roleHome } from "@/lib/auth/current-user";
+import { CHANGE_PASSWORD_COPY, changePasswordSchema } from "@/lib/auth/password-rules";
 import { getSessionToken, setSessionCookie } from "@/lib/auth/session";
-
-const schema = z
-  .object({
-    currentPassword: z.string().min(1, "Enter your current password"),
-    newPassword: z.string().min(12, "Use at least 12 characters"),
-    confirmPassword: z.string().min(1, "Confirm your new password"),
-  })
-  .refine((value) => value.newPassword === value.confirmPassword, {
-    message: "Passwords do not match",
-    path: ["confirmPassword"],
-  });
 
 export interface ChangePasswordState {
   error?: string;
@@ -28,7 +17,7 @@ export async function changePasswordAction(
   _previous: ChangePasswordState,
   formData: FormData,
 ): Promise<ChangePasswordState> {
-  const parsed = schema.safeParse({
+  const parsed = changePasswordSchema.safeParse({
     currentPassword: formData.get("currentPassword"),
     newPassword: formData.get("newPassword"),
     confirmPassword: formData.get("confirmPassword"),
@@ -52,15 +41,15 @@ export async function changePasswordAction(
         new_password: parsed.data.newPassword,
       },
     });
-    if (!data) return { error: "Unexpected empty response from the server." };
+    if (!data) return { error: CHANGE_PASSWORD_COPY.emptyResponse };
     await setSessionCookie(data.access_token, data.expires_in);
     redirect(roleHome(data.user.role));
   } catch (error) {
     unstable_rethrow(error);
     if (error instanceof ApiError) {
-      if (error.status === 429) return { error: "Too many attempts. Please try again shortly." };
+      if (error.status === 429) return { error: CHANGE_PASSWORD_COPY.changeTooManyAttempts };
       if (error.code === "CURRENT_PASSWORD_INCORRECT") {
-        return { fieldErrors: { currentPassword: "Current password is incorrect" } };
+        return { fieldErrors: { currentPassword: CHANGE_PASSWORD_COPY.currentPasswordWrong } };
       }
       return { error: publicActionError(error) };
     }

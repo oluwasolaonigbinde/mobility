@@ -13,6 +13,7 @@ from app.api.v1.dependencies import (
     SessionDependency,
     SettingsDependency,
     StorageDependency,
+    is_native_client,
     oauth2_scheme,
 )
 from app.core.config import Settings
@@ -379,9 +380,19 @@ async def login(
             headers={"Retry-After": str(decision.retry_after_seconds)},
         )
     try:
-        user = await login_with_password(session, email=payload.email, password=payload.password)
+        user = await login_with_password(
+            session,
+            email=payload.email,
+            password=payload.password,
+            driver_only=is_native_client(request),
+        )
     except AuthCommandError as exc:
-        await rate_limiter.record_failure(client_ip, payload.email)
+        if exc.credentials_proven:
+            # D177: a right password refused by the driver app is not a guess;
+            # refund it like a success so the website sign-in is not locked out.
+            await rate_limiter.release_success(client_ip, payload.email)
+        else:
+            await rate_limiter.record_failure(client_ip, payload.email)
         # The rejection's audit event lives in this transaction; commit it before
         # the error leaves, or the evidence rolls back with the request.
         if exc.audited:

@@ -1,6 +1,6 @@
 # Mobility AdTech Platform — System Architecture
 
-**Version 1.179 — 2026-11-20. Canonical source of truth: current state AND target state.**
+**Version 1.180 — 2026-11-27. Canonical source of truth: current state AND target state.**
 
 > **Read §35 before building anything.** An independent review (6 Aug 2026,
 > code-verified) produced a remediation register with gates. Seven rows
@@ -297,8 +297,8 @@ product is:
    quotes/invoices, prepaid funding (gateway later), budget enforcement.
 2. **Driver side** — a production-hardened **screen-on installable PWA** for
    the pilot (D18/Q10, superseding D11's native timing), using the built durable
-   offline/retry and trip-seal contract; the native background client follows
-   after the pilot. It provides campaign offers with transparent zone-tiered hourly
+   offline/retry and trip-seal contract; D177 adds a standalone Android driver
+   app with screen-off tracking for the pilot (§23), and the PWA stays. It provides campaign offers with transparent zone-tiered hourly
    pay + daily payable-hours cap, trip tracking, earnings ledger with
    release-schedule payouts, dispute channel.
 3. **Operator side** — the control plane: the Q26-confirmed onboarding checklist
@@ -311,8 +311,8 @@ product is:
    and payment/disbursement integrations behind provider adapters (Q3/Q27),
    NDPR-compliant data retention and governed aggregate campaign reports (§22).
    D115 removes retargeting and audience export from the pilot.
-5. **Future layers** (post-pilot, explicitly out of current scope): native
-   background-tracking driver app (same Start/End and backend contract), edge-AI
+5. **Future layers** (post-pilot, explicitly out of current scope): an iPhone
+   driver app and push for the Android one (D177 moved the Android app into the pilot), edge-AI
    vehicle/pedestrian counting, multi-city scale-out and audience attribution
    network.
 
@@ -336,7 +336,7 @@ clarification). Summary with build status:
 |---|----------|----------------|
 | D1 | **Operator-led onboarding** — no self-serve signup; admin creates users/orgs. *Narrowed by Q13: applies to advertisers/orgs; drivers get self-registration (§23).* | [BUILT] advertiser/admin creation and public driver application/onboarding routes coexist behind approval-before-work |
 | D2 | **Driver pay = fixed hourly rate** (naira/hour × verified payable time; D18 adds base/premium zone tiers) | [BUILT] §16.1 preserves `payout_v2` history and binds accepted work to immutable `payout_v3` base/premium terms; v1/v2 history is never repriced |
-| D3 | **Screen-on pilot tracking** — installable PWA, phone mounted; native app later, identical backend contract. D18/Q10 reconfirms D3 and supersedes D11's native-in-MVP timing. | [BUILT] provider-neutral production PWA (§8.6/§23); representative physical-device and live-route evidence remains an external pilot gate |
+| D3 | **Screen-on pilot tracking** — installable PWA, phone mounted; native app later, identical backend contract. D18/Q10 reconfirms D3 and supersedes D11's native-in-MVP timing. D177 (27 Nov 2026) brings a standalone Android app with screen-off tracking into the pilot on the same contract; the PWA stays. | [BUILT] provider-neutral production PWA (§8.6/§23); representative physical-device and live-route evidence remains an external pilot gate |
 | D4 | **Payable-hours cap** per campaign/driver/day, shown in driver's offer | [BUILT] in v2 and preserved in the accepted-work-bound v3 terms (§16) |
 | D5 | **Hold-and-review fraud posture** — flags hold earnings for admin review; multipliers become secondary | [BUILT] §17 holds, review/dispute state, release gating, and explanations share one governed chain |
 | D6 | **Retargeting is in the MVP** (shape confirmed by D18/Q11, scope extended by D11) | [BUILT] provider-neutral aggregate source/link/segment/approval/delivery boundary (§22); legal and live-platform gates remain |
@@ -1246,9 +1246,11 @@ and uses the workspace-root local composite action to verify the candidate SHA.
   port. Managed authenticated-TLS URLs are configuration-valid but stop with
   `MANAGED_DATA_RELEASE_ADAPTER_REQUIRED` because the current release/recovery
   scripts are explicitly the bundled adapter.
-  Browser login relay is enabled only for the deterministic frontend
-  `10.255.254.10/32` on the private `10.255.254.0/24` application network;
-  release preflight rejects any disabled or broader trust authority. The sole
+  Login client-IP trust is limited to two fixed peers on the private
+  `10.255.254.0/24` application network: the frontend `10.255.254.10/32`
+  (browser login relay) and the edge `10.255.254.20/32` (native driver route,
+  D177, §23); release preflight rejects any disabled, broader or different
+  trust authority. The sole
   script relaxation is Next's built inline bootstrap under `script-src`; a
   deployed negative browser oracle proves removing it blocks the current
   production client. The same built-image run covers policy headers on success,
@@ -1316,7 +1318,9 @@ and uses the workspace-root local composite action to verify the candidate SHA.
   (`LOGIN_RATE_LIMIT_TRUST_CLIENT_IP_HEADER` + relay + CIDR allowlist) that
   must ALL hold before honoring `X-Client-IP`.
 - Browser token handling: httpOnly/sameSite=lax/secure-in-prod cookie; JWT never
-  readable by client JS; BFF keeps FastAPI off the public internet (§8.2).
+  readable by client JS; BFF keeps FastAPI off the public internet (§8.2). The
+  only public API routes are health, webhooks and the native driver app's exact
+  allowlist (§23, D177).
 - Role enforcement server-side on every request via dependency guards; frontend
   role checks are UX only.
 - Suspended/disabled users blocked at login and per-request.
@@ -2898,6 +2902,117 @@ segment/cell tables, and the recommendation-free export schema v5/renderer v2.
 
 ## 23. Identity evolution & production-PWA readiness
 
+**[TARGET — D177 / REQ-343: standalone Android driver app. Stage 1 of 5
+(tracking core) is built in this change; full CI and the owner's real-phone
+check are pending]** Pilot drivers use a standalone Android app (`driver-app/`,
+Expo/React Native) that covers the whole driver journey and keeps tracking with
+the screen off during an active trip. D177 supersedes D18's and D3's screen-on
+pilot and after-pilot native timing. The web driver app at `/driver` stays and
+is unchanged. The app uses the same backend trip, evidence and seal contract
+(D25, D142, D143): no API, schema, migration or money rule changes.
+
+- **Shared code, never copied.** The app imports the website's framework-free
+  modules from `frontend/src/lib` directly: `trips/trip-evidence.ts` with its
+  vectors, `trips/trip-protocol.ts` (request and acknowledgement shapes, error
+  codes, approved messages), `trips/tracking-presentation.ts`, the Home and
+  Track loaders (`driver/campaign-journey-loader.ts`,
+  `driver/daily-earnings-loader.ts`), `driver/daily-earnings.ts`, `format.ts`,
+  `api/public-action-message.ts`, `api/errors.ts`, `trips/fix-point.ts` (fix to
+  point and miles), `trips/tracker-messages.ts`, `auth/sign-in-rules.ts`,
+  `auth/password-rules.ts` and the generated `api/schema.d.ts`. `frontend/src/lib/driver-app-shared.test.ts` lists them and
+  fails if one starts loading Next, React or server-only code.
+- **Public route.** The edge passes one exact list of method + path pairs
+  straight to the API (`@native_api` in `Caddyfile`), with the same
+  forwarding-header stripping as every other route and `X-Client-IP` set from
+  the socket peer. The whole "METHOD path" string is matched at once, against
+  the path as received, so a method never pairs with another line's path, and a
+  path with dot segments, doubled slashes, a trailing slash, other letter case
+  or a malformed id matches nothing and goes to the website. Ids must be UUIDs.
+  Query strings are allowed. Request bodies are capped at 64 KiB, except trip
+  End at 2 MiB (a 12-hour trip's manifest is about 600 KB); a larger body gets
+  `413`. Every call is small JSON: photos and documents go to object storage,
+  not through the API. Each later stage adds its own pairs to this one table,
+  the `Caddyfile` and `tests/native_driver_edge.py` together. Admin,
+  operations, advertiser, feedback, `analytics-summary`, `kyc/submissions` and
+  WhatsApp-consent routes are never added.
+
+<!-- native-allowlist:start -->
+| Method | Path | Stage | Body cap |
+|---|---|---|---|
+| GET | `/api/v1/me` | 1 | 64 KiB |
+| POST | `/api/v1/auth/login` | 1 | 64 KiB |
+| POST | `/api/v1/auth/refresh` | 1 | 64 KiB |
+| POST | `/api/v1/auth/logout` | 1 | 64 KiB |
+| POST | `/api/v1/auth/change-password` | 1 | 64 KiB |
+| POST | `/api/v1/auth/password-reset/request` | 1 | 64 KiB |
+| POST | `/api/v1/auth/password-reset/complete` | 1 | 64 KiB |
+| GET | `/api/v1/driver/profile` | 1 | 64 KiB |
+| GET | `/api/v1/driver/kyc/current` | 1 | 64 KiB |
+| GET | `/api/v1/driver/vehicles` | 1 | 64 KiB |
+| GET | `/api/v1/driver/vehicles/{id}` | 1 | 64 KiB |
+| GET | `/api/v1/driver/vehicles/{id}/evidence-current` | 1 | 64 KiB |
+| GET | `/api/v1/driver/current-job` | 1 | 64 KiB |
+| GET | `/api/v1/driver/earnings/days` | 1 | 64 KiB |
+| GET | `/api/v1/driver/trips/current` | 1 | 64 KiB |
+| POST | `/api/v1/driver/trips/start` | 1 | 64 KiB |
+| GET | `/api/v1/driver/trips/{id}` | 1 | 64 KiB |
+| POST | `/api/v1/driver/trips/{id}/pings` | 1 | 64 KiB |
+| GET | `/api/v1/driver/trips/{id}/evidence` | 1 | 64 KiB |
+| POST | `/api/v1/driver/trips/{id}/end` | 1 | 2 MiB |
+| POST | `/api/v1/driver/trips/{id}/evidence/reconcile` | 1 | 64 KiB |
+<!-- native-allowlist:end -->
+
+- **Drivers only, enforced by the API.** The edge removes the header
+  `X-Cardvert-Native-Client` from every incoming request and sets it only on
+  this route. When the API sees it, login refuses a non-driver account with
+  `403 DRIVER_APP_ONLY` "This app is for Cardvert drivers.": only after the
+  password is proven, with no session issued, and an `auth.login.failed` audit
+  event (reason `driver_app_only`). Because the password was right, the
+  attempt is refunded like a successful sign-in, so it never counts towards
+  the website's per-account limit; a wrong password still counts. `get_current_user` refuses a non-driver bearer with the same `403`
+  on every authenticated route, whichever client the token was issued to.
+  Pre-account routes are unaffected. No response schema changed, so the §9
+  baselines did not move.
+- **Trusted addresses.** The edge has the fixed address `10.255.254.20` on the
+  private application network. The API believes `X-Client-IP` for login limits
+  only from the frontend (`10.255.254.10/32`) and the edge
+  (`10.255.254.20/32`); release preflight accepts exactly that pair and those
+  two fixed addresses. Registration limits still believe nobody; stage 5 adds
+  only the edge there.
+- **Session rules.** The existing login and `/auth/refresh` (60-minute tokens,
+  12-hour cap); no refresh tokens and no per-device sessions. The token lives
+  only in Android Keystore-backed secure storage and the password is never
+  stored. One serialized refresh routine, shared by the screens and the
+  background task, refreshes when under 20 minutes remain and at most once per
+  5 minutes. A failed network call keeps the token; a `401` revocation or the
+  cap clears it, and the trip keeps recording until the same driver signs in
+  again. `must_change_password` locks the app to Change password. Sign-out is
+  blocked during a trip or with unsent points; a confirmed logout signs the
+  website out too. Password reset is by pasting the emailed link.
+- **Encrypted on-phone queue.** Location points and signed receipts are stored
+  in app-private SQLite with their payloads encrypted with AES-GCM under a
+  per-driver 256-bit key held in secure storage. One queue owner serializes
+  foreground and background writes. Capture runs only between Start and End,
+  about every 5 seconds, and uploads every 15 seconds or 20 points in batches
+  of at most 40. Android reports an unknown accuracy as 0; the app sends it as
+  null, which payout eligibility treats as a poor fix, so such a fix can only
+  pay less, never more. Local data is deleted only after the server reports the
+  trip sealed or finally adjudicated. Points a phone holds back because another
+  device owns the trip are deleted at once; the phone keeps only a note that the
+  trip is not complete there. Backups and cleartext traffic are off; logs carry
+  no coordinates or tokens.
+- **One phone per trip (owner, 29 Nov 2026).** A trip belongs to the phone
+  that started it. Any other phone signed in to the app as that driver only
+  shows that the trip is being recorded on another device: it records nothing,
+  sends no points, End or reconcile for it, and cannot end it. There is no
+  takeover. The server decides what counts, by its existing rules. The web
+  driver app's own behaviour is unchanged.
+- **Not yet proven.** A locked-phone trip of at least 50 minutes on a real
+  device, OEM battery-saver behaviour, separate rate-limit buckets for two
+  clients through the deployed edge, and a stable signing key before real
+  drivers install. Push, restart after reboot, a Play Store listing and an
+  iPhone build are outside this request.
+
 **[BUILT — D142 / REQ-259; integration awaiting full CI/merge]** An owned
 `GET /api/v1/driver/trips/{id}/evidence` read exposes signed batch descriptors
 for device-change continuation and exact End reconciliation, retaining miles
@@ -3093,14 +3208,15 @@ authority. Observability redacts full continuation URLs and raw capabilities.
   WebKit offline proof; physical Android/iPhone install/update, native
   signing/store listing/push, live providers, route/battery/SLO, approved
   staging and pilot evidence remain external Phase 2/live gates under D18/D23.
-- **Native driver app follows the pilot (D18 superseding D11 timing):** it must
-  consume the identical ping/auth/seal contract. Native background execution,
-  secure credential/storage, foreground/background location modes, OS
-  kill/reboot/low-power/OEM behaviour, push (FCM), attestation and store review
-  are Phase 2 requirements, not pilot prerequisites.
+- **Native driver app (D177, superseding D18's after-pilot timing):** the
+  Android app described at the top of this section is in the pilot and
+  consumes the identical ping/auth/seal contract. Push (FCM), attestation,
+  restart after reboot, store review and an iPhone build remain outside the
+  pilot.
 - **Advertiser/admin remain BFF-cookie web clients.** Keep the backend domain
-  APIs free of UI assumptions, but do not expose a new public bearer surface
-  merely for the PWA.
+  APIs free of UI assumptions. The only public bearer surface is the native
+  driver allowlist above (D177); do not widen it for the PWA or for any other
+  role.
 
 ## 24. Data lifecycle — retention, volume, partitioning
 
@@ -3269,12 +3385,15 @@ retention and residency remain open. No deployment or external gate is closed.
   cloud's equivalent container service): `frontend`, `api`, `worker`, `redis`,
   edge proxy. No application or data service publishes a host port.
 - **Edge exposure:** the reverse proxy routes the public domain to `frontend`
-  (all browser traffic) and exposes exactly `/api/v1/webhooks/*` and the
-  health endpoints (`/health`, `/api/v1/health*` — so external uptime monitors
-  can reach them, §26) to the internet; the pilot PWA talks through the
-  frontend/BFF like every other browser surface. FastAPI is otherwise
-  internal-only (§8.2). A later native bearer surface requires its own Phase 2
-  edge/auth review. TLS terminates at the proxy.
+  (all browser traffic) and exposes exactly three parts of the API to the
+  internet: `/api/v1/webhooks/*`, the health endpoints (`/health`,
+  `/api/v1/health*` — so external uptime monitors can reach them, §26), and
+  the native driver app's exact method + path allowlist (§23, D177), which is
+  bearer-only, driver-only and body-capped. Every browser surface, including
+  the web driver app, still talks through the frontend/BFF. FastAPI is
+  otherwise internal-only (§8.2). The edge has a fixed private address so the
+  API can trust its `X-Client-IP` for login limits. TLS terminates at the
+  proxy.
 - **Data-plane transport authority (D27, R12/R14 bounded delivery):** application
   startup outside local/test accepts bundled or managed PostgreSQL/Redis only
   through explicit authenticated host authorities and mandatory TLS
@@ -3887,8 +4006,8 @@ The pre-flight table for any new work. **If your feature isn't here, add it
 | Driver self-registration | §23 | `services/driver_onboarding.py`, `api/v1/auth.py` + `/apply` | users, driver applications, approval-gated onboarding records | enumeration; credential/work authority before approval | [BUILT W3-04A/B/C] Q13; legal/privacy artifacts remain a live-use gate |
 | Approved driver account setup | §23 | `services/driver_account_setup.py`, admin/auth APIs + `/driver-account-setup` | driver_account_setup_tokens, driver_application_access_tokens, invited driver user | plaintext setup tokens; admin-assigned passwords; activation before current approval | [BUILT `0089`] D28/ONB-009; live delivery needs `EXT-EMAIL-PROVIDER` |
 | Driver vehicle profile / evidence review | §19/§21/§23 | `services/driver_onboarding.py`, vehicle/KYC/evidence services + driver/admin APIs | vehicles, versioned vehicle evidence, stored_files | self-approval, mutable approved evidence, assignment bypass | [BUILT W3-04B/C] Q26 + proposal Module C; physical/legal evidence remains external |
-| Production driver PWA | §23 | existing Next.js driver surface + trip queue/seal/auth | IndexedDB/Web Locks, PWA manifest/service worker | public bearer API; native-only assumptions | D18: W4 pilot client |
-| Driver mobile app (native) | §23 | React Native/Flutter client + auth + notifications | refresh tokens/secure storage (new) | driver API contract breaks | D18: Phase 2 after pilot |
+| Production driver PWA | §23 | existing Next.js driver surface + trip queue/seal/auth | IndexedDB/Web Locks, PWA manifest/service worker | public bearer API; native-only assumptions | D18: W4 pilot client; stays alongside the Android app (D177) |
+| Driver mobile app (Android) | §23 | `driver-app/` (Expo/React Native) importing shared `frontend/src/lib` modules; `Caddyfile` `@native_api`; driver-only check in `api/v1/dependencies.py` and `services/auth.py` | encrypted on-phone SQLite queue and Keystore-backed token; no new server tables | driver API contract breaks; copied web code; widening the edge allowlist beyond the §23 table; refresh tokens | D177 / REQ-343: in the pilot, stage 1 of 5 |
 | New admin/advertiser/driver page | §27 | `frontend/src/app/{role}/` | — | BFF invariant, raw hex | backend feature |
 | Polling/live UI | §27.2 | TanStack Query layer | — | WebSockets/SSE | — |
 
@@ -3910,8 +4029,8 @@ blocking answers have landed.
 | **W1 — money correctness** | Worker substrate + trip-processing pipeline (§14) **[BUILT]** → immutable payout v2 history plus D18/D22 `payout_v3` base/premium zone and stationary rules (§16.1) **[BUILT]** → fraud review + authoritative holds (§17/RM8) → clean-immediate and flagged-seven-day-SLA release (§16.2) → automated provider submission/reconciliation (§16.3/RM10/RM11). Plus pre-pilot data-infra chores: retention/partitioning and audit backfill | Q4/Q5/Q21/Q22/Q27 confirmed; only the named later live/provider inputs remain gates |
 | **W2 — the commercial layer** | Accepted per-campaign custom-quotation terms, VAT-inclusive/itemised billing/invoices/payments, the standard 24-hour production wait and audited expedited-waiver path (§15) → file storage (§19) → approval workflows (§18) → notification channel adapters + triggers (§20) | Product choices confirmed by D18/D20; company/provider/legal artifacts gate live use |
 | **W3 — reports and driver operations** | Chosen-period, charted one/all-campaign CSV/PDF reports with Nigeria-day data and clearly labelled estimates (D118), existing governed coverage history, matching and seven-day inactivity handling, and driver self-registration | D115 removes pilot retargeting, audience, export/activation and ROI. Live estimate methodology, legal/privacy and restoration approvals remain external gates. |
-| **W4 — production PWA + pilot readiness (D18)** | Harden the installable screen-on driver PWA on real Android/iOS devices (§23) → basic CSV/PDF export where still missing → client-owned pilot deployment (§25) → automated disbursement readiness → onboarding/training with Somto's operations team → Abuja pilot acceptance and post-pilot roadmap | W1–W3; client cloud/domain, provider, permit, legal/privacy and other external launch gates |
-| **Phase 2 (post-pilot)** | Native driver app with background GPS, secure native credentials/storage, push and store review; edge-AI counting; multi-city optimisation; expanded recurring billing. D115 removes ad-platform activation from the pilot; any later activation requires a separately approved scope and lawful contract. Automated payouts are pilot scope, not Phase 2 | Pilot results and separate approval |
+| **W4 — production PWA + pilot readiness (D18)** | Harden the installable screen-on driver PWA on real Android/iOS devices (§23) → basic CSV/PDF export where still missing → client-owned pilot deployment (§25) → automated disbursement readiness → onboarding/training with Somto's operations team → Abuja pilot acceptance and post-pilot roadmap. D177 adds the standalone Android driver app with screen-off tracking (§23, REQ-343, five staged changes) | W1–W3; client cloud/domain, provider, permit, legal/privacy and other external launch gates |
+| **Phase 2 (post-pilot)** | Push, store review and an iPhone build for the driver app (D177 moved the Android app with background GPS and secure storage into the pilot); edge-AI counting; multi-city optimisation; expanded recurring billing. D115 removes ad-platform activation from the pilot; any later activation requires a separately approved scope and lawful contract. Automated payouts are pilot scope, not Phase 2 | Pilot results and separate approval |
 
 Sequencing rationale: W1 first because D2/D4/D5 change **how money is
 computed** — every week built on `payout_v1` deepens the rework; W2 second
@@ -3936,7 +4055,7 @@ it.
 | R8 | **Volume math (§24.1) is estimated**, not measured (ping rate assumed ~1/s tracked). Validate against real pilot telemetry in month 1; retune partitioning trigger. | First staging review. |
 | R9 | **Resolved (D12, 4 Aug 2026).** Hourly model confirmed: earnings = hourly rate × verified payable hours; proposal Module E's "mileage-based" phrasing is superseded requirement-era wording (mileage/zones/quality are verification + analytics inputs, not rate components). | Closed — decisions-log D12. Residual: OJ aligns the client-facing proposal wording at its next revision (comms, not code). |
 | A1 | **Confirmed pilot:** Abuja, 10 vehicles, 5 paying advertisers, three months; success includes Campaign Performance Analysis, offline-to-online targeting and at least 60% target-area coverage. True ROI is included only when advertiser conversion/revenue inputs and an approved reproducible method are present. | Size W4 to these facts; D19/`EXT-PILOT-PERMITS` gates permit evidence and D20/`EXT-REPORT-METHOD` governs the optional ROI path. |
-| A2 | Advertiser/admin remain web-only; the driver uses a production screen-on PWA for the pilot. A native background app is Phase 2. | D18/Q10; verify the §23 PWA device matrix before launch. |
+| A2 | Advertiser/admin remain web-only. Pilot drivers use a standalone Android app with screen-off tracking (D177); the web driver app at `/driver` stays for now. There are no iPhone drivers. | D177/Q10, superseding D18's timing; the owner's real-phone check (§23) before real drivers install. |
 
 ## 33. Questionnaire routing and remaining external inputs
 
@@ -4046,7 +4165,7 @@ money rules remain in force where D25 does not replace them.
 | **RM11** ✅ **[FIXED 23 Aug 2026]** | F04 | RESOLVED — MNY-11A | Paid rows remain immutable. Later corrections and confirmed fraud append currency-scoped debt with exact paid-source provenance; deterministic whole-credit allocation clears debt before any residual becomes batchable. Debt, reservation and finality share one driver/currency lock order. | Done. Multi-period/currency/property, paid-fraud, allocation/reservation and forced-overlap finality-versus-confirmation races pass. | §16.2/§16.3, MNY-11A |
 | **RM12** | G5/F08 | DESIGN-GAP | Nothing bounds driver liability by confirmed funding: invoice status proves an advertiser price was paid, §15.5 separates spend from driver cost, D4 caps per driver-day but not per campaign, and Q9 expansions apply immediately. Commercial terms are also not effective-dated, so recompute can price past work under never-accepted terms (compounding RM6). | Immutable campaign financial authorization (funded amount, approved subsidy, max driver liability); reserve `rate × cap × covered vehicle-days` at offer/assignment activation; Q9 expansions apply immediately only inside pre-funded headroom, else `pending_funding`; block new sessions past the reserve while honouring hours already validly performed. Add effective-dated snapshots for offers, payout rules, zones, eligibility params, and tax/billing config; each eligible interval resolves the revision then in force. Keep the liability reserve distinct from advertiser budget/spend. | §15/§16.1/§21, **W2 entry** |
 | **RM13** | G6, G7/F07, F06 | DESIGN-GAP | Three commercial-lifecycle contracts are missing: (a) **receipt identity** — no canonical external cash-receipt uniqueness, currency/amount match, or reconciled state, so one transfer can fund two obligations; (b) **cancellation** — no `financial_cutoff_at` that ingestion/classification/recompute/release all honour, and no settlement entity; (c) **activation** — campaign/assignment/installation/trip gates are described separately, not as one atomic invariant. | (a) One receipt = one immutable row (unique bank/provider transaction id, amount, currency, payer, evidence) with separate allocation rows; `observed → reconciled → confirmed | reversed`; activation counts only confirmed allocations; a reversal withdraws funding authority at a recorded cutoff. (b) One idempotent cancellation command under a campaign lock setting an immutable cutoff; clip payable intervals at it; append-only settlement revisions with unique external refund reference. (c) One atomic activation service that locks and re-reads every prerequisite and stores an activation snapshot; trip start rechecks campaign + assignment + approved evidence. | §15/§18/§21, **W2** |
-| **RM14** | F16 | **SCOPE SUPERSEDED / DEFERRED BY D18** | This row was raised against D11's former native-in-MVP promise. D18 now makes the production screen-on PWA the pilot client and moves native background execution, native credentials/storage, OS termination, push and store-review evidence to Phase 2. The risk is deferred, not falsely closed. | Preserve RM14 as the Phase 2 native acceptance contract. Pilot readiness instead proves the D15/D16 PWA queue/seal, explicit Start/End and screen-on fail-closed behaviour across the §23 Android/iOS browser/device matrix, including permission/revocation, reload/offline/retry, storage/lock failure, visibility degradation, battery, accuracy, completeness and sync latency. | §23; D18; R14/W4 IDs repurposed to production-PWA proof |
+| **RM14** | F16 | **REOPENED FOR ANDROID BY D177** (was deferred by D18) | Raised against D11's native-in-MVP promise and deferred when D18 made the screen-on PWA the pilot client. D177 brings the native Android app into the pilot, so background execution, secure credential storage, OS termination and battery-saver behaviour are pilot requirements again. Push, restart after reboot, store review and iPhone stay outside the pilot. | REQ-343 stage 1 builds foreground-service capture, a Keystore-backed token and the encrypted queue on the unchanged D15/D16/D25 contract, with automated proof of the queue, sync and session rules and the shared evidence vectors. Not yet proven: a locked-phone trip of at least 50 minutes on a real device, OEM battery-saver behaviour and a pilot-device check before real drivers install. The §23 PWA proof still applies to the web driver app. | §23; D177; REQ-343 |
 | **RM15** | F09/F10/F11 | PARTIAL — W3-00A/B/C build controls delivered; legal approval remains | W3-00A supplies the draft build-only DPIA/ROPA, role, purpose/basis/retention/recipient, processor/region, withdrawal, breach and tabletop controls. W3-00B adds immutable, replay-safe manual DSR evidence across DB, objects, devices, logs, backups and processors; storage verification and the hard 35-day backup age cap fail closed. W3-00C puts one default-deny service boundary on all eight current advertiser/report/heatmap outputs with density/contributor/differencing controls. Thresholds and retention decisions remain synthetic/unapproved, outputs remain personal, named legal approvals/providers remain MISSING, and live use stays false. | Before real GPS or advertiser output, qualified counsel must approve the operating artefacts, owner/bases/notices, live disclosure thresholds, history retention, DSR exceptions and response rules. Production providers/regions must be named and exercised. No distinct-vehicle threshold is described as anonymity. | §22.2/§24, **before real GPS / before heatmap** |
 | **RM16** | F12/F14/F15 | PARTIAL — W3 measurement/aggregate controls and W4-02B bounded issuance delivered; live approval remains | W3-00D/E freeze safe claims, proof, source hashes and the conditional-ROI decision; Package 5 supplies governed aggregate/score/disclosure projections. W4-02B freezes that exact positive allowlist into an append-only, worker-issued CSV/PDF pair with deterministic hashes, private stored-file authority and request/worker/download reauthorization. Performance-only bytes contain no ROI wording; synthetic ROI requires the complete frozen `INCLUDE` authority. | Software issuance is built. `EXT-REPORT-METHOD` and `EXT-LEGAL-PRIVACY` still require approved live method/disclosure authority and continue to deny every live request, publication and download. | §22.4/§27, D20, **before first live issued report** |
 | **RM17** | F18 | DESIGN-GAP — build foundation delivered; real-world validation deferred by D23 | W4 would otherwise defer the first production-like environment and physical-device PWA proof until the end, leaving no stabilisation runway. Store-review/background-native discovery is no longer a pilot risk. | PKG-01 verifies the provider-neutral edge/API/frontend/PostGIS/Redis/worker topology, release smoke, migrations and recovery contracts with synthetic data, and freezes the PWA ping/auth/seal/capability contract across deterministic desktop/mobile browser profiles. D23 keeps external staging deployment/restore and the representative Android/iPhone route/battery matrix explicitly NOT RUN until access exists; both still gate W4 release/pilot and real GPS. W4 becomes integration, physical validation, hardening, training and pilot, not first system build. Neither lane authorises real-data collection. | §23/§25/§31, D23; build now, physical/external validation before W4 pilot |
@@ -4491,3 +4610,11 @@ Money semantics outside D164 are unchanged. Launch gates are unchanged.
 
 - D174 supersedes D170: the street map uses MapTiler's `streets-v2` style with a public key restricted to the site's origins, frozen into the frontend build and never committed. The CSP allows only `https://api.maptiler.com` for fetches and images, and the release contract accepts only `https://api.maptiler.com/maps/<style>/style.json?key=<key>` with no other query parameter, userinfo, port or fragment. OpenFreeMap is removed. MapTiler's attribution stays visible.
 - Launch gates are unchanged.
+
+## Amendment / changelog 1.180 - REQ-343 / D177 (standalone Android driver app, stage 1: tracking core, 27 Nov 2026)
+
+- D177 supersedes D18's and D3's screen-on pilot and after-pilot native timing: pilot drivers use a standalone Android app (`driver-app/`) with screen-off tracking. The web driver app at `/driver` stays and is unchanged. §2, the D3 row, §23, §30, §31, A2 and RM14 say so; RM14 is reopened for Android.
+- §23 holds the one cumulative table of method + path pairs the edge passes straight to the API for the app (21 pairs in stage 1), the body caps (64 KiB; 2 MiB on trip End), the driver-only rule, the trusted addresses, the session rules and the encrypted on-phone queue. §25.2 and §12 now name the allowlist as the third public part of the API, after health and webhooks.
+- Edge and API: `Caddyfile` `@native_api`; the edge strips `X-Cardvert-Native-Client` everywhere and sets it only on that route; with it present the API refuses non-driver accounts at login (`403 DRIVER_APP_ONLY`, no session) and on every authenticated route. The edge has the fixed address `10.255.254.20`, trusted for login client-IP limits alongside the frontend's `10.255.254.10` (§10); registration trust is unchanged.
+- §9 baselines are unchanged: no route or response schema changed, and `openapi.json` and `schema.d.ts` are byte-identical. The website's pure driver modules were split from Next-bound files so the app imports them instead of copying; web behaviour is unchanged.
+- Launch gates are unchanged. Not yet proven: the owner's locked-phone trip, OEM battery behaviour, separate rate-limit buckets for two clients through the deployed edge, and a stable signing key.

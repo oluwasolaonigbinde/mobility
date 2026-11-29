@@ -9,6 +9,20 @@ import { createApiClient } from "@/lib/api/client";
 import { ApiError } from "@/lib/api/errors";
 import { getSessionToken } from "@/lib/auth/session";
 import type { EvidenceReceipt, TripOwnershipVerification } from "@/lib/trips/ping-queue";
+import {
+  DEFERRABLE_REJECTION_CODES,
+  DRIVER_ACTION_MESSAGES,
+  MANIFEST_MISMATCH_CODES,
+  SEQUENCE_TAKEN_CODE,
+  SERVER_UNREACHABLE_MESSAGE,
+  START_REFUSALS,
+  TRIP_ENDED_CODE,
+  evidenceManifestSchema,
+  pingBatchAckSchema,
+  pingBatchSchema,
+  receiptFromAck,
+  serverEvidenceSchema,
+} from "@/lib/trips/trip-protocol";
 import type { EvidenceManifest } from "@/lib/trips/trip-evidence";
 
 export interface DriverActionState {
@@ -18,14 +32,9 @@ export interface DriverActionState {
 function toState(error: unknown): DriverActionState {
   if (error instanceof ApiError)
     return {
-      error: publicActionError(error, {
-        VEHICLE_APPROVAL_REQUIRED:
-          "Your car isn't ready for this job. Check your documents in Profile or contact Terrax Media.",
-        VEHICLE_BOOKED_FOR_THESE_DATES:
-          "This car is already booked on another campaign for some of these dates. A car can only run one campaign at a time.",
-      }),
+      error: publicActionError(error, DRIVER_ACTION_MESSAGES),
     };
-  return { error: "Could not reach the server. Please try again." };
+  return { error: SERVER_UNREACHABLE_MESSAGE };
 }
 
 function revalidateDriver() {
@@ -69,15 +78,6 @@ export interface StartTripResult extends DriverActionState {
   trip?: { id: string; startedAt?: string; evidenceProtocolVersion: 2 };
   outcome?: "started" | "failed" | "unknown";
 }
-
-/** Known start refusals require driver action; they are never an uncertain start. */
-const START_REFUSALS: Record<string, string> = {
-  VEHICLE_APPROVAL_REQUIRED:
-    "Your car isn't ready for this job. Check your documents in Profile or contact Terrax Media.",
-  APPROVED_INSTALLATION_EVIDENCE_REQUIRED:
-    "Your installation photos need to be approved first. Send them from Jobs.",
-  INSTALLATION_EVIDENCE_EXPIRED: "New installation photos are due. Send them from Jobs.",
-};
 
 export async function startTripAction(assignmentId: string): Promise<StartTripResult> {
   if (!z.string().uuid().safeParse(assignmentId).success) {
@@ -181,32 +181,6 @@ export async function getTripEvidenceAuthorityAction(tripId: string): Promise<
   }
 }
 
-const manifestEntrySchema = z.object({
-  batch_sequence: z.number().int().nonnegative(),
-  idempotency_key: z.string().min(1),
-  payload_hash_version: z.literal(2),
-  payload_hash: z.string().regex(/^[0-9a-f]{64}$/),
-  submitted_count: z.number().int().nonnegative(),
-});
-
-const evidenceManifestSchema = z.object({
-  version: z.literal(2),
-  root_sha256: z.string().regex(/^[0-9a-f]{64}$/),
-  ping_count: z.number().int().nonnegative(),
-  complete: z.boolean(),
-  entries: z.array(manifestEntrySchema),
-});
-
-/**
- * End refusals raised before the server writes anything: the manifest does
- * not match the evidence it holds (e.g. this device lost its local record).
- * The caller may rebuild the manifest from the server's receipts and retry.
- */
-const MANIFEST_MISMATCH_CODES = new Set([
-  "TRIP_EVIDENCE_MANIFEST_INVALID",
-  "TRIP_EVIDENCE_MANIFEST_REQUIRED",
-]);
-
 export interface EndTripResult extends DriverActionState {
   /** `evidence_mismatch`: refused before any write; rebuild the manifest and retry. */
   outcome: "ended" | "failed" | "unknown" | "evidence_mismatch";
@@ -265,98 +239,6 @@ export async function endTripAction(
     return { ...toState(error), outcome };
   }
 }
-
-const pingSchema = z.object({
-  recorded_at: z.string(),
-  lat: z.number().min(-90).max(90),
-  lon: z.number().min(-180).max(180),
-  accuracy_m: z.number().nonnegative().nullable(),
-  speed_mps: z.number().nonnegative().nullable(),
-  heading_degrees: z.number().min(0).lt(360).nullable(),
-  sequence_number: z.number().int().nonnegative(),
-});
-
-const pingBatchSchema = z.object({
-  tripId: z.string().uuid(),
-  idempotencyKey: z.string().min(8).max(128),
-  batchSequence: z.number().int().nonnegative(),
-  evidenceProtocolVersion: z.literal(2),
-  pings: z.array(pingSchema).min(1).max(200),
-});
-
-const basePingBatchAckSchema = z.object({
-  batch_id: z.string().uuid(),
-  trip_id: z.string().uuid(),
-  accepted_count: z.number().int().nonnegative(),
-  submitted_count: z.number().int().nonnegative(),
-  rejected_count: z.number().int().nonnegative(),
-  duplicate: z.boolean(),
-  evidence_scope: z.enum(["manifest", "late", "late_dropped"]),
-});
-
-const sampleResultSchema = z.object({
-  index: z.number().int().nonnegative(),
-  sequence_number: z.number().int().nonnegative().nullable(),
-  status: z.enum(["accepted", "rejected"]),
-  rejection_code: z
-    .enum([
-      "INVALID_RECORDED_AT",
-      "INVALID_ASSIGNMENT_AUTHORITY",
-      "INVALID_ACCURACY",
-      "INVALID_SPEED",
-      "PAY_ALREADY_CALCULATED",
-    ])
-    .nullable(),
-});
-
-const pingBatchAckSchema = basePingBatchAckSchema.extend({
-  batch_sequence: z.number().int().nonnegative(),
-  payload_hash_version: z.literal(2),
-  payload_hash: z.string().regex(/^[0-9a-f]{64}$/),
-  outcome: z.enum(["accepted", "dropped"]),
-  receipt_format_version: z.number().int().positive(),
-  receipt_key_version: z.number().int().positive(),
-  receipt_signature: z.string().min(1),
-  sample_results: z.array(sampleResultSchema).default([]),
-});
-
-/**
- * Rejections the ended-policy authority may still accept. Evidence already
- * captured under a since-deactivated assignment is refused while the trip is
- * active, but the exact same batch lands once End commits its manifest — so
- * dead-lettering it here would destroy valid evidence the server would take.
- */
-const DEFERRABLE_REJECTION_CODES = new Set(["CAMPAIGN_ASSIGNMENT_NOT_ACTIVE"]);
-const SEQUENCE_TAKEN_CODE = "TRIP_EVIDENCE_BATCH_SEQUENCE_TAKEN";
-const TRIP_ENDED_CODE = "TRIP_ALREADY_ENDED";
-
-function receiptFromAck(
-  ack: z.infer<typeof pingBatchAckSchema>,
-  idempotencyKey: string,
-): EvidenceReceipt {
-  return {
-    tripId: ack.trip_id,
-    batchId: ack.batch_id,
-    batch_sequence: ack.batch_sequence,
-    idempotency_key: idempotencyKey,
-    payload_hash_version: ack.payload_hash_version,
-    payload_hash: ack.payload_hash,
-    submitted_count: ack.submitted_count,
-    acceptedCount: ack.accepted_count,
-    rejectedCount: ack.rejected_count,
-    outcome: ack.outcome,
-    evidenceScope: ack.evidence_scope,
-    receiptFormatVersion: ack.receipt_format_version,
-    receiptKeyVersion: ack.receipt_key_version,
-    receiptSignature: ack.receipt_signature,
-    sampleResults: ack.sample_results,
-  };
-}
-
-const serverEvidenceSchema = z.object({
-  trip_id: z.string().uuid(),
-  batches: z.array(pingBatchAckSchema.extend({ idempotency_key: z.string().min(1) })),
-});
 
 /**
  * The signed receipts the server holds for this driver's trip. A device with

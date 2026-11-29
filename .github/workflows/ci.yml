@@ -526,3 +526,130 @@ jobs:
           name: r59-real-stack
           path: frontend/test-results/r59-real-stack
           retention-days: 14
+
+  driver_app:
+    name: driver app · types · lint · jest
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: driver-app
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Verify exact candidate SHA
+        uses: ./.github/actions/verify-candidate-sha
+        with:
+          candidate-sha: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: frontend/.nvmrc
+          cache: npm
+          cache-dependency-path: |
+            frontend/package-lock.json
+            driver-app/package-lock.json
+      # The app imports pure modules from ../frontend/src/lib (contract §11 item 17).
+      - run: npm ci
+        working-directory: frontend
+      - run: npm ci
+      # API types come from frontend/src/lib/api/schema.d.ts, whose drift check runs in
+      # the quality job; typecheck here fails if the app no longer matches them.
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm run test:coverage
+
+  android_apk:
+    name: driver app · Android test APK
+    # Same-repo pull requests and master pushes only: forks get no signing secrets.
+    if: ${{ github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: driver-app
+    env:
+      EXPO_PUBLIC_API_BASE_URL: https://23-88-42-94.sslip.io
+      EXPO_PUBLIC_WEBSITE_BASE_URL: https://23-88-42-94.sslip.io
+      CARDVERT_ANDROID_PACKAGE: com.terraxmedia.cardvert.driver.preview
+      # Test-only preview certificate (not secret; README "Test signing").
+      ANDROID_PREVIEW_CERT_SHA256: 71b4fc16c986b00c138b08aa4c4f0e6729e469f581c97fe4620aa572698c65b0
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Verify exact candidate SHA
+        uses: ./.github/actions/verify-candidate-sha
+        with:
+          candidate-sha: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: frontend/.nvmrc
+          cache: npm
+          cache-dependency-path: |
+            frontend/package-lock.json
+            driver-app/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: android-actions/setup-android@v3
+      - run: npm ci
+        working-directory: frontend
+      - run: npm ci
+      - name: Install the test signing key
+        id: signing
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_PREVIEW_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            # Dependabot and other secretless runs still prove the build, unsigned for release.
+            echo "::warning::No preview signing secret; building without uploading an APK"
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          keystore="$RUNNER_TEMP/cardvert-preview.p12"
+          (umask 077 && printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$keystore")
+          echo "CARDVERT_ANDROID_KEYSTORE_FILE=$keystore" >> "$GITHUB_ENV"
+          echo "signed=true" >> "$GITHUB_OUTPUT"
+      # plugins/with-release-signing.js wires the key into the regenerated build.gradle.
+      - run: npx expo prebuild --platform android --clean
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Build the release APK (arm64-v8a only)
+        working-directory: driver-app/android
+        env:
+          CARDVERT_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_PREVIEW_KEYSTORE_PASSWORD }}
+          CARDVERT_ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_PREVIEW_KEY_ALIAS }}
+          CARDVERT_ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_PREVIEW_KEY_PASSWORD }}
+        run: >-
+          ./gradlew assembleRelease --no-daemon
+          -PreactNativeArchitectures=arm64-v8a
+          "-Dorg.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g"
+      - name: Check the APK signer and name the artifact
+        id: apk
+        if: steps.signing.outputs.signed == 'true'
+        env:
+          CANDIDATE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          apk=android/app/build/outputs/apk/release/app-release.apk
+          build_tools="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -n 1)"
+          signer="$("$build_tools/apksigner" verify --print-certs "$apk" \
+            | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')"
+          if [ "$signer" != "$ANDROID_PREVIEW_CERT_SHA256" ]; then
+            echo "::error::APK is not signed with the preview test key (got '$signer')"
+            exit 1
+          fi
+          name="cardvert-driver-preview-${CANDIDATE_SHA::7}.apk"
+          mkdir -p "$RUNNER_TEMP/apk"
+          cp "$apk" "$RUNNER_TEMP/apk/$name"
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        if: steps.signing.outputs.signed == 'true'
+        with:
+          name: ${{ steps.apk.outputs.name }}
+          path: ${{ runner.temp }}/apk/${{ steps.apk.outputs.name }}
+          if-no-files-found: error
+          retention-days: 30
+      - name: Remove the signing key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/cardvert-preview.p12"

@@ -1,0 +1,39 @@
+import { fireEvent, render, screen } from "@testing-library/react-native";
+import { Button } from "../src/components/Button";
+import { Field } from "../src/components/Field";
+import { Notice } from "../src/components/Notice";
+
+describe("basic components", () => {
+  it("Button presses and honours disabled", async () => {
+    const onPress = jest.fn();
+    await render(
+      <>
+        <Button title="Start trip" size="large" onPress={onPress} />
+        <Button title="Decline" variant="danger" disabled onPress={onPress} />
+        <Button title="Back" variant="ghost" onPress={onPress} />
+      </>,
+    );
+    await fireEvent.press(screen.getByRole("button", { name: "Start trip" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Decline" }));
+    expect(onPress).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("button", { name: "Decline" }).props.accessibilityState).toMatchObject({ disabled: true });
+  });
+
+  it("Field shows its label and error", async () => {
+    const onChangeText = jest.fn();
+    await render(<Field label="Email" error="Enter your email." onChangeText={onChangeText} />);
+    await fireEvent.changeText(screen.getByLabelText("Email"), "a@example.com");
+    await fireEvent(screen.getByLabelText("Email"), "focus");
+    await fireEvent(screen.getByLabelText("Email"), "blur");
+    expect(onChangeText).toHaveBeenCalledWith("a@example.com");
+    expect(screen.getByRole("alert")).toHaveProperty("props.children", "Enter your email.");
+  });
+
+  it("Notice uses the web's unavailable wording and retries", async () => {
+    const onRetry = jest.fn();
+    await render(<Notice title="Today’s earnings unavailable" detail="Try again." onRetry={onRetry} />);
+    expect(screen.getByText("Can't load this right now")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Reconnect and try again →" }));
+    expect(onRetry).toHaveBeenCalled();
+  });
+});

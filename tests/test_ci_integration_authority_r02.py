@@ -252,7 +252,17 @@ def test_backend_job_limits_browser_dependencies_to_the_owning_shard(workflow: d
 
 @pytest.mark.parametrize(
     "job_name",
-    ("backend_static", "backend_tests", "backend", "quality", "coverage", "e2e", "r59_real_stack"),
+    (
+        "backend_static",
+        "backend_tests",
+        "backend",
+        "quality",
+        "coverage",
+        "e2e",
+        "r59_real_stack",
+        "driver_app",
+        "android_apk",
+    ),
 )
 def test_every_job_binds_evidence_to_the_candidate_sha(workflow: dict, job_name: str) -> None:
     """Evidence from a synthetic merge commit is evidence for a SHA nobody can re-check."""
@@ -441,6 +451,8 @@ def test_job_timeouts_and_master_concurrency(workflow):
         "coverage": 10,
         "e2e": 30,
         "r59_real_stack": 30,
+        "driver_app": 15,
+        "android_apk": 45,
     }
 
 

@@ -1,9 +1,15 @@
 from pathlib import Path
 
 from fastapi import Request
+from native_driver_edge import (
+    NATIVE_PAIRS,
+    architecture_native_pairs,
+    caddyfile_native_pairs,
+)
 
 from app.core.config import Settings
-from app.core.rate_limit import login_client_ip
+from app.core.rate_limit import login_client_ip, registration_client_ip
+from scripts.release_contract import LOGIN_TRUSTED_PROXY_CIDRS, read_env_file
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -51,11 +57,54 @@ def test_edge_replaces_every_supported_forwarding_identity() -> None:
         "X-Azure-ClientIP",
         "X-Envoy-External-Address",
     ):
-        assert caddyfile.count(f"header_up -{header}") == 2
+        assert caddyfile.count(f"header_up -{header}") == 3
     assert "header_up -X-Client-IP" not in caddyfile
     assert "header_up -X-Request-ID" not in caddyfile
-    assert caddyfile.count("header_up X-Client-IP {http.request.remote.host}") == 2
-    assert caddyfile.count("header_up X-Request-ID {http.request.uuid}") == 2
+    assert caddyfile.count("header_up X-Client-IP {http.request.remote.host}") == 3
+    assert caddyfile.count("header_up X-Request-ID {http.request.uuid}") == 3
+    # Health/webhooks, the native driver route and the website: nothing else.
+    assert caddyfile.count("reverse_proxy ") == 3
+
+
+def test_only_the_native_route_marks_a_request_as_the_driver_app() -> None:
+    caddyfile = (ROOT / "Caddyfile").read_text()
+    site, native_route = caddyfile.split("\thandle @native_api {\n", 1)
+    native_route, website = native_route.split("\n\thandle {\n", 1)
+
+    # Stripped for every request before any route runs, then set on one route.
+    assert site.count("\n\trequest_header -X-Cardvert-Native-Client\n") == 1
+    assert caddyfile.count("X-Cardvert-Native-Client") == 2
+    assert "\t\t\theader_up X-Cardvert-Native-Client 1\n" in native_route
+    assert "reverse_proxy api:8000 {" in native_route
+    assert "reverse_proxy frontend:3000 {" in website
+
+
+def test_native_route_lists_exactly_the_reviewed_method_and_path_pairs() -> None:
+    caddyfile = (ROOT / "Caddyfile").read_text()
+    architecture = (ROOT / "docs/architecture.md").read_text()
+
+    assert caddyfile_native_pairs(caddyfile) == list(NATIVE_PAIRS)
+    assert architecture_native_pairs(architecture) == list(NATIVE_PAIRS)
+    # One matcher holds the whole list, anchored at both ends.
+    matcher = caddyfile.split("@native_api expression <<CEL\n", 1)[1].split("\n\tCEL\n", 1)[0]
+    assert matcher.startswith(
+        '\t\t({http.request.method} + " " + {http.request.uri.path}).matches(\n'
+        '\t\t\t"^(?:GET /api/v1/me"\n'
+    )
+    assert matcher.endswith('\n\t\t\t+ ")$")')
+    assert matcher.count("\n") == len(NATIVE_PAIRS) + 1
+
+
+def test_native_route_caps_every_body_and_only_trip_end_gets_the_larger_cap() -> None:
+    caddyfile = (ROOT / "Caddyfile").read_text()
+    native_route = caddyfile.split("\thandle @native_api {\n", 1)[1].split("\n\thandle {\n", 1)[0]
+
+    assert (
+        "\t\t@native_trip_end path_regexp ^/api/v1/driver/trips/[^/]+/end$\n"
+        "\t\trequest_body @native_trip_end {\n\t\t\tmax_size 2097152\n\t\t}\n"
+        "\t\t@native_small_body not path_regexp ^/api/v1/driver/trips/[^/]+/end$\n"
+        "\t\trequest_body @native_small_body {\n\t\t\tmax_size 65536\n\t\t}\n"
+    ) in native_route
 
 
 def test_bundled_data_services_are_tls_only_and_materialize_private_keys() -> None:
@@ -91,10 +140,12 @@ def test_example_environment_requires_external_tls_material_and_no_global_regist
     assert "DRIVER_REGISTRATION_RATE_LIMIT_GLOBAL" not in example
 
 
-def test_exact_frontend_peer_relays_distinct_edge_ips_and_rejects_forgery() -> None:
+def test_exact_frontend_and_edge_peers_relay_distinct_client_ips_and_reject_forgery() -> None:
+    example = read_env_file(ROOT / "production.env.example")
+    assert example["LOGIN_RATE_LIMIT_TRUSTED_PROXY_CIDRS"] == LOGIN_TRUSTED_PROXY_CIDRS
     settings = Settings(
         login_rate_limit_trust_client_ip_header=True,
-        login_rate_limit_trusted_proxy_cidrs="10.255.254.10/32",
+        login_rate_limit_trusted_proxy_cidrs=LOGIN_TRUSTED_PROXY_CIDRS,
     )
 
     def request(peer: str, client_ip: str) -> Request:
@@ -113,4 +164,13 @@ def test_exact_frontend_peer_relays_distinct_edge_ips_and_rejects_forgery() -> N
 
     assert login_client_ip(request("10.255.254.10", "198.51.100.8"), settings) == "198.51.100.8"
     assert login_client_ip(request("10.255.254.10", "203.0.113.9"), settings) == "203.0.113.9"
-    assert login_client_ip(request("10.255.254.11", "198.51.100.8"), settings) == "10.255.254.11"
+    # The edge's fixed address: the native driver route's real client address.
+    assert login_client_ip(request("10.255.254.20", "198.51.100.8"), settings) == "198.51.100.8"
+    assert login_client_ip(request("10.255.254.20", "203.0.113.9"), settings) == "203.0.113.9"
+    # Any other peer on the private network is not believed.
+    for peer in ("10.255.254.11", "10.255.254.19", "10.255.254.21", "10.255.254.2"):
+        assert login_client_ip(request(peer, "198.51.100.8"), settings) == peer
+    # Registration limits still believe nobody (unchanged in this stage).
+    assert registration_client_ip(request("10.255.254.20", "198.51.100.8"), Settings()) == (
+        "10.255.254.20"
+    )

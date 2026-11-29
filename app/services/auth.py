@@ -41,7 +41,7 @@ from app.core.security import (
     verify_password,
     verify_password_async,
 )
-from app.models.user import User, UserStatus
+from app.models.user import User, UserRole, UserStatus
 from app.services.audit import create_audit_event
 from app.services.users import normalize_email, validate_password_length
 
@@ -51,13 +51,18 @@ class AuthCommandError(Exception):
 
     ``audited`` marks a failure whose audit event is already written in the
     caller's transaction. The caller must commit before surfacing ``error``, or
-    the evidence of the failure rolls back with it.
+    the evidence of the failure rolls back with it. ``credentials_proven`` marks
+    a refusal that came after the password was verified, so it is not a guessing
+    attempt and must not count against the sign-in rate limits.
     """
 
-    def __init__(self, error: AppError, *, audited: bool = False) -> None:
+    def __init__(
+        self, error: AppError, *, audited: bool = False, credentials_proven: bool = False
+    ) -> None:
         super().__init__(error.message)
         self.error = error
         self.audited = audited
+        self.credentials_proven = credentials_proven
 
 
 @dataclass(frozen=True)
@@ -259,12 +264,24 @@ async def revoke_user_sessions(
     )
 
 
-async def login_with_password(session: AsyncSession, *, email: str, password: str) -> User:
+def driver_app_only_error() -> AppError:
+    """D177: the native driver app's route serves driver accounts only."""
+    return AppError(
+        "DRIVER_APP_ONLY",
+        "This app is for Cardvert drivers.",
+        status_code=status.HTTP_403_FORBIDDEN,
+    )
+
+
+async def login_with_password(
+    session: AsyncSession, *, email: str, password: str, driver_only: bool = False
+) -> User:
     """Admit a sign-in against the locked live user row.
 
-    Credentials are proven before status is consulted, so a wrong password on a
-    contained account is indistinguishable from a wrong password on an unknown
-    one and suspension stays undisclosed.
+    Credentials are proven before status or role is consulted, so a wrong
+    password on a contained account is indistinguishable from a wrong password
+    on an unknown one, and suspension and role stay undisclosed. ``driver_only``
+    (the native driver app, D177) refuses every other role without a session.
     """
     await _serialize_login_attempts(session, email)
     user = await _lock_user_by_email(session, email)
@@ -291,6 +308,18 @@ async def login_with_password(session: AsyncSession, *, email: str, password: st
                 status_code=status.HTTP_403_FORBIDDEN,
             ),
             audited=True,
+        )
+    if driver_only and user.role != UserRole.DRIVER:
+        await create_audit_event(
+            session,
+            actor_user_id=user.id,
+            action="auth.login.failed",
+            entity_type="authentication",
+            entity_id=str(user.id),
+            metadata={"email": user.email, "reason": "driver_app_only"},
+        )
+        raise AuthCommandError(
+            driver_app_only_error(), audited=True, credentials_proven=True
         )
     await create_audit_event(
         session,
