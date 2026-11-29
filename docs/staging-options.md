@@ -125,7 +125,7 @@ The public edge must remove both inbound `X-Client-IP` and `X-Forwarded-For` and
 - `LOGIN_RATE_LIMIT_TRUST_CLIENT_IP_HEADER=true`; and
 - FastAPI's direct `request.client.host` belongs to `LOGIN_RATE_LIMIT_TRUSTED_PROXY_CIDRS`.
 
-The allowlist contains the internal BFF/Next peer CIDR, because the request path is `client → edge → Next → FastAPI`; it does not contain an assumed browser or edge address. Empty means no trusted proxy.
+The allowlist contains the internal BFF/Next peer CIDR, because the browser request path is `client → edge → Next → FastAPI`. Since D177 it also contains the edge's own fixed `/32`, because the native driver app's allowlisted calls go `app → edge → FastAPI`. It never contains a browser address or a whole network. Empty means no trusted proxy.
 
 Before enabling trust, unpublish **both** frontend `3100:3000` and API `8000:8000` mappings, along with database/cache mappings. Otherwise an attacker can bypass the stripping edge, send a forged header directly to Next, and have the allowlisted BFF relay it. Verify from outside the private network that only 80/443 are reachable, then test forged-header rejection and distinct real client buckets.
 

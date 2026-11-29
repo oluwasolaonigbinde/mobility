@@ -1,0 +1,12 @@
+node_modules/
+.expo/
+dist/
+coverage/
+android/
+ios/
+*.jks
+*.keystore
+*.p12
+.env
+.env.*
+npm-debug.*

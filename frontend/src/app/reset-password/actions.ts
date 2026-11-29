@@ -2,21 +2,14 @@
 
 import { unstable_rethrow } from "next/navigation";
 
-import { z } from "zod";
 import { createApiClient } from "@/lib/api/client";
 import { ApiError } from "@/lib/api/errors";
 import { publicActionError } from "@/lib/api/public-action-error";
-
-const completeSchema = z
-  .object({
-    token: z.string().trim().min(1).max(512),
-    newPassword: z.string().min(12, "Use at least 12 characters"),
-    confirmPassword: z.string(),
-  })
-  .refine((value) => value.newPassword === value.confirmPassword, {
-    path: ["confirmPassword"],
-    message: "Passwords do not match",
-  });
+import {
+  PASSWORD_RESET_COMPLETE_ERRORS,
+  PASSWORD_RESET_COPY,
+  passwordResetCompleteSchema,
+} from "@/lib/auth/password-rules";
 
 export interface PasswordResetCompleteState {
   error?: string;
@@ -42,13 +35,13 @@ async function completePasswordAction(
   formData: FormData,
   invite: boolean,
 ): Promise<PasswordResetCompleteState> {
-  const parsed = completeSchema.safeParse({
+  const parsed = passwordResetCompleteSchema.safeParse({
     token: formData.get("token"),
     newPassword: formData.get("new_password"),
     confirmPassword: formData.get("confirm_password"),
   });
   if (!parsed.success) {
-    return { error: parsed.error.issues[0]?.message ?? "Check the password fields." };
+    return { error: parsed.error.issues[0]?.message ?? PASSWORD_RESET_COPY.checkFields };
   }
   try {
     await createApiClient().POST(
@@ -66,20 +59,19 @@ async function completePasswordAction(
       error: publicActionError(
         error,
         {
-          PASSWORD_RESET_INVALID: "This reset link is invalid, expired, or already used.",
+          ...PASSWORD_RESET_COMPLETE_ERRORS,
           ADVERTISER_INVITE_INVALID:
             "This invite link is invalid, expired, or already used. Ask Terrax for a new invite.",
-          PASSWORD_TOO_SHORT: "Use at least 12 characters.",
         },
         invite
           ? "The invite couldn't be completed. Ask Terrax for a new invite."
-          : "The password could not be reset. Request a new link and try again.",
+          : PASSWORD_RESET_COPY.resetFailed,
       ),
     };
   }
   return {
     done: invite
       ? "Your login is ready. Sign in with your new password."
-      : "Password reset completed. Sign in with your new password.",
+      : PASSWORD_RESET_COPY.resetDone,
   };
 }

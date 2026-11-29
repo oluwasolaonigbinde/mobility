@@ -1,4 +1,7 @@
 import asyncio
+import itertools
+import os
+import re
 import threading
 from datetime import UTC, datetime, timedelta
 
@@ -12,10 +15,14 @@ from conftest import (
     fetch_user_by_email,
 )
 from fastapi.routing import APIRoute
+from redis import Redis as SyncRedis
+from redis.asyncio import Redis
 from starlette import status as http_status
 
-from app.api.v1.dependencies import get_current_user, oauth2_scheme
+from app.api.v1.dependencies import get_current_user, get_login_rate_limiter, oauth2_scheme
 from app.api.v1.project_feedback import optional_submitter_user_id
+from app.core.config import Settings
+from app.core.rate_limit import RateLimitDecision, RedisLoginRateLimiter
 from app.models.user import UserRole, UserStatus
 from app.services.users import get_user_by_email
 
@@ -708,3 +715,268 @@ def test_me_returns_user_and_advertiser_organization_context(
         "membership_status": "active",
     }
     assert "password_hash" not in response.text
+
+
+# --- D177 / REQ-343: the native driver app's route serves drivers only --------
+#
+# The edge strips X-Cardvert-Native-Client from every incoming request and sets
+# it only on the driver app's route, so these tests send it as the edge would.
+
+NATIVE = {"X-Cardvert-Native-Client": "1"}
+DRIVER_APP_ONLY = {
+    "code": "DRIVER_APP_ONLY",
+    "message": "This app is for Cardvert drivers.",
+    "details": {},
+}
+
+
+def assert_driver_app_only(response) -> None:
+    assert response.status_code == http_status.HTTP_403_FORBIDDEN
+    error = response.json()["error"]
+    assert {name: error[name] for name in DRIVER_APP_ONLY} == DRIVER_APP_ONLY
+    assert "access_token" not in response.text
+
+
+def test_driver_app_admits_a_driver_at_login_and_on_authenticated_calls(
+    db_client, db_sessionmaker
+) -> None:
+    create_test_user(
+        db_sessionmaker, email="driver@example.com", password=PASSWORD, role=UserRole.DRIVER
+    )
+
+    login = db_client.post(
+        "/api/v1/auth/login",
+        json={"email": "driver@example.com", "password": PASSWORD},
+        headers=NATIVE,
+    )
+
+    assert login.status_code == http_status.HTTP_200_OK
+    assert login.json()["user"]["role"] == "driver"
+    headers = {"Authorization": f"Bearer {login.json()['access_token']}", **NATIVE}
+    assert db_client.get("/api/v1/me", headers=headers).status_code == http_status.HTTP_200_OK
+    refreshed = db_client.post("/api/v1/auth/refresh", headers=headers)
+    assert refreshed.status_code == http_status.HTTP_200_OK
+    assert db_client.post("/api/v1/auth/logout", headers=headers).status_code == 204
+    assert [event.action for event in fetch_auth_audit_events(db_sessionmaker)].count(
+        "auth.login.succeeded"
+    ) == 1
+
+
+@pytest.mark.parametrize("role", [UserRole.ADMIN, UserRole.ADVERTISER])
+def test_driver_app_refuses_other_roles_at_login_and_issues_no_session(
+    db_client, db_sessionmaker, role: UserRole
+) -> None:
+    email = f"{role.value}@example.com"
+    created = create_test_user(db_sessionmaker, email=email, password=PASSWORD, role=role)
+
+    refused = db_client.post(
+        "/api/v1/auth/login", json={"email": email, "password": PASSWORD}, headers=NATIVE
+    )
+    wrong_password = db_client.post(
+        "/api/v1/auth/login", json={"email": email, "password": "wrong-password"}, headers=NATIVE
+    )
+
+    assert_driver_app_only(refused)
+    # The role is only disclosed to someone who already holds the password.
+    assert wrong_password.status_code == http_status.HTTP_401_UNAUTHORIZED
+    assert wrong_password.json()["error"]["code"] == "INVALID_CREDENTIALS"
+    events = fetch_auth_audit_events(db_sessionmaker)
+    assert [(event.action, event.event_metadata["reason"]) for event in events] == [
+        ("auth.login.failed", "driver_app_only"),
+        ("auth.login.failed", "invalid_credentials"),
+    ]
+    assert fetch_user_by_email(db_sessionmaker, email).session_version == created.session_version
+    # The same account still signs in on the website, where the edge sets no marker.
+    website = db_client.post("/api/v1/auth/login", json={"email": email, "password": PASSWORD})
+    assert website.status_code == http_status.HTTP_200_OK
+    assert website.json()["user"]["role"] == role.value
+
+
+def test_driver_app_refusal_refunds_a_right_password_and_counts_a_wrong_one(
+    db_client, db_sessionmaker
+) -> None:
+    create_test_user(db_sessionmaker, email="admin@example.com", password=PASSWORD)
+    calls: list[tuple[str, str]] = []
+
+    class RecordingLimiter:
+        async def reserve(self, ip, email):
+            calls.append(("reserve", email))
+            return RateLimitDecision(allowed=True)
+
+        async def record_failure(self, ip, email):
+            calls.append(("failure", email))
+
+        async def release_success(self, ip, email):
+            calls.append(("success", email))
+
+    db_client.app.dependency_overrides[get_login_rate_limiter] = lambda: RecordingLimiter()
+    try:
+        refused = db_client.post(
+            "/api/v1/auth/login",
+            json={"email": "admin@example.com", "password": PASSWORD},
+            headers=NATIVE,
+        )
+        refused_calls, calls[:] = list(calls), []
+        wrong = db_client.post(
+            "/api/v1/auth/login",
+            json={"email": "admin@example.com", "password": "wrong-password"},
+            headers=NATIVE,
+        )
+    finally:
+        db_client.app.dependency_overrides.pop(get_login_rate_limiter, None)
+
+    # The password was proven, so the refusal is refunded like a sign-in.
+    assert_driver_app_only(refused)
+    assert refused_calls == [("reserve", "admin@example.com"), ("success", "admin@example.com")]
+    # A wrong password is still a guess and still counts.
+    assert wrong.status_code == http_status.HTTP_401_UNAUTHORIZED
+    assert calls == [("reserve", "admin@example.com"), ("failure", "admin@example.com")]
+    events = fetch_auth_audit_events(db_sessionmaker)
+    assert [event.event_metadata["reason"] for event in events] == [
+        "driver_app_only",
+        "invalid_credentials",
+    ]
+
+
+def test_driver_app_refusal_never_locks_the_account_out_of_the_website_with_redis(
+    db_client, db_sessionmaker
+) -> None:
+    redis_url = os.environ.get("RATE_LIMIT_TEST_REDIS_URL")
+    if not redis_url:
+        pytest.skip("Redis rate-limit test URL is not configured")
+    create_test_user(db_sessionmaker, email="admin@example.com", password=PASSWORD)
+    settings = Settings(redis_url=redis_url)
+    account_key = "ratelimit:login:acct:admin@example.com"
+    checker = SyncRedis.from_url(redis_url, decode_responses=True)
+    checker.flushdb()
+
+    async def redis_limiter():
+        redis = Redis.from_url(redis_url, decode_responses=True)
+        try:
+            yield RedisLoginRateLimiter(redis, settings)
+        finally:
+            await redis.aclose()
+
+    def sign_in(password: str, headers: dict[str, str] | None = None):
+        return db_client.post(
+            "/api/v1/auth/login",
+            json={"email": "admin@example.com", "password": password},
+            headers=headers or {},
+        )
+
+    db_client.app.dependency_overrides[get_login_rate_limiter] = redis_limiter
+    try:
+        # More right-password attempts through the app than the account limit allows.
+        for _ in range(settings.login_rate_limit_account_max_failures + 2):
+            assert_driver_app_only(sign_in(PASSWORD, NATIVE))
+            assert int(checker.get(account_key) or 0) == 0
+        assert sign_in(PASSWORD).status_code == http_status.HTTP_200_OK
+
+        # Wrong passwords through the app still fill the account bucket and lock it.
+        for attempt in range(1, settings.login_rate_limit_account_max_failures + 1):
+            wrong = sign_in("wrong-password", NATIVE)
+            assert wrong.status_code == http_status.HTTP_401_UNAUTHORIZED
+            assert int(checker.get(account_key)) == attempt
+        assert sign_in(PASSWORD).status_code == http_status.HTTP_429_TOO_MANY_REQUESTS
+    finally:
+        db_client.app.dependency_overrides.pop(get_login_rate_limiter, None)
+        checker.flushdb()
+        checker.close()
+
+
+@pytest.mark.parametrize("role", [UserRole.ADMIN, UserRole.ADVERTISER])
+def test_driver_app_refuses_a_website_token_of_another_role(
+    db_client, db_sessionmaker, role: UserRole
+) -> None:
+    email = f"{role.value}@example.com"
+    create_test_user(db_sessionmaker, email=email, password=PASSWORD, role=role)
+    website = auth_headers(db_client, email, PASSWORD)
+    through_app = {**website, **NATIVE}
+
+    assert_driver_app_only(db_client.get("/api/v1/me", headers=through_app))
+    assert_driver_app_only(db_client.post("/api/v1/auth/refresh", headers=through_app))
+    assert_driver_app_only(
+        db_client.post(
+            "/api/v1/auth/change-password",
+            json={"current_password": PASSWORD, "new_password": NEW_PASSWORD},
+            headers=through_app,
+        )
+    )
+    assert_driver_app_only(db_client.post("/api/v1/auth/logout", headers=through_app))
+    # Nothing happened to the account: the refused logout and password change
+    # left the website session and the password as they were.
+    assert db_client.get("/api/v1/me", headers=website).status_code == http_status.HTTP_200_OK
+    assert auth_headers(db_client, email, PASSWORD)
+
+
+def test_driver_app_refusal_comes_after_authentication_and_before_the_password_gate(
+    db_client, db_sessionmaker
+) -> None:
+    create_test_user(db_sessionmaker, email="admin@example.com", password=PASSWORD)
+    website = auth_headers(db_client, "admin@example.com", PASSWORD)
+    set_must_change_password(db_sessionmaker, "admin@example.com")
+
+    anonymous = db_client.get("/api/v1/me", headers=NATIVE)
+    forged = db_client.get("/api/v1/me", headers={"Authorization": "Bearer forged", **NATIVE})
+    locked = db_client.get("/api/v1/admin/users", headers={**website, **NATIVE})
+
+    assert anonymous.json()["error"]["code"] == "AUTHENTICATION_REQUIRED"
+    assert forged.json()["error"]["code"] == "INVALID_TOKEN"
+    assert_driver_app_only(locked)
+
+
+def test_driver_app_refuses_a_non_driver_on_every_bearer_route(db_client, db_sessionmaker) -> None:
+    create_test_user(db_sessionmaker, email="admin@example.com", password=PASSWORD)
+    create_test_user(
+        db_sessionmaker, email="advertiser@example.com", password=PASSWORD, role=UserRole.ADVERTISER
+    )
+    # Admin and advertiser sessions take turns, so each is refused on half the routes.
+    sessions = itertools.cycle(
+        [
+            {**auth_headers(db_client, email, PASSWORD), **NATIVE}
+            for email in ("admin@example.com", "advertiser@example.com")
+        ]
+    )
+    checked = 0
+
+    for path, route in included_api_routes(db_client.app.routes):
+        calls = dependency_calls(route.dependant)
+        if get_current_user not in calls:
+            # Pre-account routes, and feedback submit, whose optional identity
+            # never blocks a request (the edge does not expose it to the app).
+            assert oauth2_scheme not in calls or optional_submitter_user_id in calls
+            continue
+        target = re.sub(r"\{[^}]+\}", "3f2b8c1e-5d47-4a9b-8e21-7c6d5b4a3f10", path)
+        for method in sorted(route.methods):
+            # The refusal is decided before any path, query or body check.
+            assert_driver_app_only(db_client.request(method, target, headers=next(sessions)))
+            checked += 1
+
+    assert checked > 150
+
+
+def test_driver_app_marker_leaves_pre_account_routes_unchanged(db_client, db_sessionmaker) -> None:
+    create_test_user(db_sessionmaker, email="admin@example.com", password=PASSWORD)
+
+    def both(path: str, payload: dict[str, object]):
+        plain = db_client.post(path, json=payload)
+        through_app = db_client.post(path, json=payload, headers=NATIVE)
+        return plain, through_app
+
+    for path, payload in (
+        ("/api/v1/auth/password-reset/request", {"email": "nobody@example.com"}),
+        (
+            "/api/v1/auth/password-reset/complete",
+            {"token": "not-a-real-token-" + "x" * 32, "new_password": NEW_PASSWORD},
+        ),
+        ("/api/v1/auth/login", {"email": "nobody@example.com", "password": PASSWORD}),
+    ):
+        plain, through_app = both(path, payload)
+
+        assert through_app.status_code == plain.status_code
+        assert through_app.status_code != http_status.HTTP_403_FORBIDDEN
+        plain_body, app_body = plain.json(), through_app.json()
+        for body in (plain_body, app_body):
+            body.get("error", {}).pop("request_id", None)
+        assert app_body == plain_body
+    assert db_client.get("/api/v1/health", headers=NATIVE).status_code == http_status.HTTP_200_OK

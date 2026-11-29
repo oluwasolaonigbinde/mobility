@@ -1,4 +1,4 @@
-import type { ApiClient } from "./client";
+import type { ApiClient } from "./client-type";
 import type { paths } from "./schema";
 
 /** Read failures propagate; callers must show unavailable, never a fabricated zero. */

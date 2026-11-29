@@ -14,8 +14,47 @@ import {
   startTripAction,
   verifyDriverTripOwnershipAction,
 } from "@/app/driver/actions";
+import { fixToPoint, milesBetween } from "@/lib/trips/fix-point";
 import { UNREADABLE_EVIDENCE_CODE, openPingQueue, type PingQueue } from "@/lib/trips/ping-queue";
 import type { EvidenceManifest } from "@/lib/trips/trip-evidence";
+import {
+  AUTO_ENDED_NOTICE,
+  FLUSH_AT_COUNT,
+  FLUSH_INTERVAL_MS,
+  GPS_RETRY_INTERVAL_MS,
+  MAX_BATCH_PINGS,
+  RECOVERY_INTERVAL_MS,
+  REJECTION_LABELS,
+  START_BLOCKED,
+  trackingPresentation,
+} from "@/lib/trips/tracking-presentation";
+import {
+  ARRIVAL_UNCONFIRMED,
+  BATCH_NOT_ACCEPTED,
+  CAPTURE_STORAGE_FAILED,
+  EARLIER_INCOMPLETE,
+  EARLIER_NOT_ACCEPTED,
+  EARLIER_STILL_INCOMPLETE,
+  END_CONFIRM_COMPLETE,
+  END_CONFIRM_INCOMPLETE,
+  END_NOT_CONFIRMED_YET,
+  END_NOT_POSSIBLE,
+  END_UNCONFIRMED,
+  FLUSH_STORAGE_FAILED,
+  JOB_STOPPED,
+  PROTOCOL_UNKNOWN,
+  RECOVERY_FAULT,
+  REJECTION_FALLBACK,
+  SAVE_UNCONFIRMED,
+  SEND_FAILED,
+  SEQUENCE_UNMATCHED,
+  SIGNED_OUT,
+  START_UNCONFIRMED,
+  STATUS_UNCONFIRMED,
+  STORAGE_UNAVAILABLE,
+  UNREADABLE_EVIDENCE,
+  earlierNeedChecking,
+} from "@/lib/trips/tracker-messages";
 import {
   EMPTY_CAPABILITY_SNAPSHOT,
   assessPilotPwa,
@@ -26,143 +65,17 @@ import { Panel } from "@/components/ui/panel";
 import { readinessRows, type ReadinessRow } from "@/lib/pwa/readiness-rows";
 import { Button } from "@/components/ui/button";
 
-const REJECTION_LABELS: Record<string, string> = {
-  INVALID_SPEED: "The recorded speed was too high",
-  INVALID_ACCURACY: "The location wasn't accurate enough",
-  INVALID_RECORDED_AT: "The location update was outside this trip's time",
-  INVALID_ASSIGNMENT_AUTHORITY: "The job was no longer active",
-};
-
 type GpsState = "idle" | "granted" | "denied" | "unavailable";
 type WakeSentinel = EventTarget & { release(): Promise<void>; released?: boolean };
 type NavigatorWithRuntime = Navigator & {
   wakeLock?: { request(type: "screen"): Promise<WakeSentinel> };
 };
 
-const FLUSH_INTERVAL_MS = 15_000;
-const FLUSH_AT_COUNT = 20;
-const MAX_BATCH_PINGS = 40;
 const KEEPALIVE_INTERVAL_MS = 10 * 60_000;
 // While a trip is open and the last session check could not complete, check
 // again soon: End needs a confirmed session and must not wait ten minutes.
 const SESSION_RECHECK_INTERVAL_MS = 20_000;
-const RECOVERY_INTERVAL_MS = 60_000;
-const GPS_RETRY_INTERVAL_MS = 30_000;
 const TRACKING_LOCK = "cardvert-driver-trip-writer-v2";
-
-function trackingPresentation({
-  authorityUncertain,
-  bufferedCount,
-  error,
-  health,
-  hasEvidenceIssue,
-  isSending,
-  online,
-  queueHealthy,
-  session,
-  syncedCount,
-  waitingForGps,
-}: {
-  authorityUncertain: boolean;
-  bufferedCount: number;
-  error?: string;
-  health: "active" | "degraded" | "stopped";
-  hasEvidenceIssue: boolean;
-  isSending: boolean;
-  online: boolean;
-  queueHealthy: boolean;
-  session: CapabilitySnapshot["session"];
-  syncedCount: number;
-  waitingForGps: boolean;
-}) {
-  if (authorityUncertain) {
-    return {
-      label: "Check trip status",
-      detail: "Tracking is paused while Cardvert checks whether this trip is still running.",
-      tone: "text-amber",
-      dot: "bg-amber",
-    } as const;
-  }
-  if (session === "invalid" || hasEvidenceIssue) {
-    return {
-      label: "Needs attention",
-      detail: "Some trip updates need attention. Follow the message below before continuing.",
-      tone: "text-coral",
-      dot: "bg-coral",
-    } as const;
-  }
-  if (bufferedCount > 0 && !online && queueHealthy) {
-    return {
-      label: "Saved on this phone",
-      detail: "Trip updates are safe on this phone and will wait here until Cardvert is online.",
-      tone: "text-amber",
-      dot: "bg-amber",
-    } as const;
-  }
-  if (error) {
-    return {
-      label: "Needs attention",
-      detail: "Some trip updates need attention. Follow the message below before continuing.",
-      tone: "text-coral",
-      dot: "bg-coral",
-    } as const;
-  }
-  if (bufferedCount > 0 && isSending && session === "valid") {
-    return {
-      label: "Sending",
-      detail: "Sending the trip updates saved on this phone.",
-      tone: "text-cyan",
-      dot: "bg-cyan",
-    } as const;
-  }
-  if (bufferedCount > 0 && session !== "valid") {
-    return {
-      label: "Waiting to send",
-      detail: "Trip updates are saved and waiting while Cardvert checks the connection.",
-      tone: "text-amber",
-      dot: "bg-amber",
-    } as const;
-  }
-  if (waitingForGps) {
-    return {
-      label: "Waiting for GPS",
-      detail:
-        "The phone has lost its location for now. Cardvert keeps trying and records again when GPS returns.",
-      tone: "text-amber",
-      dot: "bg-amber",
-    } as const;
-  }
-  if (health !== "active") {
-    return {
-      label: "Paused",
-      detail: "No new locations are being recorded until the phone is ready to track again.",
-      tone: "text-amber",
-      dot: "bg-amber",
-    } as const;
-  }
-  if (isSending) {
-    return {
-      label: "Sending",
-      detail: "Sending the trip updates saved on this phone.",
-      tone: "text-cyan",
-      dot: "bg-cyan",
-    } as const;
-  }
-  if (syncedCount > 0) {
-    return {
-      label: "Sent",
-      detail: "Everything saved for this trip has reached Cardvert. Tracking continues on screen.",
-      tone: "text-green",
-      dot: "bg-green animate-pulse-dot",
-    } as const;
-  }
-  return {
-    label: "Tracking",
-    detail: "Cardvert is recording this trip while the app stays open on screen.",
-    tone: "text-green",
-    dot: "bg-green animate-pulse-dot",
-  } as const;
-}
 
 function passiveSnapshot(activeTrip: boolean): CapabilitySnapshot {
   if (typeof window === "undefined") return { ...EMPTY_CAPABILITY_SNAPSHOT, activeTrip };
@@ -188,9 +101,6 @@ function passiveSnapshot(activeTrip: boolean): CapabilitySnapshot {
   };
 }
 
-const START_BLOCKED = "You can't start a trip yet. Fix this first:";
-const AUTO_ENDED_NOTICE =
-  "Your last trip ended on its own after 2 hours with no location. Miles already sent still count.";
 const autoEndedNoticeKey = (tripId: string) => `cardvert.trip-auto-ended-notice.${tripId}`;
 
 export function TripTracker({
@@ -360,7 +270,7 @@ export function TripTracker({
         response.status === 403 ||
         response.type === "opaqueredirect"
       ) {
-        invalidateIdentity("You've been signed out. Sign in again to carry on.");
+        invalidateIdentity(SIGNED_OUT);
         return "invalid" as const;
       }
       patchRuntime({ online: true, session: "unavailable" });
@@ -636,10 +546,7 @@ export function TripTracker({
           if (!protocolVersion) {
             const authority = await getTripEvidenceAuthorityAction(tripId).catch(() => null);
             if (!authority) {
-              if (mountedRef.current)
-                setError(
-                  "Cardvert couldn't check how this trip's locations should be saved. Try again.",
-                );
+              if (mountedRef.current) setError(PROTOCOL_UNKNOWN);
               return;
             }
             protocolVersion = authority.protocolVersion;
@@ -658,8 +565,7 @@ export function TripTracker({
               evidenceProtocolVersion: protocolVersion,
               pings: batch.pings,
             }).catch((): Awaited<ReturnType<typeof sendPingBatchAction>> => ({
-              error:
-                "Cardvert couldn't receive these updates. They are saved on this phone and will be tried again.",
+              error: SEND_FAILED,
               retryable: true,
               acknowledged: false,
             }));
@@ -682,10 +588,7 @@ export function TripTracker({
                   backlog = await queue.listBatches(tripId);
                   continue;
                 }
-                if (mountedRef.current)
-                  setError(
-                    "Cardvert couldn't match this trip's saved locations. They are kept on this phone and will be tried again.",
-                  );
+                if (mountedRef.current) setError(SEQUENCE_UNMATCHED);
                 break;
               }
               if (result.deferred) {
@@ -697,10 +600,7 @@ export function TripTracker({
                 // Only for the trip actually being tracked — draining an older
                 // trip must never halt the current one's capture.
                 if (tripRef.current?.id === tripId) stopWatch();
-                if (mountedRef.current)
-                  setError(
-                    "This job has stopped. Your saved trip updates will be sent when you end the trip.",
-                  );
+                if (mountedRef.current) setError(JOB_STOPPED);
                 break;
               }
               if (result.retryable === false) {
@@ -708,27 +608,18 @@ export function TripTracker({
                   status: result.terminalStatus,
                   code: result.terminalCode,
                 });
-                if (mountedRef.current)
-                  setError(
-                    "Some location updates were not accepted. They remain on this phone for support to check.",
-                  );
+                if (mountedRef.current) setError(BATCH_NOT_ACCEPTED);
                 continue;
               }
               if (mountedRef.current) setError(result.error);
               break;
             }
             if (!result.acknowledged) {
-              if (mountedRef.current)
-                setError(
-                  "Cardvert could not confirm these location updates arrived. Keep the app open while it checks.",
-                );
+              if (mountedRef.current) setError(ARRIVAL_UNCONFIRMED);
               break;
             }
             if (!result.receipt) {
-              if (mountedRef.current)
-                setError(
-                  "Cardvert could not confirm these location updates were saved. Keep the app open while it checks.",
-                );
+              if (mountedRef.current) setError(SAVE_UNCONFIRMED);
               break;
             } else {
               await queue.acknowledgeBatch(batch, result.receipt);
@@ -739,9 +630,7 @@ export function TripTracker({
           storageBrokenRef.current = true;
           if (mountedRef.current) {
             setStorageReady(false);
-            setError(
-              "This phone could not save new location updates, so tracking stopped. Earlier saved updates remain on the phone.",
-            );
+            setError(FLUSH_STORAGE_FAILED);
           }
           stopWatch();
           patchRuntime({ indexedDb: "failed", durableQueue: "failed" });
@@ -787,20 +676,7 @@ export function TripTracker({
           const queue = queueRef.current;
           if (!queue || !identityValidRef.current) return;
           void queue
-            .addPing(tripId, {
-              recorded_at: new Date(position.timestamp).toISOString(),
-              lat: position.coords.latitude,
-              lon: position.coords.longitude,
-              accuracy_m: position.coords.accuracy ?? null,
-              speed_mps: position.coords.speed ?? null,
-              heading_degrees:
-                position.coords.heading !== null &&
-                Number.isFinite(position.coords.heading) &&
-                position.coords.heading >= 0 &&
-                position.coords.heading < 360
-                  ? position.coords.heading
-                  : null,
-            })
+            .addPing(tripId, fixToPoint(position))
             .then(async () => {
               // Acknowledge the capture only once the durable write has committed.
               if (
@@ -810,16 +686,7 @@ export function TripTracker({
               ) {
                 const previous = previousFix.current;
                 if (previous) {
-                  const radians = Math.PI / 180;
-                  const dLat = (position.coords.latitude - previous.coords.latitude) * radians;
-                  const dLon = (position.coords.longitude - previous.coords.longitude) * radians;
-                  const a =
-                    Math.sin(dLat / 2) ** 2 +
-                    Math.cos(previous.coords.latitude * radians) *
-                      Math.cos(position.coords.latitude * radians) *
-                      Math.sin(dLon / 2) ** 2;
-                  const miles =
-                    (6371000 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a))) / 1609.344;
+                  const miles = milesBetween(previous.coords, position.coords);
                   setRecordedMiles((value) => (value ?? 0) + miles);
                 } else {
                   setRecordedMiles(0);
@@ -837,9 +704,7 @@ export function TripTracker({
               patchRuntime({ indexedDb: "failed", durableQueue: "failed" });
               if (!mountedRef.current) return;
               setStorageReady(false);
-              setError(
-                "This phone could not save location updates, so tracking stopped. Free up storage and ask support for help.",
-              );
+              setError(CAPTURE_STORAGE_FAILED);
             });
         },
         (positionError) => {
@@ -919,9 +784,7 @@ export function TripTracker({
         // Terminal evidence is never resent. Reconciliation below may dispose it,
         // so this wording must stay true after disposal.
         if ((await queue.deadLetterCount(leftoverTripId)) > 0 && mountedRef.current)
-          setError(
-            "Some earlier location updates were not accepted. Contact support before clearing app data.",
-          );
+          setError(EARLIER_NOT_ACCEPTED);
         if ((await queue.unsyncedCount(leftoverTripId)) === 0) {
           const authority = await getTripEvidenceAuthorityAction(leftoverTripId);
           if (authority?.protocolVersion === 2) {
@@ -929,10 +792,7 @@ export function TripTracker({
             if (reconciled.outcome === "ended") {
               if (reconciled.adjudication) {
                 terminalLeftoversRef.current.add(leftoverTripId);
-                if (mountedRef.current)
-                  setError(
-                    "Some earlier location updates could not be sent. That trip's record is incomplete.",
-                  );
+                if (mountedRef.current) setError(EARLIER_INCOMPLETE);
               } else {
                 if (authority.sealReason === "auto_ended") showAutoEndedNotice(leftoverTripId);
                 const receipts = await queue.listReceipts(leftoverTripId);
@@ -954,17 +814,14 @@ export function TripTracker({
                         receipts.flatMap((r) =>
                           (r.sampleResults ?? []).flatMap((result) =>
                             result.rejection_code
-                              ? [
-                                  REJECTION_LABELS[result.rejection_code] ??
-                                    "Location update not accepted",
-                                ]
+                              ? [REJECTION_LABELS[result.rejection_code] ?? REJECTION_FALLBACK]
                               : [],
                           ),
                         ),
                       ),
                     ];
                     setError(
-                      `Earlier location updates need checking: ${rejected} not accepted, ${quarantined} waiting for review. ${reasons.join("; ")}. They remain on this phone and will not be sent again.`,
+                      `${earlierNeedChecking(rejected, quarantined, reasons)} They remain on this phone and will not be sent again.`,
                     );
                   }
                 } else {
@@ -976,10 +833,7 @@ export function TripTracker({
             // so report it once instead of looping every minute.
             else if (reconciled.outcome === "failed") {
               terminalLeftoversRef.current.add(leftoverTripId);
-              if (mountedRef.current)
-                setError(
-                  "Some earlier location updates could not be sent. This trip's record is still incomplete.",
-                );
+              if (mountedRef.current) setError(EARLIER_STILL_INCOMPLETE);
             }
           }
         }
@@ -991,8 +845,7 @@ export function TripTracker({
   const reportRecoveryFault = useCallback(() => {
     // Recovering earlier trips is best-effort: it must never be mistaken for a
     // failed queue open, and must never block capture of the current trip.
-    if (mountedRef.current)
-      setError("Cardvert couldn't restore saved details from earlier trips. Try again.");
+    if (mountedRef.current) setError(RECOVERY_FAULT);
   }, []);
 
   const recoverWithWriter = useCallback(async () => {
@@ -1042,8 +895,8 @@ export function TripTracker({
         patchRuntime({ indexedDb: "failed", durableQueue: "failed" });
         setError(
           (openError as { code?: string } | null)?.code === UNREADABLE_EVIDENCE_CODE
-            ? "Earlier saved trip updates on this phone cannot be read or sent. Contact support for help."
-            : "Your phone couldn't save trip details securely for use offline.",
+            ? UNREADABLE_EVIDENCE
+            : STORAGE_UNAVAILABLE,
         );
       });
     return () => {
@@ -1115,6 +968,11 @@ export function TripTracker({
         await drainLeftovers(tripRef.current?.id ?? null).catch(reportRecoveryFault);
         const ready = await prepareCapture(false);
         if (ready && !cancelled && tripRef.current) beginWatch(tripRef.current.id);
+      }).catch(() => {
+        // Same outcome as a failed Start: no watch, and the driver is told
+        // to check the trip rather than left with an unhandled failure.
+        stopWatch();
+        if (!cancelled && mountedRef.current) setError(STATUS_UNCONFIRMED);
       });
     });
     return () => {
@@ -1261,10 +1119,7 @@ export function TripTracker({
         stopWatch();
         await releaseWake();
         if (!current()) return;
-        setError(
-          result.error ??
-            "Cardvert couldn't confirm whether your trip started. Check its status before trying again.",
-        );
+        setError(result.error ?? START_UNCONFIRMED);
         if (result.outcome === "failed") {
           startUncertainRef.current = false;
           setStartUncertain(false);
@@ -1299,7 +1154,7 @@ export function TripTracker({
         await releaseWake();
         if (!current()) return;
         if (!startUncertainRef.current && !tripRef.current) releaseWriter();
-        setError("Cardvert couldn't confirm your trip status. Check again before continuing.");
+        setError(STATUS_UNCONFIRMED);
       })
       .finally(() => {
         if (current()) {
@@ -1367,9 +1222,7 @@ export function TripTracker({
         pendingEndCompleteRef.current = complete;
         setAuthorityUncertain(true);
         setServerTripVerified(true);
-        setError(
-          "Cardvert hasn't confirmed the trip ended. Try End again; location recording is stopped.",
-        );
+        setError(END_NOT_CONFIRMED_YET);
         return;
       }
       if (current.trip) {
@@ -1500,8 +1353,7 @@ export function TripTracker({
         !releaseWriterRef.current ||
         !assessPilotPwa(runtimeRef.current).actions.end
       ) {
-        if (mountedRef.current)
-          setError("Cardvert couldn't confirm all saved locations, so the trip couldn't be ended.");
+        if (mountedRef.current) setError(END_NOT_POSSIBLE);
         return;
       }
       const [unsynced, deadLetters, receipts] = await Promise.all([
@@ -1516,17 +1368,14 @@ export function TripTracker({
         receipts.every(
           (receipt) => receipt.rejectedCount === 0 && receipt.outcome !== "quarantined",
         );
-      const message = complete
-        ? "End this trip? Tracking stops and your miles are sent to Cardvert."
-        : "Some trip updates have not reached Cardvert or need checking. End this trip? Some miles may not count.";
+      const message = complete ? END_CONFIRM_COMPLETE : END_CONFIRM_INCOMPLETE;
       if (!window.confirm(message)) {
         await reconcileAfterEnd(null);
         return;
       }
       const protocolVersion = protocolByTripRef.current.get(activeTrip.id);
       if (!protocolVersion) {
-        if (mountedRef.current)
-          setError("Cardvert couldn't check how this trip's locations should be saved. Try again.");
+        if (mountedRef.current) setError(PROTOCOL_UNKNOWN);
         return;
       }
       endPhaseRef.current = "submitted";
@@ -1534,8 +1383,7 @@ export function TripTracker({
       if (result.outcome !== "ended") {
         // A late End on a trip the server already ended: notice, not error.
         if (result.outcome === "failed" && (await settleServerEndedTrip(activeTrip.id))) return;
-        if (mountedRef.current)
-          setError(result.error ?? "Cardvert could not confirm whether the trip ended.");
+        if (mountedRef.current) setError(result.error ?? END_UNCONFIRMED);
         authorityUncertainRef.current = true;
         pendingEndCompleteRef.current = complete;
         if (mountedRef.current) setAuthorityUncertain(true);

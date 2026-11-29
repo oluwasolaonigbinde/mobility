@@ -5,7 +5,7 @@ Things only the owner can do or decide, kept in one place so none is lost
 here points to its request where one exists, and this file adds nothing that
 is not also recorded there or in [client-decisions.md](client-decisions.md).
 Agents add an item when it comes up, tick it off with the date when it is done,
-and remind the owner of the open ones at each update. Last updated 27 Nov 2026.
+and remind the owner of the open ones at each update. Last updated 29 Nov 2026.
 
 ## Before real drivers use the Android app (REQ-343)
 
@@ -27,6 +27,30 @@ and remind the owner of the open ones at each update. Last updated 27 Nov 2026.
   check). They will be listed in the stage 1 summary.
 - [ ] **Phone test of each stage** on your Android phone, using the test APK
   link posted at each stage.
+- [x] **One phone per trip** (owner, 29 Nov 2026): a phone switch during a
+  trip isn't a real case.
+  - **The rule:** a trip belongs to the phone that started it. Any other
+    device just sees that the trip is running elsewhere, and sends nothing.
+  - **Dropped:** there is no takeover and no trip token. The server's existing
+    rules decide what counts.
+  - **Resolved:** stage 1 passed its final Sol review on that basis.
+- [ ] **Stage 1 follow-ups.** These don't block; decide whether any is worth
+  doing later.
+  - **Late points:** a phone that stays offline the whole time can still
+    deliver late points to a trip that was ended elsewhere. The server has no
+    check on which device sent them.
+  - **Website:** the website's driver page can still pick up and continue a
+    trip that was started in the app.
+  - **Lost or reinstalled phone:** the trip can't be ended from the app on
+    another phone. It ends from the website or by the server's 2-hour
+    auto-end.
+  - **Paused after a fix:** after GPS or precise location comes back, the
+    screen can still say "Paused" while new locations are being saved.
+  - **End button:** on a trip running elsewhere, End is shown greyed out
+    rather than hidden.
+  - **Real-phone check:** recording with the screen locked, and recovery after
+    Android closes the app, still need checking on a real phone. The tests
+    only simulate them.
 
 ## Domain (REQ-033, REQ-043)
 

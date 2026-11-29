@@ -124,6 +124,9 @@ STAGE_ORDER = (
     "compatibility",
     "traffic",
 )
+# The API believes X-Client-IP for login limits only from the frontend (.10)
+# and, for the native driver route (D177), the edge (.20).
+LOGIN_TRUSTED_PROXY_CIDRS = "10.255.254.10/32,10.255.254.20/32"
 COMPATIBILITY_RECEIPT_MAX_AGE = timedelta(minutes=30)
 COMPATIBILITY_RECEIPT_FUTURE_SKEW = timedelta(0)
 
@@ -770,9 +773,12 @@ def validate_release_environment(
     if (
         not _is_true(environment.get("LOGIN_RATE_LIMIT_RELAY_CLIENT_IP_HEADER"))
         or not _is_true(environment.get("LOGIN_RATE_LIMIT_TRUST_CLIENT_IP_HEADER"))
-        or environment.get("LOGIN_RATE_LIMIT_TRUSTED_PROXY_CIDRS", "").strip() != "10.255.254.10/32"
+        or environment.get("LOGIN_RATE_LIMIT_TRUSTED_PROXY_CIDRS", "").strip()
+        != LOGIN_TRUSTED_PROXY_CIDRS
     ):
-        raise ContractError("Login client-IP forwarding must use the exact private BFF authority")
+        raise ContractError(
+            "Login client-IP forwarding must use the exact private BFF and edge authority"
+        )
     if (
         _is_true(environment.get("DRIVER_REGISTRATION_RATE_LIMIT_TRUST_CLIENT_IP_HEADER"))
         or environment.get("DRIVER_REGISTRATION_RATE_LIMIT_TRUSTED_PROXY_CIDRS", "").strip()
@@ -1373,11 +1379,14 @@ def validate_compose_model(model: Mapping[str, Any]) -> None:
     if (
         frontend_environment.get("LOGIN_RATE_LIMIT_RELAY_CLIENT_IP_HEADER") != "true"
         or api_environment.get("LOGIN_RATE_LIMIT_TRUST_CLIENT_IP_HEADER") != "true"
-        or api_environment.get("LOGIN_RATE_LIMIT_TRUSTED_PROXY_CIDRS") != "10.255.254.10/32"
+        or api_environment.get("LOGIN_RATE_LIMIT_TRUSTED_PROXY_CIDRS") != LOGIN_TRUSTED_PROXY_CIDRS
         or services["frontend"]["networks"]["app"].get("ipv4_address") != "10.255.254.10"
+        or services["edge"]["networks"]["app"].get("ipv4_address") != "10.255.254.20"
         or networks["app"].get("ipam", {}).get("config") != [{"subnet": "10.255.254.0/24"}]
     ):
-        raise ContractError("Login client-IP forwarding topology is not the exact private BFF")
+        raise ContractError(
+            "Login client-IP forwarding topology is not the exact private BFF and edge"
+        )
     for name in ("api", "frontend", "migrate", "worker"):
         service = services.get(name)
         if service is None:

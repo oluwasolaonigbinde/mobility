@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { passwordResetLink, useFragmentToken } from "@/lib/auth/invite-link";
+import { PASSWORD_RESET_COPY } from "@/lib/auth/password-rules";
 import { PasswordResetForm } from "./reset-form";
 
 export function ResetPasswordLink() {
@@ -16,7 +17,7 @@ export function ResetPasswordLink() {
     return (
       <div>
         <p role="alert" className="text-coral text-sm">
-          This reset link is incomplete. Request a new one.
+          {PASSWORD_RESET_COPY.linkIncomplete}
         </p>
         <Link href="/forgot-password" className="text-amber mt-4 inline-block text-sm">
           Request a new link

@@ -404,10 +404,14 @@ This is temporary relief, not a substitute for blocking the source at the edge. 
 
 ### Production trusted-edge authority
 
-The production Compose topology enables login client-IP relay only through the
-exact private frontend address `10.255.254.10/32` on the dedicated
-`10.255.254.0/24` application network. Release preflight rejects disabling the
-relay/trust pair, broadening that CIDR, or moving the frontend address. Do not
+The production Compose topology trusts login client-IP headers from exactly two
+fixed peers on the dedicated `10.255.254.0/24` application network: the
+frontend `10.255.254.10/32` (browser logins relayed by Next) and the edge
+`10.255.254.20/32` (the native driver app's route, D177, which reaches the API
+directly). `LOGIN_RATE_LIMIT_TRUSTED_PROXY_CIDRS` must be exactly
+`10.255.254.10/32,10.255.254.20/32`; update a host's environment file to that
+value in the same deploy that ships the native route. Release preflight rejects
+disabling the relay/trust pair, any other CIDR list, or moving either address. Do not
 copy this authority to a different topology without a new edge review. Its
 required invariants are:
 
@@ -415,14 +419,17 @@ required invariants are:
 2. The proxy discards the inbound `X-Client-IP` value by overwriting it from the accepted socket peer, and does not preserve a client-supplied `X-Forwarded-For` value.
 3. Next passes only that proxy-created value through the login action; it never parses `X-Forwarded-For` itself.
 4. Both API `8000:8000` and frontend `3100:3000` host mappings are unpublished. Postgres and Redis mappings are also unpublished.
-5. `LOGIN_RATE_LIMIT_TRUSTED_PROXY_CIDRS` contains only the BFF container network(s) FastAPI sees as its direct peer. An empty allowlist means trust nobody.
+5. `LOGIN_RATE_LIMIT_TRUSTED_PROXY_CIDRS` contains only the exact peers FastAPI sees directly: the BFF container and, for the native driver route, the edge container. An empty allowlist means trust nobody.
 6. A test proves forged direct headers cannot select a limiter bucket and distinct edge socket peers do receive distinct buckets.
 
 If any condition is absent in a replacement topology, stop release rather than
 falling back to a shared browser-login bucket. The browser-to-API path is
-`browser → edge → Next/BFF → FastAPI`; FastAPI trusts the relayed value only
-when the direct BFF peer is that exact `/32`. Driver-registration header trust
-remains off until its separate BFF relay is reviewed.
+`browser → edge → Next/BFF → FastAPI`, and the driver app's path is
+`app → edge → FastAPI` for the allowlisted calls only; FastAPI trusts the value
+only when its direct peer is one of those two exact `/32` addresses. The edge
+overwrites `X-Client-IP` from the socket peer on every route.
+Driver-registration header trust remains off (REQ-343's last stage adds only
+the edge's `/32` there, with its own review).
 
 ## Post-trip processing worker
 

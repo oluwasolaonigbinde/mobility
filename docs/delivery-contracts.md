@@ -78,6 +78,14 @@ This is the binding detail for the package and checklist entries in [progress.md
   capability-only, never runtime lock ownership. Independent
   PWA/security/architecture review corrections and the D23 deferred-gate
   specialist corrections are integrated. ADR 014; architecture v1.30.
+- **R14-B native contract fixtures (D177 / REQ-343, 27 Nov 2026):** native
+  fixtures now exist in `driver-app/`. `driver-app/__tests__/trip-evidence-shim.test.ts`
+  runs the website's own `frontend/src/lib/trips/trip-evidence.ts` through the
+  app's hashing shim against the shared vectors file
+  `frontend/src/lib/trips/trip-evidence-v2-vectors.json`, and the app's types
+  come from the same generated `frontend/src/lib/api/schema.d.ts`. A change to
+  a §9 baseline or to the vectors therefore reruns both the web R14-B fixtures
+  and the `driver_app` CI job. The 20 Aug 2026 evidence below is unchanged.
 - **R14-B/R17-A build evidence (DONE 20 Aug 2026):** deterministic queue,
   tracker, seal and capability checks passed; the complete live browser suite
   passed across desktop/mobile profiles (55 passed, 3 intentional skips).

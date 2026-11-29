@@ -121,6 +121,17 @@ describe("loginAction", () => {
     await expect(loginAction({}, form)).rejects.toThrow(`redirect:${destination}`);
   });
 
+  it("says sign-in is unavailable when the server answers without a session", async () => {
+    mocks.post.mockResolvedValue({ data: undefined });
+    const form = new FormData();
+    form.set("email", "person@example.test");
+    form.set("password", "password");
+    await expect(loginAction({}, form)).resolves.toEqual({
+      error: "Sign-in is temporarily unavailable. Please try again.",
+      email: "person@example.test",
+    });
+  });
+
   it("requires a password change before following a valid return", async () => {
     mocks.post.mockResolvedValue({
       data: {

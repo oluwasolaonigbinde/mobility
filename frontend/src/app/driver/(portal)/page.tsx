@@ -4,14 +4,13 @@ import { redirect } from "next/navigation";
 import { requireRole } from "@/lib/auth/current-user";
 import { createApiClient } from "@/lib/api/client";
 import { getSessionToken } from "@/lib/auth/session";
-import { formatMoney } from "@/lib/format";
 import { Panel } from "@/components/ui/panel";
 import { DriverDataUnavailable } from "@/components/driver/data-unavailable";
 import { FreshDriverAuthority } from "@/components/driver/fresh-authority";
 import { PhonePrompt } from "@/components/driver/phone-prompt";
 import { loadDriverCampaignJourney } from "@/lib/driver/load-campaign-journey";
 import { loadDailyEarnings } from "@/lib/driver/load-daily-earnings";
-import { watDay } from "@/lib/driver/daily-earnings";
+import { presentHomeEarnings } from "@/lib/driver/daily-earnings";
 import { TripTracker } from "./track/trip-tracker";
 import { JobVisual } from "@/components/driver/job-visual";
 import { frozenJob } from "@/lib/driver/frozen-job";
@@ -31,22 +30,10 @@ export default async function DriverHomePage() {
   const next =
     work.journey.steps.find((step) => step.state === "degraded") ??
     work.journey.steps.find((step) => step.state !== "complete" && step.id !== "tracking");
-  const now = new Date();
-  const today = watDay(now);
-  const yesterday = watDay(new Date(now.getTime() - 86400000));
-  const days = earnings.state === "ready" ? earnings.data.days : null;
-  const weeks =
+  const money =
     earnings.state === "ready"
-      ? earnings.data.totals.filter((total) => Number(total.this_week) !== 0)
-      : [];
-  const todayDays = days?.filter((day) => day.day === today && Number(day.amount) !== 0) ?? [];
-  const lastPaid = days
-    ?.filter((day) => day.paidAt && Number(day.amount) > 0)
-    .sort((a, b) => Date.parse(b.paidAt!) - Date.parse(a.paidAt!))[0];
-  const lastPaidLabel =
-    lastPaid?.paidAt && watDay(new Date(lastPaid.paidAt)) === yesterday
-      ? "Paid yesterday"
-      : lastPaid?.status;
+      ? presentHomeEarnings(earnings.data.days, earnings.data.totals, new Date())
+      : null;
   const noOffer = next?.id === "offer" && /^No (current|campaign) offer/.test(next.title);
   return (
     <FreshDriverAuthority
@@ -177,7 +164,7 @@ export default async function DriverHomePage() {
             )}
           </div>
         </Panel>
-        {days === null ? (
+        {money === null ? (
           <DriverDataUnavailable
             title="Today’s earnings unavailable"
             detail="Try again to check your complete earnings history."
@@ -189,34 +176,22 @@ export default async function DriverHomePage() {
               <IconTile name="wallet" tone="gold" />
               <h2 className="font-semibold">Your earnings</h2>
             </div>
-            {todayDays.length ? (
-              todayDays.map((day) => (
+            {money.today.length ? (
+              money.today.map((day) => (
                 <div key={day.currency}>
-                  <p className="font-display text-2xl font-semibold">
-                    Today {formatMoney(day.amount, day.currency)}
-                  </p>
-                  {Number(day.amount) !== 0 ? (
-                    <p className="text-muted mt-1 text-base">{day.status}</p>
-                  ) : null}
+                  <p className="font-display text-2xl font-semibold">{day.headline}</p>
+                  <p className="text-muted mt-1 text-base">{day.status}</p>
                 </div>
               ))
             ) : (
-              <p className="font-display text-2xl font-semibold">
-                {lastPaid
-                  ? `${formatMoney(lastPaid.amount, lastPaid.currency)} · ${lastPaidLabel}`
-                  : days.length
-                    ? "See your earnings"
-                    : "No earnings yet"}
-              </p>
+              <p className="font-display text-2xl font-semibold">{money.headline}</p>
             )}
-            {todayDays.length && lastPaid ? (
-              <p className="text-muted mt-3 text-base">
-                {formatMoney(lastPaid.amount, lastPaid.currency)} · {lastPaidLabel}
-              </p>
+            {money.today.length && money.lastPaid ? (
+              <p className="text-muted mt-3 text-base">{money.lastPaid}</p>
             ) : null}
-            {weeks.map((total) => (
-              <p key={total.currency} className="text-muted mt-3 text-base">
-                This week {formatMoney(total.this_week, total.currency)}
+            {money.weeks.map((week) => (
+              <p key={week.currency} className="text-muted mt-3 text-base">
+                {week.line}
               </p>
             ))}
             <Link

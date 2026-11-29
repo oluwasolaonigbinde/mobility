@@ -564,8 +564,12 @@ passed/failed observations with notes, without challenge windows to configure.
 
 ### Tracking and stopped time
 
-**Current rule:** In the pilot, drivers use the installable Cardvert app with
-the screen on; native background tracking comes after the pilot (Q10).
+**Current rule:** In the pilot, drivers use a standalone Android driver app
+that keeps tracking during an active trip with the screen off or the phone
+locked, with Android's ongoing "tracking active" notification. The app covers
+the whole driver journey, from applying to earnings and help, so a driver never
+needs the website. Drivers need an Android phone; there are no iPhone drivers. The installable web driver app at
+`/driver` stays for now (client, via owner, 27 Nov 2026; D177 / REQ-343).
 Drivers can continue and end a trip on a new phone while keeping miles already
 received; a location gap over 15 minutes holds pay for review (owner,
 27–29 October 2026, D142 / REQ-259). End remains available after location
@@ -579,6 +583,7 @@ For daily-rate work, **each stop of up to
 continuous stop adds no distance (D39b, D43d).
 
 **History:**
+- **2026-11-27** — Client, via owner: the driver app becomes its own standalone Android app, needed now for the pilot, with screen-off tracking (D177 / REQ-343). Previously the pilot used the screen-on installable web app and native background tracking was to come after the pilot (Q10, D3).
 - **2026-11-04** - REQ-290: raw driver support presentation was removed while Phone check and plain support copy remain. Built in `fc041a64`.
 - **2026-11-03** — Delivery accepted on master. Built in `8c95d630`, `5df44b39`; full CI passed on `1a6d563f`. See the [acceptance evidence](../issues/testing/req271-ci-acceptance-2026-11-03.md).
 - **2026-08-14** — Client confirmed screen-on tracking with driver Start/End (Q10, D18).

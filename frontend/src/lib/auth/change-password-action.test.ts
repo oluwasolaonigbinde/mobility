@@ -1,0 +1,93 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { ApiError } from "@/lib/api/errors";
+
+const mocks = vi.hoisted(() => ({
+  post: vi.fn(),
+  setSessionCookie: vi.fn(),
+  redirect: vi.fn((path: string) => {
+    throw new Error(`redirect:${path}`);
+  }),
+}));
+
+vi.mock("next/navigation", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("next/navigation")>()),
+  redirect: mocks.redirect,
+}));
+vi.mock("@/lib/api/client", () => ({ createApiClient: () => ({ POST: mocks.post }) }));
+vi.mock("@/lib/auth/session", () => ({
+  getSessionToken: vi.fn(async () => "bearer"),
+  setSessionCookie: mocks.setSessionCookie,
+}));
+vi.mock("@/lib/auth/current-user", () => ({ roleHome: (role: string) => `/${role}` }));
+
+import { changePasswordAction } from "./change-password-action";
+
+function form(currentPassword: string, newPassword: string, confirmPassword: string) {
+  const data = new FormData();
+  data.set("currentPassword", currentPassword);
+  data.set("newPassword", newPassword);
+  data.set("confirmPassword", confirmPassword);
+  return data;
+}
+const GOOD = "a long new password";
+
+describe("changePasswordAction", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it("shows the field rules before any request", async () => {
+    await expect(changePasswordAction({}, form("", "short", ""))).resolves.toEqual({
+      fieldErrors: {
+        currentPassword: "Enter your current password",
+        newPassword: "Use at least 12 characters",
+        confirmPassword: "Confirm your new password",
+      },
+    });
+    await expect(changePasswordAction({}, form("old", GOOD, "different text"))).resolves.toEqual({
+      fieldErrors: {
+        currentPassword: undefined,
+        newPassword: undefined,
+        confirmPassword: "Passwords do not match",
+      },
+    });
+    expect(mocks.post).not.toHaveBeenCalled();
+  });
+
+  it("stores the new session and goes home", async () => {
+    mocks.post.mockResolvedValue({
+      data: { access_token: "new", expires_in: 3600, user: { role: "driver" } },
+    });
+    await expect(changePasswordAction({}, form("old", GOOD, GOOD))).rejects.toThrow(
+      "redirect:/driver",
+    );
+    expect(mocks.post).toHaveBeenCalledWith("/api/v1/auth/change-password", {
+      body: { current_password: "old", new_password: GOOD },
+    });
+    expect(mocks.setSessionCookie).toHaveBeenCalledWith("new", 3600);
+  });
+
+  it.each([
+    [{ data: undefined }, { error: "Unexpected empty response from the server." }],
+    [
+      new ApiError(429, { code: "RATE_LIMITED", message: "x" }),
+      { error: "Too many attempts. Please try again shortly." },
+    ],
+    [
+      new ApiError(400, { code: "CURRENT_PASSWORD_INCORRECT", message: "x" }),
+      { fieldErrors: { currentPassword: "Current password is incorrect" } },
+    ],
+    [
+      new ApiError(500, { code: "INTERNAL", message: "backend secret" }),
+      { error: "That didn't work. Please try again." },
+    ],
+  ])("answers %j with fixed wording", async (reply, expected) => {
+    if (reply instanceof ApiError) mocks.post.mockRejectedValue(reply);
+    else mocks.post.mockResolvedValue(reply);
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    await expect(changePasswordAction({}, form("old", GOOD, GOOD))).resolves.toEqual(expected);
+  });
+
+  it("rethrows an unexpected failure", async () => {
+    mocks.post.mockRejectedValue(new TypeError("fetch failed"));
+    await expect(changePasswordAction({}, form("old", GOOD, GOOD))).rejects.toThrow("fetch failed");
+  });
+});

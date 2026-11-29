@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useTransition } from "react";
 import { signOutAction, type SignOutResult } from "@/lib/auth/actions";
+import { SIGN_OUT_UNCONFIRMED } from "@/lib/auth/sign-in-rules";
 
 export const DRIVER_SESSION_CHANNEL = "cardvert-driver-session";
 const SESSION_TAB_ID = `${Date.now()}-${Math.random()}`;
@@ -39,13 +40,13 @@ export async function runSignOutFlow(
   try {
     const result = await action();
     if (result.globalRevocationFailed) {
-      return "Sign-out on every device could not be confirmed. Please try again.";
+      return SIGN_OUT_UNCONFIRMED;
     }
     if (result.globalRevocationConfirmed) notifyDriverLogout();
     navigate("/login");
     return undefined;
   } catch {
-    return "Sign-out on every device could not be confirmed. Please try again.";
+    return SIGN_OUT_UNCONFIRMED;
   }
 }
 

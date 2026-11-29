@@ -301,7 +301,7 @@ def valid_release_environment(tmp_path: Path) -> dict[str, str]:
             "DEMO_LOGIN_ENABLED": "false",
             "LOGIN_RATE_LIMIT_RELAY_CLIENT_IP_HEADER": "true",
             "LOGIN_RATE_LIMIT_TRUST_CLIENT_IP_HEADER": "true",
-            "LOGIN_RATE_LIMIT_TRUSTED_PROXY_CIDRS": "10.255.254.10/32",
+            "LOGIN_RATE_LIMIT_TRUSTED_PROXY_CIDRS": "10.255.254.10/32,10.255.254.20/32",
             "DRIVER_REGISTRATION_RATE_LIMIT_TRUST_CLIENT_IP_HEADER": "false",
             "DRIVER_REGISTRATION_RATE_LIMIT_TRUSTED_PROXY_CIDRS": "",
             "BACKUP_PASSPHRASE_FILE": str(passphrase),
@@ -339,7 +339,10 @@ def test_production_model_has_only_tls_edge_public_and_no_builds() -> None:
     assert services["worker"]["cap_drop"] == ["ALL"]
     assert services["db"]["networks"] == {"data": None}
     assert services["redis"]["networks"] == {"data": None}
-    assert services["edge"]["networks"] == {"app": {}, "edge": {}}
+    assert services["edge"]["networks"] == {
+        "app": {"ipv4_address": "10.255.254.20"},
+        "edge": {},
+    }
     assert model["networks"]["app"]["internal"] is True
     assert model["networks"]["data"]["internal"] is True
 
@@ -354,6 +357,36 @@ def test_compose_contract_rejects_public_data_or_privileged_application() -> Non
     model["services"]["api"]["environment"].pop("TRIP_EVIDENCE_SIGNING_KEY_VERSION")
     with pytest.raises(ContractError, match="TRIP_EVIDENCE_SIGNING_KEY_VERSION"):
         validate_compose_model(model)
+
+
+def test_compose_contract_accepts_only_the_exact_trusted_frontend_and_edge_addresses() -> None:
+    validate_compose_model(production_model(profiles=("release",)))
+
+    def reject(change) -> None:
+        model = production_model(profiles=("release",))
+        change(model["services"], model["networks"])
+        with pytest.raises(ContractError, match="exact private BFF and edge"):
+            validate_compose_model(model)
+
+    def trusted(value: str):
+        return lambda services, _: services["api"]["environment"].update(
+            LOGIN_RATE_LIMIT_TRUSTED_PROXY_CIDRS=value
+        )
+
+    reject(trusted("10.255.254.10/32"))
+    reject(trusted("10.255.254.20/32"))
+    reject(trusted("10.255.254.0/24"))
+    reject(trusted("10.255.254.10/32,10.255.254.20/32,10.255.254.30/32"))
+    reject(lambda services, _: services["edge"]["networks"]["app"].pop("ipv4_address"))
+    reject(
+        lambda services, _: services["edge"]["networks"]["app"].update(ipv4_address="10.255.254.21")
+    )
+    reject(
+        lambda services, _: services["frontend"]["networks"]["app"].update(
+            ipv4_address="10.255.254.20"
+        )
+    )
+    reject(lambda _, networks: networks["app"]["ipam"].update(config=[{"subnet": "10.0.0.0/8"}]))
 
 
 def test_production_compose_preserves_package_configuration_overrides() -> None:
@@ -379,12 +412,17 @@ def test_production_compose_preserves_package_configuration_overrides() -> None:
         validate_compose_model(model)
 
 
-def test_caddy_exposes_only_health_webhooks_and_frontend() -> None:
+def test_caddy_exposes_only_health_webhooks_native_driver_calls_and_frontend() -> None:
     caddyfile = (ROOT / "Caddyfile").read_text()
 
     assert "path /health /api/v1/health* /api/v1/webhooks/*" in caddyfile
-    assert "reverse_proxy api:8000" in caddyfile
-    assert "reverse_proxy frontend:3000" in caddyfile
+    # The API is reached by exactly two routes: health/webhooks and the native
+    # driver app's allowlist (D177). Everything else is the website's.
+    assert caddyfile.count("reverse_proxy api:8000") == 2
+    assert caddyfile.count("handle @public_api {") == 1
+    assert caddyfile.count("handle @native_api {") == 1
+    assert caddyfile.count("\thandle ") == 3
+    assert caddyfile.count("reverse_proxy frontend:3000") == 1
     assert "header_up -X-Forwarded-For" in caddyfile
     assert "log_append request_id {http.request.uuid}" in caddyfile
     assert "log_append request_path {http.request.uri.path}" in caddyfile
@@ -461,6 +499,16 @@ def test_production_builds_pin_base_images_and_dependency_graphs() -> None:
         ("LOGIN_RATE_LIMIT_RELAY_CLIENT_IP_HEADER", "false"),
         ("LOGIN_RATE_LIMIT_TRUST_CLIENT_IP_HEADER", "false"),
         ("LOGIN_RATE_LIMIT_TRUSTED_PROXY_CIDRS", "10.255.254.0/24"),
+        ("LOGIN_RATE_LIMIT_TRUSTED_PROXY_CIDRS", ""),
+        ("LOGIN_RATE_LIMIT_TRUSTED_PROXY_CIDRS", "10.255.254.10/32"),
+        ("LOGIN_RATE_LIMIT_TRUSTED_PROXY_CIDRS", "10.255.254.20/32"),
+        ("LOGIN_RATE_LIMIT_TRUSTED_PROXY_CIDRS", "10.255.254.10/32,10.255.254.21/32"),
+        ("LOGIN_RATE_LIMIT_TRUSTED_PROXY_CIDRS", "10.255.254.10/32,10.255.254.20/31"),
+        (
+            "LOGIN_RATE_LIMIT_TRUSTED_PROXY_CIDRS",
+            "10.255.254.10/32,10.255.254.20/32,10.255.254.30/32",
+        ),
+        ("DRIVER_REGISTRATION_RATE_LIMIT_TRUSTED_PROXY_CIDRS", "10.255.254.20/32"),
         ("DRIVER_REGISTRATION_RATE_LIMIT_TRUST_CLIENT_IP_HEADER", "true"),
         ("DRIVER_REGISTRATION_RATE_LIMIT_TRUSTED_PROXY_CIDRS", "10.0.0.0/8"),
     ],
