@@ -968,6 +968,11 @@ export function TripTracker({
         await drainLeftovers(tripRef.current?.id ?? null).catch(reportRecoveryFault);
         const ready = await prepareCapture(false);
         if (ready && !cancelled && tripRef.current) beginWatch(tripRef.current.id);
+      }).catch(() => {
+        // Same outcome as a failed Start: no watch, and the driver is told
+        // to check the trip rather than left with an unhandled failure.
+        stopWatch();
+        if (!cancelled && mountedRef.current) setError(STATUS_UNCONFIRMED);
       });
     });
     return () => {
