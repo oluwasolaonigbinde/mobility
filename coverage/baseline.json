@@ -6,11 +6,11 @@
   },
   "critical": {
     "backend": {
-      "branch_covered": 6474,
-      "branch_percent": 84.6717,
+      "branch_covered": 6475,
+      "branch_percent": 84.6848,
       "branch_total": 7646,
-      "line_covered": 30452,
-      "line_percent": 94.8188,
+      "line_covered": 30453,
+      "line_percent": 94.8219,
       "line_total": 32116,
       "paths": [
         "app/__init__.py",
@@ -322,12 +322,12 @@
       ]
     },
     "frontend": {
-      "branch_covered": 8523,
-      "branch_percent": 83.379,
-      "branch_total": 10222,
-      "line_covered": 8184,
-      "line_percent": 90.0033,
-      "line_total": 9093,
+      "branch_covered": 8531,
+      "branch_percent": 83.4083,
+      "branch_total": 10228,
+      "line_covered": 8220,
+      "line_percent": 90.0427,
+      "line_total": 9129,
       "paths": [
         "frontend/src/app/admin/advertisers/[organizationId]/company/actions.ts",
         "frontend/src/app/admin/advertisers/[organizationId]/invite-actions.ts",
@@ -724,6 +724,7 @@
         "frontend/src/lib/cx.ts",
         "frontend/src/lib/driver-agreement.ts",
         "frontend/src/lib/driver/api-read.ts",
+        "frontend/src/lib/driver/assignments.ts",
         "frontend/src/lib/driver/bank-name.ts",
         "frontend/src/lib/driver/campaign-journey-loader.ts",
         "frontend/src/lib/driver/campaign-journey.ts",
@@ -735,8 +736,10 @@
         "frontend/src/lib/driver/load-campaign-journey.ts",
         "frontend/src/lib/driver/load-daily-earnings.ts",
         "frontend/src/lib/env.ts",
+        "frontend/src/lib/files/artwork-download.ts",
         "frontend/src/lib/files/creative-upload.ts",
         "frontend/src/lib/files/installation-evidence-upload.ts",
+        "frontend/src/lib/files/installation-photo-upload.ts",
         "frontend/src/lib/files/onboarding-upload.ts",
         "frontend/src/lib/files/use-document-uploads.ts",
         "frontend/src/lib/fonts.ts",
@@ -766,37 +769,29 @@
       ]
     }
   },
-  "eligible_inventory_sha256": "7379797ecdb867fadbb973737dd20035636d2d117c16397b34e98af3a96bee62",
+  "eligible_inventory_sha256": "bbadcc852f46c2796fb513a2d14fcfb350b64004d6c18b5349529792ece4e164",
   "global": {
-    "branch_covered": 14997,
-    "branch_percent": 83.9322,
-    "branch_total": 17868,
-    "line_covered": 38636,
-    "line_percent": 93.7562,
-    "line_total": 41209
+    "branch_covered": 15006,
+    "branch_percent": 83.9543,
+    "branch_total": 17874,
+    "line_covered": 38673,
+    "line_percent": 93.7641,
+    "line_total": 41245
   },
   "policy_sha256": "a9c855e61beb9ace90dcb0372073ee743405ba1a1736725acfe502a1cc36ce99",
   "refresh": {
     "inventory_changes": {
       "added": [
-        "frontend/src/lib/api/client-type.ts",
-        "frontend/src/lib/api/public-action-message.ts",
-        "frontend/src/lib/auth/password-rules.ts",
-        "frontend/src/lib/auth/sign-in-rules.ts",
-        "frontend/src/lib/driver/campaign-journey-loader.ts",
-        "frontend/src/lib/driver/daily-earnings-loader.ts",
-        "frontend/src/lib/driver/driver-read.ts",
-        "frontend/src/lib/trips/fix-point.ts",
-        "frontend/src/lib/trips/tracker-messages.ts",
-        "frontend/src/lib/trips/tracking-presentation.ts",
-        "frontend/src/lib/trips/trip-protocol.ts"
+        "frontend/src/lib/driver/assignments.ts",
+        "frontend/src/lib/files/artwork-download.ts",
+        "frontend/src/lib/files/installation-photo-upload.ts"
       ],
       "removed": []
     },
-    "previous_baseline_sha256": "edeb6925d28fbede46241afa2030ca85660218f12909cf8a3e1959b81cc3eae9",
-    "reason": "REQ-343 stage 1: new shared trip and driver modules under frontend/src/lib, plus seven auth refusal-branch tests; measured by CI run 46298097779 on a8b02bb0"
+    "previous_baseline_sha256": "b9dc37996aff3e186ab9b820c75e3ffb815fbc05b69cfd69333f602cab0c295b",
+    "reason": "REQ-343 stage 2: new shared modules frontend/src/lib/driver/assignments.ts, files/artwork-download.ts, files/installation-photo-upload.ts; measured by CI run 46318852626 on 83ef79ac"
   },
-  "source_parent_sha": "0e3829de58e9af65cbd0fd7be882008bf5505d05",
-  "source_sha256": "1e187964538a9cf50d40935d0472f6c4750c24a59271721bbc43f2cd5a3d4846",
+  "source_parent_sha": "dca8cad46b7cbd00e6c4778b2cc6b2a483893d51",
+  "source_sha256": "fe9bdc79aed46ab3d0f535dd943a6ad9c14a9dcb1522140ed2d161c3e041c744",
   "version": 3
 }
