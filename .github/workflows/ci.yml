@@ -594,6 +594,10 @@ jobs:
           distribution: temurin
           java-version: "17"
       - uses: android-actions/setup-android@v3
+        with:
+          # The action's default list includes the retired "tools" package,
+          # which sdkmanager no longer finds; Gradle fetches the rest itself.
+          packages: platform-tools
       - run: npm ci
         working-directory: frontend
       - run: npm ci
