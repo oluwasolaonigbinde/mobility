@@ -1,0 +1,922 @@
+jest.mock("../src/runtime/hooks", () => jest.requireActual("./helpers/screen-hooks").hooksModule);
+jest.mock("../src/platform/files", () => ({
+  pickPhoto: jest.fn(),
+  sha256File: jest.fn(async () => "ab".repeat(32)),
+  storageFetch: jest.fn(async () => ({ ok: true })),
+  artworkFetch: jest.fn(),
+  writeArtworkFile: jest.fn(),
+  openInPhoneViewer: jest.fn(),
+  expoTempFiles: { deleteFile: jest.fn(), emptyFolder: jest.fn() },
+}));
+jest.mock("../src/platform/expo", () => {
+  let n = 0;
+  const values = new Map<string, string>();
+  return {
+    expoRandom: { randomUUID: () => `00000000-0000-4000-8000-${String(++n).padStart(12, "0")}` },
+    expoSecrets: {
+      getItem: async (key: string) => values.get(key) ?? null,
+      setItem: async (key: string, value: string) => void values.set(key, value),
+      deleteItem: async (key: string) => void values.delete(key),
+    },
+  };
+});
+jest.mock("../src/jobs/artwork", () => ({
+  ...jest.requireActual("../src/jobs/artwork"),
+  downloadJobArtwork: jest.fn(async () => null),
+}));
+jest.mock("../src/jobs/photo-upload", () => ({
+  ...jest.requireActual("../src/jobs/photo-upload"),
+  uploadPhoto: jest.fn(),
+  submitInstallationPhotos: jest.fn(),
+}));
+
+import { createNativeStackNavigator } from "@react-navigation/native-stack";
+import { useNavigation, useRoute, type NavigationProp, type ParamListBase } from "@react-navigation/native";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
+import { AppState, Text, type AppStateStatus } from "react-native";
+import { ApiError } from "@web/lib/api/errors";
+import { downloadJobArtwork } from "../src/jobs/artwork";
+import { submitInstallationPhotos, uploadPhoto } from "../src/jobs/photo-upload";
+import { setTempFileSystem, trackTempFile, trackedTempFiles, purgeTempFiles } from "../src/jobs/temp-files";
+import { openInPhoneViewer, pickPhoto, writeArtworkFile } from "../src/platform/files";
+import { JobsScreen } from "../src/screens/JobsScreen";
+import { APP_COPY } from "../src/screens/app-copy";
+import { api, resetHooks, setSession, wrap } from "./helpers/screen-hooks";
+
+/**
+ * The website's Jobs page tests (`driver/(portal)/assignments/page.test.tsx`,
+ * `assignment-actions.test.tsx`, `installation-evidence-actions.test.tsx`), ported to
+ * the app's Jobs screen, plus the app's own photo, artwork and temporary-file rules.
+ */
+
+const upload = uploadPhoto as jest.Mock;
+const submit = submitInstallationPhotos as jest.Mock;
+const pick = pickPhoto as jest.Mock;
+const artwork = downloadJobArtwork as jest.Mock;
+const fs = { deleteFile: jest.fn(), emptyFolder: jest.fn() };
+
+const ASSIGNMENT_ID = "00000000-0000-4000-8000-000000000001";
+const LIST = "/api/v1/driver/campaign-assignments";
+const ONE = "/api/v1/driver/campaign-assignments/{assignment_id}";
+const ACTIVE = "/api/v1/driver/campaign-assignments/active";
+const POLICY = "/api/v1/driver/installation-evidence/policy";
+const HISTORY = "/api/v1/driver/campaign-assignments/{assignment_id}/installation-evidence";
+const FIVE_VIEWS = ["front", "back", "left", "right", "close_up"];
+
+type Get = (path: string, options?: unknown) => Promise<unknown>;
+
+function mockJobs(
+  items: unknown[],
+  { views = FIVE_VIEWS, history = [] as unknown[], active = { assignment: null, photo_status: "ready" } } = {},
+) {
+  const get: Get = async (path) => {
+    if (path === ACTIVE) return { data: active };
+    if (path === LIST) return { data: { items } };
+    if (path === POLICY) return { data: { required_views: views, evidence_validity_hours: 168 } };
+    if (path === HISTORY) return { data: { items: history } };
+    throw new Error(`Unexpected request: ${path}`);
+  };
+  api.GET.mockImplementation(get);
+  return get;
+}
+
+/** Every piece of text on screen, in order (the rendered tree's own strings). */
+function allText(): string {
+  const parts: string[] = [];
+  const walk = (node: unknown) => {
+    if (typeof node === "string") parts.push(node);
+    else if (Array.isArray(node)) node.forEach(walk);
+    else if (node && typeof node === "object" && "children" in node) walk((node as { children: unknown }).children);
+  };
+  walk(screen.toJSON());
+  return parts.join(" ");
+}
+
+const escape = (value: string) => new RegExp(value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+
+const Stack = createNativeStackNavigator();
+function Elsewhere() {
+  const route = useRoute();
+  const params = route.params as { screen?: string } | undefined;
+  return <Text>{`route:${route.name}${params?.screen ? `/${params.screen}` : ""}`}</Text>;
+}
+
+/** The Jobs screen's navigation, so a test can leave it and come back. */
+let jobsNavigation: NavigationProp<ParamListBase>;
+function TrackedJobs() {
+  jobsNavigation = useNavigation();
+  return <JobsScreen />;
+}
+
+function renderJobs(params?: { assignmentId?: string }) {
+  return render(
+    wrap(
+      <Stack.Navigator screenOptions={{ headerShown: false }}>
+        <Stack.Screen name="Jobs" component={TrackedJobs} initialParams={params} />
+        <Stack.Screen name="Portal" component={Elsewhere} />
+      </Stack.Navigator>,
+    ),
+  );
+}
+
+const job = (patch: Record<string, unknown> = {}) => ({
+  id: ASSIGNMENT_ID,
+  campaign_id: "00000000-0000-4000-8000-000000000011",
+  status: "accepted",
+  offered_at: "2026-09-01T09:00:00Z",
+  offer_terms: null,
+  campaign: { name: "Abuja launch" },
+  vehicle: { plate_number: "ABC-123", vehicle_type: "sedan" },
+  ...patch,
+});
+
+const photo = (view: string) => ({
+  uri: `file:///cache/ImagePicker/${view}.jpg`,
+  name: `${view}.jpg`,
+  type: "image/jpeg",
+  size: 1000,
+});
+
+beforeEach(() => {
+  resetHooks();
+  purgeTempFiles();
+  setTempFileSystem(fs);
+  fs.deleteFile.mockReset();
+  fs.emptyFolder.mockReset();
+  upload.mockReset();
+  submit.mockReset().mockResolvedValue(undefined);
+  artwork.mockReset().mockResolvedValue(null);
+  (openInPhoneViewer as jest.Mock).mockReset();
+  (writeArtworkFile as jest.Mock).mockReset();
+  pick.mockReset().mockImplementation(async () => {
+    const next = photo(`shot-${pick.mock.calls.length}`);
+    trackTempFile(next.uri, "photos");
+    return { photo: next };
+  });
+});
+afterAll(() => setTempFileSystem(null));
+
+describe("Jobs page (web page.test.tsx)", () => {
+  it("shows unavailable rather than a successful empty history on provider failure", async () => {
+    api.GET.mockRejectedValue(new ApiError(503, { code: "PROVIDER_UNAVAILABLE", message: "provider unavailable" }));
+    await renderJobs();
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(/your jobs can't be shown/i);
+    expect(alert).toHaveTextContent(/couldn't load your current or finished jobs\. Try again shortly\./i);
+    expect(screen.queryByText("No jobs yet")).toBeNull();
+  });
+
+  it("explains two live jobs instead of reporting unavailable photo status", async () => {
+    const normal = mockJobs([]);
+    api.GET.mockImplementation(async (path: string, options: unknown) => {
+      if (path === ACTIVE)
+        throw new ApiError(409, { code: "MULTIPLE_ACTIVE_ASSIGNMENTS", message: "Internal detail" });
+      return normal(path, options);
+    });
+    await renderJobs();
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Two jobs are live on your account. Please contact support so we can fix it.",
+    );
+    expect(screen.queryByText("Photo status is unavailable")).toBeNull();
+    expect(screen.getByRole("link", { name: "Contact support" })).toBeTruthy();
+  });
+
+  it("explains who assigns offers when there are no jobs", async () => {
+    mockJobs([]);
+    await renderJobs();
+    expect(await screen.findByText("Job offers appear here once Terrax Media assigns your car.")).toBeTruthy();
+    expect(screen.getByText("No jobs yet")).toBeTruthy();
+    expect(api.GET).toHaveBeenCalledWith(LIST, { params: { query: { limit: 50 } } });
+  });
+
+  it("passes the latest owned rejection reason through to the photo task", async () => {
+    mockJobs([job({ id: ASSIGNMENT_ID })], {
+      history: [
+        { status: "rejected", rejection_reason: "Older revision reason" },
+        { status: "rejected", rejection_reason: "Retake the branding close-up." },
+      ],
+    });
+    await renderJobs();
+    expect(await screen.findByText("Retake the branding close-up.")).toBeTruthy();
+    expect(screen.queryByText("Older revision reason")).toBeNull();
+    expect(api.GET).toHaveBeenCalledWith(HISTORY, { params: { path: { assignment_id: ASSIGNMENT_ID } } });
+  });
+
+  it("opens the exact owned job from a notification even beyond the first history page", async () => {
+    const original = mockJobs([]);
+    api.GET.mockImplementation(async (path: string, options: unknown) =>
+      path === ONE
+        ? { data: job({ id: ASSIGNMENT_ID, status: "finished", campaign: { name: "Named selected campaign" } }) }
+        : original(path, options),
+    );
+    await renderJobs({ assignmentId: ASSIGNMENT_ID });
+    expect(await screen.findByText("Named selected campaign")).toBeTruthy();
+    expect(api.GET).toHaveBeenCalledWith(ONE, { params: { path: { assignment_id: ASSIGNMENT_ID } } });
+    expect(api.GET).not.toHaveBeenCalledWith(LIST, expect.anything());
+  });
+
+  it("shows unavailable when a notification's selected job cannot be read", async () => {
+    api.GET.mockResolvedValue({ error: { code: "ASSIGNMENT_NOT_FOUND" } });
+    await renderJobs({ assignmentId: ASSIGNMENT_ID });
+    expect(await screen.findByRole("alert")).toHaveTextContent(escape("Your jobs can't be shown"));
+    expect(screen.queryByText("No jobs yet")).toBeNull();
+  });
+
+  it("shows a retry when current photo status cannot be checked", async () => {
+    const normal = mockJobs([]);
+    let failing = true;
+    api.GET.mockImplementation(async (path: string, options: unknown) => {
+      if (path === ACTIVE && failing)
+        throw new ApiError(503, { code: "UNAVAILABLE", message: "Temporarily unavailable" });
+      return normal(path, options);
+    });
+    await renderJobs();
+    expect(await screen.findByText("Photo status is unavailable")).toBeTruthy();
+    expect(screen.queryByText("No jobs yet")).toBeNull();
+    failing = false;
+    await fireEvent.press(screen.getByRole("button", { name: "Reconnect and try again →" }));
+    expect(await screen.findByText("No jobs yet")).toBeTruthy();
+  });
+
+  it("shows photo status unavailable when the current job's photo task can't be read", async () => {
+    mockJobs([], { active: { assignment: job(), photo_status: "unavailable" } as never });
+    await renderJobs();
+    expect(await screen.findByText("Photo status is unavailable")).toBeTruthy();
+  });
+
+  it.each([
+    [POLICY, "Cardvert couldn't load your installation photos, so job actions are unavailable. Try again shortly."],
+    [
+      HISTORY,
+      "Cardvert couldn't load your installation photo history, so job actions are unavailable. Try again shortly.",
+    ],
+  ])("stops with the page's own words when %s can't be read", async (failing, detail) => {
+    const normal = mockJobs([job()]);
+    api.GET.mockImplementation(async (path: string, options: unknown) => {
+      if (path === failing) throw new TypeError("Network request failed");
+      return normal(path, options);
+    });
+    await renderJobs();
+    expect(await screen.findByRole("alert")).toHaveTextContent(escape(detail));
+    expect(screen.queryByText("Abuja launch")).toBeNull();
+  });
+
+  it("shows concise assignment states without operational explanations", async () => {
+    mockJobs([
+      job({ id: "00000000-0000-4000-8000-000000000010", status: "accepted", campaign: { name: "Abuja launch" } }),
+      job({ id: "00000000-0000-4000-8000-000000000012", status: "active", campaign: { name: "Abuja live" } }),
+    ]);
+    await renderJobs();
+    expect(await screen.findByText("Accepted")).toBeTruthy();
+    expect(screen.getByText("Running")).toBeTruthy();
+    expect(screen.getAllByText("Next, send 5 photos of the advert on your car.")).toHaveLength(2);
+    const text = allText();
+    expect(text).not.toMatch(/can't be sent yet|Contact Terrax Media about the next step/);
+    expect(text).not.toMatch(/checks you're still ready/);
+    expect(text).not.toMatch(/authority|PWA|independent admin/i);
+  });
+
+  it("lists the accepted terms in words without the fingerprint or raw JSON (D38c)", async () => {
+    mockJobs([
+      job({
+        id: "00000000-0000-4000-8000-000000000014",
+        status: "offered",
+        offer_terms_sha256: "f".repeat(64),
+        offer_terms: {
+          currency: "NGN",
+          payout: { revision_id: "r-1", formula_version: "payout_v4", daily_rate_naira: "1500.00" },
+          zones: { target: [{ id: "z-1", name: "Wuse II", wkt: "MULTIPOLYGON EMPTY" }] },
+        },
+        campaign: { name: "Abuja offer" },
+      }),
+    ]);
+    await renderJobs();
+    expect(await screen.findByText("₦1,500.00 / day")).toBeTruthy();
+    expect(screen.queryByText("Full job terms")).toBeNull();
+    expect(allText()).not.toMatch(/f{64}|r-1|z-1|MULTIPOLYGON|Technical reference/);
+    expect(screen.getByText("A new job for you. Take a look and decide.")).toBeTruthy();
+    expect(screen.getByText("Offer")).toBeTruthy();
+  });
+
+  it("does not display an unset offered rate as zero", async () => {
+    mockJobs([
+      job({
+        status: "offered",
+        offer_terms: { currency: "NGN", payout: { formula_version: "payout_v4", daily_rate_naira: "" } },
+      }),
+    ]);
+    await renderJobs();
+    expect(await screen.findByText("Pay terms unavailable")).toBeTruthy();
+    expect(screen.queryByText("₦0.00 / day")).toBeNull();
+  });
+
+  it.each([undefined, "unrecognized"])("withholds pay for unsupported formula %s", async (formula) => {
+    mockJobs([
+      job({
+        status: "offered",
+        offer_terms: { currency: "NGN", payout: { formula_version: formula, daily_rate_naira: "1500.00" } },
+      }),
+    ]);
+    await renderJobs();
+    expect(await screen.findByText("Pay terms unavailable")).toBeTruthy();
+    expect(screen.queryByText(/\/ hour|\/ day/)).toBeNull();
+  });
+
+  it("dates finished jobs by the derived campaign end (S23/D118)", async () => {
+    mockJobs([
+      job({
+        status: "finished",
+        offered_at: "2026-10-01T09:00:00Z",
+        activated_at: "2026-10-02T09:00:00Z",
+        campaign: {
+          name: "Finished on its end date",
+          start_at: "2026-10-01T09:00:00Z",
+          end_at: "2026-10-03T09:00:00Z",
+        },
+      }),
+    ]);
+    await renderJobs();
+    expect(await screen.findByText("Finished 3 Oct 2026 · Car ABC-123")).toBeTruthy();
+    expect(screen.queryByText("Finished", { exact: true })).toBeNull();
+    expect(screen.queryByText(/Dec 2026/)).toBeNull();
+    expect(screen.getByText("Past jobs")).toBeTruthy();
+    await fireEvent.press(screen.getByText("Finished on its end date"));
+    expect(screen.getByText("Started 2 Oct 2026 – Finished 3 Oct 2026.")).toBeTruthy();
+  });
+
+  it("shows an unended past job's chip and when it began", async () => {
+    mockJobs([job({ status: "expired", accepted_at: "2026-10-04T09:00:00Z", expired_at: undefined })]);
+    await renderJobs();
+    expect(await screen.findByText("Accepted 4 Oct 2026 · Car ABC-123")).toBeTruthy();
+    expect(screen.getByText("Expired")).toBeTruthy();
+  });
+
+  it("lists running jobs first, then accepted jobs by campaign start, undated last", async () => {
+    let n = 0;
+    const one = (id: string, status: string, start_at?: string) =>
+      job({
+        id: `00000000-0000-4000-8000-0000000000${String(++n).padStart(2, "0")}`,
+        status,
+        campaign: { name: `Job ${id}`, ...(start_at ? { start_at } : {}) },
+      });
+    mockJobs([
+      one("late", "accepted", "2027-03-01T08:00:00Z"),
+      one("undated-1", "accepted"),
+      one("live-1", "active", "2027-05-01T08:00:00Z"),
+      one("early", "accepted", "2027-01-01T08:00:00Z"),
+      one("live-2", "active", "2026-01-01T08:00:00Z"),
+      one("early-twin", "accepted", "2027-01-01T08:00:00Z"),
+      one("undated-2", "accepted"),
+    ]);
+    await renderJobs();
+    await screen.findByText("Current");
+    expect(
+      screen
+        .getAllByRole("header")
+        .map((heading) => heading.props.children)
+        .filter((name) => typeof name === "string" && name.startsWith("Job ")),
+    ).toEqual([
+      "Job live-1",
+      "Job live-2",
+      "Job early",
+      "Job early-twin",
+      "Job late",
+      "Job undated-1",
+      "Job undated-2",
+    ]);
+  });
+
+  it("shows daily-rate pay terms as plain sentences instead of hourly lines", async () => {
+    mockJobs([
+      job({
+        status: "offered",
+        expires_at: "2026-10-01T09:00:00Z",
+        offer_terms_sha256: "a".repeat(64),
+        offer_terms: {
+          currency: "NGN",
+          campaign_window_start_at: "2026-10-01T08:00:00+00:00",
+          campaign_window_end_at: "2026-12-01T08:00:00+00:00",
+          service_area: { city: "Abuja" },
+          creative: { name: "Launch artwork" },
+          zones: { target: [{ id: "z1", name: "Wuse II" }], exclusion: [] },
+          payout: {
+            formula_version: "payout_v4",
+            daily_rate_naira: "10000.00",
+            daily_target_miles: "70.000",
+            shortfall_strategy: "proportional",
+            deduction_per_mile_naira: null,
+            minimum_miles: "0.000",
+            outside_area_weight: "0.0000",
+          },
+          eligibility: { stationary_window_seconds: 300, max_ping_gap_seconds: 120 },
+        },
+        campaign: { name: "Abuja daily", start_at: "2027-01-01T08:00:00Z", end_at: "2027-02-01T08:00:00Z" },
+      }),
+    ]);
+    await renderJobs();
+    expect(await screen.findByText("₦10,000.00 / day")).toBeTruthy();
+    expect(screen.getByText("Wuse II")).toBeTruthy();
+    expect(screen.getByText(/1 Oct 2026.*1 Dec 2026/)).toBeTruthy();
+    const text = allText();
+    expect(text).not.toMatch(/1 Jan 2027|1 Feb 2027/);
+    expect(text).not.toMatch(/Answer by|How pay works|full day of 70|Currency: NGN|\/hr|Daily cap/);
+    expect(text).not.toMatch(/a day for 70 miles|Shorter days are paid/);
+  });
+
+  it("sends a running job with approved photos to Home", async () => {
+    mockJobs([job({ status: "active" })], {
+      history: [{ status: "approved", approved_until: "2999-01-01T00:00:00Z" }],
+      active: { assignment: job({ status: "active" }), photo_status: "ready" } as never,
+    });
+    await renderJobs();
+    expect(await screen.findByText("You’re ready to drive. Start your trip from Home.")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("link", { name: "Go to Home →" }));
+    expect(await screen.findByText("route:Portal/Home")).toBeTruthy();
+  });
+
+  it.each([
+    [{ status: "pending_review" }, "Terrax Media is checking your photos."],
+    [{ status: "approved", approved_until: "2999-01-01T00:00:00Z" }, "Your photos are approved. Terrax Media will confirm when to start."],
+  ])("tells the driver where their photos stand (%o)", async (latest, sentence) => {
+    mockJobs([job()], { history: [latest] });
+    await renderJobs();
+    expect(await screen.findByText(sentence)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Send installation photos" })).toBeNull();
+  });
+
+  it("asks for photos again when the current job's photo task says so", async () => {
+    mockJobs([job({ status: "active" })], {
+      history: [{ status: "approved", approved_until: "2999-01-01T00:00:00Z" }],
+      active: { assignment: job({ status: "active" }), photo_status: "installation_required" } as never,
+    });
+    await renderJobs();
+    expect(await screen.findByText("Next, send 5 photos of the advert on your car.")).toBeTruthy();
+  });
+
+  it("shows nothing it can't refresh while signed out mid-trip", async () => {
+    setSession({ status: "lapsed" });
+    await renderJobs();
+    expect(await screen.findByText("Your jobs can't be shown")).toBeTruthy();
+    expect(api.GET).not.toHaveBeenCalled();
+  });
+});
+
+describe("job actions (web assignment-actions.test.tsx)", () => {
+  const offer = (patch: Record<string, unknown> = {}) =>
+    job({ status: "offered", offer_terms: { currency: "NGN" }, offer_terms_sha256: "f".repeat(64), ...patch });
+
+  it("lets the driver accept or decline an offer, then reloads the page", async () => {
+    mockJobs([offer({ campaign: { name: "Abuja Airport launch" } })]);
+    api.POST.mockResolvedValue({ data: {} });
+    await renderJobs();
+    await fireEvent.press(await screen.findByRole("button", { name: "Accept job" }));
+    await waitFor(() =>
+      expect(api.POST).toHaveBeenCalledWith("/api/v1/driver/campaign-assignments/{assignment_id}/accept", {
+        params: { path: { assignment_id: ASSIGNMENT_ID } },
+        body: {},
+      }),
+    );
+    await waitFor(() => expect(api.GET.mock.calls.filter(([path]) => path === LIST)).toHaveLength(2));
+
+    await fireEvent.press(await screen.findByRole("button", { name: "Decline offer" }));
+    await waitFor(() =>
+      expect(api.POST).toHaveBeenCalledWith("/api/v1/driver/campaign-assignments/{assignment_id}/decline", {
+        params: { path: { assignment_id: ASSIGNMENT_ID } },
+        body: {},
+      }),
+    );
+  });
+
+  it("offers only Decline when the offer lacks complete pay terms", async () => {
+    mockJobs([offer({ offer_terms_sha256: undefined })]);
+    api.POST.mockResolvedValue({ data: {} });
+    await renderJobs();
+    await screen.findByText("Decline offer");
+    expect(screen.queryByRole("button", { name: "Accept job" })).toBeNull();
+    expect(screen.getByText(/pay terms are incomplete/)).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Decline offer" }));
+    await waitFor(() =>
+      expect(api.POST).toHaveBeenCalledWith(
+        "/api/v1/driver/campaign-assignments/{assignment_id}/decline",
+        expect.anything(),
+      ),
+    );
+  });
+
+  it("shows accepted offers as waiting for Terrax Media to start them", async () => {
+    mockJobs([job({ status: "accepted" })]);
+    await renderJobs();
+    // The page shows no actions for an accepted job; the component's own line is for other callers.
+    await screen.findByText("Abuja launch");
+    expect(screen.queryByRole("button", { name: /activate|Accept job|Decline offer/i })).toBeNull();
+  });
+
+  it("names the campaign in an on-page deactivation confirmation, behind Job options and More", async () => {
+    mockJobs([job({ status: "active", campaign: { name: "Abuja Airport launch" } })]);
+    api.POST.mockResolvedValue({ data: {} });
+    await renderJobs();
+    await fireEvent.press(await screen.findByRole("button", { name: "Job options" }));
+    await fireEvent.press(screen.getByRole("button", { name: "More" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Stop this job" }));
+    expect(api.POST).not.toHaveBeenCalled();
+    expect(screen.getByText("Stop Abuja Airport launch?")).toBeTruthy();
+    expect(
+      screen.getByText(
+        "You stop earning from this job and can't record trips for it. Ask Terrax Media if you want it back.",
+      ),
+    ).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Keep this job" }));
+    expect(screen.queryByText("Stop Abuja Airport launch?")).toBeNull();
+
+    await fireEvent.press(screen.getByRole("button", { name: "Stop this job" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Stop job" }));
+    await waitFor(() =>
+      expect(api.POST).toHaveBeenCalledWith("/api/v1/driver/campaign-assignments/{assignment_id}/deactivate", {
+        params: { path: { assignment_id: ASSIGNMENT_ID } },
+        body: {},
+      }),
+    );
+  });
+
+  it.each([
+    [
+      new ApiError(409, { code: "VEHICLE_APPROVAL_REQUIRED", message: "internal" }),
+      "Your car isn't ready for this job. Check your documents in Profile or contact Terrax Media.",
+    ],
+    [
+      new ApiError(409, { code: "VEHICLE_BOOKED_FOR_THESE_DATES", message: "internal" }),
+      "This car is already booked on another campaign for some of these dates. A car can only run one campaign at a time.",
+    ],
+    [new ApiError(500, { code: "BOOM", message: "internal" }), "That didn't work. Please try again."],
+    [new TypeError("Network request failed"), "Could not reach the server."],
+  ])("shows the website's wording when accepting fails (%s)", async (error, message) => {
+    mockJobs([offer()]);
+    api.POST.mockRejectedValue(error);
+    await renderJobs();
+    await fireEvent.press(await screen.findByRole("button", { name: "Accept job" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(escape(message));
+    expect(allText()).not.toContain("internal");
+  });
+
+  it("refuses a malformed job id before calling the API", async () => {
+    mockJobs([offer({ id: "not-a-uuid" })]);
+    await renderJobs();
+    await fireEvent.press(await screen.findByRole("button", { name: "Accept job" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(escape("Something went wrong. Refresh and try again."));
+    expect(api.POST).not.toHaveBeenCalled();
+  });
+});
+
+describe("installation photos (web installation-evidence-actions.test.tsx)", () => {
+  async function chooseAll(views: string[]) {
+    for (const view of views) {
+      const label = { front: "Front", back: "Back", close_up: "Close-up of the branding" }[view] ?? view;
+      await fireEvent.press(screen.getByRole("button", { name: `Take photo: ${label}` }));
+      await screen.findByRole("button", { name: `Remove: ${label}` });
+    }
+  }
+
+  it("uploads every configured view before submitting one bound revision", async () => {
+    mockJobs([job()], { views: ["front", "close_up"] });
+    upload.mockResolvedValueOnce("front-file").mockResolvedValueOnce("close-file");
+    await renderJobs();
+    await screen.findByText("Installation photos");
+    await chooseAll(["front", "close_up"]);
+    await fireEvent.press(screen.getByRole("button", { name: "Send installation photos" }));
+
+    expect(await screen.findByText("✓ Photos sent to Terrax Media for review.")).toBeTruthy();
+    expect(upload).toHaveBeenCalledTimes(2);
+    expect(upload.mock.calls.map(([sent]) => sent.uri)).toEqual([
+      "file:///cache/ImagePicker/shot-1.jpg",
+      "file:///cache/ImagePicker/shot-2.jpg",
+    ]);
+    expect(submit).toHaveBeenCalledTimes(1);
+    expect(submit).toHaveBeenCalledWith(
+      api,
+      ASSIGNMENT_ID,
+      [
+        { view: "front", stored_file_id: "front-file" },
+        { view: "close_up", stored_file_id: "close-file" },
+      ],
+      { deviceId: expect.stringMatching(/^00000000-/), randomUUID: expect.any(Function) },
+    );
+    // Sent: the phone's copies are deleted and the page reloads.
+    expect(fs.deleteFile.mock.calls).toEqual([
+      ["file:///cache/ImagePicker/shot-1.jpg"],
+      ["file:///cache/ImagePicker/shot-2.jpg"],
+    ]);
+    expect(fs.emptyFolder).toHaveBeenCalledWith("photos");
+    expect(trackedTempFiles()).toEqual([]);
+    await waitFor(() => expect(api.GET.mock.calls.filter(([path]) => path === LIST)).toHaveLength(2));
+  });
+
+  it("asks for new photos when the approved ones have expired", async () => {
+    mockJobs([job({ status: "active" })], { views: ["front"], history: [{ status: "expired" }] });
+    await renderJobs();
+    expect(await screen.findByText(/New photos are due/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Send installation photos" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Send display photo" })).toBeNull();
+  });
+
+  it("names only the missing views before any upload", async () => {
+    mockJobs([job()], { views: ["front", "back", "close_up"] });
+    await renderJobs();
+    await screen.findByText("Installation photos");
+    await chooseAll(["front"]);
+    await fireEvent.press(screen.getByRole("button", { name: "Send installation photos" }));
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(escape("Back"));
+    expect(alert).toHaveTextContent(escape("Close"));
+    expect(alert).not.toHaveTextContent(escape("Front"));
+    expect(upload).not.toHaveBeenCalled();
+    expect(submit).not.toHaveBeenCalled();
+  });
+
+  it("has no daily photo task after weekly photos are approved", async () => {
+    mockJobs([job({ status: "active" })], { history: [{ status: "approved" }] });
+    await renderJobs();
+    await screen.findByText("Abuja launch");
+    expect(screen.queryByRole("button", { name: "Send installation photos" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Send new photos" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Send display photo" })).toBeNull();
+  });
+
+  it.each(["approved", "pending_review"])("does not show an old rejection reason for %s photos", async (status) => {
+    mockJobs([job()], { views: ["front"], history: [{ status, rejection_reason: "Old reason" }] });
+    await renderJobs();
+    await screen.findByText("Abuja launch");
+    expect(screen.queryByText("Old reason")).toBeNull();
+  });
+
+  it("shows the saved rejection as plain text before retaking photos", async () => {
+    const reason = "<strong>Retake the branding close-up.</strong>";
+    mockJobs([job()], { views: ["front"], history: [{ status: "rejected", rejection_reason: reason }] });
+    await renderJobs();
+    expect(await screen.findByText(reason)).toBeTruthy();
+    const order = allText();
+    expect(order.indexOf(reason)).toBeLessThan(order.indexOf("Take photo"));
+  });
+
+  it("keeps a useful fallback when a rejected revision has no reason", async () => {
+    mockJobs([job()], { views: ["front"], history: [{ status: "rejected" }] });
+    await renderJobs();
+    expect(await screen.findByText(/Your last photos weren't approved/)).toBeTruthy();
+    expect(screen.getByText("Your photos weren’t approved. Send clear new photos of the advert on your car.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Send installation photos" })).toBeTruthy();
+  });
+
+  it("marks the failed photo, keeps the others for a retry, and sends nothing", async () => {
+    mockJobs([job()], { views: ["front", "back"] });
+    upload.mockResolvedValueOnce("front-file").mockRejectedValueOnce(new Error("This photo couldn't be checked. Try another photo."));
+    await renderJobs();
+    await screen.findByText("Installation photos");
+    await chooseAll(["front", "back"]);
+    await fireEvent.press(screen.getByRole("button", { name: "Send installation photos" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(escape("This photo couldn't be checked. Try another photo."));
+    expect(screen.getByText("Uploaded")).toBeTruthy();
+    expect(screen.getByText("Upload failed")).toBeTruthy();
+    expect(submit).not.toHaveBeenCalled();
+    expect(fs.deleteFile).not.toHaveBeenCalled();
+
+    // Retry: both views upload again, then one revision is sent.
+    upload.mockResolvedValue("file");
+    await fireEvent.press(screen.getByRole("button", { name: "Send installation photos" }));
+    expect(await screen.findByText("✓ Photos sent to Terrax Media for review.")).toBeTruthy();
+    expect(upload).toHaveBeenCalledTimes(4);
+  });
+
+  it("shows the submit refusal, deletes the uploaded copies and retries with the stored files", async () => {
+    mockJobs([job()], { views: ["front", "back"] });
+    upload.mockResolvedValueOnce("front-file").mockResolvedValueOnce("back-file");
+    submit.mockRejectedValueOnce(new Error("Something went wrong. Try again."));
+    await renderJobs();
+    await screen.findByText("Installation photos");
+    await chooseAll(["front", "back"]);
+    await fireEvent.press(screen.getByRole("button", { name: "Send installation photos" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(escape("Something went wrong. Try again."));
+    expect(screen.queryByText(/Photos sent/)).toBeNull();
+    // Both photos are on Cardvert and clean, so the phone's copies are gone already…
+    expect(fs.deleteFile.mock.calls).toEqual([
+      ["file:///cache/ImagePicker/shot-1.jpg"],
+      ["file:///cache/ImagePicker/shot-2.jpg"],
+    ]);
+    expect(trackedTempFiles()).toEqual([]);
+    expect(screen.getAllByText("Uploaded")).toHaveLength(2);
+
+    // …and the retry sends the same stored files without uploading again.
+    await fireEvent.press(screen.getByRole("button", { name: "Send installation photos" }));
+    expect(await screen.findByText("✓ Photos sent to Terrax Media for review.")).toBeTruthy();
+    expect(upload).toHaveBeenCalledTimes(2);
+    expect(submit).toHaveBeenCalledTimes(2);
+    expect(submit.mock.calls[1]![2]).toEqual([
+      { view: "front", stored_file_id: "front-file" },
+      { view: "back", stored_file_id: "back-file" },
+    ]);
+  });
+
+  it("uploads only a photo replaced after a refused submit", async () => {
+    mockJobs([job()], { views: ["front", "back"] });
+    upload.mockResolvedValueOnce("front-file").mockResolvedValueOnce("back-file").mockResolvedValueOnce("new-back");
+    submit.mockRejectedValueOnce(new Error("Something went wrong. Try again."));
+    await renderJobs();
+    await screen.findByText("Installation photos");
+    await chooseAll(["front", "back"]);
+    await fireEvent.press(screen.getByRole("button", { name: "Send installation photos" }));
+    await screen.findByRole("alert");
+    await fireEvent.press(screen.getByRole("button", { name: "Replace: Back" }));
+    await screen.findByText("shot-3.jpg");
+    await fireEvent.press(screen.getByRole("button", { name: "Send installation photos" }));
+    expect(await screen.findByText("✓ Photos sent to Terrax Media for review.")).toBeTruthy();
+    expect(upload.mock.calls.map(([sent]) => sent.uri).at(-1)).toBe("file:///cache/ImagePicker/shot-3.jpg");
+    expect(upload).toHaveBeenCalledTimes(3);
+    expect(submit.mock.calls[1]![2]).toEqual([
+      { view: "front", stored_file_id: "front-file" },
+      { view: "back", stored_file_id: "new-back" },
+    ]);
+    expect(trackedTempFiles()).toEqual([]);
+  });
+
+  it("deletes the unsent photos when the driver leaves Jobs", async () => {
+    mockJobs([job()], { views: ["front", "back"] });
+    await renderJobs();
+    await screen.findByText("Installation photos");
+    await chooseAll(["front"]);
+    await act(async () => jobsNavigation.navigate("Portal"));
+    expect(await screen.findByText("route:Portal")).toBeTruthy();
+    expect(fs.deleteFile).toHaveBeenCalledWith("file:///cache/ImagePicker/shot-1.jpg");
+    expect(trackedTempFiles()).toEqual([]);
+    await act(async () => jobsNavigation.goBack());
+    expect(await screen.findByRole("button", { name: "Take photo: Front" })).toBeTruthy();
+    expect(screen.queryByText("shot-1.jpg")).toBeNull();
+  });
+
+  it("finishes a send the driver left Jobs during, and only then clears the photos", async () => {
+    mockJobs([job()], { views: ["front"] });
+    let finishUpload: (id: string) => void = () => undefined;
+    upload.mockImplementationOnce(() => new Promise<string>((resolve) => (finishUpload = resolve)));
+    await renderJobs();
+    await screen.findByText("Installation photos");
+    await chooseAll(["front"]);
+    await fireEvent.press(screen.getByRole("button", { name: "Send installation photos" }));
+    await waitFor(() => expect(upload).toHaveBeenCalledTimes(1));
+    await act(async () => jobsNavigation.navigate("Portal"));
+    expect(await screen.findByText("route:Portal")).toBeTruthy();
+    // Still uploading: the photo being sent is not deleted.
+    expect(fs.deleteFile).not.toHaveBeenCalled();
+    await act(async () => finishUpload("front-file"));
+    await waitFor(() => expect(submit).toHaveBeenCalledTimes(1));
+    expect(submit.mock.calls[0]?.[2]).toEqual([{ view: "front", stored_file_id: "front-file" }]);
+    expect(fs.deleteFile).toHaveBeenCalledWith("file:///cache/ImagePicker/shot-1.jpg");
+    expect(trackedTempFiles()).toEqual([]);
+  });
+
+  it("deletes a replaced or removed photo straight away, and the rest when the card goes away", async () => {
+    mockJobs([job()], { views: ["front", "back"] });
+    const view = await renderJobs();
+    await screen.findByText("Installation photos");
+    await chooseAll(["front", "back"]);
+    await fireEvent.press(screen.getByRole("button", { name: "Replace: Front" }));
+    await waitFor(() => expect(fs.deleteFile).toHaveBeenCalledWith("file:///cache/ImagePicker/shot-1.jpg"));
+    await fireEvent.press(screen.getByRole("button", { name: "Remove: Back" }));
+    expect(fs.deleteFile).toHaveBeenCalledWith("file:///cache/ImagePicker/shot-2.jpg");
+    expect(screen.getByRole("button", { name: "Take photo: Back" })).toBeTruthy();
+    expect(trackedTempFiles()).toEqual(["file:///cache/ImagePicker/shot-3.jpg"]);
+    await view.unmount();
+    expect(fs.deleteFile).toHaveBeenCalledWith("file:///cache/ImagePicker/shot-3.jpg");
+    expect(trackedTempFiles()).toEqual([]);
+  });
+
+  it("picks from the gallery, and explains a refused camera", async () => {
+    mockJobs([job()], { views: ["front"] });
+    await renderJobs();
+    await screen.findByText("Installation photos");
+    pick.mockResolvedValueOnce({ denied: true });
+    await fireEvent.press(screen.getByRole("button", { name: "Take photo: Front" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(escape(APP_COPY.cameraDenied));
+    await fireEvent.press(screen.getByRole("button", { name: `${APP_COPY.chooseFromGallery}: Front` }));
+    expect(pick).toHaveBeenLastCalledWith("gallery");
+    expect(await screen.findByText("shot-2.jpg")).toBeTruthy();
+    pick.mockResolvedValueOnce(null);
+    await fireEvent.press(screen.getByRole("button", { name: "Replace: Front" }));
+    expect(screen.getByText("shot-2.jpg")).toBeTruthy();
+    pick.mockRejectedValueOnce(new Error("picker crashed"));
+    await fireEvent.press(screen.getByRole("button", { name: "Replace: Front" }));
+    expect(await screen.findByText(APP_COPY.photoPickFailed)).toBeTruthy();
+  });
+});
+
+describe("the advert on the car", () => {
+  const withArtwork = (mime: string, status = "accepted") =>
+    job({ status, offer_terms: { creative: { content_identity: { mime_type: mime } } } });
+
+  it("shows the job's image artwork from a temporary file, deleted when the card goes away", async () => {
+    mockJobs([withArtwork("image/png")]);
+    artwork.mockResolvedValue({ mime: "image/png", bytes: new Uint8Array([1]) });
+    (writeArtworkFile as jest.Mock).mockImplementation(() => {
+      trackTempFile("file:///cache/cardvert-artwork/job.png", "artwork");
+      return "file:///cache/cardvert-artwork/job.png";
+    });
+    const view = await renderJobs();
+    expect(await screen.findByLabelText("Advert for this job on a car")).toBeTruthy();
+    await waitFor(() =>
+      expect(screen.getByTestId("job-artwork-image").props.source).toEqual({
+        uri: "file:///cache/cardvert-artwork/job.png",
+      }),
+    );
+    expect(artwork).toHaveBeenCalledWith(api, ASSIGNMENT_ID, expect.any(Function));
+    await view.unmount();
+    expect(fs.deleteFile).toHaveBeenCalledWith("file:///cache/cardvert-artwork/job.png");
+  });
+
+  it("says the preview is unavailable when the artwork can't be fetched", async () => {
+    mockJobs([withArtwork("image/png")]);
+    await renderJobs();
+    expect(await screen.findByText("Artwork preview unavailable")).toBeTruthy();
+    expect(screen.getByLabelText("Artwork preview unavailable")).toBeTruthy();
+  });
+
+  it("opens a PDF advert in the phone's viewer only when asked", async () => {
+    mockJobs([withArtwork("application/pdf")]);
+    artwork.mockResolvedValue({ mime: "application/pdf", bytes: new Uint8Array([1]) });
+    (writeArtworkFile as jest.Mock).mockReturnValue("file:///cache/cardvert-artwork/job.pdf");
+    await renderJobs();
+    expect(await screen.findByText("Preview shows image files")).toBeTruthy();
+    expect(artwork).not.toHaveBeenCalled();
+    await fireEvent.press(screen.getByRole("link", { name: "Open this job’s advert" }));
+    await waitFor(() =>
+      expect(openInPhoneViewer).toHaveBeenCalledWith("file:///cache/cardvert-artwork/job.pdf", "application/pdf"),
+    );
+  });
+
+  describe("the PDF written for the phone's viewer", () => {
+    const changes: ((state: AppStateStatus) => void)[] = [];
+    const remove = jest.fn();
+    let listen: jest.SpyInstance;
+    beforeEach(() => {
+      changes.length = 0;
+      remove.mockReset();
+      listen = jest.spyOn(AppState, "addEventListener").mockImplementation((_type, handler) => {
+        changes.push(handler as (state: AppStateStatus) => void);
+        return { remove };
+      });
+      mockJobs([withArtwork("application/pdf")]);
+      artwork.mockResolvedValue({ mime: "application/pdf", bytes: new Uint8Array([1]) });
+      (writeArtworkFile as jest.Mock).mockImplementation(() => {
+        trackTempFile("file:///cache/cardvert-artwork/job.pdf", "artwork");
+        return "file:///cache/cardvert-artwork/job.pdf";
+      });
+    });
+    afterEach(() => listen.mockRestore());
+
+    async function openPdf() {
+      await fireEvent.press(await screen.findByRole("link", { name: "Open this job’s advert" }));
+      await waitFor(() => expect(changes).toHaveLength(1));
+    }
+
+    it("is deleted when the driver comes back from the viewer", async () => {
+      await renderJobs();
+      await openPdf();
+      await act(async () => changes[0]!("background"));
+      expect(fs.deleteFile).not.toHaveBeenCalled();
+      await act(async () => changes[0]!("active"));
+      expect(fs.deleteFile).toHaveBeenCalledWith("file:///cache/cardvert-artwork/job.pdf");
+      expect(remove).toHaveBeenCalled();
+      expect(trackedTempFiles()).toEqual([]);
+    });
+
+    it("is deleted when the job screen closes", async () => {
+      const view = await renderJobs();
+      await openPdf();
+      await view.unmount();
+      expect(fs.deleteFile).toHaveBeenCalledWith("file:///cache/cardvert-artwork/job.pdf");
+      expect(remove).toHaveBeenCalled();
+      expect(trackedTempFiles()).toEqual([]);
+    });
+  });
+
+  it("says so when the PDF can't be opened", async () => {
+    mockJobs([withArtwork("application/pdf")]);
+    await renderJobs();
+    await fireEvent.press(await screen.findByRole("link", { name: "Open this job’s advert" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(escape(APP_COPY.documentOpenFailed));
+    expect(openInPhoneViewer).not.toHaveBeenCalled();
+  });
+
+  it("fetches no artwork for past jobs and shows the illustration label", async () => {
+    mockJobs([withArtwork("image/png", "finished")]);
+    await renderJobs();
+    await screen.findByText("Abuja launch");
+    // Past jobs are collapsed rows with no advert block at all.
+    expect(screen.queryByLabelText("Advert for this job on a car")).toBeNull();
+    expect(artwork).not.toHaveBeenCalled();
+  });
+
+  it("shows the job areas inside the advert block", async () => {
+    mockJobs([job({ offer_terms: { zones: { target: [{ name: "Wuse II" }], exclusion: [{ name: "Airport" }] } } })]);
+    await renderJobs();
+    const areas = await screen.findByLabelText("Job areas");
+    expect(within(areas).getByText("Wuse II")).toBeTruthy();
+    expect(within(areas).getByText("Airport")).toBeTruthy();
+    expect(screen.getByLabelText("Illustration of a car carrying an advert")).toBeTruthy();
+  });
+});

@@ -1,20 +1,14 @@
-// Mirrors the server's per-purpose upload policy for installation photos.
-const MAX_IMAGE_BYTES = 20 * 1024 * 1024;
-const ACCEPTED_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
-
-type UploadIntent = {
-  upload_id: string;
-  upload: { url: string; fields: Record<string, string> };
-};
-
-type StoredFile = {
-  id: string;
-  scan_status: "pending" | "clean" | "infected" | "rejected" | "error";
-};
+import {
+  UPLOAD_REQUEST_FAILED,
+  uploadInstallationPhoto,
+  type InstallationStoredFile,
+  type InstallationUploadIntent,
+  type InstallationUploadOptions,
+} from "./installation-photo-upload";
 
 async function responseJson<T>(response: Response): Promise<T> {
   const body = (await response.json()) as T & { error?: { message?: string } };
-  if (!response.ok) throw new Error("Something went wrong. Try again.");
+  if (!response.ok) throw new Error(UPLOAD_REQUEST_FAILED);
   return body;
 }
 
@@ -23,52 +17,41 @@ async function sha256(file: File): Promise<string> {
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
+/** The website's transport for the shared upload flow: its own `/api/driver/...` routes. */
 export async function uploadInstallationImage(
   file: File,
-  options: { pollDelayMs?: number; maxPolls?: number; onStatus?: (message: string) => void } = {},
+  options: InstallationUploadOptions = {},
 ): Promise<string> {
-  if (!ACCEPTED_TYPES.has(file.type)) throw new Error("Choose a PNG, JPEG, or WebP image.");
-  if (file.size <= 0 || file.size > MAX_IMAGE_BYTES) {
-    throw new Error("Choose a photo that is no bigger than 20 MB.");
-  }
-  const intent = await responseJson<UploadIntent>(
-    await fetch("/api/driver/files/uploads", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        client_request_id: crypto.randomUUID(),
-        purpose: "installation_evidence",
-        filename: file.name,
-        content_type: file.type,
-        size_bytes: file.size,
-        sha256: await sha256(file),
-      }),
-    }),
+  return uploadInstallationPhoto(
+    file,
+    {
+      randomUUID: () => crypto.randomUUID(),
+      sha256,
+      createUpload: async (body) =>
+        responseJson<InstallationUploadIntent>(
+          await fetch("/api/driver/files/uploads", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify(body),
+          }),
+        ),
+      postToStorage: async (intent, photo) => {
+        const form = new FormData();
+        for (const [name, value] of Object.entries(intent.upload.fields)) form.append(name, value);
+        form.append("file", photo);
+        return (await fetch(intent.upload.url, { method: "POST", body: form })).ok;
+      },
+      confirm: async (uploadId) =>
+        responseJson<InstallationStoredFile>(
+          await fetch(`/api/driver/files/uploads/${uploadId}/confirm`, { method: "POST" }),
+        ),
+      readFile: async (fileId) =>
+        responseJson<InstallationStoredFile>(
+          await fetch(`/api/driver/files/${fileId}`, { cache: "no-store" }),
+        ),
+    },
+    options,
   );
-  const form = new FormData();
-  for (const [name, value] of Object.entries(intent.upload.fields)) form.append(name, value);
-  form.append("file", file);
-  const uploaded = await fetch(intent.upload.url, { method: "POST", body: form });
-  if (!uploaded.ok) throw new Error("The photo didn't upload. Try again.");
-
-  let stored = await responseJson<StoredFile>(
-    await fetch(`/api/driver/files/uploads/${intent.upload_id}/confirm`, { method: "POST" }),
-  );
-  options.onStatus?.("Checking file…");
-  const maxPolls = options.maxPolls ?? 40;
-  const pollDelayMs = options.pollDelayMs ?? 1500;
-  for (let attempt = 0; stored.scan_status === "pending" && attempt < maxPolls; attempt += 1) {
-    await new Promise((resolve) => setTimeout(resolve, pollDelayMs));
-    stored = await responseJson<StoredFile>(
-      await fetch(`/api/driver/files/${stored.id}`, { cache: "no-store" }),
-    );
-  }
-  if (stored.scan_status === "infected")
-    throw new Error("This photo couldn't be accepted. Take a new photo.");
-  if (stored.scan_status !== "clean") {
-    throw new Error("This photo couldn't be checked. Try another photo.");
-  }
-  return stored.id;
 }
 
 export async function postJson<T>(path: string, body: unknown): Promise<T> {

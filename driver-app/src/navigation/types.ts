@@ -2,7 +2,8 @@ import type { NavigatorScreenParams } from "@react-navigation/native";
 
 export type TabParamList = {
   Home: undefined;
-  Jobs: undefined;
+  /** `assignmentId`: show only that job, as the website's `?assignment_id=` does. */
+  Jobs: { assignmentId?: string } | undefined;
   Track: undefined;
   Earnings: undefined;
   Profile: undefined;

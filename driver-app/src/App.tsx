@@ -4,11 +4,16 @@ import { StatusBar } from "expo-status-bar";
 import { useMemo } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { readAppConfig } from "./config/app-config";
+import { setTempFileSystem } from "./jobs/temp-files";
 import { AppConfigProvider } from "./navigation/AppConfigContext";
 import { RootNavigator } from "./navigation/RootNavigator";
+import { expoTempFiles } from "./platform/files";
 import { RuntimeProvider } from "./runtime/hooks";
 import { appFonts } from "./theme/fonts";
 import { colors } from "./theme/tokens";
+
+// Temporary photos and artwork live in the app's cache folders (src/jobs/temp-files.ts).
+setTempFileSystem(expoTempFiles);
 
 const navigationTheme: Theme = {
   ...DefaultTheme,

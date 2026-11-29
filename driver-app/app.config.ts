@@ -81,16 +81,19 @@ export default ({ config }: ConfigContext): ExpoConfig => {
         foregroundImage: "../frontend/public/icons/driver-512.png",
         backgroundColor: "#ffffff",
       },
-      // Exactly the permissions PR1 needs. Screen-off tracking runs as a foreground
+      // Exactly the permissions the app needs. Screen-off tracking runs as a foreground
       // service started from the visible Start flow, which expo-location 58 allows with
       // "While using the app" alone (src/tracking/capture.ts), so background location
       // is never requested and stays blocked. Restart after reboot is a non-goal.
+      // The camera takes installation photos (PR2); the gallery uses Android's photo
+      // picker, which needs no storage permission, and photos never need the microphone.
       permissions: [
         "android.permission.ACCESS_COARSE_LOCATION",
         "android.permission.ACCESS_FINE_LOCATION",
         "android.permission.FOREGROUND_SERVICE",
         "android.permission.FOREGROUND_SERVICE_LOCATION",
         "android.permission.POST_NOTIFICATIONS",
+        "android.permission.CAMERA",
       ],
       blockedPermissions: [
         "android.permission.ACCESS_BACKGROUND_LOCATION",
@@ -99,6 +102,9 @@ export default ({ config }: ConfigContext): ExpoConfig => {
         "android.permission.WRITE_EXTERNAL_STORAGE",
         "android.permission.SYSTEM_ALERT_WINDOW",
         "android.permission.VIBRATE",
+        "android.permission.RECORD_AUDIO",
+        "android.permission.READ_MEDIA_IMAGES",
+        "android.permission.READ_MEDIA_VIDEO",
       ],
     },
     plugins: [
@@ -113,6 +119,14 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       "expo-secure-store",
       "expo-sqlite",
       "expo-font",
+      [
+        "expo-image-picker",
+        {
+          cameraPermission: "Allow Cardvert to use the camera to photograph the advert on your car.",
+          photosPermission: false,
+          microphonePermission: false,
+        },
+      ],
       // CI release signing; does nothing unless CARDVERT_ANDROID_KEYSTORE_FILE is set.
       "./plugins/with-release-signing.js",
     ],

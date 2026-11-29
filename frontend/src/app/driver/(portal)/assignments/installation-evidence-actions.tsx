@@ -5,6 +5,12 @@ import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { FilePicker, type FilePickerState } from "@/components/ui/file-picker";
 import { installationViewLabel } from "@/lib/assignments/installation-views";
+import {
+  INSTALLATION_PHOTOS_NOT_SENT,
+  INSTALLATION_PHOTOS_SENT,
+  installationPhotoTask,
+  missingPhotosMessage,
+} from "@/lib/driver/assignments";
 import { postJson, uploadInstallationImage } from "@/lib/files/installation-evidence-upload";
 
 const PHOTO_TYPES = "image/png,image/jpeg,image/webp";
@@ -43,24 +49,20 @@ export function InstallationEvidenceActions({
 
   const [now] = useState(() => Date.now());
 
-  const maySubmit = ["accepted", "active", "deactivated"].includes(status);
-  const approved =
-    latestEvidenceStatus === "approved" &&
-    (!approvedUntil || new Date(approvedUntil).getTime() > now);
-  const inReview = latestEvidenceStatus === "pending_review";
-  const showUpload = !inReview && !approved;
+  const { maySubmit, approved, inReview, showUpload, prompt } = installationPhotoTask({
+    status,
+    latestEvidenceStatus,
+    approvedUntil,
+    now,
+  });
 
   function submitEvidence() {
     setError(undefined);
     setDone(undefined);
     startTransition(async () => {
       try {
-        const missing = requiredViews.filter((view) => !files[view]);
-        if (missing.length) {
-          throw new Error(
-            `Add these photos before sending: ${missing.map(installationViewLabel).join(", ")}.`,
-          );
-        }
+        const missing = missingPhotosMessage(requiredViews, (view) => Boolean(files[view]));
+        if (missing) throw new Error(missing);
         const photos = [];
         for (const view of requiredViews) {
           setFileStates((current) => ({ ...current, [view]: "uploading" }));
@@ -84,11 +86,11 @@ export function InstallationEvidenceActions({
           photos,
           metadata: { capture_surface: "driver_pwa" },
         });
-        setDone("Photos sent to Terrax Media for review.");
+        setDone(INSTALLATION_PHOTOS_SENT);
 
         router.refresh();
       } catch (caught) {
-        setError(caught instanceof Error ? caught.message : "Photos could not be sent.");
+        setError(caught instanceof Error ? caught.message : INSTALLATION_PHOTOS_NOT_SENT);
       }
     });
   }
@@ -107,13 +109,7 @@ export function InstallationEvidenceActions({
           {latestEvidenceStatus === "rejected" && rejectionReason?.trim() ? (
             <p className="mt-2 text-sm leading-5">{rejectionReason}</p>
           ) : null}
-          <p className="text-muted mt-1 text-sm leading-5">
-            {latestEvidenceStatus === "expired"
-              ? "New photos are due. Take one photo of each side of the car."
-              : latestEvidenceStatus === "rejected"
-                ? "Your last photos weren't approved. Take new ones of each side of the car."
-                : "Take one photo of each side of the car so Terrax Media can approve the advert."}
-          </p>
+          <p className="text-muted mt-1 text-sm leading-5">{prompt}</p>
           {showUpload ? (
             <div className="mt-3 flex flex-col gap-3">
               {requiredViews.map((view) => (

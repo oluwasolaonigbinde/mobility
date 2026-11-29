@@ -3,10 +3,9 @@ import { LoadingBlocks } from "../components/Skeleton";
 import { Notice } from "../components/Notice";
 import { AppText } from "../components/Text";
 import { useApiClients, useSession, useTrip } from "../runtime/hooks";
-import { useReloadOnFocus } from "./HomeScreen";
 import { Screen } from "./Screen";
 import { TripTracker } from "./TripTracker";
-import { useLoad } from "./use-load";
+import { useLoad, useReloadOnFocus } from "./use-load";
 
 /**
  * The website's Track page (`driver/(portal)/track/page.tsx`): the heading, the

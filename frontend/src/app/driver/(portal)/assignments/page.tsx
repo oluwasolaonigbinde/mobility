@@ -3,12 +3,21 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createApiClient } from "@/lib/api/client";
 import { getSessionToken } from "@/lib/auth/session";
-import { formatDate, formatDateRange, formatMoney } from "@/lib/format";
 import { Panel } from "@/components/ui/panel";
 import { StatusChip } from "@/components/ui/status-chip";
 import { AssignmentActions } from "./assignment-actions";
 import { InstallationEvidenceActions } from "./installation-evidence-actions";
-import type { components } from "@/lib/api/schema";
+import {
+  assignmentStatusMeta as statusMeta,
+  groupAssignments,
+  jobCardState,
+  jobDatesLine,
+  jobPayLine,
+  pastJobDates,
+  type DriverAssignment as Assignment,
+  type DriverInstallationEvidence as Evidence,
+  type InstallationEvidencePolicy as EvidencePolicy,
+} from "@/lib/driver/assignments";
 import { readDriverApi } from "@/lib/driver/api-read";
 import { DriverDataUnavailable } from "@/components/driver/data-unavailable";
 import { FreshDriverAuthority } from "@/components/driver/fresh-authority";
@@ -18,35 +27,11 @@ import { PortalIcon } from "@/components/brand/portal-icon";
 
 export const metadata: Metadata = { title: "Jobs" };
 
-type AssignmentStatus = components["schemas"]["DriverCampaignAssignmentRead"]["status"];
-type Assignment = components["schemas"]["DriverCampaignAssignmentRead"];
-type EvidencePolicy = components["schemas"]["InstallationEvidencePolicyRead"];
-type Evidence = components["schemas"]["DriverInstallationEvidenceRead"];
-
-const statusMeta: Record<
-  AssignmentStatus,
-  { label: string; tone: "default" | "amber" | "cyan" | "green" | "coral" }
-> = {
-  offered: { label: "Offer", tone: "cyan" },
-  accepted: { label: "Accepted", tone: "amber" },
-  declined: { label: "Declined", tone: "coral" },
-  expired: { label: "Expired", tone: "default" },
-  active: { label: "Running", tone: "green" },
-  cancelled: { label: "Cancelled", tone: "coral" },
-  finished: { label: "Finished", tone: "default" },
-};
-
-const CURRENT: AssignmentStatus[] = ["active", "accepted"];
-const OFFERS: AssignmentStatus[] = ["offered"];
-
 function JobTerms({ a }: { a: Assignment }) {
-  const terms = frozenJob(a.offer_terms);
   return (
     <p className="mt-3 flex items-center gap-2 text-base font-semibold">
       <PortalIcon name="wallet" />
-      {terms.rate && terms.currency
-        ? `${formatMoney(terms.rate, terms.currency)} / day`
-        : "Pay terms unavailable"}
+      {jobPayLine(a)}
     </p>
   );
 }
@@ -66,37 +51,21 @@ function JobCard({
   photoStatus?: string;
   now: number;
 }) {
-  const installationApproved =
-    evidence?.status === "approved" &&
-    (!evidence.approved_until || Date.parse(evidence.approved_until) > now);
-  const needsInstallation =
-    ["accepted", "active", "deactivated"].includes(a.status) &&
-    ((!installationApproved && evidence?.status !== "pending_review") ||
-      (a.id === activeId && photoStatus === "installation_required"));
-  const readyToDrive =
-    a.status === "active" && a.id === activeId && photoStatus === "ready" && installationApproved;
-  let sentence = "Open Home to check your next step.";
-  if (a.status === "offered") sentence = "A new job for you. Take a look and decide.";
-  else if (evidence?.status === "pending_review")
-    sentence = "Terrax Media is checking your photos.";
-  else if (evidence?.status === "rejected" && ["accepted", "active"].includes(a.status))
-    sentence = "Your photos weren’t approved. Send clear new photos of the advert on your car.";
-  else if (needsInstallation)
-    sentence = `Next, send ${policy.required_views.length} photos of the advert on your car.`;
-  else if (a.status === "accepted")
-    sentence = "Your photos are approved. Terrax Media will confirm when to start.";
-  else if (readyToDrive) sentence = "You’re ready to drive. Start your trip from Home.";
+  const { sentence, readyToDrive } = jobCardState({
+    a,
+    policy,
+    evidence,
+    activeId,
+    photoStatus,
+    now,
+  });
   return (
     <Panel className="p-5" id={`photos-${a.id}`}>
       <p className="mb-4 rounded-xl bg-[#f0f7ed] p-3 text-sm leading-6">{sentence}</p>
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <h3 className="text-base font-semibold">{a.campaign?.name ?? "Campaign"}</h3>
-          <p className="text-muted mt-1 text-sm">
-            {frozenJob(a.offer_terms).startAt && frozenJob(a.offer_terms).endAt
-              ? formatDateRange(frozenJob(a.offer_terms).startAt, frozenJob(a.offer_terms).endAt)
-              : "Job dates unavailable"}
-          </p>
+          <p className="text-muted mt-1 text-sm">{jobDatesLine(a)}</p>
           <p className="text-muted mt-0.5 text-sm">Car {a.vehicle?.plate_number ?? "—"}</p>
         </div>
         <StatusChip tone={statusMeta[a.status].tone}>{statusMeta[a.status].label}</StatusChip>
@@ -141,16 +110,7 @@ function JobCard({
 }
 
 function PastJob({ a }: { a: Assignment }) {
-  const endedAt =
-    (a.status === "finished" ? a.campaign?.end_at : undefined) ??
-    a.deactivated_at ??
-    a.cancelled_at ??
-    a.declined_at ??
-    a.expired_at;
-  const startedAt = a.activated_at ?? a.accepted_at ?? a.offered_at;
-  const dates = endedAt
-    ? `${statusMeta[a.status].label} ${formatDate(endedAt)}`
-    : `${a.activated_at ? "Started" : a.accepted_at ? "Accepted" : "Offered"} ${formatDate(startedAt)}`;
+  const { ended, summary, detail } = pastJobDates(a);
   return (
     <li>
       <details className="border-edge bg-panel rounded-lg border">
@@ -158,19 +118,15 @@ function PastJob({ a }: { a: Assignment }) {
           <span className="min-w-0">
             <span className="block text-sm font-medium">{a.campaign?.name ?? "Campaign"}</span>
             <span className="text-muted block text-xs">
-              {dates} · Car {a.vehicle?.plate_number ?? "—"}
+              {summary} · Car {a.vehicle?.plate_number ?? "—"}
             </span>
           </span>
-          {!endedAt ? (
+          {!ended ? (
             <StatusChip tone={statusMeta[a.status].tone}>{statusMeta[a.status].label}</StatusChip>
           ) : null}
         </summary>
         <div className="border-edge border-t px-4 pb-4">
-          <p className="text-muted mt-1 text-sm">
-            {a.activated_at ? "Started" : a.accepted_at ? "Accepted" : "Offered"}{" "}
-            {formatDate(startedAt)}
-            {endedAt ? ` – ${dates}` : ""}.
-          </p>
+          <p className="text-muted mt-1 text-sm">{detail}</p>
           <JobTerms a={a} />
         </div>
       </details>
@@ -282,19 +238,7 @@ export default async function DriverAssignmentsPage({
       history.state === "ready" ? history.data.items.at(-1) : undefined,
     ]),
   );
-  const current = items
-    .filter((item) => CURRENT.includes(item.status))
-    .sort((a, b) => {
-      if (a.status !== b.status) return a.status === "active" ? -1 : 1;
-      if (a.status === "active") return 0;
-      const aStart = a.campaign?.start_at ? Date.parse(a.campaign.start_at) : Infinity;
-      const bStart = b.campaign?.start_at ? Date.parse(b.campaign.start_at) : Infinity;
-      return aStart === bStart ? 0 : aStart < bStart ? -1 : 1;
-    });
-  const offers = items.filter((item) => OFFERS.includes(item.status));
-  const past = items.filter(
-    (item) => !CURRENT.includes(item.status) && !OFFERS.includes(item.status),
-  );
+  const { current, offers, past } = groupAssignments(items);
   const now = new Date().getTime();
   const card = (a: Assignment) => (
     <JobCard

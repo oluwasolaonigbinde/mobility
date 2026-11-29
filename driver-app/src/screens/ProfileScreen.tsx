@@ -8,10 +8,9 @@ import { useAppConfig } from "../navigation/AppConfigContext";
 import { openWebsitePage } from "../navigation/web-links";
 import { useApiClients, useSession } from "../runtime/hooks";
 import { APP_COPY } from "./app-copy";
-import { useReloadOnFocus } from "./HomeScreen";
 import { Screen } from "./Screen";
 import { SignOutButton } from "./SignOutButton";
-import { useLoad } from "./use-load";
+import { useLoad, useReloadOnFocus } from "./use-load";
 
 /**
  * Profile in PR1 (contract §11 item 16): the website's heading, who is signed in, a

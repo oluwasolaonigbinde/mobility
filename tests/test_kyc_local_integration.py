@@ -1,4 +1,10 @@
-"""Optional real MinIO + ClamAV upload-to-protected-KYC lifecycle proof."""
+"""Optional real MinIO + ClamAV upload proofs.
+
+The KYC lifecycle from upload to protected binding and retention, and the
+Android driver app's installation-photo round trip (REQ-343 stage 2): the app's
+exact request sequence through the native route, against real storage and a
+real scanner.
+"""
 
 import asyncio
 import hashlib
@@ -8,28 +14,30 @@ from uuid import UUID, uuid4
 
 import httpx
 import pytest
-from conftest import auth_headers
+from conftest import auth_headers, create_test_user
 from sqlalchemy import select
 from test_file_scanning import scan_file
+from test_installation_evidence import accepted_assignment, create_clean_evidence_file
 from test_kyc import PASSWORD, _seed_driver_authority
 
 from app.adapters.scanner.clamav import ClamAVScanner
 from app.adapters.storage import StorageObjectNotFound
 from app.adapters.storage.s3 import S3StorageProvider
-from app.api.v1.dependencies import get_storage_provider
+from app.api.v1.dependencies import NATIVE_CLIENT_HEADER, get_storage_provider
 from app.core.config import get_settings
 from app.models.kyc import DriverKycSubmission, KycSubmissionStatus
 from app.models.stored_file import FileScanStatus, StoredFile
+from app.models.user import UserRole
+from app.services.installation_evidence import INSTALLATION_EVIDENCE_VIEWS
 
-
-@pytest.mark.skipif(
+REAL_LOCAL_FILES = pytest.mark.skipif(
     os.environ.get("RUN_LOCAL_FILE_INTEGRATION") != "1",
     reason="real local MinIO/ClamAV integration was not requested",
 )
-def test_real_private_upload_scan_and_protected_kyc_binding(
-    db_client, db_sessionmaker, settings
-) -> None:
-    storage = S3StorageProvider(
+
+
+def local_storage() -> S3StorageProvider:
+    return S3StorageProvider(
         endpoint_url=os.environ["LOCAL_MINIO_ENDPOINT"],
         public_endpoint_url=os.environ["LOCAL_MINIO_ENDPOINT"],
         region="us-east-1",
@@ -37,11 +45,22 @@ def test_real_private_upload_scan_and_protected_kyc_binding(
         access_key_id=os.environ["LOCAL_MINIO_ACCESS_KEY"],
         secret_access_key=os.environ["LOCAL_MINIO_SECRET_KEY"],
     )
-    scanner = ClamAVScanner(
+
+
+def local_scanner() -> ClamAVScanner:
+    return ClamAVScanner(
         host=os.environ["LOCAL_CLAMAV_HOST"],
         port=int(os.environ.get("LOCAL_CLAMAV_PORT", "3310")),
         timeout_seconds=30,
     )
+
+
+@REAL_LOCAL_FILES
+def test_real_private_upload_scan_and_protected_kyc_binding(
+    db_client, db_sessionmaker, settings
+) -> None:
+    storage = local_storage()
+    scanner = local_scanner()
     db_client.app.dependency_overrides[get_storage_provider] = lambda: storage
     try:
         admin, driver, _, bank_id, _ = _seed_driver_authority(db_sessionmaker, suffix="real-local")
@@ -139,3 +158,120 @@ def test_real_private_upload_scan_and_protected_kyc_binding(
     finally:
         db_client.app.dependency_overrides.pop(get_storage_provider, None)
         db_client.app.dependency_overrides.pop(get_settings, None)
+
+
+@REAL_LOCAL_FILES
+def test_driver_app_installation_photos_round_trip(db_client, db_sessionmaker) -> None:
+    """The app's photo upload, call for call, as the edge passes it to the API.
+
+    Create (exact type, size and SHA-256), a multipart POST straight to storage
+    with the signed fields first and the file last and no bearer, confirm, a
+    pending read, the scan, a clean read, then the submit. The server refuses
+    another driver's file and, before any upload, a wrong type or a photo over
+    20 MB.
+    """
+    storage = local_storage()
+    scanner = local_scanner()
+    db_client.app.dependency_overrides[get_storage_provider] = lambda: storage
+    native = {NATIVE_CLIENT_HEADER: "1"}
+    try:
+        _, driver, _, assignment_id = accepted_assignment(
+            db_client, db_sessionmaker, suffix="app-round-trip"
+        )
+        other_driver = create_test_user(
+            db_sessionmaker, email="app-other-driver@example.com", role=UserRole.DRIVER
+        )
+        login = db_client.post(
+            "/api/v1/auth/login",
+            headers=native,
+            json={"email": driver.email, "password": PASSWORD},
+        )
+        assert login.status_code == 200, login.text
+        headers = {**native, "Authorization": f"Bearer {login.json()['access_token']}"}
+
+        policy = db_client.get("/api/v1/driver/installation-evidence/policy", headers=headers)
+        assert policy.status_code == 200, policy.text
+        views = policy.json()["required_views"]
+        assert set(views) == set(INSTALLATION_EVIDENCE_VIEWS)
+
+        def create(**overrides):
+            body = {
+                "client_request_id": str(uuid4()),
+                "purpose": "installation_evidence",
+                "filename": "front.jpg",
+                "content_type": "image/jpeg",
+                "size_bytes": 1024,
+                "sha256": "0" * 64,
+                **overrides,
+            }
+            return db_client.post("/api/v1/driver/files/uploads", headers=headers, json=body)
+
+        # Refused before any upload, as the app refuses them first.
+        assert create(content_type="image/gif", filename="front.gif").status_code == 422
+        assert create(content_type="application/pdf", filename="front.pdf").status_code == 422
+        assert create(size_bytes=20 * 1024 * 1024 + 1).status_code == 422
+
+        photos = []
+        for index, view in enumerate(views):
+            content = b"\xff\xd8\xff\xe0" + f"installation-{view}-{index}".encode() * 16
+            intent = create(
+                filename=f"{view}.jpg",
+                size_bytes=len(content),
+                sha256=hashlib.sha256(content).hexdigest(),
+            )
+            assert intent.status_code == 201, intent.text
+            upload = intent.json()["upload"]
+            # Storage gets no bearer: only the signed fields, then the file.
+            stored = httpx.post(
+                upload["url"],
+                data=upload["fields"],
+                files={"file": (f"{view}.jpg", content, "image/jpeg")},
+            )
+            assert stored.status_code in {200, 204}, stored.text
+            confirmed = db_client.post(
+                f"/api/v1/driver/files/uploads/{intent.json()['upload_id']}/confirm",
+                headers=headers,
+            )
+            assert confirmed.status_code == 201, confirmed.text
+            file_id = confirmed.json()["id"]
+            pending = db_client.get(f"/api/v1/driver/files/{file_id}", headers=headers)
+            assert pending.status_code == 200
+            assert pending.json()["scan_status"] == "pending"
+            assert scan_file(db_sessionmaker, file_id, storage, scanner) == FileScanStatus.CLEAN
+            clean = db_client.get(f"/api/v1/driver/files/{file_id}", headers=headers)
+            assert clean.json()["scan_status"] == "clean"
+            photos.append({"view": view, "stored_file_id": file_id})
+
+        def submit(chosen):
+            return db_client.post(
+                f"/api/v1/driver/campaign-assignments/{assignment_id}/installation-evidence",
+                headers=headers,
+                json={
+                    "client_request_id": str(uuid4()),
+                    "device_id": str(uuid4()),
+                    "captured_at": (datetime.now(UTC) - timedelta(minutes=1)).isoformat(),
+                    "photos": chosen,
+                    "metadata": {"capture_surface": "driver_android"},
+                },
+            )
+
+        # Another driver's clean photo is never accepted for this job.
+        foreign = str(create_clean_evidence_file(db_sessionmaker, user_id=other_driver.id))
+        refused = submit([*photos[:-1], {"view": photos[-1]["view"], "stored_file_id": foreign}])
+        assert refused.status_code == 409
+        assert refused.json()["error"]["code"] == "INSTALLATION_EVIDENCE_FILE_INVALID"
+
+        sent = submit(photos)
+        assert sent.status_code == 201, sent.text
+        assert sent.json()["status"] == "pending_review"
+        assert sorted(photo["stored_file_id"] for photo in sent.json()["photos"]) == sorted(
+            photo["stored_file_id"] for photo in photos
+        )
+        listed = db_client.get(
+            f"/api/v1/driver/campaign-assignments/{assignment_id}/installation-evidence",
+            headers=headers,
+        )
+        assert listed.status_code == 200
+        assert [item["id"] for item in listed.json()["items"]] == [sent.json()["id"]]
+    finally:
+        db_client.app.dependency_overrides.pop(get_storage_provider, None)

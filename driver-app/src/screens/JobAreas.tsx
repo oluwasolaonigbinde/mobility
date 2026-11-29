@@ -8,11 +8,12 @@ type FrozenJob = NonNullable<LoadedDriverCampaignJourney["visualAssignment"]>["j
 /**
  * The "Job areas" part of the website's JobVisual (components/driver/job-visual.tsx):
  * where to drive and where to avoid, from the job's frozen offer terms. The artwork
- * (PR2) and the street map are not part of this stage.
+ * is the Jobs screen's (jobs/JobArtwork.tsx); the street map is not ported yet. `flush`
+ * drops the section's own border, inside the Jobs card's bordered advert block.
  */
-export function JobAreas({ job }: { job: FrozenJob }) {
+export function JobAreas({ job, flush = false }: { job: FrozenJob; flush?: boolean }) {
   return (
-    <View accessibilityLabel="Job areas" style={styles.section}>
+    <View accessibilityLabel="Job areas" style={[styles.section, flush ? styles.flush : null]}>
       <AppText variant="label">Where to drive</AppText>
       {job.areas ? (
         <View style={styles.chips}>
@@ -58,6 +59,7 @@ const styles = StyleSheet.create({
     borderColor: colors.edge,
     backgroundColor: "#f3f8f0",
   },
+  flush: { marginTop: 0, borderWidth: 0, borderRadius: 0 },
   chips: { marginTop: 8, flexDirection: "row", flexWrap: "wrap", gap: 8 },
   chip: { borderRadius: radius.full, borderWidth: 1, paddingHorizontal: 12, paddingVertical: 6 },
   target: { borderColor: "rgba(37, 111, 26, 0.15)", backgroundColor: "#ffffff" },

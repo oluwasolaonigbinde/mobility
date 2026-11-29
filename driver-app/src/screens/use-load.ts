@@ -1,3 +1,4 @@
+import { useFocusEffect } from "@react-navigation/native";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 export type Loaded<T> =
@@ -52,4 +53,15 @@ export function useLoad<T>(
   }, [enabled, run]);
 
   return { result, reloading, reload };
+}
+
+/** Reloads a loaded screen each time its tab comes back into view. */
+export function useReloadOnFocus(reload: () => void) {
+  const first = useRef(true);
+  useFocusEffect(
+    useCallback(() => {
+      if (first.current) first.current = false;
+      else reload();
+    }, [reload]),
+  );
 }
