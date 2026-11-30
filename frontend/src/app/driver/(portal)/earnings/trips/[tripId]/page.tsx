@@ -3,77 +3,15 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { createApiClient } from "@/lib/api/client";
 import { getSessionToken } from "@/lib/auth/session";
-import { formatDate, formatDuration, formatMoneyExact } from "@/lib/format";
 import { Panel } from "@/components/ui/panel";
 import { StatusChip } from "@/components/ui/status-chip";
-import type { components } from "@/lib/api/schema";
 import { DriverDataUnavailable } from "@/components/driver/data-unavailable";
 import { FreshDriverAuthority } from "@/components/driver/fresh-authority";
-import { readDriverApi } from "@/lib/driver/api-read";
-import { driverEarningsStatus } from "@/lib/status/driver";
-import { paidBeforeDeduction } from "@/lib/driver/daily-earnings";
+import { presentFraudHold, presentTripEarnings } from "@/lib/driver/earnings-views";
+import { loadTripEarnings } from "@/lib/driver/trip-earnings-loader";
 import { DisputeForm } from "./dispute-form";
 
 export const metadata: Metadata = { title: "Trip earnings" };
-
-type LedgerStatus = components["schemas"]["EarningsLedgerEntryStatus"];
-type DriverFraudHold = components["schemas"]["DriverFraudHoldRead"];
-type DriverFraudPublicStatus = DriverFraudHold["public_status"];
-type NotificationType = components["schemas"]["NotificationType"];
-
-const statusTone: Record<LedgerStatus, "green" | "amber" | "coral" | "default"> = {
-  available: "green",
-  paid: "green",
-  pending: "amber",
-  voided: "coral",
-  reversed: "default",
-};
-
-const holdStatus: Record<
-  DriverFraudPublicStatus,
-  { label: string; tone: "green" | "amber" | "coral" | "default" }
-> = {
-  assessment_pending: {
-    label: "Being checked",
-    tone: "amber",
-  },
-  under_review: {
-    label: "Under review",
-    tone: "amber",
-  },
-  issue_confirmed: {
-    label: "Problem found",
-    tone: "coral",
-  },
-  review_cleared: {
-    label: "Cleared",
-    tone: "green",
-  },
-};
-
-const noticeCopy: Partial<Record<NotificationType, string>> = {
-  assignment_offered: "You got a job offer.",
-  assignment_accepted: "You accepted the job.",
-  payout_released: "Pay for this trip is ready.",
-  fraud_hold_raised: "This trip was put on hold for a check.",
-  fraud_review_resolved: "Terrax Media finished checking this trip.",
-  fraud_dispute_replied: "Terrax Media replied to you.",
-};
-
-const EXCLUSION_LABELS: Record<string, string> = {
-  gps_gap: "Phone lost its location",
-  low_accuracy: "Location too rough to use",
-  teleport: "Location jumped too far",
-  out_of_window: "Outside campaign window",
-  out_of_area: "Outside campaign area",
-  stationary: "Parked too long",
-};
-
-const METRES_PER_MILE = 1609.344;
-
-function formatMiles(metres: number): string {
-  return (metres / METRES_PER_MILE).toFixed(1);
-}
 
 export default async function DriverTripEarningsPage({
   params,
@@ -81,17 +19,10 @@ export default async function DriverTripEarningsPage({
   params: Promise<{ tripId: string }>;
 }) {
   const { tripId } = await params;
-  const api = createApiClient(await getSessionToken());
-  const breakdown = await readDriverApi(
-    () =>
-      api.GET("/api/v1/driver/trips/{trip_id}/earnings-breakdown", {
-        params: { path: { trip_id: tripId } },
-      }),
-    { notFoundIsMissing: true },
-  );
-  if (breakdown.state === "auth") redirect("/login");
-  if (breakdown.state === "missing") notFound();
-  if (breakdown.state !== "ready") {
+  const result = await loadTripEarnings(createApiClient(await getSessionToken()), tripId);
+  if (result.state === "auth") redirect("/login");
+  if (result.state === "missing") notFound();
+  if (result.state !== "ready") {
     return (
       <div className="animate-rise flex flex-col gap-4">
         <div>
@@ -101,46 +32,19 @@ export default async function DriverTripEarningsPage({
           <h1 className="font-display mt-1 text-2xl font-semibold tracking-tight">Trip earnings</h1>
         </div>
         <DriverDataUnavailable
-          title="Trip earnings are unavailable"
+          title={
+            result.state === "holds_unavailable"
+              ? "Trip review status is unavailable"
+              : "Trip earnings are unavailable"
+          }
           detail="We couldn't load this trip's pay. Try again shortly."
           retryHref={`/driver/earnings/trips/${tripId}`}
         />
       </div>
     );
   }
-  const holdsResponse = await readDriverApi(() =>
-    api.GET("/api/v1/driver/fraud-holds", {
-      params: { query: { trip_session_id: tripId } },
-    }),
-  );
-  if (holdsResponse.state === "auth") redirect("/login");
-  if (holdsResponse.state !== "ready") {
-    return (
-      <div className="animate-rise flex flex-col gap-4">
-        <div>
-          <Link href="/driver/earnings" className="micro text-faint hover:text-muted">
-            ← Earnings
-          </Link>
-          <h1 className="font-display mt-1 text-2xl font-semibold tracking-tight">Trip earnings</h1>
-        </div>
-        <DriverDataUnavailable
-          title="Trip review status is unavailable"
-          detail="We couldn't load this trip's pay. Try again shortly."
-          retryHref={`/driver/earnings/trips/${tripId}`}
-        />
-      </div>
-    );
-  }
-  const data = breakdown.data;
-  const alreadyDeducted = Math.max(
-    0,
-    Math.round(
-      (Number(data.cash_paid ?? 0) - Number(data.amount) - Number(data.to_deduct ?? 0)) * 100,
-    ) / 100,
-  );
-  const holds = holdsResponse.data.items ?? [];
-
-  const excluded = Object.entries(data.excluded_seconds_by_reason ?? {});
+  const trip = presentTripEarnings(result.breakdown);
+  const holds = result.holds.map(presentFraudHold);
 
   return (
     <FreshDriverAuthority
@@ -159,111 +63,93 @@ export default async function DriverTripEarningsPage({
 
         <Panel className="p-5">
           <p className="micro text-faint">This trip earned</p>
-          <p className="font-display text-green mt-1 text-3xl font-semibold">
-            {formatMoneyExact(data.amount, data.currency)}
-          </p>
-          {data.to_deduct && Number(data.to_deduct) > 0 ? (
-            <p className="micro text-amber mt-2">
-              {paidBeforeDeduction(data.cash_paid ?? "0.00", data.to_deduct, data.currency)}
-              {alreadyDeducted > 0
-                ? ` · ${formatMoneyExact(alreadyDeducted, data.currency)} already deducted`
-                : null}
-            </p>
+          <p className="font-display text-green mt-1 text-3xl font-semibold">{trip.amount}</p>
+          {trip.deductionNote ? (
+            <p className="micro text-amber mt-2">{trip.deductionNote}</p>
           ) : null}
-          {data.superseded_by_recompute ? (
+          {trip.recomputed ? (
             <p className="micro text-amber mt-2">
               Updated after a Terrax Media review — the entries below show every change.
             </p>
           ) : null}
         </Panel>
 
-        {holds.map((hold) => {
-          const status = holdStatus[hold.public_status];
-          return (
-            <Panel key={hold.id} className="p-5" data-testid={`driver-fraud-hold-${hold.id}`}>
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div>
-                  <p className="text-muted text-sm">Trip check</p>
-                  <h2 className="mt-1 text-lg font-semibold">{hold.reason.title}</h2>
-                </div>
-                <StatusChip tone={status.tone}>{status.label}</StatusChip>
+        {holds.map((hold) => (
+          <Panel key={hold.id} className="p-5" data-testid={`driver-fraud-hold-${hold.id}`}>
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <p className="text-muted text-sm">Trip check</p>
+                <h2 className="mt-1 text-lg font-semibold">{hold.title}</h2>
               </div>
-              <p className="text-muted mt-2 text-sm">{hold.reason.body}</p>
+              <StatusChip tone={hold.status.tone}>{hold.status.label}</StatusChip>
+            </div>
+            <p className="text-muted mt-2 text-sm">{hold.body}</p>
 
-              {hold.notices && hold.notices.length > 0 ? (
-                <div className="border-edge/60 mt-4 border-t pt-3">
-                  <h3 className="micro text-faint mb-2">Updates</h3>
-                  <ul className="flex flex-col gap-2">
-                    {hold.notices.map((notice) => (
-                      <li key={notice.id} className="text-sm">
-                        <p>
-                          {noticeCopy[notice.type_key] ?? "A Cardvert account update was recorded."}
-                        </p>
-                        <p className="micro text-faint mt-0.5">{formatDate(notice.created_at)}</p>
-                      </li>
-                    ))}
-                  </ul>
+            {hold.notices.length > 0 ? (
+              <div className="border-edge/60 mt-4 border-t pt-3">
+                <h3 className="micro text-faint mb-2">Updates</h3>
+                <ul className="flex flex-col gap-2">
+                  {hold.notices.map((notice) => (
+                    <li key={notice.id} className="text-sm">
+                      <p>{notice.text}</p>
+                      <p className="micro text-faint mt-0.5">{notice.date}</p>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
+
+            {hold.dispute ? (
+              <div className="border-edge/60 mt-4 border-t pt-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-sm font-semibold">What you told Terrax Media</h3>
+                  <StatusChip tone={hold.dispute.status.tone}>
+                    {hold.dispute.status.label}
+                  </StatusChip>
                 </div>
-              ) : null}
-
-              {hold.dispute ? (
-                <div className="border-edge/60 mt-4 border-t pt-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h3 className="text-sm font-semibold">What you told Terrax Media</h3>
-                    <StatusChip tone={hold.dispute.status === "replied" ? "green" : "amber"}>
-                      {hold.dispute.status === "replied" ? "Replied" : "Waiting for a reply"}
-                    </StatusChip>
+                <p className="mt-2 text-sm whitespace-pre-wrap">{hold.dispute.message}</p>
+                {hold.dispute.reply ? (
+                  <div className="bg-raised mt-3 rounded-lg p-3">
+                    <p className="text-muted text-sm font-medium">Terrax Media replied</p>
+                    <p className="mt-1 text-sm whitespace-pre-wrap">{hold.dispute.reply}</p>
                   </div>
-                  <p className="mt-2 text-sm whitespace-pre-wrap">{hold.dispute.message}</p>
-                  {hold.dispute.reply ? (
-                    <div className="bg-raised mt-3 rounded-lg p-3">
-                      <p className="text-muted text-sm font-medium">Terrax Media replied</p>
-                      <p className="mt-1 text-sm whitespace-pre-wrap">{hold.dispute.reply}</p>
-                    </div>
-                  ) : null}
-                </div>
-              ) : hold.public_status === "review_cleared" ? (
-                <p className="micro text-green mt-4">
-                  This review is closed and no dispute is needed.
-                </p>
-              ) : (
-                <DisputeForm flagId={hold.id} tripId={tripId} />
-              )}
-            </Panel>
-          );
-        })}
+                ) : null}
+              </div>
+            ) : hold.canDispute ? (
+              <DisputeForm flagId={hold.id} tripId={tripId} />
+            ) : (
+              <p className="micro text-green mt-4">
+                This review is closed and no dispute is needed.
+              </p>
+            )}
+          </Panel>
+        ))}
 
         <Panel className="p-5">
           <h2 className="micro text-muted mb-3">Miles counted</h2>
-          {data.daily_rate_days && data.daily_rate_days.length > 0 ? (
+          {trip.days.length > 0 ? (
             <ul className="divide-edge/60 divide-y">
-              {data.daily_rate_days.map((day) => (
-                <li key={day.lagos_day} className="grid grid-cols-[1fr_auto] gap-4 py-2.5">
+              {trip.days.map((day) => (
+                <li key={day.key} className="grid grid-cols-[1fr_auto] gap-4 py-2.5">
                   <div>
-                    <p className="text-sm font-medium">{formatDate(day.lagos_day)}</p>
-                    <p className="micro text-faint mt-0.5">
-                      {formatMiles(day.distance_m)} miles counted on this trip (Nigeria time, WAT)
-                    </p>
+                    <p className="text-sm font-medium">{day.date}</p>
+                    <p className="micro text-faint mt-0.5">{day.miles}</p>
                   </div>
-                  <p className="font-mono text-sm">{formatMoneyExact(day.amount, data.currency)}</p>
+                  <p className="font-mono text-sm">{day.amount}</p>
                 </li>
               ))}
             </ul>
           ) : (
             <p className="text-muted text-sm">No miles counted on this trip.</p>
           )}
-          {excluded.length > 0 ? (
+          {trip.excluded.length > 0 ? (
             <div className="border-edge/60 mt-4 border-t pt-3">
               <p className="text-muted mb-1 text-sm font-medium">Time that didn&apos;t count</p>
               <ul className="flex flex-col gap-1.5">
-                {excluded.map(([reason, seconds]) => (
-                  <li key={reason} className="flex items-center justify-between text-sm">
-                    <span className="text-muted">
-                      {reason === "stationary"
-                        ? "Stops longer than 5 minutes"
-                        : (EXCLUSION_LABELS[reason] ?? "Other")}
-                    </span>
-                    <span className="font-mono">{formatDuration(seconds)}</span>
+                {trip.excluded.map((row) => (
+                  <li key={row.reason} className="flex items-center justify-between text-sm">
+                    <span className="text-muted">{row.label}</span>
+                    <span className="font-mono">{row.duration}</span>
                   </li>
                 ))}
               </ul>
@@ -271,39 +157,21 @@ export default async function DriverTripEarningsPage({
           ) : null}
         </Panel>
 
-        {data.entries.length > 0 ? (
+        {trip.entries.length > 0 ? (
           <Panel className="overflow-hidden">
             <div className="border-edge border-b px-5 py-3.5">
               <h2 className="micro text-muted">Pay for this trip</h2>
             </div>
             <ul className="divide-edge/60 divide-y">
-              {data.entries.map((e) => (
+              {trip.entries.map((e) => (
                 <li key={e.id} className="flex items-center justify-between gap-3 px-5 py-3.5">
                   <div className="min-w-0">
-                    <p className="truncate text-sm">
-                      {e.entry_type === "reversal"
-                        ? "Deduction"
-                        : e.entry_type === "trip_payout"
-                          ? "Trip pay"
-                          : "Pay correction"}
-                    </p>
-                    <p className="micro text-faint mt-0.5">
-                      {formatDate(e.work_days?.[0]?.day ?? e.occurred_at)}
-                    </p>
+                    <p className="truncate text-sm">{e.label}</p>
+                    <p className="micro text-faint mt-0.5">{e.date}</p>
                   </div>
                   <div className="flex shrink-0 items-center gap-2">
-                    <span className="font-mono text-sm">
-                      {e.entry_type === "reversal" ? "−" : ""}
-                      {formatMoneyExact(e.amount, e.currency)}
-                    </span>
-                    {e.entry_type === "reversal" && e.status !== "voided" ? (
-                      // A correction is taken off pay; its ledger status is not a release.
-                      <StatusChip tone="amber">Deduction</StatusChip>
-                    ) : (
-                      <StatusChip tone={statusTone[e.status]}>
-                        {driverEarningsStatus[e.status]?.label ?? "Unknown"}
-                      </StatusChip>
-                    )}
+                    <span className="font-mono text-sm">{e.amount}</span>
+                    <StatusChip tone={e.chip.tone}>{e.chip.label}</StatusChip>
                   </div>
                 </li>
               ))}

@@ -2902,9 +2902,10 @@ segment/cell tables, and the recommendation-free export schema v5/renderer v2.
 
 ## 23. Identity evolution & production-PWA readiness
 
-**[TARGET — D177 / REQ-343: standalone Android driver app. Stage 1 of 5
-(tracking core) is merged; stage 2 (jobs and installation photos) is built in
-this change; full CI and the owner's real-phone check are pending]** Pilot drivers use a standalone Android app (`driver-app/`,
+**[TARGET — D177 / REQ-343: standalone Android driver app. Stages 1 and 2 of
+5 (tracking core; jobs and installation photos) are merged; stage 3 (earnings,
+trip breakdown, holds and disputes) is built in this change; full CI and the
+owner's real-phone check are pending]** Pilot drivers use a standalone Android app (`driver-app/`,
 Expo/React Native) that covers the whole driver journey and keeps tracking with
 the screen off during an active trip. D177 supersedes D18's and D3's screen-on
 pilot and after-pilot native timing. The web driver app at `/driver` stays and
@@ -2924,7 +2925,14 @@ is unchanged. The app uses the same backend trip, evidence and seal contract
   `assignments/installation-views.ts`), the artwork type and size checks
   (`files/artwork-download.ts`) and the installation-photo upload steps
   (`files/installation-photo-upload.ts`), split out of the website's Jobs page,
-  artwork route and upload helper. `frontend/src/lib/driver-app-shared.test.ts` lists them and
+  artwork route and upload helper. Stage 3 adds the money pages' rules
+  (`driver/earnings-views.ts`: every amount, date, status label and line the
+  Earnings page, trip earnings page and Profile history derive from the API,
+  and the dispute form's validation and wording) and the trip page's reads
+  (`driver/trip-earnings-loader.ts`), split out of those website pages, with
+  one shared fixture set (`driver/earnings-parity-fixtures.ts`) that a website
+  Vitest test and an app Jest test both render and check string for string.
+  `frontend/src/lib/driver-app-shared.test.ts` lists them and
   fails if one starts loading Next, React or server-only code.
 - **Public route.** The edge passes one exact list of method + path pairs
   straight to the API (`@native_api` in `Caddyfile`), with the same
@@ -2971,6 +2979,11 @@ is unchanged. The app uses the same backend trip, evidence and seal contract
 | POST | `/api/v1/driver/files/uploads/{id}/confirm` | 2 | 64 KiB |
 | GET | `/api/v1/driver/files/{id}` | 2 | 64 KiB |
 | GET | `/api/v1/driver/earnings/days` | 1 | 64 KiB |
+| GET | `/api/v1/driver/earnings/summary` | 3 | 64 KiB |
+| GET | `/api/v1/driver/earnings/ledger` | 3 | 64 KiB |
+| GET | `/api/v1/driver/trips/{id}/earnings-breakdown` | 3 | 64 KiB |
+| GET | `/api/v1/driver/fraud-holds` | 3 | 64 KiB |
+| POST | `/api/v1/driver/fraud-holds/{id}/disputes` | 3 | 64 KiB |
 | GET | `/api/v1/driver/trips/current` | 1 | 64 KiB |
 | POST | `/api/v1/driver/trips/start` | 1 | 64 KiB |
 | GET | `/api/v1/driver/trips/{id}` | 1 | 64 KiB |
@@ -3037,6 +3050,25 @@ is unchanged. The app uses the same backend trip, evidence and seal contract
   artwork copies live only in the app's cache and are deleted after upload,
   removal, replacement, leaving the screen, sign-out or an account switch. No
   route, schema or money rule changed.
+- **Stage 3: earnings, trip breakdown, holds and disputes.** The Earnings tab
+  is native: the website's this-week, total and on-hold figures from the
+  server, each day with its status, a Help link on a held day and its trips;
+  a trip opens its earnings page inside the tab (Back returns to the list):
+  what it earned, any deduction still to come, each trip check with its
+  status, updates and dispute, the miles counted per Lagos day, the time that
+  didn't count and the trip's pay entries. Pay is never shown without the
+  trip's current holds. A driver disputes an open check with the website's
+  rules: one message of 1 to 2,000 characters, trimmed; a second dispute, a
+  signed-out session and any other error get the website's words; a lost
+  reply says "Could not reach the server." and a reload shows whether it was
+  saved. Profile shows the website's "Your history": job, paid-trip and car
+  counts from each list's server total (one-row pages, never a page length)
+  and lifetime earnings. As on Home, `/me` is read first, so amounts stay
+  hidden while offline. Every figure comes from the website's own modules;
+  the shared fixtures cover unavailable, pending, held, cleared, released,
+  paid, reversed and voided entries, negative amounts, Lagos dates across
+  midnight, server totals with a paginated ledger, and dispute submit, lost
+  reply, reload and reply. No route, schema or money rule changed.
 - **One phone per trip (owner, 29 Nov 2026).** A trip belongs to the phone
   that started it. Any other phone signed in to the app as that driver only
   shows that the trip is being recorded on another device: it records nothing,
@@ -4043,7 +4075,7 @@ The pre-flight table for any new work. **If your feature isn't here, add it
 | Approved driver account setup | §23 | `services/driver_account_setup.py`, admin/auth APIs + `/driver-account-setup` | driver_account_setup_tokens, driver_application_access_tokens, invited driver user | plaintext setup tokens; admin-assigned passwords; activation before current approval | [BUILT `0089`] D28/ONB-009; live delivery needs `EXT-EMAIL-PROVIDER` |
 | Driver vehicle profile / evidence review | §19/§21/§23 | `services/driver_onboarding.py`, vehicle/KYC/evidence services + driver/admin APIs | vehicles, versioned vehicle evidence, stored_files | self-approval, mutable approved evidence, assignment bypass | [BUILT W3-04B/C] Q26 + proposal Module C; physical/legal evidence remains external |
 | Production driver PWA | §23 | existing Next.js driver surface + trip queue/seal/auth | IndexedDB/Web Locks, PWA manifest/service worker | public bearer API; native-only assumptions | D18: W4 pilot client; stays alongside the Android app (D177) |
-| Driver mobile app (Android) | §23 | `driver-app/` (Expo/React Native) importing shared `frontend/src/lib` modules; `Caddyfile` `@native_api`; driver-only check in `api/v1/dependencies.py` and `services/auth.py` | encrypted on-phone SQLite queue and Keystore-backed token; no new server tables | driver API contract breaks; copied web code; widening the edge allowlist beyond the §23 table; refresh tokens | D177 / REQ-343: in the pilot, stage 1 of 5 |
+| Driver mobile app (Android) | §23 | `driver-app/` (Expo/React Native) importing shared `frontend/src/lib` modules; `Caddyfile` `@native_api`; driver-only check in `api/v1/dependencies.py` and `services/auth.py` | encrypted on-phone SQLite queue and Keystore-backed token; no new server tables | driver API contract breaks; copied web code; widening the edge allowlist beyond the §23 table; refresh tokens | D177 / REQ-343: in the pilot, stages 1 to 3 of 5 built |
 | New admin/advertiser/driver page | §27 | `frontend/src/app/{role}/` | — | BFF invariant, raw hex | backend feature |
 | Polling/live UI | §27.2 | TanStack Query layer | — | WebSockets/SSE | — |
 
@@ -4659,4 +4691,10 @@ Money semantics outside D164 are unchanged. Launch gates are unchanged.
 
 - §23's allowlist table gains stage 2's 13 pairs (34 in all): the driver's job list, the active job, one job, accept, decline, stop, the artwork link, the installation-evidence policy, list and submit, and the driver file upload create, confirm and read. Each was checked against the backend routes; body caps are unchanged (64 KiB; 2 MiB on trip End only). Admin assignment and evidence routes, feedback and `analytics-summary` stay off the list.
 - The app's Jobs tab, artwork view and installation-photo upload are described in §23 ("Stage 2"). The website's Jobs page rules, artwork checks and photo upload steps were split into `frontend/src/lib` so the app imports them; web behaviour and its tests are unchanged.
+- §9 baselines are unchanged: no route or response schema changed. Launch gates are unchanged.
+
+## Amendment / changelog 1.182 - REQ-343 / D177 (standalone Android driver app, stage 3: earnings, trip breakdown, holds and disputes, 30 Nov 2026)
+
+- §23's allowlist table gains stage 3's 5 pairs (39 in all): the earnings summary and ledger, a trip's earnings breakdown, the driver's fraud holds, and a dispute on one hold. Each was checked against the backend routes; body caps are unchanged (64 KiB; 2 MiB on trip End only). Admin fraud and ledger routes, feedback and `analytics-summary` stay off the list.
+- The app's Earnings tab, trip earnings page with holds and disputes, and Profile history are described in §23 ("Stage 3"). The website's money pages' rules and the trip page's reads were split into `frontend/src/lib` so the app imports them; one shared fixture set checks both apps show the same text. Web behaviour and its existing tests are unchanged.
 - §9 baselines are unchanged: no route or response schema changed. Launch gates are unchanged.

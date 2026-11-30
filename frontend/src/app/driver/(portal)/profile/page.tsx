@@ -12,7 +12,11 @@ import { DriverLogoutButton } from "@/components/driver/logout-button";
 import { DriverDataUnavailable } from "@/components/driver/data-unavailable";
 import { FreshDriverAuthority } from "@/components/driver/fresh-authority";
 import { readDriverApi } from "@/lib/driver/api-read";
-import { formatMoney } from "@/lib/format";
+import {
+  lifetimeEarnedLines,
+  PAID_TRIPS_QUERY,
+  profileHistoryTiles,
+} from "@/lib/driver/earnings-views";
 
 export const metadata: Metadata = { title: "Profile" };
 
@@ -41,9 +45,7 @@ export default async function DriverProfilePage() {
       api.GET("/api/v1/driver/campaign-assignments", { params: { query: { limit: 1 } } }),
     ),
     readDriverApi(() =>
-      api.GET("/api/v1/driver/earnings/ledger", {
-        params: { query: { entry_type: "trip_payout", limit: 1 } },
-      }),
+      api.GET("/api/v1/driver/earnings/ledger", { params: { query: PAID_TRIPS_QUERY } }),
     ),
     readDriverApi(() => api.GET("/api/v1/driver/earnings/summary")),
   ]);
@@ -71,7 +73,9 @@ export default async function DriverProfilePage() {
   const vs = vehicles.data.items;
   const campaignCount = assignments.state === "ready" ? assignments.data.total : null;
   const tripPayoutCount = ledger.state === "ready" ? ledger.data.total : null;
-  const lifetime = earnings.state === "ready" ? (earnings.data.totals_by_currency ?? []) : [];
+  const lifetime = lifetimeEarnedLines(
+    earnings.state === "ready" ? (earnings.data.totals_by_currency ?? []) : [],
+  );
 
   return (
     <>
@@ -121,24 +125,20 @@ export default async function DriverProfilePage() {
 
               <h2 className="font-display -mb-1 text-lg font-semibold">Your history</h2>
               <div className="grid grid-cols-3 gap-3">
-                <Panel className="p-3.5 text-center">
-                  <p className="micro text-faint">Jobs</p>
-                  <p className="font-display mt-1 text-2xl font-semibold">{campaignCount ?? "—"}</p>
-                </Panel>
-                <Panel className="p-3.5 text-center">
-                  <p className="micro text-faint">Paid trips</p>
-                  <p className="font-display mt-1 text-2xl font-semibold">
-                    {tripPayoutCount ?? "—"}
-                  </p>
-                </Panel>
-                <Panel className="p-3.5 text-center">
-                  <p className="micro text-faint">Cars</p>
-                  <p className="font-display mt-1 text-2xl font-semibold">{vehicles.data.total}</p>
-                </Panel>
+                {profileHistoryTiles({
+                  jobs: campaignCount,
+                  paidTrips: tripPayoutCount,
+                  cars: vehicles.data.total,
+                }).map((tile) => (
+                  <Panel key={tile.label} className="p-3.5 text-center">
+                    <p className="micro text-faint">{tile.label}</p>
+                    <p className="font-display mt-1 text-2xl font-semibold">{tile.value}</p>
+                  </Panel>
+                ))}
               </div>
-              {lifetime.map((t) => (
-                <p key={t.currency} className="text-muted -mt-1 text-sm">
-                  Earned in total: {formatMoney(t.lifetime_earned_amount, t.currency)}
+              {lifetime.map((line) => (
+                <p key={line.currency} className="text-muted -mt-1 text-sm">
+                  {line.text}
                 </p>
               ))}
 

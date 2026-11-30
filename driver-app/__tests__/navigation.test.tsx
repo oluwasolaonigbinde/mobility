@@ -7,6 +7,7 @@ import { fireEvent, render, screen } from "@testing-library/react-native";
 import { Linking } from "react-native";
 import { loadCampaignJourney } from "@web/lib/driver/campaign-journey-loader";
 import { loadDailyEarnings } from "@web/lib/driver/daily-earnings-loader";
+import { PARITY_BREAKDOWN, PARITY_TRIP_ID } from "@web/lib/driver/earnings-parity-fixtures";
 import { LAPSE_ALERT_TITLE } from "../src/engine/copy";
 import { RootNavigator } from "../src/navigation/RootNavigator";
 import { websitePageUrl, websitePathUrl } from "../src/navigation/web-links";
@@ -137,13 +138,37 @@ describe("driver portal shell", () => {
     expect(openURL).not.toHaveBeenCalled();
   });
 
-  it.each([
-    ["Earnings", "https://cardvert.example/driver/earnings"],
-  ])("opens %s on the website and stays on the current screen", async (tab, url) => {
+  it("switches to the native Earnings screen, opens a trip, and the tab returns to the list", async () => {
+    (loadDailyEarnings as jest.Mock).mockResolvedValue({
+      state: "ready",
+      data: {
+        totals: [],
+        days: [
+          { day: "2026-10-09", amount: "100.00", currency: "NGN", status: "Paid 10 Oct", paidAt: null, tripIds: [PARITY_TRIP_ID] },
+        ],
+      },
+    });
+    api.GET.mockImplementation(async (path: string) =>
+      path === "/api/v1/driver/trips/{trip_id}/earnings-breakdown"
+        ? { data: PARITY_BREAKDOWN }
+        : path === "/api/v1/driver/fraud-holds"
+          ? { data: { items: [] } }
+          : { data: { user: { id: "driver-1", full_name: "Ada Driver" } } },
+    );
     await renderApp();
-    await fireEvent.press(screen.getByRole("tab", { name: tab }));
-    expect(openURL).toHaveBeenCalledWith(url);
-    expect(screen.getByRole("tab", { name: "Home" }).props.accessibilityState).toMatchObject({ selected: true });
+    await fireEvent.press(screen.getByRole("tab", { name: "Earnings" }));
+    expect(await screen.findByText("Paid 10 Oct")).toBeTruthy();
+    expect(screen.getByRole("tab", { name: "Earnings" }).props.accessibilityState).toMatchObject({ selected: true });
+
+    await fireEvent.press(screen.getByRole("button", { name: "Trips" }));
+    await fireEvent.press(screen.getByRole("link", { name: "Trip 1" }));
+    expect(await screen.findByText("₦9,700.00")).toBeTruthy();
+    expect(screen.getByRole("header", { name: "Trip earnings" })).toBeTruthy();
+
+    await fireEvent.press(screen.getByRole("tab", { name: "Earnings" }));
+    expect(await screen.findByText("Paid 10 Oct")).toBeTruthy();
+    expect(screen.queryByRole("header", { name: "Trip earnings" })).toBeNull();
+    expect(openURL).not.toHaveBeenCalled();
   });
 
   it("switches to the native Profile screen, with Sign out and the website link", async () => {

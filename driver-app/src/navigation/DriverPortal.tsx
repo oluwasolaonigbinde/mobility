@@ -7,7 +7,7 @@ import { HomeScreen } from "../screens/HomeScreen";
 import { JobsScreen } from "../screens/JobsScreen";
 import { ProfileScreen } from "../screens/ProfileScreen";
 import { TrackScreen } from "../screens/TrackScreen";
-import { WebsitePageScreen } from "../screens/WebsitePageScreen";
+import { EarningsTab } from "./EarningsTab";
 import { useAppConfig } from "./AppConfigContext";
 import { Header } from "./Header";
 import { LapseBanner } from "./LapseBanner";
@@ -16,11 +16,6 @@ import type { TabParamList } from "./types";
 import { openWebsitePage, type WebsitePage } from "./web-links";
 
 const Tab = createBottomTabNavigator<TabParamList>();
-
-/** Tabs whose native screens arrive in later stages open the website page instead. */
-const WEBSITE_TABS: Partial<Record<keyof TabParamList, WebsitePage>> = {
-  Earnings: "earnings",
-};
 
 /** The web driver portal layout: header, content, bottom tab bar. */
 export function DriverPortal() {
@@ -53,23 +48,22 @@ export function DriverPortal() {
       })}
       screenListeners={({ route, navigation }) => ({
         tabPress: (event) => {
-          const page = WEBSITE_TABS[route.name];
           if (route.name === "Jobs") {
             // The tab shows every job, as the website's Jobs link does.
             event.preventDefault();
             navigation.navigate("Jobs", {});
-            return;
+          } else if (route.name === "Earnings") {
+            // The tab shows the daily list, as the website's Earnings link does.
+            event.preventDefault();
+            navigation.navigate("Earnings", { screen: "EarningsList" });
           }
-          if (!page) return;
-          event.preventDefault();
-          open(page);
         },
       })}
     >
       <Tab.Screen name="Home" component={HomeScreen} options={{ title: "Home" }} />
       <Tab.Screen name="Jobs" component={JobsScreen} options={{ title: "Jobs" }} />
       <Tab.Screen name="Track" component={TrackScreen} options={{ title: "Track" }} />
-      <Tab.Screen name="Earnings" component={WebsitePageScreen} options={{ title: "Earnings" }} />
+      <Tab.Screen name="Earnings" component={EarningsTab} options={{ title: "Earnings" }} />
       <Tab.Screen name="Profile" component={ProfileScreen} options={{ title: "Profile" }} />
     </Tab.Navigator>
   );

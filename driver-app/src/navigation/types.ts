@@ -1,11 +1,17 @@
 import type { NavigatorScreenParams } from "@react-navigation/native";
 
+/** The Earnings tab: the daily list, and one trip's earnings above it. */
+export type EarningsStackParamList = {
+  EarningsList: undefined;
+  TripEarnings: { tripId: string };
+};
+
 export type TabParamList = {
   Home: undefined;
   /** `assignmentId`: show only that job, as the website's `?assignment_id=` does. */
   Jobs: { assignmentId?: string } | undefined;
   Track: undefined;
-  Earnings: undefined;
+  Earnings: NavigatorScreenParams<EarningsStackParamList> | undefined;
   Profile: undefined;
 };
 
