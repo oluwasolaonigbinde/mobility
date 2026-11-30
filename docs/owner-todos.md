@@ -63,6 +63,28 @@ and remind the owner of the open ones at each update. Last updated 29 Nov 2026.
     Earnings, trip and Profile figures (they should read exactly as on the
     website, including ₦ amounts and dates) still need checking on a real
     phone. The tests only simulate them.
+  - **Stage 4 phone check:** choose a PDF from the phone's files for a
+    document renewal and send it, once from the phone itself and once from
+    Google Drive; renew a car document. These are covered by tests only (the
+    person-payee renewal was also run against a real server). Camera photos
+    work as a fallback meanwhile.
+  - **NIN and bank details in Recents:** while the renewal form is open,
+    Android's recent-apps preview can show what was typed, as the browser does
+    on the website. Blocking the preview needs an extra Android module.
+  - **Small stage 4 tidy-ups:** the app keeps its permission to read a picked
+    file after sign-out (it can't read anything else); a camera photo that
+    uploaded before another file failed stays in the app's cache until the
+    driver leaves Profile; a picked file or a notification retry that finishes
+    just as the driver leaves or signs out isn't fenced off.
+- [ ] **Stage 4: four small differences from the website.** Accept them, or
+  ask for the website's behaviour (each is a small change):
+  - a complaint that fails to send keeps the typed text (the website clears
+    it);
+  - a network failure shows "Something went wrong. Please try again." (the
+    website shows the browser's raw error);
+  - a notification that fails to mark as read is retried at once (the website
+    waits about a second);
+  - the Profile heading stays on screen when the phone is offline.
 
 ## Domain (REQ-033, REQ-043)
 

@@ -249,7 +249,16 @@ describe("Change password (web driver/change-password)", () => {
     await renderScreen(ChangePasswordScreen, "ChangePassword");
     expect(screen.getByText("Choose a password you don’t use anywhere else.")).toBeTruthy();
     await fireEvent.press(screen.getByRole("link", { name: "Back to Profile" }));
-    expect(openURL).toHaveBeenCalledWith(`${SITE}/driver/profile`);
+    expect(await screen.findByText("route:Portal/Profile")).toBeTruthy();
+    expect(openURL).not.toHaveBeenCalled();
+  });
+
+  it("goes Home after a voluntary change, as the website redirects there (stage 4)", async () => {
+    setSession({ status: "active" });
+    actions.changePassword.mockResolvedValueOnce({ status: "changed" });
+    await renderScreen(ChangePasswordScreen, "ChangePassword");
+    await fireEvent.press(screen.getByRole("button", { name: "Update password" }));
+    expect(await screen.findByText("route:Portal/Home")).toBeTruthy();
   });
 
   it("sends the three fields and shows the web's errors", async () => {

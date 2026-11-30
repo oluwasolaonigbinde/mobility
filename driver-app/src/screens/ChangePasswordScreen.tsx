@@ -1,3 +1,4 @@
+import { useNavigation } from "@react-navigation/native";
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { Button } from "../components/Button";
@@ -5,8 +6,6 @@ import { Field } from "../components/Field";
 import { Panel } from "../components/Panel";
 import { AppText } from "../components/Text";
 import { TextLink } from "../components/TextLink";
-import { useAppConfig } from "../navigation/AppConfigContext";
-import { openWebsitePage } from "../navigation/web-links";
 import { useSession } from "../runtime/hooks";
 import type { ChangePasswordResult } from "../session/session";
 import { colors } from "../theme/tokens";
@@ -18,10 +17,11 @@ type FieldErrors = Extract<ChangePasswordResult, { status: "invalid" }>["fieldEr
 /**
  * The website's /driver/change-password page with its ChangePasswordForm
  * (components/auth/change-password-form.tsx, lib/auth/change-password-action.ts).
- * While the session must change its password this is the only screen the app shows.
+ * While the session must change its password this is the only screen the app shows;
+ * otherwise Profile opens it, and a change goes Home, as the website redirects there.
  */
 export function ChangePasswordScreen() {
-  const { websiteBaseUrl } = useAppConfig();
+  const navigation = useNavigation();
   const session = useSession();
   const forced = session.status === "must_change_password";
   const [currentPassword, setCurrentPassword] = useState("");
@@ -40,10 +40,12 @@ export function ChangePasswordScreen() {
       if (result.status === "invalid") setFieldErrors(result.fieldErrors);
       else if (result.status === "failed") setError(result.error);
       else {
-        // Changed: the root navigator opens the portal, as the web redirects home.
+        // Changed: a forced change makes the root navigator open the portal; otherwise
+        // go Home. Either way the driver lands Home, as the web redirects there.
         setCurrentPassword("");
         setNewPassword("");
         setConfirmPassword("");
+        if (!forced) navigation.navigate("Portal", { screen: "Home" });
       }
     } finally {
       setPending(false);
@@ -109,7 +111,7 @@ export function ChangePasswordScreen() {
         {!forced ? (
           <TextLink
             title="Back to Profile"
-            onPress={() => void openWebsitePage(websiteBaseUrl, "profile")}
+            onPress={() => navigation.navigate("Portal", { screen: "Profile" })}
             style={styles.back}
             textStyle={styles.backText}
           />

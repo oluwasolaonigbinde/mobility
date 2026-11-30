@@ -6,10 +6,15 @@ import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Panel } from "@/components/ui/panel";
 import { onboardingResponseJson } from "@/lib/files/onboarding-upload";
-import type { components } from "@/lib/api/schema";
-
-type Contact = components["schemas"]["DriverContactStateRead"];
-type Challenge = components["schemas"]["DriverPhoneChallengeRead"];
+import {
+  challengeExpiryTime,
+  phoneStatusLine,
+  previousCodeClosed,
+  shownCodeIsStale,
+  withIssuedChallenge,
+  type DriverContact as Contact,
+  type PhoneChallenge as Challenge,
+} from "@/lib/driver/profile-views";
 
 export function PhoneVerification({ savedPhone }: { savedPhone: string }) {
   return <PhoneVerificationForPhone key={savedPhone} savedPhone={savedPhone} />;
@@ -78,11 +83,7 @@ function PhoneVerificationForPhone({ savedPhone }: { savedPhone: string }) {
       );
       if (read !== contactRead.current) return;
       setContact(next);
-      if (
-        next.phone?.verified ||
-        next.challenge?.id !== challenge?.id ||
-        next.challenge?.status !== "pending"
-      ) {
+      if (shownCodeIsStale(next, challenge?.id)) {
         requestEpoch.current += 1;
         setChallenge(undefined);
       }
@@ -133,22 +134,7 @@ function PhoneVerificationForPhone({ savedPhone }: { savedPhone: string }) {
       );
       if (epoch === requestEpoch.current) {
         setChallenge(issued);
-        setContact((current) =>
-          current
-            ? {
-                ...current,
-                challenge: {
-                  id: issued.id,
-                  phone_version_id: issued.phone_version_id,
-                  status: issued.status,
-                  attempt_count: issued.attempt_count,
-                  max_attempts: issued.max_attempts,
-                  expires_at: issued.expires_at,
-                  verified_at: issued.verified_at,
-                },
-              }
-            : current,
-        );
+        setContact((current) => withIssuedChallenge(current, issued));
       }
     } catch (e) {
       setError(e instanceof Error ? e.message : "Couldn't get a code. Try again.");
@@ -172,15 +158,7 @@ function PhoneVerificationForPhone({ savedPhone }: { savedPhone: string }) {
         </Button>
       </form>
       {contact ? (
-        <p className="mt-3 text-sm">
-          {contact.phone?.verified
-            ? "Your phone is verified."
-            : contact.phone
-              ? `${contact.phone.masked_phone} · Not verified yet`
-              : contact.challenge
-                ? "Not verified yet."
-                : "Save your number before verifying it."}
-        </p>
+        <p className="mt-3 text-sm">{phoneStatusLine(contact)}</p>
       ) : (
         <p className="text-muted mt-3 text-sm">Checking phone status…</p>
       )}
@@ -189,7 +167,7 @@ function PhoneVerificationForPhone({ savedPhone }: { savedPhone: string }) {
           Verify my phone
         </Button>
       ) : null}
-      {expired || ["expired", "exhausted"].includes(contact?.challenge?.status ?? "") ? (
+      {expired || previousCodeClosed(contact) ? (
         <p className="text-muted mt-3 text-sm">
           Your previous code can no longer be used. Request another code.
         </p>
@@ -208,12 +186,8 @@ function PhoneVerificationForPhone({ savedPhone }: { savedPhone: string }) {
           </p>
           <p className="text-muted mt-2 text-sm">
             Send it from your saved number. This code expires at{" "}
-            {new Date(challenge.expires_at).toLocaleTimeString("en-NG", {
-              timeZone: "Africa/Lagos",
-              hour: "2-digit",
-              minute: "2-digit",
-            })}{" "}
-            Nigeria time (WAT). Terrax will record your message to verify your phone.
+            {challengeExpiryTime(challenge.expires_at)} Nigeria time (WAT). Terrax will record your
+            message to verify your phone.
           </p>
           <Button
             variant="ghost"

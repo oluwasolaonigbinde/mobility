@@ -439,18 +439,17 @@ ALL_METHODS = ("GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS")
 # Calls that later stages add, calls that are never exposed, and path tricks.
 # None of them may reach the API from the edge.
 NOT_NATIVE: tuple[tuple[str, str], ...] = (
-    # Later stages of the driver app (PR4 and PR5).
-    ("GET", "/api/v1/driver/complaints"),
-    ("PATCH", "/api/v1/driver/profile"),
-    ("GET", "/api/v1/driver/contact"),
-    ("GET", "/api/v1/driver/documents"),
-    ("POST", f"/api/v1/driver/vehicles/{SAMPLE_ID}/evidence-submissions"),
-    ("GET", "/api/v1/notifications"),
-    ("GET", "/api/v1/notifications/unread-count"),
-    ("POST", "/api/v1/notifications/read-all"),
-    ("GET", "/api/v1/auth/driver-onboarding/banks"),
+    # The last stage of the driver app (PR5): the pre-account calls.
     ("POST", "/api/v1/auth/register-driver"),
+    ("POST", "/api/v1/auth/driver-onboarding-access/request"),
     ("POST", "/api/v1/auth/driver-onboarding/continue"),
+    ("POST", "/api/v1/auth/driver-onboarding/vehicles"),
+    ("POST", "/api/v1/auth/driver-onboarding/account-name"),
+    ("POST", "/api/v1/auth/driver-onboarding/person-payee"),
+    ("POST", "/api/v1/auth/driver-onboarding/vehicle"),
+    ("POST", "/api/v1/auth/driver-onboarding/files/uploads"),
+    ("POST", f"/api/v1/auth/driver-onboarding/files/uploads/{SAMPLE_ID}/confirm"),
+    ("GET", f"/api/v1/auth/driver-onboarding/files/{SAMPLE_ID}/status"),
     ("POST", "/api/v1/auth/driver-account-setup/complete"),
     # Never exposed to the app.
     ("GET", "/api/v1/admin/users"),
@@ -471,6 +470,20 @@ NOT_NATIVE: tuple[tuple[str, str], ...] = (
     ("GET", f"/api/v1/admin/earnings-ledger/{SAMPLE_ID}/negative-adjustments"),
     ("POST", f"/api/v1/admin/earnings-ledger/{SAMPLE_ID}/negative-adjustments"),
     ("POST", "/api/v1/driver/kyc/submissions"),
+    ("POST", "/api/v1/driver/contact/whatsapp-consent"),
+    ("GET", "/api/v1/advertiser/complaints"),
+    ("POST", "/api/v1/advertiser/complaints"),
+    ("GET", "/api/v1/advertiser/complaints/reference-options"),
+    ("GET", f"/api/v1/advertiser/complaints/{SAMPLE_ID}"),
+    ("GET", "/api/v1/admin/complaints"),
+    ("POST", f"/api/v1/admin/complaints/{SAMPLE_ID}/messages"),
+    ("PATCH", f"/api/v1/admin/complaints/{SAMPLE_ID}"),
+    ("GET", "/api/v1/advertiser/notification-preferences"),
+    ("PATCH", "/api/v1/advertiser/notification-preferences"),
+    ("POST", f"/api/v1/admin/drivers/{SAMPLE_ID}/phone-verification"),
+    ("GET", "/api/v1/admin/phone-verification-challenges"),
+    ("GET", f"/api/v1/admin/drivers/{SAMPLE_ID}/documents"),
+    ("GET", "/api/v1/admin/manual-driver-contact-tasks"),
     ("POST", "/api/v1/auth/advertiser-invite/complete"),
     ("GET", "/api/v1/auth/login"),
     ("GET", "/api/v1/advertiser/campaigns"),
@@ -528,6 +541,39 @@ NOT_NATIVE: tuple[tuple[str, str], ...] = (
     ("POST", f"/api/v1/driver/fraud-holds/{SAMPLE_ID}/disputes/"),
     ("POST", f"/api/v1/driver/fraud-holds/%7B{SAMPLE_ID}%7D/disputes"),
     ("POST", f"/api/v1/driver/fraud-holds/{SAMPLE_ID}/disputes/../../../../admin/users"),
+    ("GET", "/api/v1/driver/complaints/"),
+    ("GET", "/api/v1/driver/complaints/not-a-uuid"),
+    ("GET", f"/api/v1/driver/complaints/{SAMPLE_ID}0"),
+    ("GET", f"/api/v1/driver/complaints/{SAMPLE_ID}/"),
+    ("GET", "/api/v1/driver/complaints/reference-options/"),
+    ("POST", "/api/v1/driver/complaints/reference-options/messages"),
+    ("POST", f"/api/v1/driver/complaints/{SAMPLE_ID[:-1]}/messages"),
+    ("POST", f"/api/v1/driver/complaints/{SAMPLE_ID}/messages/"),
+    ("GET", f"/api/v1/driver/complaints/{SAMPLE_ID}/messages"),
+    ("POST", f"/api/v1/driver/complaints/%7B{SAMPLE_ID}%7D/messages"),
+    ("POST", f"/api/v1/driver/complaints/{SAMPLE_ID}/messages/../../../../admin/users"),
+    ("GET", "/api/v1/notifications/"),
+    ("GET", f"/api/v1/notifications/{SAMPLE_ID}"),
+    ("POST", "/api/v1/notifications/not-a-uuid/read"),
+    ("POST", "/api/v1/notifications/read-all/read"),
+    ("POST", f"/api/v1/notifications/{SAMPLE_ID}0/read"),
+    ("POST", f"/api/v1/notifications/{SAMPLE_ID}/read/"),
+    ("POST", "/api/v1/notifications/read-all/"),
+    ("GET", "/api/v1/notifications/unread-count/"),
+    ("PATCH", "/api/v1/driver/profile/"),
+    ("GET", "/api/v1/driver/contact/"),
+    ("GET", "/api/v1/driver/contact/phone"),
+    ("PUT", "/api/v1/driver/contact/phone/"),
+    ("POST", "/api/v1/driver/contact/phone-verification/"),
+    ("GET", "/api/v1/driver/documents/"),
+    ("GET", "/api/v1/driver/documents/person-payee"),
+    ("POST", "/api/v1/driver/documents/person-payee/"),
+    ("POST", "/api/v1/driver/vehicles/not-a-uuid/evidence-submissions"),
+    ("POST", f"/api/v1/driver/vehicles/{SAMPLE_ID}0/evidence-submissions"),
+    ("POST", f"/api/v1/driver/vehicles/{SAMPLE_ID}/evidence-submissions/"),
+    ("GET", f"/api/v1/driver/vehicles/{SAMPLE_ID}/evidence-submissions"),
+    ("GET", "/api/v1/auth/driver-onboarding/banks/"),
+    ("GET", "/api/v1/auth/driver-onboarding"),
     # Path tricks: the edge matches the path as received, with no clean-up.
     ("GET", "/api/v1/admin/../me"),
     ("GET", "/api/v1/admin/%2e%2e/me"),
@@ -575,8 +621,8 @@ def assert_goes_to_the_website(reply, method: str, target: str) -> None:
 
 
 def test_native_allowlist_has_no_duplicate_or_shadowed_pairs() -> None:
-    assert len(set(NATIVE_PAIRS)) == len(NATIVE_PAIRS) == 39
-    assert {method for method, _ in NATIVE_PAIRS} == {"GET", "POST"}
+    assert len(set(NATIVE_PAIRS)) == len(NATIVE_PAIRS) == 56
+    assert {method for method, _ in NATIVE_PAIRS} == {"GET", "POST", "PUT", "PATCH"}
     assert not set(NATIVE_PAIRS) & {(method, path) for method, path in NOT_NATIVE}
 
 
@@ -631,7 +677,9 @@ def test_edge_keeps_health_and_webhooks_public_without_the_native_marker(edge: L
 
 
 @pytest.mark.parametrize("chunked", [False, True])
-@pytest.mark.parametrize(("method", "path"), [pair for pair in NATIVE_PAIRS if pair[0] == "POST"])
+@pytest.mark.parametrize(
+    ("method", "path"), [pair for pair in NATIVE_PAIRS if pair[0] in {"POST", "PUT", "PATCH"}]
+)
 def test_edge_refuses_oversize_native_bodies(
     edge: LiveEdge, method: str, path: str, chunked: bool
 ) -> None:

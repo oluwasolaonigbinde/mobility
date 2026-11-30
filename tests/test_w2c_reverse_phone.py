@@ -7,6 +7,7 @@ import pytest
 from conftest import auth_headers, create_test_driver_profile, create_test_user
 from sqlalchemy import event, func, select
 
+from app.api.v1.dependencies import NATIVE_CLIENT_HEADER
 from app.core.errors import AppError
 from app.models.audit import AuditEvent
 from app.models.contact import PhoneVerificationChallenge
@@ -122,6 +123,78 @@ def test_driver_can_request_a_code_that_staff_cannot_read(
     assert reissue.status_code == 409
     assert reissue.json()["error"]["code"] == "PHONE_ALREADY_VERIFIED"
     assert challenge["code"] not in reissue.text
+
+
+def test_driver_app_phone_change_and_verification_round_trip(db_client, db_sessionmaker, settings):
+    """The Android app's Profile phone steps, call for call, on the native route
+    (REQ-343 stage 4): read the contact, save a number, ask for a code, then the
+    contact read the app's "Check verification status" makes after staff record
+    the driver's message."""
+    driver = create_test_user(db_sessionmaker, email="app-phone@example.com", role=UserRole.DRIVER)
+    create_test_driver_profile(db_sessionmaker, user_id=driver.id)
+    settings.phone_verification_terrax_number = "+2347068369842"
+    native = {NATIVE_CLIENT_HEADER: "1"}
+    login = db_client.post(
+        "/api/v1/auth/login",
+        headers=native,
+        json={"email": driver.email, "password": "long-secure-password"},
+    )
+    assert login.status_code == 200, login.text
+    headers = {**native, "Authorization": f"Bearer {login.json()['access_token']}"}
+
+    before = db_client.get("/api/v1/driver/contact", headers=headers)
+    assert before.status_code == 200, before.text
+    assert before.json()["verification_available"] is True
+    assert before.json()["phone"] is None
+    saved = db_client.put(
+        "/api/v1/driver/contact/phone", headers=headers, json={"phone": "+447700900101"}
+    )
+    assert saved.status_code == 200, saved.text
+    unverified = db_client.get("/api/v1/driver/contact", headers=headers).json()
+    assert unverified["phone"]["verified"] is False
+    assert "+447700900101" not in json.dumps(unverified)
+
+    issued = db_client.post("/api/v1/driver/contact/phone-verification", headers=headers)
+    assert issued.status_code == 200, issued.text
+    assert issued.headers["cache-control"] == "no-store"
+    challenge = issued.json()
+    assert len(challenge["code"]) == 6
+    assert challenge["terrax_number"] == "+2347068369842"
+    # Asking again returns the same live code, as "Verify my phone" after Hide code does.
+    again = db_client.post("/api/v1/driver/contact/phone-verification", headers=headers)
+    assert again.status_code == 200
+    assert again.json()["id"] == challenge["id"]
+    pending = db_client.get("/api/v1/driver/contact", headers=headers).json()
+    assert pending["challenge"]["id"] == challenge["id"]
+    assert pending["challenge"]["status"] == "pending"
+    assert challenge["code"] not in json.dumps(pending)
+
+    admin = create_test_user(db_sessionmaker, email="app-phone-admin@example.com")
+    staff = auth_headers(db_client, admin.email, "long-secure-password")
+    profile = db_client.get("/api/v1/driver/profile", headers=headers).json()
+    recorded = db_client.post(
+        f"/api/v1/admin/drivers/{profile['id']}/phone-verification",
+        headers=staff,
+        json={
+            "challenge_id": challenge["id"],
+            "code": challenge["code"],
+            "sender_phone": "+447700900101",
+        },
+    )
+    assert recorded.status_code == 200, recorded.text
+    verified = db_client.get("/api/v1/driver/contact", headers=headers).json()
+    assert verified["phone"]["verified"] is True
+    refused = db_client.post("/api/v1/driver/contact/phone-verification", headers=headers)
+    assert refused.status_code == 409
+    assert refused.json()["error"]["code"] == "PHONE_ALREADY_VERIFIED"
+
+    # A changed number starts unverified again.
+    changed = db_client.put(
+        "/api/v1/driver/contact/phone", headers=headers, json={"phone": "+447700900102"}
+    )
+    assert changed.status_code == 200, changed.text
+    renewed = db_client.get("/api/v1/driver/contact", headers=headers).json()
+    assert renewed["phone"]["verified"] is False
 
 
 @pytest.mark.parametrize("mode", ["expired", "exhausted", "changed_phone", "foreign_challenge"])

@@ -6,6 +6,12 @@ export type EarningsStackParamList = {
   TripEarnings: { tripId: string };
 };
 
+/** Help (a header link, not a tab): the list and one conversation above it. */
+export type HelpStackParamList = {
+  HelpList: undefined;
+  Conversation: { complaintId: string };
+};
+
 export type TabParamList = {
   Home: undefined;
   /** `assignmentId`: show only that job, as the website's `?assignment_id=` does. */
@@ -13,6 +19,8 @@ export type TabParamList = {
   Track: undefined;
   Earnings: NavigatorScreenParams<EarningsStackParamList> | undefined;
   Profile: undefined;
+  /** Not in the tab bar: the header's Help link and help links open it. */
+  Help: NavigatorScreenParams<HelpStackParamList> | undefined;
 };
 
 /**

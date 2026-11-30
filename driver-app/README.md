@@ -471,6 +471,7 @@ src/platform/    Expo bindings: secure storage, SQLite, randomness, clipboard
 src/theme/       tokens from frontend/src/app/globals.css (drift-tested), fonts
 src/components/  Button, Panel, Notice, Field, Text, Icon, BrandWordmark (ports of the web components)
 src/navigation/  root stack, driver portal tabs, header, tab bar, website links
+src/profile/     Profile's reads and saves, and the document upload transport (stage 2's presigned flow, PDFs too)
 src/screens/     the ported screens (below), their app-only wording (app-copy.ts), website-page stand-in
 scripts/         headless trip simulation
 ```
@@ -486,13 +487,8 @@ in `src/navigation/web-links.ts`.
 
 | Tab or link | Website page |
 |---|---|
-| Profile ("Open your profile on the website": details, documents, phone, cars) | `/driver/profile` |
-| Help | `/driver/help` |
-| Notification bell | `/driver` (the website has no notifications page; the bell panel is in its header) |
 | Sign in: "Start an application →" | `/apply` (PR5) |
-| Change password: "Back to Profile" | `/driver/profile` |
-| Home and Track links to Profile or Help, including a journey step's own link | the same `/driver/...` page (`websitePathUrl` accepts only `/driver` pages and `/apply`) |
-| Earnings: a held day's "Help" | `/driver/help` |
+| Profile renewal: "Read the full agreement" | `/apply/agreement/1` (the public agreement page) |
 
 Since stage 2 the Jobs tab is native (`src/screens/JobsScreen.tsx`), and every
 link to `/driver/assignments` opens it; `?assignment_id=` shows that one job, and a
@@ -502,6 +498,16 @@ Since stage 3 the Earnings tab is native (`src/navigation/EarningsTab.tsx`: the 
 list, and a trip's earnings above it so Back returns to the list), and every link to
 `/driver/earnings` or `/driver/earnings/trips/{id}` opens it (a trip link whose id is
 not a UUID goes to the website). Profile shows the website's "Your history" natively.
+
+Since stage 4 Help and the notification bell are native. The header's Help link, a
+held day's "Help" and every link to `/driver/help` or `/driver/help/{id}` open Help
+inside the portal (`src/navigation/HelpTab.tsx`: the list, and a conversation above
+it; Help is a route of the tab navigator that the tab bar does not draw, so no tab
+is lit, as on the website). The bell opens the website's notification panel
+natively (`src/notifications/`); a notice's "Open" link goes through the same link
+rules. Profile is native too, so Home's and Track's Profile links, a journey step's
+link to `/driver/profile` and Change password's "Back to Profile" open the Profile
+tab; Change password opens inside the portal from "Your details".
 
 ## Screens
 
@@ -516,14 +522,17 @@ including a non-driver account ("This app is for Cardvert drivers."), shows Sign
 | Sign in | `app/login/` | Also the other-driver removal confirmation and the lapse messages. No decorative map backdrop, no demo sign-in |
 | Forgot password | `app/forgot-password/` | Adds "Paste the link from your email" |
 | Reset password | `app/reset-password/` | Paste-only (contract §11 item 6) |
-| Change password | `app/driver/change-password/`, `lib/auth/change-password-action.ts` | Sign out lives here, as on the web (Profile, the web's other place, is PR4) |
+| Change password | `app/driver/change-password/`, `lib/auth/change-password-action.ts` | Sign out lives here, as on the web. Opened from Profile's "Your details"; a voluntary change returns to Home, "Back to Profile" to Profile |
 | Home | `app/driver/(portal)/page.tsx` | Reads `/me`, `loadCampaignJourney`, `loadDailyEarnings`; job areas without artwork or map |
 | Track | `app/driver/(portal)/track/` | `TripTracker.tsx` draws `useTrip()`; End asks inline instead of the browser's confirm box |
 | Phone check | `app/driver/(portal)/capabilities/` | Native checks (contract P1) |
 | Tracking setup | none (app only) | Location "While using the app", notifications, battery settings |
 | Earnings | `app/driver/(portal)/earnings/page.tsx` | Reads `/me`, then `loadDailyEarnings`; figures from `presentEarningsPage` |
 | Trip earnings | `app/driver/(portal)/earnings/trips/[tripId]/` | Reads `/me`, then `loadTripEarnings`; `presentTripEarnings`, `presentFraudHold`; dispute rules from `lib/driver/earnings-views.ts` |
-| Profile | `app/driver/(portal)/profile/page.tsx` (identity and "Your history" only) | Reads `/me`, cars, jobs and the ledger (one-row pages for server totals) and the summary; the rest stays on the website until PR4 |
+| Help | `app/driver/(portal)/help/page.tsx`, `components/complaints/complainant-pages.tsx`, `forms.tsx` (driver side) | Reads the active job, the complaints and the reference options; rules and wording from `lib/complaints/`. A select is a field that opens its options as a list (`ChoiceField`). Phone setup uses the app's Phone check line instead of "Add Cardvert to your Home Screen". A failed send keeps the typed message |
+| Support conversation | `app/driver/(portal)/help/[complaintId]/page.tsx`, `ComplaintConversationPage` | Read again after a reply, as the website's `revalidatePath` does |
+| Notification bell and panel | `components/notifications/notification-center.tsx` (compact, as the /driver header uses it) | One feed for the portal (`NotificationCenterProvider`, keyed by driver). Count every 45 s only while the app is in the foreground, online and signed in; list only while open; paging rules from `lib/notifications/notification-feed.ts`. No push |
+| Profile | `app/driver/(portal)/profile/page.tsx`, `profile-form.tsx`, `document-renewals.tsx`, `phone-verification.tsx`, `components/driver/bank-picker.tsx`, `driver-agreement.tsx` | Reads `/driver/profile`, cars, jobs and the ledger (one-row pages for server totals) and the summary; "No driver profile yet" hides "Your history"; hidden while offline. Details save with `PATCH /driver/profile` (`profileSchema` from `lib/driver/profile-views.ts`). Renewals (`lib/driver/document-renewals.ts`) send only what was asked for; files from the camera or the phone's files (PDF, JPEG, PNG or WebP) are checked against the purpose's limit before upload (`lib/files/document-upload.ts`). NIN and bank details stay in the form only and are cleared after a send and on leaving; camera copies are deleted, a picked file is read in place (a file whose size isn't reported is copied into the app's cache and deleted like a camera photo). A phone code shows only while the app is in the foreground on Profile. The full agreement opens on the website's `/apply/agreement/1` |
 
 Lines with no web counterpart are in `src/screens/app-copy.ts` (screens) and
 `src/engine/copy.ts` (engine). Screen tests mock the hooks

@@ -2902,10 +2902,10 @@ segment/cell tables, and the recommendation-free export schema v5/renderer v2.
 
 ## 23. Identity evolution & production-PWA readiness
 
-**[TARGET — D177 / REQ-343: standalone Android driver app. Stages 1 and 2 of
-5 (tracking core; jobs and installation photos) are merged; stage 3 (earnings,
-trip breakdown, holds and disputes) is built in this change; full CI and the
-owner's real-phone check are pending]** Pilot drivers use a standalone Android app (`driver-app/`,
+**[TARGET — D177 / REQ-343: standalone Android driver app. Stages 1 to 3 of
+5 (tracking core; jobs and installation photos; earnings, trip breakdown,
+holds and disputes) are merged; stage 4 (help, notifications and profile) is
+built in this change; full CI and the owner's real-phone check are pending]** Pilot drivers use a standalone Android app (`driver-app/`,
 Expo/React Native) that covers the whole driver journey and keeps tracking with
 the screen off during an active trip. D177 supersedes D18's and D3's screen-on
 pilot and after-pilot native timing. The web driver app at `/driver` stays and
@@ -2932,6 +2932,12 @@ is unchanged. The app uses the same backend trip, evidence and seal contract
   (`driver/trip-earnings-loader.ts`), split out of those website pages, with
   one shared fixture set (`driver/earnings-parity-fixtures.ts`) that a website
   Vitest test and an app Jest test both render and check string for string.
+  Stage 4 adds the complaint labels and dates (`complaints/labels.ts`), the
+  complaint read states (`complaints/complaint-read.ts`), the complaint forms'
+  validation, bodies and wording (`complaints/complaint-rules.ts`), the Help
+  page's pay line (`complaints/driver-help.ts`) and the notification bell's
+  paging and list rules (`notifications/notification-feed.ts`), split out of
+  the website's complaint actions and reads, Help page and notification centre.
   `frontend/src/lib/driver-app-shared.test.ts` lists them and
   fails if one starts loading Next, React or server-only code.
 - **Public route.** The edge passes one exact list of method + path pairs
@@ -2984,6 +2990,23 @@ is unchanged. The app uses the same backend trip, evidence and seal contract
 | GET | `/api/v1/driver/trips/{id}/earnings-breakdown` | 3 | 64 KiB |
 | GET | `/api/v1/driver/fraud-holds` | 3 | 64 KiB |
 | POST | `/api/v1/driver/fraud-holds/{id}/disputes` | 3 | 64 KiB |
+| GET | `/api/v1/driver/complaints` | 4 | 64 KiB |
+| POST | `/api/v1/driver/complaints` | 4 | 64 KiB |
+| GET | `/api/v1/driver/complaints/reference-options` | 4 | 64 KiB |
+| GET | `/api/v1/driver/complaints/{id}` | 4 | 64 KiB |
+| POST | `/api/v1/driver/complaints/{id}/messages` | 4 | 64 KiB |
+| GET | `/api/v1/notifications` | 4 | 64 KiB |
+| GET | `/api/v1/notifications/unread-count` | 4 | 64 KiB |
+| POST | `/api/v1/notifications/{id}/read` | 4 | 64 KiB |
+| POST | `/api/v1/notifications/read-all` | 4 | 64 KiB |
+| PATCH | `/api/v1/driver/profile` | 4 | 64 KiB |
+| GET | `/api/v1/driver/contact` | 4 | 64 KiB |
+| PUT | `/api/v1/driver/contact/phone` | 4 | 64 KiB |
+| POST | `/api/v1/driver/contact/phone-verification` | 4 | 64 KiB |
+| GET | `/api/v1/driver/documents` | 4 | 64 KiB |
+| POST | `/api/v1/driver/documents/person-payee` | 4 | 64 KiB |
+| POST | `/api/v1/driver/vehicles/{id}/evidence-submissions` | 4 | 64 KiB |
+| GET | `/api/v1/auth/driver-onboarding/banks` | 4 | 64 KiB |
 | GET | `/api/v1/driver/trips/current` | 1 | 64 KiB |
 | POST | `/api/v1/driver/trips/start` | 1 | 64 KiB |
 | GET | `/api/v1/driver/trips/{id}` | 1 | 64 KiB |
@@ -3069,6 +3092,50 @@ is unchanged. The app uses the same backend trip, evidence and seal contract
   paid, reversed and voided entries, negative amounts, Lagos dates across
   midnight, server totals with a paginated ledger, and dispute submit, lost
   reply, reload and reply. No route, schema or money rule changed.
+- **Stage 4: help, notifications and profile.** The header's Help link opens
+  the native Help page inside the portal (no tab is lit, as on the website):
+  the accepted job's day rate line (never an invented value), Phone setup
+  (linking to the native Phone check), the driver's messages and requests with
+  their status and which ones Terrax Media replied to, and the form to raise
+  one: what it is about, an optional job from the server's reference options,
+  and a message of 1 to 2,000 characters, trimmed, with the website's
+  validation and wording. A raised request opens its conversation; a
+  conversation shows who said what and when, the resolved note and the reply
+  form, and is read again after a reply. Each message carries one
+  idempotency key, kept across retries of the same send and renewed after a
+  success. Notification and help links (`/driver/help`, `/driver/help/{id}`)
+  open these screens. The header's bell is the website's notification centre:
+  the unread count is read when the app comes on screen and then every 45
+  seconds, only while the app is open in the foreground, online and signed in
+  (one reader for the whole portal; no push); the list is read only while its
+  panel is open, a page of 20 at a time, unread notices only and each once;
+  Mark read and Mark all read read the count and list again; a failure keeps
+  its own alert with Retry; offline or signed out, everything loaded is
+  dropped and nothing is sent. The largest stage 4 body is a complaint
+  message (at most 2,000 characters, so well under 64 KiB even fully escaped);
+  the caps are unchanged. Profile is now the website's whole driver Profile,
+  native, and the interim website link is gone: the account and its status,
+  "Your history" (hidden, with "No driver profile yet", when the driver has
+  no profile), "Your details" (licence number and city, saved with
+  `PATCH /driver/profile` and the website's validation) with Change password
+  as a native screen, "Your documents" with each renewal the server allows,
+  the phone number with its change and reverse verification, and "Your
+  cars". Offline, the profile is hidden ("Current profile hidden while
+  offline") and read again once back, and Home's today's earnings are hidden
+  the same way. A renewal sends only what the reviewer asked for: the
+  replacement files, the NIN, the bank details picked from the server's bank
+  list, and the driver agreement when it must be accepted again. Files come
+  from the camera or the phone's files (PDF, JPEG, PNG or WebP), are refused
+  before upload when over the purpose's limit (`driver_kyc` 10 MB,
+  `vehicle_evidence` 20 MB) or of another type, and go through stage 2's
+  presigned flow: the bearer to the API only, the bytes straight to storage,
+  then the scan. The NIN and bank details live only in the form, are never
+  stored or logged, and are cleared after a send and when the driver leaves
+  Profile; camera copies are deleted after upload, on leaving (after any
+  running send) and on sign-out or account switch, and a file picked from the
+  phone is read in place, never copied (a file whose size isn't reported is
+  copied into the app's cache and deleted like a camera photo). A phone code is shown only while the
+  app is in the foreground on Profile. No route, schema or money rule changed.
 - **One phone per trip (owner, 29 Nov 2026).** A trip belongs to the phone
   that started it. Any other phone signed in to the app as that driver only
   shows that the trip is being recorded on another device: it records nothing,
@@ -4697,4 +4764,11 @@ Money semantics outside D164 are unchanged. Launch gates are unchanged.
 
 - §23's allowlist table gains stage 3's 5 pairs (39 in all): the earnings summary and ledger, a trip's earnings breakdown, the driver's fraud holds, and a dispute on one hold. Each was checked against the backend routes; body caps are unchanged (64 KiB; 2 MiB on trip End only). Admin fraud and ledger routes, feedback and `analytics-summary` stay off the list.
 - The app's Earnings tab, trip earnings page with holds and disputes, and Profile history are described in §23 ("Stage 3"). The website's money pages' rules and the trip page's reads were split into `frontend/src/lib` so the app imports them; one shared fixture set checks both apps show the same text. Web behaviour and its existing tests are unchanged.
+- §9 baselines are unchanged: no route or response schema changed. Launch gates are unchanged.
+
+## Amendment / changelog 1.183 - REQ-343 / D177 (standalone Android driver app, stage 4: help, notifications and profile, 30 Nov 2026)
+
+- §23's allowlist table gains stage 4's 17 pairs (56 in all): the driver's complaints list, create, reference options, one complaint and a reply; the notification list, unread count, mark read and mark all read; and, for the profile screens, profile update (`PATCH`), the contact read, phone change (`PUT`) and verification request, the documents read and person-payee renewal, a vehicle's evidence submission, and the bank list. Each was checked against the backend routes and the website screens that call them; body caps are unchanged (64 KiB; 2 MiB on trip End only). Admin and advertiser complaint routes, advertiser notification preferences, admin phone-verification and document routes, WhatsApp consent, feedback and `analytics-summary` stay off the list; stage 5's pre-account calls are not added.
+- The app's Help page, support conversation and notification bell are described in §23 ("Stage 4"). The website's complaint rules, complaint read states, Help pay line and notification paging rules were split into `frontend/src/lib` so the app imports them; web behaviour and its existing tests are unchanged.
+- The app's Profile (details, document renewals with uploads and the bank list, phone change and verification, cars, native Change password) is described in §23 ("Stage 4"). The website's document upload core (`lib/files/document-upload.ts`), renewal rules (`lib/driver/document-renewals.ts`) and profile labels, schema and phone rules (`lib/driver/profile-views.ts`) were split into `frontend/src/lib`, and `lib/driver-agreement.ts` is now shared, so the app imports them; web behaviour and its existing tests are unchanged. Real-stack round trips of a document renewal (real MinIO and ClamAV) and of a phone change and verification run on the native route in the backend tests.
 - §9 baselines are unchanged: no route or response schema changed. Launch gates are unchanged.

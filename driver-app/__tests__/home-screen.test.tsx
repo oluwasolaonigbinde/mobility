@@ -11,7 +11,7 @@ import { watDay } from "@web/lib/driver/daily-earnings";
 import { frozenJob } from "@web/lib/driver/frozen-job";
 import { HomeScreen } from "../src/screens/HomeScreen";
 import { readPhoneReadiness } from "../src/tracking/phone-check";
-import { SITE, api, engineState, renderScreen, resetHooks, setEngine, setSession } from "./helpers/screen-hooks";
+import { api, engineState, renderScreen, resetHooks, setEngine, setNetwork, setSession } from "./helpers/screen-hooks";
 
 const journey = loadCampaignJourney as jest.Mock;
 const earnings = loadDailyEarnings as jest.Mock;
@@ -98,7 +98,9 @@ it("shows the support message for two live jobs without offering Start", async (
   );
   expect(screen.queryByRole("button", { name: "Start trip" })).toBeNull();
   await fireEvent.press(screen.getByRole("link", { name: "Contact support" }));
-  expect(openURL).toHaveBeenCalledWith(`${SITE}/driver/help`);
+  // Help is native since stage 4.
+  expect(await screen.findByText("route:Portal/Help")).toBeTruthy();
+  expect(openURL).not.toHaveBeenCalled();
 });
 
 it("keeps an unknown offer status quiet and never offers Start without readiness", async () => {
@@ -184,7 +186,8 @@ it("asks a waiting driver without a city to add one", async () => {
   await open();
   expect(screen.getByText("Add the city you drive in so Terrax Media can find a job for you.")).toBeTruthy();
   await fireEvent.press(screen.getByRole("link", { name: "Add your city" }));
-  expect(openURL).toHaveBeenCalledWith(`${SITE}/driver/profile`);
+  expect(await screen.findByText("route:Portal/Profile")).toBeTruthy();
+  expect(openURL).not.toHaveBeenCalled();
 });
 
 it("never borrows areas from a different job or lets that remove safe Start", async () => {
@@ -226,7 +229,7 @@ it("shows only the blocking next step", async () => {
   });
   await open();
   await fireEvent.press(screen.getByRole("link", { name: "Check your bank details" }));
-  expect(openURL).toHaveBeenCalledWith(`${SITE}/driver/profile`);
+  expect(await screen.findByText("route:Portal/Profile")).toBeTruthy();
   expect(screen.queryByText("Getting ready to drive")).toBeNull();
 });
 
@@ -333,6 +336,24 @@ it.each(["Being checked", "On hold – contact support", "Paying tonight"])(
     expect(screen.getByText(status)).toBeTruthy();
   },
 );
+
+it("hides today's earnings on disconnect and shows them again only after a fresh read (stage 4)", async () => {
+  earnings.mockResolvedValue({
+    state: "ready",
+    data: { totals: [], days: [{ day: watDay(new Date()), amount: "7143.00", currency: "NGN", status: "Being checked", tripIds: [] }] },
+  });
+  await open();
+  expect(screen.getByText("Today ₦7,143.00")).toBeTruthy();
+
+  setNetwork({ isConnected: false, isInternetReachable: false });
+  expect(screen.queryByText(/₦/)).toBeNull();
+  expect(screen.getByText("Your current job and earnings are hidden while offline.")).toBeTruthy();
+
+  api.GET.mockClear();
+  setNetwork({ isConnected: true, isInternetReachable: true });
+  expect(await screen.findByText("Today ₦7,143.00")).toBeTruthy();
+  expect(api.GET).toHaveBeenCalledWith("/api/v1/me");
+});
 
 it("adds this week's earnings under today's", async () => {
   earnings.mockResolvedValue({

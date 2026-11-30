@@ -4,47 +4,24 @@ import { revalidatePath } from "next/cache";
 import { redirect, unstable_rethrow } from "next/navigation";
 import { z } from "zod";
 import { createApiClient } from "@/lib/api/client";
-import { ApiError } from "@/lib/api/errors";
 import { getSessionToken } from "@/lib/auth/session";
+import {
+  CHECK_THE_FORM,
+  FOLLOW_UP_NOT_FOUND,
+  FOLLOW_UP_SENT,
+  RAISE_NOT_FOUND,
+  explainComplaintError as explain,
+  followUpSchema,
+  raiseComplaintBody,
+  raiseSchema,
+  type ComplaintActionState,
+} from "./complaint-rules";
 
-export interface ComplaintActionState {
-  error?: string;
-  done?: string;
-}
+export type { ComplaintActionState } from "./complaint-rules";
 
 type Party = "driver" | "advertiser";
 
 const BASE: Record<Party, string> = { driver: "/driver/help", advertiser: "/advertiser/help" };
-
-const CATEGORIES = [
-  "pay_or_payout",
-  "trip_or_tracking",
-  "campaign_or_job",
-  "billing_or_invoice",
-  "account",
-  "other",
-] as const;
-
-const message = z
-  .string()
-  .trim()
-  .min(1, "Write a message first")
-  .max(2000, "Keep your message under 2,000 characters");
-
-const raiseSchema = z.object({
-  category: z.enum(CATEGORIES, { message: "Choose what you need help with" }),
-  message,
-  reference: z
-    .string()
-    .regex(/^((campaign|trip|payout):[0-9a-f-]{36})?$/i, "Choose a record from the list"),
-  client_request_id: z.string().uuid(),
-});
-
-const followUpSchema = z.object({
-  complaint_id: z.string().uuid(),
-  message,
-  client_request_id: z.string().uuid(),
-});
 
 const replySchema = followUpSchema.extend({ resolve: z.boolean() });
 
@@ -57,32 +34,6 @@ function field(formData: FormData, name: string): string {
   return String(formData.get(name) ?? "");
 }
 
-function explain(error: unknown, notFound: string): ComplaintActionState {
-  if (!(error instanceof ApiError)) {
-    return { error: "Cardvert couldn't send this right now. Check your connection and try again." };
-  }
-  if (error.status === 401 || error.status === 403) {
-    return { error: "You've been signed out. Sign in again, then try again." };
-  }
-  if (
-    error.code === "ADVERTISER_ORGANIZATION_NOT_FOUND" ||
-    error.code === "DRIVER_PROFILE_NOT_FOUND"
-  ) {
-    return { error: "Your account can't use Help right now. Sign in again, then try again." };
-  }
-  if (error.status === 404) return { error: notFound };
-  if (error.code === "COMPLAINT_MESSAGE_LIMIT") {
-    return { error: "This conversation is full. Please send a new message instead." };
-  }
-  if (error.status === 409) {
-    return { error: "This was already sent with different details. Refresh the page to see it." };
-  }
-  if (error.status === 422) {
-    return { error: "Some details weren't accepted. Check them and try again." };
-  }
-  return { error: "Cardvert couldn't send this right now. Try again in a moment." };
-}
-
 async function raise(party: Party, formData: FormData): Promise<ComplaintActionState> {
   const parsed = raiseSchema.safeParse({
     category: field(formData, "category"),
@@ -90,18 +41,8 @@ async function raise(party: Party, formData: FormData): Promise<ComplaintActionS
     reference: field(formData, "reference"),
     client_request_id: field(formData, "client_request_id"),
   });
-  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Check the form" };
-  const { reference, ...rest } = parsed.data;
-  const [referenceType, referenceId] = reference ? reference.split(":") : [];
-  const body = {
-    ...rest,
-    ...(referenceType
-      ? {
-          reference_type: referenceType as "campaign" | "trip" | "payout",
-          reference_id: referenceId,
-        }
-      : {}),
-  };
+  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? CHECK_THE_FORM };
+  const body = raiseComplaintBody(parsed.data);
   const api = createApiClient(await getSessionToken());
   let complaintId: string;
   try {
@@ -111,10 +52,7 @@ async function raise(party: Party, formData: FormData): Promise<ComplaintActionS
     complaintId = data.id;
   } catch (error) {
     unstable_rethrow(error);
-    return explain(
-      error,
-      "We couldn't find that record in your account. Choose another one or leave it out.",
-    );
+    return explain(error, RAISE_NOT_FOUND);
   }
   revalidatePath(BASE[party]);
   redirect(`${BASE[party]}/${complaintId}`);
@@ -126,7 +64,7 @@ async function followUp(party: Party, formData: FormData): Promise<ComplaintActi
     message: field(formData, "message"),
     client_request_id: field(formData, "client_request_id"),
   });
-  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Check the form" };
+  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? CHECK_THE_FORM };
   const { complaint_id, ...body } = parsed.data;
   const api = createApiClient(await getSessionToken());
   try {
@@ -138,10 +76,10 @@ async function followUp(party: Party, formData: FormData): Promise<ComplaintActi
     }
   } catch (error) {
     unstable_rethrow(error);
-    return explain(error, "This conversation couldn't be found.");
+    return explain(error, FOLLOW_UP_NOT_FOUND);
   }
   revalidatePath(`${BASE[party]}/${complaint_id}`);
-  return { done: "Sent. Customer Service will reply here." };
+  return { done: FOLLOW_UP_SENT };
 }
 
 export async function raiseDriverComplaintAction(
@@ -182,7 +120,7 @@ export async function replyToComplaintAction(
     client_request_id: field(formData, "client_request_id"),
     resolve: formData.get("resolve") === "on",
   });
-  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Check the form" };
+  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? CHECK_THE_FORM };
   const { complaint_id, ...body } = parsed.data;
   const api = createApiClient(await getSessionToken());
   try {

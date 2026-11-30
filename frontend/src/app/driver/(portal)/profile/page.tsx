@@ -17,22 +17,14 @@ import {
   PAID_TRIPS_QUERY,
   profileHistoryTiles,
 } from "@/lib/driver/earnings-views";
+import {
+  ACCOUNT_LABELS as accountLabel,
+  accountTone,
+  VEHICLE_LABELS as vehicleLabel,
+  vehicleDescription,
+} from "@/lib/driver/profile-views";
 
 export const metadata: Metadata = { title: "Profile" };
-
-const accountLabel: Record<string, string> = {
-  active: "Active",
-  pending: "Being reviewed",
-  suspended: "Suspended",
-  rejected: "Not approved",
-};
-
-const vehicleLabel: Record<string, string> = {
-  active: "Approved",
-  pending: "Being reviewed",
-  inactive: "Not in use",
-  suspended: "Suspended",
-};
 
 export default async function DriverProfilePage() {
   const api = createApiClient(await getSessionToken());
@@ -109,15 +101,7 @@ export default async function DriverProfilePage() {
                     <p className="text-base font-medium">{p.full_name}</p>
                     <p className="text-muted mt-0.5 text-sm">{p.email}</p>
                   </div>
-                  <StatusChip
-                    tone={
-                      p.onboarding_status === "active"
-                        ? "green"
-                        : p.onboarding_status === "pending"
-                          ? "amber"
-                          : "coral"
-                    }
-                  >
+                  <StatusChip tone={accountTone(p.onboarding_status)}>
                     {accountLabel[p.onboarding_status] ?? "Unknown"}
                   </StatusChip>
                 </div>
@@ -181,10 +165,7 @@ export default async function DriverProfilePage() {
                       <li key={v.id} className="flex items-center justify-between px-5 py-3.5">
                         <div>
                           <p className="text-sm">{v.plate_number}</p>
-                          <p className="text-muted mt-0.5 text-sm">
-                            {[v.year, v.make, v.model, v.color].filter(Boolean).join(" ") ||
-                              v.vehicle_type}
-                          </p>
+                          <p className="text-muted mt-0.5 text-sm">{vehicleDescription(v)}</p>
                         </div>
                         <StatusChip tone={v.status === "active" ? "green" : "default"}>
                           {vehicleLabel[v.status] ?? "Unknown"}

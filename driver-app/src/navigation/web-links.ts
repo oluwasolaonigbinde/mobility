@@ -6,11 +6,6 @@ import { Linking } from "react-native";
  * Each later PR swaps its own screen in and removes its entry here.
  */
 export const WEBSITE_PAGES = {
-  // Profile's native screen links here for everything but sign-out and its history until PR4.
-  profile: "/driver/profile",
-  help: "/driver/help",
-  // The website has no notifications page: the bell's panel lives in the /driver header.
-  notifications: "/driver",
   // The application journey is ported in PR5.
   apply: "/apply",
 } as const;

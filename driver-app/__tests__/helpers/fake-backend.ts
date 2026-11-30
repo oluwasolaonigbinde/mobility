@@ -436,6 +436,23 @@ export class FakeBackend {
     if (method === "GET" && path === "/api/v1/driver/earnings/ledger") return json(200, emptyPage);
     if (method === "GET" && path === "/api/v1/driver/earnings/summary")
       return json(200, { driver_profile_id: user.id, totals_by_currency: [] });
+    // Profile's own reads (stage 4): an active driver with nothing to renew and no phone yet.
+    if (method === "GET" && path === "/api/v1/driver/profile")
+      return json(200, {
+        id: user.id,
+        user_id: user.id,
+        full_name: "Test Driver",
+        email: user.email,
+        phone: null,
+        license_number: null,
+        service_city: null,
+        country_code: "NG",
+        onboarding_status: "active",
+      });
+    if (method === "GET" && path === "/api/v1/driver/documents")
+      return json(200, { person_payee: { status: "not_submitted" }, vehicles: [] });
+    if (method === "GET" && path === "/api/v1/driver/contact")
+      return json(200, { phone: null, whatsapp_consent: null, verification_available: false, challenge: null });
 
     if (method === "POST" && path === "/api/v1/driver/trips/start") {
       if (body.evidence_protocol_version !== 2)

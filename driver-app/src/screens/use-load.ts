@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 export type Loaded<T> =
   | { state: "loading"; data?: undefined }
   | { state: "ready"; data: T }
-  | { state: "error"; data?: undefined };
+  | { state: "error"; data?: undefined; offline?: boolean };
 
 /**
  * Runs a screen's reads and keeps the latest answer only. `reload` keeps what is on
@@ -73,7 +73,9 @@ export function useReloadOnFocus(reload: () => void) {
  * an error does) and, back online, it reads again and shows data only once a new
  * read succeeds. Only the phone reporting no connection counts as offline; before its
  * first report the state is unknown and counts as online, so money that loaded fine
- * is not hidden by a slow first report.
+ * is not hidden by a slow first report. `offline` marks an error that is the phone
+ * being offline (hidden data, or a read that failed while offline), for screens whose
+ * website page words the two differently.
  */
 export function useFreshWhileOnline<T>(result: Loaded<T>, reload: () => void): Loaded<T> {
   const online = useNetworkState().isConnected !== false;
@@ -94,5 +96,6 @@ export function useFreshWhileOnline<T>(result: Loaded<T>, reload: () => void): L
     if (fresh) setHiddenSince(null);
   }, [fresh]);
 
-  return hiddenSince && !fresh ? { state: "error" } : result;
+  if (hiddenSince && !fresh) return { state: "error", offline: true };
+  return !online && result.state === "error" ? { state: "error", offline: true } : result;
 }

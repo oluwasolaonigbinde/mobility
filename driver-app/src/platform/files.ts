@@ -3,12 +3,14 @@ import { Directory, File, Paths } from "expo-file-system";
 import * as ImagePicker from "expo-image-picker";
 import { ARTWORK_EXTENSIONS, type ArtworkFetch, type JobArtworkFile } from "../jobs/artwork";
 import type { PickedPhoto } from "../jobs/photo-upload";
-import { trackTempFile, type TempFileSystem, type TempFolder } from "../jobs/temp-files";
+import type { PickedDocument } from "../profile/document-upload";
+import { discardTempFiles, trackTempFile, type TempFileSystem, type TempFolder } from "../jobs/temp-files";
 
 /**
- * The phone's side of the Jobs screen's files: the camera and gallery, the app's
- * cache folders, hashing, the streaming `fetch` for artwork and the phone's viewer
- * for PDFs. Each binding is a direct pass-through; the rules live in `src/jobs`.
+ * The phone's side of the Jobs and Profile screens' files: the camera and gallery,
+ * the phone's file picker, the app's cache folders, hashing, the streaming `fetch` for
+ * artwork and the phone's viewer for PDFs. Each binding is a direct pass-through; the
+ * rules live in `src/jobs` and `src/profile`.
  */
 
 // expo-image-picker writes every picked or taken photo under cache/ImagePicker.
@@ -96,4 +98,42 @@ export async function pickPhoto(source: "camera" | "gallery"): Promise<PickResul
   return {
     photo: { uri: asset.uri, name, type: asset.mimeType ?? TYPE_BY_EXTENSION[extension] ?? "", size },
   };
+}
+
+/** The types a document may be: the website's `accept`, PDF included (contract §11 item 12). */
+const DOCUMENT_PICKER_TYPES = ["application/pdf", "image/jpeg", "image/png", "image/webp"];
+
+export type DocumentPickResult = { document: PickedDocument } | { denied: true } | null;
+
+/**
+ * A document for the Profile's renewals: a photo from the camera (the app's own copy,
+ * tracked and deleted after use), or a PDF or image from the phone's files, which is
+ * read where it is and never copied or deleted. A file app that doesn't report a size
+ * (Android reports 0) gets the app's own measured copy instead, tracked and deleted
+ * like a photo. Null if cancelled.
+ */
+export async function pickDocument(source: "camera" | "files"): Promise<DocumentPickResult> {
+  if (source === "camera") {
+    const result = await pickPhoto("camera");
+    if (!result || "denied" in result) return result;
+    return { document: { ...result.photo, temporary: true } };
+  }
+  const picked = await File.pickFileAsync({ mimeTypes: DOCUMENT_PICKER_TYPES });
+  if (picked.canceled) return null;
+  const file = picked.result;
+  const name = file.name.replace(/[/\\\0]/g, "") || "document";
+  const type = file.type || "";
+  if (file.size) return { document: { uri: file.uri, name, type, size: file.size, temporary: false } };
+  const directory = new Directory(Paths.cache, FOLDERS.photos);
+  if (!directory.exists) directory.create({ intermediates: true });
+  const copy = new File(directory, `document-${Date.now()}-${name}`);
+  trackTempFile(copy.uri, "photos");
+  try {
+    await file.copy(copy);
+    return { document: { uri: copy.uri, name, type, size: copy.size, temporary: true } };
+  } catch (error) {
+    // A read that fails midway can leave part of the copy behind.
+    discardTempFiles([copy.uri]);
+    throw error;
+  }
 }

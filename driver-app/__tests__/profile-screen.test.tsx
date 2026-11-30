@@ -1,19 +1,50 @@
 jest.mock("../src/runtime/hooks", () => jest.requireActual("./helpers/screen-hooks").hooksModule);
+// As the website's page.test.tsx does, the documents and phone sections stand in here;
+// they have their own tests (document-renewals.test.tsx, phone-verification.test.tsx).
+jest.mock("../src/screens/profile/DocumentRenewals", () => {
+  const { Text } = jest.requireActual<typeof import("react-native")>("react-native");
+  return { DocumentRenewals: ({ driverId }: { driverId: string }) => <Text>{`Your documents for ${driverId}`}</Text> };
+});
+jest.mock("../src/screens/profile/PhoneVerification", () => {
+  const { Text } = jest.requireActual<typeof import("react-native")>("react-native");
+  return { PhoneVerification: ({ savedPhone }: { savedPhone: string }) => <Text>{`Phone verification ${savedPhone}`}</Text> };
+});
 
 import { fireEvent, screen, waitFor } from "@testing-library/react-native";
 import { Linking } from "react-native";
-import { APP_COPY } from "../src/screens/app-copy";
+import { ApiError } from "@web/lib/api/errors";
 import { ProfileScreen } from "../src/screens/ProfileScreen";
+import { APP_COPY } from "../src/screens/app-copy";
 import { SESSION_COPY } from "../src/session/session";
 import { actions, api, engineState, renderScreen, resetHooks, setEngine, setNetwork, setSession } from "./helpers/screen-hooks";
 
-const ME = { user: { id: "driver-1", full_name: "Ada Driver", email: "ada@example.com" } };
+const PROFILE = {
+  id: "profile-1",
+  user_id: "driver-1",
+  full_name: "Ada Driver",
+  email: "ada@example.com",
+  onboarding_status: "active",
+  license_number: "ABJ-DL-1",
+  service_city: "Abuja",
+  country_code: "NG",
+  phone: "+2348000000001",
+};
+const CAR = {
+  id: "11111111-1111-4111-8111-111111111111",
+  plate_number: "ABC-123",
+  vehicle_type: "car",
+  status: "active",
+  year: 2021,
+  make: "Toyota",
+  model: "Corolla",
+  color: "Silver",
+};
 
-/** The Profile reads: `/me` and the history (stage 3), each answer overridable or failing. */
+/** The Profile reads: the profile, the cars and the history, each answer overridable or failing. */
 function answer(overrides: Record<string, unknown> = {}) {
   const answers: Record<string, unknown> = {
-    "/api/v1/me": ME,
-    "/api/v1/driver/vehicles": { items: [], total: 2, limit: 20, offset: 0 },
+    "/api/v1/driver/profile": PROFILE,
+    "/api/v1/driver/vehicles": { items: [CAR], total: 2, limit: 20, offset: 0 },
     "/api/v1/driver/campaign-assignments": { items: [], total: 3, limit: 1, offset: 0 },
     "/api/v1/driver/earnings/ledger": { items: [], total: 4, limit: 1, offset: 0 },
     "/api/v1/driver/earnings/summary": {
@@ -37,47 +68,95 @@ beforeEach(() => {
 });
 afterEach(() => openURL.mockRestore());
 
-describe("Profile (who is signed in, the history, the website link and Sign out)", () => {
-  it("shows the driver's name and email from /me", async () => {
+describe("Profile (website driver/(portal)/profile/page.tsx)", () => {
+  it("shows the driver's name, email and account status from the driver profile", async () => {
     await renderScreen(ProfileScreen);
     expect(screen.getByRole("header", { name: "Profile" })).toBeTruthy();
     expect(await screen.findByText("Ada Driver")).toBeTruthy();
     expect(screen.getByText("ada@example.com")).toBeTruthy();
-    expect(api.GET).toHaveBeenCalledWith("/api/v1/me");
+    expect(screen.getByText("Active")).toBeTruthy();
+    expect(api.GET).toHaveBeenCalledWith("/api/v1/driver/profile");
   });
 
-  it("shows the email alone when the name is empty", async () => {
-    answer({ "/api/v1/me": { user: { id: "driver-1", full_name: "", email: "ada@example.com" } } });
+  it("shows server totals rather than the length of each limited page", async () => {
+    answer({
+      "/api/v1/driver/vehicles": { items: [CAR], total: 23, limit: 20, offset: 0 },
+      "/api/v1/driver/campaign-assignments": { items: [], total: 64, limit: 1, offset: 0 },
+      "/api/v1/driver/earnings/ledger": { items: [], total: 205, limit: 1, offset: 0 },
+    });
     await renderScreen(ProfileScreen);
-    expect(await screen.findByText("ada@example.com")).toBeTruthy();
+    expect(await screen.findByTestId("history-Jobs")).toHaveTextContent("Jobs64");
+    expect(screen.getByTestId("history-Paid trips")).toHaveTextContent("Paid trips205");
+    expect(screen.getByTestId("history-Cars")).toHaveTextContent("Cars23");
+    expect(screen.getByText("Your cars · showing 1 of 23")).toBeTruthy();
+    expect(api.GET).toHaveBeenCalledWith("/api/v1/driver/earnings/ledger", {
+      params: { query: { entry_type: "trip_payout", limit: 1 } },
+    });
   });
 
-  it("opens the full profile on the website", async () => {
+  it("keeps readiness on Home and shows plain account and car statuses, documents and phone", async () => {
     await renderScreen(ProfileScreen);
-    await fireEvent.press(screen.getByRole("link", { name: APP_COPY.profileOnWebsite }));
-    expect(openURL).toHaveBeenCalledWith("https://cardvert.example/driver/profile");
+    expect(await screen.findByText("Active")).toBeTruthy();
+    expect(screen.queryByText("Getting ready to drive")).toBeNull();
+    expect(screen.getByRole("button", { name: "Sign out" })).toBeTruthy();
+    expect(screen.getByText("Approved")).toBeTruthy();
+    expect(screen.getByText("ABC-123")).toBeTruthy();
+    expect(screen.getByText("2021 Toyota Corolla Silver")).toBeTruthy();
+    expect(screen.getByText("Your documents for driver-1")).toBeTruthy();
+    expect(screen.getByText("Phone verification +2348000000001")).toBeTruthy();
+    expect(api.GET).not.toHaveBeenCalledWith("/api/v1/driver/current-job");
+  });
+
+  it("names a car by its type when nothing else is known", async () => {
+    answer({
+      "/api/v1/driver/vehicles": {
+        items: [{ id: CAR.id, plate_number: "XYZ-9", vehicle_type: "tricycle", status: "pending" }],
+        total: 1,
+        limit: 20,
+        offset: 0,
+      },
+    });
+    await renderScreen(ProfileScreen);
+    expect(await screen.findByText("tricycle")).toBeTruthy();
+    expect(screen.getByText("Being reviewed")).toBeTruthy();
+  });
+
+  it("says when there are no cars", async () => {
+    answer({ "/api/v1/driver/vehicles": { items: [], total: 0, limit: 20, offset: 0 } });
+    await renderScreen(ProfileScreen);
+    expect(await screen.findByText("No cars yet. Terrax Media adds your car once it is approved.")).toBeTruthy();
+  });
+
+  it("shows No driver profile yet, without Your history, when there is no profile (stage 3 fix)", async () => {
+    answer({ "/api/v1/driver/profile": new ApiError(404, { code: "NOT_FOUND", message: "Not found" }) });
+    await renderScreen(ProfileScreen);
+    expect(await screen.findByText("No driver profile yet")).toBeTruthy();
+    expect(screen.getByText("Your application is still being reviewed.")).toBeTruthy();
+    expect(screen.queryByText("Your history")).toBeNull();
+    expect(screen.queryByText("Your details")).toBeNull();
+    expect(screen.getByRole("button", { name: "Sign out" })).toBeTruthy();
   });
 
   it("says when the profile can't load, retries, and still offers Sign out", async () => {
-    api.GET.mockImplementationOnce(async () => {
-      throw new Error("offline");
-    });
+    answer({ "/api/v1/driver/profile": new Error("offline") });
     await renderScreen(ProfileScreen);
     expect(await screen.findByText("Current profile is unavailable")).toBeTruthy();
+    expect(screen.getByText("We couldn't load your profile. Try again shortly.")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Sign out" })).toBeTruthy();
+    answer();
     await fireEvent.press(screen.getByRole("button", { name: "Reconnect and try again →" }));
     expect(await screen.findByText("Ada Driver")).toBeTruthy();
   });
 
-  it("reads nothing while the session has lapsed, but keeps the link and Sign out", async () => {
+  it("reads nothing while the session has lapsed, but keeps Sign out and no website link", async () => {
     setSession({ status: "lapsed", lapseReason: "revoked" });
     await renderScreen(ProfileScreen);
     expect(api.GET).not.toHaveBeenCalled();
-    expect(screen.getByRole("link", { name: APP_COPY.profileOnWebsite })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Sign out" })).toBeTruthy();
+    expect(screen.queryByRole("link", { name: /website/ })).toBeNull();
   });
 
-  it("shows the website's history: server totals and lifetime earnings (stage 3)", async () => {
+  it("shows the website's history: server totals and lifetime earnings", async () => {
     await renderScreen(ProfileScreen);
     expect(await screen.findByText("Your history")).toBeTruthy();
     for (const [label, value] of [["Jobs", "3"], ["Paid trips", "4"], ["Cars", "2"]])
@@ -115,19 +194,36 @@ describe("Profile (who is signed in, the history, the website link and Sign out)
     expect(screen.queryByText("Your history")).toBeNull();
   });
 
-  it("hides the history on disconnect and shows it again only after a fresh read", async () => {
+  it("hides everything on disconnect with the website's offline words, and shows it again after a fresh read", async () => {
     await renderScreen(ProfileScreen);
     expect(await screen.findByText("Earned in total: ₦1,500.00")).toBeTruthy();
 
     setNetwork({ isConnected: false, isInternetReachable: false });
     expect(screen.queryByText("Your history")).toBeNull();
     expect(screen.queryByText(/₦/)).toBeNull();
-    expect(screen.getByText("Current profile is unavailable")).toBeTruthy();
+    expect(screen.queryByText("Your documents for driver-1")).toBeNull();
+    expect(screen.getByText("Current profile hidden while offline")).toBeTruthy();
+    expect(screen.getByText("Reconnect to see your profile.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Sign out" })).toBeTruthy();
 
     api.GET.mockClear();
     setNetwork({ isConnected: true, isInternetReachable: true });
     expect(await screen.findByText("Earned in total: ₦1,500.00")).toBeTruthy();
-    expect(api.GET).toHaveBeenCalledWith("/api/v1/me");
+    expect(api.GET).toHaveBeenCalledWith("/api/v1/driver/profile");
+  });
+
+  it("uses the offline words when the read fails while the phone is offline", async () => {
+    setNetwork({ isConnected: false, isInternetReachable: false });
+    answer({ "/api/v1/driver/profile": new Error("offline") });
+    await renderScreen(ProfileScreen);
+    expect(await screen.findByText("Current profile hidden while offline")).toBeTruthy();
+  });
+
+  it("opens Change password inside the app", async () => {
+    await renderScreen(ProfileScreen);
+    await fireEvent.press(await screen.findByRole("link", { name: "Change password" }));
+    expect(await screen.findByText("route:ChangePassword")).toBeTruthy();
+    expect(openURL).not.toHaveBeenCalled();
   });
 
   it("warns that the website signs out too before signing out", async () => {
@@ -152,5 +248,65 @@ describe("Profile (who is signed in, the history, the website link and Sign out)
     await fireEvent.press(screen.getByRole("button", { name: "Sign out" }));
     await fireEvent.press(screen.getByRole("button", { name: APP_COPY.signOutConfirm }));
     expect(await screen.findByRole("alert")).toHaveTextContent(SESSION_COPY.signOutWithUnsent);
+  });
+});
+
+describe("Your details (website profile-form.tsx and updateProfileAction)", () => {
+  it("saves the licence and city with the saved country, then reads the profile again", async () => {
+    api.PATCH.mockResolvedValue({ data: PROFILE });
+    await renderScreen(ProfileScreen);
+    expect(await screen.findByText("Your details")).toBeTruthy();
+    expect(screen.getByLabelText("Licence number").props.value).toBe("ABJ-DL-1");
+    await fireEvent.changeText(screen.getByLabelText("Licence number"), "  ");
+    await fireEvent.changeText(screen.getByLabelText("City you drive in"), " Lagos ");
+    api.GET.mockClear();
+    await fireEvent.press(screen.getByRole("button", { name: "Save details" }));
+    await waitFor(() =>
+      expect(api.PATCH).toHaveBeenCalledWith("/api/v1/driver/profile", {
+        body: { license_number: null, service_city: "Lagos", country_code: "NG" },
+      }),
+    );
+    await waitFor(() => expect(api.GET).toHaveBeenCalledWith("/api/v1/driver/profile"));
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("keeps Nigeria when no country is saved", async () => {
+    answer({ "/api/v1/driver/profile": { ...PROFILE, country_code: null } });
+    api.PATCH.mockResolvedValue({ data: PROFILE });
+    await renderScreen(ProfileScreen);
+    await fireEvent.press(await screen.findByRole("button", { name: "Save details" }));
+    await waitFor(() =>
+      expect(api.PATCH).toHaveBeenCalledWith("/api/v1/driver/profile", {
+        body: { license_number: "ABJ-DL-1", service_city: "Abuja", country_code: "NG" },
+      }),
+    );
+  });
+
+  it("refuses an empty city with the website's message, without a call", async () => {
+    await renderScreen(ProfileScreen);
+    await fireEvent.changeText(await screen.findByLabelText("City you drive in"), "   ");
+    await fireEvent.press(screen.getByRole("button", { name: "Save details" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Enter the city you drive in");
+    expect(api.PATCH).not.toHaveBeenCalled();
+  });
+
+  it("shows the website's messages when the save is refused or Cardvert can't be reached", async () => {
+    api.PATCH.mockRejectedValueOnce(new ApiError(422, { code: "VALIDATION_ERROR", message: "bad" })).mockRejectedValueOnce(
+      new TypeError("Network request failed"),
+    );
+    await renderScreen(ProfileScreen);
+    await fireEvent.press(await screen.findByRole("button", { name: "Save details" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("That didn't work. Please try again.");
+    await fireEvent.press(screen.getByRole("button", { name: "Save details" }));
+    await waitFor(() =>
+      expect(screen.getByRole("alert")).toHaveTextContent("Could not reach the server. Please try again."),
+    );
+  });
+
+  it("shows Saving… while the save runs", async () => {
+    api.PATCH.mockReturnValue(new Promise(() => undefined));
+    await renderScreen(ProfileScreen);
+    await fireEvent.press(await screen.findByRole("button", { name: "Save details" }));
+    expect(screen.getByRole("button", { name: "Saving…" }).props.accessibilityState).toMatchObject({ disabled: true });
   });
 });

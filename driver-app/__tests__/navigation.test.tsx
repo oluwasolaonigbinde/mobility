@@ -171,27 +171,57 @@ describe("driver portal shell", () => {
     expect(openURL).not.toHaveBeenCalled();
   });
 
-  it("switches to the native Profile screen, with Sign out and the website link", async () => {
+  it("switches to the native Profile screen, with Sign out, and opens Change password natively (stage 4)", async () => {
+    api.GET.mockImplementation(async (path: string) => {
+      if (path === "/api/v1/driver/profile")
+        return { data: { user_id: "driver-1", full_name: "Ada Driver", email: "ada@example.com", onboarding_status: "active" } };
+      if (path === "/api/v1/driver/documents") return { data: { person_payee: { status: "approved", agreement_version: "1", agreement_accepted_at: "2026-10-12T12:00:00Z" }, vehicles: [] } };
+      if (path === "/api/v1/driver/contact") return { data: { verification_available: false, phone: null } };
+      if (path === "/api/v1/driver/earnings/summary") return { data: { totals_by_currency: [] } };
+      return { data: { items: [], total: 0 } };
+    });
     await renderApp();
     await fireEvent.press(screen.getByRole("tab", { name: "Profile" }));
     expect(screen.getByRole("header", { name: "Profile" })).toBeTruthy();
     expect(screen.getByRole("tab", { name: "Profile" }).props.accessibilityState).toMatchObject({ selected: true });
     expect(screen.getByRole("button", { name: "Sign out" })).toBeTruthy();
+    expect(await screen.findByText("Ada Driver")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("link", { name: "Change password" }));
+    expect(await screen.findByText("Choose a password you don’t use anywhere else.")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("link", { name: "Back to Profile" }));
+    expect(await screen.findByText("Ada Driver")).toBeTruthy();
     expect(openURL).not.toHaveBeenCalled();
-    await fireEvent.press(screen.getByRole("link", { name: "Open your profile on the website" }));
-    expect(openURL).toHaveBeenCalledWith("https://cardvert.example/driver/profile");
   });
 
-  it("opens Help and notifications on the website", async () => {
+  it("opens the native Help page from the header, outside the tab bar, and the bell's panel", async () => {
+    api.GET.mockImplementation(async (path: string) =>
+      path === "/api/v1/driver/complaints"
+        ? { data: { items: [], total: 0 } }
+        : path === "/api/v1/driver/complaints/reference-options"
+          ? { data: { campaigns: [], trips: [], payouts: [] } }
+          : path === "/api/v1/driver/campaign-assignments/active"
+            ? { data: { assignment: null } }
+            : path === "/api/v1/notifications/unread-count"
+              ? { data: { unread_count: 0 } }
+              : path === "/api/v1/notifications"
+                ? { data: { items: [], total: 0, limit: 20, offset: 0 } }
+                : { data: { user: { id: "driver-1", full_name: "Ada Driver" } } },
+    );
     await renderApp();
     await fireEvent.press(screen.getByRole("link", { name: "Help" }));
-    await fireEvent.press(screen.getByRole("button", { name: "Notifications" }));
-    expect(openURL.mock.calls).toEqual([["https://cardvert.example/driver/help"], ["https://cardvert.example/driver"]]);
+    expect(await screen.findByText("You haven't sent any messages.")).toBeTruthy();
+    expect(screen.getAllByRole("header", { name: "Get help" }).length).toBeGreaterThan(0);
+    expect(screen.queryByRole("tab", { name: "Help" })).toBeNull();
+    for (const label of ["Home", "Jobs", "Track", "Earnings", "Profile"])
+      expect(screen.getByRole("tab", { name: label }).props.accessibilityState).toMatchObject({ selected: false });
+    await fireEvent.press(screen.getAllByRole("button", { name: "Notifications" })[0]!);
+    expect(await screen.findByText("You are all caught up.")).toBeTruthy();
+    expect(openURL).not.toHaveBeenCalled();
   });
 
   it("builds website links only on an https origin, and only to driver pages", () => {
-    expect(websitePageUrl("https://cardvert.example/ignored/path", "help")).toBe("https://cardvert.example/driver/help");
-    expect(() => websitePageUrl("http://cardvert.example", "help")).toThrow(/https/);
+    expect(websitePageUrl("https://cardvert.example/ignored/path", "apply")).toBe("https://cardvert.example/apply");
+    expect(() => websitePageUrl("http://cardvert.example", "apply")).toThrow(/https/);
     expect(websitePathUrl("https://cardvert.example", "/driver/assignments#photos-1")).toBe(
       "https://cardvert.example/driver/assignments#photos-1",
     );
