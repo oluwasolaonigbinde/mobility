@@ -653,6 +653,25 @@ def test_failed_counter_writes_invalidate_readable_window_across_recovery(
     asyncio.run(run())
 
 
+def test_counter_failure_signal_keeps_the_later_window(db_sessionmaker):
+    late = NOW.replace(hour=0) - timedelta(seconds=10)
+
+    async def run():
+        # The later failure first, then an earlier one: the window never shrinks.
+        for moment in (late, late - timedelta(minutes=5)):
+            async with db_sessionmaker() as session:
+                await health.record_gps_counter_failure(session, now=moment)
+                await session.commit()
+        async with db_sessionmaker() as session:
+            alert = await session.scalar(select(PayoutAutomaticAlert))
+            assert (
+                alert.detail["counter_incomplete_until"]
+                == (NOW.replace(hour=0) + timedelta(minutes=15)).isoformat()
+            )
+
+    asyncio.run(run())
+
+
 def test_counter_failure_signal_survives_midnight_resolution_and_concurrent_updates(
     db_sessionmaker,
 ):
