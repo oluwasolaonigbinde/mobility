@@ -6,11 +6,11 @@
   },
   "critical": {
     "backend": {
-      "branch_covered": 6476,
-      "branch_percent": 84.6979,
+      "branch_covered": 6479,
+      "branch_percent": 84.7371,
       "branch_total": 7646,
-      "line_covered": 30453,
-      "line_percent": 94.8219,
+      "line_covered": 30455,
+      "line_percent": 94.8281,
       "line_total": 32116,
       "paths": [
         "app/__init__.py",
@@ -322,12 +322,12 @@
       ]
     },
     "frontend": {
-      "branch_covered": 8570,
-      "branch_percent": 83.6424,
-      "branch_total": 10246,
-      "line_covered": 8280,
-      "line_percent": 90.147,
-      "line_total": 9185,
+      "branch_covered": 8578,
+      "branch_percent": 83.6633,
+      "branch_total": 10253,
+      "line_covered": 8338,
+      "line_percent": 90.199,
+      "line_total": 9244,
       "paths": [
         "frontend/src/app/admin/advertisers/[organizationId]/company/actions.ts",
         "frontend/src/app/admin/advertisers/[organizationId]/invite-actions.ts",
@@ -717,7 +717,10 @@
         "frontend/src/lib/campaigns/status.ts",
         "frontend/src/lib/client-monitoring.ts",
         "frontend/src/lib/complaints/actions.ts",
+        "frontend/src/lib/complaints/complaint-read.ts",
+        "frontend/src/lib/complaints/complaint-rules.ts",
         "frontend/src/lib/complaints/conversation.ts",
+        "frontend/src/lib/complaints/driver-help.ts",
         "frontend/src/lib/complaints/labels.ts",
         "frontend/src/lib/complaints/read.ts",
         "frontend/src/lib/complete-pages.ts",
@@ -730,6 +733,7 @@
         "frontend/src/lib/driver/campaign-journey.ts",
         "frontend/src/lib/driver/daily-earnings-loader.ts",
         "frontend/src/lib/driver/daily-earnings.ts",
+        "frontend/src/lib/driver/document-renewals.ts",
         "frontend/src/lib/driver/driver-read.ts",
         "frontend/src/lib/driver/earnings-parity-fixtures.ts",
         "frontend/src/lib/driver/earnings-presentation.ts",
@@ -737,10 +741,12 @@
         "frontend/src/lib/driver/frozen-job.ts",
         "frontend/src/lib/driver/load-campaign-journey.ts",
         "frontend/src/lib/driver/load-daily-earnings.ts",
+        "frontend/src/lib/driver/profile-views.ts",
         "frontend/src/lib/driver/trip-earnings-loader.ts",
         "frontend/src/lib/env.ts",
         "frontend/src/lib/files/artwork-download.ts",
         "frontend/src/lib/files/creative-upload.ts",
+        "frontend/src/lib/files/document-upload.ts",
         "frontend/src/lib/files/installation-evidence-upload.ts",
         "frontend/src/lib/files/installation-photo-upload.ts",
         "frontend/src/lib/files/onboarding-upload.ts",
@@ -750,6 +756,7 @@
         "frontend/src/lib/map/config.ts",
         "frontend/src/lib/marketing/media.ts",
         "frontend/src/lib/marketing/site.ts",
+        "frontend/src/lib/notifications/notification-feed.ts",
         "frontend/src/lib/observability.ts",
         "frontend/src/lib/payouts/automatic.ts",
         "frontend/src/lib/payouts/corrections.ts",
@@ -772,29 +779,33 @@
       ]
     }
   },
-  "eligible_inventory_sha256": "a14e7ee138dfa7fc0c13812b089d56ccc8e875a14b69078799b0a07056513552",
+  "eligible_inventory_sha256": "a3fe651ba38cd4744a33c923a7f9e665f90c233e586d90887064a063f346779f",
   "global": {
-    "branch_covered": 15046,
-    "branch_percent": 84.0934,
-    "branch_total": 17892,
-    "line_covered": 38733,
-    "line_percent": 93.7822,
-    "line_total": 41301
+    "branch_covered": 15057,
+    "branch_percent": 84.122,
+    "branch_total": 17899,
+    "line_covered": 38793,
+    "line_percent": 93.7935,
+    "line_total": 41360
   },
   "policy_sha256": "a9c855e61beb9ace90dcb0372073ee743405ba1a1736725acfe502a1cc36ce99",
   "refresh": {
     "inventory_changes": {
       "added": [
-        "frontend/src/lib/driver/earnings-parity-fixtures.ts",
-        "frontend/src/lib/driver/earnings-views.ts",
-        "frontend/src/lib/driver/trip-earnings-loader.ts"
+        "frontend/src/lib/complaints/complaint-read.ts",
+        "frontend/src/lib/complaints/complaint-rules.ts",
+        "frontend/src/lib/complaints/driver-help.ts",
+        "frontend/src/lib/driver/document-renewals.ts",
+        "frontend/src/lib/driver/profile-views.ts",
+        "frontend/src/lib/files/document-upload.ts",
+        "frontend/src/lib/notifications/notification-feed.ts"
       ],
       "removed": []
     },
-    "previous_baseline_sha256": "477e348620708fee3c32b23aeb177d932a6ce5ac6e4deb6744bdbdf519bc99ee",
-    "reason": "REQ-343 stage 3: new shared modules frontend/src/lib/driver/earnings-views.ts, trip-earnings-loader.ts, earnings-parity-fixtures.ts; measured by CI run 46329988252 on 2d72ef50"
+    "previous_baseline_sha256": "81097edf00cb1deed4fafae72deeadf376b4bef077378096688498e7541ab975",
+    "reason": "REQ-343 stage 4: new Android driver app help, notifications, profile and document modules"
   },
-  "source_parent_sha": "adae932942440fb6a3707e44e630e57dff8d43b9",
-  "source_sha256": "a2ec93cbdf67975b69067aebca2bd925cdc7fefa85ceee302b800f7f371c87e8",
+  "source_parent_sha": "2a045c1c82dea96b484520418b2addccb67dc0a3",
+  "source_sha256": "d470267a18678315546e8367226a78e72e77c03a9cd32ded8fa4bae6cead44ee",
   "version": 3
 }
