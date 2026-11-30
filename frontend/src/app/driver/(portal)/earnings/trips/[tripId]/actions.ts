@@ -4,21 +4,19 @@ import { unstable_rethrow } from "next/navigation";
 
 import { publicActionError } from "@/lib/api/public-action-error";
 import { revalidatePath } from "next/cache";
-import { z } from "zod";
 import { createApiClient } from "@/lib/api/client";
-import { ApiError } from "@/lib/api/errors";
 import { getSessionToken } from "@/lib/auth/session";
+import {
+  DISPUTE_FALLBACK_ERROR,
+  DISPUTE_SUBMITTED,
+  disputeErrorMessage,
+  disputeSchema,
+} from "@/lib/driver/earnings-views";
 
 export interface FraudDisputeActionState {
   error?: string;
   done?: string;
 }
-
-const disputeSchema = z.object({
-  flag_id: z.string().uuid(),
-  trip_id: z.string().uuid(),
-  message: z.string().trim().min(1, "Tell us what you would like reviewed").max(2000),
-});
 
 export async function submitFraudDisputeAction(
   _prev: FraudDisputeActionState,
@@ -30,9 +28,7 @@ export async function submitFraudDisputeAction(
     message: String(formData.get("message") ?? ""),
   });
   if (!parsed.success) {
-    return {
-      error: parsed.error.issues[0]?.message ?? "Something went wrong. Refresh and try again.",
-    };
+    return { error: parsed.error.issues[0]?.message ?? DISPUTE_FALLBACK_ERROR };
   }
 
   const { flag_id, trip_id, message } = parsed.data;
@@ -44,18 +40,9 @@ export async function submitFraudDisputeAction(
     });
   } catch (error) {
     unstable_rethrow(error);
-    if (error instanceof ApiError) {
-      if (error.status === 401 || error.status === 403) {
-        return { error: "You've been signed out. Sign in again." };
-      }
-      if (error.status === 409) {
-        return { error: "A dispute already exists for this trip. Refresh to see it." };
-      }
-      return { error: publicActionError(error) };
-    }
-    return { error: "Could not reach the server." };
+    return { error: disputeErrorMessage(error, (apiError) => publicActionError(apiError)) };
   }
 
   revalidatePath(`/driver/earnings/trips/${trip_id}`);
-  return { done: "Your dispute was submitted for staff review." };
+  return { done: DISPUTE_SUBMITTED };
 }

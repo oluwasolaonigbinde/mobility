@@ -439,12 +439,7 @@ ALL_METHODS = ("GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS")
 # Calls that later stages add, calls that are never exposed, and path tricks.
 # None of them may reach the API from the edge.
 NOT_NATIVE: tuple[tuple[str, str], ...] = (
-    # Later stages of the driver app (PR3 to PR5).
-    ("GET", f"/api/v1/driver/trips/{SAMPLE_ID}/earnings-breakdown"),
-    ("GET", "/api/v1/driver/fraud-holds"),
-    ("POST", f"/api/v1/driver/fraud-holds/{SAMPLE_ID}/disputes"),
-    ("GET", "/api/v1/driver/earnings/summary"),
-    ("GET", "/api/v1/driver/earnings/ledger"),
+    # Later stages of the driver app (PR4 and PR5).
     ("GET", "/api/v1/driver/complaints"),
     ("PATCH", "/api/v1/driver/profile"),
     ("GET", "/api/v1/driver/contact"),
@@ -472,6 +467,9 @@ NOT_NATIVE: tuple[tuple[str, str], ...] = (
     ("POST", "/api/v1/feedback"),
     ("GET", "/feedback"),
     ("GET", f"/api/v1/driver/trips/{SAMPLE_ID}/analytics-summary"),
+    ("GET", "/api/v1/admin/fraud-disputes"),
+    ("GET", f"/api/v1/admin/earnings-ledger/{SAMPLE_ID}/negative-adjustments"),
+    ("POST", f"/api/v1/admin/earnings-ledger/{SAMPLE_ID}/negative-adjustments"),
     ("POST", "/api/v1/driver/kyc/submissions"),
     ("POST", "/api/v1/auth/advertiser-invite/complete"),
     ("GET", "/api/v1/auth/login"),
@@ -513,6 +511,23 @@ NOT_NATIVE: tuple[tuple[str, str], ...] = (
     ("GET", f"/api/v1/driver/files/{SAMPLE_ID}/download"),
     ("GET", f"/api/v1/driver/files/%7B{SAMPLE_ID}%7D"),
     ("POST", f"/api/v1/driver/files/uploads/{SAMPLE_ID}/confirm/../../../../admin/users"),
+    ("GET", "/api/v1/driver/earnings"),
+    ("GET", "/api/v1/driver/earnings/"),
+    ("GET", "/api/v1/driver/earnings/ledger/"),
+    ("GET", f"/api/v1/driver/earnings/ledger/{SAMPLE_ID}"),
+    ("GET", "/api/v1/driver/earnings/summary/"),
+    ("GET", f"/api/v1/driver/trips/{SAMPLE_ID}/earnings-breakdown/"),
+    ("GET", "/api/v1/driver/trips/current/earnings-breakdown"),
+    ("GET", f"/api/v1/driver/trips/{SAMPLE_ID[:-1]}/earnings-breakdown"),
+    ("GET", f"/api/v1/driver/trips/{SAMPLE_ID}/{SAMPLE_ID}/earnings-breakdown"),
+    ("GET", "/api/v1/driver/fraud-holds/"),
+    ("GET", f"/api/v1/driver/fraud-holds/{SAMPLE_ID}"),
+    ("GET", f"/api/v1/driver/fraud-holds/{SAMPLE_ID}/disputes"),
+    ("POST", "/api/v1/driver/fraud-holds/not-a-uuid/disputes"),
+    ("POST", f"/api/v1/driver/fraud-holds/{SAMPLE_ID}0/disputes"),
+    ("POST", f"/api/v1/driver/fraud-holds/{SAMPLE_ID}/disputes/"),
+    ("POST", f"/api/v1/driver/fraud-holds/%7B{SAMPLE_ID}%7D/disputes"),
+    ("POST", f"/api/v1/driver/fraud-holds/{SAMPLE_ID}/disputes/../../../../admin/users"),
     # Path tricks: the edge matches the path as received, with no clean-up.
     ("GET", "/api/v1/admin/../me"),
     ("GET", "/api/v1/admin/%2e%2e/me"),
@@ -560,7 +575,7 @@ def assert_goes_to_the_website(reply, method: str, target: str) -> None:
 
 
 def test_native_allowlist_has_no_duplicate_or_shadowed_pairs() -> None:
-    assert len(set(NATIVE_PAIRS)) == len(NATIVE_PAIRS) == 34
+    assert len(set(NATIVE_PAIRS)) == len(NATIVE_PAIRS) == 39
     assert {method for method, _ in NATIVE_PAIRS} == {"GET", "POST"}
     assert not set(NATIVE_PAIRS) & {(method, path) for method, path in NOT_NATIVE}
 

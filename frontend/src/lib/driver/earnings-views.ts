@@ -1,0 +1,215 @@
+/**
+ * The driver money pages' rules, shared by the website (`driver/(portal)/earnings`,
+ * its trip page and dispute action, and the Profile history tiles) and the driver
+ * app's Earnings, Trip earnings and Profile screens: every amount, date, status label
+ * and line of copy those pages derive from the API, and the dispute form's
+ * validation and error wording. No framework imports, so both apps render the same
+ * text from the same API answer.
+ */
+import { z } from "zod";
+import type { components } from "@/lib/api/schema";
+import { ApiError } from "@/lib/api/errors";
+import { formatDate, formatDuration, formatMoney, formatMoneyExact } from "@/lib/format";
+import { driverEarningsStatus } from "@/lib/status/driver";
+import { paidBeforeDeduction, type EarningsDay, type EarningsTotals } from "./daily-earnings";
+
+export type ChipTone = "green" | "amber" | "coral" | "default";
+export type TripEarningsBreakdown = components["schemas"]["DriverTripEarningsBreakdown"];
+export type DriverFraudHold = components["schemas"]["DriverFraudHoldRead"];
+type DriverFraudPublicStatus = DriverFraudHold["public_status"];
+type NotificationType = components["schemas"]["NotificationType"];
+type CurrencySummary = components["schemas"]["DriverEarningsCurrencySummary"];
+
+// --- Earnings page -------------------------------------------------------------
+
+/** The Earnings page: one totals row per currency, then each day with its trips. */
+export function presentEarningsPage(data: { days: EarningsDay[]; totals: EarningsTotals[] }) {
+  return {
+    totals: data.totals.map((total) => ({
+      currency: total.currency,
+      thisWeek: formatMoneyExact(total.this_week, total.currency),
+      total: formatMoneyExact(total.total, total.currency),
+      onHold: formatMoneyExact(total.on_hold, total.currency),
+    })),
+    days: data.days.map((day) => ({
+      key: `${day.day}:${day.currency}`,
+      date: formatDate(day.day),
+      amount: formatMoneyExact(day.amount, day.currency),
+      status: day.status,
+      paid: day.status.startsWith("Paid"),
+      /** A held day links to Help. */
+      onHold: day.status.startsWith("On hold"),
+      trips: day.tripIds.map((id, index) => ({ id, label: `Trip ${index + 1}` })),
+    })),
+  };
+}
+
+// --- Trip earnings page --------------------------------------------------------
+
+const holdStatus: Record<DriverFraudPublicStatus, { label: string; tone: ChipTone }> = {
+  assessment_pending: { label: "Being checked", tone: "amber" },
+  under_review: { label: "Under review", tone: "amber" },
+  issue_confirmed: { label: "Problem found", tone: "coral" },
+  review_cleared: { label: "Cleared", tone: "green" },
+};
+
+const noticeCopy: Partial<Record<NotificationType, string>> = {
+  assignment_offered: "You got a job offer.",
+  assignment_accepted: "You accepted the job.",
+  payout_released: "Pay for this trip is ready.",
+  fraud_hold_raised: "This trip was put on hold for a check.",
+  fraud_review_resolved: "Terrax Media finished checking this trip.",
+  fraud_dispute_replied: "Terrax Media replied to you.",
+};
+
+const EXCLUSION_LABELS: Record<string, string> = {
+  gps_gap: "Phone lost its location",
+  low_accuracy: "Location too rough to use",
+  teleport: "Location jumped too far",
+  out_of_window: "Outside campaign window",
+  out_of_area: "Outside campaign area",
+  stationary: "Stops longer than 5 minutes",
+};
+
+const METRES_PER_MILE = 1609.344;
+
+function formatMiles(metres: number): string {
+  return (metres / METRES_PER_MILE).toFixed(1);
+}
+
+const own = <T>(map: Partial<Record<string, T>>, key: string): T | undefined =>
+  Object.hasOwn(map, key) ? map[key] : undefined;
+
+/** The trip page's figures, in the order it shows them. Ledger descriptions never show. */
+export function presentTripEarnings(data: TripEarningsBreakdown) {
+  const alreadyDeducted = Math.max(
+    0,
+    Math.round(
+      (Number(data.cash_paid ?? 0) - Number(data.amount) - Number(data.to_deduct ?? 0)) * 100,
+    ) / 100,
+  );
+  const deductionNote =
+    data.to_deduct && Number(data.to_deduct) > 0
+      ? paidBeforeDeduction(data.cash_paid ?? "0.00", data.to_deduct, data.currency) +
+        (alreadyDeducted > 0
+          ? ` · ${formatMoneyExact(alreadyDeducted, data.currency)} already deducted`
+          : "")
+      : null;
+  return {
+    amount: formatMoneyExact(data.amount, data.currency),
+    deductionNote,
+    recomputed: data.superseded_by_recompute,
+    days: (data.daily_rate_days ?? []).map((day) => ({
+      key: day.lagos_day,
+      date: formatDate(day.lagos_day),
+      miles: `${formatMiles(day.distance_m)} miles counted on this trip (Nigeria time, WAT)`,
+      amount: formatMoneyExact(day.amount, data.currency),
+    })),
+    excluded: Object.entries(data.excluded_seconds_by_reason ?? {}).map(([reason, seconds]) => ({
+      reason,
+      label: own(EXCLUSION_LABELS, reason) ?? "Other",
+      duration: formatDuration(seconds),
+    })),
+    entries: data.entries.map((e) => {
+      const deduction = e.entry_type === "reversal";
+      const status = own(driverEarningsStatus, e.status);
+      return {
+        id: e.id,
+        label: deduction
+          ? "Deduction"
+          : e.entry_type === "trip_payout"
+            ? "Trip pay"
+            : "Pay correction",
+        date: formatDate(e.work_days?.[0]?.day ?? e.occurred_at),
+        amount: `${deduction ? "−" : ""}${formatMoneyExact(e.amount, e.currency)}`,
+        // A correction is taken off pay; its ledger status is not a release.
+        chip:
+          deduction && e.status !== "voided"
+            ? { label: "Deduction", tone: "amber" as ChipTone }
+            : { label: status?.label ?? "Unknown", tone: (status?.tone ?? "default") as ChipTone },
+      };
+    }),
+  };
+}
+
+/** One trip check: only its public reason, status, notices and dispute. */
+export function presentFraudHold(hold: DriverFraudHold) {
+  const dispute = hold.dispute;
+  const replied = dispute?.status === "replied";
+  return {
+    id: hold.id,
+    title: hold.reason.title,
+    body: hold.reason.body,
+    status: holdStatus[hold.public_status],
+    notices: (hold.notices ?? []).map((notice) => ({
+      id: notice.id,
+      text: own(noticeCopy, notice.type_key) ?? "A Cardvert account update was recorded.",
+      date: formatDate(notice.created_at),
+    })),
+    dispute: dispute
+      ? {
+          message: dispute.message,
+          status: {
+            label: replied ? "Replied" : "Waiting for a reply",
+            tone: (replied ? "green" : "amber") as ChipTone,
+          },
+          reply: dispute.reply,
+        }
+      : null,
+    /** No dispute yet: a cleared check says so, any other offers the dispute form. */
+    canDispute: !dispute && hold.public_status !== "review_cleared",
+  };
+}
+
+// --- Dispute form --------------------------------------------------------------
+
+export const DISPUTE_MAX_LENGTH = 2000;
+
+export const disputeSchema = z.object({
+  flag_id: z.string().uuid(),
+  trip_id: z.string().uuid(),
+  message: z.string().trim().min(1, "Tell us what you would like reviewed").max(DISPUTE_MAX_LENGTH),
+});
+
+export const DISPUTE_SUBMITTED = "Your dispute was submitted for staff review.";
+export const DISPUTE_FALLBACK_ERROR = "Something went wrong. Refresh and try again.";
+
+/**
+ * A failed dispute submit, in the page's words. `publicMessage` is each app's
+ * approved-copy mapping for any other API error (`publicActionError` on the website).
+ * A lost reply is "Could not reach the server."; the dispute may still have been
+ * saved, and a reload shows it.
+ */
+export function disputeErrorMessage(error: unknown, publicMessage: (error: unknown) => string) {
+  if (error instanceof ApiError) {
+    if (error.status === 401 || error.status === 403)
+      return "You've been signed out. Sign in again.";
+    if (error.status === 409) return "A dispute already exists for this trip. Refresh to see it.";
+    return publicMessage(error);
+  }
+  return "Could not reach the server.";
+}
+
+// --- Profile history -----------------------------------------------------------
+
+/** One row of the ledger is enough: the tile shows the server's total, never a page length. */
+export const PAID_TRIPS_QUERY = { entry_type: "trip_payout", limit: 1 } as const;
+
+export function profileHistoryTiles(counts: {
+  jobs: number | null;
+  paidTrips: number | null;
+  cars: number;
+}) {
+  return [
+    { label: "Jobs", value: String(counts.jobs ?? "—") },
+    { label: "Paid trips", value: String(counts.paidTrips ?? "—") },
+    { label: "Cars", value: String(counts.cars) },
+  ];
+}
+
+export function lifetimeEarnedLines(totals: CurrencySummary[]) {
+  return totals.map((total) => ({
+    currency: total.currency,
+    text: `Earned in total: ${formatMoney(total.lifetime_earned_amount, total.currency)}`,
+  }));
+}

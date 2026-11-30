@@ -59,8 +59,10 @@ and remind the owner of the open ones at each update. Last updated 29 Nov 2026.
     the server accepted it, a retry resends the same photos; the next reload
     shows them as in review.
   - **Real-phone check:** recording with the screen locked, recovery after
-    Android closes the app, and stage 2's accept and photo upload still need
-    checking on a real phone. The tests only simulate them.
+    Android closes the app, stage 2's accept and photo upload, and stage 3's
+    Earnings, trip and Profile figures (they should read exactly as on the
+    website, including ₦ amounts and dates) still need checking on a real
+    phone. The tests only simulate them.
 
 ## Domain (REQ-033, REQ-043)
 

@@ -486,17 +486,22 @@ in `src/navigation/web-links.ts`.
 
 | Tab or link | Website page |
 |---|---|
-| Earnings | `/driver/earnings` |
-| Profile | `/driver/profile` |
+| Profile ("Open your profile on the website": details, documents, phone, cars) | `/driver/profile` |
 | Help | `/driver/help` |
 | Notification bell | `/driver` (the website has no notifications page; the bell panel is in its header) |
 | Sign in: "Start an application →" | `/apply` (PR5) |
 | Change password: "Back to Profile" | `/driver/profile` |
-| Home and Track links to Profile, Help or Earnings, including a journey step's own link | the same `/driver/...` page (`websitePathUrl` accepts only `/driver` pages and `/apply`) |
+| Home and Track links to Profile or Help, including a journey step's own link | the same `/driver/...` page (`websitePathUrl` accepts only `/driver` pages and `/apply`) |
+| Earnings: a held day's "Help" | `/driver/help` |
 
 Since stage 2 the Jobs tab is native (`src/screens/JobsScreen.tsx`), and every
 link to `/driver/assignments` opens it; `?assignment_id=` shows that one job, and a
 `#photos-…` anchor is ignored because the job with a photo task is listed first.
+
+Since stage 3 the Earnings tab is native (`src/navigation/EarningsTab.tsx`: the daily
+list, and a trip's earnings above it so Back returns to the list), and every link to
+`/driver/earnings` or `/driver/earnings/trips/{id}` opens it (a trip link whose id is
+not a UUID goes to the website). Profile shows the website's "Your history" natively.
 
 ## Screens
 
@@ -516,6 +521,9 @@ including a non-driver account ("This app is for Cardvert drivers."), shows Sign
 | Track | `app/driver/(portal)/track/` | `TripTracker.tsx` draws `useTrip()`; End asks inline instead of the browser's confirm box |
 | Phone check | `app/driver/(portal)/capabilities/` | Native checks (contract P1) |
 | Tracking setup | none (app only) | Location "While using the app", notifications, battery settings |
+| Earnings | `app/driver/(portal)/earnings/page.tsx` | Reads `/me`, then `loadDailyEarnings`; figures from `presentEarningsPage` |
+| Trip earnings | `app/driver/(portal)/earnings/trips/[tripId]/` | Reads `/me`, then `loadTripEarnings`; `presentTripEarnings`, `presentFraudHold`; dispute rules from `lib/driver/earnings-views.ts` |
+| Profile | `app/driver/(portal)/profile/page.tsx` (identity and "Your history" only) | Reads `/me`, cars, jobs and the ledger (one-row pages for server totals) and the summary; the rest stays on the website until PR4 |
 
 Lines with no web counterpart are in `src/screens/app-copy.ts` (screens) and
 `src/engine/copy.ts` (engine). Screen tests mock the hooks

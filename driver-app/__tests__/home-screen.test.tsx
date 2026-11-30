@@ -315,8 +315,10 @@ it("shows an honest empty money state without a zero Today headline", async () =
   await open();
   expect(screen.getByText("No earnings yet")).toBeTruthy();
   expect(screen.queryByText(/Today ₦/)).toBeNull();
+  // Since stage 3 Earnings is native.
   await fireEvent.press(screen.getByRole("link", { name: "Earnings" }));
-  expect(openURL).toHaveBeenCalledWith(`${SITE}/driver/earnings`);
+  expect(await screen.findByText("route:Portal/Earnings")).toBeTruthy();
+  expect(openURL).not.toHaveBeenCalled();
 });
 
 it.each(["Being checked", "On hold – contact support", "Paying tonight"])(

@@ -1,4 +1,5 @@
 import { useFocusEffect } from "@react-navigation/native";
+import { useNetworkState } from "expo-network";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 export type Loaded<T> =
@@ -64,4 +65,34 @@ export function useReloadOnFocus(reload: () => void) {
       else reload();
     }, [reload]),
   );
+}
+
+/**
+ * The website's FreshDriverAuthority for money views: once the app goes offline with
+ * the screen open, what it loaded is hidden (the screen shows its offline state, as
+ * an error does) and, back online, it reads again and shows data only once a new
+ * read succeeds. Only the phone reporting no connection counts as offline; before its
+ * first report the state is unknown and counts as online, so money that loaded fine
+ * is not hidden by a slow first report.
+ */
+export function useFreshWhileOnline<T>(result: Loaded<T>, reload: () => void): Loaded<T> {
+  const online = useNetworkState().isConnected !== false;
+  const [hiddenSince, setHiddenSince] = useState<{ result: Loaded<T> } | null>(null);
+  const current = useRef(result);
+  current.current = result;
+  const wasOnline = useRef(online);
+
+  useEffect(() => {
+    if (online === wasOnline.current) return;
+    wasOnline.current = online;
+    if (!online) setHiddenSince({ result: current.current });
+    else reload();
+  }, [online, reload]);
+
+  const fresh = hiddenSince !== null && result !== hiddenSince.result && result.state === "ready";
+  useEffect(() => {
+    if (fresh) setHiddenSince(null);
+  }, [fresh]);
+
+  return hiddenSince && !fresh ? { state: "error" } : result;
 }

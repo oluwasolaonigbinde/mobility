@@ -6,8 +6,7 @@ import { Linking } from "react-native";
  * Each later PR swaps its own screen in and removes its entry here.
  */
 export const WEBSITE_PAGES = {
-  earnings: "/driver/earnings",
-  // Profile's native screen links here for everything but sign-out until PR4.
+  // Profile's native screen links here for everything but sign-out and its history until PR4.
   profile: "/driver/profile",
   help: "/driver/help",
   // The website has no notifications page: the bell's panel lives in the /driver header.

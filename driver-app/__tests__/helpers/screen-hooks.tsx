@@ -17,6 +17,9 @@ import { AppConfigProvider } from "../../src/navigation/AppConfigContext";
 import type { RootStackParamList } from "../../src/navigation/types";
 import { PasswordResetFlow } from "../../src/session/password-reset";
 import type { SessionState } from "../../src/session/session";
+import { resetNetwork } from "./network";
+
+export { setNetwork } from "./network";
 
 export const SITE = "https://cardvert.example";
 export const config = { apiBaseUrl: "https://api.cardvert.example", websiteBaseUrl: SITE };
@@ -93,8 +96,9 @@ export const api = { GET: jest.fn(), POST: jest.fn() };
 export const publicApi = { GET: jest.fn(), POST: jest.fn() };
 export const clipboard = { getString: jest.fn(), setString: jest.fn() };
 
-/** Fresh state before each test: an active driver with an empty engine. */
+/** Fresh state before each test: an active driver with an empty engine, connection not yet reported. */
 export function resetHooks() {
+  resetNetwork();
   for (const action of Object.values(actions)) action.mockReset().mockResolvedValue(undefined);
   for (const client of [api, publicApi]) {
     client.GET.mockReset();
