@@ -2902,11 +2902,11 @@ segment/cell tables, and the recommendation-free export schema v5/renderer v2.
 
 ## 23. Identity evolution & production-PWA readiness
 
-**[TARGET — D177 / REQ-343: standalone Android driver app. Stages 1 to 4 of
-5 (tracking core; jobs and installation photos; earnings, trip breakdown,
-holds and disputes; help, notifications and profile) are merged; stage 5
-(apply, onboarding and account setup) is built in this change; full CI and the
-owner's real-phone check are pending]** Pilot drivers use a standalone Android app (`driver-app/`,
+**[BUILT — D177 / REQ-343: standalone Android driver app. All 5 stages
+(tracking core; jobs and installation photos; earnings, trip breakdown, holds
+and disputes; help, notifications and profile; apply, onboarding and account
+setup) are merged, the last in `4a6f237d`; the owner's real-phone check, the
+permanent signing key (App Links) and a pilot-device check remain]** Pilot drivers use a standalone Android app (`driver-app/`,
 Expo/React Native) that covers the whole driver journey and keeps tracking with
 the screen off during an active trip. D177 supersedes D18's and D3's screen-on
 pilot and after-pilot native timing. The web driver app at `/driver` stays and
