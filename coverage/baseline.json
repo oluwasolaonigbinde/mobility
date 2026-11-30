@@ -9,8 +9,8 @@
       "branch_covered": 6479,
       "branch_percent": 84.7371,
       "branch_total": 7646,
-      "line_covered": 30455,
-      "line_percent": 94.8281,
+      "line_covered": 30457,
+      "line_percent": 94.8344,
       "line_total": 32116,
       "paths": [
         "app/__init__.py",
@@ -322,13 +322,14 @@
       ]
     },
     "frontend": {
-      "branch_covered": 8578,
-      "branch_percent": 83.6633,
-      "branch_total": 10253,
-      "line_covered": 8338,
-      "line_percent": 90.199,
-      "line_total": 9244,
+      "branch_covered": 8593,
+      "branch_percent": 83.6953,
+      "branch_total": 10267,
+      "line_covered": 8363,
+      "line_percent": 90.2352,
+      "line_total": 9268,
       "paths": [
+        "frontend/src/app/.well-known/assetlinks.json/route.ts",
         "frontend/src/app/admin/advertisers/[organizationId]/company/actions.ts",
         "frontend/src/app/admin/advertisers/[organizationId]/invite-actions.ts",
         "frontend/src/app/admin/advertisers/[organizationId]/invite-form.tsx",
@@ -679,6 +680,7 @@
         "frontend/src/lib/advertiser/engagement.ts",
         "frontend/src/lib/advertiser/page-data.ts",
         "frontend/src/lib/advertiser/performance.ts",
+        "frontend/src/lib/android-app-links.ts",
         "frontend/src/lib/api/admin-read.ts",
         "frontend/src/lib/api/audit-batch2.ts",
         "frontend/src/lib/api/client-type.ts",
@@ -691,10 +693,12 @@
         "frontend/src/lib/api/route-params.ts",
         "frontend/src/lib/api/route-response.ts",
         "frontend/src/lib/apply/application-link.ts",
+        "frontend/src/lib/apply/application-rules.ts",
         "frontend/src/lib/apply/continuation.ts",
         "frontend/src/lib/assignments/installation-views.ts",
         "frontend/src/lib/assignments/offer-terms.ts",
         "frontend/src/lib/assignments/start-message.ts",
+        "frontend/src/lib/auth/account-setup-rules.ts",
         "frontend/src/lib/auth/actions.ts",
         "frontend/src/lib/auth/change-password-action.ts",
         "frontend/src/lib/auth/client-ip.ts",
@@ -779,33 +783,30 @@
       ]
     }
   },
-  "eligible_inventory_sha256": "a3fe651ba38cd4744a33c923a7f9e665f90c233e586d90887064a063f346779f",
+  "eligible_inventory_sha256": "89964c35cd96b606c165ef6aa9f711dc53848f6fd8abad6a9c5785f65d78133e",
   "global": {
-    "branch_covered": 15057,
-    "branch_percent": 84.122,
-    "branch_total": 17899,
-    "line_covered": 38793,
-    "line_percent": 93.7935,
-    "line_total": 41360
+    "branch_covered": 15072,
+    "branch_percent": 84.14,
+    "branch_total": 17913,
+    "line_covered": 38820,
+    "line_percent": 93.8044,
+    "line_total": 41384
   },
   "policy_sha256": "a9c855e61beb9ace90dcb0372073ee743405ba1a1736725acfe502a1cc36ce99",
   "refresh": {
     "inventory_changes": {
       "added": [
-        "frontend/src/lib/complaints/complaint-read.ts",
-        "frontend/src/lib/complaints/complaint-rules.ts",
-        "frontend/src/lib/complaints/driver-help.ts",
-        "frontend/src/lib/driver/document-renewals.ts",
-        "frontend/src/lib/driver/profile-views.ts",
-        "frontend/src/lib/files/document-upload.ts",
-        "frontend/src/lib/notifications/notification-feed.ts"
+        "frontend/src/app/.well-known/assetlinks.json/route.ts",
+        "frontend/src/lib/android-app-links.ts",
+        "frontend/src/lib/apply/application-rules.ts",
+        "frontend/src/lib/auth/account-setup-rules.ts"
       ],
       "removed": []
     },
-    "previous_baseline_sha256": "81097edf00cb1deed4fafae72deeadf376b4bef077378096688498e7541ab975",
-    "reason": "REQ-343 stage 4: new Android driver app help, notifications, profile and document modules"
+    "previous_baseline_sha256": "b3e8809e8ae11f11d8111b269394fb9c631d8fdc3d78de360046c39acca81a62",
+    "reason": "REQ-343 stage 5: new Android driver app apply, onboarding, account setup and App Links modules"
   },
-  "source_parent_sha": "2a045c1c82dea96b484520418b2addccb67dc0a3",
-  "source_sha256": "d470267a18678315546e8367226a78e72e77c03a9cd32ded8fa4bae6cead44ee",
+  "source_parent_sha": "ebca78a52080c18cbbd7ff0a5e89fe721ea3712b",
+  "source_sha256": "b8c9657f51dc5ad41529bc6fb3d1f9739c36ef02c72964c17ffdaa9c3c8d1de3",
   "version": 3
 }
