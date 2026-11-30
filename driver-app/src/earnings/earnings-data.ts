@@ -68,9 +68,9 @@ export async function submitDispute(
 
 /**
  * The website Profile page's history reads: its server totals come from one-row
- * pages, never from counting a page. The cars list failing hides the profile, as on
- * the website; the job or paid-trip count failing shows a dash; the lifetime summary
- * failing hides its line.
+ * pages, never from counting a page, and the first 20 cars for "Your cars". The
+ * cars list failing hides the profile, as on the website; the job or paid-trip count
+ * failing shows a dash; the lifetime summary failing hides its line.
  */
 export async function loadProfileHistory(api: ApiClient) {
   const [vehicles, assignments, ledger, summary] = await Promise.all([
@@ -81,6 +81,7 @@ export async function loadProfileHistory(api: ApiClient) {
   ]);
   if (vehicles.state !== "ready") throw new Error("Cars unavailable");
   return {
+    vehicles: vehicles.data.items,
     cars: vehicles.data.total,
     jobs: assignments.state === "ready" ? assignments.data.total : null,
     paidTrips: ledger.state === "ready" ? ledger.data.total : null,

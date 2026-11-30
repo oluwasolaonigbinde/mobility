@@ -1,27 +1,25 @@
 import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
 import type { NavigationProp } from "@react-navigation/native";
-import { useCallback, useEffect } from "react";
+import { useEffect } from "react";
 import { purgeTempFiles } from "../jobs/temp-files";
+import { NotificationCenterProvider } from "../notifications/NotificationCenter";
 import { useSession } from "../runtime/hooks";
 import { HomeScreen } from "../screens/HomeScreen";
 import { JobsScreen } from "../screens/JobsScreen";
 import { ProfileScreen } from "../screens/ProfileScreen";
 import { TrackScreen } from "../screens/TrackScreen";
 import { EarningsTab } from "./EarningsTab";
-import { useAppConfig } from "./AppConfigContext";
 import { Header } from "./Header";
+import { HelpTab } from "./HelpTab";
 import { LapseBanner } from "./LapseBanner";
 import { TabBar } from "./TabBar";
 import type { TabParamList } from "./types";
-import { openWebsitePage, type WebsitePage } from "./web-links";
 
 const Tab = createBottomTabNavigator<TabParamList>();
 
 /** The web driver portal layout: header, content, bottom tab bar. */
 export function DriverPortal() {
-  const { websiteBaseUrl } = useAppConfig();
   const { status, driverId } = useSession();
-  const open = useCallback((page: WebsitePage) => void openWebsitePage(websiteBaseUrl, page), [websiteBaseUrl]);
   // Temporary photos and artwork never outlive the driver they belong to: they are
   // cleared when the portal opens, when another driver signs in, and on sign-out.
   useEffect(() => {
@@ -30,16 +28,18 @@ export function DriverPortal() {
   }, [driverId]);
 
   return (
+    // Keyed by the driver: another driver never sees the last one's notices.
+    <NotificationCenterProvider key={driverId ?? "none"}>
     <Tab.Navigator
       initialRouteName="Home"
+      backBehavior="history"
       tabBar={(props) => <TabBar {...props} />}
       screenOptions={({ navigation }: { navigation: NavigationProp<TabParamList> }) => ({
         header: () => (
           <>
             <Header
               onHome={() => navigation.navigate("Home")}
-              onHelp={() => open("help")}
-              onNotifications={() => open("notifications")}
+              onHelp={() => navigation.navigate("Help", { screen: "HelpList" })}
             />
             {/* Signed out mid-trip: recording carries on, sending waits for sign-in. */}
             {status === "lapsed" ? <LapseBanner /> : null}
@@ -65,6 +65,8 @@ export function DriverPortal() {
       <Tab.Screen name="Track" component={TrackScreen} options={{ title: "Track" }} />
       <Tab.Screen name="Earnings" component={EarningsTab} options={{ title: "Earnings" }} />
       <Tab.Screen name="Profile" component={ProfileScreen} options={{ title: "Profile" }} />
+      <Tab.Screen name="Help" component={HelpTab} options={{ title: "Help" }} />
     </Tab.Navigator>
+    </NotificationCenterProvider>
   );
 }

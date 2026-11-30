@@ -7,61 +7,40 @@ import { DriverAgreement } from "@/components/driver/driver-agreement";
 import { Panel } from "@/components/ui/panel";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
-import { formatDate } from "@/lib/format";
 import { onboardingResponseJson, uploadDriverDocument } from "@/lib/files/onboarding-upload";
 import { useDocumentUploads } from "@/lib/files/use-document-uploads";
-import type { components } from "@/lib/api/schema";
+import {
+  bankStatus,
+  DOCUMENT_LABELS as labels,
+  DOCUMENTS_LOAD_FAILED,
+  DOCUMENTS_SEND_FAILED,
+  documentNeedsAttention,
+  documentStatusText,
+  missingFileMessage,
+  personRenewal,
+  renewalDetails,
+  renewalFileHint,
+  uploadingMessage,
+  vehicleApprovalLine,
+  vehiclePausedLine,
+  vehicleRenewal,
+  type DocumentReview,
+  type DriverDocuments,
+  type RenewalTarget,
+} from "@/lib/driver/document-renewals";
 
-type Documents = components["schemas"]["DriverDocumentsRead"];
-const labels: Record<string, string> = {
-  driver_license: "Driving licence",
-  driver_photo: "Your photo",
-  registration: "Car registration",
-  insurance: "Insurance",
-  vehicle_photo: "Car photo",
-};
-const reasons: Record<string, string> = {
-  missing_evidence: "missing, upload this document",
-  rejected_evidence: "not approved, upload a replacement",
-  expired_evidence: "expired, upload a current document",
-  unsafe_evidence: "file checks failed, upload another file",
-  unreadable_evidence: "hard to read, upload a clearer photo",
-  identity_mismatch: "identity details do not match, upload a replacement",
-  owner_mismatch: "owner details do not match, upload a replacement",
-  vehicle_identity_mismatch: "car details do not match, upload a replacement",
-  not_roadworthy: "contact Terrax Media about roadworthiness",
-  not_pilot_eligible: "contact Terrax Media about this car",
-};
-
-/** One plain bank line from the stage the page already loads; a rejected account has its own message. */
-function bankStatus(person: Documents["person_payee"]): string | undefined {
-  if (person.purged_at || person.replace_bank) return undefined;
-  if (person.bank_account_verified) return "Bank account verified.";
-  if (person.status === "not_submitted") return "Bank account not added yet.";
-  if (person.status === "pending_review" || person.status === "approved")
-    return "Terrax Media is checking your bank account.";
-  return "Your bank account will be checked when you send your updated details.";
-}
+type Documents = DriverDocuments;
 
 function RenewalForm({
   driverId,
-  submissionId,
-  vehicleId,
+  target,
   onSent,
-  kinds,
-  replaceNin = false,
-  replaceBank = false,
-  needsAgreement = false,
 }: {
   driverId: string;
-  submissionId: string;
-  vehicleId?: string;
+  target: RenewalTarget;
   onSent: () => Promise<void>;
-  kinds: string[];
-  replaceNin?: boolean;
-  replaceBank?: boolean;
-  needsAgreement?: boolean;
 }) {
+  const { submissionId, vehicleId, kinds, replaceNin, replaceBank, needsAgreement } = target;
   const requestId = useRef(crypto.randomUUID());
   const uploads = useDocumentUploads();
   const generation = useRef(0);
@@ -89,26 +68,16 @@ function RenewalForm({
     setBusy(true);
     setError("");
     try {
-      const body: Record<string, string | boolean> = {
-        client_request_id: requestId.current,
-        expected_submission_id: submissionId,
-      };
-      if (needsAgreement) {
-        if (form.get("agreement_accepted") !== "on")
-          throw new Error("Read and agree to the driver agreement.");
-        body.agreement_version = String(form.get("agreement_version"));
-        body.agreement_accepted = true;
-      }
-      for (const field of [
-        ...(replaceNin ? ["nin"] : []),
-        ...(replaceBank ? ["account_name", "account_number", "bank_code"] : []),
-      ])
-        body[field] = String(form.get(field) ?? "");
+      const body = renewalDetails(target, {
+        clientRequestId: requestId.current,
+        agreementAccepted: form.get("agreement_accepted") === "on",
+        agreementVersion: String(form.get("agreement_version")),
+        value: (field) => String(form.get(field) ?? ""),
+      });
       for (const kind of kinds) {
         const file = (formElement.elements.namedItem(kind) as HTMLInputElement).files?.[0];
-        if (!(file instanceof File) || !file.size)
-          throw new Error(`Choose a file for ${(labels[kind] ?? kind).toLowerCase()}.`);
-        setUploadStatus(`Uploading ${labels[kind] ?? "file"}…`);
+        if (!(file instanceof File) || !file.size) throw new Error(missingFileMessage(kind));
+        setUploadStatus(uploadingMessage(kind));
         body[`${kind}_file_id`] = await uploads.upload(kind, file, context, (id, progress) => {
           progress.onStatus = (message) => {
             if (isCurrent()) setUploadStatus(message);
@@ -139,7 +108,7 @@ function RenewalForm({
       await onSent();
     } catch (e) {
       if (!isCurrent()) return;
-      setError(e instanceof Error ? e.message : "Couldn't send your documents. Try again.");
+      setError(e instanceof Error ? e.message : DOCUMENTS_SEND_FAILED);
     } finally {
       if (active()) setBusy(false);
     }
@@ -179,12 +148,7 @@ function RenewalForm({
         <UploadControl key={kind} kind={kind} disabled={busy} />
       ))}
       {needsAgreement ? <DriverAgreement /> : null}
-      {kinds.length ? (
-        <p className="text-muted text-sm">
-          Choose a PDF, JPEG, PNG or WebP.{" "}
-          {vehicleId ? "Up to 20 MB per file." : "Up to 10 MB per file."}
-        </p>
-      ) : null}
+      {kinds.length ? <p className="text-muted text-sm">{renewalFileHint(target)}</p> : null}
       <p className="text-muted text-sm">
         Terrax Media will review your changes. Your other documents and saved details stay on file.
       </p>
@@ -222,38 +186,18 @@ function UploadControl({ kind, disabled }: { kind: string; disabled: boolean }) 
   );
 }
 
-function DocumentStatus({
-  documents,
-}: {
-  documents: Record<string, components["schemas"]["DocumentReviewRead"]>;
-}) {
+function DocumentStatus({ documents }: { documents: Record<string, DocumentReview> }) {
   return (
     <ul className="mt-3 space-y-3 text-sm">
       {Object.entries(documents).map(([kind, item]) => (
         <li key={kind}>
           <span className="font-medium">{labels[kind]}: </span>
-          <span
-            className={
-              item.status === "rejected" || item.status === "expired" ? "text-coral" : "text-muted"
-            }
-          >
-            {item.status === "accepted"
-              ? "accepted"
-              : item.status === "on_file"
-                ? "on file, awaiting review"
-                : item.status === "expired" && item.expires_on
-                  ? `expired ${new Date(item.expires_on + "T12:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "Africa/Lagos" })}, upload a current document`
-                  : (reasons[item.reason_code ?? ""] ?? "upload a replacement")}
+          <span className={documentNeedsAttention(item) ? "text-coral" : "text-muted"}>
+            {documentStatusText(item)}
           </span>
         </li>
       ))}
     </ul>
-  );
-}
-
-function replacements(documents: Record<string, components["schemas"]["DocumentReviewRead"]>) {
-  return Object.keys(documents).filter((kind) =>
-    ["rejected", "expired"].includes(documents[kind]?.status ?? "on_file"),
   );
 }
 
@@ -295,7 +239,7 @@ function OwnedDocumentRenewals({ driverId }: { driverId: string }) {
       })
       .catch(() => {
         if (active && !loggedOut.current && selectedGeneration === generation.current)
-          setError("Couldn't load your documents. Try again.");
+          setError(DOCUMENTS_LOAD_FAILED);
       });
     return () => {
       active = false;
@@ -314,11 +258,7 @@ function OwnedDocumentRenewals({ driverId }: { driverId: string }) {
     return (
       <Panel className="p-5">
         <p role="alert">{error}</p>
-        <Button
-          onClick={() =>
-            refresh().catch(() => setError("Couldn't load your documents. Try again."))
-          }
-        >
+        <Button onClick={() => refresh().catch(() => setError(DOCUMENTS_LOAD_FAILED))}>
           Try again
         </Button>
       </Panel>
@@ -331,6 +271,7 @@ function OwnedDocumentRenewals({ driverId }: { driverId: string }) {
     );
   const person = documents.person_payee;
   const bankLine = bankStatus(person);
+  const personTarget = personRenewal(person);
   return (
     <Panel className="p-5">
       <h2 className="font-medium">Your documents</h2>
@@ -365,68 +306,42 @@ function OwnedDocumentRenewals({ driverId }: { driverId: string }) {
             progress.
           </p>
         ) : null}
-        {person.submission_id &&
-        (["rejected", "expired"].includes(person.status) ||
-          (person.status === "approved" &&
-            (!person.agreement_accepted_at || person.agreement_version !== "1"))) ? (
+        {personTarget ? (
           <RenewalForm
-            key={`${driverId}:${person.submission_id}`}
+            key={`${driverId}:${personTarget.submissionId}`}
             driverId={driverId}
-            submissionId={person.submission_id}
-            kinds={
-              person.purged_at
-                ? ["driver_license", "driver_photo"]
-                : replacements(person.documents ?? {})
-            }
-            replaceNin={person.replace_nin}
-            replaceBank={person.replace_bank}
-            needsAgreement={!person.agreement_accepted_at || person.agreement_version !== "1"}
+            target={personTarget}
             onSent={sent}
           />
         ) : null}
       </section>
-      {(documents.vehicles ?? []).map((vehicle) => (
-        <section className="border-edge mt-6 border-t pt-4" key={vehicle.vehicle_id}>
-          <h3 className="font-medium">Car documents · {vehicle.plate_number}</h3>
-          <DocumentStatus documents={vehicle.documents ?? {}} />
-          {vehicle.valid_until ? (
-            <p className="text-muted mt-3 text-sm">
-              Car approval {vehicle.status === "expired" ? "expired on" : "ends on"}{" "}
-              {formatDate(vehicle.valid_until)}.
-            </p>
-          ) : null}
-          {vehicle.status === "pending_review" ? (
-            <p role="status" className="text-muted mt-3 text-sm">
-              Terrax Media is reviewing this car’s documents.
-            </p>
-          ) : null}
-          {vehicle.status !== "approved" ? (
-            <p className="text-muted mt-3 text-sm">
-              Starting new campaign trips in this car is paused until Terrax Media approves its
-              review. You can finish a trip already in progress.
-              {person.status === "approved"
-                ? " If you have another approved car, you can continue with it."
-                : ""}
-            </p>
-          ) : null}
-          {vehicle.submission_id &&
-          vehicle.vehicle_id &&
-          ["rejected", "expired"].includes(vehicle.status ?? "") ? (
-            <RenewalForm
-              key={`${driverId}:${vehicle.vehicle_id}:${vehicle.submission_id}`}
-              driverId={driverId}
-              vehicleId={vehicle.vehicle_id}
-              submissionId={vehicle.submission_id}
-              kinds={
-                vehicle.purged_at
-                  ? ["registration", "insurance", "vehicle_photo"]
-                  : replacements(vehicle.documents ?? {})
-              }
-              onSent={sent}
-            />
-          ) : null}
-        </section>
-      ))}
+      {(documents.vehicles ?? []).map((vehicle) => {
+        const approval = vehicleApprovalLine(vehicle);
+        const vehicleTarget = vehicleRenewal(vehicle);
+        return (
+          <section className="border-edge mt-6 border-t pt-4" key={vehicle.vehicle_id}>
+            <h3 className="font-medium">Car documents · {vehicle.plate_number}</h3>
+            <DocumentStatus documents={vehicle.documents ?? {}} />
+            {approval ? <p className="text-muted mt-3 text-sm">{approval}</p> : null}
+            {vehicle.status === "pending_review" ? (
+              <p role="status" className="text-muted mt-3 text-sm">
+                Terrax Media is reviewing this car’s documents.
+              </p>
+            ) : null}
+            {vehicle.status !== "approved" ? (
+              <p className="text-muted mt-3 text-sm">{vehiclePausedLine(person)}</p>
+            ) : null}
+            {vehicleTarget ? (
+              <RenewalForm
+                key={`${driverId}:${vehicleTarget.vehicleId}:${vehicleTarget.submissionId}`}
+                driverId={driverId}
+                target={vehicleTarget}
+                onSent={sent}
+              />
+            ) : null}
+          </section>
+        );
+      })}
     </Panel>
   );
 }

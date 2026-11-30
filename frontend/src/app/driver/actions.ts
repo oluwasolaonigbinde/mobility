@@ -24,6 +24,7 @@ import {
   serverEvidenceSchema,
 } from "@/lib/trips/trip-protocol";
 import type { EvidenceManifest } from "@/lib/trips/trip-evidence";
+import { profileSchema } from "@/lib/driver/profile-views";
 
 export interface DriverActionState {
   error?: string;
@@ -428,21 +429,6 @@ export async function reconcileTripEvidenceAction(tripId: string): Promise<EndTr
 }
 
 // --- profile -----------------------------------------------------------------
-
-const profileSchema = z.object({
-  license_number: z
-    .string()
-    .trim()
-    .max(64)
-    .transform((v) => (v === "" ? null : v)),
-  service_city: z.string().trim().min(1, "Enter the city you drive in").max(128),
-  country_code: z
-    .string()
-    .trim()
-    .toUpperCase()
-    .transform((v) => (v === "" ? null : v))
-    .pipe(z.string().length(2, "Enter a two-letter country code, e.g. NG for Nigeria.").nullable()),
-});
 
 export async function updateProfileAction(
   _prev: DriverActionState,

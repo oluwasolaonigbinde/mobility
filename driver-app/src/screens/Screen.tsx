@@ -1,5 +1,5 @@
-import type { ReactNode } from "react";
-import { RefreshControl, ScrollView, StyleSheet, View } from "react-native";
+import type { ReactNode, Ref } from "react";
+import { RefreshControl, ScrollView, StyleSheet, View, type ScrollViewInstance } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { colors } from "../theme/tokens";
 
@@ -13,16 +13,20 @@ export function Screen({
   variant = "portal",
   refreshing,
   onRefresh,
+  scrollRef,
 }: {
   children: ReactNode;
   variant?: "portal" | "standalone";
   refreshing?: boolean;
   onRefresh?: () => void;
+  /** For a page that scrolls to a part of itself (the website's `#anchor` links). */
+  scrollRef?: Ref<ScrollViewInstance>;
 }) {
   const insets = useSafeAreaInsets();
   const standalone = variant === "standalone";
   return (
     <ScrollView
+      ref={scrollRef}
       style={styles.scroll}
       keyboardShouldPersistTaps="handled"
       contentContainerStyle={[

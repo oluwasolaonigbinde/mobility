@@ -92,7 +92,7 @@ export const actions = {
   dismissNotice: jest.fn(),
 };
 
-export const api = { GET: jest.fn(), POST: jest.fn() };
+export const api = { GET: jest.fn(), POST: jest.fn(), PUT: jest.fn(), PATCH: jest.fn() };
 export const publicApi = { GET: jest.fn(), POST: jest.fn() };
 export const clipboard = { getString: jest.fn(), setString: jest.fn() };
 
@@ -104,6 +104,8 @@ export function resetHooks() {
     client.GET.mockReset();
     client.POST.mockReset();
   }
+  api.PUT.mockReset();
+  api.PATCH.mockReset();
   clipboard.getString.mockReset().mockResolvedValue("");
   clipboard.setString.mockReset().mockResolvedValue(undefined);
   listeners.clear();

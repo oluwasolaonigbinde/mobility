@@ -24,8 +24,6 @@ export const APP_COPY = {
   signOutConfirm: "Sign out",
   signOutCancel: "Cancel",
 
-  // Profile: the full profile stays on the website until PR4 (contract §11 item 16).
-  profileOnWebsite: "Open your profile on the website",
 
   // Track.
   startHint: "You can lock your phone while tracking. Open Cardvert to end the trip.",
@@ -64,7 +62,7 @@ export const APP_COPY = {
   evidenceLabel: "Trip records can be checked on this phone",
   evidenceFix: "Update Cardvert, then check again. If it still says No, contact support.",
 
-  // Home: the website's "Add Cardvert to your Home Screen" prompt, for the app.
+  // Home and Help ("Phone setup"): the website's "Add Cardvert to your Home Screen" line, for the app.
   phonePrompt: "Set up this phone so Cardvert can record your trips with the screen off.",
 
   // Jobs: a phone offers the gallery beside the camera; a browser's file input does both.
@@ -73,6 +71,12 @@ export const APP_COPY = {
   photoPickFailed: "That photo couldn't be opened. Try again.",
   // Jobs: a PDF advert opens in the phone's own viewer.
   documentOpenFailed: "This advert couldn't be opened on this phone.",
+
+  // Profile documents: a phone offers the camera beside its files; a browser's file input does both.
+  takeDocumentPhoto: "Take photo",
+  chooseDocumentFile: "Choose file",
+  documentCameraDenied: "Allow Cardvert to use the camera, or choose a file from your phone.",
+  documentPickFailed: "That file couldn't be opened. Try again.",
 } as const;
 
 /** A problem that broke recording during the open trip; each one makes it not complete. */

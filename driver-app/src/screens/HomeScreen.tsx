@@ -20,7 +20,7 @@ import { JobAreas } from "./JobAreas";
 import { PhonePrompt } from "./PhonePrompt";
 import { Screen } from "./Screen";
 import { TripTracker } from "./TripTracker";
-import { useLoad, useReloadOnFocus } from "./use-load";
+import { useFreshWhileOnline, useLoad, useReloadOnFocus } from "./use-load";
 
 /**
  * Home's reads. `/me` goes first: as the website's FreshDriverAuthority does when
@@ -44,10 +44,13 @@ export function HomeScreen() {
   const { state: trip } = useTrip();
   const active = session.status === "active";
   // A trip starting or ending changes what Home says, as the web page refreshes.
-  const { result, reloading, reload } = useLoad(() => loadHome(api), {
+  const { result: loaded, reloading, reload } = useLoad(() => loadHome(api), {
     enabled: active,
     key: trip?.trip?.id ?? null,
   });
+  // Today's earnings and the job are hidden on disconnect, and shown again only after
+  // a fresh read, as the website's FreshDriverAuthority does.
+  const result = useFreshWhileOnline(loaded, reload);
   useReloadOnFocus(reload);
 
   if (!active) return <LapsedHome />;

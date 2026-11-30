@@ -2,8 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
-
-type Bank = { code: string; name: string };
+import { filterBanks, type Bank } from "@/lib/driver/document-renewals";
 
 export function BankPicker({
   disabled,
@@ -37,11 +36,7 @@ export function BankPicker({
       current = false;
     };
   }, [attempt]);
-  const filtered = banks.filter((bank) =>
-    `${bank.name} ${bank.name.includes("Guaranty") ? "GTBank" : ""} ${bank.name.includes("United Bank for Africa") ? "UBA" : ""}`
-      .toLowerCase()
-      .includes(query.trim().toLowerCase()),
-  );
+  const filtered = filterBanks(banks, query);
   const selected = banks.find((bank) => bank.code === value);
   return (
     <div className="grid gap-2">

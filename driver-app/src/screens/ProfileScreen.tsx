@@ -1,40 +1,43 @@
+import { useNavigation } from "@react-navigation/native";
 import { StyleSheet, View } from "react-native";
 import { lifetimeEarnedLines, profileHistoryTiles } from "@web/lib/driver/earnings-views";
+import {
+  ACCOUNT_LABELS,
+  accountTone,
+  VEHICLE_LABELS,
+  vehicleDescription,
+} from "@web/lib/driver/profile-views";
 import { Notice } from "../components/Notice";
 import { Panel } from "../components/Panel";
 import { LoadingBlocks } from "../components/Skeleton";
+import { StatusChip } from "../components/StatusChip";
 import { AppText } from "../components/Text";
 import { TextLink } from "../components/TextLink";
-import { loadProfileHistory } from "../earnings/earnings-data";
-import { useAppConfig } from "../navigation/AppConfigContext";
-import { openWebsitePage } from "../navigation/web-links";
+import { loadProfile, type LoadedProfile } from "../profile/profile-data";
 import { useApiClients, useSession } from "../runtime/hooks";
 import { colors, fonts, text } from "../theme/tokens";
-import { APP_COPY } from "./app-copy";
+import { DocumentRenewals } from "./profile/DocumentRenewals";
+import { PhoneVerification } from "./profile/PhoneVerification";
+import { ProfileDetailsForm } from "./profile/ProfileDetailsForm";
 import { Screen } from "./Screen";
 import { SignOutButton } from "./SignOutButton";
 import { useFreshWhileOnline, useLoad, useReloadOnFocus } from "./use-load";
 
 /**
- * Profile (contract §11 item 16): the website's heading, who is signed in, the
- * website Profile page's "Your history" (stage 3: job, paid-trip and car counts from
- * the server's totals, and lifetime earnings), a link to the rest of the profile on
- * the website until PR4 ports it, and the website's Sign out, guarded as the app's
- * SignOutButton is.
+ * The website's driver Profile (`driver/(portal)/profile/page.tsx`): who is signed in
+ * and the account's status, "Your history", "Your details" with Change password,
+ * "Your documents" and their renewals, the phone number and its verification, "Your
+ * cars", and Sign out. Everything is hidden while offline and read again once back,
+ * as the website's FreshDriverAuthority does.
  */
 export function ProfileScreen() {
   const session = useSession();
   const { api } = useApiClients();
-  const { websiteBaseUrl } = useAppConfig();
   const active = session.status === "active";
-  const { result: loaded, reloading, reload } = useLoad(
-    async () => {
-      const [{ data }, history] = await Promise.all([api.GET("/api/v1/me"), loadProfileHistory(api)]);
-      if (!data) throw new Error("No answer from Cardvert");
-      return { name: data.user.full_name, email: data.user.email, history };
-    },
-    { enabled: active },
-  );
+  const { result: loaded, reloading, reload } = useLoad(() => loadProfile(api), {
+    enabled: active,
+    key: session.driverId,
+  });
   const result = useFreshWhileOnline(loaded, reload);
   useReloadOnFocus(reload);
 
@@ -44,29 +47,65 @@ export function ProfileScreen() {
       {!active ? null : result.state === "loading" ? (
         <LoadingBlocks />
       ) : result.state === "error" ? (
+        result.offline ? (
+          <Notice
+            title="Current profile hidden while offline"
+            detail="Reconnect to see your profile."
+            onRetry={reload}
+          />
+        ) : (
+          <Notice
+            title="Current profile is unavailable"
+            detail="We couldn't load your profile. Try again shortly."
+            onRetry={reload}
+          />
+        )
+      ) : (
+        <ProfileContent {...result.data} reload={reload} />
+      )}
+      <View style={styles.actions}>
+        <SignOutButton />
+      </View>
+    </Screen>
+  );
+}
+
+function ProfileContent({ profile, history, reload }: LoadedProfile & { reload: () => void }) {
+  const navigation = useNavigation();
+  return (
+    <>
+      {history.jobs === null || history.paidTrips === null ? (
         <Notice
-          title="Current profile is unavailable"
-          detail="We couldn't load your profile. Try again shortly."
+          title="Profile history unavailable"
+          detail="We couldn't load your job and trip counts."
           onRetry={reload}
         />
+      ) : null}
+      {!profile ? (
+        <Panel style={styles.empty}>
+          <AppText variant="label" style={styles.center}>
+            No driver profile yet
+          </AppText>
+          <AppText style={styles.emptyDetail}>Your application is still being reviewed.</AppText>
+        </Panel>
       ) : (
         <>
-          {result.data.history.jobs === null || result.data.history.paidTrips === null ? (
-            <Notice
-              title="Profile history unavailable"
-              detail="We couldn't load your job and trip counts."
-              onRetry={reload}
-            />
-          ) : null}
           <Panel style={styles.identity}>
-            <AppText variant="h3">{result.data.name || result.data.email}</AppText>
-            {result.data.name ? <AppText variant="muted">{result.data.email}</AppText> : null}
+            <View style={styles.identityText}>
+              <AppText style={styles.name}>{profile.full_name}</AppText>
+              <AppText variant="muted">{profile.email}</AppText>
+            </View>
+            <StatusChip
+              tone={accountTone(profile.onboarding_status)}
+              label={ACCOUNT_LABELS[profile.onboarding_status] ?? "Unknown"}
+            />
           </Panel>
+
           <AppText variant="h2" style={styles.historyTitle}>
             Your history
           </AppText>
           <View style={styles.tiles}>
-            {profileHistoryTiles(result.data.history).map((tile) => (
+            {profileHistoryTiles(history).map((tile) => (
               <Panel key={tile.label} testID={`history-${tile.label}`} style={styles.tile}>
                 <AppText style={styles.tileLabel}>{tile.label}</AppText>
                 <AppText variant="h1" style={styles.tileValue}>
@@ -75,32 +114,98 @@ export function ProfileScreen() {
               </Panel>
             ))}
           </View>
-          {lifetimeEarnedLines(result.data.history.lifetime).map((line) => (
+          {lifetimeEarnedLines(history.lifetime).map((line) => (
             <AppText key={line.currency} variant="muted" style={styles.earned}>
               {line.text}
             </AppText>
           ))}
+
+          <Panel>
+            <AppText variant="h2" style={styles.panelTitle}>
+              Your details
+            </AppText>
+            <TextLink
+              title="Change password"
+              onPress={() => navigation.navigate("ChangePassword")}
+              style={styles.changePassword}
+              textStyle={styles.changePasswordText}
+            />
+            <ProfileDetailsForm
+              key={profile.user_id}
+              defaults={{
+                license_number: profile.license_number ?? "",
+                service_city: profile.service_city ?? "",
+                country_code: profile.country_code ?? "",
+              }}
+              onSaved={reload}
+            />
+          </Panel>
+
+          <DocumentRenewals driverId={profile.user_id} onChanged={reload} />
+          <PhoneVerification savedPhone={profile.phone ?? ""} onChanged={reload} />
+
+          <Panel style={styles.cars}>
+            <View style={styles.carsHeader}>
+              <AppText variant="h2" style={styles.carsTitle}>
+                Your cars
+                {history.cars > history.vehicles.length
+                  ? ` · showing ${history.vehicles.length} of ${history.cars}`
+                  : ""}
+              </AppText>
+            </View>
+            {history.vehicles.length === 0 ? (
+              <AppText variant="muted" style={styles.noCars}>
+                No cars yet. Terrax Media adds your car once it is approved.
+              </AppText>
+            ) : (
+              history.vehicles.map((vehicle, index) => (
+                <View key={vehicle.id} style={[styles.car, index > 0 ? styles.carDivider : null]}>
+                  <View style={styles.identityText}>
+                    <AppText variant="small">{vehicle.plate_number}</AppText>
+                    <AppText variant="muted">{vehicleDescription(vehicle)}</AppText>
+                  </View>
+                  <StatusChip
+                    tone={vehicle.status === "active" ? "green" : "default"}
+                    label={VEHICLE_LABELS[vehicle.status] ?? "Unknown"}
+                  />
+                </View>
+              ))
+            )}
+          </Panel>
         </>
       )}
-      <View style={styles.actions}>
-        <TextLink
-          title={APP_COPY.profileOnWebsite}
-          role="link"
-          onPress={() => void openWebsitePage(websiteBaseUrl, "profile")}
-        />
-        <SignOutButton />
-      </View>
-    </Screen>
+    </>
   );
 }
 
 const styles = StyleSheet.create({
-  identity: { gap: 4 },
+  empty: { padding: 24, alignItems: "center" },
+  center: { textAlign: "center" },
+  emptyDetail: { ...text.xs, marginTop: 4, color: colors.muted, fontFamily: fonts.sans, textAlign: "center" },
+  identity: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 },
+  identityText: { flexShrink: 1, gap: 2 },
+  name: { ...text.base, fontFamily: fonts.sansMedium, color: colors.ink },
   historyTitle: { ...text.lg, marginBottom: -4 },
   tiles: { flexDirection: "row", gap: 12 },
   tile: { flex: 1, padding: 14, alignItems: "center" },
   tileLabel: { fontSize: 13, lineHeight: 18, fontFamily: fonts.sans, color: colors.faint, textAlign: "center" },
   tileValue: { marginTop: 4, textAlign: "center" },
   earned: { marginTop: -4 },
+  panelTitle: { ...text.lg, marginBottom: 16 },
+  changePassword: { alignSelf: "flex-start", marginBottom: 16 },
+  changePasswordText: { color: colors.green, textDecorationLine: "underline" },
+  cars: { padding: 0, overflow: "hidden" },
+  carsHeader: { paddingHorizontal: 20, paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: colors.edge },
+  carsTitle: { ...text.lg },
+  noCars: { paddingHorizontal: 20, paddingVertical: 32, textAlign: "center" },
+  car: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 12,
+    paddingHorizontal: 20,
+    paddingVertical: 14,
+  },
+  carDivider: { borderTopWidth: 1, borderTopColor: "rgba(214, 222, 211, 0.6)" },
   actions: { gap: 16, alignItems: "center" },
 });

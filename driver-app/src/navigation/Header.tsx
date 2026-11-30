@@ -1,23 +1,19 @@
 import { Pressable, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { BrandWordmark } from "../components/BrandWordmark";
-import { Icon } from "../components/Icon";
 import { AppText } from "../components/Text";
+import { NotificationBell, useNotificationAnchor } from "../notifications/NotificationCenter";
 import { colors } from "../theme/tokens";
 
 /** The web driver header: wordmark (to Home), "Help" and the notification bell. */
-export function Header({
-  onHome,
-  onHelp,
-  onNotifications,
-}: {
-  onHome: () => void;
-  onHelp: () => void;
-  onNotifications: () => void;
-}) {
+export function Header({ onHome, onHelp }: { onHome: () => void; onHelp: () => void }) {
   const insets = useSafeAreaInsets();
+  const setAnchorBottom = useNotificationAnchor();
   return (
-    <View style={[styles.header, { paddingTop: Math.max(insets.top, 12) }]}>
+    <View
+      onLayout={(event) => setAnchorBottom(event.nativeEvent.layout.y + event.nativeEvent.layout.height)}
+      style={[styles.header, { paddingTop: Math.max(insets.top, 12) }]}
+    >
       <Pressable accessibilityRole="link" accessibilityLabel="Cardvert home" onPress={onHome} style={styles.home}>
         <BrandWordmark />
       </Pressable>
@@ -27,14 +23,7 @@ export function Header({
             Help
           </AppText>
         </Pressable>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Notifications"
-          onPress={onNotifications}
-          style={styles.action}
-        >
-          <Icon name="bell" color={colors.muted} />
-        </Pressable>
+        <NotificationBell />
       </View>
     </View>
   );

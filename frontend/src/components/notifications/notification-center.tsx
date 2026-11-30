@@ -13,6 +13,13 @@ import {
 } from "react";
 import type { components } from "@/lib/api/schema";
 import { formatDateTime } from "@/lib/format";
+import {
+  NOTIFICATION_PAGE_SIZE as PAGE_SIZE,
+  UNREAD_POLL_MS,
+  nextNotificationOffset,
+  unreadBadge,
+  unreadNotices,
+} from "@/lib/notifications/notification-feed";
 
 type NotificationList = components["schemas"]["NotificationFeedListRead"];
 type NotificationItem = components["schemas"]["NotificationFeedItemRead"];
@@ -28,8 +35,6 @@ class NotificationRequestError extends Error {
     this.name = "NotificationRequestError";
   }
 }
-
-const PAGE_SIZE = 20;
 
 async function apiJson<T>(path: string, init?: RequestInit): Promise<T> {
   // Only a request with a JSON body declares one; the BFF boundary refuses a media
@@ -181,7 +186,7 @@ export function NotificationCenter({
     queryKey: countKey,
     queryFn: () => scopedApiJson<UnreadCount>("/api/notifications/unread-count"),
     enabled: isVisible && isOnline,
-    refetchInterval: isVisible && isOnline ? 45_000 : false,
+    refetchInterval: isVisible && isOnline ? UNREAD_POLL_MS : false,
     refetchIntervalInBackground: false,
     retry: (failureCount, error) =>
       !(error instanceof NotificationRequestError && [401, 403].includes(error.status)) &&
@@ -192,10 +197,7 @@ export function NotificationCenter({
     queryFn: ({ pageParam }) =>
       scopedApiJson<NotificationList>(`/api/notifications?limit=${PAGE_SIZE}&offset=${pageParam}`),
     initialPageParam: 0,
-    getNextPageParam: (last) => {
-      const next = last.offset + last.items.length;
-      return last.items.length > 0 && next < last.total ? next : undefined;
-    },
+    getNextPageParam: nextNotificationOffset,
     enabled: open && isOnline,
     retry: (failureCount, error) =>
       !(error instanceof NotificationRequestError && [401, 403].includes(error.status)) &&
@@ -248,16 +250,7 @@ export function NotificationCenter({
   const unread = isOnline && !count.isError ? (count.data?.unread_count ?? 0) : 0;
   const loadedPages = isOnline && !notifications.isError ? notifications.data?.pages : undefined;
   // Newer notices can shift offsets between pages; show each notice once.
-  const shownItems = loadedPages
-    ? [
-        ...new Map(
-          loadedPages
-            .flatMap((page) => page.items)
-            .filter((item) => !item.read_at)
-            .map((item) => [item.id, item]),
-        ).values(),
-      ]
-    : undefined;
+  const shownItems = loadedPages ? unreadNotices(loadedPages) : undefined;
   const totalNotifications = loadedPages?.at(-1)?.total ?? 0;
   const showPreferences: Preferences | undefined =
     isOnline && !preferences.isError ? preferences.data : undefined;
@@ -294,9 +287,9 @@ export function NotificationCenter({
         ) : (
           "Notifications"
         )}
-        {unread > 0 ? (
+        {unreadBadge(unread) ? (
           <span className="bg-amber text-bg ml-1.5 inline-flex min-w-4 justify-center rounded-full px-1 text-[10px] font-bold">
-            {unread > 99 ? "99+" : unread}
+            {unreadBadge(unread)}
           </span>
         ) : null}
       </button>

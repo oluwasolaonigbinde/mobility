@@ -218,6 +218,10 @@ describe("Trip earnings screen parity", () => {
 
 describe("Profile history parity", () => {
   const profileAnswers = (overrides: Answers = {}) => ({
+    "/api/v1/driver/profile": PARITY_PROFILE.profile,
+    // The rest of Profile (stage 4), with nothing to renew and no phone yet.
+    "/api/v1/driver/documents": { person_payee: { status: "not_submitted" }, vehicles: [] },
+    "/api/v1/driver/contact": { phone: null, whatsapp_consent: null, verification_available: false },
     "/api/v1/driver/vehicles": PARITY_PROFILE.vehicles,
     "/api/v1/driver/campaign-assignments": PARITY_PROFILE.assignments,
     "/api/v1/driver/earnings/ledger": PARITY_PROFILE.ledger,

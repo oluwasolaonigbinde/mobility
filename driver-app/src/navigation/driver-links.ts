@@ -18,6 +18,7 @@ export function useDriverLink(): (href: string) => void {
       const [beforeHash = ""] = href.split("#");
       const [path = "", query = ""] = beforeHash.split("?");
       const tripId = /^\/driver\/earnings\/trips\/([^/]+)$/.exec(path)?.[1];
+      const complaintId = /^\/driver\/help\/([^/]+)$/.exec(path)?.[1];
       if (path === "/driver") navigation.navigate("Portal", { screen: "Home" });
       else if (path === "/driver/assignments") {
         // `#photos-…` only scrolls on the website; the job with a photo task is listed first.
@@ -28,7 +29,15 @@ export function useDriverLink(): (href: string) => void {
         navigation.navigate("Portal", { screen: "Earnings", params: { screen: "EarningsList" } });
       else if (tripId && isUuidParam(tripId))
         navigation.navigate("Portal", { screen: "Earnings", params: { screen: "TripEarnings", params: { tripId } } });
+      else if (path === "/driver/help")
+        navigation.navigate("Portal", { screen: "Help", params: { screen: "HelpList" } });
+      else if (complaintId && isUuidParam(complaintId))
+        navigation.navigate("Portal", {
+          screen: "Help",
+          params: { screen: "Conversation", params: { complaintId } },
+        });
       else if (path === "/driver/track") navigation.navigate("Portal", { screen: "Track" });
+      else if (path === "/driver/profile") navigation.navigate("Portal", { screen: "Profile" });
       else if (path === "/driver/capabilities") navigation.navigate("PhoneCheck");
       else {
         try {

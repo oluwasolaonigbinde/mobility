@@ -123,7 +123,9 @@ describe("Earnings (web page.test.tsx)", () => {
     await renderScreen(EarningsScreen);
     expect(await screen.findByText("On hold – contact support")).toBeTruthy();
     await fireEvent.press(screen.getByRole("link", { name: "Help" }));
-    expect(openURL).toHaveBeenCalledWith(`${SITE}/driver/help`);
+    // Help is native since stage 4.
+    expect(await screen.findByText("route:Portal/Help")).toBeTruthy();
+    expect(openURL).not.toHaveBeenCalled();
   });
 
   it("shows this week, total and on-hold money from the server", async () => {

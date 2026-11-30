@@ -14,19 +14,28 @@ const SHARED = [
   "lib/assignments/installation-views.ts",
   "lib/auth/password-rules.ts",
   "lib/auth/sign-in-rules.ts",
+  "lib/complaints/complaint-read.ts",
+  "lib/complaints/complaint-rules.ts",
+  "lib/complaints/driver-help.ts",
+  "lib/complaints/labels.ts",
+  "lib/driver-agreement.ts",
   "lib/driver/assignments.ts",
   "lib/driver/campaign-journey.ts",
   "lib/driver/campaign-journey-loader.ts",
   "lib/driver/daily-earnings.ts",
   "lib/driver/daily-earnings-loader.ts",
+  "lib/driver/document-renewals.ts",
   "lib/driver/driver-read.ts",
   "lib/driver/earnings-parity-fixtures.ts",
   "lib/driver/earnings-views.ts",
   "lib/driver/frozen-job.ts",
+  "lib/driver/profile-views.ts",
   "lib/driver/trip-earnings-loader.ts",
   "lib/files/artwork-download.ts",
+  "lib/files/document-upload.ts",
   "lib/files/installation-photo-upload.ts",
   "lib/format.ts",
+  "lib/notifications/notification-feed.ts",
   "lib/trips/fix-point.ts",
   "lib/trips/tracker-messages.ts",
   "lib/trips/tracking-presentation.ts",
@@ -74,6 +83,7 @@ it("keeps every module shared with the driver app free of framework and server c
 it("recognises the import forms it must refuse", () => {
   expect(runtimeImports("lib/api/public-action-error.ts")).toContain("next/navigation");
   expect(runtimeImports("lib/driver/api-read.ts")).toContain("server-only");
+  expect(runtimeImports("lib/complaints/read.ts")).toContain("server-only");
   // Type-only imports are erased and never load code.
   expect(runtimeImports("lib/api/client-type.ts")).toEqual([]);
 });
