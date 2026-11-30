@@ -2,6 +2,7 @@ import { queueKeyName } from "../src/engine/crypto";
 import { REQUEST_TIMEOUT_MS } from "../src/api/fetch-timeout";
 import * as copy from "../src/engine/copy";
 import { START_SETTLE_MS } from "../src/engine/sync-engine";
+import { APPLICATION_LINK } from "../src/session/link-parser";
 import { RESET_COPY } from "../src/session/password-reset";
 import { SESSION_COPY } from "../src/session/session";
 import { SITE_URL } from "./helpers/fake-backend";
@@ -624,6 +625,18 @@ describe("clock and screens", () => {
     await flow.complete("a brand new password", "a brand new password");
     expect(flow.getState().done).toBe(RESET_COPY.resetDone);
     await expect(runtime.login(user.email, "a brand new password")).resolves.toEqual({ status: "signed_in" });
+  });
+
+  it("reads a pasted application link against the configured site, and clears the clipboard", async () => {
+    const device = createDevice();
+    const runtime = boot(device);
+    const link = `${SITE_URL}/apply?step=details#application_access_token=app-token`;
+    device.clipboard.value = link;
+    await expect(runtime.readEmailLink(link, APPLICATION_LINK)).resolves.toEqual({ ok: true, token: "app-token" });
+    expect(device.clipboard.value).toBe("");
+    await expect(
+      runtime.readEmailLink("https://evil.example/apply#application_access_token=x", APPLICATION_LINK),
+    ).resolves.toEqual({ ok: false, problem: "wrong_site" });
   });
 
   it("reports a phone whose storage can't be opened", async () => {

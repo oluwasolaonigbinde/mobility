@@ -85,6 +85,26 @@ and remind the owner of the open ones at each update. Last updated 29 Nov 2026.
   - a notification that fails to mark as read is retried at once (the website
     waits about a second);
   - the Profile heading stays on screen when the phone is offline.
+- [ ] **Stage 5 phone check:** apply as a new driver in the app, paste the
+  emailed link to continue, finish the details and car steps, then paste the
+  account set-up link, set a password and sign in. Email links open the app
+  directly only after the permanent key (above); until then "Paste the link
+  from your email" is the way in.
+- [ ] **Stage 5 follow-ups.** These don't block; decide whether any is worth
+  doing later.
+  - **Application link kept in memory:** after a details or car send, the app
+    keeps the application link in memory until the driver leaves Apply, as the
+    website does. Nothing is saved on the phone, and the server refuses an old
+    link.
+  - **Photo kept after another file fails:** a photo that already uploaded
+    stays in the app's cache until the driver leaves the form, as in stage 4.
+  - **Sign-up limits:** an applicant using both the app and the website gets
+    each path's own limit for their address; the per-email limit still covers
+    both.
+  - **Account set-up done screen:** the website keeps the greyed-out password
+    fields above the success message; the app shows only the message.
+  - **Small hardening:** a file picked just as the driver leaves, a restart
+    before sign-in, and a second email link opened while set-up is open.
 
 ## Domain (REQ-033, REQ-043)
 

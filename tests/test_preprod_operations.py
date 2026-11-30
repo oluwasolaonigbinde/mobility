@@ -99,13 +99,15 @@ def test_trusted_client_ip_uses_the_exact_frontend_and_edge_peers() -> None:
         services["api"]["environment"]["LOGIN_RATE_LIMIT_TRUSTED_PROXY_CIDRS"]
         == "10.255.254.10/32,10.255.254.20/32"
     )
-    # Registration trust is unchanged: nobody's X-Client-IP is believed there.
+    # Registration believes only the edge (REQ-343 stage 5); the frontend stays
+    # untrusted, so website applicants keep its shared bucket.
     assert (
         services["api"]["environment"]["DRIVER_REGISTRATION_RATE_LIMIT_TRUST_CLIENT_IP_HEADER"]
-        == "false"
+        == "true"
     )
     assert (
-        services["api"]["environment"]["DRIVER_REGISTRATION_RATE_LIMIT_TRUSTED_PROXY_CIDRS"] == ""
+        services["api"]["environment"]["DRIVER_REGISTRATION_RATE_LIMIT_TRUSTED_PROXY_CIDRS"]
+        == "10.255.254.20/32"
     )
     # Every other service on the private network keeps a dynamic address.
     assert all(
@@ -436,21 +438,9 @@ def test_static_preprod_verification_renders_blank_secret_templates() -> None:
 
 ALL_METHODS = ("GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS")
 
-# Calls that later stages add, calls that are never exposed, and path tricks.
+# Calls that are never exposed to the app, malformed ids and path tricks.
 # None of them may reach the API from the edge.
 NOT_NATIVE: tuple[tuple[str, str], ...] = (
-    # The last stage of the driver app (PR5): the pre-account calls.
-    ("POST", "/api/v1/auth/register-driver"),
-    ("POST", "/api/v1/auth/driver-onboarding-access/request"),
-    ("POST", "/api/v1/auth/driver-onboarding/continue"),
-    ("POST", "/api/v1/auth/driver-onboarding/vehicles"),
-    ("POST", "/api/v1/auth/driver-onboarding/account-name"),
-    ("POST", "/api/v1/auth/driver-onboarding/person-payee"),
-    ("POST", "/api/v1/auth/driver-onboarding/vehicle"),
-    ("POST", "/api/v1/auth/driver-onboarding/files/uploads"),
-    ("POST", f"/api/v1/auth/driver-onboarding/files/uploads/{SAMPLE_ID}/confirm"),
-    ("GET", f"/api/v1/auth/driver-onboarding/files/{SAMPLE_ID}/status"),
-    ("POST", "/api/v1/auth/driver-account-setup/complete"),
     # Never exposed to the app.
     ("GET", "/api/v1/admin/users"),
     ("GET", "/api/v1/admin/campaign-assignments"),
@@ -574,6 +564,40 @@ NOT_NATIVE: tuple[tuple[str, str], ...] = (
     ("GET", f"/api/v1/driver/vehicles/{SAMPLE_ID}/evidence-submissions"),
     ("GET", "/api/v1/auth/driver-onboarding/banks/"),
     ("GET", "/api/v1/auth/driver-onboarding"),
+    # Stage 5's pre-account calls: near misses and malformed ids.
+    ("POST", "/api/v1/auth/register-driver/"),
+    ("POST", "/api/v1/auth/register"),
+    ("POST", "/api/v1/auth/driver-onboarding-access"),
+    ("POST", "/api/v1/auth/driver-onboarding-access/request/"),
+    ("POST", "/api/v1/auth/driver-onboarding/continue/"),
+    ("POST", "/api/v1/auth/driver-onboarding/vehicles/"),
+    ("POST", f"/api/v1/auth/driver-onboarding/vehicles/{SAMPLE_ID}"),
+    ("POST", "/api/v1/auth/driver-onboarding/account-name/"),
+    ("POST", "/api/v1/auth/driver-onboarding/person-payee/"),
+    ("POST", "/api/v1/auth/driver-onboarding/vehicle/"),
+    ("POST", "/api/v1/auth/driver-onboarding/files"),
+    ("POST", "/api/v1/auth/driver-onboarding/files/uploads/"),
+    ("POST", "/api/v1/auth/driver-onboarding/files/uploads/not-a-uuid/confirm"),
+    ("POST", f"/api/v1/auth/driver-onboarding/files/uploads/{SAMPLE_ID}0/confirm"),
+    ("POST", f"/api/v1/auth/driver-onboarding/files/uploads/{SAMPLE_ID[:-1]}/confirm"),
+    ("POST", f"/api/v1/auth/driver-onboarding/files/uploads/{SAMPLE_ID}/confirm/"),
+    ("POST", f"/api/v1/auth/driver-onboarding/files/uploads/%7B{SAMPLE_ID}%7D/confirm"),
+    ("POST", "/api/v1/auth/driver-onboarding/files/not-a-uuid/status"),
+    ("POST", f"/api/v1/auth/driver-onboarding/files/{SAMPLE_ID}0/status"),
+    ("POST", f"/api/v1/auth/driver-onboarding/files/{SAMPLE_ID}/status/"),
+    ("POST", f"/api/v1/auth/driver-onboarding/files/{SAMPLE_ID}"),
+    ("POST", "/api/v1/auth/driver-onboarding/files/uploads/status"),
+    ("POST", f"/api/v1/auth/driver-onboarding/files/{SAMPLE_ID}/status/../../../../../admin/users"),
+    ("POST", "/api/v1/auth/driver-account-setup"),
+    ("POST", "/api/v1/auth/driver-account-setup/complete/"),
+    ("POST", "/api/v1/auth/driver-account-setup/request"),
+    # Other auth routes the app never calls.
+    ("POST", "/api/v1/auth/advertiser-invite/complete/"),
+    ("POST", "/api/v1/auth/password-reset"),
+    ("GET", "/api/v1/auth/register-driver"),
+    # The website's own app-link file is a website page, never the API.
+    ("GET", "/.well-known/assetlinks.json"),
+    ("GET", "/api/v1/.well-known/assetlinks.json"),
     # Path tricks: the edge matches the path as received, with no clean-up.
     ("GET", "/api/v1/admin/../me"),
     ("GET", "/api/v1/admin/%2e%2e/me"),
@@ -621,7 +645,7 @@ def assert_goes_to_the_website(reply, method: str, target: str) -> None:
 
 
 def test_native_allowlist_has_no_duplicate_or_shadowed_pairs() -> None:
-    assert len(set(NATIVE_PAIRS)) == len(NATIVE_PAIRS) == 56
+    assert len(set(NATIVE_PAIRS)) == len(NATIVE_PAIRS) == 67
     assert {method for method, _ in NATIVE_PAIRS} == {"GET", "POST", "PUT", "PATCH"}
     assert not set(NATIVE_PAIRS) & {(method, path) for method, path in NOT_NATIVE}
 

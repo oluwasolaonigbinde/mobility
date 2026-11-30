@@ -9,6 +9,7 @@ import {
 import { AppState } from "react-native";
 import type { ApiClient } from "../api/client";
 import type { EngineState } from "../engine/sync-engine";
+import type { EmailLinkKind, EmailLinkResult } from "../session/link-parser";
 import type { PasswordResetFlow, ResetFlowState } from "../session/password-reset";
 import type { SessionState } from "../session/session";
 import { getAppRuntime } from "./app-runtime";
@@ -128,4 +129,10 @@ export function usePasswordReset(): { state: ResetFlowState; flow: PasswordReset
     () => flow.getState(),
   );
   return { state, flow };
+}
+
+/** Reads a pasted email link (`DriverRuntime.readEmailLink`); the caller keeps only the token. */
+export function useEmailLinks(): { read(text: string, kind: EmailLinkKind): Promise<EmailLinkResult> } {
+  const runtime = useDriverRuntime();
+  return useMemo(() => ({ read: (text, kind) => runtime.readEmailLink(text, kind) }), [runtime]);
 }

@@ -2,20 +2,13 @@
 
 import { unstable_rethrow } from "next/navigation";
 
-import { z } from "zod";
 import { createApiClient } from "@/lib/api/client";
 import { publicActionError } from "@/lib/api/public-action-error";
-
-const setupSchema = z
-  .object({
-    token: z.string().trim().min(1).max(512),
-    newPassword: z.string().min(12, "Use at least 12 characters"),
-    confirmPassword: z.string(),
-  })
-  .refine((value) => value.newPassword === value.confirmPassword, {
-    path: ["confirmPassword"],
-    message: "Passwords do not match",
-  });
+import {
+  ACCOUNT_SETUP_COPY,
+  ACCOUNT_SETUP_ERRORS,
+  accountSetupSchema,
+} from "@/lib/auth/account-setup-rules";
 
 export interface DriverAccountSetupState {
   error?: string;
@@ -26,13 +19,13 @@ export async function completeDriverAccountSetupAction(
   _previous: DriverAccountSetupState,
   formData: FormData,
 ): Promise<DriverAccountSetupState> {
-  const parsed = setupSchema.safeParse({
+  const parsed = accountSetupSchema.safeParse({
     token: formData.get("token"),
     newPassword: formData.get("new_password"),
     confirmPassword: formData.get("confirm_password"),
   });
   if (!parsed.success) {
-    return { error: parsed.error.issues[0]?.message ?? "Check the password fields." };
+    return { error: parsed.error.issues[0]?.message ?? ACCOUNT_SETUP_COPY.checkFields };
   }
 
   try {
@@ -42,16 +35,9 @@ export async function completeDriverAccountSetupAction(
   } catch (error) {
     unstable_rethrow(error);
     return {
-      error: publicActionError(
-        error,
-        {
-          DRIVER_ACCOUNT_SETUP_INVALID: "This link has expired or has already been used.",
-          PASSWORD_TOO_SHORT: "Use at least 12 characters.",
-        },
-        "Account setup is temporarily unavailable. Try again later.",
-      ),
+      error: publicActionError(error, ACCOUNT_SETUP_ERRORS, ACCOUNT_SETUP_COPY.unavailable),
     };
   }
 
-  return { done: "Account setup completed. Sign in with your new password." };
+  return { done: ACCOUNT_SETUP_COPY.done };
 }

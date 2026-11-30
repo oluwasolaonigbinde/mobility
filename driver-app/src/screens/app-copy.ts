@@ -77,6 +77,9 @@ export const APP_COPY = {
   chooseDocumentFile: "Choose file",
   documentCameraDenied: "Allow Cardvert to use the camera, or choose a file from your phone.",
   documentPickFailed: "That file couldn't be opened. Try again.",
+
+  // The full driver agreement opens over the form it came from (the website opens a new tab).
+  agreementBack: "Back",
 } as const;
 
 /** A problem that broke recording during the open trip; each one makes it not complete. */

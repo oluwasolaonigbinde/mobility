@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { ACCOUNT_SETUP_COPY } from "@/lib/auth/account-setup-rules";
 import { driverAccountSetupLink, useFragmentToken } from "@/lib/auth/invite-link";
 import { DriverAccountSetupForm } from "./setup-form";
 
@@ -16,7 +17,7 @@ export function DriverAccountSetupLink() {
     return (
       <div>
         <p role="alert" className="text-coral text-sm">
-          This link is incomplete. Ask Terrax for a new account setup email.
+          {ACCOUNT_SETUP_COPY.linkIncomplete}
         </p>
         <Link href="/apply" className="text-amber mt-4 inline-block text-sm">
           Return to application information

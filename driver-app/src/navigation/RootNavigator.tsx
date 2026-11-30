@@ -1,5 +1,7 @@
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import { useSession, useTrip } from "../runtime/hooks";
+import { AccountSetupScreen } from "../screens/AccountSetupScreen";
+import { ApplyScreen } from "../screens/ApplyScreen";
 import { ChangePasswordScreen } from "../screens/ChangePasswordScreen";
 import { ForgotPasswordScreen } from "../screens/ForgotPasswordScreen";
 import { PhoneCheckScreen } from "../screens/PhoneCheckScreen";
@@ -21,7 +23,9 @@ const pageOptions = { headerShown: true, headerBackTitle: "Back", headerShadowVi
  * - `must_change_password`: Change password and nothing else.
  * - `active`: the driver portal and its pages, Change password among them.
  * - `lapsed` during a trip: the portal stays, with Track, and Sign in is one tap away.
- * - otherwise (signed out, or lapsed with no trip, or not a driver): Sign in.
+ * - otherwise (signed out, or lapsed with no trip, or not a driver): Sign in, with
+ *   Forgot and Reset password, the application journey (Apply) and account setup
+ *   beside it.
  */
 export function RootNavigator() {
   const session = useSession();
@@ -32,6 +36,8 @@ export function RootNavigator() {
       <Stack.Screen name="SignIn" component={SignInScreen} />
       <Stack.Screen name="ForgotPassword" component={ForgotPasswordScreen} />
       <Stack.Screen name="ResetPassword" component={ResetPasswordScreen} />
+      <Stack.Screen name="Apply" component={ApplyScreen} />
+      <Stack.Screen name="AccountSetup" component={AccountSetupScreen} />
     </>
   );
   const portal = (

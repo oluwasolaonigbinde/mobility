@@ -101,7 +101,9 @@ export async function pickPhoto(source: "camera" | "gallery"): Promise<PickResul
 }
 
 /** The types a document may be: the website's `accept`, PDF included (contract §11 item 12). */
-const DOCUMENT_PICKER_TYPES = ["application/pdf", "image/jpeg", "image/png", "image/webp"];
+export const DOCUMENT_PICKER_TYPES = ["application/pdf", "image/jpeg", "image/png", "image/webp"];
+/** A picker that takes a photo only (the website's `accept="image/jpeg,image/png,image/webp"`). */
+export const PHOTO_PICKER_TYPES = ["image/jpeg", "image/png", "image/webp"];
 
 export type DocumentPickResult = { document: PickedDocument } | { denied: true } | null;
 
@@ -110,15 +112,19 @@ export type DocumentPickResult = { document: PickedDocument } | { denied: true }
  * tracked and deleted after use), or a PDF or image from the phone's files, which is
  * read where it is and never copied or deleted. A file app that doesn't report a size
  * (Android reports 0) gets the app's own measured copy instead, tracked and deleted
- * like a photo. Null if cancelled.
+ * like a photo. `types` narrows the phone's files to what the website's picker accepts
+ * (the applicant's photo pickers take images only). Null if cancelled.
  */
-export async function pickDocument(source: "camera" | "files"): Promise<DocumentPickResult> {
+export async function pickDocument(
+  source: "camera" | "files",
+  types: readonly string[] = DOCUMENT_PICKER_TYPES,
+): Promise<DocumentPickResult> {
   if (source === "camera") {
     const result = await pickPhoto("camera");
     if (!result || "denied" in result) return result;
     return { document: { ...result.photo, temporary: true } };
   }
-  const picked = await File.pickFileAsync({ mimeTypes: DOCUMENT_PICKER_TYPES });
+  const picked = await File.pickFileAsync({ mimeTypes: [...types] });
   if (picked.canceled) return null;
   const file = picked.result;
   const name = file.name.replace(/[/\\\0]/g, "") || "document";

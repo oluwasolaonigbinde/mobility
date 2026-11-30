@@ -302,8 +302,8 @@ def valid_release_environment(tmp_path: Path) -> dict[str, str]:
             "LOGIN_RATE_LIMIT_RELAY_CLIENT_IP_HEADER": "true",
             "LOGIN_RATE_LIMIT_TRUST_CLIENT_IP_HEADER": "true",
             "LOGIN_RATE_LIMIT_TRUSTED_PROXY_CIDRS": "10.255.254.10/32,10.255.254.20/32",
-            "DRIVER_REGISTRATION_RATE_LIMIT_TRUST_CLIENT_IP_HEADER": "false",
-            "DRIVER_REGISTRATION_RATE_LIMIT_TRUSTED_PROXY_CIDRS": "",
+            "DRIVER_REGISTRATION_RATE_LIMIT_TRUST_CLIENT_IP_HEADER": "true",
+            "DRIVER_REGISTRATION_RATE_LIMIT_TRUSTED_PROXY_CIDRS": "10.255.254.20/32",
             "BACKUP_PASSPHRASE_FILE": str(passphrase),
             "BACKUP_RETENTION_DAYS": "35",
             "LOG_LEVEL": "INFO",
@@ -377,6 +377,20 @@ def test_compose_contract_accepts_only_the_exact_trusted_frontend_and_edge_addre
     reject(trusted("10.255.254.20/32"))
     reject(trusted("10.255.254.0/24"))
     reject(trusted("10.255.254.10/32,10.255.254.20/32,10.255.254.30/32"))
+
+    def registration(**values: str):
+        return lambda services, _: services["api"]["environment"].update(values)
+
+    # Registration trusts exactly the edge, switched on (REQ-343 stage 5).
+    reject(registration(DRIVER_REGISTRATION_RATE_LIMIT_TRUST_CLIENT_IP_HEADER="false"))
+    reject(registration(DRIVER_REGISTRATION_RATE_LIMIT_TRUSTED_PROXY_CIDRS=""))
+    reject(registration(DRIVER_REGISTRATION_RATE_LIMIT_TRUSTED_PROXY_CIDRS="10.255.254.10/32"))
+    reject(registration(DRIVER_REGISTRATION_RATE_LIMIT_TRUSTED_PROXY_CIDRS="10.255.254.0/24"))
+    reject(
+        registration(
+            DRIVER_REGISTRATION_RATE_LIMIT_TRUSTED_PROXY_CIDRS="10.255.254.10/32,10.255.254.20/32"
+        )
+    )
     reject(lambda services, _: services["edge"]["networks"]["app"].pop("ipv4_address"))
     reject(
         lambda services, _: services["edge"]["networks"]["app"].update(ipv4_address="10.255.254.21")
@@ -508,9 +522,19 @@ def test_production_builds_pin_base_images_and_dependency_graphs() -> None:
             "LOGIN_RATE_LIMIT_TRUSTED_PROXY_CIDRS",
             "10.255.254.10/32,10.255.254.20/32,10.255.254.30/32",
         ),
-        ("DRIVER_REGISTRATION_RATE_LIMIT_TRUSTED_PROXY_CIDRS", "10.255.254.20/32"),
-        ("DRIVER_REGISTRATION_RATE_LIMIT_TRUST_CLIENT_IP_HEADER", "true"),
+        # Registration trusts exactly the edge: never off, the frontend, or a range.
+        ("DRIVER_REGISTRATION_RATE_LIMIT_TRUST_CLIENT_IP_HEADER", "false"),
+        ("DRIVER_REGISTRATION_RATE_LIMIT_TRUST_CLIENT_IP_HEADER", ""),
+        ("DRIVER_REGISTRATION_RATE_LIMIT_TRUSTED_PROXY_CIDRS", ""),
         ("DRIVER_REGISTRATION_RATE_LIMIT_TRUSTED_PROXY_CIDRS", "10.0.0.0/8"),
+        ("DRIVER_REGISTRATION_RATE_LIMIT_TRUSTED_PROXY_CIDRS", "10.255.254.0/24"),
+        ("DRIVER_REGISTRATION_RATE_LIMIT_TRUSTED_PROXY_CIDRS", "10.255.254.20/31"),
+        ("DRIVER_REGISTRATION_RATE_LIMIT_TRUSTED_PROXY_CIDRS", "10.255.254.10/32"),
+        ("DRIVER_REGISTRATION_RATE_LIMIT_TRUSTED_PROXY_CIDRS", "10.255.254.21/32"),
+        (
+            "DRIVER_REGISTRATION_RATE_LIMIT_TRUSTED_PROXY_CIDRS",
+            "10.255.254.10/32,10.255.254.20/32",
+        ),
     ],
 )
 def test_release_environment_rejects_unsafe_values(tmp_path: Path, name: str, value: str) -> None:

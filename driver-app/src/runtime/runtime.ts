@@ -19,7 +19,7 @@ import {
 } from "../engine/sync-engine";
 import { createTripApi } from "../engine/trip-api";
 import { log } from "../log/logger";
-import type { ClipboardAccess } from "../session/link-parser";
+import { takePastedLink, type ClipboardAccess, type EmailLinkKind, type EmailLinkResult } from "../session/link-parser";
 import { PasswordResetFlow } from "../session/password-reset";
 import {
   SessionManager,
@@ -116,6 +116,15 @@ export class DriverRuntime {
   /** A fresh reset-password flow for the reset screen; it owns no stored state. */
   createPasswordResetFlow(): PasswordResetFlow {
     return new PasswordResetFlow(this.session.publicApi, this.deps.websiteBaseUrl, this.deps.clipboard);
+  }
+
+  /**
+   * Reads the token from a link pasted from a Cardvert email (the application and
+   * account-setup screens), through the one shared parser, and clears the clipboard if
+   * it still holds that link. Nothing is kept here.
+   */
+  readEmailLink(text: string, kind: EmailLinkKind): Promise<EmailLinkResult> {
+    return takePastedLink(text, this.deps.websiteBaseUrl, kind, this.deps.clipboard);
   }
 
   // --- lifecycle --------------------------------------------------------------------

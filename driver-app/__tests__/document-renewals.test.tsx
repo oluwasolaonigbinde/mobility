@@ -24,7 +24,7 @@ import { setLogSink } from "../src/log/logger";
 import { pickDocument, storageFetch } from "../src/platform/files";
 import { uploadDocument, type PickedDocument } from "../src/profile/document-upload";
 import { DocumentRenewals } from "../src/screens/profile/DocumentRenewals";
-import { api, renderScreen, resetHooks, SITE } from "./helpers/screen-hooks";
+import { api, renderScreen, resetHooks } from "./helpers/screen-hooks";
 
 /**
  * The website's `profile/document-renewals.test.tsx`, scenario by scenario, on the
@@ -546,7 +546,7 @@ describe("the app's document rules", () => {
     expect(api.POST).not.toHaveBeenCalled();
   });
 
-  it("asks for the driver agreement when the saved acceptance is older, and opens it on the website", async () => {
+  it("asks for the driver agreement when the saved acceptance is older, and opens it in the app over the form", async () => {
     const openURL = jest.spyOn(Linking, "openURL").mockResolvedValue(undefined);
     answerDocuments({
       person_payee: { status: "approved", submission_id: "person", agreement_version: "0", documents: {} },
@@ -559,7 +559,11 @@ describe("the app's document rules", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Read and agree to the driver agreement.");
     expect(api.POST).not.toHaveBeenCalled();
     await fireEvent.press(screen.getByRole("link", { name: "Read the full agreement" }));
-    expect(openURL).toHaveBeenCalledWith(`${SITE}/apply/agreement/1`);
+    expect(await screen.findByText("Terrax Media · Version 1")).toBeTruthy();
+    expect(screen.getByText(/GPS is tracked only while you are on a trip\. Start a trip/)).toBeTruthy();
+    await fireEvent.press(screen.getByRole("link", { name: "Back" }));
+    await waitFor(() => expect(screen.queryByText("Terrax Media · Version 1")).toBeNull());
+    expect(openURL).not.toHaveBeenCalled();
     await fireEvent.press(screen.getByRole("checkbox", { name: "I agree" }));
     await fireEvent.press(screen.getByRole("button", { name: "Send for review" }));
     await waitFor(() =>

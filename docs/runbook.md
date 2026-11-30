@@ -411,7 +411,13 @@ frontend `10.255.254.10/32` (browser logins relayed by Next) and the edge
 directly). `LOGIN_RATE_LIMIT_TRUSTED_PROXY_CIDRS` must be exactly
 `10.255.254.10/32,10.255.254.20/32`; update a host's environment file to that
 value in the same deploy that ships the native route. Release preflight rejects
-disabling the relay/trust pair, any other CIDR list, or moving either address. Do not
+disabling the relay/trust pair, any other CIDR list, or moving either address.
+Driver registration trusts only the edge: set
+`DRIVER_REGISTRATION_RATE_LIMIT_TRUST_CLIENT_IP_HEADER=true` and
+`DRIVER_REGISTRATION_RATE_LIMIT_TRUSTED_PROXY_CIDRS=10.255.254.20/32` (the
+frontend stays untrusted, so website applicants keep the shared bucket).
+Preflight rejects any other value, including in `PREVIOUS_ENV_FILE`, so update a
+host's environment file in the same deploy that ships the native apply route. Do not
 copy this authority to a different topology without a new edge review. Its
 required invariants are:
 

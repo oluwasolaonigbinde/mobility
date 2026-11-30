@@ -64,12 +64,30 @@ export async function call<T>(request: () => Promise<{ data?: T }>): Promise<T> 
   return data;
 }
 
-export function nativeDocumentSteps(deps: DocumentUploadDeps): DocumentUploadSteps<PickedDocument> {
+/**
+ * The app's transport. With no `applicationToken` it is a signed-in driver's (stage 4:
+ * `deps.api` carries the bearer, `/driver/files/...`). With one it is an applicant's
+ * (stage 5, the website's `onboarding-upload.ts`): `deps.api` must be the public client,
+ * which never sends a bearer, and the token goes only in the JSON bodies of the
+ * `/auth/driver-onboarding/files/...` calls, never to storage, a URL or a log.
+ */
+export function nativeDocumentSteps(
+  deps: DocumentUploadDeps,
+  applicationToken: string | null = null,
+): DocumentUploadSteps<PickedDocument> {
   const timeoutMs = deps.storageTimeoutMs ?? STORAGE_UPLOAD_TIMEOUT_MS;
   const pollDelayMs = deps.pollDelayMs;
+  const token = applicationToken;
   return {
     sha256: (file) => deps.sha256(file.uri),
-    createUpload: (body) => call(() => deps.api.POST("/api/v1/driver/files/uploads", { body })),
+    createUpload: (upload) =>
+      call(() =>
+        token
+          ? deps.api.POST("/api/v1/auth/driver-onboarding/files/uploads", {
+              body: { application_access_token: token, upload },
+            })
+          : deps.api.POST("/api/v1/driver/files/uploads", { body: upload }),
+      ),
     async postToStorage(intent, file) {
       const target = storageTarget(intent.upload.url);
       if (!target) {
@@ -100,12 +118,24 @@ export function nativeDocumentSteps(deps: DocumentUploadDeps): DocumentUploadSte
     },
     confirm: (uploadId) =>
       call(() =>
-        deps.api.POST("/api/v1/driver/files/uploads/{upload_id}/confirm", {
-          params: { path: { upload_id: uploadId } },
-        }),
+        token
+          ? deps.api.POST("/api/v1/auth/driver-onboarding/files/uploads/{upload_id}/confirm", {
+              params: { path: { upload_id: uploadId } },
+              body: { application_access_token: token },
+            })
+          : deps.api.POST("/api/v1/driver/files/uploads/{upload_id}/confirm", {
+              params: { path: { upload_id: uploadId } },
+            }),
       ),
     readFile: (fileId) =>
-      call(() => deps.api.GET("/api/v1/driver/files/{file_id}", { params: { path: { file_id: fileId } } })),
+      call(() =>
+        token
+          ? deps.api.POST("/api/v1/auth/driver-onboarding/files/{file_id}/status", {
+              params: { path: { file_id: fileId } },
+              body: { application_access_token: token },
+            })
+          : deps.api.GET("/api/v1/driver/files/{file_id}", { params: { path: { file_id: fileId } } }),
+      ),
     // The poll interval is the website's 1.5 s; tests shorten it.
     wait: (ms) => new Promise((resolve) => setTimeout(resolve, pollDelayMs ?? ms)),
   };
@@ -120,4 +150,27 @@ export function uploadDocument(
   deps: DocumentUploadDeps,
 ): Promise<string> {
   return uploadDocumentFile(null, file, clientRequestId, purpose, progress, nativeDocumentSteps(deps));
+}
+
+/**
+ * Uploads one applicant document with the application token (the website's
+ * `uploadOnboardingFile`); resolves to its clean stored file id. `deps.api` is the
+ * public client.
+ */
+export function uploadOnboardingDocument(
+  applicationToken: string,
+  file: PickedDocument,
+  clientRequestId: string,
+  purpose: DocumentPurpose,
+  progress: DocumentUploadProgress<PickedDocument>,
+  deps: DocumentUploadDeps,
+): Promise<string> {
+  return uploadDocumentFile(
+    applicationToken,
+    file,
+    clientRequestId,
+    purpose,
+    progress,
+    nativeDocumentSteps(deps, applicationToken),
+  );
 }

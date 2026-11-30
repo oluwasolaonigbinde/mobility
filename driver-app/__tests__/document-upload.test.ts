@@ -2,7 +2,12 @@ import { convertFormDataAsync } from "expo/src/winter/fetch/convertFormData";
 import type { DocumentUploadProgress } from "@web/lib/files/document-upload";
 import { createApiClient } from "../src/api/client";
 import { setLogSink, type LogFields } from "../src/log/logger";
-import { documentCallMessage, uploadDocument, type PickedDocument } from "../src/profile/document-upload";
+import {
+  documentCallMessage,
+  uploadDocument,
+  uploadOnboardingDocument,
+  type PickedDocument,
+} from "../src/profile/document-upload";
 
 /**
  * The app's transport for the website's shared document upload (contract §11 item
@@ -42,7 +47,7 @@ const intent = (url = STORAGE) => ({
   upload: { url, fields: { key: "uploads/abc", policy: "p" } },
 });
 
-function fakeApi(routes: Record<string, Reply[]>) {
+function fakeApi(routes: Record<string, Reply[]>, bearer: string | null = TOKEN) {
   const calls: ApiCall[] = [];
   const fetch = jest.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const request = input instanceof Request ? input : new Request(input, init);
@@ -53,7 +58,7 @@ function fakeApi(routes: Record<string, Reply[]>) {
     if (reply instanceof Error) throw reply;
     return reply;
   });
-  return { api: createApiClient({ baseUrl: BASE, getToken: () => TOKEN, fetch: fetch as never }), calls };
+  return { api: createApiClient({ baseUrl: BASE, getToken: () => bearer, fetch: fetch as never }), calls };
 }
 
 /** Stands in for `expo-file-system`'s `File`: its name, type and `bytes()`. */
@@ -233,5 +238,96 @@ describe("document upload (app transport)", () => {
 
   it("words a call that never answered as the website's retry line", () => {
     expect(documentCallMessage(new TypeError("Network request failed"))).toBe("Something went wrong. Please try again.");
+  });
+});
+
+describe("applicant document upload (stage 5, the website's onboarding-upload.ts)", () => {
+  const APPLICATION_TOKEN = "11111111-2222-4333-8444-555555555555.application-signature";
+  const A_CREATE = "POST /api/v1/auth/driver-onboarding/files/uploads";
+  const A_CONFIRM = `POST /api/v1/auth/driver-onboarding/files/uploads/${UPLOAD_ID}/confirm`;
+  const A_STATUS = `POST /api/v1/auth/driver-onboarding/files/${FILE_ID}/status`;
+
+  it("sends the application token only in the JSON bodies, on the public client with no bearer, and never to storage", async () => {
+    const { api, calls } = fakeApi(
+      {
+        [A_CREATE]: [json(201, intent())],
+        [A_CONFIRM]: [json(201, { id: FILE_ID, scan_status: "pending" })],
+        [A_STATUS]: [json(200, { id: FILE_ID, scan_status: "pending" }), json(200, { id: FILE_ID, scan_status: "clean" })],
+      },
+      null,
+    );
+    const { deps: d, storageCalls } = deps(api);
+    const progress: DocumentUploadProgress<PickedDocument> = {};
+    await expect(
+      uploadOnboardingDocument(APPLICATION_TOKEN, pdf(), REQUEST_ID, "driver_kyc", progress, d),
+    ).resolves.toBe(FILE_ID);
+
+    expect(calls.map((call) => `${call.method} ${call.path}`)).toEqual([A_CREATE, A_CONFIRM, A_STATUS, A_STATUS]);
+    expect(JSON.parse(calls[0]!.body)).toEqual({
+      application_access_token: APPLICATION_TOKEN,
+      upload: {
+        client_request_id: REQUEST_ID,
+        purpose: "driver_kyc",
+        filename: "licence.pdf",
+        content_type: "application/pdf",
+        size_bytes: 2 * MB,
+        sha256: "cd".repeat(32),
+      },
+    });
+    for (const call of calls.slice(1)) expect(JSON.parse(call.body)).toEqual({ application_access_token: APPLICATION_TOKEN });
+    for (const call of calls) {
+      expect(call.headers.get("authorization")).toBeNull();
+      expect(call.path).not.toContain(APPLICATION_TOKEN);
+    }
+    expect(progress.identity?.accessToken).toBe(APPLICATION_TOKEN);
+    const { url, init } = storageCalls[0]!;
+    expect(url).not.toContain(APPLICATION_TOKEN);
+    const { body } = await convertFormDataAsync(init.body as FormData, "BOUNDARY");
+    expect(new TextDecoder().decode(body)).not.toContain(APPLICATION_TOKEN);
+    expect(JSON.stringify(logged)).not.toContain(APPLICATION_TOKEN);
+  });
+
+  it("refuses an oversize or wrong-type file before any call", async () => {
+    const { api, calls } = fakeApi({}, null);
+    const { deps: d, storageCalls } = deps(api);
+    await expect(
+      uploadOnboardingDocument(APPLICATION_TOKEN, pdf({ size: 10 * MB + 1 }), REQUEST_ID, "driver_kyc", {}, d),
+    ).rejects.toThrow("Identity documents must be no bigger than 10 MB.");
+    await expect(
+      uploadOnboardingDocument(APPLICATION_TOKEN, pdf({ type: "image/gif" }), REQUEST_ID, "vehicle_evidence", {}, d),
+    ).rejects.toThrow("Choose a PDF, JPEG, PNG or WebP file.");
+    expect(calls).toEqual([]);
+    expect(storageCalls).toEqual([]);
+  });
+
+  it("words another application's file, or a dead link, as the website does", async () => {
+    const { api } = fakeApi(
+      {
+        [A_CREATE]: [json(201, intent())],
+        [A_CONFIRM]: [json(201, { id: FILE_ID, scan_status: "pending" })],
+        [A_STATUS]: [refused(404, "FILE_SCOPE_NOT_FOUND")],
+      },
+      null,
+    );
+    const { deps: d } = deps(api);
+    await expect(
+      uploadOnboardingDocument(APPLICATION_TOKEN, pdf(), REQUEST_ID, "driver_kyc", {}, d),
+    ).rejects.toThrow("This link doesn't work any more. Ask for a new one on the Apply page.");
+  });
+
+  it("will not reuse a signed-in driver's progress for an application, or one application's for another", async () => {
+    const { api } = fakeApi({}, null);
+    const { deps: d } = deps(api);
+    const file = pdf();
+    const progress: DocumentUploadProgress<PickedDocument> = {
+      identity: { file, accessToken: null, clientRequestId: REQUEST_ID, purpose: "driver_kyc" },
+    };
+    await expect(uploadOnboardingDocument(APPLICATION_TOKEN, file, REQUEST_ID, "driver_kyc", progress, d)).rejects.toThrow(
+      "Please choose your files again, then send.",
+    );
+    progress.identity = { file, accessToken: "another-application", clientRequestId: REQUEST_ID, purpose: "driver_kyc" };
+    await expect(uploadOnboardingDocument(APPLICATION_TOKEN, file, REQUEST_ID, "driver_kyc", progress, d)).rejects.toThrow(
+      "Please choose your files again, then send.",
+    );
   });
 });

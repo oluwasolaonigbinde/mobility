@@ -15,6 +15,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import type { EngineState } from "../../src/engine/sync-engine";
 import { AppConfigProvider } from "../../src/navigation/AppConfigContext";
 import type { RootStackParamList } from "../../src/navigation/types";
+import { takePastedLink, type EmailLinkKind } from "../../src/session/link-parser";
 import { PasswordResetFlow } from "../../src/session/password-reset";
 import type { SessionState } from "../../src/session/session";
 import { resetNetwork } from "./network";
@@ -133,6 +134,8 @@ export const hooksModule = {
   useApiClients: () => ({ api, publicApi }),
   useSession: () => ({ ...useSnapshot().session, ...actions }),
   useTrip: () => ({ state: useSnapshot().engine, ...actions }),
+  // The real link parser and clipboard clearing, on the fake clipboard.
+  useEmailLinks: () => ({ read: (text: string, kind: EmailLinkKind) => takePastedLink(text, SITE, kind, clipboard) }),
   usePasswordReset: () => {
     // The real flow, on a fake API: its link parsing and messages are the screen's.
     const flow = (resetFlow ??= new PasswordResetFlow(publicApi as never, SITE, clipboard));
@@ -161,6 +164,8 @@ const ROUTES: (keyof RootStackParamList)[] = [
   "SignIn",
   "ForgotPassword",
   "ResetPassword",
+  "Apply",
+  "AccountSetup",
   "ChangePassword",
   "Portal",
   "PhoneCheck",
@@ -183,11 +188,15 @@ export function wrap(children: ReactNode) {
 }
 
 /** Renders one screen as the first route, with every other route as a named stub. */
-export function renderScreen(Screen: ComponentType, as: keyof RootStackParamList = "Splash") {
+export function renderScreen(
+  Screen: ComponentType,
+  as: keyof RootStackParamList = "Splash",
+  initialParams?: Record<string, unknown>,
+) {
   return render(
     wrap(
       <Stack.Navigator screenOptions={{ headerShown: false }}>
-        <Stack.Screen name={as} component={Screen} />
+        <Stack.Screen name={as} component={Screen} initialParams={initialParams as never} />
         {ROUTES.filter((name) => name !== as).map((name) => (
           <Stack.Screen key={name} name={name} component={RouteName} />
         ))}

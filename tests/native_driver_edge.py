@@ -2,8 +2,8 @@
 
 ``NATIVE_PAIRS`` is the cumulative list of exact method + path pairs the edge
 passes straight to the API. It must equal the Caddyfile's ``@native_api`` lines
-and the table in architecture §23; each later stage of REQ-343 extends all
-three together.
+and the table in architecture §23. REQ-343's five stages built it; any new
+native call changes all three together.
 """
 
 from __future__ import annotations
@@ -75,6 +75,17 @@ NATIVE_PAIRS: tuple[tuple[str, str], ...] = (
     ("POST", "/api/v1/driver/documents/person-payee"),
     ("POST", "/api/v1/driver/vehicles/{id}/evidence-submissions"),
     ("GET", "/api/v1/auth/driver-onboarding/banks"),
+    ("POST", "/api/v1/auth/register-driver"),
+    ("POST", "/api/v1/auth/driver-onboarding-access/request"),
+    ("POST", "/api/v1/auth/driver-onboarding/continue"),
+    ("POST", "/api/v1/auth/driver-onboarding/vehicles"),
+    ("POST", "/api/v1/auth/driver-onboarding/account-name"),
+    ("POST", "/api/v1/auth/driver-onboarding/person-payee"),
+    ("POST", "/api/v1/auth/driver-onboarding/vehicle"),
+    ("POST", "/api/v1/auth/driver-onboarding/files/uploads"),
+    ("POST", "/api/v1/auth/driver-onboarding/files/uploads/{id}/confirm"),
+    ("POST", "/api/v1/auth/driver-onboarding/files/{id}/status"),
+    ("POST", "/api/v1/auth/driver-account-setup/complete"),
     ("GET", "/api/v1/driver/trips/current"),
     ("POST", "/api/v1/driver/trips/start"),
     ("GET", "/api/v1/driver/trips/{id}"),
