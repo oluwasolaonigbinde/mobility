@@ -6,8 +6,8 @@
   },
   "critical": {
     "backend": {
-      "branch_covered": 6475,
-      "branch_percent": 84.6848,
+      "branch_covered": 6476,
+      "branch_percent": 84.6979,
       "branch_total": 7646,
       "line_covered": 30453,
       "line_percent": 94.8219,
@@ -322,12 +322,12 @@
       ]
     },
     "frontend": {
-      "branch_covered": 8531,
-      "branch_percent": 83.4083,
-      "branch_total": 10228,
-      "line_covered": 8220,
-      "line_percent": 90.0427,
-      "line_total": 9129,
+      "branch_covered": 8570,
+      "branch_percent": 83.6424,
+      "branch_total": 10246,
+      "line_covered": 8280,
+      "line_percent": 90.147,
+      "line_total": 9185,
       "paths": [
         "frontend/src/app/admin/advertisers/[organizationId]/company/actions.ts",
         "frontend/src/app/admin/advertisers/[organizationId]/invite-actions.ts",
@@ -731,10 +731,13 @@
         "frontend/src/lib/driver/daily-earnings-loader.ts",
         "frontend/src/lib/driver/daily-earnings.ts",
         "frontend/src/lib/driver/driver-read.ts",
+        "frontend/src/lib/driver/earnings-parity-fixtures.ts",
         "frontend/src/lib/driver/earnings-presentation.ts",
+        "frontend/src/lib/driver/earnings-views.ts",
         "frontend/src/lib/driver/frozen-job.ts",
         "frontend/src/lib/driver/load-campaign-journey.ts",
         "frontend/src/lib/driver/load-daily-earnings.ts",
+        "frontend/src/lib/driver/trip-earnings-loader.ts",
         "frontend/src/lib/env.ts",
         "frontend/src/lib/files/artwork-download.ts",
         "frontend/src/lib/files/creative-upload.ts",
@@ -769,29 +772,29 @@
       ]
     }
   },
-  "eligible_inventory_sha256": "bbadcc852f46c2796fb513a2d14fcfb350b64004d6c18b5349529792ece4e164",
+  "eligible_inventory_sha256": "a14e7ee138dfa7fc0c13812b089d56ccc8e875a14b69078799b0a07056513552",
   "global": {
-    "branch_covered": 15006,
-    "branch_percent": 83.9543,
-    "branch_total": 17874,
-    "line_covered": 38673,
-    "line_percent": 93.7641,
-    "line_total": 41245
+    "branch_covered": 15046,
+    "branch_percent": 84.0934,
+    "branch_total": 17892,
+    "line_covered": 38733,
+    "line_percent": 93.7822,
+    "line_total": 41301
   },
   "policy_sha256": "a9c855e61beb9ace90dcb0372073ee743405ba1a1736725acfe502a1cc36ce99",
   "refresh": {
     "inventory_changes": {
       "added": [
-        "frontend/src/lib/driver/assignments.ts",
-        "frontend/src/lib/files/artwork-download.ts",
-        "frontend/src/lib/files/installation-photo-upload.ts"
+        "frontend/src/lib/driver/earnings-parity-fixtures.ts",
+        "frontend/src/lib/driver/earnings-views.ts",
+        "frontend/src/lib/driver/trip-earnings-loader.ts"
       ],
       "removed": []
     },
-    "previous_baseline_sha256": "b9dc37996aff3e186ab9b820c75e3ffb815fbc05b69cfd69333f602cab0c295b",
-    "reason": "REQ-343 stage 2: new shared modules frontend/src/lib/driver/assignments.ts, files/artwork-download.ts, files/installation-photo-upload.ts; measured by CI run 46318852626 on 83ef79ac"
+    "previous_baseline_sha256": "477e348620708fee3c32b23aeb177d932a6ce5ac6e4deb6744bdbdf519bc99ee",
+    "reason": "REQ-343 stage 3: new shared modules frontend/src/lib/driver/earnings-views.ts, trip-earnings-loader.ts, earnings-parity-fixtures.ts; measured by CI run 46329988252 on 2d72ef50"
   },
-  "source_parent_sha": "dca8cad46b7cbd00e6c4778b2cc6b2a483893d51",
-  "source_sha256": "fe9bdc79aed46ab3d0f535dd943a6ad9c14a9dcb1522140ed2d161c3e041c744",
+  "source_parent_sha": "adae932942440fb6a3707e44e630e57dff8d43b9",
+  "source_sha256": "a2ec93cbdf67975b69067aebca2bd925cdc7fefa85ceee302b800f7f371c87e8",
   "version": 3
 }
