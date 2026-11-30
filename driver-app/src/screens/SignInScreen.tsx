@@ -7,8 +7,6 @@ import { Message } from "../components/Message";
 import { Panel } from "../components/Panel";
 import { AppText } from "../components/Text";
 import { TextLink } from "../components/TextLink";
-import { useAppConfig } from "../navigation/AppConfigContext";
-import { openWebsitePage } from "../navigation/web-links";
 import { useSession } from "../runtime/hooks";
 import { SESSION_COPY } from "../session/session";
 import { colors } from "../theme/tokens";
@@ -24,7 +22,6 @@ type FieldErrors = Partial<Record<"email" | "password", string>>;
  */
 export function SignInScreen() {
   const navigation = useNavigation();
-  const { websiteBaseUrl } = useAppConfig();
   const session = useSession();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -140,7 +137,7 @@ export function SignInScreen() {
         <AppText variant="muted">Want to drive with us?</AppText>
         <TextLink
           title="Start an application →"
-          onPress={() => void openWebsitePage(websiteBaseUrl, "apply")}
+          onPress={() => navigation.navigate("Apply")}
         />
       </View>
 

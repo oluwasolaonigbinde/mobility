@@ -127,6 +127,9 @@ STAGE_ORDER = (
 # The API believes X-Client-IP for login limits only from the frontend (.10)
 # and, for the native driver route (D177), the edge (.20).
 LOGIN_TRUSTED_PROXY_CIDRS = "10.255.254.10/32,10.255.254.20/32"
+# Registration limits believe it only from the edge (D177, REQ-343 stage 5): the
+# frontend stays untrusted, so website applicants keep its shared bucket.
+REGISTRATION_TRUSTED_PROXY_CIDRS = "10.255.254.20/32"
 COMPATIBILITY_RECEIPT_MAX_AGE = timedelta(minutes=30)
 COMPATIBILITY_RECEIPT_FUTURE_SKEW = timedelta(0)
 
@@ -780,11 +783,12 @@ def validate_release_environment(
             "Login client-IP forwarding must use the exact private BFF and edge authority"
         )
     if (
-        _is_true(environment.get("DRIVER_REGISTRATION_RATE_LIMIT_TRUST_CLIENT_IP_HEADER"))
+        not _is_true(environment.get("DRIVER_REGISTRATION_RATE_LIMIT_TRUST_CLIENT_IP_HEADER"))
         or environment.get("DRIVER_REGISTRATION_RATE_LIMIT_TRUSTED_PROXY_CIDRS", "").strip()
+        != REGISTRATION_TRUSTED_PROXY_CIDRS
     ):
         raise ContractError(
-            "Driver-registration client-IP forwarding requires a separate reviewed BFF relay"
+            "Driver-registration client-IP forwarding must trust exactly the edge authority"
         )
 
     try:
@@ -1380,6 +1384,9 @@ def validate_compose_model(model: Mapping[str, Any]) -> None:
         frontend_environment.get("LOGIN_RATE_LIMIT_RELAY_CLIENT_IP_HEADER") != "true"
         or api_environment.get("LOGIN_RATE_LIMIT_TRUST_CLIENT_IP_HEADER") != "true"
         or api_environment.get("LOGIN_RATE_LIMIT_TRUSTED_PROXY_CIDRS") != LOGIN_TRUSTED_PROXY_CIDRS
+        or api_environment.get("DRIVER_REGISTRATION_RATE_LIMIT_TRUST_CLIENT_IP_HEADER") != "true"
+        or api_environment.get("DRIVER_REGISTRATION_RATE_LIMIT_TRUSTED_PROXY_CIDRS")
+        != REGISTRATION_TRUSTED_PROXY_CIDRS
         or services["frontend"]["networks"]["app"].get("ipv4_address") != "10.255.254.10"
         or services["edge"]["networks"]["app"].get("ipv4_address") != "10.255.254.20"
         or networks["app"].get("ipam", {}).get("config") != [{"subnet": "10.255.254.0/24"}]

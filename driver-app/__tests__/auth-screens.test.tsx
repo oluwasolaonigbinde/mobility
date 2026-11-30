@@ -41,7 +41,8 @@ describe("Sign in (web login/page.tsx + login-form.tsx)", () => {
     expect(screen.getByLabelText("Password")).toBeTruthy();
     expect(screen.getByText("Terrax Media · Abuja")).toBeTruthy();
     await fireEvent.press(screen.getByRole("link", { name: "Start an application →" }));
-    expect(openURL).toHaveBeenCalledWith(`${SITE}/apply`);
+    expect(await screen.findByText("route:Apply")).toBeTruthy();
+    expect(openURL).not.toHaveBeenCalled();
     expect(screen.queryByText(/demo|synthetic/i)).toBeNull();
   });
 

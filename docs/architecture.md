@@ -2902,10 +2902,11 @@ segment/cell tables, and the recommendation-free export schema v5/renderer v2.
 
 ## 23. Identity evolution & production-PWA readiness
 
-**[TARGET — D177 / REQ-343: standalone Android driver app. Stages 1 to 3 of
+**[TARGET — D177 / REQ-343: standalone Android driver app. Stages 1 to 4 of
 5 (tracking core; jobs and installation photos; earnings, trip breakdown,
-holds and disputes) are merged; stage 4 (help, notifications and profile) is
-built in this change; full CI and the owner's real-phone check are pending]** Pilot drivers use a standalone Android app (`driver-app/`,
+holds and disputes; help, notifications and profile) are merged; stage 5
+(apply, onboarding and account setup) is built in this change; full CI and the
+owner's real-phone check are pending]** Pilot drivers use a standalone Android app (`driver-app/`,
 Expo/React Native) that covers the whole driver journey and keeps tracking with
 the screen off during an active trip. D177 supersedes D18's and D3's screen-on
 pilot and after-pilot native timing. The web driver app at `/driver` stays and
@@ -2938,6 +2939,11 @@ is unchanged. The app uses the same backend trip, evidence and seal contract
   page's pay line (`complaints/driver-help.ts`) and the notification bell's
   paging and list rules (`notifications/notification-feed.ts`), split out of
   the website's complaint actions and reads, Help page and notification centre.
+  Stage 5 adds the application and new-link form rules and wording
+  (`apply/application-rules.ts`, split out of the website's apply actions),
+  the application link's state check (`apply/continuation.ts`) and the account
+  set-up form's rules and wording (`auth/account-setup-rules.ts`, split out of
+  the website's account set-up actions and link).
   `frontend/src/lib/driver-app-shared.test.ts` lists them and
   fails if one starts loading Next, React or server-only code.
 - **Public route.** The edge passes one exact list of method + path pairs
@@ -2950,8 +2956,8 @@ is unchanged. The app uses the same backend trip, evidence and seal contract
   Query strings are allowed. Request bodies are capped at 64 KiB, except trip
   End at 2 MiB (a 12-hour trip's manifest is about 600 KB); a larger body gets
   `413`. Every call is small JSON: photos and documents go to object storage,
-  not through the API. Each later stage adds its own pairs to this one table,
-  the `Caddyfile` and `tests/native_driver_edge.py` together. Admin,
+  not through the API. Every pair is in this one table, the `Caddyfile` and
+  `tests/native_driver_edge.py`, which change together. Admin,
   operations, advertiser, feedback, `analytics-summary`, `kyc/submissions` and
   WhatsApp-consent routes are never added.
 
@@ -3007,6 +3013,17 @@ is unchanged. The app uses the same backend trip, evidence and seal contract
 | POST | `/api/v1/driver/documents/person-payee` | 4 | 64 KiB |
 | POST | `/api/v1/driver/vehicles/{id}/evidence-submissions` | 4 | 64 KiB |
 | GET | `/api/v1/auth/driver-onboarding/banks` | 4 | 64 KiB |
+| POST | `/api/v1/auth/register-driver` | 5 | 64 KiB |
+| POST | `/api/v1/auth/driver-onboarding-access/request` | 5 | 64 KiB |
+| POST | `/api/v1/auth/driver-onboarding/continue` | 5 | 64 KiB |
+| POST | `/api/v1/auth/driver-onboarding/vehicles` | 5 | 64 KiB |
+| POST | `/api/v1/auth/driver-onboarding/account-name` | 5 | 64 KiB |
+| POST | `/api/v1/auth/driver-onboarding/person-payee` | 5 | 64 KiB |
+| POST | `/api/v1/auth/driver-onboarding/vehicle` | 5 | 64 KiB |
+| POST | `/api/v1/auth/driver-onboarding/files/uploads` | 5 | 64 KiB |
+| POST | `/api/v1/auth/driver-onboarding/files/uploads/{id}/confirm` | 5 | 64 KiB |
+| POST | `/api/v1/auth/driver-onboarding/files/{id}/status` | 5 | 64 KiB |
+| POST | `/api/v1/auth/driver-account-setup/complete` | 5 | 64 KiB |
 | GET | `/api/v1/driver/trips/current` | 1 | 64 KiB |
 | POST | `/api/v1/driver/trips/start` | 1 | 64 KiB |
 | GET | `/api/v1/driver/trips/{id}` | 1 | 64 KiB |
@@ -3031,8 +3048,12 @@ is unchanged. The app uses the same backend trip, evidence and seal contract
   private application network. The API believes `X-Client-IP` for login limits
   only from the frontend (`10.255.254.10/32`) and the edge
   (`10.255.254.20/32`); release preflight accepts exactly that pair and those
-  two fixed addresses. Registration limits still believe nobody; stage 5 adds
-  only the edge there.
+  two fixed addresses. Registration limits believe it only from the edge
+  (`DRIVER_REGISTRATION_RATE_LIMIT_TRUST_CLIENT_IP_HEADER=true`,
+  `DRIVER_REGISTRATION_RATE_LIMIT_TRUSTED_PROXY_CIDRS=10.255.254.20/32`,
+  stage 5); the frontend stays untrusted there, so the website's
+  registrations keep today's shared bucket. Release preflight accepts exactly
+  those values.
 - **Session rules.** The existing login and `/auth/refresh` (60-minute tokens,
   12-hour cap); no refresh tokens and no per-device sessions. The token lives
   only in Android Keystore-backed secure storage and the password is never
@@ -3136,6 +3157,65 @@ is unchanged. The app uses the same backend trip, evidence and seal contract
   phone is read in place, never copied (a file whose size isn't reported is
   copied into the app's cache and deleted like a camera photo). A phone code is shown only while the
   app is in the foreground on Profile. No route, schema or money rule changed.
+- **Stage 5: apply and onboarding.** Sign in's "Start an application" opens
+  the native Apply page, the website's `/apply` journey: "Your contact
+  details" (name, email, optional phone, city) with the website's validation
+  and wording, "Email me a link" for a new application link, and the three
+  steps. The link from the email is pasted into the app ("Paste the link from
+  your email") and read by the shared link parser: https, this website, exactly
+  `/apply`, one `application_access_token`. Only its token is kept, in the Apply
+  screen's memory; it goes only in the request bodies of the pre-account calls
+  (no bearer is ever sent on them) and is never stored, logged, cached or put
+  in a navigation parameter. A newer link replaces the one in use and the older
+  answer is ignored; the link is forgotten when it expires and when the
+  applicant leaves Apply. The link then shows the application's state as the
+  website does: the details or car form, the requested change, in review, or
+  "This application link isn't available" with a new-link form. "Your
+  details" takes the NIN, the bank picked from the server's list and its
+  10-digit account number (the account name is checked with the token and
+  confirmed with "This is me", or typed only when the check is unavailable),
+  the driving licence and a photo, and the driver agreement; "Your car"
+  chooses one of the applicant's cars or a different one and sends its details
+  with the registration papers, insurance certificate and a photo. Files are
+  picked and uploaded as in stage 4, with the application token in place of
+  the bearer (create, storage POST, confirm, scan status), and the server
+  refuses another application's file. The NIN, bank details and token are
+  cleared after a send and on leaving; camera copies are deleted after upload,
+  on leaving (after any running send) and on sign-in or account switch. The
+  driver agreement now opens inside the app, over the form, on Apply and on
+  Profile, so the app no longer links to any website page except the website
+  driver app itself. A real-stack round trip (apply, emailed link read as the
+  app reads a pasted one, continue, bank check, uploads with real MinIO and
+  ClamAV, details, staff approval, car step, car uploads and car) runs on the
+  native route in the backend tests. No route, schema or money rule changed.
+  Account setup is the website's `/driver-account-setup`: "Paste the link
+  from your email" reads the approval email's link through the same parser
+  (exactly `/driver-account-setup`, one `token` in the fragment), then the
+  website's set-password form, validation, wording and states (incomplete
+  link with "Return to application information", "This link has expired or has
+  already been used.", temporarily unavailable, done), and then sign in, as on
+  the website. The token is kept only in the screen's memory, sent only in the
+  body of `driver-account-setup/complete` with no bearer, and forgotten once it
+  has worked or been refused as spent, when a newer link replaces it and when
+  the screen closes. Apply's note for approved applicants opens it. The rules
+  and wording are shared from `frontend/src/lib/auth/account-setup-rules.ts`.
+  **App Links** cover only `/apply` and `/driver-account-setup` on the
+  configured website (never `/reset-password`, which staff and advertiser
+  emails share). The app's intent filter is emitted only when
+  `CARDVERT_ANDROID_APP_LINK_SHA256_FINGERPRINT` is set for a stable signing
+  key, and the website's `/.well-known/assetlinks.json` (served by the
+  frontend through the edge's ordinary website route) answers `404` until
+  `ANDROID_APP_LINK_SHA256_FINGERPRINT` (and, for the real app,
+  `ANDROID_APP_LINK_PACKAGE`) is set, so today neither exists and pasting is
+  the way in. An opened link goes through the same parser as a pasted one,
+  only its token is handed to the screen in memory, the launch link is read
+  once, and a link opened while a driver is signed in is dropped. The edge
+  gains stage 5's 11 pre-account pairs (67 in all; the bank list was already
+  there from stage 4), each checked against `app/api/v1/auth.py` and the
+  website's call; every body is small JSON under the 64 KiB cap. Registration
+  limits now believe `X-Client-IP` from the edge only (next bullet's trusted
+  addresses), so applicants on the native route are limited by their own
+  address while website applicants keep the frontend's shared bucket.
 - **One phone per trip (owner, 29 Nov 2026).** A trip belongs to the phone
   that started it. Any other phone signed in to the app as that driver only
   shows that the trip is being recorded on another device: it records nothing,
@@ -3145,7 +3225,8 @@ is unchanged. The app uses the same backend trip, evidence and seal contract
 - **Not yet proven.** A locked-phone trip of at least 50 minutes on a real
   device, OEM battery-saver behaviour, separate rate-limit buckets for two
   clients through the deployed edge, and a stable signing key before real
-  drivers install. Push, restart after reboot, a Play Store listing and an
+  drivers install, and App Links opening on a real phone once that key
+  exists. Push, restart after reboot, a Play Store listing and an
   iPhone build are outside this request.
 
 **[BUILT — D142 / REQ-259; integration awaiting full CI/merge]** An owned
@@ -4142,7 +4223,7 @@ The pre-flight table for any new work. **If your feature isn't here, add it
 | Approved driver account setup | §23 | `services/driver_account_setup.py`, admin/auth APIs + `/driver-account-setup` | driver_account_setup_tokens, driver_application_access_tokens, invited driver user | plaintext setup tokens; admin-assigned passwords; activation before current approval | [BUILT `0089`] D28/ONB-009; live delivery needs `EXT-EMAIL-PROVIDER` |
 | Driver vehicle profile / evidence review | §19/§21/§23 | `services/driver_onboarding.py`, vehicle/KYC/evidence services + driver/admin APIs | vehicles, versioned vehicle evidence, stored_files | self-approval, mutable approved evidence, assignment bypass | [BUILT W3-04B/C] Q26 + proposal Module C; physical/legal evidence remains external |
 | Production driver PWA | §23 | existing Next.js driver surface + trip queue/seal/auth | IndexedDB/Web Locks, PWA manifest/service worker | public bearer API; native-only assumptions | D18: W4 pilot client; stays alongside the Android app (D177) |
-| Driver mobile app (Android) | §23 | `driver-app/` (Expo/React Native) importing shared `frontend/src/lib` modules; `Caddyfile` `@native_api`; driver-only check in `api/v1/dependencies.py` and `services/auth.py` | encrypted on-phone SQLite queue and Keystore-backed token; no new server tables | driver API contract breaks; copied web code; widening the edge allowlist beyond the §23 table; refresh tokens | D177 / REQ-343: in the pilot, stages 1 to 3 of 5 built |
+| Driver mobile app (Android) | §23 | `driver-app/` (Expo/React Native) importing shared `frontend/src/lib` modules; `Caddyfile` `@native_api`; driver-only check in `api/v1/dependencies.py` and `services/auth.py` | encrypted on-phone SQLite queue and Keystore-backed token; no new server tables | driver API contract breaks; copied web code; widening the edge allowlist beyond the §23 table; refresh tokens | D177 / REQ-343: in the pilot, stages 1 to 5 of 5 built |
 | New admin/advertiser/driver page | §27 | `frontend/src/app/{role}/` | — | BFF invariant, raw hex | backend feature |
 | Polling/live UI | §27.2 | TanStack Query layer | — | WebSockets/SSE | — |
 
@@ -4771,4 +4852,12 @@ Money semantics outside D164 are unchanged. Launch gates are unchanged.
 - §23's allowlist table gains stage 4's 17 pairs (56 in all): the driver's complaints list, create, reference options, one complaint and a reply; the notification list, unread count, mark read and mark all read; and, for the profile screens, profile update (`PATCH`), the contact read, phone change (`PUT`) and verification request, the documents read and person-payee renewal, a vehicle's evidence submission, and the bank list. Each was checked against the backend routes and the website screens that call them; body caps are unchanged (64 KiB; 2 MiB on trip End only). Admin and advertiser complaint routes, advertiser notification preferences, admin phone-verification and document routes, WhatsApp consent, feedback and `analytics-summary` stay off the list; stage 5's pre-account calls are not added.
 - The app's Help page, support conversation and notification bell are described in §23 ("Stage 4"). The website's complaint rules, complaint read states, Help pay line and notification paging rules were split into `frontend/src/lib` so the app imports them; web behaviour and its existing tests are unchanged.
 - The app's Profile (details, document renewals with uploads and the bank list, phone change and verification, cars, native Change password) is described in §23 ("Stage 4"). The website's document upload core (`lib/files/document-upload.ts`), renewal rules (`lib/driver/document-renewals.ts`) and profile labels, schema and phone rules (`lib/driver/profile-views.ts`) were split into `frontend/src/lib`, and `lib/driver-agreement.ts` is now shared, so the app imports them; web behaviour and its existing tests are unchanged. Real-stack round trips of a document renewal (real MinIO and ClamAV) and of a phone change and verification run on the native route in the backend tests.
+- §9 baselines are unchanged: no route or response schema changed. Launch gates are unchanged.
+
+## Amendment / changelog 1.184 - REQ-343 / D177 (standalone Android driver app, stage 5: apply, onboarding and account setup, 30 Nov 2026)
+
+- The app's Apply page and onboarding (application, new link, pasted application link, details with the bank check and uploads, car with uploads, the application states) are described in §23 ("Stage 5"). The website's application and new-link rules (`lib/apply/application-rules.ts`) were split into `frontend/src/lib` and `lib/apply/continuation.ts` is now shared, so the app imports them; web behaviour and its existing tests are unchanged. The driver agreement opens inside the app on Apply and Profile, replacing the interim website links. A real-stack round trip of the application and onboarding with captured mail (real MinIO and ClamAV) runs on the native route in the backend tests.
+- The app's account setup (pasted set-up link, the website's set-password form, then sign in) and Android App Links for `/apply` and `/driver-account-setup` only are described in §23 ("Stage 5"). The website's account-setup rules and wording were split into `frontend/src/lib/auth/account-setup-rules.ts`; web behaviour and its existing tests are unchanged. The website gains `/.well-known/assetlinks.json`, which answers `404` until `ANDROID_APP_LINK_SHA256_FINGERPRINT` is set (blank in both env templates and the production Compose file); the app's intent filter is emitted only when the build sets `CARDVERT_ANDROID_APP_LINK_SHA256_FINGERPRINT`.
+- §23's allowlist table gains stage 5's 11 pre-account pairs (67 in all): `register-driver`, `driver-onboarding-access/request`, the eight `driver-onboarding` calls (`continue`, `vehicles`, `account-name`, `person-payee`, `vehicle`, `files/uploads`, `files/uploads/{id}/confirm`, `files/{id}/status`, all `POST`) and `driver-account-setup/complete`. Each was checked against `app/api/v1/auth.py` and the website's call; body caps are unchanged. Near misses, malformed ids, alternate verbs, the other auth routes, admin, feedback and `analytics-summary` still go to the website (`tests/test_preprod_operations.py`).
+- Registration rate limits trust the edge's fixed `/32` only (`DRIVER_REGISTRATION_RATE_LIMIT_TRUST_CLIENT_IP_HEADER=true`, `DRIVER_REGISTRATION_RATE_LIMIT_TRUSTED_PROXY_CIDRS=10.255.254.20/32`) in `docker-compose.production.yml`, `production.env.example` and `staging.env.example`; the frontend stays untrusted, so website applicants keep today's shared bucket. `scripts/release_contract.py` now requires exactly those values in the release environment and the rendered Compose model. No backend code changed: `registration_client_ip` already honoured these settings.
 - §9 baselines are unchanged: no route or response schema changed. Launch gates are unchanged.

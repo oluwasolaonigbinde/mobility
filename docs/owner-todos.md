@@ -19,9 +19,9 @@ and remind the owner of the open ones at each update. Last updated 29 Nov 2026.
 - [ ] **Play listing extras.** A privacy policy page, plus a short video
   showing location tracking with the ongoing notification (Google asks for
   this for apps that track location from a notification-backed service).
-- [ ] **The client's own domain for the app.** Test builds talk to
-  `23-88-42-94.sslip.io`; real drivers need the client's domain (see Domain
-  below). Email links open the app only once the domain and permanent key exist.
+- [x] **The client's own domain for the app.** From the stage 5 test build,
+  the app talks to `https://terraxmedia.com` (live 30 Nov 2026). Email links
+  open the app directly only once the permanent key (above) exists.
 - [ ] **Read the app-only wording.** Lines written for the app, not taken from
   the website (screen-off tracking, sign-out refusals, battery advice, phone
   check). They will be listed in the stage 1 summary.
@@ -85,6 +85,26 @@ and remind the owner of the open ones at each update. Last updated 29 Nov 2026.
   - a notification that fails to mark as read is retried at once (the website
     waits about a second);
   - the Profile heading stays on screen when the phone is offline.
+- [ ] **Stage 5 phone check:** apply as a new driver in the app, paste the
+  emailed link to continue, finish the details and car steps, then paste the
+  account set-up link, set a password and sign in. Email links open the app
+  directly only after the permanent key (above); until then "Paste the link
+  from your email" is the way in.
+- [ ] **Stage 5 follow-ups.** These don't block; decide whether any is worth
+  doing later.
+  - **Application link kept in memory:** after a details or car send, the app
+    keeps the application link in memory until the driver leaves Apply, as the
+    website does. Nothing is saved on the phone, and the server refuses an old
+    link.
+  - **Photo kept after another file fails:** a photo that already uploaded
+    stays in the app's cache until the driver leaves the form, as in stage 4.
+  - **Sign-up limits:** an applicant using both the app and the website gets
+    each path's own limit for their address; the per-email limit still covers
+    both.
+  - **Account set-up done screen:** the website keeps the greyed-out password
+    fields above the success message; the app shows only the message.
+  - **Small hardening:** a file picked just as the driver leaves, a restart
+    before sign-in, and a second email link opened while set-up is open.
 
 ## Domain (REQ-033, REQ-043)
 
@@ -137,6 +157,8 @@ and remind the owner of the open ones at each update. Last updated 29 Nov 2026.
 - [ ] **Change the Hetzner password** (it was shared in chat).
 - [ ] **Paystack test webhook.** Point it at the Contabo preview's
   `/api/v1/webhooks/paystack`.
+- [ ] **Paystack (test mode):** point the webhook and callback URLs at
+  terraxmedia.com the next time you log in to Paystack.
 
 ## Done
 

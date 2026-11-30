@@ -40,6 +40,37 @@ export function androidPackage(value: string | undefined): string {
   return id;
 }
 
+const FINGERPRINT = /^[0-9A-F]{2}(?::[0-9A-F]{2}){31}$/;
+/** The only website pages that open in the app; `/reset-password` never does. */
+export const APP_LINK_PATHS = ["/apply", "/driver-account-setup"] as const;
+
+/**
+ * Android App Links (contract P13, §11 item 14). They verify only against the
+ * website's `/.well-known/assetlinks.json`, which needs a stable signing key's
+ * SHA-256 fingerprint. Until `CARDVERT_ANDROID_APP_LINK_SHA256_FINGERPRINT` is set no
+ * intent filter is emitted at all, and emailed links are pasted into the app.
+ */
+export function appLinkIntentFilters(
+  fingerprint: string | undefined,
+  websiteBaseUrl: string,
+): NonNullable<ExpoConfig["android"]>["intentFilters"] {
+  const value = fingerprint?.trim().toUpperCase() ?? "";
+  if (!value) return undefined;
+  if (!FINGERPRINT.test(value))
+    throw new Error("CARDVERT_ANDROID_APP_LINK_SHA256_FINGERPRINT must be a SHA-256 certificate fingerprint");
+  const website = new URL(websiteBaseUrl);
+  if (website.origin === PLACEHOLDER_ORIGIN || website.port)
+    throw new Error("App Links need EXPO_PUBLIC_WEBSITE_BASE_URL to be the real website on port 443");
+  return [
+    {
+      action: "VIEW",
+      autoVerify: true,
+      data: APP_LINK_PATHS.map((path) => ({ scheme: "https", host: website.hostname, path })),
+      category: ["BROWSABLE", "DEFAULT"],
+    },
+  ];
+}
+
 /** Release builds never allow plain-http traffic, whatever the template default is. */
 const withNoCleartextTraffic: ConfigPlugin = (config) =>
   withAndroidManifest(config, (mod) => {
@@ -77,6 +108,10 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       package: packageId,
       versionCode: 1,
       allowBackup: false,
+      intentFilters: appLinkIntentFilters(
+        process.env.CARDVERT_ANDROID_APP_LINK_SHA256_FINGERPRINT,
+        websiteBaseUrl,
+      ),
       adaptiveIcon: {
         foregroundImage: "../frontend/public/icons/driver-512.png",
         backgroundColor: "#ffffff",

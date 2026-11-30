@@ -94,6 +94,68 @@ def test_generated_object_put_has_no_hidden_sdk_retry():
         thread.join(timeout=5)
 
 
+def test_generated_object_put_conflict_accepts_an_identical_concurrent_write():
+    import threading
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+    from app.adapters.storage import S3StorageProvider
+
+    data = b"synthetic"
+    stored = []
+
+    class RacedStorage(BaseHTTPRequestHandler):
+        def log_message(self, *_args):
+            pass
+
+        def do_GET(self):
+            if not stored:
+                self.respond(404, b"<Error><Code>NoSuchKey</Code></Error>", "application/xml")
+            else:
+                self.respond(200, data, "text/csv")
+
+        def do_PUT(self):
+            self.rfile.read(int(self.headers["Content-Length"]))
+            # Another writer stored the same bytes first.
+            stored.append(self.path)
+            self.respond(412, b"<Error><Code>PreconditionFailed</Code></Error>", "application/xml")
+
+        def respond(self, status, body, content_type):
+            self.send_response(status)
+            self.send_header("Content-Type", content_type)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), RacedStorage)
+    thread = threading.Thread(target=server.serve_forever)
+    thread.start()
+    endpoint = f"http://127.0.0.1:{server.server_port}"
+    provider = S3StorageProvider(
+        endpoint_url=endpoint,
+        public_endpoint_url=endpoint,
+        region="us-east-1",
+        bucket="synthetic",
+        access_key_id="synthetic-local",
+        secret_access_key="synthetic-local",
+    )
+    try:
+        observed = asyncio.run(
+            provider.put(
+                object_key="managed/report.csv",
+                content_type="text/csv",
+                data=data,
+                checksum_sha256=hashlib.sha256(data).hexdigest(),
+            )
+        )
+        assert observed.size_bytes == len(data)
+        assert observed.checksum_sha256 == hashlib.sha256(data).hexdigest()
+        assert stored == ["/synthetic/managed/report.csv"]
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=5)
+
+
 @pytest.mark.parametrize("destination_exists", [False, True])
 def test_s3_promotion_keeps_temporary_source(destination_exists):
     from unittest.mock import Mock

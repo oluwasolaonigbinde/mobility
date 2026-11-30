@@ -9,7 +9,11 @@ from native_driver_edge import (
 
 from app.core.config import Settings
 from app.core.rate_limit import login_client_ip, registration_client_ip
-from scripts.release_contract import LOGIN_TRUSTED_PROXY_CIDRS, read_env_file
+from scripts.release_contract import (
+    LOGIN_TRUSTED_PROXY_CIDRS,
+    REGISTRATION_TRUSTED_PROXY_CIDRS,
+    read_env_file,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -170,7 +174,51 @@ def test_exact_frontend_and_edge_peers_relay_distinct_client_ips_and_reject_forg
     # Any other peer on the private network is not believed.
     for peer in ("10.255.254.11", "10.255.254.19", "10.255.254.21", "10.255.254.2"):
         assert login_client_ip(request(peer, "198.51.100.8"), settings) == peer
-    # Registration limits still believe nobody (unchanged in this stage).
+    # Registration limits believe nobody unless switched on (the settings' default).
     assert registration_client_ip(request("10.255.254.20", "198.51.100.8"), Settings()) == (
         "10.255.254.20"
     )
+
+
+def test_registration_limits_believe_only_the_edge_and_the_website_keeps_its_bucket() -> None:
+    """REQ-343 stage 5 (D177): the native route's applicants are limited by their own
+    address; the frontend stays untrusted, so website applicants keep today's shared
+    bucket, and no other peer's X-Client-IP is believed."""
+    for name in ("production.env.example", "staging.env.example"):
+        example = read_env_file(ROOT / name)
+        assert example["DRIVER_REGISTRATION_RATE_LIMIT_TRUST_CLIENT_IP_HEADER"] == "true"
+        assert example["DRIVER_REGISTRATION_RATE_LIMIT_TRUSTED_PROXY_CIDRS"] == "10.255.254.20/32"
+    assert REGISTRATION_TRUSTED_PROXY_CIDRS == "10.255.254.20/32"
+    settings = Settings(
+        driver_registration_rate_limit_trust_client_ip_header=True,
+        driver_registration_rate_limit_trusted_proxy_cidrs=REGISTRATION_TRUSTED_PROXY_CIDRS,
+    )
+
+    def request(peer: str, client_ip: str) -> Request:
+        return Request(
+            {
+                "type": "http",
+                "method": "POST",
+                "path": "/api/v1/auth/register-driver",
+                "headers": [(b"x-client-ip", client_ip.encode())],
+                "client": (peer, 1234),
+                "server": ("api", 8000),
+                "scheme": "http",
+                "query_string": b"",
+            }
+        )
+
+    # The edge's fixed address: Caddy sets X-Client-IP from the socket peer.
+    assert registration_client_ip(request("10.255.254.20", "198.51.100.8"), settings) == (
+        "198.51.100.8"
+    )
+    assert registration_client_ip(request("10.255.254.20", "203.0.113.9"), settings) == (
+        "203.0.113.9"
+    )
+    # A malformed header from the edge falls back to the edge itself.
+    assert registration_client_ip(request("10.255.254.20", "not-an-ip"), settings) == (
+        "10.255.254.20"
+    )
+    # The frontend and every other peer are untrusted: their header is ignored.
+    for peer in ("10.255.254.10", "10.255.254.19", "10.255.254.21", "10.255.254.2", "203.0.113.5"):
+        assert registration_client_ip(request(peer, "198.51.100.8"), settings) == peer

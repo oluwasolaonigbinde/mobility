@@ -569,8 +569,8 @@ jobs:
       run:
         working-directory: driver-app
     env:
-      EXPO_PUBLIC_API_BASE_URL: https://23-88-42-94.sslip.io
-      EXPO_PUBLIC_WEBSITE_BASE_URL: https://23-88-42-94.sslip.io
+      EXPO_PUBLIC_API_BASE_URL: https://terraxmedia.com
+      EXPO_PUBLIC_WEBSITE_BASE_URL: https://terraxmedia.com
       CARDVERT_ANDROID_PACKAGE: com.terraxmedia.cardvert.driver.preview
       # Test-only preview certificate (not secret; README "Test signing").
       ANDROID_PREVIEW_CERT_SHA256: 71b4fc16c986b00c138b08aa4c4f0e6729e469f581c97fe4620aa572698c65b0

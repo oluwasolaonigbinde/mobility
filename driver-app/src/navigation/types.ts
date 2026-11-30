@@ -33,6 +33,14 @@ export type RootStackParamList = {
   SignIn: undefined;
   ForgotPassword: undefined;
   ResetPassword: undefined;
+  /**
+   * The website's /apply. `step` is its `?step=` (only ever "details" or "car", never
+   * authority). The application token is never a param: it reaches the screen in
+   * memory (`src/apply/application-link.ts`).
+   */
+  Apply: { step?: string } | undefined;
+  /** The website's /driver-account-setup. Its token is never a param either. */
+  AccountSetup: undefined;
   ChangePassword: undefined;
   Portal: NavigatorScreenParams<TabParamList> | undefined;
   PhoneCheck: undefined;

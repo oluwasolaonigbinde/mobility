@@ -10,7 +10,7 @@ import { loadDailyEarnings } from "@web/lib/driver/daily-earnings-loader";
 import { PARITY_BREAKDOWN, PARITY_TRIP_ID } from "@web/lib/driver/earnings-parity-fixtures";
 import { LAPSE_ALERT_TITLE } from "../src/engine/copy";
 import { RootNavigator } from "../src/navigation/RootNavigator";
-import { websitePageUrl, websitePathUrl } from "../src/navigation/web-links";
+import { websitePathUrl } from "../src/navigation/web-links";
 import { SESSION_COPY } from "../src/session/session";
 import { readPhoneReadiness } from "../src/tracking/phone-check";
 import { api, engineState, resetHooks, setEngine, setSession, wrap } from "./helpers/screen-hooks";
@@ -220,12 +220,11 @@ describe("driver portal shell", () => {
   });
 
   it("builds website links only on an https origin, and only to driver pages", () => {
-    expect(websitePageUrl("https://cardvert.example/ignored/path", "apply")).toBe("https://cardvert.example/apply");
-    expect(() => websitePageUrl("http://cardvert.example", "apply")).toThrow(/https/);
+    expect(() => websitePathUrl("http://cardvert.example", "/driver")).toThrow(/https/);
     expect(websitePathUrl("https://cardvert.example", "/driver/assignments#photos-1")).toBe(
       "https://cardvert.example/driver/assignments#photos-1",
     );
-    for (const path of ["//evil.example/driver", "https://evil.example", "/admin", "/drivers", "driver"])
+    for (const path of ["//evil.example/driver", "https://evil.example", "/admin", "/drivers", "driver", "/apply"])
       expect(() => websitePathUrl("https://cardvert.example", path)).toThrow();
   });
 });

@@ -50,7 +50,7 @@ CI has two jobs, both in `.github/workflows/ci.yml`:
   It uploads `cardvert-driver-preview-<short sha>.apk` as a run artifact, kept for
   30 days. It builds against the Hetzner preview
   (`EXPO_PUBLIC_API_BASE_URL` and `EXPO_PUBLIC_WEBSITE_BASE_URL` =
-  `https://23-88-42-94.sslip.io`) with package ID
+  `https://terraxmedia.com`) with package ID
   `com.terraxmedia.cardvert.driver.preview`.
 
 ### Test signing
@@ -85,8 +85,9 @@ All of these are build environment variables, read in `app.config.ts`:
 | Variable | Default | Meaning |
 |---|---|---|
 | `EXPO_PUBLIC_API_BASE_URL` | `https://cardvert.invalid` (placeholder) | API origin. https only, no path; the app adds `/api/v1/...` itself |
-| `EXPO_PUBLIC_WEBSITE_BASE_URL` | same as the API origin | Website origin for pages not yet ported (see below). https only |
+| `EXPO_PUBLIC_WEBSITE_BASE_URL` | same as the API origin | Website origin: the host pasted and App Links email links must use, and the website pages the app still opens (see below). https only |
 | `CARDVERT_ANDROID_PACKAGE` | `com.terraxmedia.cardvert.driver.preview` | Package ID. The only other allowed value is `com.terraxmedia.cardvert.driver`, for the real app |
+| `CARDVERT_ANDROID_APP_LINK_SHA256_FINGERPRINT` | blank (App Links off) | The stable signing key's SHA-256 certificate fingerprint (`AA:BB:…`). Only when set does the build add the App Links intent filter (`/apply` and `/driver-account-setup` on the website host, `autoVerify`); the website must then serve the same fingerprint (`ANDROID_APP_LINK_SHA256_FINGERPRINT`, see "App Links") |
 
 Unset or invalid values never fall back to http. A non-https origin fails the
 build, and the app refuses to start without https hosts. The app name is
@@ -132,7 +133,7 @@ Node's WebCrypto. `src/evidence/self-check.ts` is the on-phone version of that c
 - **Another account:** it can sign in over another driver's trip data only after `confirmAccountSwitch()`, which removes that data and its key.
 - **Sign-out** follows the website: only a confirmed reply counts as signed out everywhere, and a failed request changes nothing. It is refused during a trip or with unsent points.
 - `PASSWORD_CHANGE_REQUIRED` from any call puts the session in `must_change_password`. Recording continues; uploads wait.
-- **Password reset** is paste-only. `link-parser.ts` accepts only https, the configured website host, the exact route and the expected fragment key, then clears the clipboard if it still holds the link. PR5 reuses it for `/apply` and `/driver-account-setup` (`APPLICATION_LINK`, `ACCOUNT_SETUP_LINK`).
+- **Password reset** is paste-only. `link-parser.ts` accepts only https, the configured website host, the exact route and the expected fragment key, then clears the clipboard if it still holds the link. Apply reads a pasted application link the same way (`APPLICATION_LINK`, through `useEmailLinks()`), and Account setup reads the set-up link with `ACCOUNT_SETUP_LINK` (`src/session/account-setup.ts`).
 
 ## Tracking
 
@@ -470,25 +471,21 @@ src/tracking/    location task, foreground service, alert notifications, phone c
 src/platform/    Expo bindings: secure storage, SQLite, randomness, clipboard
 src/theme/       tokens from frontend/src/app/globals.css (drift-tested), fonts
 src/components/  Button, Panel, Notice, Field, Text, Icon, BrandWordmark (ports of the web components)
-src/navigation/  root stack, driver portal tabs, header, tab bar, website links
-src/profile/     Profile's reads and saves, and the document upload transport (stage 2's presigned flow, PDFs too)
-src/screens/     the ported screens (below), their app-only wording (app-copy.ts), website-page stand-in
+src/navigation/  root stack, driver portal tabs, header, tab bar, the /driver website link
+src/profile/     Profile's reads and saves, and the document upload transport (stage 2's presigned flow, PDFs too; with the application token for Apply)
+src/apply/       Apply's calls (no bearer, token in the body only) and the in-memory hand-over of an application link
+src/screens/     the ported screens (below) and their app-only wording (app-copy.ts)
 scripts/         headless trip simulation
 ```
 
 Jest enforces **90% line coverage** on each file in `src/engine/**` and
 `src/session/**` (`jest.config.js`).
 
-## Screens not ported yet
+## Screens that were on the website
 
-Until their stage lands (contract §11 item 16), these open the same page on the
-website in the phone's browser. The URL is built from `EXPO_PUBLIC_WEBSITE_BASE_URL`
-in `src/navigation/web-links.ts`.
-
-| Tab or link | Website page |
-|---|---|
-| Sign in: "Start an application →" | `/apply` (PR5) |
-| Profile renewal: "Read the full agreement" | `/apply/agreement/1` (the public agreement page) |
+Every driver screen is native now; the only website link left is a notice or job
+link to a `/driver` page the app doesn't have, which opens the website driver app
+(`src/navigation/web-links.ts`, built from `EXPO_PUBLIC_WEBSITE_BASE_URL`).
 
 Since stage 2 the Jobs tab is native (`src/screens/JobsScreen.tsx`), and every
 link to `/driver/assignments` opens it; `?assignment_id=` shows that one job, and a
@@ -508,6 +505,23 @@ natively (`src/notifications/`); a notice's "Open" link goes through the same li
 rules. Profile is native too, so Home's and Track's Profile links, a journey step's
 link to `/driver/profile` and Change password's "Back to Profile" open the Profile
 tab; Change password opens inside the portal from "Your details".
+
+Since stage 5 Apply is native: Sign in's "Start an application →" opens it, and the
+driver agreement ("Read the full agreement", on Apply and on Profile) opens inside the
+app over the form, so nothing typed is lost.
+
+## App Links
+
+`/apply` and `/driver-account-setup` links from Cardvert emails can open in the app,
+never `/reset-password` (staff and advertiser reset emails share it). They stay off
+until a stable signing key exists: with `CARDVERT_ANDROID_APP_LINK_SHA256_FINGERPRINT`
+unset no intent filter is emitted, and the website's `/.well-known/assetlinks.json`
+answers 404 while its `ANDROID_APP_LINK_SHA256_FINGERPRINT` is blank (set
+`ANDROID_APP_LINK_PACKAGE=com.terraxmedia.cardvert.driver` for the real app). Until
+then the links are pasted. `src/navigation/app-links.tsx` sends an opened link
+through the same parser as a pasted one, hands only its token to the screen in memory
+(`application-link.ts`, `account-setup.ts`), reads the launch link once per process,
+and drops a link opened while a driver is signed in.
 
 ## Screens
 
@@ -532,7 +546,12 @@ including a non-driver account ("This app is for Cardvert drivers."), shows Sign
 | Help | `app/driver/(portal)/help/page.tsx`, `components/complaints/complainant-pages.tsx`, `forms.tsx` (driver side) | Reads the active job, the complaints and the reference options; rules and wording from `lib/complaints/`. A select is a field that opens its options as a list (`ChoiceField`). Phone setup uses the app's Phone check line instead of "Add Cardvert to your Home Screen". A failed send keeps the typed message |
 | Support conversation | `app/driver/(portal)/help/[complaintId]/page.tsx`, `ComplaintConversationPage` | Read again after a reply, as the website's `revalidatePath` does |
 | Notification bell and panel | `components/notifications/notification-center.tsx` (compact, as the /driver header uses it) | One feed for the portal (`NotificationCenterProvider`, keyed by driver). Count every 45 s only while the app is in the foreground, online and signed in; list only while open; paging rules from `lib/notifications/notification-feed.ts`. No push |
-| Profile | `app/driver/(portal)/profile/page.tsx`, `profile-form.tsx`, `document-renewals.tsx`, `phone-verification.tsx`, `components/driver/bank-picker.tsx`, `driver-agreement.tsx` | Reads `/driver/profile`, cars, jobs and the ledger (one-row pages for server totals) and the summary; "No driver profile yet" hides "Your history"; hidden while offline. Details save with `PATCH /driver/profile` (`profileSchema` from `lib/driver/profile-views.ts`). Renewals (`lib/driver/document-renewals.ts`) send only what was asked for; files from the camera or the phone's files (PDF, JPEG, PNG or WebP) are checked against the purpose's limit before upload (`lib/files/document-upload.ts`). NIN and bank details stay in the form only and are cleared after a send and on leaving; camera copies are deleted, a picked file is read in place (a file whose size isn't reported is copied into the app's cache and deleted like a camera photo). A phone code shows only while the app is in the foreground on Profile. The full agreement opens on the website's `/apply/agreement/1` |
+| Profile | `app/driver/(portal)/profile/page.tsx`, `profile-form.tsx`, `document-renewals.tsx`, `phone-verification.tsx`, `components/driver/bank-picker.tsx`, `driver-agreement.tsx` | Reads `/driver/profile`, cars, jobs and the ledger (one-row pages for server totals) and the summary; "No driver profile yet" hides "Your history"; hidden while offline. Details save with `PATCH /driver/profile` (`profileSchema` from `lib/driver/profile-views.ts`). Renewals (`lib/driver/document-renewals.ts`) send only what was asked for; files from the camera or the phone's files (PDF, JPEG, PNG or WebP) are checked against the purpose's limit before upload (`lib/files/document-upload.ts`). NIN and bank details stay in the form only and are cleared after a send and on leaving; camera copies are deleted, a picked file is read in place (a file whose size isn't reported is copied into the app's cache and deleted like a camera photo). A phone code shows only while the app is in the foreground on Profile. The full agreement opens inside the app (`DriverAgreement`) |
+| Apply | `app/apply/page.tsx`, `application-journey.tsx`, `application-forms.tsx`, `actions.ts`, `lib/apply/application-rules.ts`, `lib/apply/continuation.ts` | "Your contact details", "Email me a link" and the three steps. The link from the email is pasted ("Paste the link from your email") and read by `link-parser.ts`; only its token is kept, in the screen's memory, sent only in request bodies with no bearer, and forgotten on expiry and on leaving Apply. Shows the website's states: details or car form, requested change, in review, link not available |
+| Your details (Apply) | `app/apply/person-payee-form.tsx`, `app/apply/upload-states.ts`, `components/driver/application-bank-details.tsx`, `components/ui/file-picker.tsx` | NIN, bank (server list, account name checked with the token and confirmed with "This is me", typed only when the check is unavailable), licence and photo uploads with the application token, agreement. NIN, bank details and files are cleared after a send and on leaving; camera copies are deleted after upload, on leaving (after any running send) and on sign-in or account switch |
+| Your car (Apply) | `app/apply/vehicle-form.tsx`, `car-chooser.tsx` | Which car (the only car is preselected), its details and three files with the application token; choosing another car drops the last car's uploads (a camera photo already deleted is then chosen again) |
+| Account setup | `app/driver-account-setup/page.tsx`, `setup-link.tsx`, `setup-form.tsx`, `actions.ts`, `lib/auth/account-setup-rules.ts` | "Paste the link from your email" (or an App Link), then the website's set-password form, errors and pending state, then "Continue to sign in". An incomplete link shows the website's alert and "Return to application information"; a spent link is forgotten and a new one can be pasted. The token stays in the screen's memory and goes only in the body of `driver-account-setup/complete`, with no bearer. Apply's note for approved applicants opens it |
+| Driver agreement | `app/apply/agreement/[version]/page.tsx`, `components/driver/driver-agreement.tsx`, `lib/driver-agreement.ts` | Opens as a sheet over the form ("Back" closes it); an unknown version shows the website's not-found wording |
 
 Lines with no web counterpart are in `src/screens/app-copy.ts` (screens) and
 `src/engine/copy.ts` (engine). Screen tests mock the hooks

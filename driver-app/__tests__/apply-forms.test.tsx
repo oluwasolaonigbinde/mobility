@@ -1,0 +1,963 @@
+jest.mock("../src/runtime/hooks", () => jest.requireActual("./helpers/screen-hooks").hooksModule);
+jest.mock("../src/platform/files", () => ({
+  ...jest.requireActual("../src/platform/files"),
+  pickDocument: jest.fn(),
+  photoFileBody: jest.fn((uri: string) => ({ uri })),
+  sha256File: jest.fn(async () => "ab".repeat(32)),
+  storageFetch: jest.fn(async () => ({ ok: true })),
+}));
+jest.mock("../src/platform/expo", () => {
+  let n = 0;
+  return { expoRandom: { randomUUID: () => `00000000-0000-4000-8000-${String(++n).padStart(12, "0")}` } };
+});
+jest.mock("../src/profile/document-upload", () => ({
+  ...jest.requireActual("../src/profile/document-upload"),
+  uploadOnboardingDocument: jest.fn(),
+}));
+
+import { act, fireEvent, screen, waitFor } from "@testing-library/react-native";
+import { useState } from "react";
+import { ScrollView } from "react-native";
+import { ApiError } from "@web/lib/api/errors";
+import { FullAgreement } from "../src/components/driver/DriverAgreement";
+import { purgeTempFiles, setTempFileSystem, trackTempFile } from "../src/jobs/temp-files";
+import { setLogSink } from "../src/log/logger";
+import { pickDocument, storageFetch } from "../src/platform/files";
+import { uploadOnboardingDocument, type PickedDocument } from "../src/profile/document-upload";
+import { ApplicationBankDetails, type BankDetails } from "../src/screens/apply/ApplicationBankDetails";
+import { DriverApplicationForms, NewCodePanel } from "../src/screens/apply/ApplicationForms";
+import { PersonPayeeForm } from "../src/screens/apply/PersonPayeeForm";
+import { CarChooser, VehicleForm } from "../src/screens/apply/VehicleForm";
+import { publicApi, renderScreen, resetHooks, setSession } from "./helpers/screen-hooks";
+
+/**
+ * The website's apply form tests, scenario by scenario, on the app's screens:
+ * `actions.test.ts` and `application-forms.test.tsx` (contact details and "Email me a
+ * link"), `car-chooser.test.tsx`, `person-payee-form.test.tsx`,
+ * `components/driver/application-bank-details.test.tsx`, `upload-retry.test.tsx` and
+ * `agreement/[version]/page.test.tsx`. Then the app's own rules: the public client
+ * only, NIN, bank details and the token never logged and cleared after a send, and
+ * temporary files deleted.
+ */
+
+const upload = uploadOnboardingDocument as jest.Mock;
+const pick = pickDocument as jest.Mock;
+const actualUpload = jest.requireActual<typeof import("../src/profile/document-upload")>(
+  "../src/profile/document-upload",
+).uploadOnboardingDocument;
+const files = { deleteFile: jest.fn(), emptyFolder: jest.fn() };
+const logged: string[] = [];
+const banks = [
+  { code: "999992", name: "OPay" },
+  { code: "50515", name: "Moniepoint" },
+  { code: "058", name: "GTBank" },
+  { code: "035", name: "Wema Bank" },
+];
+beforeEach(() => {
+  resetHooks();
+  setSession({ status: "signed_out", driverId: null });
+  publicApi.GET.mockImplementation(async (path: string) => {
+    if (path === "/api/v1/auth/driver-onboarding/banks") return { data: banks };
+    throw new Error(`Unexpected GET ${path}`);
+  });
+  upload.mockReset();
+  pick.mockReset();
+  (storageFetch as jest.Mock).mockClear();
+  setTempFileSystem(files);
+  purgeTempFiles();
+  files.deleteFile.mockClear();
+  logged.length = 0;
+  setLogSink((_level, event, fields) => logged.push(JSON.stringify({ event, fields })));
+});
+afterAll(() => {
+  setTempFileSystem(null);
+  setLogSink(null);
+});
+
+let picks = 0;
+function phoneFile(overrides: Partial<PickedDocument> = {}): PickedDocument {
+  picks += 1;
+  const document = {
+    uri: `content://documents/${picks}`,
+    name: `same-${picks}.png`,
+    type: "image/png",
+    size: 2048,
+    temporary: false,
+    ...overrides,
+  };
+  if (document.temporary) trackTempFile(document.uri, "photos");
+  return document;
+}
+async function choose(label: string, document = phoneFile(), source: "Choose file" | "Take photo" = "Choose file") {
+  pick.mockResolvedValueOnce({ document });
+  await fireEvent.press(screen.getByRole("button", { name: `${source}: ${label}` }));
+  return document;
+}
+const deferred = <T,>() => {
+  let resolve!: (value: T) => void;
+  let reject!: (error: unknown) => void;
+  const promise = new Promise<T>((done, fail) => {
+    resolve = done;
+    reject = fail;
+  });
+  return { promise, resolve, reject };
+};
+const show = (element: React.ReactElement) => renderScreen(() => <ScrollView>{element}</ScrollView>);
+
+describe("Your contact details (website actions.ts, application-forms.tsx)", () => {
+  async function fill(values: Record<string, string>) {
+    for (const [label, value] of Object.entries(values)) await fireEvent.changeText(screen.getByLabelText(label), value);
+  }
+
+  it("submits allowlisted fields without showing the private application reference", async () => {
+    publicApi.POST.mockResolvedValue({
+      data: { status: "pending", message: "Application received for review.", application_reference: "reference-secret" },
+    });
+    await show(<DriverApplicationForms />);
+    await fill({
+      Email: " Driver@Example.com ",
+      "Full name": " Driver Name ",
+      "Phone (optional)": "+2348000000000",
+      "City you drive in": " Lagos ",
+    });
+    await fireEvent.press(screen.getByRole("button", { name: "Send application" }));
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "Thanks — we’ve got your application. Check your email for a link to the next step.",
+    );
+    expect(publicApi.POST).toHaveBeenCalledWith("/api/v1/auth/register-driver", {
+      body: {
+        email: "driver@example.com",
+        full_name: "Driver Name",
+        phone: "+2348000000000",
+        service_city: "Lagos",
+        country_code: "NG",
+      },
+    });
+    expect(screen.queryByText(/reference-secret/)).toBeNull();
+  });
+
+  it("keeps refused responses generic and the typed details on the form", async () => {
+    publicApi.POST.mockRejectedValue(new ApiError(429, { code: "RATE_LIMITED", message: "hidden" }));
+    await show(<DriverApplicationForms />);
+    await fill({ Email: "driver@example.com", "Full name": "Driver Name", "City you drive in": "Lagos" });
+    await fireEvent.press(screen.getByRole("button", { name: "Send application" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "We couldn't send your application right now. Please try again later.",
+    );
+    expect(screen.queryByText("hidden")).toBeNull();
+    expect(screen.getByLabelText("Email")).toHaveDisplayValue("driver@example.com");
+    expect(screen.getByLabelText("City you drive in")).toHaveDisplayValue("Lagos");
+  });
+
+  it("shows the typed contact details again after a validation error, without calling the API", async () => {
+    await show(<DriverApplicationForms />);
+    await fill({
+      "Full name": "Ada Driver",
+      Email: "ada@",
+      "Phone (optional)": "+2348000000000",
+      "City you drive in": "Abuja",
+    });
+    await fireEvent.press(screen.getByRole("button", { name: "Send application" }));
+    expect(await screen.findByText("Enter a valid email address")).toBeTruthy();
+    expect(screen.getByLabelText("Full name")).toHaveDisplayValue("Ada Driver");
+    expect(screen.getByLabelText("Email")).toHaveDisplayValue("ada@");
+    expect(screen.getByLabelText("Phone (optional)")).toHaveDisplayValue("+2348000000000");
+    expect(screen.getByLabelText("City you drive in")).toHaveDisplayValue("Abuja");
+    expect(publicApi.POST).not.toHaveBeenCalled();
+  });
+
+  it.each(["", "   ", "a".repeat(129)])("refuses a missing, blank or oversized city before calling the API: %j", async (city) => {
+    await show(<DriverApplicationForms />);
+    await fill({ Email: "driver@example.com", "Full name": "Driver Name", "City you drive in": city });
+    await fireEvent.press(screen.getByRole("button", { name: "Send application" }));
+    expect(
+      await screen.findByText(/Enter the city you drive in|Use 128 characters or fewer for your city/),
+    ).toBeTruthy();
+    expect(publicApi.POST).not.toHaveBeenCalled();
+  });
+
+  it("says so when the phone can't reach Cardvert", async () => {
+    publicApi.POST.mockRejectedValue(new TypeError("Network request failed"));
+    await show(<DriverApplicationForms />);
+    await fill({ Email: "driver@example.com", "Full name": "Driver Name", "City you drive in": "Lagos" });
+    await fireEvent.press(screen.getByRole("button", { name: "Send application" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "We couldn't connect. Check your internet connection and try again.",
+    );
+  });
+
+  it("offers the new-link panel behind the website's disclosure", async () => {
+    await show(<DriverApplicationForms />);
+    expect(screen.queryByText("Continue your application")).toBeNull();
+    await fireEvent.press(screen.getByRole("button", { name: "Check your application or get a new link" }));
+    expect(screen.getByText("Continue your application")).toBeTruthy();
+  });
+});
+
+describe("Email me a link (website requestDriverOnboardingAccessAction, NewCodePanel)", () => {
+  it("requests renewed onboarding access without confirming an application exists", async () => {
+    publicApi.POST.mockResolvedValue({ data: { message: "private provider detail" } });
+    await show(<NewCodePanel />);
+    await fireEvent.changeText(screen.getByLabelText("Email you applied with"), " Driver@Example.com ");
+    await fireEvent.press(screen.getByRole("button", { name: "Email me a link" }));
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "If your application is still open, we've emailed you a link to continue.",
+    );
+    expect(publicApi.POST).toHaveBeenCalledWith("/api/v1/auth/driver-onboarding-access/request", {
+      body: { email: "driver@example.com" },
+    });
+    expect(screen.getByLabelText("Email you applied with")).toHaveDisplayValue("driver@example.com");
+    expect(screen.queryByText(/provider/)).toBeNull();
+  });
+
+  it("does not expose renewal rate-limit, recipient, or provider details", async () => {
+    publicApi.POST.mockRejectedValue(
+      new ApiError(429, { code: "DRIVER_ONBOARDING_ACCESS_RATE_LIMITED", message: "recipient mailbox and provider detail" }),
+    );
+    await show(<NewCodePanel />);
+    await fireEvent.changeText(screen.getByLabelText("Email you applied with"), "driver@example.com");
+    await fireEvent.press(screen.getByRole("button", { name: "Email me a link" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "We couldn't send a new link right now. Try again in a few minutes.",
+    );
+    expect(screen.queryByText(/mailbox|provider/)).toBeNull();
+  });
+
+  it("refuses an invalid email before calling the API", async () => {
+    await show(<NewCodePanel />);
+    await fireEvent.changeText(screen.getByLabelText("Email you applied with"), "nope");
+    await fireEvent.press(screen.getByRole("button", { name: "Email me a link" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Enter a valid email address");
+    expect(publicApi.POST).not.toHaveBeenCalled();
+  });
+
+  it("refuses both application entry points with fixed text when email is off", async () => {
+    publicApi.POST.mockRejectedValue(new ApiError(503, { code: "EMAIL_NOT_CONFIGURED", message: "untrusted" }));
+    await show(<DriverApplicationForms />);
+    await fireEvent.changeText(screen.getByLabelText("Email"), "driver@example.test");
+    await fireEvent.changeText(screen.getByLabelText("Full name"), "Driver");
+    await fireEvent.changeText(screen.getByLabelText("City you drive in"), "Abuja");
+    await fireEvent.press(screen.getByRole("button", { name: "Send application" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Driver applications aren't available right now. Please contact Terrax Media.",
+    );
+    await fireEvent.press(screen.getByRole("button", { name: "Check your application or get a new link" }));
+    await fireEvent.changeText(screen.getByLabelText("Email you applied with"), "driver@example.test");
+    await fireEvent.press(screen.getByRole("button", { name: "Email me a link" }));
+    expect(
+      await screen.findByText("Application links aren't available right now. Please contact Terrax Media."),
+    ).toBeTruthy();
+  });
+});
+
+describe("Which car (website car-chooser.tsx)", () => {
+  const cars = [
+    { vehicle_id: "car-1", plate_number: "ABC-123-XY", status: "rejected" },
+    { vehicle_id: "car-2", plate_number: "LND-222-ZZ", status: "approved" },
+  ];
+  let chosen: string | undefined;
+  function Host({ list, initial }: { list: typeof cars; initial?: string }) {
+    const [value, setValue] = useState<string | undefined>(initial);
+    chosen = value;
+    return <CarChooser cars={list} value={value} onChange={setValue} />;
+  }
+
+  it("lists the applicant's own cars by plate and keeps the chosen one as vehicle_id", async () => {
+    await show(<Host list={cars} />);
+    expect(screen.getByLabelText("Which car are you updating?")).toBeTruthy();
+    expect(chosen).toBeUndefined();
+    await fireEvent.press(screen.getByRole("radio", { name: "ABC-123-XY" }));
+    expect(chosen).toBe("car-1");
+    await fireEvent.press(screen.getByRole("radio", { name: "A different car" }));
+    expect(chosen).toBe("");
+    expect(screen.queryByText("car-1")).toBeNull();
+  });
+
+  it("preselects the only car", async () => {
+    publicApi.POST.mockResolvedValue({ data: { status: "pending_review" } });
+    upload.mockImplementation(async (_token: string, file: PickedDocument) => `${file.name}-id`);
+    await show(<VehicleForm accessToken="access" cars={[cars[0]!]} />);
+    expect(screen.getByRole("radio", { name: "ABC-123-XY" }).props.accessibilityState).toMatchObject({ checked: true });
+    for (const label of ["Registration papers", "Insurance certificate", "Photo of the car"]) await choose(label);
+    await fireEvent.press(screen.getByRole("button", { name: "Send my car" }));
+    expect(await screen.findByRole("status")).toBeTruthy();
+    expect(publicApi.POST.mock.calls[0]![1].body.vehicle_id).toBe("car-1");
+  });
+
+  it("shows nothing when the applicant has no cars yet", async () => {
+    await show(<Host list={[]} />);
+    expect(screen.queryByLabelText("Which car are you updating?")).toBeNull();
+    expect(screen.queryByRole("radio")).toBeNull();
+  });
+});
+
+describe("Bank details (website application-bank-details.tsx, bank-picker.tsx)", () => {
+  let details: BankDetails | undefined;
+  const onEdit = jest.fn();
+  function Bank({ token }: { token: string }) {
+    return <ApplicationBankDetails accessToken={token} onDetails={(next) => (details = next)} onEdit={onEdit} />;
+  }
+  const answerCheck = (reply: () => Promise<unknown>) =>
+    publicApi.POST.mockImplementation(async (path: string) => {
+      if (path !== "/api/v1/auth/driver-onboarding/account-name") throw new Error(`Unexpected ${path}`);
+      return reply();
+    });
+  async function fill() {
+    await fireEvent.press(await screen.findByRole("button", { name: "Bank" }));
+    await fireEvent.press(await screen.findByRole("radio", { name: "OPay" }));
+    await fireEvent.changeText(screen.getByLabelText("Account number (10 digits)"), "0123456789");
+  }
+
+  it("recovers a failed bank list fetch with the same picker", async () => {
+    publicApi.GET.mockRejectedValueOnce(new Error("offline"));
+    await show(<Bank token="private-code" />);
+    expect(await screen.findByText("We couldn't load banks.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Bank" }).props.accessibilityState).toMatchObject({ disabled: true });
+    await fireEvent.press(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Bank" }).props.accessibilityState).toMatchObject({ disabled: false }),
+    );
+    expect(screen.queryByText("We couldn't load banks.")).toBeNull();
+    expect(publicApi.GET).toHaveBeenCalledWith("/api/v1/auth/driver-onboarding/banks");
+  });
+
+  it("retries an account check failure without granting manual entry", async () => {
+    let checks = 0;
+    answerCheck(async () => {
+      if (++checks === 1) throw new ApiError(503, { code: "INTERNAL", message: "Try again later" });
+      return { data: { outcome: "resolved", account_name: "TEST DRIVER", bank_check_receipt: "retry-check" } };
+    });
+    await show(<Bank token="private-code" />);
+    await fill();
+    expect(await screen.findByRole("alert")).toHaveTextContent("Something went wrong. Please try again.");
+    expect(screen.queryByLabelText("Name on bank account")).toBeNull();
+    await fireEvent.press(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByText("Account name: TEST DRIVER. Is this you?")).toBeTruthy();
+    expect(checks).toBe(2);
+    expect(publicApi.POST).toHaveBeenLastCalledWith("/api/v1/auth/driver-onboarding/account-name", {
+      body: { application_access_token: "private-code", bank_code: "999992", account_number: "0123456789" },
+    });
+  });
+
+  it("searches the full shared list and keeps popular banks first", async () => {
+    await show(<Bank token="private-code" />);
+    await fireEvent.press(await screen.findByRole("button", { name: "Bank" }));
+    expect(screen.getAllByRole("radio").map((radio) => radio.props.accessibilityLabel)).toEqual([
+      "OPay",
+      "Moniepoint",
+      "GTBank",
+      "Wema Bank",
+    ]);
+    await fireEvent.press(screen.getByRole("button", { name: "Cancel" }));
+    await fireEvent.changeText(screen.getByLabelText("Search banks"), "wema");
+    await fireEvent.press(screen.getByRole("button", { name: "Bank" }));
+    expect(screen.queryByRole("radio", { name: "OPay" })).toBeNull();
+    await fireEvent.press(screen.getByRole("radio", { name: "Wema Bank" }));
+    expect(details?.bank_code).toBe("035");
+    await fireEvent.changeText(screen.getByLabelText("Search banks"), "missing");
+    expect(screen.getByRole("status")).toHaveTextContent("No banks found. Try another name.");
+  });
+
+  it("shows the resolved name and binds confirmation until an account edit", async () => {
+    answerCheck(async () => ({
+      data: { outcome: "resolved", account_name: "TEST DRIVER", bank_check_receipt: "signed-check" },
+    }));
+    await show(<Bank token="private-code" />);
+    await fill();
+    expect(await screen.findByText("Account name: TEST DRIVER. Is this you?")).toBeTruthy();
+    expect(screen.queryByLabelText("Name on bank account")).toBeNull();
+    expect(details).toMatchObject({ account_name_confirmed: false, bank_check_receipt: "signed-check", account_name: "TEST DRIVER" });
+    await fireEvent.press(screen.getByRole("button", { name: "This is me" }));
+    expect(details?.account_name_confirmed).toBe(true);
+    expect(screen.getByRole("button", { name: "Confirmed" })).toBeTruthy();
+    await fireEvent.changeText(screen.getByLabelText("Account number (10 digits)"), "012345678");
+    expect(screen.queryByText(/Account name:/)).toBeNull();
+    expect(details).toMatchObject({ bank_check_receipt: "", account_name_confirmed: false, account_name: "" });
+  });
+
+  it("offers typed name only after the server reports unavailable", async () => {
+    answerCheck(async () => ({ data: { outcome: "unavailable", bank_check_receipt: "fallback" } }));
+    await show(<Bank token="private-code" />);
+    await fill();
+    await fireEvent.changeText(await screen.findByLabelText("Name on bank account"), "Test Driver");
+    expect(screen.queryByRole("button", { name: "This is me" })).toBeNull();
+    expect(details).toMatchObject({ bank_check_outcome: "unavailable", account_name: "Test Driver", bank_check_receipt: "fallback" });
+  });
+
+  it.each([
+    ["BANK_CHECK_INVALID", 422, "Check your bank and account details again"],
+    ["BANK_CHECK_LIMITED", 429, "Try checking your account again in a few minutes"],
+    ["BANK_CHECK_LIMITED", 503, "Try checking your account again in a few minutes"],
+  ])("does not offer typed name after %s (%s)", async (code, status, message) => {
+    answerCheck(async () => {
+      throw new ApiError(status, { code, message: "untrusted backend detail" });
+    });
+    await show(<Bank token="private-code" />);
+    await fill();
+    expect(await screen.findByRole("alert")).toHaveTextContent(message);
+    expect(screen.queryByLabelText("Name on bank account")).toBeNull();
+    expect(screen.queryByText(/untrusted/)).toBeNull();
+  });
+
+  it("discards an in-flight name result after the access code changes", async () => {
+    const check = deferred<unknown>();
+    answerCheck(() => check.promise);
+    function Switch() {
+      const [token, setToken] = useState("first-code");
+      return (
+        <>
+          <Bank token={token} />
+          <ScrollView>
+            <TextButton onPress={() => setToken("second-code")} />
+          </ScrollView>
+        </>
+      );
+    }
+    await show(<Switch />);
+    await fill();
+    await waitFor(() => expect(publicApi.POST).toHaveBeenCalledTimes(1));
+    await fireEvent.press(screen.getByRole("button", { name: "switch" }));
+    await act(async () =>
+      check.resolve({ data: { outcome: "resolved", account_name: "STALE DRIVER", bank_check_receipt: "stale" } }),
+    );
+    expect(screen.queryByText(/STALE DRIVER/)).toBeNull();
+  });
+});
+
+function TextButton({ onPress }: { onPress: () => void }) {
+  const { Pressable, Text } = jest.requireActual<typeof import("react-native")>("react-native");
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel="switch" onPress={onPress}>
+      <Text>switch</Text>
+    </Pressable>
+  );
+}
+
+const ACCESS_TOKEN = "application-access-capability-secret";
+
+describe("Your ID and bank details (website person-payee-form.tsx)", () => {
+  function answer(personPayee: () => Promise<unknown> = async () => ({ data: { status: "pending_review", version: 1, masked_nin: "*******8901" } })) {
+    let created = 0;
+    publicApi.POST.mockImplementation(async (path: string, init: { params?: { path: Record<string, string> } }) => {
+      if (path === "/api/v1/auth/driver-onboarding/account-name")
+        return { data: { outcome: "unavailable", bank_check_receipt: "fallback-receipt" } };
+      if (path === "/api/v1/auth/driver-onboarding/files/uploads") {
+        created += 1;
+        return {
+          data: {
+            upload_id: `00000000-0000-4000-8000-00000000000${created}`,
+            upload: { url: `https://storage.test/${created}`, fields: { key: `private-${created}` } },
+          },
+        };
+      }
+      if (path === "/api/v1/auth/driver-onboarding/files/uploads/{upload_id}/confirm")
+        return { data: { id: `file-for-${init.params!.path.upload_id}`, scan_status: "pending" } };
+      if (path === "/api/v1/auth/driver-onboarding/files/{file_id}/status")
+        return { data: { id: init.params!.path.file_id, scan_status: "clean" } };
+      if (path === "/api/v1/auth/driver-onboarding/person-payee") return personPayee();
+      throw new Error(`Unexpected request: ${path}`);
+    });
+  }
+  async function fillDetails() {
+    await fireEvent.changeText(screen.getByLabelText("NIN (11 digits)"), "12345678901");
+    await fireEvent.press(await screen.findByRole("button", { name: "Bank" }));
+    await fireEvent.press(await screen.findByRole("radio", { name: "GTBank" }));
+    await fireEvent.changeText(screen.getByLabelText("Account number (10 digits)"), "0123456789");
+    await fireEvent.changeText(await screen.findByLabelText("Name on bank account"), "Test Driver");
+  }
+
+  it("uploads two private files and records consent, waits for clean scans and never echoes identity", async () => {
+    upload.mockImplementation(actualUpload);
+    answer();
+    await show(<PersonPayeeForm accessToken={ACCESS_TOKEN} />);
+    expect(screen.queryByLabelText("Signed agreement")).toBeNull();
+    expect(screen.queryByLabelText("Code from your email")).toBeNull();
+    expect(screen.getByRole("link", { name: "Read the full agreement" })).toBeTruthy();
+    await fillDetails();
+    await fireEvent.press(screen.getByRole("checkbox", { name: "I agree" }));
+    await choose("Driver's licence", phoneFile({ name: "licence.pdf", type: "application/pdf" }));
+    await choose("Photo of you");
+    await fireEvent.press(screen.getByRole("button", { name: "Send my details" }));
+
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "Terrax Media will check your details. We’ll email you when it’s time to add your car.",
+    );
+    expect(screen.getByRole("header", { name: "Details sent" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Send my details" })).toBeNull();
+    expect(screen.queryByText(/\*{7}8901/)).toBeNull();
+    expect(screen.queryByText("12345678901")).toBeNull();
+    expect(screen.queryByText("0123456789")).toBeNull();
+    const bodies = publicApi.POST.mock.calls.map(([, init]) => init.body);
+    expect(bodies).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          application_access_token: ACCESS_TOKEN,
+          nin: "12345678901",
+          account_number: "0123456789",
+          account_name: "Test Driver",
+          bank_code: "058",
+          agreement_version: "1",
+          agreement_accepted: true,
+          bank_check_receipt: "fallback-receipt",
+          account_name_confirmed: false,
+          driver_license_file_id: "file-for-00000000-0000-4000-8000-000000000001",
+          driver_photo_file_id: "file-for-00000000-0000-4000-8000-000000000002",
+        }),
+      ]),
+    );
+    expect(bodies.some((body) => body && "application_reference" in body)).toBe(false);
+    // Storage got the files, never the token; nothing private reached the log.
+    expect(JSON.stringify((storageFetch as jest.Mock).mock.calls)).not.toContain(ACCESS_TOKEN);
+    expect(logged.join("\n")).not.toMatch(/12345678901|0123456789|Test Driver|application-access-capability/);
+  });
+
+  it.each([
+    ["no files", async () => undefined, "Add your driving licence and a photo of you."],
+    [
+      "no agreement",
+      async () => {
+        await choose("Driver's licence");
+        await choose("Photo of you");
+      },
+      "Read and agree to the driver agreement.",
+    ],
+    [
+      "no bank check",
+      async () => {
+        await choose("Driver's licence");
+        await choose("Photo of you");
+        await fireEvent.press(screen.getByRole("checkbox", { name: "I agree" }));
+      },
+      "Check your bank account name first.",
+    ],
+  ])("refuses to send with %s, before any upload", async (_name, prepare, message) => {
+    answer();
+    await show(<PersonPayeeForm accessToken={ACCESS_TOKEN} />);
+    await prepare();
+    await fireEvent.press(screen.getByRole("button", { name: "Send my details" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(message);
+    expect(upload).not.toHaveBeenCalled();
+    expect(publicApi.POST).not.toHaveBeenCalledWith("/api/v1/auth/driver-onboarding/person-payee", expect.anything());
+  });
+
+  it("asks the applicant to confirm a name the bank gave", async () => {
+    publicApi.POST.mockResolvedValue({
+      data: { outcome: "resolved", account_name: "TEST DRIVER", bank_check_receipt: "signed" },
+    });
+    await show(<PersonPayeeForm accessToken={ACCESS_TOKEN} />);
+    await fireEvent.press(await screen.findByRole("button", { name: "Bank" }));
+    await fireEvent.press(await screen.findByRole("radio", { name: "GTBank" }));
+    await fireEvent.changeText(screen.getByLabelText("Account number (10 digits)"), "0123456789");
+    await screen.findByText("Account name: TEST DRIVER. Is this you?");
+    await choose("Driver's licence");
+    await choose("Photo of you");
+    await fireEvent.press(screen.getByRole("checkbox", { name: "I agree" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Send my details" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Confirm that the account name is yours.");
+    expect(upload).not.toHaveBeenCalled();
+  });
+
+  it("shows the full agreement in the app, over the form, without losing what was typed", async () => {
+    answer();
+    await show(<PersonPayeeForm accessToken={ACCESS_TOKEN} />);
+    await fireEvent.changeText(screen.getByLabelText("NIN (11 digits)"), "12345678901");
+    await fireEvent.press(screen.getByRole("link", { name: "Read the full agreement" }));
+    expect(await screen.findByText("Terrax Media · Version 1")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("link", { name: "Back" }));
+    await waitFor(() => expect(screen.queryByText("Terrax Media · Version 1")).toBeNull());
+    expect(screen.getByLabelText("NIN (11 digits)")).toHaveDisplayValue("12345678901");
+  });
+
+  it("keeps the NIN out of autofill and hides it as typed", async () => {
+    await show(<PersonPayeeForm accessToken={ACCESS_TOKEN} />);
+    const nin = screen.getByLabelText("NIN (11 digits)");
+    expect(nin.props).toMatchObject({ secureTextEntry: true, autoComplete: "off", importantForAutofill: "no", maxLength: 11 });
+  });
+
+  it("clears the NIN, bank details and files after a send", async () => {
+    upload.mockImplementation(async (_token: string, file: PickedDocument) => `${file.name}-id`);
+    answer();
+    await show(<PersonPayeeForm accessToken={ACCESS_TOKEN} />);
+    await fillDetails();
+    const camera = await choose("Driver's licence", phoneFile({ temporary: true, uri: "file:///cache/ImagePicker/l.jpg" }), "Take photo");
+    await choose("Photo of you");
+    await fireEvent.press(screen.getByRole("checkbox", { name: "I agree" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Send my details" }));
+    expect(await screen.findByRole("header", { name: "Details sent" })).toBeTruthy();
+    expect(files.deleteFile).toHaveBeenCalledWith(camera.uri);
+    expect(screen.queryByDisplayValue("12345678901")).toBeNull();
+    expect(screen.queryByDisplayValue("0123456789")).toBeNull();
+  });
+});
+
+const cases = [
+  {
+    name: "details",
+    show: () => show(<PersonPayeeForm accessToken="first-access" />),
+    files: ["Driver's licence", "Photo of you"],
+    field: "driver_license_file_id",
+    path: "/api/v1/auth/driver-onboarding/person-payee",
+    button: "Send my details",
+  },
+  {
+    name: "car",
+    show: () => show(<VehicleForm accessToken="first-access" cars={[]} />),
+    files: ["Registration papers", "Insurance certificate", "Photo of the car"],
+    field: "registration_file_id",
+    path: "/api/v1/auth/driver-onboarding/vehicle",
+    button: "Send my car",
+  },
+];
+
+jest.mock("../src/screens/apply/ApplicationBankDetails", () => {
+  const actual = jest.requireActual<typeof import("../src/screens/apply/ApplicationBankDetails")>(
+    "../src/screens/apply/ApplicationBankDetails",
+  );
+  const { useEffect } = jest.requireActual<typeof import("react")>("react");
+  return {
+    ...actual,
+    ApplicationBankDetails: (props: Parameters<typeof actual.ApplicationBankDetails>[0]) => {
+      if (!mockFixedBank.on) return actual.ApplicationBankDetails(props);
+      useEffect(() => {
+        props.onDetails({
+          ...actual.NO_BANK_DETAILS,
+          bank_code: "058",
+          account_number: "0123456789",
+          account_name: "Test Driver",
+          bank_check_receipt: "receipt",
+          bank_check_outcome: "unavailable",
+        });
+      }, [props]);
+      return null;
+    },
+  };
+});
+const mockFixedBank = { on: false };
+
+describe.each(cases)("$name upload retry (website upload-retry.test.tsx)", ({ show: render, files: labels, field, path, button }) => {
+  const sends = () => publicApi.POST.mock.calls.filter(([url]) => url === path);
+  beforeEach(() => {
+    mockFixedBank.on = true;
+    upload.mockImplementation(async (_token: string, file: PickedDocument, key: string) => `${file.name}-${key}`);
+    let first = true;
+    publicApi.POST.mockImplementation(async (url: string) => {
+      if (url !== path) throw new Error(`Unexpected ${url}`);
+      if (first) {
+        first = false;
+        throw new ApiError(503, { code: "INTERNAL", message: "Submission failed" });
+      }
+      return { data: { status: "pending_review", version: 1 } };
+    });
+  });
+  afterEach(() => {
+    mockFixedBank.on = false;
+  });
+
+  async function setup() {
+    await render();
+    for (const label of labels) await choose(label, phoneFile({ name: "same.png" }));
+    const agreement = screen.queryByRole("checkbox", { name: "I agree" });
+    if (agreement) await fireEvent.press(agreement);
+  }
+  const submit = () => fireEvent.press(screen.getByRole("button", { name: button }));
+  async function fail() {
+    await submit();
+    expect(await screen.findByRole("alert")).toHaveTextContent("Something went wrong. Please try again.");
+  }
+
+  it("shows which file failed to upload and which uploaded", async () => {
+    upload
+      .mockResolvedValueOnce("first-file")
+      .mockRejectedValueOnce(new Error("A file didn't upload."))
+      .mockResolvedValueOnce("third-file");
+    await setup();
+    await submit();
+    expect(await screen.findByRole("alert")).toHaveTextContent("A file didn't upload.");
+    await waitFor(() => expect(screen.getAllByText("Uploaded")).toHaveLength(labels.length - 1));
+    expect(screen.getAllByText("Upload failed")).toHaveLength(1);
+    expect(sends()).toHaveLength(0);
+  });
+
+  it("reuses exact uploads and request identity on unchanged retry", async () => {
+    await setup();
+    await fail();
+    await submit();
+    await screen.findByRole("status");
+    expect(upload).toHaveBeenCalledTimes(labels.length);
+    expect(sends()[1]![1].body).toEqual(sends()[0]![1].body);
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("rebinds uploads and submission identity after changing a file", async () => {
+    await setup();
+    await fail();
+    await choose(labels[0]!, phoneFile({ name: "same.png" }));
+    await submit();
+    await screen.findByRole("status");
+    expect(upload).toHaveBeenCalledTimes(labels.length + 1);
+    const bodies = sends().map(([, init]) => init.body);
+    expect(bodies[1][field]).not.toEqual(bodies[0][field]);
+    expect(bodies[1].client_request_id).not.toEqual(bodies[0].client_request_id);
+    expect(upload.mock.calls.every(([token]) => token === "first-access")).toBe(true);
+  });
+
+  it("cannot submit or cache stale uploads after a file changes in flight", async () => {
+    const late = deferred<string>();
+    upload.mockImplementationOnce(() => late.promise);
+    await setup();
+    await submit();
+    await waitFor(() => expect(upload).toHaveBeenCalledTimes(labels.length));
+    await choose(labels[0]!, phoneFile({ name: "same.png" }));
+    await act(async () => late.resolve("obsolete-file"));
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: button }).props.accessibilityState).toMatchObject({ disabled: false }),
+    );
+    expect(sends()).toHaveLength(0);
+    await submit();
+    await screen.findByRole("alert");
+    expect(upload).toHaveBeenCalledTimes(labels.length + 1);
+    expect(sends()[0]![1].body[field]).not.toBe("obsolete-file");
+  });
+
+  it("treats a new same-content file as a replacement and retains clean siblings", async () => {
+    await setup();
+    await fail();
+    const previous = upload.mock.calls[0]!;
+    await choose(labels[0]!, phoneFile({ name: "same.png" }));
+    await submit();
+    await screen.findByRole("status");
+    expect(upload).toHaveBeenCalledTimes(labels.length + 1);
+    const replacement = upload.mock.calls[labels.length]!;
+    expect(replacement[1]).not.toBe(previous[1]);
+    expect(replacement[2]).not.toBe(previous[2]);
+  });
+
+  it("fences late upload results after leaving", async () => {
+    const late = deferred<string>();
+    upload.mockImplementationOnce(() => late.promise);
+    const view = await (async () => {
+      const shown = await render();
+      for (const label of labels) await choose(label, phoneFile({ name: "same.png" }));
+      const agreement = screen.queryByRole("checkbox", { name: "I agree" });
+      if (agreement) await fireEvent.press(agreement);
+      return shown;
+    })();
+    await submit();
+    await waitFor(() => expect(upload).toHaveBeenCalledTimes(labels.length));
+    await view.unmount();
+    await act(async () => late.resolve("late-file"));
+    expect(sends()).toHaveLength(0);
+  });
+
+  it("retries only the failed file while coalescing a sibling still running after rejection", async () => {
+    const sibling = deferred<string>();
+    upload.mockRejectedValueOnce(new Error("upload offline")).mockImplementationOnce(() => sibling.promise);
+    await setup();
+    await submit();
+    await screen.findByText("upload offline");
+    await submit();
+    await waitFor(() => expect(upload).toHaveBeenCalledTimes(labels.length + 1));
+    await act(async () => sibling.resolve("continuing-sibling"));
+    await screen.findByText("Something went wrong. Please try again.");
+    expect(upload).toHaveBeenCalledTimes(labels.length + 1);
+    await submit();
+    await screen.findByRole("status");
+    expect(upload).toHaveBeenCalledTimes(labels.length + 1);
+    expect(Object.values(sends()[1]![1].body)).toContain("continuing-sibling");
+  });
+
+  it("resumes a failed scan through the real helper without recreating any received uploads", async () => {
+    upload.mockImplementation(actualUpload);
+    let intents = 0;
+    let firstScan = true;
+    const calls: string[] = [];
+    publicApi.POST.mockImplementation(async (url: string, init: { params?: { path: Record<string, string> } }) => {
+      calls.push(url);
+      if (url === "/api/v1/auth/driver-onboarding/files/uploads") {
+        intents += 1;
+        return {
+          data: {
+            upload_id: `00000000-0000-4000-8000-00000000000${intents}`,
+            upload: { url: `https://storage.test/${intents}`, fields: {} },
+          },
+        };
+      }
+      if (url.endsWith("/confirm"))
+        return { data: { id: `file-${init.params!.path.upload_id!.slice(-1)}`, scan_status: "pending" } };
+      if (url.endsWith("/status")) {
+        if (init.params!.path.file_id === "file-1" && firstScan) {
+          firstScan = false;
+          throw new TypeError("Scan connection lost");
+        }
+        return { data: { id: init.params!.path.file_id, scan_status: "clean" } };
+      }
+      return { data: { status: "pending_review", version: 1 } };
+    });
+    await setup();
+    await submit();
+    expect(await screen.findByRole("alert")).toHaveTextContent("Something went wrong. Please try again.");
+    await waitFor(() => expect(screen.getAllByText("Uploaded")).toHaveLength(labels.length - 1));
+    await submit();
+    await screen.findByRole("status");
+    expect(calls.filter((url) => url === "/api/v1/auth/driver-onboarding/files/uploads")).toHaveLength(labels.length);
+    expect((storageFetch as jest.Mock).mock.calls).toHaveLength(labels.length);
+    expect(calls.filter((url) => url.endsWith("/confirm"))).toHaveLength(labels.length);
+    expect(calls.filter((url) => url.endsWith("/status"))).toHaveLength(labels.length + 1);
+    expect(calls.at(-1)).toBe(path);
+    for (const [, init] of publicApi.POST.mock.calls)
+      expect(init.body.application_access_token).toBe("first-access");
+  });
+
+  it("deletes a camera photo once uploaded, a replaced one at once, and the rest when the form goes", async () => {
+    await render();
+    const replaced = await choose(labels[0]!, phoneFile({ temporary: true, uri: "file:///cache/ImagePicker/a.jpg" }), "Take photo");
+    const kept = await choose(labels[0]!, phoneFile({ temporary: true, uri: "file:///cache/ImagePicker/b.jpg" }), "Take photo");
+    expect(files.deleteFile).toHaveBeenCalledWith(replaced.uri);
+    expect(files.deleteFile).not.toHaveBeenCalledWith(kept.uri);
+    const inPlace = await choose(labels[1]!);
+    const view = screen;
+    expect(view.getByText(inPlace.name)).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: `Remove: ${labels[0]}` }));
+    expect(files.deleteFile).toHaveBeenCalledWith(kept.uri);
+    expect(files.deleteFile).not.toHaveBeenCalledWith(inPlace.uri);
+  });
+});
+
+describe("leaving during a send (app only)", () => {
+  it("deletes the camera photos only after the running send has finished", async () => {
+    mockFixedBank.on = true;
+    const late = deferred<string>();
+    upload.mockImplementationOnce(() => late.promise).mockResolvedValue("other-file");
+    const view = await show(<PersonPayeeForm accessToken="access" />);
+    const camera = await choose("Driver's licence", phoneFile({ temporary: true, uri: "file:///cache/ImagePicker/l.jpg" }), "Take photo");
+    await choose("Photo of you");
+    await fireEvent.press(screen.getByRole("checkbox", { name: "I agree" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Send my details" }));
+    await waitFor(() => expect(upload).toHaveBeenCalledTimes(2));
+    await view.unmount();
+    expect(files.deleteFile).not.toHaveBeenCalledWith(camera.uri);
+    await act(async () => late.resolve("licence-file"));
+    await waitFor(() => expect(files.deleteFile).toHaveBeenCalledWith(camera.uri));
+    expect(publicApi.POST).not.toHaveBeenCalledWith("/api/v1/auth/driver-onboarding/person-payee", expect.anything());
+    mockFixedBank.on = false;
+  });
+
+  it("asks for a camera photo again when another car is chosen after it was uploaded", async () => {
+    upload.mockImplementation(async (_token: string, file: PickedDocument, key: string) => `${file.name}-${key}`);
+    publicApi.POST.mockRejectedValue(new ApiError(503, { code: "INTERNAL", message: "x" }));
+    await show(
+      <VehicleForm
+        accessToken="access"
+        cars={[
+          { vehicle_id: "car-a", plate_number: "CAR-A", status: "rejected" },
+          { vehicle_id: "car-b", plate_number: "CAR-B", status: "rejected" },
+        ]}
+      />,
+    );
+    await choose("Registration papers");
+    await choose("Insurance certificate");
+    const camera = await choose("Photo of the car", phoneFile({ temporary: true, uri: "file:///cache/ImagePicker/car.jpg" }), "Take photo");
+    await fireEvent.press(screen.getByRole("radio", { name: "CAR-A" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Send my car" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Something went wrong. Please try again.");
+    expect(files.deleteFile).toHaveBeenCalledWith(camera.uri);
+    await fireEvent.press(screen.getByRole("radio", { name: "CAR-B" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Send my car" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Add all three files: the registration papers, the insurance certificate and a photo of the car.",
+    );
+    expect(upload).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe("vehicle upload scope (website upload-retry.test.tsx)", () => {
+  it("replaces cached uploads when selecting another owned car, then reuses that car's retry", async () => {
+    upload.mockImplementation(async (_token: string, file: PickedDocument, key: string) => `${file.name}-${key}`);
+    let attempts = 0;
+    publicApi.POST.mockImplementation(async () => {
+      attempts += 1;
+      if (attempts < 3) throw new ApiError(503, { code: "INTERNAL", message: "Submission failed" });
+      return { data: { status: "pending_review", version: 1, vehicle_id: "car-b" } };
+    });
+    await show(
+      <VehicleForm
+        accessToken="access"
+        cars={[
+          { vehicle_id: "car-a", plate_number: "CAR-A", status: "rejected" },
+          { vehicle_id: "car-b", plate_number: "CAR-B", status: "rejected" },
+        ]}
+      />,
+    );
+    for (const label of ["Registration papers", "Insurance certificate", "Photo of the car"])
+      await choose(label, phoneFile({ name: `${label}.png` }));
+    await fireEvent.press(screen.getByRole("button", { name: "Send my car" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Choose the car you are updating.");
+    await fireEvent.press(screen.getByRole("radio", { name: "CAR-A" }));
+    const submissions = () => publicApi.POST.mock.calls.filter(([url]) => url === "/api/v1/auth/driver-onboarding/vehicle");
+    await fireEvent.press(screen.getByRole("button", { name: "Send my car" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Something went wrong. Please try again.");
+    expect(upload).toHaveBeenCalledTimes(3);
+    const first = submissions()[0]![1].body;
+    expect(first.vehicle_id).toBe("car-a");
+
+    await fireEvent.press(screen.getByRole("radio", { name: "CAR-B" }));
+    expect(screen.queryAllByText("Uploaded")).toHaveLength(0);
+    await fireEvent.press(screen.getByRole("button", { name: "Send my car" }));
+    await waitFor(() => expect(submissions()).toHaveLength(2));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Something went wrong. Please try again.");
+    const second = submissions()[1]![1].body;
+    expect(second.vehicle_id).toBe("car-b");
+    expect(upload).toHaveBeenCalledTimes(6);
+    for (const key of ["registration_file_id", "insurance_file_id", "vehicle_photo_file_id"]) expect(second[key]).not.toBe(first[key]);
+    for (let index = 0; index < 3; index += 1) expect(upload.mock.calls[index + 3]![1]).toBe(upload.mock.calls[index]![1]);
+
+    await fireEvent.press(screen.getByRole("button", { name: "Send my car" }));
+    await screen.findByRole("status");
+    expect(upload).toHaveBeenCalledTimes(6);
+    expect(submissions()[2]![1].body).toEqual(submissions()[1]![1].body);
+    expect(second).toMatchObject({ plate_country_code: "NG", vehicle_type: "car", make: null, model: null, year: null, color: null });
+  });
+
+  it("sends the typed car details as the website does", async () => {
+    upload.mockImplementation(async (_token: string, file: PickedDocument) => `${file.name}-id`);
+    publicApi.POST.mockResolvedValue({ data: { status: "pending_review" } });
+    await show(<VehicleForm accessToken="access" cars={[]} />);
+    await fireEvent.changeText(screen.getByLabelText("Plate number"), "ABJ-714-KM");
+    await fireEvent.changeText(screen.getByLabelText("Year (optional)"), "2015");
+    await fireEvent.changeText(screen.getByLabelText("Make (optional)"), " Toyota ");
+    await fireEvent.changeText(screen.getByLabelText("Model (optional)"), "Corolla");
+    await fireEvent.changeText(screen.getByLabelText("Colour (optional)"), "Silver");
+    for (const label of ["Registration papers", "Insurance certificate", "Photo of the car"]) await choose(label);
+    await fireEvent.press(screen.getByRole("button", { name: "Send my car" }));
+    expect(await screen.findByRole("header", { name: "Car details sent" })).toBeTruthy();
+    expect(screen.getByRole("status")).toHaveTextContent("Terrax Media will check your car and email you about the next step.");
+    expect(publicApi.POST.mock.calls[0]![1].body).toMatchObject({
+      application_access_token: "access",
+      vehicle_id: null,
+      plate_number: "ABJ-714-KM",
+      plate_country_code: "NG",
+      vehicle_type: "car",
+      make: "Toyota",
+      model: "Corolla",
+      year: 2015,
+      color: "Silver",
+    });
+    expect(upload.mock.calls.every(([, , , purpose]) => purpose === "vehicle_evidence")).toBe(true);
+  });
+});
+
+describe("Driver agreement page (website agreement/[version]/page.tsx)", () => {
+  it("renders the current agreement and its trip-only GPS terms", async () => {
+    await show(<FullAgreement version="1" onClose={() => undefined} />);
+    expect(screen.getByRole("header", { name: "Driver agreement" })).toBeTruthy();
+    expect(screen.getByText("Terrax Media · Version 1")).toBeTruthy();
+    expect(screen.getByText(/GPS is tracked only while you are on a trip/)).toBeTruthy();
+    expect(screen.queryByText(/draft|placeholder/i)).toBeNull();
+  });
+
+  it.each(["2", "constructor", "__proto__"])("shows not found for unsupported version %s", async (version) => {
+    await show(<FullAgreement version={version} onClose={() => undefined} />);
+    expect(screen.getByRole("header", { name: "Page not found" })).toBeTruthy();
+    expect(screen.queryByText(/Version/)).toBeNull();
+  });
+});

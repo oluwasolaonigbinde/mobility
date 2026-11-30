@@ -1,7 +1,7 @@
 import { useFocusEffect } from "@react-navigation/native";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Linking, Pressable, StyleSheet, View } from "react-native";
-import { DRIVER_AGREEMENT_POINTS, DRIVER_AGREEMENT_VERSION } from "@web/lib/driver-agreement";
+import { StyleSheet, View } from "react-native";
+import { DRIVER_AGREEMENT_VERSION } from "@web/lib/driver-agreement";
 import {
   bankStatus,
   DOCUMENT_LABELS as labels,
@@ -9,7 +9,6 @@ import {
   DOCUMENTS_SEND_FAILED,
   documentNeedsAttention,
   documentStatusText,
-  filterBanks,
   missingFileMessage,
   personRenewal,
   renewalDetails,
@@ -18,26 +17,22 @@ import {
   vehicleApprovalLine,
   vehiclePausedLine,
   vehicleRenewal,
-  type Bank,
   type DocumentReview,
   type DriverDocuments,
   type RenewalTarget,
 } from "@web/lib/driver/document-renewals";
 import { CHECK_DETAILS, createDocumentUploads } from "@web/lib/files/document-upload";
 import { Button } from "../../components/Button";
-import { ChoiceField } from "../../components/ChoiceField";
+import { BankPicker } from "../../components/driver/BankPicker";
+import { DriverAgreement } from "../../components/driver/DriverAgreement";
 import { Field } from "../../components/Field";
 import { Panel } from "../../components/Panel";
 import { AppText } from "../../components/Text";
-import { TextLink } from "../../components/TextLink";
 import { discardTempFiles } from "../../jobs/temp-files";
-import { log } from "../../log/logger";
-import { useAppConfig } from "../../navigation/AppConfigContext";
-import { websitePathUrl } from "../../navigation/web-links";
 import { expoRandom } from "../../platform/expo";
 import { photoFileBody, pickDocument, sha256File, storageFetch } from "../../platform/files";
 import { uploadDocument, type PickedDocument } from "../../profile/document-upload";
-import { readBanks, readDocuments, sendRenewal } from "../../profile/profile-data";
+import { readDocuments, sendRenewal } from "../../profile/profile-data";
 import { useApiClients } from "../../runtime/hooks";
 import { colors, fonts, radius, text } from "../../theme/tokens";
 import { APP_COPY } from "../app-copy";
@@ -244,7 +239,6 @@ function RenewalForm({
   onSent: () => Promise<void>;
 }) {
   const { api } = useApiClients();
-  const { websiteBaseUrl } = useAppConfig();
   const { submissionId, vehicleId, kinds, replaceNin, replaceBank, needsAgreement } = target;
   const [uploads] = useState(() => createDocumentUploads<PickedDocument>(expoRandom.randomUUID));
   const requestId = useRef(expoRandom.randomUUID());
@@ -403,7 +397,7 @@ function RenewalForm({
             importantForAutofill="no"
             editable={!busy}
           />
-          <BankPicker disabled={busy} value={secrets.bank_code} onBank={(code) => setSecret("bank_code", code)} />
+          <BankPicker api={api} disabled={busy} value={secrets.bank_code} onBank={(code) => setSecret("bank_code", code)} />
           <AppText variant="muted">If your bank is missing, contact Terrax Media to add it.</AppText>
         </>
       ) : null}
@@ -423,13 +417,6 @@ function RenewalForm({
           onAgreed={(value) => {
             changed();
             setAgreed(value);
-          }}
-          onRead={() => {
-            try {
-              void Linking.openURL(websitePathUrl(websiteBaseUrl, `/apply/agreement/${DRIVER_AGREEMENT_VERSION}`));
-            } catch {
-              log.warn("link_refused");
-            }
           }}
         />
       ) : null}
@@ -512,128 +499,6 @@ function UploadControl({
   );
 }
 
-/** The website's `components/driver/bank-picker.tsx`: search, then choose from the named list. */
-function BankPicker({
-  disabled,
-  value,
-  onBank,
-}: {
-  disabled: boolean;
-  value: string;
-  onBank: (code: string) => void;
-}) {
-  const { api } = useApiClients();
-  const [banks, setBanks] = useState<Bank[]>([]);
-  const [query, setQuery] = useState("");
-  const [failed, setFailed] = useState(false);
-  const [attempt, setAttempt] = useState(0);
-  useEffect(() => {
-    let current = true;
-    readBanks(api)
-      .then((result) => {
-        if (current) {
-          setBanks(result);
-          setFailed(false);
-        }
-      })
-      .catch(() => {
-        if (current) setFailed(true);
-      });
-    return () => {
-      current = false;
-    };
-  }, [api, attempt]);
-  const filtered = filterBanks(banks, query);
-  const selected = banks.find((bank) => bank.code === value);
-  const choices = [
-    ...(selected && !filtered.some((bank) => bank.code === value) ? [selected] : []),
-    ...filtered,
-  ].map((bank) => ({ value: bank.code, label: bank.name }));
-  return (
-    <View style={styles.banks}>
-      <Field
-        label="Search banks"
-        value={query}
-        onChangeText={setQuery}
-        editable={!disabled}
-        placeholder="Type your bank's name"
-        autoCorrect={false}
-      />
-      <ChoiceField
-        label="Bank"
-        placeholder="Choose your bank"
-        choices={choices}
-        value={value}
-        onChange={onBank}
-        disabled={disabled || !banks.length}
-      />
-      {!banks.length && !failed ? (
-        <AppText role="status" variant="muted">
-          Loading banks…
-        </AppText>
-      ) : null}
-      {banks.length && !filtered.length ? (
-        <AppText role="status" variant="muted">
-          No banks found. Try another name.
-        </AppText>
-      ) : null}
-      {failed ? (
-        <View role="alert" style={styles.bankError}>
-          <AppText style={styles.error}>We couldn&apos;t load banks.</AppText>
-          <Button
-            title="Try again"
-            variant="ghost"
-            onPress={() => {
-              setFailed(false);
-              setAttempt(attempt + 1);
-            }}
-          />
-        </View>
-      ) : null}
-    </View>
-  );
-}
-
-/** The website's `components/driver/driver-agreement.tsx`, with its "I agree" box. */
-function DriverAgreement({
-  agreed,
-  disabled,
-  onAgreed,
-  onRead,
-}: {
-  agreed: boolean;
-  disabled: boolean;
-  onAgreed: (agreed: boolean) => void;
-  onRead: () => void;
-}) {
-  return (
-    <View role="group" accessibilityLabel="Driver agreement" style={styles.agreement}>
-      <AppText style={styles.agreementTitle}>Driver agreement</AppText>
-      <View style={styles.points}>
-        {DRIVER_AGREEMENT_POINTS.map((point) => (
-          <AppText key={point} variant="small">
-            • {point}
-          </AppText>
-        ))}
-      </View>
-      <TextLink title="Read the full agreement" onPress={onRead} textStyle={styles.agreementLink} />
-      <Pressable
-        accessibilityRole="checkbox"
-        accessibilityLabel="I agree"
-        accessibilityState={{ checked: agreed, disabled }}
-        disabled={disabled}
-        onPress={() => onAgreed(!agreed)}
-        style={styles.agree}
-      >
-        <View style={[styles.box, agreed ? styles.boxChecked : null]}>
-          {agreed ? <AppText style={styles.tick}>✓</AppText> : null}
-        </View>
-        <AppText variant="small">I agree</AppText>
-      </Pressable>
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
   title: { ...text.base, fontFamily: fonts.sansMedium },
   section: { marginTop: 16 },
@@ -660,22 +525,4 @@ const styles = StyleSheet.create({
   uploadState: { ...text.sm, fontFamily: fonts.sans, color: colors.amber },
   uploadButtons: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   pickProblem: { ...text.xs, color: colors.coral },
-  banks: { gap: 8 },
-  bankError: { gap: 4 },
-  agreement: { borderWidth: 1, borderColor: colors.edge, borderRadius: 12, padding: 16 },
-  agreementTitle: { ...text.base, fontFamily: fonts.sansSemibold, color: colors.ink },
-  points: { marginVertical: 12, gap: 8 },
-  agreementLink: { color: colors.cyan, textDecorationLine: "underline" },
-  agree: { marginTop: 16, flexDirection: "row", alignItems: "center", gap: 12, minHeight: 44 },
-  box: {
-    width: 20,
-    height: 20,
-    borderRadius: 4,
-    borderWidth: 1,
-    borderColor: colors.edge,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  boxChecked: { backgroundColor: colors.green, borderColor: colors.green },
-  tick: { fontSize: 14, lineHeight: 16, color: colors.panel },
 });

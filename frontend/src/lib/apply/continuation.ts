@@ -1,4 +1,7 @@
-import type { ApplicationContinuation } from "@/lib/api/audit-batch2";
+import type { components } from "@/lib/api/schema";
+
+/** The same type `lib/api/audit-batch2.ts` exports, read from the schema directly so the driver app can share this file. */
+type ApplicationContinuation = components["schemas"]["ApplicationContinuationRead"];
 
 const states: Record<ApplicationContinuation["state"], ApplicationContinuation["step"]> = {
   details_needed: "details",
