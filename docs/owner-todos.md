@@ -19,9 +19,9 @@ and remind the owner of the open ones at each update. Last updated 29 Nov 2026.
 - [ ] **Play listing extras.** A privacy policy page, plus a short video
   showing location tracking with the ongoing notification (Google asks for
   this for apps that track location from a notification-backed service).
-- [ ] **The client's own domain for the app.** Test builds talk to
-  `23-88-42-94.sslip.io`; real drivers need the client's domain (see Domain
-  below). Email links open the app only once the domain and permanent key exist.
+- [x] **The client's own domain for the app.** From the stage 5 test build,
+  the app talks to `https://terraxmedia.com` (live 30 Nov 2026). Email links
+  open the app directly only once the permanent key (above) exists.
 - [ ] **Read the app-only wording.** Lines written for the app, not taken from
   the website (screen-off tracking, sign-out refusals, battery advice, phone
   check). They will be listed in the stage 1 summary.
@@ -157,6 +157,8 @@ and remind the owner of the open ones at each update. Last updated 29 Nov 2026.
 - [ ] **Change the Hetzner password** (it was shared in chat).
 - [ ] **Paystack test webhook.** Point it at the Contabo preview's
   `/api/v1/webhooks/paystack`.
+- [ ] **Paystack (test mode):** point the webhook and callback URLs at
+  terraxmedia.com the next time you log in to Paystack.
 
 ## Done
 

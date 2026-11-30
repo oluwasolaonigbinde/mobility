@@ -50,7 +50,7 @@ CI has two jobs, both in `.github/workflows/ci.yml`:
   It uploads `cardvert-driver-preview-<short sha>.apk` as a run artifact, kept for
   30 days. It builds against the Hetzner preview
   (`EXPO_PUBLIC_API_BASE_URL` and `EXPO_PUBLIC_WEBSITE_BASE_URL` =
-  `https://23-88-42-94.sslip.io`) with package ID
+  `https://terraxmedia.com`) with package ID
   `com.terraxmedia.cardvert.driver.preview`.
 
 ### Test signing
