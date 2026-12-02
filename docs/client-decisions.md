@@ -946,7 +946,7 @@ since 18 Nov 2026.
 [REQ-043](requests.md) domain connection; [REQ-033](requests.md) which address (for example app.terraxmedia.com); [REQ-032](requests.md) residency and legal prerequisites.
 
 **History:**
-- **2026-11-27** — Owner switched the map back to OpenFreeMap ("maptiler p looks expensive", then "Yes go ahead , let's do the openfreemap thing"); MapTiler's free plan is non-commercial and Flex costs $30 a month (D178, REQ-344). Previously the map was MapTiler with a site-restricted key (D174).
+- **2026-11-27** — Owner switched the map back to OpenFreeMap ("maptiler p looks expensive", then "Yes go ahead , let's do the openfreemap thing"); MapTiler's free plan is non-commercial and Flex costs $30 a month (D178, REQ-344). Previously the map was MapTiler with a site-restricted key (D174). Built in `0802ce40`.
 - **2026-11-20** — Owner switched the map to MapTiler ("lets set up maptiler next") and supplied the MapTiler account (D174, REQ-338). Previously the map was the free OpenFreeMap style, which needed no account or key (D170). Built in `aea85d2d`.
 - **2026-11-19** — Owner chose the free OpenFreeMap street map ("Yes, free map", 18 Nov) and approved replacing MapTiler everywhere (D170, REQ-335). Previously maps were to come from MapTiler, which needs an account and a restricted key (D44).
 - **2026-11-18** — Preview deployed on the shared Contabo VPS from master `9485d03d` with capped memory. Release-template faults it found are logged as REQ-330, Built in `e7b027de`. Built on the server only; no repo commit.

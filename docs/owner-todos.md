@@ -13,6 +13,8 @@ and remind the owner of the open ones at each update. Last updated 29 Nov 2026.
   real app. Test builds use a test-only key that must never reach real
   drivers. Updates only install over an app signed with the same key, so this
   is chosen once.
+  The PM's Expo access token arrived on 2 Dec and works (Expo account
+  `terraxmedia`), so Expo can hold the key once you decide.
 - [ ] **Play Store account, app name and package ID.** Deferred by the owner
   on 27 Nov. Working placeholders: "Cardvert Driver",
   `com.terraxmedia.cardvert.driver`, Terrax Media's account.
@@ -162,3 +164,4 @@ and remind the owner of the open ones at each update. Last updated 29 Nov 2026.
 ## Done
 
 - 27 Nov 2026: MapTiler Flex plan no longer needed; the map goes back to free OpenFreeMap (REQ-344).
+- 2 Dec 2026: OpenFreeMap map live on terraxmedia.com (REQ-344).
