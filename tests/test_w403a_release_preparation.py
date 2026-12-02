@@ -292,7 +292,7 @@ def valid_release_environment(tmp_path: Path) -> dict[str, str]:
             "EMAIL_SMTP_PASSWORD": "Smtp-password-with-more-than-thirty-two-characters-2026!",
             "EMAIL_SMTP_STARTTLS": "true",
             "PRIVACY_LEGAL_APPROVAL_REFERENCE": "legal-approval-reference-2026-01",
-            "NEXT_PUBLIC_MAP_STYLE_URL": "https://tiles.openfreemap.org/styles/liberty",
+            "NEXT_PUBLIC_MAP_STYLE_URL": "https://cardvert.client-owned-domain.com/map/style.json",
             "SESSION_COOKIE_NAME": "__Host-cardvert_session",
             "ALLOW_DEMO_SEED": "false",
             "DEMO_LIVE_CAR_REFRESH": "false",
@@ -422,6 +422,32 @@ def test_production_compose_preserves_package_configuration_overrides() -> None:
     model["services"]["api"]["volumes"] = [{"type": "bind", "source": "/tmp", "target": "/app"}]
     with pytest.raises(ContractError):
         validate_compose_model(model)
+
+
+def test_compose_contract_allows_only_the_read_only_map_mount_on_the_edge() -> None:
+    model = production_model(profiles=("release",))
+    (mount,) = [v for v in model["services"]["edge"]["volumes"] if v["target"] == "/srv/map"]
+    assert (mount["type"], mount["source"], mount["read_only"]) == (
+        "bind",
+        "/opt/cardvert/map",
+        True,
+    )
+    validate_compose_model(model)
+
+    def reject(service: str, volume: dict) -> None:
+        changed = production_model(profiles=("release",))
+        changed["services"][service].setdefault("volumes", []).append(volume)
+        if service == "edge":
+            changed["services"]["edge"]["volumes"].remove(mount)
+        with pytest.raises(ContractError, match="unapproved host bind mount"):
+            validate_compose_model(changed)
+
+    reject("edge", {**mount, "read_only": False})
+    reject("edge", {**mount, "target": "/srv/other"})
+    reject("edge", {**mount, "source": "/opt/cardvert"})
+    reject("edge", {**mount, "source": "/"})
+    reject("edge", {**mount, "source": "map"})
+    reject("frontend", mount)
 
 
 def test_caddy_exposes_only_health_webhooks_native_driver_calls_and_frontend() -> None:
@@ -652,31 +678,33 @@ def test_release_environment_rejects_incomplete_live_authority(
         validate_release_environment(environment, allow_local_rehearsal=False)
 
 
-def test_release_environment_accepts_openfreemap_style(tmp_path: Path) -> None:
+def test_release_environment_accepts_the_self_hosted_map_style(tmp_path: Path) -> None:
     environment = valid_release_environment(tmp_path)
-    environment["NEXT_PUBLIC_MAP_STYLE_URL"] = "https://tiles.openfreemap.org/styles/liberty"
+    assert environment["NEXT_PUBLIC_MAP_STYLE_URL"] == (
+        environment["PUBLIC_ORIGIN"] + "/map/style.json"
+    )
     validate_release_environment(environment, allow_local_rehearsal=False)
 
 
 @pytest.mark.parametrize(
     "url",
     [
-        "http://tiles.openfreemap.org/styles/liberty",
-        "https://tiles.openfreemap.org.example.com/styles/liberty",
-        "https://tiles.openfreemap.org:443/styles/liberty",
-        "https://tiles.openfreemap.org:8443/styles/liberty",
-        "https://user@tiles.openfreemap.org/styles/liberty",
-        "https://tiles.openfreemap.org/styles/liberty?key=public",
-        "https://tiles.openfreemap.org/styles/liberty?",
-        "https://tiles.openfreemap.org/styles/liberty#fragment",
-        "https://tiles.example.com/styles/x",
-        "https://tiles.openfreemap.org/styles/",
-        "https://tiles.openfreemap.org/styles/Liberty",
-        "https://tiles.openfreemap.org/styles/liberty/extra",
-        "https://tiles.openfreemap.org/planet/liberty",
+        "http://cardvert.client-owned-domain.com/map/style.json",
+        "https://other.client-owned-domain.com/map/style.json",
+        "https://cardvert.client-owned-domain.com.example.com/map/style.json",
+        "https://cardvert.client-owned-domain.com:443/map/style.json",
+        "https://cardvert.client-owned-domain.com:8443/map/style.json",
+        "https://user@cardvert.client-owned-domain.com/map/style.json",
+        "https://cardvert.client-owned-domain.com/map/style.json?v=1",
+        "https://cardvert.client-owned-domain.com/map/style.json?",
+        "https://cardvert.client-owned-domain.com/map/style.json#fragment",
+        "https://cardvert.client-owned-domain.com/map/other.json",
+        "https://cardvert.client-owned-domain.com//map/style.json",
+        "https://cardvert.client-owned-domain.com/map/style.json/",
+        "https://tiles.openfreemap.org/styles/liberty",
         "https://api.maptiler.com/maps/streets-v2/style.json",
-        " https://tiles.openfreemap.org/styles/liberty",
-        "https://tiles.openfreemap.org/styles/liberty\n",
+        " https://cardvert.client-owned-domain.com/map/style.json",
+        "https://cardvert.client-owned-domain.com/map/style.json\n",
     ],
 )
 def test_release_environment_rejects_other_map_style_urls(tmp_path: Path, url: str) -> None:
@@ -951,6 +979,7 @@ def test_release_environment_preserves_explicit_local_rehearsal(tmp_path: Path) 
             ),
             "OBJECT_STORAGE_ENDPOINT_URL": "http://minio:9000/private",
             "OBJECT_STORAGE_PUBLIC_ENDPOINT_URL": "http://localhost:9000/private",
+            "NEXT_PUBLIC_MAP_STYLE_URL": "https://cardvert-rehearsal.local/map/style.json",
         }
     )
 

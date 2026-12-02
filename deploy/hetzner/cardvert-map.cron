@@ -1,0 +1,14 @@
+# /etc/cron.d/cardvert-map — monthly rebuild of the self-hosted Nigeria map (D180, REQ-349).
+# Install (as root on the host, from a checkout of the deployed commit):
+#   install -m 755 deploy/hetzner/build-nigeria-map.sh /opt/cardvert/build-nigeria-map.sh
+#   install -m 644 deploy/hetzner/map/style.template.json /opt/cardvert/map-style.template.json
+#   install -m 644 deploy/hetzner/cardvert-map.cron /etc/cron.d/cardvert-map
+# A failed build only writes to the log; the live map keeps serving the last good build.
+SHELL=/bin/bash
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+MAP_DATA_DIR=/opt/cardvert/map
+MAP_WORK_DIR=/opt/cardvert/map-work
+MAP_STYLE_TEMPLATE=/opt/cardvert/map-style.template.json
+
+# 02:30 on the 3rd of each month (Geofabrik publishes daily; any night works).
+30 2 3 * * root /opt/cardvert/build-nigeria-map.sh https://terraxmedia.com >>/opt/cardvert/map-build.log 2>&1

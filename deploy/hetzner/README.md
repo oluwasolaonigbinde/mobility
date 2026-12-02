@@ -21,10 +21,13 @@ origin in [s3-cors.json](s3-cors.json) before any separately approved applicatio
 Long-lived keys, signature updates, off-host backup and retention remain
 operator responsibilities. Bank/NIN encryption stays in the application key ring.
 
-The street map uses the free OpenFreeMap style (D178):
-`NEXT_PUBLIC_MAP_STYLE_URL=https://tiles.openfreemap.org/styles/liberty`, with
-no key or query string. It is bundled into the frontend image and needs a
-rebuild to change. No credential is present in the template. Residency is REQ-032's legal
+The street map is self-hosted (D180): `build-nigeria-map.sh` builds a
+Nigeria-only map into `MAP_DATA_DIR`, which the edge serves read-only at `/map/`.
+Set `NEXT_PUBLIC_MAP_STYLE_URL` to `PUBLIC_ORIGIN` plus `/map/style.json`; it is
+bundled into the frontend image and needs a rebuild to change.
+[map/style.template.json](map/style.template.json) is the pinned style and
+[cardvert-map.cron](cardvert-map.cron) the monthly rebuild; the
+[runbook](../../docs/runbook.md) has the steps. Residency is REQ-032's legal
 decision, never a template default.
 
 W1B identifiers renumbered at merge on 2026-10-06: Compose REQ-108 → REQ-117, wording REQ-112 → REQ-116, D62 → D68, architecture v1.117 → v1.125. Master identifiers retain their meanings.

@@ -1376,7 +1376,7 @@ before implementation).
    │ source of      │   │ (analytics→fraud→ │   │ • WhatsApp/SMS/email providers  │
    │ truth (P2)     │   │  impress.→payout) │   │ • S3-compatible object storage  │
    │ + new domains: │   │ payout release    │   │   (creatives, KYC docs, photos) │
-   │ billing, files,│   │ retention purge   │   │ • Map tiles (OpenFreeMap, D178) │
+   │ billing, files,│   │ retention purge   │   │ • Map data (Geofabrik, D180)    │
    │ notifications, │   │ notification send │   │ • Sentry (both tiers)           │
    │ audience       │   │ budget/activity   │   └─────────────────────────────────┘
    └────────────────┘   │ sweeps, webhooks  │
@@ -3568,11 +3568,13 @@ Render/AWS and MapTiler replaces Mapbox. `deploy/hetzner/` and
 `docs/deployment-templates.md` reuse the standalone Compose/Caddy release
 topology and existing S3 adapter, with blank secrets and no chosen region.
 Application bank/NIN key custody remains in the key ring; no KMS is claimed.
-D178 (restoring D170) uses OpenFreeMap: the build-time MapLibre style is
-`https://tiles.openfreemap.org/styles/liberty` with no key, the CSP allows only
-`https://tiles.openfreemap.org` in connect-src and img-src, and the release
-contract accepts only `https://tiles.openfreemap.org/styles/<name>` (`<name>`
-matching `[a-z0-9_-]+`) with no port, userinfo, query or fragment.
+D180 self-hosts a Nigeria-only street map: the build-time MapLibre style is
+`<PUBLIC_ORIGIN>/map/style.json`, served by the edge from the read-only
+`MAP_DATA_DIR` mount at `/srv/map` together with fonts, sprites and one PMTiles
+archive (OpenMapTiles schema, zoom 0-14) that `deploy/hetzner/build-nigeria-map.sh`
+builds monthly with Planetiler from the Geofabrik extract. The CSP names no map
+host, and the release contract accepts only `PUBLIC_ORIGIN + "/map/style.json"`
+exactly. Outside Nigeria the map is blank.
 Compose gains private ClamAV with persistent signatures, outbound update
 access and health dependencies, and explicit configurable WEB_CONCURRENCY
 (default two). Release and recovery allow 900 seconds for scanner/application
@@ -4873,3 +4875,11 @@ Money semantics outside D164 are unchanged. Launch gates are unchanged.
 - D179: the real Android app (`com.terraxmedia.cardvert.driver`) is signed with one permanent key, held by the client's Expo account (project `cardvert-driver`) with copies in GitHub Actions secrets `ANDROID_RELEASE_*`. Builds stay in GitHub Actions; no EAS Build.
 - New manual workflow `.github/workflows/driver-app-release.yml` (master only) builds the release package with App Links on, checks the signer against the pinned certificate fingerprint and the manifest's package and App Links, and uploads the APK. The pull-request `android_apk` job and its test key are unchanged.
 - §23's App Links text: the website's `assetlinks.json` serves the permanent key's fingerprint for `com.terraxmedia.cardvert.driver`; `staging.env.example` and `production.env.example` carry both values. §9 baselines and launch gates are unchanged.
+
+## Amendment / changelog 1.187 - REQ-349 / D180 (self-hosted Nigeria street map, 2 Dec 2026)
+
+- D180 supersedes D178's provider: the street map is a Nigeria-only PMTiles archive built from the Geofabrik extract with a digest-pinned Planetiler image (`deploy/hetzner/build-nigeria-map.sh`), drawn by MapLibre through the `pmtiles` protocol (package `pmtiles` 4.5.0, registered once in `frontend/src/lib/map/config.ts`). The style is the pinned template `deploy/hetzner/map/style.template.json` (OpenFreeMap Liberty without its shaded-relief layer); fonts and sprites are copied once from OpenFreeMap. Outside Nigeria the map is blank.
+- The edge serves `/map/*` from the read-only bind mount `${MAP_DATA_DIR}:/srv/map` (required in Compose and both env templates): `style.json` with `Cache-Control: no-cache`, everything else `public, max-age=86400`. The route sits before the website handler and is not on the native driver list. `scripts/release_contract.py` allows this one extra edge bind mount only read-only, at `/srv/map`, from an absolute directory named `map`.
+- The CSP drops `https://tiles.openfreemap.org` from connect-src and img-src; map traffic is same-origin. The release contract accepts only `PUBLIC_ORIGIN + "/map/style.json"`.
+- A build validates the archive (PMTiles v3 header, minimum size), fonts (all ranges, not gzip-encoded), sprites and the style's fetch URLs (only `<SITE>/map/`) before swapping `style.json` atomically. A failure leaves the live map untouched. Only the current and previous archives are kept. `/etc/cron.d/cardvert-map` rebuilds monthly; failures are only logged.
+- §9 baselines are unchanged: no route or response schema changed. Launch gates are unchanged.

@@ -107,7 +107,7 @@ a fixed Terrax-van hero and actual artwork alongside the real campaign map;
 driver jobs put the actual frozen advert on the same van with Where to drive
 and Avoid chips. Wallet for money figures; megaphone for campaigns. Maps show
 actual areas with the existing component and activeMapStyle; no drawn roads or
-landmarks for a real campaign. The street map is OpenFreeMap (D178). Admin is plain white,
+landmarks for a real campaign. The street map is our self-hosted Nigeria map (D180). Admin is plain white,
 minimal and spacious through shared styling, with existing behaviour/drawers.
 One Account combines company and sign-in details; invoices live only in Billing,
 linked from campaigns; Billing's approved design stays. Campaigns has a simple
@@ -586,7 +586,7 @@ For daily-rate work, **each stop of up to
 continuous stop adds no distance (D39b, D43d).
 
 **History:**
-- **2026-12-02** — Owner: the real Android app is signed with one permanent key held by Expo in the client's account, with copies in GitHub secrets for builds (D179 / REQ-348). The PM tests the real app from a public download link. Previously the signing key was an open owner decision.
+- **2026-12-02** — Owner: the real Android app is signed with one permanent key held by Expo in the client's account, with copies in GitHub secrets for builds (D179 / REQ-348). The PM tests the real app from a public download link. Previously the signing key was an open owner decision. Built in `668cf0ae`.
 - **2026-11-29** — Owner: in the Android app a trip belongs to the phone that started it; another device signed in as the same driver sees it running elsewhere and sends no points or End. No takeover and no per-trip token; the server's existing rules decide what counts, and the web `/driver` device-change continuation (D142) is unchanged (D177 / REQ-343). Stage 1 (tracking core) built in `ab32ff1c`, merged as `dca8cad4`; stage 2 (jobs, installation photos) built in `051eb3ab`, merged as `adae9329`; stage 3 (earnings, trip breakdown, holds, disputes) built in `2d72ef50`, merged as `2a045c1c`; stage 4 (help, notifications, profile, document renewals, phone verification) built in `320cfbb0`, merged as `ebca78a5`; stage 5 (apply, onboarding, account setup) built in `4a6f237d`, merged as `1e19439c`. Built in `4a6f237d` (all five stages merged; REQ-343 done).
 - **2026-11-27** — Client, via owner: the driver app becomes its own standalone Android app, needed now for the pilot, with screen-off tracking (D177 / REQ-343). Previously the pilot used the screen-on installable web app and native background tracking was to come after the pilot (Q10, D3).
 - **2026-11-04** - REQ-290: raw driver support presentation was removed while Phone check and plain support copy remain. Built in `fc041a64`.
@@ -922,10 +922,11 @@ drivers, vehicles and advertisers.
 **Current rule:** Terrax owns the cloud accounts and domain, with developer
 access (Q32). Hosting, database and file storage on **Hetzner**; email from
 **Postmark** (support@terraxmedia.com); **ClamAV** file checking; domain
-**terraxmedia.com** (D44, client answers items 9–16). The street map is the free
-**OpenFreeMap** style, drawn with MapLibre, with no account or key. Viewers'
-browsers fetch its tiles directly, and the style's OpenFreeMap, OpenMapTiles and
-OpenStreetMap credit stays on the map (D178, REQ-344). Bank and
+**terraxmedia.com** (D44, client answers items 9–16). The street map is our own
+**Nigeria-only copy**, hosted on our server and drawn with MapLibre, with no
+account, key or outside map service. Outside Nigeria the map is blank. It is
+rebuilt automatically each month from OpenStreetMap data, and the OpenFreeMap,
+OpenMapTiles and OpenStreetMap credit stays on the map (D180, REQ-349). Bank and
 NIN encryption keys stay in Cardvert's own key ring, because Hetzner has no
 key-management service (D44).
 Every process explicitly selects its environment. Outside local/test operation,
@@ -950,6 +951,7 @@ since 18 Nov 2026.
 [REQ-043](requests.md) domain connection; [REQ-033](requests.md) which address (for example app.terraxmedia.com); [REQ-032](requests.md) residency and legal prerequisites.
 
 **History:**
+- **2026-12-02** — Owner chose a Nigeria-only copy of the map hosted on our own server ("i agree with you, the nigeriaon only copy map is it sth that cant be done now?"), so Cardvert relies on no outside map service; outside Nigeria the map is blank (D180, REQ-349). Previously the map was the free OpenFreeMap style, with viewers' browsers fetching OpenFreeMap's tiles directly (D178).
 - **2026-11-27** — Owner switched the map back to OpenFreeMap ("maptiler p looks expensive", then "Yes go ahead , let's do the openfreemap thing"); MapTiler's free plan is non-commercial and Flex costs $30 a month (D178, REQ-344). Previously the map was MapTiler with a site-restricted key (D174). Built in `0802ce40`.
 - **2026-11-20** — Owner switched the map to MapTiler ("lets set up maptiler next") and supplied the MapTiler account (D174, REQ-338). Previously the map was the free OpenFreeMap style, which needed no account or key (D170). Built in `aea85d2d`.
 - **2026-11-19** — Owner chose the free OpenFreeMap street map ("Yes, free map", 18 Nov) and approved replacing MapTiler everywhere (D170, REQ-335). Previously maps were to come from MapTiler, which needs an account and a restricted key (D44).

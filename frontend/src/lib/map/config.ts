@@ -5,18 +5,23 @@
  * code change. The default is a local, provider-neutral schematic background
  * with no network source.
  *
- * OpenFreeMap supplies the keyless Liberty map style (D178). NEXT_PUBLIC_MAP_STYLE_URL
- * is its complete HTTPS style URL, frozen into the frontend build. Keep the
- * style's attribution visible.
+ * The street map is self-hosted (D180): NEXT_PUBLIC_MAP_STYLE_URL is
+ * `<PUBLIC_ORIGIN>/map/style.json`, frozen into the frontend build. Its Nigeria
+ * tiles are one PMTiles archive read through the `pmtiles://` protocol
+ * registered below. Keep the style's attribution visible.
  * Go-live provider/account/licence gates remain in docs/deployment-templates.md.
  */
-import { setWorkerUrl, type StyleSpecification } from "maplibre-gl";
+import { addProtocol, setWorkerUrl, type StyleSpecification } from "maplibre-gl";
 import mapLibrePackage from "maplibre-gl/package.json";
+import { Protocol } from "pmtiles";
 
 // prebuild/predev copy both worker dependencies from this installed version.
 // Keep the worker same-origin and independent of the page's current URL.
 export const MAP_WORKER_URL = `/maplibre/${mapLibrePackage.version}/maplibre-gl-worker.mjs`;
-if (typeof window !== "undefined") setWorkerUrl(MAP_WORKER_URL);
+if (typeof window !== "undefined") {
+  setWorkerUrl(MAP_WORKER_URL);
+  addProtocol("pmtiles", new Protocol().tile);
+}
 
 export const LOCAL_SCHEMATIC_STYLE: StyleSpecification = {
   version: 8,
