@@ -939,18 +939,16 @@ Existing worker recovery redelivers only proven transient transaction aborts
 (`40P01`/`40001`) after rollback and session release, under the existing attempt
 ceiling; sanitized driver error codes keep failure diagnosis private.
 
-**Interim preview host (owner, 17 Nov 2026; REQ-329):** until the Hetzner server
-is bought, the client preview runs on the owner's personal Contabo VPS with demo
-data, Paystack test keys and email off. The Terrax Hetzner account exists; its
-8 GB CX33 is sold out, and the owner won't pay about $43 a month for the CPX32.
-The VPS also hosts the owner's other software, so Cardvert runs with capped memory.
-Its Caddy is the server's single public edge. Live at https://213-199-54-25.sslip.io
-since 18 Nov 2026.
+**Preview host:** the client preview runs only on the Hetzner server at
+https://terraxmedia.com. The interim Contabo preview was retired on 2 Dec 2026
+(REQ-351): its Cardvert addresses redirect to terraxmedia.com, and it still
+serves the homepage mock-ups until the client picks one.
 
 **Still open:** [REQ-050](requests.md) Postmark account (the Hetzner account and the preview server at 23.88.42.94, running since 19 Nov 2026, exist; the street map needs no account);
 [REQ-043](requests.md) domain connection; [REQ-033](requests.md) which address (for example app.terraxmedia.com); [REQ-032](requests.md) residency and legal prerequisites.
 
 **History:**
+- **2026-12-02** — Owner retired the Contabo preview; terraxmedia.com on Hetzner is the only preview (REQ-351). Previously the client preview also ran on the owner's Contabo VPS at https://213-199-54-25.sslip.io (REQ-329). Done on the server only; no repo commit.
 - **2026-12-02** — Owner chose a Nigeria-only copy of the map hosted on our own server ("i agree with you, the nigeriaon only copy map is it sth that cant be done now?"), so Cardvert relies on no outside map service; outside Nigeria the map is blank (D180, REQ-349). Previously the map was the free OpenFreeMap style, with viewers' browsers fetching OpenFreeMap's tiles directly (D178). Built in `b0e67bb2`.
 - **2026-11-27** — Owner switched the map back to OpenFreeMap ("maptiler p looks expensive", then "Yes go ahead , let's do the openfreemap thing"); MapTiler's free plan is non-commercial and Flex costs $30 a month (D178, REQ-344). Previously the map was MapTiler with a site-restricted key (D174). Built in `0802ce40`.
 - **2026-11-20** — Owner switched the map to MapTiler ("lets set up maptiler next") and supplied the MapTiler account (D174, REQ-338). Previously the map was the free OpenFreeMap style, which needed no account or key (D170). Built in `aea85d2d`.

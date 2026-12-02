@@ -132,7 +132,7 @@ and remind the owner of the open ones at each update. Last updated 29 Nov 2026.
 ## Decisions and approvals waiting
 
 - [ ] **REQ-337 / REQ-339 (PR #50).** Browser check on Hetzner first, or merge
-  now; then the Contabo deploy.
+  now.
 - [ ] **REQ-341 copy fixes (PR #51).** Approve the payment-mismatch wording
   ("Transfer recorded but not applied: the amount doesn't match the expected
   amount."), and the 24 copy questions still open.
@@ -144,18 +144,11 @@ and remind the owner of the open ones at each update. Last updated 29 Nov 2026.
   This work is on the laptop; OK to commit and merge.
 - [ ] **Firefly gap analysis.** Record it as a request? Answer the eight client
   decisions in its section 1.7, and delete the old Claude doc yourself.
-- [ ] **Contabo preview.** Turn on live demo cars there? When to retire it?
-  The map switch back to OpenFreeMap (REQ-344) has to be deployed to Contabo
-  from the laptop, because this server's account can't touch it.
-  The self-hosted Nigeria map (REQ-349) replaces it: a Contabo redeploy also
-  needs the map build (`deploy/hetzner/build-nigeria-map.sh`) run there first.
 - [ ] **MapTiler account.** No longer used after REQ-344; close it if you like.
 
 ## Account housekeeping
 
 - [ ] **Change the Hetzner password** (it was shared in chat).
-- [ ] **Paystack test webhook.** Point it at the Contabo preview's
-  `/api/v1/webhooks/paystack`.
 - [ ] **Paystack (test mode):** point the webhook and callback URLs at
   terraxmedia.com the next time you log in to Paystack.
 
@@ -166,4 +159,5 @@ and remind the owner of the open ones at each update. Last updated 29 Nov 2026.
 - 2 Dec 2026: permanent signing key decided: Expo holds it in the client's account (REQ-348, D179).
 - 2 Dec 2026: PM test link for the real app: https://github.com/oluwasolaonigbinde/mobility/releases/tag/driver-app-pm-test-1 (REQ-348).
 - 2 Dec 2026: self-hosted Nigeria map live on terraxmedia.com (REQ-349, D180).
+- 2 Dec 2026: Contabo preview retired; terraxmedia.com is the only preview (REQ-351).
 - 2 Dec 2026: iPhone testers can try the app in Expo Go; instructions: https://github.com/oluwasolaonigbinde/mobility/releases/tag/driver-app-iphone-preview-1 (REQ-350).
