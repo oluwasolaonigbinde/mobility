@@ -13,8 +13,9 @@ and error wording. The website stays unchanged.
 | Language | TypeScript 5.9.3, `strict` plus `noUncheckedIndexedAccess` (same as the website) |
 
 Every dependency is pinned to an exact version (`.npmrc` has `save-exact=true`).
-Expo-managed native modules use the versions bundled with SDK 58.0.26. No Expo
-account, EAS or paid service is used.
+Expo-managed native modules use the versions bundled with SDK 58.0.26. The client's
+Expo account only stores the permanent signing key (see "Release signing"); builds
+do not use EAS, and no paid service is used.
 
 ## Commands
 
@@ -38,9 +39,9 @@ APKs are built **only in GitHub Actions** (the `android_apk` job in
 only, with no Gradle) can be used to check that Metro resolves everything.
 
 Test builds use a throwaway signing key kept as a GitHub Actions secret (never in
-the repo). A stable key for real drivers is a separate decision for the owner.
+the repo). The real app is signed with the permanent key (see "Release signing").
 
-CI has two jobs, both in `.github/workflows/ci.yml`:
+CI has two jobs, both in `.github/workflows/ci.yml`, and one manual workflow:
 
 - `driver_app` runs on every push and pull request. It installs `frontend/` and then
   `driver-app/` dependencies, and runs `typecheck`, `lint` and `test:coverage`.
@@ -52,6 +53,36 @@ CI has two jobs, both in `.github/workflows/ci.yml`:
   (`EXPO_PUBLIC_API_BASE_URL` and `EXPO_PUBLIC_WEBSITE_BASE_URL` =
   `https://terraxmedia.com`) with package ID
   `com.terraxmedia.cardvert.driver.preview`.
+- `.github/workflows/driver-app-release.yml` ("Driver app release APK") runs only when
+  started by hand (Actions → Run workflow) and refuses any branch but `master`. It
+  builds the real app, `com.terraxmedia.cardvert.driver`, against
+  `https://terraxmedia.com` with App Links on, signs it with the permanent key, and
+  fails unless the signer, package and App Links intent filter are right. It uploads
+  `cardvert-driver-<short sha>.apk`, kept for 90 days.
+
+### Release signing
+
+The permanent key for the real app (REQ-348, D179). Every update to the real app must
+be signed with it, so it is chosen once.
+
+- The client's Expo account holds the master copy: project `@terraxmedia/cardvert-driver`,
+  Android credentials for `com.terraxmedia.cardvert.driver`, default build credentials
+  `release`. The key is also in GitHub Actions secrets `ANDROID_RELEASE_KEYSTORE_BASE64`,
+  `ANDROID_RELEASE_KEYSTORE_PASSWORD`, `ANDROID_RELEASE_KEY_ALIAS` and
+  `ANDROID_RELEASE_KEY_PASSWORD`, and outside the repo on the dev server
+  (`docs/account-access.md`, git-ignored, says where and holds the password).
+- PKCS12, RSA 2048, alias `cardvert-driver`, subject
+  `CN=Cardvert Driver, O=Terrax Media, C=NG`, valid to 2 Dec 2056. Made with OpenSSL.
+- Certificate SHA-256 fingerprint (public):
+  `BF:D5:61:E6:90:69:D3:6A:CE:17:A2:28:BD:23:AF:BC:B6:FA:CE:EA:C2:FA:BB:47:C3:26:34:8F:EB:23:AE:7E`.
+  The release workflow pins it, and the website serves it in
+  `/.well-known/assetlinks.json` (`ANDROID_APP_LINK_SHA256_FINGERPRINT` with
+  `ANDROID_APP_LINK_PACKAGE=com.terraxmedia.cardvert.driver` on the host).
+- Play Store: at enrolment, upload this key as the **app signing key** (Play's "use
+  existing key"). If Google makes its own signing key instead, phones that installed
+  this APK directly can never take a Play update, and `assetlinks.json` would need
+  Google's fingerprint.
+- `versionCode` is still 1. Raise it before any Play upload.
 
 ### Test signing
 
@@ -513,12 +544,11 @@ app over the form, so nothing typed is lost.
 ## App Links
 
 `/apply` and `/driver-account-setup` links from Cardvert emails can open in the app,
-never `/reset-password` (staff and advertiser reset emails share it). They stay off
-until a stable signing key exists: with `CARDVERT_ANDROID_APP_LINK_SHA256_FINGERPRINT`
+never `/reset-password` (staff and advertiser reset emails share it). They are on only
+in the release build (see "Release signing"): with `CARDVERT_ANDROID_APP_LINK_SHA256_FINGERPRINT`
 unset no intent filter is emitted, and the website's `/.well-known/assetlinks.json`
-answers 404 while its `ANDROID_APP_LINK_SHA256_FINGERPRINT` is blank (set
-`ANDROID_APP_LINK_PACKAGE=com.terraxmedia.cardvert.driver` for the real app). Until
-then the links are pasted. `src/navigation/app-links.tsx` sends an opened link
+answers 404 while its `ANDROID_APP_LINK_SHA256_FINGERPRINT` is blank. The test APK
+has no App Links, so there the links are pasted. `src/navigation/app-links.tsx` sends an opened link
 through the same parser as a pasted one, hands only its token to the screen in memory
 (`application-link.ts`, `account-setup.ts`), reads the launch link once per process,
 and drops a link opened while a driver is signed in.

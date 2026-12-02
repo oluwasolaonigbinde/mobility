@@ -9,15 +9,11 @@ and remind the owner of the open ones at each update. Last updated 29 Nov 2026.
 
 ## Before real drivers use the Android app (REQ-343)
 
-- [ ] **Permanent signing key.** Decide who holds the release key for the
-  real app. Test builds use a test-only key that must never reach real
-  drivers. Updates only install over an app signed with the same key, so this
-  is chosen once.
-  The PM's Expo access token arrived on 2 Dec and works (Expo account
-  `terraxmedia`), so Expo can hold the key once you decide.
 - [ ] **Play Store account, app name and package ID.** Deferred by the owner
   on 27 Nov. Working placeholders: "Cardvert Driver",
-  `com.terraxmedia.cardvert.driver`, Terrax Media's account.
+  `com.terraxmedia.cardvert.driver`, Terrax Media's account. At Play
+  enrolment, upload the permanent key (held by Expo, D179) as the app signing
+  key, or phones that installed the APK directly can't update from Play.
 - [ ] **Play listing extras.** A privacy policy page, plus a short video
   showing location tracking with the ongoing notification (Google asks for
   this for apps that track location from a notification-backed service).
@@ -165,3 +161,4 @@ and remind the owner of the open ones at each update. Last updated 29 Nov 2026.
 
 - 27 Nov 2026: MapTiler Flex plan no longer needed; the map goes back to free OpenFreeMap (REQ-344).
 - 2 Dec 2026: OpenFreeMap map live on terraxmedia.com (REQ-344).
+- 2 Dec 2026: permanent signing key decided: Expo holds it in the client's account (REQ-348, D179).

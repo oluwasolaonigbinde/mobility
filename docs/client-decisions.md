@@ -570,6 +570,9 @@ locked, with Android's ongoing "tracking active" notification. The app covers
 the whole driver journey, from applying to earnings and help, so a driver never
 needs the website. Drivers need an Android phone; there are no iPhone drivers. The installable web driver app at
 `/driver` stays for now (client, via owner, 27 Nov 2026; D177 / REQ-343).
+The real Android app is signed with one permanent key held by Expo in the
+client's account, with copies in GitHub secrets for builds (owner, 2 Dec 2026;
+D179 / REQ-348).
 Drivers can continue and end a trip on a new phone while keeping miles already
 received; a location gap over 15 minutes holds pay for review (owner,
 27–29 October 2026, D142 / REQ-259). End remains available after location
@@ -583,6 +586,7 @@ For daily-rate work, **each stop of up to
 continuous stop adds no distance (D39b, D43d).
 
 **History:**
+- **2026-12-02** — Owner: the real Android app is signed with one permanent key held by Expo in the client's account, with copies in GitHub secrets for builds (D179 / REQ-348). The PM tests the real app from a public download link. Previously the signing key was an open owner decision.
 - **2026-11-29** — Owner: in the Android app a trip belongs to the phone that started it; another device signed in as the same driver sees it running elsewhere and sends no points or End. No takeover and no per-trip token; the server's existing rules decide what counts, and the web `/driver` device-change continuation (D142) is unchanged (D177 / REQ-343). Stage 1 (tracking core) built in `ab32ff1c`, merged as `dca8cad4`; stage 2 (jobs, installation photos) built in `051eb3ab`, merged as `adae9329`; stage 3 (earnings, trip breakdown, holds, disputes) built in `2d72ef50`, merged as `2a045c1c`; stage 4 (help, notifications, profile, document renewals, phone verification) built in `320cfbb0`, merged as `ebca78a5`; stage 5 (apply, onboarding, account setup) built in `4a6f237d`, merged as `1e19439c`. Built in `4a6f237d` (all five stages merged; REQ-343 done).
 - **2026-11-27** — Client, via owner: the driver app becomes its own standalone Android app, needed now for the pilot, with screen-off tracking (D177 / REQ-343). Previously the pilot used the screen-on installable web app and native background tracking was to come after the pilot (Q10, D3).
 - **2026-11-04** - REQ-290: raw driver support presentation was removed while Phone check and plain support copy remain. Built in `fc041a64`.
