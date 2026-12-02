@@ -158,14 +158,27 @@ test("activity filters by person and Nigeria day", async ({ page }) => {
   await loginAsAdmin(page);
   await page.goto("/admin/administration/activity");
   const filters = page.getByRole("search", { name: "Filter activity" });
-  // Each change applies at once; there is no Show button.
+  // Each change applies at once (a new page load); there is no Show button.
   await expect(filters.getByRole("button", { name: "Show" })).toHaveCount(0);
-  await filters.getByLabel("Person").selectOption({ label: "Folashade Akinwale" });
-  await expect(page).toHaveURL(/person=[0-9a-f-]{36}/);
-  await filters.getByLabel("From").fill(lagosToday());
-  await expect(page).toHaveURL(new RegExp(`from=${lagosToday()}`));
-  await filters.getByLabel("To").fill(lagosToday());
-  await expect(page).toHaveURL(new RegExp(`to=${lagosToday()}`));
+  const apply = async (change: () => Promise<unknown>, url: RegExp) => {
+    // The form applies changes once the page is interactive.
+    await page.waitForLoadState("networkidle");
+    await change();
+    await expect(page).toHaveURL(url);
+  };
+  await apply(
+    () =>
+      filters.getByLabel("Person", { exact: true }).selectOption({ label: "Folashade Akinwale" }),
+    /person=[0-9a-f-]{36}/,
+  );
+  await apply(
+    () => filters.getByLabel("From", { exact: true }).fill(lagosToday()),
+    new RegExp(`from=${lagosToday()}`),
+  );
+  await apply(
+    () => filters.getByLabel("To", { exact: true }).fill(lagosToday()),
+    new RegExp(`to=${lagosToday()}`),
+  );
   const table = page.getByRole("table", { name: "Activity" });
   await expect(table.getByRole("row").filter({ hasText: "Signed in" }).first()).toBeVisible();
   await expect(filters.getByRole("link", { name: "Clear" })).toBeVisible();
@@ -187,6 +200,10 @@ test("the shell is keyboard operable: skip link and, on a phone, the drawer", as
   page,
 }, testInfo) => {
   await loginAsAdmin(page);
+  // A fresh page load: after the sign-in form, the browser resumes Tab order from where
+  // the form was, not from the top of the new page.
+  await page.goto("/admin");
+  await page.waitForLoadState("networkidle");
   await page.keyboard.press("Tab");
   const skip = page.getByRole("link", { name: "Skip to content" });
   await expect(skip).toBeFocused();

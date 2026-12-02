@@ -537,7 +537,7 @@ async def staff_notice_recipients(session: AsyncSession, department: str) -> lis
     members = list(
         await session.scalars(
             select(User.id)
-            .where(*active_staff, User.staff_departments.any(department))
+            .where(*active_staff, User.staff_departments.contains([department]))
             .order_by(User.id)
         )
     )

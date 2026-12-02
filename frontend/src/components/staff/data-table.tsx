@@ -112,7 +112,12 @@ export function TableToolbar({
       {filters.map((filter) => (
         <label key={filter.name}>
           {filter.label}
-          <select name={filter.name} defaultValue={filter.value ?? ""}>
+          <select
+            name={filter.name}
+            defaultValue={filter.value ?? ""}
+            // Named by its label alone; wrapped in the label, it would also take every option.
+            aria-label={filter.label}
+          >
             {filter.options.map((option) => (
               <option key={option.value} value={option.value}>
                 {option.label}

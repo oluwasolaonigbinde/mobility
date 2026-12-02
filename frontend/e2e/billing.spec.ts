@@ -66,7 +66,10 @@ test("admin company update persists and is visible to the advertiser", async ({ 
   await page.getByLabel("Billing contact").fill(billingContact);
   await page.getByRole("button", { name: "Save company profile" }).click();
   await expect(page).toHaveURL(/saved=1/, { timeout: 20_000 });
-  await expect(page.getByRole("status")).toContainText("Company profile saved.");
+  // The staff shell's toast region is also a status; check the page's own message.
+  await expect(page.getByRole("status").filter({ hasText: "Company profile saved." })).toHaveText(
+    "Company profile saved.",
+  );
   await page.reload();
   await expect(page.getByLabel("Billing contact")).toHaveValue(billingContact);
 

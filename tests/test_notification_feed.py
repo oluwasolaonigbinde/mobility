@@ -832,6 +832,10 @@ def test_staff_notification_links_use_the_signed_in_role_and_canonical_route(not
             channel=NotificationChannel.IN_APP,
             payload={"complaint_id": str(complaint_id), "action_url": "https://attacker.invalid"},
             created_at=datetime.now(UTC),
+            # REQ-346 R4: an alert notice opens its owning department's view.
+            staff_department=(
+                "finance" if notice_type == NotificationType.PAYOUT_AUTOMATIC_ALERT else None
+            ),
         )
         expected = None
         if role == UserRole.ADMIN:
@@ -841,3 +845,8 @@ def test_staff_notification_links_use_the_signed_in_role_and_canonical_route(not
                 else "/admin/money?tab=automatic#problems"
             )
         assert asyncio.run(current_feed_item(None, notice, user)).action_url == expected
+        if role == UserRole.ADMIN and notice_type == NotificationType.PAYOUT_AUTOMATIC_ALERT:
+            # An alert with no owning department falls back to Super Admin's view.
+            notice.staff_department = None
+            untagged = asyncio.run(current_feed_item(None, notice, user)).action_url
+            assert untagged == "/admin/administration/system"

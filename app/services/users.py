@@ -122,7 +122,7 @@ async def active_super_admin_count(session: AsyncSession) -> int:
             .where(
                 User.role == UserRole.ADMIN,
                 User.status == UserStatus.ACTIVE,
-                User.staff_departments.any(StaffDepartment.SUPER_ADMIN.value),
+                User.staff_departments.contains([StaffDepartment.SUPER_ADMIN.value]),
                 User.id.not_in(AUTOMATIC_ACCOUNT_IDS),
             )
         )
@@ -264,7 +264,7 @@ async def list_users(
         statement = statement.where(User.status == user_status)
         count_statement = count_statement.where(User.status == user_status)
     if department is not None:
-        in_department = User.staff_departments.any(department.value)
+        in_department = User.staff_departments.contains([department.value])
         statement = statement.where(in_department)
         count_statement = count_statement.where(in_department)
 

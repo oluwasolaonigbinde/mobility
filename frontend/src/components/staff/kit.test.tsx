@@ -157,6 +157,8 @@ describe("TableToolbar", () => {
     const form = screen.getByRole("search", { name: "Filter staff" });
     expect(within(form).getByLabelText("Name or email")).toHaveValue("Okafor");
     expect(within(form).getByLabelText("Department")).toHaveValue("finance");
+    // Named by the label alone, not the label plus every option.
+    expect(within(form).getByRole("combobox", { name: "Department" })).toBeVisible();
     expect(within(form).getByLabelText("From")).toHaveValue("2026-12-01");
     expect(form.querySelector('input[name="tab"]')).toHaveValue("staff");
     expect(within(form).getByRole("link", { name: "Clear" })).toHaveAttribute(

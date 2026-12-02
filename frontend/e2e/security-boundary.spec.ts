@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
 test("deployed edge enforces the browser security policy without disabling driver capabilities", async ({
   context,
@@ -210,6 +210,23 @@ test("deployed Next server rejects a cross-origin Server Action", async ({
   expect(crossOriginResponse.status()).not.toBe(sameOriginResponse.status());
 });
 
+/**
+ * The Sign out control on screen: a plain button in the advertiser and driver portals,
+ * an item in the account menu of the staff shell (opened here when it is closed).
+ */
+async function signOutControl(page: Page) {
+  const item = page.getByRole("menuitem", { name: "Sign out", exact: true });
+  if (await item.isVisible()) return item;
+  const button = page.getByRole("button", { name: "Sign out", exact: true });
+  if (await button.isVisible()) return button;
+  const rail = page.getByRole("complementary", { name: "Workspace" });
+  if (!(await rail.isVisible())) return button;
+  // The account menu is the last menu button in the staff rail.
+  await rail.locator('button[aria-haspopup="menu"]').last().click();
+  await expect(item).toBeVisible();
+  return item;
+}
+
 test("production login and sign-out set and expire the host-only hardened session cookie", async ({
   page,
 }, testInfo) => {
@@ -256,7 +273,7 @@ test("production login and sign-out set and expire the host-only hardened sessio
       `http://127.0.0.1:${process.env.R59_API_PORT ?? "48159"}`,
     );
     const signedInUrl = page.url();
-    await expect(page.getByRole("button", { name: "Sign out", exact: true })).toBeVisible();
+    await expect(await signOutControl(page)).toBeVisible();
     try {
       stopService("api");
       await waitForService("api", "stopped");
@@ -265,7 +282,7 @@ test("production login and sign-out set and expire the host-only hardened sessio
           response.request().method() === "POST" &&
           Boolean(response.request().headers()["next-action"]),
       );
-      await page.getByRole("button", { name: "Sign out", exact: true }).click();
+      await (await signOutControl(page)).click();
       const failedSignOut = await failedSignOutResponse;
       expect(failedSignOut.status()).toBe(200);
       // Compare booleans so assertion output cannot print a retained JWT.
@@ -280,13 +297,11 @@ test("production login and sign-out set and expire the host-only hardened sessio
         }),
       ).toHaveText("Sign-out on every device could not be confirmed. Please try again.");
       await expect(page).toHaveURL(signedInUrl);
-      await expect(page.getByRole("button", { name: "Sign out", exact: true })).toBeEnabled();
+      await expect(await signOutControl(page)).toBeEnabled();
       const retained = (await page.context().cookies()).find(
         (value) => value.name === "__Host-cardvert_session",
       );
-      expect(retained?.value === cookie?.value, "the same opaque session is retained").toBe(
-        true,
-      );
+      expect(retained?.value === cookie?.value, "the same opaque session is retained").toBe(true);
       expect({
         domain: retained?.domain,
         path: retained?.path,
@@ -316,28 +331,19 @@ test("production login and sign-out set and expire the host-only hardened sessio
       response.request().method() === "POST" &&
       Boolean(response.request().headers()["next-action"]),
   );
-  await page.getByRole("button", { name: "Sign out", exact: true }).click();
+  await (await signOutControl(page)).click();
   const deletionCookies = await (await signOutResponse).headerValues("set-cookie");
-  const header = deletionCookies.find((value) =>
-    value.startsWith("__Host-cardvert_session="),
-  );
+  const header = deletionCookies.find((value) => value.startsWith("__Host-cardvert_session="));
   expect(Boolean(header), "the session deletion header exists").toBe(true);
   expect(
     /^__Host-cardvert_session=;/.test(header ?? ""),
     "the deleted session has an empty value",
   ).toBe(true);
-  expect(
-    /(?:^|;)\s*Secure(?:;|$)/i.test(header ?? ""),
-    "the deletion is Secure",
-  ).toBe(true);
-  expect(
-    /(?:^|;)\s*Path=\/(?:;|$)/i.test(header ?? ""),
-    "the deletion uses Path=/",
-  ).toBe(true);
-  expect(
-    /(?:^|;)\s*Max-Age=0(?:;|$)/i.test(header ?? ""),
-    "the deletion expires immediately",
-  ).toBe(true);
+  expect(/(?:^|;)\s*Secure(?:;|$)/i.test(header ?? ""), "the deletion is Secure").toBe(true);
+  expect(/(?:^|;)\s*Path=\/(?:;|$)/i.test(header ?? ""), "the deletion uses Path=/").toBe(true);
+  expect(/(?:^|;)\s*Max-Age=0(?:;|$)/i.test(header ?? ""), "the deletion expires immediately").toBe(
+    true,
+  );
   expect(/(?:^|;)\s*Domain=/i.test(header ?? ""), "the deletion is host-only").toBe(false);
   await page.waitForURL("**/login");
   expect(

@@ -42,24 +42,22 @@ class ValidateW404ATrainingTests(unittest.TestCase):
 
     def test_audit_rejects_fictitious_and_cross_role_ui_routes(self) -> None:
         fictitious = _replace_once(
-            ROLE_INVENTORY, "/admin/settings/activity", "/admin/not-a-real-page"
+            ROLE_INVENTORY, "/admin/administration/activity", "/admin/not-a-real-page"
         )
         self.assertTrue(
             any(
-                "UI route does not resolve" in error
-                for error in audit_repository(ROOT, fictitious)
+                "UI route does not resolve" in error for error in audit_repository(ROOT, fictitious)
             )
         )
 
         cross_role = _replace_once(
             ROLE_INVENTORY,
-            "| admin | /admin/settings/activity",
+            "| admin | /admin/administration/activity",
             "| admin | /advertiser/billing",
         )
         self.assertTrue(
             any(
-                "crosses its role boundary" in error
-                for error in audit_repository(ROOT, cross_role)
+                "crosses its role boundary" in error for error in audit_repository(ROOT, cross_role)
             )
         )
 

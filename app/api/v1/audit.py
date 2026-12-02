@@ -54,7 +54,11 @@ async def admin_list_audit_events(
                 entity_id=event.entity_id,
                 metadata=event.event_metadata,
                 created_at=event.created_at,
-                actor_departments=event.actor_departments,
+                actor_departments=(
+                    None
+                    if event.actor_departments is None
+                    else [StaffDepartment(value) for value in event.actor_departments]
+                ),
             )
             for event, email, name in rows
         ],

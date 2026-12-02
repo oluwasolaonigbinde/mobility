@@ -1,4 +1,5 @@
 import asyncio
+import hashlib
 import json
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
@@ -6,7 +7,7 @@ from uuid import uuid4
 import pytest
 from alembic.autogenerate import compare_metadata
 from alembic.migration import MigrationContext
-from conftest import create_test_vehicle
+from conftest import create_test_driver_profile, create_test_user, create_test_vehicle
 from database_helpers import (
     configured_postgres_url,
     create_database_from_url,
@@ -18,7 +19,7 @@ from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlalchemy.pool import NullPool
 from test_file_kyc_lifecycle import _create_terminal_submission
-from test_kyc import NIN, _seed_driver_authority
+from test_kyc import NIN, _seed_driver_authority, _seed_kyc_files
 from test_stored_files import FakeStorageProvider
 
 from app.adapters.crypto import AssociatedData, EnvelopeCryptoProvider
@@ -34,6 +35,7 @@ from app.models.kyc import (
     VehicleEvidenceSubmission,
 )
 from app.models.stored_file import StoredFile, StoredObjectDeletion
+from app.models.user import UserRole
 from app.services.audit import create_audit_event
 from app.services.file_kyc_lifecycle import purge_terminal_file_kyc
 from app.services.kyc import (
@@ -43,6 +45,7 @@ from app.services.kyc import (
     rewrap_driver_nin,
     submit_vehicle_evidence,
 )
+from app.services.payees import BANK_ACCOUNT_DETAILS_FIELD
 from app.services.stored_object_deletions import (
     delete_stored_object,
     ensure_stored_object_deletion,
@@ -404,14 +407,104 @@ def test_document_binding_waits_on_parent_before_file_and_rejects_retired_payloa
     asyncio.run(run())
 
 
+def _seed_baseline_driver_authority(factory, *, suffix: str):
+    """The admin, driver, payee, verified bank account version and clean files
+    of `_seed_driver_authority`, inserted with the 0106 baseline's columns."""
+    admin = create_test_user(
+        factory, email=f"kyc-admin-{suffix}@example.com", role=UserRole.ADMIN, legacy_schema=True
+    )
+    driver = create_test_user(
+        factory, email=f"kyc-driver-{suffix}@example.com", role=UserRole.DRIVER, legacy_schema=True
+    )
+    profile = create_test_driver_profile(factory, user_id=driver.id)
+    payee_id, payee_version_id, account_id, version_id = uuid4(), uuid4(), uuid4(), uuid4()
+    details = json.dumps(
+        {"account_name": "KYC Driver", "account_number": "0123456789", "bank_code": "058"},
+        sort_keys=True,
+        separators=(",", ":"),
+    ).encode("utf-8")
+    envelope = EnvelopeCryptoProvider(keys={1: bytes(range(32))}, active_key_version=1).encrypt(
+        details,
+        AssociatedData(
+            tenant_id=driver.id, record_id=account_id, field_name=BANK_ACCOUNT_DETAILS_FIELD
+        ),
+    )
+
+    async def seed():
+        async with factory() as session:
+            ids = {
+                "payee": payee_id,
+                "payee_version": payee_version_id,
+                "account": account_id,
+                "version": version_id,
+                "driver": driver.id,
+                "profile": profile.id,
+                "admin": admin.id,
+            }
+            for statement in (
+                "INSERT INTO payees (id, tenant_id, payee_type, subject_id, created_by_user_id) "
+                "VALUES (:payee, :driver, 'driver', :profile, :admin)",
+                "INSERT INTO payee_versions "
+                "(id, payee_id, version, payee_type, subject_id, created_by_user_id) "
+                "VALUES (:payee_version, :payee, 1, 'driver', :profile, :admin)",
+                "INSERT INTO payee_bank_accounts (id, payee_id, created_by_user_id) "
+                "VALUES (:account, :payee, :admin)",
+            ):
+                await session.execute(text(statement), ids)
+            await session.execute(
+                text(
+                    "INSERT INTO payee_bank_account_versions "
+                    "(id, bank_account_id, payee_version_id, version, encrypted_details, "
+                    "encryption_algorithm, encryption_key_version, "
+                    "verification_reference_sha256, verified_by_user_id) "
+                    "VALUES (:version, :account, :payee_version, 1, CAST(:details AS jsonb), "
+                    ":algorithm, :key_version, :reference, :admin)"
+                ),
+                {
+                    **ids,
+                    "details": json.dumps(envelope.to_mapping()),
+                    "algorithm": envelope.data_algorithm,
+                    "key_version": envelope.key_version,
+                    "reference": hashlib.sha256(
+                        f"provider-neutral-{suffix}-evidence-reference".encode()
+                    ).hexdigest(),
+                },
+            )
+            files = await _seed_kyc_files(session, driver_id=driver.id)
+            await session.commit()
+            return files
+
+    return admin, driver, profile, version_id, asyncio.run(seed())
+
+
 @pytest.mark.parametrize("migrated_kyc_factory", ["0106_development_baseline"], indirect=True)
 def test_kyc_retention_schema_preserves_and_retires_payload(
     migrated_kyc_factory, settings, monkeypatch
 ):
     factory = migrated_kyc_factory
     url = factory.kw["bind"].url.render_as_string(hide_password=False)
+
+    async def owned_schema_changes() -> list:
+        async with factory() as session:
+            connection = await session.connection()
+            changes = await connection.run_sync(
+                lambda sync: compare_metadata(
+                    MigrationContext.configure(sync, opts={"compare_type": True}), Base.metadata
+                )
+            )
+            return [
+                change
+                for change in changes
+                if any(
+                    name in repr(change)
+                    for name in ("driver_kyc_submissions", "vehicle_evidence_submissions")
+                )
+            ]
+
     upgrade_to(url, "0106_development_baseline", monkeypatch)
-    admin, driver, profile, bank_id, files = _seed_driver_authority(
+    # Historical rows are seeded at the 0106 baseline with its own columns only:
+    # current services need later columns (staff departments, 0124).
+    admin, driver, profile, bank_id, files = _seed_baseline_driver_authority(
         factory, suffix="purge-migration"
     )
     identity = uuid4()
@@ -471,26 +564,13 @@ def test_kyc_retention_schema_preserves_and_retires_payload(
                 )
             ).all()
             assert bindings == [(name, files[name]) for name in ("driver_license", "driver_photo")]
-            connection = await session.connection()
-            changes = await connection.run_sync(
-                lambda sync: compare_metadata(
-                    MigrationContext.configure(sync, opts={"compare_type": True}), Base.metadata
-                )
-            )
-            owned_changes = [
-                change
-                for change in changes
-                if any(
-                    name in repr(change)
-                    for name in ("driver_kyc_submissions", "vehicle_evidence_submissions")
-                )
-            ]
-            assert owned_changes == []
-            return before, bindings
+        assert await owned_schema_changes() == []
+        return before, bindings
 
     asyncio.run(seed_and_race())
-    before = asyncio.run(snapshot_and_schema())
-    upgrade_to(url, "0106_development_baseline", monkeypatch)
+    before = asyncio.run(snapshot_and_schema())  # at the 0106 baseline
+    upgrade_to(url, "head", monkeypatch)
+    # The upgrade leaves the historical payload and its bindings unchanged.
     assert asyncio.run(snapshot_and_schema()) == before
 
     async def retire_historical_payload():

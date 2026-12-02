@@ -2626,7 +2626,9 @@ def fetch_zero_amount_ledger_count(sessionmaker: async_sessionmaker[AsyncSession
 
 
 def fetch_staff_audit_departments(sessionmaker: async_sessionmaker[AsyncSession]) -> tuple:
-    """Seeded staff audit rows record the actor's departments as create_audit_event does."""
+    """Seeded staff audit rows record the actor's departments as create_audit_event does.
+
+    The automatic accounts hold no department, so their rows rightly record none."""
 
     async def fetch() -> tuple:
         async with sessionmaker() as session:
@@ -2634,7 +2636,10 @@ def fetch_staff_audit_departments(sessionmaker: async_sessionmaker[AsyncSession]
                 await session.execute(
                     select(AuditEvent.actor_departments)
                     .join(User, User.id == AuditEvent.actor_user_id)
-                    .where(User.role == UserRole.ADMIN.value)
+                    .where(
+                        User.role == UserRole.ADMIN.value,
+                        func.cardinality(User.staff_departments) > 0,
+                    )
                 )
             ).all()
             return len(rows), sum(1 for (recorded,) in rows if not recorded)

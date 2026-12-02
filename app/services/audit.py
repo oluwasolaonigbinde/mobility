@@ -66,7 +66,7 @@ async def list_audit_events(
 ) -> tuple[list[tuple[AuditEvent, str | None, str | None]], int]:
     filters = []
     if department is not None:
-        filters.append(AuditEvent.actor_departments.any(department))
+        filters.append(AuditEvent.actor_departments.contains([department]))
     if action is not None:
         filters.append(AuditEvent.action == action)
     if entity_type is not None:
