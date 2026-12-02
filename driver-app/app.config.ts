@@ -11,6 +11,22 @@ const PREVIEW_PACKAGE = "com.terraxmedia.cardvert.driver.preview";
 const RELEASE_PACKAGE = "com.terraxmedia.cardvert.driver";
 // Placeholder hosts: builds that should reach a real server set the env values below.
 const PLACEHOLDER_ORIGIN = "https://cardvert.invalid";
+// The client's Expo project (REQ-348, REQ-350). It holds the signing key and the
+// Expo Go preview's updates.
+const EAS_PROJECT_ID = "7b44bb29-9383-4f93-866f-fc46ceaaf2b9";
+
+/**
+ * EAS Update is on only when publishing the Expo Go preview for iPhone testers
+ * (`CARDVERT_EXPO_GO_PREVIEW=1`, README "iPhone preview (Expo Go)"). Every APK is
+ * built with it off, so an installed Android app never fetches an update. The
+ * preview must reach a real server, never the placeholder.
+ */
+export function updatesConfig(expoGoPreview: string | undefined, apiBaseUrl: string): ExpoConfig["updates"] {
+  if (expoGoPreview !== "1") return { enabled: false };
+  if (apiBaseUrl === PLACEHOLDER_ORIGIN)
+    throw new Error("The Expo Go preview needs EXPO_PUBLIC_API_BASE_URL set to the real server");
+  return { url: `https://u.expo.dev/${EAS_PROJECT_ID}` };
+}
 
 /** An https origin only: no path, query, fragment or credentials. */
 export function httpsOrigin(name: string, value: string | undefined, fallback: string): string {
@@ -99,7 +115,11 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     ...config,
     name: "Cardvert Driver",
     slug: "cardvert-driver",
+    owner: "terraxmedia",
     version: "0.1.0",
+    // Expo Go runs only updates made for its SDK (exposdk:58.0.0).
+    runtimeVersion: { policy: "sdkVersion" },
+    updates: updatesConfig(process.env.CARDVERT_EXPO_GO_PREVIEW, apiBaseUrl),
     orientation: "portrait",
     userInterfaceStyle: "light",
     icon: "../frontend/public/icons/driver-512.png",
@@ -165,6 +185,6 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       // CI release signing; does nothing unless CARDVERT_ANDROID_KEYSTORE_FILE is set.
       "./plugins/with-release-signing.js",
     ],
-    extra: { apiBaseUrl, websiteBaseUrl },
+    extra: { apiBaseUrl, websiteBaseUrl, eas: { projectId: EAS_PROJECT_ID } },
   });
 };

@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import appConfig, { androidPackage, httpsOrigin } from "../app.config";
+import appConfig, { androidPackage, httpsOrigin, updatesConfig } from "../app.config";
 import { readAppConfig } from "../src/config/app-config";
 
 describe("build config", () => {
@@ -15,6 +15,25 @@ describe("build config", () => {
     expect(androidPackage(undefined)).toBe("com.terraxmedia.cardvert.driver.preview");
     expect(androidPackage("com.terraxmedia.cardvert.driver")).toBe("com.terraxmedia.cardvert.driver");
     expect(() => androidPackage("com.example.other")).toThrow();
+  });
+});
+
+describe("Expo Go preview (REQ-350)", () => {
+  it("keeps EAS Update off in every APK", () => {
+    expect(updatesConfig(undefined, "https://terraxmedia.com")).toEqual({ enabled: false });
+    expect(updatesConfig("0", "https://terraxmedia.com")).toEqual({ enabled: false });
+    const config = appConfig({ config: {} } as never);
+    expect(config.updates).toEqual({ enabled: false });
+    expect(config.runtimeVersion).toEqual({ policy: "sdkVersion" });
+    expect(config.owner).toBe("terraxmedia");
+    expect(config.extra?.eas).toEqual({ projectId: "7b44bb29-9383-4f93-866f-fc46ceaaf2b9" });
+  });
+
+  it("points the preview at the client's Expo project and refuses the placeholder server", () => {
+    expect(updatesConfig("1", "https://terraxmedia.com")).toEqual({
+      url: "https://u.expo.dev/7b44bb29-9383-4f93-866f-fc46ceaaf2b9",
+    });
+    expect(() => updatesConfig("1", "https://cardvert.invalid")).toThrow(/EXPO_PUBLIC_API_BASE_URL/);
   });
 });
 
