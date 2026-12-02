@@ -5,7 +5,7 @@ from decimal import Decimal
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import func, literal, select, union_all
+from sqlalchemy import false, func, literal, select, union_all
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.campaign import Campaign
@@ -138,10 +138,13 @@ async def flag_list_money(
     return result
 
 
-async def applicants(
-    session: AsyncSession, *, q: str | None, limit: int, offset: int, oldest_first: bool = False
-) -> tuple[list[dict[str, Any]], int]:
-    """One SQL population; linked pending profiles are represented by their application."""
+def applicant_population(q: str | None = None, *, bank_check_waiting: bool = False) -> Any:
+    """The applicants list population: pending applications, plus staff-added
+    pending profiles with no application. Linked pending profiles are
+    represented by their application. The overview's "applied" stage counts
+    this same population (REQ-346 R5). `bank_check_waiting` limits it to
+    Finance's bank checks; a staff-added profile with no application is never
+    waiting for one."""
 
     def columns(
         model: type[DriverApplication] | type[DriverProfile], kind: str, application: Any
@@ -194,7 +197,25 @@ async def applicants(
         added = added.where(
             operator_search(q, User.full_name, User.email, User.phone, DriverProfile.service_city)
         )
-    population = union_all(submitted, added).subquery()
+    if bank_check_waiting:
+        from app.services.work_sources import bank_check_waiting_clause
+
+        submitted = submitted.where(bank_check_waiting_clause())
+        added = added.where(false())
+    return union_all(submitted, added)
+
+
+async def applicants(
+    session: AsyncSession,
+    *,
+    q: str | None,
+    limit: int,
+    offset: int,
+    oldest_first: bool = False,
+    bank_check_waiting: bool = False,
+) -> tuple[list[dict[str, Any]], int]:
+    """One SQL population; linked pending profiles are represented by their application."""
+    population = applicant_population(q, bank_check_waiting=bank_check_waiting).subquery()
     total = int(await session.scalar(select(func.count()).select_from(population)) or 0)
     rows = (
         (

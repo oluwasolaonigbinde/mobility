@@ -171,3 +171,11 @@ it("includes all review sources by default", async () => {
     expect(get.mock.calls.some(([called]) => called === path)).toBe(true);
   expect(screen.getByRole("region", { name: "Campaign details" })).toBeTruthy();
 });
+
+it("narrows paused campaigns by why they are paused", async () => {
+  render(await page({ tab: "live", source: "paused", pause: "budget" }));
+  expect(get).toHaveBeenCalledWith("/api/v1/admin/campaigns", {
+    params: { query: expect.objectContaining({ status: "paused", pause: "budget" }) },
+  });
+  expect(document.querySelector('input[name="pause"]')).toHaveValue("budget");
+});

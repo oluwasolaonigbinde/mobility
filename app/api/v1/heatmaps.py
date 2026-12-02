@@ -5,10 +5,12 @@ from uuid import UUID
 from fastapi import APIRouter, Query
 
 from app.api.v1.dependencies import (
-    AdminUserDependency,
     SessionDependency,
     SettingsDependency,
+    staff,
 )
+from app.core.staff_access import Capability
+from app.models.user import User
 from app.models.vehicle import VehicleType
 from app.schemas.heatmaps import HeatmapFeatureCollection
 from app.services.heatmaps import (
@@ -26,7 +28,7 @@ router = APIRouter(tags=["Heatmaps"])
     description="Return bounded aggregate GeoJSON heatmap cells across campaigns for admins.",
 )
 async def admin_get_heatmap(
-    current_user: AdminUserDependency,
+    current_user: Annotated[User, staff(Capability.STAFF_READ)],
     session: SessionDependency,
     settings: SettingsDependency,
     bbox: str | None = Query(

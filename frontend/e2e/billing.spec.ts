@@ -40,10 +40,15 @@ async function adminCampaign(page: Page, name: string) {
 
 test("admin can discover campaign commercial billing", async ({ page }) => {
   await login(page, "admin@demo.mobility.local", "DemoAdmin12345!", "admin");
-  await page
-    .getByRole("navigation", { name: "Primary" })
-    .getByRole("link", { name: /^Money/ })
-    .click();
+  // The staff menu is the rail on desktop and a drawer on a phone.
+  const menu = async () => {
+    const open = page.getByRole("button", { name: "Open menu" });
+    if (await open.isVisible()) await open.click();
+    return page.getByRole("navigation", { name: "Staff menu" }).filter({ visible: true });
+  };
+  await (await menu()).getByRole("link", { name: /^Finance/ }).click();
+  await page.waitForURL("**/admin/finance");
+  await (await menu()).getByRole("link", { name: /^Money/ }).click();
   await expect(page.getByRole("heading", { name: "Money", exact: true })).toBeVisible();
   await page.getByRole("link", { name: "Invoices", exact: true }).click();
   await page.getByRole("link", { name: "Marula Kitchens — Abuja Lunch Routes" }).click();

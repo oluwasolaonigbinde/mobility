@@ -18,6 +18,7 @@ from starlette import status
 from app.core.config import LOCAL_ENVIRONMENTS, Settings, get_settings
 from app.core.errors import AppError
 from app.core.security import hash_password, verify_password
+from app.core.staff_access import StaffDepartment, sorted_departments
 from app.db.session import get_engine
 from app.models.campaign import (
     Campaign,
@@ -209,7 +210,11 @@ async def upsert_user(
     role: UserRole,
     settings: Settings,
     status_value: str = UserStatus.ACTIVE.value,
+    staff_departments: tuple[StaffDepartment, ...] = (),
 ) -> User:
+    """Create or refresh one demo login; staff logins need their departments."""
+    if (role == UserRole.ADMIN) != bool(staff_departments):
+        raise ValueError("Demo staff logins need departments; other logins have none")
     validate_password_length(password, settings)
     normalized_email = normalize_email(email)
     user = await session.scalar(select(User).where(User.email == normalized_email))
@@ -221,6 +226,7 @@ async def upsert_user(
             phone=DEMO_DRIVER_PHONE_NUMBERS.get(normalized_email),
             role=role.value,
             status=status_value,
+            staff_departments=sorted_departments(staff_departments),
         )
         session.add(user)
     elif user.role != role.value:
@@ -237,6 +243,7 @@ async def upsert_user(
     else:
         user.full_name = full_name
         user.status = status_value
+        user.staff_departments = sorted_departments(staff_departments)
         if normalized_email in DEMO_DRIVER_PHONE_NUMBERS:
             user.phone = DEMO_DRIVER_PHONE_NUMBERS[normalized_email]
         if not verify_password(password, user.password_hash):
@@ -1600,6 +1607,8 @@ async def _build_demo_graph(session: AsyncSession, settings: Settings) -> DemoGr
         full_name="Folashade Akinwale",
         role=UserRole.ADMIN,
         settings=settings,
+        # Stays Super Admin for good: the seed runs every department's services as it.
+        staff_departments=(StaffDepartment.SUPER_ADMIN,),
     )
     from app.seeds.rich import ensure_staff
 

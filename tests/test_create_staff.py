@@ -27,10 +27,13 @@ def test_creates_an_active_admin_with_a_one_time_password(
         "Ada Obi",
     )
     assert user.must_change_password is True
+    # REQ-346: the shell-created first login is a Super Admin.
+    assert user.staff_departments == ["super_admin"]
     assert password not in user.password_hash
     [event] = [e for e in fetch_audit_events(db_sessionmaker) if e.action == "admin.user.created"]
     assert event.actor_user_id is None
     assert event.event_metadata["source"] == "cli"
+    assert event.event_metadata["staff_departments"] == ["super_admin"]
     assert password not in str(event.event_metadata)
 
     login = db_client.post(

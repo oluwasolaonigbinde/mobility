@@ -76,6 +76,7 @@ async def _seed_application(sessionmaker, settings, *, suffix: str):
             password_hash="unused",
             full_name="R32 Admin",
             role=UserRole.ADMIN.value,
+            staff_departments=["super_admin"],
             status=UserStatus.ACTIVE.value,
         )
         session.add(admin)

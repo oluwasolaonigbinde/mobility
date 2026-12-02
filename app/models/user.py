@@ -13,9 +13,15 @@ from sqlalchemy import (
     func,
     text,
 )
+from sqlalchemy.dialects import postgresql
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
+
+STAFF_DEPARTMENTS_CHECK = (
+    "staff_departments <@ ARRAY['super_admin', 'operations', 'compliance', 'finance', "
+    "'customer_service']::varchar[] AND (role = 'admin' OR cardinality(staff_departments) = 0)"
+)
 
 
 class UserRole(StrEnum):
@@ -42,6 +48,7 @@ class User(Base):
             "status IN ('active', 'invited', 'suspended', 'disabled')",
             name="ck_users_status",
         ),
+        CheckConstraint(STAFF_DEPARTMENTS_CHECK, name="ck_users_staff_departments"),
         UniqueConstraint("email", name="uq_users_email"),
         Index("ix_users_email", "email", unique=True),
     )
@@ -57,6 +64,14 @@ class User(Base):
     phone: Mapped[str | None] = mapped_column(String(32))
     role: Mapped[str] = mapped_column(String(32), nullable=False)
     status: Mapped[str] = mapped_column(String(32), nullable=False)
+    # REQ-346: staff departments; empty for drivers, advertisers and the two
+    # automatic accounts. See app/core/staff_access.py.
+    staff_departments: Mapped[list[str]] = mapped_column(
+        postgresql.ARRAY(String(32)),
+        default=list,
+        server_default=text("'{}'::varchar[]"),
+        nullable=False,
+    )
     must_change_password: Mapped[bool] = mapped_column(
         Boolean,
         default=False,

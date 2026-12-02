@@ -9,6 +9,7 @@ export function SearchSelect({
   label,
   parentId,
   value,
+  initial,
   onSelect,
 }: {
   kind: SelectionKind;
@@ -16,10 +17,12 @@ export function SearchSelect({
   label: string;
   parentId?: string;
   value?: string;
+  /** A choice already made (for example from the address bar); it can still change. */
+  initial?: SelectionOption;
   onSelect?: (id: string) => void;
 }) {
   const [q, setQ] = useState("");
-  const [selected, setSelected] = useState<SelectionOption>();
+  const [selected, setSelected] = useState<SelectionOption | undefined>(initial);
   const [result, setResult] = useState<{
     items: SelectionOption[];
     total: number;

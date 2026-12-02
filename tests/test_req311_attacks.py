@@ -308,6 +308,7 @@ def test_attack_e_clock_windows_and_no_reflood(db_sessionmaker, settings, graph,
                     full_name=REPORT_ACTOR_NAME,
                     password_hash=REPORT_ACTOR_PASSWORD,
                     role="admin",
+                    staff_departments=["super_admin"],
                     status="disabled",
                 )
             )
@@ -614,6 +615,7 @@ def test_scheduler_and_rerun_wait_for_closed_days(db_sessionmaker, settings, gra
                     full_name=REPORT_ACTOR_NAME,
                     password_hash=REPORT_ACTOR_PASSWORD,
                     role=UserRole.ADMIN,
+                    staff_departments=["super_admin"],
                     status=UserStatus.DISABLED,
                 )
             )

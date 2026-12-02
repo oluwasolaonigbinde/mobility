@@ -7,6 +7,7 @@ import { readPayTerms } from "../pay-terms-read";
 import { notFound, redirect } from "next/navigation";
 import type { ReactNode } from "react";
 import { requireRole } from "@/lib/auth/current-user";
+import { accessFor } from "@/lib/staff/access";
 import { z } from "zod";
 import { createApiClient } from "@/lib/api/client";
 import { ApiError } from "@/lib/api/errors";
@@ -97,6 +98,7 @@ export default async function CampaignHub({
   searchParams: Promise<Query>;
 }) {
   const me = await requireRole("admin");
+  const canReadActivity = accessFor(me).can("audit.read_all");
   const { campaignId } = await params;
   if (!z.string().uuid().safeParse(campaignId).success) notFound();
   const query = await searchParams;
@@ -159,17 +161,19 @@ export default async function CampaignHub({
           },
         })
         .catch(sectionFailure),
-      api
-        .GET("/api/v1/admin/audit-events", {
-          params: {
-            query: {
-              campaign_id: campaignId,
-              limit: 25,
-              offset: offset(query.activity_offset),
-            },
-          },
-        })
-        .catch(sectionFailure),
+      canReadActivity
+        ? api
+            .GET("/api/v1/admin/audit-events", {
+              params: {
+                query: {
+                  campaign_id: campaignId,
+                  limit: 25,
+                  offset: offset(query.activity_offset),
+                },
+              },
+            })
+            .catch(sectionFailure)
+        : { data: undefined },
       readPayTerms(campaignId),
     ]);
   const drawer = ["invoice", "closeout"].includes(query.drawer ?? "")
@@ -387,7 +391,7 @@ export default async function CampaignHub({
           ]}
         />
       ) : null}
-      <HubNav sections={sections} />
+      <HubNav sections={canReadActivity ? sections : sections.filter((s) => s.id !== "activity")} />
       <div className="space-y-5">
         <HubSection id="overview" title="Overview">
           <p className="mb-4">{campaign.description ?? "No description recorded."}</p>
@@ -620,30 +624,32 @@ export default async function CampaignHub({
             </>
           )}
         </HubSection>
-        <HubSection id="activity" title="Activity">
-          {!activity.data ? (
-            <QueueUnavailable />
-          ) : (
-            <>
-              {!activity.data.items.length ? (
-                <p>No campaign activity recorded.</p>
-              ) : (
-                activity.data.items.map((event) => (
-                  <p className="mb-2 text-sm" key={event.id}>
-                    {formatDate(event.created_at)} · {adminActivity(event.action)} ·{" "}
-                    {adminActor(event.actor_email, event.actor_name)}
-                  </p>
-                ))
-              )}
-              <Pagination
-                total={activity.data.total}
-                limit={25}
-                offset={offset(query.activity_offset)}
-                hrefFor={(n) => hrefFor("activity_offset", n, "activity")}
-              />
-            </>
-          )}
-        </HubSection>
+        {canReadActivity ? (
+          <HubSection id="activity" title="Activity">
+            {!activity.data ? (
+              <QueueUnavailable />
+            ) : (
+              <>
+                {!activity.data.items.length ? (
+                  <p>No campaign activity recorded.</p>
+                ) : (
+                  activity.data.items.map((event) => (
+                    <p className="mb-2 text-sm" key={event.id}>
+                      {formatDate(event.created_at)} · {adminActivity(event.action)} ·{" "}
+                      {adminActor(event.actor_email, event.actor_name)}
+                    </p>
+                  ))
+                )}
+                <Pagination
+                  total={activity.data.total}
+                  limit={25}
+                  offset={offset(query.activity_offset)}
+                  hrefFor={(n) => hrefFor("activity_offset", n, "activity")}
+                />
+              </>
+            )}
+          </HubSection>
+        ) : null}
       </div>
       {drawer === "job" ? (
         selectedJob ? (

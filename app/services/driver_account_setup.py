@@ -12,6 +12,7 @@ from starlette import status
 from app.core.config import Settings
 from app.core.errors import AppError
 from app.core.security import hash_password_async
+from app.core.staff_access import Capability
 from app.models.driver import DriverOnboardingStatus, DriverProfile
 from app.models.driver_application import (
     DriverAccountSetupToken,
@@ -227,7 +228,7 @@ async def initiate_driver_account_setup(
     users = await _lock_users(
         session, {actor_user_id, subject_id} if subject_id is not None else {actor_user_id}
     )
-    await require_active_admin(session, actor_user_id)
+    await require_active_admin(session, actor_user_id, capability=Capability.DRIVERS_MANAGE)
     from app.services.email_availability import INVITE_UNAVAILABLE, require_email
 
     require_email(settings, INVITE_UNAVAILABLE)

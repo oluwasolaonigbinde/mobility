@@ -4,13 +4,15 @@ from uuid import UUID
 from fastapi import APIRouter, Query, status
 
 from app.api.v1.dependencies import (
-    AdminUserDependency,
     AdvertiserUserDependency,
     SessionDependency,
     SettingsDependency,
     StorageDependency,
+    staff,
 )
+from app.core.staff_access import Capability
 from app.models.report_issuance import ReportArtifactFormat
+from app.models.user import User
 from app.schemas.campaign_reports import (
     CampaignReportCreate,
     CampaignReportList,
@@ -18,6 +20,7 @@ from app.schemas.campaign_reports import (
     CampaignReportRerun,
 )
 from app.schemas.report_issuances import ReportArtifactDownloadRead, ReportArtifactDownloadRequest
+from app.services.admin_authorization import require_active_admin
 from app.services.campaign_reports import (
     download_report,
     get_report,
@@ -67,7 +70,7 @@ async def advertiser_list_reports(
 
 @router.get("/admin/reports", response_model=CampaignReportList)
 async def admin_list_reports(
-    user: AdminUserDependency,
+    user: Annotated[User, staff(Capability.STAFF_READ)],
     session: SessionDependency,
     campaign_id: UUID | None = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 25,
@@ -127,11 +130,13 @@ async def admin_download_report(
     report_id: UUID,
     artifact_format: ReportArtifactFormat,
     payload: ReportArtifactDownloadRequest,
-    user: AdminUserDependency,
+    user: Annotated[User, staff(Capability.REPORTS_DOWNLOAD)],
     session: SessionDependency,
     settings: SettingsDependency,
     storage: StorageDependency,
 ) -> ReportArtifactDownloadRead:
+    # REQ-346 U11: recheck the capability under a lock in this transaction.
+    await require_active_admin(session, user.id, capability=Capability.REPORTS_DOWNLOAD)
     response = await download_report(
         session,
         report_id=report_id,
@@ -154,7 +159,7 @@ async def admin_download_report(
 async def admin_rerun_report(
     campaign_id: UUID,
     payload: CampaignReportRerun,
-    user: AdminUserDependency,
+    user: Annotated[User, staff(Capability.CAMPAIGNS_OPERATE)],
     session: SessionDependency,
     settings: SettingsDependency,
     storage: StorageDependency,

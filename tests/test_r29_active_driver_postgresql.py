@@ -18,6 +18,7 @@ from sqlalchemy.exc import IntegrityError
 
 import app.services.campaign_assignments as assignments_service
 from app.core.errors import AppError
+from app.core.staff_access import Capability
 from app.models.campaign import CampaignStatus, CreativeStatus
 from app.models.campaign_assignment import CampaignAssignment, CampaignAssignmentStatus
 from app.models.user import UserRole
@@ -256,6 +257,7 @@ def test_concurrent_activation_is_exclusive_and_deactivation_is_terminal(
             try:
                 await assignments_service.activate_admin_assignment(
                     session,
+                    capability=Capability.ASSIGNMENTS_MANAGE,
                     admin_user_id=admin.id,
                     assignment_id=assignment_id,
                     payload=CampaignAssignmentTransition(metadata={}),

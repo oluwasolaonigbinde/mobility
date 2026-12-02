@@ -8,6 +8,7 @@ from sqlalchemy.dialects.postgresql import JSONB
 
 from app.core.errors import AppError
 from app.core.outbox_enqueue import pending_job
+from app.core.staff_access import Capability
 from app.models.campaign import Campaign
 from app.models.campaign_report import CampaignReport
 from app.models.measurement import MeasurementRun
@@ -263,7 +264,7 @@ async def request_advertiser_report(session, *, actor_user_id, payload, settings
 async def list_reports(session, *, actor_user_id, admin, campaign_id, limit, offset):
     organization_id = None
     if admin:
-        await require_active_admin(session, actor_user_id)
+        await require_active_admin(session, actor_user_id, capability=Capability.STAFF_READ)
     else:
         organization, _ = await get_required_advertiser_context(session, actor_user_id)
         organization_id = organization.id

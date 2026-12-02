@@ -1,0 +1,427 @@
+"use client";
+
+import Image from "next/image";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { Suspense, use, useEffect, useRef, useState, type ReactNode } from "react";
+import { PortalIcon } from "@/components/brand/portal-icon";
+import { SessionLogoutButton } from "@/components/driver/logout-button";
+import { ChangePasswordForm } from "@/components/auth/change-password-form";
+import {
+  DEPARTMENT_LABELS,
+  WORKSPACES,
+  itemIsCurrent,
+  sumSources,
+  workspaceForPath,
+  type Department,
+  type Workspace,
+  type WorkspaceId,
+} from "@/lib/staff/workspaces";
+import { StaffIcon } from "./staff-icon";
+import { MenuButton } from "./menu-button";
+
+export type SourceCounts = Readonly<Record<string, number>> | undefined;
+
+export interface StaffRailProps {
+  name: string;
+  departments: Department[];
+  /** Ids of the workspaces this person may open, in menu order. */
+  workspaceIds: WorkspaceId[];
+  /** The caller's waiting counts per work source; resolves undefined when unreadable. */
+  counts: Promise<SourceCounts>;
+}
+
+const TOP_LEVEL: readonly WorkspaceId[] = ["overview", "administration"];
+
+function useCurrentWorkspace(offered: Workspace[]): Workspace | undefined {
+  const pathname = usePathname() ?? "";
+  const [last, setLast] = useState<WorkspaceId>();
+  const current =
+    workspaceForPath(pathname, offered, last) ??
+    offered.find((workspace) => workspace.id === last) ??
+    offered.find((workspace) => !TOP_LEVEL.includes(workspace.id)) ??
+    offered[0];
+  if (current && current.id !== last) setLast(current.id);
+  return current;
+}
+
+function Count({ counts, sources }: { counts: Promise<SourceCounts>; sources: readonly string[] }) {
+  const value = sumSources(use(counts), sources);
+  if (value === undefined)
+    return (
+      <span className="staff-menu-count" aria-label="Waiting count unavailable">
+        –
+      </span>
+    );
+  return value ? (
+    <span className="staff-menu-count" aria-label={`${value} waiting`}>
+      {value}
+    </span>
+  ) : null;
+}
+
+function MenuCount(props: { counts: Promise<SourceCounts>; sources: readonly string[] }) {
+  if (!props.sources.length) return null;
+  return (
+    <Suspense fallback={null}>
+      <Count {...props} />
+    </Suspense>
+  );
+}
+
+function initials(name: string) {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  return (
+    (parts[0]?.[0] ?? "") + (parts.length > 1 ? (parts.at(-1)?.[0] ?? "") : "")
+  ).toUpperCase();
+}
+
+function roleLine(departments: Department[]) {
+  if (departments.includes("super_admin")) return DEPARTMENT_LABELS.super_admin;
+  if (!departments.length) return "No department";
+  return departments.map((department) => DEPARTMENT_LABELS[department]).join(", ");
+}
+
+/** Everything inside the green rail; rendered in the desktop rail and in the phone drawer. */
+export function RailContent({
+  name,
+  departments,
+  workspaceIds,
+  counts,
+  onPasswordChange,
+  closeButton,
+}: StaffRailProps & { onPasswordChange: () => void; closeButton?: ReactNode }) {
+  const pathname = usePathname() ?? "";
+  const offered = WORKSPACES.filter((workspace) => workspaceIds.includes(workspace.id));
+  const current = useCurrentWorkspace(offered);
+  const topLevel = !current || TOP_LEVEL.includes(current.id) || offered.length === 0;
+  const multiple = offered.length > 1;
+  const destination = (workspace: Workspace) =>
+    workspace.items.find((item) => item.href === workspace.home)?.sources ?? workspace.sources;
+
+  return (
+    <div className="staff-rail-inner">
+      <div className="flex items-center">
+        <Link href={offered[0]?.home ?? "/admin"} className="staff-brand">
+          <Image src="/brand/terrax/terrax-mark-white.png" alt="" width={38} height={30} />
+          <span>
+            <span className="staff-brand-name">Cardvert</span>
+            <span className="staff-brand-by">Terrax Media</span>
+          </span>
+        </Link>
+        {closeButton}
+      </div>
+
+      {current && !topLevel ? (
+        <div className="staff-switcher-wrap">
+          {multiple ? (
+            <MenuButton
+              label="Workspaces"
+              buttonClassName="staff-switcher"
+              menuClassName="staff-switcher-menu"
+              buttonLabel={
+                <>
+                  <span className="staff-switcher-icon">
+                    <StaffIcon name={current.icon} className="size-[18px]" />
+                  </span>
+                  <span className="staff-switcher-name">
+                    <span className="sr-only">Workspace: </span>
+                    {current.label}
+                  </span>
+                  <PortalIcon name="chevrons" className="staff-switcher-chevrons size-4" />
+                </>
+              }
+            >
+              {(close) =>
+                offered.map((workspace) => (
+                  <Link
+                    key={workspace.id}
+                    role="menuitem"
+                    tabIndex={-1}
+                    href={workspace.home}
+                    aria-current={workspace.id === current.id ? "page" : undefined}
+                    className="staff-switcher-option"
+                    onClick={close}
+                  >
+                    <StaffIcon name={workspace.icon} className="size-[18px]" />
+                    {workspace.label}
+                    <Suspense fallback={null}>
+                      <OptionCount counts={counts} sources={destination(workspace)} />
+                    </Suspense>
+                  </Link>
+                ))
+              }
+            </MenuButton>
+          ) : (
+            <div className="staff-switcher staff-switcher-static">
+              <span className="staff-switcher-icon">
+                <StaffIcon name={current.icon} className="size-[18px]" />
+              </span>
+              <span className="staff-switcher-name">{current.label}</span>
+            </div>
+          )}
+        </div>
+      ) : null}
+
+      <nav aria-label="Staff menu" className="staff-menu">
+        {topLevel
+          ? offered.map((workspace, index) => (
+              <div key={workspace.id} className="contents">
+                {index > 0 &&
+                (workspace.id === "administration" || offered[index - 1]?.id === "overview") ? (
+                  <div className="staff-menu-rule" role="presentation" />
+                ) : null}
+                <Link
+                  href={workspace.home}
+                  className="staff-menu-item"
+                  aria-current={
+                    current?.id === workspace.id &&
+                    (workspace.id !== "overview" || pathname === "/admin")
+                      ? "page"
+                      : undefined
+                  }
+                >
+                  <StaffIcon name={workspace.icon} />
+                  <span className="staff-menu-label">{workspace.label}</span>
+                  <MenuCount counts={counts} sources={destination(workspace)} />
+                </Link>
+              </div>
+            ))
+          : current?.items.map((item) => (
+              <Link
+                key={item.href}
+                href={item.href}
+                className="staff-menu-item"
+                aria-current={itemIsCurrent(item, pathname) ? "page" : undefined}
+              >
+                <StaffIcon name={item.icon} />
+                <span className="staff-menu-label">{item.label}</span>
+                <MenuCount counts={counts} sources={item.sources ?? []} />
+              </Link>
+            ))}
+      </nav>
+
+      <div className="staff-me">
+        <MenuButton
+          label="Account"
+          buttonClassName="staff-me-button"
+          menuClassName="staff-account-menu"
+          buttonLabel={
+            <>
+              <span className="staff-avatar" aria-hidden="true">
+                {initials(name)}
+              </span>
+              <span className="staff-me-text">
+                <span className="staff-me-name">{name}</span>
+                <span className="staff-me-role">{roleLine(departments)}</span>
+              </span>
+              <PortalIcon name="chevrons" className="staff-switcher-chevrons size-4" />
+            </>
+          }
+        >
+          {(close) => (
+            <>
+              <button
+                type="button"
+                role="menuitem"
+                tabIndex={-1}
+                onClick={() => {
+                  close();
+                  onPasswordChange();
+                }}
+              >
+                <PortalIcon name="key" className="size-[18px]" />
+                Change password
+              </button>
+              <AccountSignOut />
+            </>
+          )}
+        </MenuButton>
+      </div>
+    </div>
+  );
+}
+
+function OptionCount(props: { counts: Promise<SourceCounts>; sources: readonly string[] }) {
+  const value = props.sources.length ? sumSources(use(props.counts), props.sources) : undefined;
+  return value ? (
+    <span className="staff-count" aria-label={`${value} waiting`}>
+      {value}
+    </span>
+  ) : null;
+}
+
+function AccountSignOut() {
+  // SessionLogoutButton renders its own form and button; the menu role is added here.
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const button = ref.current?.querySelector("button");
+    button?.setAttribute("role", "menuitem");
+    button?.setAttribute("tabindex", "-1");
+  }, []);
+  return (
+    <div ref={ref} className="contents">
+      <SessionLogoutButton label="Sign out" />
+    </div>
+  );
+}
+
+/**
+ * The staff frame: green rail (desktop), top bar with the phone drawer trigger, the
+ * drawer itself, the change-password dialog and the content column. Server parts
+ * (search, notices, date, page) arrive as nodes.
+ */
+export function StaffFrame({
+  rail,
+  search,
+  notices,
+  today,
+  children,
+}: {
+  rail: StaffRailProps;
+  search: ReactNode;
+  notices: ReactNode;
+  today: ReactNode;
+  children: ReactNode;
+}) {
+  const pathname = usePathname() ?? "";
+  const drawer = useRef<HTMLDialogElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const drawerClose = useRef<HTMLButtonElement>(null);
+  const passwordDialog = useRef<HTMLDialogElement>(null);
+  const [passwordOpen, setPasswordOpen] = useState(false);
+  const returnFocus = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    drawer.current?.close?.();
+  }, [pathname]);
+  useEffect(() => {
+    const wide = window.matchMedia?.("(min-width: 1024px)");
+    if (!wide) return;
+    const resize = () => {
+      if (wide.matches) drawer.current?.close?.();
+    };
+    wide.addEventListener("change", resize);
+    return () => wide.removeEventListener("change", resize);
+  }, []);
+  useEffect(() => {
+    if (passwordOpen) passwordDialog.current?.showModal?.();
+  }, [passwordOpen]);
+
+  const openPassword = () => {
+    const fromDrawer = Boolean(drawer.current?.open);
+    returnFocus.current = fromDrawer
+      ? trigger.current
+      : document.querySelector<HTMLElement>(".staff-rail .staff-me-button");
+    if (fromDrawer) drawer.current?.close?.();
+    setPasswordOpen(true);
+  };
+
+  return (
+    <div className="staff-app">
+      <a href="#main" className="staff-skip">
+        Skip to content
+      </a>
+      <aside className="staff-rail" aria-label="Workspace">
+        <RailContent {...rail} onPasswordChange={openPassword} />
+      </aside>
+      <div className="staff-main-col">
+        <header className="staff-topbar">
+          <div className="staff-topbar-inner">
+            <button
+              ref={trigger}
+              type="button"
+              className="staff-icon-button staff-mobile-only"
+              aria-label="Open menu"
+              aria-haspopup="dialog"
+              aria-controls="staff-drawer"
+              onClick={() => {
+                drawer.current?.showModal?.();
+                drawerClose.current?.focus();
+              }}
+            >
+              <PortalIcon name="menu" className="size-5" />
+            </button>
+            <Link
+              href={WORKSPACES.find((w) => rail.workspaceIds.includes(w.id))?.home ?? "/admin"}
+              className="staff-mobile-brand staff-mobile-only"
+            >
+              <Image src="/brand/terrax/terrax-mark.jpg" alt="" width={28} height={22} />
+              Cardvert
+            </Link>
+            <div className="staff-search" role="search">
+              <PortalIcon name="search" />
+              {search}
+            </div>
+            <div className="staff-topbar-end">
+              {notices}
+              {today}
+            </div>
+          </div>
+        </header>
+        <main id="main" tabIndex={-1} className="staff-content focus:outline-none">
+          {children}
+        </main>
+      </div>
+
+      <dialog
+        ref={drawer}
+        id="staff-drawer"
+        aria-label="Menu"
+        className="staff-drawer"
+        onClose={() => {
+          if (!passwordDialog.current?.open) trigger.current?.focus();
+        }}
+        onClick={(event) => {
+          if (event.target === drawer.current) drawer.current?.close();
+        }}
+      >
+        <RailContent
+          {...rail}
+          onPasswordChange={openPassword}
+          closeButton={
+            <button
+              ref={drawerClose}
+              type="button"
+              className="staff-drawer-close"
+              aria-label="Close menu"
+              onClick={() => drawer.current?.close()}
+            >
+              <PortalIcon name="close" className="size-5" />
+            </button>
+          }
+        />
+      </dialog>
+
+      {passwordOpen ? (
+        <dialog
+          ref={passwordDialog}
+          aria-labelledby="staff-password-title"
+          className="text-ink fixed inset-0 m-auto w-[calc(100%-2rem)] max-w-md rounded-xl border border-[var(--color-edge)] bg-white p-6 shadow-xl backdrop:bg-black/35"
+          onClose={() => {
+            setPasswordOpen(false);
+            returnFocus.current?.focus();
+          }}
+          onClick={(event) => {
+            if (event.target === passwordDialog.current) passwordDialog.current?.close();
+          }}
+        >
+          <div className="mb-5 flex items-center justify-between gap-3">
+            <h2 id="staff-password-title" className="font-display text-lg font-semibold">
+              Change password
+            </h2>
+            <button
+              type="button"
+              className="staff-icon-button"
+              aria-label="Close"
+              onClick={() => passwordDialog.current?.close()}
+            >
+              <PortalIcon name="close" className="size-5" />
+            </button>
+          </div>
+          <ChangePasswordForm />
+        </dialog>
+      ) : null}
+    </div>
+  );
+}

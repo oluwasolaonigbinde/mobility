@@ -457,6 +457,7 @@ def test_report_discovery_commits_each_campaign_before_the_next(
                     full_name=REPORT_ACTOR_NAME,
                     password_hash=REPORT_ACTOR_PASSWORD,
                     role=UserRole.ADMIN,
+                    staff_departments=["super_admin"],
                     status=UserStatus.DISABLED,
                 )
             )

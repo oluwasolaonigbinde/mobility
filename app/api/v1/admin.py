@@ -5,16 +5,17 @@ from fastapi import APIRouter, Query, Request, status
 
 from app.adapters.messaging.email import email_is_available
 from app.api.v1.dependencies import (
-    AdminUserDependency,
     RateLimiterDependency,
     SessionDependency,
     SettingsDependency,
+    staff,
 )
 from app.core.errors import AppError
 from app.core.rate_limit import login_client_ip
+from app.core.staff_access import Capability, StaffDepartment
 from app.models.driver_application import DriverApplication
 from app.models.kyc import VehicleReviewReason
-from app.models.user import UserRole, UserStatus
+from app.models.user import User, UserRole, UserStatus
 from app.models.vehicle import VehicleType
 from app.schemas.driver_applications import (
     DriverAccountSetupInitiate,
@@ -40,7 +41,14 @@ from app.schemas.organizations import (
     AdvertiserOrganizationRead,
     OrganizationMembershipRead,
 )
-from app.schemas.users import UserCreate, UserListResponse, UserRead, UserUpdate
+from app.schemas.users import (
+    AdminUserDetailRead,
+    AdminUserRead,
+    UserCreate,
+    UserListResponse,
+    UserRead,
+    UserUpdate,
+)
 from app.services.admin_authorization import require_active_admin
 from app.services.advertiser_invites import (
     create_company_with_invite,
@@ -59,7 +67,14 @@ from app.services.organizations import (
     list_advertiser_organizations,
     list_organization_members,
 )
-from app.services.users import create_user, list_users, update_user
+from app.services.users import (
+    AUTOMATIC_ACCOUNT_IDS,
+    create_user,
+    get_user_by_id,
+    list_users,
+    staff_change_permissions,
+    update_user,
+)
 from app.services.vehicle_onboarding import (
     VehicleStageView,
     application_vehicle_view,
@@ -166,7 +181,7 @@ def _admin_vehicle_response(view: VehicleStageView, now=None) -> AdminVehicleSta
     summary="List advertiser companies",
 )
 async def admin_list_advertiser_organizations(
-    current_user: AdminUserDependency,
+    current_user: Annotated[User, staff(Capability.STAFF_READ)],
     session: SessionDependency,
     q: Annotated[str | None, Query(max_length=120)] = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 25,
@@ -204,18 +219,18 @@ async def admin_list_advertiser_organizations(
 
 @router.post(
     "/users",
-    response_model=UserRead,
+    response_model=AdminUserRead,
     status_code=status.HTTP_201_CREATED,
     summary="Create a user",
 )
 async def admin_create_user(
     payload: UserCreate,
-    current_user: AdminUserDependency,
+    current_user: Annotated[User, staff(Capability.STAFF_MANAGE, Capability.DRIVERS_MANAGE)],
     session: SessionDependency,
     settings: SettingsDependency,
     request: Request,
     rate_limiter: RateLimiterDependency,
-) -> UserRead:
+) -> AdminUserRead:
     user = await create_user(
         session,
         payload,
@@ -231,10 +246,15 @@ async def admin_create_user(
         action="admin.user.created",
         entity_type="user",
         entity_id=str(user.id),
-        metadata={"email": user.email, "role": user.role, "status": user.status},
+        metadata={
+            "email": user.email,
+            "role": user.role,
+            "status": user.status,
+            "staff_departments": list(user.staff_departments),
+        },
     )
     await session.commit()
-    return UserRead.model_validate(user)
+    return AdminUserRead.model_validate(user)
 
 
 @router.get(
@@ -244,7 +264,7 @@ async def admin_create_user(
 )
 async def admin_list_organization_members(
     organization_id: UUID,
-    current_user: AdminUserDependency,
+    current_user: Annotated[User, staff(Capability.STAFF_READ)],
     session: SessionDependency,
     limit: Annotated[int, Query(ge=1, le=100)] = 25,
     offset: Annotated[int, Query(ge=0)] = 0,
@@ -277,7 +297,7 @@ async def admin_list_organization_members(
 async def admin_send_login_invite(
     organization_id: UUID,
     payload: AdvertiserLoginInviteCreate,
-    current_user: AdminUserDependency,
+    current_user: Annotated[User, staff(Capability.ADVERTISERS_MANAGE)],
     session: SessionDependency,
     settings: SettingsDependency,
     request: Request,
@@ -296,13 +316,14 @@ async def admin_send_login_invite(
 
 @router.get("/users", response_model=UserListResponse, summary="List users")
 async def admin_list_users(
-    current_user: AdminUserDependency,
+    current_user: Annotated[User, staff(Capability.STAFF_READ)],
     session: SessionDependency,
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
     offset: Annotated[int, Query(ge=0)] = 0,
     role: UserRole | None = None,
     status: UserStatus | None = None,
     q: Annotated[str | None, Query(max_length=120)] = None,
+    department: StaffDepartment | None = None,
 ) -> UserListResponse:
     del current_user
     users, total = await list_users(
@@ -312,12 +333,32 @@ async def admin_list_users(
         role=role,
         user_status=status,
         q=q,
+        department=department,
     )
     return UserListResponse(
-        items=[UserRead.model_validate(user) for user in users],
+        items=[AdminUserRead.model_validate(user) for user in users],
         total=total,
         limit=limit,
         offset=offset,
+    )
+
+
+@router.get("/users/{user_id}", response_model=AdminUserDetailRead, summary="Read a login")
+async def admin_get_user(
+    user_id: UUID,
+    current_user: Annotated[User, staff(Capability.STAFF_MANAGE)],
+    session: SessionDependency,
+) -> AdminUserDetailRead:
+    user = await get_user_by_id(session, user_id)
+    if user is None or user.id in AUTOMATIC_ACCOUNT_IDS:
+        raise AppError("USER_NOT_FOUND", "User not found", status_code=status.HTTP_404_NOT_FOUND)
+    can_change_departments, can_change_status = await staff_change_permissions(
+        session, target=user, actor_user_id=current_user.id
+    )
+    return AdminUserDetailRead(
+        **AdminUserRead.model_validate(user).model_dump(),
+        can_change_departments=can_change_departments,
+        can_change_status=can_change_status,
     )
 
 
@@ -327,7 +368,7 @@ async def admin_list_users(
     summary="List pending public driver applications",
 )
 async def admin_list_driver_applications(
-    current_user: AdminUserDependency,
+    current_user: Annotated[User, staff(Capability.STAFF_READ)],
     session: SessionDependency,
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
     offset: Annotated[int, Query(ge=0)] = 0,
@@ -337,15 +378,21 @@ async def admin_list_driver_applications(
     driver_profile_id: UUID | None = None,
     oldest_first: bool = False,
     include_staff_added: bool = False,
+    bank_check_waiting: bool = False,
 ) -> DriverApplicationAdminListResponse:
     if include_staff_added:
         from app.schemas.driver_applications import AdminApplicantRead
         from app.services.admin_authorization import require_active_admin
         from app.services.admin_worklist_reads import applicants
 
-        await require_active_admin(session, current_user.id)
+        await require_active_admin(session, current_user.id, capability=Capability.STAFF_READ)
         rows, total = await applicants(
-            session, q=q, limit=limit, offset=offset, oldest_first=oldest_first
+            session,
+            q=q,
+            limit=limit,
+            offset=offset,
+            oldest_first=oldest_first,
+            bank_check_waiting=bank_check_waiting,
         )
         return DriverApplicationAdminListResponse(
             items=[],
@@ -357,6 +404,7 @@ async def admin_list_driver_applications(
     applications, total = await list_driver_applications(
         session,
         oldest_first=oldest_first,
+        bank_check_waiting=bank_check_waiting,
         admin_user_id=current_user.id,
         limit=limit,
         offset=offset,
@@ -388,7 +436,7 @@ async def admin_list_driver_applications(
 @router.get("/driver-applications/{application_id}", response_model=DriverApplicationAdminRead)
 async def admin_get_driver_application(
     application_id: UUID,
-    current_user: AdminUserDependency,
+    current_user: Annotated[User, staff(Capability.STAFF_READ)],
     session: SessionDependency,
 ) -> DriverApplicationAdminRead:
     application = await session.get(DriverApplication, application_id)
@@ -411,7 +459,7 @@ async def admin_get_driver_application(
 async def admin_review_driver_person_payee(
     application_id: UUID,
     payload: PersonPayeeReviewDecisionCreate,
-    current_user: AdminUserDependency,
+    current_user: Annotated[User, staff(Capability.IDENTITY_DECIDE)],
     session: SessionDependency,
     settings: SettingsDependency,
 ) -> AdminPersonPayeeStageRead:
@@ -436,7 +484,7 @@ async def admin_review_driver_vehicle(
     vehicle_id: UUID,
     submission_id: UUID,
     payload: VehicleReviewDecisionCreate,
-    current_user: AdminUserDependency,
+    current_user: Annotated[User, staff(Capability.VEHICLE_DOCUMENTS_DECIDE)],
     session: SessionDependency,
     settings: SettingsDependency,
 ) -> AdminVehicleStageRead:
@@ -462,11 +510,11 @@ async def admin_review_driver_vehicle(
 async def admin_initiate_driver_account_setup(
     application_id: UUID,
     payload: DriverAccountSetupInitiate,
-    current_user: AdminUserDependency,
+    current_user: Annotated[User, staff(Capability.DRIVERS_MANAGE)],
     session: SessionDependency,
     settings: SettingsDependency,
 ) -> DriverAccountSetupRead:
-    await require_active_admin(session, current_user.id)
+    await require_active_admin(session, current_user.id, capability=Capability.DRIVERS_MANAGE)
     application = await session.get(DriverApplication, application_id)
     if application is None:
         raise AppError(
@@ -490,16 +538,24 @@ async def admin_initiate_driver_account_setup(
     )
 
 
-@router.patch("/users/{user_id}", response_model=UserRead, summary="Update a user")
+@router.patch("/users/{user_id}", response_model=AdminUserRead, summary="Update a user")
 async def admin_update_user(
     user_id: UUID,
     payload: UserUpdate,
-    current_user: AdminUserDependency,
+    current_user: Annotated[
+        User,
+        staff(
+            Capability.STAFF_MANAGE,
+            Capability.DRIVERS_MANAGE,
+            Capability.DRIVERS_STATUS,
+            Capability.ADVERTISERS_MANAGE,
+        ),
+    ],
     session: SessionDependency,
     settings: SettingsDependency,
     request: Request,
     rate_limiter: RateLimiterDependency,
-) -> UserRead:
+) -> AdminUserRead:
     result = await update_user(
         session,
         user_id,
@@ -518,10 +574,18 @@ async def admin_update_user(
         metadata={
             "changed_fields": result.changed_fields,
             "sessions_revoked": result.sessions_revoked,
+            **(
+                {
+                    "staff_departments_before": result.departments_before,
+                    "staff_departments_after": result.departments_after,
+                }
+                if result.departments_before != result.departments_after
+                else {}
+            ),
         },
     )
     await session.commit()
-    return UserRead.model_validate(result.user)
+    return AdminUserRead.model_validate(result.user)
 
 
 @router.post(
@@ -532,7 +596,7 @@ async def admin_update_user(
 )
 async def admin_create_advertiser_organization(
     payload: AdminOrganizationCreate,
-    current_user: AdminUserDependency,
+    current_user: Annotated[User, staff(Capability.ADVERTISERS_MANAGE)],
     session: SessionDependency,
     settings: SettingsDependency,
     request: Request,

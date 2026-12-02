@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
 from app.core.errors import AppError
+from app.core.staff_access import Capability
 from app.models.payout import (
     EarningsLedgerEntry,
     EarningsLedgerEntryStatus,
@@ -248,7 +249,9 @@ async def create_correction_order(
 ) -> PayoutCorrectionOrder:
     """Project the campaign day and persist it as a draft order (C1: the
     named adjuster's proposal, value-complete before anyone approves)."""
-    await require_active_admin(session, created_by_user_id)
+    await require_active_admin(
+        session, created_by_user_id, capability=Capability.PAY_CORRECTIONS_MANAGE
+    )
     reason = _reason(reason)
     projection = await project_campaign_day(
         session, campaign_id=campaign_id, lagos_day=lagos_day, settings=settings
@@ -425,7 +428,7 @@ async def approve_correction_order(
     recorded execution_result without recomputing anything. The status flip,
     execution_result, and every ledger write share one transaction — a crash
     before commit leaves the order draft and no money written."""
-    await require_active_admin(session, actor_user_id)
+    await require_active_admin(session, actor_user_id, capability=Capability.PAY_CORRECTIONS_MANAGE)
     reason = _reason(reason)
     order = await get_correction_order(session, order_id, for_update=True)
     if order.status == PayoutCorrectionOrderStatus.EXECUTED.value:

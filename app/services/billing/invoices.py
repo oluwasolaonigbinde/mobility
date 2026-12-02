@@ -12,6 +12,7 @@ from starlette import status
 
 from app.core.config import LOCAL_ENVIRONMENTS, Settings
 from app.core.errors import AppError
+from app.core.staff_access import Capability
 from app.models.billing import (
     CommercialTerms,
     Invoice,
@@ -60,7 +61,7 @@ async def record_invoice_issuer_profile(
     bank_account_name: str | None = None,
     bank_account_number: str | None = None,
 ) -> InvoiceIssuerProfile:
-    await require_active_admin(session, actor_user_id)
+    await require_active_admin(session, actor_user_id, capability=Capability.INVOICES_MANAGE)
     values: dict[str, str | None] = {
         "legal_name": legal_name.strip(),
         "tax_identification_number": tax_identification_number.strip(),
@@ -188,7 +189,7 @@ async def create_invoice_draft(
     commercial_terms_id: UUID,
     actor_user_id: UUID,
 ) -> Invoice:
-    await require_active_admin(session, actor_user_id)
+    await require_active_admin(session, actor_user_id, capability=Capability.INVOICES_MANAGE)
     terms = await session.get(CommercialTerms, commercial_terms_id)
     if terms is None:
         raise AppError(
@@ -303,7 +304,7 @@ async def issue_invoice(
     settings: Settings,
     issuer_profile_id: UUID | None = None,  # Test fixtures only; public issuing uses config.
 ) -> Invoice:
-    await require_active_admin(session, actor_user_id)
+    await require_active_admin(session, actor_user_id, capability=Capability.INVOICES_MANAGE)
     invoice = await session.scalar(
         select(Invoice).where(Invoice.id == invoice_id).with_for_update()
     )

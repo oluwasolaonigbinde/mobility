@@ -9,6 +9,7 @@ from starlette import status
 
 from app.adapters.storage import StorageProvider
 from app.core.errors import AppError
+from app.core.staff_access import Capability
 from app.models.driver import DriverProfile
 from app.models.kyc import (
     DriverKycDocument,
@@ -410,7 +411,7 @@ async def purge_terminal_file_kyc(  # noqa: C901
     if limit < 1:
         raise ValueError("File/KYC retention limit must be positive")
     if actor_user_id is not None:
-        await require_active_admin(session, actor_user_id)
+        await require_active_admin(session, actor_user_id, capability=Capability.SYSTEM_TOOLS)
     now = now or datetime.now(UTC)
     cutoff = subtract_calendar_months(now, FILE_KYC_RETENTION_MONTHS)
     driver_ids, vehicle_ids = await _candidate_ids(session, cutoff=cutoff, limit=limit)

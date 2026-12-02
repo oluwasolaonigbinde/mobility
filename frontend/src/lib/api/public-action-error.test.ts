@@ -87,3 +87,23 @@ it("does not put staff vehicle approval instructions in the shared fallback", ()
     ),
   ).toBe("That didn't work. Please try again.");
 });
+
+describe("department refusals", () => {
+  it("names the owning department and never the backend text", () => {
+    const log = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const refusal = (departments: unknown) =>
+      new ApiError(403, {
+        code: "FORBIDDEN_DEPARTMENT",
+        message: "private detail",
+        details: { departments },
+      });
+    expect(publicActionError(refusal(["finance"]))).toBe("This belongs to Finance.");
+    expect(publicActionError(refusal(["super_admin", "operations", "compliance"]))).toBe(
+      "This belongs to Operations or Compliance.",
+    );
+    expect(publicActionError(refusal(["super_admin"]))).toBe("This belongs to Super Admin.");
+    expect(publicActionError(refusal(["unknown"]), {}, "Fallback")).toBe("Fallback");
+    expect(publicActionError(refusal("finance"), {}, "Fallback")).toBe("Fallback");
+    expect(log).toHaveBeenCalledWith("Cardvert action failed", { status: 403 });
+  });
+});

@@ -19,6 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.config import Settings, get_settings
 from app.core.security import hash_password_async
+from app.core.staff_access import StaffDepartment
 from app.db.session import get_engine
 from app.models.user import User, UserRole, UserStatus
 from app.schemas.users import UserCreate
@@ -33,7 +34,11 @@ class StaffAccountRefused(Exception):
 async def create_staff_account(
     session: AsyncSession, *, email: str, full_name: str, settings: Settings
 ) -> str:
-    """Create an active admin and return its temporary password; refuse a used email."""
+    """Create an active Super Admin and return its temporary password; refuse a used email.
+
+    REQ-346: the first staff login made from the server must be able to manage
+    staff, so every login made here is a Super Admin.
+    """
     password = secrets.token_urlsafe(max(18, settings.password_min_length))
     validate_password_length(password, settings)
     try:
@@ -43,6 +48,7 @@ async def create_staff_account(
             full_name=full_name.strip(),
             role=UserRole.ADMIN,
             status=UserStatus.ACTIVE,
+            staff_departments=[StaffDepartment.SUPER_ADMIN],
         )
     except ValidationError as exc:
         raise StaffAccountRefused("Give a valid email and name.") from exc
@@ -54,6 +60,7 @@ async def create_staff_account(
         full_name=payload.full_name,
         role=UserRole.ADMIN,
         status=UserStatus.ACTIVE,
+        staff_departments=[StaffDepartment.SUPER_ADMIN.value],
         must_change_password=True,
     )
     session.add(user)
@@ -68,7 +75,13 @@ async def create_staff_account(
         action="admin.user.created",
         entity_type="user",
         entity_id=str(user.id),
-        metadata={"email": user.email, "role": user.role, "status": user.status, "source": "cli"},
+        metadata={
+            "email": user.email,
+            "role": user.role,
+            "status": user.status,
+            "staff_departments": list(user.staff_departments),
+            "source": "cli",
+        },
     )
     await session.commit()
     return password
@@ -80,7 +93,7 @@ def main(
     sessionmaker: async_sessionmaker[AsyncSession] | None = None,
     settings: Settings | None = None,
 ) -> int:
-    parser = argparse.ArgumentParser(description="Create an active Terrax staff (admin) account.")
+    parser = argparse.ArgumentParser(description="Create an active Terrax Super Admin account.")
     parser.add_argument("--email", required=True)
     parser.add_argument("--name", required=True)
     args = parser.parse_args(argv)

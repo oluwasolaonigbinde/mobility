@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from starlette import status
 
 from app.core.errors import AppError
+from app.core.staff_access import Capability
 from app.models.billing import (
     CampaignFinancialAuthorization,
     CampaignLiabilityReservation,
@@ -103,7 +104,7 @@ async def _append_financial_authorization(  # noqa: C901
     credit_terms: dict | None = None,
 ) -> CampaignFinancialAuthorization:
     await acquire_campaign_terms_lock(session, campaign_id)
-    await require_active_admin(session, actor_user_id)
+    await require_active_admin(session, actor_user_id, capability=Capability.FUNDING_APPROVE)
     campaign = await _campaign(session, campaign_id, lock=True)
     terms = await _commercial_terms_for_campaign(session, campaign_id)
     if terms is None:
@@ -284,7 +285,7 @@ async def record_approved_credit_authorization(
     for admin_user_id in sorted(
         {actor_user_id, approved_by_user_id}, key=lambda user_id: user_id.int
     ):
-        await require_active_admin(session, admin_user_id)
+        await require_active_admin(session, admin_user_id, capability=Capability.FUNDING_APPROVE)
     terms = await _commercial_terms_for_campaign(session, campaign_id)
     if terms is None or terms.payment_class != PaymentClass.APPROVED_CORPORATE_CREDIT:
         raise AppError(
@@ -504,6 +505,7 @@ async def reserve_assignment_liability(
     *,
     assignment_id: UUID,
     actor_user_id: UUID,
+    capability: Capability = Capability.ASSIGNMENTS_MANAGE,
     require_admin: bool = True,
 ) -> CampaignLiabilityReservation:
     if not require_admin:
@@ -520,7 +522,7 @@ async def reserve_assignment_liability(
     if campaign_id is not None:
         await acquire_campaign_terms_lock(session, campaign_id)
     if require_admin:
-        await require_active_admin(session, actor_user_id)
+        await require_active_admin(session, actor_user_id, capability=capability)
     assignment = await session.get(CampaignAssignment, assignment_id)
     if assignment is None:
         raise AppError("ASSIGNMENT_NOT_FOUND", "Assignment was not found", status_code=404)
@@ -686,7 +688,7 @@ async def record_production_start(  # noqa: C901
     waiver_id: UUID | None = None,
 ) -> ProductionStart:
     await acquire_campaign_terms_lock(session, campaign_id)
-    await require_active_admin(session, actor_user_id)
+    await require_active_admin(session, actor_user_id, capability=Capability.CAMPAIGNS_OPERATE)
     await _campaign(session, campaign_id, lock=True)
     from app.models.campaign_cancellation import CampaignCancellation
 

@@ -1,9 +1,9 @@
 import { test, expect, type Page } from "@playwright/test";
 
 /**
- * Admin console smoke against the seeded stack — every section renders
- * real backend data. Mutations (user/org creation, trip payout pipeline)
- * were verified manually end-to-end; these keep the read surfaces honest.
+ * Staff console against the seeded stack, where every demo staff login is Super Admin
+ * until its department's workspace is live: the shell, the Overview, Administration and
+ * the existing pages reached from the workspace menus.
  */
 
 async function loginAsAdmin(page: Page) {
@@ -30,46 +30,180 @@ async function openCampaign(page: Page, name: string) {
   await page.goto(`/admin/campaigns/${campaign.id}`);
 }
 
-test("admin home shows the department work queue and full nav", async ({ page }) => {
+/** The staff menu that is on screen: the rail on desktop, the drawer on a phone. */
+async function staffMenu(page: Page) {
+  const open = page.getByRole("button", { name: "Open menu" });
+  if (await open.isVisible()) await open.click();
+  return page.getByRole("navigation", { name: "Staff menu" }).filter({ visible: true });
+}
+
+async function expectNoHorizontalOverflow(page: Page) {
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - window.innerWidth,
+  );
+  expect(overflow).toBeLessThanOrEqual(1);
+}
+
+/** Today in Nigeria as yyyy-mm-dd. */
+const lagosToday = () =>
+  new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Lagos" }).format(new Date());
+
+test("a Super Admin lands on the Overview with every workspace in the menu", async ({ page }) => {
   await loginAsAdmin(page);
-  await expect(page.getByRole("heading", { name: "Work queue" })).toBeVisible();
-  for (const section of ["Operations", "Compliance", "Finance", "Customer Service", "Admin"]) {
-    await expect(page.getByRole("heading", { name: section, exact: true })).toBeVisible();
-  }
-  const nav = page.getByRole("navigation", { name: "Primary" }).first();
+  await expect(page.getByRole("heading", { level: 1, name: "Overview" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "This month and today" })).toBeVisible();
+  await expect(page.getByText("Running", { exact: false })).toHaveCount(0);
+  await expect(page.getByText(/profit/i)).toHaveCount(0);
+  const menu = await staffMenu(page);
   for (const item of [
-    "Work queue",
-    "Drivers",
-    "Campaigns",
-    "Advertisers",
-    "Trip checks",
-    "Money",
-    "Support",
-    "Settings",
-  ]) {
-    await expect(nav.getByRole("link", { name: item })).toBeVisible();
-  }
+    "Overview",
+    "Operations",
+    "Compliance",
+    "Finance",
+    "Customer Service",
+    "Administration",
+  ])
+    await expect(menu.getByRole("link", { name: new RegExp(`^${item}`) })).toBeVisible();
+  await expectNoHorizontalOverflow(page);
 });
 
-test("staff settings show active, invited and suspended logins with safe suspension", async ({
+test("the switcher moves into Finance and back, and existing pages open from its menu", async ({
   page,
 }) => {
   await loginAsAdmin(page);
-  await page.goto("/admin/settings/staff");
-  const main = page.locator("#main");
-  await expect(main.getByText("Hauwa Sani", { exact: true })).toBeVisible();
-  await expect(main.getByText("Temitope Ojo", { exact: true })).toBeVisible();
-  await expect(main.getByText("Aisha Garba", { exact: true })).toBeVisible();
-  await expect(main.getByRole("link", { name: "Add staff login" })).toBeVisible();
-  await main
-    .locator("li")
-    .filter({ hasText: "Hauwa Sani" })
-    .getByRole("button", { name: "Suspend", exact: true })
+  await (await staffMenu(page)).getByRole("link", { name: /^Finance/ }).click();
+  await page.waitForURL("**/admin/finance");
+  await expect(page.getByRole("heading", { level: 1, name: "Finance" })).toBeVisible();
+  await (await staffMenu(page)).getByRole("link", { name: /^Money/ }).click();
+  await page.waitForURL("**/admin/money");
+  await expect(page.getByRole("heading", { name: "Money", exact: true })).toBeVisible();
+
+  await staffMenu(page);
+  const switcher = page
+    .getByRole("button", { name: /Workspace:\s*Finance/ })
+    .filter({ visible: true });
+  await switcher.click();
+  await expect(switcher).toHaveAttribute("aria-expanded", "true");
+  const options = page.getByRole("menu", { name: "Workspaces" });
+  await expect(options.getByRole("menuitem", { name: /^Finance/ })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(switcher).toBeFocused();
+  await switcher.click();
+  await options.getByRole("menuitem", { name: /^Compliance/ }).click();
+  await page.waitForURL("**/admin/compliance");
+  await (await staffMenu(page)).getByRole("link", { name: /^Trip checks/ }).click();
+  await expect(page.getByRole("heading", { name: "Trip checks", exact: true })).toBeVisible();
+
+  await staffMenu(page);
+  await page
+    .getByRole("button", { name: /Workspace:\s*Compliance/ })
+    .filter({ visible: true })
     .click();
+  await page
+    .getByRole("menu", { name: "Workspaces" })
+    .getByRole("menuitem", { name: /^Overview/ })
+    .click();
+  await page.waitForURL(/\/admin$/);
+  await expect(page.getByRole("heading", { level: 1, name: "Overview" })).toBeVisible();
+});
+
+test("a staff member's departments change only with the right password", async ({
+  page,
+}, testInfo) => {
+  // Each browser project owns a different login so their changes cannot race.
+  const name = testInfo.project.name === "mobile-chrome" ? "Olumide Fashola" : "Chiamaka Obi";
+  await loginAsAdmin(page);
+  await (await staffMenu(page)).getByRole("link", { name: /^Administration/ }).click();
+  await page.waitForURL("**/admin/administration");
+  const staff = page.getByRole("table", { name: "Staff logins" });
+  await expect(staff.getByRole("link", { name: "Hauwa Sani" })).toBeVisible();
+  await staff.getByRole("link", { name }).click();
+  await expect(page.getByRole("heading", { level: 2, name })).toBeVisible();
+
+  const superAdmin = page.getByRole("checkbox", { name: /Super Admin/ });
+  if (await superAdmin.isChecked()) await superAdmin.uncheck();
+  const finance = page.getByRole("checkbox", { name: "Finance", exact: true });
+  if (await finance.isChecked()) await page.getByRole("checkbox", { name: "Compliance" }).click();
+  else await finance.check();
+  const save = page.getByRole("button", { name: "Save departments" });
+  await save.click();
+
+  const dialog = page.getByRole("alertdialog", { name: `Change ${name}'s departments?` });
+  await expect(dialog).toContainText("signed out everywhere");
+  await dialog.getByLabel("Your password").fill("not-my-password");
+  await dialog.getByRole("button", { name: "Change departments" }).click();
+  await expect(dialog.getByText("That password isn't right.")).toBeVisible();
+  await dialog.getByLabel("Your password").fill("DemoAdmin12345!");
+  await dialog.getByRole("button", { name: "Change departments" }).click();
+  await expect(page.getByRole("status").getByText(`${name}'s departments changed.`)).toBeVisible();
+  await expect(dialog).not.toBeVisible();
+  await expect(superAdmin).not.toBeChecked();
+});
+
+test("suspending a staff login asks first and can be kept active", async ({ page }) => {
+  await loginAsAdmin(page);
+  await page.goto("/admin/administration");
+  await page
+    .getByRole("table", { name: "Staff logins" })
+    .getByRole("link", { name: "Hauwa Sani" })
+    .click();
+  await page.getByRole("button", { name: "Suspend", exact: true }).click();
   const confirmation = page.getByRole("alertdialog");
   await expect(confirmation).toContainText("Suspend Hauwa Sani?");
   await confirmation.getByRole("button", { name: "Keep account active" }).click();
   await expect(confirmation).not.toBeVisible();
+});
+
+test("activity filters by person and Nigeria day", async ({ page }) => {
+  await loginAsAdmin(page);
+  await page.goto("/admin/administration/activity");
+  const filters = page.getByRole("search", { name: "Filter activity" });
+  // Each change applies at once; there is no Show button.
+  await expect(filters.getByRole("button", { name: "Show" })).toHaveCount(0);
+  await filters.getByLabel("Person").selectOption({ label: "Folashade Akinwale" });
+  await expect(page).toHaveURL(/person=[0-9a-f-]{36}/);
+  await filters.getByLabel("From").fill(lagosToday());
+  await expect(page).toHaveURL(new RegExp(`from=${lagosToday()}`));
+  await filters.getByLabel("To").fill(lagosToday());
+  await expect(page).toHaveURL(new RegExp(`to=${lagosToday()}`));
+  const table = page.getByRole("table", { name: "Activity" });
+  await expect(table.getByRole("row").filter({ hasText: "Signed in" }).first()).toBeVisible();
+  await expect(filters.getByRole("link", { name: "Clear" })).toBeVisible();
+});
+
+test("the old settings pages are gone", async ({ page }) => {
+  await loginAsAdmin(page);
+  for (const path of [
+    "/admin/settings/staff",
+    "/admin/settings/activity",
+    "/admin/settings/support-tools",
+  ]) {
+    const response = await page.goto(path);
+    expect(response?.status(), path).toBe(404);
+  }
+});
+
+test("the shell is keyboard operable: skip link and, on a phone, the drawer", async ({
+  page,
+}, testInfo) => {
+  await loginAsAdmin(page);
+  await page.keyboard.press("Tab");
+  const skip = page.getByRole("link", { name: "Skip to content" });
+  await expect(skip).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/#main$/);
+
+  if (testInfo.project.name !== "mobile-chrome") return;
+  const open = page.getByRole("button", { name: "Open menu" });
+  await open.focus();
+  await page.keyboard.press("Enter");
+  const drawer = page.getByRole("dialog", { name: "Menu" });
+  await expect(drawer).toBeVisible();
+  await expect(drawer.getByRole("button", { name: "Close menu" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(drawer).not.toBeVisible();
+  await expect(open).toBeFocused();
+  await expectNoHorizontalOverflow(page);
 });
 
 test("driver and vehicle hubs show the seeded fleet with safe suspension", async ({ page }) => {
@@ -158,17 +292,6 @@ test("payouts section lists calculations and the trip pipeline", async ({ page }
   await expect(page.getByRole("heading", { name: "Available earnings" })).toBeVisible();
   // Seeded + processed calculations exist with final payouts
   await expect(page.getByText(/₦[\d,]+/).first()).toBeVisible();
-});
-
-test("audit trail shows login activity and supports filtering", async ({ page }) => {
-  await loginAsAdmin(page);
-  await page.goto("/admin/settings/activity");
-  await expect(page.getByRole("heading", { name: "Activity log", exact: true })).toBeVisible();
-  await expect(page.locator("main tbody tr").first()).toBeVisible();
-  await page.getByRole("combobox", { name: /^Activity\b/ }).selectOption("auth.login.succeeded");
-  await page.getByRole("button", { name: "Filter" }).click();
-  await expect(page).toHaveURL(/action=auth.login.succeeded/);
-  await expect(page.locator("main tbody tr").first()).toContainText("Signed in");
 });
 
 test("daily-rate terms show the frozen version and publishing controls", async ({ page }) => {

@@ -392,11 +392,14 @@ Terrax admin from the API container (REQ-208):
 docker compose exec api python -m app.operations.create_staff --email ops@terrax.example --name "Ada Obi"
 ```
 
-The command creates an active admin and prints a temporary password once. Give
-it to the person privately; they must choose a new password at first sign-in.
-It refuses an email that already has an account and changes nothing. The audit
-log records `admin.user.created` with source `cli`. Further staff are added
-from the admin portal.
+The command creates an active Super Admin (department `super_admin`, REQ-346)
+and prints a temporary password once. Give it to the person privately; they
+must choose a new password at first sign-in. It refuses an email that already
+has an account and changes nothing. The audit log records `admin.user.created`
+with source `cli` and the new login's departments. Further staff are added from
+the admin portal by a Super Admin, who gives each login one or more departments
+(Operations, Compliance, Finance, Customer Service or Super Admin). The last
+active Super Admin cannot be suspended, demoted or moved out of Super Admin.
 
 ## Driver PWA session behavior
 

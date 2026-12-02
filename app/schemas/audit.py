@@ -4,6 +4,8 @@ from uuid import UUID
 
 from pydantic import BaseModel
 
+from app.core.staff_access import StaffDepartment
+
 
 class AuditEventRead(BaseModel):
     id: UUID
@@ -15,6 +17,8 @@ class AuditEventRead(BaseModel):
     entity_id: str | None
     metadata: dict[str, Any]
     created_at: datetime
+    # REQ-346: the actor's staff departments when the event was written.
+    actor_departments: list[StaffDepartment] | None = None
 
 
 class AuditEventListResponse(BaseModel):

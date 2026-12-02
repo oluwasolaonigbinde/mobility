@@ -64,7 +64,10 @@ async def enrich_driver_ledger(session, entries, responses, settings):
             )
         ).all()
     }
-    runtime = await automatic_payout_status(session, adapter=build_disbursement_adapter(settings))
+    # Drivers see no staff alerts, so none are counted.
+    runtime = await automatic_payout_status(
+        session, adapter=build_disbursement_adapter(settings), alert_owners=frozenset()
+    )
     today = datetime.now(UTC).astimezone(ZoneInfo("Africa/Lagos")).date().isoformat()
     histories: dict = {}
     for row in lines:

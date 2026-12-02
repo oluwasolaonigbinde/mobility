@@ -127,6 +127,7 @@ def test_batch_submission_commits_frozen_intent_without_provider_io(db_sessionma
         password_hash=graph.admin.password_hash,
         full_name="Batch Checker",
         role="admin",
+        staff_departments=["super_admin"],
         status="active",
     )
     fake = FakeDisbursementAdapter()
@@ -308,6 +309,7 @@ def test_frozen_columns_tamper_blocks_approval(db_sessionmaker, tamper: str) -> 
         password_hash=graph.admin.password_hash,
         full_name="Tamper Checker",
         role="admin",
+        staff_departments=["super_admin"],
         status="active",
     )
 
@@ -455,6 +457,7 @@ def test_frozen_instruction_tamper_blocks_approval(db_sessionmaker) -> None:
         password_hash=graph.admin.password_hash,
         full_name="Tamper Checker",
         role="admin",
+        staff_departments=["super_admin"],
         status="active",
     )
 
@@ -496,6 +499,7 @@ def test_submission_fails_closed_without_approved_provider(db_sessionmaker) -> N
         password_hash=graph.admin.password_hash,
         full_name="Disabled Checker",
         role="admin",
+        staff_departments=["super_admin"],
         status="active",
     )
 
@@ -676,6 +680,7 @@ def test_postgres_duplicate_provider_reference_preserves_outer_write(
         password_hash=graph.admin.password_hash,
         full_name="Provider Reference Checker",
         role="admin",
+        staff_departments=["super_admin"],
         status="active",
     )
     duplicate_reference = f"provider-line-{uuid4().hex}"

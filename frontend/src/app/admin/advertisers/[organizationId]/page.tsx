@@ -9,6 +9,7 @@ import { Pagination } from "@/components/ui/pagination";
 import { createApiClient } from "@/lib/api/client";
 import { ApiError } from "@/lib/api/errors";
 import { getSessionToken } from "@/lib/auth/session";
+import { requireStaff } from "@/lib/staff/access";
 import { adminStatus, adminActivity } from "@/lib/status/admin";
 import { formatDate, formatDateRange } from "@/lib/format";
 import { CATEGORY_LABELS } from "@/lib/complaints/labels";
@@ -56,6 +57,7 @@ export default async function CompanyHub({
     activity_offset?: string;
   }>;
 }) {
+  const canReadActivity = (await requireStaff()).can("audit.read_all");
   const { organizationId } = await params;
   const p = await searchParams;
   const errorCopy = companyUpdateErrorCopy(p.error);
@@ -94,14 +96,16 @@ export default async function CompanyHub({
       })
       .then(({ data }) => data)
       .catch(adminValueFailure),
-    api
-      .GET("/api/v1/admin/audit-events", {
-        params: {
-          query: { entity_id: organizationId, limit: 25, offset: offset(p.activity_offset) },
-        },
-      })
-      .then(({ data }) => data)
-      .catch(adminValueFailure),
+    canReadActivity
+      ? api
+          .GET("/api/v1/admin/audit-events", {
+            params: {
+              query: { entity_id: organizationId, limit: 25, offset: offset(p.activity_offset) },
+            },
+          })
+          .then(({ data }) => data)
+          .catch(adminValueFailure)
+      : undefined,
   ]);
   const money = await readCompanyInvoices(api, organizationId).catch(adminValueFailure);
   const href = (key: string, value: number, section: string) => {
@@ -115,7 +119,7 @@ export default async function CompanyHub({
   return (
     <div className="mx-auto max-w-6xl">
       <PageHeader title={company.name} eyebrow={adminStatus(company.status)} />
-      <HubNav sections={sections} />
+      <HubNav sections={canReadActivity ? sections : sections.filter((s) => s.id !== "activity")} />
       {p.saved ? (
         <p role="status" className="text-green mb-4">
           Company profile saved.
@@ -311,34 +315,36 @@ export default async function CompanyHub({
             </>
           )}
         </HubSection>
-        <HubSection id="activity" title="Activity">
-          {!activity ? (
-            <QueueUnavailable />
-          ) : (
-            <>
-              {!activity.items.length ? (
-                <p>No activity recorded.</p>
-              ) : (
-                <ul className="grid gap-3">
-                  {activity.items.map((event) => (
-                    <li key={event.id}>
-                      <p>
-                        {adminActor(event.actor_email)} · {adminActivity(event.action)} ·{" "}
-                        {formatDate(event.created_at)}
-                      </p>
-                    </li>
-                  ))}
-                </ul>
-              )}
-              <Pagination
-                total={activity.total}
-                limit={25}
-                offset={offset(p.activity_offset)}
-                hrefFor={(o) => href("activity_offset", o, "activity")}
-              />
-            </>
-          )}
-        </HubSection>
+        {canReadActivity ? (
+          <HubSection id="activity" title="Activity">
+            {!activity ? (
+              <QueueUnavailable />
+            ) : (
+              <>
+                {!activity.items.length ? (
+                  <p>No activity recorded.</p>
+                ) : (
+                  <ul className="grid gap-3">
+                    {activity.items.map((event) => (
+                      <li key={event.id}>
+                        <p>
+                          {adminActor(event.actor_email)} · {adminActivity(event.action)} ·{" "}
+                          {formatDate(event.created_at)}
+                        </p>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                <Pagination
+                  total={activity.total}
+                  limit={25}
+                  offset={offset(p.activity_offset)}
+                  hrefFor={(o) => href("activity_offset", o, "activity")}
+                />
+              </>
+            )}
+          </HubSection>
+        ) : null}
       </div>
     </div>
   );

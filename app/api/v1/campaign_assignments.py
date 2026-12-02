@@ -5,13 +5,14 @@ from fastapi import APIRouter, Query, Response, status
 from sqlalchemy import func, select
 
 from app.api.v1.dependencies import (
-    AdminUserDependency,
     DriverUserDependency,
     SessionDependency,
     SettingsDependency,
     StorageDependency,
+    staff,
 )
 from app.core.errors import AppError
+from app.core.staff_access import Capability
 from app.models.assignment_activity import AssignmentActivityFlag, AssignmentActivityFlagEvent
 from app.models.campaign import Campaign
 from app.models.campaign_assignment import (
@@ -258,7 +259,7 @@ async def activity_flag_response(
 )
 async def admin_create_campaign_assignment(
     payload: CampaignAssignmentCreate,
-    current_user: AdminUserDependency,
+    current_user: Annotated[User, staff(Capability.ASSIGNMENTS_MANAGE)],
     session: SessionDependency,
     settings: SettingsDependency,
 ) -> CampaignAssignmentRead:
@@ -292,7 +293,7 @@ async def admin_create_campaign_assignment(
     summary="List campaign assignments",
 )
 async def admin_list_campaign_assignments(
-    current_user: AdminUserDependency,
+    current_user: Annotated[User, staff(Capability.STAFF_READ)],
     session: SessionDependency,
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
     offset: Annotated[int, Query(ge=0)] = 0,
@@ -341,7 +342,7 @@ async def admin_list_campaign_assignments(
 async def admin_list_assignment_recommendations(
     campaign_id: UUID,
     service_city: str,
-    current_user: AdminUserDependency,
+    current_user: Annotated[User, staff(Capability.STAFF_READ)],
     session: SessionDependency,
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
     offset: Annotated[int, Query(ge=0)] = 0,
@@ -369,7 +370,7 @@ async def admin_list_assignment_recommendations(
 )
 async def admin_get_campaign_assignment(
     assignment_id: UUID,
-    current_user: AdminUserDependency,
+    current_user: Annotated[User, staff(Capability.STAFF_READ)],
     session: SessionDependency,
 ) -> CampaignAssignmentRead:
     del current_user
@@ -389,7 +390,7 @@ async def admin_get_campaign_assignment(
 async def admin_cancel_campaign_assignment(
     assignment_id: UUID,
     payload: CampaignAssignmentCancel,
-    current_user: AdminUserDependency,
+    current_user: Annotated[User, staff(Capability.ASSIGNMENTS_MANAGE)],
     session: SessionDependency,
 ) -> CampaignAssignmentRead:
     try:
@@ -584,7 +585,7 @@ async def driver_decline_campaign_assignment(
 )
 async def admin_assignment_readiness(
     assignment_id: UUID,
-    user: AdminUserDependency,
+    user: Annotated[User, staff(Capability.STAFF_READ)],
     session: SessionDependency,
     settings: SettingsDependency,
 ) -> AssignmentReadinessRead:
@@ -595,6 +596,7 @@ async def admin_assignment_readiness(
             assignment_id=assignment_id,
             payload=CampaignAssignmentTransition(),
             settings=settings,
+            capability=Capability.STAFF_READ,
             advisory_only=True,
         )
     except AppError as exc:
@@ -618,7 +620,7 @@ async def admin_assignment_readiness(
 async def admin_activate_campaign_assignment(
     assignment_id: UUID,
     payload: CampaignAssignmentTransition,
-    current_user: AdminUserDependency,
+    current_user: Annotated[User, staff(Capability.ASSIGNMENTS_MANAGE)],
     session: SessionDependency,
     settings: SettingsDependency,
 ) -> CampaignAssignmentRead:
@@ -628,6 +630,7 @@ async def admin_activate_campaign_assignment(
         assignment_id=assignment_id,
         payload=payload,
         settings=settings,
+        capability=Capability.ASSIGNMENTS_MANAGE,
     )
     await session.commit()
     return await assignment_response(

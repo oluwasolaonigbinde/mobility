@@ -6,10 +6,12 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Query, Request
 from pydantic import ValidationError
 
-from app.api.v1.dependencies import AdminUserDependency, SessionDependency, SettingsDependency
+from app.api.v1.dependencies import SessionDependency, SettingsDependency, staff
 from app.core.campaign_enquiry_rate_limit import EnquiryRateLimiter, open_submit_limiter
 from app.core.errors import AppError
 from app.core.rate_limit import login_client_ip
+from app.core.staff_access import Capability
+from app.models.user import User
 from app.schemas.campaign_enquiries import (
     CampaignEnquiryConversion,
     CampaignEnquiryConverted,
@@ -87,7 +89,7 @@ async def submit_campaign_enquiry(
 
 @router.get("/admin/campaign-enquiries", response_model=StaffCampaignEnquiryList)
 async def list_staff_enquiries(
-    user: AdminUserDependency,
+    user: Annotated[User, staff(Capability.STAFF_READ)],
     session: SessionDependency,
     status: Literal["new", "converted"] = "new",
     q: str | None = Query(default=None, max_length=128),
@@ -102,7 +104,9 @@ async def list_staff_enquiries(
 
 @router.get("/admin/campaign-enquiries/{enquiry_id}", response_model=StaffCampaignEnquiryRead)
 async def read_staff_enquiry(
-    enquiry_id: UUID, user: AdminUserDependency, session: SessionDependency
+    enquiry_id: UUID,
+    user: Annotated[User, staff(Capability.STAFF_READ)],
+    session: SessionDependency,
 ):
     return enquiry_read(await staff_enquiry(session, actor_user_id=user.id, enquiry_id=enquiry_id))
 
@@ -114,7 +118,7 @@ async def read_staff_enquiry(
 async def convert_staff_enquiry(
     enquiry_id: UUID,
     payload: CampaignEnquiryConversion,
-    user: AdminUserDependency,
+    user: Annotated[User, staff(Capability.ADVERTISERS_MANAGE)],
     session: SessionDependency,
     settings: SettingsDependency,
 ) -> CampaignEnquiryConverted:

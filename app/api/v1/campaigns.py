@@ -5,8 +5,9 @@ from uuid import UUID
 from fastapi import APIRouter, Query, status
 from sqlalchemy import func, select
 
-from app.api.v1.dependencies import AdminUserDependency, AdvertiserUserDependency, SessionDependency
+from app.api.v1.dependencies import AdvertiserUserDependency, SessionDependency, staff
 from app.core.errors import AppError
+from app.core.staff_access import Capability
 from app.models.campaign import (
     Campaign,
     CampaignCreative,
@@ -17,6 +18,7 @@ from app.models.campaign import (
     CreativeType,
 )
 from app.models.organization import AdvertiserOrganization
+from app.models.user import User
 from app.schemas.campaigns import (
     AdminCampaignListItemRead,
     AdminCampaignListResponse,
@@ -537,7 +539,7 @@ async def advertiser_creative_review_history(
 )
 async def admin_approve_creative_review(
     creative_id: UUID,
-    current_user: AdminUserDependency,
+    current_user: Annotated[User, staff(Capability.ARTWORK_REVIEW)],
     session: SessionDependency,
 ) -> CreativeRead:
     creative = await decide_creative_review(
@@ -558,7 +560,7 @@ async def admin_approve_creative_review(
 async def admin_reject_creative_review(
     creative_id: UUID,
     payload: CreativeReviewReject,
-    current_user: AdminUserDependency,
+    current_user: Annotated[User, staff(Capability.ARTWORK_REVIEW)],
     session: SessionDependency,
 ) -> CreativeRead:
     creative = await decide_creative_review(
@@ -579,7 +581,7 @@ async def admin_reject_creative_review(
 )
 async def admin_creative_review_history(
     creative_id: UUID,
-    current_user: AdminUserDependency,
+    current_user: Annotated[User, staff(Capability.STAFF_READ)],
     session: SessionDependency,
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
     offset: Annotated[int, Query(ge=0)] = 0,
@@ -608,7 +610,7 @@ async def admin_creative_review_history(
     summary="List managed creatives pending admin review",
 )
 async def admin_pending_creative_reviews(
-    current_user: AdminUserDependency,
+    current_user: Annotated[User, staff(Capability.STAFF_READ)],
     session: SessionDependency,
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
     offset: Annotated[int, Query(ge=0)] = 0,
@@ -636,7 +638,7 @@ async def admin_pending_creative_reviews(
     summary="List campaigns across organizations",
 )
 async def admin_list_campaigns_endpoint(
-    current_user: AdminUserDependency,
+    current_user: Annotated[User, staff(Capability.STAFF_READ)],
     session: SessionDependency,
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
     offset: Annotated[int, Query(ge=0)] = 0,
@@ -644,11 +646,13 @@ async def admin_list_campaigns_endpoint(
     status: CampaignStatus | Literal["finished"] | None = None,
     q: Annotated[str | None, Query(max_length=120)] = None,
     oldest_first: bool = False,
+    pause: Literal["budget", "other"] | None = None,
 ) -> AdminCampaignListResponse:
     del current_user
     campaigns, total = await list_admin_campaigns(
         session,
         oldest_first=oldest_first,
+        pause=pause,
         limit=limit,
         offset=offset,
         organization_id=organization_id,
@@ -674,7 +678,7 @@ async def admin_list_campaigns_endpoint(
 @router.get("/admin/campaigns/{campaign_id}/creatives", response_model=CreativeListResponse)
 async def admin_list_campaign_creatives(
     campaign_id: UUID,
-    user: AdminUserDependency,
+    user: Annotated[User, staff(Capability.STAFF_READ)],
     session: SessionDependency,
     limit: Annotated[int, Query(ge=1, le=100)] = 25,
     offset: Annotated[int, Query(ge=0)] = 0,
@@ -703,7 +707,7 @@ async def admin_list_campaign_creatives(
     summary="List campaigns pending admin review",
 )
 async def admin_list_pending_campaign_reviews(
-    current_user: AdminUserDependency,
+    current_user: Annotated[User, staff(Capability.STAFF_READ)],
     session: SessionDependency,
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
     offset: Annotated[int, Query(ge=0)] = 0,
@@ -742,7 +746,7 @@ async def admin_list_pending_campaign_reviews(
 )
 async def admin_approve_campaign_review(
     campaign_id: UUID,
-    current_user: AdminUserDependency,
+    current_user: Annotated[User, staff(Capability.CAMPAIGNS_REVIEW)],
     session: SessionDependency,
 ) -> AdminCampaignRead:
     campaign = await decide_campaign_review(
@@ -765,7 +769,7 @@ async def admin_approve_campaign_review(
 async def admin_reject_campaign_review(
     campaign_id: UUID,
     payload: CampaignReviewReject,
-    current_user: AdminUserDependency,
+    current_user: Annotated[User, staff(Capability.CAMPAIGNS_REVIEW)],
     session: SessionDependency,
 ) -> AdminCampaignRead:
     campaign = await decide_campaign_review(
@@ -788,7 +792,7 @@ async def admin_reject_campaign_review(
 )
 async def admin_list_campaign_review_history(
     campaign_id: UUID,
-    current_user: AdminUserDependency,
+    current_user: Annotated[User, staff(Capability.STAFF_READ)],
     session: SessionDependency,
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
     offset: Annotated[int, Query(ge=0)] = 0,
@@ -821,7 +825,7 @@ async def admin_list_campaign_review_history(
 )
 async def admin_get_campaign_endpoint(
     campaign_id: UUID,
-    current_user: AdminUserDependency,
+    current_user: Annotated[User, staff(Capability.STAFF_READ)],
     session: SessionDependency,
 ) -> AdminCampaignRead:
     del current_user
@@ -845,7 +849,7 @@ async def admin_get_campaign_endpoint(
 async def admin_resume_campaign(
     campaign_id: UUID,
     payload: CampaignResumeRequest,
-    current_user: AdminUserDependency,
+    current_user: Annotated[User, staff(Capability.CAMPAIGNS_OPERATE)],
     session: SessionDependency,
 ) -> AdminCampaignRead:
     from app.services.campaign_resume import resume_campaign

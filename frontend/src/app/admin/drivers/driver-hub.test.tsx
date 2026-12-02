@@ -1,6 +1,7 @@
 import { cleanup, render, screen, within } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
+  caps: ["audit.read_all"],
   get: vi.fn(),
   person: vi.fn(),
   vehicle: vi.fn(),
@@ -11,6 +12,12 @@ const mocks = vi.hoisted(() => ({
 }));
 vi.mock("@/lib/api/client", () => ({ createApiClient: () => ({ GET: mocks.get }) }));
 vi.mock("@/lib/auth/session", () => ({ getSessionToken: async () => "token" }));
+vi.mock("@/lib/auth/current-user", () => ({
+  requireRole: async () => ({
+    user: { id: "staff", role: "admin" },
+    staff: { departments: ["super_admin"], capabilities: mocks.caps },
+  }),
+}));
 vi.mock("next/navigation", async (importOriginal) => ({
   ...(await importOriginal<typeof import("next/navigation")>()),
   notFound: mocks.notFound,
@@ -753,4 +760,15 @@ it.each([
   render(await DriverHub({ driverId, query: { trip: "trip" } }));
   expect(screen.getAllByText(new RegExp(label)).length).toBeGreaterThanOrEqual(2);
   expect(screen.queryByText(/Unknown status/)).toBeNull();
+});
+
+it("skips the activity log for staff without access to the full log", async () => {
+  mocks.caps = [];
+  try {
+    render(await DriverHub({ driverId }));
+    expect(mocks.get).not.toHaveBeenCalledWith("/api/v1/admin/audit-events", expect.anything());
+    expect(screen.queryByRole("heading", { name: "Activity" })).toBeNull();
+  } finally {
+    mocks.caps = ["audit.read_all"];
+  }
 });

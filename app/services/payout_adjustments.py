@@ -9,6 +9,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import AppError
+from app.core.staff_access import Capability
 from app.db.integrity import integrity_constraint_name
 from app.models.payout import EarningsLedgerEntry
 from app.models.trip import TripSession
@@ -55,7 +56,7 @@ async def record_negative_adjustment(
     actor_user_id: UUID,
     lagos_day: date | None = None,
 ) -> EarningsLedgerEntry:
-    await require_active_admin(session, actor_user_id)
+    await require_active_admin(session, actor_user_id, capability=Capability.PAY_CORRECTIONS_MANAGE)
     reason = _reason(reason)
     if (
         not amount.is_finite()

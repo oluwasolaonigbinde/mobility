@@ -9,7 +9,22 @@ from sqlalchemy.orm.attributes import set_committed_value
 from app.core.observability import scrub_observability_value
 from app.models.audit import AuditEvent
 from app.models.billing import CommercialTerms
-from app.models.user import User
+from app.models.user import User, UserRole
+
+
+async def actor_departments_for(
+    session: AsyncSession, actor_user_id: UUID | None
+) -> list[str] | None:
+    """REQ-346 B8: the authority the actor used (their staff departments at the
+    time); null when there is no actor or the actor is not staff."""
+    if actor_user_id is None:
+        return None
+    departments = await session.scalar(
+        select(User.staff_departments).where(
+            User.id == actor_user_id, User.role == UserRole.ADMIN.value
+        )
+    )
+    return list(departments) if departments is not None else None
 
 
 async def create_audit_event(
@@ -21,12 +36,14 @@ async def create_audit_event(
     entity_id: str | None,
     metadata: dict[str, Any] | None = None,
 ) -> AuditEvent:
+    actor_departments = await actor_departments_for(session, actor_user_id)
     event = AuditEvent(
         actor_user_id=actor_user_id,
         action=action,
         entity_type=entity_type,
         entity_id=entity_id,
         event_metadata=scrub_observability_value(metadata or {}, semantic_context=entity_type),
+        actor_departments=actor_departments,
     )
     session.add(event)
     await session.flush()
@@ -45,8 +62,11 @@ async def list_audit_events(
     created_to: datetime | None,
     limit: int,
     offset: int,
+    department: str | None = None,
 ) -> tuple[list[tuple[AuditEvent, str | None, str | None]], int]:
     filters = []
+    if department is not None:
+        filters.append(AuditEvent.actor_departments.any(department))
     if action is not None:
         filters.append(AuditEvent.action == action)
     if entity_type is not None:

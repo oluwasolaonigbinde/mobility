@@ -93,7 +93,7 @@ export async function searchAdmin(q: string): Promise<SearchGroup[]> {
           ? (staff.value.data?.items ?? []).map((s) => ({
               name: s.full_name,
               detail: s.email,
-              href: `/admin/settings/staff?q=${encodeURIComponent(s.email)}`,
+              href: `/admin/administration/staff/${s.id}`,
             }))
           : [],
       unavailable: unavailable(staff),

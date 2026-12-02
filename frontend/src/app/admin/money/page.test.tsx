@@ -44,7 +44,10 @@ const sections = {
 describe("Money tabs: one job per screen", () => {
   beforeEach(() => {
     vi.resetAllMocks();
-    mocks.role.mockResolvedValue({});
+    mocks.role.mockResolvedValue({
+      user: { id: "u1", role: "admin" },
+      staff: { departments: ["super_admin"], capabilities: ["system.tools"] },
+    });
     mocks.run.mockResolvedValue(<div>Run detail</div>);
     mocks.payment.mockResolvedValue(<div>Payment detail</div>);
     mocks.invoices.mockResolvedValue(<div>{sections.invoices}</div>);
@@ -65,7 +68,7 @@ describe("Money tabs: one job per screen", () => {
     expect(
       screen.getAllByRole("link").map((link) => [link.textContent, link.getAttribute("href")]),
     ).toEqual([
-      ["Recalculate a trip", "/admin/settings/support-tools"],
+      ["Recalculate a trip", "/admin/administration/system"],
       ["Payment runs", "/admin/money?tab=runs"],
       ["Ready to pay", "/admin/money?tab=ready"],
       ["Automatic", "/admin/money?tab=automatic"],
@@ -131,5 +134,13 @@ describe("Money tabs: one job per screen", () => {
     expect(screen.getByText(sections.runs)).toBeVisible();
     render(await Page({ searchParams: Promise.resolve({ tab: "payouts" }) }));
     expect(screen.getAllByText(sections.runs)).toHaveLength(2);
+  });
+  it("offers trip recalculation only to staff with the system tools", async () => {
+    mocks.role.mockResolvedValue({
+      user: { id: "u2", role: "admin" },
+      staff: { departments: ["finance"], capabilities: [] },
+    });
+    render(await Page({ searchParams: Promise.resolve({}) }));
+    expect(screen.queryByRole("link", { name: "Recalculate a trip" })).toBeNull();
   });
 });

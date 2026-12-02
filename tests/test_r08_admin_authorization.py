@@ -14,6 +14,7 @@ import pytest
 from sqlalchemy import func, select
 
 from app.core.errors import AppError
+from app.core.staff_access import Capability
 from app.db.base import Base
 from app.models.user import User, UserRole, UserStatus
 from tests.conftest import create_test_user
@@ -226,6 +227,9 @@ def _required_argument(
         return "poll" if function.__name__ == "_apply_verified_line_evidence" else object()
     if name in {"admin", "require_admin"}:
         return True
+    if name == "capability":
+        # REQ-346: the caller's authority; Super Admin test logins hold every one.
+        return Capability.STAFF_READ
     if name.endswith("_id"):
         return uuid4()
     if name.endswith("_ids"):
@@ -287,6 +291,7 @@ def test_each_migrated_entry_point_denies_without_mutation(db_sessionmaker, sett
             password_hash="unused",
             full_name="Active Admin",
             role=UserRole.ADMIN,
+            staff_departments=["super_admin"],
             status=UserStatus.ACTIVE,
         )
         denied_users = (
@@ -296,6 +301,7 @@ def test_each_migrated_entry_point_denies_without_mutation(db_sessionmaker, sett
                 password_hash="unused",
                 full_name="Disabled Admin",
                 role=UserRole.ADMIN,
+                staff_departments=["super_admin"],
                 status=UserStatus.DISABLED,
             ),
             User(
@@ -304,6 +310,7 @@ def test_each_migrated_entry_point_denies_without_mutation(db_sessionmaker, sett
                 password_hash="unused",
                 full_name="Suspended Admin",
                 role=UserRole.ADMIN,
+                staff_departments=["super_admin"],
                 status=UserStatus.SUSPENDED,
             ),
             User(

@@ -45,6 +45,7 @@ it("groups named destinations, merges applicants by actual profile id, caps grou
   expect(groups[1]!.items[0]!.href).toBe("/admin/drivers/d0#cars");
   expect(groups[2]!.items[0]!.href).toBe("/admin/campaigns/c");
   expect(groups[3]!.items[0]!.href).toBe("/admin/advertisers/o");
+  expect(groups[4]!.items[0]!.href).toBe("/admin/administration/staff/human");
   expect(groups[4]!.items.map((h) => h.name)).toEqual(["Ada"]);
   expect(mocks.get).toHaveBeenCalledWith("/api/v1/admin/users", {
     params: { query: { q: "Ada", limit: 5, offset: 0, role: "admin" } },

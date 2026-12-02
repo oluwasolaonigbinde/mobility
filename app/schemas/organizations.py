@@ -3,7 +3,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.models.organization import MembershipRole, MembershipStatus, OrganizationStatus
-from app.schemas.users import UserRead
+from app.schemas.users import MeStaffAccess, UserRead
 
 
 class AdvertiserOrganizationCreate(BaseModel):
@@ -115,3 +115,6 @@ class MeAdvertiserOrganization(BaseModel):
 class MeResponse(BaseModel):
     user: UserRead
     advertiser_organization: MeAdvertiserOrganization | None
+    # REQ-346: the signed-in staff member's departments and capabilities; null
+    # for drivers and advertisers.
+    staff: MeStaffAccess | None = None

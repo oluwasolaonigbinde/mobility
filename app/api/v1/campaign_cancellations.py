@@ -1,8 +1,11 @@
+from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter
 
-from app.api.v1.dependencies import AdminUserDependency, SessionDependency
+from app.api.v1.dependencies import SessionDependency, staff
+from app.core.staff_access import Capability
+from app.models.user import User
 from app.schemas.campaign_cancellations import (
     CampaignCancellationCreate,
     CampaignCancellationRead,
@@ -21,7 +24,7 @@ router = APIRouter(tags=["Campaign cancellation"])
 async def admin_cancel_campaign(
     campaign_id: UUID,
     payload: StaffCampaignCancellationCreate,
-    user: AdminUserDependency,
+    user: Annotated[User, staff(Capability.CAMPAIGNS_CANCEL)],
     session: SessionDependency,
 ) -> CampaignCancellationRead:
     result = await request_campaign_cancellation(

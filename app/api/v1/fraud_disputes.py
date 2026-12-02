@@ -3,9 +3,11 @@ from uuid import UUID
 
 from fastapi import APIRouter, Query
 
-from app.api.v1.dependencies import AdminUserDependency, DriverUserDependency, SessionDependency
+from app.api.v1.dependencies import DriverUserDependency, SessionDependency, staff
 from app.api.v1.notifications import driver_notification_response
+from app.core.staff_access import Capability
 from app.models.fraud_dispute import FraudDispute, FraudDisputeStatus
+from app.models.user import User
 from app.schemas.fraud_disputes import (
     AdminFraudDisputeList,
     AdminFraudDisputeRead,
@@ -16,6 +18,7 @@ from app.schemas.fraud_disputes import (
     FraudDisputeCreate,
     FraudDisputeReply,
 )
+from app.services.admin_authorization import require_active_admin
 from app.services.fraud_disputes import (
     GENERIC_PUBLIC_REASON,
     PUBLIC_REASONS,
@@ -106,7 +109,7 @@ async def driver_create_fraud_dispute(
 
 @router.get("/admin/fraud-disputes", response_model=AdminFraudDisputeList)
 async def admin_get_fraud_disputes(
-    current_user: AdminUserDependency,
+    current_user: Annotated[User, staff(Capability.STAFF_READ)],
     session: SessionDependency,
     flag_id: Annotated[list[UUID] | None, Query()] = None,
     status: FraudDisputeStatus | None = None,
@@ -146,9 +149,11 @@ async def admin_get_fraud_disputes(
 async def admin_reply_to_fraud_dispute(
     dispute_id: UUID,
     payload: FraudDisputeReply,
-    current_user: AdminUserDependency,
+    current_user: Annotated[User, staff(Capability.DISPUTES_REPLY)],
     session: SessionDependency,
 ) -> AdminFraudDisputeRead:
+    # REQ-346 U11: recheck the capability under a lock in this transaction.
+    await require_active_admin(session, current_user.id, capability=Capability.DISPUTES_REPLY)
     result = await reply_to_dispute(
         session,
         dispute_id=dispute_id,

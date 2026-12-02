@@ -5,11 +5,12 @@ from fastapi import APIRouter, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.v1.dependencies import (
-    AdminUserDependency,
     AdvertiserUserDependency,
     DriverUserDependency,
     SessionDependency,
+    staff,
 )
+from app.core.staff_access import Capability
 from app.models.complaint import (
     Complaint,
     ComplaintAuthorSide,
@@ -17,6 +18,7 @@ from app.models.complaint import (
     ComplaintParty,
     ComplaintStatus,
 )
+from app.models.user import User
 from app.schemas.complaints import (
     ComplaintCreate,
     ComplaintDetailRead,
@@ -33,6 +35,7 @@ from app.schemas.complaints import (
     StaffComplaintSummaryRead,
     StaffComplaintUpdate,
 )
+from app.services.admin_authorization import require_active_admin
 from app.services.complaints import (
     ComplaintOwner,
     add_complainant_message,
@@ -291,7 +294,7 @@ async def _staff_detail(session: AsyncSession, complaint: Complaint) -> StaffCom
 
 @router.get("/admin/complaints", response_model=StaffComplaintList)
 async def admin_list_complaints(
-    current_user: AdminUserDependency,
+    current_user: Annotated[User, staff(Capability.STAFF_READ)],
     session: SessionDependency,
     status: ComplaintStatus | None = None,
     party: ComplaintParty | None = None,
@@ -318,7 +321,9 @@ async def admin_list_complaints(
 
 @router.get("/admin/complaints/{complaint_id}", response_model=StaffComplaintDetailRead)
 async def admin_get_complaint(
-    complaint_id: UUID, current_user: AdminUserDependency, session: SessionDependency
+    complaint_id: UUID,
+    current_user: Annotated[User, staff(Capability.STAFF_READ)],
+    session: SessionDependency,
 ) -> StaffComplaintDetailRead:
     del current_user
     return await _staff_detail(session, await get_complaint(session, complaint_id))
@@ -328,9 +333,11 @@ async def admin_get_complaint(
 async def admin_reply_to_complaint(
     complaint_id: UUID,
     payload: StaffComplaintReplyCreate,
-    current_user: AdminUserDependency,
+    current_user: Annotated[User, staff(Capability.COMPLAINTS_HANDLE)],
     session: SessionDependency,
 ) -> StaffComplaintDetailRead:
+    # REQ-346 U11: recheck the capability under a lock in this transaction.
+    await require_active_admin(session, current_user.id, capability=Capability.COMPLAINTS_HANDLE)
     result = await reply_as_staff(
         session,
         actor_user_id=current_user.id,
@@ -347,9 +354,11 @@ async def admin_reply_to_complaint(
 async def admin_update_complaint(
     complaint_id: UUID,
     payload: StaffComplaintUpdate,
-    current_user: AdminUserDependency,
+    current_user: Annotated[User, staff(Capability.COMPLAINTS_HANDLE)],
     session: SessionDependency,
 ) -> StaffComplaintDetailRead:
+    # REQ-346 U11: recheck the capability under a lock in this transaction.
+    await require_active_admin(session, current_user.id, capability=Capability.COMPLAINTS_HANDLE)
     result = await update_as_staff(
         session,
         actor_user_id=current_user.id,

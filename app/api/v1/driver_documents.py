@@ -1,3 +1,4 @@
+from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, status
@@ -6,14 +7,16 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.v1.admin import _admin_person_payee_response, _admin_vehicle_response
 from app.api.v1.dependencies import (
-    AdminUserDependency,
     DriverUserDependency,
     SessionDependency,
     SettingsDependency,
+    staff,
 )
 from app.api.v1.kyc import _crypto
 from app.core.errors import AppError
+from app.core.staff_access import Capability
 from app.models.driver import DriverProfile
+from app.models.user import User
 from app.models.vehicle import Vehicle
 from app.schemas.driver_onboarding import (
     AdminDriverDocumentsRead,
@@ -151,7 +154,9 @@ async def renew_person_payee(
 
 @router.get("/admin/drivers/{driver_profile_id}/documents", response_model=AdminDriverDocumentsRead)
 async def admin_documents(
-    driver_profile_id: UUID, _: AdminUserDependency, session: SessionDependency
+    driver_profile_id: UUID,
+    _: Annotated[User, staff(Capability.STAFF_READ)],
+    session: SessionDependency,
 ) -> AdminDriverDocumentsRead:
     if await session.get(DriverProfile, driver_profile_id) is None:
         raise AppError("DRIVER_PROFILE_NOT_FOUND", "Driver profile was not found", status_code=404)
@@ -169,7 +174,7 @@ async def admin_documents(
 async def admin_person_decision(
     driver_profile_id: UUID,
     payload: PersonPayeeReviewDecisionCreate,
-    user: AdminUserDependency,
+    user: Annotated[User, staff(Capability.IDENTITY_DECIDE)],
     session: SessionDependency,
     settings: SettingsDependency,
 ) -> AdminPersonPayeeStageRead:
@@ -193,7 +198,7 @@ async def admin_vehicle_decision(
     vehicle_id: UUID,
     submission_id: UUID,
     payload: VehicleReviewDecisionCreate,
-    user: AdminUserDependency,
+    user: Annotated[User, staff(Capability.VEHICLE_DOCUMENTS_DECIDE)],
     session: SessionDependency,
     settings: SettingsDependency,
 ) -> AdminVehicleStageRead:

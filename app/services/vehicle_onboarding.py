@@ -12,6 +12,7 @@ from starlette import status
 
 from app.core.config import Settings
 from app.core.errors import AppError
+from app.core.staff_access import Capability
 from app.db.integrity import integrity_constraint_name
 from app.models.audit import AuditEvent
 from app.models.driver import DriverOnboardingStatus, DriverProfile
@@ -728,6 +729,7 @@ async def review_application_vehicle(  # noqa: C901
         actor_user_id=actor_user_id,
         application_id=application_id,
         driver_profile_id=driver_profile_id,
+        capability=Capability.VEHICLE_DOCUMENTS_DECIDE,
     )
     now = await database_clock(session)
     authority_id = application_id or driver_profile_id

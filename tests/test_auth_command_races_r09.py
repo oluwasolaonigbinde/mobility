@@ -79,6 +79,7 @@ def test_every_admin_grant_serializes_with_actor_revocation(
                     password=PASSWORD,
                     current_password=PASSWORD,
                     role=UserRole.ADMIN,
+                    staff_departments=["super_admin"],
                     status=UserStatus.ACTIVE,
                 ),
                 settings,
@@ -795,7 +796,7 @@ def test_admin_elevation_kills_old_bearer_refresh_and_reset_capabilities(
     elevated = postgis_db_client.patch(
         f"/api/v1/admin/users/{target.id}",
         headers={"Authorization": f"Bearer {admin_login.json()['access_token']}"},
-        json={"role": "admin", "current_password": PASSWORD},
+        json={"role": "admin", "staff_departments": ["super_admin"], "current_password": PASSWORD},
     )
 
     assert elevated.status_code == 200
@@ -840,7 +841,11 @@ def test_admin_elevation_and_actor_containment_serialize_in_both_orders(
                 await update_user(
                     session,
                     target.id,
-                    UserUpdate(role=UserRole.ADMIN, current_password=PASSWORD),
+                    UserUpdate(
+                        role=UserRole.ADMIN,
+                        staff_departments=["super_admin"],
+                        current_password=PASSWORD,
+                    ),
                     actor_user_id=admin.id,
                     actor_session_version=admin.session_version,
                     rate_limiter=NOOP_LOGIN_LIMITER,
@@ -870,7 +875,11 @@ def test_admin_elevation_and_actor_containment_serialize_in_both_orders(
                 await update_user(
                     first_session,
                     target.id,
-                    UserUpdate(role=UserRole.ADMIN, current_password=PASSWORD),
+                    UserUpdate(
+                        role=UserRole.ADMIN,
+                        staff_departments=["super_admin"],
+                        current_password=PASSWORD,
+                    ),
                     actor_user_id=admin.id,
                     actor_session_version=admin.session_version,
                     rate_limiter=NOOP_LOGIN_LIMITER,
@@ -938,7 +947,11 @@ def test_admin_elevation_refuses_stale_actor_session_authority(
                 await update_user(
                     session,
                     target.id,
-                    UserUpdate(role=UserRole.ADMIN, current_password=PASSWORD),
+                    UserUpdate(
+                        role=UserRole.ADMIN,
+                        staff_departments=["super_admin"],
+                        current_password=PASSWORD,
+                    ),
                     actor_user_id=admin.id,
                     actor_session_version=admin.session_version,
                     rate_limiter=NOOP_LOGIN_LIMITER,
@@ -983,7 +996,11 @@ def test_admin_elevation_and_target_disable_serialize_in_both_orders(
                 await update_user(
                     session,
                     target.id,
-                    UserUpdate(role=UserRole.ADMIN, current_password=PASSWORD),
+                    UserUpdate(
+                        role=UserRole.ADMIN,
+                        staff_departments=["super_admin"],
+                        current_password=PASSWORD,
+                    ),
                     actor_user_id=admin.id,
                     actor_session_version=admin.session_version,
                     rate_limiter=NOOP_LOGIN_LIMITER,
@@ -1018,7 +1035,11 @@ def test_admin_elevation_and_target_disable_serialize_in_both_orders(
                 await update_user(
                     first_session,
                     target.id,
-                    UserUpdate(role=UserRole.ADMIN, current_password=PASSWORD),
+                    UserUpdate(
+                        role=UserRole.ADMIN,
+                        staff_departments=["super_admin"],
+                        current_password=PASSWORD,
+                    ),
                     actor_user_id=admin.id,
                     actor_session_version=admin.session_version,
                     rate_limiter=NOOP_LOGIN_LIMITER,

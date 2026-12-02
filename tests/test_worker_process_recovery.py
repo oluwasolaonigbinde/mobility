@@ -609,6 +609,7 @@ def _seed_payout_intent(
             password_hash=graph.admin.password_hash,
             full_name="R58 payout checker",
             role=UserRole.ADMIN,
+            staff_departments=["super_admin"],
             status=UserStatus.ACTIVE,
         )
         async with environment.sessionmaker() as session:

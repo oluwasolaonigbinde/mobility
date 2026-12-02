@@ -4,19 +4,22 @@ from uuid import UUID
 from fastapi import APIRouter, Body, Query
 
 from app.api.v1.dependencies import (
-    AdminUserDependency,
     SessionDependency,
     SettingsDependency,
+    staff,
 )
+from app.core.staff_access import Capability
 from app.models.impression import (
     ImpressionEstimate,
     ImpressionEstimateStatus,
 )
+from app.models.user import User
 from app.schemas.impressions import (
     EstimateImpressionsRequest,
     ImpressionEstimateListResponse,
     ImpressionEstimateRead,
 )
+from app.services.admin_authorization import require_active_admin
 from app.services.audit import create_audit_event
 from app.services.impressions import (
     estimate_trip_impressions,
@@ -63,11 +66,13 @@ def estimate_response(estimate: ImpressionEstimate) -> ImpressionEstimateRead:
 )
 async def admin_estimate_trip_impressions(
     trip_id: UUID,
-    current_user: AdminUserDependency,
+    current_user: Annotated[User, staff(Capability.SYSTEM_TOOLS)],
     session: SessionDependency,
     settings: SettingsDependency,
     payload: Annotated[EstimateImpressionsRequest | None, Body()] = None,
 ) -> ImpressionEstimateRead:
+    # REQ-346 U11: recheck the capability under a lock in this transaction.
+    await require_active_admin(session, current_user.id, capability=Capability.SYSTEM_TOOLS)
     estimate = await estimate_trip_impressions(
         session,
         trip_id=trip_id,
@@ -95,7 +100,7 @@ async def admin_estimate_trip_impressions(
     summary="List impression estimates",
 )
 async def admin_list_impression_estimates(
-    current_user: AdminUserDependency,
+    current_user: Annotated[User, staff(Capability.STAFF_READ)],
     session: SessionDependency,
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
     offset: Annotated[int, Query(ge=0)] = 0,

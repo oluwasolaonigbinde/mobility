@@ -1,6 +1,7 @@
 import { render, screen, within } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
+  caps: ["audit.read_all"],
   get: vi.fn(),
   notFound: vi.fn(),
   photo: vi.fn(),
@@ -15,7 +16,10 @@ vi.mock("next/navigation", async (importOriginal) => ({
   redirect: mocks.redirect,
 }));
 vi.mock("@/lib/auth/current-user", () => ({
-  requireRole: async () => ({ user: { id: "staff", role: "admin", full_name: "Ada Staff" } }),
+  requireRole: async () => ({
+    user: { id: "staff", role: "admin", full_name: "Ada Staff" },
+    staff: { departments: ["super_admin"], capabilities: mocks.caps },
+  }),
 }));
 vi.mock("./cancel-campaign-form", () => ({
   CancelCampaignForm: () => <p>Whole campaign cancellation</p>,
@@ -589,3 +593,14 @@ it.each(["readiness", "installation-evidence"])(
     expect(mocks.photo).not.toHaveBeenCalled();
   },
 );
+
+it("skips the activity log for staff without access to the full log", async () => {
+  mocks.caps = [];
+  try {
+    render(await page());
+    expect(mocks.get).not.toHaveBeenCalledWith("/api/v1/admin/audit-events", expect.anything());
+    expect(screen.queryByRole("heading", { name: "Activity" })).toBeNull();
+  } finally {
+    mocks.caps = ["audit.read_all"];
+  }
+});

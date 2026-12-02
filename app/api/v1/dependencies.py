@@ -1,5 +1,5 @@
 from datetime import UTC, datetime, timedelta
-from typing import Annotated
+from typing import Annotated, Any
 
 from fastapi import Depends, Request
 from fastapi.security import OAuth2PasswordBearer
@@ -20,6 +20,7 @@ from app.core.rate_limit import (
     build_registration_rate_limiter,
 )
 from app.core.security import decode_token_claims
+from app.core.staff_access import Capability, capabilities_of, department_refusal
 from app.core.trip_enqueue import TripProcessingEnqueuer, build_trip_enqueuer
 from app.db.session import get_session
 from app.models.user import User, UserRole, UserStatus
@@ -166,20 +167,47 @@ async def get_current_user(
 CurrentUserDependency = Annotated[User, Depends(get_current_user)]
 
 
-def require_admin_user(user: CurrentUserDependency) -> User:
-    if user.role != UserRole.ADMIN:
-        raise AppError(
-            "FORBIDDEN_ROLE",
-            "Admin role is required",
-            status_code=status.HTTP_403_FORBIDDEN,
-        )
-    if user.status != UserStatus.ACTIVE:
-        raise AppError(
-            "USER_NOT_ACTIVE",
-            "User account is not active",
-            status_code=status.HTTP_403_FORBIDDEN,
-        )
-    return user
+class StaffGate:
+    """Route gate for staff routes (REQ-346).
+
+    Admits an active staff login that holds at least one of the declared
+    capabilities. Non-staff callers get FORBIDDEN_ROLE; staff without any of
+    the capabilities get FORBIDDEN_DEPARTMENT. A gate with no capability
+    cannot be built, so no staff route exists without one.
+    """
+
+    __name__ = "require_staff_capability"
+
+    def __init__(self, capabilities: tuple[Capability, ...]) -> None:
+        if not capabilities:
+            raise ValueError("a staff route must declare at least one capability")
+        self.capabilities = frozenset(capabilities)
+
+    def __call__(self, user: CurrentUserDependency) -> User:
+        if user.role != UserRole.ADMIN:
+            raise AppError(
+                "FORBIDDEN_ROLE",
+                "Admin role is required",
+                status_code=status.HTTP_403_FORBIDDEN,
+            )
+        if user.status != UserStatus.ACTIVE:
+            raise AppError(
+                "USER_NOT_ACTIVE",
+                "User account is not active",
+                status_code=status.HTTP_403_FORBIDDEN,
+            )
+        if not self.capabilities & capabilities_of(user.staff_departments):
+            raise department_refusal(self.capabilities)
+        return user
+
+
+def staff(*capabilities: Capability) -> Any:
+    """`Annotated[User, staff(Capability.X)]`: the staff route gate.
+
+    Several capabilities mean "any of them" and are only used by the mixed
+    routes, whose service then requires the exact one under its lock.
+    """
+    return Depends(StaffGate(capabilities))
 
 
 def require_advertiser_user(user: CurrentUserDependency) -> User:
@@ -202,6 +230,5 @@ def require_driver_user(user: CurrentUserDependency) -> User:
     return user
 
 
-AdminUserDependency = Annotated[User, Depends(require_admin_user)]
 AdvertiserUserDependency = Annotated[User, Depends(require_advertiser_user)]
 DriverUserDependency = Annotated[User, Depends(require_driver_user)]

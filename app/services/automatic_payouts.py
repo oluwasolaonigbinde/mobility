@@ -20,7 +20,7 @@ from decimal import Decimal, InvalidOperation
 from typing import cast as type_cast
 from uuid import UUID, uuid4
 
-from sqlalchemy import Text, and_, cast, exists, func, select, tuple_
+from sqlalchemy import ColumnElement, Text, and_, case, cast, exists, func, select, tuple_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
@@ -29,6 +29,14 @@ from starlette import status
 from app.adapters.disbursement import DisbursementAdapter
 from app.core.config import Settings
 from app.core.errors import AppError
+from app.core.staff_access import (
+    HEALTH_CHECKS_BY_DEPARTMENT,
+    Capability,
+    StaffDepartment,
+    alert_capability,
+    alert_department,
+    department_refusal,
+)
 from app.db.integrity import integrity_constraint_name
 from app.models.audit import AuditEvent
 from app.models.disbursement import (
@@ -232,6 +240,7 @@ async def raise_alert(
         type_key=NotificationType.PAYOUT_AUTOMATIC_ALERT,
         event_key=f"payout-automatic-alert:v1:{alert.id}",
         payload={"alert_id": str(alert.id), "kind": alert.kind},
+        department=alert_department(alert.kind, (alert.detail or {}).get("check")),
     )
     actor_id = await session.scalar(
         select(User.id).where(User.id == CARDVERT_AUTOMATIC_PAYOUT_ACTOR_ID)
@@ -1136,7 +1145,7 @@ async def _locked_control(session: AsyncSession) -> PayoutAutomaticControl:
 async def set_automatic_payouts_paused(
     session: AsyncSession, *, paused: bool, reason: str, actor_user_id: UUID
 ) -> PayoutAutomaticControl:
-    await require_active_admin(session, actor_user_id)
+    await require_active_admin(session, actor_user_id, capability=Capability.PAYOUTS_AUTOMATIC)
     reason = _reason(reason)
     control = await _locked_control(session)
     if control.paused == paused:
@@ -1179,6 +1188,7 @@ async def set_automatic_payouts_paused(
         else NotificationType.PAYOUT_AUTOMATIC_RESUMED,
         event_key=f"payout-automatic-switch:v1:{changed_at.isoformat()}",
         payload={"paused": str(paused).lower()},
+        department=StaffDepartment.FINANCE,
         exclude_user_id=actor_user_id,
     )
     return control
@@ -1212,7 +1222,7 @@ async def release_unsent_automatic_payments(
     session: AsyncSession, *, reason: str, actor_user_id: UUID
 ) -> dict[str, object]:
     """Move never-tried automatic payments back to the reasoned manual path (A8/R3)."""
-    await require_active_admin(session, actor_user_id)
+    await require_active_admin(session, actor_user_id, capability=Capability.PAYOUTS_AUTOMATIC)
     reason = _reason(reason)
     control = await _locked_control(session)
     if not control.paused:
@@ -1285,7 +1295,7 @@ async def release_unsent_automatic_payments(
 async def resolve_automatic_payout_alert(
     session: AsyncSession, *, alert_id: UUID, note: str, actor_user_id: UUID
 ) -> PayoutAutomaticAlert:
-    await require_active_admin(session, actor_user_id)
+    held = await require_active_admin(session, actor_user_id, capability=Capability.STAFF_READ)
     note = _reason(note)
     alert = await session.scalar(
         select(PayoutAutomaticAlert).where(PayoutAutomaticAlert.id == alert_id).with_for_update()
@@ -1294,6 +1304,10 @@ async def resolve_automatic_payout_alert(
         raise _error(
             "PAYOUT_AUTOMATIC_ALERT_NOT_FOUND", "Alert was not found", status.HTTP_404_NOT_FOUND
         )
+    # REQ-346 M6: the alert's owner decides who may follow it up.
+    capability = alert_capability(alert.kind, (alert.detail or {}).get("check"))
+    if capability not in held:
+        raise department_refusal((capability,))
     if alert.resolved_at is not None:
         raise _error("PAYOUT_AUTOMATIC_ALERT_RESOLVED", "This alert is already followed up")
     alert.resolved_by_user_id = actor_user_id
@@ -1324,8 +1338,13 @@ def _page(limit: int, offset: int) -> None:
 
 
 async def automatic_payout_status(
-    session: AsyncSession, *, adapter: DisbursementAdapter
+    session: AsyncSession,
+    *,
+    adapter: DisbursementAdapter,
+    alert_owners: frozenset[StaffDepartment],
 ) -> dict[str, object]:
+    """`alert_owners`: the departments whose open alerts are counted, the same
+    owner rule as the alert list and work sources (REQ-346 R4)."""
     control = await load_control(session)
     problem = await actor_integrity_problem(session, control)
     changed_by = (
@@ -1344,7 +1363,8 @@ async def automatic_payout_status(
     open_alerts = int(
         await session.scalar(
             select(func.count(PayoutAutomaticAlert.id)).where(
-                PayoutAutomaticAlert.resolved_at.is_(None)
+                PayoutAutomaticAlert.resolved_at.is_(None),
+                alert_department_expression().in_([owner.value for owner in alert_owners]),
             )
         )
         or 0
@@ -1375,6 +1395,38 @@ async def automatic_payout_status(
     }
 
 
+def alert_department_expression() -> ColumnElement[str]:
+    """SQL twin of `alert_department`: the department that owns each alert."""
+    check = PayoutAutomaticAlert.detail["check"].as_string()
+    return case(
+        (
+            PayoutAutomaticAlert.kind.in_(
+                [
+                    kind.value
+                    for kind in PayoutAutomaticAlertKind
+                    if alert_department(kind.value, None) is StaffDepartment.FINANCE
+                ]
+            ),
+            StaffDepartment.FINANCE.value,
+        ),
+        (
+            and_(
+                PayoutAutomaticAlert.kind == PayoutAutomaticAlertKind.BUSINESS_HEALTH.value,
+                check.in_(sorted(HEALTH_CHECKS_BY_DEPARTMENT[StaffDepartment.FINANCE])),
+            ),
+            StaffDepartment.FINANCE.value,
+        ),
+        (
+            and_(
+                PayoutAutomaticAlert.kind == PayoutAutomaticAlertKind.BUSINESS_HEALTH.value,
+                check.in_(sorted(HEALTH_CHECKS_BY_DEPARTMENT[StaffDepartment.OPERATIONS])),
+            ),
+            StaffDepartment.OPERATIONS.value,
+        ),
+        else_=StaffDepartment.SUPER_ADMIN.value,
+    )
+
+
 async def list_automatic_payout_alerts(
     session: AsyncSession,
     *,
@@ -1383,9 +1435,13 @@ async def list_automatic_payout_alerts(
     offset: int = 0,
     alert_id: UUID | None = None,
     oldest_first: bool = False,
+    owners: frozenset[StaffDepartment] | None = None,
 ) -> dict[str, object]:
+    """`owners` limits rows to alerts those departments own (REQ-346 R4)."""
     _page(limit, offset)
     query = select(PayoutAutomaticAlert)
+    if owners is not None:
+        query = query.where(alert_department_expression().in_([o.value for o in owners]))
     if alert_id is not None:
         query = query.where(PayoutAutomaticAlert.id == alert_id)
     if alert_status == "open":

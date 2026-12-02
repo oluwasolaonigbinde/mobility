@@ -80,7 +80,7 @@ describe("searchOperatorOptions", () => {
     expect(result.items.map((i) => [i.label, i.detail, i.unavailable])).toEqual([
       ["Approved", "Approved", undefined],
       ["Paused", "Paused", "Campaign approval required"],
-      ["Live", "Running", undefined],
+      ["Live", "Active", undefined],
       ["Draft", "Draft", "Campaign approval required"],
     ]);
   });

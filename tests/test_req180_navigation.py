@@ -384,11 +384,7 @@ def test_open_quote_requests_are_a_campaigns_work_source(db_client, db_sessionma
     headers = auth_headers(db_client, admin.email, password)
     badges = db_client.get("/api/v1/admin/badge-summary", headers=headers).json()
     assert badges["source_counts"]["quotes"] == 1
-    assert badges["campaigns"] >= 1
-    assert badges["campaigns"] == sum(
-        badges["source_counts"][key]
-        for key in ("campaigns", "artwork", "photos", "changes", "paused", "quotes")
-    )
+    assert badges["total"] == sum(badges["source_counts"].values())
     listed = db_client.get(
         "/api/v1/admin/quote-requests/open",
         headers=headers,

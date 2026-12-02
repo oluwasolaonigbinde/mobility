@@ -7,6 +7,7 @@ from starlette import status
 
 from app.core.config import Settings
 from app.core.errors import AppError
+from app.core.staff_access import Capability
 from app.db.integrity import integrity_constraint_name
 from app.models.organization import (
     AdvertiserOrganization,
@@ -18,6 +19,7 @@ from app.models.organization import (
 )
 from app.models.user import User, UserRole, UserStatus
 from app.schemas.organizations import AdvertiserOrganizationCreate
+from app.services.admin_authorization import require_active_admin
 from app.services.audit import create_audit_event
 from app.services.users import get_user_by_id
 
@@ -137,6 +139,9 @@ async def _profile_access(
             "COMPANY_PROFILE_NOT_FOUND", "Company profile was not found", status_code=404
         )
     if actor.role == UserRole.ADMIN:
+        await require_active_admin(
+            session, actor_user_id, capability=Capability.STAFF_READ, share_lock=True
+        )
         if organization_id is None:
             raise AppError(
                 "ORGANIZATION_REQUIRED",

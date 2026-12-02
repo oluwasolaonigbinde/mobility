@@ -12,6 +12,7 @@ from test_financial_authority import _fixture, _funded_terms
 from test_trips import create_trip_ready_graph
 
 from app.core.errors import AppError
+from app.core.staff_access import Capability
 from app.models.billing import (
     PaymentReceipt,
     ReceiptLifecycleEvent,
@@ -255,6 +256,7 @@ def test_campaign_activation_commits_before_waiting_reversal_cutoff(
             await receipt_locked.wait()
             activated = await activate_admin_assignment(
                 activation_session,
+                capability=Capability.ASSIGNMENTS_MANAGE,
                 admin_user_id=admin.id,
                 assignment_id=assignment_id,
                 payload=CampaignAssignmentTransition(),

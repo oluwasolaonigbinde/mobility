@@ -4,13 +4,14 @@ from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import func, select, update
+from sqlalchemy import and_, false, func, or_, select, true, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette import status
 
 from app.core.errors import AppError
 from app.core.outbox_enqueue import pending_job
+from app.core.staff_access import StaffDepartment
 from app.models.assignment_activity import (
     AssignmentActivityFlag,
 )
@@ -197,8 +198,14 @@ async def create_notification(
     dedupe_key: str | None,
     channel: NotificationChannel = NotificationChannel.IN_APP,
     template_version: str = "v1",
+    staff_department: str | None = None,
 ) -> Notification:
-    """Persist one logical recipient/channel delivery in the caller's transaction."""
+    """Persist one logical recipient/channel delivery in the caller's transaction.
+
+    `staff_department` marks a staff notice with the department it belongs to
+    (or ALL_STAFF); it is rechecked whenever the notice is listed, counted or
+    marked read (REQ-346).
+    """
     channel = NotificationChannel(channel)
     canonical_payload = _canonical_payload(payload)
     fingerprint = notification_dedupe_fingerprint(
@@ -233,6 +240,7 @@ async def create_notification(
         dedupe_key=dedupe_key,
         dedupe_fingerprint=fingerprint,
         sent_at=datetime.now(UTC) if is_in_app else None,
+        staff_department=staff_department,
     )
     try:
         async with session.begin_nested():
@@ -472,15 +480,8 @@ async def create_budget_policy_notices(
         event_key=event_key,
         payload=payload,
     )
-    # Terrax Media admins are told too (client answer #3), in the app only.
-    admins = list(
-        await session.scalars(
-            select(User.id)
-            .where(User.role == UserRole.ADMIN.value, User.status == UserStatus.ACTIVE.value)
-            .order_by(User.id)
-        )
-    )
-    for admin_id in admins:
+    # Terrax Media staff are told too (client answer #3: "everybody"), in the app only.
+    for admin_id in await staff_notice_recipients(session, ALL_STAFF):
         notices.append(
             await create_notification(
                 session,
@@ -488,6 +489,7 @@ async def create_budget_policy_notices(
                 type_key=type_key,
                 payload=payload,
                 dedupe_key=f"{event_key}:in_app",
+                staff_department=ALL_STAFF,
             )
         )
     return notices
@@ -509,22 +511,84 @@ async def create_budget_resume_notices(
     )
 
 
+ALL_STAFF = "all_staff"
+BUDGET_NOTICE_TYPES = frozenset(
+    {
+        NotificationType.BUDGET_ALERT.value,
+        NotificationType.BUDGET_URGENT_ALERT.value,
+        NotificationType.CAMPAIGN_BUDGET_PAUSED.value,
+    }
+)
+
+
+async def staff_notice_recipients(session: AsyncSession, department: str) -> list[UUID]:
+    """Active staff a department's notice goes to (REQ-346).
+
+    The department's active members, else the active Super Admins so nothing is
+    unowned; ALL_STAFF is every active staff login with a department.
+    """
+    active_staff = (
+        User.role == UserRole.ADMIN.value,
+        User.status == UserStatus.ACTIVE.value,
+        func.cardinality(User.staff_departments) > 0,
+    )
+    if department == ALL_STAFF:
+        return list(await session.scalars(select(User.id).where(*active_staff).order_by(User.id)))
+    members = list(
+        await session.scalars(
+            select(User.id)
+            .where(*active_staff, User.staff_departments.any(department))
+            .order_by(User.id)
+        )
+    )
+    if members or department == StaffDepartment.SUPER_ADMIN.value:
+        return members
+    return await staff_notice_recipients(session, StaffDepartment.SUPER_ADMIN.value)
+
+
+async def staff_notice_visibility(session: AsyncSession, recipient_user_id: UUID):
+    """Notice filter rechecked on every list, count and read (REQ-346 B7).
+
+    Staff see a department notice only while they hold that department (Super
+    Admin sees all); notices from before departments (no department) are Super
+    Admin's, except budget warnings, which every staff member keeps seeing.
+    """
+    recipient = (
+        await session.execute(
+            select(User.role, User.staff_departments).where(User.id == recipient_user_id)
+        )
+    ).one_or_none()
+    if recipient is None or recipient.role != UserRole.ADMIN.value:
+        return Notification.staff_department.is_(None)
+    departments = list(recipient.staff_departments or [])
+    if StaffDepartment.SUPER_ADMIN.value in departments:
+        return true()
+    if not departments:
+        return false()
+    return or_(
+        Notification.staff_department == ALL_STAFF,
+        Notification.staff_department.in_(departments),
+        and_(
+            Notification.staff_department.is_(None),
+            Notification.type_key.in_(BUDGET_NOTICE_TYPES),
+        ),
+    )
+
+
 async def create_active_admin_notices(
     session: AsyncSession,
     *,
     type_key: NotificationType,
     event_key: str,
     payload: dict[str, str],
+    department: StaffDepartment,
     exclude_user_id: UUID | None = None,
 ) -> list[Notification]:
-    """In-app notices for every active Terrax Media admin (Batch C payout alerts)."""
-    query = select(User.id).where(
-        User.role == UserRole.ADMIN.value, User.status == UserStatus.ACTIVE.value
-    )
-    if exclude_user_id is not None:
-        query = query.where(User.id != exclude_user_id)
+    """In-app staff notices for the department that owns the event (REQ-346)."""
     notices: list[Notification] = []
-    for admin_id in list(await session.scalars(query.order_by(User.id))):
+    for admin_id in await staff_notice_recipients(session, department.value):
+        if admin_id == exclude_user_id:
+            continue
         notices.append(
             await create_notification(
                 session,
@@ -532,6 +596,7 @@ async def create_active_admin_notices(
                 type_key=type_key,
                 payload=payload,
                 dedupe_key=f"{event_key}:in_app",
+                staff_department=department.value,
             )
         )
     return notices
@@ -631,6 +696,7 @@ async def create_activity_flag_notice(
         type_key=NotificationType.ASSIGNMENT_INACTIVE,
         event_key=f"assignment-inactive:{flag.id}",
         payload={"activity_flag_id": str(flag.id), "assignment_id": str(flag.assignment_id)},
+        department=StaffDepartment.OPERATIONS,
     )
 
 
@@ -639,7 +705,10 @@ async def list_current_user_notifications(
 ) -> tuple[list[Notification], int]:
     from app.services.driver_review_notifications import review_notification_visibility
 
-    visible = await review_notification_visibility(session, recipient_user_id)
+    visible = and_(
+        await review_notification_visibility(session, recipient_user_id),
+        await staff_notice_visibility(session, recipient_user_id),
+    )
     query = select(Notification).where(
         visible,
         Notification.recipient_user_id == recipient_user_id,
@@ -662,7 +731,10 @@ async def list_current_user_notifications(
 async def unread_notification_count(session: AsyncSession, *, recipient_user_id: UUID) -> int:
     from app.services.driver_review_notifications import review_notification_visibility
 
-    visible = await review_notification_visibility(session, recipient_user_id)
+    visible = and_(
+        await review_notification_visibility(session, recipient_user_id),
+        await staff_notice_visibility(session, recipient_user_id),
+    )
     return int(
         await session.scalar(
             select(func.count())
@@ -683,7 +755,10 @@ async def mark_notification_read(
 ) -> Notification:
     from app.services.driver_review_notifications import review_notification_visibility
 
-    visible = await review_notification_visibility(session, recipient_user_id)
+    visible = and_(
+        await review_notification_visibility(session, recipient_user_id),
+        await staff_notice_visibility(session, recipient_user_id),
+    )
     read_at = func.statement_timestamp()
     notice = await session.scalar(
         update(Notification)
@@ -715,7 +790,10 @@ async def mark_notification_read(
 async def mark_all_notifications_read(session: AsyncSession, *, recipient_user_id: UUID) -> int:
     from app.services.driver_review_notifications import review_notification_visibility
 
-    visible = await review_notification_visibility(session, recipient_user_id)
+    visible = and_(
+        await review_notification_visibility(session, recipient_user_id),
+        await staff_notice_visibility(session, recipient_user_id),
+    )
     read_at = func.statement_timestamp()
     result = await session.execute(
         update(Notification)

@@ -1,13 +1,15 @@
 """Finance controls for automatic payout approval (D39(c), Batch C)."""
 
 from datetime import UTC, date, datetime
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Query
 
-from app.api.v1.dependencies import AdminUserDependency, SessionDependency
+from app.api.v1.dependencies import SessionDependency, staff
 from app.api.v1.disbursements import DisbursementDependency
+from app.core.staff_access import Capability, StaffDepartment, alert_departments_visible_to
+from app.models.user import User
 from app.schemas.automatic_payouts import (
     AutomaticPayoutAlertListRead,
     AutomaticPayoutAlertRead,
@@ -30,23 +32,30 @@ from app.services.payouts.common import lagos_day_for
 router = APIRouter(prefix="/admin/payouts/automatic", tags=["Admin automatic payouts"])
 
 
-async def _status(session, adapter) -> AutomaticPayoutStatusRead:
+async def _status(session, adapter, user: User) -> AutomaticPayoutStatusRead:
+    # REQ-346 R4: count only the open alerts the caller's departments own.
     return AutomaticPayoutStatusRead.model_validate(
-        await automatic_payout_status(session, adapter=adapter)
+        await automatic_payout_status(
+            session,
+            adapter=adapter,
+            alert_owners=alert_departments_visible_to(user.staff_departments),
+        )
     )
 
 
 @router.get("/status", response_model=AutomaticPayoutStatusRead)
 async def admin_automatic_payout_status(
-    _: AdminUserDependency, session: SessionDependency, adapter: DisbursementDependency
+    current_user: Annotated[User, staff(Capability.STAFF_READ)],
+    session: SessionDependency,
+    adapter: DisbursementDependency,
 ) -> AutomaticPayoutStatusRead:
-    return await _status(session, adapter)
+    return await _status(session, adapter, current_user)
 
 
 @router.post("/pause", response_model=AutomaticPayoutStatusRead)
 async def admin_pause_automatic_payouts(
     payload: AutomaticPayoutReason,
-    current_user: AdminUserDependency,
+    current_user: Annotated[User, staff(Capability.PAYOUTS_AUTOMATIC)],
     session: SessionDependency,
     adapter: DisbursementDependency,
 ) -> AutomaticPayoutStatusRead:
@@ -54,13 +63,13 @@ async def admin_pause_automatic_payouts(
         session, paused=True, reason=payload.reason, actor_user_id=current_user.id
     )
     await session.commit()
-    return await _status(session, adapter)
+    return await _status(session, adapter, current_user)
 
 
 @router.post("/resume", response_model=AutomaticPayoutStatusRead)
 async def admin_resume_automatic_payouts(
     payload: AutomaticPayoutReason,
-    current_user: AdminUserDependency,
+    current_user: Annotated[User, staff(Capability.PAYOUTS_AUTOMATIC)],
     session: SessionDependency,
     adapter: DisbursementDependency,
 ) -> AutomaticPayoutStatusRead:
@@ -68,13 +77,13 @@ async def admin_resume_automatic_payouts(
         session, paused=False, reason=payload.reason, actor_user_id=current_user.id
     )
     await session.commit()
-    return await _status(session, adapter)
+    return await _status(session, adapter, current_user)
 
 
 @router.post("/release-unsent", response_model=AutomaticPayoutReleaseRead)
 async def admin_release_unsent_automatic_payments(
     payload: AutomaticPayoutReason,
-    current_user: AdminUserDependency,
+    current_user: Annotated[User, staff(Capability.PAYOUTS_AUTOMATIC)],
     session: SessionDependency,
 ) -> AutomaticPayoutReleaseRead:
     result = await release_unsent_automatic_payments(
@@ -86,13 +95,19 @@ async def admin_release_unsent_automatic_payments(
 
 @router.get("/alerts", response_model=AutomaticPayoutAlertListRead)
 async def admin_automatic_payout_alerts(
-    _: AdminUserDependency,
+    current_user: Annotated[User, staff(Capability.STAFF_READ)],
     session: SessionDependency,
     alert_status: Literal["open", "resolved", "all"] = Query(default="open"),
     limit: int = Query(default=25, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
     oldest_first: bool = False,
+    department: StaffDepartment | None = None,
 ) -> AutomaticPayoutAlertListRead:
+    # REQ-346 R4: only alerts the caller's departments own; `department`
+    # narrows to one owner (System uses super_admin).
+    owners = alert_departments_visible_to(current_user.staff_departments)
+    if department is not None:
+        owners = owners & {department}
     return AutomaticPayoutAlertListRead.model_validate(
         await list_automatic_payout_alerts(
             session,
@@ -100,6 +115,7 @@ async def admin_automatic_payout_alerts(
             alert_status=alert_status,
             limit=limit,
             offset=offset,
+            owners=owners,
         )
     )
 
@@ -108,7 +124,10 @@ async def admin_automatic_payout_alerts(
 async def admin_resolve_automatic_payout_alert(
     alert_id: UUID,
     payload: AutomaticPayoutAlertResolve,
-    current_user: AdminUserDependency,
+    current_user: Annotated[
+        User,
+        staff(Capability.PAYOUTS_AUTOMATIC, Capability.CAMPAIGNS_OPERATE, Capability.SYSTEM_TOOLS),
+    ],
     session: SessionDependency,
 ) -> AutomaticPayoutAlertRead:
     alert = await resolve_automatic_payout_alert(
@@ -123,7 +142,7 @@ async def admin_resolve_automatic_payout_alert(
 
 @router.get("/reconciliation", response_model=AutomaticReconciliationRead)
 async def admin_automatic_payout_reconciliation(
-    _: AdminUserDependency,
+    _: Annotated[User, staff(Capability.STAFF_READ)],
     session: SessionDependency,
     day: date | None = None,
     limit: int = Query(default=25, ge=1, le=100),

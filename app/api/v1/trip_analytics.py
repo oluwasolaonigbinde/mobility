@@ -6,11 +6,12 @@ from fastapi import APIRouter, Body, Query, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.v1.dependencies import (
-    AdminUserDependency,
     DriverUserDependency,
     SessionDependency,
     SettingsDependency,
+    staff,
 )
+from app.core.staff_access import Capability
 from app.models.trip_analytics import (
     FraudFlag,
     FraudFlagSeverity,
@@ -18,6 +19,7 @@ from app.models.trip_analytics import (
     FraudFlagType,
     TripAnalytics,
 )
+from app.models.user import User
 from app.schemas.trip_analytics import (
     AdminFraudFlagListItemRead,
     AdminFraudFlagListMoneyEffectRead,
@@ -31,6 +33,7 @@ from app.schemas.trip_analytics import (
     FraudFlagResolveRequest,
     TripAnalyticsRead,
 )
+from app.services.admin_authorization import require_active_admin
 from app.services.admin_trip_review import read_flag_route
 from app.services.audit import create_audit_event
 from app.services.earnings_release import fraud_flag_money_effect
@@ -151,11 +154,13 @@ def driver_summary_response(analytics: TripAnalytics, flag_counts: dict[str, int
 )
 async def admin_recompute_trip_analytics(
     trip_id: UUID,
-    current_user: AdminUserDependency,
+    current_user: Annotated[User, staff(Capability.SYSTEM_TOOLS)],
     session: SessionDependency,
     settings: SettingsDependency,
     payload: Annotated[AnalyticsRecomputeRequest | None, Body()] = None,
 ) -> TripAnalyticsRead:
+    # REQ-346 U11: recheck the capability under a lock in this transaction.
+    await require_active_admin(session, current_user.id, capability=Capability.SYSTEM_TOOLS)
     computation = await recompute_trip_analytics(
         session,
         trip_id=trip_id,
@@ -184,7 +189,7 @@ async def admin_recompute_trip_analytics(
 )
 async def admin_get_trip_analytics(
     trip_id: UUID,
-    current_user: AdminUserDependency,
+    current_user: Annotated[User, staff(Capability.STAFF_READ)],
     session: SessionDependency,
 ) -> TripAnalyticsRead:
     del current_user
@@ -197,7 +202,7 @@ async def admin_get_trip_analytics(
     summary="List fraud and anomaly flags",
 )
 async def admin_list_fraud_flags(
-    current_user: AdminUserDependency,
+    current_user: Annotated[User, staff(Capability.STAFF_READ)],
     session: SessionDependency,
     settings: SettingsDependency,
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
@@ -282,7 +287,7 @@ async def admin_list_fraud_flags(
 async def admin_read_flag_route(
     flag_id: UUID,
     response: Response,
-    current_user: AdminUserDependency,
+    current_user: Annotated[User, staff(Capability.ROUTES_VIEW)],
     session: SessionDependency,
     limit: Annotated[int, Query(ge=1, le=1000)] = 500,
     offset: Annotated[int, Query(ge=0)] = 0,
@@ -323,10 +328,12 @@ async def admin_read_flag_route(
 async def admin_resolve_fraud_flag(
     flag_id: UUID,
     payload: FraudFlagResolveRequest,
-    current_user: AdminUserDependency,
+    current_user: Annotated[User, staff(Capability.TRIP_CHECKS_DECIDE)],
     session: SessionDependency,
     settings: SettingsDependency,
 ) -> AdminFraudFlagRead:
+    # REQ-346 U11: recheck the capability under a lock in this transaction.
+    await require_active_admin(session, current_user.id, capability=Capability.TRIP_CHECKS_DECIDE)
     result = await resolve_fraud_flag(
         session,
         flag_id=flag_id,

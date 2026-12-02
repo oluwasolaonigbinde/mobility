@@ -6,6 +6,7 @@ from sqlalchemy.sql.elements import ColumnElement
 
 from app.core.config import Settings
 from app.core.errors import AppError
+from app.core.staff_access import Capability
 from app.models.campaign_enquiry import CampaignEnquiry
 from app.schemas.campaign_enquiries import CampaignEnquiryCreate, StaffCampaignEnquiryRead
 from app.schemas.organizations import AdvertiserOrganizationCreate
@@ -41,7 +42,7 @@ async def save_campaign_enquiry(session: AsyncSession, enquiry: CampaignEnquiryC
 
 
 async def staff_enquiries(session, *, actor_user_id, status, q, limit, offset):
-    await require_active_admin(session, actor_user_id)
+    await require_active_admin(session, actor_user_id, capability=Capability.STAFF_READ)
     filters: list[ColumnElement[bool]] = (
         [CampaignEnquiry.organization_id.is_(None)]
         if status == "new"
@@ -72,8 +73,15 @@ async def staff_enquiries(session, *, actor_user_id, status, q, limit, offset):
     return [enquiry_read(row) for row in rows], int(total or 0)
 
 
-async def staff_enquiry(session, *, actor_user_id: UUID, enquiry_id: UUID, lock=False):
-    await require_active_admin(session, actor_user_id)
+async def staff_enquiry(
+    session,
+    *,
+    actor_user_id: UUID,
+    enquiry_id: UUID,
+    lock=False,
+    capability: Capability = Capability.STAFF_READ,
+):
+    await require_active_admin(session, actor_user_id, capability=capability)
     query = select(CampaignEnquiry).where(CampaignEnquiry.id == enquiry_id)
     if lock:
         query = query.with_for_update().execution_options(populate_existing=True)
@@ -85,7 +93,11 @@ async def staff_enquiry(session, *, actor_user_id: UUID, enquiry_id: UUID, lock=
 
 async def convert_enquiry(session, *, actor_user_id, enquiry_id, settings: Settings):
     row = await staff_enquiry(
-        session, actor_user_id=actor_user_id, enquiry_id=enquiry_id, lock=True
+        session,
+        actor_user_id=actor_user_id,
+        enquiry_id=enquiry_id,
+        lock=True,
+        capability=Capability.ADVERTISERS_MANAGE,
     )
     if row.organization_id is not None:
         return row.organization_id

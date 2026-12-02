@@ -20,6 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from starlette import status
 
 from app.core.errors import AppError
+from app.core.staff_access import StaffDepartment
 from app.models.campaign import Campaign
 from app.models.campaign_assignment import CampaignAssignment, CampaignAssignmentStatus
 from app.models.complaint import (
@@ -35,13 +36,14 @@ from app.models.notification import NotificationType
 from app.models.organization import AdvertiserOrganization
 from app.models.payout import EarningsLedgerEntry, EarningsLedgerEntryType
 from app.models.trip import TripSession
-from app.models.user import User, UserRole, UserStatus
+from app.models.user import User
 from app.schemas.complaints import ComplaintCategory
 from app.services.audit import create_audit_event
 from app.services.notifications import (
     create_advertiser_business_notifications,
     create_driver_business_notification,
     create_notification,
+    staff_notice_recipients,
 )
 from app.services.organizations import get_advertiser_organization_for_user
 
@@ -223,28 +225,19 @@ def complaint_reference_id(complaint: Complaint) -> UUID | None:
     return complaint.campaign_id or complaint.trip_session_id or complaint.earnings_ledger_entry_id
 
 
-async def _active_admin_ids(session: AsyncSession) -> list[UUID]:
-    return list(
-        await session.scalars(
-            select(User.id)
-            .where(User.role == UserRole.ADMIN.value, User.status == UserStatus.ACTIVE.value)
-            .order_by(User.id)
-        )
-    )
-
-
 async def _notify_staff(
     session: AsyncSession, complaint: Complaint, message: ComplaintMessage
 ) -> None:
-    """Notify every active admin in the app."""
-    recipients = await _active_admin_ids(session)
-    for recipient in recipients:
+    """Notify Customer Service (else Super Admin) in the app (REQ-346)."""
+    department = StaffDepartment.CUSTOMER_SERVICE.value
+    for recipient in await staff_notice_recipients(session, department):
         await create_notification(
             session,
             recipient_user_id=recipient,
             type_key=NotificationType.COMPLAINT_RECEIVED,
             payload={"complaint_id": str(complaint.id)},
             dedupe_key=f"complaint:received:v1:{message.id}:in_app",
+            staff_department=department,
         )
 
 

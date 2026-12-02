@@ -48,12 +48,7 @@ async function responseWithRefresh(request: NextRequest, response: NextResponse)
 }
 
 export default async function proxy(request: NextRequest) {
-  const forwardedHeaders = new Headers(request.headers);
-  forwardedHeaders.delete("x-cardvert-admin-path");
-  if (request.nextUrl.pathname.startsWith("/admin")) {
-    forwardedHeaders.set("x-cardvert-admin-path", request.nextUrl.pathname);
-  }
-  const next = () => NextResponse.next({ request: { headers: forwardedHeaders } });
+  const next = () => NextResponse.next();
   if (request.nextUrl.pathname.startsWith("/api/")) {
     return (await mutationBoundary(request)) ?? next();
   }

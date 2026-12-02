@@ -5,9 +5,6 @@ const mocks = vi.hoisted(() => ({ get: vi.fn() }));
 vi.mock("@/lib/api/client", () => ({ createApiClient: () => ({ GET: mocks.get }) }));
 vi.mock("@/lib/auth/current-user", () => ({ requireRole: async () => ({ user: { id: "u1" } }) }));
 vi.mock("@/lib/auth/session", () => ({ getSessionToken: async () => "token" }));
-vi.mock("./users/user-status-menu", () => ({
-  UserStatusMenu: () => <button>User actions</button>,
-}));
 vi.mock("./drivers/onboarding-menu", () => ({
   DriverOnboardingMenu: () => <button>Driver actions</button>,
 }));
@@ -15,7 +12,6 @@ vi.mock("./vehicles/vehicle-status-menu", () => ({
   VehicleStatusMenu: () => <button>Vehicle actions</button>,
 }));
 
-import AdminUsersPage from "./settings/staff/page";
 import AdminDriversPage from "./drivers/page";
 
 const props = <T extends Record<string, string>>(params: T) => ({
@@ -32,49 +28,6 @@ function enabledPageLinks() {
 describe("admin named discovery pages", () => {
   beforeEach(() => {
     mocks.get.mockReset();
-  });
-
-  it("staff: searches only staff and preserves the search in pagination", async () => {
-    mocks.get.mockResolvedValue({
-      data: {
-        items: [
-          {
-            id: "u1",
-            full_name: "Ada Okafor",
-            email: "ada@example.com",
-            role: "admin",
-            status: "active",
-          },
-        ],
-        total: 30,
-      },
-    });
-    render(await AdminUsersPage(props({ q: "Okafor", role: "driver", offset: "25.7" })));
-    expect(mocks.get).toHaveBeenCalledWith("/api/v1/admin/users", {
-      params: { query: { limit: 25, offset: 25, q: "Okafor", role: "admin" } },
-    });
-    expect(screen.getByText("30 matching staff sign-ins")).toBeTruthy();
-    expect(screen.getByText("Ada Okafor")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "User actions" })).toBeNull();
-    expect(screen.getByLabelText("Search staff")).toHaveValue("Okafor");
-    expect(screen.getByRole("link", { name: "Add staff login" })).toHaveAttribute(
-      "href",
-      "/admin/settings/staff/new",
-    );
-    expect(screen.getByRole("link", { name: /Prev/ })).toHaveAttribute(
-      "href",
-      "/admin/settings/staff?q=Okafor&offset=0",
-    );
-  });
-  it("staff: failed reads show one section failure without a field fallback", async () => {
-    mocks.get.mockResolvedValue({ data: undefined });
-    render(await AdminUsersPage(props({ role: "owner", offset: "-3" })));
-    expect(mocks.get).toHaveBeenCalledWith("/api/v1/admin/users", {
-      params: { query: { limit: 25, offset: 0, q: undefined, role: "admin" } },
-    });
-    expect(screen.getAllByRole("alert")).toHaveLength(1);
-    expect(screen.getByRole("alert")).toHaveTextContent("Couldn't load this section — try again");
-    expect(screen.queryByText(/count unavailable/)).toBeNull();
   });
 
   it("drivers: searches the chosen status and preserves the search in pagination", async () => {

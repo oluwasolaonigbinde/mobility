@@ -8,6 +8,7 @@ from app.api.v1.dependencies import (
     CurrentUserDependency,
     SessionDependency,
 )
+from app.core.staff_access import StaffDepartment
 from app.models.notification import Notification, NotificationType
 from app.models.user import UserRole
 from app.schemas.notifications import (
@@ -182,6 +183,13 @@ def notification_feed_response(
     )
 
 
+ALERT_VIEW_BY_DEPARTMENT = {
+    StaffDepartment.FINANCE.value: "/admin/money?tab=automatic#problems",
+    StaffDepartment.OPERATIONS.value: "/admin/operations",
+    StaffDepartment.SUPER_ADMIN.value: "/admin/administration/system",
+}
+
+
 async def current_feed_item(session, notice, user) -> NotificationFeedItemRead:
     from app.core.errors import AppError
     from app.services.driver_review_notifications import REVIEW_TYPES, review_notice_context
@@ -211,8 +219,14 @@ async def current_feed_item(session, notice, user) -> NotificationFeedItemRead:
                 return item.model_copy(
                     update={"action_url": f"/admin/support?tab=complaints&complaint={complaint_id}"}
                 )
+        elif notice.type_key == NotificationType.PAYOUT_AUTOMATIC_ALERT:
+            # REQ-346 R4: an alert notice opens the view of the department that owns it.
+            view = ALERT_VIEW_BY_DEPARTMENT.get(
+                notice.staff_department or "",
+                ALERT_VIEW_BY_DEPARTMENT[StaffDepartment.SUPER_ADMIN.value],
+            )
+            return item.model_copy(update={"action_url": view})
         elif notice.type_key in {
-            NotificationType.PAYOUT_AUTOMATIC_ALERT,
             NotificationType.PAYOUT_AUTOMATIC_PAUSED,
             NotificationType.PAYOUT_AUTOMATIC_RESUMED,
         }:

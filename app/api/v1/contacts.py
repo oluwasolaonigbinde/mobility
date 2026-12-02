@@ -6,11 +6,12 @@ from fastapi import APIRouter, Query, Response
 from sqlalchemy import select
 
 from app.api.v1.dependencies import (
-    AdminUserDependency,
     DriverUserDependency,
     SessionDependency,
     SettingsDependency,
+    staff,
 )
+from app.core.staff_access import Capability
 from app.models.contact import DriverPhoneVersion, ManualDriverContactTask, WhatsappConsent
 from app.models.driver import DriverProfile
 from app.models.user import User
@@ -147,7 +148,7 @@ async def driver_request_phone_verification(
 async def admin_record_phone_verification(
     driver_profile_id: UUID,
     payload: PhoneVerificationRecord,
-    user: AdminUserDependency,
+    user: Annotated[User, staff(Capability.DRIVER_CONTACT_MANAGE)],
     session: SessionDependency,
     settings: SettingsDependency,
 ) -> DriverPhoneVersionRead:
@@ -169,7 +170,7 @@ async def admin_record_phone_verification(
     response_model=AdminPhoneChallengeListRead,
 )
 async def admin_phone_verification_work(
-    _: AdminUserDependency,
+    _: Annotated[User, staff(Capability.STAFF_READ)],
     session: SessionDependency,
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
     offset: Annotated[int, Query(ge=0)] = 0,
@@ -231,7 +232,7 @@ async def driver_withdraw_whatsapp_consent(
 
 @router.get("/admin/manual-driver-contact-tasks", response_model=ManualContactTaskListRead)
 async def admin_contact_tasks(
-    _: AdminUserDependency,
+    _: Annotated[User, staff(Capability.STAFF_READ)],
     session: SessionDependency,
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
     offset: Annotated[int, Query(ge=0)] = 0,
@@ -278,7 +279,7 @@ async def admin_contact_tasks(
 async def admin_complete_contact_task(
     task_id: UUID,
     payload: ManualContactTaskComplete,
-    user: AdminUserDependency,
+    user: Annotated[User, staff(Capability.DRIVER_CONTACT_MANAGE)],
     session: SessionDependency,
     settings: SettingsDependency,
 ) -> ManualContactTaskRead:

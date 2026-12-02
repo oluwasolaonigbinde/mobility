@@ -37,10 +37,10 @@ const tabs = [
   },
   {
     id: "live",
-    title: "Running",
+    title: "Active",
     statuses: ["active", "paused"],
     sources: [
-      { id: "active", title: "Running" },
+      { id: "active", title: "Active" },
       { id: "paused", title: "Paused" },
     ],
   },
@@ -212,8 +212,11 @@ async function CampaignList(
         }));
     }
   } else {
+    const pause =
+      source.id === "paused" && (p.pause === "budget" || p.pause === "other") ? p.pause : undefined;
     const { data } = await readAdminCampaigns(api, {
       status: source.id as Campaign["status"],
+      pause,
       q: p.q,
       limit: 25,
       offset,
@@ -292,6 +295,9 @@ async function CampaignList(
         <QueueSearch q={p.q} label="Search campaigns">
           <input type="hidden" name="tab" value={tab.id} />
           <input type="hidden" name="source" value={source.id} />
+          {p.pause === "budget" || p.pause === "other" ? (
+            <input type="hidden" name="pause" value={p.pause} />
+          ) : null}
         </QueueSearch>
       ) : null}
       {!items || summaries.some((summary) => summary.jobs === undefined || !summary.commercial) ? (
@@ -364,7 +370,7 @@ async function CampaignList(
             limit={25}
             offset={offset}
             hrefFor={(n) =>
-              `/admin/campaigns?${new URLSearchParams(embedded ? { ...(Object.fromEntries(Object.entries(p).filter(([key, value]) => key !== "source" && key !== "offset" && value !== undefined)) as Record<string, string>), tab: tab.id, [source.id + "_offset"]: String(n) } : { tab: tab.id, source: source.id, q: p.q ?? "", offset: String(n) })}`
+              `/admin/campaigns?${new URLSearchParams(embedded ? { ...(Object.fromEntries(Object.entries(p).filter(([key, value]) => key !== "source" && key !== "offset" && value !== undefined)) as Record<string, string>), tab: tab.id, [source.id + "_offset"]: String(n) } : { tab: tab.id, source: source.id, q: p.q ?? "", offset: String(n), ...(p.pause === "budget" || p.pause === "other" ? { pause: p.pause } : {}) })}`
             }
           />
         </>

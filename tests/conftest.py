@@ -267,7 +267,12 @@ def create_test_user(
     role: UserRole = UserRole.ADMIN,
     user_status: UserStatus = UserStatus.ACTIVE,
     phone: str | None = None,
+    staff_departments: list[str] | None = None,
 ) -> User:
+    """Staff logins default to Super Admin (REQ-346); pass departments to narrow."""
+    if staff_departments is None:
+        staff_departments = ["super_admin"] if role == UserRole.ADMIN else []
+
     async def create() -> User:
         async with db_sessionmaker() as session:
             user = User(
@@ -277,6 +282,7 @@ def create_test_user(
                 phone=phone,
                 role=role,
                 status=user_status,
+                staff_departments=staff_departments,
             )
             session.add(user)
             await session.commit()

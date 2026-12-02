@@ -30,3 +30,22 @@ it("has no selectable theme registry, picker or persisted choice bootstrap", () 
     /ThemeSwitcher|localStorage|THEME_BOOT_SCRIPT/,
   );
 });
+it("keeps every text colour on the staff rail at 4.5:1 or better against the green", () => {
+  const rail = colour("terrax-deep");
+  const over = (name: string) => {
+    const [, r, g, b, a] = css.match(
+      new RegExp(`--staff-${name}: rgb\\((\\d+) (\\d+) (\\d+) / ([\\d.]+)\\);`),
+    )!;
+    const base = rail
+      .slice(1)
+      .match(/../g)!
+      .map((value) => parseInt(value, 16));
+    return `#${[r, g, b]
+      .map((value, i) => Math.round(Number(value) * Number(a) + base[i]! * (1 - Number(a))))
+      .map((value) => value.toString(16).padStart(2, "0"))
+      .join("")}`;
+  };
+  for (const name of ["rail-ink", "rail-soft", "rail-quiet"])
+    expect(contrast(over(name), rail), name).toBeGreaterThanOrEqual(4.5);
+  expect(contrast(colour("terrax-gold"), rail)).toBeGreaterThanOrEqual(4.5);
+});

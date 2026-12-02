@@ -12,6 +12,13 @@ from starlette import status
 from app.core.config import Settings
 from app.core.errors import AppError
 from app.core.security import hash_password_async, verify_password_async
+from app.core.staff_access import (
+    Capability,
+    StaffDepartment,
+    capabilities_of,
+    department_refusal,
+    sorted_departments,
+)
 from app.models.audit import AuditEvent
 from app.models.contact import PasswordResetToken
 from app.models.disbursement import CARDVERT_AUTOMATIC_PAYOUT_ACTOR_ID
@@ -88,6 +95,52 @@ def _require_admin_actor(actor: User | None, actor_session_version: int | None) 
     return actor
 
 
+def _require_actor_capabilities(actor: User, *capabilities: Capability) -> None:
+    """Check the locked actor row holds every capability the command implicates."""
+    held = capabilities_of(actor.staff_departments)
+    missing = [capability for capability in capabilities if capability not in held]
+    if missing:
+        raise department_refusal(missing)
+
+
+AUTOMATIC_ACCOUNT_IDS = frozenset({CARDVERT_AUTOMATIC_PAYOUT_ACTOR_ID, REPORT_ACTOR_ID})
+
+
+def _is_active_super_admin(user: User) -> bool:
+    return (
+        user.role == UserRole.ADMIN
+        and user.status == UserStatus.ACTIVE
+        and StaffDepartment.SUPER_ADMIN.value in (user.staff_departments or [])
+    )
+
+
+async def active_super_admin_count(session: AsyncSession) -> int:
+    return int(
+        await session.scalar(
+            select(func.count())
+            .select_from(User)
+            .where(
+                User.role == UserRole.ADMIN,
+                User.status == UserStatus.ACTIVE,
+                User.staff_departments.any(StaffDepartment.SUPER_ADMIN.value),
+                User.id.not_in(AUTOMATIC_ACCOUNT_IDS),
+            )
+        )
+        or 0
+    )
+
+
+async def staff_change_permissions(
+    session: AsyncSession, *, target: User, actor_user_id: UUID
+) -> tuple[bool, bool]:
+    """(can_change_departments, can_change_status) for staff management screens."""
+    if target.id == actor_user_id or target.id in AUTOMATIC_ACCOUNT_IDS:
+        return False, False
+    if _is_active_super_admin(target) and await active_super_admin_count(session) <= 1:
+        return False, False
+    return target.role == UserRole.ADMIN, True
+
+
 async def _reauthenticate_admin(
     actor: User,
     current_password: str | None,
@@ -143,10 +196,14 @@ async def create_user(
     actor = _require_admin_actor(
         (await _lock_users(session, {actor_user_id})).get(actor_user_id), actor_session_version
     )
+    # REQ-346 M1: creating staff is Super Admin's; creating a driver is Operations'.
     if payload.role == UserRole.ADMIN:
+        _require_actor_capabilities(actor, Capability.STAFF_MANAGE)
         await _reauthenticate_admin(
             actor, payload.current_password, rate_limiter=rate_limiter, client_ip=client_ip
         )
+    else:
+        _require_actor_capabilities(actor, Capability.DRIVERS_MANAGE)
     validate_password_length(payload.password, settings)
     normalized_email = normalize_email(payload.email)
     if await get_user_by_email(session, normalized_email):
@@ -163,6 +220,11 @@ async def create_user(
         phone=payload.phone,
         role=payload.role,
         status=payload.status,
+        staff_departments=(
+            sorted_departments(payload.staff_departments or [])
+            if payload.role == UserRole.ADMIN
+            else []
+        ),
         must_change_password=True,
     )
     session.add(user)
@@ -186,6 +248,7 @@ async def list_users(
     role: str | None,
     user_status: str | None,
     q: str | None = None,
+    department: StaffDepartment | None = None,
 ) -> tuple[list[User], int]:
     human_account = User.id.not_in([CARDVERT_AUTOMATIC_PAYOUT_ACTOR_ID, REPORT_ACTOR_ID])
     statement: Select[tuple[User]] = select(User).where(human_account)
@@ -200,6 +263,10 @@ async def list_users(
     if user_status is not None:
         statement = statement.where(User.status == user_status)
         count_statement = count_statement.where(User.status == user_status)
+    if department is not None:
+        in_department = User.staff_departments.any(department.value)
+        statement = statement.where(in_department)
+        count_statement = count_statement.where(in_department)
 
     total = await session.scalar(count_statement)
     result = await session.execute(
@@ -213,6 +280,8 @@ class UserUpdateResult:
     user: User
     changed_fields: list[str]
     sessions_revoked: bool
+    departments_before: list[str]
+    departments_after: list[str]
 
 
 async def _driver_setup_outstanding(session: AsyncSession, user_id: UUID) -> bool:
@@ -300,15 +369,44 @@ async def update_user(  # noqa: C901
         )
 
     update_values = payload.model_dump(exclude_unset=True, exclude={"current_password"})
+    departments_before = list(user.staff_departments or [])
+    if update_values.get("staff_departments") is not None:
+        update_values["staff_departments"] = sorted_departments(update_values["staff_departments"])
+    elif "staff_departments" in update_values:
+        del update_values["staff_departments"]
     changed_fields = list(update_values)
     status_changed = "status" in update_values and update_values["status"] != user.status
     role_changed = "role" in update_values and update_values["role"] != user.role
-    if actor_user_id == user.id and (status_changed or role_changed):
+    departments_changed = (
+        "staff_departments" in update_values
+        and update_values["staff_departments"] != departments_before
+    )
+    if actor_user_id == user.id and (status_changed or role_changed or departments_changed):
         raise AppError(
             "SELF_LOGIN_CHANGE_FORBIDDEN",
-            "You can't change the status or role of your own login",
+            "You can't change the status, role or departments of your own login",
             status_code=status.HTTP_409_CONFLICT,
         )
+    final_role = update_values.get("role", user.role)
+    if actor is not None:
+        _require_actor_capabilities(
+            actor, *_update_capabilities(user, update_values, final_role=final_role)
+        )
+    if final_role == UserRole.ADMIN:
+        if "staff_departments" in update_values and not update_values["staff_departments"]:
+            raise _departments_required()
+        if role_changed and "staff_departments" not in update_values:
+            raise _departments_required()
+    elif "staff_departments" in update_values and update_values["staff_departments"]:
+        raise AppError(
+            "STAFF_DEPARTMENTS_NOT_ALLOWED",
+            "Only staff logins have departments",
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+        )
+    elif role_changed and user.role == UserRole.ADMIN:
+        # Leaving staff clears every department.
+        update_values["staff_departments"] = []
+        departments_changed = bool(departments_before)
     enters_admin_role = role_changed and update_values["role"] == UserRole.ADMIN
     activates_admin = (
         status_changed
@@ -333,19 +431,59 @@ async def update_user(  # noqa: C901
             status_code=status.HTTP_409_CONFLICT,
         )
     await _guard_advertiser_invite_transition(session, user, update_values)
-    if enters_admin_role or activates_admin:
+    if enters_admin_role or activates_admin or departments_changed:
         actor = _require_admin_actor(actor, actor_session_version)
         await _reauthenticate_admin(
             actor, payload.current_password, rate_limiter=rate_limiter, client_ip=client_ip
         )
+    was_active_super_admin = _is_active_super_admin(user)
     for field, value in update_values.items():
         setattr(user, field, value)
-    sessions_revoked = status_changed or enters_admin_role
+    # Leaving staff clears departments, so it also ends the login's sessions.
+    sessions_revoked = status_changed or enters_admin_role or departments_changed
     if sessions_revoked:
         user.session_version += 1
     await session.flush()
+    if was_active_super_admin and not _is_active_super_admin(user):
+        # Guard for any path: the actor is always a Super Admin who cannot change
+        # themselves, and actor and target rows are locked in id order above.
+        if await active_super_admin_count(session) < 1:
+            raise AppError(
+                "LAST_SUPER_ADMIN",
+                "The last active Super Admin can't be removed or suspended",
+                status_code=status.HTTP_409_CONFLICT,
+            )
     return UserUpdateResult(
         user=user,
         changed_fields=changed_fields,
         sessions_revoked=sessions_revoked,
+        departments_before=departments_before,
+        departments_after=list(user.staff_departments or []),
     )
+
+
+def _departments_required() -> AppError:
+    return AppError(
+        "STAFF_DEPARTMENTS_REQUIRED",
+        "Choose at least one department for a staff login",
+        status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+    )
+
+
+def _update_capabilities(user: User, changes: dict, *, final_role: str) -> list[Capability]:
+    """REQ-346 M2: every capability a user patch implicates; all are required."""
+    if user.role == UserRole.ADMIN or "role" in changes or "staff_departments" in changes:
+        return [Capability.STAFF_MANAGE]
+    needed: list[Capability] = []
+    profile_fields = {"full_name", "phone"} & set(changes)
+    if user.role == UserRole.DRIVER:
+        if profile_fields:
+            needed.append(Capability.DRIVERS_MANAGE)
+        if "status" in changes:
+            needed.append(Capability.DRIVERS_STATUS)
+    else:
+        if profile_fields:
+            needed.append(Capability.ADVERTISERS_MANAGE)
+        if "status" in changes:
+            needed.append(Capability.STAFF_MANAGE)
+    return needed or [Capability.STAFF_MANAGE]

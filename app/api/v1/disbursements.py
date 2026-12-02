@@ -7,11 +7,13 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app.adapters.disbursement import DisbursementAdapter
 from app.adapters.disbursement.paystack import build_disbursement_adapter
-from app.api.v1.dependencies import AdminUserDependency, SessionDependency, SettingsDependency
+from app.api.v1.dependencies import SessionDependency, SettingsDependency, staff
 from app.core.errors import AppError
+from app.core.staff_access import Capability
 from app.db.session import get_engine
 from app.models.disbursement import PayoutBatchApprovalMode, PayoutBatchStatus
 from app.models.driver import DriverProfile
+from app.models.user import User
 from app.schemas.disbursements import (
     CampaignMoneyPositionRead,
     DriverMoneyBalanceRead,
@@ -79,7 +81,7 @@ def _response(batch, lines=()) -> PayoutBatchRead:
 @router.post("", response_model=PayoutBatchRead, status_code=status.HTTP_201_CREATED)
 async def admin_create_payout_batch(
     payload: PayoutBatchCreate,
-    current_user: AdminUserDependency,
+    current_user: Annotated[User, staff(Capability.PAYOUTS_PREPARE)],
     session: SessionDependency,
 ) -> PayoutBatchRead:
     batch = await create_payout_batch_draft(
@@ -95,7 +97,7 @@ async def admin_create_payout_batch(
 
 @router.get("/eligible", response_model=EligiblePaymentListRead)
 async def admin_eligible_payment_entries(
-    _: AdminUserDependency,
+    _: Annotated[User, staff(Capability.STAFF_READ)],
     session: SessionDependency,
     limit: int = Query(default=25, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
@@ -112,7 +114,7 @@ async def admin_eligible_payment_entries(
 @router.post("/selection-preview", response_model=PayoutSelectionPreviewRead)
 async def admin_preview_payment_selection(
     payload: PayoutSelectionPreview,
-    _: AdminUserDependency,
+    _: Annotated[User, staff(Capability.PAYOUTS_PREPARE)],
     session: SessionDependency,
 ) -> PayoutSelectionPreviewRead:
     return PayoutSelectionPreviewRead.model_validate(
@@ -124,7 +126,7 @@ async def admin_preview_payment_selection(
 
 @router.get("/summaries", response_model=PayoutBatchSummaryListRead)
 async def admin_payout_batch_summaries(
-    _: AdminUserDependency,
+    _: Annotated[User, staff(Capability.STAFF_READ)],
     session: SessionDependency,
     limit: int = Query(default=25, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
@@ -149,7 +151,7 @@ async def admin_payout_batch_summaries(
 @router.get("/lines/{line_id}/history", response_model=PayoutLineHistoryRead)
 async def admin_payout_line_history(
     line_id: UUID,
-    _: AdminUserDependency,
+    _: Annotated[User, staff(Capability.STAFF_READ)],
     session: SessionDependency,
     limit: int = Query(default=25, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
@@ -162,7 +164,7 @@ async def admin_payout_line_history(
 @router.get("/{batch_id}/detail", response_model=PayoutBatchDetailRead)
 async def admin_payout_batch_detail(
     batch_id: UUID,
-    _: AdminUserDependency,
+    _: Annotated[User, staff(Capability.STAFF_READ)],
     session: SessionDependency,
     limit: int = Query(default=25, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
@@ -175,7 +177,7 @@ async def admin_payout_batch_detail(
 @router.get("/campaigns/{campaign_id}/position", response_model=CampaignMoneyPositionRead)
 async def admin_campaign_money_position(
     campaign_id: UUID,
-    _: AdminUserDependency,
+    _: Annotated[User, staff(Capability.STAFF_READ)],
     session: SessionDependency,
     limit: int = Query(default=25, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
@@ -191,7 +193,7 @@ async def admin_campaign_money_position(
 )
 async def admin_get_driver_money_balance(
     driver_profile_id: UUID,
-    _: AdminUserDependency,
+    _: Annotated[User, staff(Capability.STAFF_READ)],
     session: SessionDependency,
     currency: str = Query(min_length=3, max_length=3),
 ) -> DriverMoneyBalanceRead:
@@ -218,7 +220,7 @@ async def admin_get_driver_money_balance(
 async def admin_reserve_payout_batch(
     batch_id: UUID,
     payload: PayoutBatchReserve,
-    current_user: AdminUserDependency,
+    current_user: Annotated[User, staff(Capability.PAYOUTS_PREPARE)],
     session: SessionDependency,
 ) -> PayoutBatchRead | PayoutNothingToSendRead:
     batch, lines = await reserve_payout_batch(
@@ -238,7 +240,7 @@ async def admin_reserve_payout_batch(
 async def admin_approve_payout_batch(
     batch_id: UUID,
     payload: PayoutActionReason,
-    current_user: AdminUserDependency,
+    current_user: Annotated[User, staff(Capability.PAYOUTS_APPROVE)],
     session: SessionDependency,
 ) -> PayoutBatchRead:
     batch, lines = await approve_payout_batch(
@@ -254,7 +256,7 @@ async def admin_approve_payout_batch(
 @router.post("/{batch_id}/submit", response_model=PayoutBatchRead)
 async def admin_submit_payout_batch(
     batch_id: UUID,
-    current_user: AdminUserDependency,
+    current_user: Annotated[User, staff(Capability.PAYOUTS_PREPARE)],
     session: SessionDependency,
     adapter: DisbursementDependency,
 ) -> PayoutBatchRead:
@@ -272,7 +274,7 @@ async def admin_submit_payout_batch(
 async def admin_poll_payout_line(
     line_id: UUID,
     payload: PayoutActionReason,
-    current_user: AdminUserDependency,
+    current_user: Annotated[User, staff(Capability.PAYOUTS_PREPARE)],
     session: SessionDependency,
     adapter: DisbursementDependency,
 ) -> PayoutBatchRead:
@@ -291,7 +293,7 @@ async def admin_poll_payout_line(
 async def admin_retry_failed_payout_lines(
     batch_id: UUID,
     payload: PayoutActionReason,
-    current_user: AdminUserDependency,
+    current_user: Annotated[User, staff(Capability.PAYOUTS_PREPARE)],
     session: SessionDependency,
     adapter: DisbursementDependency,
 ) -> PayoutBatchRead:
@@ -309,7 +311,7 @@ async def admin_retry_failed_payout_lines(
 @router.post("/{batch_id}/void", response_model=PayoutBatchRead)
 async def admin_void_payout_batch(
     batch_id: UUID,
-    current_user: AdminUserDependency,
+    current_user: Annotated[User, staff(Capability.PAYOUTS_PREPARE)],
     session: SessionDependency,
 ) -> PayoutBatchRead:
     batch, lines = await void_payout_batch(
@@ -324,7 +326,7 @@ async def admin_void_payout_batch(
 @router.get("/{batch_id}", response_model=PayoutBatchRead)
 async def admin_get_payout_batch(
     batch_id: UUID,
-    _: AdminUserDependency,
+    _: Annotated[User, staff(Capability.STAFF_READ)],
     session: SessionDependency,
 ) -> PayoutBatchRead:
     batch, lines = await get_payout_batch(session, batch_id)
@@ -333,7 +335,7 @@ async def admin_get_payout_batch(
 
 @router.get("", response_model=PayoutBatchListRead)
 async def admin_list_payout_batches(
-    _: AdminUserDependency,
+    _: Annotated[User, staff(Capability.STAFF_READ)],
     session: SessionDependency,
     limit: int = Query(default=25, ge=1, le=100),
     offset: int = Query(default=0, ge=0),

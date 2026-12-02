@@ -54,6 +54,95 @@ const paths = {
       <path d="M3 3h6v6H3ZM15 3h6v6h-6ZM3 15h6v6H3ZM15 15h3v3h3v3h-6ZM21 12v3M12 3v3M12 12h3M3 12h3M12 18v3" />
     </>
   ),
+  // Staff portal (REQ-346): same 24px grid and stroke as the set above.
+  grid: <path d="M4 4h6v6H4ZM14 4h6v6h-6ZM4 14h6v6H4ZM14 14h6v6h-6Z" />,
+  wheel: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <circle cx="12" cy="12" r="2" />
+      <path d="M3.5 10.5c5-1.5 12-1.5 17 0M10.5 13.8 8 20.5M13.5 13.8 16 20.5" />
+    </>
+  ),
+  shield: (
+    <>
+      <path d="M12 3 4.5 6v5.5c0 4.6 3.1 8.2 7.5 9.5 4.4-1.3 7.5-4.9 7.5-9.5V6Z" />
+      <path d="m9 12 2.2 2.2L15.5 10" />
+    </>
+  ),
+  chat: (
+    <>
+      <path d="M4 5h16v11h-9l-5 4v-4H4Z" />
+      <path d="M8 9.5h8M8 12.5h5" />
+    </>
+  ),
+  sliders: <path d="M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4M4 12h14M18 12h2" />,
+  inbox: (
+    <>
+      <path d="M3 13 5.5 5h13L21 13v6H3Z" />
+      <path d="M3 13h5l1.5 2.5h5L16 13h5" />
+    </>
+  ),
+  people: (
+    <>
+      <circle cx="9" cy="8" r="3.5" />
+      <path d="M2.5 20v-1.5A5.5 5.5 0 0 1 8 13h2a5.5 5.5 0 0 1 5.5 5.5V20M16 4.7a3.5 3.5 0 0 1 0 6.6M18.5 13.3a5.5 5.5 0 0 1 3 4.9V20" />
+    </>
+  ),
+  flag: <path d="M5 21V4M5 4h11l-2 4 2 4H5" />,
+  lifebuoy: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <circle cx="12" cy="12" r="3.5" />
+      <path d="m5.6 5.6 3.9 3.9M14.5 14.5l3.9 3.9M18.4 5.6l-3.9 3.9M9.5 14.5l-3.9 3.9" />
+    </>
+  ),
+  mail: (
+    <>
+      <rect x="3" y="5" width="18" height="14" rx="2" />
+      <path d="m3.5 6.5 8.5 6.5 8.5-6.5" />
+    </>
+  ),
+  building: (
+    <path d="M4 21V5l8-2v18M12 8h8v13M2 21h20M7.5 8h1M7.5 12h1M7.5 16h1M15.5 12h1M15.5 16h1" />
+  ),
+  search: (
+    <>
+      <circle cx="11" cy="11" r="6.5" />
+      <path d="m16 16 4.5 4.5" />
+    </>
+  ),
+  clock: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 7v5l3 2" />
+    </>
+  ),
+  chevrons: <path d="m8 9 4-4 4 4M8 15l4 4 4-4" />,
+  menu: <path d="M4 6h16M4 12h16M4 18h16" />,
+  close: <path d="M6 6l12 12M18 6 6 18" />,
+  arrow: <path d="M5 12h14M13 6l6 6-6 6" />,
+  alert: (
+    <>
+      <path d="M12 3.5 2.5 20h19Z" />
+      <path d="M12 10v4.5M12 17.5v.1" />
+    </>
+  ),
+  document: (
+    <>
+      <path d="M6 3h8l4 4v14H6Z" />
+      <path d="M14 3v4h4M9 13h6M9 17h4" />
+    </>
+  ),
+  signout: <path d="M10 4H5v16h5M14 8l4 4-4 4M18 12H9" />,
+  key: (
+    <>
+      <circle cx="8" cy="15" r="4" />
+      <path d="m11 12 8.5-8.5M16 7l2.5 2.5M14 9l2 2" />
+    </>
+  ),
+  plus: <path d="M12 5v14M5 12h14" />,
+  refresh: <path d="M20 12a8 8 0 1 1-2.4-5.7M20 4v5h-5" />,
+  activity: <path d="M3 12h4l3-7 4 14 3-7h4" />,
 } satisfies Record<string, ReactNode>;
 
 export type PortalIconName = keyof typeof paths;

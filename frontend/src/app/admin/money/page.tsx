@@ -1,5 +1,5 @@
 export const metadata = { title: "Money" };
-import { requireRole } from "@/lib/auth/current-user";
+import { requireStaff } from "@/lib/staff/access";
 import Link from "next/link";
 import { PageHeader } from "@/components/ui/page-header";
 import { ViewTabs } from "@/components/ui/tabs";
@@ -14,7 +14,7 @@ import { moneyHref, moneyQuery, MONEY_TABS, type MoneySearch } from "./navigatio
 
 /** One job per tab; run and payment details open in a drawer over the payout tabs. */
 export default async function MoneyPage({ searchParams }: { searchParams: Promise<MoneySearch> }) {
-  await requireRole("admin");
+  const canRecalculate = (await requireStaff()).can("system.tools");
   const query = moneyQuery(await searchParams);
   const tab = MONEY_TABS.some(([value]) => value === query.tab) ? query.tab : "runs";
   const view = { ...query, tab };
@@ -59,9 +59,11 @@ export default async function MoneyPage({ searchParams }: { searchParams: Promis
       <PageHeader
         title="Money"
         actions={
-          <Link href="/admin/settings/support-tools" className="text-cyan underline">
-            Recalculate a trip
-          </Link>
+          canRecalculate ? (
+            <Link href="/admin/administration/system" className="text-cyan underline">
+              Recalculate a trip
+            </Link>
+          ) : undefined
         }
       />
       <ViewTabs

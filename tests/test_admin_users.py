@@ -31,6 +31,7 @@ def test_admin_creation_uses_current_password_proof(
         "password": PASSWORD,
         "full_name": "New admin",
         "role": "admin",
+        "staff_departments": ["super_admin"],
         "status": target_status,
     }
     if proof is not None:
@@ -307,6 +308,7 @@ def test_list_users_excludes_automatic_actor_before_search_count_and_paging(
                     full_name="Terrax automatic payouts",
                     password_hash="disabled-system-account",
                     role=UserRole.ADMIN,
+                    staff_departments=["super_admin"],
                     status=UserStatus.DISABLED,
                 )
             )
@@ -376,9 +378,15 @@ def test_admin_update_rejects_password_hash_field(db_client, db_sessionmaker) ->
 @pytest.mark.parametrize(
     "elevation_payload",
     [
-        pytest.param({"role": "admin"}, id="missing-password"),
         pytest.param(
-            {"role": "admin", "current_password": "wrong-password"},
+            {"role": "admin", "staff_departments": ["super_admin"]}, id="missing-password"
+        ),
+        pytest.param(
+            {
+                "role": "admin",
+                "staff_departments": ["super_admin"],
+                "current_password": "wrong-password",
+            },
             id="wrong-password",
         ),
     ],
@@ -425,7 +433,7 @@ def test_admin_elevation_fails_closed_when_authentication_limiter_is_unavailable
     response = db_client.patch(
         f"/api/v1/admin/users/{target_user.id}",
         headers=headers,
-        json={"role": "admin", "current_password": PASSWORD},
+        json={"role": "admin", "staff_departments": ["super_admin"], "current_password": PASSWORD},
     )
 
     assert response.status_code == http_status.HTTP_503_SERVICE_UNAVAILABLE
@@ -464,12 +472,12 @@ def test_successful_elevation_refunds_its_reservation_and_non_elevation_skips_it
     elevated = db_client.patch(
         f"/api/v1/admin/users/{elevation_target.id}",
         headers=headers,
-        json={"role": "admin", "current_password": PASSWORD},
+        json={"role": "admin", "staff_departments": ["super_admin"], "current_password": PASSWORD},
     )
     replay = db_client.patch(
         f"/api/v1/admin/users/{elevation_target.id}",
         headers=headers,
-        json={"role": "admin"},
+        json={"role": "admin", "staff_departments": ["super_admin"]},
     )
     ordinary = db_client.patch(
         f"/api/v1/admin/users/{ordinary_target.id}",
@@ -509,12 +517,20 @@ def test_admin_elevation_password_guesses_share_authentication_rate_limits(
     wrong = db_client.patch(
         f"/api/v1/admin/users/{target_user.id}",
         headers=headers,
-        json={"role": "admin", "current_password": "wrong-password"},
+        json={
+            "role": "admin",
+            "staff_departments": ["super_admin"],
+            "current_password": "wrong-password",
+        },
     )
     blocked = db_client.patch(
         f"/api/v1/admin/users/{target_user.id}",
         headers=headers,
-        json={"role": "admin", "current_password": "another-wrong-password"},
+        json={
+            "role": "admin",
+            "staff_departments": ["super_admin"],
+            "current_password": "another-wrong-password",
+        },
     )
 
     assert wrong.status_code == http_status.HTTP_401_UNAUTHORIZED
@@ -547,7 +563,7 @@ def test_admin_elevation_rotates_target_authority_once_and_audits_actor_and_targ
     response = db_client.patch(
         f"/api/v1/admin/users/{target_user.id}",
         headers=auth_headers(db_client, admin.email, PASSWORD),
-        json={"role": "admin", "current_password": PASSWORD},
+        json={"role": "admin", "staff_departments": ["super_admin"], "current_password": PASSWORD},
     )
 
     assert response.status_code == http_status.HTTP_200_OK
@@ -575,14 +591,16 @@ def test_admin_elevation_rotates_target_authority_once_and_audits_actor_and_targ
     assert updated.actor_user_id == admin.id
     assert updated.entity_id == str(target_user.id)
     assert updated.event_metadata == {
-        "changed_fields": ["role"],
+        "changed_fields": ["role", "staff_departments"],
         "sessions_revoked": True,
+        "staff_departments_before": [],
+        "staff_departments_after": ["super_admin"],
     }
 
     replay = db_client.patch(
         f"/api/v1/admin/users/{target_user.id}",
         headers=auth_headers(db_client, admin.email, PASSWORD),
-        json={"role": "admin"},
+        json={"role": "admin", "staff_departments": ["super_admin"]},
     )
     assert replay.status_code == http_status.HTTP_200_OK
     replayed_user = fetch_user_by_email(db_sessionmaker, target_user.email)
@@ -619,7 +637,7 @@ def test_role_noop_and_non_admin_role_changes_do_not_require_password_or_rotate(
     noop = db_client.patch(
         f"/api/v1/admin/users/{another_admin.id}",
         headers=headers,
-        json={"role": "admin"},
+        json={"role": "admin", "staff_departments": ["super_admin"]},
     )
     changed = db_client.patch(
         f"/api/v1/admin/users/{target_user.id}",
@@ -658,6 +676,7 @@ def test_combined_status_and_admin_elevation_rotates_only_once(db_client, db_ses
         headers=auth_headers(db_client, admin.email, PASSWORD),
         json={
             "role": "admin",
+            "staff_departments": ["finance"],
             "status": "suspended",
             "current_password": PASSWORD,
         },
@@ -728,7 +747,11 @@ def test_public_applicant_role_cannot_change_before_setup(
     response = db_client.patch(
         f"/api/v1/admin/users/{applicant.id}",
         headers=auth_headers(db_client, admin.email, PASSWORD),
-        json={"role": role, "current_password": PASSWORD},
+        json={
+            "role": role,
+            "current_password": PASSWORD,
+            **({"staff_departments": ["super_admin"]} if role == "admin" else {}),
+        },
     )
 
     assert response.status_code == http_status.HTTP_409_CONFLICT

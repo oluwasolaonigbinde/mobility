@@ -175,27 +175,39 @@ work days use realistic qualifying mileage and separate next-day payments.
 
 ### Staff roles and departments
 
-**27–29 October owner clarification (REQ-254):** There are three roles:
-advertiser, admin and driver. Every company member has the same advertiser
-access; there is no read-only viewer role. The second demo advertiser signs in
-as `advertiser2@demo.mobility.local`. Built in `e9e990c7` on master. The single-login provisioning rule below is unchanged.
-
-**Current rule:** One Terrax admin role; the client's departments (Operations,
-Compliance, Finance, Customer Service, Admin) are sections of the admin
-"Waiting for you" work queue, not separate logins (D38e). The client's
-"Finance Officer" is whichever admin handles money. One admin may complete all
-driver approval checks; advertiser logins belong to one company (D29).
-For now, set up one advertiser login per company; do not add invitations for
-additional company staff (D47, REQ-060). That one login is created by a
-staff-sent invite, which is offered only while the company has no login; staff
-never set an advertiser's password (D130, REQ-232).
+**Current rule:** There are three roles: advertiser, admin and driver
+(REQ-254). Every company member has the same advertiser access; there is no
+read-only viewer role. Every Terrax staff login (role admin) belongs to one or more
+departments: Operations, Compliance, Finance, Customer Service or Super Admin,
+and the server checks the department on every staff action (D181, REQ-346).
+Super Admin sees and does everything and is the only department that manages
+staff access. Staff may read across departments, but only the owning
+department may act. The full NIN and identity files stay with Compliance and
+full bank numbers with Finance; Compliance may see the bank number on a person
+approval it is deciding. Budget restarts belong to Finance. Staff notices go to
+the department that owns them (to Super Admin when that department has no
+active member); budget warnings go to all staff.
+A department change needs the Super Admin's password and signs the person out
+everywhere. The last active Super Admin can't be removed or suspended
+(D181). A staff member can't suspend, disable or change the role or departments
+of their own login; another Super Admin must do it (D171, D181).
+Until each department's workspace is built, every existing staff and demo
+login is Super Admin. The two automatic accounts hold no department.
+One login completes every driver approval check only if it holds both Finance
+(bank check) and Compliance (person and car decisions), or is Super Admin
+(D29 as narrowed by D181).
+Advertiser logins belong to one company (D29). For now, set up one advertiser
+login per company; do not add invitations for additional company staff (D47,
+REQ-060). That one login is created by a staff-sent invite, which is offered
+only while the company has no login; staff never set an advertiser's password
+(D130, REQ-232).
 The first staff account on a fresh deployment is created from the server shell
-(`python -m app.operations.create_staff`); it is an active admin with a one-time
-temporary password that must be changed at first sign-in (REQ-208).
-A staff member can't suspend, disable or change the role of their own login;
-another staff member must do it (D171, REQ-335).
+(`python -m app.operations.create_staff`); it is an active Super Admin with a
+one-time temporary password that must be changed at first sign-in (REQ-208,
+D181).
 
 **History:**
+- **2026-12-02** — Client, via owner (REQ-346, D181): departments become access held by each staff login, enforced on the server, with Super Admin over all. Proposal approved 30 Nov; design signed off and delivery cut to three rounds 2 Dec. Previously there was one admin role whose departments were only sections of the shared Work queue (D38e), any admin could do everything, and one admin could complete all driver approval checks (D29); the first shell-created account was a plain admin.
 - **2026-11-19** — Owner approved the self-change guard after the 18 Nov preview walkthrough found staff could suspend their own login (D171, REQ-335). Previously nothing stopped it.
 - **2026-11-03** — Delivery accepted on master. Built in `e9e990c7`; full CI passed on `1a6d563f`. See the [acceptance evidence](../issues/testing/req271-ci-acceptance-2026-11-03.md).
 - **2026-09-02** — Owner decision on single-company advertiser logins and one admin for driver checks (D29).
@@ -1107,12 +1119,33 @@ blocker authorized by that clarification.
 (default), Ready to pay, Automatic, Invoices and Corrections. Payment runs use a
 compact table; secondary actions sit behind More. Built in `6d4d6a95` on master.
 
-**Current rule:** The authoritative 1 October design governs the task-based
-admin menu, named search, driver/campaign/company hubs and section drawers
-(D48, REQ-058). The latest owner review applies development replacement policy:
+**Staff portal structure (client, via owner, 30 November and 2 December
+2026, REQ-346, D181):** `/admin` is the Super Admin Overview. Each department
+has a workspace whose home lists its waiting work: `/admin/operations`,
+`/admin/compliance`, `/admin/finance` and `/admin/customer-service`.
+Administration (`/admin/administration`) is one menu item with three tabs:
+Staff, Activity and System; it is Super Admin's. A person with several
+departments switches workspace from the menu; a person with one department
+sees no switcher. Any staff member may open an existing record page to read
+it; an action they don't own is refused with "This belongs to <department>".
+Overview figures come from stored data with stated definitions (active
+campaigns, cars that drove today, cash received and paid this month, owed by
+advertisers, owed to drivers, waiting work by department, items needing
+attention, campaign and driver pipelines); a figure that can't be read shows
+"Unavailable", never 0. There are no targets except the seven-day
+suspicious-trip review (D117), and cash received and paid are never shown as a
+difference or as profit. Every stage keeps the 2 December design conditions:
+the least on-screen wording, fewer menu items and pages, only real stored
+stages in any progress display, and cross-department flows tested end to end.
+The staff look follows that approved design, amending D126.
+
+**Current rule:** The authoritative 1 October design governs named search,
+driver/campaign/company hubs and section drawers (D48, REQ-058); its
+eight-item menu, Work queue home and Settings area are replaced by the
+structure above (D181). The latest owner review applies development replacement policy:
 remove obsolete admin routes and redirects, and update current callers to the
-canonical hubs/work lists (D51, REQ-067). Settings staff logins list Terrax
-staff only and hide the automatic-payout account. Driver and advertiser logins
+canonical hubs/work lists (D51, REQ-067). Administration's Staff tab lists Terrax
+staff only and hides the two automatic accounts. Driver and advertiser logins
 live with their own records; campaign Pay terms belong on the campaign hub.
 One advertiser login per company remains the current scope (D47). Review driver-application and vehicle documents directly with View: the click acknowledges each individually logged application or vehicle review read, without a separate need checkbox (D58, REQ-105). Keep the one-minute/leave-page hiding, current-record resets and separate Show NIN reveal. Existing server decisions still govern activation, funding, pay and report issuance.
 
@@ -1120,11 +1153,11 @@ Staff Resume is permitted only for a recorded operational pause, classified on t
 
 Staff driver-login creation belongs on `/admin/drivers/new`, alongside attaching
 a profile to an existing login; company logins use `/admin/advertisers/new` and
-staff logins use Settings. D51 removed the shared `/admin/users/new` page.
+staff logins use Administration. D51 removed the shared `/admin/users/new` page.
 D62 restores the driver-specific form without a legacy alias or a change to
 password, profile, document approval or activation authority (REQ-112).
 
-The task home/menu label is **Work queue** (D50, REQ-065). The owner explicitly
+The owner explicitly
 authorized starting L2-1b on the incomplete expedited A checkpoint (REQ-064);
 A acceptance remains open; the owner authorized the two source commits while tracked acceptance gaps remain. The four specified read additions, the
 company-list move and phone search are approved. Staff in-person-check paging,
@@ -1138,6 +1171,7 @@ campaign-area gap. A data-read failure must never appear as a confirmed empty
 list, completed check or zero balance.
 
 **History:**
+- **2026-12-02** — Client, via owner (REQ-346, D181): the Overview, four department workspaces and Administration replace the eight-item menu, the Work queue home (D50) and the Settings area; `/admin/settings` is removed. The staff side drops D126's plain-white, no-page-rewrites limit for the design approved on 2 Dec. Previously staff logins lived under Settings and the home was the Work queue, grouped by department sections.
 - **2026-11-03** — Delivery accepted on master. Built in `6d4d6a95`; full CI passed on `1a6d563f`. See the [acceptance evidence](../issues/testing/req271-ci-acceptance-2026-11-03.md).
 - **2026-10-06** — The development replacement rule (REQ-056) Built in `c2ab2d9`. Work queue naming Built in `39eb49c` and `009947c` (REQ-065); physical-check paging and suspicious-trip route/held-pay reads Built in `009947c` (REQ-066/069). The bounded-read, Trip checks, checklist, Pay terms, Resume, copy, grouped-pay, title and Applicants follow-up Built in `046e0dd` (REQ-077–085). Full CI and D33/D41 coverage verification passed; broader design gaps remain open.
 - **2026-10-27–29** — Owner replaces the stacked Payouts tab (automatic payouts, runs and ready-to-pay list together) with five Money tabs and compact payment runs (REQ-257). Built on integrate/req252-264 (`6d4d6a95`).

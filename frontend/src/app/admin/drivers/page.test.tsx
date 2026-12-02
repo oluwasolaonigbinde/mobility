@@ -42,3 +42,37 @@ it("does not claim no waiting applicants when an old page is empty", async () =>
   expect(screen.getByText("No applicants on this page.")).toBeVisible();
   expect(screen.queryByText("No applicants waiting.")).toBeNull();
 });
+
+it("opens bank checks with only the applicants waiting on one, kept across search and paging", async () => {
+  get.mockResolvedValue({ data: { applicants: [], total: 30 } });
+  render(
+    await DriversPage({
+      searchParams: Promise.resolve({ tab: "applicants", bank_check_waiting: "true" }),
+    }),
+  );
+  expect(get).toHaveBeenCalledWith("/api/v1/admin/driver-applications", {
+    params: expect.objectContaining({
+      query: expect.objectContaining({ bank_check_waiting: true }),
+    }),
+  });
+  expect(document.querySelector('input[name="bank_check_waiting"]')).toHaveValue("true");
+});
+
+it("counts one match in the singular", async () => {
+  get.mockResolvedValue({
+    data: {
+      applicants: [
+        {
+          id: "app",
+          kind: "application",
+          application_id: "app",
+          driver_profile_id: "d",
+          full_name: "Ada",
+        },
+      ],
+      total: 1,
+    },
+  });
+  render(await DriversPage({ searchParams: Promise.resolve({ tab: "applicants" }) }));
+  expect(screen.getByText("1 matching applicant")).toBeVisible();
+});

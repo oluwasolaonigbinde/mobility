@@ -11,14 +11,15 @@ from app.adapters.payments.paystack import (
     build_payment_gateway_adapter,
 )
 from app.api.v1.dependencies import (
-    AdminUserDependency,
     AdvertiserUserDependency,
     PaymentEventEnqueuerDependency,
     SessionDependency,
     SettingsDependency,
+    staff,
 )
 from app.core.config import Settings
 from app.core.errors import AppError
+from app.core.staff_access import Capability
 from app.core.webhook_body import read_webhook_body
 from app.models.billing import (
     CampaignFinancialAuthorization,
@@ -34,6 +35,7 @@ from app.models.billing import (
     RefundSettlement,
 )
 from app.models.campaign import Campaign
+from app.models.user import User
 from app.schemas.billing import (
     AdminCampaignCommercialRead,
     AdvertiserCampaignCommercialRead,
@@ -78,6 +80,7 @@ from app.schemas.billing import (
     WaiverCreate,
     WaiverRead,
 )
+from app.services.admin_authorization import require_active_admin
 from app.services.billing.authority import (
     record_approved_credit_authorization,
     record_expedited_production_waiver,
@@ -279,12 +282,40 @@ async def advertiser_update_company(
 )
 async def admin_company(
     organization_id: UUID,
-    user: AdminUserDependency,
+    user: Annotated[User, staff(Capability.STAFF_READ)],
     session: SessionDependency,
 ) -> CompanyProfileRead:
     return CompanyProfileRead.model_validate(
         await get_company_profile(session, actor_user_id=user.id, organization_id=organization_id)
     )
+
+
+_COMPANY_BILLING_FIELDS = frozenset(
+    {
+        "billing_email",
+        "billing_contact_name",
+        "billing_contact_phone",
+        "address_line_1",
+        "address_line_2",
+        "address_city",
+        "address_region",
+        "address_postal_code",
+        "address_country_code",
+        "country_code",
+        "currency",
+    }
+)
+
+
+def company_update_capabilities(changes: dict[str, object]) -> list[Capability]:
+    needed: list[Capability] = []
+    if set(changes) & _COMPANY_BILLING_FIELDS:
+        needed.append(Capability.ADVERTISERS_BILLING_DETAILS)
+    if set(changes) - _COMPANY_BILLING_FIELDS - {"status"} or not changes:
+        needed.append(Capability.ADVERTISERS_MANAGE)
+    if "status" in changes:
+        needed.append(Capability.STAFF_MANAGE)
+    return needed
 
 
 @router.patch(
@@ -294,14 +325,25 @@ async def admin_company(
 async def admin_update_company(
     organization_id: UUID,
     payload: CompanyProfileUpdate,
-    user: AdminUserDependency,
+    user: Annotated[
+        User,
+        staff(
+            Capability.ADVERTISERS_BILLING_DETAILS,
+            Capability.ADVERTISERS_MANAGE,
+            Capability.STAFF_MANAGE,
+        ),
+    ],
     session: SessionDependency,
 ) -> CompanyProfileRead:
+    changes = payload.model_dump(exclude_unset=True)
+    # REQ-346 M7: a patch needs every capability its fields implicate.
+    for capability in company_update_capabilities(changes):
+        await require_active_admin(session, user.id, capability=capability)
     company = await update_company_profile(
         session,
         actor_user_id=user.id,
         organization_id=organization_id,
-        changes=payload.model_dump(exclude_unset=True),
+        changes=changes,
     )
     await session.commit()
     return CompanyProfileRead.model_validate(company)
@@ -337,7 +379,7 @@ async def advertiser_request_quote(
 async def admin_record_external_quote_request(
     campaign_id: UUID,
     payload: QuoteRequestCreate,
-    user: AdminUserDependency,
+    user: Annotated[User, staff(Capability.QUOTES_MANAGE)],
     session: SessionDependency,
 ) -> QuoteRequestRead:
     result = await request_custom_quote(
@@ -353,7 +395,7 @@ async def admin_record_external_quote_request(
 
 @router.get("/admin/quote-requests/open", response_model=OpenQuoteRequestPage)
 async def admin_open_quote_requests(
-    _user: AdminUserDependency,
+    _user: Annotated[User, staff(Capability.STAFF_READ)],
     session: SessionDependency,
     limit: int = Query(default=25, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
@@ -376,7 +418,7 @@ async def admin_open_quote_requests(
 async def admin_record_quote_revision(
     quote_request_id: UUID,
     payload: QuoteRevisionCreate,
-    user: AdminUserDependency,
+    user: Annotated[User, staff(Capability.QUOTES_MANAGE)],
     session: SessionDependency,
 ) -> QuoteRevisionRead:
     result = await record_quotation_revision(
@@ -422,7 +464,7 @@ async def advertiser_accept_quote(
 async def admin_record_external_quote_acceptance(
     revision_id: UUID,
     payload: QuoteAccept,
-    user: AdminUserDependency,
+    user: Annotated[User, staff(Capability.QUOTES_MANAGE)],
     session: SessionDependency,
 ) -> CommercialTermsRead:
     if payload.acceptance_method.value != "external_recorded":
@@ -466,7 +508,7 @@ async def advertiser_campaign_commercial(
 )
 async def admin_campaign_commercial(
     campaign_id: UUID,
-    _: AdminUserDependency,
+    _: Annotated[User, staff(Capability.STAFF_READ)],
     session: SessionDependency,
     settings: SettingsDependency,
 ) -> AdminCampaignCommercialRead:
@@ -589,7 +631,7 @@ async def advertiser_verify_payment_checkout(
 
 @router.get("/admin/billing", response_model=list[BillingHistoryEntry])
 async def admin_billing_history(
-    user: AdminUserDependency,
+    user: Annotated[User, staff(Capability.STAFF_READ)],
     session: SessionDependency,
     organization_id: Annotated[UUID, Query()],
 ) -> list[BillingHistoryEntry]:
@@ -600,7 +642,7 @@ async def admin_billing_history(
 @router.post("/admin/billing/manual-transfers", response_model=ManualTransferResult)
 async def admin_record_manual_transfer(
     payload: ManualTransferCreate,
-    user: AdminUserDependency,
+    user: Annotated[User, staff(Capability.RECEIPTS_MANAGE)],
     session: SessionDependency,
 ) -> ManualTransferResult:
     receipt, matched, allocation = await process_manual_bank_transfer(
@@ -617,7 +659,7 @@ async def admin_record_manual_transfer(
 @router.post("/admin/invoice-issuer-profiles", response_model=IssuerProfileRead)
 async def admin_record_issuer_profile(
     payload: IssuerProfileCreate,
-    user: AdminUserDependency,
+    user: Annotated[User, staff(Capability.INVOICES_MANAGE)],
     session: SessionDependency,
     settings: SettingsDependency,
 ) -> IssuerProfileRead:
@@ -631,7 +673,7 @@ async def admin_record_issuer_profile(
 @router.post("/admin/invoices", response_model=InvoiceRead)
 async def admin_create_invoice(
     payload: InvoiceDraftCreate,
-    user: AdminUserDependency,
+    user: Annotated[User, staff(Capability.INVOICES_MANAGE)],
     session: SessionDependency,
     settings: SettingsDependency,
 ) -> InvoiceRead:
@@ -647,7 +689,7 @@ async def admin_create_invoice(
 @router.post("/admin/invoices/{invoice_id}/issue", response_model=InvoiceRead)
 async def admin_issue_invoice(
     invoice_id: UUID,
-    user: AdminUserDependency,
+    user: Annotated[User, staff(Capability.INVOICES_MANAGE)],
     session: SessionDependency,
     settings: SettingsDependency,
 ) -> InvoiceRead:
@@ -668,7 +710,7 @@ async def admin_issue_invoice(
 async def admin_record_financial_authority(
     campaign_id: UUID,
     payload: FinancialAuthorityCreate,
-    user: AdminUserDependency,
+    user: Annotated[User, staff(Capability.FUNDING_APPROVE)],
     session: SessionDependency,
 ) -> FinancialAuthorityRead:
     if payload.authority_type == FinancialAuthorityType.PREPAID_CASH:
@@ -725,7 +767,7 @@ async def advertiser_accept_expedited_waiver(
 async def admin_record_production_start(
     campaign_id: UUID,
     payload: ProductionStartCreate,
-    user: AdminUserDependency,
+    user: Annotated[User, staff(Capability.CAMPAIGNS_OPERATE)],
     session: SessionDependency,
 ) -> ProductionStartRead:
     production = await record_production_start(
@@ -742,7 +784,7 @@ async def admin_record_production_start(
 async def admin_reverse_receipt(
     receipt_id: UUID,
     payload: ReceiptReverse,
-    user: AdminUserDependency,
+    user: Annotated[User, staff(Capability.RECEIPTS_MANAGE)],
     session: SessionDependency,
 ) -> ReceiptRead:
     receipt = await reverse_payment_receipt(
@@ -763,7 +805,7 @@ async def admin_reverse_receipt(
 async def admin_record_receipt_not_received(
     receipt_id: UUID,
     payload: ReceiptNotReceivedCreate,
-    user: AdminUserDependency,
+    user: Annotated[User, staff(Capability.RECEIPTS_MANAGE)],
     session: SessionDependency,
 ) -> ReceiptNonReceiptRead:
     non_receipt = await record_receipt_not_received(
@@ -780,7 +822,7 @@ async def admin_record_receipt_not_received(
 async def admin_record_invoice_correction(
     invoice_id: UUID,
     payload: InvoiceCorrectionCreate,
-    user: AdminUserDependency,
+    user: Annotated[User, staff(Capability.INVOICES_MANAGE)],
     session: SessionDependency,
 ) -> InvoiceCorrectionRead:
     correction = await record_invoice_correction(
@@ -793,7 +835,7 @@ async def admin_record_invoice_correction(
 @router.post("/admin/refunds", response_model=SettlementRead)
 async def admin_record_refund(
     payload: RefundCreate,
-    user: AdminUserDependency,
+    user: Annotated[User, staff(Capability.SETTLEMENTS_RECORD)],
     session: SessionDependency,
 ) -> SettlementRead:
     settlement = await record_refund_settlement(
@@ -806,7 +848,7 @@ async def admin_record_refund(
 @router.post("/admin/credit-settlements", response_model=SettlementRead)
 async def admin_record_credit_settlement(
     payload: CreditSettlementCreate,
-    user: AdminUserDependency,
+    user: Annotated[User, staff(Capability.SETTLEMENTS_RECORD)],
     session: SessionDependency,
 ) -> SettlementRead:
     settlement = await record_credit_contract_settlement(
@@ -823,7 +865,7 @@ async def admin_record_credit_settlement(
 async def admin_resume_budget_paused_campaign(
     campaign_id: UUID,
     payload: BudgetResumeCreate,
-    user: AdminUserDependency,
+    user: Annotated[User, staff(Capability.BUDGET_RESUME)],
     session: SessionDependency,
 ) -> BudgetTransitionRead:
     transition = await resume_campaign_after_budget_pause(

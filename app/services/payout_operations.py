@@ -3,7 +3,7 @@
 from decimal import Decimal
 from uuid import UUID
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import ColumnElement, and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
@@ -300,6 +300,26 @@ def _outcome(line_status: str, intent_state: str | None) -> str:
     return line_status
 
 
+def payout_batch_waiting_clause() -> ColumnElement[bool]:
+    """A payment run waiting for Finance: a manual run not yet approved, or a
+    run with a failed line. The run list's filter and the "batches" work-source
+    count both use this (REQ-346 R4)."""
+    failed_line = (
+        select(PayoutBatchLine.id)
+        .where(PayoutBatchLine.batch_id == PayoutBatch.id, PayoutBatchLine.status == "failed")
+        .correlate(PayoutBatch)
+        .exists()
+    )
+    return or_(
+        and_(
+            PayoutBatch.status == "reserved",
+            PayoutBatch.approval_mode == "manual",
+            PayoutBatch.approved_at.is_(None),
+        ),
+        failed_line,
+    )
+
+
 async def payout_batch_summaries(
     session: AsyncSession,
     *,
@@ -317,24 +337,7 @@ async def payout_batch_summaries(
     if approval_mode:
         query = query.where(PayoutBatch.approval_mode == approval_mode)
     if needs_attention:
-        from sqlalchemy import and_, or_
-
-        failed_line = (
-            select(PayoutBatchLine.id)
-            .where(PayoutBatchLine.batch_id == PayoutBatch.id, PayoutBatchLine.status == "failed")
-            .correlate(PayoutBatch)
-            .exists()
-        )
-        query = query.where(
-            or_(
-                and_(
-                    PayoutBatch.status == "reserved",
-                    PayoutBatch.approval_mode == "manual",
-                    PayoutBatch.approved_at.is_(None),
-                ),
-                failed_line,
-            )
-        )
+        query = query.where(payout_batch_waiting_clause())
     total = await session.scalar(select(func.count()).select_from(query.subquery()))
     batches = (
         await session.scalars(

@@ -1100,6 +1100,7 @@ def test_paused_automatic_intents_do_not_starve_the_send_queue(
                 password_hash=other.admin.password_hash,
                 full_name="Starve Checker",
                 role="admin",
+                staff_departments=["super_admin"],
                 status="active",
             )
             session.add(checker)
@@ -1498,6 +1499,7 @@ def test_blocked_submission_raises_one_alert(postgis_db_sessionmaker, settings) 
                 password_hash=other.admin.password_hash,
                 full_name="Checker",
                 role="admin",
+                staff_departments=["super_admin"],
                 status="active",
             )
             session.add(checker)
@@ -2594,6 +2596,7 @@ def test_w1p_paid_manual_correction_uses_trip_days_and_respects_ceiling(
                 password_hash=graph.admin.password_hash,
                 full_name="Correction Checker",
                 role="admin",
+                staff_departments=["super_admin"],
                 status="active",
             )
             session.add(checker)

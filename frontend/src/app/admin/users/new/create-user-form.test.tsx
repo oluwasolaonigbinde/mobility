@@ -60,3 +60,31 @@ it("offers only driver and staff temporary-password accounts", () => {
   expect(screen.queryByRole("radio", { name: /Advertiser/ })).toBeNull();
   expect(screen.getAllByRole("radio")).toHaveLength(2);
 });
+
+it("asks which departments a new staff login works in", () => {
+  render(<CreateUserForm fixedRole="admin" />);
+  expect(screen.getByRole("group", { name: "Departments" })).toBeVisible();
+  expect(screen.getByRole("checkbox", { name: /Super Admin/ })).not.toBeChecked();
+});
+
+it("does not ask a driver for departments", () => {
+  render(<CreateUserForm fixedRole="driver" />);
+  expect(screen.queryByRole("group", { name: "Departments" })).toBeNull();
+});
+
+it("keeps what was typed after a refusal and clears only the acting password", async () => {
+  const user = userEvent.setup();
+  render(<CreateUserForm fixedRole="admin" />);
+  await user.type(screen.getByLabelText("Full name"), "Amina Yusuf");
+  await user.type(screen.getByLabelText("Email"), "amina@terraxmedia.com");
+  await user.type(screen.getByLabelText("Temporary password"), "Temporary12345!");
+  await user.click(screen.getByRole("checkbox", { name: "Finance" }));
+  await user.type(screen.getByLabelText(/Your current password/), "wrong");
+  await user.click(screen.getByRole("button", { name: "Create account" }));
+  await screen.findByRole("alert");
+  await waitFor(() => expect(screen.getByLabelText(/Your current password/)).toHaveValue(""));
+  expect(screen.getByLabelText("Full name")).toHaveValue("Amina Yusuf");
+  expect(screen.getByLabelText("Email")).toHaveValue("amina@terraxmedia.com");
+  expect(screen.getByLabelText("Temporary password")).toHaveValue("Temporary12345!");
+  expect(screen.getByRole("checkbox", { name: "Finance" })).toBeChecked();
+});
