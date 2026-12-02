@@ -114,8 +114,7 @@ and remind the owner of the open ones at each update. Last updated 29 Nov 2026.
   refused). Log in yourself, or set the records by hand, or get the login code
   to the agent. Keep the existing Zoho email records. Paused by the owner on
   25 Nov.
-- After DNS: the agent sets up Hetzner's Caddy and env, and adds the domain to
-  the MapTiler key's allowed origins.
+- After DNS: the agent sets up Hetzner's Caddy and env.
 
 ## Before go-live (paid services and live money)
 

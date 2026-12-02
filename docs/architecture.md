@@ -1376,7 +1376,7 @@ before implementation).
    │ source of      │   │ (analytics→fraud→ │   │ • WhatsApp/SMS/email providers  │
    │ truth (P2)     │   │  impress.→payout) │   │ • S3-compatible object storage  │
    │ + new domains: │   │ payout release    │   │   (creatives, KYC docs, photos) │
-   │ billing, files,│   │ retention purge   │   │ • Map tiles (MapTiler, D174)    │
+   │ billing, files,│   │ retention purge   │   │ • Map tiles (OpenFreeMap, D178) │
    │ notifications, │   │ notification send │   │ • Sentry (both tiers)           │
    │ audience       │   │ budget/activity   │   └─────────────────────────────────┘
    └────────────────┘   │ sweeps, webhooks  │
@@ -3567,11 +3567,11 @@ Render/AWS and MapTiler replaces Mapbox. `deploy/hetzner/` and
 `docs/deployment-templates.md` reuse the standalone Compose/Caddy release
 topology and existing S3 adapter, with blank secrets and no chosen region.
 Application bank/NIN key custody remains in the key ring; no KMS is claimed.
-D174 uses MapTiler: the build-time MapLibre style is
-`https://api.maptiler.com/maps/streets-v2/style.json?key=<key>` with a public,
-origin-restricted key, the CSP allows only `https://api.maptiler.com` in
-connect-src and img-src, and the release contract accepts only a MapTiler style
-URL whose sole query parameter is a non-empty `key`.
+D178 (restoring D170) uses OpenFreeMap: the build-time MapLibre style is
+`https://tiles.openfreemap.org/styles/liberty` with no key, the CSP allows only
+`https://tiles.openfreemap.org` in connect-src and img-src, and the release
+contract accepts only `https://tiles.openfreemap.org/styles/<name>` (`<name>`
+matching `[a-z0-9_-]+`) with no port, userinfo, query or fragment.
 Compose gains private ClamAV with persistent signatures, outbound update
 access and health dependencies, and explicit configurable WEB_CONCURRENCY
 (default two). Release and recovery allow 900 seconds for scanner/application
@@ -4861,3 +4861,8 @@ Money semantics outside D164 are unchanged. Launch gates are unchanged.
 - §23's allowlist table gains stage 5's 11 pre-account pairs (67 in all): `register-driver`, `driver-onboarding-access/request`, the eight `driver-onboarding` calls (`continue`, `vehicles`, `account-name`, `person-payee`, `vehicle`, `files/uploads`, `files/uploads/{id}/confirm`, `files/{id}/status`, all `POST`) and `driver-account-setup/complete`. Each was checked against `app/api/v1/auth.py` and the website's call; body caps are unchanged. Near misses, malformed ids, alternate verbs, the other auth routes, admin, feedback and `analytics-summary` still go to the website (`tests/test_preprod_operations.py`).
 - Registration rate limits trust the edge's fixed `/32` only (`DRIVER_REGISTRATION_RATE_LIMIT_TRUST_CLIENT_IP_HEADER=true`, `DRIVER_REGISTRATION_RATE_LIMIT_TRUSTED_PROXY_CIDRS=10.255.254.20/32`) in `docker-compose.production.yml`, `production.env.example` and `staging.env.example`; the frontend stays untrusted, so website applicants keep today's shared bucket. `scripts/release_contract.py` now requires exactly those values in the release environment and the rendered Compose model. No backend code changed: `registration_client_ip` already honoured these settings.
 - §9 baselines are unchanged: no route or response schema changed. Launch gates are unchanged.
+
+## Amendment / changelog 1.185 - REQ-344 / D178 (street map back to OpenFreeMap, 27 Nov 2026)
+
+- D178 supersedes D174 and restores D170: the street map uses the keyless OpenFreeMap `liberty` style drawn with MapLibre. The CSP allows only `https://tiles.openfreemap.org` for fetches and images, and the release contract accepts only `https://tiles.openfreemap.org/styles/<name>` (`<name>` matching `[a-z0-9_-]+`) over https, with no port, userinfo, query or fragment. MapTiler is removed. The style's OpenFreeMap, OpenMapTiles and OpenStreetMap credit stays visible; a blank or failing style still shows the schematic map.
+- Launch gates are unchanged.

@@ -516,26 +516,15 @@ def validate_release_evidence_configuration(
     return secret, key_id
 
 
-_MAP_STYLE_PATH = re.compile(r"/maps/[A-Za-z0-9_-]+/style\.json")
+# D178: only a keyless OpenFreeMap style, matched against the whole raw value so
+# no port, userinfo, query, fragment or other host can pass.
+_MAP_STYLE_URL = re.compile(r"https://tiles\.openfreemap\.org/styles/[a-z0-9_-]+")
 
 
 def _validate_map_style_url(value: str) -> None:
-    # D174: only a MapTiler style whose sole query parameter is a non-empty key.
-    parts = urlsplit(value)
-    query = parse_qsl(parts.query, keep_blank_values=True)
-    if (
-        parts.scheme != "https"
-        or parts.netloc != "api.maptiler.com"
-        or not _MAP_STYLE_PATH.fullmatch(parts.path)
-        or parts.fragment
-        or "#" in value
-        or len(query) != 1
-        or query[0][0] != "key"
-        or not query[0][1].strip()
-    ):
+    if not _MAP_STYLE_URL.fullmatch(value):
         raise ContractError(
-            "NEXT_PUBLIC_MAP_STYLE_URL must be "
-            "https://api.maptiler.com/maps/<style>/style.json?key=<key>"
+            "NEXT_PUBLIC_MAP_STYLE_URL must be https://tiles.openfreemap.org/styles/<name>"
         )
 
 
@@ -569,7 +558,8 @@ def _validate_live_adapters(environment: Mapping[str, str]) -> None:
     if not 1 <= email_port <= 65535:
         raise ContractError("EMAIL_SMTP_PORT is outside its accepted range")
 
-    _validate_map_style_url(_require(environment, "NEXT_PUBLIC_MAP_STYLE_URL"))
+    _require(environment, "NEXT_PUBLIC_MAP_STYLE_URL")
+    _validate_map_style_url(environment["NEXT_PUBLIC_MAP_STYLE_URL"])
     for name in (
         # Approved applicants get their set-up link only when this is set.
         "DRIVER_ACCOUNT_SETUP_PUBLIC_URL",
