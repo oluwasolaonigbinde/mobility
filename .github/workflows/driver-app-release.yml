@@ -1,0 +1,131 @@
+name: Driver app release APK
+
+# Builds the real driver app (com.terraxmedia.cardvert.driver) signed with the
+# permanent release key (REQ-348, D179). Manual only, from master. The pull-request
+# test APK (android_apk in ci.yml) keeps its throwaway test key. Actions are pinned
+# to commit SHAs because the permanent key is on disk while they run.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: driver-app-release
+  cancel-in-progress: false
+
+jobs:
+  release_apk:
+    name: driver app · release APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: driver-app
+    env:
+      EXPO_PUBLIC_API_BASE_URL: https://terraxmedia.com
+      EXPO_PUBLIC_WEBSITE_BASE_URL: https://terraxmedia.com
+      CARDVERT_ANDROID_PACKAGE: com.terraxmedia.cardvert.driver
+      # The release certificate's SHA-256 (public; driver-app/README.md "Release
+      # signing"). Turns on App Links and is the signer the APK must carry.
+      CARDVERT_ANDROID_APP_LINK_SHA256_FINGERPRINT: "BF:D5:61:E6:90:69:D3:6A:CE:17:A2:28:BD:23:AF:BC:B6:FA:CE:EA:C2:FA:BB:47:C3:26:34:8F:EB:23:AE:7E"
+    steps:
+      - name: Refuse anything but master
+        working-directory: .
+        run: |
+          if [ "$GITHUB_REF" != "refs/heads/master" ]; then
+            echo "::error::Release APKs are built from master only (got $GITHUB_REF)"
+            exit 1
+          fi
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version-file: frontend/.nvmrc
+          cache: npm
+          cache-dependency-path: |
+            frontend/package-lock.json
+            driver-app/package-lock.json
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3
+        with:
+          # The action's default list includes the retired "tools" package,
+          # which sdkmanager no longer finds; Gradle fetches the rest itself.
+          packages: platform-tools
+      - run: npm ci
+        working-directory: frontend
+      - run: npm ci
+      - name: Install the release signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_RELEASE_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_RELEASE_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_RELEASE_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_RELEASE_KEY_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KEYSTORE_PASSWORD" ] || [ -z "$KEY_ALIAS" ] || [ -z "$KEY_PASSWORD" ]; then
+            echo "::error::A release signing secret is missing; no APK is built"
+            exit 1
+          fi
+          keystore="$RUNNER_TEMP/cardvert-release.p12"
+          (umask 077 && printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$keystore")
+          echo "CARDVERT_ANDROID_KEYSTORE_FILE=$keystore" >> "$GITHUB_ENV"
+      # plugins/with-release-signing.js wires the key into the regenerated build.gradle.
+      - run: npx expo prebuild --platform android --clean
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
+      - name: Build the release APK (arm64-v8a only)
+        working-directory: driver-app/android
+        env:
+          CARDVERT_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_RELEASE_KEYSTORE_PASSWORD }}
+          CARDVERT_ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_RELEASE_KEY_ALIAS }}
+          CARDVERT_ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_RELEASE_KEY_PASSWORD }}
+        run: >-
+          ./gradlew assembleRelease --no-daemon
+          -PreactNativeArchitectures=arm64-v8a
+          "-Dorg.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g"
+      - name: Check the signer, package and App Links, and name the artifact
+        id: apk
+        run: |
+          apk=android/app/build/outputs/apk/release/app-release.apk
+          build_tools="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -n 1)"
+          set -o pipefail
+          certs="$("$build_tools/apksigner" verify --print-certs "$apk")"
+          echo "$certs"
+          # apksigner prints lowercase hex without colons; compare in that form.
+          expected="$(printf '%s' "$CARDVERT_ANDROID_APP_LINK_SHA256_FINGERPRINT" | tr -d : | tr 'A-F' 'a-f')"
+          signer="$(printf '%s\n' "$certs" \
+            | sed -n 's/^.*[Ss]igner.* certificate SHA-256 digest: //p' | sort -u)"
+          if [ "$signer" != "$expected" ]; then
+            echo "::error::APK is not signed with the release key (got '$signer')"
+            exit 1
+          fi
+          manifest="$("$build_tools/aapt2" dump xmltree --file AndroidManifest.xml "$apk")"
+          check() {
+            # A here-string, not a pipe: grep -q exiting early must not trip pipefail.
+            if ! grep -q -- "$1" <<< "$manifest"; then
+              echo "::error::Manifest check failed: $2"
+              exit 1
+            fi
+          }
+          check 'package="com.terraxmedia.cardvert.driver"' "package is not com.terraxmedia.cardvert.driver"
+          check 'autoVerify.*=true' "no App Links intent filter with autoVerify"
+          check 'host.*="terraxmedia.com"' "App Links host is not terraxmedia.com"
+          check 'path.*="/apply"' "no /apply App Link"
+          check 'path.*="/driver-account-setup"' "no /driver-account-setup App Link"
+          echo "Manifest: release package with App Links for terraxmedia.com /apply and /driver-account-setup"
+          name="cardvert-driver-${GITHUB_SHA::7}.apk"
+          mkdir -p "$RUNNER_TEMP/apk"
+          cp "$apk" "$RUNNER_TEMP/apk/$name"
+          sha256sum "$RUNNER_TEMP/apk/$name"
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: ${{ steps.apk.outputs.name }}
+          path: ${{ runner.temp }}/apk/${{ steps.apk.outputs.name }}
+          if-no-files-found: error
+          retention-days: 90
+      - name: Remove the signing key
+        if: always()
+        working-directory: .
+        run: rm -f "$RUNNER_TEMP/cardvert-release.p12"

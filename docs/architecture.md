@@ -2905,8 +2905,9 @@ segment/cell tables, and the recommendation-free export schema v5/renderer v2.
 **[BUILT — D177 / REQ-343: standalone Android driver app. All 5 stages
 (tracking core; jobs and installation photos; earnings, trip breakdown, holds
 and disputes; help, notifications and profile; apply, onboarding and account
-setup) are merged, the last in `4a6f237d`; the owner's real-phone check, the
-permanent signing key (App Links) and a pilot-device check remain]** Pilot drivers use a standalone Android app (`driver-app/`,
+setup) are merged, the last in `4a6f237d`; the permanent signing key is held
+by Expo (D179 / REQ-348); the owner's real-phone check and a pilot-device check
+remain]** Pilot drivers use a standalone Android app (`driver-app/`,
 Expo/React Native) that covers the whole driver journey and keeps tracking with
 the screen off during an active trip. D177 supersedes D18's and D3's screen-on
 pilot and after-pilot native timing. The web driver app at `/driver` stays and
@@ -3202,12 +3203,13 @@ is unchanged. The app uses the same backend trip, evidence and seal contract
   **App Links** cover only `/apply` and `/driver-account-setup` on the
   configured website (never `/reset-password`, which staff and advertiser
   emails share). The app's intent filter is emitted only when
-  `CARDVERT_ANDROID_APP_LINK_SHA256_FINGERPRINT` is set for a stable signing
-  key, and the website's `/.well-known/assetlinks.json` (served by the
-  frontend through the edge's ordinary website route) answers `404` until
-  `ANDROID_APP_LINK_SHA256_FINGERPRINT` (and, for the real app,
-  `ANDROID_APP_LINK_PACKAGE`) is set, so today neither exists and pasting is
-  the way in. An opened link goes through the same parser as a pasted one,
+  `CARDVERT_ANDROID_APP_LINK_SHA256_FINGERPRINT` is set, which only the
+  release build does (D179), and the website's `/.well-known/assetlinks.json`
+  (served by the frontend through the edge's ordinary website route) answers
+  `404` unless `ANDROID_APP_LINK_SHA256_FINGERPRINT` and
+  `ANDROID_APP_LINK_PACKAGE` are set; they name the permanent key and
+  `com.terraxmedia.cardvert.driver`. The test APK has no App Links, so there
+  pasting is the way in. An opened link goes through the same parser as a pasted one,
   only its token is handed to the screen in memory, the launch link is read
   once, and a link opened while a driver is signed in is dropped. The edge
   gains stage 5's 11 pre-account pairs (67 in all; the bank list was already
@@ -3224,9 +3226,8 @@ is unchanged. The app uses the same backend trip, evidence and seal contract
   driver app's own behaviour is unchanged.
 - **Not yet proven.** A locked-phone trip of at least 50 minutes on a real
   device, OEM battery-saver behaviour, separate rate-limit buckets for two
-  clients through the deployed edge, and a stable signing key before real
-  drivers install, and App Links opening on a real phone once that key
-  exists. Push, restart after reboot, a Play Store listing and an
+  clients through the deployed edge, and App Links opening on a real phone
+  with the release APK. Push, restart after reboot, a Play Store listing and an
   iPhone build are outside this request.
 
 **[BUILT — D142 / REQ-259; integration awaiting full CI/merge]** An owned
@@ -4866,3 +4867,9 @@ Money semantics outside D164 are unchanged. Launch gates are unchanged.
 
 - D178 supersedes D174 and restores D170: the street map uses the keyless OpenFreeMap `liberty` style drawn with MapLibre. The CSP allows only `https://tiles.openfreemap.org` for fetches and images, and the release contract accepts only `https://tiles.openfreemap.org/styles/<name>` (`<name>` matching `[a-z0-9_-]+`) over https, with no port, userinfo, query or fragment. MapTiler is removed. The style's OpenFreeMap, OpenMapTiles and OpenStreetMap credit stays visible; a blank or failing style still shows the schematic map.
 - Launch gates are unchanged.
+
+## Amendment / changelog 1.186 - REQ-348 / D179 (driver app permanent signing key, 2 Dec 2026)
+
+- D179: the real Android app (`com.terraxmedia.cardvert.driver`) is signed with one permanent key, held by the client's Expo account (project `cardvert-driver`) with copies in GitHub Actions secrets `ANDROID_RELEASE_*`. Builds stay in GitHub Actions; no EAS Build.
+- New manual workflow `.github/workflows/driver-app-release.yml` (master only) builds the release package with App Links on, checks the signer against the pinned certificate fingerprint and the manifest's package and App Links, and uploads the APK. The pull-request `android_apk` job and its test key are unchanged.
+- §23's App Links text: the website's `assetlinks.json` serves the permanent key's fingerprint for `com.terraxmedia.cardvert.driver`; `staging.env.example` and `production.env.example` carry both values. §9 baselines and launch gates are unchanged.

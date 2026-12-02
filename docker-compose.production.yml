@@ -259,8 +259,8 @@ services:
       PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:?PUBLIC_ORIGIN is required}
       SESSION_COOKIE_NAME: ${SESSION_COOKIE_NAME:?SESSION_COOKIE_NAME is required}
       LOGIN_RATE_LIMIT_RELAY_CLIENT_IP_HEADER: ${LOGIN_RATE_LIMIT_RELAY_CLIENT_IP_HEADER:-true}
-      # Android App Links (REQ-343 stage 5): blank until a stable signing key exists,
-      # so /.well-known/assetlinks.json answers 404 and emailed links are pasted.
+      # Android App Links (REQ-343 stage 5, D179): the permanent release key's
+      # fingerprint and package; blank answers 404 and emailed links are pasted.
       ANDROID_APP_LINK_SHA256_FINGERPRINT: ${ANDROID_APP_LINK_SHA256_FINGERPRINT:-}
       ANDROID_APP_LINK_PACKAGE: ${ANDROID_APP_LINK_PACKAGE:-}
       DEMO_LOGIN_ENABLED: "false"
