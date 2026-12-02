@@ -14,8 +14,9 @@ and error wording. The website stays unchanged.
 
 Every dependency is pinned to an exact version (`.npmrc` has `save-exact=true`).
 Expo-managed native modules use the versions bundled with SDK 58.0.26. The client's
-Expo account only stores the permanent signing key (see "Release signing"); builds
-do not use EAS, and no paid service is used.
+Expo account stores the permanent signing key (see "Release signing") and the Expo Go
+preview's updates (see "iPhone preview (Expo Go)"); APK builds do not use EAS, and no
+paid service is used.
 
 ## Commands
 
@@ -133,7 +134,8 @@ the pilot stays Android-only (D177).
 
 - Limits: Expo Go has no screen-locked tracking, emailed app links don't open it
   (paste them), and the app has not been tested on an iPhone. Start accepts iOS
-  precise location, but trips are best tried with the app open. When the App Store's
+  precise location, but Start may still be refused in Expo Go (it depends on Expo Go
+allowing background location); try trips with the app open. When the App Store's
   Expo Go moves to SDK 59, the preview stops opening until the app is upgraded.
 
 ## Placeholders
