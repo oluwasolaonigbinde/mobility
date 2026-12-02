@@ -516,16 +516,11 @@ def validate_release_evidence_configuration(
     return secret, key_id
 
 
-# D178: only a keyless OpenFreeMap style, matched against the whole raw value so
-# no port, userinfo, query, fragment or other host can pass.
-_MAP_STYLE_URL = re.compile(r"https://tiles\.openfreemap\.org/styles/[a-z0-9_-]+")
-
-
-def _validate_map_style_url(value: str) -> None:
-    if not _MAP_STYLE_URL.fullmatch(value):
-        raise ContractError(
-            "NEXT_PUBLIC_MAP_STYLE_URL must be https://tiles.openfreemap.org/styles/<name>"
-        )
+def _validate_map_style_url(value: str, public_origin: str) -> None:
+    # D180: the self-hosted map style, matched against the whole raw value so no
+    # other host, port, query or fragment can pass.
+    if value != public_origin.rstrip("/") + "/map/style.json":
+        raise ContractError("NEXT_PUBLIC_MAP_STYLE_URL must be PUBLIC_ORIGIN plus /map/style.json")
 
 
 def _validate_live_adapters(environment: Mapping[str, str]) -> None:
@@ -559,7 +554,9 @@ def _validate_live_adapters(environment: Mapping[str, str]) -> None:
         raise ContractError("EMAIL_SMTP_PORT is outside its accepted range")
 
     _require(environment, "NEXT_PUBLIC_MAP_STYLE_URL")
-    _validate_map_style_url(environment["NEXT_PUBLIC_MAP_STYLE_URL"])
+    _validate_map_style_url(
+        environment["NEXT_PUBLIC_MAP_STYLE_URL"], _require(environment, "PUBLIC_ORIGIN")
+    )
     for name in (
         # Approved applicants get their set-up link only when this is set.
         "DRIVER_ACCOUNT_SETUP_PUBLIC_URL",
@@ -1308,12 +1305,20 @@ def validate_compose_model(model: Mapping[str, Any]) -> None:
         for volume in service.get("volumes", []):
             if volume.get("type") != "bind":
                 continue
-            if not (
-                name == "edge"
-                and Path(str(volume.get("source", ""))).resolve() == ROOT / "Caddyfile"
+            source = Path(str(volume.get("source", "")))
+            caddyfile = (
+                source.resolve() == ROOT / "Caddyfile"
                 and volume.get("target") == "/etc/caddy/Caddyfile"
-                and volume.get("read_only") is True
-            ):
+            )
+            # D180: the self-hosted map files, served read-only by the edge. The
+            # whole directory is public, so it must be a dedicated "map" directory.
+            map_files = (
+                volume.get("target") == "/srv/map"
+                and source.is_absolute()
+                and source.resolve().name == "map"
+            )
+            approved = name == "edge" and (caddyfile or map_files)
+            if not (approved and volume.get("read_only") is True):
                 raise ContractError(f"{name} contains an unapproved host bind mount")
     edge_ports = [
         (str(item.get("published")), int(item.get("target", 0)), item.get("protocol", "tcp"))

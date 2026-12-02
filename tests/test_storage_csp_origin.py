@@ -5,7 +5,8 @@ import time
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.request import urlopen
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
 
 import pytest
 
@@ -22,6 +23,8 @@ def live_caddy(tmp_path, endpoint):
     )
     path = tmp_path / "Caddyfile"
     path.write_text(config)
+    map_dir = tmp_path / "map"
+    map_dir.mkdir(exist_ok=True)
     container = subprocess.check_output(
         [
             "docker",
@@ -35,6 +38,8 @@ def live_caddy(tmp_path, endpoint):
             f"OBJECT_STORAGE_PUBLIC_ENDPOINT_URL={endpoint}",
             "--volume",
             f"{path}:/etc/caddy/Caddyfile:ro",
+            "--volume",
+            f"{map_dir}:/srv/map:ro",
             "caddy:2.8-alpine",
         ],
         text=True,
@@ -89,20 +94,40 @@ def live_caddy(tmp_path, endpoint):
 def test_live_caddy_csp_uses_only_the_exact_storage_origin(tmp_path, endpoint, expected):
     with live_caddy(tmp_path, endpoint) as (_, policy):
         directives = {parts[0]: parts[1:] for part in policy.split(";") if (parts := part.split())}
-        assert directives["connect-src"] == [
-            "'self'",
-            *([expected] if expected else []),
-            "https://tiles.openfreemap.org",
-        ]
-        assert directives["img-src"] == [
-            "'self'",
-            "data:",
-            "blob:",
-            "https://tiles.openfreemap.org",
-        ]
+        assert directives["connect-src"] == ["'self'", *([expected] if expected else [])]
+        assert directives["img-src"] == ["'self'", "data:", "blob:"]
         assert directives["default-src"] == ["'self'"]
         assert directives["frame-ancestors"] == ["'none'"]
         assert "*" not in policy
+
+
+def test_live_caddy_serves_only_the_mounted_map_files(tmp_path):
+    map_dir = tmp_path / "map"
+    map_dir.mkdir()
+    (map_dir / "style.json").write_text('{"version": 8}')
+    (map_dir / "nigeria-1.pmtiles").write_bytes(b"PMTiles\x03" + bytes(1000))
+
+    def fetch(path, headers=None):
+        try:
+            with urlopen(Request(base + path, headers=headers or {}), timeout=5) as response:
+                return response.status, response.headers, response.read()
+        except HTTPError as error:
+            return error.code, error.headers, error.read()
+
+    with live_caddy(tmp_path, "") as (url, _):
+        base = url.removesuffix("/csp-probe")
+        status, headers, body = fetch("/map/style.json")
+        assert (status, body) == (200, b'{"version": 8}')
+        assert headers["Cache-Control"] == "no-cache"
+        assert "openfreemap" not in headers["Content-Security-Policy"]
+        status, headers, body = fetch("/map/nigeria-1.pmtiles", {"Range": "bytes=0-6"})
+        assert (status, body) == (206, b"PMTiles")
+        assert headers["Cache-Control"] == "public, max-age=86400"
+        assert fetch("/map/missing.pbf")[0] == 404
+        # Dot segments are cleaned before routing, so they never reach the map root.
+        for path in ("/map/../Caddyfile", "/map/%2e%2e/%2e%2e/etc/caddy/Caddyfile"):
+            status, _, body = fetch(path)
+            assert status != 200 and b"handle_path" not in body
 
 
 def test_browser_upload_accepts_configured_origin_and_blocks_another(tmp_path):

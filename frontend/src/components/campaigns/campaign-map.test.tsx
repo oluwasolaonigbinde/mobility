@@ -16,6 +16,7 @@ vi.mock("maplibre-gl", () => ({
       return map;
     }
   },
+  addProtocol: vi.fn(),
 }));
 vi.mock("@/lib/map/config", () => ({
   activeMapStyle: () => ({}),

@@ -147,6 +147,8 @@ and remind the owner of the open ones at each update. Last updated 29 Nov 2026.
 - [ ] **Contabo preview.** Turn on live demo cars there? When to retire it?
   The map switch back to OpenFreeMap (REQ-344) has to be deployed to Contabo
   from the laptop, because this server's account can't touch it.
+  The self-hosted Nigeria map (REQ-349) replaces it: a Contabo redeploy also
+  needs the map build (`deploy/hetzner/build-nigeria-map.sh`) run there first.
 - [ ] **MapTiler account.** No longer used after REQ-344; close it if you like.
 
 ## Account housekeeping
@@ -162,3 +164,4 @@ and remind the owner of the open ones at each update. Last updated 29 Nov 2026.
 - 27 Nov 2026: MapTiler Flex plan no longer needed; the map goes back to free OpenFreeMap (REQ-344).
 - 2 Dec 2026: OpenFreeMap map live on terraxmedia.com (REQ-344).
 - 2 Dec 2026: permanent signing key decided: Expo holds it in the client's account (REQ-348, D179).
+- 2 Dec 2026: PM test link for the real app: https://github.com/oluwasolaonigbinde/mobility/releases/tag/driver-app-pm-test-1 (REQ-348).

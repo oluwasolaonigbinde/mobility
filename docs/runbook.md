@@ -35,8 +35,8 @@ cached. Refresh replaces the dots; there is no historical query, trail or per-ca
 filter. Disclosure history keeps only policy/window and salted result hashes,
 not coordinates. This reduces disclosure; legal real-use approval remains open.
 An empty snapshot says No cars on the road right now; a failed read stays unavailable.
-The basemap is schematic unless the frontend is built with the OpenFreeMap
-style URL (D178); never add invented streets or landmarks to a campaign map.
+The basemap is schematic unless the frontend is built with the self-hosted
+map style URL (D180); never add invented streets or landmarks to a campaign map.
 
 This runbook covers the Docker Compose pilot stack. Run commands from the repository root. Production-like environments must use externally supplied credentials and explicit hostnames, require TLS and authentication for both PostgreSQL and Redis, keep both private, and put the frontend behind a trusted TLS edge. Bundled and managed data services are both permitted; do not infer provider values from this repository.
 
@@ -112,7 +112,7 @@ false gates, and `EXAMPLE-ONLY` markers, so neither file is deployable. Replace
 them only with externally approved values in the mode-0600 copy outside the
 repository; never weaken preflight to make an example pass.
 
-The basemap build URL must be a deployable HTTPS URL without query credentials.
+The basemap build URL must be exactly `PUBLIC_ORIGIN` plus `/map/style.json` (D180).
 It is included in the release configuration digest, and the post-pull
 `--check-images` preflight confirms that the immutable frontend artifact contains
 the exact approved build input. A runtime environment value cannot replace a
@@ -139,6 +139,38 @@ requests receive the same limit. The signed original bytes are unchanged.
 This is ample room for charge/transfer JSON and metadata while bounding public
 unauthenticated buffering. A 413 is not a provider/payment confirmation. Public
 provider delivery and deployment remain separate launch gates.
+
+### Self-hosted Nigeria map (D180 / REQ-349)
+
+The edge serves the street map from `MAP_DATA_DIR` (`/opt/cardvert/map`),
+mounted read-only at `/srv/map`. `deploy/hetzner/build-nigeria-map.sh` fills it.
+
+**Build by hand** (as root on the host, from a checkout of the deployed commit):
+
+```bash
+deploy/hetzner/build-nigeria-map.sh https://terraxmedia.com
+```
+
+It takes the lock in `/opt/cardvert/map-work`, fetches fonts and sprites from
+OpenFreeMap only if they are missing, refreshes the Geofabrik Nigeria extract
+when a newer one exists, and runs Planetiler in Docker (3 GB memory, 2 CPUs).
+It then checks the archive (PMTiles v3, at least 100 MB), the fonts, the sprites
+and that `style.json` fetches only from `<SITE>/map/`, moves the new
+`nigeria-<UTC time>.pmtiles` into place and swaps `style.json` in one rename.
+It keeps the current and previous archives and deletes older ones. Any failure
+removes its temporary files and leaves the live map unchanged.
+
+**Monthly rebuild:** install the script, template and cron file as
+`deploy/hetzner/cardvert-map.cron` describes. The cron runs at 02:30 (host time) on the
+3rd of each month and appends to `/opt/cardvert/map-build.log`. A failed run is
+only logged; the map keeps serving the last good build, so check the log after
+the run. Reinstall the script and template when a release changes them.
+
+**Deploy order:** build the map before deploying a release that first serves
+`/map/` (the style URL is compiled into the frontend image), then deploy with
+`MAP_DATA_DIR` set and the new `NEXT_PUBLIC_MAP_STYLE_URL`. On the Hetzner
+preview, re-check that `caddy-host.patch` still applies to the new Caddyfile.
+The edge container must be recreated to pick up the new mount.
 
 ## Database backups
 

@@ -305,6 +305,8 @@ services:
       RELEASE_REVISION: ${RELEASE_REVISION:?RELEASE_REVISION is required}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      # Self-hosted Nigeria map built by deploy/hetzner/build-nigeria-map.sh (D180).
+      - ${MAP_DATA_DIR:?MAP_DATA_DIR is required}:/srv/map:ro
       - caddy_data:/data
       - caddy_config:/config
     ports:

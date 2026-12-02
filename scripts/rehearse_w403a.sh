@@ -18,7 +18,7 @@ git cat-file -e "${PREVIOUS_REVISION}:app/operations/recovery_authority.py" 2>/d
 readonly PROJECT_NAME="cardvert-w403a-rehearsal"
 readonly MINIO_CONTAINER="${PROJECT_NAME}-minio"
 readonly SCANNER_CONTAINER="${PROJECT_NAME}-scanner"
-readonly MAP_STYLE_URL="https://tiles.openfreemap.org/styles/liberty"
+readonly MAP_STYLE_URL="https://cardvert.rehearsal.localhost/map/style.json"
 readonly MINIO_IMAGE="minio/minio@sha256:d249d1fb6966de4d8ad26c04754b545205ff15a62e4fd19ebd0f26fa5baacbc0"
 readonly MC_IMAGE="minio/mc@sha256:fb8f773eac8ef9d6da0486d5dec2f42f219358bcb8de579d1623d518c9ebd4cc"
 TEMP_DIR="$(mktemp -d "${TMPDIR:-/tmp}/cardvert-w403a-rehearsal.XXXXXX")"
@@ -27,6 +27,7 @@ PREVIOUS_ENV_FILE="${TEMP_DIR}/previous.env"
 STATE_DIR="${TEMP_DIR}/state"
 RECOVERY_STATE_DIR="${TEMP_DIR}/recovery-state"
 BACKUP_DIR="${TEMP_DIR}/backups"
+MAP_DATA_DIR="${TEMP_DIR}/map"
 export COMPOSE_PROJECT_NAME="${PROJECT_NAME}"
 export RELEASE_LOCAL_REHEARSAL=true
 
@@ -172,6 +173,7 @@ EMAIL_SMTP_USERNAME=cardvert-rehearsal
 EMAIL_SMTP_PASSWORD=Email-Smtp-$(openssl rand -hex 24)
 EMAIL_SMTP_STARTTLS=true
 NEXT_PUBLIC_MAP_STYLE_URL=${MAP_STYLE_URL}
+MAP_DATA_DIR=${MAP_DATA_DIR}
 ALLOW_DEMO_SEED=false
 DEMO_LIVE_CAR_REFRESH=false
 DEMO_LOGIN_ENABLED=false
@@ -263,7 +265,7 @@ docker run --rm --network "${PROJECT_NAME}_data" --entrypoint /bin/sh \
   'until mc ready rehearsal; do sleep 1; done; mc mb --ignore-existing rehearsal/cardvert-private-rehearsal; mc version enable rehearsal/cardvert-private-rehearsal; mc anonymous set none rehearsal/cardvert-private-rehearsal' \
   >/dev/null
 
-mkdir -p "${STATE_DIR}" "${RECOVERY_STATE_DIR}" "${BACKUP_DIR}"
+mkdir -p "${STATE_DIR}" "${RECOVERY_STATE_DIR}" "${BACKUP_DIR}" "${MAP_DATA_DIR}"
 release_log rehearsal_predecessor_fixture starting
 compose=(docker compose -f "${RELEASE_COMPOSE_FILE}" --env-file "${PREVIOUS_ENV_FILE}")
 "${compose[@]}" up -d --wait --wait-timeout 120 db redis >/dev/null

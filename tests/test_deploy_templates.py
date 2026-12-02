@@ -68,23 +68,38 @@ def test_hetzner_cors_replaces_obsolete_provider_artifacts() -> None:
     assert "*" not in rule["AllowedOrigins"]
 
 
-def test_map_csp_is_limited_to_openfreemap_fetches_and_images() -> None:
-    policy = (ROOT / "Caddyfile").read_text().split('Content-Security-Policy "')[1].split('"')[0]
+def test_map_is_same_origin_so_csp_names_no_map_host() -> None:
+    caddyfile = (ROOT / "Caddyfile").read_text()
+    policy = caddyfile.split('Content-Security-Policy "')[1].split('"')[0]
     directives = dict(
         item.strip().split(" ", 1) for item in policy.split(";") if " " in item.strip()
     )
-    assert "https://tiles.openfreemap.org" in directives["connect-src"].split()
-    assert "https://tiles.openfreemap.org" in directives["img-src"].split()
-    assert [s for s in directives["connect-src"].split() if s.startswith("https://")] == [
-        "https://tiles.openfreemap.org"
-    ]
-    assert [s for s in directives["img-src"].split() if s.startswith("https://")] == [
-        "https://tiles.openfreemap.org"
-    ]
-    for key in ("script-src", "style-src", "font-src", "frame-src"):
-        assert "openfreemap" not in directives[key]
+    assert directives["img-src"].split() == ["'self'", "data:", "blob:"]
+    assert directives["connect-src"].split() == ["'self'", "{storage_public_origin}"]
+    assert "openfreemap" not in caddyfile
     assert "https:" not in directives["connect-src"].split()
     assert "*" not in policy
+
+
+def test_map_files_are_served_read_only_with_the_reviewed_cache_policy() -> None:
+    caddyfile = (ROOT / "Caddyfile").read_text()
+    block = caddyfile.split("\thandle_path /map/* {\n")[1].split("\n\t}\n")[0]
+    assert block.split("\n") == [
+        "\t\t@style path /style.json",
+        '\t\theader @style Cache-Control "no-cache"',
+        "\t\t@versioned not path /style.json",
+        '\t\theader @versioned Cache-Control "public, max-age=86400"',
+        "\t\troot * /srv/map",
+        "\t\tfile_server",
+    ]
+    assert caddyfile.index("handle_path /map/*") < caddyfile.index("\thandle {\n")
+    style = json.loads((ROOT / "deploy/hetzner/map/style.template.json").read_text())
+    assert list(style["sources"]) == ["openmaptiles"]
+    assert style["sources"]["openmaptiles"]["url"] == "pmtiles://{{SITE}}/map/{{PMTILES}}"
+    assert "OpenStreetMap" in style["sources"]["openmaptiles"]["attribution"]
+    assert style["sprite"] == "{{SITE}}/map/sprites/ofm"
+    assert style["glyphs"] == "{{SITE}}/map/fonts/{fontstack}/{range}.pbf"
+    assert all(layer.get("source") in {None, "openmaptiles"} for layer in style["layers"])
 
 
 def test_scanner_topology_and_configurable_workers() -> None:

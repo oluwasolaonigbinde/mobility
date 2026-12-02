@@ -1,4 +1,4 @@
-# Deployment templates — Hetzner, OpenFreeMap, ClamAV and Postmark
+# Deployment templates — Hetzner, self-hosted map, ClamAV and Postmark
 
 **Templates only (D44/D68, REQ-049/117). Not deployed or provider-verified.**
 No accounts, servers, buckets, keys or DNS records were created. Every secret
@@ -70,7 +70,7 @@ production; staging synthetic setup does not close that external input.
 | 2 — private webhooks/health unreachable | Falls away: existing Caddy health/webhook routes | Public webhook delivery/recovery under W2-01C |
 | 3 — Render Redis plaintext/auth mismatch | Falls away: authenticated TLS-only bundled Redis | Certificates, release smoke and restore evidence |
 | 4 — generated database URL/PostGIS | Falls away: pinned bundled PostGIS and explicit asyncpg verified TLS | External TLS inputs and deployment proof |
-| 5 — Mapbox/MapLibre and CSP | Template mismatch closes: keyless OpenFreeMap HTTPS style (D178) and a narrow CSP for its one origin | Real tile/sprite/glyph browser rehearsal |
+| 5 — Mapbox/MapLibre and CSP | Template mismatch closes: self-hosted Nigeria map served same-origin at `/map/` (D180); the CSP names no map host | Real tile/sprite/glyph browser rehearsal |
 | 6 — Render release lifecycle | Falls away: existing standalone Compose release/backup/restore/recovery | Host rehearsal, off-host backup scheduling, restore/compatibility evidence |
 | 7 — application keys outside AWS KMS | Still open: D44 key ring remains; no KMS claim | Production custodian, injection, rotation/recovery, EXT-KMS-CUSTODY |
 | 8 — long-lived AWS key | AWS-specific mismatch falls away; Hetzner credentials remain long lived | Dedicated project or reviewed per-key bucket policy, injection and rotation |
@@ -140,24 +140,31 @@ Actual checksum upload/versioned read/copy/delete, unsigned denial, backup and
 isolated restore remain provider adoption checks. No lifecycle expiry is
 selected while legal retention remains unresolved.
 
-## OpenFreeMap with existing MapLibre
+## Self-hosted Nigeria map with existing MapLibre
 
-D178 (restoring D170) uses the free OpenFreeMap
-style. Set build-time `NEXT_PUBLIC_MAP_STYLE_URL` to
-`https://tiles.openfreemap.org/styles/liberty`. It needs no account or key. The
-release contract accepts only `https://tiles.openfreemap.org/styles/<name>`,
-where `<name>` matches `[a-z0-9_-]+`, over https with no port, userinfo, query
-or fragment. The URL passes directly to MapLibre. Rebuild the frontend image
-when it changes. Blank keeps the local schematic.
+D180 serves the street map from our own edge. Set build-time
+`NEXT_PUBLIC_MAP_STYLE_URL` to `PUBLIC_ORIGIN` plus `/map/style.json` (for
+example `https://terraxmedia.com/map/style.json`); the release contract accepts
+nothing else, exactly. Rebuild the frontend image when it changes. Blank keeps
+the local schematic.
 
-The liberty style, its vector and raster tiles, glyphs and sprites are all served
-from `https://tiles.openfreemap.org` (checked 19 Nov 2026). Caddy permits only
-that origin in connect-src and img-src; scripts, fonts and frames gain no origins.
-No external SDK or CDN is introduced. A style that imports other origins needs
-review, not a wildcard CSP. The map shows the style's OpenFreeMap, OpenMapTiles
-and OpenStreetMap credit. Viewers' browsers fetch tiles directly, so
-OpenFreeMap sees their IP address and the map area they view. OpenFreeMap has no
-uptime guarantee; a failing style falls back to the schematic map.
+`MAP_DATA_DIR` (required; `/opt/cardvert/map` on the host) is mounted read-only
+into the edge at `/srv/map`, and Caddy serves it at `/map/`. The release
+contract allows this one extra edge bind mount only read-only and only from an
+absolute directory named `map`, because everything in it is public. Keep
+nothing else in that directory.
+
+`deploy/hetzner/build-nigeria-map.sh <SITE>` fills it: a Nigeria-only PMTiles
+archive (OpenMapTiles schema, zoom 0-14) built with a digest-pinned Planetiler
+image from the Geofabrik extract, the pinned style
+`deploy/hetzner/map/style.template.json` (OpenFreeMap Liberty without its
+shaded relief), and fonts and sprites copied once from OpenFreeMap. Planetiler's
+sources and scratch files live in `MAP_WORK_DIR` (`/opt/cardvert/map-work`),
+outside the served directory. The browser loads the archive with the `pmtiles`
+protocol, so every map request is same-origin and the CSP names no map host.
+Outside Nigeria the map is blank. The map shows the OpenFreeMap, OpenMapTiles
+and OpenStreetMap credit. A failing style falls back to the schematic map.
+Build, cron and deploy steps are in the runbook.
 
 ## Email, key custody and unanswered inputs
 
