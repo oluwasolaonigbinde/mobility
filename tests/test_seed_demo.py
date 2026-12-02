@@ -20,6 +20,7 @@ from sqlalchemy.pool import NullPool
 
 from app.core.config import Settings
 from app.core.errors import AppError
+from app.core.staff_access import StaffDepartment
 from app.main import create_app
 from app.models.audit import AuditEvent
 from app.models.campaign import Campaign, CampaignCreative
@@ -191,6 +192,7 @@ def test_renewal_seed_is_scanned_fictional_and_idempotent(
                 password="SyntheticStaff2026!",
                 full_name="Olumide Fashola",
                 role=UserRole.ADMIN,
+                staff_departments=(StaffDepartment.SUPER_ADMIN,),
                 settings=settings,
             )
             await ensure_demo_renewals(session, settings=settings, reviewer=reviewer)
@@ -2441,6 +2443,11 @@ def test_demo_seed_is_idempotent_with_postgis(
     assert fetch_lifecycle_violation_count(postgis_db_sessionmaker) == 0
     assert fetch_drivers_with_several_live_assignments(postgis_db_sessionmaker) == []
     assert fetch_zero_amount_ledger_count(postgis_db_sessionmaker) == 0
+    staff_audit_rows, staff_rows_without_departments = fetch_staff_audit_departments(
+        postgis_db_sessionmaker
+    )
+    assert staff_audit_rows >= 18
+    assert staff_rows_without_departments == 0
 
 
 def test_seed_records_follow_production_rules(
@@ -2614,6 +2621,28 @@ def fetch_zero_amount_ledger_count(sessionmaker: async_sessionmaker[AsyncSession
                 )
                 or 0
             )
+
+    return asyncio.run(fetch())
+
+
+def fetch_staff_audit_departments(sessionmaker: async_sessionmaker[AsyncSession]) -> tuple:
+    """Seeded staff audit rows record the actor's departments as create_audit_event does.
+
+    The automatic accounts hold no department, so their rows rightly record none."""
+
+    async def fetch() -> tuple:
+        async with sessionmaker() as session:
+            rows = (
+                await session.execute(
+                    select(AuditEvent.actor_departments)
+                    .join(User, User.id == AuditEvent.actor_user_id)
+                    .where(
+                        User.role == UserRole.ADMIN.value,
+                        func.cardinality(User.staff_departments) > 0,
+                    )
+                )
+            ).all()
+            return len(rows), sum(1 for (recorded,) in rows if not recorded)
 
     return asyncio.run(fetch())
 

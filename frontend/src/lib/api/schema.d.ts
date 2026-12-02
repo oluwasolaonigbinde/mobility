@@ -1475,6 +1475,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/overview-summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Staff Overview Summary */
+        get: operations["staff_overview_summary_api_v1_admin_overview_summary_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/payees/bank-account-versions/{version_id}/payout-verification": {
         parameters: {
             query?: never;
@@ -2314,7 +2331,8 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** Read a login */
+        get: operations["admin_get_user_api_v1_admin_users__user_id__get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -4533,24 +4551,17 @@ export interface components {
              */
             user_id: string;
         };
-        /** AdminBadgeSummary */
+        /**
+         * AdminBadgeSummary
+         * @description Waiting work for the caller's departments only (Super Admin: all).
+         */
         AdminBadgeSummary: {
-            /** Campaigns */
-            campaigns: number;
-            /** Drivers */
-            drivers: number;
-            /** Money */
-            money: number;
             /** Source Counts */
             source_counts: {
                 [key: string]: number;
             };
-            /** Support */
-            support: number;
             /** Total */
             total: number;
-            /** Trips */
-            trips: number;
         };
         /** AdminCampaignCommercialRead */
         AdminCampaignCommercialRead: {
@@ -5374,6 +5385,53 @@ export interface components {
              */
             trip_session_id: string;
         };
+        /** AdminUserDetailRead */
+        AdminUserDetailRead: {
+            /** Can Change Departments */
+            can_change_departments: boolean;
+            /** Can Change Status */
+            can_change_status: boolean;
+            /** Email */
+            email: string;
+            /** Full Name */
+            full_name: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Must Change Password */
+            must_change_password: boolean;
+            /** Phone */
+            phone: string | null;
+            role: components["schemas"]["UserRole"];
+            /** Staff Departments */
+            staff_departments: components["schemas"]["StaffDepartment"][];
+            status: components["schemas"]["UserStatus"];
+        };
+        /**
+         * AdminUserRead
+         * @description A login as staff management sees it (REQ-346).
+         */
+        AdminUserRead: {
+            /** Email */
+            email: string;
+            /** Full Name */
+            full_name: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Must Change Password */
+            must_change_password: boolean;
+            /** Phone */
+            phone: string | null;
+            role: components["schemas"]["UserRole"];
+            /** Staff Departments */
+            staff_departments: components["schemas"]["StaffDepartment"][];
+            status: components["schemas"]["UserStatus"];
+        };
         /** AdminVehicleListResponse */
         AdminVehicleListResponse: {
             /** Items */
@@ -6021,6 +6079,8 @@ export interface components {
         AuditEventRead: {
             /** Action */
             action: string;
+            /** Actor Departments */
+            actor_departments?: components["schemas"]["StaffDepartment"][] | null;
             /** Actor Email */
             actor_email: string | null;
             /** Actor Name */
@@ -7211,6 +7271,19 @@ export interface components {
             /** Uncertainty */
             uncertainty: string;
         };
+        /** CampaignPipeline */
+        CampaignPipeline: {
+            /** Active */
+            active: number;
+            /** Approved */
+            approved: number;
+            /** Ended */
+            ended: number;
+            /** In Review */
+            in_review: number;
+            /** Paused */
+            paused: number;
+        };
         /** CampaignReportCampaignRead */
         CampaignReportCampaignRead: {
             /**
@@ -7523,6 +7596,11 @@ export interface components {
             /** Refundable Amount */
             refundable_amount: string;
         };
+        /**
+         * Capability
+         * @enum {string}
+         */
+        Capability: "staff.read" | "staff.manage" | "audit.read_all" | "system.tools" | "overview.read" | "identity.decide" | "identity.reveal" | "vehicle_documents.decide" | "artwork.review" | "installation.review" | "trip_checks.decide" | "routes.view" | "review_files.view" | "drivers.status" | "drivers.manage" | "assignments.manage" | "installation.submit" | "campaigns.review" | "campaigns.operate" | "campaigns.cancel" | "reports.download" | "bank.manage" | "bank.reveal" | "quotes.manage" | "invoices.manage" | "receipts.manage" | "settlements.record" | "funding.approve" | "budget.resume" | "pay_terms.manage" | "payouts.prepare" | "payouts.approve" | "payouts.automatic" | "pay_corrections.manage" | "advertisers.billing_details" | "advertisers.manage" | "complaints.handle" | "disputes.reply" | "driver_contact.manage";
         /** ChangePasswordRequest */
         ChangePasswordRequest: {
             /** Current Password */
@@ -8805,6 +8883,17 @@ export interface components {
             verified_at: string | null;
             /** Version */
             version: number;
+        };
+        /** DriverPipeline */
+        DriverPipeline: {
+            /** Applied */
+            applied: number;
+            /** Approved */
+            approved: number;
+            /** Available */
+            available: number;
+            /** On A Job */
+            on_a_job: number;
         };
         /** DriverProfileAdminUpdate */
         DriverProfileAdminUpdate: {
@@ -10360,7 +10449,15 @@ export interface components {
         /** MeResponse */
         MeResponse: {
             advertiser_organization: components["schemas"]["MeAdvertiserOrganization"] | null;
+            staff?: components["schemas"]["MeStaffAccess"] | null;
             user: components["schemas"]["UserRead"];
+        };
+        /** MeStaffAccess */
+        MeStaffAccess: {
+            /** Capabilities */
+            capabilities: components["schemas"]["Capability"][];
+            /** Departments */
+            departments: components["schemas"]["StaffDepartment"][];
         };
         /**
          * MembershipRole
@@ -10473,6 +10570,66 @@ export interface components {
             amount: string;
             /** Currency */
             currency: string;
+        };
+        /** OverviewAttention */
+        OverviewAttention: {
+            /** Count */
+            count: number;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "suspicious_trips_past_review" | "failed_driver_payments" | "expired_car_approvals" | "inactive_cars" | "system_health_alerts";
+            /** Since */
+            since: string | null;
+        };
+        /** OverviewFigures */
+        OverviewFigures: {
+            /** Active Campaigns */
+            active_campaigns: number | null;
+            /** Cars Drove Today */
+            cars_drove_today: number | null;
+            /** Cars On Jobs */
+            cars_on_jobs: number | null;
+            /** Owed By Advertisers */
+            owed_by_advertisers: string | null;
+            /** Owed To Drivers */
+            owed_to_drivers: string | null;
+            /** Owed To Drivers On Hold */
+            owed_to_drivers_on_hold: string | null;
+            /** Paid To Drivers This Month */
+            paid_to_drivers_this_month: string | null;
+            /** Received This Month */
+            received_this_month: string | null;
+        };
+        /** OverviewPipelines */
+        OverviewPipelines: {
+            campaigns: components["schemas"]["CampaignPipeline"] | null;
+            drivers: components["schemas"]["DriverPipeline"] | null;
+        };
+        /** OverviewSource */
+        OverviewSource: {
+            /** Count */
+            count: number;
+            department: components["schemas"]["StaffDepartment"];
+            /** Id */
+            id: string;
+            /** Oldest At */
+            oldest_at: string | null;
+        };
+        /** OverviewSummaryRead */
+        OverviewSummaryRead: {
+            /** Attention */
+            attention: components["schemas"]["OverviewAttention"][];
+            /**
+             * Currency
+             * @constant
+             */
+            currency: "NGN";
+            figures: components["schemas"]["OverviewFigures"];
+            pipelines: components["schemas"]["OverviewPipelines"];
+            /** Sources */
+            sources: components["schemas"]["OverviewSource"][];
         };
         /** PasswordResetComplete */
         PasswordResetComplete: {
@@ -12094,6 +12251,11 @@ export interface components {
             /** Status */
             status?: ("open" | "resolved") | null;
         };
+        /**
+         * StaffDepartment
+         * @enum {string}
+         */
+        StaffDepartment: "super_admin" | "operations" | "compliance" | "finance" | "customer_service";
         /** StoredFileRead */
         StoredFileRead: {
             /** Checksum Sha256 */
@@ -12499,12 +12661,14 @@ export interface components {
              * @enum {string}
              */
             role: "admin" | "driver";
+            /** Staff Departments */
+            staff_departments?: components["schemas"]["StaffDepartment"][] | null;
             status: components["schemas"]["UserStatus"];
         };
         /** UserListResponse */
         UserListResponse: {
             /** Items */
-            items: components["schemas"]["UserRead"][];
+            items: components["schemas"]["AdminUserRead"][];
             /** Limit */
             limit: number;
             /** Offset */
@@ -12549,6 +12713,8 @@ export interface components {
             /** Phone */
             phone?: string | null;
             role?: components["schemas"]["UserRole"] | null;
+            /** Staff Departments */
+            staff_departments?: components["schemas"]["StaffDepartment"][] | null;
             status?: components["schemas"]["UserStatus"] | null;
         };
         /** VehicleCreate */
@@ -13141,6 +13307,7 @@ export interface operations {
                 created_to?: string | null;
                 limit?: number;
                 offset?: number;
+                department?: components["schemas"]["StaffDepartment"] | null;
             };
             header?: never;
             path?: never;
@@ -13844,6 +14011,7 @@ export interface operations {
                 status?: components["schemas"]["CampaignStatus"] | "finished" | null;
                 q?: string | null;
                 oldest_first?: boolean;
+                pause?: ("budget" | "other") | null;
             };
             header?: never;
             path?: never;
@@ -14797,6 +14965,7 @@ export interface operations {
                 driver_profile_id?: string | null;
                 oldest_first?: boolean;
                 include_staff_added?: boolean;
+                bank_check_waiting?: boolean;
             };
             header?: never;
             path?: never;
@@ -16077,6 +16246,35 @@ export interface operations {
             };
         };
     };
+    staff_overview_summary_api_v1_admin_overview_summary_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OverviewSummaryRead"];
+                };
+            };
+            /** @description Request validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     admin_verify_bank_account_for_payout_api_v1_admin_payees_bank_account_versions__version_id__payout_verification_post: {
         parameters: {
             query?: never;
@@ -16825,6 +17023,7 @@ export interface operations {
                 limit?: number;
                 offset?: number;
                 oldest_first?: boolean;
+                department?: components["schemas"]["StaffDepartment"] | null;
             };
             header?: never;
             path?: never;
@@ -17735,6 +17934,7 @@ export interface operations {
                 role?: components["schemas"]["UserRole"] | null;
                 status?: components["schemas"]["UserStatus"] | null;
                 q?: string | null;
+                department?: components["schemas"]["StaffDepartment"] | null;
             };
             header?: never;
             path?: never;
@@ -17781,7 +17981,38 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["UserRead"];
+                    "application/json": components["schemas"]["AdminUserRead"];
+                };
+            };
+            /** @description Request validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    admin_get_user_api_v1_admin_users__user_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminUserDetailRead"];
                 };
             };
             /** @description Request validation failed */
@@ -17816,7 +18047,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["UserRead"];
+                    "application/json": components["schemas"]["AdminUserRead"];
                 };
             };
             /** @description Request validation failed */

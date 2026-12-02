@@ -5,7 +5,9 @@ const mocks = vi.hoisted(() => ({
   switchAction: vi.fn(),
   release: vi.fn(),
   resolve: vi.fn(),
+  toast: vi.fn(),
 }));
+vi.mock("@/components/staff/toast", () => ({ useToast: () => mocks.toast }));
 vi.mock("./actions", () => ({
   switchAutomaticPayoutsAction: mocks.switchAction,
   releaseUnsentAction: mocks.release,
@@ -53,14 +55,15 @@ describe("automatic payout controls", () => {
     confirm.mockRestore();
   });
 
-  it("records how an alert was followed up", async () => {
+  it("records how an alert was followed up and confirms it with a toast", async () => {
     mocks.resolve.mockResolvedValue({ done: "Marked as followed up." });
     render(<ResolveAlertForm alertId="alert-1" />);
     fireEvent.change(screen.getByLabelText("What did you do about it?"), {
       target: { value: "Called the driver" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Mark as followed up" }));
-    expect(await screen.findByRole("status")).toHaveTextContent("Marked as followed up.");
+    await vi.waitFor(() => expect(mocks.toast).toHaveBeenCalledWith("Marked as followed up."));
+    expect(screen.queryByRole("status")).toBeNull();
     const sent = mocks.resolve.mock.calls[0]![1] as FormData;
     expect(sent.get("alert_id")).toBe("alert-1");
     expect(sent.get("note")).toBe("Called the driver");

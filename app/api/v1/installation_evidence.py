@@ -5,13 +5,14 @@ from fastapi import APIRouter, Query, status
 from sqlalchemy import select
 
 from app.api.v1.dependencies import (
-    AdminUserDependency,
     DriverUserDependency,
     SessionDependency,
     SettingsDependency,
     StorageDependency,
+    staff,
 )
 from app.core.errors import AppError
+from app.core.staff_access import Capability
 from app.models.campaign_assignment import CampaignAssignment
 from app.models.driver import DriverProfile
 from app.models.evidence_verification import (
@@ -21,6 +22,7 @@ from app.models.evidence_verification import (
 )
 from app.models.installation_evidence import InstallationEvidenceSubmission
 from app.models.stored_file import StoredFile
+from app.models.user import User
 from app.schemas.evidence_verification import (
     AdminEvidenceVerificationList,
     EvidenceVerificationRead,
@@ -216,7 +218,7 @@ async def driver_list_evidence(
 async def admin_create_evidence_upload(
     assignment_id: UUID,
     payload: FileUploadCreate,
-    user: AdminUserDependency,
+    user: Annotated[User, staff(Capability.INSTALLATION_SUBMIT)],
     session: SessionDependency,
     storage: StorageDependency,
     settings: SettingsDependency,
@@ -245,7 +247,7 @@ async def admin_create_evidence_upload(
 async def admin_confirm_evidence_upload(
     assignment_id: UUID,
     upload_id: UUID,
-    user: AdminUserDependency,
+    user: Annotated[User, staff(Capability.INSTALLATION_SUBMIT)],
     session: SessionDependency,
     storage: StorageDependency,
     settings: SettingsDependency,
@@ -270,7 +272,7 @@ async def admin_confirm_evidence_upload(
 async def admin_submit_evidence(
     assignment_id: UUID,
     payload: InstallationEvidenceCreate,
-    user: AdminUserDependency,
+    user: Annotated[User, staff(Capability.INSTALLATION_SUBMIT)],
     session: SessionDependency,
     settings: SettingsDependency,
 ) -> InstallationEvidenceRead:
@@ -291,7 +293,7 @@ async def admin_submit_evidence(
     response_model=InstallationEvidenceList,
 )
 async def admin_pending_evidence(
-    user: AdminUserDependency,
+    user: Annotated[User, staff(Capability.STAFF_READ)],
     session: SessionDependency,
     limit: Annotated[int, Query(ge=1, le=100)] = 25,
     offset: Annotated[int, Query(ge=0)] = 0,
@@ -361,7 +363,7 @@ async def admin_pending_evidence(
 )
 async def admin_evidence_history(
     assignment_id: UUID,
-    user: AdminUserDependency,
+    user: Annotated[User, staff(Capability.STAFF_READ)],
     session: SessionDependency,
 ) -> InstallationEvidenceList:
     await require_history_assignment(session, assignment_id=assignment_id)
@@ -385,7 +387,7 @@ async def admin_evidence_history(
 async def admin_approve_evidence(
     submission_id: UUID,
     payload: InstallationEvidenceDecision,
-    user: AdminUserDependency,
+    user: Annotated[User, staff(Capability.INSTALLATION_REVIEW)],
     session: SessionDependency,
     settings: SettingsDependency,
 ) -> InstallationEvidenceRead:
@@ -410,7 +412,7 @@ async def admin_approve_evidence(
 async def admin_reject_evidence(
     submission_id: UUID,
     payload: InstallationEvidenceDecision,
-    user: AdminUserDependency,
+    user: Annotated[User, staff(Capability.INSTALLATION_REVIEW)],
     session: SessionDependency,
     settings: SettingsDependency,
 ) -> InstallationEvidenceRead:
@@ -432,7 +434,7 @@ async def admin_reject_evidence(
     summary="List physical spot checks",
 )
 async def admin_evidence_verifications(
-    _user: AdminUserDependency,
+    _user: Annotated[User, staff(Capability.STAFF_READ)],
     session: SessionDependency,
     verification_status: Annotated[EvidenceVerificationStatus | None, Query(alias="status")] = None,
     verification_type: EvidenceVerificationType | None = None,
@@ -489,7 +491,7 @@ async def admin_evidence_verifications(
 )
 async def admin_record_physical_spot_check(
     payload: PhysicalSpotCheckCreate,
-    user: AdminUserDependency,
+    user: Annotated[User, staff(Capability.TRIP_CHECKS_DECIDE)],
     session: SessionDependency,
 ) -> EvidenceVerificationRead:
     row = await record_physical_spot_check(

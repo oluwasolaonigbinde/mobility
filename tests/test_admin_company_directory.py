@@ -82,4 +82,4 @@ def test_directory_anonymous_denial_and_generated_matrix(db_client):
     assert db_client.get(PATH).status_code == 401
     route = next(r for r in authorization_inventory() if r.key == ("GET", PATH))
     assert route.principal == Principal.ADMIN and route.action == Action.READ
-    assert "require_admin_user" in route.dependency_names
+    assert "require_staff_capability" in route.dependency_names

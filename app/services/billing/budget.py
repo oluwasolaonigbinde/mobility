@@ -11,6 +11,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import AppError
+from app.core.staff_access import Capability
 from app.models.billing import BudgetCampaignTransition, ProductionStart
 from app.models.campaign import Campaign, CampaignStatus
 from app.services.admin_authorization import require_active_admin
@@ -177,7 +178,7 @@ async def resume_campaign_after_budget_pause(
     actor_user_id: UUID,
     reason: str,
 ) -> BudgetCampaignTransition:
-    await require_active_admin(session, actor_user_id)
+    await require_active_admin(session, actor_user_id, capability=Capability.BUDGET_RESUME)
     await acquire_campaign_terms_lock(session, campaign_id)
     reason = reason.strip()
     if not reason:

@@ -183,7 +183,7 @@ def test_route_is_paged_ordered_trip_bound_and_audited(db_client, db_sessionmake
         assert db_client.get(path, headers=headers, params=query).status_code == 422
     assert db_client.get(ROUTE.format(flag_id=uuid4()), headers=headers).status_code == 404
     route = next(r for r in router.routes if r.path == ROUTE.removeprefix("/api/v1"))
-    assert "require_admin_user" in _dependency_names(route)
+    assert "require_staff_capability" in _dependency_names(route)
 
 
 @pytest.mark.parametrize(

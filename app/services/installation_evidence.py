@@ -11,6 +11,7 @@ from starlette import status
 
 from app.core.config import Settings
 from app.core.errors import AppError
+from app.core.staff_access import Capability
 from app.db.integrity import integrity_constraint_name
 from app.models.campaign import Campaign
 from app.models.campaign_assignment import CampaignAssignment, CampaignAssignmentStatus
@@ -111,7 +112,9 @@ async def submit_installation_evidence(  # noqa: C901
     if campaign_id is not None:
         await acquire_campaign_terms_lock(session, campaign_id)
     if actor_role == "admin":
-        await require_active_admin(session, actor_user_id)
+        await require_active_admin(
+            session, actor_user_id, capability=Capability.INSTALLATION_SUBMIT
+        )
     if campaign_id is None:
         raise _error(
             "CAMPAIGN_ASSIGNMENT_NOT_FOUND",
@@ -349,7 +352,7 @@ async def review_installation_evidence(
     campaign_id = context[0] if context else None
     if campaign_id is not None:
         await acquire_campaign_terms_lock(session, campaign_id)
-    await require_active_admin(session, actor_user_id)
+    await require_active_admin(session, actor_user_id, capability=Capability.INSTALLATION_REVIEW)
     if campaign_id is None:
         raise _error(
             "INSTALLATION_EVIDENCE_NOT_FOUND",
@@ -475,6 +478,7 @@ async def _activate_approved_installation(
                 assignment_id=assignment_id,
                 payload=CampaignAssignmentTransition(),
                 settings=settings,
+                capability=Capability.INSTALLATION_REVIEW,
             )
     except AppError as exc:
         if exc.status_code in {401, 403, 404}:

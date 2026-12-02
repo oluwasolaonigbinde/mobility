@@ -15,6 +15,7 @@ from app.adapters.messaging.email import email_is_available
 from app.core.config import Settings
 from app.core.errors import AppError
 from app.core.security import hash_password_async
+from app.core.staff_access import Capability
 from app.models.contact import PasswordResetToken
 from app.models.notification import NotificationChannel, NotificationType
 from app.models.organization import AdvertiserOrganization, OrganizationMembership
@@ -51,7 +52,10 @@ async def create_company_with_invite(
     actor_session_version: int | None = None,
 ) -> AdvertiserOrganization:
     await require_active_admin(
-        session, actor_user_id, expected_session_version=actor_session_version
+        session,
+        actor_user_id,
+        capability=Capability.ADVERTISERS_MANAGE,
+        expected_session_version=actor_session_version,
     )
     # Keep company/login creation atomic; a disconnected adapter skips only the email.
     async with session.begin_nested():
@@ -181,7 +185,10 @@ async def send_login_invite(
     # commands all take actor and target locks in UUID order.
     await _lock_users(session, pending_ids | {actor_user_id})
     await require_active_admin(
-        session, actor_user_id, expected_session_version=actor_session_version
+        session,
+        actor_user_id,
+        capability=Capability.ADVERTISERS_MANAGE,
+        expected_session_version=actor_session_version,
     )
     if not create_only:
         require_email(settings, INVITE_UNAVAILABLE)

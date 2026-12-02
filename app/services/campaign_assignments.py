@@ -13,6 +13,7 @@ from starlette import status
 from app.core import clock
 from app.core.config import Settings, get_settings
 from app.core.errors import AppError
+from app.core.staff_access import Capability
 from app.db.integrity import integrity_constraint_name
 from app.models.billing import CampaignLiabilityReservation, ProductionStart
 from app.models.campaign import (
@@ -519,7 +520,7 @@ async def create_campaign_assignment(
     campaign_id = getattr(payload, "campaign_id", None)
     if isinstance(campaign_id, UUID):
         await acquire_campaign_terms_lock(session, campaign_id)
-    await require_active_admin(session, admin_user_id)
+    await require_active_admin(session, admin_user_id, capability=Capability.ASSIGNMENTS_MANAGE)
     await acquire_work_eligibility_lock(
         session,
         driver_profile_id=payload.driver_profile_id,
@@ -1882,16 +1883,23 @@ async def activate_admin_assignment(  # noqa: C901
     admin_user_id: UUID,
     assignment_id: UUID,
     payload: CampaignAssignmentTransition,
+    capability: Capability,
     settings: Settings | None = None,
     advisory_only: bool = False,
 ) -> CampaignAssignment:
+    """Activate an accepted job; `capability` is the caller's authority.
+
+    Operations activates directly (assignments.manage); Compliance's
+    installation approval activates it (installation.review, D116); the
+    readiness read runs it advisory only (staff.read).
+    """
     settings = settings or get_settings()
     campaign_id = await session.scalar(
         select(CampaignAssignment.campaign_id).where(CampaignAssignment.id == assignment_id)
     )
     if campaign_id is not None:
         await acquire_campaign_terms_lock(session, campaign_id)
-    await require_active_admin(session, admin_user_id)
+    await require_active_admin(session, admin_user_id, capability=capability)
     if campaign_id is None:
         raise assignment_not_found()
     eligibility_row = (
@@ -2058,11 +2066,17 @@ async def activate_admin_assignment(  # noqa: C901
         )
         if reservation is None:
             reservation = await reserve_assignment_liability(
-                session, assignment_id=assignment.id, actor_user_id=admin_user_id
+                session,
+                assignment_id=assignment.id,
+                actor_user_id=admin_user_id,
+                capability=capability,
             )
     else:
         reservation = await reserve_assignment_liability(
-            session, assignment_id=assignment.id, actor_user_id=admin_user_id
+            session,
+            assignment_id=assignment.id,
+            actor_user_id=admin_user_id,
+            capability=capability,
         )
     if reservation is None and not advisory_only:
         raise AppError(
@@ -2268,7 +2282,7 @@ async def cancel_admin_assignment(
     )
     if campaign_id is not None:
         await acquire_campaign_terms_lock(session, campaign_id)
-    await require_active_admin(session, admin_user_id)
+    await require_active_admin(session, admin_user_id, capability=Capability.ASSIGNMENTS_MANAGE)
     if campaign_id is None:
         raise assignment_not_found()
     campaign = await session.scalar(

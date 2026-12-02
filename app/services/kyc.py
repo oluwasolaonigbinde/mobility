@@ -14,6 +14,7 @@ from app.adapters.crypto import (
 )
 from app.core.config import Settings
 from app.core.errors import AppError
+from app.core.staff_access import Capability
 from app.models.driver import DriverProfile
 from app.models.kyc import (
     DriverKycDocument,
@@ -699,7 +700,7 @@ async def reveal_driver_nin(
     purpose: str,
     crypto: CryptoProvider,
 ) -> str:
-    await require_active_admin(session, actor_user_id)
+    await require_active_admin(session, actor_user_id, capability=Capability.IDENTITY_REVEAL)
     purpose = _purpose(purpose)
     driver_id = await session.scalar(
         select(DriverKycSubmission.driver_profile_id).where(DriverKycSubmission.id == submission_id)
@@ -772,7 +773,7 @@ async def rewrap_driver_nin(
     actor_user_id: UUID,
     crypto: CryptoProvider,
 ) -> DriverKycView:
-    await require_active_admin(session, actor_user_id)
+    await require_active_admin(session, actor_user_id, capability=Capability.SYSTEM_TOOLS)
     probe = await session.get(DriverKycSubmission, submission_id)
     if probe is None:
         raise _error("KYC_NOT_FOUND", "KYC submission was not found", status.HTTP_404_NOT_FOUND)

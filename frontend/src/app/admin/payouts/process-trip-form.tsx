@@ -1,5 +1,7 @@
 "use client";
 
+import { PortalIcon } from "@/components/brand/portal-icon";
+
 import { useActionState } from "react";
 import { processTripAction, type ProcessTripState } from "./actions";
 import { Button } from "@/components/ui/button";
@@ -29,8 +31,9 @@ export function ProcessTripForm({ tripId }: { tripId: string }) {
       {!state.error && state.steps?.length ? (
         <ol className="border-green/40 bg-green/10 flex flex-col gap-1.5 rounded-lg border px-3.5 py-2.5">
           {state.steps.map((s, i) => (
-            <li key={i} className="text-green text-xs">
-              ✓ {s}
+            <li key={i} className="text-green flex items-center gap-1.5 text-xs">
+              <PortalIcon name="check" className="size-3.5 shrink-0" />
+              {s}
             </li>
           ))}
         </ol>

@@ -62,3 +62,16 @@ it("names the account in an on-page suspension confirmation", async () => {
   await user.click(screen.getByRole("button", { name: "Keep account active" }));
   expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
 });
+
+it("takes the staff page's button style when one is given", () => {
+  render(
+    <UserStatusMenu
+      userId="staff"
+      userLabel="Hauwa Sani"
+      role="admin"
+      status="active"
+      buttonClassName="staff-btn staff-btn-danger"
+    />,
+  );
+  expect(screen.getByRole("button", { name: "Suspend" })).toHaveClass("staff-btn");
+});

@@ -10,6 +10,7 @@ from starlette import status
 from app.adapters.crypto import CryptoProvider
 from app.core.config import Settings
 from app.core.errors import AppError
+from app.core.staff_access import Capability
 from app.models.audit import AuditEvent
 from app.models.driver import DriverProfile
 from app.models.driver_application import DriverApplication
@@ -122,6 +123,7 @@ async def _lock_review_users(
     actor_user_id: UUID,
     application_id: UUID | None,
     driver_profile_id: UUID | None,
+    capability: Capability,
 ) -> None:
     from app.services.users import _lock_users
 
@@ -134,7 +136,7 @@ async def _lock_review_users(
         query = query.where(DriverProfile.id == driver_profile_id)
     subject = await session.scalar(query)
     await _lock_users(session, {actor_user_id, subject} if subject else {actor_user_id})
-    await require_active_admin(session, actor_user_id)
+    await require_active_admin(session, actor_user_id, capability=capability)
 
 
 async def _capture_identity(
@@ -674,6 +676,7 @@ async def review_application_person_payee(
         actor_user_id=actor_user_id,
         application_id=application_id,
         driver_profile_id=driver_profile_id,
+        capability=Capability.IDENTITY_DECIDE,
     )
     fingerprint = _decision_fingerprint(application_id=authority_id, payload=payload)
     application = await session.scalar(

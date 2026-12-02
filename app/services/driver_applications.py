@@ -15,6 +15,7 @@ from starlette import status
 from app.core.config import Settings
 from app.core.errors import AppError
 from app.core.security import hash_password_async
+from app.core.staff_access import Capability
 from app.models.driver import DriverOnboardingStatus, DriverProfile
 from app.models.driver_application import (
     DriverApplication,
@@ -471,10 +472,14 @@ async def list_driver_applications(
     user_id: UUID | None = None,
     driver_profile_id: UUID | None = None,
     oldest_first: bool = False,
+    bank_check_waiting: bool = False,
 ) -> tuple[list[DriverApplication], int]:
-    """Read the pending queue only after locking and validating the admin."""
+    """Read the pending queue only after locking and validating the admin.
 
-    await require_active_admin(session, admin_user_id)
+    `bank_check_waiting` limits it to Finance's bank checks (REQ-346).
+    """
+
+    await require_active_admin(session, admin_user_id, capability=Capability.STAFF_READ)
     from app.services.operator_search import operator_search
 
     filters = [] if history else [DriverApplication.status == DriverApplicationStatus.PENDING.value]
@@ -482,6 +487,10 @@ async def list_driver_applications(
         filters.append(DriverApplication.user_id == user_id)
     if driver_profile_id is not None:
         filters.append(DriverApplication.driver_profile_id == driver_profile_id)
+    if bank_check_waiting:
+        from app.services.work_sources import bank_check_waiting_clause
+
+        filters.append(bank_check_waiting_clause())
     if q and q.strip():
         filters.append(
             operator_search(

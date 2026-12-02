@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from starlette import status
 
 from app.core.errors import AppError
+from app.core.staff_access import Capability
 from app.models.billing import (
     CommercialTerms,
     Invoice,
@@ -58,7 +59,7 @@ async def record_invoice_correction(
     campaign_id = await session.scalar(select(Invoice.campaign_id).where(Invoice.id == invoice_id))
     if campaign_id is not None:
         await acquire_campaign_terms_lock(session, campaign_id)
-    await require_active_admin(session, actor_user_id)
+    await require_active_admin(session, actor_user_id, capability=Capability.INVOICES_MANAGE)
     if campaign_id is None:
         raise AppError("INVOICE_NOT_FOUND", "Invoice was not found", status_code=404)
     await _campaign(session, campaign_id, lock=True)
@@ -320,7 +321,7 @@ async def record_refund_settlement(  # noqa: C901
     )
     if campaign_id is not None:
         await acquire_campaign_terms_lock(session, campaign_id)
-    await require_active_admin(session, actor_user_id)
+    await require_active_admin(session, actor_user_id, capability=Capability.SETTLEMENTS_RECORD)
     if campaign_id is None:
         raise AppError(
             "COMMERCIAL_TERMS_NOT_FOUND", "Commercial terms were not found", status_code=404
@@ -571,7 +572,7 @@ async def record_credit_contract_settlement(
     )
     if campaign_id is not None:
         await acquire_campaign_terms_lock(session, campaign_id)
-    await require_active_admin(session, actor_user_id)
+    await require_active_admin(session, actor_user_id, capability=Capability.SETTLEMENTS_RECORD)
     terms = None
     if campaign_id is not None:
         await _campaign(session, campaign_id, lock=True)

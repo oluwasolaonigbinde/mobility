@@ -1,9 +1,12 @@
+from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Response, status
 
 from app.adapters.crypto import EnvelopeCryptoProvider
-from app.api.v1.dependencies import AdminUserDependency, SessionDependency, SettingsDependency
+from app.api.v1.dependencies import SessionDependency, SettingsDependency, staff
+from app.core.staff_access import Capability
+from app.models.user import User
 from app.schemas.payees import (
     BankAccountPayoutVerificationCreate,
     BankAccountRevealRead,
@@ -69,7 +72,7 @@ async def _account_response(session, version) -> BankAccountVersionRead:
 )
 async def admin_create_driver_payee(
     driver_profile_id: UUID,
-    current_user: AdminUserDependency,
+    current_user: Annotated[User, staff(Capability.BANK_MANAGE)],
     session: SessionDependency,
 ) -> PayeeRead:
     payee, version = await create_pilot_payee(
@@ -89,7 +92,7 @@ async def admin_create_driver_payee(
 async def admin_add_verified_bank_account(
     payee_id: UUID,
     payload: VerifiedBankAccountCreate,
-    current_user: AdminUserDependency,
+    current_user: Annotated[User, staff(Capability.BANK_MANAGE)],
     session: SessionDependency,
     settings: SettingsDependency,
 ) -> BankAccountVersionRead:
@@ -116,7 +119,7 @@ async def admin_add_verified_bank_account(
 async def admin_verify_bank_account_for_payout(
     version_id: UUID,
     payload: BankAccountPayoutVerificationCreate,
-    current_user: AdminUserDependency,
+    current_user: Annotated[User, staff(Capability.BANK_MANAGE)],
     session: SessionDependency,
 ) -> BankAccountVersionRead:
     version, _ = await verify_bank_account_version_for_payout(
@@ -137,7 +140,7 @@ async def admin_reveal_bank_account(
     version_id: UUID,
     payload: BankAccountRevealRequest,
     response: Response,
-    current_user: AdminUserDependency,
+    current_user: Annotated[User, staff(Capability.BANK_REVEAL, Capability.IDENTITY_DECIDE)],
     session: SessionDependency,
     settings: SettingsDependency,
 ) -> BankAccountRevealRead:
@@ -163,7 +166,7 @@ async def admin_reveal_bank_account(
 )
 async def admin_rewrap_bank_account(
     bank_account_id: UUID,
-    current_user: AdminUserDependency,
+    current_user: Annotated[User, staff(Capability.SYSTEM_TOOLS)],
     session: SessionDependency,
     settings: SettingsDependency,
 ) -> BankAccountVersionRead:

@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from starlette import status
 
 from app.core.errors import AppError
+from app.core.staff_access import Capability
 from app.models.billing import (
     CommercialTerms,
     Invoice,
@@ -148,7 +149,7 @@ async def record_payment_receipt(  # noqa: C901
                 status_code=status.HTTP_409_CONFLICT,
             )
     else:
-        await require_active_admin(session, actor_user_id)
+        await require_active_admin(session, actor_user_id, capability=Capability.RECEIPTS_MANAGE)
     organization_exists = await session.scalar(
         select(exists().where(CommercialTerms.organization_id == organization_id))
     )
@@ -255,7 +256,7 @@ async def confirm_payment_receipt(
     expected_amount: Decimal | str,
     expected_currency: str,
 ) -> bool:
-    await require_active_admin(session, actor_user_id)
+    await require_active_admin(session, actor_user_id, capability=Capability.RECEIPTS_MANAGE)
     receipt = await session.scalar(
         select(PaymentReceipt).where(PaymentReceipt.id == receipt_id).with_for_update()
     )
@@ -348,7 +349,7 @@ async def allocate_payment_receipt(  # noqa: C901
     if campaign_id is not None:
         await acquire_campaign_terms_lock(session, campaign_id)
     if actor_user_id is not None:
-        await require_active_admin(session, actor_user_id)
+        await require_active_admin(session, actor_user_id, capability=Capability.RECEIPTS_MANAGE)
     if campaign_id is None:
         raise AppError(
             "BILLING_AUTHORITY_NOT_FOUND", "Billing authority was not found", status_code=404
@@ -558,7 +559,7 @@ async def reverse_payment_receipt(
     reason: str,
 ) -> PaymentReceipt:
     receipt, campaign_ids = await _lock_receipt_and_campaigns(session, receipt_id)
-    await require_active_admin(session, actor_user_id)
+    await require_active_admin(session, actor_user_id, capability=Capability.RECEIPTS_MANAGE)
     if receipt is None:
         raise AppError("RECEIPT_NOT_FOUND", "Receipt was not found", status_code=404)
     kind = ReceiptReversalKind(kind)
@@ -624,7 +625,7 @@ async def record_receipt_not_received(
 ) -> ReceiptNonReceipt:
     """Mark an already refund-reversed receipt as never received (e.g. a later chargeback)."""
     receipt, campaign_ids = await _lock_receipt_and_campaigns(session, receipt_id)
-    await require_active_admin(session, actor_user_id)
+    await require_active_admin(session, actor_user_id, capability=Capability.RECEIPTS_MANAGE)
     if receipt is None:
         raise AppError("RECEIPT_NOT_FOUND", "Receipt was not found", status_code=404)
     existing = await _existing_non_receipt(session, receipt.id)

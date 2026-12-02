@@ -24,6 +24,7 @@ export default async function DriversPage({
   const tab = tabs.find((t) => t.id === p.tab) ?? tabs[0];
   const cars = p.source === "cars";
   const applicants = tab.id === "applicants" && !cars;
+  const bankChecks = applicants && p.bank_check_waiting === "true";
   const offset = Number.isFinite(Number(p.offset)) ? Math.max(0, Math.floor(Number(p.offset))) : 0;
   const api = createApiClient(await getSessionToken());
   const query = { q: p.q, limit: 25, offset };
@@ -42,7 +43,13 @@ export default async function DriversPage({
   try {
     if (applicants) {
       const { data } = await api.GET("/api/v1/admin/driver-applications", {
-        params: { query: { ...query, include_staff_added: true } },
+        params: {
+          query: {
+            ...query,
+            include_staff_added: true,
+            ...(bankChecks ? { bank_check_waiting: true } : {}),
+          },
+        },
       });
       rows = data?.applicants?.map((a) => ({
         key: a.kind + ":" + a.id,
@@ -109,13 +116,25 @@ export default async function DriversPage({
       <QueueSearch q={p.q} label={cars ? "Search driver names or car plates" : "Search drivers"}>
         <input type="hidden" name="tab" value={tab.id} />
         {cars ? <input type="hidden" name="source" value="cars" /> : null}
+        {bankChecks ? <input type="hidden" name="bank_check_waiting" value="true" /> : null}
       </QueueSearch>
       {!rows || total === undefined ? (
         <QueueUnavailable />
       ) : (
         <>
           <p className="text-muted mb-3 text-sm">
-            {total} matching {cars ? "cars" : applicants ? "applicants" : "drivers"}
+            {total} matching{" "}
+            {cars
+              ? total === 1
+                ? "car"
+                : "cars"
+              : applicants
+                ? total === 1
+                  ? "applicant"
+                  : "applicants"
+                : total === 1
+                  ? "driver"
+                  : "drivers"}
           </p>
           {!rows.length ? (
             <p>
@@ -162,6 +181,7 @@ export default async function DriversPage({
                 q: p.q ?? "",
                 offset: String(n),
                 ...(cars ? { source: "cars" } : {}),
+                ...(bankChecks ? { bank_check_waiting: "true" } : {}),
               })
             }
           />

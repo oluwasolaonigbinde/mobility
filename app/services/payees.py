@@ -16,7 +16,9 @@ from app.adapters.crypto import (
     CryptoProvider,
 )
 from app.core.errors import AppError
+from app.core.staff_access import Capability, department_refusal
 from app.models.driver import DriverProfile
+from app.models.kyc import DriverKycSubmission, KycSubmissionStatus
 from app.models.payee import (
     Payee,
     PayeeBankAccount,
@@ -52,7 +54,7 @@ async def create_pilot_payee(
 ) -> tuple[Payee, PayeeVersion]:
     """Create or return the immutable pilot driver payee and its first version."""
 
-    await require_active_admin(session, actor_user_id)
+    await require_active_admin(session, actor_user_id, capability=Capability.BANK_MANAGE)
     if payee_type != PayeeType.DRIVER:
         raise AppError(
             "PAYEE_TYPE_NOT_SUPPORTED",
@@ -179,7 +181,7 @@ async def add_verified_bank_account_version(
 ) -> PayeeBankAccountVersion:
     """Append an encrypted verified account version under the stable payee lock."""
 
-    await require_active_admin(session, actor_user_id)
+    await require_active_admin(session, actor_user_id, capability=Capability.BANK_MANAGE)
     return await _add_verified_bank_account_version_authorized(
         session,
         payee_id=payee_id,
@@ -368,7 +370,7 @@ async def verify_bank_account_version_for_payout(
 ) -> tuple[PayeeBankAccountVersion, PayeeBankAccountPayoutVerification]:
     """Append immutable admin/provider authority for one exact account version."""
 
-    await require_active_admin(session, actor_user_id)
+    await require_active_admin(session, actor_user_id, capability=Capability.BANK_MANAGE)
     probe = await session.execute(
         select(PayeeBankAccountVersion, PayeeBankAccount, Payee)
         .join(PayeeBankAccount, PayeeBankAccount.id == PayeeBankAccountVersion.bank_account_id)
@@ -432,10 +434,25 @@ async def read_verified_bank_account(
     actor_user_id: UUID,
     crypto: CryptoProvider,
     purpose: str,
+    capability: Capability = Capability.BANK_REVEAL,
 ) -> VerifiedBankAccountDetails:
-    """Return plaintext only after service-level RBAC and stage a redacted audit."""
+    """Return plaintext only after service-level RBAC and stage a redacted audit.
 
-    await require_active_admin(session, actor_user_id)
+    `capability` is the caller's authority: bank.reveal for the reveal route,
+    payouts.prepare for a payment replacement. REQ-346 M5: Compliance
+    (identity.decide) may reveal only the exact bank account version on the
+    subject's latest identity-and-bank submission awaiting review, for
+    purpose person_payee_approval.
+    """
+
+    held = await require_active_admin(session, actor_user_id, capability=Capability.STAFF_READ)
+    if capability not in held and not (
+        capability is Capability.BANK_REVEAL
+        and Capability.IDENTITY_DECIDE in held
+        and _normalize_purpose(purpose) == "person_payee_approval"
+        and await _version_awaits_person_payee_review(session, bank_account_version_id)
+    ):
+        raise department_refusal((capability,))
     return await _read_verified_bank_account_authorized(
         session,
         bank_account_version_id=bank_account_version_id,
@@ -443,6 +460,31 @@ async def read_verified_bank_account(
         crypto=crypto,
         purpose=purpose,
         audit_action="admin.bank_account.read",
+    )
+
+
+async def _version_awaits_person_payee_review(
+    session: AsyncSession, bank_account_version_id: UUID
+) -> bool:
+    profile_id = await session.scalar(
+        select(DriverKycSubmission.driver_profile_id).where(
+            DriverKycSubmission.bank_account_version_id == bank_account_version_id
+        )
+    )
+    if profile_id is None:
+        return False
+    latest = (
+        await session.execute(
+            select(DriverKycSubmission.status, DriverKycSubmission.bank_account_version_id)
+            .where(DriverKycSubmission.driver_profile_id == profile_id)
+            .order_by(DriverKycSubmission.version.desc())
+            .limit(1)
+        )
+    ).one_or_none()
+    return bool(
+        latest is not None
+        and latest.status == KycSubmissionStatus.PENDING_REVIEW.value
+        and latest.bank_account_version_id == bank_account_version_id
     )
 
 
@@ -626,7 +668,7 @@ async def rewrap_bank_account(
 ) -> PayeeBankAccountVersion:
     """Append one rewrapped version; exact retries converge on the active key."""
 
-    await require_active_admin(session, actor_user_id)
+    await require_active_admin(session, actor_user_id, capability=Capability.SYSTEM_TOOLS)
     account_probe = await session.scalar(
         select(PayeeBankAccount).where(PayeeBankAccount.id == bank_account_id)
     )

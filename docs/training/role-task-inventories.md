@@ -17,7 +17,7 @@ business approver, provider custodian, or unrestricted raw-data role.
 | Role | UI route | Permitted task | Forbidden boundary | Source |
 | --- | --- | --- | --- | --- |
 | admin | /admin | Review operational counts and queues. | A dashboard count is not acceptance, settlement, or incident closure. | [Admin overview](../../frontend/src/app/admin/page.tsx) |
-| admin | /admin/settings/staff | Manage Terrax staff logins here; manage driver and advertiser logins from their own hubs. | Do not impersonate a user or share/reset credentials as training evidence. | [Users page](../../frontend/src/app/admin/settings/staff/page.tsx) |
+| admin | /admin/administration | Super Admin only. Manage Terrax staff logins and their departments here; manage driver and advertiser logins from their own hubs. | Do not impersonate a user or share/reset credentials as training evidence. | [Staff page](../../frontend/src/app/admin/administration/page.tsx) |
 | admin | /admin/drivers/applicant/{applicationId} | Review synthetic person/payee and vehicle submissions, using masked values and governed file reads. | Do not copy NIN, bank, document, filename, or object details into notes; approval needs complete current evidence. | [Driver applications](../../frontend/src/app/admin/drivers/applicant/[applicationId]/page.tsx) |
 | admin | /admin/drivers | Inspect driver records and reach the existing create flow when authorized. | A driver record does not bypass onboarding, KYC, vehicle, or payee gates. | [Drivers page](../../frontend/src/app/admin/drivers/page.tsx) |
 | admin | /admin/drivers/{driverId} | Inspect and manage vehicles through the shipped state controls. | A vehicle status does not activate a campaign or prove installation. | [Vehicles page](../../frontend/src/app/admin/drivers/[driverId]/page.tsx) |
@@ -29,7 +29,7 @@ business approver, provider custodian, or unrestricted raw-data role.
 | admin | /admin/money | Preview corrections and Approve and apply with a reason; the same active admin may perform both. | Stale changes need fresh review; holds, reasons, audit and immutable lineage remain mandatory. | [Correction orders](../../frontend/src/app/admin/money/page.tsx) |
 | admin | /admin/money | Draft and reserve eligible synthetic payout batches and review add-only manual adjustments. | No provider submission, settlement-bank detail, or paid claim without approved live authority. | [Payout batches](../../frontend/src/app/admin/money/page.tsx) |
 | admin | /admin/money | Review quotation, invoice, receipt, allocation, refund, and settlement lineage. | Never invent statutory issuer facts, payment-provider evidence, or cash receipt. | [Admin billing](../../frontend/src/app/admin/money/page.tsx) |
-| admin | /admin/settings/activity | Filter the append-only audit trail by shipped query fields. | Do not paste sensitive payloads into searches/notes or edit audit history. | [Audit trail](../../frontend/src/app/admin/settings/activity/page.tsx) |
+| admin | /admin/administration/activity | Super Admin only. Filter the append-only audit trail by shipped query fields. | Do not paste sensitive payloads into searches/notes or edit audit history. | [Audit trail](../../frontend/src/app/admin/administration/activity/page.tsx) |
 
 ## Advertiser
 

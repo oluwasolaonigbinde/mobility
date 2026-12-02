@@ -1,6 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { AppShell } from "@/components/shell/app-shell";
+import { StaffShell } from "@/components/staff/staff-shell";
+import { accessFor } from "@/lib/staff/access";
 import { AdvertiserShell } from "@/components/shell/advertiser-shell";
 import type { MeResponse } from "@/lib/auth/current-user";
 import DriverPortalLayout from "@/app/driver/(portal)/layout";
@@ -24,6 +25,8 @@ vi.mock("@/components/notifications/notification-center", () => ({
 }));
 vi.mock("@/lib/auth/actions", () => ({ signOutAction: vi.fn() }));
 vi.mock("@/lib/auth/current-user", () => ({ requireRole: mocks.requireRole }));
+vi.mock("@/app/admin/global-search", () => ({ GlobalSearch: () => <input aria-label="Search" /> }));
+vi.mock("@/lib/auth/change-password-action", () => ({ changePasswordAction: vi.fn() }));
 vi.mock("@/components/driver/tab-bar", () => ({ TabBar: () => <div /> }));
 vi.mock("@/components/driver/sw-register", () => ({ ServiceWorkerRegister: () => null }));
 vi.mock("@/components/shell/advertiser-navigation", () => ({
@@ -43,15 +46,15 @@ function me(role: "admin" | "advertiser" | "driver", membershipRole?: "advertise
 describe("notification shell placement", () => {
   it("mounts the common centre in both standard role shells", () => {
     const { rerender } = render(
-      <AppShell me={me("admin")} nav={[]}>
+      <StaffShell access={accessFor(me("admin"))} counts={Promise.resolve(undefined)}>
         <p>Admin content</p>
-      </AppShell>,
+      </StaffShell>,
     );
     expect(screen.getByTestId("notification-centre")).toHaveAttribute(
       "data-can-manage-preferences",
       "false",
     );
-    expect(screen.getByTestId("notification-centre")).toHaveAttribute("data-compact", "false");
+    expect(screen.getByTestId("notification-centre")).toHaveAttribute("data-compact", "true");
 
     rerender(
       <AdvertiserShell me={me("advertiser", "advertiser")}>

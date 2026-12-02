@@ -120,6 +120,19 @@ describe("SearchSelect behaviour", () => {
     expect(await screen.findByRole("button", { name: /Only campaign/ })).toBeEnabled();
   });
 
+  it("starts with a chosen option kept from the page", () => {
+    const { container } = render(
+      <SearchSelect
+        kind="driver_any"
+        name="driver_profile_id"
+        label="Driver"
+        initial={{ id: "driver-1", label: "Ada Obi", detail: "ada@example.com · Abuja" }}
+      />,
+    );
+    expect(screen.getByText(/Selected: Ada Obi · ada@example.com · Abuja/)).toBeVisible();
+    expect(container.querySelector('input[name="driver_profile_id"]')).toHaveValue("driver-1");
+  });
+
   it("uses a controlled value for creatives without a free-text search", async () => {
     const { container } = render(
       <SearchSelect

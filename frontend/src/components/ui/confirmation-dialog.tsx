@@ -15,6 +15,7 @@ export function ConfirmationDialog({
   pending = false,
   error,
   children,
+  tone = "danger",
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -27,6 +28,8 @@ export function ConfirmationDialog({
   pending?: boolean;
   error?: string;
   children?: ReactNode;
+  /** "primary" for a confirmation that is not destructive; default unchanged. */
+  tone?: "danger" | "primary";
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const wasOpenRef = useRef(false);
@@ -63,7 +66,7 @@ export function ConfirmationDialog({
       role="alertdialog"
       aria-labelledby={titleId}
       aria-describedby={descriptionId}
-      className="border-coral/40 bg-panel text-ink backdrop:bg-bg/80 fixed inset-0 z-50 m-auto w-[calc(100%-2rem)] max-w-sm rounded-xl border p-5 shadow-xl backdrop:backdrop-blur-sm"
+      className={`${tone === "danger" ? "border-coral/40" : "border-edge"} bg-panel text-ink backdrop:bg-bg/80 fixed inset-0 z-50 m-auto w-[calc(100%-2rem)] max-w-sm rounded-xl border p-5 shadow-xl backdrop:backdrop-blur-sm`}
       onCancel={(event) => {
         event.preventDefault();
         if (!pending) close();
@@ -119,7 +122,7 @@ export function ConfirmationDialog({
           >
             {cancelLabel}
           </Button>
-          <Button type="submit" variant="danger" disabled={pending}>
+          <Button type="submit" variant={tone} disabled={pending}>
             {pending ? "Working…" : confirmLabel}
           </Button>
         </div>

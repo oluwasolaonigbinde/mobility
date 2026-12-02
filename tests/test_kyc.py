@@ -29,6 +29,56 @@ PASSWORD = "long-secure-password"
 NIN = "12345678901"
 
 
+async def _seed_kyc_files(session, *, driver_id: UUID) -> dict[str, UUID]:
+    """Clean stored identity and car files for the driver (uses only columns
+    present since the 0106 baseline)."""
+    files: dict[str, UUID] = {}
+    for index, name in enumerate(
+        (
+            "driver_license",
+            "driver_photo",
+            "registration",
+            "insurance",
+            "vehicle_photo",
+        )
+    ):
+        purpose = "driver_kyc" if index < 2 else "vehicle_evidence"
+        intent = FileUploadIntent(
+            organization_id=None,
+            subject_user_id=driver_id,
+            uploader_user_id=driver_id,
+            client_request_id=uuid4(),
+            request_fingerprint=(f"{index:x}" * 64)[:64],
+            purpose=purpose,
+            original_filename=f"{name}.png",
+            declared_content_type="image/png",
+            declared_size_bytes=68,
+            declared_sha256=(f"{index + 1:x}" * 64)[:64],
+            object_key=f"unconfirmed/subject/{driver_id}/{uuid4()}",
+            expires_at=__import__("datetime").datetime.now(__import__("datetime").UTC),
+            status="confirmed",
+        )
+        session.add(intent)
+        await session.flush()
+        stored = StoredFile(
+            upload_intent_id=intent.id,
+            organization_id=None,
+            subject_user_id=driver_id,
+            uploader_user_id=driver_id,
+            purpose=purpose,
+            original_filename=f"{name}.png",
+            storage_key=f"managed/subject/{driver_id}/{intent.id}",
+            content_type="image/png",
+            size_bytes=68,
+            checksum_sha256=(f"{index + 1:x}" * 64)[:64],
+            scan_status=FileScanStatus.CLEAN,
+        )
+        session.add(stored)
+        await session.flush()
+        files[name] = stored.id
+    return files
+
+
 def _seed_driver_authority(db_sessionmaker, *, suffix: str):
     admin = create_test_user(
         db_sessionmaker,
@@ -63,50 +113,7 @@ def _seed_driver_authority(db_sessionmaker, *, suffix: str):
                 actor_user_id=admin.id,
                 crypto=EnvelopeCryptoProvider(keys={1: bytes(range(32))}, active_key_version=1),
             )
-            files: dict[str, UUID] = {}
-            for index, name in enumerate(
-                (
-                    "driver_license",
-                    "driver_photo",
-                    "registration",
-                    "insurance",
-                    "vehicle_photo",
-                )
-            ):
-                purpose = "driver_kyc" if index < 2 else "vehicle_evidence"
-                intent = FileUploadIntent(
-                    organization_id=None,
-                    subject_user_id=driver.id,
-                    uploader_user_id=driver.id,
-                    client_request_id=uuid4(),
-                    request_fingerprint=(f"{index:x}" * 64)[:64],
-                    purpose=purpose,
-                    original_filename=f"{name}.png",
-                    declared_content_type="image/png",
-                    declared_size_bytes=68,
-                    declared_sha256=(f"{index + 1:x}" * 64)[:64],
-                    object_key=f"unconfirmed/subject/{driver.id}/{uuid4()}",
-                    expires_at=__import__("datetime").datetime.now(__import__("datetime").UTC),
-                    status="confirmed",
-                )
-                session.add(intent)
-                await session.flush()
-                stored = StoredFile(
-                    upload_intent_id=intent.id,
-                    organization_id=None,
-                    subject_user_id=driver.id,
-                    uploader_user_id=driver.id,
-                    purpose=purpose,
-                    original_filename=f"{name}.png",
-                    storage_key=f"managed/subject/{driver.id}/{intent.id}",
-                    content_type="image/png",
-                    size_bytes=68,
-                    checksum_sha256=(f"{index + 1:x}" * 64)[:64],
-                    scan_status=FileScanStatus.CLEAN,
-                )
-                session.add(stored)
-                await session.flush()
-                files[name] = stored.id
+            files = await _seed_kyc_files(session, driver_id=driver.id)
             await session.commit()
             return bank.id, files
 
@@ -314,8 +321,7 @@ def test_nin_rewrap_appends_once_and_preserves_ciphertext(db_sessionmaker, setti
                 nin=NIN,
                 bank_account_version_id=bank_id,
                 document_file_ids={
-                    name: files[name]
-                    for name in ("driver_license", "driver_photo")
+                    name: files[name] for name in ("driver_license", "driver_photo")
                 },
                 crypto=first_crypto,
                 settings=settings,
@@ -374,9 +380,7 @@ def test_rewrap_cannot_resurrect_a_superseded_nin_chain(db_sessionmaker, setting
     rotating_crypto = EnvelopeCryptoProvider(
         keys={1: bytes(range(32)), 2: b"z" * 32}, active_key_version=2
     )
-    document_file_ids = {
-        name: files[name] for name in ("driver_license", "driver_photo")
-    }
+    document_file_ids = {name: files[name] for name in ("driver_license", "driver_photo")}
 
     async def exercise() -> None:
         async with db_sessionmaker() as session:
@@ -427,9 +431,7 @@ def test_postgres_concurrent_kyc_retry_and_versions_serialize(
         postgis_db_sessionmaker, suffix="concurrent"
     )
     crypto = EnvelopeCryptoProvider(keys={1: bytes(range(32))}, active_key_version=1)
-    document_file_ids = {
-        name: files[name] for name in ("driver_license", "driver_photo")
-    }
+    document_file_ids = {name: files[name] for name in ("driver_license", "driver_photo")}
     shared_request = uuid4()
 
     async def submit(request_id: UUID):

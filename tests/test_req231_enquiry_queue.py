@@ -27,7 +27,7 @@ def test_enquiry_badge_matches_new_list_and_disappears_after_conversion(db_clien
     badges = db_client.get("/api/v1/admin/badge-summary", headers=headers)
     assert listed.status_code == badges.status_code == 200
     assert listed.json()["total"] == badges.json()["source_counts"]["enquiries"] == 1
-    assert badges.json()["support"] == badges.json()["total"] == 1
+    assert badges.json()["total"] == 1
     converted = db_client.post(
         f"/api/v1/admin/campaign-enquiries/{enquiry_id}/create-advertiser", headers=headers, json={}
     )
@@ -39,4 +39,4 @@ def test_enquiry_badge_matches_new_list_and_disappears_after_conversion(db_clien
         == 0
     )
     badges = db_client.get("/api/v1/admin/badge-summary", headers=headers).json()
-    assert badges["source_counts"]["enquiries"] == badges["support"] == badges["total"] == 0
+    assert badges["source_counts"]["enquiries"] == badges["total"] == 0

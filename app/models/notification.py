@@ -91,6 +91,11 @@ class Notification(Base):
             name="ck_notifications_status",
         ),
         CheckConstraint("attempt_count >= 0", name="ck_notifications_attempt_count"),
+        CheckConstraint(
+            "staff_department IS NULL OR staff_department IN ('super_admin', 'operations', "
+            "'compliance', 'finance', 'customer_service', 'all_staff')",
+            name="ck_notifications_staff_department",
+        ),
         UniqueConstraint(
             "recipient_user_id",
             "channel",
@@ -157,6 +162,10 @@ class Notification(Base):
     failed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     read_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # REQ-346: the staff department a staff notice belongs to, rechecked when
+    # listed, counted and marked read; 'all_staff' for budget warnings; null for
+    # driver and advertiser notices and for staff notices written before it.
+    staff_department: Mapped[str | None] = mapped_column(String(32))
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )

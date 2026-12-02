@@ -5,7 +5,7 @@ Things only the owner can do or decide, kept in one place so none is lost
 here points to its request where one exists, and this file adds nothing that
 is not also recorded there or in [client-decisions.md](client-decisions.md).
 Agents add an item when it comes up, tick it off with the date when it is done,
-and remind the owner of the open ones at each update. Last updated 29 Nov 2026.
+and remind the owner of the open ones at each update. Last updated 2 Dec 2026.
 
 ## Before real drivers use the Android app (REQ-343)
 
@@ -103,6 +103,24 @@ and remind the owner of the open ones at each update. Last updated 29 Nov 2026.
     fields above the success message; the app shows only the message.
   - **Small hardening:** a file picked just as the driver leaves, a restart
     before sign-in, and a second email link opened while set-up is open.
+
+## Staff departments (REQ-346)
+
+- [ ] **Round 1 follow-ups.** These don't block; decide whether any is worth
+  doing, most naturally in round 2 or 3.
+  - **Old notices after leaving staff:** a former staff member whose login is
+    changed to driver or advertiser can still see old staff notices written
+    before departments existed (those carry no department).
+  - **Two Compliance reviewers at once:** the check that lets Compliance see a
+    bank number for a person approval reads the waiting submission without a
+    lock, so two reviewers acting at the same instant are not guarded against
+    each other.
+  - **Notice sent as a department empties:** if the last member of a
+    department leaves just after a notice is sent to it, nobody sees that
+    notice. The record itself still appears in its list and on the Overview.
+  - **Cross-department flow tests:** the two end-to-end tests stop at job
+    start (driver flow) and at campaign approval (advertiser flow); the money
+    steps are to be covered in round 3.
 
 ## Domain (REQ-033, REQ-043)
 

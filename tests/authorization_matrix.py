@@ -42,6 +42,8 @@ class GovernedRoute:
     tenant_scope: str
     resource: str
     dependency_names: frozenset[str]
+    # REQ-346: the capabilities a staff route's gate declares (any of them admits).
+    capabilities: frozenset[str] = frozenset()
 
     @property
     def key(self) -> tuple[str, str]:
@@ -149,6 +151,21 @@ def _dependency_names(route: APIRoute) -> frozenset[str]:
     )
 
 
+STAFF_GATE = "require_staff_capability"
+
+
+def staff_capabilities(route: APIRoute) -> frozenset[str]:
+    """The declared capabilities of a staff route's gate; a gate with none raises."""
+    declared: set[str] = set()
+    for dependency in route.dependant.dependencies:
+        if getattr(dependency.call, "__name__", None) == STAFF_GATE:
+            capabilities = getattr(dependency.call, "capabilities", None)
+            if not capabilities:
+                raise AssertionError(f"Staff route {route.path!r} declares no capability")
+            declared |= {str(capability) for capability in capabilities}
+    return frozenset(declared)
+
+
 def _principal(key: tuple[str, str], dependencies: frozenset[str]) -> Principal:
     if key in PUBLIC_ROUTES:
         return Principal.PUBLIC
@@ -157,7 +174,7 @@ def _principal(key: tuple[str, str], dependencies: frozenset[str]) -> Principal:
     if key in MACHINE_ROUTES:
         return Principal.MACHINE
     by_dependency = {
-        "require_admin_user": Principal.ADMIN,
+        STAFF_GATE: Principal.ADMIN,
         "require_advertiser_user": Principal.ADVERTISER,
         "require_driver_user": Principal.DRIVER,
         "get_current_user": Principal.AUTHENTICATED,
@@ -227,6 +244,7 @@ def authorization_inventory() -> tuple[GovernedRoute, ...]:
                     tenant_scope=tenant_scope,
                     resource=_resource(path),
                     dependency_names=dependencies,
+                    capabilities=staff_capabilities(route),
                 )
             )
     return tuple(sorted(inventory, key=lambda item: item.key))

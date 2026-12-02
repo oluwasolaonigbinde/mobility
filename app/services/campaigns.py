@@ -10,6 +10,7 @@ from sqlalchemy.orm import aliased
 from starlette import status
 
 from app.core.errors import AppError
+from app.core.staff_access import Capability
 from app.models.billing import ProductionStart
 from app.models.campaign import (
     Campaign,
@@ -513,7 +514,7 @@ async def decide_campaign_review(
     target_status: CampaignStatus,
     rejection_reason: str | None = None,
 ) -> Campaign:
-    await require_active_admin(session, admin_user_id)
+    await require_active_admin(session, admin_user_id, capability=Capability.CAMPAIGNS_REVIEW)
     campaign = await _locked_campaign(session, campaign_id)
     if target_status not in {CampaignStatus.APPROVED, CampaignStatus.REJECTED}:
         raise review_state_conflict(campaign.status, target_status.value)
@@ -635,8 +636,14 @@ async def list_admin_campaigns(
     lock_campaigns: bool = False,
     q: str | None = None,
     oldest_first: bool = False,
+    pause: str | None = None,
 ) -> tuple[list[tuple[Campaign, AdvertiserOrganization]], int]:
     filters = []
+    if pause is not None:
+        # REQ-346 R4: budget pauses are Finance's, any other pause Operations'.
+        from app.services.work_sources import budget_paused_clause, other_paused_clause
+
+        filters.append(budget_paused_clause() if pause == "budget" else other_paused_clause())
     if q and q.strip():
         from app.services.operator_search import operator_search
 
@@ -1209,7 +1216,7 @@ async def decide_creative_review(
     target_status: CreativeStatus,
     rejection_reason: str | None = None,
 ) -> CampaignCreative:
-    await require_active_admin(session, admin_user_id)
+    await require_active_admin(session, admin_user_id, capability=Capability.ARTWORK_REVIEW)
     campaign_id = await session.scalar(
         select(CampaignCreative.campaign_id).where(CampaignCreative.id == creative_id)
     )

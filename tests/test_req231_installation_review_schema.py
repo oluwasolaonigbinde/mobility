@@ -49,6 +49,7 @@ async def seed_submission(connection, *, assignment_id=None, revision=1):
                 password_hash="disabled",
                 full_name="Schema reviewer",
                 role="admin",
+                staff_departments=["super_admin"],
                 status="active",
             )
             driver = User(

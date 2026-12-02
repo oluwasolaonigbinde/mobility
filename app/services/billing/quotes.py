@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from starlette import status
 
 from app.core.errors import AppError
+from app.core.staff_access import Capability
 from app.models.billing import (
     AcceptanceMethod,
     CommercialQuotationRevision,
@@ -106,7 +107,7 @@ async def request_custom_quote(
     request_details: dict,
 ) -> CommercialQuoteRequest:
     if source != QuoteRequestSource.IN_PLATFORM:
-        await require_active_admin(session, actor_user_id)
+        await require_active_admin(session, actor_user_id, capability=Capability.QUOTES_MANAGE)
     campaign = await _campaign(session, campaign_id)
     if source == QuoteRequestSource.IN_PLATFORM:
         organization, _ = await get_required_advertiser_context(
@@ -168,7 +169,7 @@ async def record_quotation_revision(
     )
     if campaign_id is not None:
         await acquire_campaign_terms_lock(session, campaign_id)
-    await require_active_admin(session, actor_user_id)
+    await require_active_admin(session, actor_user_id, capability=Capability.QUOTES_MANAGE)
     quote_request = await session.get(CommercialQuoteRequest, quote_request_id)
     if quote_request is None:
         raise AppError("QUOTE_REQUEST_NOT_FOUND", "Quote request was not found", status_code=404)
@@ -299,7 +300,7 @@ async def accept_quotation_revision(  # noqa: C901
     if campaign_id is not None:
         await acquire_campaign_terms_lock(session, campaign_id)
     if acceptance_method != AcceptanceMethod.IN_PLATFORM:
-        await require_active_admin(session, actor_user_id)
+        await require_active_admin(session, actor_user_id, capability=Capability.QUOTES_MANAGE)
     revision = await session.get(CommercialQuotationRevision, quotation_revision_id)
     if revision is None:
         raise AppError("QUOTATION_NOT_FOUND", "Quotation revision was not found", status_code=404)

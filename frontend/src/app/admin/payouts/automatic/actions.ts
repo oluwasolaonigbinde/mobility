@@ -117,5 +117,7 @@ export async function resolveAlertAction(
     return failure(error);
   }
   revalidatePath("/admin/money");
+  revalidatePath("/admin/administration/system");
+  revalidatePath("/admin/operations");
   return { done: "Marked as followed up." };
 }

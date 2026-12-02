@@ -22,6 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import Settings
 from app.core.errors import AppError
 from app.core.security import hash_password
+from app.core.staff_access import StaffDepartment
 from app.models.audit import AuditEvent
 from app.models.campaign import (
     Campaign,
@@ -52,6 +53,7 @@ from app.schemas.trips import (
     LocationPingCreate,
     TripEvidenceManifestEntryCreate,
 )
+from app.services.audit import actor_departments_for
 from app.services.campaign_zones import geometry_expression, validate_geometry_with_postgis
 from app.services.impressions import estimate_trip_impressions
 from app.services.payouts.engine import calculate_trip_payout
@@ -829,6 +831,7 @@ async def _ensure_audit_backlog(
         )
     for assignment in assignments:
         anchors.append(("campaign_assignment.created", "campaign_assignment", str(assignment.id)))
+    admin_departments = await actor_departments_for(session, admin.id)
     for index, (action, entity_type, entity_id) in enumerate(anchors):
         event_id = uuid5(namespace, f"audit:{index}")
         if await session.get(AuditEvent, event_id) is not None:
@@ -837,6 +840,7 @@ async def _ensure_audit_backlog(
             AuditEvent(
                 id=event_id,
                 actor_user_id=admin.id,
+                actor_departments=admin_departments,
                 action=action,
                 entity_type=entity_type,
                 entity_id=entity_id,
@@ -1041,14 +1045,27 @@ async def build_rich_seed(
 
 
 STAFF_SPECS = (
-    ("Hauwa Sani", "hauwa.sani@terraxmedia.com", "active", "Finance"),
-    ("Chiamaka Obi", "chiamaka.obi@terraxmedia.com", "active", "Customer Service"),
-    ("Olumide Fashola", "olumide.fashola@terraxmedia.com", "active", "Compliance"),
-    ("Ibrahim Danjuma", "ibrahim.danjuma@terraxmedia.com", "active", "Operations"),
-    ("Efe Okoro", "efe.okoro@terraxmedia.com", "active", "CEO"),
-    ("Temitope Ojo", "temitope.ojo@terraxmedia.com", "invited", "Admin"),
-    ("Aisha Garba", "aisha.garba@terraxmedia.com", "suspended", "Operations"),
+    ("Hauwa Sani", "hauwa.sani@terraxmedia.com", "active", StaffDepartment.FINANCE),
+    (
+        "Chiamaka Obi",
+        "chiamaka.obi@terraxmedia.com",
+        "active",
+        StaffDepartment.CUSTOMER_SERVICE,
+    ),
+    ("Olumide Fashola", "olumide.fashola@terraxmedia.com", "active", StaffDepartment.COMPLIANCE),
+    ("Ibrahim Danjuma", "ibrahim.danjuma@terraxmedia.com", "active", StaffDepartment.OPERATIONS),
+    ("Efe Okoro", "efe.okoro@terraxmedia.com", "active", StaffDepartment.SUPER_ADMIN),
+    ("Temitope Ojo", "temitope.ojo@terraxmedia.com", "invited", StaffDepartment.SUPER_ADMIN),
+    ("Aisha Garba", "aisha.garba@terraxmedia.com", "suspended", StaffDepartment.OPERATIONS),
 )
+# REQ-346: a demo login gets its real department only once that department's
+# workspace is live (stages 2-5); until then it is seeded as Super Admin.
+LIVE_WORKSPACE_DEPARTMENTS: frozenset[StaffDepartment] = frozenset()
+
+
+def seeded_staff_department(department: StaffDepartment) -> StaffDepartment:
+    return department if department in LIVE_WORKSPACE_DEPARTMENTS else StaffDepartment.SUPER_ADMIN
+
 
 COMPLAINT_TEXT = (
     (
@@ -1100,7 +1117,7 @@ async def ensure_staff(session, *, settings):
     from app.seeds.demo import upsert_user
 
     staff = []
-    for name, email, state, _department in STAFF_SPECS:
+    for name, email, state, department in STAFF_SPECS:
         person = await upsert_user(
             session,
             email=email,
@@ -1109,6 +1126,7 @@ async def ensure_staff(session, *, settings):
             role=UserRole.ADMIN,
             settings=settings,
             status_value=state,
+            staff_departments=(seeded_staff_department(department),),
         )
         staff.append(person)
     await session.flush()
@@ -1831,6 +1849,7 @@ async def ensure_portal_campaigns(session, *, graph, staff, settings):
                 AuditEvent(
                     id=key,
                     actor_user_id=staff[3].id,
+                    actor_departments=await actor_departments_for(session, staff[3].id),
                     action="admin.campaign.paused",
                     entity_type="campaign",
                     entity_id=str(paused.id),

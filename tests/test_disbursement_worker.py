@@ -41,6 +41,7 @@ async def _prepare_batch(sessionmaker, graph, adapter, *, line_count: int = 1):
         password_hash=graph.admin.password_hash,
         full_name="Intent Checker",
         role="admin",
+        staff_departments=["super_admin"],
         status="active",
     )
     async with sessionmaker() as session:

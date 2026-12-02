@@ -1,12 +1,15 @@
+from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Query
 
 from app.api.v1.dependencies import (
-    AdminUserDependency,
     AdvertiserUserDependency,
     SessionDependency,
+    staff,
 )
+from app.core.staff_access import Capability
+from app.models.user import User
 from app.schemas.campaign_changes import (
     AdvertiserCampaignChangeList,
     AdvertiserCampaignChangePreviewRead,
@@ -78,7 +81,7 @@ async def advertiser_list_campaign_change_requests(
 
 @router.get("/admin/campaign-change-requests/pending", response_model=CampaignChangeList)
 async def admin_list_pending_campaign_change_requests(
-    _user: AdminUserDependency,
+    _user: Annotated[User, staff(Capability.STAFF_READ)],
     session: SessionDependency,
     limit: int = Query(default=25, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
@@ -128,7 +131,7 @@ async def admin_list_pending_campaign_change_requests(
 async def admin_approve_campaign_change_request(
     request_id: UUID,
     payload: CampaignChangeDecision,
-    user: AdminUserDependency,
+    user: Annotated[User, staff(Capability.CAMPAIGNS_OPERATE)],
     session: SessionDependency,
 ) -> CampaignChangeRead:
     request = await decide_campaign_change(
@@ -149,7 +152,7 @@ async def admin_approve_campaign_change_request(
 async def admin_reject_campaign_change_request(
     request_id: UUID,
     payload: CampaignChangeDecision,
-    user: AdminUserDependency,
+    user: Annotated[User, staff(Capability.CAMPAIGNS_OPERATE)],
     session: SessionDependency,
 ) -> CampaignChangeRead:
     request = await decide_campaign_change(

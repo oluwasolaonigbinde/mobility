@@ -40,10 +40,15 @@ async function adminCampaign(page: Page, name: string) {
 
 test("admin can discover campaign commercial billing", async ({ page }) => {
   await login(page, "admin@demo.mobility.local", "DemoAdmin12345!", "admin");
-  await page
-    .getByRole("navigation", { name: "Primary" })
-    .getByRole("link", { name: /^Money/ })
-    .click();
+  // The staff menu is the rail on desktop and a drawer on a phone.
+  const menu = async () => {
+    const open = page.getByRole("button", { name: "Open menu" });
+    if (await open.isVisible()) await open.click();
+    return page.getByRole("navigation", { name: "Staff menu" }).filter({ visible: true });
+  };
+  await (await menu()).getByRole("link", { name: /^Finance/ }).click();
+  await page.waitForURL("**/admin/finance");
+  await (await menu()).getByRole("link", { name: /^Money/ }).click();
   await expect(page.getByRole("heading", { name: "Money", exact: true })).toBeVisible();
   await page.getByRole("link", { name: "Invoices", exact: true }).click();
   await page.getByRole("link", { name: "Marula Kitchens — Abuja Lunch Routes" }).click();
@@ -61,7 +66,10 @@ test("admin company update persists and is visible to the advertiser", async ({ 
   await page.getByLabel("Billing contact").fill(billingContact);
   await page.getByRole("button", { name: "Save company profile" }).click();
   await expect(page).toHaveURL(/saved=1/, { timeout: 20_000 });
-  await expect(page.getByRole("status")).toContainText("Company profile saved.");
+  // The staff shell's toast region is also a status; check the page's own message.
+  await expect(page.getByRole("status").filter({ hasText: "Company profile saved." })).toHaveText(
+    "Company profile saved.",
+  );
   await page.reload();
   await expect(page.getByLabel("Billing contact")).toHaveValue(billingContact);
 

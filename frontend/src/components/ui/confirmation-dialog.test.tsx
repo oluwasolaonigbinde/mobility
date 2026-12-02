@@ -50,3 +50,22 @@ it("uses a modal dialog, handles Escape and restores focus to its trigger", asyn
   expect(trigger).toHaveFocus();
   expect(confirm).not.toHaveBeenCalled();
 });
+
+it("keeps danger as the default tone and offers a primary tone for non-destructive changes", () => {
+  const props = {
+    open: true,
+    onOpenChange: vi.fn(),
+    title: "Change departments?",
+    description: "They sign in again.",
+    cancelLabel: "Keep",
+    confirmLabel: "Change",
+    onConfirm: vi.fn(),
+    returnFocusRef: { current: null },
+  };
+  const { rerender } = render(<ConfirmationDialog {...props} />);
+  expect(screen.getByRole("alertdialog")).toHaveClass("border-coral/40");
+  expect(screen.getByRole("button", { name: "Change" })).toHaveClass("text-coral");
+  rerender(<ConfirmationDialog {...props} tone="primary" />);
+  expect(screen.getByRole("alertdialog")).toHaveClass("border-edge");
+  expect(screen.getByRole("button", { name: "Change" })).not.toHaveClass("text-coral");
+});

@@ -7,6 +7,7 @@ import { z } from "zod";
 import { createApiClient } from "@/lib/api/client";
 import { ApiError } from "@/lib/api/errors";
 import { getSessionToken } from "@/lib/auth/session";
+import { requireStaff } from "@/lib/staff/access";
 import { adminActor, adminActivity, adminStatus, adminTone } from "@/lib/status/admin";
 import { formatDate, formatMoneyExact } from "@/lib/format";
 import { PageHeader } from "@/components/ui/page-header";
@@ -65,6 +66,7 @@ export default async function DriverHub({
       .safeParse(driverId ?? applicationId).success
   )
     notFound();
+  const canReadActivity = (await requireStaff()).can("audit.read_all");
   const api = createApiClient(await getSessionToken());
   let application;
   let driver;
@@ -147,7 +149,7 @@ export default async function DriverHub({
           })
           .catch(adminReadFailure)
       : Promise.resolve({ data: undefined }),
-    id
+    id && canReadActivity
       ? api
           .GET("/api/v1/admin/audit-events", {
             params: {
@@ -324,7 +326,7 @@ export default async function DriverHub({
           }
         />
       ) : null}
-      <HubNav sections={sections} />
+      <HubNav sections={canReadActivity ? sections : sections.filter((s) => s.id !== "activity")} />
       <div className="space-y-5">
         <HubSection id="details" title="Details">
           {!accounts.data ? (
@@ -689,7 +691,8 @@ export default async function DriverHub({
             Complaints
           </Link>
         </HubSection>
-        {application && !activity.data?.items.length && (!id || activity.data) ? null : (
+        {!canReadActivity ||
+        (application && !activity.data?.items.length && (!id || activity.data)) ? null : (
           <HubSection id="activity" title="Activity">
             {id && !activity.data ? (
               <QueueUnavailable />

@@ -455,7 +455,14 @@ def test_advertiser_temporary_password_creation_and_role_conversion_are_refused(
 
 
 @pytest.mark.parametrize("intermediate", ["suspended", "disabled"])
-@pytest.mark.parametrize("change", [{"status": "active"}, {"role": "driver"}, {"role": "admin"}])
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"status": "active"},
+        {"role": "driver"},
+        {"role": "admin", "staff_departments": ["finance"]},
+    ],
+)
 def test_pending_invite_cannot_be_bypassed_by_status_hops(
     db_client, db_sessionmaker, intermediate, change
 ):

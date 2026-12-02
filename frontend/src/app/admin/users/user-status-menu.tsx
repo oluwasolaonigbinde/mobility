@@ -14,11 +14,14 @@ export function UserStatusMenu({
   userLabel,
   status,
   role,
+  buttonClassName,
 }: {
   userId: string;
   userLabel: string;
   status: UserStatus;
   role: components["schemas"]["UserRole"];
+  /** Optional look for the trigger; the default is the quiet text action. */
+  buttonClassName?: string;
 }) {
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string>();
@@ -66,8 +69,9 @@ export function UserStatusMenu({
         onClick={() => run()}
         disabled={pending}
         className={
+          buttonClassName ??
           "micro transition-colors disabled:opacity-50 " +
-          (target === "suspended" ? "text-muted hover:text-coral" : "text-muted hover:text-green")
+            (target === "suspended" ? "text-muted hover:text-coral" : "text-muted hover:text-green")
         }
       >
         {pending ? "…" : label}

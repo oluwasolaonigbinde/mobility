@@ -161,22 +161,8 @@
         "type": "object"
       },
       "AdminBadgeSummary": {
+        "description": "Waiting work for the caller's departments only (Super Admin: all).",
         "properties": {
-          "campaigns": {
-            "minimum": 0.0,
-            "title": "Campaigns",
-            "type": "integer"
-          },
-          "drivers": {
-            "minimum": 0.0,
-            "title": "Drivers",
-            "type": "integer"
-          },
-          "money": {
-            "minimum": 0.0,
-            "title": "Money",
-            "type": "integer"
-          },
           "source_counts": {
             "additionalProperties": {
               "type": "integer"
@@ -184,29 +170,14 @@
             "title": "Source Counts",
             "type": "object"
           },
-          "support": {
-            "minimum": 0.0,
-            "title": "Support",
-            "type": "integer"
-          },
           "total": {
             "minimum": 0.0,
             "title": "Total",
-            "type": "integer"
-          },
-          "trips": {
-            "minimum": 0.0,
-            "title": "Trips",
             "type": "integer"
           }
         },
         "required": [
           "total",
-          "drivers",
-          "campaigns",
-          "trips",
-          "money",
-          "support",
           "source_counts"
         ],
         "title": "AdminBadgeSummary",
@@ -2436,6 +2407,131 @@
         "title": "AdminTripRouteRead",
         "type": "object"
       },
+      "AdminUserDetailRead": {
+        "properties": {
+          "can_change_departments": {
+            "title": "Can Change Departments",
+            "type": "boolean"
+          },
+          "can_change_status": {
+            "title": "Can Change Status",
+            "type": "boolean"
+          },
+          "email": {
+            "title": "Email",
+            "type": "string"
+          },
+          "full_name": {
+            "title": "Full Name",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "must_change_password": {
+            "title": "Must Change Password",
+            "type": "boolean"
+          },
+          "phone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone"
+          },
+          "role": {
+            "$ref": "#/components/schemas/UserRole"
+          },
+          "staff_departments": {
+            "items": {
+              "$ref": "#/components/schemas/StaffDepartment"
+            },
+            "title": "Staff Departments",
+            "type": "array"
+          },
+          "status": {
+            "$ref": "#/components/schemas/UserStatus"
+          }
+        },
+        "required": [
+          "id",
+          "email",
+          "full_name",
+          "phone",
+          "role",
+          "status",
+          "must_change_password",
+          "staff_departments",
+          "can_change_departments",
+          "can_change_status"
+        ],
+        "title": "AdminUserDetailRead",
+        "type": "object"
+      },
+      "AdminUserRead": {
+        "description": "A login as staff management sees it (REQ-346).",
+        "properties": {
+          "email": {
+            "title": "Email",
+            "type": "string"
+          },
+          "full_name": {
+            "title": "Full Name",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "must_change_password": {
+            "title": "Must Change Password",
+            "type": "boolean"
+          },
+          "phone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone"
+          },
+          "role": {
+            "$ref": "#/components/schemas/UserRole"
+          },
+          "staff_departments": {
+            "items": {
+              "$ref": "#/components/schemas/StaffDepartment"
+            },
+            "title": "Staff Departments",
+            "type": "array"
+          },
+          "status": {
+            "$ref": "#/components/schemas/UserStatus"
+          }
+        },
+        "required": [
+          "id",
+          "email",
+          "full_name",
+          "phone",
+          "role",
+          "status",
+          "must_change_password",
+          "staff_departments"
+        ],
+        "title": "AdminUserRead",
+        "type": "object"
+      },
       "AdminVehicleListResponse": {
         "properties": {
           "items": {
@@ -4171,6 +4267,20 @@
           "action": {
             "title": "Action",
             "type": "string"
+          },
+          "actor_departments": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/StaffDepartment"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actor Departments"
           },
           "actor_email": {
             "anyOf": [
@@ -7433,6 +7543,39 @@
         "title": "CampaignPerformanceRead",
         "type": "object"
       },
+      "CampaignPipeline": {
+        "properties": {
+          "active": {
+            "title": "Active",
+            "type": "integer"
+          },
+          "approved": {
+            "title": "Approved",
+            "type": "integer"
+          },
+          "ended": {
+            "title": "Ended",
+            "type": "integer"
+          },
+          "in_review": {
+            "title": "In Review",
+            "type": "integer"
+          },
+          "paused": {
+            "title": "Paused",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "in_review",
+          "approved",
+          "active",
+          "paused",
+          "ended"
+        ],
+        "title": "CampaignPipeline",
+        "type": "object"
+      },
       "CampaignReportCampaignRead": {
         "properties": {
           "id": {
@@ -8226,6 +8369,51 @@
         ],
         "title": "CancellationPositionRead",
         "type": "object"
+      },
+      "Capability": {
+        "enum": [
+          "staff.read",
+          "staff.manage",
+          "audit.read_all",
+          "system.tools",
+          "overview.read",
+          "identity.decide",
+          "identity.reveal",
+          "vehicle_documents.decide",
+          "artwork.review",
+          "installation.review",
+          "trip_checks.decide",
+          "routes.view",
+          "review_files.view",
+          "drivers.status",
+          "drivers.manage",
+          "assignments.manage",
+          "installation.submit",
+          "campaigns.review",
+          "campaigns.operate",
+          "campaigns.cancel",
+          "reports.download",
+          "bank.manage",
+          "bank.reveal",
+          "quotes.manage",
+          "invoices.manage",
+          "receipts.manage",
+          "settlements.record",
+          "funding.approve",
+          "budget.resume",
+          "pay_terms.manage",
+          "payouts.prepare",
+          "payouts.approve",
+          "payouts.automatic",
+          "pay_corrections.manage",
+          "advertisers.billing_details",
+          "advertisers.manage",
+          "complaints.handle",
+          "disputes.reply",
+          "driver_contact.manage"
+        ],
+        "title": "Capability",
+        "type": "string"
       },
       "ChangePasswordRequest": {
         "additionalProperties": false,
@@ -11831,6 +12019,34 @@
           "verified_at"
         ],
         "title": "DriverPhoneVersionRead",
+        "type": "object"
+      },
+      "DriverPipeline": {
+        "properties": {
+          "applied": {
+            "title": "Applied",
+            "type": "integer"
+          },
+          "approved": {
+            "title": "Approved",
+            "type": "integer"
+          },
+          "available": {
+            "title": "Available",
+            "type": "integer"
+          },
+          "on_a_job": {
+            "title": "On A Job",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "applied",
+          "approved",
+          "available",
+          "on_a_job"
+        ],
+        "title": "DriverPipeline",
         "type": "object"
       },
       "DriverProfileAdminUpdate": {
@@ -15881,6 +16097,16 @@
               }
             ]
           },
+          "staff": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MeStaffAccess"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "user": {
             "$ref": "#/components/schemas/UserRead"
           }
@@ -15890,6 +16116,30 @@
           "advertiser_organization"
         ],
         "title": "MeResponse",
+        "type": "object"
+      },
+      "MeStaffAccess": {
+        "properties": {
+          "capabilities": {
+            "items": {
+              "$ref": "#/components/schemas/Capability"
+            },
+            "title": "Capabilities",
+            "type": "array"
+          },
+          "departments": {
+            "items": {
+              "$ref": "#/components/schemas/StaffDepartment"
+            },
+            "title": "Departments",
+            "type": "array"
+          }
+        },
+        "required": [
+          "departments",
+          "capabilities"
+        ],
+        "title": "MeStaffAccess",
         "type": "object"
       },
       "MembershipRole": {
@@ -16183,6 +16433,251 @@
           "amount"
         ],
         "title": "OutstandingInvoiceAmountRead",
+        "type": "object"
+      },
+      "OverviewAttention": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "kind": {
+            "enum": [
+              "suspicious_trips_past_review",
+              "failed_driver_payments",
+              "expired_car_approvals",
+              "inactive_cars",
+              "system_health_alerts"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "since": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Since"
+          }
+        },
+        "required": [
+          "kind",
+          "count",
+          "since"
+        ],
+        "title": "OverviewAttention",
+        "type": "object"
+      },
+      "OverviewFigures": {
+        "properties": {
+          "active_campaigns": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Active Campaigns"
+          },
+          "cars_drove_today": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cars Drove Today"
+          },
+          "cars_on_jobs": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cars On Jobs"
+          },
+          "owed_by_advertisers": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Owed By Advertisers"
+          },
+          "owed_to_drivers": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Owed To Drivers"
+          },
+          "owed_to_drivers_on_hold": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Owed To Drivers On Hold"
+          },
+          "paid_to_drivers_this_month": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paid To Drivers This Month"
+          },
+          "received_this_month": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Received This Month"
+          }
+        },
+        "required": [
+          "active_campaigns",
+          "cars_drove_today",
+          "cars_on_jobs",
+          "received_this_month",
+          "paid_to_drivers_this_month",
+          "owed_by_advertisers",
+          "owed_to_drivers",
+          "owed_to_drivers_on_hold"
+        ],
+        "title": "OverviewFigures",
+        "type": "object"
+      },
+      "OverviewPipelines": {
+        "properties": {
+          "campaigns": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CampaignPipeline"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "drivers": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DriverPipeline"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "campaigns",
+          "drivers"
+        ],
+        "title": "OverviewPipelines",
+        "type": "object"
+      },
+      "OverviewSource": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "department": {
+            "$ref": "#/components/schemas/StaffDepartment"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "oldest_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Oldest At"
+          }
+        },
+        "required": [
+          "id",
+          "department",
+          "count",
+          "oldest_at"
+        ],
+        "title": "OverviewSource",
+        "type": "object"
+      },
+      "OverviewSummaryRead": {
+        "properties": {
+          "attention": {
+            "items": {
+              "$ref": "#/components/schemas/OverviewAttention"
+            },
+            "title": "Attention",
+            "type": "array"
+          },
+          "currency": {
+            "const": "NGN",
+            "title": "Currency",
+            "type": "string"
+          },
+          "figures": {
+            "$ref": "#/components/schemas/OverviewFigures"
+          },
+          "pipelines": {
+            "$ref": "#/components/schemas/OverviewPipelines"
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/OverviewSource"
+            },
+            "title": "Sources",
+            "type": "array"
+          }
+        },
+        "required": [
+          "currency",
+          "figures",
+          "sources",
+          "attention",
+          "pipelines"
+        ],
+        "title": "OverviewSummaryRead",
         "type": "object"
       },
       "PasswordResetComplete": {
@@ -20051,6 +20546,17 @@
         "title": "StaffComplaintUpdate",
         "type": "object"
       },
+      "StaffDepartment": {
+        "enum": [
+          "super_admin",
+          "operations",
+          "compliance",
+          "finance",
+          "customer_service"
+        ],
+        "title": "StaffDepartment",
+        "type": "string"
+      },
       "StoredFileRead": {
         "properties": {
           "checksum_sha256": {
@@ -21077,6 +21583,21 @@
             "title": "Role",
             "type": "string"
           },
+          "staff_departments": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/StaffDepartment"
+                },
+                "maxItems": 5,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Staff Departments"
+          },
           "status": {
             "$ref": "#/components/schemas/UserStatus"
           }
@@ -21095,7 +21616,7 @@
         "properties": {
           "items": {
             "items": {
-              "$ref": "#/components/schemas/UserRead"
+              "$ref": "#/components/schemas/AdminUserRead"
             },
             "title": "Items",
             "type": "array"
@@ -21240,6 +21761,21 @@
                 "type": "null"
               }
             ]
+          },
+          "staff_departments": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/StaffDepartment"
+                },
+                "maxItems": 5,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Staff Departments"
           },
           "status": {
             "anyOf": [
@@ -22840,6 +23376,22 @@
               "title": "Offset",
               "type": "integer"
             }
+          },
+          {
+            "in": "query",
+            "name": "department",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/StaffDepartment"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Department"
+            }
           }
         ],
         "responses": {
@@ -24213,6 +24765,26 @@
               "default": false,
               "title": "Oldest First",
               "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "pause",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "budget",
+                    "other"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Pause"
             }
           }
         ],
@@ -26059,6 +26631,16 @@
             "schema": {
               "default": false,
               "title": "Include Staff Added",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "bank_check_waiting",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Bank Check Waiting",
               "type": "boolean"
             }
           }
@@ -28772,6 +29354,42 @@
         ]
       }
     },
+    "/api/v1/admin/overview-summary": {
+      "get": {
+        "operationId": "staff_overview_summary_api_v1_admin_overview_summary_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OverviewSummaryRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request validation failed"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Staff Overview Summary",
+        "tags": [
+          "Navigation summaries"
+        ]
+      }
+    },
     "/api/v1/admin/payees/bank-account-versions/{version_id}/payout-verification": {
       "post": {
         "operationId": "admin_verify_bank_account_for_payout_api_v1_admin_payees_bank_account_versions__version_id__payout_verification_post",
@@ -30262,6 +30880,22 @@
               "default": false,
               "title": "Oldest First",
               "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "department",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/StaffDepartment"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Department"
             }
           }
         ],
@@ -31924,6 +32558,22 @@
               ],
               "title": "Q"
             }
+          },
+          {
+            "in": "query",
+            "name": "department",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/StaffDepartment"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Department"
+            }
           }
         ],
         "responses": {
@@ -31975,7 +32625,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/UserRead"
+                  "$ref": "#/components/schemas/AdminUserRead"
                 }
               }
             },
@@ -32004,6 +32654,52 @@
       }
     },
     "/api/v1/admin/users/{user_id}": {
+      "get": {
+        "operationId": "admin_get_user_api_v1_admin_users__user_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "User Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminUserDetailRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request validation failed"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Read a login",
+        "tags": [
+          "Admin Users"
+        ]
+      },
       "patch": {
         "operationId": "admin_update_user_api_v1_admin_users__user_id__patch",
         "parameters": [
@@ -32033,7 +32729,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/UserRead"
+                  "$ref": "#/components/schemas/AdminUserRead"
                 }
               }
             },

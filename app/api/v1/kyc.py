@@ -1,15 +1,18 @@
+from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Response, status
 
 from app.adapters.crypto import EnvelopeCryptoProvider
 from app.api.v1.dependencies import (
-    AdminUserDependency,
     DriverUserDependency,
     SessionDependency,
     SettingsDependency,
     StorageDependency,
+    staff,
 )
+from app.core.staff_access import Capability
+from app.models.user import User
 from app.schemas.kyc import (
     DriverKycSubmissionCreate,
     DriverKycSubmissionRead,
@@ -181,7 +184,7 @@ async def admin_reveal_driver_nin(
     submission_id: UUID,
     payload: SensitiveRevealRequest,
     response: Response,
-    user: AdminUserDependency,
+    user: Annotated[User, staff(Capability.IDENTITY_REVEAL)],
     session: SessionDependency,
     settings: SettingsDependency,
 ) -> NinRevealRead:
@@ -203,7 +206,7 @@ async def admin_reveal_driver_nin(
 )
 async def admin_rewrap_driver_nin(
     submission_id: UUID,
-    user: AdminUserDependency,
+    user: Annotated[User, staff(Capability.SYSTEM_TOOLS)],
     session: SessionDependency,
     settings: SettingsDependency,
 ) -> DriverKycSubmissionRead:
@@ -224,7 +227,7 @@ async def admin_rewrap_driver_nin(
 )
 async def admin_file_kyc_retention(
     payload: FileKycRetentionRequest,
-    user: AdminUserDependency,
+    user: Annotated[User, staff(Capability.SYSTEM_TOOLS)],
     session: SessionDependency,
     settings: SettingsDependency,
     storage: StorageDependency,

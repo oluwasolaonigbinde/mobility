@@ -3,8 +3,9 @@ from uuid import UUID
 
 from fastapi import APIRouter, Query, status
 
-from app.api.v1.dependencies import AdminUserDependency, DriverUserDependency, SessionDependency
+from app.api.v1.dependencies import DriverUserDependency, SessionDependency, staff
 from app.core.errors import AppError
+from app.core.staff_access import Capability
 from app.models.driver import DriverProfile
 from app.models.user import User
 from app.models.vehicle import Vehicle, VehicleStatus, VehicleType
@@ -17,6 +18,7 @@ from app.schemas.vehicles import (
     VehicleRead,
     VehicleUpdate,
 )
+from app.services.admin_authorization import require_active_admin
 from app.services.audit import create_audit_event
 from app.services.vehicles import (
     create_vehicle_for_driver_user,
@@ -116,9 +118,11 @@ async def driver_get_vehicle(
 async def admin_create_vehicle(
     user_id: UUID,
     payload: VehicleCreate,
-    current_user: AdminUserDependency,
+    current_user: Annotated[User, staff(Capability.DRIVERS_MANAGE)],
     session: SessionDependency,
 ) -> AdminVehicleRead:
+    # REQ-346 U11: recheck the capability under a lock in this transaction.
+    await require_active_admin(session, current_user.id, capability=Capability.DRIVERS_MANAGE)
     vehicle, driver_profile, user = await create_vehicle_for_driver_user(session, user_id, payload)
     await create_audit_event(
         session,
@@ -142,7 +146,7 @@ async def admin_create_vehicle(
     summary="List vehicles",
 )
 async def admin_list_vehicles(
-    current_user: AdminUserDependency,
+    current_user: Annotated[User, staff(Capability.STAFF_READ)],
     session: SessionDependency,
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
     offset: Annotated[int, Query(ge=0)] = 0,
@@ -183,7 +187,7 @@ async def admin_list_vehicles(
 )
 async def admin_get_vehicle(
     vehicle_id: UUID,
-    current_user: AdminUserDependency,
+    current_user: Annotated[User, staff(Capability.STAFF_READ)],
     session: SessionDependency,
 ) -> AdminVehicleRead:
     del current_user
@@ -206,9 +210,11 @@ async def admin_get_vehicle(
 async def admin_update_vehicle(
     vehicle_id: UUID,
     payload: VehicleUpdate,
-    current_user: AdminUserDependency,
+    current_user: Annotated[User, staff(Capability.DRIVERS_MANAGE)],
     session: SessionDependency,
 ) -> AdminVehicleRead:
+    # REQ-346 U11: recheck the capability under a lock in this transaction.
+    await require_active_admin(session, current_user.id, capability=Capability.DRIVERS_MANAGE)
     vehicle, driver_profile, user, changed_fields = await update_vehicle(
         session,
         vehicle_id,

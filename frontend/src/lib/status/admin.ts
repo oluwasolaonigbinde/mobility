@@ -121,7 +121,7 @@ const contexts: Record<string, Record<string, string>> = {
     empty: "No matching audience",
   },
   driver: { pending: "Applicant", rejected: "Not approved" },
-  campaign: { active: "Running", pending_review: "For review", finished: "Finished" },
+  campaign: { active: "Active", pending_review: "For review", finished: "Finished" },
   job: { active: "Running", accepted: "Accepted" },
   review: { pending: "Needs review", pending_review: "Needs review", archived: "Archived" },
   report: { queued: "Being prepared", processing: "Being prepared", ready: "Ready" },

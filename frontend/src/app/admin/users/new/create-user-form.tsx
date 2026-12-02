@@ -1,10 +1,11 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { startTransition, useActionState, useEffect, useRef, useState } from "react";
 import { createUserAction, type AdminActionState } from "../actions";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { cx } from "@/lib/cx";
+import { DepartmentChoice } from "./department-choice";
 
 const initialState: AdminActionState = {};
 
@@ -16,9 +17,27 @@ const ROLES = [
 export function CreateUserForm({ fixedRole }: { fixedRole?: "admin" | "driver" }) {
   const [state, formAction, pending] = useActionState(createUserAction, initialState);
   const [role, setRole] = useState<string>(fixedRole ?? "driver");
+  const form = useRef<HTMLFormElement>(null);
+
+  // A refused attempt keeps everything typed except the acting password.
+  useEffect(() => {
+    if (!state.error) return;
+    const proof = form.current?.querySelector<HTMLInputElement>('input[name="current_password"]');
+    if (proof) proof.value = "";
+  }, [state]);
 
   return (
-    <form action={formAction} className="flex flex-col gap-5" noValidate>
+    <form
+      ref={form}
+      className="flex flex-col gap-5"
+      noValidate
+      onSubmit={(event) => {
+        // Submitting by hand stops React resetting every field after the action.
+        event.preventDefault();
+        const data = new FormData(event.currentTarget);
+        startTransition(() => formAction(data));
+      }}
+    >
       {fixedRole ? (
         <input type="hidden" name="role" value={fixedRole} />
       ) : (
@@ -72,6 +91,8 @@ export function CreateUserForm({ fixedRole }: { fixedRole?: "admin" | "driver" }
         autoComplete="off"
         className="font-mono"
       />
+
+      {role === "admin" ? <DepartmentChoice /> : null}
 
       {role === "admin" ? (
         <Field

@@ -53,7 +53,7 @@ def db_sessionmaker(postgis_db_sessionmaker):
 def test_read_options_inventory_keeps_staff_dependency():
     routes = {path: route for route, path in _routes(create_app().routes) if "GET" in route.methods}
     for path in READ_OPTIONS:
-        assert "require_admin_user" in _dependency_names(routes[path]), path
+        assert "require_staff_capability" in _dependency_names(routes[path]), path
 
 
 def test_read_query_denials_leave_no_audit(db_client, db_sessionmaker, settings):

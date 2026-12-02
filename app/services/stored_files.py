@@ -21,6 +21,7 @@ from app.adapters.storage import (
 from app.core.config import Settings
 from app.core.errors import AppError
 from app.core.middleware import get_request_id
+from app.core.staff_access import Capability
 from app.models.campaign_assignment import CampaignAssignment
 from app.models.driver import DriverProfile
 from app.models.organization import (
@@ -287,7 +288,7 @@ async def create_admin_installation_upload_intent(
     storage: StorageProvider,
     settings: Settings,
 ) -> tuple[FileUploadIntent, PresignedPost]:
-    await require_active_admin(session, actor_user_id)
+    await require_active_admin(session, actor_user_id, capability=Capability.INSTALLATION_SUBMIT)
     if payload.purpose != FilePurpose.INSTALLATION_EVIDENCE:
         raise _error(
             "FILE_PURPOSE_FORBIDDEN",
@@ -566,7 +567,7 @@ async def confirm_admin_installation_upload(
     storage: StorageProvider,
     settings: Settings,
 ) -> StoredFile:
-    await require_active_admin(session, actor_user_id)
+    await require_active_admin(session, actor_user_id, capability=Capability.INSTALLATION_SUBMIT)
     scope = await _assignment_subject_scope(session, assignment_id=assignment_id)
     intent = await session.scalar(
         select(FileUploadIntent).where(
@@ -1061,6 +1062,15 @@ async def _require_current_kyc_review_file(
     )
 
 
+_ADMIN_DOWNLOAD_CAPABILITY = {
+    "kyc_review": Capability.IDENTITY_REVEAL,
+    "creative_review": Capability.REVIEW_FILES_VIEW,
+    "installation_review": Capability.REVIEW_FILES_VIEW,
+    "security_review": Capability.SYSTEM_TOOLS,
+    "incident_response": Capability.SYSTEM_TOOLS,
+}
+
+
 async def issue_admin_file_download(
     session: AsyncSession,
     *,
@@ -1071,19 +1081,16 @@ async def issue_admin_file_download(
     storage: StorageProvider,
     settings: Settings,
 ) -> PresignedGet:
-    await require_active_admin(session, actor_user_id)
-    if access_purpose not in {
-        "creative_review",
-        "kyc_review",
-        "installation_review",
-        "security_review",
-        "incident_response",
-    }:
+    capability = _ADMIN_DOWNLOAD_CAPABILITY.get(access_purpose)
+    if capability is None:
         raise _error(
             "FILE_ACCESS_PURPOSE_FORBIDDEN",
             "The requested file-access purpose is not allowed for this role",
             status.HTTP_403_FORBIDDEN,
         )
+    # REQ-346 M4: the declared purpose decides the capability; the purpose must
+    # still match the file below.
+    await require_active_admin(session, actor_user_id, capability=capability)
     stored_file = await session.scalar(
         select(StoredFile).where(
             StoredFile.id == file_id,

@@ -10,6 +10,7 @@ import pytest
 from sqlalchemy import func, select
 
 from app.core.errors import AppError
+from app.core.staff_access import Capability
 from app.models.user import User, UserRole, UserStatus
 from app.services.admin_authorization import require_active_admin
 from app.services.billing import authority as billing_authority
@@ -33,6 +34,7 @@ async def _seed_admin(sessionmaker, call_site: str, mode: str) -> User:
             password_hash="unused",
             full_name=f"Original {call_site}",
             role=UserRole.ADMIN,
+            staff_departments=["super_admin"],
             status=UserStatus.ACTIVE,
         )
         session.add(admin)
@@ -99,6 +101,14 @@ class _StopAfterAuthorization(Exception):
     pass
 
 
+async def _real_authority(session, actor_user_id: UUID, **kwargs) -> None:
+    """The canonical recheck in place of either patched name (the report
+    operator check takes no capability)."""
+    await require_active_admin(
+        session, actor_user_id, capability=kwargs.get("capability", Capability.STAFF_READ)
+    )
+
+
 async def _disable_first(
     sessionmaker, *, admin: User, call_site: str, settings, monkeypatch
 ) -> None:
@@ -140,7 +150,7 @@ async def _disable_first(
             "require_report_operator"
             if service_name == "report_scheduling"
             else "require_active_admin",
-            require_active_admin,
+            _real_authority,
         )
         disable_task = asyncio.create_task(disable())
         await asyncio.wait_for(disable_locked.wait(), timeout=2)
@@ -166,10 +176,14 @@ async def _write_first(sessionmaker, *, admin: User, call_site: str, settings, m
     backend_pids: dict[str, int] = {}
     timeline: list[str] = []
 
-    async def probed_authority(session, actor_user_id: UUID) -> None:
-        await require_active_admin(session, actor_user_id)
+    async def probed_authority(session, actor_user_id: UUID, **kwargs) -> None:
+        await require_active_admin(
+            session, actor_user_id, capability=kwargs.get("capability", Capability.STAFF_READ)
+        )
         write_locked.set()
         await release_write.wait()
+        # Recorded before the write's transaction ends (commit or rollback).
+        timeline.append("write_released")
         raise _StopAfterAuthorization
 
     async def write() -> None:
@@ -182,16 +196,16 @@ async def _write_first(sessionmaker, *, admin: User, call_site: str, settings, m
                     actor_user_id=admin.id,
                     settings=settings,
                 )
-        timeline.append("write_committed")
 
     async def disable() -> None:
         async with sessionmaker() as session, session.begin():
             backend_pids["disable"] = await _backend_pid(session)
             disable_started.set()
             user = await session.scalar(select(User).where(User.id == admin.id).with_for_update())
+            # Recorded once the lock is granted, which needs the write to have ended.
+            timeline.append("disable_locked")
             assert user is not None
             user.status = UserStatus.DISABLED
-        timeline.append("disable_committed")
 
     service_name, _ = call_site.rsplit(".", maxsplit=1)
     with monkeypatch.context() as patch:
@@ -217,7 +231,10 @@ async def _write_first(sessionmaker, *, admin: User, call_site: str, settings, m
     persisted = await _load_user(sessionmaker, admin.id)
     assert persisted.full_name == f"Original {call_site}"
     assert persisted.status == UserStatus.DISABLED
-    assert timeline == ["write_committed", "disable_committed"]
+    # Causal order, not task scheduling: the two Python tasks race once the
+    # write's transaction ends, so appends made after each connection closes
+    # can land in either order (seen at HEAD under load).
+    assert timeline == ["write_released", "disable_locked"]
 
 
 async def _rollback_releases_lock(
@@ -229,10 +246,14 @@ async def _rollback_releases_lock(
     backend_pids: dict[str, int] = {}
     timeline: list[str] = []
 
-    async def probed_authority(session, actor_user_id: UUID) -> None:
-        await require_active_admin(session, actor_user_id)
+    async def probed_authority(session, actor_user_id: UUID, **kwargs) -> None:
+        await require_active_admin(
+            session, actor_user_id, capability=kwargs.get("capability", Capability.STAFF_READ)
+        )
         write_locked.set()
         await release_write.wait()
+        # Recorded before the write's transaction ends (commit or rollback).
+        timeline.append("write_released")
         raise RuntimeError("forced protected-write failure")
 
     async def write() -> None:
@@ -247,16 +268,16 @@ async def _rollback_releases_lock(
                 )
         except RuntimeError as exc:
             assert str(exc) == "forced protected-write failure"
-        timeline.append("write_rolled_back")
 
     async def disable() -> None:
         async with sessionmaker() as session, session.begin():
             backend_pids["disable"] = await _backend_pid(session)
             disable_started.set()
             user = await session.scalar(select(User).where(User.id == admin.id).with_for_update())
+            # Recorded once the lock is granted, which needs the write to have ended.
+            timeline.append("disable_locked")
             assert user is not None
             user.status = UserStatus.DISABLED
-        timeline.append("disable_committed")
 
     service_name, _ = call_site.rsplit(".", maxsplit=1)
     with monkeypatch.context() as patch:
@@ -282,7 +303,10 @@ async def _rollback_releases_lock(
     persisted = await _load_user(sessionmaker, admin.id)
     assert persisted.full_name == f"Original {call_site}"
     assert persisted.status == UserStatus.DISABLED
-    assert timeline == ["write_rolled_back", "disable_committed"]
+    # Causal order, not task scheduling: the two Python tasks race once the
+    # write's transaction ends, so appends made after each connection closes
+    # can land in either order (seen at HEAD under load).
+    assert timeline == ["write_released", "disable_locked"]
 
 
 RACE_CLASSES: dict[str, Callable[..., Awaitable[None]]] = {
@@ -322,6 +346,7 @@ def test_approved_credit_locks_equal_and_swapped_admins_sorted_unique(
                 password_hash="unused",
                 full_name="First Billing Admin",
                 role=UserRole.ADMIN,
+                staff_departments=["super_admin"],
                 status=UserStatus.ACTIVE,
             )
             second = User(
@@ -330,6 +355,7 @@ def test_approved_credit_locks_equal_and_swapped_admins_sorted_unique(
                 password_hash="unused",
                 full_name="Second Billing Admin",
                 role=UserRole.ADMIN,
+                staff_departments=["super_admin"],
                 status=UserStatus.ACTIVE,
             )
             session.add_all((first, second))
@@ -338,11 +364,11 @@ def test_approved_credit_locks_equal_and_swapped_admins_sorted_unique(
         calls: dict[str, list[UUID]] = {}
         real_authority = require_active_admin
 
-        async def tracked_authority(session, actor_user_id: UUID) -> None:
+        async def tracked_authority(session, actor_user_id: UUID, **kwargs) -> None:
             task = asyncio.current_task()
             assert task is not None
             calls.setdefault(task.get_name(), []).append(actor_user_id)
-            await real_authority(session, actor_user_id)
+            await real_authority(session, actor_user_id, **kwargs)
 
         monkeypatch.setattr(billing_authority, "require_active_admin", tracked_authority)
 

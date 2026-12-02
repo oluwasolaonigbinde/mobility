@@ -12,6 +12,7 @@ from starlette import status
 
 from app.core.config import Settings
 from app.core.errors import AppError
+from app.core.staff_access import Capability
 from app.models.contact import (
     DriverPhoneVersion,
     ManualContactTaskStatus,
@@ -357,7 +358,7 @@ async def record_phone_verification(
     from app.services.users import _lock_users
 
     await _lock_users(session, {actor_user_id, user_id})
-    await require_active_admin(session, actor_user_id)
+    await require_active_admin(session, actor_user_id, capability=Capability.DRIVER_CONTACT_MANAGE)
     profile, user = await _locked_driver_context(session, user_id=user_id)
     phone = await _latest_phone_version(session, driver_profile_id=profile.id, lock=True)
     challenge = await session.scalar(
@@ -757,17 +758,6 @@ async def complete_manual_driver_contact_task(
     note: str,
     settings: Settings,
 ) -> ManualDriverContactTask:
-    if (
-        await session.scalar(
-            select(User.id).where(
-                User.id == actor_user_id,
-                User.role == UserRole.ADMIN,
-                User.status == UserStatus.ACTIVE,
-            )
-        )
-        is None
-    ):
-        raise AppError("FORBIDDEN_ROLE", "Admin role is required", status_code=403)
     normalized_note = note.strip()
     if outcome not in {"attempted", "reached", "failed"} or not normalized_note:
         raise AppError(
@@ -791,7 +781,7 @@ async def complete_manual_driver_contact_task(
     from app.services.users import _lock_users
 
     users = await _lock_users(session, {actor_user_id, identity.user_id})
-    await require_active_admin(session, actor_user_id)
+    await require_active_admin(session, actor_user_id, capability=Capability.DRIVER_CONTACT_MANAGE)
     driver = users.get(identity.user_id)
     authority = await _manual_contact_authority(
         session, driver_profile_id=identity.driver_profile_id, purpose=identity.purpose

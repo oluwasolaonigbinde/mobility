@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from starlette import status
 
 from app.core.errors import AppError
+from app.core.staff_access import Capability
 from app.db.integrity import integrity_constraint_name
 from app.models.campaign_assignment import CampaignAssignment
 from app.models.driver import DriverProfile
@@ -118,7 +119,7 @@ async def record_physical_spot_check(
     """Record the inspector's result once; a failure raises the ordinary pay hold."""
     from app.services.admin_authorization import require_active_admin
 
-    await require_active_admin(session, actor_user_id)
+    await require_active_admin(session, actor_user_id, capability=Capability.TRIP_CHECKS_DECIDE)
     if outcome not in {"passed", "failed"} or not note.strip():
         raise AppError(
             "EVIDENCE_VERIFICATION_OUTCOME_INVALID",

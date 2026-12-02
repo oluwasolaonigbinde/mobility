@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
 from app.core.errors import AppError
+from app.core.staff_access import Capability
 from app.models.audit import AuditEvent
 from app.models.billing import BudgetCampaignTransition
 from app.models.campaign import Campaign, CampaignCreative
@@ -126,7 +127,7 @@ async def resume_campaign(
     session: AsyncSession, *, campaign_id: UUID, actor_user_id: UUID, pause_id: UUID, reason: str
 ) -> Campaign:
     await acquire_campaign_terms_lock(session, campaign_id)
-    await require_active_admin(session, actor_user_id)
+    await require_active_admin(session, actor_user_id, capability=Capability.CAMPAIGNS_OPERATE)
     reason = reason.strip()
     if not reason or len(reason) > 1000:
         raise AppError(

@@ -2,6 +2,7 @@ import { render, screen } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { ApiError } from "@/lib/api/errors";
 const mocks = vi.hoisted(() => ({
+  caps: ["audit.read_all"],
   get: vi.fn(),
   notFound: vi.fn(() => {
     throw new Error("NOT_FOUND");
@@ -13,6 +14,12 @@ vi.mock("next/navigation", async (importOriginal) => ({
 }));
 vi.mock("@/lib/api/client", () => ({ createApiClient: () => ({ GET: mocks.get }) }));
 vi.mock("@/lib/auth/session", () => ({ getSessionToken: async () => "token" }));
+vi.mock("@/lib/auth/current-user", () => ({
+  requireRole: async () => ({
+    user: { id: "staff", role: "admin" },
+    staff: { departments: ["super_admin"], capabilities: mocks.caps },
+  }),
+}));
 vi.mock("./company/actions", () => ({ updateCompanyAction: vi.fn() }));
 vi.mock("../../users/user-status-menu", () => ({
   UserStatusMenu: () => <button>Account actions</button>,
@@ -333,4 +340,15 @@ it.each([
   render(await run());
   expect(screen.getByText(new RegExp(label))).toBeVisible();
   expect(screen.queryByText(/Unknown status/)).toBeNull();
+});
+
+it("skips the activity log for staff without access to the full log", async () => {
+  mocks.caps = [];
+  try {
+    render(await run());
+    expect(mocks.get).not.toHaveBeenCalledWith("/api/v1/admin/audit-events", expect.anything());
+    expect(screen.queryByRole("heading", { name: "Activity" })).toBeNull();
+  } finally {
+    mocks.caps = ["audit.read_all"];
+  }
 });

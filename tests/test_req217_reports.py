@@ -664,6 +664,7 @@ def test_automatic_weekly_final_and_staff_rerun_share_one_report_object(
                     full_name=REPORT_ACTOR_NAME,
                     password_hash=REPORT_ACTOR_PASSWORD,
                     role=UserRole.ADMIN,
+                    staff_departments=["super_admin"],
                     status=UserStatus.DISABLED,
                 )
             )

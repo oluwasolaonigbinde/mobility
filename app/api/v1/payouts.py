@@ -5,12 +5,13 @@ from uuid import UUID
 from fastapi import APIRouter, Body, Query, status
 
 from app.api.v1.dependencies import (
-    AdminUserDependency,
     DriverUserDependency,
     SessionDependency,
     SettingsDependency,
+    staff,
 )
 from app.core.errors import AppError
+from app.core.staff_access import Capability
 from app.models.payout import (
     CampaignPayoutRule,
     CampaignPayoutRuleRevision,
@@ -23,6 +24,7 @@ from app.models.payout import (
     PayoutCorrectionOrder,
     PayoutCorrectionOrderStatus,
 )
+from app.models.user import User
 from app.schemas.campaigns import ensure_timezone_aware
 from app.schemas.disbursements import PayoutNegativeAdjustment
 from app.schemas.payouts import (
@@ -52,6 +54,7 @@ from app.schemas.payouts import (
     RecomputePayoutDayRequest,
     RecomputePayoutDayResult,
 )
+from app.services.admin_authorization import require_active_admin
 from app.services.audit import create_audit_event
 from app.services.payout_adjustments import record_negative_adjustment
 from app.services.payout_corrections import (
@@ -261,7 +264,7 @@ async def payout_calculation_response(
 )
 async def admin_list_campaign_payout_rules(
     campaign_id: UUID,
-    current_user: AdminUserDependency,
+    current_user: Annotated[User, staff(Capability.STAFF_READ)],
     session: SessionDependency,
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
     offset: Annotated[int, Query(ge=0)] = 0,
@@ -291,7 +294,7 @@ async def admin_list_campaign_payout_rules(
 async def admin_get_campaign_payout_rule(
     campaign_id: UUID,
     rule_id: UUID,
-    current_user: AdminUserDependency,
+    current_user: Annotated[User, staff(Capability.STAFF_READ)],
     session: SessionDependency,
 ) -> CampaignPayoutRuleRead:
     del current_user
@@ -308,9 +311,11 @@ async def admin_get_campaign_payout_rule(
 async def admin_publish_payout_v4_revision(
     campaign_id: UUID,
     payload: CampaignPayoutV4RevisionCreate,
-    current_user: AdminUserDependency,
+    current_user: Annotated[User, staff(Capability.PAY_TERMS_MANAGE)],
     session: SessionDependency,
 ) -> CampaignPayoutRuleRevisionRead:
+    # REQ-346 U11: recheck the capability under a lock in this transaction.
+    await require_active_admin(session, current_user.id, capability=Capability.PAY_TERMS_MANAGE)
     revision, previous, created_rule = await publish_payout_v4_revision(
         session,
         campaign_id=campaign_id,
@@ -356,7 +361,7 @@ async def admin_publish_payout_v4_revision(
 async def admin_list_payout_rule_revisions(
     campaign_id: UUID,
     rule_id: UUID,
-    current_user: AdminUserDependency,
+    current_user: Annotated[User, staff(Capability.STAFF_READ)],
     session: SessionDependency,
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
     offset: Annotated[int, Query(ge=0)] = 0,
@@ -386,11 +391,15 @@ async def admin_list_payout_rule_revisions(
 )
 async def admin_calculate_trip_payout(
     trip_id: UUID,
-    current_user: AdminUserDependency,
+    current_user: Annotated[User, staff(Capability.PAY_CORRECTIONS_MANAGE)],
     session: SessionDependency,
     settings: SettingsDependency,
     payload: Annotated[CalculatePayoutRequest | None, Body()] = None,
 ) -> PayoutCalculationRead:
+    # REQ-346 U11: recheck the capability under a lock in this transaction.
+    await require_active_admin(
+        session, current_user.id, capability=Capability.PAY_CORRECTIONS_MANAGE
+    )
     calculation, ledger_entry, created = await calculate_trip_payout(
         session,
         trip_id=trip_id,
@@ -421,7 +430,7 @@ async def admin_calculate_trip_payout(
     summary="List payout calculations",
 )
 async def admin_list_payout_calculations(
-    current_user: AdminUserDependency,
+    current_user: Annotated[User, staff(Capability.STAFF_READ)],
     session: SessionDependency,
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
     offset: Annotated[int, Query(ge=0)] = 0,
@@ -557,7 +566,7 @@ async def driver_list_earnings_ledger(
 )
 async def admin_recompute_payout_day(
     payload: RecomputePayoutDayRequest,
-    current_user: AdminUserDependency,
+    current_user: Annotated[User, staff(Capability.PAY_CORRECTIONS_MANAGE)],
     session: SessionDependency,
     settings: SettingsDependency,
 ) -> RecomputePayoutDayResult:
@@ -621,7 +630,7 @@ def correction_order_audit_values(order: PayoutCorrectionOrder) -> dict:
     summary="Dry-run projection of one campaign/Lagos-day recompute",
 )
 async def admin_project_payout_day(
-    current_user: AdminUserDependency,
+    current_user: Annotated[User, staff(Capability.STAFF_READ)],
     session: SessionDependency,
     settings: SettingsDependency,
     campaign_id: UUID,
@@ -649,7 +658,7 @@ async def admin_project_payout_day(
 )
 async def admin_create_correction_order(
     payload: PayoutCorrectionOrderCreate,
-    current_user: AdminUserDependency,
+    current_user: Annotated[User, staff(Capability.PAY_CORRECTIONS_MANAGE)],
     session: SessionDependency,
     settings: SettingsDependency,
 ) -> PayoutCorrectionOrderRead:
@@ -683,7 +692,7 @@ async def admin_create_correction_order(
     summary="List payout correction orders",
 )
 async def admin_list_correction_orders(
-    current_user: AdminUserDependency,
+    current_user: Annotated[User, staff(Capability.STAFF_READ)],
     session: SessionDependency,
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
     offset: Annotated[int, Query(ge=0)] = 0,
@@ -723,7 +732,7 @@ async def admin_list_correction_orders(
 )
 async def admin_get_correction_order(
     order_id: UUID,
-    current_user: AdminUserDependency,
+    current_user: Annotated[User, staff(Capability.STAFF_READ)],
     session: SessionDependency,
 ) -> PayoutCorrectionOrderRead:
     del current_user
@@ -740,7 +749,7 @@ async def admin_get_correction_order(
 async def admin_record_negative_adjustment(
     entry_id: UUID,
     payload: PayoutNegativeAdjustment,
-    current_user: AdminUserDependency,
+    current_user: Annotated[User, staff(Capability.PAY_CORRECTIONS_MANAGE)],
     session: SessionDependency,
 ) -> EarningsLedgerEntryRead:
     entry = await record_negative_adjustment(
@@ -765,7 +774,7 @@ async def admin_record_negative_adjustment(
 async def admin_approve_correction_order(
     order_id: UUID,
     payload: PayoutCorrectionOrderApproveRequest,
-    current_user: AdminUserDependency,
+    current_user: Annotated[User, staff(Capability.PAY_CORRECTIONS_MANAGE)],
     session: SessionDependency,
     settings: SettingsDependency,
 ) -> PayoutCorrectionOrderRead:

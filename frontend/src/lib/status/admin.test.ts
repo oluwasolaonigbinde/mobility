@@ -31,7 +31,7 @@ it("matches advertiser receipt labels without implying an unchecked payment is c
 it("uses context-specific staff words without leaking internal keys", () => {
   expect(adminStatus("pending", "driver")).toBe("Applicant");
   expect(adminStatus("pending_review", "campaign")).toBe("For review");
-  expect(adminStatus("active", "campaign")).toBe("Running");
+  expect(adminStatus("active", "campaign")).toBe("Active");
   expect(adminStatus("reserved")).toBe("Waiting for approval");
   expect(adminStatus("open", "review")).toBe("Needs attention");
   expect(adminStatus("confirmed", "review")).toBe("Problem confirmed");

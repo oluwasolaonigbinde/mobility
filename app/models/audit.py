@@ -49,6 +49,9 @@ class AuditEvent(Base):
         server_default=text("'{}'"),
         nullable=False,
     )
+    # REQ-346: the actor's staff departments when the event was written (the
+    # authority used); null for actors that are not staff or for no actor.
+    actor_departments: Mapped[list[str] | None] = mapped_column(postgresql.ARRAY(String(32)))
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         server_default=func.now(),

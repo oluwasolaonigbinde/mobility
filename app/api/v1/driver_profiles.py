@@ -3,8 +3,9 @@ from uuid import UUID
 
 from fastapi import APIRouter, Query, status
 
-from app.api.v1.dependencies import AdminUserDependency, DriverUserDependency, SessionDependency
+from app.api.v1.dependencies import DriverUserDependency, SessionDependency, staff
 from app.core.errors import AppError
+from app.core.staff_access import Capability
 from app.models.driver import DriverOnboardingStatus, DriverProfile
 from app.models.user import User
 from app.schemas.drivers import (
@@ -15,6 +16,7 @@ from app.schemas.drivers import (
     DriverProfileRead,
     DriverProfileSelfUpdate,
 )
+from app.services.admin_authorization import require_active_admin
 from app.services.audit import create_audit_event
 from app.services.drivers import (
     create_driver_profile,
@@ -99,9 +101,11 @@ async def patch_current_driver_profile(
 async def admin_create_driver_profile(
     user_id: UUID,
     payload: DriverProfileCreate,
-    current_user: AdminUserDependency,
+    current_user: Annotated[User, staff(Capability.DRIVERS_MANAGE)],
     session: SessionDependency,
 ) -> AdminDriverProfileRead:
+    # REQ-346 U11: recheck the capability under a lock in this transaction.
+    await require_active_admin(session, current_user.id, capability=Capability.DRIVERS_MANAGE)
     profile, user = await create_driver_profile(session, user_id, payload)
     await create_audit_event(
         session,
@@ -121,7 +125,7 @@ async def admin_create_driver_profile(
     summary="List driver profiles",
 )
 async def admin_list_driver_profiles(
-    current_user: AdminUserDependency,
+    current_user: Annotated[User, staff(Capability.STAFF_READ)],
     session: SessionDependency,
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
     offset: Annotated[int, Query(ge=0)] = 0,
@@ -155,7 +159,7 @@ async def admin_list_driver_profiles(
 )
 async def admin_get_driver_profile(
     driver_profile_id: UUID,
-    current_user: AdminUserDependency,
+    current_user: Annotated[User, staff(Capability.STAFF_READ)],
     session: SessionDependency,
 ) -> AdminDriverProfileRead:
     del current_user
@@ -178,9 +182,19 @@ async def admin_get_driver_profile(
 async def admin_update_driver_profile(
     driver_profile_id: UUID,
     payload: DriverProfileAdminUpdate,
-    current_user: AdminUserDependency,
+    current_user: Annotated[User, staff(Capability.DRIVERS_STATUS, Capability.DRIVERS_MANAGE)],
     session: SessionDependency,
 ) -> AdminDriverProfileRead:
+    # REQ-346 M3: approve, reject or suspend (onboarding_status) is drivers.status;
+    # any other field is drivers.manage; a patch needs every one it implicates.
+    changes = payload.model_dump(exclude_unset=True)
+    needed = []
+    if "onboarding_status" in changes:
+        needed.append(Capability.DRIVERS_STATUS)
+    if set(changes) - {"onboarding_status"} or not changes:
+        needed.append(Capability.DRIVERS_MANAGE)
+    for capability in needed:
+        await require_active_admin(session, current_user.id, capability=capability)
     profile, user, changed_fields = await update_driver_profile(
         session,
         driver_profile_id,

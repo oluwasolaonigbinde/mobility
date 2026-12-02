@@ -267,9 +267,50 @@ def create_test_user(
     role: UserRole = UserRole.ADMIN,
     user_status: UserStatus = UserStatus.ACTIVE,
     phone: str | None = None,
+    staff_departments: list[str] | None = None,
+    legacy_schema: bool = False,
 ) -> User:
+    """Staff logins default to Super Admin (REQ-346); pass departments to narrow.
+
+    `legacy_schema` seeds the stable 0106 baseline columns for migration tests
+    that stop before later user columns (staff departments, 0124); upgrading
+    to head then makes existing staff Super Admins. The returned user is not
+    attached to a session."""
+    if staff_departments is None:
+        staff_departments = ["super_admin"] if role == UserRole.ADMIN else []
+
     async def create() -> User:
         async with db_sessionmaker() as session:
+            if legacy_schema:
+                user = User(
+                    id=uuid4(),
+                    email=normalize_email(email),
+                    password_hash=hash_password(password),
+                    full_name=full_name,
+                    phone=phone,
+                    role=role,
+                    status=user_status,
+                    staff_departments=[],
+                    session_version=1,
+                )
+                await session.execute(
+                    text(
+                        "INSERT INTO users "
+                        "(id, email, password_hash, full_name, phone, role, status) "
+                        "VALUES (:id, :email, :password_hash, :full_name, :phone, :role, :status)"
+                    ),
+                    {
+                        "id": user.id,
+                        "email": user.email,
+                        "password_hash": user.password_hash,
+                        "full_name": full_name,
+                        "phone": phone,
+                        "role": UserRole(role).value,
+                        "status": UserStatus(user_status).value,
+                    },
+                )
+                await session.commit()
+                return user
             user = User(
                 email=normalize_email(email),
                 password_hash=hash_password(password),
@@ -277,6 +318,7 @@ def create_test_user(
                 phone=phone,
                 role=role,
                 status=user_status,
+                staff_departments=staff_departments,
             )
             session.add(user)
             await session.commit()

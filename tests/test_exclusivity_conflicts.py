@@ -36,6 +36,7 @@ from test_trips import create_trip_ready_graph
 import app.services.campaign_assignments as assignments_service
 import app.services.trips as trips_service
 from app.core.errors import AppError
+from app.core.staff_access import Capability
 from app.models.audit import AuditEvent
 from app.models.campaign import CampaignStatus, CreativeStatus
 from app.models.campaign_assignment import CampaignAssignment, CampaignAssignmentStatus
@@ -216,6 +217,7 @@ def test_cancel_and_admin_activation_serialize_postgres(
             try:
                 await assignments_service.activate_admin_assignment(
                     session,
+                    capability=Capability.ASSIGNMENTS_MANAGE,
                     admin_user_id=activation_admin.id,
                     assignment_id=assignment_id,
                     payload=CampaignAssignmentTransition(),
@@ -923,6 +925,7 @@ def test_concurrent_admin_activations_fail_closed_postgis(postgis_db_sessionmake
             try:
                 await assignments_service.activate_admin_assignment(
                     session,
+                    capability=Capability.ASSIGNMENTS_MANAGE,
                     admin_user_id=admin.id,
                     assignment_id=assignment_id,
                     payload=assignments_service.CampaignAssignmentTransition(metadata={}),

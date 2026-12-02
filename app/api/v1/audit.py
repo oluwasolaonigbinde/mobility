@@ -4,7 +4,9 @@ from uuid import UUID
 
 from fastapi import APIRouter, Query
 
-from app.api.v1.dependencies import AdminUserDependency, SessionDependency
+from app.api.v1.dependencies import SessionDependency, staff
+from app.core.staff_access import Capability, StaffDepartment
+from app.models.user import User
 from app.schemas.audit import AuditEventListResponse, AuditEventRead
 from app.services.audit import list_audit_events
 
@@ -13,7 +15,7 @@ router = APIRouter(prefix="/admin/audit-events", tags=["Admin Audit"])
 
 @router.get("", response_model=AuditEventListResponse, summary="List audit events")
 async def admin_list_audit_events(
-    current_user: AdminUserDependency,
+    current_user: Annotated[User, staff(Capability.AUDIT_READ_ALL)],
     session: SessionDependency,
     action: str | None = None,
     entity_type: str | None = None,
@@ -24,6 +26,7 @@ async def admin_list_audit_events(
     created_to: datetime | None = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
     offset: Annotated[int, Query(ge=0)] = 0,
+    department: StaffDepartment | None = None,
 ) -> AuditEventListResponse:
     del current_user
     rows, total = await list_audit_events(
@@ -37,6 +40,7 @@ async def admin_list_audit_events(
         created_to=created_to,
         limit=limit,
         offset=offset,
+        department=department.value if department is not None else None,
     )
     return AuditEventListResponse(
         items=[
@@ -50,6 +54,11 @@ async def admin_list_audit_events(
                 entity_id=event.entity_id,
                 metadata=event.event_metadata,
                 created_at=event.created_at,
+                actor_departments=(
+                    None
+                    if event.actor_departments is None
+                    else [StaffDepartment(value) for value in event.actor_departments]
+                ),
             )
             for event, email, name in rows
         ],

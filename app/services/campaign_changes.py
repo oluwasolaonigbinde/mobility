@@ -10,6 +10,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import AppError
+from app.core.staff_access import Capability
 from app.models.billing import CampaignFinancialAuthorization
 from app.models.campaign import Campaign, CampaignStatus
 from app.models.campaign_assignment import CampaignAssignment, CampaignAssignmentStatus
@@ -560,7 +561,7 @@ async def decide_campaign_change(
     )
     if campaign_id is not None:
         await acquire_campaign_terms_lock(session, campaign_id)
-    await require_active_admin(session, actor_user_id)
+    await require_active_admin(session, actor_user_id, capability=Capability.CAMPAIGNS_OPERATE)
     if campaign_id is None:
         raise _error("CAMPAIGN_CHANGE_NOT_FOUND", "Campaign change was not found", 404)
     campaign = await _locked_campaign(session, campaign_id)

@@ -177,7 +177,11 @@ def test_crash_before_provider_call_queries_not_found_before_same_key_resend(
     assert outcomes == ("not_found", "submitted")
 
 
-@pytest.mark.parametrize("actor_change", ({}, {"status": "disabled"}, {"role": "driver"}))
+@pytest.mark.parametrize(
+    "actor_change",
+    # Leaving staff clears the departments, as the app does (REQ-346).
+    ({}, {"status": "disabled"}, {"role": "driver", "staff_departments": []}),
+)
 def test_provider_response_lost_before_db_commit_recovers_by_query_without_resubmit(
     postgis_db_sessionmaker,
     monkeypatch,
@@ -236,7 +240,7 @@ def test_provider_response_lost_before_db_commit_recovers_by_query_without_resub
                     await release_resolver.wait()
             return result
 
-        async def capture_contender_pid(session, actor_user_id):
+        async def capture_contender_pid(session, actor_user_id, **kwargs):
             task = asyncio.current_task()
             if (
                 task is not None
@@ -245,7 +249,7 @@ def test_provider_response_lost_before_db_commit_recovers_by_query_without_resub
             ):
                 contender_pid.append(await session.scalar(select(func.pg_backend_pid())))
                 contender_pid_ready.set()
-            return await original_require_admin(session, actor_user_id)
+            return await original_require_admin(session, actor_user_id, **kwargs)
 
         async def observe_contender_lock_wait():
             await contender_pid_ready.wait()

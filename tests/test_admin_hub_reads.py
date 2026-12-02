@@ -375,4 +375,4 @@ def test_hub_read_uuid_bounds_and_generated_authorization(db_client, db_sessionm
         assert (
             inventory[path].principal == Principal.ADMIN and inventory[path].action == Action.READ
         )
-        assert "require_admin_user" in inventory[path].dependency_names
+        assert "require_staff_capability" in inventory[path].dependency_names

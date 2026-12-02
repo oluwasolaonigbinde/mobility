@@ -42,8 +42,11 @@ export function RerunReportForm({ campaignId, staffId }: { campaignId: string; s
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ client_request_id: identity }),
       });
-      await response.json();
+      const body = (await response.json()) as { error?: { code?: string; message?: string } };
       if (!response.ok) {
+        // A department refusal is final for this person; keep the request id as it was.
+        if (body?.error?.code === "FORBIDDEN_DEPARTMENT" && body.error.message)
+          throw new Error(body.error.message);
         if (response.status >= 400 && response.status < 500) {
           setRequestId(null);
           try {

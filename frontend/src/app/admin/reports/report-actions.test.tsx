@@ -37,3 +37,27 @@ it("does not restore another staff member's request", () => {
   expect(screen.getByRole("button", { name: "Re-run" })).toBeEnabled();
   expect(screen.queryByRole("button", { name: "Check request" })).not.toBeInTheDocument();
 });
+
+it("shows a department refusal as the server words it and keeps the request id", async () => {
+  fetchMock.mockResolvedValueOnce(
+    Response.json(
+      { error: { code: "FORBIDDEN_DEPARTMENT", message: "This belongs to Operations." } },
+      { status: 403 },
+    ),
+  );
+  render(<RerunReportForm campaignId="campaign" staffId="staff" />);
+  fireEvent.click(screen.getByRole("button", { name: "Re-run" }));
+  expect(await screen.findByText("This belongs to Operations.")).toBeVisible();
+  expect(sessionStorage.getItem("campaign-report-rerun:staff:campaign")).not.toBeNull();
+  expect(refresh).not.toHaveBeenCalled();
+});
+
+it("keeps the general message for other refusals and lets a new request start", async () => {
+  fetchMock.mockResolvedValueOnce(
+    Response.json({ error: { code: "CONFLICT", message: "x" } }, { status: 409 }),
+  );
+  render(<RerunReportForm campaignId="campaign" staffId="staff" />);
+  fireEvent.click(screen.getByRole("button", { name: "Re-run" }));
+  expect(await screen.findByText(/We couldn't confirm this request/)).toBeVisible();
+  expect(sessionStorage.getItem("campaign-report-rerun:staff:campaign")).toBeNull();
+});

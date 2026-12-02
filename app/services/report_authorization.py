@@ -3,6 +3,7 @@ from uuid import UUID
 from sqlalchemy import select
 
 from app.core.errors import AppError
+from app.core.staff_access import Capability
 from app.models.user import User
 from app.services.admin_authorization import require_active_admin
 
@@ -26,7 +27,7 @@ def is_report_automation_user(user: User | None) -> bool:
 
 async def require_report_operator(session, actor_user_id: UUID) -> None:
     if actor_user_id != REPORT_ACTOR_ID:
-        await require_active_admin(session, actor_user_id)
+        await require_active_admin(session, actor_user_id, capability=Capability.CAMPAIGNS_OPERATE)
         return
     user = await session.scalar(
         select(User)

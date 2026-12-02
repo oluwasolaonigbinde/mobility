@@ -16,6 +16,7 @@ from test_campaign_changes import _service_confirmation_payload
 from test_receipt_allocations import _accepted_terms
 
 from app.core.errors import AppError
+from app.core.staff_access import Capability
 from app.models.billing import PaymentClass
 from app.models.campaign import Campaign, CampaignStatus
 from app.models.campaign_assignment import CampaignAssignment
@@ -157,6 +158,7 @@ def test_cross_campaign_activation_serializes_and_finished_job_cannot_revive(
                 try:
                     row = await assignments.activate_admin_assignment(
                         session,
+                        capability=Capability.ASSIGNMENTS_MANAGE,
                         admin_user_id=admin.id,
                         assignment_id=identities[index],
                         payload=CampaignAssignmentTransition(),

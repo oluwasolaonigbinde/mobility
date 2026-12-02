@@ -9,9 +9,10 @@ from uuid import uuid4
 import pytest
 from conftest import create_test_user
 
-from app.api.v1.dependencies import require_admin_user
+from app.api.v1.dependencies import StaffGate
 from app.core.errors import AppError
 from app.core.security import create_access_token
+from app.core.staff_access import Capability
 from app.models.user import User, UserRole, UserStatus
 from app.services.auth import (
     AuthCommandError,
@@ -136,11 +137,18 @@ def test_valid_bearer_for_a_missing_user_is_an_invalid_token(db_client, settings
     assert response.json()["error"]["code"] == "INVALID_TOKEN"
 
 
-def test_require_admin_user_refuses_an_inactive_admin() -> None:
-    admin = User(role=UserRole.ADMIN, status=UserStatus.SUSPENDED)
+def test_staff_gate_refuses_an_inactive_admin() -> None:
+    admin = User(
+        role=UserRole.ADMIN, status=UserStatus.SUSPENDED, staff_departments=["super_admin"]
+    )
 
     with pytest.raises(AppError) as refused:
-        require_admin_user(admin)
+        StaffGate((Capability.STAFF_READ,))(admin)
 
     assert refused.value.code == "USER_NOT_ACTIVE"
     assert refused.value.status_code == 403
+
+
+def test_staff_gate_cannot_be_declared_without_a_capability() -> None:
+    with pytest.raises(ValueError):
+        StaffGate(())

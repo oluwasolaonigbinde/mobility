@@ -55,6 +55,7 @@ async def _prepare_cross_trip_batch(
         password_hash=graphs[0].admin.password_hash,
         full_name="R21 Checker",
         role="admin",
+        staff_departments=["super_admin"],
         status="active",
     )
     requester = graphs[0].admin
@@ -64,6 +65,7 @@ async def _prepare_cross_trip_batch(
             password_hash=graphs[0].admin.password_hash,
             full_name="R21 Requester",
             role="admin",
+            staff_departments=["super_admin"],
             status="active",
         )
     async with sessionmaker() as session:
@@ -519,6 +521,74 @@ def test_inactive_admin_authority_blocks_final_claim_before_adapter(
     assert code == "FORBIDDEN_ROLE"
     assert attempts == 0
     assert adapter.calls == []
+
+
+@pytest.mark.parametrize("moved_authority", ("maker", "checker"))
+def test_run_stops_when_its_preparer_or_approver_leaves_finance_before_sending(
+    postgis_db_sessionmaker,
+    settings,
+    moved_authority,
+) -> None:
+    """REQ-346 R7: the send step rechecks payouts.prepare (preparer) and
+    payouts.approve (approver); moving one of them to Operations after approval
+    stops the run before any provider effect and leaves it waiting, unsent."""
+    graph = build_graph(postgis_db_sessionmaker, f"r21-dept-{uuid4().hex[:8]}")
+    seed_assessment_authority(postgis_db_sessionmaker, graph, settings)
+    adapter = FakeDisbursementAdapter()
+
+    async def exercise():
+        batch_id, intent_ids = await _prepare_cross_trip_batch(
+            postgis_db_sessionmaker,
+            (graph,),
+            adapter,
+            distinct_requester=True,
+        )
+        async with postgis_db_sessionmaker() as session:
+            batch = await session.get(PayoutBatch, batch_id)
+            intent = await session.get(PayoutSubmissionIntent, intent_ids[0])
+            assert batch is not None and intent is not None
+            before = (batch.status, intent.state)
+            authority_ids = {
+                "maker": batch.created_by_user_id,
+                "checker": batch.approved_by_user_id,
+                "requester": intent.requested_by_user_id,
+            }
+            assert len(set(authority_ids.values())) == 3
+            # Every authority is a Finance login; then one moves to Operations.
+            for user_id in authority_ids.values():
+                user = await session.get(type(graph.admin), user_id)
+                user.staff_departments = ["finance"]
+            moved = await session.get(type(graph.admin), authority_ids[moved_authority])
+            moved.staff_departments = ["operations"]
+            await session.commit()
+        with pytest.raises(AppError) as blocked:
+            await process_payout_submission_intent(
+                postgis_db_sessionmaker,
+                intent_id=intent_ids[0],
+                adapter=adapter,
+            )
+        async with postgis_db_sessionmaker() as session:
+            batch = await session.get(PayoutBatch, batch_id)
+            intent = await session.get(PayoutSubmissionIntent, intent_ids[0])
+            after = (batch.status, intent.state)
+            attempts = int(
+                await session.scalar(
+                    select(func.count(PayoutSubmissionAttempt.id)).where(
+                        PayoutSubmissionAttempt.intent_id.in_(intent_ids)
+                    )
+                )
+                or 0
+            )
+        return blocked.value, before, after, attempts
+
+    error, before, after, attempts = asyncio.run(exercise())
+    assert error.code == "FORBIDDEN_DEPARTMENT"
+    assert "finance" in error.details["departments"]
+    assert attempts == 0
+    assert adapter.calls == []
+    # Nothing moved: the run stays approved and its payment waits unsent.
+    assert after == before
+    assert after[1] == "pending"
 
 
 async def _suspend_batch_authority(sessionmaker, batch_id, intent_id, role, admin_type):

@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
+import { useToast } from "@/components/staff/toast";
 import { Button } from "@/components/ui/button";
 import {
   releaseUnsentAction,
@@ -91,7 +92,16 @@ export function ReleaseUnsentForm({ count }: { count: number }) {
 
 /** Record how an alert was followed up. */
 export function ResolveAlertForm({ alertId }: { alertId: string }) {
-  const [state, action, pending] = useActionState(resolveAlertAction, initial);
+  const toast = useToast();
+  const [state, action, pending] = useActionState(
+    async (previous: AutomaticActionState, data: FormData) => {
+      const result = await resolveAlertAction(previous, data);
+      // The resolved alert leaves its list with this form, so the shell's toast confirms it.
+      if (result.done) toast(result.done);
+      return result;
+    },
+    initial,
+  );
   const id = `note-${alertId}`;
   return (
     <form action={action} className="space-y-2">
@@ -110,7 +120,7 @@ export function ResolveAlertForm({ alertId }: { alertId: string }) {
       <Button type="submit" disabled={pending} variant="ghost">
         Mark as followed up
       </Button>
-      <Feedback state={state} />
+      <Feedback state={{ error: state.error }} />
     </form>
   );
 }

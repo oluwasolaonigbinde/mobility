@@ -571,6 +571,7 @@ def test_settled_recovery_reference_refuses_changed_retries(
                 password_hash=graph.admin.password_hash,
                 full_name="Other admin",
                 role="admin",
+                staff_departments=["super_admin"],
                 status="active",
             )
             session.add(other)

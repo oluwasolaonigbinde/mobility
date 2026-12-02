@@ -1,35 +1,21 @@
 import { adminValueFailure } from "@/lib/api/admin-read";
 import { cache } from "react";
-import { headers } from "next/headers";
 import { createApiClient, type ApiClient } from "@/lib/api/client";
 import { getSessionToken } from "@/lib/auth/session";
 import { formatDate, formatMoneyExact } from "@/lib/format";
 import { CATEGORY_LABELS } from "@/lib/complaints/labels";
+import { alertDetail, alertLabel } from "@/lib/payouts/automatic";
 
-export const departments = [
-  "Operations",
-  "Compliance",
-  "Finance",
-  "Customer Service",
-  "Admin",
-] as const;
-export type Department = (typeof departments)[number];
-type Area = "drivers" | "campaigns" | "trips" | "money" | "support";
 export type QueueTask = {
   key: string;
-  area: Area;
   at: string;
   event: string;
   describe: () => Promise<{ name: string; reason: string; href: string }>;
+  /** An open alert its owning workspace follows up in place. */
+  alertId?: string;
 };
-type QueueRows = QueueTask[] & { total?: number };
-export type QueueCollections = Record<Department, QueueRows | undefined>;
 type Source = {
   id: string;
-  department: Department;
-  area: Area;
-  title: string;
-  href: string;
   read: (
     api: ApiClient,
     limit: number,
@@ -42,7 +28,6 @@ function present(value: string | null | undefined) {
 }
 function task(
   key: string,
-  area: Area,
   at: string | null | undefined,
   event: string,
   name: string,
@@ -50,14 +35,10 @@ function task(
   href: string,
 ): QueueTask {
   if (!at || !Number.isFinite(Date.parse(at))) throw new Error("Incomplete queue date");
-  return { key, area, at, event, describe: async () => ({ name: present(name), reason, href }) };
+  return { key, at, event, describe: async () => ({ name: present(name), reason, href }) };
 }
 function source<T extends { id: string }>(
   id: string,
-  department: Department,
-  area: Area,
-  title: string,
-  href: string,
   read: (
     api: ApiClient,
     limit: number,
@@ -67,10 +48,6 @@ function source<T extends { id: string }>(
 ): Source {
   return {
     id,
-    department,
-    area,
-    title,
-    href,
     read: async (api, limit, offset) => {
       try {
         const { data } = await read(api, limit, offset);
@@ -90,13 +67,40 @@ function source<T extends { id: string }>(
     },
   };
 }
+/** What a tracking check found, in staff words; no existing list shows exactly the trips. */
+export function trackingAlert(detail: Record<string, unknown>) {
+  const count =
+    typeof detail.count === "number" && Number.isSafeInteger(detail.count) && detail.count > 0
+      ? detail.count
+      : undefined;
+  const many = (one: string, other: string) =>
+    count === undefined
+      ? other
+      : `${count >= 1000 ? "1,000+" : count} ${count === 1 ? one : other}`;
+  switch (detail.check) {
+    case "stale_trips":
+      return {
+        name: `${many("trip has", "trips have")} not ended properly`,
+        reason: "No location for 30 minutes, or not closed after ending",
+      };
+    case "gps_telemetry_unavailable":
+      return {
+        name: "GPS check is not working",
+        reason: "It could not read location updates, so GPS health is unknown",
+      };
+    case "gps_rejections":
+      return {
+        name: `${many("location update", "location updates")} refused`,
+        reason: "A quarter or more of updates in 15 minutes",
+      };
+    default:
+      return undefined;
+  }
+}
+
 export const sources: Source[] = [
   source(
     "enquiries",
-    "Customer Service",
-    "support",
-    "New enquiries",
-    "/admin/enquiries",
     (api, limit, offset) =>
       api.GET("/api/v1/admin/campaign-enquiries", {
         params: { query: { status: "new", limit, offset } },
@@ -104,7 +108,6 @@ export const sources: Source[] = [
     (r) =>
       task(
         `enquiry:${r.id}`,
-        "support",
         r.created_at,
         "Received",
         r.company,
@@ -114,10 +117,6 @@ export const sources: Source[] = [
   ),
   source(
     "applications",
-    "Operations",
-    "drivers",
-    "Applications",
-    "/admin/drivers?tab=applicants",
     (api, limit, offset) =>
       api.GET("/api/v1/admin/driver-applications", {
         params: { query: { limit, offset, oldest_first: true } },
@@ -125,20 +124,54 @@ export const sources: Source[] = [
     (r) =>
       task(
         `application:${r.id}`,
-        "drivers",
         r.created_at,
         "Created",
         r.full_name,
         "New application",
-        `/admin/drivers/${r.driver_profile_id}?application=${r.id}#checklist`,
+        `/admin/drivers/${r.driver_profile_id}?application=${r.id}#documents`,
       ),
   ),
   source(
+    "bank_checks",
+    (api, limit, offset) =>
+      api.GET("/api/v1/admin/driver-applications", {
+        params: { query: { limit, offset, oldest_first: true, bank_check_waiting: true } },
+      }),
+    (r) =>
+      task(
+        `bank:${r.id}`,
+        r.created_at,
+        "Applied",
+        r.full_name,
+        "Bank details to check",
+        `/admin/drivers/${r.driver_profile_id}?application=${r.id}#documents`,
+      ),
+  ),
+  ...(
+    [
+      ["paused", "other", "Paused"],
+      ["budget_paused", "budget", "Paused for budget"],
+    ] as const
+  ).map(([id, pause, reason]) =>
+    source(
+      id,
+      (api, limit, offset) =>
+        api.GET("/api/v1/admin/campaigns", {
+          params: { query: { status: "paused", pause, limit, offset, oldest_first: true } },
+        }),
+      (r) =>
+        task(
+          `${id}:${r.id}`,
+          r.updated_at,
+          "Paused",
+          r.name,
+          `${reason} · ${present(r.organization.name)}`,
+          `/admin/campaigns/${r.id}#overview`,
+        ),
+    ),
+  ),
+  source(
     "cars",
-    "Operations",
-    "drivers",
-    "Cars to approve",
-    "/admin/drivers?source=cars",
     (api, limit, offset) =>
       api.GET("/api/v1/admin/vehicles", {
         params: { query: { limit, offset, status: "pending", oldest_first: true } },
@@ -146,7 +179,6 @@ export const sources: Source[] = [
     (r) =>
       task(
         `vehicle:${r.id}`,
-        "drivers",
         r.created_at,
         "Created",
         `${present(r.driver_profile.full_name)} · ${present(r.plate_number)}`,
@@ -156,10 +188,6 @@ export const sources: Source[] = [
   ),
   source(
     "trips",
-    "Operations",
-    "trips",
-    "Suspicious trips",
-    "/admin/trip-checks",
     (api, limit, offset) =>
       api.GET("/api/v1/admin/fraud-flags", {
         params: {
@@ -169,7 +197,6 @@ export const sources: Source[] = [
     (r) =>
       task(
         `trip:${r.trip_session_id}`,
-        "trips",
         r.detected_at,
         "Detected",
         present(r.driver_name),
@@ -179,10 +206,6 @@ export const sources: Source[] = [
   ),
   source(
     "campaigns",
-    "Compliance",
-    "campaigns",
-    "Campaigns for review",
-    "/admin/campaigns?tab=for-review",
     (api, limit, offset) =>
       api.GET("/api/v1/admin/campaigns/pending-review", {
         params: { query: { limit, offset, oldest_first: true } },
@@ -190,7 +213,6 @@ export const sources: Source[] = [
     (r) =>
       task(
         `campaign:${r.id}`,
-        "campaigns",
         r.created_at,
         "Created",
         r.name,
@@ -200,10 +222,6 @@ export const sources: Source[] = [
   ),
   source(
     "artwork",
-    "Compliance",
-    "campaigns",
-    "Artwork for review",
-    "/admin/campaigns?tab=for-review&source=artwork",
     (api, limit, offset) =>
       api
         .GET("/api/v1/admin/creatives/pending-review", { params: { query: { limit, offset } } })
@@ -215,7 +233,6 @@ export const sources: Source[] = [
     (r) =>
       task(
         `artwork:${r.id}`,
-        "campaigns",
         r.creative.created_at,
         "Created",
         r.campaign_name,
@@ -225,10 +242,6 @@ export const sources: Source[] = [
   ),
   source(
     "photos",
-    "Compliance",
-    "campaigns",
-    "Installation photos",
-    "/admin/campaigns?tab=for-review&source=installation",
     (api, limit, offset) =>
       api.GET("/api/v1/admin/installation-evidence/pending", {
         params: { query: { limit, offset } },
@@ -236,7 +249,6 @@ export const sources: Source[] = [
     (r) =>
       task(
         `photos:${r.id}`,
-        "campaigns",
         r.submitted_at,
         "Submitted",
         present(r.driver_name),
@@ -246,10 +258,6 @@ export const sources: Source[] = [
   ),
   source(
     "batches",
-    "Finance",
-    "money",
-    "Payment runs",
-    "/admin/money?tab=runs",
     (api, limit, offset) =>
       api.GET("/api/v1/admin/payout-batches/summaries", {
         params: { query: { limit, offset, needs_attention: true, oldest_first: true } },
@@ -257,7 +265,6 @@ export const sources: Source[] = [
     (r) =>
       task(
         `run:${r.id}`,
-        "money",
         r.created_at,
         "Created",
         `Payment run ${formatDate(r.created_at)}`,
@@ -272,35 +279,53 @@ export const sources: Source[] = [
         `/admin/money?tab=runs&batch=${r.id}`,
       ),
   ),
-  source(
-    "alerts",
-    "Finance",
-    "money",
-    "Payment problems",
-    "/admin/money?tab=automatic#problems",
-    (api, limit, offset) =>
-      api.GET("/api/v1/admin/payouts/automatic/alerts", {
-        params: { query: { limit, offset, alert_status: "open", oldest_first: true } },
-      }),
-    (r) =>
-      task(
-        `alert:${r.id}`,
-        "money",
-        r.created_at,
-        "Raised",
-        "Automatic payouts",
-        r.driver_name ? `Payment problem for ${r.driver_name}` : "Payment problem to review",
-        r.batch_id
-          ? `/admin/money?tab=automatic&batch=${r.batch_id}`
-          : "/admin/money?tab=automatic#problems",
-      ),
+  ...(
+    [
+      ["payment_alerts", "finance"],
+      ["tracking_alerts", "operations"],
+    ] as const
+  ).map(([id, department]) =>
+    source(
+      id,
+      (api, limit, offset) =>
+        api.GET("/api/v1/admin/payouts/automatic/alerts", {
+          params: {
+            query: { limit, offset, alert_status: "open", oldest_first: true, department },
+          },
+        }),
+      (r) => {
+        if (department === "operations") {
+          const tracking = trackingAlert(r.detail) ?? {
+            name: alertLabel(r.kind),
+            reason: alertDetail(r) ?? "",
+          };
+          return {
+            ...task(
+              `alert:${r.id}`,
+              r.created_at,
+              "Raised",
+              tracking.name,
+              tracking.reason,
+              "/admin/operations?source=tracking_alerts",
+            ),
+            alertId: r.id,
+          };
+        }
+        return task(
+          `alert:${r.id}`,
+          r.created_at,
+          "Raised",
+          r.driver_name ?? alertLabel(r.kind),
+          r.driver_name ? alertLabel(r.kind) : (alertDetail(r) ?? alertLabel(r.kind)),
+          r.batch_id
+            ? `/admin/money?tab=automatic&batch=${r.batch_id}`
+            : "/admin/money?tab=automatic#problems",
+        );
+      },
+    ),
   ),
   source(
     "corrections",
-    "Finance",
-    "money",
-    "Pay corrections",
-    "/admin/money?tab=corrections",
     (api, limit, offset) =>
       api.GET("/api/v1/admin/payouts/correction-orders", {
         params: { query: { limit, offset, status: "draft", oldest_first: true } },
@@ -308,7 +333,6 @@ export const sources: Source[] = [
     (r) =>
       task(
         `correction:${r.id}`,
-        "money",
         r.created_at,
         "Created",
         present(r.campaign_name),
@@ -318,10 +342,6 @@ export const sources: Source[] = [
   ),
   source(
     "complaints",
-    "Customer Service",
-    "support",
-    "Complaints",
-    "/admin/support?tab=complaints",
     (api, limit, offset) =>
       api.GET("/api/v1/admin/complaints", {
         params: { query: { limit, offset, status: "open", oldest_first: true } },
@@ -329,7 +349,6 @@ export const sources: Source[] = [
     (r) =>
       task(
         `complaint:${r.id}`,
-        "support",
         r.last_message_at,
         "Last message",
         present(r.party_name),
@@ -339,10 +358,6 @@ export const sources: Source[] = [
   ),
   source(
     "contacts",
-    "Customer Service",
-    "support",
-    "Driver contact",
-    "/admin/support?tab=contact",
     (api, limit, offset) =>
       api.GET("/api/v1/admin/manual-driver-contact-tasks", {
         params: { query: { limit, offset, history: false, open_only: true, oldest_first: true } },
@@ -350,7 +365,6 @@ export const sources: Source[] = [
     (r) =>
       task(
         `contact:${r.id}`,
-        "support",
         r.created_at,
         "Requested",
         present(r.driver_name),
@@ -360,10 +374,6 @@ export const sources: Source[] = [
   ),
   source(
     "disputes",
-    "Customer Service",
-    "support",
-    "Trip disputes",
-    "/admin/trip-checks",
     (api, limit, offset) =>
       api.GET("/api/v1/admin/fraud-disputes", {
         params: { query: { limit, offset, status: "open", oldest_first: true } },
@@ -371,7 +381,6 @@ export const sources: Source[] = [
     (r) =>
       task(
         `dispute:${r.id}`,
-        "support",
         r.created_at,
         "Submitted",
         present(r.driver_name),
@@ -381,10 +390,6 @@ export const sources: Source[] = [
   ),
   source(
     "changes",
-    "Admin",
-    "campaigns",
-    "Change requests",
-    "/admin/campaigns?tab=for-review&source=changes",
     (api, limit, offset) =>
       api.GET("/api/v1/admin/campaign-change-requests/pending", {
         params: { query: { limit, offset, status: "pending_admin" } },
@@ -392,7 +397,6 @@ export const sources: Source[] = [
     (r) =>
       task(
         `change:${r.id}`,
-        "campaigns",
         r.created_at,
         "Requested",
         present(r.campaign_name),
@@ -401,32 +405,7 @@ export const sources: Source[] = [
       ),
   ),
   source(
-    "paused",
-    "Admin",
-    "campaigns",
-    "Paused campaigns",
-    "/admin/campaigns?tab=live&source=paused",
-    (api, limit, offset) =>
-      api.GET("/api/v1/admin/campaigns", {
-        params: { query: { limit, offset, status: "paused", oldest_first: true } },
-      }),
-    (r) =>
-      task(
-        `paused:${r.id}`,
-        "campaigns",
-        r.updated_at,
-        "Updated",
-        r.name,
-        "Paused campaign",
-        `/admin/campaigns/${r.id}#overview`,
-      ),
-  ),
-  source(
     "quotes",
-    "Finance",
-    "campaigns",
-    "Quotes to send",
-    "/admin?department=Finance&source=quotes",
     (api, limit, offset) =>
       api.GET("/api/v1/admin/quote-requests/open", {
         params: { query: { limit, offset, oldest_first: true } },
@@ -434,7 +413,6 @@ export const sources: Source[] = [
     (r) =>
       task(
         `quote:${r.id}`,
-        "campaigns",
         r.requested_at,
         "Requested",
         r.campaign_name,
@@ -447,38 +425,8 @@ export const sources: Source[] = [
 export const readQueueSource = cache(async (id: string, limit: number, offset = 0) =>
   sources.find((s) => s.id === id)?.read(createApiClient(await getSessionToken()), limit, offset),
 );
-async function previewLimit() {
-  return (await headers()).get("x-cardvert-admin-path") === "/admin" ? 5 : 1;
+/** The oldest rows across several sources, for a workspace's merged list. */
+export async function readOldestAcross(ids: readonly string[], limit: number) {
+  const reads = await Promise.all(ids.map((id) => readQueueSource(id, limit, 0)));
+  return ids.map((id, index) => ({ id, read: reads[index] }));
 }
-export async function collectWorkQueue(api: ApiClient, limit = 5): Promise<QueueCollections> {
-  return combine(await Promise.all(sources.map((s) => s.read(api, limit, 0))));
-}
-function combine(reads: Awaited<ReturnType<Source["read"]>>[]): QueueCollections {
-  const empty = (): QueueRows => Object.assign([] as QueueTask[], { total: 0 });
-  const result: QueueCollections = {
-    Operations: empty(),
-    Compliance: empty(),
-    Finance: empty(),
-    "Customer Service": empty(),
-    Admin: empty(),
-  };
-  sources.forEach((source, index) => {
-    const rows = result[source.department];
-    const read = reads[index];
-    if (!read) {
-      result[source.department] = undefined;
-      return;
-    }
-    if (!rows) return;
-    rows.push(...read.items);
-    rows.total! += read.total;
-  });
-  departments.forEach((d) =>
-    result[d]?.sort((a, b) => Date.parse(a.at) - Date.parse(b.at) || a.key.localeCompare(b.key)),
-  );
-  return result;
-}
-export const readWorkQueue = cache(async () => {
-  const limit = await previewLimit();
-  return combine(await Promise.all(sources.map((s) => readQueueSource(s.id, limit))));
-});

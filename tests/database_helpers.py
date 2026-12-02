@@ -389,11 +389,16 @@ def seed_ping_graph(migration_url: str, *, future_straddling_at: datetime | None
     now = datetime.now(UTC)
     months = [add_months(month_start(now), -2), add_months(month_start(now), -1), month_start(now)]
 
-    admin = create_test_user(sessionmaker, email="mig-admin@example.com")
+    admin = create_test_user(sessionmaker, email="mig-admin@example.com", legacy_schema=True)
     advertiser = create_test_user(
-        sessionmaker, email="mig-advertiser@example.com", role=UserRole.ADVERTISER
+        sessionmaker,
+        email="mig-advertiser@example.com",
+        role=UserRole.ADVERTISER,
+        legacy_schema=True,
     )
-    driver = create_test_user(sessionmaker, email="mig-driver@example.com", role=UserRole.DRIVER)
+    driver = create_test_user(
+        sessionmaker, email="mig-driver@example.com", role=UserRole.DRIVER, legacy_schema=True
+    )
     organization, _ = create_test_organization(
         sessionmaker, owner_user_id=advertiser.id, legacy_schema=True
     )

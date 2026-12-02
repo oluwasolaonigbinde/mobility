@@ -12,6 +12,7 @@ from starlette import status
 
 from app.core.config import Settings
 from app.core.errors import AppError
+from app.core.staff_access import Capability
 from app.models.campaign import Campaign
 from app.schemas.heatmaps import (
     HeatmapFeature,
@@ -234,7 +235,7 @@ async def admin_heatmap(
     organization_id: UUID | None,
     vehicle_type: str | None,
 ) -> HeatmapFeatureCollection:
-    await require_active_admin(session, user_id)
+    await require_active_admin(session, user_id, capability=Capability.STAFF_READ)
     disclosure_tenant_id = await ensure_admin_filter_consistency(
         session,
         campaign_id=campaign_id,

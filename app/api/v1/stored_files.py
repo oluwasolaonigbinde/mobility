@@ -1,16 +1,19 @@
+from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Response, status
 
 from app.api.v1.dependencies import (
-    AdminUserDependency,
     AdvertiserUserDependency,
     DriverUserDependency,
     SessionDependency,
     SettingsDependency,
     StorageDependency,
+    staff,
 )
+from app.core.staff_access import Capability
 from app.models.stored_file import StoredFile
+from app.models.user import User
 from app.schemas.stored_files import (
     FileDownloadRead,
     FileDownloadRequest,
@@ -199,7 +202,10 @@ async def download_advertiser_file(
 async def download_admin_file(
     file_id: UUID,
     payload: FileDownloadRequest,
-    user: AdminUserDependency,
+    user: Annotated[
+        User,
+        staff(Capability.IDENTITY_REVEAL, Capability.REVIEW_FILES_VIEW, Capability.SYSTEM_TOOLS),
+    ],
     session: SessionDependency,
     storage: StorageDependency,
     settings: SettingsDependency,

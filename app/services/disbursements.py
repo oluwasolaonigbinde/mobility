@@ -22,6 +22,7 @@ from app.adapters.disbursement.paystack import paystack_transfer_reference
 from app.adapters.disbursement.provider import DisbursementUnavailableError
 from app.core.config import Settings, get_settings
 from app.core.errors import AppError
+from app.core.staff_access import Capability
 from app.db.integrity import integrity_constraint_name
 from app.models.audit import AuditEvent
 from app.models.disbursement import (
@@ -149,7 +150,7 @@ async def create_payout_batch_draft(
     reason: str,
     request_id: UUID | None = None,
 ) -> PayoutBatch:
-    await require_active_admin(session, actor_user_id)
+    await require_active_admin(session, actor_user_id, capability=Capability.PAYOUTS_PREPARE)
     reason = _reason(reason)
     normalized = currency.strip().upper()
     if len(normalized) != 3 or not normalized.isalpha():
@@ -292,7 +293,7 @@ async def reserve_payout_batch(  # noqa: C901
     # Preserve the admin-first lock order even when the caller has pending rows
     # whose foreign keys would otherwise be autoflushed before authorization.
     with session.no_autoflush:
-        await require_active_admin(session, actor_user_id)
+        await require_active_admin(session, actor_user_id, capability=Capability.PAYOUTS_PREPARE)
     reason = _reason(reason)
     offsets = list(
         (
@@ -602,7 +603,7 @@ def _refuse_automatic_batch(batch: PayoutBatch) -> None:
 async def approve_payout_batch(
     session: AsyncSession, *, batch_id: UUID, actor_user_id: UUID, reason: str
 ) -> tuple[PayoutBatch, tuple[PayoutBatchLine, ...]]:
-    await require_active_admin(session, actor_user_id)
+    await require_active_admin(session, actor_user_id, capability=Capability.PAYOUTS_APPROVE)
     reason = _reason(reason)
     batch, lines = await _locked_batch_with_lines(session, batch_id)
     _refuse_automatic_batch(batch)
@@ -637,7 +638,7 @@ async def submit_payout_batch(
     actor_user_id: UUID,
     adapter: DisbursementAdapter,
 ) -> tuple[PayoutBatch, tuple[PayoutBatchLine, ...]]:
-    await require_active_admin(session, actor_user_id)
+    await require_active_admin(session, actor_user_id, capability=Capability.PAYOUTS_PREPARE)
     batch, lines = await _locked_batch_with_lines(session, batch_id)
     _refuse_automatic_batch(batch)
     if batch.status not in {PayoutBatchStatus.RESERVED, PayoutBatchStatus.SUBMITTED}:
@@ -1115,9 +1116,19 @@ async def claim_payout_submission_intent(  # noqa: C901
             automatic_blocker = await automatic_submission_blocker(session)
             admin_ids: set[UUID] = set()
         else:
+            # REQ-346: the preparer and requester must still hold payouts.prepare
+            # and the approver payouts.approve (a run stops if they lose Finance).
             admin_ids = requester_ids | {stub.created_by_user_id}
             if stub.approved_by_user_id is not None:
                 admin_ids.add(stub.approved_by_user_id)
+        required_capabilities: dict[UUID, list[Capability]] = {}
+        for admin_id in admin_ids:
+            needed = []
+            if admin_id in requester_ids or admin_id == stub.created_by_user_id:
+                needed.append(Capability.PAYOUTS_PREPARE)
+            if admin_id == stub.approved_by_user_id:
+                needed.append(Capability.PAYOUTS_APPROVE)
+            required_capabilities[admin_id] = needed
         # Batch authority must still be active before any new provider effect, but
         # a lookup only records what an earlier authorized submission already did.
         # A lost response leaves the line without a transfer reference, so neither
@@ -1128,7 +1139,8 @@ async def claim_payout_submission_intent(  # noqa: C901
         inactive_authority_error: AppError | None = None
         for admin_id in sorted(admin_ids, key=str):
             try:
-                await require_active_admin(session, admin_id)
+                for capability in required_capabilities[admin_id]:
+                    await require_active_admin(session, admin_id, capability=capability)
             except AppError as exc:
                 inactive_authority_ids.append(admin_id)
                 inactive_authority_error = inactive_authority_error or exc
@@ -1794,7 +1806,7 @@ async def _apply_verified_line_evidence(  # noqa: C901
     if source == "poll" and actor_user_id is None:
         raise ValueError("Poll evidence must use an authenticated admin actor")
     if source == "poll":
-        await require_active_admin(session, actor_user_id)
+        await require_active_admin(session, actor_user_id, capability=Capability.PAYOUTS_PREPARE)
         reason = _reason(reason or "")
     stub = (
         await session.execute(
@@ -2246,7 +2258,7 @@ async def poll_payout_line(
 ) -> tuple[PayoutBatch, tuple[PayoutBatchLine, ...], PayoutLineReconciliationEvent]:
     if session.new or session.dirty or session.deleted:
         raise RuntimeError("Provider polling requires a clean database unit of work")
-    await require_active_admin(session, actor_user_id)
+    await require_active_admin(session, actor_user_id, capability=Capability.PAYOUTS_PREPARE)
     reason = _reason(reason)
     authority = (
         await session.execute(
@@ -2298,7 +2310,7 @@ async def retry_failed_payout_lines(  # noqa: C901
     adapter: DisbursementAdapter,
     reason: str,
 ) -> tuple[PayoutBatch, tuple[PayoutBatchLine, ...]]:
-    await require_active_admin(session, actor_user_id)
+    await require_active_admin(session, actor_user_id, capability=Capability.PAYOUTS_PREPARE)
     reason = _reason(reason)
     trip_ids = tuple(
         await session.scalars(
@@ -2477,6 +2489,7 @@ async def retry_failed_payout_lines(  # noqa: C901
             actor_user_id=actor_user_id,
             crypto=crypto,
             purpose="payout_replacement_destination",
+            capability=Capability.PAYOUTS_PREPARE,
         )
         current_destination = await read_verified_bank_account(
             session,
@@ -2484,6 +2497,7 @@ async def retry_failed_payout_lines(  # noqa: C901
             actor_user_id=actor_user_id,
             crypto=crypto,
             purpose="payout_replacement_destination",
+            capability=Capability.PAYOUTS_PREPARE,
         )
         if (previous_destination.bank_code, previous_destination.account_number) == (
             current_destination.bank_code,
@@ -2575,7 +2589,7 @@ async def retry_failed_payout_lines(  # noqa: C901
 async def void_payout_batch(
     session: AsyncSession, *, batch_id: UUID, actor_user_id: UUID
 ) -> tuple[PayoutBatch, tuple[PayoutBatchLine, ...]]:
-    await require_active_admin(session, actor_user_id)
+    await require_active_admin(session, actor_user_id, capability=Capability.PAYOUTS_PREPARE)
     batch, lines = await _locked_batch_with_lines(session, batch_id)
     submission_intents = int(
         await session.scalar(
