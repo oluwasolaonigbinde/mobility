@@ -65,10 +65,11 @@ export async function readCaptureReadiness(): Promise<CaptureReadiness> {
     Notifications.getPermissionsAsync(),
     notificationCategoriesOn(),
   ]);
-  const accuracy = permission.android?.accuracy;
+  // Android says fine or coarse; iOS (the Expo Go preview, REQ-350) says full or reduced.
+  const accuracy = permission.android?.accuracy ?? permission.ios?.accuracy;
   return {
-    preciseLocation: permission.granted && accuracy === "fine",
-    approximateOnly: permission.granted && accuracy === "coarse",
+    preciseLocation: permission.granted && (accuracy === "fine" || accuracy === "full"),
+    approximateOnly: permission.granted && (accuracy === "coarse" || accuracy === "reduced"),
     // Allowed, and neither notice is known to be switched off on its own.
     notifications: notifications.granted && categoriesOn !== false,
     notificationsUnchecked: categoriesOn === null,

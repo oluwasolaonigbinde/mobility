@@ -105,6 +105,9 @@ describe("recorder", () => {
     [permission(true, "coarse"), { preciseLocation: false, approximateOnly: true }],
     [permission(false, "none"), { preciseLocation: false, approximateOnly: false }],
     [permission(true), { preciseLocation: false, approximateOnly: false }],
+    // iPhone (Expo Go preview, REQ-350): iOS reports full or reduced accuracy.
+    [{ granted: true, ios: { scope: "whenInUse", accuracy: "full" } }, { preciseLocation: true, approximateOnly: false }],
+    [{ granted: true, ios: { scope: "whenInUse", accuracy: "reduced" } }, { preciseLocation: false, approximateOnly: true }],
   ])("reads readiness %#: approximate-only is not precise", async (response, expected) => {
     mockLocation.getForegroundPermissionsAsync!.mockResolvedValue(response);
     mockNotifications.getPermissionsAsync!.mockResolvedValueOnce({ granted: false });

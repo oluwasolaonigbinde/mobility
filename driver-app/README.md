@@ -14,8 +14,9 @@ and error wording. The website stays unchanged.
 
 Every dependency is pinned to an exact version (`.npmrc` has `save-exact=true`).
 Expo-managed native modules use the versions bundled with SDK 58.0.26. The client's
-Expo account only stores the permanent signing key (see "Release signing"); builds
-do not use EAS, and no paid service is used.
+Expo account stores the permanent signing key (see "Release signing") and the Expo Go
+preview's updates (see "iPhone preview (Expo Go)"); APK builds do not use EAS, and no
+paid service is used.
 
 ## Commands
 
@@ -108,6 +109,34 @@ be signed with it, so it is chosen once.
   `android_apk` fails if the built APK's signer does not match this fingerprint.
 - Every test APK is signed with this one key, so each stage's APK installs over the
   last one. The real app uses a different package ID and a stable key.
+
+## iPhone preview (Expo Go)
+
+For testers with only an iPhone (REQ-350). This is a test channel, not an iPhone app:
+the pilot stays Android-only (D177).
+
+- The app's JavaScript is published with EAS Update to channel `expo-go` of the
+  client's Expo project `@terraxmedia/cardvert-driver`. Testers install **Expo Go**
+  from the App Store, sign in to Expo Go with the `terraxmedia` Expo account (iOS
+  Expo Go opens only that account's projects), then open
+  `exp://u.expo.dev/7b44bb29-9383-4f93-866f-fc46ceaaf2b9?channel-name=expo-go`.
+- `app.config.ts` turns EAS Update on only when `CARDVERT_EXPO_GO_PREVIEW=1`. Every APK
+  is built with `updates.enabled` false, so an installed Android app never fetches an
+  update. The runtime is the SDK's (`exposdk:58.0.0`), which Expo Go needs.
+- Republish from `driver-app/` on a committed, reviewed SHA, with `EXPO_TOKEN` from
+  `docs/account-access.md`:
+
+  ```sh
+  CARDVERT_EXPO_GO_PREVIEW=1 EXPO_PUBLIC_API_BASE_URL=https://terraxmedia.com \
+  EXPO_PUBLIC_WEBSITE_BASE_URL=https://terraxmedia.com EAS_UPDATE_SKIP_ENVIRONMENT_CHECK=1 \
+  npx eas-cli@27.11.0 update --channel expo-go --platform all --message "<short sha>" --non-interactive
+  ```
+
+- Limits: Expo Go has no screen-locked tracking, emailed app links don't open it
+  (paste them), and the app has not been tested on an iPhone. Start accepts iOS
+  precise location, but Start may still be refused in Expo Go (it depends on Expo Go
+allowing background location); try trips with the app open. When the App Store's
+  Expo Go moves to SDK 59, the preview stops opening until the app is upgraded.
 
 ## Placeholders
 
