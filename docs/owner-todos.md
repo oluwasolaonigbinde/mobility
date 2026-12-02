@@ -165,4 +165,5 @@ and remind the owner of the open ones at each update. Last updated 29 Nov 2026.
 - 2 Dec 2026: OpenFreeMap map live on terraxmedia.com (REQ-344).
 - 2 Dec 2026: permanent signing key decided: Expo holds it in the client's account (REQ-348, D179).
 - 2 Dec 2026: PM test link for the real app: https://github.com/oluwasolaonigbinde/mobility/releases/tag/driver-app-pm-test-1 (REQ-348).
-- 2 Dec 2026: iPhone testers can try the app in Expo Go (REQ-350); instructions are on the `driver-app-iphone-preview-1` release page.
+- 2 Dec 2026: self-hosted Nigeria map live on terraxmedia.com (REQ-349, D180).
+- 2 Dec 2026: iPhone testers can try the app in Expo Go; instructions: https://github.com/oluwasolaonigbinde/mobility/releases/tag/driver-app-iphone-preview-1 (REQ-350).
