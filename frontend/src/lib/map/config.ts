@@ -5,9 +5,9 @@
  * code change. The default is a local, provider-neutral schematic background
  * with no network source.
  *
- * MapTiler supplies the street map style (D174). NEXT_PUBLIC_MAP_STYLE_URL is
- * its complete HTTPS style URL with the public, origin-restricted key, frozen
- * into the frontend build. Keep the style's attribution visible.
+ * OpenFreeMap supplies the keyless Liberty map style (D178). NEXT_PUBLIC_MAP_STYLE_URL
+ * is its complete HTTPS style URL, frozen into the frontend build. Keep the
+ * style's attribution visible.
  * Go-live provider/account/licence gates remain in docs/deployment-templates.md.
  */
 import { setWorkerUrl, type StyleSpecification } from "maplibre-gl";

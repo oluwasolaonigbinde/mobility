@@ -292,9 +292,7 @@ def valid_release_environment(tmp_path: Path) -> dict[str, str]:
             "EMAIL_SMTP_PASSWORD": "Smtp-password-with-more-than-thirty-two-characters-2026!",
             "EMAIL_SMTP_STARTTLS": "true",
             "PRIVACY_LEGAL_APPROVAL_REFERENCE": "legal-approval-reference-2026-01",
-            "NEXT_PUBLIC_MAP_STYLE_URL": (
-                "https://api.maptiler.com/maps/streets-v2/style.json?key=Xq7RmT2vLp9WcH4nZs8B"
-            ),
+            "NEXT_PUBLIC_MAP_STYLE_URL": "https://tiles.openfreemap.org/styles/liberty",
             "SESSION_COOKIE_NAME": "__Host-cardvert_session",
             "ALLOW_DEMO_SEED": "false",
             "DEMO_LIVE_CAR_REFRESH": "false",
@@ -654,28 +652,31 @@ def test_release_environment_rejects_incomplete_live_authority(
         validate_release_environment(environment, allow_local_rehearsal=False)
 
 
-def test_release_environment_accepts_maptiler_style(tmp_path: Path) -> None:
+def test_release_environment_accepts_openfreemap_style(tmp_path: Path) -> None:
     environment = valid_release_environment(tmp_path)
-    environment["NEXT_PUBLIC_MAP_STYLE_URL"] = (
-        "https://api.maptiler.com/maps/streets-v2/style.json?key=Xq7RmT2vLp9WcH4nZs8B"
-    )
+    environment["NEXT_PUBLIC_MAP_STYLE_URL"] = "https://tiles.openfreemap.org/styles/liberty"
     validate_release_environment(environment, allow_local_rehearsal=False)
 
 
 @pytest.mark.parametrize(
     "url",
     [
-        "https://tiles.example.com/maps/streets-v2/style.json?key=Xq7RmT2vLp9WcH4nZs8B",
-        "https://api.maptiler.com.example.com/maps/streets-v2/style.json?key=Xq7RmT2vLp9WcH4nZs8B",
+        "http://tiles.openfreemap.org/styles/liberty",
+        "https://tiles.openfreemap.org.example.com/styles/liberty",
+        "https://tiles.openfreemap.org:443/styles/liberty",
+        "https://tiles.openfreemap.org:8443/styles/liberty",
+        "https://user@tiles.openfreemap.org/styles/liberty",
+        "https://tiles.openfreemap.org/styles/liberty?key=public",
+        "https://tiles.openfreemap.org/styles/liberty?",
+        "https://tiles.openfreemap.org/styles/liberty#fragment",
+        "https://tiles.example.com/styles/x",
+        "https://tiles.openfreemap.org/styles/",
+        "https://tiles.openfreemap.org/styles/Liberty",
+        "https://tiles.openfreemap.org/styles/liberty/extra",
+        "https://tiles.openfreemap.org/planet/liberty",
         "https://api.maptiler.com/maps/streets-v2/style.json",
-        "https://api.maptiler.com/maps/streets-v2/style.json?key=",
-        "https://api.maptiler.com/maps/streets-v2/style.json?key=Xq7RmT2vLp9WcH4nZs8B&debug=1",
-        "https://api.maptiler.com/maps/streets-v2/style.json?key=a&key=b",
-        "https://user@api.maptiler.com/maps/streets-v2/style.json?key=Xq7RmT2vLp9WcH4nZs8B",
-        "https://api.maptiler.com:8443/maps/streets-v2/style.json?key=Xq7RmT2vLp9WcH4nZs8B",
-        "https://api.maptiler.com/maps/streets-v2/style.json?key=Xq7RmT2vLp9WcH4nZs8B#fragment",
-        "http://api.maptiler.com/maps/streets-v2/style.json?key=Xq7RmT2vLp9WcH4nZs8B",
-        "https://api.maptiler.com/tiles/streets-v2/style.json?key=Xq7RmT2vLp9WcH4nZs8B",
+        " https://tiles.openfreemap.org/styles/liberty",
+        "https://tiles.openfreemap.org/styles/liberty\n",
     ],
 )
 def test_release_environment_rejects_other_map_style_urls(tmp_path: Path, url: str) -> None:
