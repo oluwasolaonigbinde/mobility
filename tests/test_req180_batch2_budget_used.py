@@ -3,7 +3,7 @@
 import asyncio
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from conftest import auth_headers, create_test_campaign, create_test_organization, create_test_user
 from sqlalchemy import func, select, update
@@ -24,7 +24,7 @@ from app.models.billing import (
 )
 from app.models.complaint import Complaint, ComplaintReferenceType
 from app.models.notification import Notification
-from app.models.organization import OrganizationMembership
+from app.models.organization import AdvertiserOrganization, OrganizationMembership
 from app.models.user import User, UserRole
 from app.schemas.campaign_cancellations import CampaignCancellationCreate
 from app.schemas.complaints import ComplaintCategory
@@ -369,12 +369,33 @@ def test_converting_an_enquiry_never_links_an_existing_user_by_email(
     identity = db_client.get("/api/v1/admin/campaign-enquiries", headers=headers).json()["items"][
         0
     ]["id"]
-    converted = db_client.post(
+    # REQ-346 round 3: the enquiry's email already has a login, so converting
+    # with it is refused and nothing is added; staff convert it with another
+    # email instead.
+    refused = db_client.post(
         f"/api/v1/admin/campaign-enquiries/{identity}/create-advertiser",
         headers=headers,
         json={},
     )
+    assert refused.status_code == 409, refused.text
+    assert refused.json()["error"]["code"] == "ADVERTISER_LOGIN_EXISTS"
+
+    async def companies():
+        async with db_sessionmaker() as session:
+            return await session.scalar(
+                select(func.count())
+                .select_from(AdvertiserOrganization)
+                .where(AdvertiserOrganization.name == "Existing person brand")
+            )
+
+    assert asyncio.run(companies()) == 0
+    converted = db_client.post(
+        f"/api/v1/admin/campaign-enquiries/{identity}/create-advertiser",
+        headers=headers,
+        json={"email": "new-login@example.test"},
+    )
     assert converted.status_code == 200, converted.text
+    organization_id = UUID(converted.json()["organization_id"])
 
     async def verify():
         async with db_sessionmaker() as session:
@@ -384,10 +405,17 @@ def test_converting_an_enquiry_never_links_an_existing_user_by_email(
                 .select_from(OrganizationMembership)
                 .where(OrganizationMembership.user_id == existing.id)
             )
-            return user, memberships
+            invited = await session.scalar(
+                select(User.email)
+                .join(OrganizationMembership, OrganizationMembership.user_id == User.id)
+                .where(OrganizationMembership.organization_id == organization_id)
+            )
+            return user, memberships, invited
 
-    user, memberships = asyncio.run(verify())
+    user, memberships, invited = asyncio.run(verify())
     assert memberships == 0
+    assert invited == "new-login@example.test"
+    assert asyncio.run(companies()) == 1
     assert (user.role, user.status, user.email) == (
         existing.role,
         existing.status,

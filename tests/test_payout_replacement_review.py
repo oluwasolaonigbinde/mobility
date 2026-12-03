@@ -189,6 +189,9 @@ def test_retry_with_stale_assessment_is_refused_before_construction(
                 ledger_entry_ids=tuple(e.id for e in entries),
                 actor_user_id=graphs[0].admin.id,
             )
+            # Pick the stale line while the rows are fresh: later commits and
+            # refreshes can expire them, and a plain generator cannot reload.
+            stale_line_id = next(line.id for line in lines if line.ledger_entry_id == entries[1].id)
             await disbursements.approve_payout_batch(
                 session,
                 reason="Focused staff payout action",
@@ -249,9 +252,7 @@ def test_retry_with_stale_assessment_is_refused_before_construction(
                 with pytest.raises(AppError) as denied:
                     await disbursements.retry_failed_payout_line(
                         session,
-                        line_id=next(
-                            line.id for line in lines if line.ledger_entry_id == entries[1].id
-                        ),
+                        line_id=stale_line_id,
                         actor_user_id=graphs[0].admin.id,
                         adapter=adapter,
                     )

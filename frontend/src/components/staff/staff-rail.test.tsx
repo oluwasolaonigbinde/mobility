@@ -1,6 +1,7 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { act } from "react";
+import { renderToString } from "react-dom/server";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 const nav = vi.hoisted(() => ({ pathname: "/admin" }));
 vi.mock("next/navigation", () => ({ usePathname: () => nav.pathname }));
@@ -152,6 +153,27 @@ describe("shared record pages", () => {
     const rail = await frame({ ...both, remembered: "compliance" });
     expect(menuLinks(rail).some((text) => text?.startsWith("Reviews"))).toBe(true);
     expect(menuLinks(rail).some((text) => text?.startsWith("Today"))).toBe(false);
+    // The server's HTML follows the request's cookie, not a newer one in the browser,
+    // so hydration draws the same workspace.
+    document.cookie = "staff_workspace=operations";
+    const html = renderToString(
+      <StaffFrame
+        rail={
+          {
+            name: "Efe Okoro",
+            counts: Promise.resolve({}),
+            ...both,
+            remembered: "compliance",
+          } as StaffRailProps
+        }
+        search={null}
+        notices={null}
+        today={null}
+      >
+        <h1>Page</h1>
+      </StaffFrame>,
+    );
+    expect(html).toContain("Workspace: </span>Compliance<");
   });
 
   it("remembers the workspace in its cookie for the next full page load", async () => {

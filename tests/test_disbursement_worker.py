@@ -309,7 +309,10 @@ def test_failed_oldest_prefix_does_not_starve_later_authorized_work(
                     select(PayoutSubmissionIntent).where(PayoutSubmissionIntent.id.in_(denied_ids))
                 )
             )
-            assert all(intent.state == "pending" and intent.generation == 0 for intent in denied)
+            # A payer who lost Finance: the never-sent payments are cancelled, so the
+            # pay is reachable again (REQ-346 round 3); any other failure leaves them waiting.
+            left = "cancelled" if failure == "revoked_admin" else "pending"
+            assert all(intent.state == left and intent.generation == 0 for intent in denied)
             assert all(intent.claim_token is None for intent in denied)
             assert (
                 await session.scalar(
@@ -324,18 +327,38 @@ def test_failed_oldest_prefix_does_not_starve_later_authorized_work(
                     select(AuditEvent).where(AuditEvent.action == "worker.payout_submission.failed")
                 )
             )
-            assert len(failures) == 199
-            assert {event.entity_id for event in failures} == {str(i) for i in denied_ids}
-            assert all(event.actor_user_id is None for event in failures)
-            expected_code = "FORBIDDEN_ROLE" if failure == "revoked_admin" else "RuntimeError"
-            assert all(event.event_metadata == {"error_code": expected_code} for event in failures)
+            if failure == "revoked_admin":
+                assert failures == ()
+                cancelled = tuple(
+                    await session.scalars(
+                        select(AuditEvent).where(
+                            AuditEvent.action == "worker.payout_submission.cancelled"
+                        )
+                    )
+                )
+                assert len(cancelled) == 1 and cancelled[0].actor_user_id is None
+                assert cancelled[0].event_metadata["reason"] == "payer_no_longer_authorized"
+                assert len(cancelled[0].event_metadata["line_ids"]) == 100
+            else:
+                assert len(failures) == 199
+                assert {event.entity_id for event in failures} == {str(i) for i in denied_ids}
+                assert all(event.actor_user_id is None for event in failures)
+                assert all(
+                    event.event_metadata == {"error_code": "RuntimeError"} for event in failures
+                )
         return first, second
 
     first, second = asyncio.run(exercise())
-    assert first == {"selected": 100, "processed": 0, "failed": 100}
-    assert second == {"selected": 100, "processed": 1, "failed": 99}
+    logged = sum("Payout submission processing failed" in r.message for r in caplog.records)
+    if failure == "revoked_admin":
+        assert first == {"selected": 100, "processed": 100, "failed": 0}
+        assert second == {"selected": 1, "processed": 1, "failed": 0}
+        assert logged == 0
+    else:
+        assert first == {"selected": 100, "processed": 0, "failed": 100}
+        assert second == {"selected": 100, "processed": 1, "failed": 99}
+        assert logged == 199
     assert len(adapter.calls) == 1
-    assert sum("Payout submission processing failed" in r.message for r in caplog.records) == 199
     assert "private-provider-response" not in caplog.text
 
 
