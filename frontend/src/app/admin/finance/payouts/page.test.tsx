@@ -544,6 +544,19 @@ describe("Problems", () => {
     expect(screen.getByRole("combobox", { name: "Show" })).toHaveValue("sending");
   });
 
+  it("opens on Other problems when no payment has failed", async () => {
+    mocks.counts = { ...mocks.counts, failed_payments: 0, payment_alerts: 2 };
+    await open({ tab: "problems" });
+    expect(screen.getByRole("table", { name: "Other problems" })).toBeVisible();
+    expect(screen.getByRole("combobox", { name: "Show" })).toHaveValue("alerts");
+    expect(reads("/payout-lines")).toEqual([]);
+    // Chosen by hand, the empty view still opens.
+    document.body.innerHTML = "";
+    replies["/payout-lines"] = () => ({ items: [], total: 0 });
+    await open({ tab: "problems", show: "failed" });
+    expect(screen.getByText("No failed payments.")).toBeVisible();
+  });
+
   it("opens exactly the rows each count links to", async () => {
     for (const [source, caption, end] of [
       ["failed_payments", "Failed payments", "/payout-lines"],

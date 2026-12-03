@@ -1,0 +1,470 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-03T22:05:37Z",
+  "title": "Design System: Cardvert",
+  "extensions": {
+    "colorMeta": {
+      "amber": {
+        "role": "primary",
+        "displayName": "Leaf green",
+        "canonical": "#256f1a",
+        "tonalRamp": [
+          "oklch(15% 0.068 141)",
+          "oklch(27% 0.089 141)",
+          "oklch(38% 0.109 141)",
+          "oklch(50% 0.130 141)",
+          "oklch(62% 0.126 141)",
+          "oklch(74% 0.105 141)",
+          "oklch(85% 0.086 141)",
+          "oklch(95% 0.068 141)"
+        ]
+      },
+      "amber-soft": {
+        "role": "primary",
+        "displayName": "Deep leaf",
+        "canonical": "#185311",
+        "tonalRamp": [
+          "oklch(15% 0.056 142)",
+          "oklch(27% 0.073 142)",
+          "oklch(38% 0.089 142)",
+          "oklch(50% 0.107 142)",
+          "oklch(62% 0.104 142)",
+          "oklch(74% 0.086 142)",
+          "oklch(85% 0.070 142)",
+          "oklch(95% 0.056 142)"
+        ]
+      },
+      "terrax-deep": {
+        "role": "primary",
+        "displayName": "Rail green",
+        "canonical": "#0e3a0a",
+        "tonalRamp": [
+          "oklch(15% 0.044 142)",
+          "oklch(27% 0.057 142)",
+          "oklch(38% 0.070 142)",
+          "oklch(50% 0.084 142)",
+          "oklch(62% 0.081 142)",
+          "oklch(74% 0.068 142)",
+          "oklch(85% 0.055 142)",
+          "oklch(95% 0.044 142)"
+        ]
+      },
+      "terrax-gold": {
+        "role": "secondary",
+        "displayName": "Marker gold",
+        "canonical": "#f2c94c",
+        "tonalRamp": [
+          "oklch(15% 0.072 90)",
+          "oklch(27% 0.094 90)",
+          "oklch(38% 0.115 90)",
+          "oklch(50% 0.137 90)",
+          "oklch(62% 0.133 90)",
+          "oklch(74% 0.111 90)",
+          "oklch(85% 0.090 90)",
+          "oklch(95% 0.072 90)"
+        ]
+      },
+      "terrax-gold-ink": {
+        "role": "secondary",
+        "displayName": "Gold ink",
+        "canonical": "#7a5230",
+        "tonalRamp": [
+          "oklch(15% 0.036 60)",
+          "oklch(27% 0.047 60)",
+          "oklch(38% 0.057 60)",
+          "oklch(50% 0.068 60)",
+          "oklch(62% 0.066 60)",
+          "oklch(74% 0.055 60)",
+          "oklch(85% 0.045 60)",
+          "oklch(95% 0.036 60)"
+        ]
+      },
+      "coral": {
+        "role": "tertiary",
+        "displayName": "State red",
+        "canonical": "#b02030",
+        "tonalRamp": [
+          "oklch(15% 0.087 22)",
+          "oklch(27% 0.114 22)",
+          "oklch(38% 0.139 22)",
+          "oklch(50% 0.167 22)",
+          "oklch(62% 0.162 22)",
+          "oklch(74% 0.135 22)",
+          "oklch(85% 0.110 22)",
+          "oklch(95% 0.087 22)"
+        ]
+      },
+      "cyan": {
+        "role": "tertiary",
+        "displayName": "State teal",
+        "canonical": "#286961",
+        "tonalRamp": [
+          "oklch(15% 0.033 184)",
+          "oklch(27% 0.043 184)",
+          "oklch(38% 0.053 184)",
+          "oklch(50% 0.063 184)",
+          "oklch(62% 0.061 184)",
+          "oklch(74% 0.051 184)",
+          "oklch(85% 0.041 184)",
+          "oklch(95% 0.033 184)"
+        ]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Ink",
+        "canonical": "#0a1c09",
+        "tonalRamp": [
+          "oklch(15% 0.021 143)",
+          "oklch(27% 0.028 143)",
+          "oklch(38% 0.034 143)",
+          "oklch(50% 0.041 143)",
+          "oklch(62% 0.040 143)",
+          "oklch(74% 0.033 143)",
+          "oklch(85% 0.027 143)",
+          "oklch(95% 0.021 143)"
+        ]
+      },
+      "muted": {
+        "role": "neutral",
+        "displayName": "Muted",
+        "canonical": "#46543f",
+        "tonalRamp": [
+          "oklch(15% 0.019 135)",
+          "oklch(27% 0.025 135)",
+          "oklch(38% 0.030 135)",
+          "oklch(50% 0.036 135)",
+          "oklch(62% 0.035 135)",
+          "oklch(74% 0.029 135)",
+          "oklch(85% 0.024 135)",
+          "oklch(95% 0.019 135)"
+        ]
+      },
+      "faint": {
+        "role": "neutral",
+        "displayName": "Faint",
+        "canonical": "#5d6957",
+        "tonalRamp": [
+          "oklch(15% 0.015 135)",
+          "oklch(27% 0.020 135)",
+          "oklch(38% 0.025 135)",
+          "oklch(50% 0.029 135)",
+          "oklch(62% 0.029 135)",
+          "oklch(74% 0.024 135)",
+          "oklch(85% 0.019 135)",
+          "oklch(95% 0.015 135)"
+        ]
+      },
+      "edge": {
+        "role": "neutral",
+        "displayName": "Edge",
+        "canonical": "#e0e8dd",
+        "tonalRamp": [
+          "oklch(15% 0.008 137)",
+          "oklch(27% 0.011 137)",
+          "oklch(38% 0.013 137)",
+          "oklch(50% 0.016 137)",
+          "oklch(62% 0.015 137)",
+          "oklch(74% 0.013 137)",
+          "oklch(85% 0.011 137)",
+          "oklch(95% 0.008 137)"
+        ]
+      },
+      "edge-strong": {
+        "role": "neutral",
+        "displayName": "Strong edge",
+        "canonical": "#9aa995",
+        "tonalRamp": [
+          "oklch(15% 0.016 138)",
+          "oklch(27% 0.021 138)",
+          "oklch(38% 0.026 138)",
+          "oklch(50% 0.031 138)",
+          "oklch(62% 0.030 138)",
+          "oklch(74% 0.025 138)",
+          "oklch(85% 0.020 138)",
+          "oklch(95% 0.016 138)"
+        ]
+      },
+      "raised": {
+        "role": "neutral",
+        "displayName": "Ground",
+        "canonical": "#f5f8f4",
+        "tonalRamp": [
+          "oklch(15% 0.003 138)",
+          "oklch(27% 0.004 138)",
+          "oklch(38% 0.005 138)",
+          "oklch(50% 0.006 138)",
+          "oklch(62% 0.006 138)",
+          "oklch(74% 0.005 138)",
+          "oklch(85% 0.004 138)",
+          "oklch(95% 0.003 138)"
+        ]
+      },
+      "advertiser-ground": {
+        "role": "neutral",
+        "displayName": "Advertiser ground",
+        "canonical": "#fbf8f1",
+        "tonalRamp": [
+          "oklch(15% 0.005 87)",
+          "oklch(27% 0.006 87)",
+          "oklch(38% 0.008 87)",
+          "oklch(50% 0.009 87)",
+          "oklch(62% 0.009 87)",
+          "oklch(74% 0.007 87)",
+          "oklch(85% 0.006 87)",
+          "oklch(95% 0.005 87)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "The page h1; 1.625rem below 1024px."
+      },
+      "headline": {
+        "displayName": "Figure",
+        "purpose": "Figures in the figures band and pipeline counts; 1.375rem below 640px."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Section, panel and dialog headings."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Tables, lists, controls and buttons."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Field and figure labels, secondary lines, hints."
+      },
+      "column-head": {
+        "displayName": "Column head",
+        "purpose": "Table headers, chips and count pills."
+      }
+    },
+    "shadows": [
+      {
+        "name": "shadow-panel",
+        "value": "0 1px 2px rgb(10 28 9 / 0.04), 0 4px 14px -6px rgb(10 28 9 / 0.08)",
+        "purpose": "Every staff surface and the record route strip."
+      },
+      {
+        "name": "staff-shadow-lift",
+        "value": "0 2px 4px rgb(10 28 9 / 0.05), 0 10px 24px -10px rgb(10 28 9 / 0.16)",
+        "purpose": "Menus, the toast, the floating action bar."
+      },
+      {
+        "name": "dialog",
+        "value": "0 24px 48px -16px rgb(10 28 9 / 0.35)",
+        "purpose": "Modal dialogs over a rgb(10 28 9 / 0.4) backdrop."
+      },
+      {
+        "name": "button-primary",
+        "value": "0 1px 2px rgb(14 58 10 / 0.18), inset 0 1px 0 rgb(255 255 255 / 0.12)",
+        "purpose": "The primary button."
+      },
+      {
+        "name": "focus-glow",
+        "value": "0 0 0 3px rgb(37 111 26 / 0.16)",
+        "purpose": "A focused input; red variant rgb(176 32 48 / 0.14) when invalid."
+      },
+      {
+        "name": "advertiser-card",
+        "value": "0 8px 24px rgb(14 58 10 / 0.05)",
+        "purpose": "Advertiser portal cards."
+      }
+    ],
+    "motion": [
+      {
+        "name": "staff-ease",
+        "value": "cubic-bezier(0.16, 1, 0.3, 1)",
+        "purpose": "Easing for every staff transition."
+      },
+      {
+        "name": "state-transition",
+        "value": "0.18s",
+        "purpose": "Background, border and colour changes on hover and focus."
+      },
+      {
+        "name": "rise",
+        "value": "0.22s-0.25s translateY(8px) and fade",
+        "purpose": "Dialogs and toasts entering."
+      },
+      {
+        "name": "reduced-motion",
+        "value": "none",
+        "purpose": "prefers-reduced-motion removes all transitions and animations inside .admin-portal."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "phone-wide",
+        "value": "480px"
+      },
+      {
+        "name": "sm",
+        "value": "640px"
+      },
+      {
+        "name": "md (advertiser)",
+        "value": "768px"
+      },
+      {
+        "name": "lg",
+        "value": "1024px"
+      },
+      {
+        "name": "figures-three",
+        "value": "1200px"
+      },
+      {
+        "name": "xl",
+        "value": "1280px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The one main action of a record page or dialog.",
+      "html": "<button class=\"ds-btn ds-btn-primary\">Record refund</button>",
+      "css": ".ds-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; padding: 0 16px; border-radius: 0.5rem; border: 1px solid transparent; font: 600 0.875rem/1 Inter, system-ui, sans-serif; white-space: nowrap; cursor: pointer; transition: background 0.18s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.18s cubic-bezier(0.16, 1, 0.3, 1), color 0.18s cubic-bezier(0.16, 1, 0.3, 1); } .ds-btn:focus-visible { outline: 2px solid var(--color-amber, #256f1a); outline-offset: 2px; } .ds-btn-primary { background: var(--color-amber, #256f1a); color: #fff; box-shadow: 0 1px 2px rgb(14 58 10 / 0.18), inset 0 1px 0 rgb(255 255 255 / 0.12); } .ds-btn-primary:hover { background: var(--color-amber-soft, #185311); } .ds-btn-primary:active { background: #10400b; }"
+    },
+    {
+      "name": "Secondary button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Dismiss, Search, and the More actions button.",
+      "html": "<button class=\"ds-btn ds-btn-secondary\"><svg width=\"20\" height=\"20\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"3\" stroke-linecap=\"round\" aria-hidden=\"true\"><path d=\"M5 12h.01M12 12h.01M19 12h.01\"/></svg>More</button>",
+      "css": ".ds-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; padding: 0 16px; border-radius: 0.5rem; border: 1px solid transparent; font: 600 0.875rem/1 Inter, system-ui, sans-serif; white-space: nowrap; cursor: pointer; transition: background 0.18s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.18s cubic-bezier(0.16, 1, 0.3, 1), color 0.18s cubic-bezier(0.16, 1, 0.3, 1); } .ds-btn:focus-visible { outline: 2px solid var(--color-amber, #256f1a); outline-offset: 2px; } .ds-btn-secondary { background: #fff; border-color: var(--color-edge-strong, #9aa995); color: var(--color-ink, #0a1c09); } .ds-btn-secondary:hover { border-color: var(--color-amber, #256f1a); color: var(--color-amber-soft, #185311); background: rgb(37 111 26 / 0.05); }"
+    },
+    {
+      "name": "Danger button",
+      "kind": "button",
+      "refersTo": "button-danger",
+      "description": "Opens a destructive action; the dialog's confirm uses the solid form.",
+      "html": "<button class=\"ds-btn ds-btn-danger\">Pause</button> <button class=\"ds-btn ds-btn-danger-solid\">Suspend</button>",
+      "css": ".ds-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; padding: 0 16px; border-radius: 0.5rem; border: 1px solid transparent; font: 600 0.875rem/1 Inter, system-ui, sans-serif; white-space: nowrap; cursor: pointer; transition: background 0.18s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.18s cubic-bezier(0.16, 1, 0.3, 1), color 0.18s cubic-bezier(0.16, 1, 0.3, 1); } .ds-btn:focus-visible { outline: 2px solid var(--color-amber, #256f1a); outline-offset: 2px; } .ds-btn-danger { background: #fff; border-color: #e3bcc1; color: var(--color-coral, #b02030); } .ds-btn-danger:hover { background: rgb(176 32 48 / 0.08); border-color: var(--color-coral, #b02030); } .ds-btn-danger-solid { background: var(--color-coral, #b02030); color: #fff; } .ds-btn-danger-solid:hover { background: #911a28; }"
+    },
+    {
+      "name": "Chips",
+      "kind": "chip",
+      "refersTo": "chip",
+      "description": "One short stored state; tone carries state only.",
+      "html": "<span class=\"ds-chip\">Finance</span> <span class=\"ds-chip ds-chip-green\">Received</span> <span class=\"ds-chip ds-chip-gold\">New bank account</span> <span class=\"ds-chip ds-chip-red\">Suspended</span>",
+      "css": ".ds-chip { display: inline-flex; align-items: center; height: 24px; padding: 0 10px; border-radius: 99px; font: 600 0.75rem/1 Inter, system-ui, sans-serif; white-space: nowrap; background: rgb(224 232 221 / 0.5); color: var(--color-muted, #46543f); } .ds-chip-green { background: rgb(37 111 26 / 0.1); color: var(--color-amber-soft, #185311); } .ds-chip-gold { background: rgb(242 201 76 / 0.22); color: var(--color-terrax-gold-ink, #7a5230); } .ds-chip-red { background: rgb(176 32 48 / 0.1); color: var(--color-coral, #b02030); }"
+    },
+    {
+      "name": "Field",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Label above, control, one-sentence hint below.",
+      "html": "<label class=\"ds-field\"><span class=\"ds-field-label\">Bank reference</span><input class=\"ds-input\" type=\"text\"></label>",
+      "css": ".ds-field { display: grid; gap: 6px; font-family: Inter, system-ui, sans-serif; } .ds-field-label { font-size: 0.8125rem; font-weight: 600; color: var(--color-muted, #46543f); } .ds-input { width: 100%; height: 40px; padding: 0 12px; border: 1px solid var(--color-edge-strong, #9aa995); border-radius: 0.5rem; background: #fff; color: var(--color-ink, #0a1c09); font-size: 0.875rem; } .ds-input:focus { outline: none; border-color: var(--color-amber, #256f1a); box-shadow: 0 0 0 3px rgb(37 111 26 / 0.16); }"
+    },
+    {
+      "name": "Rail menu",
+      "kind": "nav",
+      "refersTo": "rail",
+      "description": "The workspace menu on the green rail; the current item carries the gold count.",
+      "html": "<nav class=\"ds-rail\"><a class=\"ds-rail-item\" aria-current=\"page\" href=\"#\">Driver payouts<span class=\"ds-rail-count\">13</span></a><a class=\"ds-rail-item\" href=\"#\">Advertiser payments<span class=\"ds-rail-count\">6</span></a><a class=\"ds-rail-item\" href=\"#\">Dashboard</a></nav>",
+      "css": ".ds-rail { display: flex; flex-direction: column; gap: 2px; width: 240px; padding: 12px; background: var(--color-terrax-deep, #0e3a0a); font-family: Inter, system-ui, sans-serif; } .ds-rail-item { display: flex; align-items: center; gap: 10px; min-height: 38px; padding: 6px 10px; border-radius: 0.5rem; color: rgb(255 255 255 / 0.8); font-size: 0.875rem; font-weight: 500; text-decoration: none; transition: background 0.18s cubic-bezier(0.16, 1, 0.3, 1), color 0.18s cubic-bezier(0.16, 1, 0.3, 1); } .ds-rail-item:hover { background: rgb(255 255 255 / 0.07); color: #fff; } .ds-rail-item:focus-visible { outline: 2px solid #9fe08f; outline-offset: 2px; } .ds-rail-item[aria-current] { background: rgb(200 246 208 / 0.14); color: #fff; font-weight: 600; } .ds-rail-count { margin-left: auto; min-width: 24px; height: 20px; padding: 0 7px; border-radius: 99px; display: inline-grid; place-items: center; font-size: 0.75rem; font-weight: 600; font-variant-numeric: tabular-nums; background: rgb(200 246 208 / 0.12); color: rgb(255 255 255 / 0.94); } .ds-rail-item[aria-current] .ds-rail-count { background: var(--color-terrax-gold, #f2c94c); color: var(--color-ink, #0a1c09); }"
+    },
+    {
+      "name": "Figures band",
+      "kind": "card",
+      "refersTo": "surface",
+      "description": "One ruled strip of figures, each with a label and an optional definition.",
+      "html": "<dl class=\"ds-figures\"><div class=\"ds-figure\"><dt>Received</dt><dd class=\"ds-figure-value\">₦3,000,000.00</dd></div><div class=\"ds-figure\"><dt>Owing</dt><dd class=\"ds-figure-value\">₦0.00</dd></div><div class=\"ds-figure\"><dt>Driver pay limit</dt><dd class=\"ds-figure-value\">₦3,000,000.00</dd><dd class=\"ds-figure-note\">Most that drivers can be owed</dd></div></dl>",
+      "css": ".ds-figures { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0; background: #fff; border: 1px solid var(--color-edge, #e0e8dd); border-radius: 0.75rem; box-shadow: 0 1px 2px rgb(10 28 9 / 0.04), 0 4px 14px -6px rgb(10 28 9 / 0.08); font-family: Inter, system-ui, sans-serif; } .ds-figure { min-width: 0; padding: 20px 24px 22px; } .ds-figure + .ds-figure { border-left: 1px solid var(--color-edge, #e0e8dd); } .ds-figure dt { font-size: 0.8125rem; font-weight: 500; color: var(--color-muted, #46543f); } .ds-figure dd { margin: 0; } .ds-figure-value { margin: 6px 0 2px !important; font: 600 1.625rem/1.15 Poppins, Inter, system-ui, sans-serif; letter-spacing: -0.015em; font-variant-numeric: tabular-nums lining-nums; color: var(--color-ink, #0a1c09); white-space: nowrap; } .ds-figure-note { font-size: 0.8125rem; color: var(--color-faint, #5d6957); line-height: 1.45; }"
+    },
+    {
+      "name": "Route line",
+      "kind": "custom",
+      "refersTo": "surface",
+      "description": "A record's stored stages as a road: done green, current gold, later outlined.",
+      "html": "<ol class=\"ds-route\"><li class=\"ds-stop\" data-state=\"done\"><span class=\"ds-stop-dot\"></span><span class=\"ds-stop-name\">In review</span></li><li class=\"ds-stop\" data-state=\"current\"><span class=\"ds-stop-dot\"></span><span class=\"ds-stop-name\">Approved</span></li><li class=\"ds-stop\" data-state=\"later\"><span class=\"ds-stop-dot\"></span><span class=\"ds-stop-name\">Active</span></li></ol>",
+      "css": ".ds-route { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); margin: 0; padding: 18px 8px 14px; list-style: none; background: #fff; border: 1px solid var(--color-edge, #e0e8dd); border-radius: 0.75rem; font-family: Inter, system-ui, sans-serif; } .ds-stop { position: relative; display: flex; flex-direction: column; align-items: center; gap: 8px; } .ds-stop::before { content: ''; position: absolute; top: 10px; left: -50%; right: 50%; height: 6px; background: #d6e2d1; } .ds-stop:first-child::before { display: none; } .ds-stop[data-state='done']::before, .ds-stop[data-state='current']::before { background: var(--color-amber, #256f1a); } .ds-stop-dot { position: relative; z-index: 1; width: 22px; height: 22px; box-sizing: border-box; border-radius: 50%; background: #fff; border: 3px solid #a9bfa2; } .ds-stop[data-state='done'] .ds-stop-dot { background: var(--color-amber, #256f1a); border-color: var(--color-amber, #256f1a); } .ds-stop[data-state='current'] .ds-stop-dot { width: 26px; height: 26px; margin-top: -2px; background: var(--color-terrax-gold, #f2c94c); border-color: #fff; box-shadow: 0 0 0 2px var(--color-terrax-gold-ink, #7a5230), 0 3px 8px -2px rgb(122 82 48 / 0.45); } .ds-stop-name { font-size: 0.8125rem; font-weight: 600; color: var(--color-ink, #0a1c09); }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The working list and the route",
+    "overview": "Cardvert's signed-in screens are working tools for Terrax Media staff and for advertisers. A staff member opens a workspace and reads, in order, what is theirs, what needs them now, and where each record stands. A page is a title, a ruled band of figures, and real tables or lists; a record is a header with one action, a route line of its stored stages, and tabs. The staff portal (`.admin-portal`, six workspaces: Overview, Operations, Compliance, Finance, Customer Service, Administration) and the advertiser portal (`.advertiser-portal`) share one palette, one pair of typefaces and one icon set; they differ in ground colour, radius and shell.\n\nEverything here is recorded from the shipped code: `src/app/globals.css` (tokens in `@theme`, staff rules prefixed `staff-`), `src/components/staff/**`, `src/components/ui/**`. Where the direction notes differ from the code, this file follows the code.",
+    "keyCharacteristics": [
+      "One deep green rail, a pale green-tinted ground, white surfaces with hairline edges.",
+      "Green is the only action colour; gold marks \"where it is now\"; red and teal carry state only.",
+      "Poppins for headings and figures, Inter for interface and data, tabular numerals on every figure.",
+      "Tables are real tables on wide screens and one- or two-line rows on a phone; nothing scrolls sideways at 360–390 px.",
+      "One primary action per record page; everything else sits under \"More actions\".",
+      "The least possible wording, said once, in consistent terms."
+    ],
+    "rules": [
+      {
+        "name": "The One Action Colour Rule",
+        "body": "Green means \"you can act here\". Nothing that cannot be clicked is green except a done stop and a green state chip.",
+        "section": "colors"
+      },
+      {
+        "name": "The Gold Is Position Rule",
+        "body": "Gold says where a record or the reader is now. It is never a warning and never a button on staff screens.",
+        "section": "colors"
+      },
+      {
+        "name": "The Tone Is State Rule",
+        "body": "Chip and icon tones (green, gold, red, neutral) report a stored state. A department or a category gets the neutral chip.",
+        "section": "colors"
+      },
+      {
+        "name": "The Tabular Figures Rule",
+        "body": "Every number in a table cell, a figure, a count pill or an amount uses tabular numerals (`th, td`, `[data-figure]`, `.staff-num`). Amounts never wrap (`white-space: nowrap`).",
+        "section": "typography"
+      },
+      {
+        "name": "The Sentence Case Rule",
+        "body": "All text is sentence case. No uppercase labels and no label above a heading.",
+        "section": "typography"
+      },
+      {
+        "name": "The No Sideways Scroll Rule",
+        "body": "At 360–390 px no page scrolls horizontally. Tables stack, figures go one per line under 480 px, long names wrap (`overflow-wrap: anywhere`), and grid children use `minmax(0, 1fr)`. The one row that may scroll is the tab row, which fades on the side that has more.",
+        "section": "layout"
+      },
+      {
+        "name": "The Consolidation Rule",
+        "body": "A new view of the same records is a tab, a filter or a contextual action on the existing page, not a new page or menu item.",
+        "section": "layout"
+      },
+      {
+        "name": "The Flat Row Rule",
+        "body": "Rows, cells and sections inside a surface are divided by hairlines, never by a second card or shadow. A surface does not sit inside a surface.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do build staff screens from the staff kit and existing `staff-` classes, and reference tokens by their real names (`var(--color-amber)`, `--staff-wash`).",
+      "Do keep one primary action per record page and per dialog, and put every other record action under \"More actions\".",
+      "Do give every figure an exact definition in its note when the label alone is ambiguous, and link a count to the list that equals it.",
+      "Do show \"Unavailable\" for anything that could not be read, with \"Try again\" where a retry exists.",
+      "Do use the house terms on staff screens: \"Companies\", \"To pay\", \"Record refund\", \"Needs you\", \"Waiting\".",
+      "Do format money as ₦ with thousands separators and two decimals, dates as \"Thu 3 Dec\", and times as Nigeria time.",
+      "Do add a new view as a tab, a filter or a contextual action on the page that already holds those records.",
+      "Do choose a `stack` mode for every table and check it at 360 px; use `\"rows\"` for money lists.",
+      "Do name every landmark, table, dialog, menu and icon-only button (`aria-label`, `caption`, `aria-labelledby`), mark the current item with `aria-current`, and wrap each control in its label.",
+      "Do keep the visible focus ring (2 px green, 2 px offset; pale green inside the rail; gold in the viewer) and the \"Skip to content\" link."
+    ],
+    "donts": [
+      "Don't say anything twice: no subtitle that restates the title, no helper text that repeats a label, no status sentence beside a chip that says the same.",
+      "Don't show an element that looks interactive and does nothing. A row, stop or figure is styled as a link only when it opens something.",
+      "Don't draw a stage, step or progress value the record does not store.",
+      "Don't add targets, trends, percentages or comparisons that no recorded rule defines.",
+      "Don't put implementation or provider detail on screen: no internal ids, codes, hashes, gate names or payment-provider names.",
+      "Don't let any page scroll sideways at 360–390 px.",
+      "Don't use green on something that cannot be clicked, gold for anything but the current position, or red for anything but a refusal, an error, a late date or a destructive action.",
+      "Don't nest a surface inside a surface, or build a dashboard from same-size metric cards; figures go in one ruled band.",
+      "Don't add uppercase or letter-spaced labels, a small label above a heading, gradient text, or a blurred glass surface.",
+      "Don't rely on the browser's validation bubble or `window.confirm`; use `ActionDialog`.",
+      "Don't add a menu item or a page for something a tab or filter on an existing page can hold."
+    ]
+  }
+}

@@ -1,0 +1,400 @@
+---
+name: Cardvert
+description: Staff workspaces and the advertiser portal for Terrax Media's vehicle advertising service.
+colors:
+  amber: "#256f1a"
+  amber-soft: "#185311"
+  amber-pressed: "#10400b"
+  terrax-deep: "#0e3a0a"
+  terrax-gold: "#f2c94c"
+  terrax-gold-ink: "#7a5230"
+  terrax-mint: "#c8f6d0"
+  coral: "#b02030"
+  coral-pressed: "#911a28"
+  cyan: "#286961"
+  ink: "#0a1c09"
+  muted: "#46543f"
+  faint: "#5d6957"
+  edge: "#e0e8dd"
+  edge-strong: "#9aa995"
+  raised: "#f5f8f4"
+  panel: "#ffffff"
+  accent-ink: "#ffffff"
+  road: "#d6e2d1"
+  disabled-fill: "#e6ece3"
+  disabled-ink: "#56644f"
+  staff-wash: "rgb(37 111 26 / 0.05)"
+  staff-tint: "rgb(37 111 26 / 0.1)"
+  staff-sunk: "rgb(224 232 221 / 0.5)"
+  advertiser-ground: "#fbf8f1"
+typography:
+  display:
+    fontFamily: "Poppins, Inter, ui-sans-serif, system-ui, sans-serif"
+    fontSize: "2rem"
+    fontWeight: 600
+    lineHeight: 1.15
+    letterSpacing: "-0.02em"
+  headline:
+    fontFamily: "Poppins, Inter, ui-sans-serif, system-ui, sans-serif"
+    fontSize: "1.625rem"
+    fontWeight: 600
+    lineHeight: 1.15
+    letterSpacing: "-0.015em"
+    fontFeature: "tnum, lnum"
+  title:
+    fontFamily: "Poppins, Inter, ui-sans-serif, system-ui, sans-serif"
+    fontSize: "1.125rem"
+    fontWeight: 600
+    lineHeight: 1.3
+    letterSpacing: "-0.01em"
+  body:
+    fontFamily: "Inter, ui-sans-serif, system-ui, sans-serif"
+    fontSize: "0.875rem"
+    fontWeight: 400
+    lineHeight: 1.5
+    fontFeature: "cv11, ss01"
+  label:
+    fontFamily: "Inter, ui-sans-serif, system-ui, sans-serif"
+    fontSize: "0.8125rem"
+    fontWeight: 500
+    lineHeight: 1.45
+  column-head:
+    fontFamily: "Inter, ui-sans-serif, system-ui, sans-serif"
+    fontSize: "0.75rem"
+    fontWeight: 600
+rounded:
+  text: "4px"
+  control: "0.5rem"
+  tile: "0.625rem"
+  surface: "0.75rem"
+  dialog: "0.875rem"
+  advertiser-panel: "1.25rem"
+  pill: "99px"
+spacing:
+  xs: "4px"
+  sm: "8px"
+  md: "12px"
+  lg: "16px"
+  xl: "24px"
+  gutter-wide: "36px"
+  section: "40px"
+  section-wide: "48px"
+components:
+  button-primary:
+    backgroundColor: "{colors.amber}"
+    textColor: "{colors.accent-ink}"
+    rounded: "{rounded.control}"
+    padding: "0 16px"
+    height: "40px"
+  button-primary-hover:
+    backgroundColor: "{colors.amber-soft}"
+  button-primary-active:
+    backgroundColor: "{colors.amber-pressed}"
+  button-secondary:
+    backgroundColor: "{colors.panel}"
+    textColor: "{colors.ink}"
+    rounded: "{rounded.control}"
+    padding: "0 16px"
+    height: "40px"
+  button-secondary-hover:
+    backgroundColor: "{colors.staff-wash}"
+    textColor: "{colors.amber-soft}"
+  button-danger:
+    backgroundColor: "{colors.panel}"
+    textColor: "{colors.coral}"
+    rounded: "{rounded.control}"
+    height: "40px"
+  button-danger-solid:
+    backgroundColor: "{colors.coral}"
+    textColor: "{colors.accent-ink}"
+    rounded: "{rounded.control}"
+    height: "40px"
+  button-danger-solid-hover:
+    backgroundColor: "{colors.coral-pressed}"
+  button-disabled:
+    backgroundColor: "{colors.disabled-fill}"
+    textColor: "{colors.disabled-ink}"
+  button-small:
+    padding: "0 12px"
+    height: "34px"
+  chip:
+    backgroundColor: "{colors.staff-sunk}"
+    textColor: "{colors.muted}"
+    rounded: "{rounded.pill}"
+    padding: "0 10px"
+    height: "24px"
+  chip-green:
+    backgroundColor: "{colors.staff-tint}"
+    textColor: "{colors.amber-soft}"
+  chip-gold:
+    backgroundColor: "rgb(242 201 76 / 0.22)"
+    textColor: "{colors.terrax-gold-ink}"
+  chip-red:
+    backgroundColor: "rgb(176 32 48 / 0.1)"
+    textColor: "{colors.coral}"
+  input:
+    backgroundColor: "{colors.panel}"
+    textColor: "{colors.ink}"
+    rounded: "{rounded.control}"
+    padding: "0 12px"
+    height: "40px"
+  surface:
+    backgroundColor: "{colors.panel}"
+    rounded: "{rounded.surface}"
+  dialog:
+    backgroundColor: "{colors.panel}"
+    rounded: "{rounded.dialog}"
+    padding: "24px"
+    width: "min(100% - 32px, 30rem)"
+  rail:
+    backgroundColor: "{colors.terrax-deep}"
+    textColor: "{colors.accent-ink}"
+    width: "264px"
+---
+
+# Design System: Cardvert
+
+## Overview
+
+**Creative North Star: "The working list and the route"**
+
+Cardvert's signed-in screens are working tools for Terrax Media staff and for advertisers. A staff
+member opens a workspace and reads, in order, what is theirs, what needs them now, and where each
+record stands. A page is a title, a ruled band of figures, and real tables or lists; a record is a
+header with one action, a route line of its stored stages, and tabs. The staff portal (`.admin-portal`,
+six workspaces: Overview, Operations, Compliance, Finance, Customer Service, Administration) and
+the advertiser portal (`.advertiser-portal`) share one palette, one pair of typefaces and one icon
+set; they differ in ground colour, radius and shell.
+
+Everything here is recorded from the shipped code: `src/app/globals.css` (tokens in `@theme`, staff
+rules prefixed `staff-`), `src/components/staff/**`, `src/components/ui/**`. Where the direction
+notes differ from the code, this file follows the code.
+
+**Key Characteristics:**
+- One deep green rail, a pale green-tinted ground, white surfaces with hairline edges.
+- Green is the only action colour; gold marks "where it is now"; red and teal carry state only.
+- Poppins for headings and figures, Inter for interface and data, tabular numerals on every figure.
+- Tables are real tables on wide screens and one- or two-line rows on a phone; nothing scrolls sideways at 360–390 px.
+- One primary action per record page; everything else sits under "More actions".
+- The least possible wording, said once, in consistent terms.
+
+## Colors
+
+One Terrax palette, defined once in `@theme` and used by both portals. Token names are historical:
+`--color-amber` and `--color-green` both hold the leaf green, `--color-cyan` holds teal and
+`--color-coral` holds red. Use the names as they are (`bg-amber`, `var(--color-amber)`).
+
+### Primary
+- **Leaf green** (`amber`, `--color-amber`): every action. Primary buttons, links, focus rings, the active tab underline, done stops on the route line, checkbox and caret colour.
+- **Deep leaf** (`amber-soft`): hover for green buttons and links; text on a green-tinted chip.
+- **Rail green** (`terrax-deep`, `--color-terrax-deep`): the staff rail and its phone drawer, under the `/portal/stripes-rail.svg` stripe pattern at 180 px.
+
+### Secondary
+- **Marker gold** (`terrax-gold`): the current item only. The current stop and its pin on the route line, the icon of the current menu item, the count pill of the current menu item, the workspace switcher icon. `terrax-gold-ink` is its readable text colour (gold chips, the current stop's ring).
+
+### Tertiary
+- **State red** (`coral`): refusals, errors, late dates, destructive actions.
+- **State teal** (`cyan`): an advertiser-side status tone; not used by the staff kit.
+
+### Neutral
+- **Ink** (`ink`): body text and headings; also the toast background.
+- **Muted** (`muted`) and **Faint** (`faint`): labels, table headers and secondary lines; notes and hints.
+- **Edge** (`edge`) and **Strong edge** (`edge-strong`): hairlines and surface borders; borders of inputs and secondary buttons.
+- **Ground** (`raised`): the staff page background and the search field. White (`panel`) is every work surface.
+- **Washes** (`--staff-wash`, `--staff-tint`, `--staff-sunk`): row hover; selected or checked state and icon tiles; neutral chips and skeletons. These exist only inside `.admin-portal`.
+- **Rail text** (`--staff-rail-ink` 94%, `--staff-rail-soft` 80%, `--staff-rail-quiet` 68% white; `--staff-rail-edge`, `--staff-rail-raise`, `--staff-rail-active`): text, rules and hover inside the rail.
+- **Advertiser ground** (`advertiser-ground`): the advertiser page background, with a 4 px green top border and the stripe and skyline artwork in the sidebar and top band.
+
+### Named Rules
+**The One Action Colour Rule.** Green means "you can act here". Nothing that cannot be clicked is green except a done stop and a green state chip.
+
+**The Gold Is Position Rule.** Gold says where a record or the reader is now. It is never a warning and never a button on staff screens.
+
+**The Tone Is State Rule.** Chip and icon tones (green, gold, red, neutral) report a stored state. A department or a category gets the neutral chip.
+
+## Typography
+
+**Display Font:** Poppins (falls back to Inter, then system sans). Inside both portals `--font-display` is re-pointed from Fraunces to Poppins.
+**Body Font:** Inter (with ui-sans-serif, system-ui).
+**Label/Mono Font:** none in the portals. `--font-mono` is re-pointed to Inter, and the `micro` utility becomes plain 0.8125rem Inter with no uppercase and no tracking.
+
+**Character:** Rounded, even-weight headings over a neutral interface face. Weight 600 carries hierarchy; nothing is uppercase or letter-spaced.
+
+### Hierarchy
+- **Display** (600, 1.625rem rising to 2rem at 1024 px, line-height 1.15, -0.02em): the page `h1` in `.staff-head`. A record title stays at 1.625rem (1.375rem when it is an `h2` inside Administration).
+- **Headline** (600, 1.375rem rising to 1.625rem at 640 px, 1.15, tabular lining numerals, never wraps): a figure in the figures band; the count under a pipeline stop.
+- **Title** (600, 1.125rem, 1.3): section and panel headings (`h2`). Dialog titles are 1.1875rem; pipeline `h3` is 0.9375rem.
+- **Body** (400, 0.875rem): tables, lists, form controls, buttons (600). Staff inputs are 0.875rem; dialog body text is 0.9375rem.
+- **Label** (500–600, 0.8125rem, muted): field labels, figure labels, secondary row lines, hints (faint).
+- **Column head** (600, 0.75rem, muted): table headers, chips, menu counts.
+
+### Named Rules
+**The Tabular Figures Rule.** Every number in a table cell, a figure, a count pill or an amount uses tabular numerals (`th, td`, `[data-figure]`, `.staff-num`). Amounts never wrap (`white-space: nowrap`).
+
+**The Sentence Case Rule.** All text is sentence case. No uppercase labels and no label above a heading.
+
+## Layout
+
+**Staff shell.** A grid: a 264 px rail and a fluid column from 1024 px; below that the rail is a
+modal drawer (`min(20rem, 86vw)`) opened by the menu button. The top bar is sticky (64 px tall on
+wide screens) and holds search, notices and the Nigeria date; on a phone the search drops to its own
+full-width row. Content is centred at a maximum of 1120 px with 16 px side gutters (36 px from
+1024 px). Page padding is 24 px top and 48 px bottom (40 px and 64 px from 1024 px).
+
+**Vertical rhythm.** Page head to content 24 px (32 px wide). Sections are 40 px apart (48 px wide).
+Section head to its surface 12 px. Inside a surface, padding is 16 px on a phone and 24 px from
+640 px. Gaps are 4, 8, 12, 16 and 24 px.
+
+**Page forms.**
+- Workspace home: `h1` (with at most one muted status line, `.staff-head-line`) → figures band → work tables or lists.
+- List page: `h1` → tabs → toolbar → table → pagination.
+- Record page: back link → title, status chip, one primary action and "More actions" → route line → tabs → the tab's sections.
+- Review page: evidence left, decision right (3fr / 2fr from 1280 px, the decision column sticky at 88 px); a sticky action bar at the bottom on a phone.
+- Inbox: a 380 px list beside the open conversation from 1024 px; below that, the list alone or the chosen conversation alone with a back link.
+
+**Breakpoints in the staff CSS:** 480 px (figures go two-up, dialog buttons go side by side), 640 px
+(tables stop stacking, filters come out from behind "Filters", wider padding), 1024 px (rail, wide
+gutters), 1200 px (figures three, four across), 1280 px (five figures across, two-column review and
+detail grids). The advertiser portal uses Tailwind's defaults, mainly 768 px.
+
+**Advertiser shell.** A light striped sidebar, a 150 px top band with the Abuja skyline (130 px under
+768 px), and the main column pulled up 30 px over it; side padding 20 px, 40 px from 768 px.
+
+### Named Rules
+**The No Sideways Scroll Rule.** At 360–390 px no page scrolls horizontally. Tables stack, figures go one per line under 480 px, long names wrap (`overflow-wrap: anywhere`), and grid children use `minmax(0, 1fr)`. The one row that may scroll is the tab row, which fades on the side that has more.
+
+**The Consolidation Rule.** A new view of the same records is a tab, a filter or a contextual action on the existing page, not a new page or menu item.
+
+## Elevation & Depth
+
+Depth is mostly tonal: white surfaces on the tinted ground, separated by 1 px hairlines. Shadows are
+faint and only mark things that float.
+
+### Shadow Vocabulary
+- **Surface** (`--shadow-panel`, staff: `0 1px 2px rgb(10 28 9 / 0.04), 0 4px 14px -6px rgb(10 28 9 / 0.08)`): every `.staff-surface` and the record route strip.
+- **Lift** (`--staff-shadow-lift`: `0 2px 4px rgb(10 28 9 / 0.05), 0 10px 24px -10px rgb(10 28 9 / 0.16)`): menus, the toast, the floating action bar from 640 px.
+- **Dialog** (`0 24px 48px -16px rgb(10 28 9 / 0.35)` over a `rgb(10 28 9 / 0.4)` backdrop): modal dialogs.
+- **Primary button** (`0 1px 2px rgb(14 58 10 / 0.18)` plus a 12% white inner top line).
+- **Focus glow** (`0 0 0 3px rgb(37 111 26 / 0.16)`; red variant `rgb(176 32 48 / 0.14)`): focused inputs.
+- **Advertiser card** (`0 8px 24px rgb(14 58 10 / 0.05)`).
+
+### Named Rules
+**The Flat Row Rule.** Rows, cells and sections inside a surface are divided by hairlines, never by a second card or shadow. A surface does not sit inside a surface.
+
+## Shapes
+
+Gently rounded and consistent by role: controls, menu items and inputs 8 px (`0.5rem`); surfaces,
+menus and toasts 12 px (`0.75rem`); dialogs 14 px; evidence tiles 10 px; chips, count pills and road
+segments fully round. The advertiser portal uses a larger panel radius (`1.25rem`) and pill-shaped
+`brand-action` buttons. Borders are 1 px hairlines in `edge`; inputs and secondary buttons use
+`edge-strong`. Icons come from one drawn stroke set (`PortalIcon`, 24 px box, stroke 1.8, round
+caps), sized 16–18 px in controls and always `aria-hidden`.
+
+Motion is short and functional: 0.18 s colour and border transitions on `--staff-ease`
+(`cubic-bezier(0.16, 1, 0.3, 1)`), a 0.22–0.25 s rise for dialogs and toasts, a pulsing skeleton.
+`prefers-reduced-motion` removes every transition and animation inside `.admin-portal`.
+
+## Components
+
+Staff screens use the `staff-` classes and `src/components/staff/**`, plus `ViewTabs`, `FilterChips`
+and `Pagination` from `src/components/ui`. Advertiser screens use `src/components/ui/**` (`Panel`,
+`Button`, `PageHeader`, `StatusChip`, `Field`, `DataUnavailable`, `EmptyState`) and the `brand-*`
+classes. Do not mix the two kits on one screen.
+
+### Buttons
+- **Shape:** 40 px tall, 8 px radius, 16 px side padding, 0.875rem weight 600, never wraps. `staff-btn-small` is 34 px for a row action.
+- **Primary** (`staff-btn staff-btn-primary`): green fill, white text. One per record page or dialog.
+- **Secondary** (`staff-btn-secondary`): white, strong-edge border; hover turns the border green and adds the wash.
+- **Danger** (`staff-btn-danger`): white with red text, for opening a destructive action. **Danger solid** (`staff-btn-danger-solid`): the confirm button of a destructive dialog.
+- **Link** (`staff-link`): green 600 text, underline on hover; for "open" and "try again".
+- **States:** hover darkens; active primary goes to `amber-pressed`; disabled (`:disabled` or `aria-disabled="true"`) is a grey-green fill with no shadow and `not-allowed`; a pending confirm reads "Working…".
+- **Advertiser:** `Button` (44 px; primary, ghost, danger) and `brand-action` / `brand-secondary` pills.
+
+### Navigation: rail and workspace switcher
+- **Rail** (`StaffRail` inside `StaffShell`): brand mark, workspace switcher, the workspace's menu, the signed-in person. Menu items are 38 px, 0.875rem; hover raises the background; the current item (`aria-current="page"`) gets the active wash, white 600 text and a gold icon. A waiting count sits in a pill at the end and turns gold on the current item. Labels wrap rather than truncate.
+- **Workspace switcher:** a button showing the current workspace; it opens a white menu of the workspaces the person holds, each with its waiting count. A person with one workspace sees the name alone with nothing to open (`staff-switcher-static`). The choice is remembered in the `staff_workspace` cookie and the server decides which workspace renders.
+- **Phone:** the same rail inside a `<dialog>` drawer with a close button.
+- **Top bar:** search ("Search drivers, cars, campaigns, companies"), notices, and the date with "Nigeria time".
+
+### Tabs and filter chips
+- **`ViewTabs`:** the primary switch between views of a page or record. URL-driven links; the active tab has `aria-current="page"`, ink text and a 2 px green underline. A count chip shows only above zero. On a phone the row scrolls, the active tab is scrolled into view, and a 48 px fade (`data-more="start|end|both"`) marks the side with more. Pass `fit` on record pages so tabs size to their labels; without it they spread across the width.
+- **`FilterChips`:** secondary filters inside a view ("Needs a reply / Resolved / All"). 36 px pills that wrap; the active one is solid green.
+
+### Tables and phone rows (`DataTable`)
+- A real `<table class="staff-table">` with a screen-reader `caption`, `scope="col"` headers, and `aria-sort` on a sortable column. Header 0.75rem 600 muted; cells 14 px by 16 px (24 px at the outer edges from 640 px); hairline between rows; wash on hover. Amounts are `align: "end"`. The row's name is a `staff-row-link` (ink, 600, underline on hover). A secondary line under a value uses `staff-sub`.
+- An action column that no row uses is left out. A sort control renders only when the page can sort by that column.
+- **Under 640 px**, choose with `stack`:
+  - `"labels"` (default): each row becomes label and value pairs; the header is visually hidden and each cell shows its `data-label`.
+  - `"compact"`: one line of values with the first cell leading; for short reference tables.
+  - `"rows"`: a two-line row. Line one is the name (`lead`), with an optional tick box (`pick`) before it and the amount at the right; line two is the other facts in muted 0.8125rem, then the action at the end. Columns keyed `amount`, `action` or `actions` take their places automatically. Use this for money and work lists.
+- An empty table renders the `empty` node in place of the table. Paging is `Pagination` beneath it, which renders nothing for a single page.
+
+### Toolbar (`TableToolbar`, `ToolbarMore`)
+A GET form (`role="search"`, named by `label`) above a table: optional search box, selects, a date range, a "Search" button, and "Clear" only while a filter is set. `autoApply` applies each change at once and drops the button. A filter marked `phone: "more"` sits behind a "Filters" toggle (`aria-expanded`) under 640 px and opens already expanded when it is in use. A single filter keeps a fixed 16.25rem width.
+
+### Figures band (`FiguresBand`)
+One surface holding a `<dl>` of figures divided by hairlines: label, value, and an optional one-line definition (`note`). One per line under 480 px, two up to 1200 px, then three; exactly four or five figures sit in one row (five from 1280 px). `phone="list"` shows label left and amount right on a phone. A figure whose list exists is a link with the arrow icon. An unread figure shows "Unavailable" in body type and drops its note; it is never shown as 0.
+
+### Page, section and record heads
+- **Page head** (`staff-head`): the `h1`, at most one status line, and the page's action at the right.
+- **Section head** (`staff-section-head`, `staff-panel-head`): an `h2`, optionally a state chip beside it (`staff-section-name`), a count (`staff-title-count`), and that section's actions (`staff-section-actions`) at the right.
+- **`RecordHeader`:** back link to the parent list, title, status chip, an optional plain sub-line, `primary` (the one main action plus `MoreMenu`), the route line as children, and `tabs`.
+
+### Route line (`RouteLine`)
+The signature component. An ordered list drawn as a road: done stops are solid green with a tick, the current stop is gold with a pin and `aria-current="step"`, later stops are outlined. Each stop names the stage and may carry a date, a count or an owner. A stop is a link only when it opens a list. On a record under 640 px only the current stop is named; `wrap` lays pipeline stops two per row. Show only stages the record actually stores. `staff-progress` is the short one-bar form for a table cell.
+
+### Facts, lists and notes
+- **Facts** (`staff-dl`): label and value pairs; label above value on a phone, a 12rem label column from 640 px (`staff-dl-narrow` 6rem, `staff-dl-stack` always stacked).
+- **Work list** (`staff-list` of `staff-row`): icon tile, title, detail line, and waiting time or amount at the right from 640 px. A row that opens something carries `data-go` and shows its title in green.
+- **Note** (`staff-note`), **history** (`staff-history`), **activity** (`ActivityList`), **thread and composer** (Inbox): plain rows divided by hairlines. A selected inbox row carries `aria-current` and the tint.
+- **Chips** (`Chip`, `StatusChip`, `DepartmentChips`): 24 px pills, 0.75rem 600; neutral, green, gold or red.
+
+### Dialogs (`ActionDialog`, `MoreMenu`, `InfoDialog`)
+- **`ActionDialog`:** a button that opens one native modal `<dialog>` (`showModal`, labelled by its title, Tab kept inside, Escape blocked while working). It holds a title, an optional description, fields (`DialogField`, `staff-two` for a pair), an error line and two buttons: dismiss left, confirm right; stacked with confirm on top under 480 px. `staff-dialog-wide` (56rem) is for a document such as a quotation.
+- **Outcome:** a refusal stays in the dialog as one plain sentence (`role="alert"`); if trying again cannot help, only "Close" remains. Success closes the dialog, shows a toast (`role="status"`, 6 s, optional link), then opens the next item or refreshes.
+- **Validation:** the app's own sentence, not the browser bubble. The first bad field gets `aria-invalid="true"`, a red border and focus, and the message is built from its label: "Enter a reason.", "Choose a …", "Check the …".
+- **Wording:** the title names the effect and the subject. A yes/no confirmation is a question ("Approve Marula Kitchens?", "Suspend Ada Obi?", "Send ₦20,336.51 to Tunde Adebayo again?"); a form is the action's name ("Record refund", "Record payment", "Ask for changes"). The confirm button repeats the verb ("Approve", "Record refund", "Issue", "Start job"). Dismiss is "Cancel", or "Back" where "Cancel" would read as the action. Hints are one short sentence about a consequence or a limit ("The advertiser sees this.", "Up to ₦1,000,000.00.").
+- **`MoreMenu`:** a secondary button named "More actions" (shown as the three-dot icon, plus "More" from 640 px) opening a `role="menuitem"` list; arrow keys move, Escape closes and returns focus, a click outside closes. Destructive items are red. In a table its name includes the row ("More actions for …").
+- **`InfoDialog`:** the same dialog for read-only detail.
+
+### Inputs / Fields
+- **Style:** 40 px, 8 px radius, white, strong-edge border, 0.875rem; textarea at least 96 px. Label above (0.8125rem 600 muted), hint below (faint).
+- **Focus:** green border and the 3 px green glow. **Invalid:** red border, red glow when focused.
+- **Checks** (`staff-check`): a 44 px bordered row per option; checked rows get a green border and the wash.
+
+### States
+- **Empty** (`Empty`): one plain sentence in the place of the list. No icon, no illustration.
+- **Unavailable** (`Unavailable`, `role="alert"`): "Unavailable" and a "Try again" link. A failed read is never shown as zero or as empty. The rail's count says "Waiting count unavailable" to a screen reader.
+- **Refused** (`BelongsTo`): a centred surface, "This belongs to {department}", and a link to the person's own workspace. `NoWorkspace` is the same form for a login with no department.
+- **Loading** (`TableSkeleton`, `FiguresSkeleton`, `ReviewSkeleton`): pulsing blocks in the final layout, `role="status"`, `aria-label="Loading"`.
+- **Advertiser:** `DataUnavailable` names the reason in one sentence and offers "Try again" only when retrying can help; `EmptyState` is a centred panel with a title, an optional line and one action.
+
+### Evidence (`EvidenceViewer`)
+Tiles show each image whole (`object-fit: contain`), with its name and state beneath; a tile opens a full-screen viewer with labelled zoom, rotate, previous, next and close buttons.
+
+## Do's and Don'ts
+
+### Do:
+- **Do** build staff screens from the staff kit and existing `staff-` classes, and reference tokens by their real names (`var(--color-amber)`, `--staff-wash`).
+- **Do** keep one primary action per record page and per dialog, and put every other record action under "More actions".
+- **Do** give every figure an exact definition in its note when the label alone is ambiguous, and link a count to the list that equals it.
+- **Do** show "Unavailable" for anything that could not be read, with "Try again" where a retry exists.
+- **Do** use the house terms on staff screens: "Companies", "To pay", "Record refund", "Needs you", "Waiting".
+- **Do** format money as ₦ with thousands separators and two decimals, dates as "Thu 3 Dec", and times as Nigeria time.
+- **Do** add a new view as a tab, a filter or a contextual action on the page that already holds those records.
+- **Do** choose a `stack` mode for every table and check it at 360 px; use `"rows"` for money lists.
+- **Do** name every landmark, table, dialog, menu and icon-only button (`aria-label`, `caption`, `aria-labelledby`), mark the current item with `aria-current`, and wrap each control in its label.
+- **Do** keep the visible focus ring (2 px green, 2 px offset; pale green inside the rail; gold in the viewer) and the "Skip to content" link.
+
+### Don't:
+- **Don't** say anything twice: no subtitle that restates the title, no helper text that repeats a label, no status sentence beside a chip that says the same.
+- **Don't** show an element that looks interactive and does nothing. A row, stop or figure is styled as a link only when it opens something.
+- **Don't** draw a stage, step or progress value the record does not store.
+- **Don't** add targets, trends, percentages or comparisons that no recorded rule defines.
+- **Don't** put implementation or provider detail on screen: no internal ids, codes, hashes, gate names or payment-provider names.
+- **Don't** let any page scroll sideways at 360–390 px.
+- **Don't** use green on something that cannot be clicked, gold for anything but the current position, or red for anything but a refusal, an error, a late date or a destructive action.
+- **Don't** nest a surface inside a surface, or build a dashboard from same-size metric cards; figures go in one ruled band.
+- **Don't** add uppercase or letter-spaced labels, a small label above a heading, gradient text, or a blurred glass surface.
+- **Don't** rely on the browser's validation bubble or `window.confirm`; use `ActionDialog`.
+- **Don't** add a menu item or a page for something a tab or filter on an existing page can hold.

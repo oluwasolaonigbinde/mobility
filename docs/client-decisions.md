@@ -219,7 +219,7 @@ payments received and the company record with its login email; only the
 owning department acts (D183).
 
 **History:**
-- **2026-12-03** — Client, via owner (REQ-346 round 3, D183): the Finance and Customer Service demo logins take their departments, and payment, invoice and company reads open to every department. Previously those two logins were Super Admin, and payment runs and invoices were read on Finance's own screens only.
+- **2026-12-03** — Client, via owner (REQ-346 round 3, D183): the Finance and Customer Service demo logins take their departments, and payment, invoice and company reads open to every department. Previously those two logins were Super Admin, and payment runs and invoices were read on Finance's own screens only. Built in `e7627c9e`.
 - **2026-12-02** — Client, via owner (REQ-346 round 2, D182): record activity is readable by every department, GPS alerts move to Super Admin, and the Compliance and Operations demo logins take their departments. Previously only Super Admin could read any activity, GPS alerts sat with Operations with no list behind them, and every demo login was Super Admin. Built in `fe9fc1e3`.
 - **2026-12-02** — Client, via owner (REQ-346, D181): departments become access held by each staff login, enforced on the server, with Super Admin over all. Proposal approved 30 Nov; design signed off and delivery cut to three rounds 2 Dec. Previously there was one admin role whose departments were only sections of the shared Work queue (D38e), any admin could do everything, and one admin could complete all driver approval checks (D29); the first shell-created account was a plain admin. Round 1 (the departments, their server checks, staff management) Built in `f4d63d9e`.
 - **2026-11-19** — Owner approved the self-change guard after the 18 Nov preview walkthrough found staff could suspend their own login (D171, REQ-335). Previously nothing stopped it.
@@ -306,7 +306,7 @@ never pays, so Terrax carries that loss, and the campaign takes no new work
 once the due date passes unpaid. One admin may record and approve credit.
 
 **History:**
-- **2026-12-03** — Client, via owner (REQ-346 round 3, D183): recording a transfer takes one amount with a part-payment mark, and recording funding applies the waiting changes. Previously Finance typed the amount received and the expected amount separately, and after funding someone in Operations had to apply each waiting change by hand.
+- **2026-12-03** — Client, via owner (REQ-346 round 3, D183): recording a transfer takes one amount with a part-payment mark, and recording funding applies the waiting changes. Previously Finance typed the amount received and the expected amount separately, and after funding someone in Operations had to apply each waiting change by hand. Built in `e7627c9e`.
 - **2026-11-17** — Owner kept corporate credit and answered the parked COM-008 questions, confirming the built behaviour (D166 / REQ-328). Previously the credit limit, driver liability and approver separation were open.
 - **2026-11-17** — Client, relayed by the owner (D165 / REQ-327): Terrax's account is Moniepoint 8246017023, Terrax Media Company Ltd. Previously Paystack was to settle to OPay (client answers item 7). Built in `5798e79b`.
 - **2026-11-16** — Test Mode run (REQ-324). Checkout, public webhook delivery and replay passed. The one test transfer was refused because Paystack couldn't verify the placeholder bank account, and Cardvert stopped it safely. The owner chose to prove payouts later. See the [run evidence](../issues/testing/req324-paystack-test-mode-2026-11-16.md).
@@ -362,7 +362,7 @@ exist.
 **Still open:** [REQ-042](requests.md) accountant's confirmation and [REQ-052](requests.md) someone to check the sample invoice.
 
 **History:**
-- **2026-12-03** — Client, via owner (REQ-346 round 3, D183): the invoice is issued automatically on acceptance (owner's answer of 3 Dec). Previously staff created a draft and then issued it as a second action, and nothing listed the campaigns still waiting for an invoice.
+- **2026-12-03** — Client, via owner (REQ-346 round 3, D183): the invoice is issued automatically on acceptance (owner's answer of 3 Dec). Previously staff created a draft and then issued it as a second action, and nothing listed the campaigns still waiting for an invoice. Built in `e7627c9e`.
 - **2026-11-17** — Client, relayed by the owner (D165 / REQ-327, answering REQ-041): invoice bank details are Moniepoint 8246017023, Terrax Media Company Ltd. Previously the bank slots stayed blank awaiting OPay details, and the synthetic demo issuer was named OPay.
 - **2026-11-13** — Owner, 13 Nov 2026 (D161 / REQ-314): correction VAT is derived at the invoice rate, and credit notes can't go below confirmed cash. Previously staff typed correction VAT freely; the system checked only that gross = net + VAT. A credit note was capped only at the invoice gross plus debits, so an overpayment could be hidden. Cancellation refundable cash also counted reversed receipts (a defect against RM13). Built in `a16ec79a`.
 - **2026-11-04** - REQ-276/281: exact invoice total/balance wording and duplicate-reference conflict handling with retained input are Built in `d98e72b9`. REQ-279: exact VAT percentage entry/confirmation is Built in `ca386df4`; REQ-294 attribution correction is Built in `68cdacfc`.
@@ -447,7 +447,7 @@ preview of those inputs (D71, REQ-140). Completed and cancelled campaigns no
 longer offer a new custom-quotation request (D71, REQ-142).
 
 **History:**
-- **2026-12-03** — Client, via owner (REQ-346 round 3, D183): funding applies waiting changes, Operations can reject one, and a cancelled job frees what it did not earn. Previously a funded change waited for an Operations reviewer to apply it, a change waiting for funding could not be rejected, and a cancelled job kept its whole reservation for the life of the campaign.
+- **2026-12-03** — Client, via owner (REQ-346 round 3, D183): funding applies waiting changes, Operations can reject one, and a cancelled job frees what it did not earn. Previously a funded change waited for an Operations reviewer to apply it, a change waiting for funding could not be rejected, and a cancelled job kept its whole reservation for the life of the campaign. Built in `e7627c9e`.
 - **2026-12-02** — Client, via owner (REQ-346 round 2, D182): a campaign change waiting for funding is counted for Finance and can be applied, once funded, by any Operations reviewer; a change on a cancelled campaign is refused; artwork and changes on cancelled or ended campaigns leave the queues. Previously only the original reviewer could apply a funded change and those items stayed queued. Built in `fe9fc1e3`.
 - **2026-11-04** - REQ-278 readable proposal dates/new-draft review and REQ-282 configured area-map styles with a usable schematic fallback are Built in `d98e72b9`.
 - **2026-10-07** — Owner W2-D brief replaces retained previews after edits with fresh-preview confirmation, and removes terminal-campaign quotation requests (D71, REQ-140, REQ-142); existing funding and approval rules remain. Built in `78ad5580` and real integration `21239a6d`.
@@ -502,7 +502,7 @@ C1). Money an advertiser paid on a prepaid campaign that is cancelled before it 
 records a refund from the campaign's Money tab in one step.
 
 **History:**
-- **2026-12-03** — Client, via owner (REQ-346 round 3, D183): Operations decides a cancellation request, with Keep running as the second answer, and cancelling answers every open request. Previously the request sat in Customer Service's inbox, staff cancelled from the request thread with one linked request that was not closed, refunds still due appeared in no list, and a part payment on a campaign never paid in full was recorded as not refundable on cancellation, which left it in no list.
+- **2026-12-03** — Client, via owner (REQ-346 round 3, D183): Operations decides a cancellation request, with Keep running as the second answer, and cancelling answers every open request. Previously the request sat in Customer Service's inbox, staff cancelled from the request thread with one linked request that was not closed, refunds still due appeared in no list, and a part payment on a campaign never paid in full was recorded as not refundable on cancellation, which left it in no list. Built in `e7627c9e`.
 - **2026-11-15** — Owner, 15 Nov 2026 (D164 / REQ-325): reversals now record whether the money is being returned or never arrived. Previously every reversal looked the same, so a bounce after a cancellation still left the frozen refund due and staff could record a refund of money never received. Cancelled campaigns could also take new payments. Built in `6299ef5f`, with review fixes in `ab68f4a0`, `c2b3693a` and `ed719ef3`.
 - **2026-11-03** — Plain-language preview instruction replaces the version-1 earlier-start consent with `advertiser-expedited-v2` and a new exact-wording hash (D153, REQ-288). The previous wording requested expedited production and described refund eligibility ending when it actually starts. The trigger remains actual production start; no migration or existing receipt rewrite.
 - **2026-08-14** — Client confirmed the window and waiver (Q24, D18, D20).
@@ -803,7 +803,7 @@ dashboard and statements show fees. Accepted work and the short-day calculation
 remain unchanged. Requested hardening: [REQ-036](requests.md), [REQ-040](requests.md).
 
 **History:**
-- **2026-12-03** — Client, via owner (REQ-346 round 3, D183): one-step Pay and Retry replace payment runs on staff screens. Previously one admin prepared, reserved, approved and sent a payment run in four actions, each with a typed reason (D112), and a returned payment could be sent again only to a different bank account.
+- **2026-12-03** — Client, via owner (REQ-346 round 3, D183): one-step Pay and Retry replace payment runs on staff screens. Previously one admin prepared, reserved, approved and sent a payment run in four actions, each with a typed reason (D112), and a returned payment could be sent again only to a different bank account. Built in `e7627c9e`.
 - **2026-11-17** — Client, relayed by the owner (D165 / REQ-327): payouts are funded from the Moniepoint account. Previously from OPay (client answers item 8).
 - **2026-11-04** - REQ-273/275: unavailable payment sending is hidden with saved/unsent guidance, and reserved closeout amounts have one truthful label. Built in `d98e72b9`. REQ-291 check-specific alert advice is Built in `57d3f94e`.
 - **2026-11-03** — Delivery accepted on master. Built in `98a86547`; full CI passed on `1a6d563f`. See the [acceptance evidence](../issues/testing/req271-ci-acceptance-2026-11-03.md).
@@ -862,7 +862,7 @@ target, [REQ-022](requests.md) driver email/WhatsApp, [REQ-023](requests.md)
 company-wide visibility, [REQ-024](requests.md) erasure.
 
 **History:**
-- **2026-12-03** — Client, via owner (REQ-346 round 3, D183): the Inbox replaces the separate complaints, disputes and contact pages, and cancellation requests are handed to Operations. Previously each had its own page and Customer Service could close a cancellation request without anyone deciding it.
+- **2026-12-03** — Client, via owner (REQ-346 round 3, D183): the Inbox replaces the separate complaints, disputes and contact pages, and cancellation requests are handed to Operations. Previously each had its own page and Customer Service could close a cancellation request without anyone deciding it. Built in `e7627c9e`.
 - **2026-10-20** — D109 removes named complaint assignment; active staff handle the shared queue. Built locally in `c848e5c0` (REQ-211); final specialist reviews and merge pending.
 - **2026-09-25** — Client asked for in-app complaints handled by Customer Service (D39d). Built in `7e39c66` (REQ-005).
 
@@ -1306,7 +1306,7 @@ campaign-area gap. A data-read failure must never appear as a confirmed empty
 list, completed check or zero balance.
 
 **History:**
-- **2026-12-03** — Client, via owner (REQ-346 round 3, D183): the Finance and Customer Service workspaces replace the Money page (REQ-257), the payment-run screens, the billing page, and the separate advertiser, enquiry, complaint and dispute pages. Previously Finance worked from five Money tabs built around payment runs, and Customer Service from four separate pages. Company logins are added from Companies; `/admin/advertisers/new` is removed.
+- **2026-12-03** — Client, via owner (REQ-346 round 3, D183): the Finance and Customer Service workspaces replace the Money page (REQ-257), the payment-run screens, the billing page, and the separate advertiser, enquiry, complaint and dispute pages. Previously Finance worked from five Money tabs built around payment runs, and Customer Service from four separate pages. Company logins are added from Companies; `/admin/advertisers/new` is removed. Built in `e7627c9e`.
 - **2026-12-02** — Client, via owner (REQ-346 round 2, D182): the Compliance and Operations workspaces replace the Applicants, Trip checks and separate decision pages, and the operational Resume is removed. One Show replaces a View click per document and a separate Show NIN (D58). Previously staff Resume was permitted only for a recorded operational pause classified on the server, with budget-related and unknown pauses refused (D55, REQ-081); the driver review asked for separate decisions on separate pages. Built in `fe9fc1e3`.
 - **2026-12-02** — Client, via owner (REQ-346, D181): the Overview, four department workspaces and Administration replace the eight-item menu, the Work queue home (D50) and the Settings area; `/admin/settings` is removed. The staff side drops D126's plain-white, no-page-rewrites limit for the design approved on 2 Dec. Previously staff logins lived under Settings and the home was the Work queue, grouped by department sections. Round 1 (the shell, Overview and Administration) Built in `f4d63d9e`.
 - **2026-11-03** — Delivery accepted on master. Built in `6d4d6a95`; full CI passed on `1a6d563f`. See the [acceptance evidence](../issues/testing/req271-ci-acceptance-2026-11-03.md).
