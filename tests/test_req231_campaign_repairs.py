@@ -1,6 +1,8 @@
 """Quotation serialization, configured invoice issuing and safe portal reads."""
 
 import asyncio
+from datetime import UTC, datetime
+from decimal import Decimal
 
 import pytest
 from conftest import auth_headers
@@ -13,6 +15,7 @@ from app.core.errors import AppError
 from app.models.audit import AuditEvent
 from app.models.billing import (
     AcceptanceMethod,
+    BudgetCampaignTransition,
     CommercialQuotationRevision,
     InvoiceNumberSequence,
     IssuerVerificationStatus,
@@ -178,9 +181,9 @@ def test_invoice_issue_uses_configured_authority_not_request_ids(
     assert "issuing_available" not in advertiser.json()
 
 
-@pytest.mark.parametrize("kind", ["budget", "operational", "unknown"])
+@pytest.mark.parametrize("kind", ["budget", "unknown"])
 def test_advertiser_pause_read_exposes_only_a_kind(db_client, db_sessionmaker, kind):
-    admin, owner, _, campaign = _commercial_fixture(db_sessionmaker)
+    _, owner, _, campaign = _commercial_fixture(db_sessionmaker)
     private_reason = "Private staff note: driver Alice lives at 12 Example Street"
 
     async def pause():
@@ -190,19 +193,19 @@ def test_advertiser_pause_read_exposes_only_a_kind(db_client, db_sessionmaker, k
             current.status = "paused"
             await session.flush()
             await session.refresh(current, ["updated_at"])
-            if kind != "unknown":
+            if kind == "budget":
+                # Every pause is a budget pause (D182); its record is the only source.
                 session.add(
-                    AuditEvent(
-                        actor_user_id=admin.id,
-                        action="admin.campaign.paused",
-                        entity_type="campaign",
-                        entity_id=str(current.id),
-                        event_metadata={
-                            "pause_reason_kind": kind,
-                            "reason": private_reason,
-                            "status_after": "paused",
-                            "pause_version": current.updated_at.isoformat(),
-                        },
+                    BudgetCampaignTransition(
+                        campaign_id=current.id,
+                        action="pause",
+                        prior_status="active",
+                        new_status="paused",
+                        actor_user_id=None,
+                        reason=private_reason,
+                        budget_amount=Decimal("1000.00"),
+                        funding_fingerprint="0" * 64,
+                        created_at=datetime.now(UTC),
                     )
                 )
             await session.commit()

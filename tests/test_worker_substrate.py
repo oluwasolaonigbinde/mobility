@@ -128,7 +128,7 @@ def test_worker_settings_importable_without_broker_or_database() -> None:
         "process_trip",
         "generate_campaign_report",
     }
-    assert len(WorkerSettings.cron_jobs) == 22  # REQ-312 adds the demo live-car refresher
+    assert len(WorkerSettings.cron_jobs) == 23  # REQ-346 adds the automatic job start
     assert WorkerSettings.keep_result == 0
     assert WorkerSettings.on_startup is worker.on_startup
     assert WorkerSettings.on_shutdown is worker.on_shutdown

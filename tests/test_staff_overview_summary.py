@@ -87,7 +87,7 @@ def test_an_empty_platform_reads_zero_not_unavailable(db_client, db_sessionmaker
         "owed_to_drivers": "0.00",
         "owed_to_drivers_on_hold": "0.00",
     }
-    assert len(body["sources"]) == 20
+    assert len(body["sources"]) == 21
     assert {source["count"] for source in body["sources"]} == {0}
     assert body["attention"] == []
     assert body["pipelines"]["campaigns"] == dict.fromkeys(

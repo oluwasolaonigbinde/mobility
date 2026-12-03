@@ -52,7 +52,9 @@ MIGRATED_CALL_SITES: dict[str, tuple[str, ...]] = {
     ),
     "campaign_assignments": (
         "create_campaign_assignment",
-        "activate_admin_assignment",
+        # Staff and the automatic start share one transaction (D182); the staff
+        # entry point always passes an actor, which this checks.
+        "_activate_assignment",
         "cancel_admin_assignment",
     ),
     "campaign_changes": ("decide_campaign_change",),
