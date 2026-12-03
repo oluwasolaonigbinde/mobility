@@ -1,9 +1,11 @@
-"""Bounded advisory views over the existing payout authorities."""
+"""Finance's payout reads: To pay, payments by state and campaign positions."""
 
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from uuid import UUID
 
-from sqlalchemy import ColumnElement, and_, func, or_, select
+from sqlalchemy import ColumnElement, and_, func, or_, select, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
@@ -12,25 +14,32 @@ from app.core.errors import AppError
 from app.models.campaign import Campaign
 from app.models.disbursement import (
     PayoutBatch,
+    PayoutBatchApprovalMode,
     PayoutBatchLine,
+    PayoutBatchLineStatus,
     PayoutLineReconciliationEvent,
-    PayoutRecoveryOffset,
     PayoutSubmissionIntent,
-    PayoutSubmissionObservation,
 )
 from app.models.payee import Payee
-from app.models.payout import EarningsLedgerEntry
+from app.models.payout import (
+    EarningsLedgerEntry,
+    EarningsLedgerEntryStatus,
+    EarningsLedgerEntryType,
+)
 from app.models.trip_analytics import FraudFlag
 from app.models.user import User
+from app.schemas.disbursements import PAY_ENTRY_LIMIT
 from app.services.billing.queries import campaign_settlement_position
-from app.services.disbursements import _frozen_payee_authority
-from app.services.fraud_assessments import load_current_successful_assessment
+from app.services.disbursements import frozen_payee_authorities
+from app.services.fraud_assessments import load_current_assessments
 from app.services.fraud_holds import fraud_hold_active_clause
 from app.services.payout_balances import (
+    TripMoneyPosition,
     driver_money_balance,
-    driver_recovery_positions,
-    trip_money_position,
+    drivers_recovery_positions,
+    trip_money_positions,
 )
+from app.services.payouts.common import lagos_day_for
 
 
 def _page(limit: int, offset: int) -> None:
@@ -38,256 +47,218 @@ def _page(limit: int, offset: int) -> None:
         raise AppError("PAYOUT_PAGE_INVALID", "Choose a valid result page", status_code=422)
 
 
-async def eligible_payment_entries(  # noqa: C901
+@dataclass
+class _Payable:
+    entry: EarningsLedgerEntry
+    driver_name: str
+    reason: str | None
+    # The first payment to the driver's current checked account (whatever the reason).
+    new_account: bool
+
+
+async def _payable_entries(  # noqa: C901
     session: AsyncSession,
-    *,
-    limit: int = 25,
-    offset: int = 0,
-    currency: str | None = None,
-    search: str = "",
-    entry_ids: tuple[UUID, ...] | None = None,
-) -> dict:
-    _page(limit, offset)
-    query = (
-        select(EarningsLedgerEntry, User.full_name, Campaign.name)
-        .join(User, User.id == EarningsLedgerEntry.driver_user_id)
-        .join(Campaign, Campaign.id == EarningsLedgerEntry.campaign_id)
+) -> tuple[list[_Payable], dict[tuple[UUID, str], TripMoneyPosition]]:
+    """Every entry Pay would accept now, with its gross payable amount and its
+    To pay reason (None = the automatic run will send it). The same checks as
+    `reserve_payout_batch`, read without locks (REQ-346 round 3 A4, A13), over
+    facts loaded once for all entries: a fixed number of reads whatever the
+    number of entries (the staff menu reads this on every page)."""
+    from app.services.automatic_payouts import load_control, load_to_pay_facts, to_pay_reason
+
+    reserved_or_failed = (
+        select(PayoutBatchLine.id)
         .where(
-            EarningsLedgerEntry.status == "available",
-            EarningsLedgerEntry.entry_type != "reversal",
-            EarningsLedgerEntry.amount > 0,
-        )
-    )
-    if currency:
-        query = query.where(EarningsLedgerEntry.currency == currency.strip().upper())
-    if entry_ids is not None:
-        query = query.where(EarningsLedgerEntry.id.in_(entry_ids))
-    if search.strip():
-        term = search.strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
-        query = query.where(
+            PayoutBatchLine.ledger_entry_id == EarningsLedgerEntry.id,
             or_(
-                User.full_name.ilike(f"%{term}%", escape="\\"),
-                Campaign.name.ilike(f"%{term}%", escape="\\"),
-            )
+                PayoutBatchLine.reservation_active.is_(True),
+                PayoutBatchLine.status == PayoutBatchLineStatus.FAILED.value,
+            ),
         )
-    total = await session.scalar(select(func.count()).select_from(query.subquery()))
+        .correlate(EarningsLedgerEntry)
+        .exists()
+    )
+    held = (
+        select(FraudFlag.id)
+        .where(
+            FraudFlag.trip_session_id == EarningsLedgerEntry.trip_session_id,
+            fraud_hold_active_clause(),
+        )
+        .correlate(EarningsLedgerEntry)
+        .exists()
+    )
     rows = (
         await session.execute(
-            query.order_by(EarningsLedgerEntry.occurred_at, EarningsLedgerEntry.id)
-            .limit(limit)
-            .offset(offset)
+            select(EarningsLedgerEntry, User.full_name)
+            .join(User, User.id == EarningsLedgerEntry.driver_user_id)
+            .where(
+                EarningsLedgerEntry.status == EarningsLedgerEntryStatus.AVAILABLE.value,
+                EarningsLedgerEntry.entry_type != EarningsLedgerEntryType.REVERSAL.value,
+                EarningsLedgerEntry.amount > 0,
+                EarningsLedgerEntry.trip_session_id.is_not(None),
+                ~reserved_or_failed,
+                ~held,
+            )
+            .order_by(EarningsLedgerEntry.id)
         )
     ).all()
-    balances = {}
-    remaining_by_trip = {}
-    positions_by_trip = {}
-    items = []
-    totals: dict[str, Decimal] = {}
-    for entry, driver_name, campaign_name in rows:
-        scope = (entry.driver_profile_id, entry.currency)
-        if scope not in balances:
-            balances[scope] = await driver_money_balance(
-                session, driver_profile_id=entry.driver_profile_id, currency=entry.currency
-            )
-        reasons = []
-        amount = Decimal("0.00")
-        if entry.trip_session_id is None:
-            reasons.append("A trip source is required")
-        else:
-            trip_scope = (entry.trip_session_id, entry.currency)
-            if trip_scope not in remaining_by_trip:
-                position = await trip_money_position(
-                    session,
-                    trip_session_id=entry.trip_session_id,
-                    currency=entry.currency,
-                )
-                remaining_by_trip[trip_scope] = position.batch_payable
-                positions_by_trip[trip_scope] = position
-            position = positions_by_trip[trip_scope]
-            amount = min(entry.amount, remaining_by_trip[trip_scope])
-            if amount <= 0:
-                if position.reserved > 0 or position.in_flight > 0:
-                    reasons.append("Already reserved or in flight")
-                else:
-                    reasons.append(
-                        "Already paid" if position.cash_paid > 0 else "Nothing left to pay"
-                    )
-            assessment = await load_current_successful_assessment(
-                session, trip_id=entry.trip_session_id, settings=get_settings()
-            )
-            if not assessment.current:
-                reasons.append("Current successful assessment required")
-        if await session.scalar(
-            select(FraudFlag.id)
-            .where(FraudFlag.trip_session_id == entry.trip_session_id, fraud_hold_active_clause())
-            .limit(1)
-        ):
-            reasons.append("Active review hold")
-        if await session.scalar(
-            select(PayoutBatchLine.id)
-            .where(
-                PayoutBatchLine.ledger_entry_id == entry.id,
-                PayoutBatchLine.reservation_active.is_(True),
-            )
-            .limit(1)
-        ):
-            if "Already reserved or in flight" not in reasons:
-                reasons.append("Already reserved or in flight")
-        elif await session.scalar(
-            select(PayoutBatchLine.id)
-            .where(
-                PayoutBatchLine.ledger_entry_id == entry.id,
-                PayoutBatchLine.status == "failed",
-            )
-            .limit(1)
-        ):
-            reasons.append("Use the existing failed-line recovery")
-        payee = await session.scalar(
+    if not rows:
+        return [], {}
+    settings = get_settings()
+    control = await load_control(session)
+    paused = control is None or control.paused
+    entries = [entry for entry, _ in rows]
+    # Every fact the checks read, loaded once for all entries (no per-entry reads).
+    payees = {
+        (payee.subject_id, payee.tenant_id): payee
+        for payee in await session.scalars(
             select(Payee).where(
                 Payee.payee_type == "driver",
-                Payee.subject_id == entry.driver_profile_id,
-                Payee.tenant_id == entry.driver_user_id,
+                tuple_(Payee.subject_id, Payee.tenant_id).in_(
+                    {(entry.driver_profile_id, entry.driver_user_id) for entry in entries}
+                ),
             )
         )
-        destination_verified = False
-        account_version_id = None
-        if payee is None:
-            reasons.append("Payee is missing")
-        else:
-            try:
-                _, account = await _frozen_payee_authority(session, entry, payee)
-                destination_verified = True
-                account_version_id = account.id
-            except AppError as error:
-                reasons.append(error.message)
-        items.append(
+    }
+    authorities = await frozen_payee_authorities(session, {payee.id for payee in payees.values()})
+    assessments = {
+        trip_id: assessment.current
+        for trip_id, assessment in (
+            await load_current_assessments(
+                session,
+                trip_ids={entry.trip_session_id for entry in entries if entry.trip_session_id},
+                settings=settings,
+            )
+        ).items()
+    }
+    facts, trip_entries = await load_to_pay_facts(
+        session, entries=entries, assessments=assessments, authorities=authorities
+    )
+    positions = await trip_money_positions(session, trip_entries)
+    remaining: dict[tuple[UUID, str], Decimal] = {}
+    day_positions: dict = {}
+    payable: list[_Payable] = []
+    for entry, driver_name in rows:
+        trip_id = entry.trip_session_id
+        assert trip_id is not None  # Filtered above.
+        payee = payees.get((entry.driver_profile_id, entry.driver_user_id))
+        authority = authorities.get(payee.id) if payee is not None else None
+        if payee is None or authority is None:
+            continue
+        if not assessments.get(trip_id, False):
+            continue
+        trip_scope = (trip_id, entry.currency)
+        if trip_scope not in remaining:
+            remaining[trip_scope] = positions.get(trip_scope, TripMoneyPosition()).batch_payable
+        amount = min(entry.amount, remaining[trip_scope])
+        if amount <= 0:
+            continue
+        remaining[trip_scope] -= amount
+        reason = await to_pay_reason(
+            entry=entry,
+            payee=payee,
+            paused=paused,
+            day_positions=day_positions,
+            facts=facts,
+        )
+        new_account = not await facts.paid_before(authority[1].id)
+        payable.append(_Payable(entry, driver_name, reason, new_account))
+    return payable, positions
+
+
+def _pay_total(
+    entries: list[EarningsLedgerEntry],
+    trip_positions: dict[tuple[UUID, str], TripMoneyPosition],
+    recovery: dict,
+) -> Decimal:
+    """What Pay sends for exactly these entries, in Pay's own order
+    (`reserve_payout_batch`): by id, each entry takes what its trip still has
+    unpaid after the earlier selected entries on that trip, then any recovery
+    offset is taken from it as `allocate_payout_recovery` takes it from the
+    driver's trip positions (`driver_recovery_positions`)."""
+    remaining: dict[tuple[UUID, str], Decimal] = {}
+    debts = {scope: position.debt for scope, position in recovery.items()}
+    total = Decimal("0.00")
+    for entry in sorted(entries, key=lambda value: value.id):
+        assert entry.trip_session_id is not None  # Payable entries have trips.
+        scope = (entry.trip_session_id, entry.currency)
+        if scope not in remaining:
+            remaining[scope] = trip_positions.get(scope, TripMoneyPosition()).batch_payable
+        left = min(entry.amount, remaining[scope])
+        remaining[scope] -= left
+        for (trip_id, currency), debt in debts.items():
+            if trip_id == entry.trip_session_id or debt <= 0:
+                continue
+            part = min(left, debt)
+            if part <= 0:
+                break
+            debts[(trip_id, currency)] = debt - part
+            left -= part
+        total += left
+    return total
+
+
+async def payable_driver_rows(session: AsyncSession, *, manual: bool | None = True) -> list[dict]:
+    """To pay (`manual=True`), or everything Pay would accept (`None`), one row
+    per driver, kind and currency, oldest first. The `to_pay` count is the
+    number of `manual=True` rows. A row carries at most `PAY_ENTRY_LIMIT`
+    entries, the oldest first; the rest form the row after that pay."""
+    from app.services.automatic_payouts import TO_PAY_REASONS
+
+    groups: dict[tuple[UUID, str, str], list[_Payable]] = {}
+    payable, trip_positions = await _payable_entries(session)
+    for item in payable:
+        kind = "automatic" if item.reason is None else "to_pay"
+        if manual and kind != "to_pay":
+            continue
+        groups.setdefault((item.entry.driver_profile_id, kind, item.entry.currency), []).append(
+            item
+        )
+    recovery = await drivers_recovery_positions(
+        session, {(driver_profile_id, currency) for driver_profile_id, _, currency in groups}
+    )
+    rows = []
+    for (driver_profile_id, kind, currency), items in groups.items():
+        items = sorted(items, key=lambda item: (item.entry.occurred_at, str(item.entry.id)))
+        # The row is chosen first (oldest, up to the Pay limit); its amount is
+        # then what Pay computes for exactly those entries.
+        items = items[:PAY_ENTRY_LIMIT]
+        reasons = {item.reason for item in items}
+        rows.append(
             {
-                "ledger_entry_id": entry.id,
-                "driver_profile_id": entry.driver_profile_id,
-                "driver_name": driver_name,
-                "payee_name": driver_name if payee else None,
-                "campaign_name": campaign_name,
-                "occurred_at": entry.occurred_at,
-                "ledger_amount": entry.amount,
-                "amount": amount,
-                "currency": entry.currency,
-                "destination_verified": destination_verified,
-                "bank_account_version_id": account_version_id,
-                "eligible": not reasons,
-                "ineligibility_reasons": reasons,
+                "driver_profile_id": driver_profile_id,
+                "driver_name": items[0].driver_name,
+                "ledger_entry_ids": sorted((item.entry.id for item in items), key=str),
+                "amount": _pay_total(
+                    [item.entry for item in items],
+                    trip_positions,
+                    recovery[(driver_profile_id, currency)],
+                ),
+                "currency": currency,
+                "day_count": len({lagos_day_for(item.entry.occurred_at) for item in items}),
+                "oldest_at": min(item.entry.occurred_at for item in items),
+                "reason": next((code for code in TO_PAY_REASONS if code in reasons), None),
+                "kind": kind,
+                "new_bank_account": any(item.new_account for item in items),
             }
         )
-        if not reasons:
-            remaining_by_trip[trip_scope] -= amount
-            totals[entry.currency] = totals.get(entry.currency, Decimal("0.00")) + amount
+    rows.sort(key=lambda row: (row["oldest_at"], row["driver_name"], str(row["driver_profile_id"])))
+    return rows
+
+
+async def eligible_driver_rows(
+    session: AsyncSession, *, manual: bool, search: str = "", limit: int = 25, offset: int = 0
+) -> dict:
+    _page(limit, offset)
+    rows = await payable_driver_rows(session, manual=True if manual else None)
+    term = search.strip().casefold()
+    if term:
+        rows = [row for row in rows if term in row["driver_name"].casefold()]
     return {
-        "items": items,
-        "total": total,
+        "items": rows[offset : offset + limit],
+        "total": len(rows),
         "limit": limit,
         "offset": offset,
-        "page_eligible_totals": [
-            {"currency": key, "amount": value} for key, value in sorted(totals.items())
-        ],
-    }
-
-
-async def preview_payment_selection(
-    session: AsyncSession, *, currency: str, ledger_entry_ids: tuple[UUID, ...]
-) -> dict:
-    if not 1 <= len(ledger_entry_ids) <= 100 or len(set(ledger_entry_ids)) != len(ledger_entry_ids):
-        raise AppError(
-            "PAYOUT_SELECTION_INVALID", "Select distinct available credits", status_code=422
-        )
-    projection = await eligible_payment_entries(
-        session, limit=100, currency=currency, entry_ids=ledger_entry_ids
-    )
-    if projection["total"] != len(ledger_entry_ids) or any(
-        not item["eligible"] for item in projection["items"]
-    ):
-        raise AppError(
-            "PAYOUT_ENTRY_INELIGIBLE", "A selected credit is no longer eligible", status_code=409
-        )
-    earnings = sum((item["amount"] for item in projection["items"]), Decimal("0.00"))
-    remaining = {}
-    deduction = Decimal("0.00")
-    for item in projection["items"]:
-        scope = (item["driver_profile_id"], currency.strip().upper())
-        if scope not in remaining:
-            positions = await driver_recovery_positions(
-                session, driver_profile_id=scope[0], currency=scope[1]
-            )
-            remaining[scope] = sum(
-                (position.debt for position in positions.values()), Decimal("0.00")
-            )
-        part = min(item["amount"], remaining[scope])
-        remaining[scope] -= part
-        deduction += part
-    return {
-        "currency": currency.strip().upper(),
-        "total_amount": earnings - deduction,
-        "earnings_amount": earnings,
-        "deduction_amount": deduction,
-        "ledger_entry_ids": sorted(ledger_entry_ids, key=str),
-    }
-
-
-async def _batch_summary(session: AsyncSession, batch: PayoutBatch) -> dict:
-    names = dict(
-        (
-            await session.execute(
-                select(User.id, User.full_name).where(
-                    User.id.in_([batch.created_by_user_id, batch.approved_by_user_id])
-                )
-            )
-        ).all()
-    )
-    rows = (
-        await session.execute(
-            select(PayoutBatchLine.status, PayoutSubmissionIntent.state, func.count())
-            .outerjoin(
-                PayoutSubmissionIntent,
-                PayoutSubmissionIntent.payout_batch_line_id == PayoutBatchLine.id,
-            )
-            .where(PayoutBatchLine.batch_id == batch.id)
-            .group_by(PayoutBatchLine.status, PayoutSubmissionIntent.state)
-        )
-    ).all()
-    counts: dict[str, int] = {}
-    for line_status, intent_state, count in rows:
-        outcome = _outcome(line_status, intent_state)
-        counts[outcome] = counts.get(outcome, 0) + count
-    recovery_filter = PayoutRecoveryOffset.request_id == batch.id
-    if batch.automatic_run_id is not None:
-        driver_ids = (
-            select(EarningsLedgerEntry.driver_profile_id)
-            .join(PayoutBatchLine, PayoutBatchLine.ledger_entry_id == EarningsLedgerEntry.id)
-            .where(PayoutBatchLine.batch_id == batch.id)
-        )
-        recovery_filter = (
-            PayoutRecoveryOffset.automatic_run_id == batch.automatic_run_id
-        ) & PayoutRecoveryOffset.driver_profile_id.in_(driver_ids)
-    deduction = (
-        await session.execute(
-            select(func.coalesce(func.sum(PayoutRecoveryOffset.amount), 0)).where(recovery_filter)
-        )
-    ).scalar_one()
-    return {
-        "id": batch.id,
-        "status": batch.status,
-        "currency": batch.currency,
-        "total_amount": batch.total_amount,
-        "earnings_amount": batch.total_amount + deduction,
-        "deduction_amount": deduction,
-        "created_by_user_id": batch.created_by_user_id,
-        "approved_by_user_id": batch.approved_by_user_id,
-        "maker_name": names[batch.created_by_user_id],
-        "checker_name": names.get(batch.approved_by_user_id),
-        "approval_mode": batch.approval_mode,
-        "created_at": batch.created_at,
-        "approved_at": batch.approved_at,
-        "submitted_at": batch.submitted_at,
-        "line_count": sum(counts.values()),
-        "outcomes": counts,
     }
 
 
@@ -300,172 +271,228 @@ def _outcome(line_status: str, intent_state: str | None) -> str:
     return line_status
 
 
-def payout_batch_waiting_clause() -> ColumnElement[bool]:
-    """A payment run waiting for Finance: a manual run not yet approved, or a
-    run with a failed line. The run list's filter and the "batches" work-source
-    count both use this (REQ-346 R4)."""
-    failed_line = (
-        select(PayoutBatchLine.id)
-        .where(PayoutBatchLine.batch_id == PayoutBatch.id, PayoutBatchLine.status == "failed")
-        .correlate(PayoutBatch)
+PAYOUT_LINE_STATES = ("paid", "sending", "failed", "stuck")
+STUCK_AFTER = timedelta(hours=1)
+
+
+def paid_line_clause() -> ColumnElement[bool]:
+    """A payment the bank confirmed (PayoutBatchLine rows): still succeeded and
+    backed by applied success evidence. The Overview's "paid to drivers" sums
+    these by `reconciled_at`."""
+    applied_success = (
+        select(PayoutLineReconciliationEvent.id)
+        .where(
+            PayoutLineReconciliationEvent.line_id == PayoutBatchLine.id,
+            PayoutLineReconciliationEvent.outcome == "succeeded",
+            PayoutLineReconciliationEvent.applied.is_(True),
+        )
+        .correlate(PayoutBatchLine)
         .exists()
     )
+    return and_(PayoutBatchLine.status == "succeeded", applied_success)
+
+
+def _sending_clause() -> ColumnElement[bool]:
     return or_(
+        PayoutBatchLine.status == PayoutBatchLineStatus.SUBMITTED.value,
         and_(
-            PayoutBatch.status == "reserved",
-            PayoutBatch.approval_mode == "manual",
-            PayoutBatch.approved_at.is_(None),
+            PayoutBatchLine.status == PayoutBatchLineStatus.RESERVED.value,
+            PayoutBatchLine.reservation_active.is_(True),
         ),
-        failed_line,
     )
 
 
-async def payout_batch_summaries(
-    session: AsyncSession,
-    *,
-    limit: int = 25,
-    offset: int = 0,
-    batch_status: str | None = None,
-    approval_mode: str | None = None,
-    oldest_first: bool = False,
-    needs_attention: bool = False,
-) -> dict:
-    _page(limit, offset)
-    query = select(PayoutBatch)
-    if batch_status:
-        query = query.where(PayoutBatch.status == batch_status)
-    if approval_mode:
-        query = query.where(PayoutBatch.approval_mode == approval_mode)
-    if needs_attention:
-        query = query.where(payout_batch_waiting_clause())
-    total = await session.scalar(select(func.count()).select_from(query.subquery()))
-    batches = (
-        await session.scalars(
-            query.order_by(
-                PayoutBatch.created_at.asc() if oldest_first else PayoutBatch.created_at.desc(),
-                PayoutBatch.id.desc(),
+def _status_label(line_status: str) -> str:
+    if line_status == PayoutBatchLineStatus.SUCCEEDED.value:
+        return "paid"
+    if line_status == PayoutBatchLineStatus.FAILED.value:
+        return "failed"
+    return "sending"
+
+
+async def _current_account_ids(
+    session: AsyncSession, entries: list[EarningsLedgerEntry]
+) -> dict[UUID, UUID | None]:
+    """Each entry's current checked bank account version, or None (the same
+    authority rule as Pay, read for all entries at once)."""
+    if not entries:
+        return {}
+    payees = {
+        (payee.subject_id, payee.tenant_id): payee
+        for payee in await session.scalars(
+            select(Payee).where(
+                Payee.payee_type == "driver",
+                tuple_(Payee.subject_id, Payee.tenant_id).in_(
+                    {(entry.driver_profile_id, entry.driver_user_id) for entry in entries}
+                ),
             )
-            .limit(limit)
-            .offset(offset)
         )
-    ).all()
-    return {
-        "items": [await _batch_summary(session, batch) for batch in batches],
-        "total": total,
-        "limit": limit,
-        "offset": offset,
     }
+    authorities = await frozen_payee_authorities(session, {payee.id for payee in payees.values()})
+    accounts: dict[UUID, UUID | None] = {}
+    for entry in entries:
+        payee = payees.get((entry.driver_profile_id, entry.driver_user_id))
+        authority = authorities.get(payee.id) if payee is not None else None
+        accounts[entry.id] = authority[1].id if authority is not None else None
+    return accounts
 
 
-async def payout_batch_detail(
+async def _retryable_trips(session: AsyncSession, entries: list[EarningsLedgerEntry]) -> set:
+    """The trips whose failed payment Retry would accept now: no active fraud
+    hold and a current successful assessment (Retry's own checks), read for
+    every entry at once."""
+    trip_ids = {entry.trip_session_id for entry in entries if entry.trip_session_id}
+    if not trip_ids:
+        return set()
+    held = set(
+        await session.scalars(
+            select(FraudFlag.trip_session_id).where(
+                FraudFlag.trip_session_id.in_(trip_ids), fraud_hold_active_clause()
+            )
+        )
+    )
+    assessments = await load_current_assessments(
+        session, trip_ids=trip_ids - held, settings=get_settings()
+    )
+    return {trip_id for trip_id, assessment in assessments.items() if assessment.current}
+
+
+async def payout_line_rows(  # noqa: C901
     session: AsyncSession,
     *,
-    batch_id: UUID,
+    state: str | None = None,
+    line_ids: tuple[UUID, ...] | None = None,
+    month: str | None = None,
+    driver_profile_id: UUID | None = None,
+    search: str = "",
     limit: int = 25,
     offset: int = 0,
+    now: datetime | None = None,
 ) -> dict:
+    """Payments to drivers as staff read them: paid, sending, failed (the
+    `failed_payments` list) or stuck (still not sent or confirmed an hour
+    after Pay). No provider references or internal states."""
+    from app.services.disbursements import failed_payment_retry_amounts
+    from app.services.staff_overview import lagos_month_utc_range
+
     _page(limit, offset)
-    batch = await session.get(PayoutBatch, batch_id)
-    if batch is None:
-        raise AppError("PAYOUT_BATCH_NOT_FOUND", "Payout batch was not found", status_code=404)
-    checker = aliased(User)
-    rows = (
-        await session.execute(
-            select(PayoutBatchLine, User.full_name, PayoutSubmissionIntent.state, checker.full_name)
-            .join(EarningsLedgerEntry, EarningsLedgerEntry.id == PayoutBatchLine.ledger_entry_id)
-            .join(User, User.id == EarningsLedgerEntry.driver_user_id)
-            .outerjoin(
-                PayoutSubmissionIntent,
-                PayoutSubmissionIntent.payout_batch_line_id == PayoutBatchLine.id,
+    now = now or datetime.now(UTC)
+    retry_amounts = await failed_payment_retry_amounts(session)
+    approver = aliased(User)
+    query = (
+        select(PayoutBatchLine, EarningsLedgerEntry, PayoutBatch, User.full_name, Campaign.name)
+        .join(PayoutBatch, PayoutBatch.id == PayoutBatchLine.batch_id)
+        .join(EarningsLedgerEntry, EarningsLedgerEntry.id == PayoutBatchLine.ledger_entry_id)
+        .join(User, User.id == EarningsLedgerEntry.driver_user_id)
+        .join(Campaign, Campaign.id == EarningsLedgerEntry.campaign_id)
+    )
+    order: tuple = (PayoutBatchLine.created_at, PayoutBatchLine.id)
+    if line_ids is not None:
+        query = query.where(PayoutBatchLine.id.in_(line_ids))
+    elif state == "paid":
+        query = query.where(paid_line_clause())
+        if month is not None:
+            today = lagos_day_for(now)
+            if month == "last":
+                today = today.replace(day=1) - timedelta(days=1)
+            start, end = lagos_month_utc_range(today)
+            query = query.where(
+                PayoutBatchLine.reconciled_at >= start,
+                PayoutBatchLine.reconciled_at < end,
+                PayoutBatchLine.currency == "NGN",
             )
-            .outerjoin(checker, checker.id == PayoutBatchLine.reconciled_by_user_id)
-            .where(PayoutBatchLine.batch_id == batch_id)
-            .order_by(PayoutBatchLine.created_at, PayoutBatchLine.id)
-            .limit(limit)
-            .offset(offset)
+        order = (PayoutBatchLine.reconciled_at.desc(), PayoutBatchLine.id.desc())
+    elif state == "failed":
+        query = query.where(PayoutBatchLine.id.in_(retry_amounts))
+        order = (PayoutBatchLine.last_provider_evidence_at, PayoutBatchLine.id)
+    elif state == "sending":
+        query = query.where(_sending_clause())
+    elif state == "stuck":
+        query = query.where(
+            _sending_clause(),
+            PayoutBatch.approved_at.is_not(None),
+            PayoutBatch.approved_at <= now - STUCK_AFTER,
         )
-    ).all()
-    summary = await _batch_summary(session, batch)
-    return {
-        "summary": summary,
-        "lines": [
+    else:
+        raise AppError("PAYOUT_LINE_STATE_INVALID", "Choose a payment state", status_code=422)
+    if driver_profile_id is not None:
+        query = query.where(EarningsLedgerEntry.driver_profile_id == driver_profile_id)
+    if search.strip():
+        term = search.strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        query = query.where(User.full_name.ilike(f"%{term}%", escape="\\"))
+    total = int(await session.scalar(select(func.count()).select_from(query.subquery())) or 0)
+    rows = (await session.execute(query.order_by(*order).limit(limit).offset(offset))).all()
+    approvers: dict[UUID, str] = {
+        user_id: name
+        for user_id, name in (
+            await session.execute(
+                select(approver.id, approver.full_name).where(
+                    approver.id.in_({batch.approved_by_user_id for _, _, batch, _, _ in rows})
+                )
+            )
+        ).tuples()
+    }
+    waiting = [entry for line, entry, _, _, _ in rows if line.id in retry_amounts]
+    accounts = await _current_account_ids(
+        session,
+        [entry for line, entry, _, _, _ in rows if line.status == PayoutBatchLineStatus.FAILED],
+    )
+    retryable = await _retryable_trips(session, waiting)
+    items = []
+    for line, entry, batch, driver_name, campaign_name in rows:
+        failed = line.status == PayoutBatchLineStatus.FAILED.value
+        destination = None
+        if failed and accounts.get(entry.id) is not None:
+            destination = "same" if accounts[entry.id] == line.bank_account_version_id else "new"
+        # What Retry would send now, when Retry would accept it.
+        retry_amount = (
+            retry_amounts.get(line.id)
+            if destination is not None and entry.trip_session_id in retryable
+            else None
+        )
+        items.append(
             {
                 "id": line.id,
-                "ledger_entry_id": line.ledger_entry_id,
-                "driver_name": name,
-                "payee_name": name,
-                "bank_account_version_id": line.bank_account_version_id,
+                "driver_profile_id": entry.driver_profile_id,
+                "driver_name": driver_name,
                 "amount": line.amount,
                 "currency": line.currency,
-                "status": line.status,
-                "outcome": _outcome(line.status, intent),
-                "idempotency_key": line.idempotency_key,
-                "provider_transfer_reference": line.provider_transfer_reference,
-                "reconciled_at": line.reconciled_at,
-                "reconciler_name": reconciler,
+                "status": _status_label(line.status),
+                "campaign_name": campaign_name,
+                "trip_day": lagos_day_for(entry.occurred_at),
+                "automatic": batch.approval_mode == PayoutBatchApprovalMode.AUTOMATIC.value,
+                "by_name": approvers.get(batch.approved_by_user_id),
+                "sent_at": batch.approved_at,
+                "paid_at": line.reconciled_at if line.status == "succeeded" else None,
+                "failed_at": line.last_provider_evidence_at if failed else None,
+                "retry_destination": destination,
+                "retry_amount": retry_amount,
+                "check_available": line.status == PayoutBatchLineStatus.SUBMITTED.value
+                and line.provider_transfer_reference is not None,
             }
-            for line, name, intent, reconciler in rows
-        ],
-        "total": summary["line_count"],
-        "limit": limit,
-        "offset": offset,
-    }
+        )
+    return {"items": items, "total": total, "limit": limit, "offset": offset}
 
 
-async def payout_line_history(
-    session: AsyncSession,
-    *,
-    line_id: UUID,
-    limit: int = 25,
-    offset: int = 0,
-) -> dict:
-    _page(limit, offset)
-    line = await session.get(PayoutBatchLine, line_id)
-    if line is None:
-        raise AppError("PAYOUT_LINE_NOT_FOUND", "Payout line was not found", status_code=404)
-    query = select(PayoutLineReconciliationEvent).where(
-        PayoutLineReconciliationEvent.line_id == line_id
-    )
-    total = await session.scalar(select(func.count()).select_from(query.subquery()))
-    events = (
+async def _campaign_unpaid(
+    session: AsyncSession, campaign_id: UUID
+) -> dict[tuple[UUID, str], Decimal]:
+    """Not yet paid per (driver, currency) on the campaign: each trip's pay
+    earned less cash paid and recovery offsets, never below zero (unreleased
+    plus unpaid released pay), the same figure as a dispute's held amount."""
+    entries = list(
         await session.scalars(
-            query.order_by(
-                PayoutLineReconciliationEvent.created_at.desc(),
-                PayoutLineReconciliationEvent.id.desc(),
-            )
-            .limit(limit)
-            .offset(offset)
+            select(EarningsLedgerEntry).where(EarningsLedgerEntry.campaign_id == campaign_id)
         )
-    ).all()
-    observation = await session.scalar(
-        select(PayoutSubmissionObservation)
-        .join(
-            PayoutSubmissionIntent,
-            PayoutSubmissionIntent.id == PayoutSubmissionObservation.intent_id,
-        )
-        .where(PayoutSubmissionIntent.payout_batch_line_id == line_id)
-        .order_by(
-            PayoutSubmissionObservation.created_at.desc(), PayoutSubmissionObservation.id.desc()
-        )
-        .limit(1)
     )
-    return {
-        "items": [
-            {
-                "id": event.id,
-                "outcome": event.outcome,
-                "source": event.source,
-                "applied": event.applied,
-                "provider_occurred_at": event.provider_occurred_at,
-                "created_at": event.created_at,
-            }
-            for event in events
-        ],
-        "latest_submission_outcome": observation.outcome if observation else None,
-        "total": total,
-        "limit": limit,
-        "offset": offset,
-    }
+    drivers = {entry.trip_session_id: entry.driver_profile_id for entry in entries}
+    unpaid: dict[tuple[UUID, str], Decimal] = {}
+    for (trip_id, currency), position in (await trip_money_positions(session, entries)).items():
+        scope = (drivers[trip_id], currency)
+        unpaid[scope] = (
+            unpaid.get(scope, Decimal("0.00")) + position.not_released + position.unpaid_authority
+        )
+    return unpaid
 
 
 async def campaign_money_position(
@@ -491,6 +518,7 @@ async def campaign_money_position(
             .offset(offset)
         )
     ).all()
+    unpaid = await _campaign_unpaid(session, campaign_id)
     items = []
     for driver_id, currency, name in rows:
         balance = await driver_money_balance(
@@ -538,6 +566,7 @@ async def campaign_money_position(
                 "driver_profile_id": driver_id,
                 "driver_name": name,
                 "currency": currency,
+                "unpaid_amount": unpaid.get((driver_id, currency), Decimal("0.00")),
                 "earned_net": balance.earned_net,
                 "not_released": balance.not_released,
                 "unbatched_available": balance.released_available,
@@ -551,6 +580,10 @@ async def campaign_money_position(
     return {
         "campaign_id": campaign_id,
         "campaign_name": campaign.name,
+        "unpaid_amount": sum(
+            (amount for (_, currency), amount in unpaid.items() if currency == campaign.currency),
+            Decimal("0.00"),
+        ),
         "items": items,
         "total": total,
         "limit": limit,

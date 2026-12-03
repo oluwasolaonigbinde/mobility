@@ -16,6 +16,10 @@ class CampaignEnquiry(Base):
             "AND converted_by_user_id IS NOT NULL)",
             name="ck_campaign_enquiries_conversion",
         ),
+        CheckConstraint(
+            "closed_at IS NULL OR organization_id IS NULL",
+            name="ck_campaign_enquiries_closed_or_converted",
+        ),
         Index("ix_campaign_enquiries_created", "created_at", "id"),
     )
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
@@ -28,3 +32,4 @@ class CampaignEnquiry(Base):
     organization_id: Mapped[UUID | None] = mapped_column(ForeignKey("advertiser_organizations.id"))
     converted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     converted_by_user_id: Mapped[UUID | None] = mapped_column(ForeignKey("users.id"))
+    closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

@@ -32,6 +32,8 @@ def test_enquiry_badge_matches_new_list_and_disappears_after_conversion(db_clien
         f"/api/v1/admin/campaign-enquiries/{enquiry_id}/create-advertiser", headers=headers, json={}
     )
     assert converted.status_code == 200, converted.text
+    # W7: email is connected in these settings, so the invite was sent.
+    assert converted.json()["login_invite_sent"] is True
     assert (
         db_client.get("/api/v1/admin/campaign-enquiries?status=new", headers=headers).json()[
             "total"
@@ -39,4 +41,7 @@ def test_enquiry_badge_matches_new_list_and_disappears_after_conversion(db_clien
         == 0
     )
     badges = db_client.get("/api/v1/admin/badge-summary", headers=headers).json()
-    assert badges["source_counts"]["enquiries"] == badges["total"] == 0
+    assert badges["source_counts"]["enquiries"] == 0
+    # The new company's login moves to Customer Service's invites only while
+    # its link could not be sent (REQ-346 round 3 ruling 13).
+    assert badges["total"] == badges["source_counts"]["invites"] == 0

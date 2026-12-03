@@ -1,0 +1,804 @@
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const mocks = vi.hoisted(() => ({
+  get: vi.fn(),
+  departments: ["finance"] as string[],
+  capabilities: [] as string[],
+  counts: {} as Record<string, number> | undefined,
+}));
+vi.mock("@/lib/api/client", () => ({ createApiClient: () => ({ GET: mocks.get }) }));
+vi.mock("@/lib/auth/session", () => ({ getSessionToken: async () => "token" }));
+vi.mock("@/lib/auth/current-user", () => ({
+  requireRole: async () => ({
+    user: { id: "staff" },
+    staff: { departments: mocks.departments, capabilities: mocks.capabilities },
+  }),
+}));
+vi.mock("@/lib/staff/counts", async (original) => ({
+  ...(await original<typeof import("@/lib/staff/counts")>()),
+  readSourceCounts: async () => mocks.counts,
+}));
+vi.mock("next/navigation", async (original) => ({
+  ...(await original<typeof import("next/navigation")>()),
+  useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }),
+}));
+vi.mock("../../alert-actions", () => ({ followUpAlertAction: vi.fn() }));
+vi.mock("./actions", () => ({
+  payAction: vi.fn(),
+  retryAction: vi.fn(),
+  checkNowAction: vi.fn(),
+  moveUnsentAction: vi.fn(),
+  switchAutomaticAction: vi.fn(),
+  newCorrectionAction: vi.fn(),
+  applyCorrectionAction: vi.fn(),
+  bankVersionAction: vi.fn(),
+}));
+
+import { resolveServerTree } from "@/test/server-tree";
+import { PAY_ENTRY_LIMIT } from "@/lib/staff/payouts";
+import { WORK_SOURCES } from "@/lib/staff/workspaces";
+import DriverPayoutsPage from "./page";
+
+const FINANCE = [
+  "payouts.prepare",
+  "payouts.approve",
+  "payouts.automatic",
+  "pay_corrections.manage",
+  "bank.manage",
+];
+const status = {
+  paused: false,
+  runnable: true,
+  pause_changed_at: null,
+  last_run: null,
+  unsent_count: 0,
+};
+const line = (over: Record<string, unknown> = {}) => ({
+  id: "l1",
+  driver_profile_id: "d1",
+  driver_name: "Emeka Nwankwo",
+  amount: "10000.00",
+  currency: "NGN",
+  status: "paid",
+  campaign_name: "Marula Kitchens",
+  trip_day: "2026-11-28",
+  automatic: false,
+  by_name: "Hauwa Sani",
+  sent_at: "2026-11-28T10:00:00Z",
+  paid_at: "2026-11-28T11:00:00Z",
+  failed_at: null,
+  retry_destination: null,
+  retry_amount: null,
+  check_available: false,
+  ...over,
+});
+type Reply = (query: Record<string, unknown>) => unknown;
+let replies: Record<string, Reply>;
+
+function respond(path: string, options?: { params?: { query?: Record<string, unknown> } }) {
+  const query = options?.params?.query ?? {};
+  const found = Object.entries(replies).find(([end]) => path.endsWith(end));
+  if (!found) return Promise.resolve({ data: { items: [], total: 0 } });
+  const data = found[1](query);
+  return data instanceof Error ? Promise.reject(data) : Promise.resolve({ data });
+}
+
+async function open(query: Record<string, string> = {}) {
+  render(
+    (await resolveServerTree(
+      await DriverPayoutsPage({ searchParams: Promise.resolve(query) }),
+    )) as React.ReactElement,
+  );
+}
+
+beforeEach(() => {
+  mocks.departments = ["finance"];
+  mocks.capabilities = FINANCE;
+  mocks.counts = {
+    to_pay: 2,
+    failed_payments: 1,
+    payment_alerts: 2,
+    corrections: 4,
+    bank_checks: 0,
+  };
+  replies = { "/automatic/status": () => status };
+  mocks.get.mockReset().mockImplementation(respond);
+  vi.spyOn(console, "warn").mockImplementation(() => {});
+});
+
+describe("header and tabs", () => {
+  it("shows the switch sentence with Pause, and every tab's own count", async () => {
+    await open();
+    expect(screen.getByRole("heading", { level: 1, name: "Driver payouts" })).toBeVisible();
+    expect(screen.getByText("Automatic payouts are on.")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Pause" })).toBeVisible();
+    const tabs = within(screen.getByRole("navigation", { name: "Driver payouts" }));
+    expect(tabs.getByRole("link", { name: /To pay/ })).toHaveTextContent("2");
+    expect(tabs.getByRole("link", { name: /Problems/ })).toHaveTextContent("3");
+    expect(tabs.getByRole("link", { name: /Corrections/ })).toHaveTextContent("4");
+    expect(tabs.getByRole("link", { name: /Paid/ })).toHaveTextContent(/^Paid$/);
+  });
+
+  it("offers Restart while paused, and no switch without its capability", async () => {
+    replies["/automatic/status"] = () => ({ ...status, paused: true });
+    await open();
+    expect(screen.getByRole("button", { name: "Restart" })).toBeVisible();
+    mocks.capabilities = ["payouts.prepare"];
+    document.body.innerHTML = "";
+    await open();
+    expect(screen.queryByRole("button", { name: /Pause|Restart/ })).toBeNull();
+  });
+
+  it("never invents a count or a switch it could not read", async () => {
+    mocks.counts = undefined;
+    replies["/automatic/status"] = () => new Error("down");
+    await open();
+    const tabs = within(screen.getByRole("navigation", { name: "Driver payouts" }));
+    expect(tabs.getByRole("link", { name: /To pay/ })).toHaveTextContent(/^To pay$/);
+    expect(screen.getByText("Automatic payouts: unavailable.")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Pause" })).toBeNull();
+  });
+
+  it("tells other departments whose page it is, and lets Super Admin in", async () => {
+    mocks.departments = ["customer_service"];
+    await open();
+    expect(screen.getByRole("heading", { name: "This belongs to Finance" })).toBeVisible();
+    expect(mocks.get).not.toHaveBeenCalled();
+    document.body.innerHTML = "";
+    mocks.departments = ["super_admin"];
+    await open();
+    expect(screen.getByRole("heading", { level: 1, name: "Driver payouts" })).toBeVisible();
+  });
+});
+
+describe("To pay", () => {
+  const rows = [
+    {
+      driver_profile_id: "d1",
+      driver_name: "Emeka Nwankwo",
+      ledger_entry_ids: ["e1", "e2"],
+      amount: "10000.00",
+      currency: "NGN",
+      day_count: 2,
+      oldest_at: "2026-11-23T08:00:00Z",
+      reason: "new_bank_account",
+      kind: "to_pay",
+      new_bank_account: true,
+    },
+    {
+      driver_profile_id: "d2",
+      driver_name: "Ada Obi",
+      ledger_entry_ids: ["e3"],
+      amount: "20000.00",
+      currency: "NGN",
+      day_count: 1,
+      oldest_at: "2026-11-24T08:00:00Z",
+      reason: null,
+      kind: "automatic",
+      new_bank_account: false,
+    },
+  ];
+
+  it("lists one row per driver with why, and pays the chosen rows together", async () => {
+    const bola = {
+      ...rows[0]!,
+      driver_profile_id: "d3",
+      driver_name: "Bola Ade",
+      ledger_entry_ids: ["e4"],
+      amount: "5000.00",
+      day_count: 1,
+      reason: null,
+      new_bank_account: false,
+    };
+    replies["/payout-batches/eligible"] = (query) => ({
+      items: query.manual ? [rows[0], bola] : [rows[0], bola, rows[1]],
+      total: query.manual ? 2 : 3,
+    });
+    await open({ show: "all" });
+    expect(mocks.get).toHaveBeenCalledWith(
+      "/api/v1/admin/payout-batches/eligible",
+      expect.objectContaining({ params: { query: expect.objectContaining({ manual: false }) } }),
+    );
+    const table = within(screen.getByRole("table"));
+    expect(table.getByText("New bank account")).toBeVisible();
+    expect(table.getByText("Automatic")).toBeVisible();
+    expect(table.getByText("2 trip days")).toBeVisible();
+    expect(table.getByRole("columnheader", { name: "Trip days" })).toBeInTheDocument();
+    fireEvent.click(table.getByRole("checkbox", { name: "Choose every driver on this page" }));
+    const bar = within(screen.getByRole("region", { name: "Chosen pay" }));
+    // The automatic row is never part of a choice.
+    expect(bar.getByText("2 drivers · ₦15,000.00")).toBeVisible();
+    fireEvent.click(bar.getByRole("button", { name: "Pay" }));
+    const dialog = within(screen.getByRole("dialog"));
+    expect(dialog.getByRole("heading", { name: "Pay ₦15,000.00 to 2 drivers?" })).toBeVisible();
+    expect(dialog.getByText("Emeka Nwankwo ₦10,000.00")).toBeVisible();
+    expect(dialog.queryByText(/Ada Obi/)).toBeNull();
+    expect(dialog.getByText("1 goes to a new bank account for the first time.")).toBeVisible();
+    // No typed reason on Pay.
+    expect(dialog.queryByRole("textbox")).toBeNull();
+    fireEvent.click(bar.getByRole("button", { name: "Clear" }));
+    expect(screen.queryByRole("region", { name: "Chosen pay" })).toBeNull();
+  });
+
+  it("counts first payments to a new bank account while automatic payouts are paused", async () => {
+    replies["/automatic/status"] = () => ({ ...status, paused: true });
+    const paused = (id: string, name: string, first: boolean) => ({
+      ...rows[0]!,
+      driver_profile_id: id,
+      driver_name: name,
+      ledger_entry_ids: [`${id}-e`],
+      reason: "automatic_paused",
+      new_bank_account: first,
+    });
+    replies["/payout-batches/eligible"] = () => ({
+      items: [paused("d1", "Emeka Nwankwo", true), paused("d2", "Ada Obi", true)],
+      total: 2,
+    });
+    await open();
+    fireEvent.click(screen.getByRole("checkbox", { name: "Choose every driver on this page" }));
+    fireEvent.click(
+      within(screen.getByRole("region", { name: "Chosen pay" })).getByRole("button", {
+        name: "Pay",
+      }),
+    );
+    expect(
+      within(screen.getByRole("dialog")).getByText(
+        "2 go to a new bank account for the first time.",
+      ),
+    ).toBeVisible();
+  });
+
+  it("shows an automatic row read-only: no choosing and no Pay", async () => {
+    replies["/payout-batches/eligible"] = () => ({ items: rows, total: 2 });
+    await open({ show: "all" });
+    const automatic = screen.getByRole("row", { name: /Ada Obi/ });
+    expect(within(automatic).getByText("Automatic")).toBeVisible();
+    expect(within(automatic).queryByRole("checkbox")).toBeNull();
+    expect(within(automatic).queryByRole("button")).toBeNull();
+    expect(screen.getByRole("button", { name: "Pay Emeka Nwankwo" })).toBeVisible();
+  });
+
+  it("refuses before confirming when the choice holds more payments than one Pay sends", async () => {
+    const many = (id: string, count: number) => ({
+      ...rows[0]!,
+      driver_profile_id: id,
+      driver_name: `Driver ${id}`,
+      ledger_entry_ids: Array.from({ length: count }, (_, index) => `${id}-${index}`),
+      reason: null,
+    });
+    replies["/payout-batches/eligible"] = () => ({
+      // Each driver row holds at most the limit; together they hold one more.
+      items: [many("a", PAY_ENTRY_LIMIT - 50), many("b", 51)],
+      total: 2,
+    });
+    await open();
+    fireEvent.click(screen.getByRole("checkbox", { name: "Choose every driver on this page" }));
+    fireEvent.click(
+      within(screen.getByRole("region", { name: "Chosen pay" })).getByRole("button", {
+        name: "Pay",
+      }),
+    );
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "That's too many payments at once. Pay fewer drivers at a time.",
+    );
+    // One driver alone is within the limit.
+    fireEvent.click(screen.getByRole("button", { name: "Pay Driver a" }));
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByRole("dialog")).toBeVisible();
+  });
+
+  it("chooses and unchooses drivers, and a successful Pay clears the choice", async () => {
+    const { payAction } = await import("./actions");
+    vi.mocked(payAction).mockResolvedValue({ done: "₦15,000.00 sent to 2 drivers" });
+    const bola = {
+      ...rows[0]!,
+      driver_profile_id: "d3",
+      driver_name: "Bola Ade",
+      ledger_entry_ids: ["e4"],
+      amount: "5000.00",
+      oldest_at: null,
+      reason: null,
+    };
+    replies["/payout-batches/eligible"] = () => ({ items: [rows[0], bola], total: 2 });
+    await open();
+    expect(screen.getByRole("row", { name: /Bola Ade/ })).toHaveTextContent("—");
+    const emeka = screen.getByRole("checkbox", { name: "Choose Emeka Nwankwo" });
+    const all = screen.getByRole("checkbox", { name: "Choose every driver on this page" });
+    fireEvent.click(emeka);
+    expect(screen.getByRole("region", { name: "Chosen pay" })).toHaveTextContent("1 driver");
+    fireEvent.click(emeka);
+    expect(screen.queryByRole("region", { name: "Chosen pay" })).toBeNull();
+    fireEvent.click(all);
+    expect(all).toBeChecked();
+    fireEvent.click(all);
+    expect(all).not.toBeChecked();
+    expect(screen.queryByRole("region", { name: "Chosen pay" })).toBeNull();
+    fireEvent.click(all);
+    fireEvent.click(
+      within(screen.getByRole("region", { name: "Chosen pay" })).getByRole("button", {
+        name: "Pay",
+      }),
+    );
+    const dialog = within(screen.getByRole("dialog"));
+    fireEvent.click(dialog.getByRole("button", { name: "Pay" }));
+    await waitFor(() => expect(payAction).toHaveBeenCalledOnce());
+    const form = vi.mocked(payAction).mock.calls[0]![0];
+    expect(JSON.parse(String(form.get("ledger_entry_ids")))).toEqual([
+      ...rows[0]!.ledger_entry_ids,
+      "e4",
+    ]);
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Chosen pay" })).toBeNull());
+    expect(all).not.toBeChecked();
+  });
+
+  it("offers no choosing at all when only automatic rows are listed", async () => {
+    replies["/payout-batches/eligible"] = () => ({ items: rows.slice(1), total: 1 });
+    await open({ show: "all" });
+    const all = screen.getByRole("checkbox", { name: "Choose every driver on this page" });
+    fireEvent.click(all);
+    expect(screen.queryByRole("region", { name: "Chosen pay" })).toBeNull();
+  });
+
+  it("pays one driver from the row", async () => {
+    replies["/payout-batches/eligible"] = () => ({ items: rows.slice(0, 1), total: 1 });
+    await open();
+    fireEvent.click(screen.getByRole("button", { name: "Pay Emeka Nwankwo" }));
+    expect(
+      within(screen.getByRole("dialog")).getByRole("heading", {
+        name: "Pay Emeka Nwankwo ₦10,000.00?",
+      }),
+    ).toBeVisible();
+    expect(screen.getByText("This goes to a new bank account for the first time.")).toBeVisible();
+  });
+
+  it("shows no choosing or Pay without both payout capabilities", async () => {
+    mocks.capabilities = ["payouts.prepare"];
+    replies["/payout-batches/eligible"] = () => ({ items: rows, total: 2 });
+    await open();
+    expect(screen.queryByRole("checkbox")).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Pay/ })).toBeNull();
+  });
+
+  it.each([
+    [{}, "Nothing to pay."],
+    [{ show: "all" }, "No pay is waiting."],
+    [{ q: "Zed" }, 'No match for "Zed".'],
+  ])("says plainly when nothing is listed (%o)", async (query, text) => {
+    await open(query);
+    expect(screen.getByText(text)).toBeVisible();
+  });
+
+  it("says Unavailable, never empty, when the list can't be read", async () => {
+    replies["/payout-batches/eligible"] = () => new Error("down");
+    await open();
+    expect(screen.getByRole("alert")).toHaveTextContent("Unavailable");
+    expect(screen.queryByText("Nothing to pay.")).toBeNull();
+  });
+});
+
+describe("Paid", () => {
+  it("lists confirmed payments with who paid, filtered by month and driver", async () => {
+    replies["/payout-lines"] = () => ({
+      items: [line(), line({ id: "l2", automatic: true, by_name: null })],
+      total: 2,
+    });
+    await open({ tab: "paid", month: "this", driver: "4b8e2c55-8a8b-4c8f-9f15-1d2f1a4f7a10" });
+    expect(mocks.get).toHaveBeenCalledWith("/api/v1/admin/payout-lines", {
+      params: {
+        query: expect.objectContaining({
+          state: "paid",
+          month: "this",
+          driver_profile_id: "4b8e2c55-8a8b-4c8f-9f15-1d2f1a4f7a10",
+        }),
+      },
+    });
+    const table = within(screen.getByRole("table"));
+    expect(table.getByText("Hauwa Sani")).toBeVisible();
+    expect(table.getByText("Automatic")).toBeVisible();
+    expect(table.getAllByText("Marula Kitchens")).toHaveLength(2);
+  });
+
+  it("shows what a sending payment still lacks in plain words", async () => {
+    replies["/payout-lines"] = () => ({
+      items: [
+        line({
+          status: "sending",
+          campaign_name: null,
+          trip_day: null,
+          by_name: null,
+          sent_at: null,
+          paid_at: null,
+        }),
+      ],
+      total: 1,
+    });
+    await open({ tab: "paid", status: "sending" });
+    const row = screen.getByRole("row", { name: /Emeka Nwankwo/ });
+    expect(row).toHaveTextContent("Trip pay");
+    expect(row).toHaveTextContent("Not yet");
+    expect(row).toHaveTextContent("—");
+    document.body.innerHTML = "";
+    replies["/payout-lines"] = () => ({ items: [], total: 0 });
+    await open({ tab: "paid", q: "Zed" });
+    expect(screen.getByText('No match for "Zed".')).toBeVisible();
+  });
+
+  it("shows payments still sending without a month, and plain empties", async () => {
+    replies["/payout-lines"] = () => ({ items: [], total: 0 });
+    await open({ tab: "paid", status: "sending", month: "this" });
+    expect(mocks.get).toHaveBeenCalledWith("/api/v1/admin/payout-lines", {
+      params: { query: expect.objectContaining({ state: "sending", month: undefined }) },
+    });
+    expect(screen.queryByRole("combobox", { name: "Month" })).toBeNull();
+    expect(screen.getByText("No payments.")).toBeVisible();
+    document.body.innerHTML = "";
+    await open({ tab: "paid", month: "last" });
+    expect(screen.getByText("No payments in this month.")).toBeVisible();
+  });
+
+  it("says Unavailable when payments can't be read", async () => {
+    replies["/payout-lines"] = () => new Error("down");
+    await open({ tab: "paid" });
+    expect(screen.getByRole("alert")).toHaveTextContent("Unavailable");
+  });
+});
+
+describe("Problems", () => {
+  beforeEach(() => {
+    replies["/payout-lines"] = (query) =>
+      query.state === "failed"
+        ? {
+            items: [
+              line({
+                id: "f1",
+                status: "failed",
+                failed_at: "2026-11-30T10:00:00Z",
+                retry_destination: "same",
+                retry_amount: "10000.00",
+              }),
+              line({
+                id: "f2",
+                driver_name: "Ada Obi",
+                driver_profile_id: "d2",
+                status: "failed",
+                failed_at: "2026-11-30T10:00:00Z",
+              }),
+            ],
+            total: 2,
+          }
+        : {
+            items: [
+              line({ id: "s1", driver_name: "Bola Ade", status: "sending", check_available: true }),
+              line({ id: "s2", driver_name: "Kemi Ola", status: "sending" }),
+            ],
+            total: 2,
+          };
+    replies["/automatic/alerts"] = () => ({
+      items: [
+        {
+          id: "a1",
+          kind: "duplicate_payment",
+          driver_name: "Tunde Bakare",
+          amount: "5000.00",
+          currency: "NGN",
+          created_at: "2026-11-30T10:00:00Z",
+          detail: {},
+        },
+      ],
+      total: 1,
+    });
+    replies["/automatic/status"] = () => ({ ...status, unsent_count: 3 });
+  });
+
+  /** The query each list was read with, by the end of its path. */
+  const reads = (end: string) =>
+    mocks.get.mock.calls
+      .filter(([path]) => String(path).endsWith(end))
+      .map(([, options]) => options.params.query);
+
+  it("opens on failed payments only, with Retry where a checked account allows it", async () => {
+    await open({ tab: "problems" });
+    const table = within(screen.getByRole("table", { name: "Failed payments" }));
+    expect(table.getAllByText("The bank returned it")).toHaveLength(2);
+    expect(table.getAllByRole("button", { name: "Retry" })).toHaveLength(1);
+    expect(table.getByRole("link", { name: "No checked bank account" })).toHaveAttribute(
+      "href",
+      "/admin/drivers/d2",
+    );
+    // Nothing from the other kinds is mixed in.
+    expect(table.queryByText("Still sending")).toBeNull();
+    expect(table.queryByText("Paid twice")).toBeNull();
+    expect(reads("/payout-lines")).toEqual([{ state: "failed", limit: 25, offset: 0 }]);
+    expect(reads("/automatic/alerts")).toEqual([]);
+    // The automatic run's unsent payments are their own line, in no count.
+    expect(screen.getByText("3 payments weren't sent by the automatic run.")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Move to To pay" })).toBeVisible();
+    expect(screen.queryByText(/paystack|batch|intent/i)).toBeNull();
+  });
+
+  it("shows other problems and still sending as their own views", async () => {
+    await open({ tab: "problems", show: "alerts" });
+    let table = within(screen.getByRole("table", { name: "Other problems" }));
+    expect(table.getByText("Paid twice")).toBeVisible();
+    expect(table.getByRole("button", { name: "Mark followed up" })).toBeVisible();
+    expect(table.queryByText("The bank returned it")).toBeNull();
+    expect(reads("/automatic/alerts")).toEqual([
+      {
+        department: "finance",
+        alert_status: "open",
+        oldest_first: true,
+        limit: 25,
+        offset: 0,
+      },
+    ]);
+    expect(reads("/payout-lines")).toEqual([]);
+    document.body.innerHTML = "";
+    mocks.get.mockClear();
+    await open({ tab: "problems", show: "sending" });
+    table = within(screen.getByRole("table", { name: "Still sending" }));
+    expect(table.getAllByRole("cell", { name: "Still sending" })).toHaveLength(2);
+    expect(table.getAllByRole("button", { name: "Check now" })).toHaveLength(1);
+    expect(reads("/payout-lines")).toEqual([{ state: "stuck", limit: 25, offset: 0 }]);
+    expect(screen.getByRole("combobox", { name: "Show" })).toHaveValue("sending");
+  });
+
+  it("opens exactly the rows each count links to", async () => {
+    for (const [source, caption, end] of [
+      ["failed_payments", "Failed payments", "/payout-lines"],
+      ["payment_alerts", "Other problems", "/automatic/alerts"],
+    ] as const) {
+      document.body.innerHTML = "";
+      mocks.get.mockClear();
+      const href = new URL(WORK_SOURCES[source]!.href, "http://cardvert.test");
+      expect(href.pathname).toBe("/admin/finance/payouts");
+      await open(Object.fromEntries(href.searchParams));
+      expect(screen.getByRole("table", { name: caption })).toBeVisible();
+      const lists = mocks.get.mock.calls
+        .map(([path]) => String(path))
+        .filter((path) => path.endsWith("/payout-lines") || path.endsWith("/automatic/alerts"));
+      expect(lists.map((path) => path.endsWith(end))).toEqual([true]);
+    }
+    expect(reads("/automatic/alerts")[0]).toMatchObject({ department: "finance" });
+  });
+
+  it("pages each kind through its whole list, never cutting it short", async () => {
+    replies["/payout-lines"] = (query) => ({
+      items: [line({ id: `p${String(query.offset)}`, status: "failed" })],
+      total: 60,
+    });
+    await open({ tab: "problems", offset: "25" });
+    expect(reads("/payout-lines")).toEqual([{ state: "failed", limit: 25, offset: 25 }]);
+    const pages = within(screen.getByRole("navigation", { name: "Pagination" }));
+    expect(pages.getByText("Page 2 of 3 · 60 total")).toBeVisible();
+    expect(pages.getByRole("link", { name: "Next →" })).toHaveAttribute(
+      "href",
+      "/admin/finance/payouts?tab=problems&offset=50",
+    );
+    document.body.innerHTML = "";
+    replies["/automatic/alerts"] = () => ({ items: [], total: 250 });
+    await open({ tab: "problems", show: "alerts" });
+    expect(
+      within(screen.getByRole("navigation", { name: "Pagination" })).getByRole("link", {
+        name: "Next →",
+      }),
+    ).toHaveAttribute("href", "/admin/finance/payouts?tab=problems&show=alerts&offset=25");
+    expect(screen.queryByText(/oldest 100/)).toBeNull();
+  });
+
+  it("asks to send what Retry would send now, while the row shows what failed", async () => {
+    replies["/payout-lines"] = () => ({
+      items: [
+        line({
+          id: "f1",
+          status: "failed",
+          failed_at: "2026-11-30T10:00:00Z",
+          retry_destination: "same",
+          retry_amount: "6000.00",
+        }),
+      ],
+      total: 1,
+    });
+    await open({ tab: "problems" });
+    expect(within(screen.getByRole("table")).getByText("₦10,000.00")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    const dialog = within(screen.getByRole("dialog"));
+    expect(
+      dialog.getByRole("heading", { name: "Send ₦6,000.00 to Emeka Nwankwo again?" }),
+    ).toBeVisible();
+    expect(dialog.getByText("Same bank account.")).toBeVisible();
+  });
+
+  it("offers no Retry when the server names nothing to send", async () => {
+    replies["/payout-lines"] = () => ({
+      items: [
+        line({
+          id: "f1",
+          status: "failed",
+          failed_at: "2026-11-30T10:00:00Z",
+          retry_destination: "same",
+          retry_amount: null,
+        }),
+      ],
+      total: 1,
+    });
+    await open({ tab: "problems" });
+    expect(within(screen.getByRole("table")).getByText("Emeka Nwankwo")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
+  });
+
+  it("shows no actions to a login without them", async () => {
+    mocks.capabilities = [];
+    await open({ tab: "problems" });
+    expect(within(screen.getByRole("table")).queryAllByRole("button")).toHaveLength(0);
+    expect(screen.queryByRole("button", { name: "Move to To pay" })).toBeNull();
+  });
+
+  it("says each view's own empty, or Unavailable when its list can't be read", async () => {
+    replies["/payout-lines"] = () => ({ items: [], total: 0 });
+    replies["/automatic/alerts"] = () => ({ items: [], total: 0 });
+    replies["/automatic/status"] = () => status;
+    await open({ tab: "problems" });
+    expect(screen.getByText("No failed payments.")).toBeVisible();
+    expect(screen.queryByText(/weren't sent/)).toBeNull();
+    for (const [show, empty] of [
+      ["alerts", "No other problems."],
+      ["sending", "Nothing is stuck sending."],
+    ]) {
+      document.body.innerHTML = "";
+      await open({ tab: "problems", show: show! });
+      expect(screen.getByText(empty!)).toBeVisible();
+    }
+    document.body.innerHTML = "";
+    replies["/automatic/alerts"] = () => new Error("down");
+    await open({ tab: "problems", show: "alerts" });
+    expect(screen.getByRole("alert")).toHaveTextContent("Unavailable");
+  });
+});
+
+describe("Corrections", () => {
+  const order = (over: Record<string, unknown> = {}) => ({
+    id: "o1",
+    campaign_id: "c1",
+    campaign_name: "Marula Kitchens",
+    lagos_day: "2026-11-28",
+    reason: "Rate was wrong",
+    status: "draft",
+    created_at: "2026-11-29T08:00:00Z",
+    executed_at: null,
+    projected_delta: {
+      currencies: ["NGN"],
+      day_totals: {
+        previous_posted_amount: "1000.00",
+        target_amount: "2200.00",
+        delta_amount: "1200.00",
+        projected_adjustment_count: 2,
+      },
+      trips: [
+        {
+          trip_session_id: "4b8e2c55-8a8b-4c8f-9f15-1d2f1a4f7a10",
+          driver_profile_id: "0f8e2c55-8a8b-4c8f-9f15-1d2f1a4f7a11",
+          previous_posted_amount: "500",
+          target_amount: "1100",
+          delta_amount: "600",
+          currency: "NGN",
+        },
+        {
+          trip_session_id: "1f8e2c55-8a8b-4c8f-9f15-1d2f1a4f7a12",
+          driver_profile_id: "2f8e2c55-8a8b-4c8f-9f15-1d2f1a4f7a13",
+          previous_posted_amount: "500",
+          target_amount: "1100",
+          delta_amount: "600",
+          currency: "NGN",
+        },
+      ],
+    },
+    ...over,
+  });
+
+  it("lists corrections to apply with their change, and Apply asks when extra pay may be paid", async () => {
+    replies["/correction-orders"] = () => ({ items: [order()], total: 1 });
+    await open({ tab: "corrections" });
+    expect(screen.getAllByText("+₦1,200.00 for 2 drivers")[0]).toBeVisible();
+    expect(screen.getByRole("button", { name: "New correction" })).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+    const dialog = within(screen.getByRole("dialog", { name: "Apply this correction?" }));
+    expect(dialog.getByLabelText("Extra pay can be paid from")).toBeVisible();
+    expect(dialog.getByLabelText("Reason")).toBeVisible();
+  });
+
+  it("does not ask for a pay-from time when the correction only takes pay away", async () => {
+    replies["/correction-orders"] = () => ({
+      items: [
+        order({
+          projected_delta: {
+            day_totals: {
+              previous_posted_amount: "1000",
+              target_amount: "400",
+              delta_amount: "-600",
+            },
+            trips: [],
+          },
+        }),
+      ],
+      total: 1,
+    });
+    await open({ tab: "corrections" });
+    expect(screen.getAllByText("-₦600.00")[0]).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+    expect(screen.queryByLabelText("Extra pay can be paid from")).toBeNull();
+  });
+
+  it("filters applied and out-of-date corrections, with no Apply there", async () => {
+    replies["/correction-orders"] = (query) => ({
+      items: [order({ status: query.status, executed_at: "2026-11-30T08:00:00Z" })],
+      total: 1,
+    });
+    await open({ tab: "corrections", status: "applied" });
+    expect(mocks.get).toHaveBeenCalledWith("/api/v1/admin/payouts/correction-orders", {
+      params: { query: expect.objectContaining({ status: "executed", oldest_first: false }) },
+    });
+    expect(screen.getByRole("columnheader", { name: "Applied" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Apply" })).toBeNull();
+  });
+
+  it("shows no correction actions without the capability, and plain empties", async () => {
+    mocks.capabilities = [];
+    await open({ tab: "corrections" });
+    expect(screen.queryByRole("button", { name: "New correction" })).toBeNull();
+    expect(screen.getByText("No corrections to apply.")).toBeVisible();
+    document.body.innerHTML = "";
+    await open({ tab: "corrections", status: "stale" });
+    expect(screen.getByText("No corrections out of date.")).toBeVisible();
+    document.body.innerHTML = "";
+    replies["/correction-orders"] = () => new Error("down");
+    await open({ tab: "corrections" });
+    expect(screen.getByRole("alert")).toHaveTextContent("Unavailable");
+  });
+});
+
+describe("Bank checks", () => {
+  it("lists drivers waiting for a bank check with the check for bank.manage only", async () => {
+    replies["/admin/drivers"] = () => ({
+      items: [
+        {
+          id: "d1",
+          full_name: "Emeka Nwankwo",
+          created_at: "2026-11-20T08:00:00Z",
+          waiting_since: "2026-11-22T08:00:00Z",
+        },
+      ],
+      total: 1,
+    });
+    await open({ tab: "bank-checks" });
+    expect(mocks.get).toHaveBeenCalledWith("/api/v1/admin/drivers", {
+      params: { query: expect.objectContaining({ review: "bank_check" }) },
+    });
+    expect(screen.getByRole("link", { name: "Emeka Nwankwo" })).toHaveAttribute(
+      "href",
+      "/admin/drivers/d1",
+    );
+    // Since when the bank details were sent: the start of the wait, not the application.
+    const row = screen.getByRole("row", { name: /Emeka Nwankwo/ });
+    expect(row).toHaveTextContent("Sun 22 Nov");
+    expect(row).not.toHaveTextContent("Fri 20 Nov");
+    expect(screen.queryByRole("columnheader", { name: "Applied" })).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Check bank details for Emeka Nwankwo" }),
+    ).toBeVisible();
+    document.body.innerHTML = "";
+    mocks.capabilities = [];
+    await open({ tab: "bank-checks" });
+    expect(screen.queryByRole("button", { name: /Check bank details/ })).toBeNull();
+  });
+
+  it("says No bank checks waiting, or Unavailable", async () => {
+    await open({ tab: "bank-checks" });
+    expect(screen.getByText("No bank checks waiting.")).toBeVisible();
+    document.body.innerHTML = "";
+    replies["/admin/drivers"] = () => new Error("down");
+    await open({ tab: "bank-checks" });
+    expect(screen.getByRole("alert")).toHaveTextContent("Unavailable");
+  });
+});

@@ -1,4 +1,18 @@
 import type { Stop } from "@/components/staff/route-line";
+import type { components } from "@/lib/api/schema";
+
+type Stage = components["schemas"]["AdminDriverProfileRead"]["stage"];
+
+/** A driver's stage in one word or two, the same on the driver page and beside a conversation. */
+export const DRIVER_STAGE_WORDS: Record<Stage, string> = {
+  applied: "Applied",
+  approved: "Approved",
+  available: "Available",
+  on_a_job: "On a job",
+  suspended: "Suspended",
+  not_approved: "Not approved",
+  other: "Not available",
+};
 
 /** The driver stages the client approved, shown the same on every page. */
 export const DRIVER_STAGES = [

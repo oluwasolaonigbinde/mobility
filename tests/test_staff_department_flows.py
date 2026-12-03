@@ -7,11 +7,18 @@ wrong department first, and checked against that department's work counts
 
 import asyncio
 from datetime import UTC, datetime, timedelta
+from decimal import Decimal
 from types import SimpleNamespace
 from uuid import UUID, uuid4
 from zoneinfo import ZoneInfo
 
-from conftest import auth_headers, create_test_driver_profile, create_test_user, fetch_user_by_email
+from conftest import (
+    auth_headers,
+    create_test_driver_profile,
+    create_test_trip_analytics,
+    create_test_user,
+    fetch_user_by_email,
+)
 from sqlalchemy import select, update
 from test_campaign_assignments import PASSWORD
 from test_campaign_changes import _preview_and_confirm
@@ -28,28 +35,46 @@ from test_driver_person_payee_onboarding import (
 )
 from test_driver_vehicle_approval import _decision_path, _seed_vehicle_files, _vehicle_payload
 from test_file_scanning import confirm_png, file_boundaries, scan_file  # noqa: F401, F811
+from test_finance_reads import _transfer
 from test_installation_evidence import evidence_payload
+from test_invoices import _issuer
 from test_req232_advertiser_invites import token_rows
 from test_stored_files import FakeStorageProvider
+from test_trip_seal import batch_descriptor
 
 from app.adapters.crypto import EnvelopeCryptoProvider
+from app.adapters.disbursement import FakeDisbursementAdapter
 from app.adapters.storage import ObjectMetadata
 from app.api.v1.dependencies import get_storage_provider
-from app.models.billing import CampaignLiabilityReservation
+from app.api.v1.disbursements import get_disbursement_adapter
+from app.core.config import get_settings
+from app.models.billing import CampaignLiabilityReservation, IssuerVerificationStatus
 from app.models.campaign_assignment import CampaignAssignment
-from app.models.disbursement import PayoutAutomaticAlert
+from app.models.disbursement import PayoutAutomaticAlert, PayoutBatchLine, PayoutSubmissionIntent
 from app.models.driver import DriverOnboardingStatus
 from app.models.driver_application import DriverAccountSetupToken
 from app.models.kyc import DriverKycSubmission
+from app.models.payout import EarningsLedgerEntry
+from app.models.route_replay import RouteReplaySignature, RouteReplayStatus
 from app.models.stored_file import StoredFile
 from app.models.trip import LocationPingBatch, TripSession
+from app.models.trip_analytics import TripAnalytics
 from app.models.user import UserRole
+from app.services.disbursements import process_payout_submission_intent
 from app.services.driver_account_setup import synthetic_driver_account_setup_token
+from app.services.fraud_assessments import (
+    assess_trip_fraud,
+    load_current_detection_flags,
+    route_replay_assessment_facts,
+)
 from app.services.payees import (
     VerifiedBankAccountDetails,
     add_verified_bank_account_version,
     create_pilot_payee,
 )
+from app.services.route_replay import route_replay_config_fingerprint
+from app.services.trip_analytics import analytics_output_fingerprint
+from app.services.trip_evidence import manifest_root
 
 DEPARTMENTS = ("super_admin", "operations", "compliance", "finance", "customer_service")
 
@@ -93,6 +118,12 @@ LISTS = {
     "quotes": ("/quote-requests/open", {}),
     "changes": ("/campaign-change-requests/pending", {"status": "pending_admin"}),
     "changes_funding": ("/campaign-change-requests/pending", {"status": "pending_funding"}),
+    "to_invoice": ("/money-queues", {"queue": "to_invoice"}),
+    "to_pay": ("/payout-batches/eligible", {}),
+    "failed_payments": ("/payout-lines", {"state": "failed"}),
+    "refunds_due": ("/money-queues", {"queue": "refunds_due"}),
+    "cancellation_requests": ("/complaints", {"queue": "with_operations"}),
+    "complaints": ("/complaints", {"queue": "needs_reply"}),
 }
 
 
@@ -216,11 +247,15 @@ def _onboard_driver(client, maker, settings, staff, *, staff_added=False) -> Sim
     assert _waiting(client, staff["finance"]) == {
         "bank_checks": 1,
         "quotes": 0,
-        "batches": 0,
+        "to_pay": 0,
+        "failed_payments": 0,
         "payment_alerts": 0,
         "corrections": 0,
         "budget_paused": 0,
         "changes_funding": 0,
+        "to_invoice": 0,
+        "to_fund": 0,
+        "refunds_due": 0,
     }
     # Waiting on Finance's bank check, so not yet on Compliance's people list.
     assert _waiting(client, staff["compliance"])["people"] == 0
@@ -519,10 +554,9 @@ def _onboard_driver(client, maker, settings, staff, *, staff_added=False) -> Sim
     )
 
 
-def _running_campaign(client, maker, settings, staff, boundaries) -> SimpleNamespace:
-    """One company and its campaign, created, reviewed, priced, funded and in
-    production through the routes of the departments that own each step."""
-    storage, scanner = boundaries
+def _company(client, maker, settings, staff) -> SimpleNamespace:
+    """Customer Service adds the company; its owner joins from the invite.
+    Terrax's invoice details are in place, so acceptance issues the invoice."""
     email = "ap@flowfoods.example"
     company = {"name": "Flow Foods Ltd", "email": email}
     organizations = "/api/v1/admin/advertiser-organizations"
@@ -540,7 +574,32 @@ def _running_campaign(client, maker, settings, staff, boundaries) -> SimpleNames
         json={"token": asyncio.run(invite_token()), "new_password": PASSWORD},
     )
     assert joined.status_code == 200, joined.text
-    owner = auth_headers(client, email, PASSWORD)
+    finance_user = fetch_user_by_email(maker, "flow-finance@example.com")
+
+    async def invoice_details() -> None:
+        async with maker() as session:
+            await _issuer(
+                session, finance_user, IssuerVerificationStatus.SYNTHETIC, "FLOW-ISSUER", settings
+            )
+            await session.commit()
+
+    asyncio.run(invoice_details())
+    settings.invoice_issuer_external_input_reference = "FLOW-ISSUER"
+    return SimpleNamespace(
+        email=email,
+        organization_id=created.json()["organization"]["id"],
+        owner=auth_headers(client, email, PASSWORD),
+    )
+
+
+PRICE = "1000000.00"
+
+
+def _paid_campaign(client, maker, staff, boundaries, company, name: str) -> SimpleNamespace:
+    """One prepaid campaign created, reviewed, priced, accepted (which issues
+    its invoice) and paid in full, each step by the department that owns it."""
+    storage, scanner = boundaries
+    owner = company.owner
 
     def post(path: str, headers, expected: int = 200, /, **body) -> dict:
         response = client.post(f"/api/v1{path}", headers=headers, json=body)
@@ -552,17 +611,17 @@ def _running_campaign(client, maker, settings, staff, boundaries) -> SimpleNames
         "/advertiser/campaigns",
         owner,
         201,
-        name="Flow Foods launch",
+        name=name,
         start_at=(now - timedelta(hours=1)).isoformat(),
         end_at=(now + timedelta(days=2)).isoformat(),
-        budget_amount="1000000.00",
+        budget_amount=PRICE,
     )
-    assert campaign["organization_id"] == created.json()["organization"]["id"]
+    assert campaign["organization_id"] == company.organization_id
     own, admin = f"/advertiser/campaigns/{campaign['id']}", f"/admin/campaigns/{campaign['id']}"
     post(f"{own}/zones", owner, 201, **zone_payload())
 
     # Artwork: Compliance's, never Operations'.
-    stored = confirm_png(client, storage, email)
+    stored = confirm_png(client, storage, company.email, client_request_id=str(uuid4()))
     scan_file(maker, stored["id"], storage, scanner)
     creative = post(f"{own}/creatives", owner, 201, **creative_payload(stored["id"]))
     post(f"{own}/creatives/{creative['id']}/submit", owner)
@@ -583,7 +642,7 @@ def _running_campaign(client, maker, settings, staff, boundaries) -> SimpleNames
     post(f"{admin}/approve", staff["operations"])
     _agree(client, staff, "operations", "campaigns", 0)
 
-    # Pay terms, price and funding: Finance's.
+    # Pay terms, price and the payment: Finance's.
     pay_terms = {
         "effective_from": (datetime.now(UTC) + timedelta(seconds=1)).isoformat(),
         "daily_rate_naira": "12000.00",
@@ -596,14 +655,12 @@ def _running_campaign(client, maker, settings, staff, boundaries) -> SimpleNames
     request = post(f"{own}/quote-request", owner, 201, request_details={"cars": 1})
     _agree(client, staff, "finance", "quotes", 1)
     quote = {
-        "quote_reference": "FLOW-1",
+        "quote_reference": f"FLOW-{campaign['id'][:8]}",
         "currency": "NGN",
-        "line_items": [
-            {"code": "MEDIA", "description": "Media", "kind": "media", "amount": "1000000.00"}
-        ],
+        "line_items": [{"code": "MEDIA", "description": "Media", "kind": "media", "amount": PRICE}],
         "production_scope": {"vehicle_count": 1},
-        "payment_class": "approved_corporate_credit",
-        "payment_terms": {"net_days": 30},
+        "payment_class": "standard_prepaid",
+        "payment_terms": {},
         "tax_rate": "0",
     }
     quote_path = f"/admin/quote-requests/{request['id']}/revisions"
@@ -611,50 +668,98 @@ def _running_campaign(client, maker, settings, staff, boundaries) -> SimpleNames
     _agree(client, staff, "finance", "quotes", 1)
     quoted = post(quote_path, staff["finance"], 201, **quote)
     _agree(client, staff, "finance", "quotes", 0)
-    post(f"/advertiser/quotations/{quoted['id']}/accept", owner)
+    accepted = post(f"/advertiser/quotations/{quoted['id']}/accept", owner)
+    # Owner, 3 Dec 2026: the invoice is issued with the acceptance; no staff Issue step.
+    _agree(client, staff, "finance", "to_invoice", 0)
 
-    def can_start() -> bool:
-        commercial = client.get(f"/api/v1{admin}/commercial", headers=staff["operations"])
-        assert commercial.status_code == 200, commercial.text
-        return commercial.json()["production_can_start"]
+    def invoice_state() -> str:
+        [row] = client.get(
+            "/api/v1/admin/invoices",
+            headers=staff["finance"],
+            params={"campaign_id": campaign["id"]},
+        ).json()["items"]
+        return row["state"]
 
-    result = SimpleNamespace(
+    assert invoice_state() == "owing"
+    payment = _transfer(
+        SimpleNamespace(id=campaign["organization_id"]),
+        accepted["id"],
+        observed=PRICE,
+        expected=PRICE,
+        reference=f"FLOW-PAYMENT-{campaign['id'][:8]}",
+    )
+    transfers = "/admin/billing/manual-transfers"
+    _refused(client.post(f"/api/v1{transfers}", headers=staff["operations"], json=payment))
+    paid = post(transfers, staff["finance"], **payment)
+    assert paid["matched"] is True and paid["allocation"]["amount"] == PRICE
+    assert invoice_state() == "paid"
+    return SimpleNamespace(
         id=UUID(campaign["id"]),
         organization_id=campaign["organization_id"],
         end_at=now + timedelta(days=2),
         creative_id=creative["id"],
         owner=owner,
+        admin=admin,
     )
+
+
+def _running_campaign(client, maker, settings, staff, boundaries) -> SimpleNamespace:
+    """The company's first campaign, paid, funded by Finance and in production
+    through Operations: the standard wait refuses an early start, and the
+    advertiser's recorded waiver allows it (contract A11)."""
+    company = _company(client, maker, settings, staff)
+    result = _paid_campaign(client, maker, staff, boundaries, company, "Flow Foods launch")
+    result.company = company
+    admin = f"/api/v1{result.admin}"
+
+    def can_start() -> bool:
+        commercial = client.get(f"{admin}/commercial", headers=staff["operations"])
+        assert commercial.status_code == 200, commercial.text
+        return commercial.json()["production_can_start"]
+
     production = f"{admin}/production-start"
     assert can_start() is False
-    early = client.post(f"/api/v1{production}", headers=staff["operations"], json={})
+    early = client.post(production, headers=staff["operations"], json={})
     assert early.status_code == 409, early.text
-    _refused(_credit(client, maker, staff["operations"], result.id, "100000.00"))
-    funded = _credit(client, maker, staff["finance"], result.id, "100000.00")
+    assert early.json()["error"]["code"] == "PRODUCTION_FINANCIAL_AUTHORITY_REQUIRED"
+    _refused(_fund(client, staff["operations"], result.id, "100000.00"))
+    funded = _fund(client, staff["finance"], result.id, "100000.00")
     assert funded.status_code == 200, funded.text
+    assert funded.json()["authority_type"] == "prepaid_cash"
+    # Paid and funded, but the standard 24-hour wait has not passed.
+    assert can_start() is False
+    waiting = client.post(production, headers=staff["operations"], json={})
+    assert waiting.status_code == 409, waiting.text
+    assert waiting.json()["error"]["code"] == "PRODUCTION_WAIT_ACTIVE"
+
+    # The advertiser accepts the exact waiver wording shown to them.
+    own = f"/api/v1/advertiser/campaigns/{result.id}"
+    copy = client.get(f"{own}/commercial", headers=result.owner).json()["expedited_waiver_copy"]
+    waiver = client.post(f"{own}/expedited-waiver", headers=result.owner, json=copy)
+    assert waiver.status_code == 200, waiver.text
     assert can_start() is True
 
     # Production: Operations'.
-    _refused(client.post(f"/api/v1{production}", headers=staff["finance"], json={}))
+    with_waiver = {"waiver_id": waiver.json()["id"]}
+    _refused(client.post(production, headers=staff["finance"], json=with_waiver))
     assert can_start() is True
-    post(production, staff["operations"])
+    started = client.post(production, headers=staff["operations"], json=with_waiver)
+    assert started.status_code == 200, started.text
+    assert started.json()["authority_basis"] == "advertiser_expedited_waiver"
     assert can_start() is False  # already started
     return result
 
 
-def _credit(client, maker, headers, campaign_id, amount: str):
-    """Finance's funding approval, through its route."""
+def _fund(client, headers, campaign_id, liability: str):
+    """Finance's funding approval for a prepaid campaign, through its route:
+    the confirmed payments, with the driver pay they may cover."""
     return client.post(
         f"/api/v1/admin/campaigns/{campaign_id}/financial-authority",
         headers=headers,
         json={
-            "authority_type": "approved_credit",
-            "credit_limit": amount,
-            "max_driver_liability": amount,
-            "due_at": (datetime.now(UTC) + timedelta(days=30)).isoformat(),
-            "approved_by_user_id": str(fetch_user_by_email(maker, "flow-finance@example.com").id),
-            "credit_terms": {"net_days": 30},
-            "reason": "Credit approved for this campaign",
+            "authority_type": "prepaid_cash",
+            "max_driver_liability": liability,
+            "reason": "Payment confirmed for this campaign",
         },
     )
 
@@ -718,6 +823,174 @@ def _job_state(maker, assignment_id) -> tuple[str, list[str]]:
     return asyncio.run(read())
 
 
+def _trip(client, driver, assignment_id) -> UUID:
+    started = client.post(
+        "/api/v1/driver/trips/start",
+        headers=driver.headers,
+        json={"assignment_id": str(assignment_id), "evidence_protocol_version": 2},
+    )
+    assert started.status_code == 201, started.text
+    return UUID(started.json()["id"])
+
+
+def _end_and_earn(client, maker, driver, trip_id, amount: str, batches=()) -> UUID:
+    """The driver ends the trip with the manifest of the location batches it
+    sent; then what the trip pipeline does after it (its analytics, a current
+    fraud assessment and the released pay) is written directly, as the alert
+    above is. Returns the pay's ledger entry."""
+    entries = [batch_descriptor(batch) for batch in batches]
+    count = sum(entry.submitted_count for entry in entries)
+    manifest = {
+        "version": 2,
+        "root_sha256": manifest_root(trip_id=trip_id, entries=entries, ping_count=count),
+        "ping_count": count,
+        "complete": True,
+        "entries": [entry.model_dump() for entry in entries],
+    }
+    ended = client.post(
+        f"/api/v1/driver/trips/{trip_id}/end",
+        headers=driver.headers,
+        json={"end_reason": "driver_ended", "evidence_manifest": manifest, "metadata": {}},
+    )
+    assert ended.status_code == 200, ended.text
+
+    async def trip() -> TripSession:
+        async with maker() as session:
+            return await session.get(TripSession, trip_id)
+
+    row = asyncio.run(trip())
+    analytics = create_test_trip_analytics(
+        maker,
+        trip_session_id=row.id,
+        assignment_id=row.assignment_id,
+        campaign_id=row.campaign_id,
+        driver_profile_id=row.driver_profile_id,
+        vehicle_id=row.vehicle_id,
+        computed_at=row.ended_at,
+    )
+
+    async def earn() -> UUID:
+        settings = get_settings()
+        async with maker() as session:
+            analytics_row = await session.get(TripAnalytics, analytics.id)
+            signature = RouteReplaySignature(
+                trip_session_id=trip_id,
+                trip_analytics_id=analytics.id,
+                status=RouteReplayStatus.COMPUTED.value,
+                detector_version=settings.route_replay_detector_version,
+                detector_config_fingerprint=route_replay_config_fingerprint(settings),
+                source_analytics_fingerprint=analytics_output_fingerprint(analytics_row),
+                payload_fingerprint="a" * 64,
+                normalized_fingerprint="b" * 64,
+                point_count=3,
+                error_code=None,
+                computed_at=row.ended_at,
+            )
+            session.add(signature)
+            await session.flush()
+            await assess_trip_fraud(
+                session,
+                analytics=analytics_row,
+                flags=await load_current_detection_flags(session, analytics=analytics_row),
+                settings=settings,
+                now=row.ended_at,
+                upstream_facts={"route_replay": route_replay_assessment_facts(signature)},
+            )
+            entry = EarningsLedgerEntry(
+                payout_calculation_id=None,
+                driver_profile_id=row.driver_profile_id,
+                driver_user_id=driver.user_id,
+                campaign_id=row.campaign_id,
+                trip_session_id=trip_id,
+                vehicle_id=row.vehicle_id,
+                entry_type="adjustment",
+                status="available",
+                amount=Decimal(amount),
+                currency="NGN",
+                occurred_at=row.ended_at,
+                ledger_metadata={},
+            )
+            session.add(entry)
+            await session.commit()
+            return entry.id
+
+    return asyncio.run(earn())
+
+
+def _send(maker, adapter) -> None:
+    """The payment worker sends every queued payment to the bank."""
+
+    async def pending() -> list[UUID]:
+        async with maker() as session:
+            return list(
+                await session.scalars(
+                    select(PayoutSubmissionIntent.id).where(
+                        PayoutSubmissionIntent.state == "pending"
+                    )
+                )
+            )
+
+    for intent_id in asyncio.run(pending()):
+        asyncio.run(process_payout_submission_intent(maker, intent_id=intent_id, adapter=adapter))
+
+
+def _bank_answers(client, maker, staff, adapter, line_id: str, outcome: str) -> dict:
+    """The bank's answer, read by Finance's Check with the bank."""
+
+    async def reference() -> str:
+        async with maker() as session:
+            return (await session.get(PayoutBatchLine, UUID(line_id))).provider_transfer_reference
+
+    adapter.set_poll_result(
+        provider_transfer_reference=asyncio.run(reference()),
+        provider_event_id=f"flow-{outcome}-{uuid4().hex}",
+        outcome=outcome,
+        occurred_at=datetime.now(UTC),
+    )
+    check = f"/api/v1/admin/payout-batches/lines/{line_id}/poll"
+    _refused(client.post(check, headers=staff["operations"]))
+    checked = client.post(check, headers=staff["finance"])
+    assert checked.status_code == 200, checked.text
+    return checked.json()
+
+
+def _lines(client, staff, state: str) -> list[dict]:
+    listed = client.get(
+        "/api/v1/admin/payout-lines", headers=staff["finance"], params={"state": state}
+    )
+    assert listed.status_code == 200, listed.text
+    return listed.json()["items"]
+
+
+def _pay(client, staff, entry_id: UUID, amount: str) -> dict:
+    """Finance pays the To pay row (Operations cannot); the row leaves To pay
+    and its payment is on its way."""
+    [row] = client.get("/api/v1/admin/payout-batches/eligible", headers=staff["finance"]).json()[
+        "items"
+    ]
+    assert row["amount"] == amount, row
+    body = {
+        "request_id": str(uuid4()),
+        "ledger_entry_ids": [str(entry_id)],
+        "expected_total": amount,
+        "currency": "NGN",
+    }
+    pay = "/api/v1/admin/payout-batches/pay"
+    _refused(client.post(pay, headers=staff["operations"], json=body))
+    paid = client.post(pay, headers=staff["finance"], json=body)
+    assert paid.status_code == 200, paid.text
+    assert paid.json() == {
+        "line_count": 1,
+        "total_amount": amount,
+        "currency": "NGN",
+        "queued": True,
+    }
+    _agree(client, staff, "finance", "to_pay", 0)
+    [sending] = _lines(client, staff, "sending")
+    assert sending["amount"] == amount
+    return sending
+
+
 def test_one_driver_from_application_to_a_first_trip_and_a_cancelled_job(
     db_client,
     db_sessionmaker,
@@ -746,29 +1019,21 @@ def test_one_driver_from_application_to_a_first_trip_and_a_cancelled_job(
 
     # First trip: a location ping makes the car count as driven today, and the
     # Operations summary agrees with the Overview (B12, B13).
-    trip = client.post(
-        "/api/v1/driver/trips/start",
-        headers=driver.headers,
-        json={"assignment_id": str(assignment_id), "evidence_protocol_version": 2},
-    )
-    assert trip.status_code == 201, trip.text
-    ping = client.post(
-        f"/api/v1/driver/trips/{trip.json()['id']}/pings",
-        headers=driver.headers,
-        json={
-            "idempotency_key": str(uuid4()),
-            "batch_sequence": 0,
-            "pings": [
-                {
-                    "recorded_at": datetime.now(UTC).isoformat(timespec="milliseconds"),
-                    "lat": 6.45,
-                    "lon": 3.39,
-                    "accuracy_m": 12.5,
-                    "sequence_number": 1,
-                }
-            ],
-        },
-    )
+    trip_id = _trip(client, driver, assignment_id)
+    batch = {
+        "idempotency_key": str(uuid4()),
+        "batch_sequence": 0,
+        "pings": [
+            {
+                "recorded_at": datetime.now(UTC).isoformat(timespec="milliseconds"),
+                "lat": 6.45,
+                "lon": 3.39,
+                "accuracy_m": 12.5,
+                "sequence_number": 1,
+            }
+        ],
+    }
+    ping = client.post(f"/api/v1/driver/trips/{trip_id}/pings", headers=driver.headers, json=batch)
     assert ping.status_code in (200, 201), ping.text
     summary = client.get("/api/v1/admin/operations-summary", headers=staff["operations"])
     assert summary.status_code == 200, summary.text
@@ -785,7 +1050,6 @@ def test_one_driver_from_application_to_a_first_trip_and_a_cancelled_job(
     async def go_quiet() -> None:
         async with maker() as session:
             hour_ago = datetime.now(UTC) - timedelta(hours=1)
-            trip_id = UUID(trip.json()["id"])
             await session.execute(
                 update(TripSession).where(TripSession.id == trip_id).values(started_at=hour_ago)
             )
@@ -808,7 +1072,7 @@ def test_one_driver_from_application_to_a_first_trip_and_a_cancelled_job(
         "/api/v1/admin/trips", headers=staff["operations"], params={"attention": "not_reporting"}
     )
     assert quiet.status_code == 200, quiet.text
-    assert [row["id"] for row in quiet.json()["items"]] == [trip.json()["id"]]
+    assert [row["id"] for row in quiet.json()["items"]] == [str(trip_id)]
     assert quiet.json()["items"][0]["last_location_at"] is not None
     alerts = client.get(
         "/api/v1/admin/payouts/automatic/alerts",
@@ -816,6 +1080,53 @@ def test_one_driver_from_application_to_a_first_trip_and_a_cancelled_job(
         params={"department": "operations"},
     ).json()["items"]
     assert [(item["list"], item["live_count"]) for item in alerts] == [("trips_not_reporting", 1)]
+
+    # The trip ends and its pay is earned: it waits in Finance's To pay, the
+    # first payment to the driver's checked account (REQ-346 round 3).
+    adapter = FakeDisbursementAdapter()
+    client.app.dependency_overrides[get_disbursement_adapter] = lambda: adapter
+    _agree(client, staff, "finance", "to_pay", 0)
+    entry_id = _end_and_earn(client, maker, driver, trip_id, "12000.00", [batch])
+    _agree(client, staff, "finance", "to_pay", 1)
+    [row] = client.get("/api/v1/admin/payout-batches/eligible", headers=staff["finance"]).json()[
+        "items"
+    ]
+    assert (row["driver_profile_id"], row["new_bank_account"]) == (str(driver.profile_id), True)
+    sending = _pay(client, staff, entry_id, "12000.00")
+    _send(maker, adapter)
+    checked = _bank_answers(client, maker, staff, adapter, sending["id"], "succeeded")
+    assert (checked["status"], checked["amount"]) == ("paid", "12000.00")
+    assert [line["id"] for line in _lines(client, staff, "paid")] == [sending["id"]]
+    assert _lines(client, staff, "sending") == []
+
+    # A second trip's payment comes back from the bank: it is a failed
+    # payment for Finance until Retry sends it again and the bank confirms.
+    second_trip = _trip(client, driver, assignment_id)
+    second_entry = _end_and_earn(client, maker, driver, second_trip, "6000.00")
+    _agree(client, staff, "finance", "to_pay", 1)
+    returned = _pay(client, staff, second_entry, "6000.00")
+    _send(maker, adapter)
+    assert _bank_answers(client, maker, staff, adapter, returned["id"], "failed")["status"] == (
+        "failed"
+    )
+    _agree(client, staff, "finance", "failed_payments", 1)
+    _agree(client, staff, "finance", "to_pay", 0)
+    [failed] = _lines(client, staff, "failed")
+    assert (failed["id"], failed["retry_amount"]) == (returned["id"], "6000.00")
+    retry = f"/api/v1/admin/payout-batches/lines/{failed['id']}/retry"
+    _refused(client.post(retry, headers=staff["operations"]))
+    sent_again = client.post(retry, headers=staff["finance"])
+    assert sent_again.status_code == 200, sent_again.text
+    assert sent_again.json()["total_amount"] == failed["retry_amount"]
+    _agree(client, staff, "finance", "failed_payments", 0)
+    [again] = _lines(client, staff, "sending")
+    _send(maker, adapter)
+    assert _bank_answers(client, maker, staff, adapter, again["id"], "succeeded")["status"] == (
+        "paid"
+    )
+    assert {line["id"] for line in _lines(client, staff, "paid")} == {sending["id"], again["id"]}
+    _agree(client, staff, "finance", "failed_payments", 0)
+    _agree(client, staff, "finance", "to_pay", 0)
 
     # Operations cancels that same job; Finance and Compliance cannot.
     cancel = f"/api/v1/admin/campaign-assignments/{assignment_id}/cancel"
@@ -870,7 +1181,7 @@ def test_one_company_from_creation_to_a_funded_change_and_cancellation(
         assert created.json()["status"] == "pending_admin", created.text
         return f"/api/v1/admin/campaign-change-requests/{created.json()['id']}/approve"
 
-    # Ten more days cost more driver pay than the approved credit covers.
+    # Ten more days cost more driver pay than the approved funding covers.
     approve = change(end_at=(campaign.end_at + timedelta(days=10)).isoformat())
     body = {"reason": "Approve the extra days"}
     _agree(client, staff, "operations", "changes", 1)
@@ -881,8 +1192,14 @@ def test_one_company_from_creation_to_a_funded_change_and_cancellation(
     assert first.json()["status"] == "pending_funding"
     _agree(client, staff, "operations", "changes", 0)
     _agree(client, staff, "finance", "changes_funding", 1)
-    funded = _credit(client, maker, staff["finance"], campaign.id, "500000.00")
+    # Finance's second funding action, with the job running, covers it.
+    _refused(_fund(client, staff["operations"], campaign.id, "500000.00"))
+    funded = _fund(client, staff["finance"], campaign.id, "500000.00")
     assert funded.status_code == 200, funded.text
+    assert funded.json()["revision_number"] == 2
+    # REQ-346 round 3 A5: recording the funding applies the waiting change.
+    assert funded.json()["applied_change_ids"] == [approve.split("/")[-2]]
+    assert funded.json()["rejected_change_ids"] == []
     colleague = create_test_user(
         maker,
         email="flow-operations-2@example.com",
@@ -890,12 +1207,81 @@ def test_one_company_from_creation_to_a_funded_change_and_cancellation(
         staff_departments=["operations"],
     )
     second = auth_headers(client, colleague.email, PASSWORD)
+    # A later approve click finds it applied and changes nothing.
     reapplied = client.post(approve, headers=second, json={"reason": "Funded; apply it"})
     assert reapplied.status_code == 200, reapplied.text
     assert reapplied.json()["status"] == "applied"
     _agree(client, staff, "finance", "changes_funding", 0)
 
-    # Operations cancels the campaign with a change still waiting on it.
+    # The advertiser asks to cancel the running campaign: Operations' to
+    # decide. Customer Service can reply but not resolve it; Operations keeps
+    # the campaign running, which answers and resolves the request.
+    def raise_request(campaign_id, message: str) -> str:
+        raised = client.post(
+            "/api/v1/advertiser/complaints",
+            headers=campaign.owner,
+            json={
+                "category": "campaign_cancellation",
+                "message": message,
+                "client_request_id": str(uuid4()),
+                "reference_type": "campaign",
+                "reference_id": str(campaign_id),
+            },
+        )
+        assert raised.status_code == 200, raised.text
+        return f"/api/v1/admin/complaints/{raised.json()['id']}"
+
+    def requests_agree(with_operations: int) -> None:
+        _agree(client, staff, "operations", "cancellation_requests", with_operations)
+        _agree(client, staff, "customer_service", "complaints", 0)
+
+    requests_agree(0)
+    request = raise_request(campaign.id, "Please stop the campaign")
+    requests_agree(1)
+    resolve = {"message": "Done", "client_request_id": str(uuid4()), "resolve": True}
+    refused = client.post(f"{request}/messages", headers=staff["customer_service"], json=resolve)
+    assert refused.status_code == 409, refused.text
+    assert refused.json()["error"]["code"] == "COMPLAINT_WITH_OPERATIONS"
+    reply = {"message": "Operations will decide on this", "client_request_id": str(uuid4())}
+    replied = client.post(f"{request}/messages", headers=staff["customer_service"], json=reply)
+    assert replied.status_code == 200, replied.text
+    requests_agree(1)  # still Operations' after the reply
+    keep = {"client_request_id": str(uuid4())}
+    _refused(client.post(f"{request}/keep-running", headers=staff["customer_service"], json=keep))
+    _refused(client.post(f"{request}/keep-running", headers=staff["finance"], json=keep))
+    kept = client.post(f"{request}/keep-running", headers=staff["operations"], json=keep)
+    assert kept.status_code == 200, kept.text
+    assert kept.json()["status"] == "resolved"
+    requests_agree(0)
+
+    # The company's second campaign is paid but not yet in production. The
+    # advertiser asks to cancel it; Operations cancels it, which answers and
+    # closes the request, and the payment is Finance's refund still due.
+    other = _paid_campaign(
+        client, maker, staff, file_boundaries, campaign.company, "Flow Foods second launch"
+    )
+    _agree(client, staff, "finance", "refunds_due", 0)
+    request = raise_request(other.id, "Please cancel the second launch")
+    requests_agree(1)
+    cancel_other = {"client_request_id": str(uuid4()), "reason": "Advertiser asked to cancel"}
+    cancelled_other = client.post(
+        f"/api/v1/admin/campaigns/{other.id}/cancel",
+        headers=staff["operations"],
+        json=cancel_other,
+    )
+    assert cancelled_other.status_code == 201, cancelled_other.text
+    requests_agree(0)
+    closed = client.get(request, headers=staff["customer_service"]).json()
+    assert closed["status"] == "resolved" and closed["messages"][-1]["author_side"] == "staff"
+    _agree(client, staff, "finance", "refunds_due", 1)
+    due = client.get(
+        "/api/v1/admin/money-queues",
+        headers=staff["finance"],
+        params={"queue": "refunds_due", "campaign_id": str(other.id)},
+    ).json()
+    assert [(row["kind"], row["amount"]) for row in due["items"]] == [("refund", PRICE)]
+
+    # Operations cancels the first campaign with a change still waiting on it.
     late = change(end_at=(campaign.end_at + timedelta(days=5)).isoformat())
     _agree(client, staff, "operations", "changes", 1)
     cancel = f"/api/v1/admin/campaigns/{campaign.id}/cancel"
@@ -908,11 +1294,23 @@ def test_one_company_from_creation_to_a_funded_change_and_cancellation(
     refused = client.post(late, headers=second, json={"reason": "Too late"})
     assert refused.status_code == 409, refused.text
     assert refused.json()["error"]["code"] == "CAMPAIGN_CANCELLED"
-    # Nothing about it waits on any department.
+    # The first campaign was in production, so nothing is refunded for it;
+    # only the second campaign's refund waits (REQ-346 round 3 refunds_due),
+    # and nothing else waits on any department.
     for department in DEPARTMENTS:
         waiting = {key: n for key, n in _waiting(client, staff[department]).items() if n}
-        assert waiting == {}, department
-    assert not any(source["count"] for source in _overview(client, staff["super_admin"])["sources"])
+        expected = {"refunds_due": 1} if department in {"finance", "super_admin"} else {}
+        assert waiting == expected, department
+    sources = _overview(client, staff["super_admin"])["sources"]
+    assert {source["id"]: source["count"] for source in sources if source["count"]} == {
+        "refunds_due": 1
+    }
+    due = client.get(
+        "/api/v1/admin/money-queues",
+        headers=staff["finance"],
+        params={"queue": "refunds_due", "campaign_id": str(campaign.id)},
+    ).json()
+    assert due["items"] == []
 
     # Every department reads the campaign's typed activity; the written reason
     # never appears (R1).

@@ -13,7 +13,7 @@ from test_payout_batches import _seed_authority
 from app.models.audit import AuditEvent
 from app.models.billing import CampaignLiabilityReservation
 from app.services.billing import authority as billing_authority
-from app.services.payout_operations import campaign_money_position, preview_payment_selection
+from app.services.payout_operations import campaign_money_position, payable_driver_rows
 
 
 def test_phase_one_public_recovery_inventory_keeps_admin_initiation_protected():
@@ -112,7 +112,7 @@ def test_funded_readiness_matches_new_reservation_without_writes(
 
 
 @pytest.mark.parametrize("fixture_name", ["db_sessionmaker", "postgis_db_sessionmaker"])
-def test_unfunded_readiness_and_exact_selection_preview_fail_closed(request, fixture_name):
+def test_unfunded_readiness_fails_closed_and_payable_rows_are_read_only(request, fixture_name):
     sessions = request.getfixturevalue(fixture_name)
     graph = build_graph(sessions, f"unfunded-ready-{uuid4().hex[:8]}")
     _freeze_window(sessions, graph)
@@ -128,26 +128,14 @@ def test_unfunded_readiness_and_exact_selection_preview_fail_closed(request, fix
             entry = await _seed_authority(session, graph, amount="100.07")
             await session.commit()
             audits = await session.scalar(select(func.count(AuditEvent.id)))
-            preview = await preview_payment_selection(
-                session, currency="NGN", ledger_entry_ids=(entry.id,)
-            )
-            assert preview["total_amount"] == Decimal("100.07")
+            rows = await payable_driver_rows(session, manual=None)
+            [row] = [row for row in rows if entry.id in row["ledger_entry_ids"]]
+            assert row["amount"] == Decimal("100.07")
             assert await session.scalar(select(func.count(AuditEvent.id))) == audits
             position = await campaign_money_position(session, campaign_id=graph.campaign.id)
             assert position["items"][0]["unbatched_available"] == Decimal("100.07")
             assert position["items"][0]["cash_paid"] == Decimal("0.00")
             assert position["cancellation"] is None
             assert position["external_blockers"]
-            from app.core.errors import AppError
-
-            for ids, currency in [
-                ((entry.id,), "USD"),
-                ((uuid4(),), "NGN"),
-                ((entry.id, entry.id), "NGN"),
-            ]:
-                with pytest.raises(AppError):
-                    await preview_payment_selection(
-                        session, currency=currency, ledger_entry_ids=ids
-                    )
 
     asyncio.run(exercise())

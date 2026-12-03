@@ -41,11 +41,10 @@ def cancel_path(graph):
     return f"/api/v1/admin/campaigns/{graph.campaign.id}/cancel"
 
 
-def cancel_body(complaint_id=None):
+def cancel_body():
     return {
         "reason": "  Staff accepted the cancellation request.  ",
         "client_request_id": str(uuid4()),
-        "complaint_id": str(complaint_id) if complaint_id else None,
     }
 
 
@@ -55,22 +54,21 @@ async def invoke(session, graph, payload):
         actor_user_id=graph.admin.id,
         actor_session_version=graph.admin.session_version,
         campaign_id=graph.campaign.id,
-        complaint_id=UUID(payload["complaint_id"]) if payload.get("complaint_id") else None,
-        payload=CampaignCancellationCreate.model_validate(
-            {key: payload[key] for key in ("reason", "client_request_id")}
-        ),
+        payload=CampaignCancellationCreate.model_validate(payload),
     )
     await session.commit()
     return result
 
 
-def test_staff_cancel_replays_before_mutable_thread_checks_and_records_actor(
+def test_staff_cancel_answers_the_open_request_replays_and_records_actor(
     db_client,
     db_sessionmaker,
     settings,
 ):
+    """REQ-346 round 3 A7: cancelling answers and resolves every open request
+    to cancel the campaign; the replay returns before any thread check."""
     graph, complaint_id = graph_and_request(db_client, db_sessionmaker, settings)
-    payload = cancel_body(complaint_id)
+    payload = cancel_body()
     # Ordinary replies already use this actor/request UUID namespace.
     prior = db_client.post(
         f"/api/v1/admin/complaints/{complaint_id}/messages",
@@ -93,7 +91,7 @@ def test_staff_cancel_replays_before_mutable_thread_checks_and_records_actor(
         f"/api/v1/advertiser/complaints/{complaint_id}", headers=headers(graph.advertiser, settings)
     ).json()
     assert detail["messages"][-1]["body"] == "The campaign has been cancelled."
-    assert detail["status"] == "answered"
+    assert detail["status"] == "resolved"
 
     async def make_full():
         async with db_sessionmaker() as session:
@@ -119,10 +117,14 @@ def test_staff_cancel_replays_before_mutable_thread_checks_and_records_actor(
         cancel_path(graph), headers=headers(graph.admin, settings), json=payload
     )
     assert replay.status_code == 201 and replay.json() == result
+    linked = db_client.post(
+        cancel_path(graph),
+        headers=headers(graph.admin, settings),
+        json={**payload, "complaint_id": str(complaint_id)},
+    )
+    assert linked.status_code == 422
     for change in (
         {"reason": "Changed reason"},
-        {"complaint_id": None},
-        {"complaint_id": str(uuid4())},
         {"client_request_id": str(uuid4())},
     ):
         changed = db_client.post(
@@ -154,7 +156,7 @@ def test_staff_cancel_replays_before_mutable_thread_checks_and_records_actor(
     asyncio.run(inspect())
 
 
-def test_staff_cancel_requires_active_admin_and_valid_same_campaign_request(
+def test_staff_cancel_requires_active_admin_and_answers_only_this_campaign(
     db_client,
     db_sessionmaker,
     settings,
@@ -180,16 +182,6 @@ def test_staff_cancel_requires_active_admin_and_valid_same_campaign_request(
             ).status_code
             == 422
         )
-    for complaint_id in (wrong_category, uuid4()):
-        response = db_client.post(
-            cancel_path(graph),
-            headers=headers(graph.admin, settings),
-            json=cancel_body(complaint_id),
-        )
-        assert (
-            response.status_code == 404
-            and response.json()["error"]["code"] == "CAMPAIGN_CANCELLATION_REQUEST_NOT_FOUND"
-        )
     other = db_client.post(
         "/api/v1/advertiser/complaints",
         headers=headers(graph.other_advertiser, settings),
@@ -200,12 +192,6 @@ def test_staff_cancel_requires_active_admin_and_valid_same_campaign_request(
         ),
     )
     assert other.status_code == 200
-    foreign = db_client.post(
-        cancel_path(graph),
-        headers=headers(graph.admin, settings),
-        json=cancel_body(UUID(other.json()["id"])),
-    )
-    assert foreign.status_code == 404
     same_org_other_campaign = db_client.post(
         "/api/v1/advertiser/complaints",
         headers=headers(graph.advertiser, settings),
@@ -216,12 +202,6 @@ def test_staff_cancel_requires_active_admin_and_valid_same_campaign_request(
         ),
     )
     assert same_org_other_campaign.status_code == 200
-    mismatched = db_client.post(
-        cancel_path(graph),
-        headers=headers(graph.admin, settings),
-        json=cancel_body(UUID(same_org_other_campaign.json()["id"])),
-    )
-    assert mismatched.status_code == 404
     missing = db_client.post(
         f"/api/v1/admin/campaigns/{uuid4()}/cancel",
         headers=headers(graph.admin, settings),
@@ -229,31 +209,32 @@ def test_staff_cancel_requires_active_admin_and_valid_same_campaign_request(
     )
     assert missing.status_code == 404
     assert economic_snapshot(db_sessionmaker) == before
-    unlinked_payload = cancel_body()
-    unlinked = db_client.post(
-        cancel_path(graph), headers=headers(graph.admin, settings), json=unlinked_payload
+    cancelled = db_client.post(
+        cancel_path(graph), headers=headers(graph.admin, settings), json=cancel_body()
     )
-    assert unlinked.status_code == 201, unlinked.text
-    without_link = {key: value for key, value in unlinked_payload.items() if key != "complaint_id"}
-    replay = db_client.post(
-        cancel_path(graph), headers=headers(graph.admin, settings), json=without_link
-    )
-    assert replay.status_code == 201 and replay.json()["id"] == unlinked.json()["id"]
-    thread = db_client.get(
-        f"/api/v1/admin/complaints/{wrong_category}", headers=headers(graph.admin, settings)
-    ).json()
-    assert len(thread["messages"]) == 1
+    assert cancelled.status_code == 201, cancelled.text
+    # Only this campaign's cancellation requests are answered.
+    for untouched in (
+        wrong_category,
+        UUID(other.json()["id"]),
+        UUID(same_org_other_campaign.json()["id"]),
+    ):
+        thread = db_client.get(
+            f"/api/v1/admin/complaints/{untouched}", headers=headers(graph.admin, settings)
+        ).json()
+        assert len(thread["messages"]) == 1
+        assert thread["status"] != "resolved"
 
 
 @pytest.mark.parametrize("failure", ["reply", "notification"])
-def test_linked_staff_cancel_rolls_back_all_economics_on_reply_failure(
+def test_staff_cancel_rolls_back_all_economics_on_reply_failure(
     db_client,
     db_sessionmaker,
     settings,
     monkeypatch,
     failure,
 ):
-    graph, complaint_id = graph_and_request(db_client, db_sessionmaker, settings)
+    graph, _ = graph_and_request(db_client, db_sessionmaker, settings)
     before = economic_snapshot(db_sessionmaker)
 
     async def fail(*args, **kwargs):
@@ -263,7 +244,7 @@ def test_linked_staff_cancel_rolls_back_all_economics_on_reply_failure(
         complaints, "reply_as_staff" if failure == "reply" else "_notify_complainant", fail
     )
     response = db_client.post(
-        cancel_path(graph), headers=headers(graph.admin, settings), json=cancel_body(complaint_id)
+        cancel_path(graph), headers=headers(graph.admin, settings), json=cancel_body()
     )
     assert response.status_code == 409
     assert economic_snapshot(db_sessionmaker) == before
@@ -293,11 +274,11 @@ def test_staff_cancel_and_ordinary_same_actor_reply_do_not_deadlock(
     ordinary_first,
 ):
     graph, complaint_id = graph_and_request(db_client, db_sessionmaker, settings)
-    payload = cancel_body(complaint_id)
+    payload = cancel_body()
 
     async def exercise():
         reached, release = asyncio.Event(), asyncio.Event()
-        original = campaign_cancellations._validate_cancellation_complaint
+        original = complaints.answer_and_resolve
 
         async def observe(*args, **kwargs):
             if ordinary_first:
@@ -307,7 +288,7 @@ def test_staff_cancel_and_ordinary_same_actor_reply_do_not_deadlock(
             reached.set()
             await release.wait()
 
-        monkeypatch.setattr(campaign_cancellations, "_validate_cancellation_complaint", observe)
+        monkeypatch.setattr(complaints, "answer_and_resolve", observe)
 
         async with db_sessionmaker() as cancellation, db_sessionmaker() as ordinary:
 
@@ -354,18 +335,18 @@ def test_cancellation_first_blocks_account_changes_and_concurrent_retries_conver
     change,
 ):
     graph, complaint_id = graph_and_request(db_client, db_sessionmaker, settings)
-    payload = cancel_body(complaint_id)
+    payload = cancel_body()
 
     async def exercise():
         reached, release = asyncio.Event(), asyncio.Event()
-        original = campaign_cancellations._validate_cancellation_complaint
+        original = complaints.answer_and_resolve
 
         async def hold(*args, **kwargs):
             await original(*args, **kwargs)
             reached.set()
             await release.wait()
 
-        monkeypatch.setattr(campaign_cancellations, "_validate_cancellation_complaint", hold)
+        monkeypatch.setattr(complaints, "answer_and_resolve", hold)
         async with db_sessionmaker() as cancellation, db_sessionmaker() as replay:
             first = asyncio.create_task(invoke(cancellation, graph, payload))
             repeat = None
@@ -415,7 +396,7 @@ def test_staff_cancellation_rechecks_account_and_session_after_wait(
     change,
 ):
     graph, complaint_id = graph_and_request(db_client, db_sessionmaker, settings)
-    payload = cancel_body(complaint_id)
+    payload = cancel_body()
 
     async def exercise():
         from app.services import admin_authorization

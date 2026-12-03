@@ -6,12 +6,11 @@ import { z } from "zod";
 import type { ActionResult } from "@/components/staff/action-dialog";
 import { createApiClient } from "@/lib/api/client";
 import { ApiError } from "@/lib/api/errors";
+import { formProblem, STALE } from "@/lib/api/form-problem";
 import { publicActionError } from "@/lib/api/public-action-error";
 import { requireRole } from "@/lib/auth/current-user";
 import { getSessionToken } from "@/lib/auth/session";
 import { cancelWholeCampaign } from "./[campaignId]/cancellation-actions";
-
-const STALE = "This changed since you opened it. Reload the page.";
 
 const REFUSALS: Record<string, string> = {
   CAMPAIGN_REVIEW_STATE_CONFLICT: STALE,
@@ -32,7 +31,11 @@ const REFUSALS: Record<string, string> = {
   CAMPAIGN_CANCELLED: "This campaign was cancelled.",
   CAMPAIGN_FINISHED: "This campaign has ended.",
   INVALID_CAMPAIGN_WINDOW: "The new dates don't fit this campaign.",
+  COMPLAINT_NOT_WITH_OPERATIONS: "This request was already answered.",
 };
+
+/** Fields the person types; any other bad value is a stale page. */
+const TYPED = ["reason"];
 
 function refusal(error: unknown): string {
   unstable_rethrow(error);
@@ -49,25 +52,23 @@ function refresh(campaignId: string) {
 
 const uuid = z.string().uuid();
 
-/** The reviewer's own words for a field they left empty; anything else is a stale page. */
-function formProblem(error: z.ZodError): string {
-  const issue = error.issues[0];
-  return issue?.code === "too_small" ? issue.message : STALE;
-}
-
 const decisionSchema = z.discriminatedUnion("intent", [
   z.object({ campaign_id: uuid, intent: z.literal("approve") }),
   z.object({
     campaign_id: uuid,
     intent: z.literal("reject"),
-    reason: z.string().trim().min(1, "Say what needs to change.").max(2000),
+    reason: z
+      .string()
+      .trim()
+      .min(1, "Say what needs to change.")
+      .max(2000, "Keep it under 2,000 characters."),
   }),
 ]);
 
 /** Approve a campaign in review, or send it back to the advertiser. */
 export async function decideCampaignAction(form: FormData): Promise<ActionResult> {
   const parsed = decisionSchema.safeParse(Object.fromEntries(form));
-  if (!parsed.success) return { error: formProblem(parsed.error) };
+  if (!parsed.success) return { error: formProblem(parsed.error, TYPED) };
   const api = createApiClient(await getSessionToken());
   const path = { params: { path: { campaign_id: parsed.data.campaign_id } } };
   try {
@@ -111,14 +112,18 @@ export async function startProductionAction(form: FormData): Promise<ActionResul
 
 const reasonSchema = z.object({
   campaign_id: uuid,
-  reason: z.string().trim().min(1, "Enter a reason.").max(1000),
+  reason: z
+    .string()
+    .trim()
+    .min(1, "Enter a reason.")
+    .max(1000, "Keep the reason under 1,000 characters."),
 });
 
 /** Finance lifts a budget pause once funding allows it. */
 export async function restartCampaignAction(form: FormData): Promise<ActionResult> {
   await requireRole("admin");
   const parsed = reasonSchema.safeParse(Object.fromEntries(form));
-  if (!parsed.success) return { error: formProblem(parsed.error) };
+  if (!parsed.success) return { error: formProblem(parsed.error, TYPED) };
   try {
     await createApiClient(await getSessionToken()).POST(
       "/api/v1/admin/campaigns/{campaign_id}/budget-policy-resume",
@@ -140,7 +145,7 @@ const cancelSchema = reasonSchema.extend({ client_request_id: uuid });
 /** Cancel the whole campaign with a reason. */
 export async function cancelCampaignAction(form: FormData): Promise<ActionResult> {
   const parsed = cancelSchema.safeParse(Object.fromEntries(form));
-  if (!parsed.success) return { error: formProblem(parsed.error) };
+  if (!parsed.success) return { error: formProblem(parsed.error, TYPED) };
   const result = await cancelWholeCampaign({
     campaignId: parsed.data.campaign_id,
     reason: parsed.data.reason,
@@ -151,17 +156,50 @@ export async function cancelCampaignAction(form: FormData): Promise<ActionResult
   return { done: "Campaign cancelled" };
 }
 
+const keepSchema = z.object({
+  campaign_id: uuid,
+  complaint_id: uuid,
+  client_request_id: uuid,
+});
+
+/**
+ * Operations keeps the campaign running: the server answers the advertiser's cancellation
+ * request with its fixed reply and resolves it.
+ */
+export async function keepRunningAction(form: FormData): Promise<ActionResult> {
+  const parsed = keepSchema.safeParse(Object.fromEntries(form));
+  if (!parsed.success) return { error: STALE };
+  try {
+    await createApiClient(await getSessionToken()).POST(
+      "/api/v1/admin/complaints/{complaint_id}/keep-running",
+      {
+        params: { path: { complaint_id: parsed.data.complaint_id } },
+        body: { client_request_id: parsed.data.client_request_id },
+      },
+    );
+  } catch (error) {
+    return { error: refusal(error), refresh: true };
+  }
+  refresh(parsed.data.campaign_id);
+  revalidatePath("/admin/customer-service");
+  return { done: "Kept running" };
+}
+
 const changeSchema = z.object({
   request_id: uuid,
   campaign_id: uuid,
   intent: z.enum(["approve", "reject"]),
-  reason: z.string().trim().min(1, "Enter a reason.").max(1000),
+  reason: z
+    .string()
+    .trim()
+    .min(1, "Enter a reason.")
+    .max(1000, "Keep the reason under 1,000 characters."),
 });
 
 /** Decide an advertiser's change request; an approval may wait for funding. */
 export async function decideChangeAction(form: FormData): Promise<ActionResult> {
   const parsed = changeSchema.safeParse(Object.fromEntries(form));
-  if (!parsed.success) return { error: formProblem(parsed.error) };
+  if (!parsed.success) return { error: formProblem(parsed.error, TYPED) };
   const endpoint =
     parsed.data.intent === "approve"
       ? "/api/v1/admin/campaign-change-requests/{request_id}/approve"

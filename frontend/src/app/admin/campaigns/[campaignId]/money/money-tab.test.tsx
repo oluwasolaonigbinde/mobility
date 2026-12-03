@@ -1,0 +1,831 @@
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("@/lib/auth/session", () => ({ getSessionToken: async () => "token" }));
+vi.mock("next/navigation", async (original) => ({
+  ...(await original<typeof import("next/navigation")>()),
+  useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }),
+}));
+vi.mock("./actions", () => ({
+  approveFundingAction: vi.fn(),
+  changePayTermsAction: vi.fn(),
+  creditSettlementAction: vi.fn(),
+  invoiceCorrectionAction: vi.fn(),
+  issueInvoiceAction: vi.fn(),
+  notReceivedAction: vi.fn(),
+  quotationAction: vi.fn(),
+  recordPaymentAction: vi.fn(),
+  recordRefundAction: vi.fn(),
+  reverseAction: vi.fn(),
+}));
+
+import type { ApiClient } from "@/lib/api/client";
+import { resolveServerTree } from "@/test/server-tree";
+import { currentPay, issuedInvoice, MoneyTab, quotationState } from "./money-tab";
+
+const FINANCE = [
+  "quotes.manage",
+  "invoices.manage",
+  "receipts.manage",
+  "funding.approve",
+  "settlements.record",
+  "pay_terms.manage",
+];
+const CAMPAIGN = "4b8e2c55-8a8b-4c8f-9f15-1d2f1a4f7a10";
+const ORG = "0f8e2c55-8a8b-4c8f-9f15-1d2f1a4f7a11";
+
+const campaign = (over: Record<string, unknown> = {}) => ({
+  id: CAMPAIGN,
+  name: "Marula Kitchens",
+  status: "approved",
+  currency: "NGN",
+  start_at: "2026-12-10T08:00:00Z",
+  end_at: "2027-01-10T08:00:00Z",
+  organization: { id: ORG, name: "Marula Foods" },
+  pause: null,
+  ...over,
+});
+const lines = [
+  {
+    code: "MEDIA",
+    kind: "media",
+    description: "Car wrap campaign",
+    quantity: 2,
+    unit_amount: "1000000",
+  },
+  {
+    code: "PRINT",
+    kind: "production",
+    description: "Printing and fitting",
+    quantity: 1,
+    unit_amount: "325581.40",
+  },
+];
+const quote = {
+  id: "rev-1",
+  quote_reference: "TX-1",
+  currency: "NGN",
+  line_items: lines,
+  production_scope: { vehicle_count: 10, campaign_start_date: "2026-12-10" },
+  payment_class: "standard_prepaid",
+  payment_terms: { notes: "Pay first" },
+  net_amount: "2325581.40",
+  tax_rate: "0.075",
+  tax_amount: "174418.60",
+  gross_amount: "2500000.00",
+};
+const terms = { ...quote, id: "terms-1" };
+const invoice = (over: Record<string, unknown> = {}) => ({
+  id: "inv-1",
+  invoice_number: "TXM-2026-000010",
+  status: "issued",
+  currency: "NGN",
+  net_amount: "2325581.40",
+  tax_rate: "0.075",
+  tax_amount: "174418.60",
+  gross_amount: "2500000.00",
+  effective_obligation_amount: "2500000.00",
+  funded_amount: "1000000.00",
+  payment_status: "partially_paid",
+  corrections: [],
+  line_items: lines,
+  customer_snapshot: { name: "Marula Foods" },
+  issuer_snapshot: { legal_name: "Terrax Media" },
+  issued_at: "2026-11-30T09:00:00Z",
+  created_at: "2026-11-30T09:00:00Z",
+  ...over,
+});
+const commercial = (over: Record<string, unknown> = {}) => ({
+  quote_request: {
+    id: "qr-1",
+    request_details: { notes: "Ten cars on the island" },
+    requested_at: "2026-11-20T09:00:00Z",
+  },
+  revisions: [],
+  terms: null,
+  invoices: [],
+  financial_authority: null,
+  settlements: [],
+  budget_check: null,
+  accepts_payments: true,
+  issuing_available: true,
+  unapplied_receipts: [],
+  production_can_start: false,
+  ...over,
+});
+const receipt = (over: Record<string, unknown> = {}) => ({
+  id: "rc-1",
+  observed_at: "2026-12-01T10:00:00Z",
+  method: "manual_transfer",
+  amount: "1000000.00",
+  currency: "NGN",
+  status: "received",
+  ...over,
+});
+const revision = (over: Record<string, unknown> = {}) => ({
+  id: "pay-1",
+  formula_version: "payout_v4",
+  currency: "NGN",
+  daily_rate_naira: "10000",
+  daily_target_miles: "70",
+  effective_from: "2026-11-01T07:00:00Z",
+  reason: "Launch rate",
+  ...over,
+});
+
+type Reply = (query: Record<string, unknown>) => unknown;
+let replies: Record<string, Reply>;
+const get = vi.fn((path: string, options?: { params?: { query?: Record<string, unknown> } }) => {
+  const found = Object.entries(replies).find(([end]) => path.endsWith(end));
+  if (!found) return Promise.resolve({ data: { items: [], total: 0 } });
+  const data = found[1](options?.params?.query ?? {});
+  return data instanceof Error ? Promise.reject(data) : Promise.resolve({ data });
+});
+
+async function open({
+  campaignOver = {},
+  commercialOver = {},
+  caps = FINANCE,
+  missing = false,
+}: {
+  campaignOver?: Record<string, unknown>;
+  commercialOver?: Record<string, unknown>;
+  caps?: string[];
+  missing?: boolean;
+} = {}) {
+  const tree = await resolveServerTree(
+    await MoneyTab({
+      api: { GET: get } as unknown as ApiClient,
+      campaign: campaign(campaignOver) as never,
+      commercial: missing ? undefined : (commercial(commercialOver) as never),
+      access: { can: (cap: string) => caps.includes(cap) } as never,
+    }),
+  );
+  return render(<>{tree}</>);
+}
+
+const section = (name: string) => within(screen.getByRole("region", { name }));
+
+beforeEach(() => {
+  get.mockClear();
+  vi.spyOn(console, "warn").mockImplementation(() => {});
+  replies = {
+    "/payout-rules": () => ({ items: [{ id: "rule-1", status: "active" }], total: 1 }),
+    "/revisions": () => ({ items: [revision()], total: 1 }),
+  };
+});
+
+describe("Money tab: the next step", () => {
+  it("asks Finance to write the quotation, once, at the top", async () => {
+    await open();
+    const buttons = screen.getAllByRole("button", { name: "Write quotation" });
+    expect(buttons).toHaveLength(1);
+    expect(buttons[0]).toHaveClass("staff-btn-primary");
+    expect(section("Quotation").getByText("Requested")).toBeVisible();
+    expect(section("Quotation").getByText("Ten cars on the island")).toBeVisible();
+    fireEvent.click(buttons[0]!);
+    const dialog = within(screen.getByRole("dialog", { name: "Quotation for Marula Kitchens" }));
+    expect(dialog.getByLabelText("Quote reference")).toHaveValue("TX-4B8E2C55");
+    expect(dialog.getByLabelText("VAT (%)")).toHaveValue("7.5");
+    expect(dialog.getByLabelText("Starts")).toHaveValue("2026-12-10");
+  });
+
+  it("revises a sent quotation from its section, with its lines filled in", async () => {
+    await open({ commercialOver: { revisions: [quote] } });
+    expect(section("Quotation").getByText("Sent")).toBeVisible();
+    expect(section("Quotation").getByText("2 × ₦1,000,000.00")).toBeVisible();
+    expect(section("Quotation").getByText("Pay before production")).toBeVisible();
+    const revise = screen.getByRole("button", { name: "Revise quotation" });
+    expect(revise).toHaveClass("staff-btn-secondary");
+    fireEvent.click(revise);
+    const dialog = within(screen.getByRole("dialog"));
+    expect(dialog.getAllByLabelText("Service")[0]).toHaveValue("Car wrap campaign");
+    expect(dialog.getByLabelText("What is made")).toHaveValue("Printing and fitting");
+    expect(dialog.getByLabelText("Price before VAT (₦)")).toHaveValue("325581.40");
+  });
+
+  it("issues the invoice in one step, showing what it will say", async () => {
+    await open({ commercialOver: { revisions: [quote], terms } });
+    fireEvent.click(screen.getByRole("button", { name: "Issue invoice" }));
+    const dialog = within(screen.getByRole("dialog", { name: "Issue invoice for ₦2,500,000.00?" }));
+    expect(dialog.getByText("VAT 7.5%")).toBeVisible();
+    expect(dialog.getByRole("button", { name: "Issue" })).toBeVisible();
+    expect(screen.getByRole("region", { name: "Campaign money" })).toHaveTextContent(
+      "Quoted₦2,500,000.00",
+    );
+  });
+
+  it("says one line and offers no Issue when Terrax's details are missing", async () => {
+    await open({ commercialOver: { revisions: [quote], terms, issuing_available: false } });
+    expect(screen.getByText("Terrax's invoice details are missing.")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Issue invoice" })).toBeNull();
+  });
+
+  it("records a payment against what is owing", async () => {
+    replies["/receipts"] = () => ({ items: [receipt()], total: 1 });
+    await open({
+      commercialOver: {
+        revisions: [quote],
+        terms,
+        invoices: [invoice({ status: "draft", invoice_number: null }), invoice()],
+      },
+    });
+    const band = screen.getByRole("region", { name: "Campaign money" });
+    expect(band).toHaveTextContent("Owing₦1,500,000.00");
+    expect(section("Invoice").getAllByText("TXM-2026-000010").at(-1)).toBeVisible();
+    // The server issued the invoice at acceptance: paying is the next step, never issuing.
+    expect(screen.queryByRole("button", { name: "Issue invoice" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Record payment" })).toHaveClass("staff-btn-primary");
+    fireEvent.click(screen.getByRole("button", { name: "Record payment" }));
+    const dialog = within(screen.getByRole("dialog", { name: "Record payment" }));
+    expect(dialog.getByLabelText("Amount received (₦)")).toHaveValue("1500000.00");
+    expect(dialog.getByLabelText("Part payment")).not.toBeChecked();
+    expect(get).toHaveBeenCalledWith("/api/v1/admin/receipts", {
+      params: { query: { campaign_id: CAMPAIGN, limit: 100 } },
+    });
+  });
+
+  it("opens the invoice document in a dialog that prints", async () => {
+    await open({ commercialOver: { revisions: [quote], terms, invoices: [invoice()] } });
+    fireEvent.click(screen.getByRole("button", { name: "Open invoice" }));
+    const dialog = within(screen.getByRole("dialog", { name: "TXM-2026-000010" }));
+    expect(dialog.getByRole("button", { name: "Print or save as PDF" })).toBeVisible();
+    fireEvent.click(dialog.getByRole("button", { name: "Close" }));
+  });
+
+  it("asks for funding once paid, adding any change that waits for it", async () => {
+    replies["/campaign-change-requests/pending"] = () => ({
+      items: [{ id: "ch-1", requested_liability_amount: "50000.00" }],
+      total: 1,
+    });
+    await open({
+      commercialOver: {
+        revisions: [quote],
+        terms,
+        invoices: [invoice({ funded_amount: "2500000.00", payment_status: "paid" })],
+        financial_authority: {
+          authority_type: "prepaid_cash",
+          currency: "NGN",
+          max_driver_liability: "100000.00",
+          credit_limit: null,
+          credit_due_at: null,
+        },
+      },
+    });
+    expect(screen.getByText(/A change needs ₦50,000.00 more/)).toBeVisible();
+    expect(screen.getByRole("link", { name: "See change" })).toHaveAttribute(
+      "href",
+      `/admin/campaigns/${CAMPAIGN}?tab=changes`,
+    );
+    const approve = screen.getByRole("button", { name: "Approve funding" });
+    expect(approve).toHaveClass("staff-btn-primary");
+    fireEvent.click(approve);
+    expect(screen.getByLabelText("Driver pay limit (₦)")).toHaveValue("150000.00");
+    expect(screen.queryByLabelText("Credit amount (₦)")).toBeNull();
+    expect(section("Funding").getByText("Paid in advance")).toBeVisible();
+  });
+
+  it("asks company credit for its amount and due day, and offers a top-up any time", async () => {
+    replies["/money-queues"] = () => ({ items: [], total: 0 });
+    const credit = { ...terms, payment_class: "approved_corporate_credit" };
+    await open({
+      commercialOver: {
+        revisions: [credit],
+        terms: credit,
+        invoices: [invoice()],
+        financial_authority: {
+          authority_type: "approved_credit",
+          currency: "NGN",
+          max_driver_liability: "100000.00",
+          credit_limit: "2500000.00",
+          credit_due_at: "2027-01-31T22:59:00Z",
+        },
+      },
+    });
+    const approve = screen.getByRole("button", { name: "Approve funding" });
+    expect(approve).toHaveClass("staff-btn-secondary");
+    fireEvent.click(approve);
+    expect(screen.getByLabelText("Credit amount (₦)")).toHaveValue("2500000.00");
+    expect(screen.getByLabelText("Due on")).toHaveValue("2027-01-31");
+    expect(section("Funding").getByText("Company credit")).toBeVisible();
+  });
+
+  it("puts funding first when this campaign waits in To fund", async () => {
+    replies["/money-queues"] = (query) =>
+      query.queue === "to_fund"
+        ? {
+            items: [{ campaign_id: CAMPAIGN, kind: "prepaid", amount: "1000", currency: "NGN" }],
+            total: 1,
+          }
+        : { items: [], total: 0 };
+    await open({
+      commercialOver: {
+        revisions: [quote],
+        terms,
+        invoices: [invoice({ funded_amount: "2500000.00" })],
+        financial_authority: {
+          authority_type: "prepaid_cash",
+          currency: "NGN",
+          max_driver_liability: "1",
+        },
+      },
+    });
+    expect(screen.getByRole("button", { name: "Approve funding" })).toHaveClass(
+      "staff-btn-primary",
+    );
+  });
+});
+
+describe("Money tab: payments", () => {
+  it("reverses a received payment and marks a reversed one as not received", async () => {
+    replies["/receipts"] = () => ({
+      items: [
+        receipt(),
+        receipt({
+          id: "rc-2",
+          status: "reversed",
+          observed_at: "2026-11-29T10:00:00Z",
+          method: "online",
+        }),
+      ],
+      total: 2,
+    });
+    await open({ commercialOver: { revisions: [quote], terms, invoices: [invoice()] } });
+    const table = section("Payments");
+    expect(table.getByText("Received")).toBeVisible();
+    expect(table.getByText("Reversed")).toBeVisible();
+    expect(table.getByText("Online")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "More actions for the Tue 1 Dec payment" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Reverse" }));
+    const dialog = within(
+      screen.getByRole("dialog", { name: "Reverse ₦1,000,000.00 received Tue 1 Dec?" }),
+    );
+    expect(dialog.getByLabelText("Returned to the advertiser")).toBeVisible();
+    expect(dialog.getByText("The advertiser sees this.")).toBeVisible();
+    fireEvent.click(dialog.getByRole("button", { name: "Cancel" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "More actions for the Sun 29 Nov payment" }),
+    );
+    expect(screen.getByRole("menuitem", { name: "Not received" })).toBeVisible();
+    expect(screen.queryByRole("menuitem", { name: "Refund" })).toBeNull();
+  });
+
+  it("lists a late online payment that was not applied, so it can be returned", async () => {
+    replies["/receipts"] = () => ({ items: [], total: 0 });
+    await open({
+      campaignOver: { status: "cancelled" },
+      commercialOver: {
+        revisions: [quote],
+        terms,
+        unapplied_receipts: [
+          {
+            receipt_id: "rc-9",
+            amount: "5000.00",
+            currency: "NGN",
+            observed_at: "2026-12-02T10:00:00Z",
+            status: "confirmed",
+          },
+        ],
+      },
+    });
+    expect(section("Payments").getByText("Not applied")).toBeVisible();
+  });
+
+  it("says when payments can't be read, and when there are none", async () => {
+    replies["/receipts"] = () => new Error("down");
+    await open({ commercialOver: { revisions: [quote], terms } });
+    expect(section("Payments").getByRole("link", { name: /Try again/ })).toBeVisible();
+  });
+
+  it("shows no payments plainly", async () => {
+    await open({ commercialOver: { revisions: [quote], terms } });
+    expect(section("Payments").getByText("No payments.")).toBeVisible();
+  });
+});
+
+describe("Money tab: a cancelled campaign", () => {
+  beforeEach(() => {
+    replies["/receipts"] = () => ({
+      items: [receipt({ status: "reversed" })],
+      total: 1,
+    });
+    replies["/position"] = () => ({
+      items: [
+        {
+          driver_profile_id: "d1",
+          driver_name: "Emeka Nwankwo",
+          currency: "NGN",
+          earned_net: "40000.00",
+          cash_paid: "38496.63",
+          unpaid_amount: "1503.37",
+        },
+      ],
+      total: 3,
+      unpaid_amount: "7503.37",
+      cancellation: {
+        cutoff_at: "2026-12-01T10:00:00Z",
+        disposition: "refund_due",
+        currency: "NGN",
+        refundable_amount: "900000.00",
+        refund_still_due: "900000.00",
+        owed_back: "1000.00",
+        payments: [{ receipt_id: "rc-1", refund_due: "900000.00", split: false }],
+      },
+      settlements: [],
+      settlements_total: 0,
+    });
+  });
+
+  const cancelled = {
+    campaignOver: { status: "cancelled" },
+    commercialOver: {
+      revisions: [quote],
+      terms,
+      invoices: [invoice()],
+      settlements: [
+        {
+          id: "s1",
+          receipt_id: "rc-1",
+          disposition: "refund_recorded",
+          amount: "100000.00",
+          currency: "NGN",
+          external_reference: "REF-1",
+          recorded_at: "2026-12-02T10:00:00Z",
+        },
+      ],
+    },
+  };
+  const withPayments = (payments: unknown) => {
+    const position = replies["/position"]!({}) as { cancellation: Record<string, unknown> };
+    replies["/position"] = () => ({
+      ...position,
+      cancellation: { ...position.cancellation, payments },
+    });
+  };
+
+  it("makes Record refund the main step, from the one payment with refund due", async () => {
+    const { recordRefundAction } = await import("./actions");
+    // Not yet marked as returned: the action marks it first.
+    replies["/receipts"] = () => ({ items: [receipt()], total: 1 });
+    await open(cancelled);
+    const button = screen.getByRole("button", { name: "Record refund" });
+    expect(button).toHaveClass("staff-btn-primary");
+    fireEvent.click(button);
+    const dialog = within(screen.getByRole("dialog", { name: "Record refund" }));
+    // One payment: named, not chosen.
+    expect(dialog.queryByRole("combobox", { name: "Payment" })).toBeNull();
+    expect(dialog.getByText("From the Tue 1 Dec ₦1,000,000.00 payment.")).toBeVisible();
+    expect(dialog.getByLabelText("Amount (₦)")).toHaveValue("900000.00");
+    expect(dialog.getByText("Up to ₦900,000.00.")).toBeVisible();
+    fireEvent.change(dialog.getByLabelText("Bank reference"), { target: { value: "REF-2" } });
+    fireEvent.change(dialog.getByLabelText("Reason"), { target: { value: "Cancelled" } });
+    fireEvent.click(dialog.getByRole("button", { name: "Record refund" }));
+    await vi.waitFor(() => expect(recordRefundAction).toHaveBeenCalledOnce());
+    const sent = Object.fromEntries(vi.mocked(recordRefundAction).mock.calls[0]![0]);
+    expect(sent).toMatchObject({
+      campaign_id: CAMPAIGN,
+      commercial_terms_id: "terms-1",
+      receipt_id: "rc-1",
+      reversed: "0",
+      refund_due: "900000.00",
+      amount: "900000.00",
+    });
+    // No Refund item under the payment's More: the main button covers it.
+    fireEvent.click(screen.getByRole("button", { name: "More actions for the Tue 1 Dec payment" }));
+    expect(screen.queryByRole("menuitem", { name: "Refund" })).toBeNull();
+    expect(screen.getByRole("menuitem", { name: "Reverse" })).toBeVisible();
+    const closeOut = section("Close-out");
+    expect(closeOut.getByText("Emeka Nwankwo")).toBeVisible();
+    expect(closeOut.getByText("₦1,503.37")).toBeVisible();
+    expect(closeOut.getByText("Owed back")).toBeVisible();
+    expect(closeOut.getByText("Showing 1 of 3 drivers.")).toBeVisible();
+    expect(closeOut.getByText("REF-1")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Change pay terms" })).toBeNull();
+  });
+
+  it("leaves out a payment that also paid for another campaign, and says so", async () => {
+    replies["/receipts"] = () => ({ items: [receipt()], total: 1 });
+    withPayments([{ receipt_id: "rc-1", refund_due: "900000.00", split: true }]);
+    await open(cancelled);
+    expect(screen.queryByRole("button", { name: "Record refund" })).toBeNull();
+    expect(
+      section("Close-out").getByText(
+        "A payment that also paid for another campaign can't be refunded here.",
+      ),
+    ).toBeVisible();
+  });
+
+  it("chooses between payments, each prefilled with its own due, and knows one already returned", async () => {
+    replies["/receipts"] = () => ({
+      items: [
+        receipt(),
+        receipt({
+          id: "rc-2",
+          observed_at: "2026-11-29T10:00:00Z",
+          amount: "400000.00",
+          status: "reversed",
+        }),
+      ],
+      total: 2,
+    });
+    withPayments([
+      { receipt_id: "rc-1", refund_due: "600000.00" },
+      { receipt_id: "rc-2", refund_due: "300000.00" },
+    ]);
+    await open(cancelled);
+    fireEvent.click(screen.getByRole("button", { name: "Record refund" }));
+    const dialog = within(screen.getByRole("dialog", { name: "Record refund" }));
+    const payment = dialog.getByRole("combobox", { name: "Payment" });
+    expect(dialog.getByLabelText("Amount (₦)")).toHaveValue("600000.00");
+    fireEvent.change(payment, { target: { value: "1" } });
+    expect(dialog.getByLabelText("Amount (₦)")).toHaveValue("300000.00");
+    expect(dialog.getByText("Up to ₦300,000.00.")).toBeVisible();
+    const hidden = (name: string) =>
+      (screen.getByRole("dialog").querySelector(`input[name="${name}"]`) as HTMLInputElement).value;
+    expect(hidden("receipt_id")).toBe("rc-2");
+    expect(hidden("reversed")).toBe("1");
+  });
+
+  it("offers no Record refund when the server lists no payment, or the login lacks either capability", async () => {
+    for (const payments of [undefined, []]) {
+      document.body.innerHTML = "";
+      withPayments(payments);
+      await open(cancelled);
+      expect(screen.queryByRole("button", { name: "Record refund" })).toBeNull();
+    }
+    withPayments([{ receipt_id: "rc-1", refund_due: "900000.00" }]);
+    for (const missing of ["receipts.manage", "settlements.record"]) {
+      document.body.innerHTML = "";
+      await open({ ...cancelled, caps: FINANCE.filter((cap) => cap !== missing) });
+      expect(screen.queryByRole("button", { name: "Record refund" })).toBeNull();
+    }
+  });
+
+  it("puts the credit payment first when a settlement is due", async () => {
+    replies["/money-queues"] = () => ({
+      items: [{ campaign_id: CAMPAIGN, kind: "credit_settlement", amount: null, currency: "NGN" }],
+      total: 1,
+    });
+    const credit = { ...terms, payment_class: "approved_corporate_credit" };
+    await open({
+      campaignOver: { status: "cancelled" },
+      commercialOver: { revisions: [credit], terms: credit },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Record credit payment" }));
+    expect(screen.getByRole("dialog", { name: "Record credit payment" })).toBeVisible();
+    expect(get).toHaveBeenCalledWith("/api/v1/admin/money-queues", {
+      params: { query: { queue: "refunds_due", campaign_id: CAMPAIGN, limit: 10 } },
+    });
+  });
+
+  it("shows Not yet paid as the server works it out, never earnings less cash", async () => {
+    // Pay recovered by an offset: earned 40,000, cash 30,000, yet nothing is left to pay.
+    replies["/position"] = () => ({
+      items: [
+        {
+          driver_profile_id: "d1",
+          driver_name: "Emeka Nwankwo",
+          currency: "NGN",
+          earned_net: "40000.00",
+          cash_paid: "30000.00",
+          unpaid_amount: "0.00",
+        },
+        {
+          driver_profile_id: "d2",
+          driver_name: "Ada Obi",
+          currency: "NGN",
+          earned_net: "9000.00",
+          cash_paid: "12000.00",
+          unpaid_amount: "0.00",
+        },
+      ],
+      total: 2,
+      unpaid_amount: "0.00",
+      cancellation: null,
+      settlements: [],
+      settlements_total: 0,
+    });
+    await open({
+      campaignOver: { status: "finished" },
+      commercialOver: { revisions: [quote], terms },
+    });
+    const closeOut = section("Close-out");
+    const unpaid = closeOut
+      .getAllByRole("row")
+      .slice(1)
+      .map((row) => within(row).getAllByRole("cell").at(-1)!.textContent);
+    expect(unpaid).toEqual(["₦0.00", "₦0.00"]);
+    // Earnings less cash would say ₦10,000.00 and -₦3,000.00.
+    expect(closeOut.queryByText("₦10,000.00")).toBeNull();
+    expect(closeOut.getByText("Driver pay not yet paid").nextElementSibling).toHaveTextContent(
+      "₦0.00",
+    );
+    expect(closeOut.getByRole("table").textContent).not.toMatch(/[-−]/);
+  });
+
+  it("says when the close-out can't be read", async () => {
+    replies["/position"] = () => new Error("down");
+    await open({
+      campaignOver: { status: "finished" },
+      commercialOver: { revisions: [quote], terms },
+    });
+    expect(section("Close-out").getByRole("link", { name: /Try again/ })).toBeVisible();
+  });
+});
+
+describe("Money tab: pay terms, pauses and other logins", () => {
+  it("shows the pay in effect and its history, and changes it from a dialog", async () => {
+    replies["/revisions"] = () => ({
+      items: [
+        revision(),
+        revision({
+          id: "pay-2",
+          daily_rate_naira: "12000",
+          effective_from: "2099-01-01T07:00:00Z",
+          reason: "Fuel",
+        }),
+      ],
+      total: 2,
+    });
+    await open({ commercialOver: { revisions: [quote], terms } });
+    const pay = section("Pay terms");
+    expect(pay.getByText("₦10,000.00 a day for 70 miles.")).toBeVisible();
+    expect(pay.getByText("Fuel")).toBeVisible();
+    fireEvent.click(pay.getByRole("button", { name: "Change pay terms" }));
+    expect(screen.getByRole("dialog", { name: "Change pay terms" })).toHaveTextContent(
+      "Drivers keep the pay they accepted.",
+    );
+  });
+
+  it("says when pay terms can't be read, and when there are none", async () => {
+    replies["/payout-rules"] = () => new Error("down");
+    const { unmount } = await open();
+    expect(section("Pay terms").getByRole("link", { name: /Try again/ })).toBeVisible();
+    unmount();
+    replies["/payout-rules"] = () => ({ items: [], total: 0 });
+    await open();
+    expect(section("Pay terms").getByText("No pay terms yet.")).toBeVisible();
+  });
+
+  it("uses the page's own read of the pay rules instead of reading them again", async () => {
+    const rules = vi.fn(async () => ({ data: { items: [], total: 0 } }));
+    const tree = await resolveServerTree(
+      await MoneyTab({
+        api: { GET: get } as unknown as ApiClient,
+        campaign: campaign() as never,
+        commercial: commercial() as never,
+        access: { can: () => false } as never,
+        rules: rules as never,
+      }),
+    );
+    render(<>{tree}</>);
+    expect(rules).toHaveBeenCalledTimes(1);
+    expect(get.mock.calls.some(([path]) => String(path).endsWith("/payout-rules"))).toBe(false);
+    expect(section("Pay terms").getByText("No pay terms yet.")).toBeVisible();
+  });
+
+  it("sets pay terms where there are none, and changes them where there are", async () => {
+    replies["/payout-rules"] = () => ({ items: [], total: 0 });
+    await open({ commercialOver: { revisions: [quote], terms } });
+    expect(section("Pay terms").getByRole("button", { name: "Set pay terms" })).toBeVisible();
+    expect(section("Pay terms").queryByRole("button", { name: "Change pay terms" })).toBeNull();
+  });
+
+  it("says each thing once: the invoice keeps its number, date and state chip", async () => {
+    await open({
+      commercialOver: {
+        revisions: [quote],
+        terms,
+        invoices: [invoice({ invoice_number: "TXM-2026-000019" })],
+      },
+    });
+    const invoiceSection = section("Invoice");
+    expect(invoiceSection.getByText("Part paid")).toBeVisible();
+    const facts = invoiceSection.getByText("Number").closest("dl")!;
+    expect(within(facts as HTMLElement).getByText("TXM-2026-000019")).toHaveClass(
+      "whitespace-nowrap",
+    );
+    // Total, received and owing live in the band above.
+    expect([...facts.querySelectorAll("dt")].map((term) => term.textContent)).toEqual([
+      "Number",
+      "Issued",
+    ]);
+    for (const [over, chip] of [
+      [{ payment_status: "paid" }, "Paid"],
+      [{ payment_status: "unpaid" }, "Owing"],
+      [{ status: "void" }, "Cancelled"],
+    ] as const) {
+      document.body.innerHTML = "";
+      await open({ commercialOver: { revisions: [quote], terms, invoices: [invoice(over)] } });
+      expect(section("Invoice").getByText(chip)).toBeVisible();
+    }
+  });
+
+  it("hides empty funding and pay terms on an ended campaign, and keeps only Funding's own facts", async () => {
+    replies["/payout-rules"] = () => ({ items: [], total: 0 });
+    await open({
+      campaignOver: { status: "finished" },
+      commercialOver: { revisions: [quote], terms },
+    });
+    expect(screen.queryByRole("region", { name: "Funding" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Pay terms" })).toBeNull();
+    expect(screen.queryByText("No funding approved yet.")).toBeNull();
+    document.body.innerHTML = "";
+    await open({
+      commercialOver: {
+        revisions: [quote],
+        terms,
+        financial_authority: {
+          authority_type: "prepaid_cash",
+          currency: "NGN",
+          max_driver_liability: "150000.00",
+        },
+      },
+    });
+    // The driver pay limit is in the band, not said again under Funding.
+    expect(section("Funding").queryByText("Driver pay limit")).toBeNull();
+    expect(section("Funding").getByText("Paid in advance")).toBeVisible();
+  });
+
+  it("approves funding with what was received, and no 0.00 limit when none is set", async () => {
+    await open({
+      commercialOver: {
+        revisions: [quote],
+        terms,
+        invoices: [invoice({ funded_amount: "1000000.00" })],
+      },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Approve funding" }));
+    const dialog = within(screen.getByRole("dialog", { name: "Approve funding" }));
+    expect(dialog.getByText("Received")).toBeVisible();
+    expect(dialog.getByText("₦1,000,000.00")).toBeVisible();
+    expect(dialog.getByLabelText("Driver pay limit (₦)")).toHaveValue("");
+  });
+
+  it("says a budget pause with what was spent", async () => {
+    await open({
+      campaignOver: { status: "paused", pause: { kind: "budget" } },
+      commercialOver: {
+        revisions: [quote],
+        terms,
+        budget_check: {
+          currency: "NGN",
+          billing_spend_amount: "2500000",
+          campaign_budget_amount: "2500000",
+        },
+      },
+      caps: [],
+    });
+    expect(
+      screen.getByText("Paused by budget: ₦2,500,000.00 spent of ₦2,500,000.00."),
+    ).toBeVisible();
+  });
+
+  it("gives a login without money capabilities the figures and no buttons", async () => {
+    replies["/receipts"] = () => ({ items: [receipt()], total: 1 });
+    await open({
+      commercialOver: { revisions: [quote], terms, invoices: [invoice()] },
+      caps: ["campaigns.operate"],
+    });
+    expect(
+      screen.queryByRole("button", { name: /quotation|Issue|Record|Approve|Change pay|More/ }),
+    ).toBeNull();
+    expect(screen.getByRole("button", { name: "Open invoice" })).toBeVisible();
+    expect(get).not.toHaveBeenCalledWith("/api/v1/admin/money-queues", expect.anything());
+  });
+
+  it("shows every figure as unavailable when the campaign's money can't be read", async () => {
+    await open({ missing: true });
+    expect(section("Campaign money").getAllByText("Unavailable")).toHaveLength(5);
+    expect(screen.getByRole("link", { name: /Try again/ })).toBeVisible();
+  });
+});
+
+describe("helpers", () => {
+  it("knows where the quotation stands", () => {
+    const base = commercial() as never;
+    expect(quotationState(base)).toBe("requested");
+    expect(quotationState({ ...(base as object), quote_request: null } as never)).toBe("none");
+    expect(quotationState({ ...(base as object), revisions: [quote] } as never)).toBe("sent");
+    expect(quotationState({ ...(base as object), terms } as never)).toBe("accepted");
+  });
+
+  it("never treats a draft as the invoice", () => {
+    expect(
+      issuedInvoice(commercial({ invoices: [invoice({ status: "draft" })] }) as never),
+    ).toBeUndefined();
+    expect(issuedInvoice(commercial({ invoices: [invoice()] }) as never)?.id).toBe("inv-1");
+  });
+
+  it("finds the pay in effect now", () => {
+    const now = Date.parse("2026-12-03T00:00:00Z");
+    const later = revision({ id: "b", effective_from: "2026-12-01T00:00:00Z" });
+    expect(
+      currentPay(
+        [revision(), later, revision({ id: "c", effective_from: "2027-01-01T00:00:00Z" })] as never,
+        now,
+      )?.id,
+    ).toBe("b");
+    expect(currentPay([], now)).toBeUndefined();
+  });
+});

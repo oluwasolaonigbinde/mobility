@@ -42,14 +42,15 @@ class CampaignCancellation(Base):
             name="ck_campaign_cancellations_disposition",
         ),
         CheckConstraint(
-            "length(currency) = 3 AND refundable_amount >= 0 "
-            "AND released_liability_amount >= 0",
+            "length(currency) = 3 AND refundable_amount >= 0 AND released_liability_amount >= 0",
             name="ck_campaign_cancellations_amounts",
         ),
         CheckConstraint(
             "(disposition = 'cash_refund_due' AND commercial_terms_id IS NOT NULL "
-            "AND funding_authorized_at IS NOT NULL AND refund_eligibility_ends_at IS NOT NULL "
-            "AND cutoff_at < refund_eligibility_ends_at AND refundable_amount > 0) OR "
+            "AND refundable_amount > 0 AND ((funding_authorized_at IS NOT NULL "
+            "AND refund_eligibility_ends_at IS NOT NULL "
+            "AND cutoff_at < refund_eligibility_ends_at) OR (funding_authorized_at IS NULL "
+            "AND refund_eligibility_ends_at IS NULL))) OR "
             "(disposition <> 'cash_refund_due' AND refundable_amount = 0)",
             name="ck_campaign_cancellations_settlement_evidence",
         ),
@@ -80,15 +81,11 @@ class CampaignCancellation(Base):
         ForeignKey("production_starts.id", ondelete="RESTRICT")
     )
     funding_authorized_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    refund_eligibility_ends_at: Mapped[datetime | None] = mapped_column(
-        DateTime(timezone=True)
-    )
+    refund_eligibility_ends_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     disposition: Mapped[str] = mapped_column(String(40), nullable=False)
     refundable_amount: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
     currency: Mapped[str] = mapped_column(String(3), nullable=False)
-    released_liability_amount: Mapped[Decimal] = mapped_column(
-        Numeric(14, 2), nullable=False
-    )
+    released_liability_amount: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
     cancelled_assignment_count: Mapped[int] = mapped_column(Integer, nullable=False)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False

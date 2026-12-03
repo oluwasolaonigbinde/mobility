@@ -46,10 +46,6 @@ class CampaignCancellationRead(BaseModel):
     created_at: datetime
 
 
-class StaffCampaignCancellationCreate(CampaignCancellationCreate):
-    complaint_id: UUID | None = None
-
-
 class CampaignCancellationSettlementRevisionRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 

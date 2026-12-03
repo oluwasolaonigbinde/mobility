@@ -47,13 +47,17 @@ ADMIN_PROFILE_FIELDS = ADVERTISER_PROFILE_FIELDS | frozenset(
 
 
 async def list_advertiser_organizations(
-    session: AsyncSession, *, q: str | None, limit: int, offset: int
+    session: AsyncSession, *, q: str | None, limit: int, offset: int, login: str | None = None
 ) -> tuple[list[AdvertiserOrganization], int]:
+    """`login=needs_invite` is the `invites` source's own clause."""
+    from app.services.company_reads import login_filter
     from app.services.operator_search import operator_search
 
     filters = []
     if q and q.strip():
         filters.append(operator_search(q, AdvertiserOrganization.name))
+    if login is not None:
+        filters.append(login_filter(login))
     total = await session.scalar(
         select(func.count()).select_from(AdvertiserOrganization).where(*filters)
     )

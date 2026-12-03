@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { cx } from "@/lib/cx";
 
 export interface TabItem {
@@ -27,12 +27,36 @@ export function ViewTabs({
   fit?: boolean;
 }) {
   const activeRef = useRef<HTMLAnchorElement>(null);
+  const row = useRef<HTMLElement>(null);
+  // Which sides have tabs scrolled out of sight, so the row can fade there.
+  const [hidden, setHidden] = useState<"" | "start" | "end" | "both">("");
   const activeHref = items.find((item) => item.active)?.href;
   useEffect(() => {
     activeRef.current?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
   }, [activeHref]);
+  useEffect(() => {
+    const node = row.current;
+    if (!node) return;
+    const measure = () => {
+      const start = node.scrollLeft > 1;
+      const end = node.scrollLeft + node.clientWidth < node.scrollWidth - 1;
+      setHidden(start && end ? "both" : start ? "start" : end ? "end" : "");
+    };
+    measure();
+    node.addEventListener("scroll", measure, { passive: true });
+    window.addEventListener("resize", measure);
+    return () => {
+      node.removeEventListener("scroll", measure);
+      window.removeEventListener("resize", measure);
+    };
+  }, [items.length]);
   return (
-    <nav aria-label={label} className="border-edge mb-5 overflow-x-auto overflow-y-hidden border-b">
+    <nav
+      ref={row}
+      aria-label={label}
+      data-more={hidden || undefined}
+      className="staff-tabs border-edge mb-5 overflow-x-auto overflow-y-hidden border-b"
+    >
       <div className="flex min-w-max sm:min-w-0">
         {items.map((item) => (
           <Link
@@ -50,7 +74,8 @@ export function ViewTabs({
             )}
           >
             {item.label}
-            {item.count !== undefined ? <TabCount value={item.count} active={item.active} /> : null}
+            {/* A count shows only above zero. */}
+            {item.count ? <TabCount value={item.count} active={item.active} /> : null}
           </Link>
         ))}
       </div>

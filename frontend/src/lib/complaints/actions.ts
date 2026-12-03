@@ -2,7 +2,6 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect, unstable_rethrow } from "next/navigation";
-import { z } from "zod";
 import { createApiClient } from "@/lib/api/client";
 import { getSessionToken } from "@/lib/auth/session";
 import {
@@ -22,13 +21,6 @@ export type { ComplaintActionState } from "./complaint-rules";
 type Party = "driver" | "advertiser";
 
 const BASE: Record<Party, string> = { driver: "/driver/help", advertiser: "/advertiser/help" };
-
-const replySchema = followUpSchema.extend({ resolve: z.boolean() });
-
-const updateSchema = z.object({
-  complaint_id: z.string().uuid(),
-  status: z.enum(["open", "resolved", ""]),
-});
 
 function field(formData: FormData, name: string): string {
   return String(formData.get(name) ?? "");
@@ -108,56 +100,4 @@ export async function followUpAdvertiserComplaintAction(
   formData: FormData,
 ): Promise<ComplaintActionState> {
   return followUp("advertiser", formData);
-}
-
-export async function replyToComplaintAction(
-  _prev: ComplaintActionState,
-  formData: FormData,
-): Promise<ComplaintActionState> {
-  const parsed = replySchema.safeParse({
-    complaint_id: field(formData, "complaint_id"),
-    message: field(formData, "message"),
-    client_request_id: field(formData, "client_request_id"),
-    resolve: formData.get("resolve") === "on",
-  });
-  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? CHECK_THE_FORM };
-  const { complaint_id, ...body } = parsed.data;
-  const api = createApiClient(await getSessionToken());
-  try {
-    await api.POST("/api/v1/admin/complaints/{complaint_id}/messages", {
-      params: { path: { complaint_id } },
-      body,
-    });
-  } catch (error) {
-    unstable_rethrow(error);
-    return explain(error, "This conversation couldn't be found.");
-  }
-  revalidatePath("/admin/support");
-  return { done: body.resolve ? "Reply sent and conversation resolved." : "Reply sent." };
-}
-
-export async function updateComplaintAction(
-  _prev: ComplaintActionState,
-  formData: FormData,
-): Promise<ComplaintActionState> {
-  const parsed = updateSchema.safeParse({
-    complaint_id: field(formData, "complaint_id"),
-    status: field(formData, "status"),
-  });
-  if (!parsed.success) return { error: "Choose a status." };
-  const { complaint_id, status } = parsed.data;
-  const body: { status?: "open" | "resolved" } = {};
-  if (status) body.status = status;
-  const api = createApiClient(await getSessionToken());
-  try {
-    await api.PATCH("/api/v1/admin/complaints/{complaint_id}", {
-      params: { path: { complaint_id } },
-      body,
-    });
-  } catch (error) {
-    unstable_rethrow(error);
-    return explain(error, "This conversation couldn't be found.");
-  }
-  revalidatePath("/admin/support");
-  return { done: "Saved." };
 }

@@ -54,6 +54,25 @@ it("names a field by its label alone and posts the hidden values with it", async
   expect(screen.queryByRole("dialog")).toBeNull();
 });
 
+it("offers the result's link in the confirmation, named as the action named it", async () => {
+  dialog(
+    vi.fn(async () => ({
+      done: "Marula Foods added · invite sent",
+      link: { href: "/admin/companies/o1", label: "Open company" },
+    })),
+  );
+  await userEvent.click(screen.getByRole("button", { name: "Suspend" }));
+  await userEvent.click(
+    within(screen.getByRole("dialog")).getByRole("button", { name: "Suspend" }),
+  );
+  const toast = within(screen.getByRole("status"));
+  expect(await toast.findByText("Marula Foods added · invite sent")).toBeVisible();
+  expect(toast.getByRole("link", { name: "Open company" })).toHaveAttribute(
+    "href",
+    "/admin/companies/o1",
+  );
+});
+
 it("keeps a refusal in the dialog in plain words", async () => {
   dialog(vi.fn(async () => ({ error: "This driver isn't approved yet." })));
   await userEvent.click(screen.getByRole("button", { name: "Suspend" }));
@@ -61,6 +80,24 @@ it("keeps a refusal in the dialog in plain words", async () => {
   await userEvent.click(box.getByRole("button", { name: "Suspend" }));
   expect(await box.findByRole("alert")).toHaveTextContent("This driver isn't approved yet.");
   expect(router.refresh).not.toHaveBeenCalled();
+});
+
+it("offers only Close after a refusal that trying again cannot change", async () => {
+  dialog(
+    vi.fn(async () => ({ error: "Payments aren't connected, so nothing was sent.", final: true })),
+  );
+  await userEvent.click(screen.getByRole("button", { name: "Suspend" }));
+  const box = within(screen.getByRole("dialog"));
+  await userEvent.click(box.getByRole("button", { name: "Suspend" }));
+  expect(await box.findByRole("alert")).toHaveTextContent(
+    "Payments aren't connected, so nothing was sent.",
+  );
+  expect(box.queryByRole("button", { name: "Suspend" })).toBeNull();
+  await userEvent.click(box.getByRole("button", { name: "Close" }));
+  expect(screen.queryByRole("dialog")).toBeNull();
+  // Opened again, it offers the action afresh.
+  await userEvent.click(screen.getByRole("button", { name: "Suspend" }));
+  expect(within(screen.getByRole("dialog")).getByRole("button", { name: "Suspend" })).toBeVisible();
 });
 
 it("turns a failed request into a retry message", async () => {
@@ -160,4 +197,24 @@ it("keeps Tab inside the dialog", async () => {
   expect(reason).toHaveFocus();
   fireEvent.keyDown(reason, { key: "Tab", shiftKey: true });
   expect(confirm).toHaveFocus();
+});
+
+it("names the closing button when Cancel would read as the action", () => {
+  const action = vi.fn();
+  render(
+    <ToastProvider>
+      <ActionDialog
+        label="Cancel campaign"
+        title="Cancel Wuse?"
+        confirmLabel="Cancel campaign"
+        dismissLabel="Back"
+        action={action}
+      />
+    </ToastProvider>,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Cancel campaign" }));
+  const open = within(screen.getByRole("dialog", { name: "Cancel Wuse?" }));
+  expect(open.queryByRole("button", { name: "Cancel" })).toBeNull();
+  fireEvent.click(open.getByRole("button", { name: "Back" }));
+  expect(action).not.toHaveBeenCalled();
 });

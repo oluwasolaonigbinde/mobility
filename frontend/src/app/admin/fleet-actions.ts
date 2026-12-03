@@ -9,6 +9,7 @@ import { ApiError } from "@/lib/api/errors";
 import { getSessionToken } from "@/lib/auth/session";
 import { requireRole } from "@/lib/auth/current-user";
 import type { ActionResult } from "@/components/staff/action-dialog";
+import { formProblem } from "@/lib/api/form-problem";
 
 function toState(error: unknown): { error: string } {
   if (error instanceof ApiError)
@@ -27,9 +28,13 @@ const createDriverSchema = z.object({
   license_number: z
     .string()
     .trim()
-    .max(64)
+    .max(64, "Keep the licence number under 64 characters.")
     .transform((v) => (v === "" ? null : v)),
-  service_city: z.string().trim().min(1, "Enter the city this driver drives in").max(128),
+  service_city: z
+    .string()
+    .trim()
+    .min(1, "Enter the city this driver drives in.")
+    .max(128, "Keep the city under 128 characters."),
   country_code: z
     .string()
     .trim()
@@ -39,14 +44,14 @@ const createDriverSchema = z.object({
 });
 
 const addDriverSchema = z.object({
-  full_name: z.string().trim().min(1, "Enter a full name.").max(255),
+  full_name: z.string().trim().min(1, "Enter a full name.").max(255, "Keep the name shorter."),
   email: z.string().trim().toLowerCase().email("Enter a valid email."),
   phone: z
     .string()
     .trim()
-    .max(32)
+    .max(32, "Enter a phone number of up to 32 characters.")
     .transform((v) => (v === "" ? null : v)),
-  service_city: z.string().trim().min(1, "Enter a city.").max(128),
+  service_city: z.string().trim().min(1, "Enter a city.").max(128, "Keep the city shorter."),
 });
 
 /**
@@ -61,7 +66,8 @@ export async function addDriverAction(formData: FormData): Promise<ActionResult>
     phone: field("phone"),
     service_city: field("service_city"),
   });
-  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Check the details." };
+  if (!parsed.success)
+    return { error: formProblem(parsed.error, ["full_name", "email", "phone", "service_city"]) };
   let driverId: string | undefined;
   try {
     const { data } = await createApiClient(await getSessionToken()).POST("/api/v1/admin/drivers", {
@@ -96,7 +102,7 @@ export async function editDriverAction(formData: FormData): Promise<ActionResult
       license_number: z
         .string()
         .trim()
-        .max(128)
+        .max(128, "Keep the licence number under 128 characters.")
         .transform((v) => (v === "" ? null : v)),
     })
     .safeParse({
@@ -106,7 +112,9 @@ export async function editDriverAction(formData: FormData): Promise<ActionResult
       country_code: formData.get("country_code") ?? "",
     });
   if (!parsed.success)
-    return { error: parsed.error.issues[0]?.message ?? "Check the driver details." };
+    return {
+      error: formProblem(parsed.error, ["license_number", "service_city", "country_code"]),
+    };
   const { user_id: driver_profile_id, ...body } = parsed.data;
   try {
     await createApiClient(await getSessionToken()).PATCH(
@@ -128,7 +136,11 @@ const YEAR = "Enter the year as four digits, from 1980.";
 
 const createVehicleSchema = z.object({
   user_id: z.string().uuid("Pick the driver"),
-  plate_number: z.string().trim().min(2, "Plate number is required").max(32),
+  plate_number: z
+    .string()
+    .trim()
+    .min(2, "Enter the plate number.")
+    .max(32, "Keep the plate number under 32 characters."),
   plate_country_code: z
     .string()
     .trim()
@@ -138,12 +150,12 @@ const createVehicleSchema = z.object({
   make: z
     .string()
     .trim()
-    .max(80)
+    .max(80, "Keep the make under 80 characters.")
     .transform((v) => (v === "" ? null : v)),
   model: z
     .string()
     .trim()
-    .max(80)
+    .max(80, "Keep the model under 80 characters.")
     .transform((v) => (v === "" ? null : v)),
   year: z
     .string()
@@ -153,7 +165,7 @@ const createVehicleSchema = z.object({
   color: z
     .string()
     .trim()
-    .max(40)
+    .max(40, "Keep the colour under 40 characters.")
     .transform((v) => (v === "" ? null : v)),
 });
 
@@ -170,7 +182,16 @@ export async function addCarAction(formData: FormData): Promise<ActionResult> {
     color: formData.get("color") ?? "",
   });
   if (!parsed.success)
-    return { error: parsed.error.issues[0]?.message ?? "Check the car details." };
+    return {
+      error: formProblem(parsed.error, [
+        "plate_number",
+        "plate_country_code",
+        "make",
+        "model",
+        "year",
+        "color",
+      ]),
+    };
   const { user_id, ...vehicle } = parsed.data;
   try {
     await createApiClient(await getSessionToken()).POST(

@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { CATEGORY_LABELS, PARTY_CATEGORIES, formatWat, referenceText } from "./labels";
+import {
+  CATEGORY_LABELS,
+  PARTY_CATEGORIES,
+  STAFF_STATUS,
+  STAFF_TOPIC,
+  formatWat,
+  referenceText,
+} from "./labels";
 
 describe("complaint labels", () => {
   it("shows times in Nigeria time regardless of the server clock", () => {
@@ -14,6 +21,15 @@ describe("complaint labels", () => {
     for (const category of [...PARTY_CATEGORIES.driver, ...PARTY_CATEGORIES.advertiser]) {
       expect(CATEGORY_LABELS[category]).toBeTruthy();
     }
+  });
+});
+
+describe("staff words", () => {
+  it("names every topic and state the staff's way", () => {
+    for (const category of Object.keys(CATEGORY_LABELS) as (keyof typeof CATEGORY_LABELS)[])
+      expect(STAFF_TOPIC[category]).toBeTruthy();
+    expect(STAFF_TOPIC.pay_or_payout).toBe("Pay");
+    expect(STAFF_STATUS.resolved).toBe("Resolved");
   });
 });
 

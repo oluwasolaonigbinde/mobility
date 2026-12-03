@@ -2,7 +2,7 @@ from datetime import datetime
 from typing import Any, Literal
 from uuid import UUID
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app.core.staff_access import StaffDepartment
 
@@ -44,12 +44,20 @@ class RecordActivityDetails(BaseModel):
     valid_until: datetime | None = None
 
 
+class RecordActivityCampaign(BaseModel):
+    id: UUID
+    name: str
+
+
 class RecordActivityRead(BaseModel):
     id: UUID
     occurred_at: datetime
     action: str
     actor: RecordActivityActor
     details: RecordActivityDetails
+    campaign: RecordActivityCampaign | None = Field(
+        default=None, description="The campaign the event is about, from the audited record"
+    )
 
 
 class RecordActivityListResponse(BaseModel):

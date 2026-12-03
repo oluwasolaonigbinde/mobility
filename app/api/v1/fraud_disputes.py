@@ -24,6 +24,7 @@ from app.services.fraud_disputes import (
     PUBLIC_REASONS,
     PUBLIC_STATUS,
     create_driver_dispute,
+    dispute_row_details,
     list_admin_disputes,
     list_driver_holds,
     reply_to_dispute,
@@ -129,10 +130,14 @@ async def admin_get_fraud_disputes(
     from app.services.admin_worklist_reads import staff_names
 
     names, _ = await staff_names(session, {item.driver_profile_id for item in items}, set())
+    details = await dispute_row_details(session, items)
     return AdminFraudDisputeList(
         items=[
             admin_dispute_response(item).model_copy(
-                update={"driver_name": names.get(item.driver_profile_id)}
+                update={
+                    "driver_name": names.get(item.driver_profile_id),
+                    **details.get(item.id, {}),
+                }
             )
             for item in items
         ],

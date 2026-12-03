@@ -14,13 +14,13 @@ from typing import Any
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import Select, func, select
+from sqlalchemy import Select, exists, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette import status
 
 from app.core.errors import AppError
-from app.core.staff_access import StaffDepartment
+from app.core.staff_access import Capability, StaffDepartment
 from app.models.campaign import Campaign
 from app.models.campaign_assignment import CampaignAssignment, CampaignAssignmentStatus
 from app.models.complaint import (
@@ -38,6 +38,7 @@ from app.models.payout import EarningsLedgerEntry, EarningsLedgerEntryType
 from app.models.trip import TripSession
 from app.models.user import User
 from app.schemas.complaints import ComplaintCategory
+from app.services.admin_authorization import require_active_admin
 from app.services.audit import create_audit_event
 from app.services.notifications import (
     create_advertiser_business_notifications,
@@ -228,14 +229,21 @@ def complaint_reference_id(complaint: Complaint) -> UUID | None:
 async def _notify_staff(
     session: AsyncSession, complaint: Complaint, message: ComplaintMessage
 ) -> None:
-    """Notify Customer Service (else Super Admin) in the app (REQ-346)."""
+    """Notify Customer Service (else Super Admin) in the app (REQ-346). A
+    request to cancel a campaign that can still be cancelled is Operations'
+    record, so its notice goes to Operations (else Super Admin) and carries
+    the campaign, whose page it opens (REQ-346 round 3 A7)."""
     department = StaffDepartment.CUSTOMER_SERVICE.value
+    payload = {"complaint_id": str(complaint.id)}
+    if await with_operations_ids(session, {complaint.id}):
+        department = StaffDepartment.OPERATIONS.value
+        payload["campaign_id"] = str(complaint.campaign_id)
     for recipient in await staff_notice_recipients(session, department):
         await create_notification(
             session,
             recipient_user_id=recipient,
             type_key=NotificationType.COMPLAINT_RECEIVED,
-            payload={"complaint_id": str(complaint.id)},
+            payload=payload,
             dedupe_key=f"complaint:received:v1:{message.id}:in_app",
             staff_department=department,
         )
@@ -305,6 +313,28 @@ async def _first_message(session: AsyncSession, complaint_id: UUID) -> Complaint
         .where(ComplaintMessage.complaint_id == complaint_id)
         .order_by(ComplaintMessage.created_at, ComplaintMessage.id)
         .limit(1)
+    )
+
+
+async def with_operations_ids(session: AsyncSession, complaint_ids: set[UUID]) -> set[UUID]:
+    """The complaints Operations holds now as cancellation requests (REQ-346 round 3 A7)."""
+    from app.services.work_sources import cancellation_request_clause
+
+    if not complaint_ids:
+        return set()
+    return set(
+        await session.scalars(
+            select(Complaint.id).where(
+                Complaint.id.in_(complaint_ids), cancellation_request_clause()
+            )
+        )
+    )
+
+
+def _with_operations_error() -> AppError:
+    return _conflict(
+        "COMPLAINT_WITH_OPERATIONS",
+        "Operations is deciding this cancellation request; it closes when they answer",
     )
 
 
@@ -499,7 +529,10 @@ async def reply_as_staff(
     message: str,
     resolve: bool,
     client_request_id: UUID,
+    operations_answer: bool = False,
 ) -> ComplaintResult:
+    """`operations_answer`: Operations itself answers a cancellation request it
+    holds, so the with-Operations refusal does not apply."""
     body = message.strip()
     target = ComplaintStatus.RESOLVED if resolve else ComplaintStatus.ANSWERED
     complaint = await _lock_owned(session, complaint_id, None)
@@ -514,6 +547,8 @@ async def reply_as_staff(
         raise _conflict(
             "COMPLAINT_MESSAGE_REPLAY_CONFLICT", "An earlier reply used this request differently"
         )
+    if resolve and not operations_answer and await with_operations_ids(session, {complaint.id}):
+        raise _with_operations_error()
     if await _message_count(session, complaint.id) >= MESSAGE_LIMIT:
         raise _conflict("COMPLAINT_MESSAGE_LIMIT", "This conversation has reached its limit")
     now = _now()
@@ -563,12 +598,19 @@ async def update_as_staff(
     complaint_id: UUID,
     fields: set[str],
     new_status: str | None,
+    operations_answer: bool = False,
 ) -> ComplaintResult:
     complaint = await _lock_owned(session, complaint_id, None)
     status_before = complaint.status
     status_after = new_status if "status" in fields and new_status is not None else status_before
     if status_after == status_before:
         return ComplaintResult(complaint, False)
+    if (
+        status_after == ComplaintStatus.RESOLVED.value
+        and not operations_answer
+        and await with_operations_ids(session, {complaint.id})
+    ):
+        raise _with_operations_error()
     now = _now()
     complaint.status = status_after
     if status_after != status_before:
@@ -598,6 +640,73 @@ async def update_as_staff(
             f"complaint:resolved:v1:{complaint.id}:{complaint.revision}",
         )
     return ComplaintResult(complaint, True)
+
+
+async def answer_and_resolve(
+    session: AsyncSession,
+    *,
+    actor_user_id: UUID,
+    complaint_id: UUID,
+    message: str,
+    client_request_id: UUID,
+) -> ComplaintResult:
+    """Operations' answer to a cancellation request: send `message` and
+    resolve; a full conversation is resolved without the message."""
+    complaint = await _lock_owned(session, complaint_id, None)
+    replayed = await _existing_message(session, complaint.id, actor_user_id, client_request_id)
+    if replayed is None and await _message_count(session, complaint.id) >= MESSAGE_LIMIT:
+        return await update_as_staff(
+            session,
+            actor_user_id=actor_user_id,
+            complaint_id=complaint.id,
+            fields={"status"},
+            new_status=ComplaintStatus.RESOLVED.value,
+            operations_answer=True,
+        )
+    return await reply_as_staff(
+        session,
+        actor_user_id=actor_user_id,
+        complaint_id=complaint.id,
+        message=message,
+        resolve=True,
+        client_request_id=client_request_id,
+        operations_answer=True,
+    )
+
+
+KEEP_RUNNING_REPLY = "Your campaign is still running. Reply here if you still want to cancel it."
+
+
+async def keep_campaign_running(
+    session: AsyncSession, *, actor_user_id: UUID, complaint_id: UUID, client_request_id: UUID
+) -> ComplaintResult:
+    """Operations declines a cancellation request: the advertiser is told the
+    campaign keeps running and the request is resolved (REQ-346 round 3 A7).
+    The Operations authority is rechecked first, inside the transaction."""
+    await require_active_admin(session, actor_user_id, capability=Capability.CAMPAIGNS_OPERATE)
+    complaint = await _lock_owned(session, complaint_id, None)
+    replayed = await _existing_message(session, complaint.id, actor_user_id, client_request_id)
+    if replayed is None and not await with_operations_ids(session, {complaint.id}):
+        raise _conflict(
+            "COMPLAINT_NOT_WITH_OPERATIONS", "This is not a cancellation request Operations holds"
+        )
+    result = await answer_and_resolve(
+        session,
+        actor_user_id=actor_user_id,
+        complaint_id=complaint.id,
+        message=KEEP_RUNNING_REPLY,
+        client_request_id=client_request_id,
+    )
+    if result.changed:
+        await create_audit_event(
+            session,
+            actor_user_id=actor_user_id,
+            action="admin.cancellation_request.kept_running",
+            entity_type="complaint",
+            entity_id=str(complaint.id),
+            metadata={"campaign_id": str(complaint.campaign_id), "revision": complaint.revision},
+        )
+    return result
 
 
 # ---------------------------------------------------------------- reads
@@ -659,6 +768,36 @@ async def list_owned_complaints(
     )
 
 
+PREVIEW_LENGTH = 120
+
+
+def _one_line(text: str) -> str:
+    line = " ".join(text.split())
+    if len(line) <= PREVIEW_LENGTH:
+        return line
+    return line[: PREVIEW_LENGTH - 1].rstrip() + "\u2026"
+
+
+async def latest_message_previews(
+    session: AsyncSession, complaint_ids: set[UUID]
+) -> dict[UUID, str]:
+    """Each conversation's latest message as one short line, for the staff
+    Inbox rows only (W5); one query for the page."""
+    if not complaint_ids:
+        return {}
+    rows = await session.execute(
+        select(ComplaintMessage.complaint_id, ComplaintMessage.body)
+        .where(ComplaintMessage.complaint_id.in_(complaint_ids))
+        .distinct(ComplaintMessage.complaint_id)
+        .order_by(
+            ComplaintMessage.complaint_id,
+            ComplaintMessage.created_at.desc(),
+            ComplaintMessage.id.desc(),
+        )
+    )
+    return {complaint_id: _one_line(body) for complaint_id, body in rows.all()}
+
+
 async def complaint_messages(session: AsyncSession, complaint_id: UUID) -> list[ComplaintMessage]:
     return list(
         await session.scalars(
@@ -687,6 +826,47 @@ async def get_complaint(session: AsyncSession, complaint_id: UUID) -> Complaint:
     return complaint
 
 
+def _queue_filters(queue: str | None) -> list[Any]:
+    from app.services.work_sources import (
+        cancellation_request_clause,
+        complaint_needs_reply_clause,
+    )
+
+    if queue == "needs_reply":
+        return [complaint_needs_reply_clause()]
+    if queue == "waiting":
+        return [
+            Complaint.status == ComplaintStatus.ANSWERED.value,
+            ~cancellation_request_clause(),
+        ]
+    if queue == "with_operations":
+        return [cancellation_request_clause()]
+    if queue == "resolved":
+        return [Complaint.status == ComplaintStatus.RESOLVED.value]
+    return []
+
+
+def _party_search(search: str) -> list[Any]:
+    """Driver or company name contains `search`."""
+    term = search.strip()
+    if not term:
+        return []
+    pattern = "%" + term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+    return [
+        or_(
+            exists().where(
+                DriverProfile.id == Complaint.driver_profile_id,
+                User.id == DriverProfile.user_id,
+                User.full_name.ilike(pattern, escape="\\"),
+            ),
+            exists().where(
+                AdvertiserOrganization.id == Complaint.advertiser_organization_id,
+                AdvertiserOrganization.name.ilike(pattern, escape="\\"),
+            ),
+        )
+    ]
+
+
 async def list_staff_complaints(
     session: AsyncSession,
     *,
@@ -697,8 +877,18 @@ async def list_staff_complaints(
     user_id: UUID | None = None,
     organization_id: UUID | None = None,
     oldest_first: bool = False,
+    queue: str | None = None,
+    category: str | None = None,
+    campaign_id: UUID | None = None,
+    search: str = "",
 ) -> tuple[list[Complaint], int]:
-    filters = []
+    """`queue` is the Inbox split; `needs_reply` and `with_operations` are the
+    `complaints` and `cancellation_requests` sources' own clauses."""
+    filters: list[Any] = [*_queue_filters(queue), *_party_search(search)]
+    if category is not None:
+        filters.append(Complaint.category == category)
+    if campaign_id is not None:
+        filters.append(Complaint.campaign_id == campaign_id)
     if user_id is not None:
         filters.append(Complaint.raised_by_user_id == user_id)
     if organization_id is not None:

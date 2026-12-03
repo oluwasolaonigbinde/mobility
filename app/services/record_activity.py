@@ -30,12 +30,18 @@ from app.models.audit import AuditEvent, AuditEventSubjectResolution
 from app.models.billing import (
     BudgetCampaignTransition,
     CampaignFinancialAuthorization,
+    CommercialTerms,
+    Invoice,
+    PaymentReceipt,
     ProductionStart,
+    ReceiptAllocation,
+    RefundSettlement,
 )
 from app.models.campaign import Campaign, CampaignCreative, CampaignStatus, CreativeStatus
 from app.models.campaign_assignment import CampaignAssignment, CampaignAssignmentStatus
 from app.models.campaign_cancellation import CampaignCancellation
 from app.models.campaign_change import CampaignChangeRequest
+from app.models.campaign_enquiry import CampaignEnquiry
 from app.models.driver import DriverOnboardingStatus, DriverProfile
 from app.models.driver_application import DriverApplicationStatus
 from app.models.kyc import KycReviewReason, VehicleReviewReason
@@ -136,12 +142,20 @@ ACTIVITY_ACTIONS: dict[str, dict[str, frozenset[str]]] = {
     "billing.production.started": {},
     "billing.budget.paused": {},
     "billing.budget.resumed": {},
+    # Advertiser money (REQ-346 round 3): on the company and its campaign.
+    "billing.invoice.issued": {},
+    "billing.receipt.observed": {},
+    "billing.receipt.reversed": {},
+    "billing.receipt.not_received": {},
+    "billing.refund.recorded": {},
+    "billing.credit_settlement.recorded": {},
     # Company.
     "admin.advertiser_organization.created": {},
     "advertiser_company_profile.updated": {},
     "advertiser.login_invite.sent": {},
     "advertiser.login_invite.replaced": {},
     "advertiser.login_invite.completed": {},
+    "campaign_enquiry.converted": {},
 }
 
 # Audited entity -> (model, its campaign column): how a campaign's events bind.
@@ -164,6 +178,8 @@ _CAMPAIGN_ENTITIES: dict[str, tuple[Any, Any]] = {
         CampaignPayoutRuleRevision,
         CampaignPayoutRuleRevision.campaign_id,
     ),
+    "invoice": (Invoice, Invoice.campaign_id),
+    "refund_settlement": (RefundSettlement, RefundSettlement.campaign_id),
 }
 
 
@@ -175,6 +191,7 @@ class ActivityRow:
     actor_kind: ActorKind
     actor_name: str | None
     details: dict[str, Any]
+    campaign: dict[str, Any] | None = None
 
 
 def _not_found() -> AppError:
@@ -189,10 +206,30 @@ def _entity_in(entity_type: str, ids) -> ColumnElement[bool]:
     return (AuditEvent.entity_type == entity_type) & AuditEvent.entity_id.in_(ids)
 
 
-def _campaign_binding(campaign_ids) -> ColumnElement[bool]:
-    """Events on the campaign row or on an entity whose own row names it."""
+def _receipt_campaigns():
+    """(receipt id, campaign id, campaign name): the campaigns a payment was
+    allocated to, through its allocations' accepted terms (walk W2)."""
+    return (
+        select(ReceiptAllocation.receipt_id, Campaign.id, Campaign.name)
+        .join(CommercialTerms, CommercialTerms.id == ReceiptAllocation.commercial_terms_id)
+        .join(Campaign, Campaign.id == CommercialTerms.campaign_id)
+    )
 
-    clauses = [_entity_in("campaign", select(cast(Campaign.id, String)).where(campaign_ids))]
+
+def _campaign_binding(campaign_ids) -> ColumnElement[bool]:
+    """Events on the campaign row, on an entity whose own row names it, or on
+    a payment allocated to it."""
+
+    clauses = [
+        _entity_in("campaign", select(cast(Campaign.id, String)).where(campaign_ids)),
+        _entity_in(
+            "payment_receipt",
+            select(cast(ReceiptAllocation.receipt_id, String))
+            .join(CommercialTerms, CommercialTerms.id == ReceiptAllocation.commercial_terms_id)
+            .join(Campaign, Campaign.id == CommercialTerms.campaign_id)
+            .where(campaign_ids),
+        ),
+    ]
     for entity_type, (model, column) in _CAMPAIGN_ENTITIES.items():
         clauses.append(
             _entity_in(
@@ -236,16 +273,19 @@ async def _binding(
         # company: a login that later moved keeps its old invites out.
         _entity_in("user", members)
         & (AuditEvent.event_metadata["organization_id"].as_string() == str(record_id)),
+        # Its campaigns' events, each bound through the audited row's campaign.
+        _campaign_binding(Campaign.organization_id == record_id),
         _entity_in(
-            "campaign",
-            select(cast(Campaign.id, String)).where(Campaign.organization_id == record_id),
+            "payment_receipt",
+            select(cast(PaymentReceipt.id, String)).where(
+                PaymentReceipt.organization_id == record_id
+            ),
         ),
-        # A cancellation is audited on its own row, bound through its campaign.
         _entity_in(
-            "campaign_cancellation",
-            select(cast(CampaignCancellation.id, String))
-            .join(Campaign, Campaign.id == CampaignCancellation.campaign_id)
-            .where(Campaign.organization_id == record_id),
+            "campaign_enquiry",
+            select(cast(CampaignEnquiry.id, String)).where(
+                CampaignEnquiry.organization_id == record_id
+            ),
         ),
     )
 
@@ -319,6 +359,8 @@ async def list_record_activity(
             AuditEvent.event_metadata,
             User.role,
             User.full_name,
+            AuditEvent.entity_type,
+            AuditEvent.entity_id,
         )
         .outerjoin(User, User.id == AuditEvent.actor_user_id)
         .where(*filters)
@@ -326,15 +368,78 @@ async def list_record_activity(
         .limit(limit)
         .offset(offset)
     )
+    events = result.all()
+    campaigns = await _event_campaigns(
+        session, [(row.entity_type, row.entity_id) for row in events]
+    )
+    if record_type == "campaign":
+        # On a campaign's own tab a payment row is about that campaign, also
+        # when the payment was split over several of the company's campaigns.
+        this = await session.get(Campaign, record_id)
+        assert this is not None
+        for row in events:
+            if row.entity_type == "payment_receipt":
+                campaigns[(row.entity_type, row.entity_id)] = {"id": this.id, "name": this.name}
     rows = [
         ActivityRow(
             id=event_id,
             occurred_at=created_at,
             action=action,
             actor_kind=_actor_kind(role),
-            actor_name=full_name if role is not None else None,
+            # D38: automatic system actions read as Cardvert.
+            actor_name=full_name if role is not None else "Cardvert",
             details=activity_details(action, metadata),
+            campaign=campaigns.get((entity_type, entity_id)),
         )
-        for event_id, created_at, action, metadata, role, full_name in result.all()
+        for event_id, created_at, action, metadata, role, full_name, entity_type, entity_id in (
+            events
+        )
     ]
     return rows, int(total or 0)
+
+
+async def _payment_campaigns(
+    session: AsyncSession, ids: set[UUID]
+) -> dict[tuple[str, str], dict[str, Any]]:
+    """A payment names its campaign only when all of it went to one campaign."""
+    named: dict[str, set[tuple[UUID, str]]] = {}
+    query = _receipt_campaigns().where(ReceiptAllocation.receipt_id.in_(ids))
+    for receipt_id, campaign_id, name in (await session.execute(query)).tuples():
+        named.setdefault(str(receipt_id), set()).add((campaign_id, name))
+    found: dict[tuple[str, str], dict[str, Any]] = {}
+    for receipt_id, options in named.items():
+        if len(options) == 1:
+            [(campaign_id, name)] = options
+            found[("payment_receipt", receipt_id)] = {"id": campaign_id, "name": name}
+    return found
+
+
+async def _event_campaigns(
+    session: AsyncSession, entities: list[tuple[str, str]]
+) -> dict[tuple[str, str], dict[str, Any]]:
+    """The campaign each event is about, read from the audited row itself
+    (an invoice's campaign comes from the invoice), never from metadata."""
+    wanted: dict[str, set[UUID]] = {}
+    for entity_type, entity_id in entities:
+        if entity_type in {"campaign", "payment_receipt"} or entity_type in _CAMPAIGN_ENTITIES:
+            try:
+                wanted.setdefault(entity_type, set()).add(UUID(entity_id))
+            except ValueError:
+                continue
+    found: dict[tuple[str, str], dict[str, Any]] = {}
+    for entity_type, ids in wanted.items():
+        if entity_type == "payment_receipt":
+            found.update(await _payment_campaigns(session, ids))
+            continue
+        if entity_type == "campaign":
+            query = select(Campaign.id, Campaign.id, Campaign.name).where(Campaign.id.in_(ids))
+        else:
+            model, column = _CAMPAIGN_ENTITIES[entity_type]
+            query = (
+                select(model.id, Campaign.id, Campaign.name)
+                .join(Campaign, Campaign.id == column)
+                .where(model.id.in_(ids))
+            )
+        for entity_id, campaign_id, name in (await session.execute(query)).tuples():
+            found[(entity_type, str(entity_id))] = {"id": campaign_id, "name": name}
+    return found

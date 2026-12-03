@@ -132,7 +132,9 @@ def test_cancellation_request_is_a_visible_idempotent_support_thread_only(
             assert await session.scalar(select(func.count()).select_from(ComplaintMessage)) == 1
             notices = list(await session.scalars(select(Notification)))
             assert len(notices) == 2
-            assert all(notice.payload == {"complaint_id": identity} for notice in notices)
+            # Operations' record: the notice carries the campaign whose page it opens.
+            expected = {"complaint_id": identity, "campaign_id": str(graph.campaign.id)}
+            assert all(notice.payload == expected for notice in notices)
 
     asyncio.run(counts())
 

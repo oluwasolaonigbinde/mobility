@@ -111,13 +111,12 @@ async def _lock_cancellation_campaign(
     return campaign
 
 
-def _request_fingerprint(campaign_id, payload, *, complaint_id):
+def _request_fingerprint(campaign_id, payload):
     return _digest(
         {
             "campaign_id": str(campaign_id),
             "client_request_id": str(payload.client_request_id),
             "reason": payload.reason,
-            "complaint_id": str(complaint_id) if complaint_id else None,
         }
     )
 
@@ -129,7 +128,6 @@ async def request_campaign_cancellation(
     campaign_id: UUID,
     payload: CampaignCancellationCreate,
     actor_session_version: int,
-    complaint_id: UUID | None = None,
 ) -> CampaignCancellation:
     """D7: only Terrax staff cancel a whole campaign, on the advertiser's request."""
     campaign = await _lock_cancellation_campaign(
@@ -138,7 +136,7 @@ async def request_campaign_cancellation(
         campaign_id=campaign_id,
         actor_session_version=actor_session_version,
     )
-    fingerprint = _request_fingerprint(campaign_id, payload, complaint_id=complaint_id)
+    fingerprint = _request_fingerprint(campaign_id, payload)
     existing = await session.scalar(
         select(CampaignCancellation).where(CampaignCancellation.campaign_id == campaign_id)
     )
@@ -153,8 +151,6 @@ async def request_campaign_cancellation(
             "CAMPAIGN_CANCELLATION_CONFLICT",
             "This campaign already has a different immutable cancellation",
         )
-    if complaint_id is not None:
-        await _validate_cancellation_complaint(session, campaign, complaint_id)
     if campaign.status not in {
         CampaignStatus.APPROVED.value,
         CampaignStatus.ACTIVE.value,
@@ -184,11 +180,13 @@ async def request_campaign_cancellation(
             session, terms
         )
         remaining_cash, held_allocations = await _cash_held_for_terms(session, terms.id)
-        if (
-            funding_authorized_at is not None
-            and eligibility_ends_at is not None
-            and _aware(now) < _aware(eligibility_ends_at)
-            and remaining_cash > 0
+        # Q24: the refund window starts at the cash that authorises production
+        # (full funding). Before it, no production can have begun and the
+        # window has not started, so all cash held is refundable (walk W1).
+        window_not_started = funding_authorized_at is None
+        if remaining_cash > 0 and (
+            window_not_started
+            or (eligibility_ends_at is not None and _aware(now) < _aware(eligibility_ends_at))
         ):
             disposition = CampaignCancellationDisposition.CASH_REFUND_DUE
             refundable_amount = remaining_cash
@@ -354,44 +352,33 @@ async def request_campaign_cancellation(
             "disposition": disposition.value,
         },
     )
-    await _reply_to_cancellation(session, cancellation, complaint_id)
+    await _answer_cancellation_requests(session, cancellation)
     return cancellation
 
 
-async def _reply_to_cancellation(session, cancellation, complaint_id):
-    if complaint_id is None:
-        return
-    from app.services.complaints import reply_as_staff
-
-    await reply_as_staff(
-        session,
-        actor_user_id=cancellation.requested_by_user_id,
-        complaint_id=complaint_id,
-        message="The campaign has been cancelled.",
-        resolve=False,
-        client_request_id=uuid5(NAMESPACE_URL, f"cardvert:campaign-cancelled:{cancellation.id}"),
-    )
-
-
-async def _validate_cancellation_complaint(session, campaign, complaint_id):
-    from app.models.complaint import Complaint, ComplaintParty, ComplaintReferenceType
+async def _answer_cancellation_requests(session, cancellation):
+    """Every open request to cancel this campaign is answered and resolved
+    (REQ-346 round 3 A7); a full conversation is resolved without the reply."""
+    from app.models.complaint import Complaint, ComplaintStatus
     from app.schemas.complaints import ComplaintCategory
+    from app.services.complaints import answer_and_resolve
 
-    complaint = await session.scalar(
-        select(Complaint)
+    requests = await session.scalars(
+        select(Complaint.id)
         .where(
-            Complaint.id == complaint_id,
-            Complaint.party == ComplaintParty.ADVERTISER.value,
+            Complaint.campaign_id == cancellation.campaign_id,
             Complaint.category == ComplaintCategory.CAMPAIGN_CANCELLATION.value,
-            Complaint.reference_type == ComplaintReferenceType.CAMPAIGN.value,
-            Complaint.campaign_id == campaign.id,
-            Complaint.advertiser_organization_id == campaign.organization_id,
+            Complaint.status != ComplaintStatus.RESOLVED.value,
         )
-        .with_for_update()
+        .order_by(Complaint.id)
     )
-    if complaint is None:
-        raise _error(
-            "CAMPAIGN_CANCELLATION_REQUEST_NOT_FOUND",
-            "The cancellation request was not found for this campaign",
-            404,
+    for complaint_id in list(requests):
+        await answer_and_resolve(
+            session,
+            actor_user_id=cancellation.requested_by_user_id,
+            complaint_id=complaint_id,
+            message="The campaign has been cancelled.",
+            client_request_id=uuid5(
+                NAMESPACE_URL, f"cardvert:campaign-cancelled:{cancellation.id}"
+            ),
         )

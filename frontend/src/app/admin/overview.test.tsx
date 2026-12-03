@@ -37,7 +37,7 @@ const summary = (overrides: Record<string, unknown> = {}) => ({
   },
   sources: [
     { id: "quotes", department: "finance", count: 2, oldest_at: hoursAgo(50) },
-    { id: "batches", department: "finance", count: 1, oldest_at: hoursAgo(5) },
+    { id: "to_pay", department: "finance", count: 1, oldest_at: hoursAgo(5) },
     { id: "applications", department: "compliance", count: 0, oldest_at: null },
     { id: "complaints", department: "customer_service", count: 3, oldest_at: hoursAgo(2) },
     { id: "system_alerts", department: "super_admin", count: 1, oldest_at: hoursAgo(1) },
@@ -108,9 +108,9 @@ describe("Overview", () => {
       "href",
       "/admin/finance",
     );
-    expect(within(finance).getByRole("link", { name: "Quotes to send 2" })).toHaveAttribute(
+    expect(within(finance).getByRole("link", { name: "Quotations to send 2" })).toHaveAttribute(
       "href",
-      "/admin/finance?source=quotes",
+      "/admin/finance/payments?tab=quotations",
     );
     expect(finance).toHaveTextContent("3");
     expect(finance).toHaveTextContent("2 days");
@@ -141,7 +141,7 @@ describe("Overview", () => {
     expect(list.getByText("Compliance · since Sat 21 Nov")).toBeVisible();
     expect(list.getByText("1 car inactive for 7 days")).toBeVisible();
     expect(list.getByText("Operations")).toBeVisible();
-    expect(list.queryByText(/failed driver payment/)).toBeNull();
+    expect(list.queryByText(/failed payment/)).toBeNull();
   });
 
   it("says when nothing needs attention", async () => {

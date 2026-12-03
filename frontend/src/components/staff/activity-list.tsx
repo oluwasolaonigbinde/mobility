@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Pagination } from "@/components/ui/pagination";
 import { formatDateTime } from "@/lib/format";
 import { ACTIVITY_PAGE, type ActivityRow } from "@/lib/staff/activity";
@@ -10,7 +11,8 @@ const ACTOR: Record<ActivityRow["actor"]["kind"], string> = {
   staff: "Staff",
   driver: "Driver",
   advertiser: "Advertiser",
-  system: "System",
+  // D38: what no person did, Cardvert did (the server names it so; this is the fallback).
+  system: "Cardvert",
 };
 
 function detail(row: ActivityRow): string | undefined {
@@ -34,11 +36,14 @@ export function ActivityList({
   offset,
   retryHref,
   hrefFor,
+  campaigns = false,
 }: {
   page: { items: ActivityRow[]; total: number } | undefined;
   offset: number;
   retryHref: string;
   hrefFor: (offset: number) => string;
+  /** Name the campaign each row is about (a company's activity spans its campaigns). */
+  campaigns?: boolean;
 }) {
   if (!page) return <Unavailable retryHref={retryHref} />;
   const rows = page.items.flatMap((row) => {
@@ -54,9 +59,14 @@ export function ActivityList({
           return (
             <li key={row.id}>
               <span className="font-medium">{words}</span>
+              {campaigns && row.campaign ? (
+                <Link href={`/admin/campaigns/${row.campaign.id}`} className="staff-link">
+                  {row.campaign.name}
+                </Link>
+              ) : null}
               {more ? <span>{more}</span> : null}
               <span className="text-muted text-[0.8125rem]">
-                {row.actor.name ?? ACTOR[row.actor.kind] ?? "System"} ·{" "}
+                {row.actor.name ?? ACTOR[row.actor.kind] ?? "Cardvert"} ·{" "}
                 <time dateTime={row.occurred_at}>{formatDateTime(row.occurred_at)}</time>
               </span>
             </li>

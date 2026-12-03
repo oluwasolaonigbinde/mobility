@@ -19,6 +19,7 @@ from test_payout_reconciliation import _admins, _submitted_batch
 import app.services.disbursements as disbursement_service
 from app.adapters.crypto import EnvelopeCryptoProvider
 from app.adapters.disbursement import FakeDisbursementAdapter
+from app.core.errors import AppError
 from app.db.base import Base
 from app.models.disbursement import (
     PayoutAutomaticAlert,
@@ -28,11 +29,9 @@ from app.models.disbursement import (
 from app.models.payee import Payee, PayeeBankAccount, PayeeBankAccountVersion
 from app.models.payout import EarningsLedgerEntry
 from app.services.disbursements import (
-    approve_payout_batch,
     poll_payout_line,
     process_payout_submission_intent,
-    retry_failed_payout_lines,
-    submit_payout_batch,
+    retry_failed_payout_line,
 )
 from app.services.payees import (
     VerifiedBankAccountDetails,
@@ -166,20 +165,14 @@ def test_terminal_failure_releases_and_replacement_is_new_authority(
                 currency="NGN",
             )
             await _add_new_bank_version(session, graph)
-            replacement, replacement_lines = await retry_failed_payout_lines(
-                session,
-                reason="Focused staff payout action",
-                batch_id=original_batch.id,
-                actor_user_id=graph.admin.id,
-                adapter=adapter,
+            replacement, replacement_lines = await retry_failed_payout_line(
+                session, line_id=original.id, actor_user_id=graph.admin.id, adapter=adapter
             )
-            replay, replay_lines = await retry_failed_payout_lines(
-                session,
-                reason="Focused staff payout action",
-                batch_id=original_batch.id,
-                actor_user_id=graph.admin.id,
-                adapter=adapter,
-            )
+            with pytest.raises(AppError) as replay:
+                await retry_failed_payout_line(
+                    session, line_id=original.id, actor_user_id=graph.admin.id, adapter=adapter
+                )
+            assert replay.value.code == "PAYOUT_LINE_ALREADY_RETRIED"
             replacement_balance = await driver_money_balance(
                 session,
                 driver_profile_id=graph.profile.id,
@@ -190,20 +183,16 @@ def test_terminal_failure_releases_and_replacement_is_new_authority(
                 failed_balance,
                 replacement,
                 replacement_lines[0],
-                replay,
-                replay_lines[0],
                 replacement_balance,
             )
 
-    original, failed, replacement, child, replay, replay_child, reserved = asyncio.run(exercise())
+    original, failed, replacement, child, reserved = asyncio.run(exercise())
     assert original.status == "failed" and original.reservation_active is False
     assert failed.terminal_failed == failed.batch_payable == Decimal("100.00")
-    assert replacement.id == replay.id
-    assert child.id == replay_child.id
     assert child.predecessor_line_id == original.id
     assert child.bank_account_version_id != original.bank_account_version_id
     assert child.idempotency_key != original.idempotency_key
-    assert replacement.approved_by_user_id is None
+    assert replacement.approved_by_user_id == graph.admin.id
     assert reserved.reserved == Decimal("100.00")
     assert reserved.terminal_failed == reserved.batch_payable == Decimal("0.00")
 
@@ -217,7 +206,7 @@ def test_concurrent_replacement_requests_converge_to_one_child(
 
     async def prepare():
         async with postgis_db_sessionmaker() as session:
-            batch, lines, _ = await _submitted_batch(session, graph, checker, adapter)
+            _, lines, _ = await _submitted_batch(session, graph, checker, adapter)
             await _poll(
                 session,
                 adapter=adapter,
@@ -230,29 +219,27 @@ def test_concurrent_replacement_requests_converge_to_one_child(
             await session.commit()
             await _add_new_bank_version(session, graph)
             await session.commit()
-            return batch.id
+            return lines[0].id
 
-    async def replace(batch_id):
+    async def replace(line_id):
         async with postgis_db_sessionmaker() as session:
-            batch, lines = await retry_failed_payout_lines(
-                session,
-                reason="Focused staff payout action",
-                batch_id=batch_id,
-                actor_user_id=graph.admin.id,
-                adapter=adapter,
-            )
+            try:
+                await retry_failed_payout_line(
+                    session, line_id=line_id, actor_user_id=graph.admin.id, adapter=adapter
+                )
+            except AppError as error:
+                return error.code
             await session.commit()
-            return batch.id, lines[0].id
+            return "retried"
 
     async def race():
-        batch_id = await prepare()
+        line_id = await prepare()
         return await asyncio.wait_for(
-            asyncio.gather(replace(batch_id), replace(batch_id)),
+            asyncio.gather(replace(line_id), replace(line_id)),
             timeout=10,
         )
 
-    first, second = asyncio.run(race())
-    assert first == second
+    assert sorted(asyncio.run(race())) == ["PAYOUT_LINE_ALREADY_RETRIED", "retried"]
 
 
 @pytest.mark.parametrize("replacement_outcome", ["uncalled", "not_found", "failed"])
@@ -282,27 +269,11 @@ def test_late_old_success_cancels_safe_replacement_without_extra_cash(
             )
             await session.commit()
             await _add_new_bank_version(session, graph)
-            replacement, children = await retry_failed_payout_lines(
-                session,
-                reason="Focused staff payout action",
-                batch_id=original_batch.id,
-                actor_user_id=graph.admin.id,
-                adapter=adapter,
+            replacement, children = await retry_failed_payout_line(
+                session, line_id=original.id, actor_user_id=graph.admin.id, adapter=adapter
             )
             child = children[0]
             if replacement_outcome in {"not_found", "failed"}:
-                await approve_payout_batch(
-                    session,
-                    reason="Focused staff payout action",
-                    batch_id=replacement.id,
-                    actor_user_id=checker.id,
-                )
-                await submit_payout_batch(
-                    session,
-                    batch_id=replacement.id,
-                    actor_user_id=graph.admin.id,
-                    adapter=adapter,
-                )
                 intent_id = await session.scalar(
                     select(PayoutSubmissionIntent.id).where(
                         PayoutSubmissionIntent.payout_batch_line_id == child.id
@@ -404,24 +375,8 @@ def test_two_verified_successes_preserve_actual_cash_and_raise_one_alert(
             )
             await session.commit()
             await _add_new_bank_version(session, graph)
-            replacement, children = await retry_failed_payout_lines(
-                session,
-                reason="Focused staff payout action",
-                batch_id=original_batch.id,
-                actor_user_id=graph.admin.id,
-                adapter=adapter,
-            )
-            await approve_payout_batch(
-                session,
-                reason="Focused staff payout action",
-                batch_id=replacement.id,
-                actor_user_id=checker.id,
-            )
-            await submit_payout_batch(
-                session,
-                batch_id=replacement.id,
-                actor_user_id=graph.admin.id,
-                adapter=adapter,
+            _, children = await retry_failed_payout_line(
+                session, line_id=original.id, actor_user_id=graph.admin.id, adapter=adapter
             )
             child = children[0]
             intent_id = await session.scalar(

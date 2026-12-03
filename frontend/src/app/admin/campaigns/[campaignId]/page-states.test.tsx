@@ -28,7 +28,7 @@ vi.mock("../../entity-reads", () => ({
   readCampaign: mocks.campaign,
   readCampaignCommercial: mocks.commercial,
 }));
-vi.mock("../pay-terms-read", () => ({ readPayTerms: mocks.terms }));
+vi.mock("../pay-terms-read", () => ({ readPayTerms: mocks.terms, readPayoutRules: vi.fn() }));
 vi.mock("../actions", () => ({
   cancelCampaignAction: vi.fn(),
   decideCampaignAction: vi.fn(),
@@ -50,25 +50,10 @@ vi.mock("../../reports/report-actions", () => ({
   ReportDownloads: () => <p>Download</p>,
 }));
 vi.mock("../../compliance/auto-evidence", () => ({ ArtworkImage: () => <p>Artwork image</p> }));
-vi.mock("../pay-terms-section", () => ({
-  default: async ({ editable }: { editable: boolean }) => (
-    <p>{editable ? "Pay terms form" : "Pay terms figures"}</p>
-  ),
-}));
-vi.mock("../../billing/[campaignId]/content", () => ({
-  default: async () => <p>Campaign money</p>,
-}));
-vi.mock("../../billing/[campaignId]/invoices/[invoiceId]/content", () => ({
-  default: async () => <p>Invoice details</p>,
-}));
-vi.mock("../../billing/[campaignId]/closeout/content", () => ({
-  default: async () => <p>Close-out details</p>,
-}));
-vi.mock("../../hub-drawer", () => ({
-  HubDrawer: ({ title, children }: { title: string; children: React.ReactNode }) => (
-    <section role="dialog" aria-label={title}>
-      {children}
-    </section>
+vi.mock("./money/money-tab", () => ({
+  // The tab's own behaviour is tested in money/money-tab.test.tsx.
+  MoneyTab: async ({ commercial }: { commercial?: unknown }) => (
+    <p>{commercial ? "Campaign money" : "Campaign money unavailable"}</p>
   ),
 }));
 
@@ -165,7 +150,7 @@ it("names the company in the details when the header leaves it out, and says wha
   await page();
   expect(within(detail("Company")!).getByRole("link", { name: "PalmPay" })).toHaveAttribute(
     "href",
-    "/admin/advertisers/company",
+    "/admin/companies/company",
   );
   expect(detail("Cars on jobs")).toHaveTextContent("Unavailable");
   expect(detail("Production")).toHaveTextContent("Waiting for funding");
@@ -395,11 +380,10 @@ it("says results are unavailable, and offers no re-run or download without the r
   expect(screen.queryByRole("columnheader", { name: "Version" })).toBeNull();
 });
 
-it("shows the money figures to staff without Finance's forms, or says they are unavailable", async () => {
+it("hands the Money tab no money when it can't be read", async () => {
   setup([], {}, new Error("offline"));
   await page({ tab: "money" });
-  expect(screen.getAllByRole("alert")[0]).toHaveTextContent("Unavailable");
-  expect(screen.getByText("Pay terms figures")).toBeVisible();
+  expect(screen.getByText("Campaign money unavailable")).toBeVisible();
 });
 
 it("lists the campaign's activity on its own tab", async () => {

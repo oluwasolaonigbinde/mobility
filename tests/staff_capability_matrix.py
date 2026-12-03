@@ -11,6 +11,7 @@ P = "/api/v1/admin"
 
 STAFF_ROUTE_CAPABILITIES: dict[tuple[str, str], frozenset[str]] = {
     ("GET", P + "/advertiser-organizations"): frozenset({"staff.read"}),
+    ("GET", P + "/advertiser-organizations/{organization_id}"): frozenset({"staff.read"}),
     # M1
     ("POST", P + "/users"): frozenset({"staff.manage", "drivers.manage"}),
     ("GET", P + "/advertiser-organizations/{organization_id}/members"): frozenset({"staff.read"}),
@@ -52,8 +53,11 @@ STAFF_ROUTE_CAPABILITIES: dict[tuple[str, str], frozenset[str]] = {
     ("GET", P + "/billing"): frozenset({"staff.read"}),
     ("POST", P + "/billing/manual-transfers"): frozenset({"receipts.manage"}),
     ("POST", P + "/invoice-issuer-profiles"): frozenset({"invoices.manage"}),
-    ("POST", P + "/invoices"): frozenset({"invoices.manage"}),
-    ("POST", P + "/invoices/{invoice_id}/issue"): frozenset({"invoices.manage"}),
+    ("POST", P + "/campaigns/{campaign_id}/invoice"): frozenset({"invoices.manage"}),
+    ("GET", P + "/invoices"): frozenset({"staff.read"}),
+    ("GET", P + "/receipts"): frozenset({"staff.read"}),
+    ("GET", P + "/money-queues"): frozenset({"staff.read"}),
+    ("GET", P + "/finance-summary"): frozenset({"staff.read"}),
     ("POST", P + "/campaigns/{campaign_id}/financial-authority"): frozenset({"funding.approve"}),
     ("POST", P + "/campaigns/{campaign_id}/production-start"): frozenset({"campaigns.operate"}),
     ("POST", P + "/receipts/{receipt_id}/reverse"): frozenset({"receipts.manage"}),
@@ -79,6 +83,7 @@ STAFF_ROUTE_CAPABILITIES: dict[tuple[str, str], frozenset[str]] = {
     ("POST", P + "/campaign-change-requests/{request_id}/reject"): frozenset({"campaigns.operate"}),
     ("GET", P + "/campaign-enquiries"): frozenset({"staff.read"}),
     ("GET", P + "/campaign-enquiries/{enquiry_id}"): frozenset({"staff.read"}),
+    ("POST", P + "/campaign-enquiries/{enquiry_id}/close"): frozenset({"advertisers.manage"}),
     ("POST", P + "/campaign-enquiries/{enquiry_id}/create-advertiser"): frozenset(
         {"advertisers.manage"}
     ),
@@ -102,6 +107,7 @@ STAFF_ROUTE_CAPABILITIES: dict[tuple[str, str], frozenset[str]] = {
     ("GET", P + "/complaints/{complaint_id}"): frozenset({"staff.read"}),
     ("POST", P + "/complaints/{complaint_id}/messages"): frozenset({"complaints.handle"}),
     ("PATCH", P + "/complaints/{complaint_id}"): frozenset({"complaints.handle"}),
+    ("POST", P + "/complaints/{complaint_id}/keep-running"): frozenset({"campaigns.operate"}),
     ("POST", P + "/drivers/{driver_profile_id}/phone-verification"): frozenset(
         {"driver_contact.manage"}
     ),
@@ -110,22 +116,13 @@ STAFF_ROUTE_CAPABILITIES: dict[tuple[str, str], frozenset[str]] = {
     ("POST", P + "/manual-driver-contact-tasks/{task_id}/complete"): frozenset(
         {"driver_contact.manage"}
     ),
-    ("POST", P + "/payout-batches"): frozenset({"payouts.prepare"}),
     ("GET", P + "/payout-batches/eligible"): frozenset({"staff.read"}),
-    ("POST", P + "/payout-batches/selection-preview"): frozenset({"payouts.prepare"}),
-    ("GET", P + "/payout-batches/summaries"): frozenset({"staff.read"}),
-    ("GET", P + "/payout-batches/lines/{line_id}/history"): frozenset({"staff.read"}),
-    ("GET", P + "/payout-batches/{batch_id}/detail"): frozenset({"staff.read"}),
+    ("POST", P + "/payout-batches/pay"): frozenset({"payouts.prepare"}),
+    ("POST", P + "/payout-batches/lines/{line_id}/retry"): frozenset({"payouts.prepare"}),
+    ("GET", P + "/payout-lines"): frozenset({"staff.read"}),
     ("GET", P + "/payout-batches/campaigns/{campaign_id}/position"): frozenset({"staff.read"}),
     ("GET", P + "/payout-batches/money-balances/{driver_profile_id}"): frozenset({"staff.read"}),
-    ("POST", P + "/payout-batches/{batch_id}/reserve"): frozenset({"payouts.prepare"}),
-    ("POST", P + "/payout-batches/{batch_id}/approve"): frozenset({"payouts.approve"}),
-    ("POST", P + "/payout-batches/{batch_id}/submit"): frozenset({"payouts.prepare"}),
     ("POST", P + "/payout-batches/lines/{line_id}/poll"): frozenset({"payouts.prepare"}),
-    ("POST", P + "/payout-batches/{batch_id}/retry-failed"): frozenset({"payouts.prepare"}),
-    ("POST", P + "/payout-batches/{batch_id}/void"): frozenset({"payouts.prepare"}),
-    ("GET", P + "/payout-batches/{batch_id}"): frozenset({"staff.read"}),
-    ("GET", P + "/payout-batches"): frozenset({"staff.read"}),
     ("GET", P + "/drivers/{driver_profile_id}/documents"): frozenset({"staff.read"}),
     ("POST", P + "/drivers/{driver_profile_id}/documents/person-payee-decision"): frozenset(
         {"identity.decide"}

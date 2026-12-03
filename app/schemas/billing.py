@@ -1,6 +1,6 @@
 from datetime import datetime
 from decimal import Decimal
-from typing import Any
+from typing import Any, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -309,10 +309,6 @@ class InvoiceRead(ORMRead):
     issued_at: datetime | None
 
 
-class InvoiceDraftCreate(BaseModel):
-    commercial_terms_id: UUID
-
-
 class FinancialAuthorityCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
     authority_type: FinancialAuthorityType
@@ -353,6 +349,83 @@ class FinancialAuthorityRead(ORMRead):
     credit_due_at: datetime | None
     effective_from: datetime
     reason: str
+    applied_change_ids: list[UUID] = Field(
+        default_factory=list, description="Changes waiting for funding that this funding applied"
+    )
+    rejected_change_ids: list[UUID] = Field(
+        default_factory=list,
+        description="Changes waiting for funding rejected because the campaign changed",
+    )
+
+
+class MoneyQueueRow(BaseModel):
+    campaign_id: UUID
+    campaign_name: str
+    organization_id: UUID
+    organization_name: str
+    since: datetime | None
+    amount: Decimal | None
+    currency: str
+    kind: Literal["prepaid", "credit", "refund", "credit_settlement"] | None
+
+
+class MoneyQueuePage(BaseModel):
+    items: list[MoneyQueueRow]
+    total: int
+    limit: int
+    offset: int
+    issuing_available: bool | None = Field(
+        default=None,
+        description="to_invoice only: false when Terrax's invoice details are missing",
+    )
+
+
+class InvoiceListRow(BaseModel):
+    id: UUID
+    invoice_number: str | None
+    organization_id: UUID
+    organization_name: str
+    campaign_id: UUID
+    campaign_name: str
+    currency: str
+    net_amount: Decimal
+    vat_amount: Decimal
+    gross_amount: Decimal
+    issued_at: datetime | None
+    paid_amount: Decimal
+    outstanding_amount: Decimal
+    state: Literal["owing", "part_paid", "paid", "cancelled", "void"]
+
+
+class InvoiceListPage(BaseModel):
+    items: list[InvoiceListRow]
+    total: int
+    limit: int
+    offset: int
+
+
+class ReceiptCampaignRef(BaseModel):
+    id: UUID
+    name: str
+
+
+class ReceiptListRow(BaseModel):
+    id: UUID
+    observed_at: datetime
+    organization_id: UUID
+    organization_name: str
+    campaigns: list[ReceiptCampaignRef]
+    method: Literal["manual_transfer", "online"]
+    amount: Decimal
+    currency: str
+    status: Literal["received", "reversed", "not_received", "recorded"]
+
+
+class ReceiptListPage(BaseModel):
+    items: list[ReceiptListRow]
+    total: int
+    limit: int
+    offset: int
 
 
 class WaiverCreate(BaseModel):

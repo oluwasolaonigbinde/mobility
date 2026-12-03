@@ -1058,18 +1058,6 @@ STAFF_SPECS = (
     ("Temitope Ojo", "temitope.ojo@terraxmedia.com", "invited", StaffDepartment.SUPER_ADMIN),
     ("Aisha Garba", "aisha.garba@terraxmedia.com", "suspended", StaffDepartment.OPERATIONS),
 )
-# REQ-346: a demo login gets its real department only once that department's
-# workspace is live; until then it is seeded as Super Admin. Round 2 made
-# Compliance and Operations live.
-LIVE_WORKSPACE_DEPARTMENTS: frozenset[StaffDepartment] = frozenset(
-    {StaffDepartment.OPERATIONS, StaffDepartment.COMPLIANCE}
-)
-
-
-def seeded_staff_department(department: StaffDepartment) -> StaffDepartment:
-    return department if department in LIVE_WORKSPACE_DEPARTMENTS else StaffDepartment.SUPER_ADMIN
-
-
 COMPLAINT_TEXT = (
     (
         "advertiser",
@@ -1129,7 +1117,7 @@ async def ensure_staff(session, *, settings):
             role=UserRole.ADMIN,
             settings=settings,
             status_value=state,
-            staff_departments=(seeded_staff_department(department),),
+            staff_departments=(department,),
         )
         staff.append(person)
     await session.flush()
@@ -1519,9 +1507,10 @@ async def _seed_cancelled_campaign(session, *, graph, staff, campaign, state):
         if "Home" in name
         else "Please cancel the Asokoro launch until the new branch is ready."
     )
-    # D7: the advertiser asks Terrax, then staff cancel with the request linked.
+    # D7: the advertiser asks Terrax, then Operations cancels; cancelling
+    # answers and resolves the open request (REQ-346 round 3 A7).
     advertiser = await session.get(User, campaign.created_by_user_id)
-    request = await raise_complaint(
+    await raise_complaint(
         session,
         owner=await advertiser_owner(session, advertiser),
         category=ComplaintCategory.CAMPAIGN_CANCELLATION,
@@ -1532,15 +1521,16 @@ async def _seed_cancelled_campaign(session, *, graph, staff, campaign, state):
     )
     cancellation = await request_campaign_cancellation(
         session,
-        actor_user_id=staff[0].id,
-        actor_session_version=staff[0].session_version,
+        actor_user_id=staff[3].id,
+        actor_session_version=staff[3].session_version,
         campaign_id=campaign.id,
-        complaint_id=request.complaint.id,
         payload=CampaignCancellationCreate(
             client_request_id=uuid5(campaign.id, "cancellation"), reason=reason
         ),
     )
     assert cancellation.disposition == "cash_refund_due"
+    if "Lugbe" in name:
+        return  # Finance's one refund still due (REQ-346 round 3 refunds_due).
     terms = await session.scalar(
         select(CommercialTerms).where(CommercialTerms.campaign_id == campaign.id)
     )
@@ -1780,12 +1770,7 @@ async def ensure_portal_campaigns(session, *, graph, staff, settings):
                     financial_at=now - timedelta(hours=12)
                     if state == "cancelled"
                     else campaign.created_at + timedelta(hours=6),
-                    invoice_status={
-                        "pending_review": "draft",
-                        "approved": "issued",
-                        "rejected": "void",
-                        "cancelled": "issued",
-                    }[state],
+                    invoice_status="void" if state == "rejected" else "issued",
                 )
             await _seed_cancelled_campaign(
                 session, graph=graph, staff=staff, campaign=campaign, state=state
@@ -2307,7 +2292,6 @@ async def ensure_trip_review_work(session, *, graph, staff, settings):
 
 async def ensure_portal_payouts(session, *, graph, staff, settings):
     from app.models.disbursement import (
-        PayoutAutomaticAlert,
         PayoutBatch,
         PayoutLineReconciliationEvent,
     )
@@ -2346,7 +2330,9 @@ async def ensure_portal_payouts(session, *, graph, staff, settings):
         .where(PayeeBankAccount.payee_id == payee.id)
     )
     now = datetime.now(UTC)
-    for index, state in ((0, "completed"), (2, "reserved")):
+    # One paid payment and one the bank returned (Finance's failed_payments
+    # row, REQ-346 round 3); the returned pay stays available for Retry.
+    for index, state in ((0, "completed"), (2, "failed")):
         key = uuid5(NAMESPACE_URL, f"cardvert-preview:payout:{index}")
         if await session.get(PayoutBatch, key):
             continue
@@ -2359,88 +2345,45 @@ async def ensure_portal_payouts(session, *, graph, staff, settings):
             currency="NGN",
             total_amount=entry.amount,
             created_by_user_id=staff[0].id,
-            approved_by_user_id=staff[4].id if state == "completed" else None,
-            approved_at=now if state == "completed" else None,
+            approved_by_user_id=staff[0].id,
+            approved_at=now,
             created_at=now,
-            submitted_at=now if state == "completed" else None,
+            submitted_at=now,
             approval_mode="manual",
         )
         line = build_frozen_payout_line(
             batch_id=key, entry=entry, payee_version=version, account_version=account
         )
         line.created_at = now
-        if state == "completed":
-            line.status = "succeeded"
-            line.reservation_active = False
-            line.provider_transfer_reference = f"TRF-{key.hex[:12].upper()}"
-            line.reconciled_by_user_id = staff[0].id
-            line.reconciled_at = now
-            line.last_provider_evidence_at = line.reconciled_at
-            entry.status = "paid"
-        else:
-            entry.status = "available"
+        line.status = "succeeded" if state == "completed" else "failed"
+        line.reservation_active = False
+        line.provider_transfer_reference = f"TRF-{key.hex[:12].upper()}"
+        line.reconciled_by_user_id = staff[0].id
+        line.reconciled_at = now
+        line.last_provider_evidence_at = line.reconciled_at
+        entry.status = "paid" if state == "completed" else "available"
         freeze_batch_instruction_set(batch, [line])
         session.add(batch)
         await session.flush()
         session.add(line)
         await session.flush()
-        if state == "completed":
-            session.add(
-                PayoutLineReconciliationEvent(
-                    line_id=line.id,
-                    provider_event_id=f"TRX-{key.hex[:12].upper()}",
-                    source="poll",
-                    outcome="succeeded",
-                    evidence_fingerprint=hashlib.sha256(key.bytes).hexdigest(),
-                    provider_occurred_at=line.reconciled_at,
-                    created_at=line.reconciled_at,
-                    applied=True,
-                    reconciled_by_user_id=staff[0].id,
-                )
-            )
-    from app.models.disbursement import PayoutBatchLine
-
-    alert_key = uuid5(NAMESPACE_URL, "cardvert-preview:provider-alert")
-    if not await session.get(PayoutAutomaticAlert, alert_key):
-        _require_unavailable_payout_provider()
-        blocked_line = (
-            await session.scalars(
-                select(PayoutBatchLine).where(
-                    PayoutBatchLine.batch_id == uuid5(NAMESPACE_URL, "cardvert-preview:payout:2")
-                )
-            )
-        ).one()
         session.add(
-            PayoutAutomaticAlert(
-                id=alert_key,
-                kind="submission_blocked",
-                dedupe_key=hashlib.sha256(alert_key.bytes).hexdigest(),
-                driver_profile_id=payout_profile.id,
-                batch_id=uuid5(NAMESPACE_URL, "cardvert-preview:payout:2"),
-                line_id=blocked_line.id,
-                ledger_entry_id=blocked_line.ledger_entry_id,
-                amount=blocked_line.amount,
-                currency=blocked_line.currency,
-                detail={"reason": "provider_unavailable"},
+            PayoutLineReconciliationEvent(
+                line_id=line.id,
+                provider_event_id=f"TRX-{key.hex[:12].upper()}",
+                source="poll",
+                outcome=line.status,
+                evidence_fingerprint=hashlib.sha256(key.bytes).hexdigest(),
+                provider_occurred_at=line.reconciled_at,
+                created_at=line.reconciled_at,
+                applied=True,
+                reconciled_by_user_id=staff[0].id,
             )
         )
     await session.flush()
 
     await _ensure_payout_review_history(session, graph=graph, staff=staff, settings=settings)
     return tuple(entry.id for entry in entries[:3])
-
-
-def _require_unavailable_payout_provider():
-    from app.jobs.disbursements import _adapter
-    from app.services.disbursements import _submission_capabilities
-
-    try:
-        _submission_capabilities(_adapter({}))
-    except AppError as exc:
-        if exc.code != "DISBURSEMENT_PROVIDER_UNAVAILABLE":
-            raise
-    else:
-        raise ValueError("The payment problem needs an unavailable worker provider")
 
 
 async def _ensure_payout_review_history(session, *, graph, staff, settings):
@@ -2742,3 +2685,69 @@ async def ensure_seed_enquiry(session):
                 brief="We would like to advertise our new bakery on cars around Wuse.",
             ),
         )
+
+
+async def ensure_round3_queue_work(session, *, graph, staff, settings):
+    """REQ-346 round 3: an open cancellation request for Operations and a
+    company whose login link has expired for Customer Service. The other new
+    queues get their rows where their records are seeded."""
+    from app.models.campaign_cancellation import CampaignCancellation
+    from app.models.complaint import ComplaintReferenceType
+    from app.models.contact import PasswordResetToken
+    from app.models.user import User
+    from app.schemas.complaints import ComplaintCategory
+    from app.schemas.organizations import AdvertiserOrganizationCreate
+    from app.services.advertiser_invites import send_login_invite
+    from app.services.complaints import advertiser_owner, raise_complaint
+    from app.services.organizations import create_advertiser_organization
+
+    now = utc_now()
+    campaign = await session.scalar(
+        select(Campaign)
+        .where(
+            Campaign.status == "active",
+            Campaign.end_at > now,
+            Campaign.id != graph.campaign.id,
+            Campaign.campaign_metadata["demo"].as_boolean().is_(True),
+            ~select(CampaignCancellation.id)
+            .where(CampaignCancellation.campaign_id == Campaign.id)
+            .exists(),
+        )
+        .order_by(Campaign.name, Campaign.id)
+        .limit(1)
+    )
+    if campaign is None:
+        raise ValueError("The cancellation request needs a running demo campaign")
+    advertiser = await session.get(User, campaign.created_by_user_id)
+    await raise_complaint(
+        session,
+        owner=await advertiser_owner(session, advertiser),
+        category=ComplaintCategory.CAMPAIGN_CANCELLATION,
+        message="Please cancel this campaign; our shop refit starts next week.",
+        reference_type=ComplaintReferenceType.CAMPAIGN,
+        reference_id=campaign.id,
+        client_request_id=uuid5(campaign.id, "round3-cancellation-request"),
+    )
+
+    name = "Wren Hill Stationers"
+    if not await session.scalar(
+        select(AdvertiserOrganization.id).where(AdvertiserOrganization.name == name)
+    ):
+        # The login is created without sending a link, whatever mail the
+        # environment has; the link it would have had is then expired.
+        organization, _ = await create_advertiser_organization(
+            session, AdvertiserOrganizationCreate(name=name), settings
+        )
+        await send_login_invite(
+            session,
+            organization_id=organization.id,
+            actor_user_id=staff[1].id,
+            email="accounts@wrenhill.example",
+            settings=settings,
+            create_only=True,
+        )
+        for token in await session.scalars(
+            select(PasswordResetToken).where(PasswordResetToken.organization_id == organization.id)
+        ):
+            token.expires_at = now - timedelta(days=2)
+    await session.flush()

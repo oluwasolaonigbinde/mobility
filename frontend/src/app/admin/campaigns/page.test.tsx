@@ -217,3 +217,43 @@ it("says a failed read is unavailable, never an empty list", async () => {
   expect(screen.queryByText("No campaigns here.")).toBeNull();
   expect(screen.getByText("Unavailable")).toBeVisible();
 });
+
+it("lists cancellation requests in To decide, opening the campaign with the request", async () => {
+  const base = get.getMockImplementation()!;
+  get.mockImplementation(async (path: string, options) =>
+    path.endsWith("/admin/complaints")
+      ? {
+          data: {
+            items: [
+              {
+                id: "m1",
+                campaign_id: "c3",
+                reference_label: "Lekki launch",
+                party_name: "Lagoon Fitness",
+                created_at: "2026-08-01T00:00:00Z",
+              },
+              {
+                id: "m2",
+                campaign_id: null,
+                reference_label: null,
+                party_name: "X",
+                created_at: "2026-08-02T00:00:00Z",
+              },
+            ],
+            total: 2,
+          },
+        }
+      : base(path, options),
+  );
+  render(await page({ tab: "decide" }));
+  expect(get).toHaveBeenCalledWith("/api/v1/admin/complaints", {
+    params: { query: { queue: "with_operations", oldest_first: true, limit: 25, offset: 0 } },
+  });
+  const first = screen.getAllByRole("row")[1]!;
+  expect(within(first).getByRole("link", { name: "Lekki launch" })).toHaveAttribute(
+    "href",
+    "/admin/campaigns/c3?request=m1",
+  );
+  expect(first).toHaveTextContent("Lagoon Fitness");
+  expect(first).toHaveTextContent("Cancellation");
+});

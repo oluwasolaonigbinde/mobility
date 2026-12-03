@@ -184,7 +184,7 @@ def notification_feed_response(
 
 
 ALERT_VIEW_BY_DEPARTMENT = {
-    StaffDepartment.FINANCE.value: "/admin/money?tab=automatic#problems",
+    StaffDepartment.FINANCE.value: "/admin/finance/payouts?tab=problems",
     StaffDepartment.OPERATIONS.value: "/admin/operations",
     StaffDepartment.SUPER_ADMIN.value: "/admin/administration/system",
 }
@@ -233,6 +233,22 @@ async def _closed_offer_text(session, notice: Notification) -> tuple[str, str] |
     return ("Job offer accepted", "You accepted this job offer. Open Jobs to see it.")
 
 
+def _complaint_notice_link(payload: dict) -> str | None:
+    """A staff complaint notice opens the complaint in Customer Service; a
+    cancellation request Operations holds opens its campaign (REQ-346 round 3)."""
+    for key, path in (
+        ("campaign_id", "/admin/campaigns/{}"),
+        ("complaint_id", "/admin/customer-service?open={}"),
+    ):
+        value = payload.get(key)
+        if isinstance(value, str):
+            try:
+                return path.format(UUID(value))
+            except ValueError:
+                return None
+    return None
+
+
 async def current_feed_item(session, notice, user) -> NotificationFeedItemRead:
     from app.core.errors import AppError
     from app.services.driver_review_notifications import REVIEW_TYPES, review_notice_context
@@ -252,15 +268,16 @@ async def current_feed_item(session, notice, user) -> NotificationFeedItemRead:
         return item.model_copy(update=override)
     if notice.recipient_user_id == user.id and user.role == UserRole.ADMIN:
         if notice.type_key == NotificationType.COMPLAINT_RECEIVED:
-            complaint_id = notice.payload.get("complaint_id")
-            if isinstance(complaint_id, str):
-                try:
-                    complaint_id = UUID(complaint_id)
-                except ValueError:
-                    return item
-                return item.model_copy(
-                    update={"action_url": f"/admin/support?tab=complaints&complaint={complaint_id}"}
-                )
+            link = _complaint_notice_link(notice.payload)
+            update: dict[str, str] = {"action_url": link} if link else {}
+            if isinstance(notice.payload.get("campaign_id"), str):
+                # Only a cancellation request Operations holds names its campaign
+                # (walk W3): its own plain title, not "Message waiting".
+                update |= {
+                    "title": "Cancellation request",
+                    "body": "An advertiser asked to cancel a campaign.",
+                }
+            return item.model_copy(update=update) if update else item
         elif notice.type_key == NotificationType.PAYOUT_AUTOMATIC_ALERT:
             # REQ-346 R4: an alert notice opens the view of the department that owns it.
             view = ALERT_VIEW_BY_DEPARTMENT.get(
@@ -272,7 +289,8 @@ async def current_feed_item(session, notice, user) -> NotificationFeedItemRead:
             NotificationType.PAYOUT_AUTOMATIC_PAUSED,
             NotificationType.PAYOUT_AUTOMATIC_RESUMED,
         }:
-            return item.model_copy(update={"action_url": "/admin/money?tab=automatic#problems"})
+            # The automatic switch sits in the Driver payouts header.
+            return item.model_copy(update={"action_url": "/admin/finance/payouts"})
     if (
         notice.recipient_user_id == user.id
         and user.role == UserRole.DRIVER

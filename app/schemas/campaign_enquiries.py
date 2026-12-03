@@ -37,9 +37,10 @@ class CampaignEnquiryRead(BaseModel):
 class StaffCampaignEnquiryRead(CampaignEnquiryCreate):
     id: UUID
     created_at: datetime
-    status: Literal["new", "converted"]
+    status: Literal["new", "added", "closed"]
     organization_id: UUID | None
     converted_at: datetime | None
+    closed_at: datetime | None
 
 
 class StaffCampaignEnquiryList(BaseModel):
@@ -50,9 +51,25 @@ class StaffCampaignEnquiryList(BaseModel):
 
 
 class CampaignEnquiryConversion(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    email: str | None = Field(
+        default=None, max_length=254, description="The login email; defaults to the enquiry's"
+    )
+
+
+class CampaignEnquiryClose(BaseModel):
     model_config = ConfigDict(extra="forbid")
+
+    reason: str = Field(max_length=2000)
 
 
 class CampaignEnquiryConverted(BaseModel):
     organization_id: UUID
     status: Literal["converted"] = "converted"
+    login_invite_sent: bool = Field(
+        description=(
+            "True when the login invite email was queued or sent; false when email is not "
+            "connected, so the company was added with no invite"
+        )
+    )

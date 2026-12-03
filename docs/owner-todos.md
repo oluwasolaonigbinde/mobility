@@ -5,7 +5,7 @@ Things only the owner can do or decide, kept in one place so none is lost
 here points to its request where one exists, and this file adds nothing that
 is not also recorded there or in [client-decisions.md](client-decisions.md).
 Agents add an item when it comes up, tick it off with the date when it is done,
-and remind the owner of the open ones at each update. Last updated 2 Dec 2026.
+and remind the owner of the open ones at each update. Last updated 3 Dec 2026.
 
 ## Before real drivers use the Android app (REQ-343)
 
@@ -118,10 +118,8 @@ and remind the owner of the open ones at each update. Last updated 2 Dec 2026.
   - **Notice sent as a department empties:** if the last member of a
     department leaves just after a notice is sent to it, nobody sees that
     notice. The record itself still appears in its list and on the Overview.
-  - **Cross-department flow tests:** the two end-to-end tests stop at job
-    start (driver flow) and at campaign approval (advertiser flow); the money
-    steps are to be covered in round 3.
-- [ ] **Round 2 questions and follow-ups.**
+- [ ] **Round 2 questions and follow-ups.** All are live already; none
+  holds up round 3, and each is a short job to change or add.
   - **Tell a driver when a car's approval expires on a job?** The existing
     notice could be reused. Recommended yes; not built until you say so.
   - **What a finally rejected applicant is told** is a client question
@@ -133,6 +131,65 @@ and remind the owner of the open ones at each update. Last updated 2 Dec 2026.
   - **Find cars on demo data:** every seeded car already has a job, so Find
     cars lists candidates only for newly approved drivers or after an offer
     is withdrawn. Say so if the demo data should carry a few free cars.
+  - **Staff adding a driver:** it now starts a normal application and sends
+    the driver a link; there is no temporary password (D182, replacing D62).
+    Say so if you want the old way back.
+  - **Withdrawing an offer** asks staff for a reason. Say so if a fixed
+    reason is enough.
+- [ ] **Round 3 questions.** Each has a short code, so an answer can be as
+  short as "A1 yes". The build follows the recommendation until you answer.
+  - **Answered 3 Dec 2026 ("your recommendations were fine"); recorded in
+    D183.**
+    - **A1.** The invoice is issued automatically when the advertiser accepts
+      the quotation. Finance's "To issue" list and Issue button remain only
+      for a campaign whose invoice could not be issued at that moment.
+    - **A2.** One Finance person pays drivers in one step; no second approver.
+    - **A3.** No typed reason on Pay.
+    - **A4.** A failed payment can be retried to the same bank account, once
+      per failure.
+  - **Small either way: changing later is a short job.**
+    - **B1. Refunds due** on cancelled campaigns count as Finance's waiting
+      work (a Refunds list and a count). Built.
+    - **B2. Tonight's automatic pay** shows in "To pay" only under the "All"
+      filter, labelled "Automatic". Built.
+    - **B3. Cancellation requests:** Operations decides, either cancelling
+      the campaign or choosing "Keep running", which sends the advertiser
+      "Your campaign is still running. Reply here if you still want to cancel
+      it." Customer Service can reply but not close the request. Built; say
+      so if the wording should change.
+  - **Not built; nothing is rebuilt whichever way you answer.**
+    - **C1. Overpayments:** when an advertiser pays more than the invoice,
+      the extra cannot yet be given back in part. Refund the extra, or keep
+      it as credit against the company's next invoice?
+    - **C2. Why a payment failed:** the bank's reason is not stored, so staff
+      see only "The bank returned it". Store and show the reason?
+    - **C3. Stuck payments** are checked when Finance presses "Check now",
+      not automatically. Check them automatically?
+- [ ] **Round 3 follow-ups.** These don't block; decide whether any is worth
+  doing.
+  - **Part-paid cancellations are now refunded.** A prepaid campaign
+    cancelled before it was paid in full used to record "no refund due" and
+    leave the advertiser's money with nothing to clear it. It is now a refund
+    due for everything paid (D183). Say so if the client wants otherwise.
+  - **Refunding a payment shared by two campaigns:** recording a refund
+    takes the whole payment off every campaign it paid for, so Record refund
+    leaves such a payment out and says so. Refunding one campaign's share
+    alone needs its own job. Rare: it takes one transfer applied to two
+    campaigns and one of them cancelled with a refund due.
+  - **Finance Dashboard and Overview speed:** each takes a few seconds on
+    demo data because every open invoice is looked up one at a time. Fixing
+    it means reworking money code; worth doing once real volumes are known.
+  - **Sending a real payment** from the new Pay button was proven by
+    automated tests only; no payment provider could be switched on for the
+    local walk-through. The real-transfer proof stays with "Live Paystack
+    keys" below.
+  - **Overview kinds:** "other payout problems" and "still sending" show in
+    Finance's Problems tab but have no line on the Overview, and a campaign
+    paused for budget is counted on the Overview but in no menu count.
+  - **Correcting a payment the provider has no record of** can cancel a
+    payment that was attempted; rare, and Finance sees it under Problems.
+  - **Advertiser and driver forms** still show raw validation wording in a
+    few places; that is a separate job from the staff portal.
 
 ## Domain (REQ-033, REQ-043)
 

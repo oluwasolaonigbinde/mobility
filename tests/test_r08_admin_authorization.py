@@ -38,6 +38,8 @@ MIGRATED_CALL_SITES: dict[str, tuple[str, ...]] = {
         "record_invoice_issuer_profile",
         "create_invoice_draft",
         "issue_invoice",
+        # REQ-346 round 3: one-step Issue from the to_invoice queue.
+        "issue_campaign_invoice",
     ),
     "billing.authority": (
         "_append_financial_authorization",
@@ -67,9 +69,15 @@ MIGRATED_CALL_SITES: dict[str, tuple[str, ...]] = {
         "submit_payout_batch",
         "_apply_verified_line_evidence",
         "poll_payout_line",
-        "retry_failed_payout_lines",
+        "retry_failed_payout_line",
         "void_payout_batch",
+        # REQ-346 round 3: Pay creates, reserves, approves and queues in one step.
+        "pay_driver_entries",
     ),
+    # REQ-346 round 3: Operations keeps a campaign running (answers a request).
+    "complaints": ("keep_campaign_running",),
+    # REQ-346 round 3: closing (and adding) an enquiry rechecks through this read.
+    "campaign_enquiries": ("staff_enquiry",),
     "payees": (
         "create_pilot_payee",
         "add_verified_bank_account_version",
@@ -100,7 +108,7 @@ def _canonical_calls(
 
 
 def test_all_retained_sites_import_and_call_only_the_canonical_authority() -> None:
-    assert sum(map(len, MIGRATED_CALL_SITES.values())) == 38
+    assert sum(map(len, MIGRATED_CALL_SITES.values())) == 42
     for service_name, expected_functions in MIGRATED_CALL_SITES.items():
         tree = _service_tree(service_name)
         functions = _named_functions(tree)
@@ -179,6 +187,26 @@ def test_named_admin_branches_authorize_before_protected_domain_access() -> None
         {"_commercial_terms_for_campaign"},
     )
 
+    # REQ-346 round 3: the one-step writes recheck the person's authority
+    # before any lock or read of the records they change (admin first).
+    round3 = {
+        **_named_functions(_service_tree("disbursements")),
+        **_named_functions(_service_tree("billing.invoices")),
+        **_named_functions(_service_tree("complaints")),
+        **_named_functions(_service_tree("campaign_enquiries")),
+    }
+    for name, protected in (
+        ("pay_driver_entries", {"create_payout_batch_draft", "reserve_payout_batch"}),
+        ("retry_failed_payout_line", {"lock_fraud_hold_scopes", "_locked_batch_with_lines"}),
+        ("issue_campaign_invoice", {"scalar", "create_invoice_draft"}),
+        ("keep_campaign_running", {"_lock_owned", "answer_and_resolve"}),
+        ("close_enquiry", {"database_clock", "create_audit_event"}),
+    ):
+        authority = {"staff_enquiry"} if name == "close_enquiry" else {"require_active_admin"}
+        assert _first_call_line(round3[name], authority) < _first_call_line(
+            round3[name], protected
+        ), name
+
     credit_function = functions["record_approved_credit_authorization"]
     lock_loop = next(node for node in credit_function.body if isinstance(node, ast.For))
     assert isinstance(lock_loop.iter, ast.Call)
@@ -225,6 +253,16 @@ def _required_argument(
         return active_admin_id
     if name == "settings":
         return settings
+    if name == "adapter":
+        from app.adapters.disbursement import FakeDisbursementAdapter
+
+        return FakeDisbursementAdapter()
+    if name == "currency":
+        return "NGN"
+    if name == "expected_total":
+        from decimal import Decimal
+
+        return Decimal("1.00")
     if name == "source":
         return "poll" if function.__name__ == "_apply_verified_line_evidence" else object()
     if name in {"admin", "require_admin"}:

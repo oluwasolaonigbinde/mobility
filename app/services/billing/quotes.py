@@ -10,6 +10,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette import status
 
+from app.core.config import Settings, get_settings
 from app.core.errors import AppError
 from app.core.staff_access import Capability
 from app.models.billing import (
@@ -20,7 +21,7 @@ from app.models.billing import (
     PaymentClass,
     QuoteRequestSource,
 )
-from app.models.campaign import Campaign, CampaignStatus
+from app.models.campaign import Campaign
 from app.models.organization import AdvertiserOrganization
 from app.services.admin_authorization import require_active_admin
 from app.services.audit import create_audit_event
@@ -33,29 +34,33 @@ from app.services.billing.common import (
     _tax_rate,
     vat_half_up,
 )
+from app.services.billing.invoices import issue_invoice_on_acceptance
 from app.services.billing.queries import _commercial_terms_for_campaign
 from app.services.campaigns import get_required_advertiser_context
 from app.services.payout_rule_serialization import acquire_campaign_terms_lock, database_clock
 
 
 def open_quote_request_clause():
-    """D167: a request staff haven't answered yet (no quotation revision) on a live campaign."""
+    """D167: a request staff haven't answered yet (no quotation revision) on a
+    live campaign: not cancelled and not finished (REQ-346 round 3 F14)."""
+    from app.services.campaign_lifecycle import campaign_status_expression
+
     answered = (
         select(CommercialQuotationRevision.id)
         .where(CommercialQuotationRevision.quote_request_id == CommercialQuoteRequest.id)
         .correlate(CommercialQuoteRequest)
         .exists()
     )
-    cancelled = (
+    closed = (
         select(Campaign.id)
         .where(
             Campaign.id == CommercialQuoteRequest.campaign_id,
-            Campaign.status == CampaignStatus.CANCELLED.value,
+            campaign_status_expression().in_(("cancelled", "finished")),
         )
         .correlate(CommercialQuoteRequest)
         .exists()
     )
-    return ~answered & ~cancelled
+    return ~answered & ~closed
 
 
 async def list_open_quote_requests(
@@ -291,7 +296,12 @@ async def accept_quotation_revision(  # noqa: C901
     acceptance_method: AcceptanceMethod,
     external_accepted_at: datetime | None = None,
     external_acceptance_reference: str | None = None,
+    settings: Settings | None = None,
 ) -> CommercialTerms:
+    """Accept a quotation's latest revision as the campaign's terms. The same
+    transaction issues the invoice automatically when it can (owner, 3 Dec
+    2026); a replay of the acceptance returns the stored terms and issues
+    nothing."""
     campaign_id = await session.scalar(
         select(CommercialQuotationRevision.campaign_id).where(
             CommercialQuotationRevision.id == quotation_revision_id
@@ -449,4 +459,5 @@ async def accept_quotation_revision(  # noqa: C901
             "prior_budget_amount": None if prior_budget is None else f"{prior_budget:.2f}",
         },
     )
+    await issue_invoice_on_acceptance(session, terms=terms, settings=settings or get_settings())
     return terms

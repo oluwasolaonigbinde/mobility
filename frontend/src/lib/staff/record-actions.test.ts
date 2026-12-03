@@ -1,9 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
   campaignActions,
+  companyActions,
   driverActions,
+  moneyActions,
   type CampaignState,
   type DriverState,
+  type MoneyState,
 } from "./record-actions";
 
 const base: DriverState = {
@@ -143,6 +146,26 @@ describe("campaignActions", () => {
     "campaigns.cancel",
   );
 
+  it("makes Cancel the main action, with Keep running, when opened from a cancellation request", () => {
+    expect(campaignActions(ops, { ...campaign, cancellationRequested: true })).toEqual({
+      primary: "cancel",
+      more: ["find_cars", "keep_running"],
+    });
+    // Without the right to cancel, Keep running is what is left to decide.
+    expect(
+      campaignActions(holding("campaigns.operate"), { ...campaign, cancellationRequested: true }),
+    ).toEqual({ primary: "keep_running", more: [] });
+    // Once it can't be cancelled, the request is Customer Service's.
+    expect(
+      campaignActions(ops, {
+        ...campaign,
+        status: "finished",
+        cancellable: false,
+        cancellationRequested: true,
+      }),
+    ).toEqual({ primary: undefined, more: [] });
+  });
+
   it("gives Operations Approve and Ask for changes on a campaign in review", () => {
     expect(campaignActions(ops, { ...campaign, status: "pending_review" })).toEqual({
       primary: "approve",
@@ -183,6 +206,150 @@ describe("campaignActions", () => {
 
   it("gives a reader without capabilities nothing", () => {
     expect(campaignActions(holding(), { ...campaign, productionReady: true })).toEqual({
+      primary: undefined,
+      more: [],
+    });
+  });
+});
+
+describe("moneyActions", () => {
+  const FINANCE = [
+    "quotes.manage",
+    "invoices.manage",
+    "receipts.manage",
+    "funding.approve",
+    "settlements.record",
+  ];
+  const state = (over: Partial<MoneyState> = {}): MoneyState => ({
+    status: "approved",
+    quotation: "accepted",
+    invoiced: true,
+    issuingAvailable: true,
+    balanceDue: false,
+    fundingWaiting: false,
+    creditSettlementDue: false,
+    refundDue: false,
+    ...over,
+  });
+  const main = (over: Partial<MoneyState>, caps = FINANCE) =>
+    moneyActions(holding(...caps), state(over)).primary;
+
+  it("puts the next step first, in order", () => {
+    expect(main({ quotation: "requested", invoiced: false })).toBe("write_quotation");
+    expect(main({ invoiced: false })).toBe("issue_invoice");
+    expect(main({ balanceDue: true, fundingWaiting: true })).toBe("record_payment");
+    expect(main({ fundingWaiting: true })).toBe("approve_funding");
+    expect(main({ status: "cancelled", creditSettlementDue: true })).toBe("credit_settlement");
+    expect(main({ status: "cancelled", refundDue: true })).toBe("record_refund");
+    expect(main({})).toBeUndefined();
+  });
+
+  it("records a refund only with both the payments and the settlements capability", () => {
+    const refund = { status: "cancelled", refundDue: true };
+    expect(main(refund, ["receipts.manage", "settlements.record"])).toBe("record_refund");
+    expect(main(refund, ["settlements.record"])).toBeUndefined();
+    expect(main(refund, ["receipts.manage"])).toBeUndefined();
+    // A refund due comes first, and no payment is taken while money is owed back.
+    expect(main({ ...refund, balanceDue: true })).toBe("record_refund");
+    expect(
+      moneyActions(holding(...FINANCE), state({ ...refund, balanceDue: true })).applies
+        .record_payment,
+    ).toBe(false);
+  });
+
+  it("keeps a funding top-up possible when funding is not what waits", () => {
+    const { primary, applies } = moneyActions(holding(...FINANCE), state());
+    expect(primary).toBeUndefined();
+    expect(applies.approve_funding).toBe(true);
+  });
+
+  it("offers nothing to a login without the capability", () => {
+    const { primary, applies } = moneyActions(
+      holding("campaigns.operate"),
+      state({ quotation: "requested", invoiced: false, fundingWaiting: true }),
+    );
+    expect(primary).toBeUndefined();
+    expect(Object.values(applies).some(Boolean)).toBe(false);
+    expect(main({ invoiced: false }, ["quotes.manage"])).toBeUndefined();
+  });
+
+  it("revises a sent quotation only from the section, never as the main step", () => {
+    const { primary, applies } = moneyActions(
+      holding(...FINANCE),
+      state({ quotation: "sent", invoiced: false }),
+    );
+    expect(applies.revise_quotation).toBe(true);
+    expect(primary).toBeUndefined();
+  });
+
+  it("does not issue without Terrax's details, or on a cancelled campaign", () => {
+    expect(main({ invoiced: false, issuingAvailable: false })).toBeUndefined();
+    expect(main({ invoiced: false, status: "cancelled" })).toBeUndefined();
+  });
+
+  it("closes quotation and funding on ended or cancelled campaigns, but still takes what is owed", () => {
+    for (const status of ["finished", "cancelled"]) {
+      const { applies } = moneyActions(
+        holding(...FINANCE),
+        state({ status, quotation: "requested", fundingWaiting: true }),
+      );
+      expect(applies.write_quotation).toBe(false);
+      expect(applies.approve_funding).toBe(false);
+    }
+    expect(main({ status: "finished", balanceDue: true })).toBe("record_payment");
+  });
+});
+
+describe("companyActions", () => {
+  const cs = holding("advertisers.manage");
+  const finance = holding("advertisers.billing_details");
+  const superAdmin = holding("advertisers.manage", "advertisers.billing_details", "staff.manage");
+
+  it.each(["none", "expired"] as const)(
+    "makes the invite Customer Service's main action while the login is %s",
+    (login) => {
+      expect(companyActions(cs, { status: "active", login })).toEqual({
+        primary: "send_invite",
+        more: ["edit_details"],
+      });
+    },
+  );
+
+  it("keeps sending again under More while a sent invite can still be used", () => {
+    expect(companyActions(cs, { status: "active", login: "invited" })).toEqual({
+      primary: undefined,
+      more: ["send_invite", "edit_details"],
+    });
+  });
+
+  it("offers no invite once the login works, or on a suspended company", () => {
+    expect(companyActions(cs, { status: "active", login: "active" })).toEqual({
+      primary: undefined,
+      more: ["edit_details"],
+    });
+    expect(companyActions(cs, { status: "suspended", login: "none" }).primary).toBeUndefined();
+  });
+
+  it("gives Finance only the billing details", () => {
+    expect(companyActions(finance, { status: "active", login: "none" })).toEqual({
+      primary: undefined,
+      more: ["edit_billing"],
+    });
+  });
+
+  it("gives Super Admin suspend for the company and its login, and restore for each", () => {
+    expect(companyActions(superAdmin, { status: "active", login: "active" })).toEqual({
+      primary: undefined,
+      more: ["edit_details", "suspend", "suspend_login"],
+    });
+    expect(companyActions(superAdmin, { status: "suspended", login: "suspended" })).toEqual({
+      primary: "restore",
+      more: ["edit_details", "restore_login"],
+    });
+  });
+
+  it("gives a reader without capabilities nothing", () => {
+    expect(companyActions(holding(), { status: "active", login: "none" })).toEqual({
       primary: undefined,
       more: [],
     });

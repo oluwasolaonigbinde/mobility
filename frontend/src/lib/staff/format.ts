@@ -78,3 +78,9 @@ export function lagosDayBounds(
     end: new Date(midnight + 86_400_000 - 1).toISOString(),
   };
 }
+
+/** A phone as Driver contact shows it: its first three and last four digits, the rest hidden. */
+export function maskPhone(phone: string): string {
+  const digits = phone.replace(/[\s()-]/g, "");
+  return `${digits.slice(0, 3)}${"*".repeat(Math.max(digits.length - 7, 3))}${digits.slice(-4)}`;
+}

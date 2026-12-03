@@ -9,7 +9,7 @@ const common: Record<string, string> = {
   invited: "Invited",
   inactive: "Retired",
   draft: "Draft",
-  pending_review: "Needs review",
+  pending_review: "In review",
   rejected: "Not approved",
   scheduled: "Scheduled",
   paused: "Paused",
@@ -65,7 +65,7 @@ const common: Record<string, string> = {
   pending_admin: "Needs staff review",
   pending_funding: "Waiting for funding",
   deactivated: "Stopped",
-  needs_review: "Needs review",
+  needs_review: "In review",
   approved_for_execution: "Ready to run",
 };
 const contexts: Record<string, Record<string, string>> = {
@@ -111,7 +111,7 @@ const contexts: Record<string, Record<string, string>> = {
     part_paid: "Part paid",
     partially_paid: "Part paid",
     unpaid: "Unpaid",
-    void: "Voided",
+    void: CANCELLED_INVOICE_LABEL,
     cancelled: CANCELLED_INVOICE_LABEL,
   },
   audience: {
@@ -129,7 +129,7 @@ const contexts: Record<string, Record<string, string>> = {
     finished: "Finished",
   },
   job: { active: "Running", accepted: "Accepted" },
-  review: { pending: "Needs review", pending_review: "Needs review", archived: "Archived" },
+  review: { pending: "In review", pending_review: "In review", archived: "Archived" },
   report: { queued: "Being prepared", processing: "Being prepared", ready: "Ready" },
   complaint: { open: "Needs a reply", answered: "Waiting on them", resolved: "Resolved" },
   contact: { open: "Needs contact", completed: "Completed" },
@@ -228,6 +228,9 @@ const otherActions: Record<string, string> = {
   "admin.campaign_assignment.created": "Job offered",
   "admin.campaign_change.pending_funding": "Campaign change waiting for funding",
   "admin.campaign_change.rejected": "Campaign change not approved",
+  "system.campaign_change.rejected_stale": "Campaign change closed: the campaign had changed",
+  "admin.cancellation_request.kept_running": "Kept running after a cancellation request",
+  "admin.campaign_enquiry.closed": "Enquiry closed",
   "admin.campaign_creative.approved": "Artwork approved",
   "admin.campaign_creative.rejected": "Artwork needs changes",
   "admin.complaint.replied": "Staff replied to a complaint",
@@ -278,11 +281,11 @@ const otherActions: Record<string, string> = {
   "auth.password.changed": "Password changed",
   "auth.password_reset.completed": "Password reset completed",
   "auth.password_reset.requested": "Password reset requested",
-  "billing.budget.paused": "Campaign paused at its funding limit",
+  "billing.budget.paused": "Paused by budget",
   "billing.budget.resumed": "Campaign funding restored",
   "billing.credit_settlement.recorded": "Credit settlement recorded",
   "billing.expedited_waiver.accepted": "Earlier production start accepted",
-  "billing.financial_authority.recorded": "Campaign funding approval recorded",
+  "billing.financial_authority.recorded": "Funding approved",
   "billing.gateway_overpayment.recorded": "Online overpayment recorded",
   "billing.gateway_payment_after_cancellation.recorded":
     "Online payment after cancellation recorded",
@@ -338,6 +341,7 @@ const otherActions: Record<string, string> = {
   "worker.fraud_flag.review_escalated": "Trip review escalated",
   "worker.payout_submission.authorized": "Payment send authorised",
   "worker.payout_submission.failed": "Payment could not be sent",
+  "worker.payout_submission.cancelled": "Payment stopped before it was sent",
   "worker.trip_processing.completed": "Trip checks completed",
   "stored_file.read": "Private document viewed",
   "admin.kyc.nin_read": "Driver ID number viewed",
@@ -346,17 +350,17 @@ const otherActions: Record<string, string> = {
   "installation_evidence.queue_read": "Installation review list viewed",
   "installation_evidence.history_read": "Installation review history viewed",
   "admin.fraud_review.route_read": "Trip route viewed for review",
-  "billing.receipt.observed": "Transfer recorded",
-  "billing.receipt.confirmation_checked": "Transfer confirmation checked",
+  "billing.receipt.observed": "Payment recorded",
+  "billing.receipt.confirmation_checked": "Payment confirmation checked",
   "billing.invoice.corrected": "Invoice corrected",
   "billing.invoice_draft.created": "Invoice draft created",
   "billing.invoice_issuer_profile.recorded": "Invoice company details recorded",
   "admin.advertiser_organization.created": "Company added",
   "advertiser.login_invite.sent": "Sign-in invitation sent",
   "billing.invoice.issued": "Invoice issued",
-  "billing.receipt.recorded": "Transfer recorded",
-  "billing.receipt.confirmed": "Transfer confirmed",
-  "billing.receipt.reversed": "Transfer reversed",
+  "billing.receipt.recorded": "Payment recorded",
+  "billing.receipt.confirmed": "Payment confirmed",
+  "billing.receipt.reversed": "Payment reversed",
   "billing.receipt.not_received": "Payment marked as not received",
   "billing.receipt.allocated": "Payment added to an invoice",
   "commercial.terms.accepted": "Quotation accepted",
@@ -419,7 +423,11 @@ export function adminActor(email: string | null | undefined, name?: string | nul
   return name ?? email ?? "System";
 }
 
-/** Words for a known activity; unknown actions stay hidden on record pages. */
+/** Internal steps the full activity log keeps but a record's activity never lists. */
+const INTERNAL_STEPS = new Set(["billing.receipt.confirmation_checked"]);
+
+/** Words for a known activity; unknown actions and internal steps stay hidden on record pages. */
 export function knownActivity(action: string): string | undefined {
+  if (INTERNAL_STEPS.has(action)) return undefined;
   return actions[action] ?? otherActions[action];
 }

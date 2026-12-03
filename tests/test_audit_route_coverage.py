@@ -64,6 +64,9 @@ AUDITED = {
         "POST",
         "/api/v1/admin/campaign-enquiries/{enquiry_id}/create-advertiser",
     ): "campaign_enquiry.converted",
+    ("POST", "/api/v1/admin/campaign-enquiries/{enquiry_id}/close"): (
+        "admin.campaign_enquiry.closed"
+    ),
     (
         "POST",
         "/api/v1/admin/campaigns/{campaign_id}/reports/re-run",
@@ -242,6 +245,9 @@ AUDITED = {
     ),
     ("POST", "/api/v1/admin/complaints/{complaint_id}/messages"): "admin.complaint.replied",
     ("PATCH", "/api/v1/admin/complaints/{complaint_id}"): "admin.complaint.updated",
+    ("POST", "/api/v1/admin/complaints/{complaint_id}/keep-running"): (
+        "admin.cancellation_request.kept_running"
+    ),
     ("POST", "/api/v1/admin/payees/drivers/{driver_profile_id}"): "admin.payee.created",
     ("POST", "/api/v1/admin/payees/{payee_id}/bank-account-versions"): (
         "admin.bank_account.verified"
@@ -252,17 +258,13 @@ AUDITED = {
     ("POST", "/api/v1/admin/payees/bank-accounts/{bank_account_id}/rewrap"): (
         "admin.bank_account.rewrapped"
     ),
-    ("POST", "/api/v1/admin/payout-batches"): "admin.payout_batch.created",
-    ("POST", "/api/v1/admin/payout-batches/{batch_id}/reserve"): ("admin.payout_batch.reserved"),
-    ("POST", "/api/v1/admin/payout-batches/{batch_id}/approve"): ("admin.payout_batch.approved"),
-    ("POST", "/api/v1/admin/payout-batches/{batch_id}/submit"): ("admin.payout_batch.submitted"),
+    ("POST", "/api/v1/admin/payout-batches/pay"): "admin.payout_batch.created",
+    ("POST", "/api/v1/admin/payout-batches/lines/{line_id}/retry"): (
+        "admin.payout_batch.replacement_reserved"
+    ),
     ("POST", "/api/v1/admin/payout-batches/lines/{line_id}/poll"): (
         "provider.payout_line.reconciled"
     ),
-    ("POST", "/api/v1/admin/payout-batches/{batch_id}/retry-failed"): (
-        "admin.payout_batch.failed_lines_retried"
-    ),
-    ("POST", "/api/v1/admin/payout-batches/{batch_id}/void"): ("admin.payout_batch.voided"),
     ("POST", "/api/v1/admin/payouts/automatic/pause"): "admin.payout_automatic.paused",
     ("POST", "/api/v1/admin/payouts/automatic/resume"): "admin.payout_automatic.resumed",
     ("POST", "/api/v1/admin/payouts/automatic/release-unsent"): (
@@ -297,8 +299,7 @@ AUDITED = {
         "advertiser.payment_checkout.requested"
     ),
     ("POST", "/api/v1/admin/invoice-issuer-profiles"): ("billing.invoice_issuer_profile.recorded"),
-    ("POST", "/api/v1/admin/invoices"): "billing.invoice_draft.created",
-    ("POST", "/api/v1/admin/invoices/{invoice_id}/issue"): "billing.invoice.issued",
+    ("POST", "/api/v1/admin/campaigns/{campaign_id}/invoice"): "billing.invoice.issued",
     ("POST", "/api/v1/admin/campaigns/{campaign_id}/financial-authority"): (
         "billing.financial_authorization.recorded"
     ),
@@ -385,12 +386,6 @@ EXEMPT = {
         "bank details in the body, performs no database mutation and returns a short-lived "
         "signed capture receipt. It cannot approve a bank account or authorize payment; "
         "the separately submitted person/payee capture and staff review are audited."
-    ),
-    ("POST", "/api/v1/admin/payout-batches/selection-preview"): (
-        "Read-only exact selection preview: immutable credit IDs remain in the request body; "
-        "only SELECTs check existing payment eligibility and return a Decimal/currency total. "
-        "It creates no draft, reservation, transfer or audit row; "
-        "reserve remains the audited command."
     ),
     ("POST", "/api/v1/advertiser/campaigns/{campaign_id}/change-preview"): (
         "Read-only campaign-change preview: the proposal stays in the request body, while the "

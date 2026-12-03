@@ -20,6 +20,7 @@ vi.mock("@/lib/staff/counts", async (original) => ({
     changes: 0,
     jobs_to_start: 2,
     tracking_alerts: 0,
+    cancellation_requests: 0,
   }),
 }));
 
@@ -132,4 +133,32 @@ it("tells staff from another department whose page this is", async () => {
   render(await TodayPage({ searchParams: Promise.resolve({}) }));
   expect(screen.getByRole("heading", { name: "This belongs to Operations" })).toBeVisible();
   expect(mocks.get).not.toHaveBeenCalled();
+});
+
+it("lists an advertiser's cancellation request as Operations' to decide, opening its campaign", async () => {
+  const base = mocks.get.getMockImplementation()!;
+  mocks.get.mockImplementation(async (path: string, options) =>
+    path.endsWith("/admin/complaints") && options?.params?.query?.queue === "with_operations"
+      ? {
+          data: {
+            items: [
+              {
+                id: "m1",
+                campaign_id: "c3",
+                party_name: "Lagoon Fitness",
+                reference_label: "Lekki launch",
+                created_at: inDays(-1),
+              },
+            ],
+            total: 1,
+          },
+        }
+      : base(path, options),
+  );
+  render(await TodayPage({ searchParams: Promise.resolve({ source: "cancellation_requests" }) }));
+  expect(screen.getByRole("link", { name: /Lekki launch/ })).toHaveAttribute(
+    "href",
+    "/admin/campaigns/c3?request=m1",
+  );
+  expect(screen.getByText(/Cancellation asked · Lagoon Fitness/)).toBeVisible();
 });

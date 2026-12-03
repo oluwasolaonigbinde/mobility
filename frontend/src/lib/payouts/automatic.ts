@@ -122,8 +122,9 @@ export function alertDetail(alert: AutomaticAlert): string | null {
     return null;
   }
   if (alert.kind === "run_failed") {
+    // The page header already says when payouts aren't connected.
     return detail.reason === "provider_unavailable"
-      ? "Payouts aren't connected yet."
+      ? null
       : "Restore the payout account settings to continue.";
   }
   return null;

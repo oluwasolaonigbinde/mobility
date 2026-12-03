@@ -10,6 +10,7 @@ import {
 } from "@/components/staff/action-dialog";
 import { ActivityList } from "@/components/staff/activity-list";
 import { Chip, type ChipTone } from "@/components/staff/chips";
+import { CAMPAIGN_STATUS } from "@/lib/staff/campaign-status";
 import { DataTable, type Column } from "@/components/staff/data-table";
 import { RecordHeader } from "@/components/staff/record-header";
 import { Facts, Panel } from "@/components/staff/review-layout";
@@ -35,23 +36,19 @@ import { CampaignChangeSummary } from "../../approvals/campaign-change-summary";
 import { offerJobAction, startJobAction } from "../../assignments/actions";
 import { JobCancelDialog } from "../../assignments/job-cancel-dialog";
 import { OfferFields } from "../../assignments/offer-fields";
-import BillingSection from "../../billing/[campaignId]/content";
-import CloseoutContent from "../../billing/[campaignId]/closeout/content";
-import InvoiceContent from "../../billing/[campaignId]/invoices/[invoiceId]/content";
 import { readCampaign, readCampaignCommercial } from "../../entity-reads";
-import { HubDrawer } from "../../hub-drawer";
 import { ReportDownloads, RerunReportForm } from "../../reports/report-actions";
 import {
   cancelCampaignAction,
   decideCampaignAction,
   decideChangeAction,
+  keepRunningAction,
   restartCampaignAction,
   startProductionAction,
 } from "../actions";
 import { ArtworkImage } from "../../compliance/auto-evidence";
-import PayTermsSection from "../pay-terms-section";
-import { MoneyFigures } from "./money-figures";
-import { readPayTerms } from "../pay-terms-read";
+import { readPayoutRules, readPayTerms } from "../pay-terms-read";
+import { MoneyTab } from "./money/money-tab";
 
 type Campaign = components["schemas"]["AdminCampaignRead"];
 type Job = components["schemas"]["CampaignAssignmentRead"];
@@ -70,16 +67,6 @@ const TABS = [
 ] as const;
 type Tab = (typeof TABS)[number]["id"];
 
-const STATUS: Record<string, { label: string; tone?: ChipTone }> = {
-  draft: { label: "Draft" },
-  pending_review: { label: "In review", tone: "gold" },
-  approved: { label: "Approved" },
-  active: { label: "Active", tone: "green" },
-  paused: { label: "Paused", tone: "gold" },
-  finished: { label: "Ended" },
-  cancelled: { label: "Cancelled", tone: "red" },
-  rejected: { label: "Changes asked", tone: "red" },
-};
 const JOB: Record<string, { label: string; tone?: ChipTone }> = {
   offered: { label: "Offered", tone: "gold" },
   accepted: { label: "Accepted", tone: "gold" },
@@ -128,11 +115,8 @@ type Query = {
   offset?: string;
   find?: string;
   city?: string;
-  drawer?: string;
-  invoice?: string;
-  page?: string;
-  error?: string;
-  saved?: string;
+  /** An advertiser's cancellation request Operations opened this page from. */
+  request?: string;
 };
 
 export default async function CampaignPage({
@@ -152,6 +136,13 @@ export default async function CampaignPage({
   const here = tab === "overview" ? root : `${root}?tab=${tab}`;
   const api = createApiClient(await getSessionToken());
 
+  // These need only the campaign's id, so they start alongside the campaign read.
+  const early = Promise.all([
+    readCampaignCommercial(campaignId)
+      .then(({ data }) => data)
+      .catch(adminValueFailure),
+    readPayTerms(campaignId),
+  ]);
   const campaign = await readCampaign(campaignId)
     .then(({ data }) => data)
     .catch((error: unknown) => {
@@ -160,11 +151,14 @@ export default async function CampaignPage({
     });
   if (!campaign) return <Unavailable retryHref={here} />;
 
-  const [commercial, terms] = await Promise.all([
-    readCampaignCommercial(campaignId)
-      .then(({ data }) => data)
-      .catch(adminValueFailure),
-    readPayTerms(campaignId),
+  const [[commercial, terms], request] = await Promise.all([
+    early,
+    query.request && UUID.test(query.request)
+      ? readCancellationRequest(api, query.request, campaignId)
+      : isCancellableCampaign(campaign.status) &&
+          (access.can("campaigns.cancel") || access.can("campaigns.operate"))
+        ? findCancellationRequest(api, campaignId)
+        : undefined,
   ]);
   const now = new Date();
   const ended = campaign.end_at ? Date.parse(campaign.end_at) < now.getTime() : false;
@@ -175,13 +169,18 @@ export default async function CampaignPage({
     restartAllowed:
       campaign.pause?.kind === "budget" && Boolean(commercial?.budget_check?.resume_allowed),
     cancellable: isCancellableCampaign(campaign.status),
+    cancellationRequested: Boolean(request),
   });
+  const asked = request
+    ? `Asked by ${request.party_name} on ${shortDay(request.created_at)}`
+    : undefined;
 
   const findHref = `${root}?tab=cars&find=1`;
   const dialogs: Record<
-    Exclude<CampaignAction, "find_cars">,
+    Exclude<CampaignAction, "find_cars" | "keep_running">,
     Omit<MoreItem & { kind: "dialog" }, "kind">
-  > = {
+  > &
+    Partial<Record<"keep_running", Omit<MoreItem & { kind: "dialog" }, "kind">>> = {
     approve: {
       label: "Approve",
       title: "Approve this campaign?",
@@ -231,34 +230,62 @@ export default async function CampaignPage({
     cancel: {
       label: "Cancel campaign",
       title: `Cancel ${campaign.name}?`,
+      description: asked,
       confirmLabel: "Cancel campaign",
+      dismissLabel: "Back",
       tone: "danger",
       action: cancelCampaignAction,
       hidden: { campaign_id: campaignId, client_request_id: crypto.randomUUID() },
+      next: request ? root : undefined,
       children: (
         <DialogField label="Reason">
           <textarea name="reason" required maxLength={1000} />
         </DialogField>
       ),
     },
+    ...(request
+      ? {
+          keep_running: {
+            label: "Keep running",
+            title: "Keep this campaign running?",
+            description: `${asked}. They’re told it’s still running.`,
+            confirmLabel: "Keep running",
+            dismissLabel: "Back",
+            action: keepRunningAction,
+            hidden: {
+              campaign_id: campaignId,
+              complaint_id: request.id,
+              client_request_id: crypto.randomUUID(),
+            },
+            next: root,
+          },
+        }
+      : {}),
   };
   const primaryControl =
     primary === "find_cars" ? (
       <Link href={findHref} className="staff-btn staff-btn-primary">
         Find cars
       </Link>
-    ) : primary ? (
-      <ActionDialog {...dialogs[primary]} variant="primary" />
+    ) : primary && dialogs[primary] ? (
+      // A danger action (Cancel campaign) keeps its danger look even as the main step.
+      <ActionDialog
+        {...dialogs[primary]}
+        variant={dialogs[primary].tone === "danger" ? "danger" : "primary"}
+      />
     ) : null;
-  const moreItems: MoreItem[] = more.map((action) =>
-    action === "find_cars"
-      ? { kind: "link", label: "Find cars", href: findHref }
-      : { kind: "dialog", ...dialogs[action] },
-  );
-  const status = STATUS[campaign.status] ?? { label: "Unknown" };
+  // An open cancellation request has two answers, side by side: Cancel campaign and Keep running.
+  const answers = primary === "cancel" && dialogs.keep_running;
+  const moreItems: MoreItem[] = more.flatMap((action): MoreItem[] => {
+    if (answers && action === "keep_running") return [];
+    if (action === "find_cars") return [{ kind: "link", label: "Find cars", href: findHref }];
+    const dialog = dialogs[action];
+    return dialog ? [{ kind: "dialog", ...dialog }] : [];
+  });
+  const status = CAMPAIGN_STATUS[campaign.status] ?? { label: "Unknown" };
   const stops = campaignStops(campaign);
   const company = (
-    <Link href={`/admin/advertisers/${campaign.organization.id}`} className="staff-link">
+    <Link href={`/admin/companies/${campaign.organization.id}`} className="staff-link">
       {campaign.organization.name}
     </Link>
   );
@@ -275,6 +302,7 @@ export default async function CampaignPage({
           primaryControl || moreItems.length ? (
             <>
               <MoreMenu items={moreItems} />
+              {answers ? <ActionDialog {...answers} variant="secondary" /> : null}
               {primaryControl}
             </>
           ) : undefined
@@ -293,6 +321,12 @@ export default async function CampaignPage({
       >
         {stops ? <RouteLine label="Campaign progress" stops={stops} /> : null}
       </RecordHeader>
+      {request ? (
+        <p className="staff-request-note" role="note">
+          <Chip tone="red">Cancellation request</Chip>
+          <span>{asked}</span>
+        </p>
+      ) : null}
       {tab === "overview" ? (
         <Overview api={api} campaign={campaign} commercial={commercial} company={company} />
       ) : tab === "cars" ? (
@@ -332,11 +366,11 @@ export default async function CampaignPage({
         />
       ) : tab === "money" ? (
         <MoneyTab
+          api={api}
           campaign={campaign}
           commercial={commercial}
           access={access}
-          query={query}
-          ended={["cancelled", "finished"].includes(campaign.status)}
+          rules={() => readPayoutRules(campaignId)}
         />
       ) : (
         <section className="staff-surface" aria-label="Activity">
@@ -1038,95 +1072,48 @@ async function ResultsTab({
   );
 }
 
-async function render(build: () => Promise<ReactNode>, retry: string) {
-  try {
-    return await build();
-  } catch (error) {
-    adminValueFailure(error);
-    return <Unavailable retryHref={retry} />;
-  }
+type CancellationRequest = { id: string; party_name: string; created_at: string };
+
+/**
+ * The cancellation request the page was opened from, when it is this campaign's and still
+ * Operations' to decide. Anything else opens the campaign as usual.
+ */
+async function readCancellationRequest(
+  api: Api,
+  complaintId: string,
+  campaignId: string,
+): Promise<CancellationRequest | undefined> {
+  const request = await api
+    .GET("/api/v1/admin/complaints/{complaint_id}", {
+      params: { path: { complaint_id: complaintId } },
+    })
+    .then(({ data }) => data)
+    .catch(adminValueFailure);
+  return request?.id === complaintId &&
+    request.category === "campaign_cancellation" &&
+    request.campaign_id === campaignId &&
+    request.with_operations
+    ? request
+    : undefined;
 }
 
-/** Every money action the Money tab's forms send. */
-const MONEY_ACTIONS = [
-  "quotes.manage",
-  "invoices.manage",
-  "receipts.manage",
-  "settlements.record",
-  "funding.approve",
-];
-
-/** Finance's forms; everyone else sees the figures. */
-async function MoneyTab({
-  campaign,
-  commercial,
-  access,
-  query,
-  ended,
-}: {
-  campaign: Campaign;
-  commercial: components["schemas"]["AdminCampaignCommercialRead"] | undefined;
-  access: StaffAccess;
-  query: Query;
-  ended: boolean;
-}) {
-  const campaignId = campaign.id;
-  const root = `/admin/campaigns/${campaignId}?tab=money`;
-  const drawer = ["invoice", "closeout"].includes(query.drawer ?? "") ? query.drawer : undefined;
-  const [billing, payTerms, invoice, closeout] = await Promise.all([
-    !MONEY_ACTIONS.every(access.can) ? (
-      commercial ? (
-        <MoneyFigures commercial={commercial} campaignId={campaignId} />
-      ) : (
-        <Unavailable retryHref={root} />
-      )
-    ) : (
-      render(
-        () =>
-          BillingSection({
-            embedded: true,
-            params: Promise.resolve({ campaignId }),
-            searchParams: Promise.resolve({ error: query.error, saved: query.saved }),
-          }),
-        root,
-      )
-    ),
-    render(
-      () => PayTermsSection({ campaignId, editable: !ended && access.can("pay_terms.manage") }),
-      root,
-    ),
-    drawer === "invoice" && query.invoice && UUID.test(query.invoice)
-      ? render(
-          () =>
-            InvoiceContent({ params: Promise.resolve({ campaignId, invoiceId: query.invoice! }) }),
-          `${root}&drawer=invoice&invoice=${query.invoice}`,
-        )
-      : null,
-    drawer === "closeout"
-      ? render(
-          () =>
-            CloseoutContent({
-              params: Promise.resolve({ campaignId }),
-              searchParams: Promise.resolve({ page: query.page }),
-            }),
-          `${root}&drawer=closeout`,
-        )
-      : null,
-  ]);
-  return (
-    <div className="grid gap-6">
-      <section aria-label="Money">{billing}</section>
-      <Panel title="Pay terms">{payTerms}</Panel>
-      {drawer === "invoice" && invoice ? (
-        <HubDrawer title="Invoice" closeHref={root}>
-          {invoice}
-        </HubDrawer>
-      ) : null}
-      {drawer === "closeout" && closeout ? (
-        <HubDrawer title="Close-out" closeHref={root}>
-          {closeout}
-        </HubDrawer>
-      ) : null}
-    </div>
-  );
+/** The oldest cancellation request Operations holds for this campaign, however the page was opened. */
+async function findCancellationRequest(
+  api: Api,
+  campaignId: string,
+): Promise<CancellationRequest | undefined> {
+  const page = await api
+    .GET("/api/v1/admin/complaints", {
+      params: {
+        query: { queue: "with_operations", campaign_id: campaignId, oldest_first: true, limit: 1 },
+      },
+    })
+    .then(({ data }) => data)
+    .catch(adminValueFailure);
+  const request = page?.items[0];
+  return request?.category === "campaign_cancellation" &&
+    request.campaign_id === campaignId &&
+    request.with_operations
+    ? request
+    : undefined;
 }

@@ -1,4 +1,4 @@
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Query
@@ -20,6 +20,7 @@ from app.models.complaint import (
 )
 from app.models.user import User
 from app.schemas.complaints import (
+    ComplaintCategory,
     ComplaintCreate,
     ComplaintDetailRead,
     ComplaintList,
@@ -28,6 +29,7 @@ from app.schemas.complaints import (
     ComplaintReferenceOption,
     ComplaintReferenceOptions,
     ComplaintSummaryRead,
+    KeepRunningCreate,
     StaffComplaintDetailRead,
     StaffComplaintList,
     StaffComplaintMessageRead,
@@ -45,6 +47,8 @@ from app.services.complaints import (
     driver_owner,
     get_complaint,
     get_owned_complaint,
+    keep_campaign_running,
+    latest_message_previews,
     list_owned_complaints,
     list_staff_complaints,
     party_names,
@@ -54,6 +58,7 @@ from app.services.complaints import (
     reply_as_staff,
     update_as_staff,
     user_names,
+    with_operations_ids,
 )
 
 router = APIRouter(tags=["Complaints"])
@@ -244,6 +249,8 @@ async def _staff_summaries(
 ) -> list[StaffComplaintSummaryRead]:
     labels = await reference_labels(session, complaints)
     parties = await party_names(session, complaints)
+    held = await with_operations_ids(session, {c.id for c in complaints})
+    previews = await latest_message_previews(session, {c.id for c in complaints})
     names = await user_names(
         session,
         {c.raised_by_user_id for c in complaints},
@@ -259,9 +266,12 @@ async def _staff_summaries(
             driver_profile_id=c.driver_profile_id,
             advertiser_organization_id=c.advertiser_organization_id,
             party_name=parties[c.id],
+            campaign_id=c.campaign_id,
+            with_operations=c.id in held,
             reference_type=c.reference_type,
             reference_id=complaint_reference_id(c),
             reference_label=labels.get(c.id),
+            preview=previews.get(c.id),
             revision=c.revision,
             created_at=c.created_at,
             last_message_at=c.last_message_at,
@@ -297,9 +307,13 @@ async def admin_list_complaints(
     current_user: Annotated[User, staff(Capability.STAFF_READ)],
     session: SessionDependency,
     status: ComplaintStatus | None = None,
+    queue: Literal["needs_reply", "waiting", "with_operations", "resolved"] | None = None,
     party: ComplaintParty | None = None,
+    category: ComplaintCategory | None = None,
+    q: Annotated[str, Query(max_length=200)] = "",
     user_id: UUID | None = None,
     organization_id: UUID | None = None,
+    campaign_id: UUID | None = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 25,
     offset: Annotated[int, Query(ge=0)] = 0,
     oldest_first: bool = False,
@@ -311,6 +325,10 @@ async def admin_list_complaints(
         party=party.value if party is not None else None,
         user_id=user_id,
         organization_id=organization_id,
+        queue=queue,
+        category=category.value if category is not None else None,
+        campaign_id=campaign_id,
+        search=q,
         limit=limit,
         offset=offset,
     )
@@ -365,6 +383,25 @@ async def admin_update_complaint(
         complaint_id=complaint_id,
         fields=set(payload.model_fields_set),
         new_status=payload.status,
+    )
+    await session.commit()
+    return await _staff_detail(session, result.complaint)
+
+
+@router.post(
+    "/admin/complaints/{complaint_id}/keep-running", response_model=StaffComplaintDetailRead
+)
+async def admin_keep_campaign_running(
+    complaint_id: UUID,
+    payload: KeepRunningCreate,
+    current_user: Annotated[User, staff(Capability.CAMPAIGNS_OPERATE)],
+    session: SessionDependency,
+) -> StaffComplaintDetailRead:
+    result = await keep_campaign_running(
+        session,
+        actor_user_id=current_user.id,
+        complaint_id=complaint_id,
+        client_request_id=payload.client_request_id,
     )
     await session.commit()
     return await _staff_detail(session, result.complaint)

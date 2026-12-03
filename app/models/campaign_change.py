@@ -110,9 +110,7 @@ class CampaignChangeRevision(Base):
     __tablename__ = "campaign_change_revisions"
     __table_args__ = (
         CheckConstraint("revision_number > 0", name="ck_campaign_change_revisions_number"),
-        CheckConstraint(
-            "length(snapshot_sha256) = 64", name="ck_campaign_change_revisions_digest"
-        ),
+        CheckConstraint("length(snapshot_sha256) = 64", name="ck_campaign_change_revisions_digest"),
         UniqueConstraint("request_id", name="uq_campaign_change_revisions_request"),
         UniqueConstraint(
             "campaign_id", "revision_number", name="uq_campaign_change_revisions_number"

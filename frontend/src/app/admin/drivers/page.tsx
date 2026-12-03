@@ -25,12 +25,6 @@ const TABS = [
   { id: "suspended", label: "Suspended", query: { onboarding_status: "suspended" } },
   { id: "not_approved", label: "Not approved", query: { onboarding_status: "rejected" } },
 ] as const;
-/** Finance's bank checks: the applicants whose bank account waits for its test transfer. */
-const BANK_CHECKS = {
-  id: "bank_check",
-  label: "Bank checks",
-  query: { review: "bank_check" as const },
-};
 
 /** No setup link has been issued yet (approval's own send was skipped or failed). */
 const neverSent = (driver: Driver) => (driver.account_setup?.state ?? "none") === "none";
@@ -46,16 +40,11 @@ function login(driver: Driver) {
 export default async function DriversPage({
   searchParams,
 }: {
-  searchParams: Promise<{ tab?: string; review?: string; q?: string; offset?: string }>;
+  searchParams: Promise<{ tab?: string; q?: string; offset?: string }>;
 }) {
   const access = await requireStaff();
   const params = await searchParams;
-  const checksBank = access.can("bank.manage");
-  const tabs = checksBank ? [BANK_CHECKS, ...TABS] : [...TABS];
-  const tab =
-    params.review === "bank_check"
-      ? BANK_CHECKS
-      : (tabs.find((item) => item.id === params.tab && item !== BANK_CHECKS) ?? TABS[0]);
+  const tab = TABS.find((item) => item.id === params.tab) ?? TABS[0];
   const offset = Math.max(0, Math.floor(Number(params.offset) || 0));
   const q = params.q?.trim().slice(0, 120) || undefined;
   const api = createApiClient(await getSessionToken());
@@ -68,9 +57,7 @@ export default async function DriversPage({
   const href = (next: { tab?: string; offset?: number }) => {
     const query = new URLSearchParams();
     const id = next.tab ?? tab.id;
-    // The bank checks keep `review=bank_check` through search and paging.
-    if (id === BANK_CHECKS.id) query.set("review", "bank_check");
-    else if (id !== "applied") query.set("tab", id);
+    if (id !== "applied") query.set("tab", id);
     if (q && !next.tab) query.set("q", q);
     if (next.offset) query.set("offset", String(next.offset));
     return query.size ? `/admin/drivers?${query}` : "/admin/drivers";
@@ -98,76 +85,74 @@ export default async function DriversPage({
     cell: (row: Driver) => <span className="staff-num">{shortDay(at(row)) ?? "—"}</span>,
   });
   const columns: Column<Driver>[] =
-    tab.id === BANK_CHECKS.id
-      ? [driver, phone, city, since("Waiting since", (row) => row.waiting_since)]
-      : tab.id === "applied"
-        ? [driver, phone, city, since("Applied", (row) => row.created_at)]
-        : tab.id === "approved"
+    tab.id === "applied"
+      ? [driver, phone, city, since("Applied", (row) => row.created_at)]
+      : tab.id === "approved"
+        ? [
+            driver,
+            phone,
+            { key: "login", header: "Login", cell: login },
+            ...(canResend
+              ? [
+                  {
+                    key: "actions",
+                    header: "Actions",
+                    align: "end" as const,
+                    cell: (row: Driver) =>
+                      row.application_id &&
+                      row.login_status === "invited" &&
+                      row.account_setup?.state !== "used" ? (
+                        <ActionDialog
+                          label={neverSent(row) ? "Send link" : "Resend link"}
+                          variant="link"
+                          title={`Send ${neverSent(row) ? "a" : "a new"} setup link to ${row.full_name}?`}
+                          description={row.email}
+                          confirmLabel="Send link"
+                          action={resendSetupLinkAction}
+                          hidden={{
+                            application_id: row.application_id,
+                            client_request_id: crypto.randomUUID(),
+                            name: row.full_name,
+                          }}
+                        />
+                      ) : null,
+                  },
+                ]
+              : []),
+          ]
+        : tab.id === "on_a_job"
           ? [
               driver,
-              phone,
-              { key: "login", header: "Login", cell: login },
-              ...(canResend
-                ? [
-                    {
-                      key: "actions",
-                      header: "Actions",
-                      align: "end" as const,
-                      cell: (row: Driver) =>
-                        row.application_id &&
-                        row.login_status === "invited" &&
-                        row.account_setup?.state !== "used" ? (
-                          <ActionDialog
-                            label={neverSent(row) ? "Send link" : "Resend link"}
-                            variant="link"
-                            title={`Send ${neverSent(row) ? "a" : "a new"} setup link to ${row.full_name}?`}
-                            description={row.email}
-                            confirmLabel="Send link"
-                            action={resendSetupLinkAction}
-                            hidden={{
-                              application_id: row.application_id,
-                              client_request_id: crypto.randomUUID(),
-                              name: row.full_name,
-                            }}
-                          />
-                        ) : null,
-                    },
-                  ]
-                : []),
+              {
+                key: "campaign",
+                header: "Campaign",
+                cell: ({ current_job: job }) =>
+                  job ? (
+                    <Link
+                      href={`/admin/campaigns/${job.campaign_id}?tab=cars`}
+                      className="staff-link"
+                    >
+                      {job.campaign_name}
+                    </Link>
+                  ) : (
+                    "—"
+                  ),
+              },
+              { key: "car", header: "Car", cell: (row) => row.current_job?.plate ?? "—" },
+              {
+                key: "since",
+                header: "Since",
+                cell: ({ current_job: job }) =>
+                  job && !job.started_at ? (
+                    "Not started"
+                  ) : (
+                    <span className="staff-num">{shortDay(job?.started_at) ?? "—"}</span>
+                  ),
+              },
             ]
-          : tab.id === "on_a_job"
-            ? [
-                driver,
-                {
-                  key: "campaign",
-                  header: "Campaign",
-                  cell: ({ current_job: job }) =>
-                    job ? (
-                      <Link
-                        href={`/admin/campaigns/${job.campaign_id}?tab=cars`}
-                        className="staff-link"
-                      >
-                        {job.campaign_name}
-                      </Link>
-                    ) : (
-                      "—"
-                    ),
-                },
-                { key: "car", header: "Car", cell: (row) => row.current_job?.plate ?? "—" },
-                {
-                  key: "since",
-                  header: "Since",
-                  cell: ({ current_job: job }) =>
-                    job && !job.started_at ? (
-                      "Not started"
-                    ) : (
-                      <span className="staff-num">{shortDay(job?.started_at) ?? "—"}</span>
-                    ),
-                },
-              ]
-            : tab.id === "available"
-              ? [driver, phone, city]
-              : [driver, phone, since("Since", (row) => row.updated_at)];
+          : tab.id === "available"
+            ? [driver, phone, city]
+            : [driver, phone, since("Since", (row) => row.updated_at)];
 
   return (
     <>
@@ -182,7 +167,7 @@ export default async function DriversPage({
       <ViewTabs
         fit
         label="Driver stage"
-        items={tabs.map((item) => ({
+        items={TABS.map((item) => ({
           href: href({ tab: item.id }),
           label: item.label,
           active: item.id === tab.id,
@@ -192,13 +177,7 @@ export default async function DriversPage({
         label="Search drivers"
         q={q ?? ""}
         searchLabel="Name, phone or email"
-        hidden={
-          tab.id === BANK_CHECKS.id
-            ? { review: "bank_check" }
-            : tab.id === "applied"
-              ? {}
-              : { tab: tab.id }
-        }
+        hidden={tab.id === "applied" ? {} : { tab: tab.id }}
         clearHref={q ? href({ tab: tab.id }) : undefined}
       />
       <section className="staff-surface" aria-label={tab.label}>
@@ -211,15 +190,7 @@ export default async function DriversPage({
               columns={columns}
               rows={page.items}
               rowKey={(row) => row.id}
-              empty={
-                <Empty>
-                  {q
-                    ? "No drivers match."
-                    : tab.id === BANK_CHECKS.id
-                      ? "No bank details to check."
-                      : "No drivers here."}
-                </Empty>
-              }
+              empty={<Empty>{q ? "No drivers match." : "No drivers here."}</Empty>}
             />
             <div className="px-4 pb-4 sm:px-6">
               <Pagination

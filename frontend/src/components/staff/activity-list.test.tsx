@@ -37,6 +37,19 @@ it("words known actions, leaves out unknown ones and names who did it", () => {
   expect(screen.queryByText(/made_up/)).toBeNull();
 });
 
+it("names Cardvert for what no person did", () => {
+  list([
+    row("1", "billing.invoice.issued", { actor: { kind: "system", name: "Cardvert" } }),
+    row("2", "billing.invoice.issued", { actor: { kind: "system", name: null } }),
+  ]);
+  const items = screen.getAllByRole("listitem");
+  expect(items).toHaveLength(2);
+  for (const item of items) {
+    expect(item).toHaveTextContent("Cardvert");
+    expect(item).not.toHaveTextContent("System");
+  }
+});
+
 it("says when there is no activity, and when it could not be read", () => {
   list([]);
   expect(screen.getByText("No activity yet.")).toBeVisible();
@@ -57,4 +70,28 @@ it("tells a withdrawn offer from a cancelled job", () => {
   expect(items[0]).toHaveTextContent("Offer withdrawn");
   expect(items[1]).toHaveTextContent("Job cancelled");
   expect(items[1]).not.toHaveTextContent("offer");
+});
+
+it("names the campaign a row is about only when asked", () => {
+  const rows = [
+    row("1", "admin.campaign.paused", { campaign: { id: "c1", name: "Lekki launch" } }),
+    row("2", "admin.campaign.resumed"),
+  ];
+  const { unmount } = list(rows);
+  expect(screen.queryByRole("link", { name: "Lekki launch" })).toBeNull();
+  unmount();
+  render(
+    <ActivityList
+      page={{ items: rows, total: 2 }}
+      offset={0}
+      retryHref="/r"
+      hrefFor={() => "/r"}
+      campaigns
+    />,
+  );
+  expect(screen.getByRole("link", { name: "Lekki launch" })).toHaveAttribute(
+    "href",
+    "/admin/campaigns/c1",
+  );
+  expect(screen.getAllByRole("link")).toHaveLength(1);
 });

@@ -219,13 +219,17 @@ def test_commercial_api_journey_is_tenant_scoped_and_uses_canonical_cash(
     # REQ-255: no invoice, then a draft invoice — both refused before any receipt is written.
     for step in ("no invoice", "draft invoice"):
         if step == "draft invoice":
-            draft = db_client.post(
-                "/api/v1/admin/invoices",
-                headers=admin_headers,
-                json={"commercial_terms_id": terms_id},
-            )
-            assert draft.status_code == 200, draft.text
-            assert draft.json()["status"] == "draft"
+            # A draft is only ever left behind by a failed one-step issue.
+            async def make_draft() -> str:
+                async with db_sessionmaker() as session:
+                    draft = await create_invoice_draft(
+                        session, commercial_terms_id=UUID(terms_id), actor_user_id=admin.id
+                    )
+                    await session.commit()
+                    assert draft.status == "draft"
+                    return str(draft.id)
+
+            draft_id = asyncio.run(make_draft())
         refused = db_client.post(
             "/api/v1/admin/billing/manual-transfers", headers=admin_headers, json=transfer_body
         )
@@ -244,7 +248,7 @@ def test_commercial_api_journey_is_tenant_scoped_and_uses_canonical_cash(
             )
             await issue_invoice(
                 session,
-                invoice_id=draft.json()["id"],
+                invoice_id=draft_id,
                 issuer_profile_id=issuer.id,
                 actor_user_id=admin.id,
                 settings=test_settings,

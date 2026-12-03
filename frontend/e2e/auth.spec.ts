@@ -19,12 +19,15 @@ test("staff company invite requires one password setup before normal advertiser 
   const email = `f7e2e-advertiser-${Date.now()}@example.com`;
   await login(page, "admin@demo.mobility.local", "DemoAdmin12345!");
   await page.waitForURL("**/admin");
-  await page.goto("/admin/advertisers/new");
-  await page.getByLabel("Company name").fill(`F7 Org ${Date.now()}`);
-  await page.getByLabel("Login email").fill(email);
-  await expect(page.getByLabel("Temporary password")).toHaveCount(0);
-  await page.getByRole("button", { name: "Add company and send invite" }).click();
-  await page.waitForURL(/\/admin\/advertisers\/[0-9a-f-]{36}#people$/);
+  await page.goto("/admin/companies");
+  await page.getByRole("button", { name: "Add company" }).click();
+  const add = page.getByRole("dialog", { name: "Add company" });
+  await add.getByLabel("Company name").fill(`F7 Org ${Date.now()}`);
+  await add.getByLabel("Login email").fill(email);
+  await expect(add.getByLabel("Temporary password")).toHaveCount(0);
+  await add.getByRole("button", { name: "Add company" }).click();
+  await page.getByRole("link", { name: "Open company" }).click();
+  await page.waitForURL(/\/admin\/companies\/[0-9a-f-]{36}$/);
   const fixture = spawnSync(
     "docker",
     [

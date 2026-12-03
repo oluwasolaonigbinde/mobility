@@ -135,8 +135,9 @@ def test_invoice_issue_uses_configured_authority_not_request_ids(
     settings.invoice_issuer_external_input_reference = ""
     headers = auth_headers(db_client, admin.email)
     state_url = f"/api/v1/admin/campaigns/{campaign.id}/commercial"
-    issue_url = f"/api/v1/admin/invoices/{invoice_id}/issue"
+    issue_url = f"/api/v1/admin/campaigns/{campaign.id}/invoice"
     assert db_client.get(state_url, headers=headers).json()["issuing_available"] is False
+    # REQ-346 round 3 ruling 10: one step, no request-chosen issuer.
     assert (
         db_client.post(
             issue_url, headers=headers, json={"issuer_profile_id": str(issuer_id)}
@@ -151,10 +152,12 @@ def test_invoice_issue_uses_configured_authority_not_request_ids(
     assert db_client.get(state_url, headers=headers).json()["issuing_available"] is True
     issued = db_client.post(issue_url, headers=headers)
     assert issued.status_code == 200, issued.text
+    assert issued.json()["id"] == str(invoice_id)  # the earlier draft is reused
     assert issued.json()["invoice_number"].startswith("CV-")
     assert issued.json()["net_amount"] == "100.00"
-    assert issued.json()["tax_amount"] == "7.50"
+    assert issued.json()["vat_amount"] == "7.50"
     assert issued.json()["gross_amount"] == "107.50"
+    assert issued.json()["state"] == "owing"
 
     async def issuance_counters():
         async with db_sessionmaker() as session:
@@ -171,7 +174,7 @@ def test_invoice_issue_uses_configured_authority_not_request_ids(
     settings.invoice_issuer_external_input_reference = ""
     replay = db_client.post(issue_url, headers=headers)
     assert replay.status_code == 200, replay.text
-    for field in ("invoice_number", "issued_at", "net_amount", "tax_amount", "gross_amount"):
+    for field in ("invoice_number", "issued_at", "net_amount", "vat_amount", "gross_amount"):
         assert replay.json()[field] == issued.json()[field]
     assert asyncio.run(issuance_counters()) == before_retry
     advertiser = db_client.get(

@@ -35,6 +35,7 @@ def test_directory_search_pagination_projection_and_read_only(db_client, db_sess
         "member_count",
         "live_campaign_count",
         "outstanding",
+        "login",
         "billing_contact_name",
         "operational_contact_name",
         "operational_contact_email",

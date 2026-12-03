@@ -1793,6 +1793,9 @@ def test_seed_business_ownership_and_applicant_financial_separation(
                 row.created_at for row in campaigns
             ) > timedelta(weeks=4)
             for invoice in await session.scalars(select(Invoice)):
+                # Owner, 3 Dec 2026: Cardvert issues each invoice on acceptance.
+                assert invoice.status != "draft"
+                assert (invoice.created_by_user_id, invoice.issued_by_user_id) == (None, None)
                 if invoice.status != "draft":
                     import re
 
@@ -2385,7 +2388,8 @@ def test_demo_seed_is_idempotent_with_postgis(
     assert second_counts == {
         "users": 4,
         "organizations": 1,
-        "memberships": 12,
+        # REQ-346 round 3: the expired-invite company's invited login.
+        "memberships": 13,
         "driver_profiles": 26,
         "vehicles": 1,
         "campaigns": 1,
@@ -2525,7 +2529,9 @@ def test_seed_records_follow_production_rules(
                 if invoice.issued_at:
                     assert invoice.issued_at >= created[invoice.campaign_id]
 
-            # A4: the cancelled Lugbe campaign's invoice is closed, not owed.
+            # A4: the cancelled Lugbe campaign owes nothing; it keeps its
+            # confirmed payment, which is Finance's refund still due (REQ-346
+            # round 3 refunds_due).
             from app.services.billing.invoices import (
                 invoice_payment_status,
                 outstanding_invoice_totals,
@@ -2534,7 +2540,15 @@ def test_seed_records_follow_production_rules(
 
             [lugbe_invoice] = [row for row in invoices if row.campaign_id == lugbe_id]
             status, funded = await invoice_payment_status(session, lugbe_invoice)
-            assert status == "cancelled" and funded == 0
+            obligation = await effective_invoice_obligation(
+                session, commercial_terms_id=lugbe_invoice.commercial_terms_id
+            )
+            assert status == "paid" and funded == obligation > 0
+            lugbe_cancellation = await session.scalar(
+                select(CampaignCancellation).where(CampaignCancellation.campaign_id == lugbe_id)
+            )
+            assert lugbe_cancellation.disposition == "cash_refund_due"
+            assert 0 < lugbe_cancellation.refundable_amount <= funded
             org = lugbe_org
             expected = Decimal(0)
             for row in invoices:

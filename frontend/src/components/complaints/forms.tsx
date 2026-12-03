@@ -157,21 +157,19 @@ export function RaiseComplaintForm({
   );
 }
 
-/** Add a message to an existing complaint (complainant or staff reply). */
+/** Add a message to an existing complaint (the driver or advertiser). */
 export function ComplaintMessageForm({
   complaintId,
   action,
   label,
   placeholder,
   submitLabel,
-  allowResolve = false,
 }: {
   complaintId: string;
   action: Action;
   label: string;
   placeholder: string;
   submitLabel: string;
-  allowResolve?: boolean;
 }) {
   // The form stays mounted when the new message arrives, so the confirmation
   // remains visible; React clears the fields after the action.
@@ -180,44 +178,8 @@ export function ComplaintMessageForm({
     <form action={formAction} className="flex flex-col gap-3">
       <input type="hidden" name="complaint_id" value={complaintId} />
       <MessageField label={label} placeholder={placeholder} />
-      {allowResolve ? (
-        <label className="flex items-center gap-2 text-sm">
-          <input type="checkbox" name="resolve" /> Mark as resolved with this reply
-        </label>
-      ) : null}
       <Button type="submit" disabled={pending} className="self-start">
         {pending ? "Sending…" : submitLabel}
-      </Button>
-      <Feedback state={state} />
-    </form>
-  );
-}
-
-/** Staff status. */
-export function ComplaintUpdateForm({
-  complaintId,
-  action,
-}: {
-  complaintId: string;
-  action: Action;
-}) {
-  const [state, formAction, pending] = useActionState(action, initial);
-  const statusId = useId();
-  return (
-    <form action={formAction} className="flex flex-col gap-3">
-      <input type="hidden" name="complaint_id" value={complaintId} />
-      <div className="flex flex-col gap-1.5">
-        <label htmlFor={statusId} className="micro text-muted">
-          Status
-        </label>
-        <select id={statusId} name="status" defaultValue="" className={inputClass}>
-          <option value="">Keep as it is</option>
-          <option value="open">Reopen (needs a reply)</option>
-          <option value="resolved">Mark as resolved</option>
-        </select>
-      </div>
-      <Button type="submit" disabled={pending} className="self-start">
-        {pending ? "Saving…" : "Save"}
       </Button>
       <Feedback state={state} />
     </form>

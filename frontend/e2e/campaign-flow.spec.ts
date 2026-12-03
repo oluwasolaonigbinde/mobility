@@ -39,6 +39,15 @@ SET session_replication_role = replica;
 DELETE FROM production_starts WHERE campaign_id = NULLIF(:'campaign_id', '')::uuid;
 DELETE FROM campaign_financial_authorizations
 WHERE campaign_id = NULLIF(:'campaign_id', '')::uuid;
+-- Accepting the terms issues the invoice; with the checks off above, leaving it would
+-- orphan an issued invoice that every outstanding-invoice total then fails on.
+DELETE FROM invoice_corrections
+WHERE invoice_id IN (SELECT id FROM invoices WHERE campaign_id = NULLIF(:'campaign_id', '')::uuid);
+DELETE FROM payment_checkout_intents
+WHERE commercial_terms_id IN (
+  SELECT id FROM commercial_terms WHERE campaign_id = NULLIF(:'campaign_id', '')::uuid
+);
+DELETE FROM invoices WHERE campaign_id = NULLIF(:'campaign_id', '')::uuid;
 DELETE FROM commercial_terms WHERE campaign_id = NULLIF(:'campaign_id', '')::uuid;
 DELETE FROM commercial_quotation_revisions WHERE campaign_id = NULLIF(:'campaign_id', '')::uuid;
 DELETE FROM commercial_quote_requests WHERE campaign_id = NULLIF(:'campaign_id', '')::uuid;

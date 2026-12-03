@@ -39,6 +39,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/advertiser-organizations/{organization_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read an advertiser company's record */
+        get: operations["admin_advertiser_organization_record_api_v1_admin_advertiser_organizations__organization_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/advertiser-organizations/{organization_id}/company": {
         parameters: {
             query?: never;
@@ -404,6 +421,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/campaign-enquiries/{enquiry_id}/close": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Close Staff Enquiry */
+        post: operations["close_staff_enquiry_api_v1_admin_campaign_enquiries__enquiry_id__close_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/campaign-enquiries/{enquiry_id}/create-advertiser": {
         parameters: {
             query?: never;
@@ -573,6 +607,23 @@ export interface paths {
         put?: never;
         /** Admin Record Financial Authority */
         post: operations["admin_record_financial_authority_api_v1_admin_campaigns__campaign_id__financial_authority_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/campaigns/{campaign_id}/invoice": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Admin Issue Campaign Invoice */
+        post: operations["admin_issue_campaign_invoice_api_v1_admin_campaigns__campaign_id__invoice_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -765,6 +816,23 @@ export interface paths {
         head?: never;
         /** Admin Update Complaint */
         patch: operations["admin_update_complaint_api_v1_admin_complaints__complaint_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/admin/complaints/{complaint_id}/keep-running": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Admin Keep Campaign Running */
+        post: operations["admin_keep_campaign_running_api_v1_admin_complaints__complaint_id__keep_running_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/admin/complaints/{complaint_id}/messages": {
@@ -1121,6 +1189,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/finance-summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Staff Finance Summary */
+        get: operations["staff_finance_summary_api_v1_admin_finance_summary_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/fraud-disputes": {
         parameters: {
             query?: never;
@@ -1318,10 +1403,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** Admin List Invoices */
+        get: operations["admin_list_invoices_api_v1_admin_invoices_get"];
         put?: never;
-        /** Admin Create Invoice */
-        post: operations["admin_create_invoice_api_v1_admin_invoices_post"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1339,23 +1424,6 @@ export interface paths {
         put?: never;
         /** Admin Record Invoice Correction */
         post: operations["admin_record_invoice_correction_api_v1_admin_invoices__invoice_id__corrections_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/admin/invoices/{invoice_id}/issue": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Admin Issue Invoice */
-        post: operations["admin_issue_invoice_api_v1_admin_invoices__invoice_id__issue_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1424,6 +1492,23 @@ export interface paths {
         put?: never;
         /** Admin Complete Contact Task */
         post: operations["admin_complete_contact_task_api_v1_admin_manual_driver_contact_tasks__task_id__complete_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/money-queues": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Admin Money Queue */
+        get: operations["admin_money_queue_api_v1_admin_money_queues_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1566,24 +1651,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/admin/payout-batches": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Admin List Payout Batches */
-        get: operations["admin_list_payout_batches_api_v1_admin_payout_batches_get"];
-        put?: never;
-        /** Admin Create Payout Batch */
-        post: operations["admin_create_payout_batch_api_v1_admin_payout_batches_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/admin/payout-batches/campaigns/{campaign_id}/position": {
         parameters: {
             query?: never;
@@ -1608,25 +1675,12 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Admin Eligible Payment Entries */
+        /**
+         * Admin Eligible Payment Entries
+         * @description To pay (`manual=true`, the `to_pay` count) or everything Pay would
+         *     accept now (`manual=false`), one row per driver.
+         */
         get: operations["admin_eligible_payment_entries_api_v1_admin_payout_batches_eligible_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/admin/payout-batches/lines/{line_id}/history": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Admin Payout Line History */
-        get: operations["admin_payout_line_history_api_v1_admin_payout_batches_lines__line_id__history_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1652,6 +1706,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/payout-batches/lines/{line_id}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Admin Retry Failed Payout Line */
+        post: operations["admin_retry_failed_payout_line_api_v1_admin_payout_batches_lines__line_id__retry_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/payout-batches/money-balances/{driver_profile_id}": {
         parameters: {
             query?: never;
@@ -1669,7 +1740,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/admin/payout-batches/selection-preview": {
+    "/api/v1/admin/payout-batches/pay": {
         parameters: {
             query?: never;
             header?: never;
@@ -1678,144 +1749,8 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Admin Preview Payment Selection */
-        post: operations["admin_preview_payment_selection_api_v1_admin_payout_batches_selection_preview_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/admin/payout-batches/summaries": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Admin Payout Batch Summaries */
-        get: operations["admin_payout_batch_summaries_api_v1_admin_payout_batches_summaries_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/admin/payout-batches/{batch_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Admin Get Payout Batch */
-        get: operations["admin_get_payout_batch_api_v1_admin_payout_batches__batch_id__get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/admin/payout-batches/{batch_id}/approve": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Admin Approve Payout Batch */
-        post: operations["admin_approve_payout_batch_api_v1_admin_payout_batches__batch_id__approve_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/admin/payout-batches/{batch_id}/detail": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Admin Payout Batch Detail */
-        get: operations["admin_payout_batch_detail_api_v1_admin_payout_batches__batch_id__detail_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/admin/payout-batches/{batch_id}/reserve": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Admin Reserve Payout Batch */
-        post: operations["admin_reserve_payout_batch_api_v1_admin_payout_batches__batch_id__reserve_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/admin/payout-batches/{batch_id}/retry-failed": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Admin Retry Failed Payout Lines */
-        post: operations["admin_retry_failed_payout_lines_api_v1_admin_payout_batches__batch_id__retry_failed_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/admin/payout-batches/{batch_id}/submit": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Admin Submit Payout Batch */
-        post: operations["admin_submit_payout_batch_api_v1_admin_payout_batches__batch_id__submit_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/admin/payout-batches/{batch_id}/void": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Admin Void Payout Batch */
-        post: operations["admin_void_payout_batch_api_v1_admin_payout_batches__batch_id__void_post"];
+        /** Admin Pay Driver Entries */
+        post: operations["admin_pay_driver_entries_api_v1_admin_payout_batches_pay_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1831,6 +1766,26 @@ export interface paths {
         };
         /** List payout calculations */
         get: operations["admin_list_payout_calculations_api_v1_admin_payout_calculations_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/payout-lines": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Admin Payout Lines
+         * @description Payments to drivers by state: Paid, Problems and the driver page.
+         */
+        get: operations["admin_payout_lines_api_v1_admin_payout_lines_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2119,6 +2074,23 @@ export interface paths {
         put?: never;
         /** Admin Record Quote Revision */
         post: operations["admin_record_quote_revision_api_v1_admin_quote_requests__quote_request_id__revisions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/receipts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Admin List Receipts */
+        get: operations["admin_list_receipts_api_v1_admin_receipts_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -4566,6 +4538,8 @@ export interface components {
             source_counts: {
                 [key: string]: number;
             };
+            /** Sources */
+            sources: components["schemas"]["BadgeSource"][];
             /** Total */
             total: number;
         };
@@ -4899,6 +4873,8 @@ export interface components {
         };
         /** AdminFraudDisputeRead */
         AdminFraudDisputeRead: {
+            /** Campaign Name */
+            campaign_name?: string | null;
             /**
              * Created At
              * Format: date-time
@@ -4911,11 +4887,23 @@ export interface components {
              * Format: uuid
              */
             driver_profile_id: string;
+            /** Flag Reason Label */
+            flag_reason_label?: string | null;
+            /**
+             * Flag Status
+             * @description open = waiting for Compliance; dismissed = cleared
+             */
+            flag_status?: ("open" | "confirmed" | "dismissed") | null;
             /**
              * Fraud Flag Id
              * Format: uuid
              */
             fraud_flag_id: string;
+            /**
+             * Held Amount
+             * @description Pay on the trip not yet paid; null when nothing was earned
+             */
+            held_amount?: string | null;
             /**
              * Id
              * Format: uuid
@@ -4935,6 +4923,8 @@ export interface components {
              * Format: uuid
              */
             submitted_by_user_id: string;
+            /** Trip Started At */
+            trip_started_at?: string | null;
             /**
              * Updated At
              * Format: date-time
@@ -5143,6 +5133,7 @@ export interface components {
             id: string;
             /** Live Campaign Count */
             live_campaign_count: number;
+            login: components["schemas"]["CompanyLoginRead"];
             /** Member Count */
             member_count: number;
             /** Name */
@@ -6395,6 +6386,18 @@ export interface components {
             /** Total */
             total: number;
         };
+        /** BadgeSource */
+        BadgeSource: {
+            /** Count */
+            count: number;
+            /** Id */
+            id: string;
+            /**
+             * Oldest At
+             * @description When the oldest waiting record entered its waiting state
+             */
+            oldest_at: string | null;
+        };
         /** BankAccountPayoutVerificationCreate */
         BankAccountPayoutVerificationCreate: {
             /**
@@ -6849,6 +6852,16 @@ export interface components {
                 [key: string]: unknown;
             };
         };
+        /** CampaignCancellationCreate */
+        CampaignCancellationCreate: {
+            /**
+             * Client Request Id
+             * Format: uuid
+             */
+            client_request_id: string;
+            /** Reason */
+            reason: string;
+        };
         /** CampaignCancellationRead */
         CampaignCancellationRead: {
             /**
@@ -7089,11 +7102,32 @@ export interface components {
             terminal_failed: string;
             /** Unbatched Available */
             unbatched_available: string;
+            /**
+             * Unpaid Amount
+             * @description Not yet paid: pay earned less cash paid and recovery offsets, never negative
+             */
+            unpaid_amount: string;
+        };
+        /** CampaignEnquiryClose */
+        CampaignEnquiryClose: {
+            /** Reason */
+            reason: string;
         };
         /** CampaignEnquiryConversion */
-        CampaignEnquiryConversion: Record<string, never>;
+        CampaignEnquiryConversion: {
+            /**
+             * Email
+             * @description The login email; defaults to the enquiry's
+             */
+            email?: string | null;
+        };
         /** CampaignEnquiryConverted */
         CampaignEnquiryConverted: {
+            /**
+             * Login Invite Sent
+             * @description True when the login invite email was queued or sent; false when email is not connected, so the company was added with no invite
+             */
+            login_invite_sent: boolean;
             /**
              * Organization Id
              * Format: uuid
@@ -7209,6 +7243,11 @@ export interface components {
             settlements_total: number;
             /** Total */
             total: number;
+            /**
+             * Unpaid Amount
+             * @description Not yet paid for the whole campaign (every driver), in its currency
+             */
+            unpaid_amount: string;
         };
         /** CampaignPayoutRuleListResponse */
         CampaignPayoutRuleListResponse: {
@@ -7683,6 +7722,24 @@ export interface components {
             name?: string | null;
             zone_type?: components["schemas"]["CampaignZoneType"] | null;
         };
+        /** CancellationPaymentRead */
+        CancellationPaymentRead: {
+            /**
+             * Receipt Id
+             * Format: uuid
+             */
+            receipt_id: string;
+            /**
+             * Refund Due
+             * @description The most a refund recorded against this payment would accept now: its amount counted in the cancellation less refunds already recorded against it, bounded by the campaign's refund still due.
+             */
+            refund_due: string;
+            /**
+             * Split
+             * @description True when the payment is not yet reversed and also funds another campaign's terms: recording a refund reverses the whole payment, so it is left out of the one-step Record refund.
+             */
+            split: boolean;
+        };
         /** CancellationPositionRead */
         CancellationPositionRead: {
             /** Currency */
@@ -7699,6 +7756,11 @@ export interface components {
              * @description Refunds under this cancellation paid against payments not received; null when the cancellation snapshot predates its counted allocations.
              */
             owed_back: string | null;
+            /**
+             * Payments
+             * @description Every payment the cancellation counted that can still be refunded, with the most its refund may be; empty when no refund is due.
+             */
+            payments?: components["schemas"]["CancellationPaymentRead"][];
             /**
              * Refund Still Due
              * @description Frozen refund less not-received counted cash and refunds of received cash; null when the cancellation snapshot predates its counted allocations.
@@ -7780,6 +7842,37 @@ export interface components {
             tax_amount: string;
             /** Tax Rate */
             tax_rate: string;
+        };
+        /** CompanyCampaignCounts */
+        CompanyCampaignCounts: {
+            /** Active */
+            active: number;
+            /** Approved */
+            approved: number;
+            /** Cancelled */
+            cancelled: number;
+            /** Draft */
+            draft: number;
+            /** Ended */
+            ended: number;
+            /** In Review */
+            in_review: number;
+            /** Paused */
+            paused: number;
+            /** Rejected */
+            rejected: number;
+        };
+        /** CompanyLoginRead */
+        CompanyLoginRead: {
+            /** Email */
+            email: string | null;
+            /** Invite Expires At */
+            invite_expires_at: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "none" | "invited" | "expired" | "active" | "suspended";
         };
         /** CompanyProfileRead */
         CompanyProfileRead: {
@@ -7863,6 +7956,34 @@ export interface components {
             profile_notes?: string | null;
             /** Status */
             status?: string | null;
+        };
+        /**
+         * CompanyRecordRead
+         * @description A company's record: login, campaigns by state, what it owes and the
+         *     queues holding one of its records now (REQ-346 round 3).
+         */
+        CompanyRecordRead: {
+            campaigns: components["schemas"]["CompanyCampaignCounts"];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            login: components["schemas"]["CompanyLoginRead"];
+            /** Name */
+            name: string;
+            /** Open Conversations */
+            open_conversations: number;
+            /** Owing */
+            owing: components["schemas"]["OutstandingInvoiceAmountRead"][];
+            /** Queues */
+            queues: string[];
+            status: components["schemas"]["OrganizationStatus"];
         };
         /**
          * ComplaintCategory
@@ -8187,13 +8308,6 @@ export interface components {
             reason: string;
             /** Settlement Provider */
             settlement_provider: string;
-        };
-        /** CurrencyAmountRead */
-        CurrencyAmountRead: {
-            /** Amount */
-            amount: string;
-            /** Currency */
-            currency: string;
         };
         /** CurrentTripResponse */
         CurrentTripResponse: {
@@ -9233,60 +9347,6 @@ export interface components {
              */
             day: string;
         };
-        /** EligiblePaymentListRead */
-        EligiblePaymentListRead: {
-            /** Items */
-            items: components["schemas"]["EligiblePaymentRead"][];
-            /** Limit */
-            limit: number;
-            /** Offset */
-            offset: number;
-            /** Page Eligible Totals */
-            page_eligible_totals: components["schemas"]["CurrencyAmountRead"][];
-            /** Total */
-            total: number;
-        };
-        /** EligiblePaymentRead */
-        EligiblePaymentRead: {
-            /** Amount */
-            amount: string;
-            /** Bank Account Version Id */
-            bank_account_version_id: string | null;
-            /** Campaign Name */
-            campaign_name: string;
-            /** Currency */
-            currency: string;
-            /** Destination Verified */
-            destination_verified: boolean;
-            /** Driver Name */
-            driver_name: string;
-            /**
-             * Driver Profile Id
-             * Format: uuid
-             */
-            driver_profile_id: string;
-            /** Eligible */
-            eligible: boolean;
-            /** Ineligibility Reasons */
-            ineligibility_reasons: string[];
-            /**
-             * Ledger Amount
-             * @description Original earnings credit amount, before settlement
-             */
-            ledger_amount: string;
-            /**
-             * Ledger Entry Id
-             * Format: uuid
-             */
-            ledger_entry_id: string;
-            /**
-             * Occurred At
-             * Format: date-time
-             */
-            occurred_at: string;
-            /** Payee Name */
-            payee_name: string | null;
-        };
         /** ErrorDetail */
         ErrorDetail: {
             /** Code */
@@ -9538,6 +9598,26 @@ export interface components {
              */
             upload_id: string;
         };
+        /** FinanceFigures */
+        FinanceFigures: {
+            /** Owed By Advertisers */
+            owed_by_advertisers: string | null;
+            /** Owed To Drivers */
+            owed_to_drivers: string | null;
+            /** Owed To Drivers On Hold */
+            owed_to_drivers_on_hold: string | null;
+            /** Paid To Drivers This Month */
+            paid_to_drivers_this_month: string | null;
+            /** Received This Month */
+            received_this_month: string | null;
+        };
+        /**
+         * FinanceSummaryRead
+         * @description Finance's Dashboard figures: the Overview's definitions (null = unavailable).
+         */
+        FinanceSummaryRead: {
+            figures: components["schemas"]["FinanceFigures"];
+        };
         /** FinancialAuthorityCreate */
         FinancialAuthorityCreate: {
             /** Approved By User Id */
@@ -9558,6 +9638,11 @@ export interface components {
         };
         /** FinancialAuthorityRead */
         FinancialAuthorityRead: {
+            /**
+             * Applied Change Ids
+             * @description Changes waiting for funding that this funding applied
+             */
+            applied_change_ids?: string[];
             /** Authority Type */
             authority_type: string;
             /** Authorized Amount */
@@ -9594,6 +9679,11 @@ export interface components {
             max_driver_liability: string;
             /** Reason */
             reason: string;
+            /**
+             * Rejected Change Ids
+             * @description Changes waiting for funding rejected because the campaign changed
+             */
+            rejected_change_ids?: string[];
             /** Revision Number */
             revision_number: number;
         };
@@ -10111,13 +10201,59 @@ export interface components {
          * @enum {string}
          */
         InvoiceCorrectionType: "credit_note" | "debit_note";
-        /** InvoiceDraftCreate */
-        InvoiceDraftCreate: {
+        /** InvoiceListPage */
+        InvoiceListPage: {
+            /** Items */
+            items: components["schemas"]["InvoiceListRow"][];
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+            /** Total */
+            total: number;
+        };
+        /** InvoiceListRow */
+        InvoiceListRow: {
             /**
-             * Commercial Terms Id
+             * Campaign Id
              * Format: uuid
              */
-            commercial_terms_id: string;
+            campaign_id: string;
+            /** Campaign Name */
+            campaign_name: string;
+            /** Currency */
+            currency: string;
+            /** Gross Amount */
+            gross_amount: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Invoice Number */
+            invoice_number: string | null;
+            /** Issued At */
+            issued_at: string | null;
+            /** Net Amount */
+            net_amount: string;
+            /**
+             * Organization Id
+             * Format: uuid
+             */
+            organization_id: string;
+            /** Organization Name */
+            organization_name: string;
+            /** Outstanding Amount */
+            outstanding_amount: string;
+            /** Paid Amount */
+            paid_amount: string;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "owing" | "part_paid" | "paid" | "cancelled" | "void";
+            /** Vat Amount */
+            vat_amount: string;
         };
         /** InvoiceRead */
         InvoiceRead: {
@@ -10275,6 +10411,14 @@ export interface components {
          * @enum {string}
          */
         IssuerVerificationStatus: "synthetic" | "verified";
+        /** KeepRunningCreate */
+        KeepRunningCreate: {
+            /**
+             * Client Request Id
+             * Format: uuid
+             */
+            client_request_id: string;
+        };
         /**
          * KycReviewReason
          * @enum {string}
@@ -10566,6 +10710,47 @@ export interface components {
          * @enum {string}
          */
         MembershipStatus: "active" | "invited" | "disabled";
+        /** MoneyQueuePage */
+        MoneyQueuePage: {
+            /**
+             * Issuing Available
+             * @description to_invoice only: false when Terrax's invoice details are missing
+             */
+            issuing_available?: boolean | null;
+            /** Items */
+            items: components["schemas"]["MoneyQueueRow"][];
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+            /** Total */
+            total: number;
+        };
+        /** MoneyQueueRow */
+        MoneyQueueRow: {
+            /** Amount */
+            amount: string | null;
+            /**
+             * Campaign Id
+             * Format: uuid
+             */
+            campaign_id: string;
+            /** Campaign Name */
+            campaign_name: string;
+            /** Currency */
+            currency: string;
+            /** Kind */
+            kind: ("prepaid" | "credit" | "refund" | "credit_settlement") | null;
+            /**
+             * Organization Id
+             * Format: uuid
+             */
+            organization_id: string;
+            /** Organization Name */
+            organization_name: string;
+            /** Since */
+            since: string | null;
+        };
         /** NinRevealRead */
         NinRevealRead: {
             /** Nin */
@@ -10765,6 +10950,55 @@ export interface components {
             /** Message */
             message: string;
         };
+        /** PayableDriverListRead */
+        PayableDriverListRead: {
+            /** Items */
+            items: components["schemas"]["PayableDriverRead"][];
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+            /** Total */
+            total: number;
+        };
+        /** PayableDriverRead */
+        PayableDriverRead: {
+            /**
+             * Amount
+             * @description Net amount Pay sends for these entries
+             */
+            amount: string;
+            /** Currency */
+            currency: string;
+            /** Day Count */
+            day_count: number;
+            /** Driver Name */
+            driver_name: string;
+            /**
+             * Driver Profile Id
+             * Format: uuid
+             */
+            driver_profile_id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "to_pay" | "automatic";
+            /** Ledger Entry Ids */
+            ledger_entry_ids: string[];
+            /**
+             * New Bank Account
+             * @description Paying this row would be the first payment to the driver's current checked bank account, whatever the reason shows
+             */
+            new_bank_account: boolean;
+            /**
+             * Oldest At
+             * Format: date-time
+             */
+            oldest_at: string;
+            /** Reason */
+            reason: ("automatic_paused" | "new_bank_account" | "released_earlier" | "flagged" | "open_dispute" | "adjusted" | "not_daily_rate" | "not_naira" | "rates_differ" | "other_pay_type" | "no_day_rate" | "over_daily_limit") | null;
+        };
         /** PayeeRead */
         PayeeRead: {
             /**
@@ -10836,219 +11070,11 @@ export interface components {
              */
             event_id: string;
         };
-        /** PayoutActionReason */
-        PayoutActionReason: {
-            /** Reason */
-            reason: string;
-        };
         /**
          * PayoutAutomaticAlertKind
          * @enum {string}
          */
         PayoutAutomaticAlertKind: "failed_payment" | "duplicate_payment" | "daily_limit" | "run_failed" | "submission_blocked" | "business_health";
-        /**
-         * PayoutBatchApprovalMode
-         * @enum {string}
-         */
-        PayoutBatchApprovalMode: "manual" | "automatic";
-        /** PayoutBatchCreate */
-        PayoutBatchCreate: {
-            /** Currency */
-            currency: string;
-            /** Reason */
-            reason: string;
-            /** Request Id */
-            request_id?: string | null;
-        };
-        /** PayoutBatchDetailRead */
-        PayoutBatchDetailRead: {
-            /** Limit */
-            limit: number;
-            /** Lines */
-            lines: components["schemas"]["PayoutOperationLineRead"][];
-            /** Offset */
-            offset: number;
-            summary: components["schemas"]["PayoutBatchSummaryRead"];
-            /** Total */
-            total: number;
-        };
-        /** PayoutBatchLineRead */
-        PayoutBatchLineRead: {
-            /** Amount */
-            amount: string;
-            /**
-             * Bank Account Version Id
-             * Format: uuid
-             */
-            bank_account_version_id: string;
-            /** Currency */
-            currency: string;
-            /**
-             * Id
-             * Format: uuid
-             */
-            id: string;
-            /** Idempotency Key */
-            idempotency_key: string;
-            /** Instruction */
-            instruction: {
-                [key: string]: string;
-            };
-            /** Instruction Fingerprint */
-            instruction_fingerprint: string;
-            /** Last Provider Evidence At */
-            last_provider_evidence_at: string | null;
-            /**
-             * Ledger Entry Id
-             * Format: uuid
-             */
-            ledger_entry_id: string;
-            /**
-             * Payee Version Id
-             * Format: uuid
-             */
-            payee_version_id: string;
-            /** Predecessor Line Id */
-            predecessor_line_id: string | null;
-            /** Provider Transfer Reference */
-            provider_transfer_reference: string | null;
-            /** Reconciled At */
-            reconciled_at: string | null;
-            /** Reconciled By User Id */
-            reconciled_by_user_id: string | null;
-            /** Reservation Active */
-            reservation_active: boolean;
-            status: components["schemas"]["PayoutBatchLineStatus"];
-        };
-        /**
-         * PayoutBatchLineStatus
-         * @enum {string}
-         */
-        PayoutBatchLineStatus: "reserved" | "submitted" | "succeeded" | "failed" | "void";
-        /** PayoutBatchListRead */
-        PayoutBatchListRead: {
-            /** Items */
-            items: components["schemas"]["PayoutBatchRead"][];
-            /** Limit */
-            limit: number;
-            /** Offset */
-            offset: number;
-            /** Total */
-            total: number;
-        };
-        /** PayoutBatchRead */
-        PayoutBatchRead: {
-            /** @default manual */
-            approval_mode: components["schemas"]["PayoutBatchApprovalMode"];
-            /** Approved At */
-            approved_at: string | null;
-            /** Approved By User Id */
-            approved_by_user_id: string | null;
-            /** Automatic Run Id */
-            automatic_run_id?: string | null;
-            /**
-             * Created At
-             * Format: date-time
-             */
-            created_at: string;
-            /**
-             * Created By User Id
-             * Format: uuid
-             */
-            created_by_user_id: string;
-            /** Currency */
-            currency: string;
-            /**
-             * Id
-             * Format: uuid
-             */
-            id: string;
-            /** Instruction Set Fingerprint */
-            instruction_set_fingerprint: string | null;
-            /** Lines */
-            lines?: components["schemas"]["PayoutBatchLineRead"][];
-            /** Provider Submission Reference */
-            provider_submission_reference: string | null;
-            status: components["schemas"]["PayoutBatchStatus"];
-            /** Submitted At */
-            submitted_at: string | null;
-            /** Total Amount */
-            total_amount: string;
-        };
-        /** PayoutBatchReserve */
-        PayoutBatchReserve: {
-            /** Ledger Entry Ids */
-            ledger_entry_ids: string[];
-            /** Reason */
-            reason: string;
-        };
-        /**
-         * PayoutBatchStatus
-         * @enum {string}
-         */
-        PayoutBatchStatus: "draft" | "reserved" | "submitted" | "reconciled" | "completed" | "failed" | "void";
-        /** PayoutBatchSummaryListRead */
-        PayoutBatchSummaryListRead: {
-            /** Items */
-            items: components["schemas"]["PayoutBatchSummaryRead"][];
-            /** Limit */
-            limit: number;
-            /** Offset */
-            offset: number;
-            /** Total */
-            total: number;
-        };
-        /** PayoutBatchSummaryRead */
-        PayoutBatchSummaryRead: {
-            /** @default manual */
-            approval_mode: components["schemas"]["PayoutBatchApprovalMode"];
-            /** Approved At */
-            approved_at: string | null;
-            /** Approved By User Id */
-            approved_by_user_id: string | null;
-            /** Checker Name */
-            checker_name: string | null;
-            /**
-             * Created At
-             * Format: date-time
-             */
-            created_at: string;
-            /**
-             * Created By User Id
-             * Format: uuid
-             */
-            created_by_user_id: string;
-            /** Currency */
-            currency: string;
-            /**
-             * Deduction Amount
-             * @default 0.00
-             */
-            deduction_amount: string;
-            /**
-             * Earnings Amount
-             * @default 0.00
-             */
-            earnings_amount: string;
-            /**
-             * Id
-             * Format: uuid
-             */
-            id: string;
-            /** Line Count */
-            line_count: number;
-            /** Maker Name */
-            maker_name: string;
-            /** Outcomes */
-            outcomes: {
-                [key: string]: number;
-            };
-            status: components["schemas"]["PayoutBatchStatus"];
-            /** Submitted At */
-            submitted_at: string | null;
-            /** Total Amount */
-            total_amount: string;
-        };
         /** PayoutCalculationListResponse */
         PayoutCalculationListResponse: {
             /** Items */
@@ -11277,42 +11303,66 @@ export interface components {
             id: string;
             status: components["schemas"]["EarningsLedgerEntryStatus"];
         };
-        /** PayoutLineHistoryEventRead */
-        PayoutLineHistoryEventRead: {
-            /** Applied */
-            applied: boolean;
-            /**
-             * Created At
-             * Format: date-time
-             */
-            created_at: string;
-            /**
-             * Id
-             * Format: uuid
-             */
-            id: string;
-            /** Outcome */
-            outcome: string;
-            /**
-             * Provider Occurred At
-             * Format: date-time
-             */
-            provider_occurred_at: string;
-            /** Source */
-            source: string;
-        };
-        /** PayoutLineHistoryRead */
-        PayoutLineHistoryRead: {
+        /** PayoutLineRowListRead */
+        PayoutLineRowListRead: {
             /** Items */
-            items: components["schemas"]["PayoutLineHistoryEventRead"][];
-            /** Latest Submission Outcome */
-            latest_submission_outcome: string | null;
+            items: components["schemas"]["PayoutLineRowRead"][];
             /** Limit */
             limit: number;
             /** Offset */
             offset: number;
             /** Total */
             total: number;
+        };
+        /** PayoutLineRowRead */
+        PayoutLineRowRead: {
+            /** Amount */
+            amount: string;
+            /** Automatic */
+            automatic: boolean;
+            /** By Name */
+            by_name: string | null;
+            /** Campaign Name */
+            campaign_name: string;
+            /** Check Available */
+            check_available: boolean;
+            /** Currency */
+            currency: string;
+            /** Driver Name */
+            driver_name: string;
+            /**
+             * Driver Profile Id
+             * Format: uuid
+             */
+            driver_profile_id: string;
+            /** Failed At */
+            failed_at: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Paid At */
+            paid_at: string | null;
+            /**
+             * Retry Amount
+             * @description What Retry would send now (the trip's unpaid pay, capped at this payment); null when Retry is not available
+             */
+            retry_amount: string | null;
+            /** Retry Destination */
+            retry_destination: ("same" | "new") | null;
+            /** Sent At */
+            sent_at: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "paid" | "sending" | "failed";
+            /**
+             * Trip Day
+             * Format: date
+             */
+            trip_day: string;
         };
         /** PayoutNegativeAdjustment */
         PayoutNegativeAdjustment: {
@@ -11330,83 +11380,30 @@ export interface components {
              */
             request_id: string;
         };
-        /** PayoutNothingToSendRead */
-        PayoutNothingToSendRead: {
-            /**
-             * Message
-             * @default Nothing needs sending.
-             */
-            message: string;
-            /**
-             * Outcome
-             * @default nothing_to_send
-             * @constant
-             */
-            outcome: "nothing_to_send";
-        };
-        /** PayoutOperationLineRead */
-        PayoutOperationLineRead: {
-            /** Amount */
-            amount: string;
-            /**
-             * Bank Account Version Id
-             * Format: uuid
-             */
-            bank_account_version_id: string;
+        /** PayoutPaidRead */
+        PayoutPaidRead: {
             /** Currency */
             currency: string;
-            /** Driver Name */
-            driver_name: string;
-            /**
-             * Id
-             * Format: uuid
-             */
-            id: string;
-            /** Idempotency Key */
-            idempotency_key: string;
-            /**
-             * Ledger Entry Id
-             * Format: uuid
-             */
-            ledger_entry_id: string;
-            /** Outcome */
-            outcome: string;
-            /** Payee Name */
-            payee_name: string;
-            /** Provider Transfer Reference */
-            provider_transfer_reference: string | null;
-            /** Reconciled At */
-            reconciled_at: string | null;
-            /** Reconciler Name */
-            reconciler_name: string | null;
-            /** Status */
-            status: string;
-        };
-        /** PayoutSelectionPreview */
-        PayoutSelectionPreview: {
-            /** Currency */
-            currency: string;
-            /** Ledger Entry Ids */
-            ledger_entry_ids: string[];
-        };
-        /** PayoutSelectionPreviewRead */
-        PayoutSelectionPreviewRead: {
-            /** Currency */
-            currency: string;
-            /**
-             * Deduction Amount
-             * @default 0.00
-             */
-            deduction_amount: string;
-            /**
-             * Earnings Amount
-             * @default 0.00
-             */
-            earnings_amount: string;
-            /** Ledger Entry Ids */
-            ledger_entry_ids: string[];
+            /** Line Count */
+            line_count: number;
+            /** Queued */
+            queued: boolean;
             /** Total Amount */
             total_amount: string;
+        };
+        /** PayoutPay */
+        PayoutPay: {
+            /** Currency */
+            currency: string;
+            /** Expected Total */
+            expected_total: number | string;
+            /** Ledger Entry Ids */
+            ledger_entry_ids: string[];
+            /**
+             * Request Id
+             * Format: uuid
+             */
+            request_id: string;
         };
         /** PaystackWebhookReceipt */
         PaystackWebhookReceipt: {
@@ -11868,6 +11865,16 @@ export interface components {
              */
             receipt_id: string;
         };
+        /** ReceiptCampaignRef */
+        ReceiptCampaignRef: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+        };
         /** ReceiptEventRead */
         ReceiptEventRead: {
             /**
@@ -11891,6 +11898,53 @@ export interface components {
             sequence_number: number;
             /** Status */
             status: string;
+        };
+        /** ReceiptListPage */
+        ReceiptListPage: {
+            /** Items */
+            items: components["schemas"]["ReceiptListRow"][];
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+            /** Total */
+            total: number;
+        };
+        /** ReceiptListRow */
+        ReceiptListRow: {
+            /** Amount */
+            amount: string;
+            /** Campaigns */
+            campaigns: components["schemas"]["ReceiptCampaignRef"][];
+            /** Currency */
+            currency: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Method
+             * @enum {string}
+             */
+            method: "manual_transfer" | "online";
+            /**
+             * Observed At
+             * Format: date-time
+             */
+            observed_at: string;
+            /**
+             * Organization Id
+             * Format: uuid
+             */
+            organization_id: string;
+            /** Organization Name */
+            organization_name: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "received" | "reversed" | "not_received" | "recorded";
         };
         /** ReceiptNonReceiptRead */
         ReceiptNonReceiptRead: {
@@ -12045,6 +12099,16 @@ export interface components {
             /** Name */
             name: string | null;
         };
+        /** RecordActivityCampaign */
+        RecordActivityCampaign: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+        };
         /**
          * RecordActivityDetails
          * @description Typed fields from the record activity allowlist; never free text.
@@ -12079,6 +12143,8 @@ export interface components {
             /** Action */
             action: string;
             actor: components["schemas"]["RecordActivityActor"];
+            /** @description The campaign the event is about, from the audited record */
+            campaign?: components["schemas"]["RecordActivityCampaign"] | null;
             details: components["schemas"]["RecordActivityDetails"];
             /**
              * Id
@@ -12216,18 +12282,6 @@ export interface components {
             /** Settlement Provider */
             settlement_provider: string;
         };
-        /** StaffCampaignCancellationCreate */
-        StaffCampaignCancellationCreate: {
-            /**
-             * Client Request Id
-             * Format: uuid
-             */
-            client_request_id: string;
-            /** Complaint Id */
-            complaint_id?: string | null;
-            /** Reason */
-            reason: string;
-        };
         /** StaffCampaignEnquiryList */
         StaffCampaignEnquiryList: {
             /** Items */
@@ -12243,6 +12297,8 @@ export interface components {
         StaffCampaignEnquiryRead: {
             /** Brief */
             brief: string;
+            /** Closed At */
+            closed_at: string | null;
             /** Company */
             company: string;
             /** Contact Name */
@@ -12272,12 +12328,14 @@ export interface components {
              * Status
              * @enum {string}
              */
-            status: "new" | "converted";
+            status: "new" | "added" | "closed";
         };
         /** StaffComplaintDetailRead */
         StaffComplaintDetailRead: {
             /** Advertiser Organization Id */
             advertiser_organization_id: string | null;
+            /** Campaign Id */
+            campaign_id: string | null;
             category: components["schemas"]["ComplaintCategory"];
             /**
              * Created At
@@ -12301,6 +12359,11 @@ export interface components {
             party: components["schemas"]["ComplaintParty"];
             /** Party Name */
             party_name: string;
+            /**
+             * Preview
+             * @description The latest message as one short line (whitespace collapsed, at most 120 characters), so two conversations on the same topic can be told apart
+             */
+            preview: string | null;
             /** Raised By Name */
             raised_by_name: string;
             /**
@@ -12318,6 +12381,11 @@ export interface components {
             /** Revision */
             revision: number;
             status: components["schemas"]["ComplaintStatus"];
+            /**
+             * With Operations
+             * @description A cancellation request Operations holds now (the cancellation_requests list)
+             */
+            with_operations: boolean;
         };
         /** StaffComplaintList */
         StaffComplaintList: {
@@ -12377,6 +12445,8 @@ export interface components {
         StaffComplaintSummaryRead: {
             /** Advertiser Organization Id */
             advertiser_organization_id: string | null;
+            /** Campaign Id */
+            campaign_id: string | null;
             category: components["schemas"]["ComplaintCategory"];
             /**
              * Created At
@@ -12398,6 +12468,11 @@ export interface components {
             party: components["schemas"]["ComplaintParty"];
             /** Party Name */
             party_name: string;
+            /**
+             * Preview
+             * @description The latest message as one short line (whitespace collapsed, at most 120 characters), so two conversations on the same topic can be told apart
+             */
+            preview: string | null;
             /** Raised By Name */
             raised_by_name: string;
             /**
@@ -12415,6 +12490,11 @@ export interface components {
             /** Revision */
             revision: number;
             status: components["schemas"]["ComplaintStatus"];
+            /**
+             * With Operations
+             * @description A cancellation request Operations holds now (the cancellation_requests list)
+             */
+            with_operations: boolean;
         };
         /**
          * StaffComplaintUpdate
@@ -13367,6 +13447,7 @@ export interface operations {
         parameters: {
             query?: {
                 q?: string | null;
+                login?: ("none" | "invited" | "expired" | "active" | "suspended" | "needs_invite") | null;
                 limit?: number;
                 offset?: number;
             };
@@ -13416,6 +13497,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AdminOrganizationCreateResponse"];
+                };
+            };
+            /** @description Request validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    admin_advertiser_organization_record_api_v1_admin_advertiser_organizations__organization_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                organization_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompanyRecordRead"];
                 };
             };
             /** @description Request validation failed */
@@ -14175,7 +14287,7 @@ export interface operations {
     list_staff_enquiries_api_v1_admin_campaign_enquiries_get: {
         parameters: {
             query?: {
-                status?: "new" | "converted";
+                status?: "new" | "added" | "closed";
                 q?: string | null;
                 limit?: number;
                 offset?: number;
@@ -14216,6 +14328,41 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffCampaignEnquiryRead"];
+                };
+            };
+            /** @description Request validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    close_staff_enquiry_api_v1_admin_campaign_enquiries__enquiry_id__close_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                enquiry_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CampaignEnquiryClose"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {
@@ -14452,7 +14599,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["StaffCampaignCancellationCreate"];
+                "application/json": components["schemas"]["CampaignCancellationCreate"];
             };
         };
         responses: {
@@ -14563,6 +14710,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FinancialAuthorityRead"];
+                };
+            };
+            /** @description Request validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    admin_issue_campaign_invoice_api_v1_admin_campaigns__campaign_id__invoice_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                campaign_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvoiceListRow"];
                 };
             };
             /** @description Request validation failed */
@@ -14892,9 +15070,13 @@ export interface operations {
         parameters: {
             query?: {
                 status?: components["schemas"]["ComplaintStatus"] | null;
+                queue?: ("needs_reply" | "waiting" | "with_operations" | "resolved") | null;
                 party?: components["schemas"]["ComplaintParty"] | null;
+                category?: components["schemas"]["ComplaintCategory"] | null;
+                q?: string;
                 user_id?: string | null;
                 organization_id?: string | null;
+                campaign_id?: string | null;
                 limit?: number;
                 offset?: number;
                 oldest_first?: boolean;
@@ -14968,6 +15150,41 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["StaffComplaintUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffComplaintDetailRead"];
+                };
+            };
+            /** @description Request validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    admin_keep_campaign_running_api_v1_admin_complaints__complaint_id__keep_running_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                complaint_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KeepRunningCreate"];
             };
         };
         responses: {
@@ -15747,6 +15964,35 @@ export interface operations {
             };
         };
     };
+    staff_finance_summary_api_v1_admin_finance_summary_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FinanceSummaryRead"];
+                };
+            };
+            /** @description Request validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     admin_get_fraud_disputes_api_v1_admin_fraud_disputes_get: {
         parameters: {
             query?: {
@@ -16141,18 +16387,21 @@ export interface operations {
             };
         };
     };
-    admin_create_invoice_api_v1_admin_invoices_post: {
+    admin_list_invoices_api_v1_admin_invoices_get: {
         parameters: {
-            query?: never;
+            query?: {
+                state?: ("owing" | "paid" | "void") | null;
+                organization_id?: string | null;
+                campaign_id?: string | null;
+                q?: string;
+                limit?: number;
+                offset?: number;
+            };
             header?: never;
             path?: never;
             cookie?: never;
         };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["InvoiceDraftCreate"];
-            };
-        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {
@@ -16160,7 +16409,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["InvoiceRead"];
+                    "application/json": components["schemas"]["InvoiceListPage"];
                 };
             };
             /** @description Request validation failed */
@@ -16196,37 +16445,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["InvoiceCorrectionRead"];
-                };
-            };
-            /** @description Request validation failed */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    admin_issue_invoice_api_v1_admin_invoices__invoice_id__issue_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                invoice_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["InvoiceRead"];
                 };
             };
             /** @description Request validation failed */
@@ -16364,6 +16582,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ManualContactTaskRead"];
+                };
+            };
+            /** @description Request validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    admin_money_queue_api_v1_admin_money_queues_get: {
+        parameters: {
+            query: {
+                queue: "to_invoice" | "to_fund" | "refunds_due";
+                organization_id?: string | null;
+                campaign_id?: string | null;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MoneyQueuePage"];
                 };
             };
             /** @description Request validation failed */
@@ -16635,71 +16888,6 @@ export interface operations {
             };
         };
     };
-    admin_list_payout_batches_api_v1_admin_payout_batches_get: {
-        parameters: {
-            query?: {
-                limit?: number;
-                offset?: number;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PayoutBatchListRead"];
-                };
-            };
-            /** @description Request validation failed */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    admin_create_payout_batch_api_v1_admin_payout_batches_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["PayoutBatchCreate"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PayoutBatchRead"];
-                };
-            };
-            /** @description Request validation failed */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
     admin_campaign_money_position_api_v1_admin_payout_batches_campaigns__campaign_id__position_get: {
         parameters: {
             query?: {
@@ -16737,10 +16925,10 @@ export interface operations {
     admin_eligible_payment_entries_api_v1_admin_payout_batches_eligible_get: {
         parameters: {
             query?: {
+                manual?: boolean;
+                q?: string;
                 limit?: number;
                 offset?: number;
-                currency?: string | null;
-                search?: string;
             };
             header?: never;
             path?: never;
@@ -16754,41 +16942,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["EligiblePaymentListRead"];
-                };
-            };
-            /** @description Request validation failed */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    admin_payout_line_history_api_v1_admin_payout_batches_lines__line_id__history_get: {
-        parameters: {
-            query?: {
-                limit?: number;
-                offset?: number;
-            };
-            header?: never;
-            path: {
-                line_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PayoutLineHistoryRead"];
+                    "application/json": components["schemas"]["PayableDriverListRead"];
                 };
             };
             /** @description Request validation failed */
@@ -16811,11 +16965,7 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["PayoutActionReason"];
-            };
-        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {
@@ -16823,7 +16973,38 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PayoutBatchRead"];
+                    "application/json": components["schemas"]["PayoutLineRowRead"];
+                };
+            };
+            /** @description Request validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    admin_retry_failed_payout_line_api_v1_admin_payout_batches_lines__line_id__retry_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                line_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayoutPaidRead"];
                 };
             };
             /** @description Request validation failed */
@@ -16870,7 +17051,7 @@ export interface operations {
             };
         };
     };
-    admin_preview_payment_selection_api_v1_admin_payout_batches_selection_preview_post: {
+    admin_pay_driver_entries_api_v1_admin_payout_batches_pay_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -16879,7 +17060,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["PayoutSelectionPreview"];
+                "application/json": components["schemas"]["PayoutPay"];
             };
         };
         responses: {
@@ -16889,275 +17070,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PayoutSelectionPreviewRead"];
-                };
-            };
-            /** @description Request validation failed */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    admin_payout_batch_summaries_api_v1_admin_payout_batches_summaries_get: {
-        parameters: {
-            query?: {
-                limit?: number;
-                offset?: number;
-                batch_status?: components["schemas"]["PayoutBatchStatus"] | null;
-                approval_mode?: components["schemas"]["PayoutBatchApprovalMode"] | null;
-                oldest_first?: boolean;
-                needs_attention?: boolean;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PayoutBatchSummaryListRead"];
-                };
-            };
-            /** @description Request validation failed */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    admin_get_payout_batch_api_v1_admin_payout_batches__batch_id__get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                batch_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PayoutBatchRead"];
-                };
-            };
-            /** @description Request validation failed */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    admin_approve_payout_batch_api_v1_admin_payout_batches__batch_id__approve_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                batch_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["PayoutActionReason"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PayoutBatchRead"];
-                };
-            };
-            /** @description Request validation failed */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    admin_payout_batch_detail_api_v1_admin_payout_batches__batch_id__detail_get: {
-        parameters: {
-            query?: {
-                limit?: number;
-                offset?: number;
-            };
-            header?: never;
-            path: {
-                batch_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PayoutBatchDetailRead"];
-                };
-            };
-            /** @description Request validation failed */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    admin_reserve_payout_batch_api_v1_admin_payout_batches__batch_id__reserve_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                batch_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["PayoutBatchReserve"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PayoutBatchRead"] | components["schemas"]["PayoutNothingToSendRead"];
-                };
-            };
-            /** @description Request validation failed */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    admin_retry_failed_payout_lines_api_v1_admin_payout_batches__batch_id__retry_failed_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                batch_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["PayoutActionReason"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PayoutBatchRead"];
-                };
-            };
-            /** @description Request validation failed */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    admin_submit_payout_batch_api_v1_admin_payout_batches__batch_id__submit_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                batch_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PayoutBatchRead"];
-                };
-            };
-            /** @description Request validation failed */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    admin_void_payout_batch_api_v1_admin_payout_batches__batch_id__void_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                batch_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PayoutBatchRead"];
+                    "application/json": components["schemas"]["PayoutPaidRead"];
                 };
             };
             /** @description Request validation failed */
@@ -17196,6 +17109,42 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PayoutCalculationListResponse"];
+                };
+            };
+            /** @description Request validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    admin_payout_lines_api_v1_admin_payout_lines_get: {
+        parameters: {
+            query: {
+                state: "paid" | "sending" | "failed" | "stuck";
+                month?: ("this" | "last") | null;
+                driver_profile_id?: string | null;
+                q?: string;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayoutLineRowListRead"];
                 };
             };
             /** @description Request validation failed */
@@ -17762,6 +17711,42 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["QuoteRevisionRead"];
+                };
+            };
+            /** @description Request validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    admin_list_receipts_api_v1_admin_receipts_get: {
+        parameters: {
+            query?: {
+                month?: ("this" | "last") | null;
+                organization_id?: string | null;
+                campaign_id?: string | null;
+                q?: string;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReceiptListPage"];
                 };
             };
             /** @description Request validation failed */

@@ -64,9 +64,7 @@ async def _fail(session, graph, checker, reconciler, adapter):
 
 
 @pytest.mark.parametrize("recapture", ["rewrap", "identical_details", "name_only"])
-def test_terminal_failure_rejects_semantically_unchanged_destination(
-    postgis_db_sessionmaker, recapture
-):
+def test_failed_payment_retries_to_the_same_current_account(postgis_db_sessionmaker, recapture):
     sessions = postgis_db_sessionmaker
     graph = build_graph(sessions, f"review-identity-{uuid4().hex[:8]}")
     checker, reconciler = _admins(sessions, "review-identity")
@@ -105,24 +103,15 @@ def test_terminal_failure_rejects_semantically_unchanged_destination(
                 )
             await session.commit()
             batch_count = await session.scalar(select(func.count(PayoutBatch.id)))
-            with pytest.raises(AppError) as denied:
-                await disbursements.retry_failed_payout_lines(
-                    session,
-                    reason="Focused staff payout action",
-                    batch_id=batch.id,
-                    actor_user_id=graph.admin.id,
-                    adapter=adapter,
-                )
-            assert denied.value.code == "PAYOUT_RESOLVED_LINES_NOT_RETRYABLE"
-            assert await session.scalar(select(func.count(PayoutBatch.id))) == batch_count
-            assert (
-                await session.scalar(
-                    select(func.count(PayoutBatchLine.id)).where(
-                        PayoutBatchLine.predecessor_line_id == original.id
-                    )
-                )
-                == 0
+            _, children = await disbursements.retry_failed_payout_line(
+                session, line_id=original.id, actor_user_id=graph.admin.id, adapter=adapter
             )
+            assert await session.scalar(select(func.count(PayoutBatch.id))) == batch_count + 1
+            [child] = children
+            assert child.predecessor_line_id == original.id
+            assert child.amount == original.amount
+            assert child.idempotency_key != original.idempotency_key
+            assert batch.id != child.batch_id
 
     asyncio.run(exercise())
 
@@ -138,16 +127,11 @@ def test_terminal_failure_replacement_uses_changed_verified_destination(postgis_
             batch, original, entry = await _fail(session, graph, checker, reconciler, adapter)
             await _add_new_bank_version(session, graph)
             await session.commit()
-            replacement, children = await disbursements.retry_failed_payout_lines(
-                session,
-                reason="Focused staff payout action",
-                batch_id=batch.id,
-                actor_user_id=graph.admin.id,
-                adapter=adapter,
+            replacement, children = await disbursements.retry_failed_payout_line(
+                session, line_id=original.id, actor_user_id=graph.admin.id, adapter=adapter
             )
             await session.commit()
             assert replacement.id != batch.id
-            assert replacement.status == "reserved"
             assert len(children) == 1
             child = children[0]
             assert child.predecessor_line_id == original.id
@@ -170,20 +154,16 @@ def test_terminal_failure_replacement_uses_changed_verified_destination(postgis_
                 after.bank_code,
                 after.account_number,
             )
-            again, same_children = await disbursements.retry_failed_payout_lines(
-                session,
-                reason="Focused staff payout action",
-                batch_id=batch.id,
-                actor_user_id=graph.admin.id,
-                adapter=adapter,
-            )
-            assert again.id == replacement.id
-            assert [line.id for line in same_children] == [child.id]
+            with pytest.raises(AppError) as again:
+                await disbursements.retry_failed_payout_line(
+                    session, line_id=original.id, actor_user_id=graph.admin.id, adapter=adapter
+                )
+            assert again.value.code == "PAYOUT_LINE_ALREADY_RETRIED"
 
     asyncio.run(exercise())
 
 
-def test_replacement_stale_assessment_denies_every_line_before_construction(
+def test_retry_with_stale_assessment_is_refused_before_construction(
     postgis_db_sessionmaker, monkeypatch
 ):
     sessions = postgis_db_sessionmaker
@@ -209,6 +189,9 @@ def test_replacement_stale_assessment_denies_every_line_before_construction(
                 ledger_entry_ids=tuple(e.id for e in entries),
                 actor_user_id=graphs[0].admin.id,
             )
+            # Pick the stale line while the rows are fresh: later commits and
+            # refreshes can expire them, and a plain generator cannot reload.
+            stale_line_id = next(line.id for line in lines if line.ledger_entry_id == entries[1].id)
             await disbursements.approve_payout_batch(
                 session,
                 reason="Focused staff payout action",
@@ -267,10 +250,9 @@ def test_replacement_stale_assessment_denies_every_line_before_construction(
             event.listen(original_class, "init", observe)
             try:
                 with pytest.raises(AppError) as denied:
-                    await disbursements.retry_failed_payout_lines(
+                    await disbursements.retry_failed_payout_line(
                         session,
-                        reason="Focused staff payout action",
-                        batch_id=batch.id,
+                        line_id=stale_line_id,
                         actor_user_id=graphs[0].admin.id,
                         adapter=adapter,
                     )
@@ -303,21 +285,8 @@ def test_campaign_exposure_survives_late_predecessor_success_and_counts_both_ver
         async with sessions() as session:
             batch, original, _ = await _fail(session, graph, checker, reconciler, adapter)
             await _add_new_bank_version(session, graph)
-            replacement, children = await disbursements.retry_failed_payout_lines(
-                session,
-                reason="Focused staff payout action",
-                batch_id=batch.id,
-                actor_user_id=graph.admin.id,
-                adapter=adapter,
-            )
-            await disbursements.approve_payout_batch(
-                session,
-                reason="Focused staff payout action",
-                batch_id=replacement.id,
-                actor_user_id=checker.id,
-            )
-            await disbursements.submit_payout_batch(
-                session, batch_id=replacement.id, actor_user_id=graph.admin.id, adapter=adapter
+            _, children = await disbursements.retry_failed_payout_line(
+                session, line_id=original.id, actor_user_id=graph.admin.id, adapter=adapter
             )
             intent = await session.scalar(
                 select(PayoutSubmissionIntent.id).where(
@@ -363,5 +332,41 @@ def test_campaign_exposure_survives_late_predecessor_success_and_counts_both_ver
             assert after["in_flight"] == Decimal("0.00")
             assert after["provider_verified_paid"] == Decimal("200.00")
             assert after["unbatched_available"] == Decimal("0.00")
+
+    asyncio.run(exercise())
+
+
+def test_a_failed_payment_on_a_trip_since_put_on_hold_is_not_retried(postgis_db_sessionmaker):
+    """The failed list offers no retry for a trip now on hold, and Retry
+    refuses it before any new payment is built: the new flag means the trip's
+    fraud assessment is no longer current."""
+    from test_mny03a_earnings_release import create_flag
+
+    from app.services.payout_operations import payout_line_rows
+
+    sessions = postgis_db_sessionmaker
+    graph = build_graph(sessions, f"review-held-{uuid4().hex[:8]}")
+    checker, reconciler = _admins(sessions, "review-held")
+    adapter = FakeDisbursementAdapter()
+
+    async def fail():
+        async with sessions() as session:
+            _, original, _ = await _fail(session, graph, checker, reconciler, adapter)
+            return original.id
+
+    line_id = asyncio.run(fail())
+    create_flag(sessions, graph)
+
+    async def exercise():
+        async with sessions() as session:
+            [row] = (await payout_line_rows(session, state="failed"))["items"]
+            assert (row["id"], row["retry_amount"]) == (line_id, None)
+            lines = await session.scalar(select(func.count(PayoutBatchLine.id)))
+            with pytest.raises(AppError) as held:
+                await disbursements.retry_failed_payout_line(
+                    session, line_id=line_id, actor_user_id=graph.admin.id, adapter=adapter
+                )
+            assert held.value.code == "PAYOUT_ASSESSMENT_NOT_CURRENT"
+            assert await session.scalar(select(func.count(PayoutBatchLine.id))) == lines
 
     asyncio.run(exercise())

@@ -22,6 +22,7 @@ vi.mock("next/navigation", async (importOriginal) => ({
   ...(await importOriginal<typeof import("next/navigation")>()),
   notFound: mocks.notFound,
   usePathname: () => mocks.pathname,
+  useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }),
 }));
 vi.mock("../users/user-status-menu", () => ({
   UserStatusMenu: ({ status }: { status: string }) => (
@@ -36,23 +37,14 @@ vi.mock("./staff/[userId]/departments-form", () => ({
 vi.mock("../users/new/create-user-form", () => ({
   CreateUserForm: () => <p>Create staff form</p>,
 }));
-vi.mock("../payouts/automatic/controls", () => ({
-  ResolveAlertForm: ({ alertId }: { alertId: string }) => <p>Follow-up form {alertId}</p>,
-}));
-vi.mock("../payouts/process-trip-form", () => ({
-  ProcessTripForm: ({ tripId }: { tripId: string }) => <p>Recalculate form {tripId}</p>,
-}));
+vi.mock("../alert-actions", () => ({ followUpAlertAction: vi.fn() }));
+vi.mock("../payouts/actions", () => ({ processTripAction: vi.fn() }));
 vi.mock("../search-select", () => ({
   SearchSelect: ({ label, initial }: { label: string; initial?: { label: string } }) => (
     <label>
       {label}
       {initial ? ` chosen: ${initial.label}` : ""}
     </label>
-  ),
-}));
-vi.mock("../hub-drawer", () => ({
-  HubDrawer: ({ title, children }: { title: string; children: React.ReactNode }) => (
-    <aside aria-label={title}>{children}</aside>
   ),
 }));
 
@@ -396,7 +388,7 @@ describe("System", () => {
     });
     expect(screen.getByText("Emails aren't connected yet.")).toBeVisible();
     expect(screen.getByText("3 hours")).toBeVisible();
-    expect(screen.getByText("Follow-up form alert-1")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Mark followed up" })).toBeVisible();
     expect(mocks.get).toHaveBeenCalledTimes(1);
   });
 
@@ -408,7 +400,7 @@ describe("System", () => {
     expect(screen.getByRole("alert")).toBeVisible();
   });
 
-  it("finds a driver's trips and opens one to recalculate", async () => {
+  it("finds a driver's trips, each with its own Recalculate", async () => {
     const trip = {
       id: "calc-1",
       trip_session_id: "trip-1",
@@ -430,20 +422,16 @@ describe("System", () => {
             }
           : { data: { items: [], total: 0 } },
     );
-    render(await SystemPage(props({ driver_profile_id: "driver-1", trip: "trip-1" })));
+    render(await SystemPage(props({ driver_profile_id: "driver-1" })));
     // The chosen driver stays in the field, and each trip shows when it started.
     expect(screen.getByText("Driver chosen: Ada Obi")).toBeVisible();
-    expect(screen.getByRole("link", { name: /Wuse lunch.*10:00/ })).toHaveAttribute(
-      "href",
-      "/admin/administration/system?driver_profile_id=driver-1&trip=trip-1",
-    );
-    const drawer = screen.getByRole("complementary", { name: "Recalculate this trip" });
-    expect(within(drawer).getByText("Recalculate form trip-1")).toBeVisible();
+    const row = screen.getByText("Wuse lunch").closest("li")!;
+    expect(row).toHaveTextContent(/10:00/);
+    expect(within(row).getByRole("button", { name: "Recalculate" })).toBeVisible();
   });
 
-  it("explains an empty trip list and a trip that is not this driver's", async () => {
-    render(await SystemPage(props({ driver_profile_id: "driver-1", trip: "other" })));
+  it("explains an empty trip list", async () => {
+    render(await SystemPage(props({ driver_profile_id: "driver-1" })));
     expect(screen.getByText("No calculated trips for this driver.")).toBeVisible();
-    expect(screen.getByText("Trip not found for this driver.")).toBeVisible();
   });
 });

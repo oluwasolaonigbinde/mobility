@@ -75,6 +75,20 @@ class OperationsFigures(BaseModel):
     offers_waiting: int | None
 
 
+class FinanceFigures(BaseModel):
+    received_this_month: str | None
+    owed_by_advertisers: str | None
+    paid_to_drivers_this_month: str | None
+    owed_to_drivers: str | None
+    owed_to_drivers_on_hold: str | None
+
+
+class FinanceSummaryRead(BaseModel):
+    """Finance's Dashboard figures: the Overview's definitions (null = unavailable)."""
+
+    figures: FinanceFigures
+
+
 class OperationsSummaryRead(BaseModel):
     """Operations' Today figures: the Overview's definitions (null = unavailable)."""
 

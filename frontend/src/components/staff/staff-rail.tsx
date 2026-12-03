@@ -3,7 +3,15 @@
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Suspense, use, useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  Suspense,
+  use,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react";
 import { PortalIcon } from "@/components/brand/portal-icon";
 import { SessionLogoutButton } from "@/components/driver/logout-button";
 import { ChangePasswordForm } from "@/components/auth/change-password-form";
@@ -43,19 +51,29 @@ function cookieWorkspace(): WorkspaceId | undefined {
 }
 
 const TOP_LEVEL: readonly WorkspaceId[] = ["overview", "administration"];
+// The cookie is only read, never watched: nothing to subscribe to.
+const noSubscription = () => () => {};
 
 function useCurrentWorkspace(
   offered: Workspace[],
   remembered: WorkspaceId | undefined,
 ): Workspace | undefined {
   const pathname = usePathname() ?? "";
-  const [last, setLast] = useState<WorkspaceId | undefined>(() => cookieWorkspace() ?? remembered);
+  // Hydration uses the cookie the server rendered with, so both draw the same workspace;
+  // a part mounted later (the phone drawer) reads the browser's cookie, which may be newer.
+  const stored = useSyncExternalStore(
+    noSubscription,
+    () => cookieWorkspace() ?? remembered,
+    () => remembered,
+  );
+  const [chosen, setChosen] = useState<WorkspaceId | undefined>();
+  const last = chosen ?? stored;
   const current =
     workspaceForPath(pathname, offered, last) ??
     offered.find((workspace) => workspace.id === last) ??
     offered.find((workspace) => !TOP_LEVEL.includes(workspace.id)) ??
     offered[0];
-  if (current && current.id !== last) setLast(current.id);
+  if (current && current.id !== last) setChosen(current.id);
   useEffect(() => {
     if (!current) return;
     document.cookie = `${WORKSPACE_COOKIE}=${current.id}; path=/admin; SameSite=Lax`;

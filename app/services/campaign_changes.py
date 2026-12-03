@@ -323,9 +323,32 @@ async def _apply_if_funded(  # noqa: C901
     campaign: Campaign,
     actor_user_id: UUID,
     review_reason: str | None,
+    applied_by: str | None = None,
 ) -> CampaignChangeRequest:
+    """Apply the change if the funding covers it, else leave it waiting for
+    funding. Before the affordability test the change is re-checked (REQ-346
+    round 3 A5): the campaign is neither finished nor cancelled, its facts
+    still match the request, and the liability is worked out again from the
+    jobs as they are now."""
     now = await database_clock(session)
     ensure_campaign_not_finished(campaign, now=now, action="changed")
+    if campaign.status == CampaignStatus.CANCELLED.value:
+        raise _error("CAMPAIGN_CANCELLED", "This campaign was cancelled")
+    before_digest = request.impact_preview.get("before_sha256")
+    if before_digest != _digest(campaign_change_snapshot(campaign)):
+        raise _error(
+            "CAMPAIGN_CHANGE_STALE",
+            "Campaign facts changed after this request was previewed",
+        )
+    proposed_start = request.proposed_changes.get("start_at")
+    proposed_end = request.proposed_changes.get("end_at")
+    request.requested_liability_amount = await _additional_window_liability(
+        session,
+        campaign=campaign,
+        proposed_start_at=datetime.fromisoformat(str(proposed_start)) if proposed_start else None,
+        proposed_end_at=datetime.fromisoformat(str(proposed_end)) if proposed_end else None,
+        lock_bindings=True,
+    )
     new_review = review_reason is not None and request.review_reason is None
     # A change waiting for funding keeps its first review; any Operations login
     # may apply it once funded (REQ-346 round 2, F7).
@@ -373,12 +396,6 @@ async def _apply_if_funded(  # noqa: C901
                 )
             return request
 
-    before_digest = request.impact_preview.get("before_sha256")
-    if before_digest != _digest(campaign_change_snapshot(campaign)):
-        raise _error(
-            "CAMPAIGN_CHANGE_STALE",
-            "Campaign facts changed after this request was previewed",
-        )
     for field, value in request.proposed_changes.items():
         if field in {"start_at", "end_at"}:
             value = datetime.fromisoformat(str(value))
@@ -438,9 +455,69 @@ async def _apply_if_funded(  # noqa: C901
             "classifications": request.classifications,
             "revision_id": str(revision.id),
             "reserved_liability_amount": str(requested),
+            **({"applied_by": applied_by} if applied_by else {}),
         },
     )
     return request
+
+
+FUNDING_STALE_REASON = "The campaign changed after this request. Please send a new request."
+
+
+async def apply_waiting_changes(
+    session: AsyncSession, *, campaign: Campaign, actor_user_id: UUID
+) -> tuple[list[UUID], list[UUID]]:
+    """Recording funding tries the campaign's changes waiting for funding,
+    oldest first (REQ-346 round 3 A5, D183). A change that is no longer right
+    is rejected with the fixed reason through its savepoint and the next is
+    tried; the first that is still right and does not fit stops the loop. The
+    funding itself always saves. Callers hold the terms and campaign locks and
+    have rechecked funding.approve; the original reviewer stays recorded."""
+    waiting = list(
+        await session.scalars(
+            select(CampaignChangeRequest)
+            .where(
+                CampaignChangeRequest.campaign_id == campaign.id,
+                CampaignChangeRequest.status == CampaignChangeStatus.PENDING_FUNDING.value,
+            )
+            .order_by(CampaignChangeRequest.created_at, CampaignChangeRequest.id)
+            .with_for_update()
+        )
+    )
+    applied: list[UUID] = []
+    rejected: list[UUID] = []
+    for request in waiting:
+        try:
+            async with session.begin_nested():
+                result = await _apply_if_funded(
+                    session,
+                    request=request,
+                    campaign=campaign,
+                    actor_user_id=actor_user_id,
+                    review_reason=None,
+                    applied_by="funding",
+                )
+        except AppError:
+            await session.refresh(campaign)
+            await session.refresh(request)
+            request.status = CampaignChangeStatus.REJECTED.value
+            request.reviewed_at = await database_clock(session)
+            request.review_reason = FUNDING_STALE_REASON
+            await session.flush()
+            await create_audit_event(
+                session,
+                actor_user_id=actor_user_id,
+                action="system.campaign_change.rejected_stale",
+                entity_type="campaign_change_request",
+                entity_id=str(request.id),
+                metadata={"campaign_id": str(campaign.id), "reason": FUNDING_STALE_REASON},
+            )
+            rejected.append(request.id)
+            continue
+        if result.status != CampaignChangeStatus.APPLIED.value:
+            break
+        applied.append(request.id)
+    return applied, rejected
 
 
 async def request_campaign_change(
@@ -584,10 +661,14 @@ async def decide_campaign_change(
             return request
         raise _error("CAMPAIGN_CHANGE_DECISION_CONFLICT", "This change is already rejected")
     if not approve:
-        if request.review_reason is not None:
+        # Operations may reject a change waiting for funding (REQ-346 round 3).
+        if (
+            request.review_reason is not None
+            and request.status != CampaignChangeStatus.PENDING_FUNDING.value
+        ):
             raise _error(
                 "CAMPAIGN_CHANGE_DECISION_CONFLICT",
-                "An approved change waiting for funding cannot be rejected as a retry",
+                "This change was already reviewed",
             )
         now = await database_clock(session)
         request.status = CampaignChangeStatus.REJECTED.value

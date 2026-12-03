@@ -22,12 +22,10 @@ describe("work sources", () => {
     get.mockReset().mockResolvedValue({ data: { items: [], total: 0 } });
   });
 
-  it("has one reader for every listed work source and none for the others", () => {
-    const listed = Object.values(WORK_SOURCES)
-      .filter((source) => source.listed)
-      .map((source) => source.id)
-      .sort();
-    expect(sources.map((source) => source.id).sort()).toEqual(listed);
+  it("reads only work sources the staff kit names, each once", () => {
+    const ids = sources.map((source) => source.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    for (const id of ids) expect(WORK_SOURCES[id], id).toBeDefined();
   });
 
   it("reads one page with the full filtered total", async () => {
@@ -52,28 +50,90 @@ describe("work sources", () => {
     expect(result!.total).toBe(12);
     expect(await result!.items[0]!.describe()).toMatchObject({
       name: "Acme",
-      href: "/admin/enquiries/enquiry-1",
+      href: "/admin/companies?tab=enquiries&enquiry=enquiry-1",
     });
     expect(queryFor("/campaign-enquiries")).toMatchObject({ status: "new", limit: 1, offset: 0 });
   });
 
-  it("sends payment runs to their Money tab", async () => {
-    listing("/payout-batches/summaries", [
+  it("lists drivers to pay by hand with their reason and amount", async () => {
+    listing("/payout-batches/eligible", [
       {
-        id: "run-1",
-        created_at: date,
-        status: "reserved",
-        approval_mode: "manual",
-        approved_at: null,
-        outcomes: { failed: 1 },
+        driver_profile_id: "d1",
+        kind: "to_pay",
+        driver_name: "Ada Obi",
+        oldest_at: date,
+        amount: "8000.00",
+        currency: "NGN",
+        reason: "new_bank_account",
       },
     ]);
-    const row = await (await read("batches"))!.items[0]!.describe();
-    expect(row).toMatchObject({
-      reason: "Waiting for approval · Has failed payments",
-      href: "/admin/money?tab=runs&batch=run-1",
+    const result = await read("to_pay");
+    expect(queryFor("/payout-batches/eligible")).toMatchObject({ manual: true });
+    expect(result!.items[0]!.amount).toEqual({ value: "8000.00", currency: "NGN" });
+    expect(await result!.items[0]!.describe()).toEqual({
+      name: "Ada Obi",
+      reason: "To pay · New bank account",
+      href: "/admin/finance/payouts?tab=to-pay&q=Ada%20Obi",
     });
-    expect(queryFor("/payout-batches/summaries")).toMatchObject({ needs_attention: true });
+  });
+
+  it("sends a failed payment to Problems", async () => {
+    listing("/payout-lines", [
+      { id: "l1", driver_name: "Ada", failed_at: date, amount: "500.00", currency: "NGN" },
+    ]);
+    const result = await read("failed_payments");
+    expect(queryFor("/payout-lines")).toMatchObject({ state: "failed" });
+    expect(await result!.items[0]!.describe()).toEqual({
+      name: "Ada",
+      reason: "Payment failed",
+      href: "/admin/finance/payouts?tab=problems",
+    });
+  });
+
+  it("sends a cancellation request to its campaign, marked for decision", async () => {
+    listing("/admin/complaints", [
+      {
+        id: "m1",
+        created_at: date,
+        party_name: "Marula Foods",
+        reference_label: "Wuse lunch",
+        campaign_id: "c1",
+      },
+    ]);
+    const result = await read("cancellation_requests");
+    expect(queryFor("/admin/complaints")).toMatchObject({ queue: "with_operations" });
+    expect(await result!.items[0]!.describe()).toEqual({
+      name: "Wuse lunch",
+      reason: "Cancellation asked · Marula Foods",
+      href: "/admin/campaigns/c1?request=m1",
+    });
+  });
+
+  it.each([
+    ["to_invoice", null, "Invoice to issue"],
+    ["to_fund", "credit", "Funding to approve"],
+    ["refunds_due", "refund", "Refund due"],
+    ["refunds_due", "credit_settlement", "Credit payment due"],
+  ])("lists %s money rows by campaign", async (queue, kind, words) => {
+    listing("/money-queues", [
+      {
+        campaign_id: "c1",
+        campaign_name: "Wuse",
+        organization_name: "Marula Foods",
+        since: date,
+        amount: "100.00",
+        currency: "NGN",
+        kind,
+      },
+    ]);
+    const result = await read(queue);
+    expect(queryFor("/money-queues")).toMatchObject({ queue });
+    expect(result!.items[0]!.key).toBe(`${queue}:c1:${kind ?? ""}`);
+    expect(await result!.items[0]!.describe()).toEqual({
+      name: "Wuse",
+      reason: `${words} · Marula Foods`,
+      href: "/admin/campaigns/c1?tab=money",
+    });
   });
 
   it("splits payment and tracking alerts by owner", async () => {
@@ -86,14 +146,6 @@ describe("work sources", () => {
         batch_id: null,
         detail: {},
       },
-      {
-        id: "alert-2",
-        created_at: date,
-        kind: "payout_failed",
-        driver_name: "Bo",
-        batch_id: "r2",
-        detail: {},
-      },
     ]);
     const payments = await read("payment_alerts");
     expect(queryFor("/automatic/alerts")).toMatchObject({
@@ -103,7 +155,7 @@ describe("work sources", () => {
     });
     expect(
       await Promise.all(payments!.items.map(async (row) => (await row.describe()).href)),
-    ).toEqual(["/admin/money?tab=automatic#problems", "/admin/money?tab=automatic&batch=r2"]);
+    ).toEqual(["/admin/finance/payouts?tab=problems&show=alerts"]);
 
     get.mockClear();
     const tracking = await read("tracking_alerts");
@@ -174,8 +226,8 @@ describe("work sources", () => {
     const bank = await read("bank_checks");
     expect(await bank!.items[0]!.describe()).toEqual({
       name: "Ada",
-      reason: "Bank details to check",
-      href: "/admin/drivers/d1",
+      reason: "Bank check",
+      href: "/admin/finance/payouts?tab=bank-checks",
     });
 
     get.mockReset();
@@ -186,7 +238,7 @@ describe("work sources", () => {
     expect(queryFor("/admin/campaigns")).toMatchObject({ status: "paused", pause: "budget" });
     expect(await paused!.items[0]!.describe()).toEqual({
       name: "Wuse lunch",
-      reason: "Paused for budget · Marula Kitchens",
+      reason: "Paused by budget · Marula Kitchens",
       href: "/admin/campaigns/c1?tab=money",
     });
   });
@@ -208,11 +260,11 @@ describe("work sources", () => {
     expect(await (await read("disputes"))!.items[0]!.describe()).toEqual({
       name: "Ada",
       reason: "Disputes a trip review",
-      href: "/admin/compliance/trips/flag",
+      href: "/admin/customer-service?tab=disputes&dispute=dispute",
     });
   });
 
-  it("links open quote requests to the campaign's billing", async () => {
+  it("links open quote requests to the campaign's Money tab", async () => {
     listing("/quote-requests/open", [
       {
         id: "quote-1",
@@ -225,7 +277,8 @@ describe("work sources", () => {
     const result = await read("quotes", 5);
     expect(await result!.items[0]!.describe()).toEqual({
       name: "Marula Kitchens — Gwarinpa Weekend Lunch",
-      reason: "Quote requested by Marula Kitchens",
+      // The campaign's name already says the company, so it is not repeated.
+      reason: "Quotation to send",
       href: "/admin/campaigns/campaign-1?tab=money",
     });
     expect(queryFor("/quote-requests/open")).toMatchObject({

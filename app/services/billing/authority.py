@@ -6,7 +6,7 @@ from datetime import datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 from uuid import UUID
 
-from sqlalchemy import func, select
+from sqlalchemy import exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette import status
 
@@ -26,7 +26,7 @@ from app.models.billing import (
     ReceiptAllocation,
 )
 from app.models.campaign import Campaign
-from app.models.campaign_assignment import CampaignAssignment
+from app.models.campaign_assignment import CampaignAssignment, CampaignAssignmentStatus
 from app.models.campaign_cancellation import (
     CampaignCancellation,
 )
@@ -153,7 +153,7 @@ async def _append_financial_authorization(  # noqa: C901
         )
     latest = await _latest_financial_authorization(session, campaign_id)
     if latest is not None and (
-        authorized_amount < Decimal(latest.authorized_amount)
+        authorized_amount < await _previous_authority_amount(session, latest, cash_allocations)
         or max_driver_liability < Decimal(latest.max_driver_liability)
     ):
         raise AppError(
@@ -170,9 +170,22 @@ async def _append_financial_authorization(  # noqa: C901
             latest.credit_due_at == credit_due_at,
             latest.credit_approved_by_user_id == credit_approved_by_user_id,
             latest.credit_terms == normalized_credit_terms,
+            await _same_cash_sources(session, latest, cash_allocations),
         )
     ):
+        await _apply_waiting_changes(session, latest, campaign, actor_user_id)
         return latest
+    if latest is not None and max_driver_liability < await reserved_campaign_liability_total(
+        session, campaign_id=campaign_id
+    ):
+        # A replacement never covers less driver pay than the campaign holds
+        # now (its jobs and trips as they stand, under the terms lock), even
+        # when that has grown past the earlier approved limit.
+        raise AppError(
+            "FINANCIAL_AUTHORITY_REDUCTION_REQUIRES_GOVERNANCE",
+            "Package 3 permits funded expansions only; reductions require governed revision",
+            status_code=status.HTTP_409_CONFLICT,
+        )
     now = await database_clock(session)
     authorization = CampaignFinancialAuthorization(
         campaign_id=campaign_id,
@@ -224,7 +237,81 @@ async def _append_financial_authorization(  # noqa: C901
             "currency": terms.currency,
         },
     )
+    await _apply_waiting_changes(session, authorization, campaign, actor_user_id)
     return authorization
+
+
+FUNDING_CHANGES_KEY = "funding_change_outcomes"
+
+
+async def _apply_waiting_changes(
+    session: AsyncSession,
+    authorization: CampaignFinancialAuthorization,
+    campaign: Campaign,
+    actor_user_id: UUID,
+) -> None:
+    """Apply the changes the funding now covers; the outcome (applied and
+    rejected change ids) is kept for the response in `session.info`."""
+    from app.services.campaign_changes import apply_waiting_changes
+
+    applied, rejected = await apply_waiting_changes(
+        session, campaign=campaign, actor_user_id=actor_user_id
+    )
+    session.info.setdefault(FUNDING_CHANGES_KEY, {})[authorization.id] = (applied, rejected)
+
+
+def funding_change_outcome(
+    session: AsyncSession, authorization: CampaignFinancialAuthorization
+) -> tuple[list[UUID], list[UUID]]:
+    return session.info.get(FUNDING_CHANGES_KEY, {}).get(authorization.id, ([], []))
+
+
+async def _previous_authority_amount(
+    session: AsyncSession,
+    latest: CampaignFinancialAuthorization,
+    cash_allocations: list[ReceiptAllocation] | None,
+) -> Decimal:
+    """What a new authority may not drop below. A prepaid authority stands on
+    its payment allocations: one whose payment was reversed no longer
+    supports it, so replacement cash is compared with the allocations still
+    active behind it, not its old face amount (REQ-346 round 3 A13(8)). The
+    driver-liability guards still keep funding above the earlier approved limit
+    and above the driver pay the campaign holds now."""
+    if (
+        cash_allocations is None
+        or latest.authority_type != FinancialAuthorityType.PREPAID_CASH.value
+    ):
+        return Decimal(latest.authorized_amount)
+    covered = set(
+        await session.scalars(
+            select(FinancialAuthorizationAllocation.receipt_allocation_id).where(
+                FinancialAuthorizationAllocation.authorization_id == latest.id
+            )
+        )
+    )
+    return sum(
+        (Decimal(row.amount) for row in cash_allocations if row.id in covered), Decimal("0.00")
+    )
+
+
+async def _same_cash_sources(
+    session: AsyncSession,
+    authorization: CampaignFinancialAuthorization,
+    cash_allocations: list[ReceiptAllocation] | None,
+) -> bool:
+    """A prepaid authority covers exactly these payment allocations: cash that
+    replaced a reversed payment needs a new approval even when the amount is
+    the same (REQ-346 round 3 A13(8))."""
+    if cash_allocations is None:
+        return True
+    covered = set(
+        await session.scalars(
+            select(FinancialAuthorizationAllocation.receipt_allocation_id).where(
+                FinancialAuthorizationAllocation.authorization_id == authorization.id
+            )
+        )
+    )
+    return covered == {allocation.id for allocation in cash_allocations}
 
 
 async def record_prepaid_cash_authorization(
@@ -362,12 +449,7 @@ async def reserved_campaign_liability_total(
     if cancelled is not None:
         return Decimal("0.00")
 
-    assignment_total = await session.scalar(
-        select(func.coalesce(func.sum(CampaignLiabilityReservation.reserved_amount), 0)).where(
-            CampaignLiabilityReservation.campaign_id == campaign_id,
-            CampaignLiabilityReservation.status == "reserved",
-        )
-    )
+    assignment_total = await _job_reservations_total(session, campaign_id=campaign_id)
     change_total = await session.scalar(
         select(func.coalesce(func.sum(CampaignChangeRequest.reserved_liability_amount), 0)).where(
             CampaignChangeRequest.campaign_id == campaign_id,
@@ -375,6 +457,105 @@ async def reserved_campaign_liability_total(
         )
     )
     return Decimal(assignment_total or 0) + Decimal(change_total or 0)
+
+
+async def _job_reservations_total(session: AsyncSession, *, campaign_id: UUID) -> Decimal:
+    """Each job's reservation. A live job counts in full. A cancelled job
+    counts in full while any of its trips is open or not yet settled; after
+    that, as the sum over its trips of each trip's net earnings floored at
+    zero (voided entries excluded, corrections included), capped at the
+    reserved amount (REQ-346 round 3 A6, A13(6)). A trip is settled once its
+    pay is posted to the ledger, or once it has a definitive zero-pay
+    calculation; a positive calculation not yet posted, or an
+    insufficient-data or blocked one, keeps the job in full. No row changes:
+    a later correction moves the figure."""
+    from app.models.payout import (
+        EarningsLedgerEntry,
+        EarningsLedgerEntryStatus,
+        EarningsLedgerEntryType,
+        PayoutCalculation,
+        PayoutCalculationStatus,
+    )
+    from app.models.trip import TripSession, TripSessionStatus
+    from app.services.payouts.common import signed_ledger_amount_expression
+
+    reserved = (
+        await session.execute(
+            select(
+                CampaignLiabilityReservation.assignment_id,
+                CampaignAssignment.status,
+                func.sum(CampaignLiabilityReservation.reserved_amount),
+            )
+            .join(
+                CampaignAssignment,
+                CampaignAssignment.id == CampaignLiabilityReservation.assignment_id,
+            )
+            .where(
+                CampaignLiabilityReservation.campaign_id == campaign_id,
+                CampaignLiabilityReservation.status == "reserved",
+            )
+            .group_by(CampaignLiabilityReservation.assignment_id, CampaignAssignment.status)
+        )
+    ).all()
+    total = Decimal(0)
+    cancelled: dict[UUID, Decimal] = {}
+    for assignment_id, assignment_status, amount in reserved:
+        if assignment_status == CampaignAssignmentStatus.CANCELLED.value:
+            cancelled[assignment_id] = Decimal(amount)
+        else:
+            total += Decimal(amount)
+    if not cancelled:
+        return total
+    posted = exists().where(
+        EarningsLedgerEntry.trip_session_id == TripSession.id,
+        EarningsLedgerEntry.entry_type == EarningsLedgerEntryType.TRIP_PAYOUT.value,
+    )
+    zero_pay = exists().where(
+        PayoutCalculation.trip_session_id == TripSession.id,
+        PayoutCalculation.status == PayoutCalculationStatus.CALCULATED.value,
+        PayoutCalculation.final_payout <= 0,
+    )
+    priced = or_(posted, zero_pay)
+    unsettled = set(
+        await session.scalars(
+            select(TripSession.assignment_id).where(
+                TripSession.assignment_id.in_(cancelled),
+                or_(TripSession.status != TripSessionStatus.SEALED.value, ~priced),
+            )
+        )
+    )
+    per_trip = (
+        select(
+            TripSession.assignment_id.label("assignment_id"),
+            func.greatest(func.coalesce(func.sum(signed_ledger_amount_expression()), 0), 0).label(
+                "earned"
+            ),
+        )
+        .join(EarningsLedgerEntry, EarningsLedgerEntry.trip_session_id == TripSession.id)
+        .where(
+            TripSession.assignment_id.in_(set(cancelled) - unsettled),
+            EarningsLedgerEntry.status != EarningsLedgerEntryStatus.VOIDED.value,
+        )
+        .group_by(TripSession.assignment_id, TripSession.id)
+        .subquery()
+    )
+    earned = dict(
+        (
+            await session.execute(
+                select(per_trip.c.assignment_id, func.sum(per_trip.c.earned)).group_by(
+                    per_trip.c.assignment_id
+                )
+            )
+        )
+        .tuples()
+        .all()
+    )
+    for assignment_id, amount in cancelled.items():
+        if assignment_id in unsettled:
+            total += amount
+        else:
+            total += min(amount, Decimal(earned.get(assignment_id) or 0))
+    return total
 
 
 @dataclass(frozen=True)

@@ -19,21 +19,11 @@ vi.mock("@/lib/api/audit-batch2", () => ({ cancelCampaignAsStaff: mocks.cancel }
 import { cancelWholeCampaign } from "./cancellation-actions";
 const campaignId = "00000000-0000-4000-8000-000000000001";
 const requestId = "00000000-0000-4000-8000-000000000002";
-const complaintId = "00000000-0000-4000-8000-000000000003";
 const input = { campaignId, requestId, reason: " Owner requested cancellation " };
 const campaign = { id: campaignId, organization_id: "organisation", status: "active" };
-const complaint = {
-  id: complaintId,
-  category: "campaign_cancellation",
-  reference_type: "campaign",
-  reference_id: campaignId,
-  advertiser_organization_id: "organisation",
-};
 beforeEach(() => {
   vi.resetAllMocks();
-  mocks.get.mockImplementation(async (path: string) => ({
-    data: path.includes("complaints") ? complaint : campaign,
-  }));
+  mocks.get.mockResolvedValue({ data: campaign });
   mocks.cancel.mockResolvedValue({
     data: { campaign_id: campaignId, cutoff_at: "2026-10-19T10:00:00Z" },
   });
@@ -50,29 +40,15 @@ it("requires staff and submits the trimmed reason with stable identity to the ex
   expect(mocks.cancel).toHaveBeenCalledWith(expect.anything(), campaignId, {
     reason: "Owner requested cancellation",
     clientRequestId: requestId,
-    complaintId: undefined,
   });
-});
-it("checks a thread belongs to the same campaign and company before linking it", async () => {
-  expect(await cancelWholeCampaign({ ...input, complaintId })).toHaveProperty("done");
-  expect(mocks.cancel).toHaveBeenCalledWith(
-    expect.anything(),
-    campaignId,
-    expect.objectContaining({ complaintId }),
-  );
-});
-it.each([
-  { category: "campaign_or_job" },
-  { reference_type: "job" },
-  { reference_id: requestId },
-  { advertiser_organization_id: "another company" },
-  { id: requestId },
-])("rejects a forged/non-cancellation thread: %j", async (difference) => {
-  mocks.get.mockImplementation(async (path: string) => ({
-    data: path.includes("complaints") ? { ...complaint, ...difference } : campaign,
-  }));
-  expect(await cancelWholeCampaign({ ...input, complaintId })).toHaveProperty("error");
-  expect(mocks.cancel).not.toHaveBeenCalled();
+  // The server answers and resolves the campaign's open cancellation requests itself.
+  expect(mocks.revalidate.mock.calls.map(([path]) => path)).toEqual([
+    `/admin/campaigns/${campaignId}`,
+    "/admin/campaigns",
+    "/admin/operations",
+    "/admin/customer-service",
+    `/advertiser/campaigns/${campaignId}`,
+  ]);
 });
 it.each(["", "   ", "a".repeat(1001)])(
   "rejects invalid reasons without reads or writes",
@@ -96,15 +72,6 @@ it("truthfully recognises an already-cancelled campaign without a second cutoff"
     "done",
     "This campaign has already been cancelled. Review billing for any settlement.",
   );
-  expect(mocks.cancel).not.toHaveBeenCalled();
-});
-it("still rejects a foreign request when the campaign is already cancelled", async () => {
-  mocks.get.mockImplementation(async (path: string) => ({
-    data: path.includes("complaints")
-      ? { ...complaint, reference_id: requestId }
-      : { ...campaign, status: "cancelled" },
-  }));
-  expect(await cancelWholeCampaign({ ...input, complaintId })).toHaveProperty("error");
   expect(mocks.cancel).not.toHaveBeenCalled();
 });
 it("reuses caller identity after a lost response without claiming success", async () => {

@@ -25,6 +25,7 @@ from app.models.billing import (
     ReceiptLifecycleEvent,
     ReceiptLifecycleStatus,
 )
+from app.models.campaign import Campaign
 from app.models.organization import AdvertiserOrganization
 from app.services.admin_authorization import require_active_admin
 from app.services.audit import create_audit_event
@@ -190,6 +191,18 @@ async def create_invoice_draft(
     actor_user_id: UUID,
 ) -> Invoice:
     await require_active_admin(session, actor_user_id, capability=Capability.INVOICES_MANAGE)
+    return await _create_invoice_draft(
+        session, commercial_terms_id=commercial_terms_id, actor_user_id=actor_user_id
+    )
+
+
+async def _create_invoice_draft(
+    session: AsyncSession,
+    *,
+    commercial_terms_id: UUID,
+    actor_user_id: UUID | None,
+) -> Invoice:
+    """The draft step; ``actor_user_id`` None is Cardvert's automatic issue (D38)."""
     terms = await session.get(CommercialTerms, commercial_terms_id)
     if terms is None:
         raise AppError(
@@ -234,7 +247,11 @@ async def create_invoice_draft(
         action="billing.invoice_draft.created",
         entity_type="invoice",
         entity_id=str(invoice.id),
-        metadata={"commercial_terms_id": str(terms.id), "campaign_id": str(terms.campaign_id)},
+        metadata={
+            "commercial_terms_id": str(terms.id),
+            "campaign_id": str(terms.campaign_id),
+            **_automatic_marker(actor_user_id),
+        },
     )
     return invoice
 
@@ -305,6 +322,29 @@ async def issue_invoice(
     issuer_profile_id: UUID | None = None,  # Test fixtures only; public issuing uses config.
 ) -> Invoice:
     await require_active_admin(session, actor_user_id, capability=Capability.INVOICES_MANAGE)
+    return await _issue_invoice(
+        session,
+        invoice_id=invoice_id,
+        actor_user_id=actor_user_id,
+        settings=settings,
+        issuer_profile_id=issuer_profile_id,
+    )
+
+
+def _automatic_marker(actor_user_id: UUID | None) -> dict[str, object]:
+    """Audit metadata marking Cardvert's automatic issue on acceptance (D38)."""
+    return {"issued_automatically": True} if actor_user_id is None else {}
+
+
+async def _issue_invoice(
+    session: AsyncSession,
+    *,
+    invoice_id: UUID,
+    actor_user_id: UUID | None,
+    settings: Settings,
+    issuer_profile_id: UUID | None = None,
+) -> Invoice:
+    """The issue step; ``actor_user_id`` None is Cardvert's automatic issue (D38)."""
     invoice = await session.scalar(
         select(Invoice).where(Invoice.id == invoice_id).with_for_update()
     )
@@ -388,6 +428,7 @@ async def issue_invoice(
             "tax_rate": str(invoice.tax_rate),
             "tax_amount": f"{invoice.tax_amount:.2f}",
             "gross_amount": f"{invoice.gross_amount:.2f}",
+            **_automatic_marker(actor_user_id),
         },
     )
     return invoice
@@ -461,3 +502,77 @@ async def outstanding_invoice_totals(
         ]
         for identity, by_currency in totals.items()
     }
+
+
+async def issue_campaign_invoice(
+    session: AsyncSession,
+    *,
+    campaign_id: UUID,
+    actor_user_id: UUID,
+    settings: Settings,
+) -> Invoice:
+    """Issue the campaign's invoice in one step (REQ-346 round 3): the fallback
+    for the campaigns in `to_invoice`, whose automatic issue on acceptance could
+    not run; a draft left by an earlier failure is reused, and a repeat after
+    issuing returns the issued invoice."""
+    await require_active_admin(session, actor_user_id, capability=Capability.INVOICES_MANAGE)
+    if await session.scalar(select(Campaign.id).where(Campaign.id == campaign_id)) is None:
+        raise AppError("CAMPAIGN_NOT_FOUND", "Campaign was not found", status_code=404)
+    return await _issue_due_invoice(
+        session, campaign_id=campaign_id, actor_user_id=actor_user_id, settings=settings
+    )
+
+
+async def issue_invoice_on_acceptance(
+    session: AsyncSession, *, terms: CommercialTerms, settings: Settings
+) -> Invoice | None:
+    """Owner, 3 Dec 2026: Cardvert issues the invoice in the transaction that
+    accepts the terms, through the one-step issue. If it cannot be issued
+    (Terrax's invoice details missing, or the campaign is cancelled or
+    rejected) nothing of it is kept and the campaign waits in `to_invoice`;
+    the acceptance never fails because of the invoice."""
+    try:
+        async with session.begin_nested():
+            return await _issue_due_invoice(
+                session, campaign_id=terms.campaign_id, actor_user_id=None, settings=settings
+            )
+    except AppError:
+        return None
+
+
+async def _issue_due_invoice(
+    session: AsyncSession,
+    *,
+    campaign_id: UUID,
+    actor_user_id: UUID | None,
+    settings: Settings,
+) -> Invoice:
+    from app.services.work_sources import to_invoice_clause
+
+    terms = await session.scalar(
+        select(CommercialTerms).where(CommercialTerms.campaign_id == campaign_id)
+    )
+    if terms is not None:
+        issued = await session.scalar(
+            select(Invoice).where(
+                Invoice.commercial_terms_id == terms.id,
+                Invoice.status == InvoiceStatus.ISSUED,
+            )
+        )
+        if issued is not None:
+            return issued
+    due = terms is not None and await session.scalar(
+        select(CommercialTerms.id).where(CommercialTerms.id == terms.id, to_invoice_clause())
+    )
+    if not due or terms is None:
+        raise AppError(
+            "INVOICE_NOT_DUE",
+            "This campaign has no accepted quotation waiting for an invoice",
+            status_code=status.HTTP_409_CONFLICT,
+        )
+    draft = await _create_invoice_draft(
+        session, commercial_terms_id=terms.id, actor_user_id=actor_user_id
+    )
+    return await _issue_invoice(
+        session, invoice_id=draft.id, actor_user_id=actor_user_id, settings=settings
+    )

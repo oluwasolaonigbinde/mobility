@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Chip } from "@/components/staff/chips";
+import { Chip, type ChipTone } from "@/components/staff/chips";
 import { DataTable, TableToolbar, type Column } from "@/components/staff/data-table";
 import { Empty, Unavailable } from "@/components/staff/states";
 import { Pagination } from "@/components/ui/pagination";
@@ -38,12 +38,18 @@ interface DecideRow {
   campaignId: string;
   name: string;
   company?: string;
-  request: "Approval" | "Change";
+  request: "Approval" | "Change" | "Cancellation";
   href: string;
   start?: string | null;
   end?: string | null;
   at: string;
 }
+
+const REQUEST_TONE: Record<DecideRow["request"], ChipTone | undefined> = {
+  Approval: "gold",
+  Change: undefined,
+  Cancellation: "red",
+};
 
 function dates(start?: string | null, end?: string | null) {
   return start && end ? `${shortDay(start)} – ${shortDay(end)}` : "—";
@@ -82,7 +88,10 @@ export default async function CampaignsPage({
           href: href(item.id),
           label: item.label,
           active: item.id === tab.id,
-          count: item.id === "decide" ? sumSources(counts, ["campaigns", "changes"]) : undefined,
+          count:
+            item.id === "decide"
+              ? sumSources(counts, ["campaigns", "changes", "cancellation_requests"])
+              : undefined,
         }))}
       />
       {tab.id === "decide" ? (
@@ -132,7 +141,7 @@ async function ToDecide({
   hrefFor: (offset: number) => string;
 }) {
   // Read enough of each list, oldest first, to page the merged list exactly.
-  const [campaigns, changes] = await Promise.all([
+  const [campaigns, changes, cancellations] = await Promise.all([
     readFirst(
       (limit, from) =>
         api
@@ -153,8 +162,20 @@ async function ToDecide({
           .catch(adminValueFailure),
       offset + PAGE,
     ),
+    readFirst(
+      (limit, from) =>
+        api
+          .GET("/api/v1/admin/complaints", {
+            params: {
+              query: { queue: "with_operations", oldest_first: true, limit, offset: from },
+            },
+          })
+          .then(({ data }) => data)
+          .catch(adminValueFailure),
+      offset + PAGE,
+    ),
   ]);
-  if (!campaigns || !changes) return <Unavailable retryHref={hrefFor(offset)} />;
+  if (!campaigns || !changes || !cancellations) return <Unavailable retryHref={hrefFor(offset)} />;
   const rows: DecideRow[] = [
     ...campaigns.items.map((campaign) => ({
       key: `campaign:${campaign.id}`,
@@ -177,8 +198,23 @@ async function ToDecide({
       end: change.campaign_end_at,
       at: change.created_at,
     })),
+    ...cancellations.items.flatMap((request) =>
+      request.campaign_id
+        ? [
+            {
+              key: `cancellation:${request.id}`,
+              campaignId: request.campaign_id,
+              name: request.reference_label ?? "Campaign",
+              company: companyLine(request.reference_label ?? "", request.party_name),
+              request: "Cancellation" as const,
+              href: `/admin/campaigns/${request.campaign_id}?request=${request.id}`,
+              at: request.created_at,
+            },
+          ]
+        : [],
+    ),
   ].sort((a, b) => Date.parse(a.at) - Date.parse(b.at) || a.key.localeCompare(b.key));
-  const total = campaigns.total + changes.total;
+  const total = campaigns.total + changes.total + cancellations.total;
   const now = new Date();
   return (
     <section className="staff-surface" aria-label="To decide">
@@ -203,9 +239,7 @@ async function ToDecide({
           {
             key: "request",
             header: "Request",
-            cell: (row) => (
-              <Chip tone={row.request === "Approval" ? "gold" : undefined}>{row.request}</Chip>
-            ),
+            cell: (row) => <Chip tone={REQUEST_TONE[row.request]}>{row.request}</Chip>,
           },
           {
             key: "dates",

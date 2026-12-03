@@ -40,7 +40,7 @@ function form(role = "admin", proof?: string, departments = ["finance"]) {
 
 it("requires the acting administrator's password before creating an administrator", async () => {
   expect(await createUserAction({}, form())).toEqual({
-    error: "Your current password is required",
+    error: "Enter your current password.",
   });
   expect(mocks.post).not.toHaveBeenCalled();
 });
@@ -74,7 +74,7 @@ it("makes only staff logins, whatever role a form sends", async () => {
 
 it("requires a department for staff and sends Super Admin on its own", async () => {
   expect(await createUserAction({}, form("admin", "proof", []))).toEqual({
-    error: "Choose at least one department",
+    error: "Choose at least one department.",
   });
   expect(mocks.post).not.toHaveBeenCalled();
   await createUserAction({}, form("admin", "proof", ["finance", "super_admin"]));

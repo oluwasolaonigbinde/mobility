@@ -1,6 +1,7 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { act } from "react";
+import { renderToString } from "react-dom/server";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 const nav = vi.hoisted(() => ({ pathname: "/admin" }));
 vi.mock("next/navigation", () => ({ usePathname: () => nav.pathname }));
@@ -44,7 +45,7 @@ async function frame(rail: Partial<StaffRailProps> = {}) {
     name: "Efe Okoro",
     departments: ["super_admin"],
     workspaceIds: ALL,
-    counts: Promise.resolve({ quotes: 2, batches: 1, people: 4 }),
+    counts: Promise.resolve({ quotes: 2, to_pay: 1, people: 4 }),
     ...rail,
   };
   await act(async () => {
@@ -86,14 +87,16 @@ describe("staff rail", () => {
     const menu = within(rail.getByRole("navigation", { name: "Staff menu" }));
     expect(menu.getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual([
       "/admin/finance",
-      "/admin/money",
-      "/admin/campaigns",
+      "/admin/finance/payments",
+      "/admin/finance/payouts",
     ]);
-    expect(menu.getByRole("link", { name: /Waiting/ })).toHaveAttribute("aria-current", "page");
+    expect(menu.getByRole("link", { name: /Dashboard/ })).toHaveAttribute("aria-current", "page");
+    expect(menu.getByRole("link", { name: /Advertiser payments/ })).toHaveTextContent("2");
+    expect(menu.getByRole("link", { name: /Driver payouts/ })).toHaveTextContent("1");
   });
 
   it("switches workspaces from a keyboard menu", async () => {
-    nav.pathname = "/admin/money";
+    nav.pathname = "/admin/finance/payouts";
     const user = userEvent.setup();
     const rail = await frame({
       departments: ["finance", "compliance"],
@@ -122,7 +125,8 @@ describe("staff rail", () => {
       workspaceIds: ["finance"],
       counts: Promise.resolve(undefined),
     });
-    expect(rail.getByLabelText("Waiting count unavailable")).toBeVisible();
+    // Both counted lists say so; the Dashboard has no number of its own.
+    expect(rail.getAllByLabelText("Waiting count unavailable")).toHaveLength(2);
   });
 
   it("says when a login has no department", async () => {
@@ -149,6 +153,27 @@ describe("shared record pages", () => {
     const rail = await frame({ ...both, remembered: "compliance" });
     expect(menuLinks(rail).some((text) => text?.startsWith("Reviews"))).toBe(true);
     expect(menuLinks(rail).some((text) => text?.startsWith("Today"))).toBe(false);
+    // The server's HTML follows the request's cookie, not a newer one in the browser,
+    // so hydration draws the same workspace.
+    document.cookie = "staff_workspace=operations";
+    const html = renderToString(
+      <StaffFrame
+        rail={
+          {
+            name: "Efe Okoro",
+            counts: Promise.resolve({}),
+            ...both,
+            remembered: "compliance",
+          } as StaffRailProps
+        }
+        search={null}
+        notices={null}
+        today={null}
+      >
+        <h1>Page</h1>
+      </StaffFrame>,
+    );
+    expect(html).toContain("Workspace: </span>Compliance<");
   });
 
   it("remembers the workspace in its cookie for the next full page load", async () => {

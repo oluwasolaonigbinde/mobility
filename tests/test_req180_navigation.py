@@ -182,7 +182,10 @@ def test_navigation_counts_match_filtered_lists_and_group_pages_without_fanout(
     assert "jobs" not in badges["source_counts"]
     assert "paused" not in badges["source_counts"]
     assert badges["source_counts"]["campaigns"] == 1
-    assert badges["total"] == sum(badges["source_counts"].values()) == 1
+    # REQ-346 round 3: "Other company" has no login and no login link, so it is
+    # Customer Service's one invite to send.
+    assert badges["source_counts"]["invites"] == 1
+    assert badges["total"] == sum(badges["source_counts"].values()) == 2
     listed = db_client.get("/api/v1/advertiser/campaigns", headers=vh).json()
     assert listed["total"] == len(CampaignAssignmentStatus)
     assert all(

@@ -48,30 +48,38 @@ test("admin can discover campaign commercial billing", async ({ page }) => {
   };
   await (await menu()).getByRole("link", { name: /^Finance/ }).click();
   await page.waitForURL("**/admin/finance");
-  await (await menu()).getByRole("link", { name: /^Money/ }).click();
-  await expect(page.getByRole("heading", { name: "Money", exact: true })).toBeVisible();
-  await page.getByRole("link", { name: "Invoices", exact: true }).click();
-  await page.getByRole("link", { name: "Marula Kitchens — Abuja Lunch Routes" }).click();
-  await page.waitForURL(/\/campaigns\/[a-f0-9-]{36}/);
-  await expect(page.getByRole("heading", { name: "Quotation" })).toBeVisible();
-  await expect(page.getByText("Accepted", { exact: true }).first()).toBeVisible();
-  await expect(page.getByText("Pay before production", { exact: true }).first()).toBeVisible();
+  // The Dashboard reads every money source's oldest rows before it shows.
+  await expect(page.getByRole("heading", { level: 1, name: "Dashboard" })).toBeVisible({
+    timeout: 15_000,
+  });
+  await (await menu()).getByRole("link", { name: /^Advertiser payments/ }).click();
+  await expect(page.getByRole("heading", { name: "Advertiser payments", exact: true })).toBeVisible(
+    { timeout: 15_000 },
+  );
+  await page.getByRole("link", { name: /^Invoices/ }).click();
+  await expect(page).toHaveURL(/tab=invoices/);
+  // Each campaign's money lives on its Money tab.
+  await adminCampaign(page, "Marula Kitchens — Abuja Lunch Routes");
+  const quotation = page.getByRole("region", { name: "Quotation" });
+  await expect(quotation.getByText("Accepted", { exact: true })).toBeVisible();
+  await expect(quotation.getByText("Pay before production", { exact: true })).toBeVisible();
 });
 
 test("admin company update persists and is visible to the advertiser", async ({ page }) => {
   const billingContact = `Billing E2E ${Date.now()}`;
   await login(page, "admin@demo.mobility.local", "DemoAdmin12345!", "admin");
   const campaign = await adminCampaign(page, "Marula Kitchens — Abuja Lunch Routes");
-  await page.goto(`/admin/advertisers/${campaign.organization.id}#details`);
-  await page.getByLabel("Billing contact").fill(billingContact);
-  await page.getByRole("button", { name: "Save company profile" }).click();
-  await expect(page).toHaveURL(/saved=1/, { timeout: 20_000 });
-  // The staff shell's toast region is also a status; check the page's own message.
-  await expect(page.getByRole("status").filter({ hasText: "Company profile saved." })).toHaveText(
-    "Company profile saved.",
-  );
+  await page.goto(`/admin/companies/${campaign.organization.id}`);
+  await page.getByRole("button", { name: "More actions" }).click();
+  await page.getByRole("menuitem", { name: "Edit details" }).click();
+  const edit = page.getByRole("dialog", { name: "Edit details" });
+  await edit.getByLabel("Billing contact").fill(billingContact);
+  await edit.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Details saved" })).toBeVisible({
+    timeout: 20_000,
+  });
   await page.reload();
-  await expect(page.getByLabel("Billing contact")).toHaveValue(billingContact);
+  await expect(page.getByRole("region", { name: "Overview" })).toContainText(billingContact);
 
   await page.context().clearCookies();
   await login(page, "advertiser@demo.mobility.local", "DemoAdvertiser12345!", "advertiser");
@@ -141,18 +149,24 @@ test("quotation acceptance and invoice facts survive role changes and reloads", 
   await page.context().clearCookies();
   await login(page, "admin@demo.mobility.local", "DemoAdmin12345!", "admin");
   await adminCampaign(page, campaignName);
-  await page.getByLabel("Quote reference").fill(quoteReference);
-  await page.getByLabel("Services rendered").fill("Vehicle media placement");
-  await expect(page.getByLabel("Quantity (number of advert campaigns)")).toHaveValue("1");
-  await page.getByLabel("Unit price before VAT").fill("100000");
-  await expect(page.getByLabel("VAT (%)")).toHaveValue("7.5");
+  await page.getByRole("button", { name: "Write quotation" }).click();
+  const write = page.getByRole("dialog", { name: `Quotation for ${campaignName}` });
+  await write.getByLabel("Quote reference").fill(quoteReference);
+  await write.getByLabel("Service").fill("Vehicle media placement");
+  await expect(write.getByLabel("Number of campaigns")).toHaveValue("1");
+  await write.getByLabel("Price each before VAT (₦)").fill("100000");
+  await expect(write.getByLabel("VAT (%)")).toHaveValue("7.5");
   // The isolated campaign has no dates, so the required campaign dates start blank.
-  await page.getByLabel("Campaign start date").fill("2026-10-01");
-  await page.getByLabel("Campaign end date").fill("2026-10-31");
-  await page.getByLabel("Vehicle count").fill("2");
-  await page.getByLabel("Payment terms and supporting notes").fill("Payment before production");
-  await page.getByRole("button", { name: "Send quotation" }).click();
-  await expect(page.getByText(new RegExp(quoteReference))).toBeVisible();
+  await write.getByLabel("Starts").fill("2026-10-01");
+  await write.getByLabel("Ends").fill("2026-10-31");
+  await write.getByLabel("Cars").fill("2");
+  await write.getByLabel("Payment terms").fill("Payment before production");
+  await write.getByRole("button", { name: "Send quotation" }).click();
+  await expect(write).toBeHidden();
+  // Staff see the quotation's state and figures; its reference stays in the dialog.
+  const sent = page.getByRole("region", { name: "Quotation" });
+  await expect(sent.getByText("Sent", { exact: true })).toBeVisible();
+  await expect(sent.getByText("₦107,500.00")).toBeVisible();
 
   await page.context().clearCookies();
   await login(page, "advertiser@demo.mobility.local", "DemoAdvertiser12345!", "advertiser");
@@ -194,19 +208,19 @@ test("quotation acceptance and invoice facts survive role changes and reloads", 
   await page.context().clearCookies();
   await login(page, "admin@demo.mobility.local", "DemoAdmin12345!", "admin");
   await adminCampaign(page, campaignName);
-  await page.getByRole("button", { name: "Create invoice draft" }).click();
-  await expect(page.getByText("Draft — no number assigned")).toBeVisible();
-  await expect(page.getByText("Invoice total")).toBeVisible();
-  await expect(page.getByText("Payment status")).toBeVisible();
+  // Acceptance issued the invoice: staff go straight to recording the payment.
+  await expect(page.getByRole("button", { name: "Open invoice" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Issue invoice" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Record payment" })).toBeVisible();
 
   await page.context().clearCookies();
   await login(page, "advertiser@demo.mobility.local", "DemoAdvertiser12345!", "advertiser");
   await page.goto("/advertiser/billing");
   const history = page.getByRole("link", { name: campaignName }).locator("xpath=../..");
   await expect(page.getByRole("heading", { name: "Invoice history", exact: true })).toBeVisible();
-  await expect(history.getByText("Draft — number assigned on issue")).toBeVisible();
+  await expect(history.getByText("Draft — number assigned on issue")).toHaveCount(0);
   await history.getByRole("link", { name: "View invoice" }).click();
-  await expect(page.getByRole("heading", { name: "Draft invoice" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Invoice", exact: true })).toBeVisible();
   await expect(page.getByText("1 October 2026 – 31 October 2026 (31 days)")).toBeVisible();
   await expect(
     page.getByText("Invoice total (VAT inclusive)").locator("..").getByText("₦107,500.00"),

@@ -1,5 +1,6 @@
 """Payouts: ledger domain operations."""
 
+from collections.abc import Iterable
 from datetime import date, datetime
 from uuid import UUID
 
@@ -129,17 +130,8 @@ async def latest_daily_rate_position(
     session: AsyncSession,
     calculation: PayoutCalculation,
 ) -> tuple[dict, dict]:
-    """A payout_v4 trip's authoritative (distance_m_by_day, amount_by_day).
-
-    The newest of: the write-once calculation, the latest non-voided
-    recompute-day ledger breakdown, and the latest executed correction order
-    that recorded this trip's position. Orders record the position even when
-    the money delta is zero (a flat stretch of D below the minimum or at the
-    target), so a re-measured distance is never lost for later arrivals.
-    """
-    best_at: datetime | None = None
-    distance = dict(calculation.distance_m_by_day or {})
-    amount = dict(calculation.amount_by_day or {})
+    """A payout_v4 trip's authoritative (distance_m_by_day, amount_by_day);
+    see `daily_rate_position_from` for the rule."""
     entries = await session.execute(
         select(EarningsLedgerEntry).where(
             EarningsLedgerEntry.trip_session_id == calculation.trip_session_id,
@@ -152,7 +144,41 @@ async def latest_daily_rate_position(
             ),
         )
     )
-    for entry in entries.scalars().all():
+    orders = await session.execute(
+        select(PayoutCorrectionOrder).where(
+            PayoutCorrectionOrder.campaign_id == calculation.campaign_id,
+            PayoutCorrectionOrder.status == PayoutCorrectionOrderStatus.EXECUTED.value,
+            PayoutCorrectionOrder.executed_at.is_not(None),
+        )
+    )
+    return daily_rate_position_from(calculation, entries.scalars().all(), orders.scalars().all())
+
+
+def daily_rate_position_from(
+    calculation: PayoutCalculation,
+    trip_entries: Iterable[EarningsLedgerEntry],
+    campaign_orders: Iterable[PayoutCorrectionOrder],
+) -> tuple[dict, dict]:
+    """A payout_v4 trip's authoritative (distance_m_by_day, amount_by_day).
+
+    The newest of: the write-once calculation, the latest non-voided
+    recompute-day ledger breakdown, and the latest executed correction order
+    that recorded this trip's position. Orders record the position even when
+    the money delta is zero (a flat stretch of D below the minimum or at the
+    target), so a re-measured distance is never lost for later arrivals.
+    `trip_entries` may hold any of the trip's entries and `campaign_orders`
+    any of the campaign's orders; only the ones the rule names count.
+    """
+    best_at: datetime | None = None
+    distance = dict(calculation.distance_m_by_day or {})
+    amount = dict(calculation.amount_by_day or {})
+    for entry in trip_entries:
+        if (
+            entry.trip_session_id != calculation.trip_session_id
+            or entry.status == EarningsLedgerEntryStatus.VOIDED.value
+            or entry.entry_type not in _RECOMPUTE_ENTRY_TYPES
+        ):
+            continue
         metadata = entry.ledger_metadata or {}
         breakdown = metadata.get("breakdown")
         if (
@@ -167,29 +193,43 @@ async def latest_daily_rate_position(
                 best_at = at
                 distance = dict(breakdown["distance_m_by_day"])
                 amount = dict(breakdown.get("amount_by_day") or {})
-    orders = await session.execute(
-        select(PayoutCorrectionOrder).where(
-            PayoutCorrectionOrder.campaign_id == calculation.campaign_id,
-            PayoutCorrectionOrder.status == PayoutCorrectionOrderStatus.EXECUTED.value,
-            PayoutCorrectionOrder.executed_at.is_not(None),
-        )
-    )
-    for order in orders.scalars().all():
-        assert order.executed_at is not None
+    for order in campaign_orders:
+        if (
+            order.campaign_id != calculation.campaign_id
+            or order.status != PayoutCorrectionOrderStatus.EXECUTED.value
+            or order.executed_at is None
+        ):
+            continue
         at = _aware_utc(order.executed_at)
         if best_at is not None and at <= best_at:
             continue
-        for driver in (order.execution_result or {}).get("drivers", []):
-            for trip in driver.get("trips", []):
-                if (
-                    trip.get("trip_session_id") == str(calculation.trip_session_id)
-                    and trip.get("payout_calculation_id") == str(calculation.id)
-                    and isinstance(trip.get("distance_m_by_day"), dict)
-                ):
-                    best_at = at
-                    distance = dict(trip["distance_m_by_day"])
-                    amount = dict(trip.get("amount_by_day") or {})
+        recorded = _order_trip_position(order, calculation)
+        if recorded is not None:
+            best_at = at
+            distance, amount = recorded
     return distance, amount
+
+
+_RECOMPUTE_ENTRY_TYPES = (
+    EarningsLedgerEntryType.ADJUSTMENT.value,
+    EarningsLedgerEntryType.REVERSAL.value,
+)
+
+
+def _order_trip_position(
+    order: PayoutCorrectionOrder, calculation: PayoutCalculation
+) -> tuple[dict, dict] | None:
+    """The last position an executed correction order recorded for this trip."""
+    found = None
+    for driver in (order.execution_result or {}).get("drivers", []):
+        for trip in driver.get("trips", []):
+            if (
+                trip.get("trip_session_id") == str(calculation.trip_session_id)
+                and trip.get("payout_calculation_id") == str(calculation.id)
+                and isinstance(trip.get("distance_m_by_day"), dict)
+            ):
+                found = (dict(trip["distance_m_by_day"]), dict(trip.get("amount_by_day") or {}))
+    return found
 
 
 async def ledger_for_calculation(

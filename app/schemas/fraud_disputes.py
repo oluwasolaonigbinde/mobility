@@ -1,4 +1,5 @@
 from datetime import datetime
+from decimal import Decimal
 from typing import Any, Literal
 from uuid import UUID
 
@@ -47,6 +48,15 @@ class AdminFraudDisputeRead(BaseModel):
     reply: str | None
     created_at: datetime
     updated_at: datetime
+    flag_status: Literal["open", "confirmed", "dismissed"] | None = Field(
+        default=None, description="open = waiting for Compliance; dismissed = cleared"
+    )
+    flag_reason_label: str | None = None
+    trip_started_at: datetime | None = None
+    campaign_name: str | None = None
+    held_amount: Decimal | None = Field(
+        default=None, description="Pay on the trip not yet paid; null when nothing was earned"
+    )
 
 
 class AdminFraudDisputeList(BaseModel):

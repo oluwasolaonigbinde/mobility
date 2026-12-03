@@ -36,6 +36,7 @@ function refresh() {
   revalidatePath("/admin/drivers", "layout");
   revalidatePath("/admin/compliance", "layout");
   revalidatePath("/admin/operations");
+  revalidatePath("/admin/finance", "layout");
 }
 
 const statusSchema = z.object({

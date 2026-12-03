@@ -2,20 +2,23 @@ import asyncio
 from decimal import Decimal
 from uuid import UUID, uuid4
 
-import pytest
 from conftest import auth_headers
 from sqlalchemy import func, select
 from test_mny03a_earnings_release import build_graph
 from test_payout_batches import _seed_authority
 
+from app.adapters.disbursement import FakeDisbursementAdapter
+from app.api.v1.disbursements import get_disbursement_adapter
 from app.models.audit import AuditEvent
 from app.models.disbursement import PayoutBatch, PayoutBatchLine
 
 
-def test_fully_offset_selection_returns_nothing_to_send_and_no_batch(
+def test_fully_offset_selection_pays_nothing_and_leaves_no_batch(
     postgis_db_client,
     postgis_db_sessionmaker,
 ):
+    """A13(4): a selection that recovery fully absorbs is still payable; Pay
+    records the recovery and answers queued false, and a replay agrees."""
     from test_payout_recoveries import seed_debt
 
     from app.models.disbursement import PayoutRecoveryOffset
@@ -32,30 +35,27 @@ def test_fully_offset_selection_returns_nothing_to_send_and_no_batch(
 
     entry_id = asyncio.run(seed())
     headers = auth_headers(client, graph.admin.email)
+    listed = client.get("/api/v1/admin/payout-batches/eligible?manual=false", headers=headers)
+    assert listed.status_code == 200, listed.text
+    [row] = [item for item in listed.json()["items"] if entry_id in item["ledger_entry_ids"]]
+    assert row["amount"] == "0.00"
+    client.app.dependency_overrides[get_disbursement_adapter] = lambda: FakeDisbursementAdapter()
     request_id = str(uuid4())
-    preview = client.post(
-        "/api/v1/admin/payout-batches/selection-preview",
-        headers=headers,
-        json={"currency": "NGN", "ledger_entry_ids": [entry_id]},
-    )
-    assert preview.status_code == 200, preview.text
-    assert preview.json()["earnings_amount"] == "40.00"
-    assert preview.json()["deduction_amount"] == "40.00"
-    assert preview.json()["total_amount"] == "0.00"
+    body = {
+        "request_id": request_id,
+        "ledger_entry_ids": [entry_id],
+        "expected_total": "0.00",
+        "currency": "NGN",
+    }
     for _ in range(2):
-        created = client.post(
-            "/api/v1/admin/payout-batches",
-            headers=headers,
-            json={"currency": "NGN", "request_id": request_id, "reason": "Settle next payout"},
-        )
-        assert created.status_code == 201, created.text
-        settled = client.post(
-            f"/api/v1/admin/payout-batches/{request_id}/reserve",
-            headers=headers,
-            json={"ledger_entry_ids": [entry_id], "reason": "Settle next payout"},
-        )
+        settled = client.post("/api/v1/admin/payout-batches/pay", headers=headers, json=body)
         assert settled.status_code == 200, settled.text
-        assert settled.json() == {"outcome": "nothing_to_send", "message": "Nothing needs sending."}
+        assert settled.json() == {
+            "line_count": 0,
+            "total_amount": "0.00",
+            "currency": "NGN",
+            "queued": False,
+        }
 
     async def check():
         async with db() as session:
@@ -70,9 +70,7 @@ def test_fully_offset_selection_returns_nothing_to_send_and_no_batch(
     asyncio.run(check())
 
 
-def test_payout_projection_routes_are_exact_bounded_and_read_only(
-    postgis_db_client, postgis_db_sessionmaker
-):
+def test_payout_reads_are_exact_bounded_and_read_only(postgis_db_client, postgis_db_sessionmaker):
     client, sessions = postgis_db_client, postgis_db_sessionmaker
     graph = build_graph(sessions, f"operations-api-{uuid4().hex[:8]}")
 
@@ -95,74 +93,41 @@ def test_payout_projection_routes_are_exact_bounded_and_read_only(
     ids = asyncio.run(seed())
     headers = auth_headers(client, graph.admin.email)
     before = asyncio.run(counts())
-    eligible = client.get("/api/v1/admin/payout-batches/eligible?limit=1", headers=headers)
+    eligible = client.get("/api/v1/admin/payout-batches/eligible?manual=false", headers=headers)
     assert eligible.status_code == 200
-    assert eligible.json()["total"] == 2
-    assert len(eligible.json()["items"]) == 1
-    assert eligible.json()["items"][0]["driver_name"] == graph.driver.full_name
-    assert isinstance(eligible.json()["items"][0]["amount"], str)
-    first_row = eligible.json()["items"][0]
-    assert (
-        first_row["ledger_amount"]
-        == dict(zip(ids, ("100.07", "25.03"), strict=True))[first_row["ledger_entry_id"]]
-    )
-    assert first_row["amount"] == first_row["ledger_amount"]
+    rows = eligible.json()["items"]
+    assert eligible.json()["total"] == len(rows)
+    assert sum(len(row["ledger_entry_ids"]) for row in rows) == 2
+    assert {entry for row in rows for entry in row["ledger_entry_ids"]} == set(ids)
+    assert {row["driver_name"] for row in rows} == {graph.driver.full_name}
+    assert sum(Decimal(row["amount"]) for row in rows) == Decimal("125.10")
+    assert all(isinstance(row["amount"], str) for row in rows)
     assert "account_number" not in eligible.text and "0123456789" not in eligible.text
-    preview = client.post(
-        "/api/v1/admin/payout-batches/selection-preview",
-        headers=headers,
-        json={"currency": "NGN", "ledger_entry_ids": ids},
-    )
-    assert preview.status_code == 200
-    assert preview.json()["total_amount"] == "125.10"
-    assert preview.json()["currency"] == "NGN"
     assert asyncio.run(counts()) == before
-    assert (
-        client.get("/api/v1/admin/payout-batches/eligible?limit=101", headers=headers).status_code
-        == 422
-    )
-    assert (
-        client.get("/api/v1/admin/payout-batches/summaries?offset=-1", headers=headers).status_code
-        == 422
-    )
+    for path in ("/payout-batches/eligible?limit=101", "/payout-lines?state=paid&offset=-1"):
+        assert client.get(f"/api/v1/admin{path}", headers=headers).status_code == 422
+    assert client.get("/api/v1/admin/payout-lines", headers=headers).status_code == 422
 
-    request_id = str(uuid4())
-    for _ in range(2):
-        created = client.post(
-            "/api/v1/admin/payout-batches",
-            headers=headers,
-            json={"currency": "NGN", "request_id": request_id, "reason": "Synthetic manual payout"},
-        )
-        assert created.status_code == 201
-        assert created.json()["id"] == request_id
-        reserved = client.post(
-            f"/api/v1/admin/payout-batches/{request_id}/reserve",
-            headers=headers,
-            json={"ledger_entry_ids": ids, "reason": "Reserve verified earnings"},
-        )
-        assert reserved.status_code == 200
-    summary = client.get("/api/v1/admin/payout-batches/summaries?limit=1", headers=headers)
-    assert summary.status_code == 200
-    assert summary.json()["total"] == 1
-    assert "lines" not in summary.json()["items"][0]
-    assert summary.json()["items"][0]["line_count"] == 2
-    attention = client.get(
-        "/api/v1/admin/payout-batches/summaries?needs_attention=true", headers=headers
+    client.app.dependency_overrides[get_disbursement_adapter] = lambda: FakeDisbursementAdapter()
+    paid = client.post(
+        "/api/v1/admin/payout-batches/pay",
+        headers=headers,
+        json={
+            "request_id": str(uuid4()),
+            "ledger_entry_ids": list(ids),
+            "expected_total": "125.10",
+            "currency": "NGN",
+        },
     )
+    assert paid.status_code == 200, paid.text
+    assert paid.json()["line_count"] == 2 and paid.json()["queued"] is True
+    sending = client.get("/api/v1/admin/payout-lines?state=sending&limit=1", headers=headers).json()
+    assert sending["total"] == 2 and len(sending["items"]) == 1
+    assert sending["items"][0]["automatic"] is False
+    assert sending["items"][0]["sent_at"] is not None
     badges = client.get("/api/v1/admin/badge-summary", headers=headers)
     assert badges.status_code == 200
-    assert badges.json()["source_counts"]["batches"] == attention.json()["total"] == 1
-    detail = client.get(
-        f"/api/v1/admin/payout-batches/{request_id}/detail?limit=1", headers=headers
-    )
-    assert detail.status_code == 200
-    assert detail.json()["total"] == 2 and len(detail.json()["lines"]) == 1
-    assert detail.json()["summary"]["total_amount"] == "125.10"
-    line_id = detail.json()["lines"][0]["id"]
-    history = client.get(f"/api/v1/admin/payout-batches/lines/{line_id}/history", headers=headers)
-    assert history.status_code == 200
-    assert history.json()["items"] == []
-    assert history.json()["latest_submission_outcome"] is None
+    assert badges.json()["source_counts"]["failed_payments"] == 0
     position = client.get(
         f"/api/v1/admin/payout-batches/campaigns/{graph.campaign.id}/position", headers=headers
     )
@@ -174,77 +139,27 @@ def test_payout_projection_routes_are_exact_bounded_and_read_only(
 
     driver_headers = auth_headers(client, graph.driver.email)
     for path in (
-        "/eligible",
-        "/summaries",
-        f"/{request_id}/detail",
-        f"/lines/{line_id}/history",
-        f"/campaigns/{graph.campaign.id}/position",
+        "/payout-batches/eligible",
+        "/payout-lines?state=sending",
+        f"/payout-batches/campaigns/{graph.campaign.id}/position",
     ):
-        assert (
-            client.get(f"/api/v1/admin/payout-batches{path}", headers=driver_headers).status_code
-            == 403
-        )
-    assert (
-        client.post(
-            "/api/v1/admin/payout-batches/selection-preview",
-            headers=driver_headers,
-            json={"currency": "NGN", "ledger_entry_ids": ids},
-        ).status_code
-        == 403
-    )
+        assert client.get(f"/api/v1/admin{path}", headers=driver_headers).status_code == 403
 
 
-@pytest.mark.parametrize(
-    "cash,reserved,in_flight,expected",
-    [
-        ("100.00", "0", "0", "Already paid"),
-        ("0", "100.00", "0", "Already reserved or in flight"),
-        ("0", "0", "100.00", "Already reserved or in flight"),
-        ("0", "0", "0", "Nothing left to pay"),
-    ],
-)
-def test_zero_payable_reason_distinguishes_paid_from_unpaid(
-    db_sessionmaker, monkeypatch, cash, reserved, in_flight, expected
-):
-    from app.services import payout_operations
-    from app.services.payout_balances import TripMoneyPosition
-
-    graph = build_graph(db_sessionmaker, f"zero-label-{uuid4().hex[:8]}")
-
-    async def exercise():
-        async with db_sessionmaker() as session:
-            entry = await _seed_authority(session, graph)
-
-            async def position(*args, **kwargs):
-                return TripMoneyPosition(
-                    cash_paid=Decimal(cash),
-                    reserved=Decimal(reserved),
-                    in_flight=Decimal(in_flight),
-                )
-
-            monkeypatch.setattr(payout_operations, "trip_money_position", position)
-            result = await payout_operations.eligible_payment_entries(session, limit=25, offset=0)
-            row = next(item for item in result["items"] if item["ledger_entry_id"] == entry.id)
-            assert row["amount"] == 0
-            assert row["eligible"] is False
-            assert expected in row["ineligibility_reasons"]
-            if expected != "Already paid":
-                assert "Already paid" not in row["ineligibility_reasons"]
-            if expected == "Already reserved or in flight":
-                assert "Nothing left to pay" not in row["ineligibility_reasons"]
-
-    asyncio.run(exercise())
+def _entry_ids(rows) -> set:
+    return {entry for row in rows for entry in row["ledger_entry_ids"]}
 
 
-def test_reserved_entry_has_one_reserved_reason_with_real_payout_line(db_sessionmaker):
+def test_reserved_entry_is_not_payable_again(db_sessionmaker):
     from app.services.disbursements import create_payout_batch_draft, reserve_payout_batch
-    from app.services.payout_operations import eligible_payment_entries
+    from app.services.payout_operations import payable_driver_rows
 
     graph = build_graph(db_sessionmaker, f"reserved-reason-{uuid4().hex[:8]}")
 
     async def exercise():
         async with db_sessionmaker() as session:
             entry = await _seed_authority(session, graph)
+            assert entry.id in _entry_ids(await payable_driver_rows(session, manual=None))
             batch = await create_payout_batch_draft(
                 session, currency="NGN", actor_user_id=graph.admin.id, reason="Reserve verified pay"
             )
@@ -256,35 +171,28 @@ def test_reserved_entry_has_one_reserved_reason_with_real_payout_line(db_session
                 reason="Reserve verified pay",
             )
             assert len(lines) == 1 and lines[0].reservation_active
-            result = await eligible_payment_entries(session, entry_ids=(entry.id,))
-            assert len(result["items"]) == 1
-            row = result["items"][0]
-            assert row["ledger_entry_id"] == entry.id
-            assert row["ledger_amount"] == entry.amount == Decimal("100.00")
-            assert row["amount"] == Decimal("0.00")
-            assert row["eligible"] is False
-            assert row["ineligibility_reasons"] == ["Already reserved or in flight"]
+            assert entry.id not in _entry_ids(await payable_driver_rows(session, manual=None))
 
     asyncio.run(exercise())
 
 
-def test_recovery_keeps_earnings_distinct_from_reserved_bank_amount(db_sessionmaker):
+def test_recovery_shows_the_net_amount_pay_will_send(db_sessionmaker):
     from test_payout_recoveries import seed_debt
 
     from app.services.disbursements import create_payout_batch_draft, reserve_payout_batch
-    from app.services.payout_operations import eligible_payment_entries, preview_payment_selection
+    from app.services.payout_operations import payable_driver_rows
 
     graph = build_graph(db_sessionmaker, f"recovery-display-{uuid4().hex[:8]}")
 
     async def exercise():
         async with db_sessionmaker() as session:
             entry, _ = await seed_debt(session, graph, payable="100.07", deduction="25.03")
-            preview = await preview_payment_selection(
-                session, currency="NGN", ledger_entry_ids=(entry.id,)
-            )
-            assert preview["earnings_amount"] == Decimal("100.07")
-            assert preview["deduction_amount"] == Decimal("25.03")
-            assert preview["total_amount"] == Decimal("75.04")
+            [row] = [
+                row
+                for row in await payable_driver_rows(session, manual=None)
+                if entry.id in row["ledger_entry_ids"]
+            ]
+            assert row["amount"] == Decimal("75.04")
             batch = await create_payout_batch_draft(
                 session, currency="NGN", actor_user_id=graph.admin.id, reason="Reserve net payout"
             )
@@ -295,9 +203,7 @@ def test_recovery_keeps_earnings_distinct_from_reserved_bank_amount(db_sessionma
                 actor_user_id=graph.admin.id,
                 reason="Reserve net payout",
             )
-            assert len(lines) == 1 and lines[0].amount == Decimal("75.04")
-            row = (await eligible_payment_entries(session, entry_ids=(entry.id,)))["items"][0]
-            assert row["ledger_amount"] == Decimal("100.07")
-            assert row["amount"] == Decimal("0.00") and row["eligible"] is False
+            assert len(lines) == 1 and lines[0].amount == row["amount"]
+            assert entry.id not in _entry_ids(await payable_driver_rows(session, manual=None))
 
     asyncio.run(exercise())

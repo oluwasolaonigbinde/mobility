@@ -1,9 +1,9 @@
-import { beforeEach, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({ post: vi.fn(), revalidate: vi.fn() }));
 vi.mock("@/lib/api/client", () => ({ createApiClient: () => ({ POST: mocks.post }) }));
 vi.mock("@/lib/auth/session", () => ({ getSessionToken: async () => "token" }));
 vi.mock("next/cache", () => ({ revalidatePath: mocks.revalidate }));
-import { processTripAction } from "./actions";
+import { deductAction, processTripAction } from "./actions";
 beforeEach(() => {
   vi.resetAllMocks();
 });
@@ -28,12 +28,12 @@ it.each([
     });
   const form = new FormData();
   form.set("trip_id", "11111111-1111-4111-8111-111111111111");
-  const result = await processTripAction({}, form);
+  const result = await processTripAction(form);
   expect(result.error).toBeUndefined();
-  expect(result.steps).toHaveLength(3);
-  expect(result.steps?.[0]).toBe("Trip recalculated: 0.6 miles");
-  expect(result.steps?.[2]).toContain("Status: " + label);
-  expect(result.steps?.join(" ")).not.toMatch(/fraud|ledger|raw_review_code|unknown_wire_status/);
+  const steps = result.done!.split(" · ");
+  expect(steps[0]).toBe("Trip recalculated: 0.6 miles");
+  expect(result.done).toContain("Status: " + label);
+  expect(result.done).not.toMatch(/fraud|ledger|raw_review_code|unknown_wire_status/);
   expect(mocks.post).toHaveBeenNthCalledWith(3, "/api/v1/admin/trips/{trip_id}/calculate-payout", {
     params: { path: { trip_id: "11111111-1111-4111-8111-111111111111" } },
     body: {},
@@ -50,8 +50,7 @@ it.each([0, 1, 2])("reports only completed work when payout step %s fails", asyn
   );
   const form = new FormData();
   form.set("trip_id", "11111111-1111-4111-8111-111111111111");
-  const result = await processTripAction({}, form);
-  expect(result.steps).toEqual(completed.slice(0, failedStep));
+  const result = await processTripAction(form);
   expect(result.error).toBe(
     "That didn't work. Please try again." +
       (failedStep ? ` (completed: ${completed.slice(0, failedStep).join(" · ")})` : ""),
@@ -63,15 +62,79 @@ it("reports a connection failure without claiming pay was calculated", async () 
   mocks.post.mockRejectedValue(new Error("private network data"));
   const form = new FormData();
   form.set("trip_id", "11111111-1111-4111-8111-111111111111");
-  expect(await processTripAction({}, form)).toEqual({
+  expect(await processTripAction(form)).toEqual({
     error: "Could not reach the server. Try again.",
-    steps: [],
   });
   expect(mocks.revalidate).not.toHaveBeenCalled();
 });
 it.each([undefined, "not-a-trip"])("refuses invalid trip %s before recalculating", async (id) => {
   const form = new FormData();
   if (id) form.set("trip_id", id);
-  expect((await processTripAction({}, form)).error).toBe("Enter a valid trip ID");
+  expect((await processTripAction(form)).error).toBe("Enter a trip's ID from its page.");
   expect(mocks.post).not.toHaveBeenCalled();
+});
+
+describe("deductAction", () => {
+  const entry = "22222222-2222-4222-8222-222222222222";
+  const request = "33333333-3333-4333-8333-333333333333";
+  const deduct = (values: Record<string, string> = {}) => {
+    const form = new FormData();
+    for (const [key, value] of Object.entries({
+      entry_id: entry,
+      request_id: request,
+      currency: "NGN",
+      amount: " 1500 ",
+      reason: " Left the zone early ",
+      lagos_day: "",
+      ...values,
+    }))
+      form.set(key, value);
+    return deductAction(form);
+  };
+
+  it("deducts once with the dialog's request id", async () => {
+    mocks.post.mockResolvedValue({ data: {} });
+    expect(await deduct()).toEqual({ done: "₦1,500.00 deducted" });
+    expect(mocks.post).toHaveBeenCalledWith(
+      "/api/v1/admin/earnings-ledger/{entry_id}/negative-adjustments",
+      {
+        params: { path: { entry_id: entry } },
+        body: {
+          request_id: request,
+          currency: "NGN",
+          amount: "1500",
+          reason: "Left the zone early",
+          lagos_day: null,
+        },
+      },
+    );
+    await deduct({ lagos_day: "2026-11-28" });
+    expect(mocks.post.mock.calls[1]![1].body.lagos_day).toBe("2026-11-28");
+  });
+
+  it.each([
+    [{ amount: "0" }, "Enter an amount above zero, to the kobo."],
+    [{ amount: "12.345" }, "Enter an amount above zero, to the kobo."],
+    [{ reason: "no" }, "Give a reason of 3 to 500 characters."],
+    [{ lagos_day: "28/11" }, "Choose a day the trip ran on."],
+    [{ entry_id: "x" }, "This changed since you opened it. Reload the page."],
+  ])("refuses %o in plain words without sending", async (values, error) => {
+    expect(await deduct(values)).toEqual({ error });
+    expect(mocks.post).not.toHaveBeenCalled();
+  });
+
+  it("words the server's refusals plainly", async () => {
+    mocks.post.mockRejectedValueOnce(
+      new ApiError(422, { code: "PAYOUT_ADJUSTMENT_DAY_REQUIRED", message: "internal" }),
+    );
+    expect(await deduct()).toEqual({
+      error: "This trip ran past midnight. Choose the day to deduct from.",
+    });
+    mocks.post.mockRejectedValueOnce(new ApiError(500, { code: "BOOM", message: "internal" }));
+    expect(await deduct()).toEqual({
+      error: "Couldn't confirm the deduction. Reload the page before trying again.",
+    });
+    mocks.post.mockRejectedValueOnce(new Error("offline"));
+    expect(await deduct()).toEqual({ error: "Couldn't reach the server. Try again." });
+  });
 });

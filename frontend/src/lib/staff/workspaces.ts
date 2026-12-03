@@ -32,9 +32,8 @@ export type StaffIconName =
   | "drivers"
   | "campaigns"
   | "trips"
-  | "money"
-  | "support"
-  | "enquiries"
+  | "bill"
+  | "wallet"
   | "companies"
   | "today"
   | "cars"
@@ -72,61 +71,79 @@ export interface Workspace {
 export interface WorkSource {
   id: string;
   label: string;
-  /** Where its list opens. */
+  /** The list that shows exactly what the count counts. */
   href: string;
-  /** True when the workspace home lists it; otherwise href is the existing page. */
-  listed: boolean;
 }
 
-/** Every work source the server counts, with the name staff see. */
-const listed = (
-  id: string,
-  label: string,
-  home: string,
-  href = `${home}?source=${id}`,
-): WorkSource => ({
-  id,
-  label,
-  href,
-  listed: true,
-});
-const elsewhere = (id: string, label: string, href: string): WorkSource => ({
-  id,
-  label,
-  href,
-  listed: false,
-});
+const source = (id: string, label: string, href: string): WorkSource => ({ id, label, href });
 
-/**
- * Every work source the server counts, with the name staff see and where its list is:
- * on the owning workspace's home, or (no list read yet) the existing page that holds it.
- */
+const PAYOUTS = "/admin/finance/payouts";
+const PAYMENTS = "/admin/finance/payments";
+
+/** Every work source the server counts, with the name staff see and the list it opens. */
 export const WORK_SOURCES: Record<string, WorkSource> = Object.fromEntries(
   [
-    listed("campaigns", "Campaigns to decide", "/admin/operations"),
-    listed("changes", "Change requests", "/admin/operations"),
+    source("campaigns", "Campaigns to decide", "/admin/operations?source=campaigns"),
+    source("changes", "Change requests", "/admin/operations?source=changes"),
     // Its exact list is the Cars tab; Today's rows still merge it with the others.
-    listed("jobs_to_start", "Jobs to start", "/admin/operations", "/admin/cars?tab=start"),
-    listed("tracking_alerts", "Tracking alerts", "/admin/operations"),
-    elsewhere("people", "Drivers to review", "/admin/compliance?kind=drivers"),
-    elsewhere("cars", "Cars to review", "/admin/compliance?kind=cars"),
-    elsewhere("artwork", "Artwork to review", "/admin/compliance?kind=artwork"),
-    elsewhere("photos", "Installations to review", "/admin/compliance?kind=installations"),
-    elsewhere("trips", "Suspicious trips", "/admin/compliance?kind=trips"),
-    listed("payment_alerts", "Payment problems", "/admin/finance"),
-    listed("batches", "Payment runs", "/admin/finance"),
-    listed("bank_checks", "Bank checks", "/admin/finance"),
-    listed("quotes", "Quotes to send", "/admin/finance"),
-    listed("corrections", "Pay corrections", "/admin/finance"),
-    listed("budget_paused", "Budget pauses", "/admin/finance"),
-    listed("changes_funding", "Changes waiting for funding", "/admin/finance"),
-    listed("complaints", "Complaints", "/admin/customer-service"),
-    listed("disputes", "Trip disputes", "/admin/customer-service"),
-    listed("contacts", "Driver contact", "/admin/customer-service"),
-    listed("enquiries", "New enquiries", "/admin/customer-service"),
-    elsewhere("system_alerts", "System health alerts", "/admin/administration/system"),
-  ].map((source) => [source.id, source]),
+    source("jobs_to_start", "Jobs to start", "/admin/cars?tab=start"),
+    source("tracking_alerts", "Tracking alerts", "/admin/operations?source=tracking_alerts"),
+    source(
+      "cancellation_requests",
+      "Cancellation requests",
+      "/admin/operations?source=cancellation_requests",
+    ),
+    source("people", "Drivers to review", "/admin/compliance?kind=drivers"),
+    source("cars", "Cars to review", "/admin/compliance?kind=cars"),
+    source("artwork", "Artwork to review", "/admin/compliance?kind=artwork"),
+    source("photos", "Installations to review", "/admin/compliance?kind=installations"),
+    source("trips", "Suspicious trips", "/admin/compliance?kind=trips"),
+    source("to_pay", "To pay", `${PAYOUTS}?tab=to-pay`),
+    source("failed_payments", "Failed payments", `${PAYOUTS}?tab=problems`),
+    source("payment_alerts", "Other problems", `${PAYOUTS}?tab=problems&show=alerts`),
+    source("bank_checks", "Bank checks", `${PAYOUTS}?tab=bank-checks`),
+    source("corrections", "Pay corrections", `${PAYOUTS}?tab=corrections`),
+    source("quotes", "Quotations to send", `${PAYMENTS}?tab=quotations`),
+    source("to_invoice", "Invoices to issue", `${PAYMENTS}?tab=invoices&show=to-issue`),
+    source("to_fund", "Funding to approve", `${PAYMENTS}?tab=received&show=to-fund`),
+    source("refunds_due", "Refunds due", `${PAYMENTS}?tab=refunds`),
+    source("budget_paused", "Paused by budget", "/admin/finance?source=budget_paused"),
+    source(
+      "changes_funding",
+      "Changes waiting for funding",
+      "/admin/finance?source=changes_funding",
+    ),
+    source("complaints", "Complaints", "/admin/customer-service"),
+    source("disputes", "Trip disputes", "/admin/customer-service?tab=disputes"),
+    source("contacts", "Driver contact", "/admin/customer-service?tab=contact"),
+    source("enquiries", "New enquiries", "/admin/companies?tab=enquiries"),
+    source("invites", "Invite expired", "/admin/companies?login=needs_invite"),
+    source("system_alerts", "System health alerts", "/admin/administration/system"),
+  ].map((item) => [item.id, item]),
 );
+
+const OPERATIONS_SOURCES = [
+  "campaigns",
+  "changes",
+  "jobs_to_start",
+  "tracking_alerts",
+  "cancellation_requests",
+] as const;
+export const DRIVER_PAYOUT_SOURCES = [
+  "to_pay",
+  "failed_payments",
+  "payment_alerts",
+  "corrections",
+  "bank_checks",
+] as const;
+export const ADVERTISER_PAYMENT_SOURCES = [
+  "quotes",
+  "to_invoice",
+  "to_fund",
+  "refunds_due",
+] as const;
+const INBOX_SOURCES = ["complaints", "disputes", "contacts"] as const;
+const COMPANY_SOURCES = ["enquiries", "invites"] as const;
 
 const STAFF: readonly Department[] = ["operations", "compliance", "finance", "customer_service"];
 
@@ -148,14 +165,9 @@ export const WORKSPACES: readonly Workspace[] = [
     icon: "operations",
     departments: ["operations"],
     owner: "operations",
-    sources: ["campaigns", "changes", "jobs_to_start", "tracking_alerts"],
+    sources: OPERATIONS_SOURCES,
     items: [
-      {
-        label: "Today",
-        href: "/admin/operations",
-        icon: "today",
-        sources: ["campaigns", "changes", "jobs_to_start", "tracking_alerts"],
-      },
+      { label: "Today", href: "/admin/operations", icon: "today", sources: OPERATIONS_SOURCES },
       { label: "Campaigns", href: "/admin/campaigns", icon: "campaigns" },
       { label: "Drivers", href: "/admin/drivers", icon: "drivers" },
       { label: "Cars", href: "/admin/cars", icon: "cars" },
@@ -187,33 +199,23 @@ export const WORKSPACES: readonly Workspace[] = [
     departments: ["finance"],
     owner: "finance",
     sources: [
-      "payment_alerts",
-      "batches",
-      "bank_checks",
-      "quotes",
-      "corrections",
+      ...DRIVER_PAYOUT_SOURCES,
+      ...ADVERTISER_PAYMENT_SOURCES,
       "budget_paused",
       "changes_funding",
     ],
     items: [
+      // The Dashboard repeats what the two lists count, so it shows no number of its own.
+      { label: "Dashboard", href: "/admin/finance", icon: "today", exact: true },
       {
-        label: "Waiting",
-        href: "/admin/finance",
-        icon: "inbox",
-        sources: [
-          "payment_alerts",
-          "batches",
-          "bank_checks",
-          "quotes",
-          "corrections",
-          "budget_paused",
-          "changes_funding",
-        ],
+        label: "Advertiser payments",
+        href: PAYMENTS,
+        icon: "bill",
+        sources: ADVERTISER_PAYMENT_SOURCES,
       },
-      { label: "Money", href: "/admin/money", icon: "money" },
-      { label: "Campaigns", href: "/admin/campaigns", icon: "campaigns" },
+      { label: "Driver payouts", href: PAYOUTS, icon: "wallet", sources: DRIVER_PAYOUT_SOURCES },
     ],
-    records: ["/admin/drivers", "/admin/cars"],
+    records: ["/admin/drivers", "/admin/campaigns", "/admin/cars", "/admin/companies"],
   },
   {
     id: "customer_service",
@@ -222,17 +224,10 @@ export const WORKSPACES: readonly Workspace[] = [
     icon: "customer_service",
     departments: ["customer_service"],
     owner: "customer_service",
-    sources: ["complaints", "disputes", "contacts", "enquiries"],
+    sources: [...INBOX_SOURCES, ...COMPANY_SOURCES],
     items: [
-      {
-        label: "Waiting",
-        href: "/admin/customer-service",
-        icon: "inbox",
-        sources: ["complaints", "disputes", "contacts", "enquiries"],
-      },
-      { label: "Support", href: "/admin/support", icon: "support" },
-      { label: "Enquiries", href: "/admin/enquiries", icon: "enquiries" },
-      { label: "Advertisers", href: "/admin/advertisers", icon: "companies" },
+      { label: "Inbox", href: "/admin/customer-service", icon: "inbox", sources: INBOX_SOURCES },
+      { label: "Companies", href: "/admin/companies", icon: "companies", sources: COMPANY_SOURCES },
     ],
     records: ["/admin/drivers", "/admin/campaigns", "/admin/cars", "/admin/compliance/trips"],
   },

@@ -13,6 +13,7 @@ from app.core.rate_limit import login_client_ip
 from app.core.staff_access import Capability
 from app.models.user import User
 from app.schemas.campaign_enquiries import (
+    CampaignEnquiryClose,
     CampaignEnquiryConversion,
     CampaignEnquiryConverted,
     CampaignEnquiryCreate,
@@ -21,8 +22,10 @@ from app.schemas.campaign_enquiries import (
     StaffCampaignEnquiryRead,
 )
 from app.services.campaign_enquiries import (
+    close_enquiry,
     convert_enquiry,
     enquiry_read,
+    login_invite_sent,
     save_campaign_enquiry,
     staff_enquiries,
     staff_enquiry,
@@ -91,7 +94,7 @@ async def submit_campaign_enquiry(
 async def list_staff_enquiries(
     user: Annotated[User, staff(Capability.STAFF_READ)],
     session: SessionDependency,
-    status: Literal["new", "converted"] = "new",
+    status: Literal["new", "added", "closed"] = "new",
     q: str | None = Query(default=None, max_length=128),
     limit: int = Query(default=50, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
@@ -127,6 +130,24 @@ async def convert_staff_enquiry(
         actor_user_id=user.id,
         enquiry_id=enquiry_id,
         settings=settings,
+        email=payload.email,
+    )
+    sent = await login_invite_sent(session, organization_id)
+    await session.commit()
+    return CampaignEnquiryConverted(organization_id=organization_id, login_invite_sent=sent)
+
+
+@router.post(
+    "/admin/campaign-enquiries/{enquiry_id}/close", response_model=StaffCampaignEnquiryRead
+)
+async def close_staff_enquiry(
+    enquiry_id: UUID,
+    payload: CampaignEnquiryClose,
+    user: Annotated[User, staff(Capability.ADVERTISERS_MANAGE)],
+    session: SessionDependency,
+) -> StaffCampaignEnquiryRead:
+    row = await close_enquiry(
+        session, actor_user_id=user.id, enquiry_id=enquiry_id, reason=payload.reason
     )
     await session.commit()
-    return CampaignEnquiryConverted(organization_id=organization_id)
+    return enquiry_read(row)

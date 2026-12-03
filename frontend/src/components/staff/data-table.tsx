@@ -2,18 +2,45 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { PortalIcon } from "@/components/brand/portal-icon";
 import { AutoApplyForm } from "./auto-apply-form";
+import { ToolbarMore } from "./toolbar-more";
 
 export interface Column<Row> {
   key: string;
   header: string;
+  /** Shown in the header cell instead of the text (a select-all box); the text still names it. */
+  headerContent?: ReactNode;
   align?: "start" | "end";
   /** A sort control renders only when the page can sort by this column. */
   sortHref?: string;
   sorted?: "ascending" | "descending";
   cell: (row: Row) => ReactNode;
+  /**
+   * Its place in a two-line phone row (`stack="rows"`): the name leads the first line (the
+   * first column unless another says "lead"), a tick box sits before it, the amount right
+   * of it, and the action ends the second line after the other facts. Columns keyed
+   * "amount" and "action" or "actions" take their places without saying so.
+   */
+  phone?: "lead" | "pick" | "amount" | "action";
 }
 
-/** A real table; under 640 px each row stacks as label and value pairs, or one line. */
+const isAction = <Row,>(column: Column<Row>) =>
+  column.phone === "action" || column.key === "action" || column.key === "actions";
+const part = <Row,>(column: Column<Row>, index: number, columns: Column<Row>[]) =>
+  column.phone ??
+  (isAction(column)
+    ? "action"
+    : column.key === "amount"
+      ? "amount"
+      : index === 0 && !columns.some((other) => other.phone === "lead")
+        ? "lead"
+        : "fact");
+const nothing = (value: ReactNode) => value === null || value === undefined || value === false;
+
+/**
+ * A real table. Under 640 px each row stacks as label and value pairs, as one line, or as
+ * two lines (name and amount, then the other facts and the action). An action column no
+ * row uses is left out.
+ */
 export function DataTable<Row>({
   caption,
   columns,
@@ -27,16 +54,19 @@ export function DataTable<Row>({
   rows: Row[];
   rowKey: (row: Row) => string;
   empty: ReactNode;
-  /** On a phone: label beside each value, or one compact line per row. */
-  stack?: "labels" | "compact";
+  /** On a phone: label beside each value, one compact line, or a two-line row. */
+  stack?: "labels" | "compact" | "rows";
 }) {
   if (!rows.length) return <>{empty}</>;
+  const used = columns.filter(
+    (column) => !isAction(column) || rows.some((row) => !nothing(column.cell(row))),
+  );
   return (
     <table className="staff-table" data-stack={stack}>
       <caption className="sr-only">{caption}</caption>
       <thead>
         <tr>
-          {columns.map((column) => (
+          {used.map((column) => (
             <th key={column.key} scope="col" data-align={column.align} aria-sort={column.sorted}>
               {column.sortHref ? (
                 <Link href={column.sortHref} className="staff-sort">
@@ -44,7 +74,7 @@ export function DataTable<Row>({
                   <PortalIcon name="chevrons" className="size-3.5" />
                 </Link>
               ) : (
-                column.header
+                (column.headerContent ?? column.header)
               )}
             </th>
           ))}
@@ -53,11 +83,12 @@ export function DataTable<Row>({
       <tbody>
         {rows.map((row) => (
           <tr key={rowKey(row)}>
-            {columns.map((column, index) => (
+            {used.map((column, index) => (
               <td
                 key={column.key}
                 data-align={column.align}
                 data-label={index === 0 ? undefined : column.header}
+                data-part={stack === "rows" ? part(column, index, used) : undefined}
               >
                 <div>{column.cell(row)}</div>
               </td>
@@ -74,6 +105,8 @@ export interface ToolbarFilter {
   label: string;
   value?: string;
   options: { value: string; label: string }[];
+  /** On a phone, kept behind the "Filters" toggle. */
+  phone?: "more";
 }
 
 /** A GET filter form over a table; paging stays with the page's pagination. */
@@ -98,6 +131,23 @@ export function TableToolbar({
   /** Apply each change at once instead of waiting for Search. */
   autoApply?: boolean;
 }) {
+  const select = (filter: ToolbarFilter) => (
+    <label key={filter.name}>
+      {filter.label}
+      <select
+        name={filter.name}
+        defaultValue={filter.value ?? ""}
+        // Named by its label alone; wrapped in the label, it would also take every option.
+        aria-label={filter.label}
+      >
+        {filter.options.map((option) => (
+          <option key={option.value} value={option.value}>
+            {option.label}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
   const fields = (
     <>
       {Object.entries(hidden).map(([name, value]) => (
@@ -109,23 +159,12 @@ export function TableToolbar({
           <input name="q" type="search" defaultValue={q} maxLength={120} autoComplete="off" />
         </label>
       ) : null}
-      {filters.map((filter) => (
-        <label key={filter.name}>
-          {filter.label}
-          <select
-            name={filter.name}
-            defaultValue={filter.value ?? ""}
-            // Named by its label alone; wrapped in the label, it would also take every option.
-            aria-label={filter.label}
-          >
-            {filter.options.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
-              </option>
-            ))}
-          </select>
-        </label>
-      ))}
+      {filters.filter((filter) => !filter.phone).map(select)}
+      {filters.some((filter) => filter.phone) ? (
+        <ToolbarMore set={filters.some((filter) => filter.phone && filter.value)}>
+          {filters.filter((filter) => filter.phone).map(select)}
+        </ToolbarMore>
+      ) : null}
       {dateRange ? (
         <>
           <label>
