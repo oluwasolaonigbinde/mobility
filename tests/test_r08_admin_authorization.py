@@ -232,6 +232,11 @@ def _required_argument(
     if name == "capability":
         # REQ-346: the caller's authority; Super Admin test logins hold every one.
         return Capability.STAFF_READ
+    if name == "actor":
+        # The shared job start takes the staff caller as one value (D182).
+        from app.services.campaign_assignments import _ActivationActor
+
+        return _ActivationActor(denied_user_id, Capability.STAFF_READ)
     if name.endswith("_id"):
         return uuid4()
     if name.endswith("_ids"):
