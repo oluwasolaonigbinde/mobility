@@ -303,3 +303,113 @@ def test_a_rejected_campaign_is_not_due_an_invoice(db_client, db_sessionmaker, s
     refused = db_client.post(f"/api/v1/admin/campaigns/{campaign.id}/invoice", headers=headers)
     assert refused.status_code == 409
     assert refused.json()["error"]["code"] == "INVOICE_NOT_DUE"
+
+
+def test_lists_filter_search_and_follow_a_cancelled_part_paid_campaign(
+    db_sessionmaker, monkeypatch
+):
+    """₦40 paid on a ₦100 invoice, then the campaign is cancelled: the invoice
+    reads cancelled with nothing outstanding and the ₦40 is a refund due for
+    that company only. The lists filter by company, search names and numbers
+    (wildcards are literal), read last month's payments, and show a payment
+    marked not received. Bad pages and queues are refused."""
+    from datetime import timedelta
+
+    import pytest
+    from test_billing_corrections import _cancel_for_refund, _fixture
+    from test_req314_money_fixes import _pay
+    from test_req325_not_received import NOT_RECEIVED, _reverse
+
+    from app.core.config import get_settings
+    from app.core.errors import AppError
+    from app.services.finance_reads import invoice_rows, money_queue_rows, receipt_rows
+    from app.services.payout_operations import campaign_money_position
+    from app.services.payouts.common import lagos_day_for
+
+    admin, owner, organization, campaign = _fixture(db_sessionmaker, "finance-lists")
+
+    async def exercise():
+        async with db_sessionmaker() as session:
+            terms = await _accepted_terms(
+                session,
+                campaign=campaign,
+                admin=admin,
+                owner=owner,
+                reference="FINANCE-LISTS",
+                amount="100.00",
+                issued=True,
+            )
+            allocation = await _pay(
+                session,
+                organization=organization,
+                admin=admin,
+                terms=terms,
+                reference="FINANCE-LISTS-P1",
+                amount="40.00",
+                observed_at=datetime.now(UTC),
+            )
+            cancellation = await _cancel_for_refund(
+                session,
+                campaign=campaign,
+                admin=admin,
+                cutoff=datetime.now(UTC) + timedelta(hours=1),
+                monkeypatch=monkeypatch,
+                reason="cancelled part paid",
+            )
+            assert cancellation.disposition == "cash_refund_due"
+
+            mine = await invoice_rows(session, organization_id=organization.id)
+            [invoice] = mine["items"]
+            assert (invoice["state"], invoice["paid_amount"], invoice["outstanding_amount"]) == (
+                "cancelled",
+                Decimal("40.00"),
+                Decimal("0.00"),
+            )
+            for term in (invoice["invoice_number"][-4:], campaign.name.upper()):
+                found = await invoice_rows(session, search=term)
+                assert invoice["id"] in [row["id"] for row in found["items"]], term
+            assert (await invoice_rows(session, search="%_"))["total"] == 0
+
+            settings = get_settings()
+            refunds = await money_queue_rows(
+                session, queue="refunds_due", settings=settings, organization_id=organization.id
+            )
+            assert [(row["kind"], row["amount"]) for row in refunds["items"]] == [
+                ("refund", Decimal("40.00"))
+            ]
+            other = await money_queue_rows(
+                session, queue="refunds_due", settings=settings, organization_id=uuid4()
+            )
+            assert other["total"] == 0
+
+            # Next month, this payment is "last month"'s; this month it is not.
+            today = lagos_day_for(datetime.now(UTC))
+            next_month = (today.replace(day=28) + timedelta(days=4)).replace(day=1)
+            later = datetime(next_month.year, next_month.month, 2, 12, tzinfo=UTC)
+            last = await receipt_rows(session, month="last", now=later)
+            assert allocation.receipt_id in [row["id"] for row in last["items"]]
+            assert (await receipt_rows(session, month="last"))["total"] == 0
+            named = await receipt_rows(session, search=organization.name[:6])
+            assert [row["id"] for row in named["items"]] == [allocation.receipt_id]
+            assert (await receipt_rows(session, search="no such company"))["total"] == 0
+
+            await _reverse(session, admin, allocation.receipt_id, NOT_RECEIVED)
+            [row] = (await receipt_rows(session, organization_id=organization.id))["items"]
+            assert row["status"] == "not_received"
+            # A payment that never arrived is not offered for a refund.
+            position = await campaign_money_position(session, campaign_id=campaign.id)
+            assert position["cancellation"]["payments"] == []
+
+            for call in (
+                lambda: invoice_rows(session, limit=0),
+                lambda: receipt_rows(session, offset=-1),
+                lambda: money_queue_rows(session, queue="to_fund", settings=settings, limit=101),
+            ):
+                with pytest.raises(AppError) as refused:
+                    await call()
+                assert refused.value.code == "PAGE_INVALID"
+            with pytest.raises(AppError) as refused:
+                await money_queue_rows(session, queue="overpaid", settings=settings)
+            assert refused.value.code == "MONEY_QUEUE_INVALID"
+
+    asyncio.run(exercise())

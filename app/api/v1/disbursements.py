@@ -109,14 +109,9 @@ async def admin_retry_failed_payout_line(
 
 
 async def _line_row(session, line_id: UUID) -> PayoutLineRowRead:
-    rows = await payout_line_rows(session, line_ids=(line_id,), limit=1)
-    if not rows["items"]:
-        raise AppError(
-            "PAYOUT_LINE_NOT_FOUND",
-            "Payout line was not found",
-            status_code=status.HTTP_404_NOT_FOUND,
-        )
-    return PayoutLineRowRead.model_validate(rows["items"][0])
+    """The line just polled, as staff read it (the poll found and locked it)."""
+    [row] = (await payout_line_rows(session, line_ids=(line_id,), limit=1))["items"]
+    return PayoutLineRowRead.model_validate(row)
 
 
 @router.post("/lines/{line_id}/poll", response_model=PayoutLineRowRead)

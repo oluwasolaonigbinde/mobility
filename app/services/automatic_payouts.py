@@ -729,20 +729,11 @@ def released_earlier_clause() -> ColumnElement[bool]:
 
 
 class _LiveFacts:
-    """What the automatic rules read about one entry, read when asked, in the
-    order the rules ask (the run locks what it reads)."""
+    """What the automatic rules read about one entry for the run, read when
+    asked, in the order the rules ask (the run locks what it reads)."""
 
     def __init__(self, session: AsyncSession, settings: Settings, *, lock: bool) -> None:
         self.session, self.settings, self.lock = session, settings, lock
-
-    async def released_earlier(self, entry: EarningsLedgerEntry) -> bool:
-        return bool(
-            await self.session.scalar(
-                select(EarningsLedgerEntry.id)
-                .where(EarningsLedgerEntry.id == entry.id, released_earlier_clause())
-                .limit(1)
-            )
-        )
 
     async def calculation(self, entry: EarningsLedgerEntry) -> PayoutCalculation | None:
         return await self.session.get(PayoutCalculation, entry.payout_calculation_id)
@@ -805,14 +796,12 @@ class _LiveFacts:
     async def paid_before(self, bank_account_version_id: UUID) -> bool:
         return await bank_account_paid_before(self.session, bank_account_version_id)
 
-    async def day_position(self, driver_profile_id: UUID, day: date) -> _DayPosition:
-        return await _day_position(self.session, driver_profile_id=driver_profile_id, day=day)
-
 
 @dataclass
 class _PreloadedFacts:
-    """The same facts as `_LiveFacts`, read once for many entries without
-    locks (the To pay count and list; see `load_to_pay_facts`)."""
+    """The facts `_LiveFacts` reads for the run, plus earlier releases and
+    day positions, read once for many entries without locks (the To pay count
+    and list; see `load_to_pay_facts`)."""
 
     released: set[UUID]
     calculations: dict[UUID, PayoutCalculation]
@@ -1026,19 +1015,16 @@ async def load_to_pay_facts(  # noqa: C901
 
 
 async def to_pay_reason(
-    session: AsyncSession,
     *,
     entry: EarningsLedgerEntry,
     payee: Payee | None,
-    settings: Settings,
     paused: bool,
     day_positions: dict[tuple[UUID, date], _DayPosition],
-    facts=None,
+    facts: _PreloadedFacts,
 ) -> str | None:
     """The lasting reason the automatic run leaves an entry Pay would accept,
-    or None when the run would send it (Automatic). Reads without locks;
-    `facts` may be preloaded for many entries (`load_to_pay_facts`)."""
-    facts = facts or _LiveFacts(session, settings, lock=False)
+    or None when the run would send it (Automatic), over facts preloaded for
+    many entries without locks (`load_to_pay_facts`)."""
     if paused:
         return "automatic_paused"
     if entry.currency != AUTOMATIC_CURRENCY:

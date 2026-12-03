@@ -334,3 +334,39 @@ def test_campaign_exposure_survives_late_predecessor_success_and_counts_both_ver
             assert after["unbatched_available"] == Decimal("0.00")
 
     asyncio.run(exercise())
+
+
+def test_a_failed_payment_on_a_trip_since_put_on_hold_is_not_retried(postgis_db_sessionmaker):
+    """The failed list offers no retry for a trip now on hold, and Retry
+    refuses it before any new payment is built: the new flag means the trip's
+    fraud assessment is no longer current."""
+    from test_mny03a_earnings_release import create_flag
+
+    from app.services.payout_operations import payout_line_rows
+
+    sessions = postgis_db_sessionmaker
+    graph = build_graph(sessions, f"review-held-{uuid4().hex[:8]}")
+    checker, reconciler = _admins(sessions, "review-held")
+    adapter = FakeDisbursementAdapter()
+
+    async def fail():
+        async with sessions() as session:
+            _, original, _ = await _fail(session, graph, checker, reconciler, adapter)
+            return original.id
+
+    line_id = asyncio.run(fail())
+    create_flag(sessions, graph)
+
+    async def exercise():
+        async with sessions() as session:
+            [row] = (await payout_line_rows(session, state="failed"))["items"]
+            assert (row["id"], row["retry_amount"]) == (line_id, None)
+            lines = await session.scalar(select(func.count(PayoutBatchLine.id)))
+            with pytest.raises(AppError) as held:
+                await disbursements.retry_failed_payout_line(
+                    session, line_id=line_id, actor_user_id=graph.admin.id, adapter=adapter
+                )
+            assert held.value.code == "PAYOUT_ASSESSMENT_NOT_CURRENT"
+            assert await session.scalar(select(func.count(PayoutBatchLine.id))) == lines
+
+    asyncio.run(exercise())

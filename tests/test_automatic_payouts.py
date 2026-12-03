@@ -2828,3 +2828,230 @@ def test_automatic_alert_filters_preserve_manual_resolution_and_exact_totals(db_
             assert alerts[0].resolved_by_user_id == admin.id and alerts[1].resolved_at is None
 
     asyncio.run(scenario())
+
+
+# --- the To pay read over preloaded facts (REQ-346 round 3 A13) ------------------
+
+
+def to_pay_read(db):
+    """(each payable entry's To pay reason, the To pay and Pay rows)."""
+    from app.services import payout_operations
+
+    async def read():
+        async with db() as session:
+            payable, _ = await payout_operations._payable_entries(session)
+            every = await payout_operations.payable_driver_rows(session, manual=None)
+            manual = await payout_operations.payable_driver_rows(session, manual=True)
+            return {item.entry.id: item.reason for item in payable}, every, manual
+
+    return asyncio.run(read())
+
+
+def pay_by_hand(db, graph, entry) -> None:
+    """A person pays the entry: its line succeeds, so its account was paid before."""
+
+    async def reserve():
+        async with db() as session:
+            draft = await create_payout_batch_draft(
+                session,
+                reason="Focused staff payout action",
+                currency="NGN",
+                actor_user_id=graph.admin.id,
+            )
+            _, (line,) = await reserve_payout_batch(
+                session,
+                reason="Focused staff payout action",
+                batch_id=draft.id,
+                ledger_entry_ids=(entry.id,),
+                actor_user_id=graph.admin.id,
+            )
+            await session.commit()
+            return line
+
+    line = asyncio.run(reserve())
+    execute(
+        db,
+        update(PayoutBatchLine)
+        .where(PayoutBatchLine.id == line.id)
+        .values(
+            status="succeeded",
+            reservation_active=False,
+            provider_transfer_reference=f"by-hand-{entry.id}",
+        ),
+    )
+    execute(
+        db,
+        update(EarningsLedgerEntry).where(EarningsLedgerEntry.id == entry.id).values(status="paid"),
+    )
+
+
+def test_to_pay_read_first_payment_to_an_account_is_to_pay(postgis_db_sessionmaker, settings):
+    db = postgis_db_sessionmaker
+    graph = clean_graph(db, settings, "topay-new")
+    install_automatic(db)
+    entry = entry_for(db, graph.trip.id)
+    reasons, every, manual = to_pay_read(db)
+    assert reasons == {entry.id: "new_bank_account"}
+    [row] = manual
+    assert (row["kind"], row["reason"], row["new_bank_account"]) == (
+        "to_pay",
+        "new_bank_account",
+        True,
+    )
+    assert row["ledger_entry_ids"] == [entry.id] and row["amount"] == entry.amount
+    assert every == manual
+
+
+def test_to_pay_read_a_clean_earning_to_a_paid_account_is_automatic(
+    postgis_db_sessionmaker, settings
+):
+    db = postgis_db_sessionmaker
+    graph = clean_graph(db, settings, "topay-auto")
+    install_automatic(db)
+    pay_by_hand(db, graph, entry_for(db, graph.trip.id))
+    later = add_trip(db, settings, graph, started_at=TRIP_START + timedelta(days=1), minutes=120)
+    drive(db, settings, later, minutes=120, key="topay-auto-2")
+    release_all(db)
+    entry = entry_for(db, later.id)
+    reasons, every, manual = to_pay_read(db)
+    assert reasons == {entry.id: None}
+    [row] = every
+    assert (row["kind"], row["reason"], row["new_bank_account"]) == ("automatic", None, False)
+    # Automatic rows are not To pay.
+    assert manual == []
+
+
+def test_to_pay_read_a_flagged_trip_stays_to_pay(postgis_db_sessionmaker, settings):
+    db = postgis_db_sessionmaker
+    graph = clean_graph(db, settings, "topay-flag")
+    install_automatic(db)
+    add_flag(db, graph)
+    entry = entry_for(db, graph.trip.id)
+    reasons, _, [row] = to_pay_read(db)
+    assert reasons == {entry.id: "flagged"}
+    assert (row["kind"], row["reason"]) == ("to_pay", "flagged")
+
+
+def test_to_pay_read_an_adjusted_trip_stays_to_pay(postgis_db_sessionmaker, settings):
+    """A trip with a later adjustment stays To pay; the adjustment itself is
+    not a daily-rate earning, and one in another currency is not in naira.
+    Each driver row (one per currency) shows its first reason in order."""
+    db = postgis_db_sessionmaker
+    graph = clean_graph(db, settings, "topay-adj")
+    install_automatic(db)
+    entry = entry_for(db, graph.trip.id)
+
+    async def adjust(currency):
+        async with db() as session:
+            row = EarningsLedgerEntry(
+                driver_profile_id=entry.driver_profile_id,
+                driver_user_id=entry.driver_user_id,
+                campaign_id=entry.campaign_id,
+                trip_session_id=entry.trip_session_id,
+                vehicle_id=entry.vehicle_id,
+                entry_type="adjustment",
+                status="available",
+                amount=Decimal("5.00"),
+                currency=currency,
+                occurred_at=entry.occurred_at,
+                ledger_metadata={},
+            )
+            session.add(row)
+            await session.commit()
+            return row.id
+
+    adjustment_id = asyncio.run(adjust("NGN"))
+    dollars_id = asyncio.run(adjust("USD"))
+    reasons, _, manual = to_pay_read(db)
+    assert reasons == {
+        entry.id: "adjusted",
+        adjustment_id: "not_daily_rate",
+        dollars_id: "not_naira",
+    }
+    rows = {row["currency"]: row for row in manual}
+    assert rows["NGN"]["reason"] == "adjusted"
+    assert set(rows["NGN"]["ledger_entry_ids"]) == {entry.id, adjustment_id}
+    assert (rows["USD"]["reason"], rows["USD"]["ledger_entry_ids"]) == ("not_naira", [dollars_id])
+
+
+def test_to_pay_read_an_earning_released_from_an_automatic_payment_stays_to_pay(
+    postgis_db_sessionmaker, settings
+):
+    db = postgis_db_sessionmaker
+    graph = clean_graph(db, settings, "topay-released")
+    install_automatic(db)
+    entry = entry_for(db, graph.trip.id)
+    assert run(db, settings)["line_count"] == 1
+
+    async def release():
+        async with db() as session:
+            control = await session.get(PayoutAutomaticControl, 1)
+            control.paused = True
+            control.reason = "Synthetic pause"
+            control.changed_by_user_id = graph.admin.id
+            control.changed_at = RUN_AT
+            await session.flush()
+            result = await automatic.release_unsent_automatic_payments(
+                session, reason="Move to manual", actor_user_id=graph.admin.id
+            )
+            control.paused = False
+            await session.commit()
+            return result
+
+    assert asyncio.run(release())["released_count"] == 1
+    reasons, _, [row] = to_pay_read(db)
+    assert reasons == {entry.id: "released_earlier"}
+    assert (row["kind"], row["reason"]) == ("to_pay", "released_earlier")
+
+
+def test_to_pay_read_a_day_across_campaigns_with_different_rates_is_to_pay(
+    postgis_db_sessionmaker, settings
+):
+    """The day position is built from the preloaded day rows: the morning trip
+    (already paid by a person) is at ₦8,000 a day, the afternoon trip on
+    another campaign at ₦9,000, so the afternoon earning stays To pay."""
+    db = postgis_db_sessionmaker
+    graph = clean_graph(db, settings, "topay-rates")
+    install_automatic(db)
+    pay_by_hand(db, graph, entry_for(db, graph.trip.id))
+    afternoon = second_campaign_trip(
+        db,
+        settings,
+        graph,
+        rate="9000.00",
+        started_at=TRIP_START + timedelta(hours=3),
+        key="topay-rates-2",
+        minutes=30,
+    )
+    entry = entry_for(db, afternoon.id)
+    reasons, _, [row] = to_pay_read(db)
+    assert reasons == {entry.id: "rates_differ"}
+    assert (row["reason"], row["new_bank_account"]) == ("rates_differ", False)
+
+
+def test_a_payee_without_a_checked_account_is_left_to_a_person(
+    postgis_db_sessionmaker, settings
+) -> None:
+    """The run reads the payee's frozen bank authority; a payee with no
+    checked account has none, so the earning is excluded as unverified."""
+    db = postgis_db_sessionmaker
+    graph = clean_graph(db, settings, "auto-noaccount", payee=False)
+    install_automatic(db)
+    # With no payee at all Pay would refuse it: neither To pay nor Pay lists it.
+    assert to_pay_read(db) == ({}, [], [])
+
+    async def payee_only():
+        async with db() as session:
+            await create_pilot_payee(
+                session, driver_profile_id=graph.profile.id, actor_user_id=graph.admin.id
+            )
+            await session.commit()
+
+    asyncio.run(payee_only())
+    entry = entry_for(db, graph.trip.id)
+    # Pay would refuse it too, so it is in neither To pay nor the Pay list.
+    assert to_pay_read(db) == ({}, [], [])
+    result = run(db, settings)
+    assert result["line_count"] == 0
+    (run_row,) = fetch(db, PayoutAutomaticRun)
+    assert run_row.exclusions == {"payee_unverified": {"count": 1, "amount": f"{entry.amount:.2f}"}}

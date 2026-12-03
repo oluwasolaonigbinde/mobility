@@ -557,5 +557,123 @@ def test_a_capped_row_quotes_what_pay_sends_for_exactly_its_entries(db_sessionma
             await session.commit()
             return result
 
+    async def pay_twice_listed():
+        async with db_sessionmaker() as session:
+            with pytest.raises(AppError) as refused:
+                await pay_driver_entries(
+                    session,
+                    request_id=uuid4(),
+                    ledger_entry_ids=(credit_id, credit_id),
+                    expected_total=Decimal("120.00"),
+                    currency="NGN",
+                    actor_user_id=graph.admin.id,
+                    adapter=FakeDisbursementAdapter(),
+                )
+            return refused.value.code
+
+    # The same entry twice is refused before anything is saved.
+    assert asyncio.run(pay_twice_listed()) == "PAYOUT_BATCH_ENTRIES_INVALID"
     paid = asyncio.run(pay())
     assert (paid["queued"], paid["total_amount"]) == (True, Decimal("60.00"))
+
+
+def test_payment_lines_filter_by_month_driver_name_and_stuck(db_sessionmaker):
+    """Paid this month and last month by the confirmation time, a sending
+    payment is stuck only an hour after Pay, and the driver filter and name
+    search narrow the list (wildcards are literal)."""
+    from datetime import UTC, datetime, timedelta
+
+    from test_payout_reconciliation import _admins, _submitted_batch
+    from test_r22_conservation_postgresql import NOW, _poll
+
+    from app.adapters.disbursement import FakeDisbursementAdapter
+    from app.services.payout_operations import payout_line_rows
+    from app.services.payouts.common import lagos_day_for
+
+    graph = build_graph(db_sessionmaker, f"lines-filter-{uuid4().hex[:8]}")
+    checker, reconciler = _admins(db_sessionmaker, "lines-filter")
+    adapter = FakeDisbursementAdapter()
+
+    async def ids(session, **filters):
+        return [row["id"] for row in (await payout_line_rows(session, **filters))["items"]]
+
+    async def exercise():
+        async with db_sessionmaker() as session:
+            batch, lines, _ = await _submitted_batch(
+                session, graph, checker, adapter, line_count=2, amount="10.00"
+            )
+            paid, sending = lines
+            await _poll(
+                session,
+                adapter=adapter,
+                line=paid,
+                reconciler_id=reconciler.id,
+                outcome="succeeded",
+                event=f"lines-filter-{uuid4().hex}",
+                occurred_at=NOW,
+            )
+            await session.commit()
+            await session.refresh(paid)
+            assert paid.status == "succeeded" and paid.reconciled_at is not None
+            confirmed = paid.reconciled_at
+            day = lagos_day_for(confirmed)
+            next_month = (day.replace(day=28) + timedelta(days=4)).replace(day=1)
+            later = datetime(next_month.year, next_month.month, 2, 12, tzinfo=UTC)
+            assert await ids(session, state="paid", month="this", now=confirmed) == [paid.id]
+            assert await ids(session, state="paid", month="last", now=later) == [paid.id]
+            assert await ids(session, state="paid", month="last", now=confirmed) == []
+
+            assert batch.approved_at is not None
+            assert await ids(
+                session, state="stuck", now=batch.approved_at + timedelta(hours=2)
+            ) == [sending.id]
+            assert await ids(session, state="stuck", now=batch.approved_at) == []
+
+            assert await ids(session, state="sending", driver_profile_id=graph.profile.id) == [
+                sending.id
+            ]
+            assert await ids(session, state="sending", driver_profile_id=uuid4()) == []
+            first_name = graph.driver.full_name.split()[0]
+            assert await ids(session, state="sending", search=first_name.lower()) == [sending.id]
+            assert await ids(session, state="sending", search="%_") == []
+
+    asyncio.run(exercise())
+
+
+def test_an_entry_whose_trip_has_nothing_left_to_pay_is_not_listed(db_sessionmaker):
+    """A later reversal takes the trip's whole payable amount: Pay would send
+    nothing for the entry, so it is in neither To pay nor the Pay list."""
+    from app.models.payout import EarningsLedgerEntry
+    from app.services.payout_operations import payable_driver_rows
+
+    graph = build_graph(db_sessionmaker, f"nothing-left-{uuid4().hex[:8]}")
+
+    async def exercise():
+        async with db_sessionmaker() as session:
+            entry = await _seed_authority(session, graph, amount="10.00")
+
+            async def mine():
+                rows = await payable_driver_rows(session, manual=None)
+                return [row for row in rows if row["driver_profile_id"] == graph.profile.id]
+
+            [row] = await mine()
+            assert row["ledger_entry_ids"] == [entry.id]
+            session.add(
+                EarningsLedgerEntry(
+                    driver_profile_id=graph.profile.id,
+                    driver_user_id=graph.driver.id,
+                    campaign_id=graph.campaign.id,
+                    trip_session_id=graph.trip.id,
+                    vehicle_id=graph.vehicle.id,
+                    entry_type="reversal",
+                    status="available",
+                    amount=Decimal("10.00"),
+                    currency="NGN",
+                    occurred_at=entry.occurred_at,
+                    ledger_metadata={"source_entry_id": str(entry.id)},
+                )
+            )
+            await session.flush()
+            assert await mine() == []
+
+    asyncio.run(exercise())

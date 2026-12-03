@@ -389,6 +389,13 @@ def test_converting_an_enquiry_never_links_an_existing_user_by_email(
             )
 
     assert asyncio.run(companies()) == 0
+    invalid = db_client.post(
+        f"/api/v1/admin/campaign-enquiries/{identity}/create-advertiser",
+        headers=headers,
+        json={"email": "not-an-email"},
+    )
+    assert invalid.status_code == 400, invalid.text
+    assert invalid.json()["error"]["code"] == "INVALID_EMAIL"
     converted = db_client.post(
         f"/api/v1/admin/campaign-enquiries/{identity}/create-advertiser",
         headers=headers,

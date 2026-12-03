@@ -78,6 +78,17 @@ def test_keep_running_answers_resolves_audits_and_replays(db_client, db_sessionm
     assert again.status_code == 409
     assert again.json()["error"]["code"] == "COMPLAINT_NOT_WITH_OPERATIONS"
     assert _admin_list(db_client, graph, settings, queue="with_operations")["total"] == 0
+    # It is in Resolved, found by its category and by the company's name.
+    [resolved] = _admin_list(db_client, graph, settings, queue="resolved")["items"]
+    assert resolved["id"] == str(complaint_id)
+
+    def resolved_total(**params):
+        return _admin_list(db_client, graph, settings, queue="resolved", **params)["total"]
+
+    assert resolved_total(category="campaign_cancellation") == 1
+    assert resolved_total(category="account") == 0
+    assert resolved_total(q=resolved["party_name"][:4].lower()) == 1
+    assert resolved_total(q="%_") == 0
 
     other = db_client.post(
         "/api/v1/advertiser/complaints",

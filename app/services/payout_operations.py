@@ -155,10 +155,8 @@ async def _payable_entries(  # noqa: C901
             continue
         remaining[trip_scope] -= amount
         reason = await to_pay_reason(
-            session,
             entry=entry,
             payee=payee,
-            settings=settings,
             paused=paused,
             day_positions=day_positions,
             facts=facts,

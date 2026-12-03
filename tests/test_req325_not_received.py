@@ -877,6 +877,16 @@ def test_a6i_credit_terms_not_received_is_a_plain_reversal(db_sessionmaker, monk
                 payment_class=PaymentClass.APPROVED_CORPORATE_CREDIT,
                 issued=True,
             )
+            # Finance's Funding to record lists credit terms at their full amount.
+            from app.core.config import get_settings
+            from app.services.finance_reads import money_queue_rows, refunds_due_rows
+
+            to_fund = await money_queue_rows(
+                session, queue="to_fund", settings=get_settings(), campaign_id=campaign.id
+            )
+            assert [(row["kind"], row["amount"]) for row in to_fund["items"]] == [
+                ("credit", Decimal("100.00"))
+            ]
             payment = await _pay(
                 session,
                 organization=organization,
@@ -895,6 +905,11 @@ def test_a6i_credit_terms_not_received_is_a_plain_reversal(db_sessionmaker, monk
                 reason="cancel a credit campaign",
             )
             assert cancellation.disposition == "credit_settlement_due"
+            # Refunds due lists the credit settlement still to record, with no amount.
+            [due] = [
+                row for row in await refunds_due_rows(session) if row["campaign_id"] == campaign.id
+            ]
+            assert (due["kind"], due["amount"]) == ("credit_settlement", None)
             await _reverse(session, admin, payment.receipt_id, NOT_RECEIVED, "cheque bounced")
             position = await _position(session, cancellation.id)
             assert position["refund_still_due"] == Decimal("0.00")
