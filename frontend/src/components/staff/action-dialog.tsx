@@ -1,0 +1,319 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import Link from "next/link";
+import { useEffect, useId, useRef, useState, useTransition, type ReactNode } from "react";
+import { PortalIcon } from "@/components/brand/portal-icon";
+import { MenuButton } from "./menu-button";
+import { useToast } from "./toast";
+
+/** What a staff server action answers: a plain refusal, or what was done and where to go. */
+export interface ActionResult {
+  error?: string;
+  /** The toast; absent when the next page says it. */
+  done?: string;
+  /** Open this next (the next item in a queue); otherwise the page refreshes. */
+  next?: string;
+  link?: { href: string; label: string };
+}
+
+export type StaffAction = (form: FormData) => Promise<ActionResult>;
+
+/**
+ * A button that opens one confirmation dialog. Its fields post to a server action; a
+ * refusal stays in the dialog in plain words, success closes it with a toast and then
+ * opens `next` or refreshes the page.
+ */
+export interface ActionDialogProps {
+  label: ReactNode;
+  title: string;
+  description?: ReactNode;
+  confirmLabel: string;
+  action: StaffAction;
+  /** Values the action needs that the person does not edit. */
+  hidden?: Record<string, string>;
+  tone?: "primary" | "danger";
+  /** The opening button's look. */
+  variant?: "primary" | "secondary" | "danger" | "link";
+  disabled?: boolean;
+  /** Where to go after success when the action does not say. */
+  next?: string;
+  children?: ReactNode;
+  className?: string;
+  /** Opened by something else (a More menu): no button of its own. */
+  openOnMount?: boolean;
+  onClosed?: () => void;
+}
+
+export function ActionDialog({
+  label,
+  title,
+  description,
+  confirmLabel,
+  action,
+  hidden = {},
+  tone = "primary",
+  variant = "primary",
+  disabled = false,
+  next,
+  children,
+  className,
+  openOnMount = false,
+  onClosed,
+}: ActionDialogProps) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const form = useRef<HTMLFormElement>(null);
+  const [error, setError] = useState<string>();
+  const [isOpen, setIsOpen] = useState(openOnMount);
+  const [pending, start] = useTransition();
+  const router = useRouter();
+  const toast = useToast();
+  const titleId = useId();
+
+  function show() {
+    const node = dialog.current;
+    if (!node || node.open) return;
+    if (typeof node.showModal === "function") node.showModal();
+    else node.setAttribute("open", "");
+  }
+  function open() {
+    setError(undefined);
+    setIsOpen(true);
+    show();
+  }
+  function close() {
+    const node = dialog.current;
+    if (!node) return;
+    if (typeof node.close === "function") node.close();
+    else node.removeAttribute("open");
+  }
+
+  useEffect(() => {
+    if (openOnMount) show();
+    // Opened once, when a menu mounts it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  return (
+    <>
+      {openOnMount ? null : (
+        <button
+          type="button"
+          className={
+            className ?? (variant === "link" ? "staff-link" : `staff-btn staff-btn-${variant}`)
+          }
+          disabled={disabled}
+          onClick={open}
+        >
+          {label}
+        </button>
+      )}
+      <dialog
+        ref={dialog}
+        className="staff-dialog"
+        aria-labelledby={titleId}
+        onClose={() => {
+          setIsOpen(false);
+          onClosed?.();
+        }}
+        onCancel={(event) => {
+          if (pending) event.preventDefault();
+        }}
+        onKeyDown={(event) => {
+          // Tab stays inside the dialog: from the last control back to the first.
+          if (event.key !== "Tab") return;
+          // In document order (every element, then the focusable ones among them).
+          const focusable = Array.from(
+            event.currentTarget.querySelectorAll<HTMLElement>("*"),
+          ).filter((element) => element.matches(FOCUSABLE));
+          const first = focusable[0];
+          const last = focusable.at(-1);
+          if (event.shiftKey && document.activeElement === first) {
+            event.preventDefault();
+            last?.focus();
+          } else if (!event.shiftKey && document.activeElement === last) {
+            event.preventDefault();
+            first?.focus();
+          }
+        }}
+      >
+        <form
+          ref={form}
+          noValidate
+          onSubmit={(event) => {
+            event.preventDefault();
+            // The app's own message, not the browser's bubble.
+            const missing = fieldProblem(event.currentTarget);
+            if (missing) {
+              setError(missing);
+              return;
+            }
+            const data = new FormData(event.currentTarget);
+            for (const [name, value] of Object.entries(hidden)) data.set(name, value);
+            start(async () => {
+              let result: ActionResult;
+              try {
+                result = await action(data);
+              } catch {
+                result = { error: "Couldn't reach the server. Try again." };
+              }
+              if (result.error) {
+                setError(result.error);
+                return;
+              }
+              close();
+              if (result.done) toast(result.done, result.link);
+              const target = result.next ?? next;
+              if (target) router.push(target);
+              else router.refresh();
+            });
+          }}
+        >
+          <h2 id={titleId} className="staff-dialog-title">
+            {title}
+          </h2>
+          {description ? <div className="staff-dialog-body">{description}</div> : null}
+          {children && isOpen ? <div className="staff-dialog-fields">{children}</div> : null}
+          {error ? (
+            <p role="alert" className="staff-dialog-error">
+              {error}
+            </p>
+          ) : null}
+          <div className="staff-dialog-actions">
+            <button
+              type="button"
+              className="staff-btn staff-btn-secondary"
+              disabled={pending}
+              onClick={close}
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              className={`staff-btn ${tone === "danger" ? "staff-btn-danger-solid" : "staff-btn-primary"}`}
+              disabled={pending}
+            >
+              {pending ? "Working…" : confirmLabel}
+            </button>
+          </div>
+        </form>
+      </dialog>
+    </>
+  );
+}
+
+type Control = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
+
+const FOCUSABLE =
+  'button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [href], [tabindex]:not([tabindex="-1"])';
+
+/** "Enter a reason." for the first field the browser would refuse; it is marked and focused. */
+function fieldProblem(form: HTMLFormElement): string | undefined {
+  const controls = Array.from(form.elements).filter(
+    (element): element is Control =>
+      element instanceof HTMLInputElement ||
+      element instanceof HTMLSelectElement ||
+      element instanceof HTMLTextAreaElement,
+  );
+  for (const control of controls) control.removeAttribute("aria-invalid");
+  const choice = (element: Control) =>
+    element instanceof HTMLInputElement &&
+    (element.type === "radio" || element.type === "checkbox");
+  // A space alone is not a reason.
+  const empty = (element: Control) =>
+    choice(element) ? element.validity.valueMissing : element.required && !element.value.trim();
+  const control = controls.find((element) => empty(element) || !element.checkValidity());
+  if (!control) return undefined;
+  control.setAttribute("aria-invalid", "true");
+  control.focus();
+  const named = (text: string | null | undefined) => (text ?? "").trim().toLowerCase();
+  const label = choice(control)
+    ? named(control.closest("fieldset")?.querySelector("legend")?.textContent)
+    : named(control.closest(".staff-field")?.querySelector(".staff-field-label")?.textContent);
+  const name = label ? `${/^[aeiou]/.test(label) ? "an" : "a"} ${label}` : "this field";
+  if (empty(control))
+    return control instanceof HTMLSelectElement || choice(control)
+      ? `Choose ${name}.`
+      : `Enter ${name}.`;
+  return `Check ${label ? `the ${label}` : "this field"}.`;
+}
+
+/** A labelled field inside a dialog. */
+export function DialogField({
+  label,
+  children,
+  hint,
+}: {
+  label: string;
+  children: ReactNode;
+  hint?: ReactNode;
+}) {
+  // The hint sits outside the label, so a control is named by its label alone.
+  const field = (
+    <label className="staff-field">
+      <span className="staff-field-label">{label}</span>
+      {children}
+    </label>
+  );
+  if (!hint) return field;
+  return (
+    <div className="staff-field">
+      {field}
+      <span className="staff-field-hint">{hint}</span>
+    </div>
+  );
+}
+
+export type MoreItem =
+  | ({ kind: "dialog" } & Omit<ActionDialogProps, "openOnMount" | "onClosed">)
+  | { kind: "link"; label: string; href: string };
+
+/** "More": the record's secondary actions; each opens its own confirmation. */
+export function MoreMenu({ items, label = "More actions" }: { items: MoreItem[]; label?: string }) {
+  const [active, setActive] = useState<number>();
+  if (!items.length) return null;
+  const chosen = active === undefined ? undefined : items[active];
+  return (
+    <div className="staff-more">
+      <MenuButton
+        label={label}
+        // "More actions", or "More actions for KJA-123" in a table: each one says which it is.
+        buttonName={label}
+        buttonClassName="staff-btn staff-btn-secondary staff-more-button"
+        menuClassName="staff-more-menu"
+        buttonLabel={
+          <>
+            <PortalIcon name="more" className="size-5" />
+            <span className="sr-only sm:not-sr-only">More</span>
+          </>
+        }
+      >
+        {(close) =>
+          items.map((item, index) =>
+            item.kind === "link" ? (
+              <Link key={item.label} role="menuitem" href={item.href} onClick={close}>
+                {item.label}
+              </Link>
+            ) : (
+              <button
+                key={String(item.title)}
+                type="button"
+                role="menuitem"
+                data-tone={item.tone === "danger" ? "danger" : undefined}
+                onClick={() => {
+                  close();
+                  setActive(index);
+                }}
+              >
+                {item.label}
+              </button>
+            ),
+          )
+        }
+      </MenuButton>
+      {chosen && chosen.kind === "dialog" ? (
+        <ActionDialog key={active} {...chosen} openOnMount onClosed={() => setActive(undefined)} />
+      ) : null}
+    </div>
+  );
+}

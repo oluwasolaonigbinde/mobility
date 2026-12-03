@@ -7,8 +7,16 @@ from fastapi import APIRouter, Query
 from app.api.v1.dependencies import SessionDependency, staff
 from app.core.staff_access import Capability, StaffDepartment
 from app.models.user import User
-from app.schemas.audit import AuditEventListResponse, AuditEventRead
+from app.schemas.audit import (
+    AuditEventListResponse,
+    AuditEventRead,
+    RecordActivityActor,
+    RecordActivityDetails,
+    RecordActivityListResponse,
+    RecordActivityRead,
+)
 from app.services.audit import list_audit_events
+from app.services.record_activity import RecordType, list_record_activity
 
 router = APIRouter(prefix="/admin/audit-events", tags=["Admin Audit"])
 
@@ -61,6 +69,43 @@ async def admin_list_audit_events(
                 ),
             )
             for event, email, name in rows
+        ],
+        total=total,
+        limit=limit,
+        offset=offset,
+    )
+
+
+activity_router = APIRouter(prefix="/admin/activity", tags=["Admin Audit"])
+
+
+@activity_router.get(
+    "", response_model=RecordActivityListResponse, summary="List one record's activity"
+)
+async def admin_list_record_activity(
+    current_user: Annotated[User, staff(Capability.STAFF_READ)],
+    session: SessionDependency,
+    record_type: RecordType,
+    record_id: UUID,
+    limit: Annotated[int, Query(ge=1, le=100)] = 50,
+    offset: Annotated[int, Query(ge=0)] = 0,
+) -> RecordActivityListResponse:
+    # REQ-346 round 2 (R1): every department reads a driver's, campaign's or
+    # company's typed activity; the full log above stays Super Admin only.
+    del current_user
+    rows, total = await list_record_activity(
+        session, record_type=record_type, record_id=record_id, limit=limit, offset=offset
+    )
+    return RecordActivityListResponse(
+        items=[
+            RecordActivityRead(
+                id=row.id,
+                occurred_at=row.occurred_at,
+                action=row.action,
+                actor=RecordActivityActor(kind=row.actor_kind, name=row.actor_name),
+                details=RecordActivityDetails(**row.details),
+            )
+            for row in rows
         ],
         total=total,
         limit=limit,

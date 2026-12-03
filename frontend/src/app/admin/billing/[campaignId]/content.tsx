@@ -6,7 +6,7 @@ import { getSessionToken } from "@/lib/auth/session";
 import { requireRole } from "@/lib/auth/current-user";
 import { receiptsAllocatedToTerms } from "@/lib/billing/history";
 import { vatRateToPercentage } from "@/lib/billing/vat-percentage";
-import { moneyMinor, minorDecimal } from "@/lib/advertiser/budget-display";
+import { invoiceBalance } from "@/lib/billing/invoice-balance";
 import { isInvoicePayable, watCalendarDate } from "@/lib/billing/invoice-document";
 import { formatDate, formatMoney } from "@/lib/format";
 import { Button } from "@/components/ui/button";
@@ -26,7 +26,6 @@ import {
   recordFinancialAuthorityAction,
   recordInvoiceCorrectionAction,
   recordManualTransferAction,
-  recordProductionStartAction,
   recordRefundAction,
   recordPaymentNotReceivedAction,
   reverseReceiptAction,
@@ -110,6 +109,7 @@ export default async function AdminCampaignBillingPage({
       unit_amount: "0",
     });
   const invoice = commercial.invoices.at(-1);
+  const balance = invoice && invoiceBalance(invoice);
   const termsId = commercial.terms?.id;
   const receiptEntries = receiptsAllocatedToTerms(history ?? [], termsId);
   const note = commercial.quote_request?.request_details?.notes;
@@ -139,12 +139,14 @@ export default async function AdminCampaignBillingPage({
           />
         </>
       ) : null}
-      <Link
-        className="mb-4 inline-block underline"
-        href={`/admin/campaigns/${campaignId}?drawer=closeout#money`}
-      >
-        See money summary
-      </Link>
+      <p className="mb-4 text-right">
+        <Link
+          className="staff-link"
+          href={`/admin/campaigns/${campaignId}?tab=money&drawer=closeout`}
+        >
+          Close-out
+        </Link>
+      </p>
       {errorCopy ? <p className="text-coral mb-4 text-sm">{errorCopy}</p> : null}
       <div className="grid gap-6 lg:grid-cols-2">
         <Panel className="p-6">
@@ -399,12 +401,7 @@ export default async function AdminCampaignBillingPage({
 
           <Panel className="p-6">
             <div className="flex items-start justify-between gap-3">
-              <div>
-                <h2 className="font-display text-xl font-semibold">Invoice</h2>
-                <p className="micro text-muted mt-1">
-                  Saved invoice amounts with VAT shown separately
-                </p>
-              </div>
+              <h2 className="font-display text-xl font-semibold">Invoice</h2>
               <StatusChip
                 tone={invoice?.status === "issued" ? "green" : invoice ? "amber" : "default"}
               >
@@ -423,7 +420,7 @@ export default async function AdminCampaignBillingPage({
                 </p>
                 <Link
                   className="micro text-amber mt-1 inline-block hover:underline"
-                  href={`/admin/campaigns/${campaignId}?drawer=invoice&invoice=${invoice.id}#money`}
+                  href={`/admin/campaigns/${campaignId}?tab=money&drawer=invoice&invoice=${invoice.id}`}
                 >
                   View invoice
                 </Link>
@@ -437,17 +434,7 @@ export default async function AdminCampaignBillingPage({
                   <div>
                     <p className="micro text-muted">Balance due</p>
                     <p className="mt-1 font-mono text-sm">
-                      {(() => {
-                        if (invoice.status !== "issued") return "—";
-                        const total = moneyMinor(invoice.effective_obligation_amount);
-                        const funded = moneyMinor(invoice.funded_amount);
-                        if (total === null || funded === null) return "—";
-                        const owed = invoice.payment_status !== "cancelled" && total > funded;
-                        return formatMoney(
-                          minorDecimal(owed ? total - funded : BigInt(0)),
-                          invoice.currency,
-                        );
-                      })()}
+                      {balance === undefined ? "—" : formatMoney(balance, invoice.currency)}
                     </p>
                   </div>
                   <div>
@@ -743,23 +730,7 @@ export default async function AdminCampaignBillingPage({
                 <Button type="submit">Record funding approval</Button>
               </form>
             ) : null}
-            {commercial.financial_authority && !commercial.production_start ? (
-              <div className="mt-5">
-                <p className="text-muted mb-3 text-sm">
-                  Production starts after the 24-hour wait, unless the advertiser agreed to start
-                  earlier.
-                </p>
-                <form
-                  action={recordProductionStartAction.bind(
-                    null,
-                    campaignId,
-                    commercial.waiver?.id ?? null,
-                  )}
-                >
-                  <Button type="submit">Record production start</Button>
-                </form>
-              </div>
-            ) : commercial.production_start ? (
+            {commercial.production_start ? (
               <p className="mt-5 text-sm">
                 Basis:{" "}
                 {adminStatus(commercial.production_start.authority_basis, "production_authority")}

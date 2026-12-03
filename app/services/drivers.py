@@ -1,23 +1,22 @@
+from datetime import datetime
+from typing import Any
 from uuid import UUID
 
-from sqlalchemy import func, select
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy import func, null, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette import status
 
 from app.core.errors import AppError
 from app.models.driver import DriverProfile
 from app.models.driver_application import DriverApplication, DriverApplicationStatus
-from app.models.user import User, UserRole
+from app.models.user import User
 from app.schemas.drivers import (
     DriverProfileAdminUpdate,
-    DriverProfileCreate,
     DriverProfileSelfUpdate,
     normalize_optional_country_code,
     normalize_optional_text,
 )
 from app.services.driver_applications import terminalize_driver_application
-from app.services.users import get_user_by_id
 
 
 async def get_driver_profile_by_user_id(
@@ -72,49 +71,6 @@ async def get_required_driver_profile_with_user_by_user_id(
     return row
 
 
-async def create_driver_profile(
-    session: AsyncSession,
-    user_id: UUID,
-    payload: DriverProfileCreate,
-) -> tuple[DriverProfile, User]:
-    user = await get_user_by_id(session, user_id)
-    if user is None:
-        raise AppError("USER_NOT_FOUND", "User not found", status_code=status.HTTP_404_NOT_FOUND)
-    if user.role != UserRole.DRIVER:
-        raise AppError(
-            "USER_IS_NOT_DRIVER",
-            "Driver profile can only be created for a driver user",
-            status_code=status.HTTP_400_BAD_REQUEST,
-        )
-    if await get_driver_profile_by_user_id(session, user_id):
-        raise AppError(
-            "DUPLICATE_DRIVER_PROFILE",
-            "Driver profile already exists for this user",
-            status_code=status.HTTP_409_CONFLICT,
-        )
-
-    profile = DriverProfile(
-        user_id=user.id,
-        onboarding_status=payload.onboarding_status,
-        license_number=payload.license_number,
-        service_city=payload.service_city,
-        country_code=payload.country_code,
-        profile_metadata=payload.metadata,
-    )
-    session.add(profile)
-    try:
-        await session.flush()
-    except IntegrityError as exc:
-        await session.rollback()
-        raise AppError(
-            "DUPLICATE_DRIVER_PROFILE",
-            "Driver profile already exists for this user",
-            status_code=status.HTTP_409_CONFLICT,
-        ) from exc
-    await session.refresh(profile)
-    return profile, user
-
-
 async def list_driver_profiles(
     session: AsyncSession,
     *,
@@ -124,8 +80,25 @@ async def list_driver_profiles(
     country_code: str | None,
     service_city: str | None,
     q: str | None = None,
-) -> tuple[list[tuple[DriverProfile, User]], int]:
+    stage: str | None = None,
+    review: str | None = None,
+) -> tuple[list[tuple[DriverProfile, User, datetime | None]], int]:
+    """`stage` and `review` use the shared work predicates, so a stage total
+    equals the Overview pipeline and a review total its work source."""
+    from app.services.work_sources import (
+        bank_check_waiting_clause,
+        driver_stage_expression,
+        person_review_ready_clause,
+        person_waiting_since,
+    )
+
     filters = []
+    if stage is not None:
+        filters.append(driver_stage_expression() == stage)
+    if review is not None:
+        filters.append(
+            person_review_ready_clause() if review == "person" else bank_check_waiting_clause()
+        )
     if q and q.strip():
         from app.services.operator_search import operator_search
 
@@ -141,7 +114,10 @@ async def list_driver_profiles(
     if normalized_service_city is not None:
         filters.append(DriverProfile.service_city == normalized_service_city)
 
-    statement = select(DriverProfile, User).join(User, DriverProfile.user_id == User.id)
+    waiting_since = person_waiting_since() if review is not None else null()
+    statement = select(DriverProfile, User, waiting_since).join(
+        User, DriverProfile.user_id == User.id
+    )
     count_statement = (
         select(func.count()).select_from(DriverProfile).join(User, DriverProfile.user_id == User.id)
     )
@@ -150,12 +126,85 @@ async def list_driver_profiles(
         count_statement = count_statement.where(filter_expression)
 
     total = await session.scalar(count_statement)
-    result = await session.execute(
-        statement.order_by(DriverProfile.created_at.desc(), DriverProfile.id)
-        .limit(limit)
-        .offset(offset)
+    order = (
+        (person_waiting_since().asc(), DriverProfile.id)
+        if review is not None
+        else (DriverProfile.created_at.desc(), DriverProfile.id)
     )
-    return [(row[0], row[1]) for row in result.all()], int(total or 0)
+    result = await session.execute(statement.order_by(*order).limit(limit).offset(offset))
+    return [(row[0], row[1], row[2]) for row in result.all()], int(total or 0)
+
+
+async def driver_row_context(
+    session: AsyncSession, profile_ids: list[UUID]
+) -> dict[UUID, dict[str, Any]]:
+    """Stage, current job, application and account setup state for a page of
+    drivers. The setup state never includes the link itself."""
+    from app.models.campaign_assignment import CampaignAssignment
+    from app.models.driver_application import DriverAccountSetupToken
+    from app.services.payout_rule_serialization import database_clock
+    from app.services.work_sources import current_jobs, driver_stage_expression
+
+    if not profile_ids:
+        return {}
+    stages: dict[UUID, str] = {
+        profile_id: stage
+        for profile_id, stage in (
+            await session.execute(
+                select(DriverProfile.id, driver_stage_expression())
+                .join(User, DriverProfile.user_id == User.id)
+                .where(DriverProfile.id.in_(profile_ids))
+            )
+        ).all()
+    }
+    applications: dict[UUID, UUID] = {
+        profile_id: application_id
+        for profile_id, application_id in (
+            await session.execute(
+                select(DriverApplication.driver_profile_id, DriverApplication.id).where(
+                    DriverApplication.driver_profile_id.in_(profile_ids)
+                )
+            )
+        ).all()
+    }
+    latest: dict[UUID, DriverAccountSetupToken] = {}
+    if applications:
+        tokens = await session.scalars(
+            select(DriverAccountSetupToken)
+            .where(DriverAccountSetupToken.application_id.in_(list(applications.values())))
+            .order_by(DriverAccountSetupToken.created_at.desc(), DriverAccountSetupToken.id.desc())
+        )
+        for token in tokens:
+            latest.setdefault(token.application_id, token)
+    jobs = await current_jobs(session, CampaignAssignment.driver_profile_id, profile_ids)
+    now = await database_clock(session)
+    context: dict[UUID, dict[str, Any]] = {}
+    for profile_id in profile_ids:
+        application_id = applications.get(profile_id)
+        setup = None
+        if application_id is not None:
+            token = latest.get(application_id)
+            if token is None:
+                setup = {"state": "none"}
+            else:
+                if token.used_at is not None:
+                    state = "used"
+                elif token.superseded_at is not None or token.expires_at <= now:
+                    state = "expired"
+                else:
+                    state = "sent"
+                setup = {
+                    "state": state,
+                    "sent_at": token.created_at,
+                    "expires_at": token.expires_at,
+                }
+        context[profile_id] = {
+            "stage": stages.get(profile_id, "other"),
+            "current_job": (jobs.get(profile_id) if stages.get(profile_id) == "on_a_job" else None),
+            "application_id": application_id,
+            "account_setup": setup,
+        }
+    return context
 
 
 async def update_driver_profile(
@@ -166,24 +215,16 @@ async def update_driver_profile(
     actor_user_id: UUID,
 ) -> tuple[DriverProfile, User, list[str]]:
     update_values = payload.model_dump(exclude_unset=True)
-    terminal_rejection = update_values.get("onboarding_status") == "rejected"
+    if "onboarding_status" in update_values and update_values["onboarding_status"] is None:
+        raise AppError(
+            "INVALID_ONBOARDING_STATUS",
+            "Onboarding status cannot be null",
+            status_code=status.HTTP_400_BAD_REQUEST,
+        )
+    target = update_values.get("onboarding_status")
     application = None
-    if terminal_rejection:
-        application = await session.scalar(
-            select(DriverApplication)
-            .where(DriverApplication.driver_profile_id == driver_profile_id)
-            .with_for_update()
-            .execution_options(populate_existing=True)
-        )
-        result = await session.execute(
-            select(DriverProfile, User)
-            .join(User, DriverProfile.user_id == User.id)
-            .where(DriverProfile.id == driver_profile_id)
-            .with_for_update(of=DriverProfile)
-            .execution_options(populate_existing=True)
-        )
-        row = result.first()
-        row = (row[0], row[1]) if row is not None else None
+    if target is not None:
+        application, row = await _lock_for_status_change(session, driver_profile_id)
     else:
         row = await get_driver_profile_with_user(session, driver_profile_id)
     if row is None:
@@ -194,22 +235,12 @@ async def update_driver_profile(
         )
     profile, user = row
     changed_fields = list(update_values)
-    if update_values.get("onboarding_status") is None and "onboarding_status" in update_values:
-        raise AppError(
-            "INVALID_ONBOARDING_STATUS",
-            "Onboarding status cannot be null",
-            status_code=status.HTTP_400_BAD_REQUEST,
-        )
-    if update_values.get("onboarding_status") == "active":
-        public_application_id = await session.scalar(
-            select(DriverApplication.id).where(DriverApplication.driver_profile_id == profile.id)
-        )
-        if public_application_id is not None:
-            raise AppError(
-                "DRIVER_WORK_ELIGIBILITY_INCOMPLETE",
-                "Public applicants require approved person/payee and active vehicle evidence",
-                status_code=status.HTTP_409_CONFLICT,
-            )
+    changing = target is not None and target != profile.onboarding_status
+    restore = (
+        target is not None and changing and _check_status_transition(profile, application, target)
+    )
+    if (target is not None and not changing) or restore:
+        update_values.pop("onboarding_status")
     if "metadata" in update_values:
         metadata = update_values.pop("metadata")
         if metadata is None:
@@ -222,7 +253,9 @@ async def update_driver_profile(
 
     for field, value in update_values.items():
         setattr(profile, field, value)
-    if application is not None:
+    if restore:
+        await _restore_applicant(session, profile, application, actor_user_id=actor_user_id)
+    if changing and target == "rejected" and application is not None:
         await terminalize_driver_application(
             session,
             application=application,
@@ -234,6 +267,109 @@ async def update_driver_profile(
     await session.flush()
     await session.refresh(profile)
     return profile, user, changed_fields
+
+
+async def _lock_for_status_change(
+    session: AsyncSession, driver_profile_id: UUID
+) -> tuple[DriverApplication | None, tuple[DriverProfile, User] | None]:
+    """Every status change is a locked transition: the application first (as
+    the review decisions lock it), then the eligibility lock and the profile."""
+    from app.services.vehicle_onboarding import acquire_work_eligibility_lock
+
+    application = await session.scalar(
+        select(DriverApplication)
+        .where(DriverApplication.driver_profile_id == driver_profile_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    await acquire_work_eligibility_lock(session, driver_profile_id=driver_profile_id)
+    row = (
+        await session.execute(
+            select(DriverProfile, User)
+            .join(User, DriverProfile.user_id == User.id)
+            .where(DriverProfile.id == driver_profile_id)
+            .with_for_update(of=DriverProfile)
+            .execution_options(populate_existing=True)
+        )
+    ).first()
+    return application, ((row[0], row[1]) if row is not None else None)
+
+
+def _check_status_transition(
+    profile: DriverProfile, application: DriverApplication | None, target: str
+) -> bool:
+    """Refuse transitions nothing leaves (REQ-346 round 2, R3). Returns True for
+    a change to active, which only the eligibility check may make: a restore of
+    a suspended driver (application or not), or a staff-added driver with no
+    application who is waiting on documents."""
+    if target == "suspended" and profile.onboarding_status != "active":
+        raise AppError(
+            "DRIVER_SUSPEND_NOT_ALLOWED",
+            "Only an approved driver can be suspended",
+            status_code=status.HTTP_409_CONFLICT,
+        )
+    if target == "active":
+        current = profile.onboarding_status
+        if application is None:
+            allowed = current in {"suspended", "pending"}
+        else:
+            allowed = (
+                current == "suspended"
+                and application.status != DriverApplicationStatus.REJECTED.value
+            )
+        if not allowed:
+            raise AppError(
+                "DRIVER_RESTORE_NOT_ALLOWED",
+                "Only a suspended driver whose application was not rejected can be restored",
+                status_code=status.HTTP_409_CONFLICT,
+            )
+        return True
+    if target == "pending" and application is not None:
+        raise AppError(
+            "INVALID_ONBOARDING_STATUS",
+            "An applicant's status follows their documents and car",
+            status_code=status.HTTP_400_BAD_REQUEST,
+        )
+    return False
+
+
+async def _restore_applicant(
+    session: AsyncSession,
+    profile: DriverProfile,
+    application: DriverApplication | None,
+    *,
+    actor_user_id: UUID,
+) -> None:
+    """A change to active re-runs eligibility. A suspended applicant whose
+    application is still pending returns to pending review (approved only if
+    their documents and car already qualify). Any other driver, with an
+    approved application or none, becomes active only with current approvals;
+    otherwise the change is refused and the status stays as it was."""
+    from app.services.vehicle_onboarding import (
+        reconcile_application_approval,
+        reconcile_driver_work_eligibility,
+    )
+
+    previous = profile.onboarding_status
+    profile.onboarding_status = "pending"
+    await session.flush()
+    if application is not None and application.status == DriverApplicationStatus.PENDING.value:
+        await reconcile_application_approval(
+            session,
+            application=application,
+            actor_user_id=actor_user_id,
+            source_entity_type="driver_profile",
+            source_entity_id=profile.id,
+        )
+        return
+    if not await reconcile_driver_work_eligibility(session, driver_profile_id=profile.id):
+        profile.onboarding_status = previous
+        await session.flush()
+        raise AppError(
+            "DRIVER_WORK_ELIGIBILITY_INCOMPLETE",
+            "This driver's documents or car are not currently approved",
+            status_code=status.HTTP_409_CONFLICT,
+        )
 
 
 async def update_current_driver_profile(

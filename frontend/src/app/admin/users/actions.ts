@@ -28,6 +28,7 @@ export interface AdminActionState {
   error?: string;
 }
 
+/** A staff login; drivers are added through Add driver, which starts their application. */
 const createUserSchema = z
   .object({
     email: z.string().trim().toLowerCase().email("Enter a valid email"),
@@ -37,20 +38,19 @@ const createUserSchema = z
       .trim()
       .max(32)
       .transform((v) => (v === "" ? null : v)),
-    role: z.enum(["admin", "driver"]),
     password: z.string().min(12, "Password must be at least 12 characters"),
     current_password: z.string().optional(),
     staff_departments: departmentList,
   })
   .superRefine((data, ctx) => {
-    if (data.role === "admin" && !data.staff_departments.length) {
+    if (!data.staff_departments.length) {
       ctx.addIssue({
         code: "custom",
         path: ["staff_departments"],
         message: "Choose at least one department",
       });
     }
-    if (data.role === "admin" && !data.current_password) {
+    if (!data.current_password) {
       ctx.addIssue({
         code: "custom",
         path: ["current_password"],
@@ -67,26 +67,25 @@ export async function createUserAction(
     email: formData.get("email"),
     full_name: formData.get("full_name"),
     phone: formData.get("phone") ?? "",
-    role: formData.get("role"),
     password: formData.get("password"),
     current_password: formData.get("current_password") ?? undefined,
     staff_departments: formData.getAll("staff_departments"),
   });
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Invalid input" };
   const { current_password, staff_departments, ...user } = parsed.data;
-  let destination = "/admin/drivers";
+  let destination: string;
   try {
     const { data } = await createApiClient(await getSessionToken()).POST("/api/v1/admin/users", {
       body: {
         ...user,
+        role: "admin",
         status: "active",
-        ...(user.role === "admin"
-          ? { current_password, staff_departments: normalised(staff_departments) }
-          : {}),
+        current_password,
+        staff_departments: normalised(staff_departments),
       },
     });
     if (!data) return { error: "Unexpected empty response creating the user." };
-    if (user.role === "admin") destination = `/admin/administration/staff/${data.id}`;
+    destination = `/admin/administration/staff/${data.id}`;
   } catch (error) {
     unstable_rethrow(error);
     return {
@@ -96,7 +95,7 @@ export async function createUserAction(
           : "Could not reach the server.",
     };
   }
-  revalidatePath(user.role === "admin" ? "/admin/administration" : destination);
+  revalidatePath("/admin/administration");
   redirect(destination);
 }
 const userStatusSchema = z.object({

@@ -12,9 +12,12 @@ export function MenuButton({
   menuClassName,
   children,
   buttonLabel,
+  buttonName,
 }: {
   /** Accessible name of the menu. */
   label: string;
+  /** Accessible name of the button, when its content alone does not say which menu it opens. */
+  buttonName?: string;
   buttonClassName: string;
   menuClassName: string;
   /** Button content. */
@@ -33,6 +36,9 @@ export function MenuButton({
 
   useEffect(() => {
     if (!open) return;
+    // Opening leftwards from a button near a phone's left edge: slide back into view.
+    const left = menu.current?.getBoundingClientRect().left ?? 0;
+    if (left < 0) menu.current!.style.translate = `${16 - left}px 0`;
     const current = menu.current?.querySelector<HTMLElement>('[aria-current="page"]');
     (current ?? items()[0])?.focus();
     function outside(event: PointerEvent) {
@@ -70,6 +76,7 @@ export function MenuButton({
         ref={button}
         type="button"
         aria-haspopup="menu"
+        aria-label={buttonName}
         aria-expanded={open}
         aria-controls={open ? id : undefined}
         className={buttonClassName}

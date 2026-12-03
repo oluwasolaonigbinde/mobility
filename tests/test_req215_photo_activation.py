@@ -206,6 +206,28 @@ def test_photo_approval_starts_only_fully_authorized_work(
             headers=auth_headers(db_client, admin.email, PASSWORD),
             json={},
         )
+        if authority == "ended_window":
+            # D182: photos on a finished campaign cannot be decided.
+            assert approval.status_code == 409, approval.text
+            assert approval.json()["error"]["code"] == "CAMPAIGN_FINISHED"
+
+            async def untouched():
+                async with db_sessionmaker() as session:
+                    photo = await session.get(
+                        InstallationEvidenceSubmission, UUID(submitted.json()["id"])
+                    )
+                    assignment = await session.get(CampaignAssignment, assignment_id)
+                    assert photo.status == "pending_review"
+                    assert assignment.status == "accepted"
+                    assert (
+                        await session.scalar(
+                            select(func.count()).select_from(CampaignLiabilityReservation)
+                        )
+                        == 0
+                    )
+
+            asyncio.run(untouched())
+            return
         assert approval.status_code == 200, approval.text
         result = approval.json()
     ready = authority in {"ready", "concurrent"}

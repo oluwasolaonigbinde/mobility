@@ -134,9 +134,24 @@ class VehicleDriverSummary(BaseModel):
     phone: str | None
 
 
+class VehicleCurrentJobRead(BaseModel):
+    assignment_id: UUID
+    campaign_id: UUID
+    campaign_name: str
+    driver_profile_id: UUID
+    driver_name: str
+    # Null until the job starts (accepted, waiting for photos).
+    started_at: datetime | None
+
+
 class AdminVehicleRead(VehicleRead):
     metadata: dict[str, Any] = Field(default_factory=dict)
     driver_profile: VehicleDriverSummary
+    approval_valid_until: datetime | None = None
+    # With `status=pending` only: when the latest submission awaiting review
+    # was submitted (the order `oldest_first` uses); null otherwise.
+    waiting_since: datetime | None = None
+    current_job: VehicleCurrentJobRead | None = None
 
 
 class AdminVehicleListResponse(BaseModel):

@@ -176,11 +176,13 @@ def test_navigation_counts_match_filtered_lists_and_group_pages_without_fanout(
         )
         assert listed.json()["total"] == summary.json()["counts"][status.value]
     badges = db_client.get("/api/v1/admin/badge-summary", headers=ah).json()
-    assert badges["source_counts"]["cars"] == 1
+    # REQ-346 round 2: a car with no submission waits on its driver, and a
+    # campaign paused without a budget pause is not a work item.
+    assert badges["source_counts"]["cars"] == 0
     assert "jobs" not in badges["source_counts"]
+    assert "paused" not in badges["source_counts"]
     assert badges["source_counts"]["campaigns"] == 1
-    assert badges["source_counts"]["paused"] == 1
-    assert badges["total"] == sum(badges["source_counts"].values()) == 3
+    assert badges["total"] == sum(badges["source_counts"].values()) == 1
     listed = db_client.get("/api/v1/advertiser/campaigns", headers=vh).json()
     assert listed["total"] == len(CampaignAssignmentStatus)
     assert all(

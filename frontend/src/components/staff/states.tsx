@@ -74,13 +74,32 @@ export function TableSkeleton({ rows = 5 }: { rows?: number }) {
 
 export function FiguresSkeleton({ count = 6 }: { count?: number }) {
   return (
-    <div className="staff-surface staff-figures" role="status" aria-label="Loading">
+    <div
+      className="staff-surface staff-figures"
+      data-count={count}
+      role="status"
+      aria-label="Loading"
+    >
       {Array.from({ length: count }).map((_, index) => (
         <div key={index} className="staff-figure">
           <div className="staff-skeleton h-4 w-32" />
           <div className="staff-skeleton mt-3 h-7 w-24" />
         </div>
       ))}
+    </div>
+  );
+}
+
+/** A review screen: crumb, title, evidence beside its facts. */
+export function ReviewSkeleton() {
+  return (
+    <div role="status" aria-label="Loading">
+      <div className="staff-skeleton mb-4 h-4 w-20" />
+      <div className="staff-skeleton mb-8 h-9 w-full max-w-md" />
+      <div className="staff-review">
+        <div className="staff-surface staff-skeleton h-96" />
+        <div className="staff-surface staff-skeleton h-64" />
+      </div>
     </div>
   );
 }

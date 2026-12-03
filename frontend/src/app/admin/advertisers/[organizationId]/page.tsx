@@ -1,4 +1,3 @@
-import { adminActor } from "@/lib/status/admin";
 import { adminValueFailure } from "@/lib/api/admin-read";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -10,7 +9,9 @@ import { createApiClient } from "@/lib/api/client";
 import { ApiError } from "@/lib/api/errors";
 import { getSessionToken } from "@/lib/auth/session";
 import { requireStaff } from "@/lib/staff/access";
-import { adminStatus, adminActivity } from "@/lib/status/admin";
+import { adminStatus } from "@/lib/status/admin";
+import { ActivityList } from "@/components/staff/activity-list";
+import { readActivity } from "@/lib/staff/activity";
 import { formatDate, formatDateRange } from "@/lib/format";
 import { CATEGORY_LABELS } from "@/lib/complaints/labels";
 import { HubNav, HubSection } from "../../hub-section";
@@ -57,7 +58,11 @@ export default async function CompanyHub({
     activity_offset?: string;
   }>;
 }) {
-  const canReadActivity = (await requireStaff()).can("audit.read_all");
+  const access = await requireStaff();
+  // The whole form saves billing and contact fields together, so it needs both; a
+  // company login is suspended by whoever manages advertisers.
+  const canSave = access.can("advertisers.manage") && access.can("advertisers.billing_details");
+  const canSuspend = access.can("advertisers.manage");
   const { organizationId } = await params;
   const p = await searchParams;
   const errorCopy = companyUpdateErrorCopy(p.error);
@@ -96,16 +101,9 @@ export default async function CompanyHub({
       })
       .then(({ data }) => data)
       .catch(adminValueFailure),
-    canReadActivity
-      ? api
-          .GET("/api/v1/admin/audit-events", {
-            params: {
-              query: { entity_id: organizationId, limit: 25, offset: offset(p.activity_offset) },
-            },
-          })
-          .then(({ data }) => data)
-          .catch(adminValueFailure)
-      : undefined,
+    readActivity(api, "company", organizationId, offset(p.activity_offset)).catch(
+      adminValueFailure,
+    ),
   ]);
   const money = await readCompanyInvoices(api, organizationId).catch(adminValueFailure);
   const href = (key: string, value: number, section: string) => {
@@ -119,7 +117,7 @@ export default async function CompanyHub({
   return (
     <div className="mx-auto max-w-6xl">
       <PageHeader title={company.name} eyebrow={adminStatus(company.status)} />
-      <HubNav sections={canReadActivity ? sections : sections.filter((s) => s.id !== "activity")} />
+      <HubNav sections={sections} />
       {p.saved ? (
         <p role="status" className="text-green mb-4">
           Company profile saved.
@@ -134,6 +132,7 @@ export default async function CompanyHub({
         <HubSection id="details" title="Details">
           <CompanyProfileForm
             company={company}
+            readOnly={!canSave}
             action={updateCompanyAction.bind(null, organizationId, p.campaign)}
           />
         </HubSection>
@@ -173,7 +172,7 @@ export default async function CompanyHub({
                           {adminStatus(user.status)}
                         </p>
                       </div>
-                      {membership.status === "active" ? (
+                      {membership.status === "active" && canSuspend ? (
                         <UserStatusMenu
                           userId={user.id}
                           userLabel={user.full_name}
@@ -238,7 +237,7 @@ export default async function CompanyHub({
                     <li key={invoice.id} className="border-edge rounded-lg border p-3">
                       <Link
                         className="text-cyan underline"
-                        href={`/admin/campaigns/${campaign.id}?drawer=invoice&invoice=${invoice.id}#money`}
+                        href={`/admin/campaigns/${campaign.id}?tab=money&drawer=invoice&invoice=${invoice.id}`}
                       >
                         {invoice.invoice_number ?? "Draft invoice"} · {campaign.name}
                       </Link>
@@ -265,7 +264,7 @@ export default async function CompanyHub({
                     <li key={settlement.id} className="border-edge rounded-lg border p-3">
                       <Link
                         className="text-cyan underline"
-                        href={`/admin/campaigns/${campaign.id}#money`}
+                        href={`/admin/campaigns/${campaign.id}?tab=money`}
                       >
                         {campaign.name}
                       </Link>
@@ -315,36 +314,14 @@ export default async function CompanyHub({
             </>
           )}
         </HubSection>
-        {canReadActivity ? (
-          <HubSection id="activity" title="Activity">
-            {!activity ? (
-              <QueueUnavailable />
-            ) : (
-              <>
-                {!activity.items.length ? (
-                  <p>No activity recorded.</p>
-                ) : (
-                  <ul className="grid gap-3">
-                    {activity.items.map((event) => (
-                      <li key={event.id}>
-                        <p>
-                          {adminActor(event.actor_email)} · {adminActivity(event.action)} ·{" "}
-                          {formatDate(event.created_at)}
-                        </p>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-                <Pagination
-                  total={activity.total}
-                  limit={25}
-                  offset={offset(p.activity_offset)}
-                  hrefFor={(o) => href("activity_offset", o, "activity")}
-                />
-              </>
-            )}
-          </HubSection>
-        ) : null}
+        <HubSection id="activity" title="Activity">
+          <ActivityList
+            page={activity}
+            offset={offset(p.activity_offset)}
+            retryHref={`/admin/advertisers/${organizationId}#activity`}
+            hrefFor={(o) => href("activity_offset", o, "activity")}
+          />
+        </HubSection>
       </div>
     </div>
   );

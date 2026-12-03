@@ -224,6 +224,11 @@
             "title": "Issuing Available",
             "type": "boolean"
           },
+          "production_can_start": {
+            "description": "True when starting production would succeed now, by the command's own rule. Send the recorded waiver_id only when the authority is prepaid_cash.",
+            "title": "Production Can Start",
+            "type": "boolean"
+          },
           "production_start": {
             "anyOf": [
               {
@@ -300,6 +305,7 @@
           "budget_check",
           "accepts_payments",
           "issuing_available",
+          "production_can_start",
           "unapplied_receipts"
         ],
         "title": "AdminCampaignCommercialRead",
@@ -371,6 +377,9 @@
             "title": "Id",
             "type": "string"
           },
+          "job_counts": {
+            "$ref": "#/components/schemas/CampaignJobCountsRead"
+          },
           "metadata": {
             "additionalProperties": true,
             "title": "Metadata",
@@ -398,6 +407,9 @@
               }
             ]
           },
+          "readiness": {
+            "$ref": "#/components/schemas/CampaignReadinessRead"
+          },
           "start_at": {
             "anyOf": [
               {
@@ -421,6 +433,18 @@
               }
             ],
             "title": "Status"
+          },
+          "submitted_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Submitted At"
           },
           "target_zone_count": {
             "minimum": 0.0,
@@ -448,7 +472,9 @@
           "updated_at",
           "organization",
           "assignment_count",
-          "target_zone_count"
+          "target_zone_count",
+          "readiness",
+          "job_counts"
         ],
         "title": "AdminCampaignListItemRead",
         "type": "object"
@@ -762,6 +788,28 @@
       },
       "AdminDriverProfileRead": {
         "properties": {
+          "account_setup": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/app__schemas__drivers__DriverAccountSetupRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "application_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Application Id"
+          },
           "country_code": {
             "anyOf": [
               {
@@ -777,6 +825,16 @@
             "format": "date-time",
             "title": "Created At",
             "type": "string"
+          },
+          "current_job": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DriverCurrentJobRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "email": {
             "title": "Email",
@@ -801,6 +859,9 @@
               }
             ],
             "title": "License Number"
+          },
+          "login_status": {
+            "$ref": "#/components/schemas/UserStatus"
           },
           "metadata": {
             "additionalProperties": true,
@@ -832,6 +893,19 @@
             ],
             "title": "Service City"
           },
+          "stage": {
+            "enum": [
+              "applied",
+              "approved",
+              "available",
+              "on_a_job",
+              "suspended",
+              "not_approved",
+              "other"
+            ],
+            "title": "Stage",
+            "type": "string"
+          },
           "updated_at": {
             "format": "date-time",
             "title": "Updated At",
@@ -841,6 +915,18 @@
             "format": "uuid",
             "title": "User Id",
             "type": "string"
+          },
+          "waiting_since": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Waiting Since"
           }
         },
         "required": [
@@ -854,7 +940,9 @@
           "service_city",
           "country_code",
           "created_at",
-          "updated_at"
+          "updated_at",
+          "login_status",
+          "stage"
         ],
         "title": "AdminDriverProfileRead",
         "type": "object"
@@ -2330,6 +2418,121 @@
         "title": "AdminPhoneChallengeRead",
         "type": "object"
       },
+      "AdminTripAttentionListRead": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AdminTripAttentionRead"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "AdminTripAttentionListRead",
+        "type": "object"
+      },
+      "AdminTripAttentionRead": {
+        "description": "A trip on the Operations \"Trips not reporting\" list (REQ-346 round 2).",
+        "properties": {
+          "campaign_id": {
+            "format": "uuid",
+            "title": "Campaign Id",
+            "type": "string"
+          },
+          "campaign_name": {
+            "title": "Campaign Name",
+            "type": "string"
+          },
+          "driver_name": {
+            "title": "Driver Name",
+            "type": "string"
+          },
+          "driver_profile_id": {
+            "format": "uuid",
+            "title": "Driver Profile Id",
+            "type": "string"
+          },
+          "ended_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ended At"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "last_location_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Location At"
+          },
+          "started_at": {
+            "format": "date-time",
+            "title": "Started At",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/TripSessionStatus"
+          },
+          "vehicle_id": {
+            "format": "uuid",
+            "title": "Vehicle Id",
+            "type": "string"
+          },
+          "vehicle_plate": {
+            "title": "Vehicle Plate",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "driver_profile_id",
+          "driver_name",
+          "campaign_id",
+          "campaign_name",
+          "vehicle_id",
+          "vehicle_plate",
+          "started_at",
+          "ended_at",
+          "last_location_at"
+        ],
+        "title": "AdminTripAttentionRead",
+        "type": "object"
+      },
       "AdminTripRoutePointRead": {
         "properties": {
           "id": {
@@ -2565,6 +2768,18 @@
       },
       "AdminVehicleRead": {
         "properties": {
+          "approval_valid_until": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approval Valid Until"
+          },
           "color": {
             "anyOf": [
               {
@@ -2580,6 +2795,16 @@
             "format": "date-time",
             "title": "Created At",
             "type": "string"
+          },
+          "current_job": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VehicleCurrentJobRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "driver_profile": {
             "$ref": "#/components/schemas/VehicleDriverSummary"
@@ -2643,6 +2868,18 @@
           },
           "vehicle_type": {
             "$ref": "#/components/schemas/VehicleType"
+          },
+          "waiting_since": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Waiting Since"
           },
           "year": {
             "anyOf": [
@@ -4567,6 +4804,29 @@
             ],
             "title": "Line Id"
           },
+          "list": {
+            "anyOf": [
+              {
+                "const": "trips_not_reporting",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "List"
+          },
+          "live_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Live Count"
+          },
           "resolution_note": {
             "anyOf": [
               {
@@ -5729,6 +5989,18 @@
             ],
             "title": "Cancelled At"
           },
+          "car_approval_valid_until": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Car Approval Valid Until"
+          },
           "created_at": {
             "format": "date-time",
             "title": "Created At",
@@ -5857,6 +6129,28 @@
             "format": "date-time",
             "title": "Offered At",
             "type": "string"
+          },
+          "photos_approved_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Photos Approved At"
+          },
+          "readiness": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AssignmentReadinessRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "status": {
             "anyOf": [
@@ -6523,6 +6817,18 @@
             ],
             "title": "Authorization Id"
           },
+          "campaign_end_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Campaign End At"
+          },
           "campaign_id": {
             "format": "uuid",
             "title": "Campaign Id",
@@ -6538,6 +6844,18 @@
               }
             ],
             "title": "Campaign Name"
+          },
+          "campaign_start_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Campaign Start At"
           },
           "classifications": {
             "items": {
@@ -6879,6 +7197,32 @@
           }
         },
         "title": "CampaignEnquiryRead",
+        "type": "object"
+      },
+      "CampaignJobCountsRead": {
+        "properties": {
+          "accepted": {
+            "minimum": 0.0,
+            "title": "Accepted",
+            "type": "integer"
+          },
+          "active": {
+            "minimum": 0.0,
+            "title": "Active",
+            "type": "integer"
+          },
+          "offered": {
+            "minimum": 0.0,
+            "title": "Offered",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "offered",
+          "accepted",
+          "active"
+        ],
+        "title": "CampaignJobCountsRead",
         "type": "object"
       },
       "CampaignListItemRead": {
@@ -7576,6 +7920,35 @@
         "title": "CampaignPipeline",
         "type": "object"
       },
+      "CampaignReadinessRead": {
+        "description": "What matching and starting jobs need, from existing rows.",
+        "properties": {
+          "artwork_approved": {
+            "title": "Artwork Approved",
+            "type": "boolean"
+          },
+          "funded": {
+            "title": "Funded",
+            "type": "boolean"
+          },
+          "pay_terms_published": {
+            "title": "Pay Terms Published",
+            "type": "boolean"
+          },
+          "production_started": {
+            "title": "Production Started",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "artwork_approved",
+          "pay_terms_published",
+          "funded",
+          "production_started"
+        ],
+        "title": "CampaignReadinessRead",
+        "type": "object"
+      },
       "CampaignReportCampaignRead": {
         "properties": {
           "id": {
@@ -7779,28 +8152,6 @@
           "client_request_id"
         ],
         "title": "CampaignReportRerun",
-        "type": "object"
-      },
-      "CampaignResumeRequest": {
-        "additionalProperties": false,
-        "properties": {
-          "pause_id": {
-            "format": "uuid",
-            "title": "Pause Id",
-            "type": "string"
-          },
-          "reason": {
-            "maxLength": 1000,
-            "minLength": 1,
-            "title": "Reason",
-            "type": "string"
-          }
-        },
-        "required": [
-          "pause_id",
-          "reason"
-        ],
-        "title": "CampaignResumeRequest",
         "type": "object"
       },
       "CampaignReviewEventListResponse": {
@@ -10145,42 +10496,6 @@
         "title": "DriverAccountSetupInitiate",
         "type": "object"
       },
-      "DriverAccountSetupRead": {
-        "properties": {
-          "application_id": {
-            "format": "uuid",
-            "title": "Application Id",
-            "type": "string"
-          },
-          "expires_at": {
-            "format": "date-time",
-            "title": "Expires At",
-            "type": "string"
-          },
-          "id": {
-            "format": "uuid",
-            "title": "Id",
-            "type": "string"
-          },
-          "state": {
-            "enum": [
-              "pending",
-              "used",
-              "superseded"
-            ],
-            "title": "State",
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "application_id",
-          "expires_at",
-          "state"
-        ],
-        "title": "DriverAccountSetupRead",
-        "type": "object"
-      },
       "DriverActiveCampaignAssignment": {
         "properties": {
           "assignment": {
@@ -10828,6 +11143,55 @@
           "counts"
         ],
         "title": "DriverCurrentJob",
+        "type": "object"
+      },
+      "DriverCurrentJobRead": {
+        "properties": {
+          "assignment_id": {
+            "format": "uuid",
+            "title": "Assignment Id",
+            "type": "string"
+          },
+          "campaign_id": {
+            "format": "uuid",
+            "title": "Campaign Id",
+            "type": "string"
+          },
+          "campaign_name": {
+            "title": "Campaign Name",
+            "type": "string"
+          },
+          "plate": {
+            "title": "Plate",
+            "type": "string"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "vehicle_id": {
+            "format": "uuid",
+            "title": "Vehicle Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "assignment_id",
+          "campaign_id",
+          "campaign_name",
+          "vehicle_id",
+          "plate",
+          "started_at"
+        ],
+        "title": "DriverCurrentJobRead",
         "type": "object"
       },
       "DriverDocumentsRead": {
@@ -12113,59 +12477,6 @@
           }
         },
         "title": "DriverProfileAdminUpdate",
-        "type": "object"
-      },
-      "DriverProfileCreate": {
-        "additionalProperties": false,
-        "properties": {
-          "country_code": {
-            "anyOf": [
-              {
-                "maxLength": 2,
-                "minLength": 2,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Country Code"
-          },
-          "license_number": {
-            "anyOf": [
-              {
-                "maxLength": 128,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "License Number"
-          },
-          "metadata": {
-            "additionalProperties": true,
-            "title": "Metadata",
-            "type": "object"
-          },
-          "onboarding_status": {
-            "$ref": "#/components/schemas/DriverOnboardingStatus",
-            "default": "pending"
-          },
-          "service_city": {
-            "anyOf": [
-              {
-                "maxLength": 128,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Service City"
-          }
-        },
-        "title": "DriverProfileCreate",
         "type": "object"
       },
       "DriverProfileListResponse": {
@@ -16392,6 +16703,87 @@
         "title": "OpenQuoteRequestRead",
         "type": "object"
       },
+      "OperationsFigures": {
+        "properties": {
+          "active_campaigns": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Active Campaigns"
+          },
+          "cars_drove_today": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cars Drove Today"
+          },
+          "cars_on_jobs": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cars On Jobs"
+          },
+          "drivers_available": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Drivers Available"
+          },
+          "offers_waiting": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Offers Waiting"
+          }
+        },
+        "required": [
+          "active_campaigns",
+          "cars_drove_today",
+          "cars_on_jobs",
+          "drivers_available",
+          "offers_waiting"
+        ],
+        "title": "OperationsFigures",
+        "type": "object"
+      },
+      "OperationsSummaryRead": {
+        "description": "Operations' Today figures: the Overview's definitions (null = unavailable).",
+        "properties": {
+          "figures": {
+            "$ref": "#/components/schemas/OperationsFigures"
+          }
+        },
+        "required": [
+          "figures"
+        ],
+        "title": "OperationsSummaryRead",
+        "type": "object"
+      },
       "OrganizationMembershipRead": {
         "properties": {
           "role": {
@@ -19675,6 +20067,175 @@
         "title": "RecomputePayoutDayResult",
         "type": "object"
       },
+      "RecordActivityActor": {
+        "properties": {
+          "kind": {
+            "enum": [
+              "staff",
+              "driver",
+              "advertiser",
+              "system"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          }
+        },
+        "required": [
+          "kind",
+          "name"
+        ],
+        "title": "RecordActivityActor",
+        "type": "object"
+      },
+      "RecordActivityDetails": {
+        "description": "Typed fields from the record activity allowlist; never free text.",
+        "properties": {
+          "decision": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decision"
+          },
+          "document_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Document Count"
+          },
+          "reason_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason Code"
+          },
+          "status_after": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status After"
+          },
+          "status_before": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status Before"
+          },
+          "valid_until": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valid Until"
+          }
+        },
+        "title": "RecordActivityDetails",
+        "type": "object"
+      },
+      "RecordActivityListResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/RecordActivityRead"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "RecordActivityListResponse",
+        "type": "object"
+      },
+      "RecordActivityRead": {
+        "properties": {
+          "action": {
+            "title": "Action",
+            "type": "string"
+          },
+          "actor": {
+            "$ref": "#/components/schemas/RecordActivityActor"
+          },
+          "details": {
+            "$ref": "#/components/schemas/RecordActivityDetails"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "occurred_at": {
+            "format": "date-time",
+            "title": "Occurred At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "occurred_at",
+          "action",
+          "actor",
+          "details"
+        ],
+        "title": "RecordActivityRead",
+        "type": "object"
+      },
       "RecordedSettlementRead": {
         "properties": {
           "amount": {
@@ -21576,10 +22137,7 @@
             "title": "Phone"
           },
           "role": {
-            "enum": [
-              "admin",
-              "driver"
-            ],
+            "const": "admin",
             "title": "Role",
             "type": "string"
           },
@@ -21872,6 +22430,55 @@
           "vehicle_type"
         ],
         "title": "VehicleCreate",
+        "type": "object"
+      },
+      "VehicleCurrentJobRead": {
+        "properties": {
+          "assignment_id": {
+            "format": "uuid",
+            "title": "Assignment Id",
+            "type": "string"
+          },
+          "campaign_id": {
+            "format": "uuid",
+            "title": "Campaign Id",
+            "type": "string"
+          },
+          "campaign_name": {
+            "title": "Campaign Name",
+            "type": "string"
+          },
+          "driver_name": {
+            "title": "Driver Name",
+            "type": "string"
+          },
+          "driver_profile_id": {
+            "format": "uuid",
+            "title": "Driver Profile Id",
+            "type": "string"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          }
+        },
+        "required": [
+          "assignment_id",
+          "campaign_id",
+          "campaign_name",
+          "driver_profile_id",
+          "driver_name",
+          "started_at"
+        ],
+        "title": "VehicleCurrentJobRead",
         "type": "object"
       },
       "VehicleDriverSummary": {
@@ -22859,6 +23466,86 @@
         ],
         "title": "WhatsappConsentRead",
         "type": "object"
+      },
+      "app__schemas__driver_applications__DriverAccountSetupRead": {
+        "properties": {
+          "application_id": {
+            "format": "uuid",
+            "title": "Application Id",
+            "type": "string"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "pending",
+              "used",
+              "superseded"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "application_id",
+          "expires_at",
+          "state"
+        ],
+        "title": "DriverAccountSetupRead",
+        "type": "object"
+      },
+      "app__schemas__drivers__DriverAccountSetupRead": {
+        "description": "The application's latest account setup link (never the link itself).",
+        "properties": {
+          "expires_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires At"
+          },
+          "sent_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sent At"
+          },
+          "state": {
+            "enum": [
+              "none",
+              "sent",
+              "expired",
+              "used"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "state"
+        ],
+        "title": "DriverAccountSetupRead",
+        "type": "object"
       }
     },
     "securitySchemes": {
@@ -22879,6 +23566,91 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/v1/admin/activity": {
+      "get": {
+        "operationId": "admin_list_record_activity_api_v1_admin_activity_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "record_type",
+            "required": true,
+            "schema": {
+              "enum": [
+                "driver",
+                "campaign",
+                "company"
+              ],
+              "title": "Record Type",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "record_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Record Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecordActivityListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request validation failed"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "List one record's activity",
+        "tags": [
+          "Admin Audit"
+        ]
+      }
+    },
     "/api/v1/admin/advertiser-organizations": {
       "get": {
         "operationId": "admin_list_advertiser_organizations_api_v1_admin_advertiser_organizations_get",
@@ -23563,6 +24335,7 @@
     },
     "/api/v1/admin/campaign-assignments": {
       "get": {
+        "description": "`attention` totals equal their counts: `jobs_to_start` the Operations\nsource (each row with its readiness), `inactive_car` and\n`car_approval_expired` the Overview attention figures.",
         "operationId": "admin_list_campaign_assignments_api_v1_admin_campaign_assignments_get",
         "parameters": [
           {
@@ -23685,6 +24458,27 @@
               "title": "Oldest First",
               "type": "boolean"
             }
+          },
+          {
+            "in": "query",
+            "name": "attention",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "jobs_to_start",
+                    "inactive_car",
+                    "car_approval_expired"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Attention"
+            }
           }
         ],
         "responses": {
@@ -23781,10 +24575,17 @@
           {
             "in": "query",
             "name": "service_city",
-            "required": true,
+            "required": false,
             "schema": {
-              "title": "Service City",
-              "type": "string"
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Service City"
             }
           },
           {
@@ -24678,6 +25479,7 @@
     },
     "/api/v1/admin/campaigns": {
       "get": {
+        "description": "`pause=budget` is Finance's budget pauses; `assignable` the campaigns a\njob can be offered on; `starts_or_ends_within_days` approved, active or\npaused campaigns whose start or end falls within that many days from now.",
         "operationId": "admin_list_campaigns_endpoint_api_v1_admin_campaigns_get",
         "parameters": [
           {
@@ -24774,10 +25576,7 @@
             "schema": {
               "anyOf": [
                 {
-                  "enum": [
-                    "budget",
-                    "other"
-                  ],
+                  "const": "budget",
                   "type": "string"
                 },
                 {
@@ -24785,6 +25584,34 @@
                 }
               ],
               "title": "Pause"
+            }
+          },
+          {
+            "in": "query",
+            "name": "assignable",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Assignable",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "starts_or_ends_within_days",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 31,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Starts Or Ends Within Days"
             }
           }
         ],
@@ -25814,64 +26641,6 @@
         ]
       }
     },
-    "/api/v1/admin/campaigns/{campaign_id}/resume": {
-      "post": {
-        "operationId": "admin_resume_campaign_api_v1_admin_campaigns__campaign_id__resume_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "campaign_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "title": "Campaign Id",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CampaignResumeRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AdminCampaignRead"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Request validation failed"
-          }
-        },
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ],
-        "summary": "Admin Resume Campaign",
-        "tags": [
-          "Campaigns"
-        ]
-      }
-    },
     "/api/v1/admin/campaigns/{campaign_id}/review-history": {
       "get": {
         "operationId": "admin_list_campaign_review_history_api_v1_admin_campaigns__campaign_id__review_history_get",
@@ -26633,16 +27402,6 @@
               "title": "Include Staff Added",
               "type": "boolean"
             }
-          },
-          {
-            "in": "query",
-            "name": "bank_check_waiting",
-            "required": false,
-            "schema": {
-              "default": false,
-              "title": "Bank Check Waiting",
-              "type": "boolean"
-            }
           }
         ],
         "responses": {
@@ -26756,7 +27515,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/DriverAccountSetupRead"
+                  "$ref": "#/components/schemas/app__schemas__driver_applications__DriverAccountSetupRead"
                 }
               }
             },
@@ -26784,144 +27543,9 @@
         ]
       }
     },
-    "/api/v1/admin/driver-applications/{application_id}/person-payee-decision": {
-      "post": {
-        "operationId": "admin_review_driver_person_payee_api_v1_admin_driver_applications__application_id__person_payee_decision_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "application_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "title": "Application Id",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/PersonPayeeReviewDecisionCreate"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AdminPersonPayeeStageRead"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Request validation failed"
-          }
-        },
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ],
-        "summary": "Admin Review Driver Person Payee",
-        "tags": [
-          "Admin Users"
-        ]
-      }
-    },
-    "/api/v1/admin/driver-applications/{application_id}/vehicles/{vehicle_id}/submissions/{submission_id}/decision": {
-      "post": {
-        "operationId": "admin_review_driver_vehicle_api_v1_admin_driver_applications__application_id__vehicles__vehicle_id__submissions__submission_id__decision_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "application_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "title": "Application Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "path",
-            "name": "vehicle_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "title": "Vehicle Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "path",
-            "name": "submission_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "title": "Submission Id",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/VehicleReviewDecisionCreate"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AdminVehicleStageRead"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Request validation failed"
-          }
-        },
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ],
-        "summary": "Admin Review Driver Vehicle",
-        "tags": [
-          "Admin Users"
-        ]
-      }
-    },
     "/api/v1/admin/drivers": {
       "get": {
+        "description": "`stage` totals equal the Overview driver pipeline; `review=person` is\nCompliance's people and `review=bank_check` Finance's bank checks (oldest\nfirst, with `waiting_since`).",
         "operationId": "admin_list_driver_profiles_api_v1_admin_drivers_get",
         "parameters": [
           {
@@ -27013,6 +27637,48 @@
               ],
               "title": "Q"
             }
+          },
+          {
+            "in": "query",
+            "name": "stage",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "applied",
+                    "approved",
+                    "available",
+                    "on_a_job"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Stage"
+            }
+          },
+          {
+            "in": "query",
+            "name": "review",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "person",
+                    "bank_check"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Review"
+            }
           }
         ],
         "responses": {
@@ -27043,6 +27709,51 @@
           }
         ],
         "summary": "List driver profiles",
+        "tags": [
+          "Drivers"
+        ]
+      },
+      "post": {
+        "description": "Staff add a driver exactly as if they had applied (REQ-346 round 2,\nnarrows D62): the same registration service Apply uses creates an invited\nlogin, a pending profile and a pending application, and the driver is\nemailed the standard continuation link. They finish through Apply, pass\nFinance's and Compliance's checks, and get the set-up link on approval.",
+        "operationId": "admin_add_driver_api_v1_admin_drivers_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DriverApplicationCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminDriverProfileRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request validation failed"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Add a driver by starting their application",
         "tags": [
           "Drivers"
         ]
@@ -27391,64 +28102,6 @@
         "summary": "Admin Vehicle Decision",
         "tags": [
           "Driver document renewals"
-        ]
-      }
-    },
-    "/api/v1/admin/drivers/{user_id}/profile": {
-      "post": {
-        "operationId": "admin_create_driver_profile_api_v1_admin_drivers__user_id__profile_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "user_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "title": "User Id",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/DriverProfileCreate"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "201": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AdminDriverProfileRead"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Request validation failed"
-          }
-        },
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ],
-        "summary": "Create a driver profile",
-        "tags": [
-          "Drivers"
         ]
       }
     },
@@ -29305,6 +29958,42 @@
         "summary": "Admin Complete Contact Task",
         "tags": [
           "Verified contacts"
+        ]
+      }
+    },
+    "/api/v1/admin/operations-summary": {
+      "get": {
+        "operationId": "staff_operations_summary_api_v1_admin_operations_summary_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperationsSummaryRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request validation failed"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Staff Operations Summary",
+        "tags": [
+          "Navigation summaries"
         ]
       }
     },
@@ -32237,6 +32926,77 @@
         "summary": "Admin Download Report",
         "tags": [
           "Campaign reports"
+        ]
+      }
+    },
+    "/api/v1/admin/trips": {
+      "get": {
+        "operationId": "admin_list_attention_trips_api_v1_admin_trips_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "attention",
+            "required": true,
+            "schema": {
+              "const": "not_reporting",
+              "title": "Attention",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminTripAttentionListRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request validation failed"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "List trips needing attention",
+        "tags": [
+          "Admin Trips"
         ]
       }
     },

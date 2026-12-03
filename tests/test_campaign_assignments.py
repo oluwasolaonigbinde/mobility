@@ -628,6 +628,13 @@ def test_admin_can_list_ranked_car_recommendations(db_client, db_sessionmaker) -
         "active_tracking_seconds": 0,
         "latest_computed_at": None,
     }
+    # Without a city the same candidate is listed, with the same snapshot.
+    every_city = db_client.get(
+        "/api/v1/admin/campaign-assignments/recommendations",
+        headers=admin_headers(db_client),
+        params={"campaign_id": str(campaign.id)},
+    )
+    assert every_city.json()["items"] == body["items"]
 
 
 def test_recommendations_rank_current_car_candidates_and_enforce_rbac(
@@ -1746,12 +1753,62 @@ def test_generic_post_mutation_conflict_is_not_committed(
     assert fetch_assignments(db_sessionmaker)[0].notes == "Driver accepted wrap kit"
 
 
-def test_admin_cannot_cancel_a_complete_offered_assignment(
+def test_operations_withdraws_an_offer_not_yet_accepted(
     db_client,
     db_sessionmaker,
+    settings,
 ) -> None:
-    _, campaign, _, profile, vehicle = create_assignment_ready_graph(db_sessionmaker)
+    """Walk faults 6 and 20: an offer is withdrawn (no liability exists yet),
+    audited apart from cancelling an accepted job, and record activity says
+    which through its typed status. Re-check 2: the driver's offer notice stops
+    asking them to act, and the offer's call drops off the open contact list
+    (kept in history); a wrong-department login is refused with nothing changed."""
+    from app.services.contacts import grant_whatsapp_consent, set_driver_phone
+
+    _, campaign, driver, profile, vehicle = create_assignment_ready_graph(db_sessionmaker)
+
+    async def consent() -> None:
+        async with db_sessionmaker() as session:
+            phone = await set_driver_phone(
+                session, user_id=driver.id, phone="+2348031234567", settings=settings
+            )
+            phone.verified_at = datetime.now(UTC)
+            await grant_whatsapp_consent(
+                session,
+                user_id=driver.id,
+                purpose="campaign_assignment_offer",
+                notice_version="synthetic-notice-v1",
+            )
+            await session.commit()
+
+    asyncio.run(consent())
     assignment_id = post_assignment(db_client, campaign, profile, vehicle).json()["id"]
+    tasks_path = "/api/v1/admin/manual-driver-contact-tasks"
+
+    def open_calls() -> int:
+        listed = db_client.get(
+            tasks_path, headers=admin_headers(db_client), params={"open_only": True}
+        )
+        return listed.json()["total"]
+
+    def offer_notice() -> dict:
+        feed = db_client.get("/api/v1/notifications", headers=driver_headers(db_client)).json()
+        return next(item for item in feed["items"] if item["type_key"] == "assignment_offered")
+
+    assert open_calls() == 1
+    assert "accept or decline" in offer_notice()["body"]
+    create_test_user(
+        db_sessionmaker, email="compliance-only@example.com", staff_departments=["compliance"]
+    )
+    refused = db_client.post(
+        f"/api/v1/admin/campaign-assignments/{assignment_id}/cancel",
+        headers=auth_headers(db_client, "compliance-only@example.com", PASSWORD),
+        json={"reason": "wrong department"},
+    )
+    assert refused.status_code == http_status.HTTP_403_FORBIDDEN, refused.text
+    assert fetch_assignments(db_sessionmaker)[0].status == CampaignAssignmentStatus.OFFERED.value
+    assert open_calls() == 1
+    assert "accept or decline" in offer_notice()["body"]
 
     response = db_client.post(
         f"/api/v1/admin/campaign-assignments/{assignment_id}/cancel",
@@ -1759,10 +1816,37 @@ def test_admin_cannot_cancel_a_complete_offered_assignment(
         json={"reason": "operator correction"},
     )
 
-    assert response.status_code == http_status.HTTP_409_CONFLICT
-    assert response.json()["error"]["code"] == "OFFER_DECISION_REQUIRED"
-    assert fetch_assignments(db_sessionmaker)[0].status == CampaignAssignmentStatus.OFFERED.value
-    assert [event.event_type for event in fetch_activation_events(db_sessionmaker)] == ["assigned"]
+    assert response.status_code == http_status.HTTP_200_OK, response.text
+    assert fetch_assignments(db_sessionmaker)[0].status == CampaignAssignmentStatus.CANCELLED.value
+    assert [event.event_type for event in fetch_activation_events(db_sessionmaker)] == [
+        "assigned",
+        "cancelled",
+    ]
+    assert fetch_reservations_for_assignment(db_sessionmaker, UUID(assignment_id)) == []
+    offers = db_client.get("/api/v1/driver/campaign-assignments", headers=driver_headers(db_client))
+    assert offers.json()["total"] == 0 or all(
+        item["status"] != "offered" for item in offers.json()["items"]
+    )
+    activity = db_client.get(
+        "/api/v1/admin/activity",
+        headers=admin_headers(db_client),
+        params={"record_type": "campaign", "record_id": str(campaign.id)},
+    ).json()["items"]
+    closing = {"admin.campaign_assignment.withdrawn", "admin.campaign_assignment.cancelled"}
+    withdrawn = [row for row in activity if row["action"] in closing]
+    assert [(row["action"], row["details"]["status_before"]) for row in withdrawn] == [
+        ("admin.campaign_assignment.withdrawn", "offered")
+    ]
+    notice = offer_notice()
+    assert notice["title"].endswith("Job offer withdrawn")
+    assert "accept" not in notice["body"]
+    assert open_calls() == 0
+    history = db_client.get(
+        tasks_path, headers=admin_headers(db_client), params={"history": True}
+    ).json()["items"]
+    assert [(task["event_key"], task["status"]) for task in history] == [
+        (f"assignment:offered:v1:{assignment_id}", "open")
+    ]
 
 
 def test_concurrent_accept_decline_has_one_terminal_decision_postgres(

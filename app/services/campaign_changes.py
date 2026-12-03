@@ -164,6 +164,9 @@ async def _locked_campaign(
     )
     if campaign is None:
         raise _error("CAMPAIGN_NOT_FOUND", "Campaign was not found", 404)
+    if campaign.status == CampaignStatus.CANCELLED.value:
+        # REQ-346 round 2: changes left on a cancelled campaign are refused.
+        raise _error("CAMPAIGN_CANCELLED", "This campaign was cancelled")
     if campaign.status not in {
         CampaignStatus.APPROVED.value,
         CampaignStatus.ACTIVE.value,
@@ -324,9 +327,12 @@ async def _apply_if_funded(  # noqa: C901
     now = await database_clock(session)
     ensure_campaign_not_finished(campaign, now=now, action="changed")
     new_review = review_reason is not None and request.review_reason is None
+    # A change waiting for funding keeps its first review; any Operations login
+    # may apply it once funded (REQ-346 round 2, F7).
     if (
         review_reason is not None
         and request.review_reason is not None
+        and request.status != CampaignChangeStatus.PENDING_FUNDING.value
         and (request.review_reason != review_reason or request.reviewed_by_user_id != actor_user_id)
     ):
         raise _error(

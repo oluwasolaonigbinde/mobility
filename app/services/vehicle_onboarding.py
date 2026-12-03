@@ -1,8 +1,9 @@
 import hashlib
 import json
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, time, timedelta
 from uuid import UUID, uuid4
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import func, select, text
 from sqlalchemy.exc import IntegrityError
@@ -50,6 +51,9 @@ class VehicleStageView:
     submission: VehicleEvidenceSubmission | None
     decision: VehicleEvidenceReviewDecision | None
     document_file_ids: dict[str, UUID]
+
+
+LAGOS = ZoneInfo("Africa/Lagos")
 
 
 def _error(code: str, message: str, status_code: int) -> AppError:
@@ -251,18 +255,29 @@ async def reconcile_application_approval(
     actor_user_id: UUID,
     source_entity_type: str,
     source_entity_id: UUID,
+    settings: Settings | None = None,
 ) -> None:
-    """Converge a locked application using current approvals, including exact retries."""
+    """Converge a locked application using current approvals, including exact
+    retries. The decision that approves it also sends the account setup link,
+    once (a retry finds the application already approved and sends nothing)."""
     if await reconcile_driver_work_eligibility(
         session, driver_profile_id=application.driver_profile_id
+    ) and await terminalize_driver_application(
+        session,
+        application=application,
+        terminal_status=DriverApplicationStatus.APPROVED,
+        actor_user_id=actor_user_id,
+        source_entity_type=source_entity_type,
+        source_entity_id=source_entity_id,
     ):
-        await terminalize_driver_application(
+        from app.core.config import get_settings
+        from app.services.driver_account_setup import send_account_setup_on_approval
+
+        await send_account_setup_on_approval(
             session,
             application=application,
-            terminal_status=DriverApplicationStatus.APPROVED,
-            actor_user_id=actor_user_id,
-            source_entity_type=source_entity_type,
-            source_entity_id=source_entity_id,
+            reviewer_user_id=actor_user_id,
+            settings=settings or get_settings(),
         )
 
 
@@ -622,6 +637,26 @@ def _decision_fingerprint(
     ).hexdigest()
 
 
+def approval_valid_until(payload: VehicleReviewDecisionCreate) -> datetime:
+    """The approval's end: the last moment (Nigeria time) of the earliest document
+    expiry date the reviewer entered, unless an explicit end is given. There is
+    no default validity period."""
+    if payload.valid_until is not None:
+        return payload.valid_until
+    dates = [item.expires_on for item in payload.document_reviews.values() if item.expires_on]
+    if not dates:
+        raise _error(
+            "VEHICLE_DOCUMENT_EXPIRY_REQUIRED",
+            "Enter the documents' expiry dates to approve this car",
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+        )
+    # The last moment of the entered day, so the car is approved through it
+    # and every display shows that date (walk fault 12).
+    return datetime.combine(min(dates) + timedelta(days=1), time.min, LAGOS) - timedelta(
+        microseconds=1
+    )
+
+
 def _validate_decision(payload: VehicleReviewDecisionCreate, *, now: datetime) -> None:
     confirmations = (
         payload.owner_match_confirmed,
@@ -631,11 +666,11 @@ def _validate_decision(payload: VehicleReviewDecisionCreate, *, now: datetime) -
         payload.documents_readable_confirmed,
     )
     if payload.decision == KycSubmissionStatus.APPROVED:
+        valid_until = approval_valid_until(payload)
         if (
             payload.reason_code != VehicleReviewReason.COMPLETE_CURRENT_EVIDENCE
             or not all(confirmations)
-            or payload.valid_until is None
-            or payload.valid_until <= now
+            or valid_until <= now
         ):
             raise _error(
                 "VEHICLE_APPROVAL_FACTS_REQUIRED",
@@ -796,6 +831,7 @@ async def review_application_vehicle(  # noqa: C901
             actor_user_id=actor_user_id,
             source_entity_type="vehicle_evidence_submission",
             source_entity_id=submission.id,
+            settings=settings,
         )
         return retry_view
     current = await _latest_submission(session, vehicle.id, lock=True)
@@ -867,7 +903,11 @@ async def review_application_vehicle(  # noqa: C901
         document_reviews = {
             key: item.model_dump(mode="json") for key, item in payload.document_reviews.items()
         }
-        valid_until = payload.valid_until
+        valid_until = (
+            approval_valid_until(payload)
+            if payload.decision == KycSubmissionStatus.APPROVED
+            else payload.valid_until
+        )
     decision = VehicleEvidenceReviewDecision(
         submission_id=submission.id,
         sequence=sequence,
@@ -904,6 +944,7 @@ async def review_application_vehicle(  # noqa: C901
         actor_user_id=actor_user_id,
         source_entity_type="vehicle_evidence_submission",
         source_entity_id=submission.id,
+        settings=settings,
     )
     await create_audit_event(
         session,
@@ -980,8 +1021,9 @@ async def expire_due_vehicle_approvals(session: AsyncSession, *, limit: int = 10
         application_id = await session.scalar(
             select(DriverApplication.id).where(DriverApplication.driver_profile_id == profile.id)
         )
-        if application_id is None:
-            continue
+        # As in the manual review: a driver without an application is decided
+        # on their profile.
+        authority_id = application_id or profile.id
         from app.services.document_reviews import document_outcomes
 
         request_id = uuid4()
@@ -991,7 +1033,7 @@ async def expire_due_vehicle_approvals(session: AsyncSession, *, limit: int = 10
             reason_code=VehicleReviewReason.EXPIRED_EVIDENCE,
         )
         fingerprint = _decision_fingerprint(
-            application_id=application_id,
+            application_id=authority_id,
             submission_id=submission.id,
             payload=payload,
         )
@@ -1024,7 +1066,8 @@ async def expire_due_vehicle_approvals(session: AsyncSession, *, limit: int = 10
             entity_type="vehicle_evidence_submission",
             entity_id=str(submission.id),
             metadata={
-                "application_id": str(application_id),
+                "application_id": str(application_id) if application_id else None,
+                "driver_profile_id": str(profile.id),
                 "vehicle_id": str(vehicle.id),
                 "version": submission.version,
                 "sequence": latest.sequence + 1,

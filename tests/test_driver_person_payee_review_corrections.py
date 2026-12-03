@@ -96,7 +96,7 @@ def test_approval_requires_actual_exact_current_review_reads(
     )
     assert denied.status_code == 403
     approval = db_client.post(
-        f"/api/v1/admin/driver-applications/{application.id}/person-payee-decision",
+        f"/api/v1/admin/drivers/{application.driver_profile_id}/documents/person-payee-decision",
         headers=auth_headers(db_client, admin.email, PASSWORD),
         json=_approval_payload(
             _current_submission_id(db_sessionmaker, application.driver_profile_id)
@@ -128,7 +128,7 @@ def test_approval_requires_actual_exact_current_review_reads(
     assert verified.status_code == 200
 
     response = db_client.post(
-        f"/api/v1/admin/driver-applications/{application.id}/person-payee-decision",
+        f"/api/v1/admin/drivers/{application.driver_profile_id}/documents/person-payee-decision",
         headers=headers,
         json=_approval_payload(
             _current_submission_id(db_sessionmaker, application.driver_profile_id)
@@ -145,7 +145,7 @@ def test_approval_requires_actual_exact_current_review_reads(
         files=files,
     )
     approved = db_client.post(
-        f"/api/v1/admin/driver-applications/{application.id}/person-payee-decision",
+        f"/api/v1/admin/drivers/{application.driver_profile_id}/documents/person-payee-decision",
         headers=headers,
         json=_approval_payload(
             _current_submission_id(db_sessionmaker, application.driver_profile_id)
@@ -207,7 +207,7 @@ def test_person_payee_approval_rejects_evidence_with_wrong_entity_type(
 
     asyncio.run(corrupt_entity_types())
     response = db_client.post(
-        f"/api/v1/admin/driver-applications/{application.id}/person-payee-decision",
+        f"/api/v1/admin/drivers/{application.driver_profile_id}/documents/person-payee-decision",
         headers=auth_headers(db_client, admin.email, PASSWORD),
         json=_approval_payload(
             _current_submission_id(db_sessionmaker, application.driver_profile_id)
@@ -313,7 +313,7 @@ def test_person_payee_approval_rejects_each_other_near_match_evidence(
 
     asyncio.run(corrupt_evidence())
     response = db_client.post(
-        f"/api/v1/admin/driver-applications/{application.id}/person-payee-decision",
+        f"/api/v1/admin/drivers/{application.driver_profile_id}/documents/person-payee-decision",
         headers=auth_headers(db_client, admin.email, PASSWORD),
         json=_approval_payload(
             _current_submission_id(db_sessionmaker, application.driver_profile_id)
@@ -434,7 +434,7 @@ def test_historical_decision_retry_resolves_original_submission(
         "decision": "rejected",
         "reason_code": "unreadable_evidence",
     }
-    path = f"/api/v1/admin/driver-applications/{application.id}/person-payee-decision"
+    path = f"/api/v1/admin/drivers/{application.driver_profile_id}/documents/person-payee-decision"
     rejected = db_client.post(
         path,
         headers=auth_headers(db_client, admin.email, PASSWORD),
@@ -487,7 +487,7 @@ def test_resubmission_invalidates_every_stale_exact_review_read(
         files=files,
     )
     rejected = db_client.post(
-        f"/api/v1/admin/driver-applications/{application.id}/person-payee-decision",
+        f"/api/v1/admin/drivers/{application.driver_profile_id}/documents/person-payee-decision",
         headers=headers,
         json={
             "submission_id": _current_submission_id(db_sessionmaker, application.driver_profile_id),
@@ -544,7 +544,7 @@ def test_resubmission_invalidates_every_stale_exact_review_read(
         ).status_code
         == 200
     )
-    path = f"/api/v1/admin/driver-applications/{application.id}/person-payee-decision"
+    path = f"/api/v1/admin/drivers/{application.driver_profile_id}/documents/person-payee-decision"
     stale_documents = db_client.post(
         path,
         headers=headers,

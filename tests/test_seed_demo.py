@@ -1840,6 +1840,11 @@ def test_seed_business_ownership_and_applicant_financial_separation(
                 assert amount > 0, campaign.name
                 assert amount <= campaign.budget_amount, campaign.name
             statuses = {row.id: row.status for row in campaigns}
+            # D182: each seeded paused campaign carries its budget pause record.
+            seeded_pauses = await session.scalar(
+                select(func.count()).select_from(BudgetCampaignTransition)
+            )
+            assert seeded_pauses == sum(row.status == "paused" for row in campaigns)
             async with postgis_db_sessionmaker() as sweep:
                 evaluated = await sweep_campaign_budgets(sweep)
                 # Every budgeted campaign was actually evaluated, not skipped by an error.
@@ -1848,7 +1853,7 @@ def test_seed_business_ownership_and_applicant_financial_separation(
                 )
                 assert (
                     await sweep.scalar(select(func.count()).select_from(BudgetCampaignTransition))
-                    == 0
+                    == seeded_pauses
                 )
                 swept = {row.id: row.status for row in await sweep.scalars(select(Campaign))}
                 assert swept == statuses
@@ -2125,9 +2130,11 @@ def test_seed_business_ownership_and_applicant_financial_separation(
                 )
             )
             assert submission.status == "pending_review"
+            # Car approval belongs to Compliance (D181): use its seeded login.
             reviewer = await session.scalar(
-                select(User).where(User.role == "admin", User.status == "active").order_by(User.id)
+                select(User).where(User.email == "olumide.fashola@terraxmedia.com")
             )
+            assert reviewer.status == "active" and reviewer.staff_departments == ["compliance"]
             application = await session.scalar(
                 select(DriverApplication).where(
                     DriverApplication.driver_profile_id == car.driver_profile_id

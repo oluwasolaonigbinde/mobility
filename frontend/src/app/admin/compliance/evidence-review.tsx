@@ -1,0 +1,451 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { PortalIcon } from "@/components/brand/portal-icon";
+import {
+  ActionDialog,
+  DialogField,
+  MoreMenu,
+  type MoreItem,
+} from "@/components/staff/action-dialog";
+import { EvidenceTiles, type EvidenceItem } from "@/components/staff/evidence-viewer";
+import { ActionBar, Facts, Panel, ReviewLayout } from "@/components/staff/review-layout";
+import {
+  CAR_REASONS,
+  DOCUMENT_REASONS,
+  STAFF_DOCUMENTS,
+  documentLabel,
+} from "@/lib/staff/documents";
+import { loadPrivateFile } from "@/lib/staff/private-file";
+import { decideCarAction, decidePersonAction, revealEvidence, type Revealed } from "./actions";
+
+const SHOWN_FOR_MS = 60_000;
+
+export interface ReviewFact {
+  label: string;
+  value: ReactNode;
+}
+
+interface Common {
+  driverId: string;
+  submissionId: string;
+  documents: { kind: string; fileId: string }[];
+  /** Stable for this visit, so a repeated decision is one decision. */
+  requestIds: { approve: string; changes: string };
+  /** The queue item to open after deciding. */
+  after: string;
+  canDecide: boolean;
+  /** Secondary actions (Reject applicant). */
+  more?: MoreItem[];
+}
+
+export type EvidenceReviewProps = Common &
+  (
+    | {
+        mode: "person";
+        name: string;
+        person: ReviewFact[];
+        maskedNin?: string | null;
+        bankVersionId?: string | null;
+        bankChecked: boolean;
+        agreementRecorded: boolean;
+      }
+    | {
+        mode: "car";
+        vehicleId: string;
+        plate: string;
+        car: ReviewFact[];
+        driver: ReviewFact[];
+      }
+  );
+
+type Loaded = { url?: string; isPdf?: boolean; error?: string; loading?: boolean };
+
+/**
+ * A driver's person-and-bank stage, or one car: documents on the left, the facts to
+ * compare on the right, one Show that makes every read the decision needs, and the
+ * decision bar.
+ */
+export function EvidenceReview(props: EvidenceReviewProps) {
+  const [files, setFiles] = useState<Record<string, Loaded>>({});
+  const [secrets, setSecrets] = useState<Pick<Revealed, "nin" | "bank">>({});
+  const [visible, setVisible] = useState(false);
+  const [loading, setLoading] = useState(false);
+  /** Show was pressed: the reviewer may ask for changes, whatever loaded. */
+  const [asked, setAsked] = useState(false);
+  /** Everything the reviewer has actually seen this visit; it outlasts the view hiding. */
+  const [seen, setSeen] = useState<ReadonlySet<string>>(new Set());
+  /** Expiry dates read off the documents, by document. */
+  const [dates, setDates] = useState<Record<string, string>>({});
+  const [problem, setProblem] = useState<string>();
+  const urls = useRef<string[]>([]);
+  const generation = useRef(0);
+
+  const hide = useCallback(() => {
+    generation.current += 1;
+    urls.current.forEach((url) => URL.revokeObjectURL(url));
+    urls.current = [];
+    setFiles({});
+    setSecrets({});
+    setVisible(false);
+    setLoading(false);
+  }, []);
+
+  useEffect(() => {
+    if (!visible) return;
+    const timer = window.setTimeout(hide, SHOWN_FOR_MS);
+    const away = () => {
+      if (document.visibilityState !== "visible") hide();
+    };
+    window.addEventListener("pagehide", hide);
+    document.addEventListener("visibilitychange", away);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("pagehide", hide);
+      document.removeEventListener("visibilitychange", away);
+    };
+  }, [visible, hide]);
+
+  useEffect(() => () => urls.current.forEach((url) => URL.revokeObjectURL(url)), []);
+
+  async function show(only?: string) {
+    const run = ++generation.current;
+    const wanted = props.documents.filter((doc) => !only || doc.kind === only);
+    setLoading(true);
+    setProblem(undefined);
+    setAsked(true);
+    setVisible(true);
+    setFiles((current) => ({
+      ...current,
+      ...Object.fromEntries(wanted.map((doc) => [doc.kind, { loading: true }])),
+    }));
+    const revealed = await revealEvidence({
+      purpose: props.mode === "person" ? "person_payee_approval" : "vehicle_approval",
+      submissionId: props.submissionId,
+      withNin: props.mode === "person" && !only,
+      bankVersionId:
+        props.mode === "person" && !only ? (props.bankVersionId ?? undefined) : undefined,
+      files: wanted,
+    }).catch(() => ({ files: {}, error: "Couldn't reach the server. Try again." }) as Revealed);
+    if (run !== generation.current) return;
+    if (revealed.error) {
+      setProblem(revealed.error);
+      setLoading(false);
+      setFiles({});
+      setVisible(false);
+      return;
+    }
+    if (!only) setSecrets({ nin: revealed.nin, bank: revealed.bank });
+    const loaded = await Promise.all(
+      wanted.map(async (doc) => {
+        const signed = revealed.files[doc.kind];
+        if (!signed?.url) return [doc.kind, { error: signed?.error ?? "Couldn't load" }] as const;
+        const file = await loadPrivateFile(signed.url);
+        if ("url" in file) urls.current.push(file.url);
+        return [doc.kind, file] as const;
+      }),
+    );
+    if (run !== generation.current) return;
+    setFiles((current) => ({ ...current, ...Object.fromEntries(loaded) }));
+    setLoading(false);
+    setSeen((current) => {
+      const next = new Set(current);
+      for (const [kind, file] of loaded) if ("url" in file) next.add(kind);
+      if (revealed.nin?.value) next.add("nin");
+      if (revealed.bank && "number" in revealed.bank) next.add("bank");
+      return next;
+    });
+  }
+
+  /** The file arrived but the browser can't show it, so it has not been seen. */
+  function unreadable(kind: string) {
+    setFiles((current) => ({ ...current, [kind]: { error: "Can't be shown" } }));
+    setSeen((current) => new Set([...current].filter((item) => item !== kind)));
+  }
+
+  const unseen = props.documents.filter((doc) => !seen.has(doc.kind)).map((doc) => doc.kind);
+  // Approval needs every document, and a person's NIN and bank details, actually seen.
+  const shown =
+    asked &&
+    !unseen.length &&
+    (props.mode === "car" || (seen.has("nin") && (!props.bankVersionId || seen.has("bank"))));
+
+  const tiles: EvidenceItem[] = props.documents.map((doc) => {
+    const file = files[doc.kind];
+    return {
+      key: doc.kind,
+      label: documentLabel(doc.kind),
+      state: file?.loading ? "loading" : file?.url ? "ready" : file?.error ? "error" : "hidden",
+      url: file?.url,
+      isPdf: file?.isPdf,
+      field:
+        props.canDecide && STAFF_DOCUMENTS[doc.kind]?.expires ? (
+          <label className="staff-field staff-tile-field">
+            <span className="staff-field-label">Expires</span>
+            <input
+              type="date"
+              aria-label={`${documentLabel(doc.kind)} expires`}
+              value={dates[doc.kind] ?? ""}
+              onChange={(event) =>
+                setDates((current) => ({ ...current, [doc.kind]: event.target.value }))
+              }
+            />
+          </label>
+        ) : undefined,
+    };
+  });
+  // A car can't be approved without them; a licence's date is optional.
+  const undated =
+    props.mode === "car" &&
+    props.documents.some((doc) => STAFF_DOCUMENTS[doc.kind]?.expires && !dates[doc.kind]);
+  const failed = Object.values(files).some((file) => file.error);
+  const secretFailed =
+    Boolean(secrets.nin && "error" in secrets.nin && secrets.nin.error) ||
+    Boolean(secrets.bank && "error" in secrets.bank);
+
+  const showButton = (
+    <button
+      type="button"
+      className="staff-btn staff-btn-secondary"
+      aria-pressed={visible}
+      disabled={loading}
+      onClick={() => (visible ? hide() : show())}
+    >
+      <PortalIcon name={visible ? "eyeOff" : "eye"} />
+      {loading ? "Showing…" : visible ? "Hide" : "Show"}
+    </button>
+  );
+
+  const hiddenValue = <span className="text-faint">Hidden</span>;
+  const kinds = props.documents.map((doc) => doc.kind).join(",");
+
+  let blocked: string | undefined;
+  if (props.mode === "person" && !props.bankChecked) blocked = "Waiting for Finance's bank check.";
+  else if (props.mode === "person" && !props.agreementRecorded)
+    blocked = "Driver agreement not recorded.";
+  else if (undated) blocked = "Add the expiry dates to approve.";
+  const status = problem
+    ? problem
+    : loading
+      ? undefined
+      : failed || secretFailed
+        ? "Some details didn't load. Try again."
+        : !shown
+          ? "Show the documents to decide."
+          : blocked;
+
+  const decision =
+    props.mode === "person" ? (
+      <>
+        <Panel title="Person">
+          <Facts
+            stack
+            items={[
+              ...props.person,
+              {
+                label: "NIN",
+                private: true,
+                value: secrets.nin?.value ? (
+                  <span className="staff-secret">{secrets.nin.value}</span>
+                ) : secrets.nin?.error ? (
+                  <span className="text-coral">{secrets.nin.error}</span>
+                ) : (
+                  (props.maskedNin ?? hiddenValue)
+                ),
+              },
+            ]}
+          />
+        </Panel>
+        <Panel title="Bank">
+          <Facts
+            stack
+            items={
+              secrets.bank && "error" in secrets.bank
+                ? [
+                    {
+                      label: "Account",
+                      value: <span className="text-coral">{secrets.bank.error}</span>,
+                    },
+                  ]
+                : [
+                    {
+                      label: "Account name",
+                      private: true,
+                      value:
+                        secrets.bank && "name" in secrets.bank ? secrets.bank.name : hiddenValue,
+                    },
+                    {
+                      label: "Bank",
+                      private: true,
+                      value:
+                        secrets.bank && "bank" in secrets.bank ? secrets.bank.bank : hiddenValue,
+                    },
+                    {
+                      label: "Account number",
+                      private: true,
+                      value:
+                        secrets.bank && "number" in secrets.bank ? (
+                          <span className="staff-secret">{secrets.bank.number}</span>
+                        ) : (
+                          hiddenValue
+                        ),
+                    },
+                  ]
+            }
+          />
+        </Panel>
+      </>
+    ) : (
+      <>
+        <Panel title="Car">
+          <Facts stack items={props.car} />
+        </Panel>
+        <Panel title="Driver">
+          <Facts stack items={props.driver} />
+        </Panel>
+      </>
+    );
+
+  const hidden: Record<string, string> =
+    props.mode === "person"
+      ? {
+          driver_id: props.driverId,
+          submission_id: props.submissionId,
+          kinds,
+          name: props.name,
+        }
+      : {
+          driver_id: props.driverId,
+          vehicle_id: props.vehicleId,
+          submission_id: props.submissionId,
+          kinds,
+          plate: props.plate,
+        };
+  const action = props.mode === "person" ? decidePersonAction : decideCarAction;
+  const subject = props.mode === "person" ? props.name : props.plate;
+
+  return (
+    <>
+      <ReviewLayout
+        evidence={
+          <Panel title="Documents" action={showButton}>
+            <EvidenceTiles
+              label="Documents"
+              items={tiles}
+              onRetry={(kind) => void show(kind)}
+              onUnreadable={unreadable}
+            />
+          </Panel>
+        }
+        decision={decision}
+      />
+      {props.canDecide ? (
+        <ActionBar status={status}>
+          {props.more?.length ? <MoreMenu items={props.more} /> : null}
+          <ActionDialog
+            label="Ask for changes"
+            variant="secondary"
+            title="Ask for changes"
+            confirmLabel="Send to driver"
+            action={action}
+            hidden={{ ...hidden, intent: "changes", client_request_id: props.requestIds.changes }}
+            next={props.after}
+            disabled={!asked}
+          >
+            <ChangesFields mode={props.mode} documents={props.documents} unseen={unseen} />
+          </ActionDialog>
+          <ActionDialog
+            label="Approve"
+            title={`Approve ${subject}?`}
+            confirmLabel="Approve"
+            action={action}
+            hidden={{
+              ...hidden,
+              ...Object.fromEntries(
+                Object.entries(dates).map(([kind, date]) => [`expires_${kind}`, date]),
+              ),
+              intent: "approve",
+              client_request_id: props.requestIds.approve,
+            }}
+            next={props.after}
+            disabled={!shown || Boolean(blocked)}
+          />
+        </ActionBar>
+      ) : null}
+    </>
+  );
+}
+
+/**
+ * What needs a new copy, and why. A person's NIN and bank details go one at a time. A
+ * document the reviewer hasn't seen can't be left accepted, so it must be ticked.
+ */
+function ChangesFields({
+  mode,
+  documents,
+  unseen,
+}: {
+  mode: "person" | "car";
+  documents: { kind: string }[];
+  unseen: string[];
+}) {
+  const [picked, setPicked] = useState<string[]>([]);
+  const options = [
+    ...(mode === "person" ? [{ value: "nin", label: "NIN" }] : []),
+    ...documents.map((doc) => ({ value: doc.kind, label: documentLabel(doc.kind) })),
+    ...(mode === "person" ? [{ value: "bank", label: "Bank details" }] : []),
+  ];
+  const documentPicked = picked.some((value) => value !== "nin" && value !== "bank");
+  const needsReason = mode === "car" || documentPicked;
+  const reasons = mode === "car" ? CAR_REASONS : DOCUMENT_REASONS;
+  return (
+    <>
+      <fieldset className="staff-fieldset">
+        <legend>What needs changing</legend>
+        <div className="staff-checks">
+          {options.map((option) => {
+            const exclusive =
+              (option.value === "nin" && picked.includes("bank")) ||
+              (option.value === "bank" && picked.includes("nin"));
+            return (
+              <label key={option.value} className="staff-check">
+                <input
+                  type="checkbox"
+                  name="item"
+                  value={option.value}
+                  disabled={exclusive}
+                  required={unseen.includes(option.value)}
+                  onChange={(event) =>
+                    setPicked((current) =>
+                      event.target.checked
+                        ? [...current, option.value]
+                        : current.filter((value) => value !== option.value),
+                    )
+                  }
+                />
+                {option.label}
+                {unseen.includes(option.value) ? (
+                  <span className="text-muted text-sm">Not loaded</span>
+                ) : null}
+              </label>
+            );
+          })}
+        </div>
+      </fieldset>
+      {needsReason ? (
+        <DialogField label="Reason">
+          <select name="reason" required defaultValue="" aria-label="Reason">
+            <option value="" disabled>
+              Choose
+            </option>
+            {reasons.map((reason) => (
+              <option key={reason.value} value={reason.value}>
+                {reason.label}
+              </option>
+            ))}
+          </select>
+        </DialogField>
+      ) : null}
+    </>
+  );
+}

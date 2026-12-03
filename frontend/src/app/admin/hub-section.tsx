@@ -40,34 +40,3 @@ export function HubNav({ sections }: { sections: { id: string; title: string }[]
     </nav>
   );
 }
-export function HubChecklist({
-  title,
-  items,
-}: {
-  title: string;
-  items: { label: string; state: string; section: string; done?: boolean }[];
-}) {
-  return (
-    <div className="mb-6">
-      <h2 className="font-display mb-3 text-xl font-semibold">{title}</h2>
-      <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-        {items.map((item) => (
-          <li key={item.label}>
-            <Link
-              href={`#${item.section}`}
-              className="border-edge hover:bg-raised flex h-full items-start gap-2 rounded-lg border p-3 text-sm"
-            >
-              <span aria-hidden className={item.done ? "text-green" : "text-amber"}>
-                {item.done ? "✓" : "○"}
-              </span>
-              <span>
-                <span className="block font-medium">{item.label}</span>
-                <span className="text-muted text-xs">{item.state}</span>
-              </span>
-            </Link>
-          </li>
-        ))}
-      </ul>
-    </div>
-  );
-}

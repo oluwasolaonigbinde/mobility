@@ -482,6 +482,8 @@ docker compose logs -f worker
 docker compose stop worker
 ```
 
+The same worker runs `sweep_ready_assignment_starts` every `WORKER_SWEEP_INTERVAL_MINUTES` (REQ-346 round 2, amends D116): it starts each accepted job whose campaign has started (not cancelled or ended) and that has approved installation photos (its newest approved revision, even while replacements are in review), through the same transaction as a staff activation with no staff actor (audit actions `system.campaign_assignment.activated` and `system.campaign.activated`). Each job runs in its own transaction; a job refused by any activation check (funding, production, eligibility, a suspended or disabled driver login, exclusivity) rolls back with no reservation and stays on Operations' Jobs to start list. Each run walks the list oldest photo approval first in pages of 100, past blocked jobs, and stops after 1,000 attempts; the rest wait for the next run. The job result reports `started` and `blocked` counts; a persistent `blocked` count is work for Operations or Finance, not a worker fault.
+
 The worker publishes no host port. Settings: `WORKER_SWEEP_INTERVAL_MINUTES` (default `5`; must be a divisor of 60 between 1 and 60 — anything else fails Settings validation at startup), `WORKER_SWEEP_BATCH_SIZE` (default `25` trips per sweep), and `TRIP_SEAL_GRACE_SECONDS` (default `600` — how long an incomplete/legacy trip end waits for late GPS batches before the seal sweep finalizes it).
 
 REQ-180 adds immediate `scan_file` and `deliver_email` jobs after successful outer
@@ -562,6 +564,8 @@ Manual receipt handling records then confirms the exact expected amount and
 currency before allocation. Mismatches remain recorded. Budget checks retain
 D104's accepted-price exception, 80/95 warnings and strict-above-100 pause;
 resume requires a reason and changed funding/budget facts. No automatic resume.
+A budget pause is the only pause: there is no operational pause or resume
+(REQ-346 round 2).
 
 Late GPS uploads are admitted before pay has been calculated for any affected
 Nigeria day. Otherwise the signed acknowledgement drops the batch and the
@@ -712,6 +716,14 @@ The volume reset is destructive and is for local demo/e2e data only. CI uses a f
 ## Demo seed
 
 `python -m app.seeds.demo` introspects the live Alembic head and is deterministic and append-only for a given seed namespace. Rerunning it must not duplicate trips or rewrite existing ledger amounts. `F7_SEED_MAX_TRIPS_PER_DAY` controls density: local default `2`; CI uses `1` so its deterministic key set is a strict subset. Staging is in the seed's production-environment denylist, so setting `ALLOW_DEMO_SEED` alone does not permit a staging seed. Do not weaken that guard without written approval and a disposable database.
+
+**Repairing campaign review history on an already seeded database.** Starting a job needs the campaign's approved review. Older seeds wrote approved, active and paused campaigns without one, so their new jobs could never start. Without reseeding, run this inside the API container with the same environment as the seed:
+
+```bash
+docker compose exec -T -e ALLOW_DEMO_SEED=true api python -m app.seeds.campaign_reviews
+```
+
+It only touches campaigns the seed wrote (their metadata has `demo: true` and a seed version, `slice_12_v1` or `f7_rich_v1`) that are approved, active or paused and have no review history at all. A campaign anyone created through the app, or one with any review event (a submission, a rejection), is never touched. For each such campaign it writes two `campaign_review_events` rows: the advertiser's submission (with the campaign's review snapshot), dated at the campaign's creation, and the approval bound to it, an hour later, by the seeded Operations login. It writes nothing else. A second run writes nothing. The demo seed runs the same step at its end.
 
 Measurements from the 12 Jul 2026 local Docker/PostGIS verification host:
 

@@ -1,17 +1,24 @@
-from typing import Annotated
+from datetime import datetime
+from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Query, status
+from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.v1.dependencies import DriverUserDependency, SessionDependency, staff
+from app.api.v1.dependencies import (
+    DriverUserDependency,
+    SessionDependency,
+    SettingsDependency,
+    staff,
+)
 from app.core.errors import AppError
 from app.core.staff_access import Capability
 from app.models.driver import DriverOnboardingStatus, DriverProfile
-from app.models.user import User
+from app.models.user import User, UserStatus
+from app.schemas.driver_applications import DriverApplicationCreate
 from app.schemas.drivers import (
     AdminDriverProfileRead,
     DriverProfileAdminUpdate,
-    DriverProfileCreate,
     DriverProfileListResponse,
     DriverProfileRead,
     DriverProfileSelfUpdate,
@@ -19,7 +26,7 @@ from app.schemas.drivers import (
 from app.services.admin_authorization import require_active_admin
 from app.services.audit import create_audit_event
 from app.services.drivers import (
-    create_driver_profile,
+    driver_row_context,
     get_driver_profile_with_user,
     get_required_driver_profile_with_user_by_user_id,
     list_driver_profiles,
@@ -46,11 +53,27 @@ def driver_profile_response(profile: DriverProfile, user: User) -> DriverProfile
     )
 
 
-def admin_driver_profile_response(profile: DriverProfile, user: User) -> AdminDriverProfileRead:
-    return AdminDriverProfileRead(
-        **driver_profile_response(profile, user).model_dump(),
-        metadata=profile.profile_metadata,
-    )
+async def admin_driver_profile_responses(
+    session: AsyncSession,
+    rows: list[tuple[DriverProfile, User, datetime | None]],
+) -> list[AdminDriverProfileRead]:
+    context = await driver_row_context(session, [profile.id for profile, _user, _since in rows])
+    return [
+        AdminDriverProfileRead(
+            **driver_profile_response(profile, user).model_dump(),
+            metadata=profile.profile_metadata,
+            login_status=UserStatus(user.status),
+            waiting_since=waiting_since,
+            **context[profile.id],
+        )
+        for profile, user, waiting_since in rows
+    ]
+
+
+async def admin_driver_profile_response(
+    session: AsyncSession, profile: DriverProfile, user: User
+) -> AdminDriverProfileRead:
+    return (await admin_driver_profile_responses(session, [(profile, user, None)]))[0]
 
 
 @router.get(
@@ -93,30 +116,51 @@ async def patch_current_driver_profile(
 
 
 @router.post(
-    "/admin/drivers/{user_id}/profile",
+    "/admin/drivers",
     response_model=AdminDriverProfileRead,
     status_code=status.HTTP_201_CREATED,
-    summary="Create a driver profile",
+    summary="Add a driver by starting their application",
 )
-async def admin_create_driver_profile(
-    user_id: UUID,
-    payload: DriverProfileCreate,
+async def admin_add_driver(
+    payload: DriverApplicationCreate,
     current_user: Annotated[User, staff(Capability.DRIVERS_MANAGE)],
     session: SessionDependency,
+    settings: SettingsDependency,
 ) -> AdminDriverProfileRead:
-    # REQ-346 U11: recheck the capability under a lock in this transaction.
+    """Staff add a driver exactly as if they had applied (REQ-346 round 2,
+    narrows D62): the same registration service Apply uses creates an invited
+    login, a pending profile and a pending application, and the driver is
+    emailed the standard continuation link. They finish through Apply, pass
+    Finance's and Compliance's checks, and get the set-up link on approval."""
+    from app.services.driver_applications import (
+        issue_driver_application_access,
+        submit_driver_application,
+    )
+    from app.services.email_availability import APPLICATION_UNAVAILABLE, require_email
+
     await require_active_admin(session, current_user.id, capability=Capability.DRIVERS_MANAGE)
-    profile, user = await create_driver_profile(session, user_id, payload)
+    require_email(settings, APPLICATION_UNAVAILABLE)
+    result = await submit_driver_application(session, payload)
+    application = result.application
+    if application is None:
+        raise AppError(
+            "DUPLICATE_EMAIL",
+            "That email already has a login.",
+            status_code=status.HTTP_409_CONFLICT,
+        )
     await create_audit_event(
         session,
         actor_user_id=current_user.id,
-        action="admin.driver_profile.created",
-        entity_type="driver_profile",
-        entity_id=str(profile.id),
-        metadata={"user_id": str(user.id), "onboarding_status": profile.onboarding_status},
+        action="admin.driver_application.created",
+        entity_type="driver_application",
+        entity_id=str(application.id),
+        metadata={"status": application.status, "source": "staff"},
     )
+    await issue_driver_application_access(session, application=application, settings=settings)
     await session.commit()
-    return admin_driver_profile_response(profile, user)
+    row = await get_driver_profile_with_user(session, application.driver_profile_id)
+    assert row is not None
+    return await admin_driver_profile_response(session, *row)
 
 
 @router.get(
@@ -133,7 +177,12 @@ async def admin_list_driver_profiles(
     country_code: Annotated[str | None, Query(min_length=2, max_length=2)] = None,
     service_city: str | None = None,
     q: Annotated[str | None, Query(max_length=120)] = None,
+    stage: Literal["applied", "approved", "available", "on_a_job"] | None = None,
+    review: Literal["person", "bank_check"] | None = None,
 ) -> DriverProfileListResponse:
+    """`stage` totals equal the Overview driver pipeline; `review=person` is
+    Compliance's people and `review=bank_check` Finance's bank checks (oldest
+    first, with `waiting_since`)."""
     del current_user
     profiles, total = await list_driver_profiles(
         session,
@@ -143,9 +192,11 @@ async def admin_list_driver_profiles(
         country_code=country_code,
         service_city=service_city,
         q=q,
+        stage=stage,
+        review=review,
     )
     return DriverProfileListResponse(
-        items=[admin_driver_profile_response(profile, user) for profile, user in profiles],
+        items=await admin_driver_profile_responses(session, profiles),
         total=total,
         limit=limit,
         offset=offset,
@@ -171,7 +222,7 @@ async def admin_get_driver_profile(
             status_code=status.HTTP_404_NOT_FOUND,
         )
     profile, user = row
-    return admin_driver_profile_response(profile, user)
+    return await admin_driver_profile_response(session, profile, user)
 
 
 @router.patch(
@@ -207,7 +258,15 @@ async def admin_update_driver_profile(
         action="admin.driver_profile.updated",
         entity_type="driver_profile",
         entity_id=str(profile.id),
-        metadata={"changed_fields": changed_fields},
+        metadata={
+            "changed_fields": changed_fields,
+            # REQ-346 round 2: the typed status record activity shows.
+            **(
+                {"status_after": profile.onboarding_status}
+                if "onboarding_status" in changed_fields
+                else {}
+            ),
+        },
     )
     await session.commit()
-    return admin_driver_profile_response(profile, user)
+    return await admin_driver_profile_response(session, profile, user)

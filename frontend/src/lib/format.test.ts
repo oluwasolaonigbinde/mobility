@@ -95,6 +95,24 @@ describe("formatDateTime", () => {
       }
     },
   );
+  it.each(["UTC", "America/Los_Angeles", "Asia/Tokyo"])(
+    "shows a car approved until 31 Aug as 31 Aug under %s (stored as that day's last moment)",
+    async (host) => {
+      const previous = process.env.TZ;
+      process.env.TZ = host;
+      try {
+        vi.resetModules();
+        const { formatDate } = await import("./format");
+        // The server keeps the last moment of the entered day, Nigeria time.
+        expect(formatDate("2027-08-31T22:59:59.999999Z")).toBe("31 Aug 2027");
+        // One moment later is already the next day in Nigeria.
+        expect(formatDate("2027-08-31T23:00:00Z")).toBe("1 Sept 2027");
+      } finally {
+        if (previous === undefined) delete process.env.TZ;
+        else process.env.TZ = previous;
+      }
+    },
+  );
   it("shows the wall-clock time for rate-flip instants", () => {
     const out = formatDateTime("2026-08-15T09:30:00Z");
     expect(out).toMatch(/2026/);

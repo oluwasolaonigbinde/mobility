@@ -271,7 +271,7 @@ export default async function SupportPage({ searchParams }: { searchParams: Prom
                     <div className="border-edge mb-3 rounded-lg border p-4" key={item.id}>
                       <Link
                         className="text-cyan underline"
-                        href={`/admin/drivers/${item.driver_profile_id}#phone`}
+                        href={`/admin/drivers/${item.driver_profile_id}`}
                       >
                         {item.driver_name ?? "Driver"}
                       </Link>

@@ -94,7 +94,9 @@ export function ConfirmationDialog({
         }
       }}
     >
+      {/* Each caller checks its own fields and words the problem through `error`. */}
       <form
+        noValidate
         onSubmit={(event) => {
           event.preventDefault();
           onConfirm();

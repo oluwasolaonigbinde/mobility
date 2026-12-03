@@ -3,7 +3,7 @@ from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
 import pytest
-from conftest import create_test_user
+from conftest import auth_headers, create_test_user
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from test_driver_applications import PASSWORD
@@ -149,7 +149,13 @@ def test_driver_account_setup_supersedes_replays_and_activates_atomically(
     db_client, db_sessionmaker, settings
 ) -> None:
     settings.driver_account_setup_public_url = "https://cardvert.example/driver-account-setup"
-    application, admin_headers = _approve(db_client, db_sessionmaker, settings)
+    application, admin_headers, requests = prepare(db_client, db_sessionmaker, settings)
+    for stage in ("person", "vehicle"):
+        path, body = requests[stage]
+        response = db_client.post(path, json=body, headers=admin_headers)
+        assert response.status_code == 200, response.text
+    # REQ-346 round 2 (B3): the approval itself sent the first link; staff
+    # then send it again twice (one exact retry).
     first_request = str(uuid4())
     first = db_client.post(
         f"/api/v1/admin/driver-applications/{application.id}/account-setup",
@@ -169,6 +175,11 @@ def test_driver_account_setup_supersedes_replays_and_activates_atomically(
     assert first.status_code == exact_retry.status_code == second.status_code == 201
     assert first.json()["id"] == exact_retry.json()["id"]
     assert second.json()["id"] != first.json()["id"]
+    # Replaying the approving decision after the resends issues nothing and
+    # leaves the newest link valid.
+    path, body = requests["vehicle"]
+    replayed = db_client.post(path, json=body, headers=admin_headers)
+    assert replayed.status_code == 200, replayed.text
 
     async def authorities():
         async with db_sessionmaker() as session:
@@ -182,7 +193,7 @@ def test_driver_account_setup_supersedes_replays_and_activates_atomically(
                 ).all()
             )
             user = await session.get(User, application.user_id)
-            assert len(setups) == 2 and user is not None
+            assert len(setups) == 3 and user is not None
             tokens = [
                 synthetic_driver_account_setup_token(row, settings, synthetic_test_authority=True)
                 for row in setups
@@ -203,11 +214,12 @@ def test_driver_account_setup_supersedes_replays_and_activates_atomically(
             return setups, tokens, user.session_version, old_session, notices
 
     setups, tokens, old_version, old_session, notices = asyncio.run(authorities())
-    assert setups[0].superseded_at is not None
-    assert setups[1].superseded_at is None
+    assert setups[0].superseded_at is not None and setups[1].superseded_at is not None
+    assert setups[2].superseded_at is None
+    assert str(setups[2].id) == second.json()["id"]
     # D106: the link lasts 24 hours from issue.
     assert all(s.expires_at - s.created_at == timedelta(hours=24) for s in setups)
-    assert len(notices) == 2
+    assert len(notices) == 3
     assert {notice.recipient_user_id for notice in notices} == {application.user_id}
     assert all(set(notice.payload) == {"driver_account_setup_id"} for notice in notices)
     assert all(token not in str([notice.payload for notice in notices]) for token in tokens)
@@ -217,14 +229,14 @@ def test_driver_account_setup_supersedes_replays_and_activates_atomically(
         adapter = RecordingEmailAdapter()
         superseded_result = await process_email_notification(
             db_sessionmaker,
-            notification_id=by_setup[str(setups[0].id)].id,
+            notification_id=by_setup[str(setups[1].id)].id,
             settings=settings,
             email_adapter=adapter,
             now=datetime.now(UTC),
         )
         active_result = await process_email_notification(
             db_sessionmaker,
-            notification_id=by_setup[str(setups[1].id)].id,
+            notification_id=by_setup[str(setups[2].id)].id,
             settings=settings,
             email_adapter=adapter,
             now=datetime.now(UTC),
@@ -236,9 +248,9 @@ def test_driver_account_setup_supersedes_replays_and_activates_atomically(
     assert len(messages) == 1
     assert messages[0].recipient == application.email
     assert messages[0].subject == "Set up your Terrax Media driver account"
-    assert tokens[1] in messages[0].text_body
+    assert tokens[2] in messages[0].text_body
     assert "This link works once, for 24 hours." in messages[0].text_body
-    assert tokens[0] not in messages[0].text_body
+    assert tokens[0] not in messages[0].text_body and tokens[1] not in messages[0].text_body
 
     superseded = db_client.post(
         "/api/v1/auth/driver-account-setup/complete",
@@ -246,11 +258,11 @@ def test_driver_account_setup_supersedes_replays_and_activates_atomically(
     )
     completed = db_client.post(
         "/api/v1/auth/driver-account-setup/complete",
-        json={"token": tokens[1], "new_password": "replacement-driver-password"},
+        json={"token": tokens[2], "new_password": "replacement-driver-password"},
     )
     replay = db_client.post(
         "/api/v1/auth/driver-account-setup/complete",
-        json={"token": tokens[1], "new_password": "another-driver-password"},
+        json={"token": tokens[2], "new_password": "another-driver-password"},
     )
     assert superseded.status_code == 400
     assert completed.status_code == 200, completed.text
@@ -286,9 +298,19 @@ def test_driver_account_setup_supersedes_replays_and_activates_atomically(
                 )
                 or 0
             )
-            return user, accesses, initiation_audits, completion_audits
+            approval_audits = int(
+                await session.scalar(
+                    select(func.count(AuditEvent.id)).where(
+                        AuditEvent.action == "driver_account_setup.sent_on_approval"
+                    )
+                )
+                or 0
+            )
+            return user, accesses, initiation_audits, completion_audits, approval_audits
 
-    user, accesses, initiation_audits, completion_audits = asyncio.run(completed_state())
+    user, accesses, initiation_audits, completion_audits, approval_audits = asyncio.run(
+        completed_state()
+    )
     assert user is not None
     assert user.status == UserStatus.ACTIVE.value
     assert user.must_change_password is False
@@ -296,6 +318,7 @@ def test_driver_account_setup_supersedes_replays_and_activates_atomically(
     assert verify_password("replacement-driver-password", user.password_hash)
     assert accesses and all(access.invalidated_at is not None for access in accesses)
     assert initiation_audits == 2
+    assert approval_audits == 1
     assert completion_audits == 1
     assert (
         db_client.get("/api/v1/me", headers={"Authorization": f"Bearer {old_session}"}).status_code
@@ -610,7 +633,7 @@ def test_setup_and_exact_review_retry_share_user_first_order(
                     await review_application_person_payee(
                         session,
                         settings=settings,
-                        application_id=application.id,
+                        driver_profile_id=application.driver_profile_id,
                         actor_user_id=actor_id,
                         payload=PersonPayeeReviewDecisionCreate.model_validate(body),
                     )
@@ -619,7 +642,7 @@ def test_setup_and_exact_review_retry_share_user_first_order(
                     await review_application_vehicle(
                         session,
                         settings=settings,
-                        application_id=application.id,
+                        driver_profile_id=application.driver_profile_id,
                         vehicle_id=UUID(parts[-4]),
                         submission_id=UUID(parts[-2]),
                         actor_user_id=actor_id,
@@ -631,8 +654,126 @@ def test_setup_and_exact_review_retry_share_user_first_order(
         async with postgis_db_sessionmaker() as session:
             user = await session.get(User, application.user_id)
             assert user.status == ("active" if operation == "complete" else "invited")
+            # The approval's own link (REQ-346 round 2), the staff link, and
+            # one more when the overlapping operation is another send.
             assert await session.scalar(select(func.count(DriverAccountSetupToken.id))) == (
-                1 if operation == "complete" else 2
+                2 if operation == "complete" else 3
             )
 
     asyncio.run(scenario())
+
+
+def test_approval_without_email_sends_no_link_and_staff_send_it_later(
+    db_client, db_sessionmaker, settings
+) -> None:
+    """REQ-346 round 2 (B3): with no email service the approval still lands and
+    issues no link; staff send it once email works."""
+    application, admin_headers, requests = prepare(db_client, db_sessionmaker, settings)
+    provider = settings.email_provider
+    settings.email_provider = ""
+    try:
+        for stage in ("person", "vehicle"):
+            path, body = requests[stage]
+            response = db_client.post(path, json=body, headers=admin_headers)
+            assert response.status_code == 200, response.text
+    finally:
+        settings.email_provider = provider
+
+    async def state() -> tuple[str, int]:
+        async with db_sessionmaker() as session:
+            stored = await session.get(DriverApplication, application.id)
+            assert stored is not None
+            tokens = await session.scalar(
+                select(func.count(DriverAccountSetupToken.id)).where(
+                    DriverAccountSetupToken.application_id == application.id
+                )
+            )
+            return stored.status, int(tokens or 0)
+
+    assert asyncio.run(state()) == ("approved", 0)
+    driver = db_client.get(
+        f"/api/v1/admin/drivers/{application.driver_profile_id}", headers=admin_headers
+    ).json()
+    assert driver["account_setup"]["state"] == "none"
+    sent = db_client.post(
+        f"/api/v1/admin/driver-applications/{application.id}/account-setup",
+        headers=admin_headers,
+        json={"client_request_id": str(uuid4())},
+    )
+    assert sent.status_code == 201, sent.text
+    assert asyncio.run(state()) == ("approved", 1)
+
+
+def test_manual_resend_cannot_preclaim_another_applications_automatic_link(
+    db_client, db_sessionmaker, settings
+) -> None:
+    """Review F4: the link sent on approval uses a server-made id, so a manual
+    resend that supplies the id the old scheme derived for another application
+    does not block that application's approval."""
+    from uuid import NAMESPACE_URL, uuid5
+
+    from test_driver_vehicle_approval import (
+        _approved_applicant,
+        _decision_path,
+        _review_files,
+        _seed_vehicle_files,
+        _vehicle_payload,
+    )
+
+    first, admin_headers = _approve(db_client, db_sessionmaker, settings)
+    token, second, second_admin = _approved_applicant(
+        db_client, db_sessionmaker, settings, suffix="r2-preclaim"
+    )
+    files = _seed_vehicle_files(db_sessionmaker, application=second, suffix="r2-preclaim")
+    car = db_client.post(
+        "/api/v1/auth/driver-onboarding/vehicle",
+        json=_vehicle_payload(token, files, plate_number="PRE-321-CL"),
+    )
+    assert car.status_code == 201, car.text
+    submitted = car.json()
+    _review_files(
+        db_client,
+        db_sessionmaker,
+        admin=second_admin,
+        submission_id=submitted["submission_id"],
+        files=files,
+    )
+    guessed = uuid5(NAMESPACE_URL, f"cardvert:driver-account-setup:approval:{second.id}")
+    resent = db_client.post(
+        f"/api/v1/admin/driver-applications/{first.id}/account-setup",
+        headers=admin_headers,
+        json={"client_request_id": str(guessed)},
+    )
+    assert resent.status_code == 201, resent.text
+
+    approved = db_client.post(
+        _decision_path(
+            second.driver_profile_id, submitted["vehicle_id"], submitted["submission_id"]
+        ),
+        headers=auth_headers(db_client, second_admin.email, PASSWORD),
+        json={
+            "client_request_id": str(uuid4()),
+            "decision": "approved",
+            "reason_code": "complete_current_evidence",
+            "owner_match_confirmed": True,
+            "vehicle_identity_confirmed": True,
+            "roadworthy_confirmed": True,
+            "pilot_car_confirmed": True,
+            "documents_readable_confirmed": True,
+            "valid_until": "2099-01-01T00:00:00Z",
+        },
+    )
+    assert approved.status_code == 200, approved.text
+
+    async def state() -> tuple[str, int]:
+        async with db_sessionmaker() as session:
+            stored = await session.get(DriverApplication, second.id)
+            assert stored is not None
+            tokens = await session.scalar(
+                select(func.count(DriverAccountSetupToken.id)).where(
+                    DriverAccountSetupToken.application_id == second.id
+                )
+            )
+            return stored.status, int(tokens or 0)
+
+    assert asyncio.run(state()) == ("approved", 1)

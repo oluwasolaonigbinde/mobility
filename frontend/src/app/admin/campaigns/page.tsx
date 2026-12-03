@@ -1,380 +1,361 @@
-import { adminReadFailure } from "@/lib/api/admin-read";
-export const metadata = { title: "Campaigns" };
+import type { Metadata } from "next";
 import Link from "next/link";
-import { campaignDay } from "@/lib/campaigns/day-progress";
-import { createApiClient } from "@/lib/api/client";
-import { getSessionToken } from "@/lib/auth/session";
-import { adminStatus, campaignSpendLabel } from "@/lib/status/admin";
-import { formatDateRange, formatMoneyExact } from "@/lib/format";
-import { PageHeader } from "@/components/ui/page-header";
+import { Chip } from "@/components/staff/chips";
+import { DataTable, TableToolbar, type Column } from "@/components/staff/data-table";
+import { Empty, Unavailable } from "@/components/staff/states";
 import { Pagination } from "@/components/ui/pagination";
-import { ViewTabs, FilterChips } from "@/components/ui/tabs";
-import { QueueSearch, QueueUnavailable } from "../queue-search";
+import { ViewTabs } from "@/components/ui/tabs";
+import { adminValueFailure } from "@/lib/api/admin-read";
+import { createApiClient } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
-import { readAdminCampaigns } from "@/lib/api/navigation";
+import { getSessionToken } from "@/lib/auth/session";
+import { requireStaff } from "@/lib/staff/access";
+import { adminStatus } from "@/lib/status/admin";
+import { campaignDay, campaignDayProgress } from "@/lib/campaigns/day-progress";
+import { readSourceCounts } from "@/lib/staff/counts";
+import { companyLine, shortDay, waitingFor } from "@/lib/staff/format";
+import { readFirst } from "@/lib/staff/read-first";
+import { sumSources } from "@/lib/staff/workspaces";
 
-type Campaign = components["schemas"]["AdminCampaignRead"];
-const tabs = [
-  {
-    id: "needs-review",
-    title: "For review",
-    statuses: ["pending_review"],
-    sources: [
-      { id: "pending_review", title: "Campaign details" },
-      { id: "artwork", title: "Artwork" },
-      { id: "installation", title: "Installation photos" },
-      { id: "changes", title: "Change requests" },
-    ],
-  },
-  {
-    id: "getting-ready",
-    title: "Getting ready",
-    statuses: ["draft", "approved"],
-    sources: [
-      { id: "draft", title: "Draft" },
-      { id: "approved", title: "Approved" },
-    ],
-  },
-  {
-    id: "live",
-    title: "Active",
-    statuses: ["active", "paused"],
-    sources: [
-      { id: "active", title: "Active" },
-      { id: "paused", title: "Paused" },
-    ],
-  },
-  {
-    id: "ended",
-    title: "Ended",
-    statuses: ["finished", "cancelled", "rejected"],
-    sources: [
-      { id: "finished", title: "Completed" },
-      { id: "cancelled", title: "Cancelled" },
-      { id: "rejected", title: "Not approved" },
-    ],
-  },
-];
+export const metadata: Metadata = { title: "Campaigns" };
+
+type Campaign = components["schemas"]["AdminCampaignListItemRead"];
+type Status = components["schemas"]["CampaignStatus"] | "finished";
+
+const PAGE = 25;
+const TABS = [
+  { id: "active", label: "Active", status: "active" },
+  { id: "decide", label: "To decide" },
+  { id: "ready", label: "Getting ready", status: "approved" },
+  { id: "paused", label: "Paused", status: "paused" },
+  { id: "ended", label: "Ended", status: "finished" },
+] as const;
+/** Ended lists finished and cancelled campaigns together, newest first like each read. */
+const ENDED: Status[] = ["finished", "cancelled"];
+
+interface DecideRow {
+  key: string;
+  campaignId: string;
+  name: string;
+  company?: string;
+  request: "Approval" | "Change";
+  href: string;
+  start?: string | null;
+  end?: string | null;
+  at: string;
+}
+
+function dates(start?: string | null, end?: string | null) {
+  return start && end ? `${shortDay(start)} – ${shortDay(end)}` : "—";
+}
+
 export default async function CampaignsPage({
   searchParams,
 }: {
-  searchParams: Promise<{
-    tab?: string;
-    source?: string;
-    q?: string;
-    offset?: string;
-    section?: string;
-    [key: string]: string | undefined;
-  }>;
+  searchParams: Promise<{ tab?: string; q?: string; offset?: string }>;
 }) {
-  const p = await searchParams;
-  const tab = tabs.find((t) => t.id === p.tab) ?? tabs[0]!;
-  if (tab.sources.some((s) => s.id === p.source)) return CampaignList({ searchParams });
-  const lists = await Promise.all(
-    tab.sources.map(async (source) => ({
-      source,
-      body: await CampaignList(
-        {
-          searchParams: Promise.resolve({
-            ...p,
-            source: source.id,
-            offset: p[source.id + "_offset"],
-          }),
-        },
-        true,
-      ),
-    })),
-  );
+  const access = await requireStaff();
+  const params = await searchParams;
+  // To decide is Operations' work: a login that can decide neither campaigns nor changes
+  // reads the lists without it.
+  const decides = access.can("campaigns.review") || access.can("campaigns.operate");
+  const tabs = TABS.filter((item) => decides || item.id !== "decide");
+  const tab = tabs.find((item) => item.id === params.tab) ?? TABS[0];
+  const offset = Math.max(0, Math.floor(Number(params.offset) || 0));
+  const q = params.q?.trim().slice(0, 120) || undefined;
+  const api = createApiClient(await getSessionToken());
+  const href = (id: string, extra: Record<string, string> = {}) => {
+    const query = new URLSearchParams(id === TABS[0].id ? extra : { tab: id, ...extra });
+    return query.size ? `/admin/campaigns?${query}` : "/admin/campaigns";
+  };
+  const counts = await readSourceCounts();
+
   return (
-    <div className="mx-auto max-w-6xl">
-      <PageHeader title="Campaigns" />
+    <>
+      <header className="staff-head">
+        <h1>Campaigns</h1>
+      </header>
       <ViewTabs
-        label="Campaign status"
-        items={tabs.map((t) => ({
-          href: `/admin/campaigns?tab=${t.id}`,
-          label: t.title,
-          active: t.id === tab.id,
+        fit
+        label="Campaigns"
+        items={tabs.map((item) => ({
+          href: href(item.id),
+          label: item.label,
+          active: item.id === tab.id,
+          count: item.id === "decide" ? sumSources(counts, ["campaigns", "changes"]) : undefined,
         }))}
       />
-      <div className="space-y-8">
-        {lists.map(({ source, body }) => (
-          <section key={source.id} aria-label={source.title}>
-            <h2 className="mb-3 text-lg font-medium">{source.title}</h2>
-            {body}
-          </section>
-        ))}
-      </div>
-    </div>
+      {tab.id === "decide" ? (
+        <ToDecide
+          api={api}
+          offset={offset}
+          hrefFor={(next) => href("decide", next ? { offset: String(next) } : {})}
+        />
+      ) : (
+        <ByStatus
+          api={api}
+          tab={tab}
+          q={q}
+          offset={offset}
+          clearHref={href(tab.id)}
+          hrefFor={(next) =>
+            href(tab.id, { ...(q ? { q } : {}), ...(next ? { offset: String(next) } : {}) })
+          }
+        />
+      )}
+    </>
   );
 }
-async function CampaignList(
-  { searchParams }: { searchParams: Promise<Record<string, string | undefined>> },
-  embedded = false,
-) {
-  const p = await searchParams;
-  const tab = tabs.find((t) => t.id === p.tab) ?? tabs[0]!;
-  const source = tab.sources.find((s) => s.id === p.source) ?? tab.sources[0]!;
-  const offset = Number.isFinite(Number(p.offset)) ? Math.max(0, Math.floor(Number(p.offset))) : 0;
-  const api = createApiClient(await getSessionToken());
-  let items:
-    | {
-        key: string;
-        campaign: Campaign;
-        next: string;
-        section: string;
-        job?: string;
-        jobCount?: number;
-      }[]
-    | undefined;
-  let total: number | undefined;
-  if (source.id === "artwork") {
-    const { data } = await api
-      .GET("/api/v1/admin/creatives/pending-review", { params: { query: { limit: 25, offset } } })
-      .catch(adminReadFailure);
-    total = data?.total;
-    if (data) {
-      const parents = await Promise.all(
-        data.items.map((row) =>
-          api
-            .GET("/api/v1/admin/campaigns/{campaign_id}", {
-              params: { path: { campaign_id: row.creative.campaign_id } },
-            })
-            .catch(adminReadFailure),
-        ),
-      );
-      if (parents.every((parent) => parent.data))
-        items = data.items.map((row, i) => ({
-          key: row.creative.id,
-          campaign: parents[i]!.data!,
-          next: `Review artwork: ${row.creative.name}`,
-          section: "artwork",
-        }));
-    }
-  } else if (source.id === "installation") {
-    const { data } = await api
-      .GET("/api/v1/admin/installation-evidence/pending")
-      .catch(adminReadFailure);
-    if (data) {
-      total = data.items.length;
-      const selected = data.items.slice(offset, offset + 25);
-      const parents = await Promise.all(
-        selected.map(async (evidence) => {
-          const job = (
-            await api
-              .GET("/api/v1/admin/campaign-assignments/{assignment_id}", {
-                params: { path: { assignment_id: evidence.assignment_id } },
-              })
-              .catch(adminReadFailure)
-          ).data;
-          if (!job || job.vehicle_id !== evidence.vehicle_id) return undefined;
-          const campaign = (
-            await api
-              .GET("/api/v1/admin/campaigns/{campaign_id}", {
-                params: { path: { campaign_id: job.campaign_id } },
-              })
-              .catch(adminReadFailure)
-          ).data;
-          return campaign
-            ? {
-                key: evidence.id,
-                campaign,
-                next: `Review installation photos: ${job.driver_profile?.full_name ?? "Driver"} · ${job.vehicle?.plate_number ?? "No car recorded"}`,
-                section: "drivers",
-                job: job.id,
-              }
-            : undefined;
-        }),
-      );
-      if (parents.every((parent) => parent !== undefined)) items = parents;
-    }
-  } else if (source.id === "changes") {
-    const { data } = await api
-      .GET("/api/v1/admin/campaign-change-requests/pending")
-      .catch(adminReadFailure);
-    if (data) {
-      total = data.items.length;
-      const selected = data.items.slice(offset, offset + 25);
-      const parents = await Promise.all(
-        selected.map((row) =>
-          api
-            .GET("/api/v1/admin/campaigns/{campaign_id}", {
-              params: { path: { campaign_id: row.campaign_id } },
-            })
-            .catch(adminReadFailure),
-        ),
-      );
-      if (parents.every((parent) => parent.data))
-        items = selected.map((row, i) => ({
-          key: row.id,
-          campaign: parents[i]!.data!,
-          next: "Review change request",
-          section: "overview",
-        }));
-    }
-  } else {
-    const pause =
-      source.id === "paused" && (p.pause === "budget" || p.pause === "other") ? p.pause : undefined;
-    const { data } = await readAdminCampaigns(api, {
-      status: source.id as Campaign["status"],
-      pause,
-      q: p.q,
-      limit: 25,
-      offset,
-    }).catch(adminReadFailure);
-    items = data?.items.map((campaign) => ({
-      key: campaign.id,
-      campaign,
-      jobCount: campaign.assignment_count,
-      next:
-        source.id === "pending_review"
-          ? "Review campaign details"
-          : source.id === "paused"
-            ? "Review pause and funding"
-            : source.id === "finished"
-              ? "View results"
-              : source.id === "cancelled"
-                ? "See money summary"
-                : "View launch checklist",
-      section:
-        source.id === "finished"
-          ? "results"
-          : source.id === "cancelled"
-            ? "money"
-            : (p.section ?? "overview"),
-    }));
-    total = data?.total;
-  }
-  const summaries = items
-    ? await Promise.all(
-        items.map(async ({ campaign, jobCount }) => ({
-          jobs: !["artwork", "changes", "installation"].includes(source.id)
-            ? Number.isSafeInteger(jobCount) && jobCount! >= 0
-              ? jobCount
-              : undefined
-            : (
-                await api
-                  .GET("/api/v1/admin/campaign-assignments", {
-                    params: { query: { campaign_id: campaign.id, limit: 1 } },
-                  })
-                  .catch(adminReadFailure)
-              ).data?.total,
-          commercial: (
-            await api
-              .GET("/api/v1/admin/campaigns/{campaign_id}/commercial", {
-                params: { path: { campaign_id: campaign.id } },
-              })
-              .catch(adminReadFailure)
-          ).data,
-        })),
-      )
-    : [];
+
+/** The campaign's road so far: "Day 31 of 91" over the stretch already driven. */
+function Progress({ campaign, now }: { campaign: Campaign; now: Date }) {
+  const day = campaignDay(campaign.start_at, campaign.end_at, campaign.status, now);
+  if (!day) return "—";
+  const { elapsed, duration } = campaignDayProgress(campaign.start_at!, campaign.end_at!, now)!;
   return (
-    <div className="mx-auto max-w-6xl">
-      {!embedded ? (
-        <>
-          <PageHeader title="Campaigns" />
-          <ViewTabs
-            label="Campaign status"
-            items={tabs.map((t) => ({
-              href: `/admin/campaigns?tab=${t.id}`,
-              label: t.title,
-              active: t.id === tab.id,
-            }))}
-          />
-          <FilterChips
-            label="Campaign source"
-            items={tab.sources.map((s) => ({
-              href: `/admin/campaigns?tab=${tab.id}&source=${s.id}`,
-              label: s.title,
-              active: s.id === source.id,
-            }))}
-          />
-        </>
-      ) : null}
-      {!["artwork", "changes", "installation"].includes(source.id) ? (
-        <QueueSearch q={p.q} label="Search campaigns">
-          <input type="hidden" name="tab" value={tab.id} />
-          <input type="hidden" name="source" value={source.id} />
-          {p.pause === "budget" || p.pause === "other" ? (
-            <input type="hidden" name="pause" value={p.pause} />
-          ) : null}
-        </QueueSearch>
-      ) : null}
-      {!items || summaries.some((summary) => summary.jobs === undefined || !summary.commercial) ? (
-        <QueueUnavailable />
-      ) : (
-        <>
-          <p className="text-muted mb-4 text-sm">
-            {total} matching{" "}
-            {source.id === "artwork"
-              ? total === 1
-                ? "artwork submission"
-                : "artwork submissions"
-              : source.id === "changes"
-                ? total === 1
-                  ? "change request"
-                  : "change requests"
-                : source.id === "installation"
-                  ? total === 1
-                    ? "installation submission"
-                    : "installation submissions"
-                  : total === 1
-                    ? "campaign"
-                    : "campaigns"}
-          </p>
-          {!items.length ? (
-            <p>Nothing in this list. Choose another status or change the search.</p>
-          ) : (
-            <div className="grid gap-3">
-              {items.map(({ key, campaign, next, section, job }, i) => {
-                const evaluation = summaries[i]?.commercial?.budget_check;
-                const spent = evaluation?.billing_spend_amount;
-                return (
-                  <Link
-                    key={key}
-                    href={`/admin/campaigns/${campaign.id}${job ? `?job=${job}` : ""}#${section}`}
-                    className="border-edge hover:bg-raised grid gap-3 rounded-xl border p-4 md:grid-cols-[2fr_1fr_1.5fr]"
-                  >
-                    <div>
-                      <h2 className="font-medium">{campaign.name}</h2>
-                      <p className="text-muted text-sm">{campaign.organization.name}</p>
-                      <p className="text-muted mt-1 text-sm">
-                        {formatDateRange(campaign.start_at, campaign.end_at)}
-                      </p>
-                      <p className="text-muted mt-1 text-sm">
-                        {campaignDay(campaign.start_at, campaign.end_at, campaign.status)}
-                      </p>
-                    </div>
-                    <div>
-                      <p className="text-sm">{adminStatus(campaign.status, "campaign")}</p>
-                      <p className="text-muted mt-1 text-sm">
-                        {summaries[i]?.jobs} driver {summaries[i]?.jobs === 1 ? "job" : "jobs"}
-                      </p>
-                    </div>
-                    <div>
-                      {spent != null ? (
-                        <p className="text-muted text-xs">
-                          {campaignSpendLabel(campaign.status)}:{" "}
-                          {formatMoneyExact(spent, campaign.currency)}
-                        </p>
-                      ) : null}
-                      <p className="text-sm">Next: {next}</p>
-                    </div>
-                  </Link>
-                );
-              })}
-            </div>
-          )}
-          <Pagination
-            total={total ?? 0}
-            limit={25}
-            offset={offset}
-            hrefFor={(n) =>
-              `/admin/campaigns?${new URLSearchParams(embedded ? { ...(Object.fromEntries(Object.entries(p).filter(([key, value]) => key !== "source" && key !== "offset" && value !== undefined)) as Record<string, string>), tab: tab.id, [source.id + "_offset"]: String(n) } : { tab: tab.id, source: source.id, q: p.q ?? "", offset: String(n), ...(p.pause === "budget" || p.pause === "other" ? { pause: p.pause } : {}) })}`
-            }
-          />
-        </>
-      )}
-    </div>
+    <span className="staff-progress">
+      <span className="staff-num">{day}</span>
+      <span className="staff-progress-road" aria-hidden="true">
+        <span style={{ width: `${(elapsed / duration) * 100}%` }} />
+      </span>
+    </span>
   );
+}
+
+async function ToDecide({
+  api,
+  offset,
+  hrefFor,
+}: {
+  api: ReturnType<typeof createApiClient>;
+  offset: number;
+  hrefFor: (offset: number) => string;
+}) {
+  // Read enough of each list, oldest first, to page the merged list exactly.
+  const [campaigns, changes] = await Promise.all([
+    readFirst(
+      (limit, from) =>
+        api
+          .GET("/api/v1/admin/campaigns/pending-review", {
+            params: { query: { limit, offset: from, oldest_first: true } },
+          })
+          .then(({ data }) => data)
+          .catch(adminValueFailure),
+      offset + PAGE,
+    ),
+    readFirst(
+      (limit, from) =>
+        api
+          .GET("/api/v1/admin/campaign-change-requests/pending", {
+            params: { query: { limit, offset: from, status: "pending_admin" } },
+          })
+          .then(({ data }) => data)
+          .catch(adminValueFailure),
+      offset + PAGE,
+    ),
+  ]);
+  if (!campaigns || !changes) return <Unavailable retryHref={hrefFor(offset)} />;
+  const rows: DecideRow[] = [
+    ...campaigns.items.map((campaign) => ({
+      key: `campaign:${campaign.id}`,
+      campaignId: campaign.id,
+      name: campaign.name,
+      company: companyLine(campaign.name, campaign.organization?.name),
+      request: "Approval" as const,
+      href: `/admin/campaigns/${campaign.id}`,
+      start: campaign.start_at,
+      end: campaign.end_at,
+      at: campaign.submitted_at ?? campaign.created_at,
+    })),
+    ...changes.items.map((change) => ({
+      key: `change:${change.id}`,
+      campaignId: change.campaign_id,
+      name: change.campaign_name ?? "Campaign",
+      request: "Change" as const,
+      href: `/admin/campaigns/${change.campaign_id}?tab=changes`,
+      start: change.campaign_start_at,
+      end: change.campaign_end_at,
+      at: change.created_at,
+    })),
+  ].sort((a, b) => Date.parse(a.at) - Date.parse(b.at) || a.key.localeCompare(b.key));
+  const total = campaigns.total + changes.total;
+  const now = new Date();
+  return (
+    <section className="staff-surface" aria-label="To decide">
+      <DataTable
+        caption="Campaigns to decide"
+        rows={rows.slice(offset, offset + PAGE)}
+        rowKey={(row) => row.key}
+        empty={<Empty>Nothing to decide.</Empty>}
+        columns={[
+          {
+            key: "campaign",
+            header: "Campaign",
+            cell: (row) => (
+              <span className="grid">
+                <Link href={row.href} className="staff-row-link font-medium">
+                  {row.name}
+                </Link>
+                {row.company ? <span className="staff-sub">{row.company}</span> : null}
+              </span>
+            ),
+          },
+          {
+            key: "request",
+            header: "Request",
+            cell: (row) => (
+              <Chip tone={row.request === "Approval" ? "gold" : undefined}>{row.request}</Chip>
+            ),
+          },
+          {
+            key: "dates",
+            header: "Dates",
+            cell: (row) => <span className="staff-num">{dates(row.start, row.end)}</span>,
+          },
+          {
+            key: "waiting",
+            header: "Waiting",
+            cell: (row) => <span className="staff-num">{waitingFor(row.at, now)}</span>,
+          },
+        ]}
+      />
+      <div className="px-4 pb-4 sm:px-6">
+        <Pagination total={total} limit={PAGE} offset={offset} hrefFor={hrefFor} />
+      </div>
+    </section>
+  );
+}
+
+async function ByStatus({
+  api,
+  tab,
+  q,
+  offset,
+  clearHref,
+  hrefFor,
+}: {
+  api: ReturnType<typeof createApiClient>;
+  clearHref: string;
+  tab: Exclude<(typeof TABS)[number], { id: "decide" }>;
+  q?: string;
+  offset: number;
+  hrefFor: (offset: number) => string;
+}) {
+  const read = (status: Status, limit: number, from: number) =>
+    api
+      .GET("/api/v1/admin/campaigns", { params: { query: { status, q, limit, offset: from } } })
+      .then(({ data }) => data)
+      .catch(adminValueFailure);
+  const page =
+    tab.id === "ended" ? await readEnded(read, offset) : await read(tab.status, PAGE, offset);
+  const now = new Date();
+  const columns: Column<Campaign>[] = [
+    {
+      key: "campaign",
+      header: "Campaign",
+      cell: (campaign) => {
+        const company = companyLine(campaign.name, campaign.organization?.name);
+        return (
+          <span className="grid">
+            <Link href={`/admin/campaigns/${campaign.id}`} className="staff-row-link font-medium">
+              {campaign.name}
+            </Link>
+            {company ? <span className="staff-sub">{company}</span> : null}
+          </span>
+        );
+      },
+    },
+    ...(tab.id === "active"
+      ? [
+          {
+            key: "progress",
+            header: "Progress",
+            cell: (campaign: Campaign) => <Progress campaign={campaign} now={now} />,
+          },
+        ]
+      : []),
+    {
+      key: "dates",
+      header: "Dates",
+      cell: (campaign) => (
+        <span className="staff-num">{dates(campaign.start_at, campaign.end_at)}</span>
+      ),
+    },
+    ...(tab.id === "ended"
+      ? [
+          {
+            key: "status",
+            header: "Status",
+            cell: (campaign: Campaign) =>
+              campaign.status === "cancelled" ? (
+                <Chip tone="red">{adminStatus(campaign.status)}</Chip>
+              ) : (
+                <Chip>{adminStatus(campaign.status)}</Chip>
+              ),
+          },
+        ]
+      : [
+          {
+            key: "cars",
+            header: "Cars",
+            align: "end" as const,
+            cell: (campaign: Campaign) => (
+              <span className="staff-num">{campaign.job_counts.active}</span>
+            ),
+          },
+        ]),
+  ];
+  return (
+    <>
+      <TableToolbar
+        label="Search campaigns"
+        q={q ?? ""}
+        searchLabel="Campaign or company"
+        hidden={tab.id === TABS[0].id ? {} : { tab: tab.id }}
+        clearHref={q ? clearHref : undefined}
+      />
+      <section className="staff-surface" aria-label={tab.label}>
+        {!page ? (
+          <Unavailable retryHref={hrefFor(offset)} />
+        ) : (
+          <>
+            <DataTable
+              caption={`${tab.label} campaigns`}
+              columns={columns}
+              rows={page.items}
+              rowKey={(campaign) => campaign.id}
+              empty={<Empty>{q ? "No campaigns match." : "No campaigns here."}</Empty>}
+            />
+            <div className="px-4 pb-4 sm:px-6">
+              <Pagination total={page.total} limit={PAGE} offset={offset} hrefFor={hrefFor} />
+            </div>
+          </>
+        )}
+      </section>
+    </>
+  );
+}
+
+/** Finished and cancelled together, in the server's own order (newest first), paged as one. */
+async function readEnded(
+  read: (
+    status: Status,
+    limit: number,
+    from: number,
+  ) => Promise<{ items: Campaign[]; total: number } | undefined>,
+  offset: number,
+) {
+  const lists = await Promise.all(
+    ENDED.map((status) => readFirst((limit, from) => read(status, limit, from), offset + PAGE)),
+  );
+  if (lists.some((list) => !list)) return undefined;
+  const items = lists
+    .flatMap((list) => list!.items)
+    .sort(
+      (a, b) => Date.parse(b.created_at) - Date.parse(a.created_at) || a.id.localeCompare(b.id),
+    );
+  return {
+    items: items.slice(offset, offset + PAGE),
+    total: lists.reduce((sum, list) => sum + list!.total, 0),
+  };
 }

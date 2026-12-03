@@ -500,14 +500,20 @@ async def assignment_liability_readiness(
     return AssignmentLiabilityReadiness(True, existing.id if existing else None, None)
 
 
-async def reserve_assignment_liability(
+async def _check_reservation_actor(
     session: AsyncSession,
+    actor_user_id: UUID | None,
     *,
-    assignment_id: UUID,
-    actor_user_id: UUID,
-    capability: Capability = Capability.ASSIGNMENTS_MANAGE,
-    require_admin: bool = True,
-) -> CampaignLiabilityReservation:
+    require_admin: bool,
+    system_start: bool,
+) -> bool:
+    """Validate who reserves; returns whether a staff capability recheck follows."""
+    if system_start:
+        if actor_user_id is not None:
+            raise ValueError("The automatic start has no actor")
+        return False
+    if actor_user_id is None:
+        raise ValueError("A reservation needs an actor")
     if not require_admin:
         actor = await session.get(User, actor_user_id)
         if actor is None or actor.status != UserStatus.ACTIVE:
@@ -516,12 +522,30 @@ async def reserve_assignment_liability(
                 "An active user is required to reserve assignment liability",
                 status_code=status.HTTP_403_FORBIDDEN,
             )
+    return require_admin
+
+
+async def reserve_assignment_liability(
+    session: AsyncSession,
+    *,
+    assignment_id: UUID,
+    actor_user_id: UUID | None,
+    capability: Capability = Capability.ASSIGNMENTS_MANAGE,
+    require_admin: bool = True,
+    system_start: bool = False,
+) -> CampaignLiabilityReservation:
+    """Reserve a job's liability. `system_start` is the automatic job start
+    (no actor): the same reservation, recorded with no staff actor."""
+    require_admin = await _check_reservation_actor(
+        session, actor_user_id, require_admin=require_admin, system_start=system_start
+    )
     campaign_id = await session.scalar(
         select(CampaignAssignment.campaign_id).where(CampaignAssignment.id == assignment_id)
     )
     if campaign_id is not None:
         await acquire_campaign_terms_lock(session, campaign_id)
     if require_admin:
+        assert actor_user_id is not None
         await require_active_admin(session, actor_user_id, capability=capability)
     assignment = await session.get(CampaignAssignment, assignment_id)
     if assignment is None:
@@ -680,18 +704,16 @@ async def _fully_funded_at(session: AsyncSession, terms: CommercialTerms) -> dat
     return None
 
 
-async def record_production_start(  # noqa: C901
-    session: AsyncSession,
-    *,
-    campaign_id: UUID,
-    actor_user_id: UUID,
-    waiver_id: UUID | None = None,
-) -> ProductionStart:
-    await acquire_campaign_terms_lock(session, campaign_id)
-    await require_active_admin(session, actor_user_id, capability=Capability.CAMPAIGNS_OPERATE)
-    await _campaign(session, campaign_id, lock=True)
-    from app.models.campaign_cancellation import CampaignCancellation
+@dataclass(frozen=True)
+class ProductionAuthority:
+    checked_at: datetime
+    authorization: CampaignFinancialAuthorization
+    basis: ProductionAuthorityBasis
+    fully_funded_at: datetime | None = None
+    waiver: ExpeditedProductionWaiver | None = None
 
+
+async def _refuse_cancelled_production(session: AsyncSession, campaign_id: UUID) -> None:
     if (
         await session.scalar(
             select(CampaignCancellation.id).where(CampaignCancellation.campaign_id == campaign_id)
@@ -703,12 +725,13 @@ async def record_production_start(  # noqa: C901
             "Cancelled campaign production cannot start",
             status_code=status.HTTP_409_CONFLICT,
         )
-    existing = await session.scalar(
-        select(ProductionStart).where(ProductionStart.campaign_id == campaign_id)
-    )
-    if existing is not None:
-        return existing
-    terms = await _commercial_terms_for_campaign(session, campaign_id, lock=True)
+
+
+async def _production_authority(
+    session: AsyncSession, *, campaign_id: UUID, waiver_id: UUID | None, lock: bool
+) -> ProductionAuthority:
+    """The one rule for starting production now; raises the refusal."""
+    terms = await _commercial_terms_for_campaign(session, campaign_id, lock=lock)
     now = await database_clock(session)
     authorization = await effective_financial_authorization(
         session, campaign_id=campaign_id, effective_at=now
@@ -719,8 +742,6 @@ async def record_production_start(  # noqa: C901
             "Production requires accepted terms and effective financial authority",
             status_code=status.HTTP_409_CONFLICT,
         )
-    fully_funded_at: datetime | None = None
-    waiver: ExpeditedProductionWaiver | None = None
     if authorization.authority_type == FinancialAuthorityType.APPROVED_CREDIT:
         if (
             authorization.credit_due_at is None
@@ -731,57 +752,108 @@ async def record_production_start(  # noqa: C901
                 "Approved credit is no longer valid for production start",
                 status_code=status.HTTP_409_CONFLICT,
             )
-        basis = ProductionAuthorityBasis.APPROVED_CREDIT
         if waiver_id is not None:
             raise AppError(
                 "WAIVER_NOT_APPLICABLE",
                 "Expedited waiver is not applicable to approved-credit production",
                 status_code=status.HTTP_409_CONFLICT,
             )
-    elif authorization.authority_type == FinancialAuthorityType.PREPAID_CASH:
-        fully_funded_at = await _fully_funded_at(session, terms)
-        if fully_funded_at is None:
-            raise AppError(
-                "FULL_FUNDING_REQUIRED",
-                "Standard production requires confirmed allocations covering the full amount",
-                status_code=status.HTTP_409_CONFLICT,
-            )
-        if waiver_id is None:
-            boundary = fully_funded_at + timedelta(hours=terms.standard_production_wait_hours)
-            if now < boundary:
-                raise AppError(
-                    "PRODUCTION_WAIT_ACTIVE",
-                    "The exact 24-hour standard production wait has not elapsed",
-                    status_code=status.HTTP_409_CONFLICT,
-                )
-            basis = ProductionAuthorityBasis.STANDARD_WINDOW_ELAPSED
-        else:
-            waiver = await session.get(ExpeditedProductionWaiver, waiver_id)
-            if (
-                waiver is None
-                or waiver.campaign_id != campaign_id
-                or _stored_aware_utc(waiver.accepted_at) > now
-            ):
-                raise AppError(
-                    "VALID_EXPEDITED_WAIVER_REQUIRED",
-                    "A valid immutable advertiser waiver is required",
-                    status_code=status.HTTP_409_CONFLICT,
-                )
-            basis = ProductionAuthorityBasis.ADVERTISER_EXPEDITED_WAIVER
-    else:
+        return ProductionAuthority(now, authorization, ProductionAuthorityBasis.APPROVED_CREDIT)
+    if authorization.authority_type != FinancialAuthorityType.PREPAID_CASH:
         raise AppError(
             "FINANCIAL_AUTHORITY_NOT_PRODUCTION_AUTHORITY",
             "Confirmed cash or approved credit is required before production can start",
             status_code=status.HTTP_409_CONFLICT,
         )
+    fully_funded_at = await _fully_funded_at(session, terms)
+    if fully_funded_at is None:
+        raise AppError(
+            "FULL_FUNDING_REQUIRED",
+            "Standard production requires confirmed allocations covering the full amount",
+            status_code=status.HTTP_409_CONFLICT,
+        )
+    if waiver_id is None:
+        boundary = fully_funded_at + timedelta(hours=terms.standard_production_wait_hours)
+        if now < boundary:
+            raise AppError(
+                "PRODUCTION_WAIT_ACTIVE",
+                "The exact 24-hour standard production wait has not elapsed",
+                status_code=status.HTTP_409_CONFLICT,
+            )
+        return ProductionAuthority(
+            now, authorization, ProductionAuthorityBasis.STANDARD_WINDOW_ELAPSED, fully_funded_at
+        )
+    waiver = await session.get(ExpeditedProductionWaiver, waiver_id)
+    if (
+        waiver is None
+        or waiver.campaign_id != campaign_id
+        or _stored_aware_utc(waiver.accepted_at) > now
+    ):
+        raise AppError(
+            "VALID_EXPEDITED_WAIVER_REQUIRED",
+            "A valid immutable advertiser waiver is required",
+            status_code=status.HTTP_409_CONFLICT,
+        )
+    return ProductionAuthority(
+        now,
+        authorization,
+        ProductionAuthorityBasis.ADVERTISER_EXPEDITED_WAIVER,
+        fully_funded_at,
+        waiver,
+    )
+
+
+async def production_can_start(session: AsyncSession, *, campaign_id: UUID) -> bool:
+    """Whether the start-production command would succeed now. The recorded
+    waiver counts for prepaid campaigns only, as in the command."""
+    if await session.scalar(
+        select(ProductionStart.id).where(ProductionStart.campaign_id == campaign_id)
+    ):
+        return False
+    waiver_id = await session.scalar(
+        select(ExpeditedProductionWaiver.id).where(
+            ExpeditedProductionWaiver.campaign_id == campaign_id
+        )
+    )
+    for candidate in {None, waiver_id}:
+        try:
+            await _refuse_cancelled_production(session, campaign_id)
+            await _production_authority(
+                session, campaign_id=campaign_id, waiver_id=candidate, lock=False
+            )
+        except AppError:
+            continue
+        return True
+    return False
+
+
+async def record_production_start(
+    session: AsyncSession,
+    *,
+    campaign_id: UUID,
+    actor_user_id: UUID,
+    waiver_id: UUID | None = None,
+) -> ProductionStart:
+    await acquire_campaign_terms_lock(session, campaign_id)
+    await require_active_admin(session, actor_user_id, capability=Capability.CAMPAIGNS_OPERATE)
+    await _campaign(session, campaign_id, lock=True)
+    await _refuse_cancelled_production(session, campaign_id)
+    existing = await session.scalar(
+        select(ProductionStart).where(ProductionStart.campaign_id == campaign_id)
+    )
+    if existing is not None:
+        return existing
+    authority = await _production_authority(
+        session, campaign_id=campaign_id, waiver_id=waiver_id, lock=True
+    )
     production_start = ProductionStart(
         campaign_id=campaign_id,
-        authorization_id=authorization.id,
-        authority_basis=basis,
-        waiver_id=waiver.id if waiver is not None else None,
-        fully_funded_at=fully_funded_at,
+        authorization_id=authority.authorization.id,
+        authority_basis=authority.basis,
+        waiver_id=authority.waiver.id if authority.waiver is not None else None,
+        fully_funded_at=authority.fully_funded_at,
         started_by_user_id=actor_user_id,
-        started_at=now,
+        started_at=authority.checked_at,
     )
     session.add(production_start)
     await session.flush()
@@ -791,7 +863,7 @@ async def record_production_start(  # noqa: C901
         action="billing.production.started",
         entity_type="production_start",
         entity_id=str(production_start.id),
-        metadata={"campaign_id": str(campaign_id), "authority_basis": basis.value},
+        metadata={"campaign_id": str(campaign_id), "authority_basis": authority.basis.value},
     )
     return production_start
 

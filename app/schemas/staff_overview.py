@@ -65,3 +65,17 @@ class OverviewSummaryRead(BaseModel):
     sources: list[OverviewSource]
     attention: list[OverviewAttention]
     pipelines: OverviewPipelines
+
+
+class OperationsFigures(BaseModel):
+    active_campaigns: int | None
+    cars_drove_today: int | None
+    cars_on_jobs: int | None
+    drivers_available: int | None
+    offers_waiting: int | None
+
+
+class OperationsSummaryRead(BaseModel):
+    """Operations' Today figures: the Overview's definitions (null = unavailable)."""
+
+    figures: OperationsFigures

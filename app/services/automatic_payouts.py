@@ -1427,6 +1427,18 @@ def alert_department_expression() -> ColumnElement[str]:
     )
 
 
+def _alert_list(alert: PayoutAutomaticAlert) -> str | None:
+    """The staff list an alert opens (REQ-346 round 2): trips not reporting."""
+
+    detail = alert.detail if isinstance(alert.detail, dict) else {}
+    if (
+        alert.kind == PayoutAutomaticAlertKind.BUSINESS_HEALTH.value
+        and detail.get("check") == "stale_trips"
+    ):
+        return "trips_not_reporting"
+    return None
+
+
 async def list_automatic_payout_alerts(
     session: AsyncSession,
     *,
@@ -1510,6 +1522,7 @@ async def list_automatic_payout_alerts(
                 "resolved_at": alert.resolved_at,
                 "resolved_by_name": resolver_name,
                 "resolution_note": alert.resolution_note,
+                "list": _alert_list(alert),
             }
             for alert, driver_name, resolver_name, line_amount, line_currency, line_batch_id in rows
         ],

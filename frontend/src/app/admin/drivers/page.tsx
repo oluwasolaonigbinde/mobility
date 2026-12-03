@@ -1,192 +1,237 @@
-import { adminValueFailure } from "@/lib/api/admin-read";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { createApiClient } from "@/lib/api/client";
-import { getSessionToken } from "@/lib/auth/session";
-import { adminStatus } from "@/lib/status/admin";
-import { PageHeader } from "@/components/ui/page-header";
+import { ActionDialog } from "@/components/staff/action-dialog";
+import { DataTable, TableToolbar, type Column } from "@/components/staff/data-table";
+import { Empty, Unavailable } from "@/components/staff/states";
 import { Pagination } from "@/components/ui/pagination";
 import { ViewTabs } from "@/components/ui/tabs";
-import { QueueSearch, QueueUnavailable } from "../queue-search";
+import { adminValueFailure } from "@/lib/api/admin-read";
+import { createApiClient } from "@/lib/api/client";
+import type { components } from "@/lib/api/schema";
+import { getSessionToken } from "@/lib/auth/session";
+import { requireStaff } from "@/lib/staff/access";
+import { shortDay } from "@/lib/staff/format";
+import { resendSetupLinkAction } from "./actions";
+
 export const metadata: Metadata = { title: "Drivers" };
-const tabs = [
-  { id: "applicants", title: "Applicants", status: "pending" },
-  { id: "active", title: "Active", status: "active" },
-  { id: "suspended", title: "Suspended", status: "suspended" },
-  { id: "not-approved", title: "Not approved", status: "rejected" },
+
+type Driver = components["schemas"]["AdminDriverProfileRead"];
+const PAGE = 25;
+const TABS = [
+  { id: "applied", label: "Applied", query: { stage: "applied" } },
+  { id: "approved", label: "Approved", query: { stage: "approved" } },
+  { id: "available", label: "Available", query: { stage: "available" } },
+  { id: "on_a_job", label: "On a job", query: { stage: "on_a_job" } },
+  { id: "suspended", label: "Suspended", query: { onboarding_status: "suspended" } },
+  { id: "not_approved", label: "Not approved", query: { onboarding_status: "rejected" } },
 ] as const;
+/** Finance's bank checks: the applicants whose bank account waits for its test transfer. */
+const BANK_CHECKS = {
+  id: "bank_check",
+  label: "Bank checks",
+  query: { review: "bank_check" as const },
+};
+
+/** No setup link has been issued yet (approval's own send was skipped or failed). */
+const neverSent = (driver: Driver) => (driver.account_setup?.state ?? "none") === "none";
+
+function login(driver: Driver) {
+  const setup = driver.account_setup;
+  if (driver.login_status === "active") return "Active";
+  if (setup?.state === "sent") return `Link sent ${shortDay(setup.sent_at) ?? ""}`.trim();
+  if (setup?.state === "expired") return "Link expired";
+  return "Not set up";
+}
+
 export default async function DriversPage({
   searchParams,
 }: {
-  searchParams: Promise<Record<string, string | undefined>>;
+  searchParams: Promise<{ tab?: string; review?: string; q?: string; offset?: string }>;
 }) {
-  const p = await searchParams;
-  const tab = tabs.find((t) => t.id === p.tab) ?? tabs[0];
-  const cars = p.source === "cars";
-  const applicants = tab.id === "applicants" && !cars;
-  const bankChecks = applicants && p.bank_check_waiting === "true";
-  const offset = Number.isFinite(Number(p.offset)) ? Math.max(0, Math.floor(Number(p.offset))) : 0;
+  const access = await requireStaff();
+  const params = await searchParams;
+  const checksBank = access.can("bank.manage");
+  const tabs = checksBank ? [BANK_CHECKS, ...TABS] : [...TABS];
+  const tab =
+    params.review === "bank_check"
+      ? BANK_CHECKS
+      : (tabs.find((item) => item.id === params.tab && item !== BANK_CHECKS) ?? TABS[0]);
+  const offset = Math.max(0, Math.floor(Number(params.offset) || 0));
+  const q = params.q?.trim().slice(0, 120) || undefined;
   const api = createApiClient(await getSessionToken());
-  const query = { q: p.q, limit: 25, offset };
-  type Row = {
-    key: string;
-    name: string;
-    phone?: string | null;
-    city?: string | null;
-    plate?: string | null;
-    status: string;
-    next?: string;
-    href: string;
+  const page = await api
+    .GET("/api/v1/admin/drivers", {
+      params: { query: { ...tab.query, q, limit: PAGE, offset } },
+    })
+    .then(({ data }) => data)
+    .catch(adminValueFailure);
+  const href = (next: { tab?: string; offset?: number }) => {
+    const query = new URLSearchParams();
+    const id = next.tab ?? tab.id;
+    // The bank checks keep `review=bank_check` through search and paging.
+    if (id === BANK_CHECKS.id) query.set("review", "bank_check");
+    else if (id !== "applied") query.set("tab", id);
+    if (q && !next.tab) query.set("q", q);
+    if (next.offset) query.set("offset", String(next.offset));
+    return query.size ? `/admin/drivers?${query}` : "/admin/drivers";
   };
-  let rows: Row[] | undefined;
-  let total: number | undefined;
-  try {
-    if (applicants) {
-      const { data } = await api.GET("/api/v1/admin/driver-applications", {
-        params: {
-          query: {
-            ...query,
-            include_staff_added: true,
-            ...(bankChecks ? { bank_check_waiting: true } : {}),
-          },
-        },
-      });
-      rows = data?.applicants?.map((a) => ({
-        key: a.kind + ":" + a.id,
-        name: a.full_name,
-        phone: a.phone,
-        city: a.service_city,
-        status: a.kind === "staff_added" ? "Added by staff" : "Application for review",
-        href: a.driver_profile_id
-          ? `/admin/drivers/${a.driver_profile_id}${a.application_id ? `?application=${a.application_id}` : ""}`
-          : `/admin/drivers/applicant/${a.application_id}`,
-      }));
-      total = data?.total;
-    } else if (cars) {
-      const { data } = await api.GET("/api/v1/admin/vehicles", {
-        params: { query: { ...query, status: "pending" } },
-      });
-      rows = data?.items.map((v) => ({
-        key: v.id,
-        name: v.driver_profile.full_name,
-        phone: v.driver_profile.phone,
-        plate: v.plate_number,
-        status: adminStatus(v.status),
-        next: v.status === "pending" ? "Review car documents" : undefined,
-        href: `/admin/drivers/${v.driver_profile_id}#cars`,
-      }));
-      total = data?.total;
-    } else {
-      const { data } = await api.GET("/api/v1/admin/drivers", {
-        params: { query: { ...query, onboarding_status: tab.status } },
-      });
-      rows = data?.items.map((d) => ({
-        key: d.id,
-        name: d.full_name,
-        phone: d.phone,
-        city: d.service_city,
-        status: adminStatus(d.onboarding_status, "driver"),
-        next: d.onboarding_status === "suspended" ? "Review suspension" : undefined,
-        href: `/admin/drivers/${d.id}`,
-      }));
-      total = data?.total;
-    }
-  } catch (error) {
-    adminValueFailure(error);
-    rows = undefined;
-  }
+  const canResend = access.can("drivers.manage");
+
+  const driver: Column<Driver> = {
+    key: "driver",
+    header: "Driver",
+    cell: (row) => (
+      <Link href={`/admin/drivers/${row.id}`} className="staff-row-link font-medium">
+        {row.full_name}
+      </Link>
+    ),
+  };
+  const phone: Column<Driver> = { key: "phone", header: "Phone", cell: (row) => row.phone ?? "—" };
+  const city: Column<Driver> = {
+    key: "city",
+    header: "City",
+    cell: (row) => row.service_city ?? "—",
+  };
+  const since = (header: string, at: (row: Driver) => string | null | undefined) => ({
+    key: "since",
+    header,
+    cell: (row: Driver) => <span className="staff-num">{shortDay(at(row)) ?? "—"}</span>,
+  });
+  const columns: Column<Driver>[] =
+    tab.id === BANK_CHECKS.id
+      ? [driver, phone, city, since("Waiting since", (row) => row.waiting_since)]
+      : tab.id === "applied"
+        ? [driver, phone, city, since("Applied", (row) => row.created_at)]
+        : tab.id === "approved"
+          ? [
+              driver,
+              phone,
+              { key: "login", header: "Login", cell: login },
+              ...(canResend
+                ? [
+                    {
+                      key: "actions",
+                      header: "Actions",
+                      align: "end" as const,
+                      cell: (row: Driver) =>
+                        row.application_id &&
+                        row.login_status === "invited" &&
+                        row.account_setup?.state !== "used" ? (
+                          <ActionDialog
+                            label={neverSent(row) ? "Send link" : "Resend link"}
+                            variant="link"
+                            title={`Send ${neverSent(row) ? "a" : "a new"} setup link to ${row.full_name}?`}
+                            description={row.email}
+                            confirmLabel="Send link"
+                            action={resendSetupLinkAction}
+                            hidden={{
+                              application_id: row.application_id,
+                              client_request_id: crypto.randomUUID(),
+                              name: row.full_name,
+                            }}
+                          />
+                        ) : null,
+                    },
+                  ]
+                : []),
+            ]
+          : tab.id === "on_a_job"
+            ? [
+                driver,
+                {
+                  key: "campaign",
+                  header: "Campaign",
+                  cell: ({ current_job: job }) =>
+                    job ? (
+                      <Link
+                        href={`/admin/campaigns/${job.campaign_id}?tab=cars`}
+                        className="staff-link"
+                      >
+                        {job.campaign_name}
+                      </Link>
+                    ) : (
+                      "—"
+                    ),
+                },
+                { key: "car", header: "Car", cell: (row) => row.current_job?.plate ?? "—" },
+                {
+                  key: "since",
+                  header: "Since",
+                  cell: ({ current_job: job }) =>
+                    job && !job.started_at ? (
+                      "Not started"
+                    ) : (
+                      <span className="staff-num">{shortDay(job?.started_at) ?? "—"}</span>
+                    ),
+                },
+              ]
+            : tab.id === "available"
+              ? [driver, phone, city]
+              : [driver, phone, since("Since", (row) => row.updated_at)];
+
   return (
-    <div className="mx-auto max-w-6xl">
-      <PageHeader
-        title="Drivers"
-        actions={
-          <Link href="/admin/drivers/new" className="text-cyan underline">
+    <>
+      <header className="staff-head">
+        <h1>Drivers</h1>
+        {canResend ? (
+          <Link href="/admin/drivers/new" className="staff-btn staff-btn-primary">
             Add driver
           </Link>
-        }
-      />
+        ) : null}
+      </header>
       <ViewTabs
-        label="Driver status"
-        items={tabs.map((t) => ({
-          href: `/admin/drivers?tab=${t.id}`,
-          label: t.title,
-          active: t.id === tab.id,
+        fit
+        label="Driver stage"
+        items={tabs.map((item) => ({
+          href: href({ tab: item.id }),
+          label: item.label,
+          active: item.id === tab.id,
         }))}
       />
-      <QueueSearch q={p.q} label={cars ? "Search driver names or car plates" : "Search drivers"}>
-        <input type="hidden" name="tab" value={tab.id} />
-        {cars ? <input type="hidden" name="source" value="cars" /> : null}
-        {bankChecks ? <input type="hidden" name="bank_check_waiting" value="true" /> : null}
-      </QueueSearch>
-      {!rows || total === undefined ? (
-        <QueueUnavailable />
-      ) : (
-        <>
-          <p className="text-muted mb-3 text-sm">
-            {total} matching{" "}
-            {cars
-              ? total === 1
-                ? "car"
-                : "cars"
-              : applicants
-                ? total === 1
-                  ? "applicant"
-                  : "applicants"
-                : total === 1
-                  ? "driver"
-                  : "drivers"}
-          </p>
-          {!rows.length ? (
-            <p>
-              {total > 0
-                ? `No ${cars ? "cars" : applicants ? "applicants" : "drivers"} on this page.`
-                : p.q
-                  ? "No matching drivers."
-                  : applicants
-                    ? "No applicants waiting."
-                    : cars
-                      ? "No cars to approve."
-                      : "No drivers recorded."}
-            </p>
-          ) : (
-            <div className="grid gap-3">
-              {rows.map((r) => (
-                <Link
-                  key={r.key}
-                  href={r.href}
-                  className="border-edge hover:bg-raised grid gap-2 rounded-xl border p-4 text-sm md:grid-cols-[2fr_1fr_1fr_1.5fr]"
-                >
-                  <div>
-                    <h2 className="font-medium">{r.name}</h2>
-                    <p className="text-muted">{r.phone ?? "No phone recorded"}</p>
-                  </div>
-                  <p>{r.city}</p>
-                  <p>{r.plate}</p>
-                  <div>
-                    <p>{r.status}</p>
-                    {r.next ? <p className="text-muted">Next: {r.next}</p> : null}
-                  </div>
-                </Link>
-              ))}
+      <TableToolbar
+        label="Search drivers"
+        q={q ?? ""}
+        searchLabel="Name, phone or email"
+        hidden={
+          tab.id === BANK_CHECKS.id
+            ? { review: "bank_check" }
+            : tab.id === "applied"
+              ? {}
+              : { tab: tab.id }
+        }
+        clearHref={q ? href({ tab: tab.id }) : undefined}
+      />
+      <section className="staff-surface" aria-label={tab.label}>
+        {!page ? (
+          <Unavailable retryHref={href({ offset })} />
+        ) : (
+          <>
+            <DataTable
+              caption={`${tab.label} drivers`}
+              columns={columns}
+              rows={page.items}
+              rowKey={(row) => row.id}
+              empty={
+                <Empty>
+                  {q
+                    ? "No drivers match."
+                    : tab.id === BANK_CHECKS.id
+                      ? "No bank details to check."
+                      : "No drivers here."}
+                </Empty>
+              }
+            />
+            <div className="px-4 pb-4 sm:px-6">
+              <Pagination
+                total={page.total}
+                limit={PAGE}
+                offset={offset}
+                hrefFor={(next) => href({ offset: next })}
+              />
             </div>
-          )}
-          <Pagination
-            total={total}
-            limit={25}
-            offset={offset}
-            hrefFor={(n) =>
-              "/admin/drivers?" +
-              new URLSearchParams({
-                tab: tab.id,
-                q: p.q ?? "",
-                offset: String(n),
-                ...(cars ? { source: "cars" } : {}),
-                ...(bankChecks ? { bank_check_waiting: "true" } : {}),
-              })
-            }
-          />
-        </>
-      )}
-    </div>
+          </>
+        )}
+      </section>
+    </>
   );
 }

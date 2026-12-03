@@ -1,0 +1,147 @@
+import { beforeEach, expect, it, vi } from "vitest";
+import { ApiError } from "@/lib/api/errors";
+
+const mocks = vi.hoisted(() => ({ patch: vi.fn(), post: vi.fn(), revalidatePath: vi.fn() }));
+vi.mock("next/cache", () => ({ revalidatePath: mocks.revalidatePath }));
+vi.mock("@/lib/auth/session", () => ({ getSessionToken: async () => "token" }));
+vi.mock("@/lib/auth/current-user", () => ({ requireRole: vi.fn() }));
+vi.mock("@/lib/api/client", () => ({
+  createApiClient: () => ({ PATCH: mocks.patch, POST: mocks.post }),
+}));
+
+import { addCarAction, addDriverAction, carStatusAction, editDriverAction } from "./fleet-actions";
+
+const USER = "10000000-0000-4000-8000-000000000001";
+const UNREACHABLE = "Couldn't reach the server. Try again.";
+
+function form(values: Record<string, string>) {
+  const data = new FormData();
+  for (const [key, value] of Object.entries(values)) data.set(key, value);
+  return data;
+}
+
+const car = (extra: Record<string, string> = {}) =>
+  form({ user_id: USER, plate_number: " kja-123 ", plate_country_code: "ng", ...extra });
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  mocks.post.mockResolvedValue({ data: {} });
+  mocks.patch.mockResolvedValue({ data: {} });
+});
+
+it("adds an active car with empty details left out, and names it", async () => {
+  expect(await addCarAction(car({ year: " 2019 ", make: "Toyota" }))).toEqual({
+    done: "kja-123 added",
+  });
+  expect(mocks.post).toHaveBeenCalledWith("/api/v1/admin/drivers/{user_id}/vehicles", {
+    params: { path: { user_id: USER } },
+    body: {
+      plate_number: "kja-123",
+      plate_country_code: "NG",
+      vehicle_type: "car",
+      make: "Toyota",
+      model: null,
+      year: 2019,
+      color: null,
+      status: "active",
+    },
+  });
+  expect(mocks.revalidatePath).toHaveBeenCalledWith("/admin/cars");
+});
+
+it.each([
+  [{ year: "1975" }, "Enter the year as four digits, from 1980."],
+  [{ year: "twenty" }, "Enter the year as four digits, from 1980."],
+  [{ plate_number: "K" }, "Plate number is required"],
+  [{ plate_country_code: "NGA" }, "Enter a two-letter country code, e.g. NG for Nigeria."],
+  [{ user_id: "nope" }, "Pick the driver"],
+])("asks for a usable car detail before writing (%o)", async (extra, error) => {
+  expect(await addCarAction(car(extra))).toEqual({ error });
+  expect(mocks.post).not.toHaveBeenCalled();
+});
+
+it("words a server refusal and a failed request when adding a car", async () => {
+  mocks.post.mockRejectedValueOnce(
+    new ApiError(409, { code: "VEHICLE_APPROVAL_REQUIRED", message: "raw" }),
+  );
+  expect(await addCarAction(car())).toEqual({
+    error: "The car's documents need approving first.",
+  });
+  mocks.post.mockRejectedValueOnce(new Error("offline"));
+  expect(await addCarAction(car())).toEqual({ error: UNREACHABLE });
+});
+
+it("saves a driver's details with the country in capitals and blanks as none", async () => {
+  expect(
+    await editDriverAction(
+      form({
+        driver_profile_id: USER,
+        service_city: " Abuja ",
+        country_code: "ng",
+        license_number: "",
+      }),
+    ),
+  ).toEqual({ done: "Details saved" });
+  expect(mocks.patch).toHaveBeenCalledWith("/api/v1/admin/drivers/{driver_profile_id}", {
+    params: { path: { driver_profile_id: USER } },
+    body: { service_city: "Abuja", country_code: "NG", license_number: null },
+  });
+  mocks.patch.mockClear();
+  await editDriverAction(form({ driver_profile_id: USER, service_city: "Abuja" }));
+  expect(mocks.patch.mock.calls[0]![1].body).toEqual({
+    service_city: "Abuja",
+    country_code: null,
+    license_number: null,
+  });
+});
+
+it.each([
+  [{ service_city: "" }, "Enter the city this driver drives in"],
+  [
+    { service_city: "Abuja", country_code: "N" },
+    "Enter a two-letter country code, e.g. NG for Nigeria.",
+  ],
+])("asks for a usable driver detail before writing (%o)", async (extra, error) => {
+  expect(await editDriverAction(form({ driver_profile_id: USER, ...extra }))).toEqual({ error });
+  expect(mocks.patch).not.toHaveBeenCalled();
+});
+
+it("says a driver edit could not reach the server", async () => {
+  mocks.patch.mockRejectedValueOnce(new Error("offline"));
+  expect(await editDriverAction(form({ driver_profile_id: USER, service_city: "Abuja" }))).toEqual({
+    error: UNREACHABLE,
+  });
+});
+
+it.each([
+  ["inactive", "KJA-1 retired"],
+  ["active", "KJA-1 restored"],
+])("names the car and what happened to it (%s)", async (status, done) => {
+  expect(await carStatusAction(form({ vehicle_id: USER, status, plate: "KJA-1" }))).toEqual({
+    done,
+  });
+});
+
+it("says a car change could not reach the server", async () => {
+  mocks.patch.mockRejectedValueOnce(new Error("offline"));
+  expect(
+    await carStatusAction(form({ vehicle_id: USER, status: "suspended", plate: "KJA-1" })),
+  ).toEqual({ error: UNREACHABLE });
+});
+
+const driver = (extra: Record<string, string> = {}) =>
+  form({ full_name: "Chidi Okeke", email: "chidi@example.com", service_city: "Abuja", ...extra });
+
+it("asks for a valid email before adding a driver", async () => {
+  expect(await addDriverAction(driver({ email: "chidi" }))).toEqual({
+    error: "Enter a valid email.",
+  });
+  expect(mocks.post).not.toHaveBeenCalled();
+});
+
+it("treats an answer without the new driver, or a failed request, as unreachable", async () => {
+  expect(await addDriverAction(driver())).toEqual({ error: UNREACHABLE });
+  mocks.post.mockRejectedValueOnce(new Error("offline"));
+  expect(await addDriverAction(driver())).toEqual({ error: UNREACHABLE });
+  expect(mocks.revalidatePath).not.toHaveBeenCalled();
+});

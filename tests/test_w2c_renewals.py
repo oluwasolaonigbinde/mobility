@@ -1,4 +1,5 @@
 import asyncio
+from datetime import datetime
 from types import SimpleNamespace
 from uuid import UUID, uuid4
 
@@ -79,11 +80,15 @@ def test_applicant_expired_document_requires_new_file_before_review(
     assert initial.status_code == 201, initial.text
     sid = initial.json()["submission_id"]
     if vehicle:
-        review_route = _decision_path(application.id, initial.json()["vehicle_id"], sid)
+        review_route = _decision_path(
+            application.driver_profile_id, initial.json()["vehicle_id"], sid
+        )
         _review_files(client, maker, admin=admin, submission_id=sid, files=files)
         payload["vehicle_id"] = initial.json()["vehicle_id"]
     else:
-        review_route = f"/api/v1/admin/driver-applications/{application.id}/person-payee-decision"
+        review_route = (
+            f"/api/v1/admin/drivers/{application.driver_profile_id}/documents/person-payee-decision"
+        )
         _complete_admin_review(client, maker, admin=admin, application=application, files=files)
     outcomes = {name: {"status": "accepted"} for name in files}
     if not undated:
@@ -166,7 +171,9 @@ def test_applicant_expired_document_requires_new_file_before_review(
     new_sid = pending.json()["submission_id"]
     if vehicle:
         _review_files(client, maker, admin=admin, submission_id=new_sid, files=replacement_files)
-        review_route = _decision_path(application.id, initial.json()["vehicle_id"], new_sid)
+        review_route = _decision_path(
+            application.driver_profile_id, initial.json()["vehicle_id"], new_sid
+        )
         confirmations = {
             "owner_match_confirmed": True,
             "vehicle_identity_confirmed": True,
@@ -257,6 +264,21 @@ def prepare(client, maker, *, state="rejected", reason=None):
     return admin, driver, profile, files, dh, ah, payload
 
 
+def _queues(client, headers) -> tuple[int, int, int]:
+    """(people, bank checks, cars): each count equals its list total (B2)."""
+    counts = client.get("/api/v1/admin/badge-summary", headers=headers).json()["source_counts"]
+    lists = (
+        ("/api/v1/admin/drivers", {"review": "person"}, "people"),
+        ("/api/v1/admin/drivers", {"review": "bank_check"}, "bank_checks"),
+        ("/api/v1/admin/vehicles", {"status": "pending"}, "cars"),
+    )
+    for path, params, source in lists:
+        response = client.get(path, headers=headers, params=params)
+        assert response.status_code == 200, response.text
+        assert response.json()["total"] == counts[source], (source, response.json(), counts)
+    return counts["people"], counts["bank_checks"], counts["cars"]
+
+
 @pytest.mark.parametrize(
     "reason,omitted,expected",
     [
@@ -341,6 +363,8 @@ def test_active_account_without_application_renews_and_staff_reviews_current_rev
     assert new.status_code == retry.status_code == 201, new.text
     assert new.json()["submission_id"] == retry.json()["submission_id"]
     assert new.json()["version"] == 2 and new.json()["status"] == "pending_review"
+    # New bank details: Finance's bank check first, in no other queue (B2).
+    assert _queues(db_client, ah) == (0, 1, 0)
     assert new.json()["agreement_version"] == old["person_payee"]["agreement_version"] == "1"
     assert new.json()["agreement_accepted_at"] == old["person_payee"]["agreement_accepted_at"]
     altered_consent = db_client.post(
@@ -383,6 +407,7 @@ def test_active_account_without_application_renews_and_staff_reviews_current_rev
         application=SimpleNamespace(driver_profile_id=profile.id),
         files={k: v for k, v in files.items() if k.startswith("driver")},
     )
+    assert _queues(db_client, ah) == (1, 0, 0)  # checked, so Compliance's person review
     approved = db_client.post(
         path,
         headers=ah,
@@ -397,6 +422,7 @@ def test_active_account_without_application_renews_and_staff_reviews_current_rev
         },
     )
     assert approved.status_code == 200, approved.text
+    assert _queues(db_client, ah) == (0, 0, 0)
     forbidden = db_client.post(
         "/api/v1/driver/documents/person-payee",
         headers=dh,
@@ -455,6 +481,11 @@ def test_vehicle_renewal_status_names_dates_ownership_and_exact_retry(db_client,
     retry = db_client.post(route, headers=dh, json=renewal)
     assert second.status_code == retry.status_code == 201, second.text
     assert second.json()["id"] == retry.json()["id"] and second.json()["version"] == 2
+    assert _queues(db_client, ah) == (0, 0, 1)  # a car renewal is Compliance's car only (B2)
+    waiting = db_client.get(
+        "/api/v1/admin/vehicles", headers=ah, params={"status": "pending", "oldest_first": "true"}
+    ).json()["items"][0]["waiting_since"]
+    assert datetime.fromisoformat(waiting) == datetime.fromisoformat(second.json()["created_at"])
     for changes, code in [
         ({"expected_submission_id": str(uuid4())}, "VEHICLE_REVISION_STALE"),
         ({"expected_submission_id": second.json()["id"]}, "VEHICLE_EVIDENCE_RETRY_CONFLICT"),

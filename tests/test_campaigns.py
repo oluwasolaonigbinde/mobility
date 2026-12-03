@@ -554,6 +554,11 @@ def test_campaign_review_lifecycle_binds_immutable_submission_history_and_audits
     assert invalid_create.status_code == http_status.HTTP_409_CONFLICT
     assert invalid_create.json()["error"]["code"] == "CAMPAIGN_REVIEW_STATE_CONFLICT"
     assert submitted.status_code == http_status.HTTP_200_OK
+    history = db_client.get(
+        f"/api/v1/admin/campaigns/{campaign.id}/review-history", headers=admin_headers
+    ).json()["items"]
+    entered = [row["created_at"] for row in history if row["new_status"] == "pending_review"]
+    assert [row["submitted_at"] for row in pending.json()["items"]] == entered
     assert submitted.json()["status"] == "pending_review"
     assert frozen_update.status_code == http_status.HTTP_409_CONFLICT
     assert frozen_update.json()["error"]["code"] == "CAMPAIGN_REVIEW_STATE_CONFLICT"

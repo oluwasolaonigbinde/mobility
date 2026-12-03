@@ -26,8 +26,6 @@ from app.schemas.driver_applications import (
 from app.schemas.driver_onboarding import (
     AdminPersonPayeeStageRead,
     AdminVehicleStageRead,
-    PersonPayeeReviewDecisionCreate,
-    VehicleReviewDecisionCreate,
 )
 from app.schemas.organizations import (
     AdminOrganizationCreate,
@@ -60,7 +58,6 @@ from app.services.driver_account_setup import initiate_driver_account_setup, set
 from app.services.driver_applications import list_driver_applications
 from app.services.driver_onboarding import (
     application_person_payee_view,
-    review_application_person_payee,
 )
 from app.services.organizations import (
     get_company_profile,
@@ -78,7 +75,6 @@ from app.services.users import (
 from app.services.vehicle_onboarding import (
     VehicleStageView,
     application_vehicle_view,
-    review_application_vehicle,
 )
 
 router = APIRouter(prefix="/admin", tags=["Admin Users"])
@@ -378,7 +374,6 @@ async def admin_list_driver_applications(
     driver_profile_id: UUID | None = None,
     oldest_first: bool = False,
     include_staff_added: bool = False,
-    bank_check_waiting: bool = False,
 ) -> DriverApplicationAdminListResponse:
     if include_staff_added:
         from app.schemas.driver_applications import AdminApplicantRead
@@ -392,7 +387,6 @@ async def admin_list_driver_applications(
             limit=limit,
             offset=offset,
             oldest_first=oldest_first,
-            bank_check_waiting=bank_check_waiting,
         )
         return DriverApplicationAdminListResponse(
             items=[],
@@ -404,7 +398,6 @@ async def admin_list_driver_applications(
     applications, total = await list_driver_applications(
         session,
         oldest_first=oldest_first,
-        bank_check_waiting=bank_check_waiting,
         admin_user_id=current_user.id,
         limit=limit,
         offset=offset,
@@ -450,55 +443,6 @@ async def admin_get_driver_application(
             "vehicle": _admin_vehicle_response(vehicle),
         }
     )
-
-
-@router.post(
-    "/driver-applications/{application_id}/person-payee-decision",
-    response_model=AdminPersonPayeeStageRead,
-)
-async def admin_review_driver_person_payee(
-    application_id: UUID,
-    payload: PersonPayeeReviewDecisionCreate,
-    current_user: Annotated[User, staff(Capability.IDENTITY_DECIDE)],
-    session: SessionDependency,
-    settings: SettingsDependency,
-) -> AdminPersonPayeeStageRead:
-    view = await review_application_person_payee(
-        session,
-        application_id=application_id,
-        actor_user_id=current_user.id,
-        payload=payload,
-        settings=settings,
-    )
-    await session.commit()
-    return _admin_person_payee_response(view)
-
-
-@router.post(
-    "/driver-applications/{application_id}/vehicles/{vehicle_id}/submissions/"
-    "{submission_id}/decision",
-    response_model=AdminVehicleStageRead,
-)
-async def admin_review_driver_vehicle(
-    application_id: UUID,
-    vehicle_id: UUID,
-    submission_id: UUID,
-    payload: VehicleReviewDecisionCreate,
-    current_user: Annotated[User, staff(Capability.VEHICLE_DOCUMENTS_DECIDE)],
-    session: SessionDependency,
-    settings: SettingsDependency,
-) -> AdminVehicleStageRead:
-    view = await review_application_vehicle(
-        session,
-        application_id=application_id,
-        vehicle_id=vehicle_id,
-        submission_id=submission_id,
-        actor_user_id=current_user.id,
-        payload=payload,
-        settings=settings,
-    )
-    await session.commit()
-    return _admin_vehicle_response(view)
 
 
 @router.post(

@@ -33,7 +33,6 @@ from app.models.trip import TripSessionStatus
 from app.models.user import UserRole, UserStatus
 from app.services import payout_balances, staff_overview
 from app.services.admin_worklist_reads import applicants
-from app.services.campaigns import list_admin_campaigns
 from app.services.payout_balances import allocate_payout_recovery, lock_driver_money_scope
 from app.services.staff_overview import lagos_month_utc_range, overview_summary
 
@@ -88,7 +87,7 @@ def test_an_empty_platform_reads_zero_not_unavailable(db_client, db_sessionmaker
         "owed_to_drivers": "0.00",
         "owed_to_drivers_on_hold": "0.00",
     }
-    assert len(body["sources"]) == 20
+    assert len(body["sources"]) == 21
     assert {source["count"] for source in body["sources"]} == {0}
     assert body["attention"] == []
     assert body["pipelines"]["campaigns"] == dict.fromkeys(
@@ -276,26 +275,18 @@ def test_figures_follow_their_definitions_at_the_lagos_boundaries(
         "on_a_job": 1,
     }
 
-    async def lists() -> tuple[int, int]:
+    async def lists() -> int:
         async with maker() as session:
             _, applicant_total = await applicants(session, q=None, limit=50, offset=0)
-            _, paused_total = await list_admin_campaigns(
-                session,
-                limit=50,
-                offset=0,
-                organization_id=None,
-                campaign_status=None,
-                pause="other",
-            )
-            return applicant_total, paused_total
+            return applicant_total
 
-    applicant_total, paused_total = asyncio.run(lists())
-    assert applicant_total == 2
+    assert asyncio.run(lists()) == 2
     sources = {source["id"]: source for source in summary["sources"]}
     assert sources["campaigns"]["count"] == 1
-    # The count, its oldest date and the list it opens leave out the ended pause.
-    assert sources["paused"]["count"] == paused_total == 1
-    assert sources["paused"]["oldest_at"] == campaigns["paused"].updated_at
+    # REQ-346 round 2: no operational pause source; a paused campaign with no
+    # budget pause is not Finance's work either.
+    assert "paused" not in sources
+    assert sources["budget_paused"]["count"] == 0
 
     # A figure that cannot be read is unavailable (null), never 0; the rest still read.
     async def broken(_session):

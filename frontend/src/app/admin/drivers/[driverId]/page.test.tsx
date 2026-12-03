@@ -1,0 +1,227 @@
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import { beforeEach, expect, it, vi } from "vitest";
+
+const mocks = vi.hoisted(() => ({
+  caps: [] as string[],
+  documents: {} as Record<string, unknown>,
+  get: vi.fn(),
+  driver: vi.fn(),
+  notFound: vi.fn(),
+  reveal: vi.fn(),
+}));
+vi.mock("@/lib/api/client", () => ({ createApiClient: () => ({ GET: mocks.get }) }));
+vi.mock("@/lib/auth/session", () => ({ getSessionToken: async () => "token" }));
+vi.mock("@/lib/staff/access", () => ({
+  requireStaff: async () => ({ can: (cap: string) => mocks.caps.includes(cap) }),
+}));
+vi.mock("next/navigation", async (original) => ({
+  ...(await original<typeof import("next/navigation")>()),
+  notFound: mocks.notFound,
+  useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }),
+}));
+vi.mock("../../entity-reads", () => ({ readDriver: mocks.driver }));
+vi.mock("../../assignments/actions", () => ({ cancelJobAction: vi.fn(), offerJobAction: vi.fn() }));
+vi.mock("../../assignments/offer-fields", () => ({ OfferFields: () => <p>Offer fields</p> }));
+vi.mock("../../fleet-actions", () => ({
+  addCarAction: vi.fn(),
+  carStatusAction: vi.fn(),
+  editDriverAction: vi.fn(),
+}));
+vi.mock("../actions", () => ({
+  checkBankAction: vi.fn(),
+  revealBankAction: mocks.reveal,
+  driverStatusAction: vi.fn(),
+  resendSetupLinkAction: vi.fn(),
+}));
+vi.mock("../phone-verification-actions", () => ({ phoneCheckAction: vi.fn() }));
+
+import { resolveServerTree } from "@/test/server-tree";
+import DriverPage from "./page";
+
+const id = "00000000-0000-4000-8000-000000000001";
+const driver = {
+  id,
+  user_id: "u1",
+  full_name: "Ada Obi",
+  phone: "+2348030000000",
+  email: "ada@example.com",
+  service_city: "Abuja",
+  license_number: "LIC-1",
+  onboarding_status: "active",
+  login_status: "active",
+  stage: "on_a_job",
+  application_id: null,
+  account_setup: null,
+};
+
+function setup(caps: string[] = []) {
+  mocks.caps = caps;
+  mocks.documents = { person_payee: { status: "approved" }, vehicles: [] };
+  mocks.driver.mockResolvedValue({ data: driver });
+  mocks.get.mockImplementation(async (path: string) => {
+    if (path.endsWith("/documents")) return { data: mocks.documents };
+    if (path.endsWith("/campaign-assignments"))
+      return {
+        data: {
+          items: [
+            {
+              id: "job-1",
+              campaign_id: "c1",
+              campaign: { name: "Wuse Blitz" },
+              vehicle: { plate_number: "KJA-123" },
+              activated_at: "2026-11-20T00:00:00Z",
+            },
+          ],
+          total: 1,
+        },
+      };
+    if (path.endsWith("/complaints")) return { data: { items: [], total: 0 } };
+    return { data: { items: [], total: 0 } };
+  });
+}
+
+const page = async (query: Record<string, string> = {}) =>
+  render(
+    (await resolveServerTree(
+      await DriverPage({
+        params: Promise.resolve({ driverId: id }),
+        searchParams: Promise.resolve(query),
+      }),
+    )) as React.ReactElement,
+  );
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  mocks.notFound.mockImplementation(() => {
+    throw new Error("not found");
+  });
+});
+
+it("shows the stage, details and current job, with another offer under More", async () => {
+  setup(["assignments.manage", "drivers.status", "drivers.manage"]);
+  await page();
+  expect(screen.getByRole("heading", { name: "Ada Obi" })).toBeVisible();
+  // The stage is said once, by the progress line; the breadcrumb names only the list.
+  expect(screen.getAllByText("On a job")).toHaveLength(1);
+  expect(screen.getByRole("list", { name: "Driver progress" })).toHaveTextContent("On a job");
+  expect(screen.getByRole("navigation", { name: "Breadcrumb" })).toHaveTextContent(/^Drivers$/);
+  const job = within(screen.getByRole("region", { name: "Current job" }));
+  // A slim label column, so the campaign name keeps its width.
+  expect(screen.getByRole("region", { name: "Current job" }).querySelector("dl")).toHaveClass(
+    "staff-dl-narrow",
+  );
+  expect(job.getByRole("link", { name: "Wuse Blitz" })).toHaveAttribute(
+    "href",
+    "/admin/campaigns/c1",
+  );
+  expect(screen.getByText("None")).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Offer a job" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: /More/ }));
+  expect(screen.getByRole("menuitem", { name: "Offer a job" })).toBeVisible();
+  expect(screen.getByRole("menuitem", { name: "Suspend driver" })).toBeVisible();
+});
+
+it("shows a failed job read as unavailable, never as no job", async () => {
+  setup();
+  const normal = mocks.get.getMockImplementation()!;
+  mocks.get.mockImplementation(async (path: string, options: unknown) =>
+    path.endsWith("/campaign-assignments")
+      ? Promise.reject(new Error("offline"))
+      : normal(path, options),
+  );
+  await page();
+  const job = within(screen.getByRole("region", { name: "Current job" }));
+  expect(job.getByText("Unavailable")).toBeVisible();
+});
+
+it("offers no actions to staff without the capabilities", async () => {
+  setup();
+  await page();
+  expect(screen.queryByRole("button", { name: "Offer a job" })).toBeNull();
+  expect(screen.queryByRole("button", { name: /More/ })).toBeNull();
+});
+
+it("says a failed driver read is unavailable", async () => {
+  setup();
+  mocks.driver.mockRejectedValue(new Error("offline"));
+  await page();
+  expect(screen.getByRole("alert")).toHaveTextContent("Unavailable");
+});
+
+it.each([
+  // Finance's bank check comes first, then Compliance's review of the person.
+  ["the bank check", false, false, undefined],
+  ["the person", true, true, `/admin/compliance/drivers/${id}`],
+  ["a waiting car", false, true, "/admin/compliance/cars/v1"],
+])("leads a Compliance and Finance login to %s", async (_, bankChecked, carWaiting, href) => {
+  setup(["identity.decide", "vehicle_documents.decide", "bank.manage"]);
+  mocks.documents = {
+    person_payee: {
+      status: "pending_review",
+      bank_account_version_id: "b1",
+      bank_account_verified: bankChecked,
+    },
+    vehicles: carWaiting ? [{ vehicle_id: "v1", status: "pending_review" }] : [],
+  };
+  await page();
+  if (href) expect(screen.getByRole("link", { name: "Review" })).toHaveAttribute("href", href);
+  else {
+    expect(screen.queryByRole("link", { name: "Review" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Check bank details" })).toBeVisible();
+  }
+});
+
+it("lets Finance see the account through one Show before entering the reference", async () => {
+  setup(["bank.manage"]);
+  mocks.documents = {
+    person_payee: {
+      status: "pending_review",
+      bank_account_version_id: "00000000-0000-4000-8000-0000000000b1",
+      bank_account_verified: false,
+    },
+    vehicles: [],
+  };
+  mocks.reveal.mockResolvedValue({ name: "Ada Obi", bank: "GTBank", number: "0123456789" });
+  await page();
+  fireEvent.click(screen.getByRole("button", { name: "Check bank details" }));
+  const dialog = within(screen.getByRole("dialog"));
+  expect(dialog.queryByLabelText("Test-transfer reference")).toBeNull();
+  expect(dialog.getAllByText("Hidden")).toHaveLength(3);
+  fireEvent.click(dialog.getByRole("button", { name: "Show" }));
+  expect(await dialog.findByText("0123456789")).toBeVisible();
+  expect(dialog.getByText("GTBank")).toBeVisible();
+  expect(dialog.getByLabelText("Test-transfer reference")).toBeVisible();
+  expect(mocks.reveal).toHaveBeenCalledTimes(1);
+  expect(mocks.reveal).toHaveBeenCalledWith("00000000-0000-4000-8000-0000000000b1");
+});
+
+it("makes Restore the main action on a suspended driver", async () => {
+  setup(["drivers.status"]);
+  mocks.driver.mockResolvedValue({
+    data: { ...driver, onboarding_status: "suspended", stage: "suspended" },
+  });
+  await page();
+  expect(screen.getByRole("button", { name: "Restore driver" })).toBeVisible();
+  expect(screen.queryByRole("button", { name: /More/ })).toBeNull();
+  // Off the progress line, so the chip says it.
+  expect(screen.getByText("Suspended")).toBeVisible();
+});
+
+it("names each car's menu button by its plate, and the record's own More by what it holds", async () => {
+  setup(["drivers.manage", "drivers.status"]);
+  const normal = mocks.get.getMockImplementation()!;
+  mocks.get.mockImplementation(async (path: string, options: unknown) =>
+    path === "/api/v1/admin/vehicles"
+      ? {
+          data: {
+            items: [{ id: "v1", plate_number: "ABJ-482-KD", status: "active", make: "Toyota" }],
+            total: 1,
+          },
+        }
+      : normal(path, options),
+  );
+  await page({ tab: "cars" });
+  expect(screen.getByRole("button", { name: "More actions" })).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "More actions for ABJ-482-KD" }));
+  expect(screen.getByRole("menuitem", { name: "Suspend" })).toBeVisible();
+});

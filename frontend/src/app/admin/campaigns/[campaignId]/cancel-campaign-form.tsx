@@ -60,7 +60,7 @@ export function CancelCampaignForm({
   return (
     <section aria-label="Cancel campaign" className="border-edge mt-5 border-t pt-4">
       <h3 className="font-medium">Cancel campaign</h3>
-      <form onSubmit={review} className="mt-3 grid gap-3">
+      <form noValidate onSubmit={review} className="mt-3 grid gap-3">
         <label className="text-sm">
           Reason
           <textarea

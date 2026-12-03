@@ -19,7 +19,7 @@ function fail(campaignId: string, error: unknown): never {
   console.warn("Cardvert action failed", {
     status: error instanceof ApiError ? error.status : "unavailable",
   });
-  redirect(`${path(campaignId)}?error=${billingErrorCode(error)}#money`);
+  redirect(`${path(campaignId)}?tab=money&error=${billingErrorCode(error)}`);
 }
 
 export async function recordRevisionAction(
@@ -80,7 +80,7 @@ export async function recordRevisionAction(
     };
   }
   revalidatePath(path(campaignId));
-  redirect(`${path(campaignId)}?saved=quotation#money`);
+  redirect(`${path(campaignId)}?tab=money&saved=quotation`);
 }
 
 export async function recordManualTransferAction(
@@ -112,7 +112,7 @@ export async function recordManualTransferAction(
     fail(campaignId, error);
   }
   revalidatePath(path(campaignId));
-  redirect(`${path(campaignId)}?saved=transfer#money`);
+  redirect(`${path(campaignId)}?tab=money&saved=transfer`);
 }
 
 export async function createInvoiceAction(campaignId: string, termsId: string) {
@@ -124,7 +124,7 @@ export async function createInvoiceAction(campaignId: string, termsId: string) {
     fail(campaignId, error);
   }
   revalidatePath(path(campaignId));
-  redirect(`${path(campaignId)}?saved=invoice#money`);
+  redirect(`${path(campaignId)}?tab=money&saved=invoice`);
 }
 
 export async function issueInvoiceAction(campaignId: string, invoiceId: string) {
@@ -138,7 +138,7 @@ export async function issueInvoiceAction(campaignId: string, invoiceId: string) 
     fail(campaignId, error);
   }
   revalidatePath(path(campaignId));
-  redirect(`${path(campaignId)}?saved=issued#money`);
+  redirect(`${path(campaignId)}?tab=money&saved=issued`);
 }
 
 export async function reverseReceiptAction(
@@ -148,7 +148,7 @@ export async function reverseReceiptAction(
 ) {
   const kind = formData.get("kind");
   if (kind !== "refund" && kind !== "not_received") {
-    redirect(`${path(campaignId)}?error=REVERSAL_KIND_REQUIRED#money`);
+    redirect(`${path(campaignId)}?tab=money&error=REVERSAL_KIND_REQUIRED`);
   }
   try {
     const api = createApiClient(await getSessionToken());
@@ -161,7 +161,7 @@ export async function reverseReceiptAction(
     fail(campaignId, error);
   }
   revalidatePath(path(campaignId));
-  redirect(`${path(campaignId)}?saved=reversal#money`);
+  redirect(`${path(campaignId)}?tab=money&saved=reversal`);
 }
 
 export async function recordPaymentNotReceivedAction(
@@ -180,7 +180,7 @@ export async function recordPaymentNotReceivedAction(
     fail(campaignId, error);
   }
   revalidatePath(path(campaignId));
-  redirect(`${path(campaignId)}?saved=not_received#money`);
+  redirect(`${path(campaignId)}?tab=money&saved=not_received`);
 }
 
 export async function recordRefundAction(
@@ -206,7 +206,7 @@ export async function recordRefundAction(
     fail(campaignId, error);
   }
   revalidatePath(path(campaignId));
-  redirect(`${path(campaignId)}?saved=refund#money`);
+  redirect(`${path(campaignId)}?tab=money&saved=refund`);
 }
 
 export async function recordInvoiceCorrectionAction(
@@ -230,7 +230,7 @@ export async function recordInvoiceCorrectionAction(
     fail(campaignId, error);
   }
   revalidatePath(path(campaignId));
-  redirect(`${path(campaignId)}?saved=correction#money`);
+  redirect(`${path(campaignId)}?tab=money&saved=correction`);
 }
 
 export async function recordFinancialAuthorityAction(
@@ -241,7 +241,7 @@ export async function recordFinancialAuthorityAction(
 ) {
   const isCredit = paymentClass === "approved_corporate_credit";
   const dueAt = isCredit ? lagosLocalToApi(String(formData.get("due_at") ?? "")) : null;
-  if (isCredit && !dueAt) redirect(`${path(campaignId)}?error=INVALID_CREDIT_DUE_AT#money`);
+  if (isCredit && !dueAt) redirect(`${path(campaignId)}?tab=money&error=INVALID_CREDIT_DUE_AT`);
   try {
     const api = createApiClient(await getSessionToken());
     await api.POST("/api/v1/admin/campaigns/{campaign_id}/financial-authority", {
@@ -263,20 +263,5 @@ export async function recordFinancialAuthorityAction(
     fail(campaignId, error);
   }
   revalidatePath(path(campaignId));
-  redirect(`${path(campaignId)}?saved=authority#money`);
-}
-
-export async function recordProductionStartAction(campaignId: string, waiverId: string | null) {
-  try {
-    const api = createApiClient(await getSessionToken());
-    await api.POST("/api/v1/admin/campaigns/{campaign_id}/production-start", {
-      params: { path: { campaign_id: campaignId } },
-      body: { waiver_id: waiverId },
-    });
-  } catch (error) {
-    unstable_rethrow(error);
-    fail(campaignId, error);
-  }
-  revalidatePath(path(campaignId));
-  redirect(`${path(campaignId)}?saved=production#money`);
+  redirect(`${path(campaignId)}?tab=money&saved=authority`);
 }

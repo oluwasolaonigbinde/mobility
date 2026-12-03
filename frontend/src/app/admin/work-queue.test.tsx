@@ -31,17 +31,13 @@ describe("work sources", () => {
   });
 
   it("reads one page with the full filtered total", async () => {
-    listing(
-      "/driver-applications",
-      [{ id: "app", driver_profile_id: "driver", full_name: "Ada", created_at: date }],
-      120,
-    );
-    const result = await read("applications", 1, 25);
+    listing("/admin/drivers", [{ id: "driver", full_name: "Ada", waiting_since: date }], 120);
+    const result = await read("bank_checks", 1, 25);
     expect(result!.total).toBe(120);
-    expect(queryFor("/driver-applications")).toMatchObject({
+    expect(queryFor("/admin/drivers")).toMatchObject({
+      review: "bank_check",
       limit: 1,
       offset: 25,
-      oldest_first: true,
     });
     expect(get).toHaveBeenCalledTimes(1);
   });
@@ -109,20 +105,15 @@ describe("work sources", () => {
       await Promise.all(payments!.items.map(async (row) => (await row.describe()).href)),
     ).toEqual(["/admin/money?tab=automatic#problems", "/admin/money?tab=automatic&batch=r2"]);
 
-    expect(payments!.items.map((row) => row.alertId)).toEqual([undefined, undefined]);
-
     get.mockClear();
     const tracking = await read("tracking_alerts");
     expect(queryFor("/automatic/alerts")).toMatchObject({ department: "operations" });
-    // Operations resolves tracking alerts on its own home.
-    expect(tracking!.items.map((row) => row.alertId)).toEqual(["alert-1", "alert-2"]);
-    expect((await tracking!.items[0]!.describe()).href).toBe(
-      "/admin/operations?source=tracking_alerts",
-    );
+    expect((await tracking!.items[0]!.describe()).href).toBe("/admin/cars?tab=tracking");
   });
 
   it("names each tracking check in staff words, with no link to a list", async () => {
-    const alert = (id: string, detail: Record<string, unknown>) => ({
+    const alert = (id: string, detail: Record<string, unknown>, live_count?: number) => ({
+      live_count,
       id,
       created_at: date,
       kind: "business_health",
@@ -135,6 +126,8 @@ describe("work sources", () => {
       alert("a2", { check: "stale_trips", count: 1 }),
       alert("a3", { check: "gps_telemetry_unavailable", count: 1 }),
       alert("a4", { check: "gps_rejections", count: 40 }),
+      // The current number wins over the one stored when the alert was raised.
+      alert("a5", { check: "stale_trips", count: 9 }, 3),
     ]);
     const rows = await Promise.all(
       (await read("tracking_alerts"))!.items.map((row) => row.describe()),
@@ -144,45 +137,58 @@ describe("work sources", () => {
       "1 trip has not ended properly",
       "GPS check is not working",
       "40 location updates refused",
+      "3 trips have not ended properly",
     ]);
     expect(rows.map((row) => row.reason).join(" ")).not.toMatch(/System check|_/);
   });
 
-  it("lists bank checks and paused campaigns from their own filtered reads", async () => {
-    listing("/driver-applications", [
-      { id: "app-1", driver_profile_id: "d1", full_name: "Ada", created_at: date },
+  it("dates a job to start from when its photos were approved, and says so", async () => {
+    listing("/campaign-assignments", [
+      {
+        id: "j1",
+        campaign_id: "c1",
+        accepted_at: "2026-09-01T00:00:00Z",
+        photos_approved_at: "2026-09-03T00:00:00Z",
+        readiness: { ready: true },
+        driver_profile: { full_name: "Ada" },
+        campaign: { name: "Wuse" },
+      },
+      {
+        id: "j2",
+        campaign_id: "c1",
+        accepted_at: date,
+        readiness: { ready: true },
+        driver_profile: { full_name: "Bola" },
+        campaign: { name: "Wuse" },
+      },
     ]);
+    const jobs = await read("jobs_to_start");
+    expect(jobs!.items.map(({ at, event }) => ({ at, event }))).toEqual([
+      { at: "2026-09-03T00:00:00Z", event: "Photos approved" },
+      { at: date, event: "Accepted" },
+    ]);
+  });
+
+  it("lists bank checks and budget pauses from their own filtered reads", async () => {
+    listing("/admin/drivers", [{ id: "d1", full_name: "Ada", waiting_since: date }]);
     const bank = await read("bank_checks");
-    expect(queryFor("/driver-applications")).toMatchObject({
-      bank_check_waiting: true,
-      oldest_first: true,
-    });
     expect(await bank!.items[0]!.describe()).toEqual({
       name: "Ada",
       reason: "Bank details to check",
-      href: "/admin/drivers/d1?application=app-1#documents",
+      href: "/admin/drivers/d1",
     });
 
-    const campaign = {
-      id: "c1",
+    get.mockReset();
+    listing("/admin/campaigns", [
+      { id: "c1", name: "Wuse lunch", updated_at: date, organization: { name: "Marula Kitchens" } },
+    ]);
+    const paused = await read("budget_paused");
+    expect(queryFor("/admin/campaigns")).toMatchObject({ status: "paused", pause: "budget" });
+    expect(await paused!.items[0]!.describe()).toEqual({
       name: "Wuse lunch",
-      updated_at: date,
-      organization: { name: "Marula Kitchens" },
-    };
-    for (const [id, pause, reason] of [
-      ["paused", "other", "Paused · Marula Kitchens"],
-      ["budget_paused", "budget", "Paused for budget · Marula Kitchens"],
-    ] as const) {
-      get.mockReset();
-      listing("/admin/campaigns", [campaign]);
-      const result = await read(id);
-      expect(queryFor("/admin/campaigns")).toMatchObject({ status: "paused", pause });
-      expect(await result!.items[0]!.describe()).toEqual({
-        name: "Wuse lunch",
-        reason,
-        href: "/admin/campaigns/c1#overview",
-      });
-    }
+      reason: "Paused for budget · Marula Kitchens",
+      href: "/admin/campaigns/c1?tab=money",
+    });
   });
 
   it("asks the server for actionable contact and change rows", async () => {
@@ -195,22 +201,15 @@ describe("work sources", () => {
     expect(queryFor("/campaign-change-requests/pending").status).toBe("pending_admin");
   });
 
-  it("shows one grouped trip with its actual held money once", async () => {
-    listing("/fraud-flags", [
-      {
-        id: "flag",
-        trip_session_id: "trip",
-        driver_name: "Ada",
-        trip_started_at: date,
-        detected_at: date,
-        problem_count: 2,
-        money_effect: { held_pending_net: "3263.51", held_currency: "NGN" },
-      },
+  it("sends a trip dispute to its trip review", async () => {
+    listing("/fraud-disputes", [
+      { id: "dispute", fraud_flag_id: "flag", driver_name: "Ada", created_at: date },
     ]);
-    const result = await read("trips");
-    expect((await result!.items[0]!.describe()).reason).toMatch(/2 problems.*3,263.51 held/);
-    expect(result!.total).toBe(1);
-    expect(queryFor("/fraud-flags")).toMatchObject({ group_by_trip: true, unresolved_only: true });
+    expect(await (await read("disputes"))!.items[0]!.describe()).toEqual({
+      name: "Ada",
+      reason: "Disputes a trip review",
+      href: "/admin/compliance/trips/flag",
+    });
   });
 
   it("links open quote requests to the campaign's billing", async () => {
@@ -227,7 +226,7 @@ describe("work sources", () => {
     expect(await result!.items[0]!.describe()).toEqual({
       name: "Marula Kitchens — Gwarinpa Weekend Lunch",
       reason: "Quote requested by Marula Kitchens",
-      href: "/admin/campaigns/campaign-1#money",
+      href: "/admin/campaigns/campaign-1?tab=money",
     });
     expect(queryFor("/quote-requests/open")).toMatchObject({
       limit: 5,
@@ -238,22 +237,22 @@ describe("work sources", () => {
 
   it("keeps a failed or malformed read as unavailable, never an empty list", async () => {
     get.mockRejectedValueOnce(new Error("offline"));
-    expect(await read("cars")).toBeUndefined();
+    expect(await read("enquiries")).toBeUndefined();
     get.mockResolvedValueOnce({ data: { items: [], total: null } });
-    expect(await read("cars")).toBeUndefined();
+    expect(await read("enquiries")).toBeUndefined();
     get.mockResolvedValueOnce({
       data: { items: [{ id: "a" }, { id: "a" }], total: 2 },
     });
-    expect(await read("cars")).toBeUndefined();
+    expect(await read("enquiries")).toBeUndefined();
   });
 
   it("reads the oldest rows of several sources and keeps each failure separate", async () => {
     get.mockImplementation(async (path: string) => {
-      if (path.endsWith("/vehicles")) throw new Error("offline");
+      if (path.endsWith("/admin/drivers")) throw new Error("offline");
       return { data: { items: [], total: 0 } };
     });
-    const reads = await readOldestAcross(["cars", "enquiries"], 25);
-    expect(reads.map((r) => r.id)).toEqual(["cars", "enquiries"]);
+    const reads = await readOldestAcross(["bank_checks", "enquiries"], 25);
+    expect(reads.map((r) => r.id)).toEqual(["bank_checks", "enquiries"]);
     expect(reads[0]!.read).toBeUndefined();
     expect(reads[1]!.read).toEqual({ items: [], total: 0 });
   });

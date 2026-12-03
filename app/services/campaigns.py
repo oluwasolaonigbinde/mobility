@@ -1,10 +1,10 @@
 import hashlib
 import json
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from uuid import UUID
 
-from sqlalchemy import func, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 from starlette import status
@@ -637,13 +637,27 @@ async def list_admin_campaigns(
     q: str | None = None,
     oldest_first: bool = False,
     pause: str | None = None,
+    assignable: bool = False,
+    starts_or_ends_within_days: int | None = None,
 ) -> tuple[list[tuple[Campaign, AdvertiserOrganization]], int]:
     filters = []
     if pause is not None:
-        # REQ-346 R4: budget pauses are Finance's, any other pause Operations'.
-        from app.services.work_sources import budget_paused_clause, other_paused_clause
+        # Every pause is a budget pause (REQ-346 round 2): Finance's restart.
+        from app.services.work_sources import budget_paused_clause
 
-        filters.append(budget_paused_clause() if pause == "budget" else other_paused_clause())
+        filters.append(budget_paused_clause())
+    if assignable:
+        # The statuses `ensure_campaign_assignable` admits, not yet ended.
+        filters.append(campaign_status_expression().in_(("approved", "active", "paused")))
+    if starts_or_ends_within_days is not None:
+        window_end = func.now() + timedelta(days=starts_or_ends_within_days)
+        filters.append(campaign_status_expression().in_(("approved", "active", "paused")))
+        filters.append(
+            or_(
+                and_(Campaign.start_at >= func.now(), Campaign.start_at < window_end),
+                and_(Campaign.end_at >= func.now(), Campaign.end_at < window_end),
+            )
+        )
     if q and q.strip():
         from app.services.operator_search import operator_search
 
@@ -665,11 +679,15 @@ async def list_admin_campaigns(
         count_statement = count_statement.where(filter_expression)
 
     total = await session.scalar(count_statement)
+    from app.services.work_sources import campaign_submitted_at
+
+    waiting_since = {
+        "paused": Campaign.updated_at,
+        CampaignStatus.PENDING_REVIEW.value: campaign_submitted_at(),
+    }.get(campaign_status or "", Campaign.created_at)
     result = await session.execute(
         statement.order_by(
-            (Campaign.updated_at if campaign_status == "paused" else Campaign.created_at).asc()
-            if oldest_first
-            else Campaign.created_at.desc(),
+            waiting_since.asc() if oldest_first else Campaign.created_at.desc(),
             Campaign.id,
         )
         .limit(limit)
@@ -1208,6 +1226,19 @@ async def _current_creative_submission(
     )
 
 
+def ensure_campaign_open_for_review(campaign: Campaign, *, now: datetime) -> None:
+    """Artwork of a cancelled or ended campaign is in no queue and takes no decision."""
+    if campaign.status == CampaignStatus.CANCELLED.value:
+        raise AppError(
+            "CAMPAIGN_CANCELLED",
+            "This campaign was cancelled",
+            status_code=status.HTTP_409_CONFLICT,
+        )
+    from app.services.campaign_lifecycle import ensure_campaign_not_finished
+
+    ensure_campaign_not_finished(campaign, now=now, action="reviewed")
+
+
 async def decide_creative_review(
     session: AsyncSession,
     *,
@@ -1215,7 +1246,10 @@ async def decide_creative_review(
     creative_id: UUID,
     target_status: CreativeStatus,
     rejection_reason: str | None = None,
+    reviewed_at: datetime | None = None,
 ) -> CampaignCreative:
+    """`reviewed_at` is for the demo seed's historical reviews only; a live
+    decision is judged at the current time."""
     await require_active_admin(session, admin_user_id, capability=Capability.ARTWORK_REVIEW)
     campaign_id = await session.scalar(
         select(CampaignCreative.campaign_id).where(CampaignCreative.id == creative_id)
@@ -1242,6 +1276,7 @@ async def decide_creative_review(
         raise creative_review_state_conflict(creative.status, target_status.value)
     if creative.status != CreativeStatus.PENDING_REVIEW.value:
         raise creative_review_state_conflict(creative.status, target_status.value)
+    ensure_campaign_open_for_review(campaign, now=reviewed_at or datetime.now(UTC))
     normalized_reason = rejection_reason.strip() if rejection_reason is not None else None
     if target_status is CreativeStatus.REJECTED and not normalized_reason:
         raise AppError(
@@ -1370,7 +1405,10 @@ async def list_pending_creative_reviews(
     limit: int,
     offset: int,
 ) -> tuple[list[tuple[CampaignCreative, Campaign, AdvertiserOrganization]], int]:
-    filters = [CampaignCreative.status == CreativeStatus.PENDING_REVIEW.value]
+    # The `artwork` work predicate: pending artwork of open campaigns.
+    from app.services.work_sources import artwork_waiting_clause
+
+    filters = [artwork_waiting_clause()]
     total = await session.scalar(select(func.count()).select_from(CampaignCreative).where(*filters))
     rows = (
         await session.execute(

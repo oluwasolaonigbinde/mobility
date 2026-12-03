@@ -165,9 +165,8 @@ def sorted_departments(values: Iterable[str]) -> list[str]:
 # each check). Unknown kinds and checks belong to Super Admin (fail closed).
 HEALTH_CHECKS_BY_DEPARTMENT: dict[StaffDepartment, frozenset[str]] = {
     StaffDepartment.FINANCE: frozenset({"stuck_payouts", "paused_payouts"}),
-    StaffDepartment.OPERATIONS: frozenset(
-        {"stale_trips", "gps_telemetry_unavailable", "gps_rejections"}
-    ),
+    # REQ-346 round 2: GPS-rate and GPS-telemetry alerts belong to Super Admin.
+    StaffDepartment.OPERATIONS: frozenset({"stale_trips"}),
 }
 _FINANCE_ALERT_KINDS = frozenset(
     {"failed_payment", "duplicate_payment", "daily_limit", "run_failed", "submission_blocked"}

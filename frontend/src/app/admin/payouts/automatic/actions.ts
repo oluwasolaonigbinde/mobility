@@ -1,5 +1,6 @@
 "use server";
 
+import type { ActionResult } from "@/components/staff/action-dialog";
 import { unstable_rethrow } from "next/navigation";
 
 import { publicActionError } from "@/lib/api/public-action-error";
@@ -120,4 +121,12 @@ export async function resolveAlertAction(
   revalidatePath("/admin/administration/system");
   revalidatePath("/admin/operations");
   return { done: "Marked as followed up." };
+}
+
+/** Resolve a tracking alert from Operations' Cars page. */
+export async function resolveTrackingAlertAction(form: FormData): Promise<ActionResult> {
+  const result = await resolveAlertAction({}, form);
+  if (result.error) return { error: result.error };
+  revalidatePath("/admin/cars");
+  return { done: "Resolved" };
 }

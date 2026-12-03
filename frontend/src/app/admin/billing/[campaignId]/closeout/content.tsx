@@ -29,7 +29,7 @@ export default async function MoneyCloseoutPage({
   }
   return (
     <div className="mx-auto max-w-5xl space-y-5 pb-16">
-      <Link className="underline" href={`/admin/campaigns/${campaignId}#money`}>
+      <Link className="underline" href={`/admin/campaigns/${campaignId}?tab=money`}>
         Back to campaign Money
       </Link>
       <PageHeader title="Money summary" eyebrow={position.campaign_name} />
@@ -107,13 +107,13 @@ export default async function MoneyCloseoutPage({
       {!position.settlements.length ? <p>No settlement has been recorded on this page.</p> : null}
       <nav aria-label="Money position pages" className="flex gap-4">
         {page > 0 ? (
-          <Link href={`/admin/campaigns/${campaignId}?drawer=closeout&page=${page - 1}#money`}>
+          <Link href={`/admin/campaigns/${campaignId}?tab=money&drawer=closeout&page=${page - 1}`}>
             Previous
           </Link>
         ) : null}
         <span>Page {page + 1}</span>
         {(page + 1) * 25 < Math.max(position.total, position.settlements_total) ? (
-          <Link href={`/admin/campaigns/${campaignId}?drawer=closeout&page=${page + 1}#money`}>
+          <Link href={`/admin/campaigns/${campaignId}?tab=money&drawer=closeout&page=${page + 1}`}>
             Next
           </Link>
         ) : null}

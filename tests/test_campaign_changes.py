@@ -16,7 +16,6 @@ from conftest import (
 )
 from sqlalchemy import func, select
 
-from app.core.errors import AppError
 from app.models.audit import AuditEvent
 from app.models.billing import AcceptanceMethod, PaymentClass, QuoteRequestSource
 from app.models.campaign import Campaign, CampaignStatus
@@ -642,19 +641,18 @@ def test_funding_and_change_approval_serialize_without_overauthorization_pg(
             assert replay.status == "pending_funding"
             await session.commit()
         async with postgis_db_sessionmaker() as session:
-            try:
-                await decide_campaign_change(
-                    session,
-                    actor_user_id=admin.id,
-                    request_id=change_request_id,
-                    approve=True,
-                    reason="Changed retry reason",
-                )
-            except AppError as exc:
-                assert exc.code == "CAMPAIGN_CHANGE_DECISION_CONFLICT"
-                await session.rollback()
-            else:
-                raise AssertionError("changed decision retry should fail closed")
+            # D182: a re-apply while the change waits for funding is allowed with
+            # any reason, and the first review stays recorded.
+            retried = await decide_campaign_change(
+                session,
+                actor_user_id=admin.id,
+                request_id=change_request_id,
+                approve=True,
+                reason="Changed retry reason",
+            )
+            assert retried.status == "pending_funding"
+            assert retried.review_reason == "Approve funded additional day"
+            await session.commit()
 
     asyncio.run(record_pending_and_replays())
     assert [event.action for event in fetch_audit_events(postgis_db_sessionmaker)].count(

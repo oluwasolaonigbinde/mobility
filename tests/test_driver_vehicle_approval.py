@@ -96,7 +96,7 @@ def _approved_applicant(db_client, db_sessionmaker, settings, *, suffix: str):
         files=files,
     )
     decision = db_client.post(
-        f"/api/v1/admin/driver-applications/{application.id}/person-payee-decision",
+        f"/api/v1/admin/drivers/{application.driver_profile_id}/documents/person-payee-decision",
         headers=auth_headers(db_client, admin.email, PASSWORD),
         json={
             "submission_id": _current_submission_id(db_sessionmaker, application.driver_profile_id),
@@ -211,9 +211,9 @@ def _review_files(
         assert response.status_code == 200
 
 
-def _decision_path(application_id, vehicle_id, submission_id) -> str:
+def _decision_path(driver_profile_id, vehicle_id, submission_id) -> str:
     return (
-        f"/api/v1/admin/driver-applications/{application_id}/vehicles/{vehicle_id}/"
+        f"/api/v1/admin/drivers/{driver_profile_id}/vehicles/{vehicle_id}/"
         f"submissions/{submission_id}/decision"
     )
 
@@ -227,7 +227,9 @@ def _approve_vehicle(db_client, db_sessionmaker, *, application, admin, submitte
         files=files,
     )
     response = db_client.post(
-        _decision_path(application.id, submitted["vehicle_id"], submitted["submission_id"]),
+        _decision_path(
+            application.driver_profile_id, submitted["vehicle_id"], submitted["submission_id"]
+        ),
         headers=auth_headers(db_client, admin.email, PASSWORD),
         json={
             "client_request_id": str(uuid4()),
@@ -452,7 +454,7 @@ def test_vehicle_approval_denies_cross_owner_and_self_approval(
     )
     self_approval = db_client.post(
         _decision_path(
-            application.id,
+            application.driver_profile_id,
             submitted.json()["vehicle_id"],
             submitted.json()["submission_id"],
         ),
@@ -503,7 +505,7 @@ def test_vehicle_approval_fails_closed_for_unsafe_and_unread_evidence(
     assert submitted.status_code == 201
     unread = db_client.post(
         _decision_path(
-            application.id,
+            application.driver_profile_id,
             submitted.json()["vehicle_id"],
             submitted.json()["submission_id"],
         ),
@@ -565,7 +567,7 @@ def test_vehicle_approval_rejects_reads_with_wrong_entity_type(
     asyncio.run(corrupt_entity_types())
     response = db_client.post(
         _decision_path(
-            application.id,
+            application.driver_profile_id,
             submitted.json()["vehicle_id"],
             submitted.json()["submission_id"],
         ),
@@ -630,7 +632,9 @@ def test_missing_vehicle_object_cannot_create_qualifying_read_or_approval(
             assert response.status_code == 200
 
     approval = db_client.post(
-        _decision_path(application.id, submitted["vehicle_id"], submitted["submission_id"]),
+        _decision_path(
+            application.driver_profile_id, submitted["vehicle_id"], submitted["submission_id"]
+        ),
         headers=headers,
         json={
             "client_request_id": str(uuid4()),
@@ -723,7 +727,9 @@ def test_rejected_vehicle_can_resubmit_as_a_new_immutable_revision(
         "/api/v1/auth/driver-onboarding/vehicle", json=_vehicle_payload(token, files)
     ).json()
     rejected = db_client.post(
-        _decision_path(application.id, submitted["vehicle_id"], submitted["submission_id"]),
+        _decision_path(
+            application.driver_profile_id, submitted["vehicle_id"], submitted["submission_id"]
+        ),
         headers=auth_headers(db_client, admin.email, PASSWORD),
         json={
             "client_request_id": str(uuid4()),
@@ -851,7 +857,9 @@ def test_staff_car_view_prefers_a_car_awaiting_review(db_client, db_sessionmaker
     ).json()
     # The second car is decided last, so it is the most recently changed car.
     rejected = db_client.post(
-        _decision_path(application.id, second["vehicle_id"], second["submission_id"]),
+        _decision_path(
+            application.driver_profile_id, second["vehicle_id"], second["submission_id"]
+        ),
         headers=auth_headers(db_client, admin.email, PASSWORD),
         json={
             "client_request_id": str(uuid4()),
@@ -954,7 +962,7 @@ def test_vehicle_eligibility_opens_and_expiry_closes_assignment_and_trip(
     )
     expired = db_client.post(
         _decision_path(
-            application.id,
+            application.driver_profile_id,
             submitted["vehicle_id"],
             submitted["submission_id"],
         ),
@@ -1034,7 +1042,9 @@ def test_vehicle_submission_and_decision_exact_retries_converge_changed_retries_
         "documents_readable_confirmed": True,
         "valid_until": "2099-01-01T00:00:00Z",
     }
-    path = _decision_path(application.id, submitted["vehicle_id"], submitted["submission_id"])
+    path = _decision_path(
+        application.driver_profile_id, submitted["vehicle_id"], submitted["submission_id"]
+    )
     headers = auth_headers(db_client, admin.email, PASSWORD)
     approved = db_client.post(path, headers=headers, json=decision)
     replay = db_client.post(path, headers=headers, json=decision)
@@ -1068,7 +1078,9 @@ def test_vehicle_expiry_worker_appends_history_and_closes_eligibility(
     )
     expires = datetime.now(UTC) + timedelta(seconds=2)
     response = db_client.post(
-        _decision_path(application.id, submitted["vehicle_id"], submitted["submission_id"]),
+        _decision_path(
+            application.driver_profile_id, submitted["vehicle_id"], submitted["submission_id"]
+        ),
         headers=auth_headers(db_client, admin.email, PASSWORD),
         json={
             "client_request_id": str(uuid4()),

@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { DEPARTMENT_LABELS, isDepartment } from "@/lib/staff/workspaces";
 
 const STATUS: Record<string, { label: string; tone?: "green" | "gold" | "red" }> = {
@@ -7,6 +8,18 @@ const STATUS: Record<string, { label: string; tone?: "green" | "gold" | "red" }>
   disabled: { label: "Disabled" },
 };
 
+export type ChipTone = "green" | "gold" | "red";
+
+/** One short state in a pill; tone carries state only. */
+export function Chip({ tone, children }: { tone?: ChipTone; children: ReactNode }) {
+  return (
+    <span className="staff-chip" data-tone={tone}>
+      {children}
+    </span>
+  );
+}
+
+/** A login's status. */
 export function StatusChip({ status }: { status: string }) {
   const look = STATUS[status] ?? { label: "Unknown" };
   return (

@@ -20,6 +20,19 @@ export function tripReviewReason(flagType: string, evidence?: Evidence | null) {
   return [title, ...numbers].join(" · ");
 }
 
+const EXCLUDED = "in an excluded area";
+
+/**
+ * "Why it was flagged": the check's name, then its numbers, without saying the same thing
+ * twice ("1.3 km, 15 min in an excluded area" already names the excluded-area check).
+ */
+export function tripReviewLines(flagType: string, evidence?: Evidence | null): string[] {
+  const numbers = readableEvidence(evidence);
+  const said =
+    flagType === "exclusion_zone_presence" && numbers.some((line) => line.endsWith(EXCLUDED));
+  return said ? numbers : [reasons[flagType] ?? "Other check", ...numbers];
+}
+
 // Matched trips are listed on their own (see matchedTripIds); the detector version is internal.
 const HIDDEN_KEYS = new Set([
   "demo",
@@ -29,11 +42,6 @@ const HIDDEN_KEYS = new Set([
   "verification_id",
   "gps_claim",
 ]);
-
-/** Keep the check's identity on staff's secondary reference line. */
-export function evidenceVerificationId(evidence: Evidence | null | undefined): string | undefined {
-  return typeof evidence?.verification_id === "string" ? evidence.verification_id : undefined;
-}
 
 function checkResult(result: unknown): string[] {
   if (typeof result === "string") return result.trim() ? [result.trim()] : [];
@@ -174,7 +182,7 @@ const RULES: Rule[] = [
         metres === null ? null : distance(metres),
         seconds === null ? null : duration(seconds),
       ].filter(Boolean);
-      return `${parts.join(", ")} inside an excluded area`;
+      return `${parts.join(", ")} ${EXCLUDED}`;
     },
   },
   {

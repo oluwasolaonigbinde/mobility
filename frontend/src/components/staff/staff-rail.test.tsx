@@ -26,6 +26,8 @@ beforeAll(() => {
 });
 beforeEach(() => {
   nav.pathname = "/admin";
+  document.cookie = "staff_workspace=; path=/admin; max-age=0";
+  document.cookie = "staff_workspace=; max-age=0";
 });
 
 const ALL: WorkspaceId[] = [
@@ -42,7 +44,7 @@ async function frame(rail: Partial<StaffRailProps> = {}) {
     name: "Efe Okoro",
     departments: ["super_admin"],
     workspaceIds: ALL,
-    counts: Promise.resolve({ quotes: 2, batches: 1, applications: 4 }),
+    counts: Promise.resolve({ quotes: 2, batches: 1, people: 4 }),
     ...rail,
   };
   await act(async () => {
@@ -132,6 +134,40 @@ describe("staff rail", () => {
   });
 });
 
+describe("shared record pages", () => {
+  const both: Partial<StaffRailProps> = {
+    departments: ["operations", "compliance"],
+    workspaceIds: ["operations", "compliance"],
+  };
+  const menuLinks = (rail: ReturnType<typeof within>) =>
+    within(rail.getByRole("navigation", { name: "Staff menu" }))
+      .getAllByRole("link")
+      .map((link) => link.textContent);
+
+  it("keeps a combined login in Compliance when a driver page is loaded afresh", async () => {
+    nav.pathname = "/admin/drivers/d1";
+    const rail = await frame({ ...both, remembered: "compliance" });
+    expect(menuLinks(rail).some((text) => text?.startsWith("Reviews"))).toBe(true);
+    expect(menuLinks(rail).some((text) => text?.startsWith("Today"))).toBe(false);
+  });
+
+  it("remembers the workspace in its cookie for the next full page load", async () => {
+    nav.pathname = "/admin/compliance";
+    // The cookie belongs to /admin pages only.
+    window.history.replaceState({}, "", "/admin/compliance");
+    await frame(both);
+    expect(document.cookie).toContain("staff_workspace=compliance");
+    document.cookie = "staff_workspace=; path=/admin; max-age=0";
+    window.history.replaceState({}, "", "/");
+  });
+
+  it("opens a shared page in its owner's workspace when nothing is remembered", async () => {
+    nav.pathname = "/admin/drivers/d1";
+    const rail = await frame(both);
+    expect(menuLinks(rail).some((text) => text?.startsWith("Today"))).toBe(true);
+  });
+});
+
 describe("staff frame", () => {
   it("opens the phone drawer, closes it and returns focus to its button", async () => {
     const user = userEvent.setup();
@@ -144,6 +180,18 @@ describe("staff frame", () => {
     await user.click(within(drawer).getByRole("button", { name: "Close menu" }));
     expect(drawer).not.toHaveAttribute("open");
     expect(open).toHaveFocus();
+  });
+
+  it("closes the phone drawer on a link to the page already open", async () => {
+    const user = userEvent.setup();
+    nav.pathname = "/admin/drivers";
+    await frame();
+    await user.click(screen.getByRole("button", { name: "Open menu" }));
+    const drawer = document.getElementById("staff-drawer")!;
+    const link = within(drawer).getAllByRole("link", { name: /^Drivers/ })[0]!;
+    link.addEventListener("click", (event) => event.preventDefault());
+    await user.click(link);
+    expect(drawer).not.toHaveAttribute("open");
   });
 
   it("opens change password from the account menu and returns focus after", async () => {

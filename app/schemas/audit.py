@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import Any
+from typing import Any, Literal
 from uuid import UUID
 
 from pydantic import BaseModel
@@ -23,6 +23,37 @@ class AuditEventRead(BaseModel):
 
 class AuditEventListResponse(BaseModel):
     items: list[AuditEventRead]
+    total: int
+    limit: int
+    offset: int
+
+
+class RecordActivityActor(BaseModel):
+    kind: Literal["staff", "driver", "advertiser", "system"]
+    name: str | None
+
+
+class RecordActivityDetails(BaseModel):
+    """Typed fields from the record activity allowlist; never free text."""
+
+    status_before: str | None = None
+    status_after: str | None = None
+    reason_code: str | None = None
+    decision: str | None = None
+    document_count: int | None = None
+    valid_until: datetime | None = None
+
+
+class RecordActivityRead(BaseModel):
+    id: UUID
+    occurred_at: datetime
+    action: str
+    actor: RecordActivityActor
+    details: RecordActivityDetails
+
+
+class RecordActivityListResponse(BaseModel):
+    items: list[RecordActivityRead]
     total: int
     limit: int
     offset: int

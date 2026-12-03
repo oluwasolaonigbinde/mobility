@@ -49,6 +49,11 @@ export function countFigure(value: number | null | undefined): number | undefine
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : undefined;
 }
 
+/** The company behind a campaign, unless the campaign's name already starts with it. */
+export function companyLine(campaign: string, company: string | null | undefined) {
+  return company && !campaign.toLowerCase().startsWith(company.toLowerCase()) ? company : undefined;
+}
+
 /** "1 suspicious trip" / "3 suspicious trips". */
 export function plural(count: number, one: string, many: string): string {
   return `${count} ${count === 1 ? one : many}`;

@@ -20,15 +20,6 @@ STAFF_ROUTE_CAPABILITIES: dict[tuple[str, str], frozenset[str]] = {
     ("GET", P + "/users"): frozenset({"staff.read"}),
     ("GET", P + "/driver-applications"): frozenset({"staff.read"}),
     ("GET", P + "/driver-applications/{application_id}"): frozenset({"staff.read"}),
-    ("POST", P + "/driver-applications/{application_id}/person-payee-decision"): frozenset(
-        {"identity.decide"}
-    ),
-    (
-        "POST",
-        P
-        + "/driver-applications/{application_id}/vehicles/{vehicle_id}"
-        + "/submissions/{submission_id}/decision",
-    ): frozenset({"vehicle_documents.decide"}),
     ("POST", P + "/driver-applications/{application_id}/account-setup"): frozenset(
         {"drivers.manage"}
     ),
@@ -107,7 +98,6 @@ STAFF_ROUTE_CAPABILITIES: dict[tuple[str, str], frozenset[str]] = {
     ("POST", P + "/campaigns/{campaign_id}/reject"): frozenset({"campaigns.review"}),
     ("GET", P + "/campaigns/{campaign_id}/review-history"): frozenset({"staff.read"}),
     ("GET", P + "/campaigns/{campaign_id}"): frozenset({"staff.read"}),
-    ("POST", P + "/campaigns/{campaign_id}/resume"): frozenset({"campaigns.operate"}),
     ("GET", P + "/complaints"): frozenset({"staff.read"}),
     ("GET", P + "/complaints/{complaint_id}"): frozenset({"staff.read"}),
     ("POST", P + "/complaints/{complaint_id}/messages"): frozenset({"complaints.handle"}),
@@ -145,7 +135,7 @@ STAFF_ROUTE_CAPABILITIES: dict[tuple[str, str], frozenset[str]] = {
         P
         + "/drivers/{driver_profile_id}/vehicles/{vehicle_id}/submissions/{submission_id}/decision",
     ): frozenset({"vehicle_documents.decide"}),
-    ("POST", P + "/drivers/{user_id}/profile"): frozenset({"drivers.manage"}),
+    ("POST", P + "/drivers"): frozenset({"drivers.manage"}),
     ("GET", P + "/drivers"): frozenset({"staff.read"}),
     ("GET", P + "/drivers/{driver_profile_id}"): frozenset({"staff.read"}),
     # M3
@@ -229,6 +219,10 @@ STAFF_ROUTE_CAPABILITIES: dict[tuple[str, str], frozenset[str]] = {
     # New in stage 1
     ("GET", P + "/overview-summary"): frozenset({"overview.read"}),
     ("GET", P + "/users/{user_id}"): frozenset({"staff.manage"}),
+    # New in round 2
+    ("GET", P + "/operations-summary"): frozenset({"staff.read"}),
+    ("GET", P + "/activity"): frozenset({"staff.read"}),
+    ("GET", P + "/trips"): frozenset({"staff.read"}),
 }
 
 MIXED_ROUTES = frozenset(

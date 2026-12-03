@@ -1,0 +1,284 @@
+import { render, screen, within } from "@testing-library/react";
+import { beforeEach, expect, it, vi } from "vitest";
+import { ApiError } from "@/lib/api/errors";
+
+type Route = { data: unknown } | Error;
+const mocks = vi.hoisted(() => ({
+  routes: {} as Record<string, unknown>,
+  counts: undefined as Record<string, number> | undefined,
+}));
+vi.mock("@/lib/api/client", () => ({
+  createApiClient: () => ({
+    GET: async (path: string, options?: { params?: { query?: Record<string, unknown> } }) => {
+      const query = options?.params?.query ?? {};
+      const key = query.attention ? `${path}?${String(query.attention)}` : path;
+      const value = mocks.routes[key] as Route | undefined;
+      if (value instanceof Error) throw value;
+      return value ?? { data: { items: [], total: 0 } };
+    },
+  }),
+}));
+vi.mock("@/lib/auth/session", () => ({ getSessionToken: async () => "token" }));
+vi.mock("@/lib/auth/current-user", () => ({
+  requireRole: async () => ({
+    user: { id: "staff" },
+    staff: { departments: ["operations"], capabilities: [] },
+  }),
+}));
+vi.mock("@/lib/staff/counts", async (original) => ({
+  ...(await original<typeof import("@/lib/staff/counts")>()),
+  readSourceCounts: async () => mocks.counts,
+}));
+
+import TodayPage from "./page";
+
+const now = Date.now();
+const ago = (hours: number) => new Date(now - hours * 3_600_000).toISOString();
+const inDays = (days: number) => new Date(now + days * 86_400_000).toISOString();
+const campaign = (id: string, name: string, hoursAgo: number) => ({
+  id,
+  name,
+  organization: { name: "PalmPay" },
+  created_at: ago(hoursAgo),
+  submitted_at: null,
+});
+const offline = () => new ApiError(503, { code: "unavailable", message: "down" });
+
+beforeEach(() => {
+  vi.spyOn(console, "warn").mockImplementation(() => undefined);
+  mocks.counts = { campaigns: 2, changes: 1, jobs_to_start: 0, tracking_alerts: 1 };
+  mocks.routes = {
+    "/api/v1/admin/operations-summary": {
+      data: {
+        figures: {
+          active_campaigns: 0,
+          cars_drove_today: 3,
+          cars_on_jobs: null,
+          drivers_available: 2,
+          offers_waiting: 1,
+        },
+      },
+    },
+    "/api/v1/admin/campaigns/pending-review": {
+      data: {
+        items: [campaign("c1", "Wuse Blitz", 30), campaign("c2", "Ikeja Push", 5)],
+        total: 2,
+      },
+    },
+    "/api/v1/admin/campaign-change-requests/pending": {
+      data: {
+        items: [
+          {
+            id: "r1",
+            campaign_id: "c9",
+            campaign_name: "Lekki Lights",
+            created_at: ago(30),
+          },
+        ],
+        total: 1,
+      },
+    },
+    "/api/v1/admin/campaign-assignments?inactive_car": { data: { items: [], total: 0 } },
+    "/api/v1/admin/campaign-assignments?car_approval_expired": { data: { items: [], total: 1 } },
+    "/api/v1/admin/campaigns": { data: { items: [], total: 0 } },
+  };
+});
+
+async function renderPage(searchParams: { source?: string; offset?: string } = {}) {
+  render(await TodayPage({ searchParams: Promise.resolve(searchParams) }));
+}
+
+it("merges the lists oldest first, breaking a tie by record, with each row's wait and link", async () => {
+  await renderPage();
+  const list = within(screen.getByRole("region", { name: "Needs you" })).getByRole("list");
+  const rows = within(list).getAllByRole("link");
+  expect(rows.map((row) => row.getAttribute("href"))).toEqual([
+    "/admin/campaigns/c1",
+    "/admin/campaigns/c9?tab=changes",
+    "/admin/campaigns/c2",
+  ]);
+  expect(rows[1]).toHaveTextContent("Lekki Lights");
+  expect(rows[1]).toHaveTextContent("Change request");
+  expect(rows[1]).toHaveTextContent("Requested");
+  expect(rows[1]).toHaveTextContent("1 day");
+  expect(rows[2]).toHaveTextContent("5 hours");
+  // Zero figures are plain numbers, and no "on jobs" note without a count.
+  const band = within(screen.getByRole("region", { name: "Fleet today" }));
+  expect(band.queryByRole("link", { name: "0" })).toBeNull();
+  expect(band.getByRole("link", { name: "2" })).toHaveAttribute(
+    "href",
+    "/admin/drivers?tab=available",
+  );
+  expect(band.queryByText(/on jobs/)).toBeNull();
+  // Approval expired is shown alone when no car is inactive.
+  const cars = within(screen.getByRole("region", { name: "Cars to check" }));
+  expect(cars.getByRole("link", { name: /Approval expired/ })).toHaveTextContent("1 car");
+  expect(cars.queryByRole("link", { name: /Inactive/ })).toBeNull();
+});
+
+it("names each list that failed to load above the rows that did", async () => {
+  mocks.routes["/api/v1/admin/payouts/automatic/alerts"] = offline();
+  await renderPage();
+  const needs = within(screen.getByRole("region", { name: "Needs you" }));
+  expect(needs.getByText("Couldn't load Tracking alerts")).toBeVisible();
+  expect(needs.getByRole("link", { name: /Wuse Blitz/ })).toBeVisible();
+});
+
+it("shows the whole list as unavailable when a row's details are incomplete", async () => {
+  mocks.routes["/api/v1/admin/campaigns/pending-review"] = {
+    data: { items: [campaign("c1", " ", 3)], total: 1 },
+  };
+  await renderPage();
+  const needs = within(screen.getByRole("region", { name: "Needs you" }));
+  expect(needs.getByText("Unavailable")).toBeVisible();
+  expect(needs.queryByRole("link", { name: /Campaign to decide/ })).toBeNull();
+});
+
+it("says nothing needs you, keeps a chosen empty filter and hides cars to check at zero", async () => {
+  mocks.counts = { campaigns: 0, changes: 0, jobs_to_start: 0, tracking_alerts: 0 };
+  mocks.routes["/api/v1/admin/campaigns/pending-review"] = { data: { items: [], total: 0 } };
+  mocks.routes["/api/v1/admin/campaign-change-requests/pending"] = {
+    data: { items: [], total: 0 },
+  };
+  mocks.routes["/api/v1/admin/campaign-assignments?car_approval_expired"] = {
+    data: { items: [], total: 0 },
+  };
+  await renderPage({ source: "jobs_to_start" });
+  const chips = within(screen.getByRole("navigation", { name: "Needs you" }));
+  expect(chips.getAllByRole("link").map((link) => link.textContent)).toEqual([
+    expect.stringContaining("All"),
+    expect.stringContaining("Jobs to start"),
+  ]);
+  expect(chips.getByRole("link", { name: /Jobs to start/ })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  expect(screen.getByText("Nothing needs you.")).toBeVisible();
+  expect(screen.queryByRole("region", { name: "Cars to check" })).toBeNull();
+});
+
+it("pages one chosen list from its own read", async () => {
+  mocks.routes["/api/v1/admin/campaigns/pending-review"] = {
+    data: { items: [campaign("c3", "Garki Run", 50)], total: 26 },
+  };
+  await renderPage({ source: "campaigns", offset: "25" });
+  const needs = within(screen.getByRole("region", { name: "Needs you" }));
+  expect(needs.getByRole("link", { name: /Garki Run/ })).toHaveAttribute(
+    "href",
+    "/admin/campaigns/c3",
+  );
+  expect(needs.queryByRole("link", { name: /Lekki Lights/ })).toBeNull();
+  expect(needs.getByRole("link", { name: /Prev/ })).toHaveAttribute(
+    "href",
+    "/admin/operations?source=campaigns",
+  );
+});
+
+it("offers a retry on the chosen page when its list fails, and ignores an unknown filter", async () => {
+  mocks.routes["/api/v1/admin/campaigns/pending-review"] = offline();
+  await renderPage({ source: "campaigns", offset: "50" });
+  const needs = within(screen.getByRole("region", { name: "Needs you" }));
+  expect(needs.getByRole("link", { name: /Try again/ })).toHaveAttribute(
+    "href",
+    "/admin/operations?source=campaigns&offset=50",
+  );
+  expect(needs.queryByRole("navigation", { name: "Pagination" })).toBeNull();
+
+  document.body.innerHTML = "";
+  await renderPage({ source: "payments", offset: "-3" });
+  expect(
+    within(screen.getByRole("navigation", { name: "Needs you" })).getByRole("link", {
+      name: /All/,
+    }),
+  ).toHaveAttribute("aria-current", "page");
+});
+
+it("shows failed figures, a failed week and failed car counts as unavailable", async () => {
+  mocks.counts = undefined;
+  mocks.routes["/api/v1/admin/operations-summary"] = offline();
+  mocks.routes["/api/v1/admin/campaigns"] = offline();
+  mocks.routes["/api/v1/admin/campaign-assignments?car_approval_expired"] = offline();
+  await renderPage();
+  const band = within(screen.getByRole("region", { name: "Fleet today" }));
+  expect(band.getAllByText("Unavailable")).toHaveLength(4);
+  const week = within(screen.getByRole("region", { name: "Next 7 days" }));
+  expect(week.getByRole("link", { name: /Try again/ })).toHaveAttribute(
+    "href",
+    "/admin/operations",
+  );
+  expect(screen.queryByRole("region", { name: "Cars to check" })).toBeNull();
+});
+
+it("groups starts and ends by day and leaves out dates outside the week", async () => {
+  mocks.routes["/api/v1/admin/campaigns"] = {
+    data: {
+      items: [
+        {
+          id: "a",
+          name: "Abuja Ends",
+          start_at: null,
+          end_at: inDays(3),
+          job_counts: { active: 1 },
+        },
+        {
+          id: "b",
+          name: "Bida Starts",
+          start_at: inDays(3),
+          end_at: "not a date",
+          job_counts: { active: 0 },
+        },
+        {
+          id: "c",
+          name: "Calabar Past",
+          start_at: inDays(-2),
+          end_at: inDays(9),
+          job_counts: { active: 4 },
+        },
+        {
+          id: "d",
+          name: "Delta Soon",
+          start_at: inDays(1),
+          end_at: null,
+          job_counts: { active: 2 },
+        },
+      ],
+      total: 4,
+    },
+  };
+  await renderPage();
+  const week = screen.getByRole("region", { name: "Next 7 days" });
+  const days = week.querySelectorAll(".staff-day");
+  expect(days).toHaveLength(2);
+  expect(within(days[0] as HTMLElement).getByRole("link", { name: "Delta Soon" })).toBeVisible();
+  const later = within(days[1] as HTMLElement);
+  expect(
+    later
+      .getAllByRole("link")
+      .map((link) => link.textContent)
+      .sort(),
+  ).toEqual(["Abuja Ends", "Bida Starts"]);
+  expect(later.getByText("Ends")).toBeVisible();
+  expect(later.getByText("Starts")).toBeVisible();
+  expect(later.getByText("1 car")).toBeVisible();
+  expect(later.getByText("0 cars")).toBeVisible();
+  expect(within(week).queryByText("Calabar Past")).toBeNull();
+});
+
+it("says when no campaign starts or ends this week", async () => {
+  mocks.routes["/api/v1/admin/campaigns"] = {
+    data: {
+      items: [
+        {
+          id: "a",
+          name: "Far Off",
+          start_at: inDays(20),
+          end_at: inDays(40),
+          job_counts: { active: 1 },
+        },
+      ],
+      total: 1,
+    },
+  };
+  await renderPage();
+  expect(screen.getByText("No campaigns start or end this week.")).toBeVisible();
+});

@@ -1,4 +1,5 @@
 import { adminReadFailure } from "@/lib/api/admin-read";
+import { Facts } from "@/components/staff/review-layout";
 import { createApiClient } from "@/lib/api/client";
 import { getSessionToken } from "@/lib/auth/session";
 import { DailyRatePanel } from "../payouts/rules/daily-rate-panel";
@@ -15,7 +16,9 @@ export default async function PayTermsSection({
   const api = createApiClient(await getSessionToken());
   const terms = await readPayTerms(campaignId);
   if (!terms) return <QueueUnavailable />;
-  if (!editable) return <p className="text-lg font-medium">{terms.summary}</p>;
+  // The same label and value style as the Invoice and Quotation cards beside it.
+  const current = <Facts items={[{ label: "Current terms", value: terms.summary }]} />;
+  if (!editable) return current;
   const rule = terms.rule;
   const revisions = rule
     ? await api
@@ -26,14 +29,14 @@ export default async function PayTermsSection({
     : undefined;
   if (rule && !revisions?.data) return <QueueUnavailable />;
   return (
-    <div className="space-y-5">
-      <p className="text-lg font-medium">{terms.summary}</p>
-      <details>
+    <>
+      {current}
+      <details className="px-4 pb-4 sm:px-6">
         <summary className="text-cyan cursor-pointer">Change pay terms</summary>
         <div className="mt-4 space-y-5">
           <DailyRatePanel campaignId={campaignId} revisions={revisions?.data?.items ?? []} />
         </div>
       </details>
-    </div>
+    </>
   );
 }

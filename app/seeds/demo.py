@@ -1862,6 +1862,10 @@ async def _build_demo_graph(session: AsyncSession, settings: Settings) -> DemoGr
             delivery_claim_expires_at=None,
         )
     )
+    # Every running seeded campaign carries the review a new job's start needs.
+    from app.seeds.campaign_reviews import ensure_seeded_campaign_reviews
+
+    await ensure_seeded_campaign_reviews(session)
     from app.seeds.demo_authority import SEED_PLANNED_INVOICES
 
     if session.info.get(SEED_PLANNED_INVOICES):

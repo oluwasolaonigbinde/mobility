@@ -5,7 +5,7 @@ import path from "node:path";
 /**
  * Operator workflows against the seeded real stack. Most checks are read-only;
  * the account-setup fixture performs controlled writes only after its helper
- * proves the isolated E2E configuration. Nothing here activates work, reserves
+ * proves the isolated E2E configuration. Nothing here starts a job, reserves
  * money or records a production decision.
  */
 
@@ -24,12 +24,10 @@ async function expectNoHorizontalOverflow(page: Page) {
   expect(overflow).toBeLessThanOrEqual(1);
 }
 
-async function search(page: Page, value: string) {
-  await page
-    .locator("main")
-    .getByRole("textbox", { name: /Search/ })
-    .fill(value);
-  await page.getByRole("button", { name: "Search", exact: true }).click();
+/** Search a staff list by its labelled box; Enter submits and reloads the page. */
+async function search(page: Page, label: string, value: string) {
+  await page.locator("main").getByRole("searchbox", { name: label }).fill(value);
+  await page.keyboard.press("Enter");
   await page.waitForURL(`**q=${encodeURIComponent(value)}*`);
 }
 
@@ -58,94 +56,90 @@ function prepareApprovedApplicant(): { applicationId: string; applicantName: str
   return JSON.parse(result) as { applicationId: string; applicantName: string };
 }
 
-test("named search narrows driver, vehicle and assignment work lists", async ({ page }) => {
+test("named search narrows the driver and car lists", async ({ page }) => {
   await loginAsAdmin(page);
   const main = page.locator("#main");
 
-  await page.goto("/admin/drivers?tab=active");
-  await search(page, "Okafor");
-  await expect(main.getByText("Chinedu Okafor")).toBeVisible();
-  await expect(main.getByText("Ngozi Eze")).toHaveCount(0);
+  await page.goto("/admin/drivers?tab=on_a_job");
+  await search(page, "Name, phone or email", "Tunde");
+  await expect(main.getByRole("link", { name: "Tunde Adebayo" })).toBeVisible();
+  await expect(main.getByText("Chinedu Okafor")).toHaveCount(0);
+  await expectNoHorizontalOverflow(page);
+  await main.getByRole("link", { name: "Tunde Adebayo" }).click();
+  await page
+    .getByRole("navigation", { name: "Driver" })
+    .getByRole("link", { name: "Jobs" })
+    .click();
+  await page.waitForURL("**tab=jobs*");
+  await expect(
+    main.getByRole("link", { name: "Aster Vale Foods — Garki Deliveries" }),
+  ).toBeVisible();
   await expectNoHorizontalOverflow(page);
 
-  await page.goto("/admin/drivers?source=cars");
-  await search(page, "ABJ-603-MR");
-  await expect(main.getByText("ABJ-603-MR")).toBeVisible();
+  await page.goto("/admin/cars");
+  await search(page, "Plate or driver", "ABJ-603-MR");
+  await expect(main.getByRole("link", { name: "ABJ-603-MR" })).toBeVisible();
   // Another seeded Abuja plate: a shared "ABJ" prefix must not match.
   await expect(main.getByText("ABJ-763-RS")).toHaveCount(0);
-
-  await page.goto("/admin/drivers?tab=active");
-  await search(page, "Tunde");
-  await expect(main.getByText("Tunde Adebayo").first()).toBeVisible();
-  await expect(main.getByText("Chinedu Okafor")).toHaveCount(0);
-  await main.getByRole("link", { name: /Tunde Adebayo/ }).click();
-  await expect(
-    main.locator("#jobs").getByRole("link", { name: "Aster Vale Foods — Garki Deliveries" }),
-  ).toBeVisible();
   await expectNoHorizontalOverflow(page);
 });
 
-test("activation readiness never invites a second activation of active work", async ({ page }) => {
+test("a running job offers no second start", async ({ page }) => {
   await loginAsAdmin(page);
-  await page.goto("/admin/drivers?tab=active&q=Tunde");
-  await page.getByRole("link", { name: /Tunde Adebayo/ }).click();
+  await page.goto("/admin/drivers?tab=on_a_job&q=Tunde");
+  await page.getByRole("link", { name: "Tunde Adebayo" }).click();
   await page
-    .locator("#jobs")
-    .getByRole("link", { name: "Aster Vale Foods — Garki Deliveries" })
+    .getByRole("navigation", { name: "Driver" })
+    .getByRole("link", { name: "Jobs" })
     .click();
-  const drawer = page.getByRole("dialog");
-  await expect(drawer.getByText(/This job has already started\./)).toBeVisible();
-  await expect(drawer.getByRole("button", { name: /retry start|activate/i })).toHaveCount(0);
+  await page.waitForURL("**tab=jobs*");
+  await expect(page.getByRole("button", { name: "Start job" })).toHaveCount(0);
+  await page.getByRole("link", { name: "Aster Vale Foods — Garki Deliveries" }).click();
+  await page.waitForURL("**tab=cars*");
+  const row = page.getByRole("main").getByRole("row").filter({ hasText: "Tunde Adebayo" });
+  await expect(row.getByText("Active", { exact: true })).toBeVisible();
+  await expect(row.getByRole("button", { name: "Start job" })).toHaveCount(0);
   await expectNoHorizontalOverflow(page);
-  await page.goto("/admin/campaigns?tab=getting-ready&q=Airport");
-  await page.getByRole("link", { name: "Sable Ridge Travel — Airport Arrivals" }).click();
-  // REQ-335: draft campaigns hold no job offers, so nothing here can be activated.
-  await expect(
-    page.getByRole("heading", { name: "Sable Ridge Travel — Airport Arrivals" }),
-  ).toBeVisible();
-  await expect(page.getByRole("button", { name: /retry start|activate/i })).toHaveCount(0);
 });
 
-test("evidence and contact queues show recorded work and useful empty searches", async ({
-  page,
-}) => {
+test("review and contact queues show recorded work and useful empty searches", async ({ page }) => {
   await loginAsAdmin(page);
   await page.goto("/admin/drivers");
-  await expect(page.getByText("Nneka Umeh")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Nneka Umeh" })).toBeVisible();
   // D114 applies eligible late uploads automatically; staff review only pay-changing flags.
-  await page.goto("/admin/trip-checks");
-  await expect(page.locator('main a[href*="flag="]').first()).toBeVisible();
-  await expect(page.locator('main a[href*="late="]')).toHaveCount(0);
+  await page.goto("/admin/compliance?kind=trips");
+  await expect(page.locator('main a[href^="/admin/compliance/trips/"]').first()).toBeVisible();
   await page.goto("/admin/support?tab=contact");
   await expect(page.locator('main a[href*="task="]').first()).toBeVisible();
-  await page.goto("/admin/drivers?tab=active&q=NoSuchPerson");
-  await expect(page.getByText("No matching drivers.")).toBeVisible();
+  await page.goto("/admin/drivers?tab=on_a_job&q=NoSuchPerson");
+  await expect(page.getByText("No drivers match.")).toBeVisible();
   await expectNoHorizontalOverflow(page);
 });
 
-test("approved driver account setup stays provider-neutral through its visible terminal state", async ({
+test("an approved driver with no setup link can be sent one from the Approved list", async ({
   page,
 }) => {
+  // The fixture writes an approved application with an invited user straight to the
+  // database, so approval's own link send never runs: on a fresh stack no link exists
+  // (Login "Not set up", button "Send link"). On a rerun the first run's link is out.
   const applicant = prepareApprovedApplicant();
   await loginAsAdmin(page);
 
-  await page.goto(`/admin/drivers/applicant/${applicant.applicationId}`);
-  await expect(page.getByRole("heading", { name: applicant.applicantName })).toBeVisible();
-  await page.getByRole("button", { name: "Start account setup" }).click();
-
-  const confirmation = page.getByRole("alertdialog", {
-    name: `Email ${applicant.applicantName} a link to set their password?`,
+  await page.goto(`/admin/drivers?tab=approved&q=${encodeURIComponent(applicant.applicantName)}`);
+  const row = page.getByRole("row").filter({ hasText: applicant.applicantName });
+  await expect(row).toContainText(/Not set up|Link sent|Link expired/);
+  await row.getByRole("button", { name: /^(Send|Resend) link$/ }).click();
+  const confirmation = page.getByRole("dialog", {
+    name: new RegExp(`^Send a (new )?setup link to ${applicant.applicantName}\\?$`),
   });
-  await expect(confirmation).toContainText("replaces any earlier unused setup link");
   await confirmation.getByRole("button", { name: "Send link" }).click();
-
-  await expect(
-    page.getByRole("status").filter({
-      hasText: "Password setup email requested.",
-    }),
-  ).toBeVisible();
-  await expect(page.getByRole("button", { name: "Start account setup" })).toHaveCount(0);
-  await expect(page).toHaveURL(new RegExp(`/admin/drivers/applicant/${applicant.applicationId}$`));
+  await expect(confirmation).toBeHidden();
+  await expect(page.getByRole("status")).toContainText(
+    `Setup link sent to ${applicant.applicantName}`,
+  );
+  await expect(page).toHaveURL(/\/admin\/drivers\?tab=approved/);
+  await expect(row).toContainText("Link sent");
+  await expect(row.getByRole("button", { name: "Resend link" })).toBeVisible();
 });
 
 test("payout selection explains ineligible credits and closeout keeps paid facts separate", async ({
@@ -165,9 +159,14 @@ test("payout selection explains ineligible credits and closeout keeps paid facts
     .first();
   await expect(ineligibleCredit.getByRole("checkbox")).toBeDisabled();
   await expectNoHorizontalOverflow(page);
-  await page.goto("/admin/campaigns?tab=live&q=Lunch");
+  await page.goto("/admin/campaigns?tab=active&q=Lunch");
   await page.getByRole("link", { name: "Marula Kitchens — Abuja Lunch Routes" }).click();
-  await page.getByRole("link", { name: "See money summary" }).click();
+  await page
+    .getByRole("navigation", { name: "Campaign" })
+    .getByRole("link", { name: "Money" })
+    .click();
+  await page.waitForURL("**tab=money*");
+  await page.getByRole("link", { name: "Close-out" }).click();
   const closeout = page.getByRole("dialog");
   await expect(closeout.getByRole("heading", { name: "Money summary" })).toBeVisible();
   const primaryDriver = closeout

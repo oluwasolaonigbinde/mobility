@@ -1,0 +1,264 @@
+import { render, screen, within } from "@testing-library/react";
+import { beforeEach, expect, it, vi } from "vitest";
+
+const mocks = vi.hoisted(() => ({ get: vi.fn(), caps: [] as string[] }));
+vi.mock("@/lib/api/client", () => ({ createApiClient: () => ({ GET: mocks.get }) }));
+vi.mock("@/lib/auth/session", () => ({ getSessionToken: async () => "token" }));
+vi.mock("@/lib/staff/access", () => ({
+  requireStaff: async () => ({ can: (cap: string) => mocks.caps.includes(cap) }),
+}));
+vi.mock("@/lib/staff/counts", async (original) => ({
+  ...(await original<typeof import("@/lib/staff/counts")>()),
+  readSourceCounts: async () => ({ tracking_alerts: 1 }),
+}));
+vi.mock("next/navigation", async (original) => ({
+  ...(await original<typeof import("next/navigation")>()),
+  useRouter: () => ({ refresh: vi.fn(), push: vi.fn(), replace: vi.fn() }),
+  usePathname: () => "/admin/cars",
+  useSearchParams: () => new URLSearchParams(),
+}));
+vi.mock("../assignments/actions", () => ({ cancelJobAction: vi.fn(), startJobAction: vi.fn() }));
+vi.mock("../payouts/automatic/actions", () => ({ resolveTrackingAlertAction: vi.fn() }));
+
+import { resolveServerTree } from "@/test/server-tree";
+import CarsPage from "./page";
+
+const job = {
+  id: "job-1",
+  driver_profile_id: "d1",
+  campaign_id: "c1",
+  status: "active",
+  driver_profile: { full_name: "Ada Obi" },
+  vehicle: { plate_number: "KJA-123" },
+  campaign: { id: "c1", name: "Wuse Blitz" },
+  activity_flags: [{ status: "open", last_verified_activity_at: null }],
+};
+
+beforeEach(() => {
+  mocks.caps = ["assignments.manage", "campaigns.operate"];
+  mocks.get.mockReset().mockImplementation(async (path: string, options) => {
+    const query = options?.params?.query ?? {};
+    if (path.endsWith("/campaign-assignments"))
+      return query.attention === "inactive_car"
+        ? { data: { items: [job], total: 3 } }
+        : query.attention === "car_approval_expired"
+          ? {
+              data: {
+                items: [
+                  {
+                    ...job,
+                    activated_at: "2026-11-10T08:00:00Z",
+                    car_approval_valid_until: "2026-11-30T12:00:00Z",
+                  },
+                ],
+                total: 1,
+              },
+            }
+          : query.attention === "jobs_to_start"
+            ? {
+                data: {
+                  items: [
+                    {
+                      ...job,
+                      id: "job-2",
+                      status: "accepted",
+                      photos_approved_at: "2026-12-02T10:00:00Z",
+                      readiness: { ready: false, blocker_code: "DRIVER_LOGIN_NOT_ACTIVE" },
+                    },
+                    {
+                      ...job,
+                      id: "job-3",
+                      status: "accepted",
+                      driver_profile: { full_name: "Bola Ade" },
+                      readiness: { ready: true, blocker_code: null },
+                    },
+                  ],
+                  total: 2,
+                },
+              }
+            : { data: { items: [], total: 0 } };
+    if (path.endsWith("/vehicles"))
+      return {
+        data: {
+          items: [
+            {
+              id: "v1",
+              driver_profile_id: "d1",
+              plate_number: "KJA-123",
+              make: "Toyota",
+              model: "Corolla",
+              color: "Blue",
+              status: "active",
+              approval_valid_until: "2027-01-01T00:00:00Z",
+              driver_profile: { full_name: "Ada Obi" },
+              current_job: {
+                campaign_id: "c1",
+                campaign_name: "Wuse Blitz",
+                started_at: "2026-11-20T09:00:00Z",
+              },
+            },
+          ],
+          total: 1,
+        },
+      };
+    if (path.endsWith("/automatic/alerts"))
+      return {
+        data: {
+          items: [
+            {
+              id: "alert-1",
+              kind: "business_health",
+              created_at: "2026-11-30T00:00:00Z",
+              detail: { check: "stale_trips", count: 9 },
+              list: "trips_not_reporting",
+              live_count: 1,
+            },
+          ],
+          total: 1,
+        },
+      };
+    if (path.endsWith("/trips"))
+      return {
+        data: {
+          items: [
+            {
+              id: "t1",
+              driver_profile_id: "d1",
+              driver_name: "Ada Obi",
+              vehicle_plate: "KJA-123",
+              campaign_id: "c1",
+              campaign_name: "Wuse Blitz",
+              started_at: "2026-11-30T00:00:00Z",
+              last_location_at: null,
+            },
+          ],
+          total: 60,
+        },
+      };
+    return { data: { items: [], total: 0 } };
+  });
+});
+
+const page = async (query: Record<string, string> = {}) =>
+  render(
+    (await resolveServerTree(
+      await CarsPage({ searchParams: Promise.resolve(query) }),
+    )) as React.ReactElement,
+  );
+
+it("counts each problem tab from its own list", async () => {
+  await page();
+  const tabs = within(screen.getByRole("navigation", { name: "Cars" }));
+  expect(tabs.getByRole("link", { name: /Tracking/ })).toHaveTextContent("1");
+  expect(tabs.getByRole("link", { name: /Jobs to start/ })).toHaveTextContent("2");
+  expect(tabs.getByRole("link", { name: /Inactive 7 days/ })).toHaveTextContent("3");
+  expect(tabs.getByRole("link", { name: /Approval expired/ })).toHaveTextContent("1");
+});
+
+it("searches all cars and opens each car on its driver's Cars tab", async () => {
+  await page({ q: " KJA ", status: "active" });
+  expect(mocks.get).toHaveBeenCalledWith("/api/v1/admin/vehicles", {
+    params: { query: { q: "KJA", status: "active", limit: 25, offset: 0 } },
+  });
+  expect(screen.getByRole("link", { name: "KJA-123" })).toHaveAttribute(
+    "href",
+    "/admin/drivers/d1?tab=cars",
+  );
+  expect(screen.getByText("Toyota · Corolla · Blue")).toBeVisible();
+  // The campaign it is on, and since when.
+  expect(screen.getByRole("link", { name: "Wuse Blitz" })).toHaveAttribute(
+    "href",
+    "/admin/campaigns/c1?tab=cars",
+  );
+  expect(screen.getByText("Since Fri 20 Nov")).toBeVisible();
+});
+
+it("lists inactive cars with a Cancel job action", async () => {
+  await page({ tab: "inactive" });
+  const row = screen.getAllByRole("row")[1]!;
+  expect(row).toHaveTextContent("KJA-123");
+  expect(row).toHaveTextContent("Not since the job started");
+  expect(within(row).getByRole("button", { name: "Cancel job" })).toBeVisible();
+});
+
+it("says when each car's approval expired, not when its job started", async () => {
+  await page({ tab: "expired" });
+  const table = within(screen.getByRole("table", { name: "Cars whose approval expired" }));
+  expect(table.getByRole("columnheader", { name: "Expired on" })).toBeVisible();
+  expect(table.getByText("30 Nov 2026")).toBeVisible();
+  expect(table.queryByRole("columnheader", { name: "On the job since" })).toBeNull();
+});
+
+it("hides Cancel job from staff who cannot manage jobs", async () => {
+  mocks.caps = [];
+  await page({ tab: "inactive" });
+  expect(screen.queryByRole("button", { name: "Cancel job" })).toBeNull();
+});
+
+it("names a tracking alert by the live count and lists the trips behind it", async () => {
+  await page({ tab: "tracking" });
+  expect(screen.getByRole("heading", { name: "Trips not reporting" })).toBeVisible();
+  expect(screen.getByText(/1 trip has not ended properly · raised/)).toBeVisible();
+  expect(screen.getByRole("button", { name: "Resolve" })).toBeVisible();
+  const trips = within(screen.getByRole("table", { name: "Trips not reporting" }));
+  expect(trips.getByRole("link", { name: "Ada Obi" })).toHaveAttribute(
+    "href",
+    "/admin/drivers/d1?tab=trips",
+  );
+  expect(trips.getByText("None")).toBeVisible();
+});
+
+it("keeps listing the trips not reporting after their alert is resolved", async () => {
+  const normal = mocks.get.getMockImplementation()!;
+  mocks.get.mockImplementation(async (path: string, options: unknown) =>
+    path.endsWith("/automatic/alerts") ? { data: { items: [], total: 0 } } : normal(path, options),
+  );
+  await page({ tab: "tracking" });
+  const trips = within(screen.getByRole("table", { name: "Trips not reporting" }));
+  expect(trips.getByRole("link", { name: "Ada Obi" })).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Resolve" })).toBeNull();
+  expect(screen.queryByText(/No tracking problems/)).toBeNull();
+});
+
+it("pages the trips not reporting", async () => {
+  await page({ tab: "tracking", offset: "25" });
+  expect(mocks.get).toHaveBeenCalledWith("/api/v1/admin/trips", {
+    params: { query: { attention: "not_reporting", limit: 25, offset: 25 } },
+  });
+  expect(screen.getByRole("link", { name: /Next/ })).toHaveAttribute(
+    "href",
+    "/admin/cars?tab=tracking&offset=50",
+  );
+});
+
+it("shows why each job has not started and opens its campaign's Cars tab", async () => {
+  await page({ tab: "start" });
+  const [, blocked, ready] = screen.getAllByRole("row");
+  expect(within(blocked!).getByRole("link", { name: "Wuse Blitz" })).toHaveAttribute(
+    "href",
+    "/admin/campaigns/c1?tab=cars",
+  );
+  expect(blocked).toHaveTextContent("Ada Obi");
+  expect(blocked).toHaveTextContent("KJA-123");
+  expect(blocked).toHaveTextContent("Driver's login not active");
+  expect(screen.getByRole("columnheader", { name: "Photos approved" })).toBeVisible();
+  expect(blocked).toHaveTextContent("Wed 2 Dec");
+  expect(within(blocked!).queryByRole("button", { name: "Start job" })).toBeNull();
+  expect(ready).toHaveTextContent("Ready to start");
+  expect(within(ready!).getByRole("button", { name: "Start job" })).toBeVisible();
+});
+
+it("says a failed jobs read is unavailable, never an empty list", async () => {
+  const normal = mocks.get.getMockImplementation()!;
+  mocks.get.mockImplementation(async (path: string, options) =>
+    options?.params?.query?.attention === "jobs_to_start"
+      ? Promise.reject(new Error("offline"))
+      : normal(path, options),
+  );
+  await page({ tab: "start" });
+  expect(screen.queryByText("No jobs waiting to start.")).toBeNull();
+  expect(screen.getByRole("link", { name: /Try again/ })).toHaveAttribute(
+    "href",
+    "/admin/cars?tab=start",
+  );
+});

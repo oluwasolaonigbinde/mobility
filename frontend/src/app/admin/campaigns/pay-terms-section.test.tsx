@@ -56,6 +56,9 @@ describe("Current Pay terms", () => {
     expect(terms?.ready).toBe(true);
     render(await Section({ campaignId: "campaign" }));
     expect(screen.getByText(/10,000.*per day for 70 miles/)).toBeVisible();
+    // A labelled value like the Invoice and Quotation cards, not a large line of its own.
+    expect(screen.getByText(/10,000.*per day for 70 miles/).closest("dd")).not.toBeNull();
+    expect(screen.getByText("Current terms").tagName).toBe("DT");
     expect(screen.getByText("Change pay terms").closest("details")).not.toHaveAttribute("open");
     expect(screen.queryByText("Legacy editor")).toBeNull();
     const query = get.mock.calls.find(

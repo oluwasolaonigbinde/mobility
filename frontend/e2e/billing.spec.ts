@@ -34,7 +34,7 @@ async function adminCampaign(page: Page, name: string) {
     (item: { name: string }) => item.name === name,
   );
   expect(campaign).toBeTruthy();
-  await page.goto(`/admin/campaigns/${campaign.id}#money`);
+  await page.goto(`/admin/campaigns/${campaign.id}?tab=money`);
   return campaign;
 }
 

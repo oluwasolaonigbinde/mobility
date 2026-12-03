@@ -1,55 +1,32 @@
 import type { Metadata } from "next";
-import Link from "next/link";
-import { createApiClient } from "@/lib/api/client";
-import { getSessionToken } from "@/lib/auth/session";
-import { PageHeader } from "@/components/ui/page-header";
-import { Panel } from "@/components/ui/panel";
-import { DriverProfileForm } from "./driver-profile-form";
-import { CreateUserForm } from "../../users/new/create-user-form";
+import { RecordHeader } from "@/components/staff/record-header";
+import { BelongsTo } from "@/components/staff/states";
+import { requireStaff } from "@/lib/staff/access";
+import { workspaceById } from "@/lib/staff/workspaces";
+import { AddDriverForm } from "./add-driver-form";
 
-export const metadata: Metadata = { title: "Add driver profile" };
+export const metadata: Metadata = { title: "Add driver" };
 
-export default async function NewDriverProfilePage() {
-  const api = createApiClient(await getSessionToken());
-  // Candidate users: driver-role accounts (profile creation fails cleanly
-  // via the API error if one already exists).
-  const { data } = await api.GET("/api/v1/admin/users", {
-    params: { query: { role: "driver", limit: 100 } },
-  });
-
-  return (
-    <div className="animate-rise mx-auto max-w-2xl">
-      <nav aria-label="Breadcrumb" className="micro text-faint mb-4">
-        <Link href="/admin/drivers" className="hover:text-muted">
-          Drivers
-        </Link>{" "}
-        / <span className="text-muted">Add profile</span>
-      </nav>
-      <PageHeader
-        title="Add driver profile"
-        eyebrow="Add driving details to an existing driver login"
+/** Starts a driver's application for them, as if they had applied. */
+export default async function AddDriverPage() {
+  const access = await requireStaff();
+  if (!access.can("drivers.manage")) {
+    const home = access.workspaces[0];
+    return (
+      <BelongsTo
+        departments={[workspaceById("operations").owner]}
+        home={home ? { href: home.home, label: home.label } : undefined}
       />
-      <section aria-labelledby="create-driver-login" className="mb-6">
-        <h2 id="create-driver-login" className="mb-3 text-lg font-medium">
-          Create driver login
-        </h2>
-        <Panel className="p-6 md:p-8">
-          <CreateUserForm fixedRole="driver" />
-        </Panel>
+    );
+  }
+  return (
+    <>
+      <RecordHeader back={{ label: "Drivers", href: "/admin/drivers" }} title="Add driver" />
+      <section className="staff-surface max-w-2xl" aria-label="Add driver">
+        <div className="staff-form">
+          <AddDriverForm />
+        </div>
       </section>
-      <section aria-labelledby="existing-driver-profile">
-        <h2 id="existing-driver-profile" className="mb-3 text-lg font-medium">
-          Add profile for an existing login
-        </h2>
-        <Panel className="p-6 md:p-8">
-          <DriverProfileForm
-            users={(data?.items ?? []).map((u) => ({
-              id: u.id,
-              label: `${u.full_name} — ${u.email}`,
-            }))}
-          />
-        </Panel>
-      </section>
-    </div>
+    </>
   );
 }

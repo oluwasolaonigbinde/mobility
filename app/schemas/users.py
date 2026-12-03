@@ -14,7 +14,9 @@ class UserCreate(BaseModel):
     password: str = Field(min_length=1)
     full_name: str = Field(min_length=1, max_length=255)
     phone: str | None = Field(default=None, max_length=32)
-    role: Literal[UserRole.ADMIN, UserRole.DRIVER]
+    # Staff logins only: a driver is added through `POST /admin/drivers`, which
+    # starts their application (REQ-346 round 2, narrows D62).
+    role: Literal[UserRole.ADMIN]
     status: UserStatus
     # REQ-346: required and non-empty for a staff login; refused for a driver.
     staff_departments: list[StaffDepartment] | None = Field(default=None, max_length=5)
@@ -25,14 +27,9 @@ class UserCreate(BaseModel):
     )
 
     @model_validator(mode="after")
-    def drivers_start_active(self) -> "UserCreate":
-        # REQ-315: a non-active account cannot sign in, so staff only create active drivers.
-        if self.role == UserRole.DRIVER and self.status != UserStatus.ACTIVE:
-            raise ValueError("Staff can only create a driver as active")
-        if self.role == UserRole.ADMIN and not self.staff_departments:
+    def staff_login_has_departments(self) -> "UserCreate":
+        if not self.staff_departments:
             raise ValueError("Choose at least one department for a staff login")
-        if self.role != UserRole.ADMIN and self.staff_departments:
-            raise ValueError("Only staff logins have departments")
         return self
 
 

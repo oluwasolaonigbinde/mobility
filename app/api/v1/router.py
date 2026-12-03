@@ -3,6 +3,7 @@ from fastapi import APIRouter
 from app.api.v1.admin import router as admin_router
 from app.api.v1.advertiser_organizations import router as advertiser_organizations_router
 from app.api.v1.advertiser_reports import router as advertiser_reports_router
+from app.api.v1.audit import activity_router
 from app.api.v1.audit import router as audit_router
 from app.api.v1.auth import router as auth_router
 from app.api.v1.automatic_payouts import router as automatic_payouts_router
@@ -33,6 +34,7 @@ from app.api.v1.payees import router as payees_router
 from app.api.v1.payouts import router as payouts_router
 from app.api.v1.project_feedback import router as project_feedback_router
 from app.api.v1.report_issuances import router as report_issuances_router
+from app.api.v1.staff_trips import router as staff_trips_router
 from app.api.v1.stored_files import router as stored_files_router
 from app.api.v1.trip_analytics import router as trip_analytics_router
 from app.api.v1.trips import router as trips_router
@@ -50,6 +52,7 @@ api_router.include_router(disbursements_router)
 api_router.include_router(automatic_payouts_router)
 api_router.include_router(admin_router)
 api_router.include_router(audit_router)
+api_router.include_router(activity_router)
 api_router.include_router(advertiser_organizations_router)
 api_router.include_router(advertiser_reports_router)
 api_router.include_router(campaign_reports_router)
@@ -71,6 +74,7 @@ api_router.include_router(project_feedback_router)
 api_router.include_router(report_issuances_router)
 api_router.include_router(stored_files_router)
 api_router.include_router(trip_analytics_router)
+api_router.include_router(staff_trips_router)
 api_router.include_router(trips_router)
 api_router.include_router(driver_profiles_router)
 api_router.include_router(driver_documents_router)

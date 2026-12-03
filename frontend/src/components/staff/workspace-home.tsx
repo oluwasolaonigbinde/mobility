@@ -2,7 +2,6 @@ import Link from "next/link";
 import { PortalIcon, type PortalIconName } from "@/components/brand/portal-icon";
 import { Pagination } from "@/components/ui/pagination";
 import { FilterChips } from "@/components/ui/tabs";
-import { ResolveAlertForm } from "@/app/admin/payouts/automatic/controls";
 import { readOldestAcross, readQueueSource, type QueueTask } from "@/app/admin/work-queue";
 import { adminValueFailure } from "@/lib/api/admin-read";
 import { createApiClient } from "@/lib/api/client";
@@ -16,17 +15,9 @@ import { BelongsTo, Empty, Unavailable } from "./states";
 const PAGE = 25;
 
 const ICONS: Record<string, { icon: PortalIconName; tone?: "red" }> = {
-  campaigns: { icon: "megaphone" },
-  changes: { icon: "document" },
-  paused: { icon: "megaphone" },
   budget_paused: { icon: "megaphone" },
+  changes_funding: { icon: "document" },
   bank_checks: { icon: "wallet" },
-  tracking_alerts: { icon: "alert", tone: "red" },
-  applications: { icon: "people" },
-  cars: { icon: "car" },
-  artwork: { icon: "megaphone" },
-  photos: { icon: "car" },
-  trips: { icon: "flag", tone: "red" },
   payment_alerts: { icon: "alert", tone: "red" },
   batches: { icon: "wallet" },
   quotes: { icon: "bill" },
@@ -43,7 +34,7 @@ async function describe(source: string, tasks: QueueTask[]): Promise<Row[]> {
   return Promise.all(tasks.map(async (task) => ({ ...task, ...(await task.describe()), source })));
 }
 
-/** A workspace's stage 1 home: its waiting work, one list per source, oldest first. */
+/** Finance's and Customer Service's home: waiting work, one list per source, oldest first. */
 export async function WorkspaceHome({
   id,
   searchParams,
@@ -170,21 +161,9 @@ export async function WorkspaceHome({
               );
               return (
                 <li key={row.key}>
-                  {row.alertId ? (
-                    <>
-                      <div className="staff-row">{body}</div>
-                      <details className="staff-row-more">
-                        <summary className="staff-link">Resolve</summary>
-                        <div className="mt-3 max-w-md">
-                          <ResolveAlertForm alertId={row.alertId} />
-                        </div>
-                      </details>
-                    </>
-                  ) : (
-                    <Link href={row.href} className="staff-row">
-                      {body}
-                    </Link>
-                  )}
+                  <Link href={row.href} className="staff-row">
+                    {body}
+                  </Link>
                 </li>
               );
             })}

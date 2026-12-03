@@ -267,6 +267,7 @@ async def prepare_daily_offer(
                 admin_user_id=(compliance or admin).id,
                 creative_id=creative.id,
                 target_status=CreativeStatus.APPROVED,
+                reviewed_at=review_at,
             )
         finally:
             event.remove(session.sync_session, "before_flush", record_review_time)

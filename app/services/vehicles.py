@@ -1,3 +1,4 @@
+from datetime import datetime
 from uuid import UUID
 
 from sqlalchemy import func, select
@@ -8,7 +9,6 @@ from starlette import status
 from app.core.errors import AppError
 from app.models.driver import DriverProfile
 from app.models.driver_application import DriverApplication
-from app.models.kyc import VehicleEvidenceSubmission
 from app.models.user import User, UserRole
 from app.models.vehicle import Vehicle
 from app.schemas.vehicles import VehicleCreate, VehicleUpdate, normalize_plate_country_code
@@ -132,19 +132,18 @@ async def create_vehicle_for_driver_user(
     return vehicle, driver_profile, user
 
 
-def pending_vehicle_review_clause():
-    # Work eligibility becomes pending after rejection/expiry as well. A terminal
-    # evidence revision needs new documents, not another decision on the same row.
-    latest_status = (
-        select(VehicleEvidenceSubmission.status)
-        .where(VehicleEvidenceSubmission.vehicle_id == Vehicle.id)
-        .order_by(VehicleEvidenceSubmission.version.desc())
-        .limit(1)
-        .scalar_subquery()
+async def vehicle_approval_ends(
+    session: AsyncSession, vehicle_ids: list[UUID]
+) -> dict[UUID, datetime | None]:
+    """Each car's current approval end, in one read for a page."""
+    from app.services.work_sources import vehicle_approval_end
+
+    if not vehicle_ids:
+        return {}
+    rows = await session.execute(
+        select(Vehicle.id, vehicle_approval_end(Vehicle.id)).where(Vehicle.id.in_(vehicle_ids))
     )
-    return (Vehicle.status == "pending") & (
-        latest_status.is_(None) | (latest_status == "pending_review")
-    )
+    return {row[0]: row[1] for row in rows}
 
 
 async def list_admin_vehicles(
@@ -165,9 +164,13 @@ async def list_admin_vehicles(
 
         filters.append(operator_search(q, Vehicle.plate_number, Vehicle.make, Vehicle.model))
     if vehicle_status is not None:
-        filters.append(Vehicle.status == vehicle_status)
         if vehicle_status == "pending":
-            filters.append(pending_vehicle_review_clause())
+            # Compliance's cars: the same predicate as the `cars` count.
+            from app.services.work_sources import car_review_ready_clause
+
+            filters.append(car_review_ready_clause())
+        else:
+            filters.append(Vehicle.status == vehicle_status)
     if vehicle_type is not None:
         filters.append(Vehicle.vehicle_type == vehicle_type)
     if plate_country_code is not None:
@@ -188,14 +191,33 @@ async def list_admin_vehicles(
         count_statement = count_statement.where(filter_expression)
 
     total = await session.scalar(count_statement)
+    if vehicle_status == "pending":
+        # Compliance's cars order by how long each has waited.
+        from app.services.work_sources import car_waiting_since
+
+        order_key = car_waiting_since()
+    else:
+        order_key = Vehicle.created_at
     result = await session.execute(
-        statement.order_by(
-            Vehicle.created_at.asc() if oldest_first else Vehicle.created_at.desc(), Vehicle.id
-        )
+        statement.order_by(order_key.asc() if oldest_first else order_key.desc(), Vehicle.id)
         .limit(limit)
         .offset(offset)
     )
     return [(row[0], row[1], row[2]) for row in result.all()], int(total or 0)
+
+
+async def vehicle_waiting_since(
+    session: AsyncSession, vehicle_ids: list[UUID]
+) -> dict[UUID, datetime | None]:
+    """Each car's waiting-since value for Compliance's cars list."""
+    from app.services.work_sources import car_waiting_since
+
+    if not vehicle_ids:
+        return {}
+    rows = await session.execute(
+        select(Vehicle.id, car_waiting_since()).where(Vehicle.id.in_(vehicle_ids))
+    )
+    return {row[0]: row[1] for row in rows}
 
 
 async def list_driver_vehicles(

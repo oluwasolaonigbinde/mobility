@@ -1,9 +1,13 @@
-"""Background lifecycle jobs for campaign-assignment offers."""
+"""Background lifecycle jobs for campaign assignments: offer expiry and the
+automatic start of ready jobs."""
 
 from time import monotonic
 from typing import Any
 
-from app.services.campaign_assignments import expire_due_assignment_offers
+from app.services.campaign_assignments import (
+    expire_due_assignment_offers,
+    start_ready_assignments,
+)
 
 
 async def sweep_campaign_assignment_expiries(ctx: dict[str, Any]) -> dict[str, int | float]:
@@ -20,3 +24,11 @@ async def sweep_campaign_assignment_expiries(ctx: dict[str, Any]) -> dict[str, i
         # rolled back by the session context and every transition is idempotent.
         raise
     return {"expired": expired, "duration_seconds": monotonic() - started}
+
+
+async def sweep_ready_assignment_starts(ctx: dict[str, Any]) -> dict[str, int | float]:
+    """Start accepted jobs whose campaign has started and whose photos are
+    approved; blocked ones stay in Operations' jobs to start with their reason."""
+    started = monotonic()
+    result = await start_ready_assignments(ctx["sessionmaker"], settings=ctx.get("settings"))
+    return {**result, "duration_seconds": monotonic() - started}

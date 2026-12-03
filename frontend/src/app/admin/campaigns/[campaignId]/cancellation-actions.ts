@@ -75,7 +75,10 @@ export async function cancelWholeCampaign(
     return {
       error: publicActionError(
         error,
-        {},
+        {
+          CAMPAIGN_CANCELLATION_NOT_AVAILABLE: "This campaign can't be cancelled now.",
+          CAMPAIGN_FINISHED: "This campaign has ended.",
+        },
         "Cancellation couldn’t be confirmed. Retry with the same reason to check this request.",
       ),
     };

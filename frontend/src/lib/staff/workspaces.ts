@@ -35,7 +35,10 @@ export type StaffIconName =
   | "money"
   | "support"
   | "enquiries"
-  | "companies";
+  | "companies"
+  | "today"
+  | "cars"
+  | "reviews";
 
 export type WorkspaceId =
   "overview" | "operations" | "compliance" | "finance" | "customer_service" | "administration";
@@ -62,6 +65,8 @@ export interface Workspace {
   /** Work sources owned by this workspace, in the order its home lists them. */
   sources: readonly string[];
   items: readonly WorkspaceItem[];
+  /** Shared record pages this workspace opens from its own work without a menu item. */
+  records?: readonly string[];
 }
 
 export interface WorkSource {
@@ -74,10 +79,15 @@ export interface WorkSource {
 }
 
 /** Every work source the server counts, with the name staff see. */
-const listed = (id: string, label: string, home: string): WorkSource => ({
+const listed = (
+  id: string,
+  label: string,
+  home: string,
+  href = `${home}?source=${id}`,
+): WorkSource => ({
   id,
   label,
-  href: `${home}?source=${id}`,
+  href,
   listed: true,
 });
 const elsewhere = (id: string, label: string, href: string): WorkSource => ({
@@ -93,21 +103,23 @@ const elsewhere = (id: string, label: string, href: string): WorkSource => ({
  */
 export const WORK_SOURCES: Record<string, WorkSource> = Object.fromEntries(
   [
-    listed("campaigns", "Campaigns to review", "/admin/operations"),
+    listed("campaigns", "Campaigns to decide", "/admin/operations"),
     listed("changes", "Change requests", "/admin/operations"),
-    listed("paused", "Paused campaigns", "/admin/operations"),
+    // Its exact list is the Cars tab; Today's rows still merge it with the others.
+    listed("jobs_to_start", "Jobs to start", "/admin/operations", "/admin/cars?tab=start"),
     listed("tracking_alerts", "Tracking alerts", "/admin/operations"),
-    listed("applications", "Driver applications", "/admin/compliance"),
-    listed("cars", "Cars to approve", "/admin/compliance"),
-    listed("artwork", "Artwork to review", "/admin/compliance"),
-    listed("photos", "Installation photos", "/admin/compliance"),
-    listed("trips", "Suspicious trips", "/admin/compliance"),
+    elsewhere("people", "Drivers to review", "/admin/compliance?kind=drivers"),
+    elsewhere("cars", "Cars to review", "/admin/compliance?kind=cars"),
+    elsewhere("artwork", "Artwork to review", "/admin/compliance?kind=artwork"),
+    elsewhere("photos", "Installations to review", "/admin/compliance?kind=installations"),
+    elsewhere("trips", "Suspicious trips", "/admin/compliance?kind=trips"),
     listed("payment_alerts", "Payment problems", "/admin/finance"),
     listed("batches", "Payment runs", "/admin/finance"),
     listed("bank_checks", "Bank checks", "/admin/finance"),
     listed("quotes", "Quotes to send", "/admin/finance"),
     listed("corrections", "Pay corrections", "/admin/finance"),
     listed("budget_paused", "Budget pauses", "/admin/finance"),
+    listed("changes_funding", "Changes waiting for funding", "/admin/finance"),
     listed("complaints", "Complaints", "/admin/customer-service"),
     listed("disputes", "Trip disputes", "/admin/customer-service"),
     listed("contacts", "Driver contact", "/admin/customer-service"),
@@ -136,16 +148,17 @@ export const WORKSPACES: readonly Workspace[] = [
     icon: "operations",
     departments: ["operations"],
     owner: "operations",
-    sources: ["campaigns", "changes", "paused", "tracking_alerts"],
+    sources: ["campaigns", "changes", "jobs_to_start", "tracking_alerts"],
     items: [
       {
-        label: "Waiting",
+        label: "Today",
         href: "/admin/operations",
-        icon: "inbox",
-        sources: ["campaigns", "changes", "paused", "tracking_alerts"],
+        icon: "today",
+        sources: ["campaigns", "changes", "jobs_to_start", "tracking_alerts"],
       },
-      { label: "Drivers", href: "/admin/drivers", icon: "drivers" },
       { label: "Campaigns", href: "/admin/campaigns", icon: "campaigns" },
+      { label: "Drivers", href: "/admin/drivers", icon: "drivers" },
+      { label: "Cars", href: "/admin/cars", icon: "cars" },
     ],
   },
   {
@@ -155,18 +168,16 @@ export const WORKSPACES: readonly Workspace[] = [
     icon: "compliance",
     departments: ["compliance"],
     owner: "compliance",
-    sources: ["applications", "cars", "artwork", "photos", "trips"],
+    sources: ["people", "cars", "artwork", "photos", "trips"],
     items: [
       {
-        label: "Waiting",
+        label: "Reviews",
         href: "/admin/compliance",
-        icon: "inbox",
-        sources: ["applications", "cars", "artwork", "photos", "trips"],
+        icon: "reviews",
+        sources: ["people", "cars", "artwork", "photos", "trips"],
       },
-      { label: "Drivers", href: "/admin/drivers", icon: "drivers" },
-      { label: "Campaigns", href: "/admin/campaigns", icon: "campaigns" },
-      { label: "Trip checks", href: "/admin/trip-checks", icon: "trips" },
     ],
+    records: ["/admin/drivers", "/admin/campaigns", "/admin/cars"],
   },
   {
     id: "finance",
@@ -175,7 +186,15 @@ export const WORKSPACES: readonly Workspace[] = [
     icon: "finance",
     departments: ["finance"],
     owner: "finance",
-    sources: ["payment_alerts", "batches", "bank_checks", "quotes", "corrections", "budget_paused"],
+    sources: [
+      "payment_alerts",
+      "batches",
+      "bank_checks",
+      "quotes",
+      "corrections",
+      "budget_paused",
+      "changes_funding",
+    ],
     items: [
       {
         label: "Waiting",
@@ -188,11 +207,13 @@ export const WORKSPACES: readonly Workspace[] = [
           "quotes",
           "corrections",
           "budget_paused",
+          "changes_funding",
         ],
       },
       { label: "Money", href: "/admin/money", icon: "money" },
       { label: "Campaigns", href: "/admin/campaigns", icon: "campaigns" },
     ],
+    records: ["/admin/drivers", "/admin/cars"],
   },
   {
     id: "customer_service",
@@ -212,8 +233,8 @@ export const WORKSPACES: readonly Workspace[] = [
       { label: "Support", href: "/admin/support", icon: "support" },
       { label: "Enquiries", href: "/admin/enquiries", icon: "enquiries" },
       { label: "Advertisers", href: "/admin/advertisers", icon: "companies" },
-      { label: "Trip checks", href: "/admin/trip-checks", icon: "trips" },
     ],
+    records: ["/admin/drivers", "/admin/campaigns", "/admin/cars", "/admin/compliance/trips"],
   },
   {
     id: "administration",
@@ -278,7 +299,8 @@ export function workspaceForPath(
     matches(workspace.home, pathname, workspace.id === "overview") ||
     workspace.items.some((item) => itemIsCurrent(item, pathname));
   const kept = offered.find((workspace) => workspace.id === preferred);
-  if (kept && owns(kept)) return kept;
+  // A record page opened from this workspace's own work keeps its menu.
+  if (kept && (owns(kept) || kept.records?.some((path) => matches(path, pathname)))) return kept;
   return offered.find(owns);
 }
 

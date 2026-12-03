@@ -193,29 +193,34 @@ class AdminCampaignPauseRead(BaseModel):
     resume_explanation: str
 
 
-class CampaignResumeRequest(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    pause_id: UUID
-    reason: str = Field(min_length=1, max_length=1000)
-
-    @field_validator("reason")
-    @classmethod
-    def trim_resume_reason(cls, value: str) -> str:
-        value = value.strip()
-        if not value:
-            raise ValueError("Give a reason for resuming the campaign")
-        return value
-
-
 class AdminCampaignRead(CampaignRead):
     pause: AdminCampaignPauseRead | None = None
     organization: AdminCampaignOrganizationSummary
 
 
+class CampaignReadinessRead(BaseModel):
+    """What matching and starting jobs need, from existing rows."""
+
+    artwork_approved: bool
+    pay_terms_published: bool
+    funded: bool
+    production_started: bool
+
+
+class CampaignJobCountsRead(BaseModel):
+    offered: int = Field(ge=0)
+    accepted: int = Field(ge=0)
+    active: int = Field(ge=0)
+
+
 class AdminCampaignListItemRead(AdminCampaignRead):
     assignment_count: int = Field(ge=0)
     target_zone_count: int = Field(ge=0)
+    readiness: CampaignReadinessRead
+    job_counts: CampaignJobCountsRead
+    # `GET /admin/campaigns/pending-review` only: when the campaign was last
+    # submitted for review (the order `oldest_first` uses); null elsewhere.
+    submitted_at: datetime | None = None
 
 
 class AdminCampaignListResponse(BaseModel):
