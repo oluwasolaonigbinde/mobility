@@ -206,3 +206,22 @@ it("makes Restore the main action on a suspended driver", async () => {
   // Off the progress line, so the chip says it.
   expect(screen.getByText("Suspended")).toBeVisible();
 });
+
+it("names each car's menu button by its plate, and the record's own More by what it holds", async () => {
+  setup(["drivers.manage", "drivers.status"]);
+  const normal = mocks.get.getMockImplementation()!;
+  mocks.get.mockImplementation(async (path: string, options: unknown) =>
+    path === "/api/v1/admin/vehicles"
+      ? {
+          data: {
+            items: [{ id: "v1", plate_number: "ABJ-482-KD", status: "active", make: "Toyota" }],
+            total: 1,
+          },
+        }
+      : normal(path, options),
+  );
+  await page({ tab: "cars" });
+  expect(screen.getByRole("button", { name: "More actions" })).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "More actions for ABJ-482-KD" }));
+  expect(screen.getByRole("menuitem", { name: "Suspend" })).toBeVisible();
+});

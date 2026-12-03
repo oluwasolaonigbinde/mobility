@@ -182,6 +182,18 @@ describe("staff frame", () => {
     expect(open).toHaveFocus();
   });
 
+  it("closes the phone drawer on a link to the page already open", async () => {
+    const user = userEvent.setup();
+    nav.pathname = "/admin/drivers";
+    await frame();
+    await user.click(screen.getByRole("button", { name: "Open menu" }));
+    const drawer = document.getElementById("staff-drawer")!;
+    const link = within(drawer).getAllByRole("link", { name: /^Drivers/ })[0]!;
+    link.addEventListener("click", (event) => event.preventDefault());
+    await user.click(link);
+    expect(drawer).not.toHaveAttribute("open");
+  });
+
   it("opens change password from the account menu and returns focus after", async () => {
     const user = userEvent.setup();
     const rail = await frame();

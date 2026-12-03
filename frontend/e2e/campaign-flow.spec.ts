@@ -510,7 +510,10 @@ test("a campaign goes from submission through approval to Operations' production
     await expect(page.getByRole("button", { name: "Start production", exact: true })).toHaveCount(
       0,
     );
-    await expect(page.getByText(/^Started \d/)).toBeVisible();
+    // "Started Thu 3 Dec": production's start day, in the campaign's Details.
+    await expect(
+      page.getByRole("region", { name: "Details" }).getByText(/^Started \w{3} \d{1,2} \w{3}$/),
+    ).toBeVisible();
   } finally {
     cleanupE2ECampaign(campaignId, name);
   }

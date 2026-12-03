@@ -91,8 +91,10 @@ test("the switcher moves into Finance and back, and existing pages open from its
   await switcher.click();
   await options.getByRole("menuitem", { name: /^Compliance/ }).click();
   await page.waitForURL("**/admin/compliance");
-  await (await staffMenu(page)).getByRole("link", { name: /^Trip checks/ }).click();
-  await expect(page.getByRole("heading", { name: "Trip checks", exact: true })).toBeVisible();
+  // Compliance's queues are one Reviews page.
+  await (await staffMenu(page)).getByRole("link", { name: /^Reviews/ }).click();
+  await page.waitForURL("**/admin/compliance**");
+  await expect(page.getByRole("heading", { name: "Reviews", exact: true })).toBeVisible();
 
   await staffMenu(page);
   await page
@@ -143,12 +145,20 @@ test("a staff member's departments change only with the right password", async (
 test("suspending a staff login asks first and can be kept active", async ({ page }) => {
   await loginAsAdmin(page);
   await page.goto("/admin/administration");
+  // Wait for the list to be interactive: a click during hydration can be lost.
+  await page.waitForLoadState("networkidle");
   await page
     .getByRole("table", { name: "Staff logins" })
     .getByRole("link", { name: "Hauwa Sani" })
     .click();
-  await page.getByRole("button", { name: "Suspend", exact: true }).click();
+  await page.waitForURL(/\/admin\/administration\/staff\/[0-9a-f-]{36}$/);
   const confirmation = page.getByRole("alertdialog");
+  // A click before the page is interactive opens nothing; press again until it asks.
+  await expect(async () => {
+    if (!(await confirmation.isVisible()))
+      await page.getByRole("button", { name: "Suspend", exact: true }).click();
+    await expect(confirmation).toBeVisible({ timeout: 2_000 });
+  }).toPass();
   await expect(confirmation).toContainText("Suspend Hauwa Sani?");
   await confirmation.getByRole("button", { name: "Keep account active" }).click();
   await expect(confirmation).not.toBeVisible();
@@ -230,16 +240,19 @@ test("the driver page suspends the driver or one car only after a confirmation",
   await page.goto("/admin/drivers?tab=on_a_job&q=Emeka");
   await page.getByRole("link", { name: "Emeka Nwankwo" }).click();
   await expect(page.getByRole("heading", { name: "Emeka Nwankwo" })).toBeVisible();
-  await page.getByRole("button", { name: "More actions" }).click();
+  await page.getByRole("main").getByRole("button", { name: "More actions" }).click();
   await page.getByRole("menuitem", { name: "Suspend driver" }).click();
   const confirm = page.getByRole("dialog", { name: "Suspend Emeka Nwankwo?" });
   await expect(confirm).toBeVisible();
   await confirm.getByRole("button", { name: "Cancel" }).click();
   await expect(confirm).toBeHidden();
 
-  await page.getByRole("link", { name: "Cars", exact: true }).click();
+  await page
+    .getByRole("navigation", { name: "Driver" })
+    .getByRole("link", { name: "Cars" })
+    .click();
   await page.waitForURL("**tab=cars*");
-  await page.getByRole("button", { name: "Actions for ABJ-482-KD" }).click();
+  await page.getByRole("button", { name: "More actions for ABJ-482-KD" }).click();
   await page.getByRole("menuitem", { name: "Suspend", exact: true }).click();
   const car = page.getByRole("dialog", { name: "Suspend ABJ-482-KD?" });
   await expect(car).toBeVisible();
@@ -250,12 +263,16 @@ test("the driver page suspends the driver or one car only after a confirmation",
 test("a campaign's Cars tab lists the seeded job with a keyboard-safe cancel", async ({ page }) => {
   await loginAsAdmin(page);
   await openCampaign(page, "Marula Kitchens — Abuja Lunch Routes");
-  await page.getByRole("link", { name: "Cars", exact: true }).click();
+  await page
+    .getByRole("navigation", { name: "Campaign" })
+    .getByRole("link", { name: "Cars" })
+    .click();
   await page.waitForURL("**tab=cars*");
-  const row = page.getByRole("row").filter({ hasText: "Emeka Nwankwo" }).first();
+  const row = page.getByRole("main").getByRole("row").filter({ hasText: "Emeka Nwankwo" }).first();
   const trigger = row.getByRole("button", { name: "Cancel job" });
   await trigger.click();
-  const confirmation = page.getByRole("dialog", { name: "Cancel Emeka Nwankwo's job?" });
+  const confirmation = page.getByRole("dialog", { name: "Cancel this job?" });
+  await expect(confirmation).toContainText("Emeka Nwankwo");
   await expect(confirmation.getByRole("textbox", { name: "Reason" })).toBeVisible();
   for (let index = 0; index < 4; index += 1) {
     await page.keyboard.press("Tab");
@@ -281,30 +298,35 @@ test("Compliance's trip queue opens a trip review with its decisions", async ({ 
   await expect(page.getByRole("button", { name: "Confirm problem" })).toBeVisible();
 });
 
-test("a driver review shows the evidence with both decisions and keyboard-safe refusal", async ({
+test("a review offers its decisions only once ready, with a keyboard-safe refusal", async ({
   page,
 }) => {
   await loginAsAdmin(page);
-  // The seeded applicant still waits for Finance's bank check, so is not in Compliance's
-  // queue yet; their review opens from the driver's id and Approve stays locked.
+  // The seeded applicant still waits for Finance's bank check: their review says so and
+  // offers no decision until then (the seed leaves Compliance's driver queue empty).
   await page.goto("/admin/drivers?q=Nneka");
-  await page.getByRole("link", { name: "Nneka Umeh" }).click();
+  await page.getByRole("main").getByRole("link", { name: "Nneka Umeh" }).click();
   await page.waitForURL(/\/admin\/drivers\/[0-9a-f-]{36}$/);
   await page.goto(`/admin/compliance/drivers/${page.url().split("/").at(-1)}`);
+  await expect(page.getByRole("main")).toContainText("Waiting for Finance's bank check.");
+  await expect(page.getByRole("button", { name: "Ask for changes" })).toHaveCount(0);
+
+  // The seeded car waiting in Compliance's queue has both decisions, after Show.
+  await page.goto("/admin/compliance?kind=cars");
+  await page.locator('main a[href^="/admin/compliance/cars/"]').first().click();
+  await page.waitForURL(/\/admin\/compliance\/cars\/[0-9a-f-]{36}/);
   const ask = page.getByRole("button", { name: "Ask for changes" });
   await expect(ask).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Approve", exact: true })).toBeDisabled();
   await page.getByRole("button", { name: "Show", exact: true }).click();
   await ask.click();
   const dialog = page.getByRole("dialog", { name: "Ask for changes" });
-  // A document's reason is asked for once one is chosen.
-  await expect(dialog.getByRole("combobox")).toHaveCount(0);
-  await dialog.getByRole("checkbox", { name: /^Driving licence/ }).check();
+  await expect(dialog.getByRole("group", { name: "What needs changing" })).toBeVisible();
   // A select is named by its label alone.
   await expect(dialog.getByRole("combobox", { name: "Reason", exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
   await expect(ask).toBeFocused();
-  await expect(page.getByRole("button", { name: "Approve", exact: true })).toBeDisabled();
   await expectNoHorizontalOverflow(page);
 });
 
@@ -312,7 +334,7 @@ test("an in-person check is recorded from a trip review's More menu", async ({ p
   await loginAsAdmin(page);
   await page.goto("/admin/compliance?kind=trips");
   await page.locator('main a[href^="/admin/compliance/trips/"]').last().click();
-  await page.getByRole("button", { name: "More actions" }).click();
+  await page.getByRole("main").getByRole("button", { name: "More actions" }).click();
   await page.getByRole("menuitem", { name: "Record in-person check" }).click();
   const dialog = page.getByRole("dialog", { name: "Record in-person check" });
   await expect(dialog.getByRole("radio", { name: "Failed" })).toBeVisible();
@@ -322,7 +344,7 @@ test("an in-person check is recorded from a trip review's More menu", async ({ p
     .fill("The advert is fitted and the car matches its photos.");
   await dialog.getByRole("button", { name: "Record", exact: true }).click();
   await expect(dialog).toBeHidden();
-  await expect(page.getByRole("status")).toContainText("Check passed");
+  await expect(page.getByRole("status").filter({ hasText: "Check passed" })).toBeVisible();
 });
 
 test("clearing a trip needs a decision note", async ({ page }, testInfo) => {
@@ -330,9 +352,15 @@ test("clearing a trip needs a decision note", async ({ page }, testInfo) => {
   await page.goto("/admin/compliance?kind=trips");
 
   // Fresh rich-seed stacks contain several flags. Each browser project owns a
-  // different row so their state transitions cannot race with one another.
+  // different row so their state transitions cannot race with one another. The
+  // dispute spec's drivers (driver01 Amina Bello, driver02 Chinedu Okafor) keep their
+  // held trips: clearing one would leave mny08c with nothing to dispute.
   const projectRow = testInfo.project.name === "mobile-chrome" ? 1 : 0;
-  await page.locator('main a[href^="/admin/compliance/trips/"]').nth(projectRow).click();
+  await page
+    .locator('main a[href^="/admin/compliance/trips/"]')
+    .filter({ hasNotText: /Amina Bello|Chinedu Okafor/ })
+    .nth(projectRow)
+    .click();
   await page.getByRole("button", { name: "Clear trip" }).click();
   const dialog = page.getByRole("dialog", { name: /Clear/ });
   await dialog
@@ -340,7 +368,8 @@ test("clearing a trip needs a decision note", async ({ page }, testInfo) => {
     .fill("The route matches the delivery stops and the photos are clear.");
   await dialog.getByRole("button", { name: "Clear trip" }).click();
   await expect(dialog).toBeHidden();
-  await expect(page.getByRole("status")).toContainText(/cleared/i);
+  // The toast, not the next item's loading status.
+  await expect(page.getByRole("status").filter({ hasText: "Trip cleared" })).toBeVisible();
 });
 
 test("payouts section lists calculations and the trip pipeline", async ({ page }) => {
@@ -358,7 +387,10 @@ test("payouts section lists calculations and the trip pipeline", async ({ page }
 test("daily-rate terms show the frozen version and publishing controls", async ({ page }) => {
   await loginAsAdmin(page);
   await openCampaign(page, "Marula Kitchens — Abuja Lunch Routes");
-  await page.getByRole("link", { name: "Money", exact: true }).click();
+  await page
+    .getByRole("navigation", { name: "Campaign" })
+    .getByRole("link", { name: "Money" })
+    .click();
   await page.waitForURL("**tab=money*");
   const terms = page.getByRole("region", { name: "Pay terms" });
   await terms.getByText("Change pay terms").click();

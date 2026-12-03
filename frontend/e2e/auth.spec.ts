@@ -128,5 +128,8 @@ test("staff add a driver by starting their application, with no password", async
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("City").fill("Abuja");
   await page.getByRole("button", { name: "Add driver" }).click();
-  await expect(page.getByRole("alert")).toHaveText("That email already has a login.");
+  // Scoped to the page: Next's route announcer is an alert too.
+  await expect(page.getByRole("main").getByRole("alert")).toHaveText(
+    "That email already has a login.",
+  );
 });

@@ -66,7 +66,10 @@ test("named search narrows the driver and car lists", async ({ page }) => {
   await expect(main.getByText("Chinedu Okafor")).toHaveCount(0);
   await expectNoHorizontalOverflow(page);
   await main.getByRole("link", { name: "Tunde Adebayo" }).click();
-  await page.getByRole("link", { name: "Jobs", exact: true }).click();
+  await page
+    .getByRole("navigation", { name: "Driver" })
+    .getByRole("link", { name: "Jobs" })
+    .click();
   await page.waitForURL("**tab=jobs*");
   await expect(
     main.getByRole("link", { name: "Aster Vale Foods — Garki Deliveries" }),
@@ -85,12 +88,15 @@ test("a running job offers no second start", async ({ page }) => {
   await loginAsAdmin(page);
   await page.goto("/admin/drivers?tab=on_a_job&q=Tunde");
   await page.getByRole("link", { name: "Tunde Adebayo" }).click();
-  await page.getByRole("link", { name: "Jobs", exact: true }).click();
+  await page
+    .getByRole("navigation", { name: "Driver" })
+    .getByRole("link", { name: "Jobs" })
+    .click();
   await page.waitForURL("**tab=jobs*");
   await expect(page.getByRole("button", { name: "Start job" })).toHaveCount(0);
   await page.getByRole("link", { name: "Aster Vale Foods — Garki Deliveries" }).click();
   await page.waitForURL("**tab=cars*");
-  const row = page.getByRole("row").filter({ hasText: "Tunde Adebayo" });
+  const row = page.getByRole("main").getByRole("row").filter({ hasText: "Tunde Adebayo" });
   await expect(row.getByText("Active", { exact: true })).toBeVisible();
   await expect(row.getByRole("button", { name: "Start job" })).toHaveCount(0);
   await expectNoHorizontalOverflow(page);
@@ -155,7 +161,10 @@ test("payout selection explains ineligible credits and closeout keeps paid facts
   await expectNoHorizontalOverflow(page);
   await page.goto("/admin/campaigns?tab=active&q=Lunch");
   await page.getByRole("link", { name: "Marula Kitchens — Abuja Lunch Routes" }).click();
-  await page.getByRole("link", { name: "Money", exact: true }).click();
+  await page
+    .getByRole("navigation", { name: "Campaign" })
+    .getByRole("link", { name: "Money" })
+    .click();
   await page.waitForURL("**tab=money*");
   await page.getByRole("link", { name: "Close-out" }).click();
   const closeout = page.getByRole("dialog");

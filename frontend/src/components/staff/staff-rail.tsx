@@ -392,7 +392,9 @@ export function StaffFrame({
           if (!passwordDialog.current?.open) trigger.current?.focus();
         }}
         onClick={(event) => {
-          if (event.target === drawer.current) drawer.current?.close();
+          // The backdrop, or a link: one to the page already open changes no path.
+          if (event.target === drawer.current || (event.target as Element).closest?.("a[href]"))
+            drawer.current?.close();
         }}
       >
         <RailContent

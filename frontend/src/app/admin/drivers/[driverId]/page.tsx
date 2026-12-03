@@ -755,7 +755,7 @@ async function CarsTab({
                       cell: (car: Car) => {
                         const items = carMenu(car);
                         return items.length ? (
-                          <MoreMenu items={items} label={`Actions for ${car.plate_number}`} />
+                          <MoreMenu items={items} label={`More actions for ${car.plate_number}`} />
                         ) : null;
                       },
                     },

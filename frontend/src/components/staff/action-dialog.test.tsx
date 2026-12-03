@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeAll, beforeEach, expect, it, vi } from "vitest";
 
@@ -103,7 +103,9 @@ it("opens a More item's dialog and follows a More link", async () => {
       ]}
     />,
   );
-  await userEvent.click(screen.getByRole("button", { name: /More/ }));
+  // The button says which menu it opens, its visible word included.
+  await userEvent.click(screen.getByRole("button", { name: "More actions" }));
+  expect(screen.getByRole("menu", { name: "More actions" })).toBeVisible();
   expect(screen.getByRole("menuitem", { name: "Find cars" })).toHaveAttribute(
     "href",
     "/admin/campaigns/c1?tab=cars&find=1",
@@ -115,4 +117,47 @@ it("opens a More item's dialog and follows a More link", async () => {
 it("shows nothing when More has no items", () => {
   const { container } = render(<MoreMenu items={[]} />);
   expect(container).toBeEmptyDOMElement();
+});
+
+it("names an unchosen choice by its group", async () => {
+  const action = vi.fn();
+  render(
+    <ToastProvider>
+      <ActionDialog
+        label="Record in-person check"
+        title="Record in-person check"
+        confirmLabel="Record"
+        action={action}
+      >
+        <fieldset>
+          <legend>Result</legend>
+          <label>
+            <input type="radio" name="outcome" value="passed" required /> Passed
+          </label>
+          <label>
+            <input type="radio" name="outcome" value="failed" /> Failed
+          </label>
+        </fieldset>
+      </ActionDialog>
+    </ToastProvider>,
+  );
+  await userEvent.click(screen.getByRole("button", { name: "Record in-person check" }));
+  const box = within(screen.getByRole("dialog"));
+  await userEvent.click(box.getByRole("button", { name: "Record" }));
+  expect(box.getByRole("alert")).toHaveTextContent("Choose a result.");
+  expect(box.getByRole("radio", { name: "Passed" })).toHaveFocus();
+  expect(action).not.toHaveBeenCalled();
+});
+
+it("keeps Tab inside the dialog", async () => {
+  dialog();
+  await userEvent.click(screen.getByRole("button", { name: "Suspend" }));
+  const box = within(screen.getByRole("dialog"));
+  const reason = box.getByRole("textbox", { name: "Reason" });
+  const confirm = box.getByRole("button", { name: "Suspend" });
+  confirm.focus();
+  fireEvent.keyDown(confirm, { key: "Tab" });
+  expect(reason).toHaveFocus();
+  fireEvent.keyDown(reason, { key: "Tab", shiftKey: true });
+  expect(confirm).toHaveFocus();
 });

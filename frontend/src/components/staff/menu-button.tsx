@@ -12,9 +12,12 @@ export function MenuButton({
   menuClassName,
   children,
   buttonLabel,
+  buttonName,
 }: {
   /** Accessible name of the menu. */
   label: string;
+  /** Accessible name of the button, when its content alone does not say which menu it opens. */
+  buttonName?: string;
   buttonClassName: string;
   menuClassName: string;
   /** Button content. */
@@ -73,6 +76,7 @@ export function MenuButton({
         ref={button}
         type="button"
         aria-haspopup="menu"
+        aria-label={buttonName}
         aria-expanded={open}
         aria-controls={open ? id : undefined}
         className={buttonClassName}

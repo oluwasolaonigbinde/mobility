@@ -119,6 +119,23 @@ export function ActionDialog({
         onCancel={(event) => {
           if (pending) event.preventDefault();
         }}
+        onKeyDown={(event) => {
+          // Tab stays inside the dialog: from the last control back to the first.
+          if (event.key !== "Tab") return;
+          // In document order (every element, then the focusable ones among them).
+          const focusable = Array.from(
+            event.currentTarget.querySelectorAll<HTMLElement>("*"),
+          ).filter((element) => element.matches(FOCUSABLE));
+          const first = focusable[0];
+          const last = focusable.at(-1);
+          if (event.shiftKey && document.activeElement === first) {
+            event.preventDefault();
+            last?.focus();
+          } else if (!event.shiftKey && document.activeElement === last) {
+            event.preventDefault();
+            first?.focus();
+          }
+        }}
       >
         <form
           ref={form}
@@ -187,6 +204,9 @@ export function ActionDialog({
 
 type Control = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
 
+const FOCUSABLE =
+  'button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [href], [tabindex]:not([tabindex="-1"])';
+
 /** "Enter a reason." for the first field the browser would refuse; it is marked and focused. */
 function fieldProblem(form: HTMLFormElement): string | undefined {
   const controls = Array.from(form.elements).filter(
@@ -196,22 +216,25 @@ function fieldProblem(form: HTMLFormElement): string | undefined {
       element instanceof HTMLTextAreaElement,
   );
   for (const control of controls) control.removeAttribute("aria-invalid");
-  const control = controls.find((element) => {
-    // A space alone is not a reason.
-    if (element.required && !element.value.trim()) return true;
-    return !element.checkValidity();
-  });
+  const choice = (element: Control) =>
+    element instanceof HTMLInputElement &&
+    (element.type === "radio" || element.type === "checkbox");
+  // A space alone is not a reason.
+  const empty = (element: Control) =>
+    choice(element) ? element.validity.valueMissing : element.required && !element.value.trim();
+  const control = controls.find((element) => empty(element) || !element.checkValidity());
   if (!control) return undefined;
   control.setAttribute("aria-invalid", "true");
   control.focus();
-  const label = (
-    control.closest(".staff-field")?.querySelector(".staff-field-label")?.textContent ?? ""
-  )
-    .trim()
-    .toLowerCase();
+  const named = (text: string | null | undefined) => (text ?? "").trim().toLowerCase();
+  const label = choice(control)
+    ? named(control.closest("fieldset")?.querySelector("legend")?.textContent)
+    : named(control.closest(".staff-field")?.querySelector(".staff-field-label")?.textContent);
   const name = label ? `${/^[aeiou]/.test(label) ? "an" : "a"} ${label}` : "this field";
-  if (control.required && !control.value.trim())
-    return control instanceof HTMLSelectElement ? `Choose ${name}.` : `Enter ${name}.`;
+  if (empty(control))
+    return control instanceof HTMLSelectElement || choice(control)
+      ? `Choose ${name}.`
+      : `Enter ${name}.`;
   return `Check ${label ? `the ${label}` : "this field"}.`;
 }
 
@@ -254,6 +277,8 @@ export function MoreMenu({ items, label = "More actions" }: { items: MoreItem[];
     <div className="staff-more">
       <MenuButton
         label={label}
+        // "More actions", or "More actions for KJA-123" in a table: each one says which it is.
+        buttonName={label}
         buttonClassName="staff-btn staff-btn-secondary staff-more-button"
         menuClassName="staff-more-menu"
         buttonLabel={
