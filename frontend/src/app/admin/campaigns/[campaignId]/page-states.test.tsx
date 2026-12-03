@@ -1,0 +1,409 @@
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { beforeEach, expect, it, vi } from "vitest";
+
+const mocks = vi.hoisted(() => ({
+  caps: [] as string[],
+  start: vi.fn(),
+  get: vi.fn(),
+  campaign: vi.fn(),
+  commercial: vi.fn(),
+  terms: vi.fn(),
+  notFound: vi.fn(),
+  readiness: { ready: true } as Record<string, unknown>,
+}));
+vi.mock("@/lib/api/client", () => ({ createApiClient: () => ({ GET: mocks.get }) }));
+vi.mock("@/lib/auth/session", () => ({ getSessionToken: async () => "token" }));
+vi.mock("@/lib/staff/access", () => ({
+  requireStaff: async () => ({
+    me: { user: { id: "staff" } },
+    can: (cap: string) => mocks.caps.includes(cap),
+  }),
+}));
+vi.mock("next/navigation", async (original) => ({
+  ...(await original<typeof import("next/navigation")>()),
+  notFound: mocks.notFound,
+  useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }),
+}));
+vi.mock("../../entity-reads", () => ({
+  readCampaign: mocks.campaign,
+  readCampaignCommercial: mocks.commercial,
+}));
+vi.mock("../pay-terms-read", () => ({ readPayTerms: mocks.terms }));
+vi.mock("../actions", () => ({
+  cancelCampaignAction: vi.fn(),
+  decideCampaignAction: vi.fn(),
+  decideChangeAction: vi.fn(),
+  restartCampaignAction: vi.fn(),
+  startProductionAction: mocks.start,
+}));
+vi.mock("../../assignments/actions", () => ({
+  cancelJobAction: vi.fn(),
+  offerJobAction: vi.fn(),
+  startJobAction: vi.fn(),
+}));
+vi.mock("../../assignments/offer-fields", () => ({ OfferFields: () => <p>Offer fields</p> }));
+vi.mock("../../approvals/campaign-change-summary", () => ({
+  CampaignChangeSummary: () => <p>New end date</p>,
+}));
+vi.mock("../../reports/report-actions", () => ({
+  RerunReportForm: () => <p>Re-run</p>,
+  ReportDownloads: () => <p>Download</p>,
+}));
+vi.mock("../../compliance/auto-evidence", () => ({ ArtworkImage: () => <p>Artwork image</p> }));
+vi.mock("../pay-terms-section", () => ({
+  default: async ({ editable }: { editable: boolean }) => (
+    <p>{editable ? "Pay terms form" : "Pay terms figures"}</p>
+  ),
+}));
+vi.mock("../../billing/[campaignId]/content", () => ({
+  default: async () => <p>Campaign money</p>,
+}));
+vi.mock("../../billing/[campaignId]/invoices/[invoiceId]/content", () => ({
+  default: async () => <p>Invoice details</p>,
+}));
+vi.mock("../../billing/[campaignId]/closeout/content", () => ({
+  default: async () => <p>Close-out details</p>,
+}));
+vi.mock("../../hub-drawer", () => ({
+  HubDrawer: ({ title, children }: { title: string; children: React.ReactNode }) => (
+    <section role="dialog" aria-label={title}>
+      {children}
+    </section>
+  ),
+}));
+
+import { ApiError } from "@/lib/api/errors";
+import { resolveServerTree } from "@/test/server-tree";
+import CampaignPage, { generateMetadata } from "./page";
+
+const id = "00000000-0000-4000-8000-000000000001";
+const base = {
+  id,
+  name: "Wuse Blitz",
+  description: "",
+  organization: { id: "company", name: "PalmPay" },
+  status: "active",
+  start_at: "2026-11-01T00:00:00Z",
+  end_at: "2099-01-01T00:00:00Z",
+  budget_amount: "500000.00",
+  currency: "NGN",
+  pause: null,
+};
+const routes: Record<string, unknown> = {};
+
+function setup(
+  caps: string[] = [],
+  campaign: Record<string, unknown> = {},
+  commercial: unknown = {
+    financial_authority: { id: "fa" },
+    production_can_start: false,
+    production_start: null,
+  },
+) {
+  mocks.caps = caps;
+  mocks.campaign.mockResolvedValue({ data: { ...base, ...campaign } });
+  if (commercial instanceof Error) mocks.commercial.mockRejectedValue(commercial);
+  else mocks.commercial.mockResolvedValue({ data: commercial });
+  mocks.terms.mockResolvedValue({ ready: true });
+  for (const key of Object.keys(routes)) delete routes[key];
+  mocks.get.mockImplementation(async (path: string) => {
+    const value = routes[path];
+    if (value instanceof Error) throw value;
+    return { data: value ?? { items: [], total: 0 } };
+  });
+}
+
+const page = async (query: Record<string, string> = {}, campaignId = id) =>
+  render(
+    (await resolveServerTree(
+      await CampaignPage({
+        params: Promise.resolve({ campaignId }),
+        searchParams: Promise.resolve(query),
+      }),
+    )) as React.ReactElement,
+  );
+
+const detail = (label: string) =>
+  within(screen.getByRole("region", { name: "Details" })).getByText(label, { selector: "dt" })
+    .nextElementSibling as HTMLElement | null;
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  mocks.notFound.mockImplementation(() => {
+    throw new Error("not found");
+  });
+});
+
+it("names the tab after the campaign, and says only Campaign when it cannot", async () => {
+  setup();
+  expect(await generateMetadata({ params: Promise.resolve({ campaignId: id }) })).toEqual({
+    title: "Wuse Blitz",
+  });
+  expect(await generateMetadata({ params: Promise.resolve({ campaignId: "x" }) })).toEqual({
+    title: "Campaign",
+  });
+  mocks.campaign.mockRejectedValue(new Error("offline"));
+  expect(await generateMetadata({ params: Promise.resolve({ campaignId: id }) })).toEqual({
+    title: "Campaign",
+  });
+});
+
+it("is not found for a campaign the server does not know", async () => {
+  setup();
+  mocks.campaign.mockRejectedValue(new ApiError(404, { code: "NOT_FOUND", message: "x" }));
+  await expect(page()).rejects.toThrow("not found");
+});
+
+it("names the company in the details when the header leaves it out, and says what is missing", async () => {
+  // The name starts with the company, so the header does not repeat it.
+  setup(
+    [],
+    { name: "PalmPay Wuse", start_at: null, budget_amount: null },
+    { financial_authority: null },
+  );
+  routes["/api/v1/admin/campaign-assignments"] = new Error("offline");
+  await page();
+  expect(within(detail("Company")!).getByRole("link", { name: "PalmPay" })).toHaveAttribute(
+    "href",
+    "/admin/advertisers/company",
+  );
+  expect(detail("Cars on jobs")).toHaveTextContent("Unavailable");
+  expect(detail("Production")).toHaveTextContent("Waiting for funding");
+  expect(within(screen.getByRole("region", { name: "Description" })).getByText("—")).toBeVisible();
+});
+
+it("says production is unavailable when the money read fails, and links waiting changes", async () => {
+  setup([], {}, new Error("offline"));
+  routes["/api/v1/admin/campaign-change-requests/pending"] = { items: [], total: 2 };
+  await page();
+  expect(detail("Production")).toHaveTextContent("Unavailable");
+  expect(screen.getByRole("link", { name: "2 changes wait for a decision" })).toHaveAttribute(
+    "href",
+    `/admin/campaigns/${id}?tab=changes`,
+  );
+});
+
+it("says a pause that is not for budget with the reason recorded", async () => {
+  setup([], { status: "paused", pause: { kind: "manual", reason: "Advertiser asked" } });
+  await page();
+  expect(screen.getByRole("region", { name: "Paused" })).toHaveTextContent(
+    "Paused · Advertiser asked",
+  );
+  expect(screen.getByRole("list", { name: "Campaign progress" })).toHaveTextContent("Paused");
+});
+
+it("shows a state it does not know with a plain chip and no progress line", async () => {
+  setup([], { status: "mystery" });
+  await page();
+  expect(screen.getByText("Unknown")).toBeVisible();
+  expect(screen.queryByRole("list", { name: "Campaign progress" })).toBeNull();
+});
+
+it("leads with Find cars for staff who offer jobs on a running campaign", async () => {
+  setup(["assignments.manage"]);
+  await page();
+  expect(screen.getByRole("link", { name: "Find cars" })).toHaveAttribute(
+    "href",
+    `/admin/campaigns/${id}?tab=cars&find=1`,
+  );
+});
+
+it("sends a prepaid campaign's waiver with production start", async () => {
+  setup(
+    ["campaigns.operate"],
+    {},
+    {
+      financial_authority: { id: "fa", authority_type: "prepaid_cash" },
+      production_can_start: true,
+      production_start: null,
+      waiver: { id: "w-1" },
+    },
+  );
+  await page();
+  mocks.start.mockResolvedValue({ done: "Production started" });
+  fireEvent.click(screen.getByRole("button", { name: "Start production" }));
+  const dialog = within(screen.getByRole("dialog", { name: "Start production?" }));
+  fireEvent.click(dialog.getByRole("button", { name: "Start production" }));
+  await waitFor(() => expect(mocks.start).toHaveBeenCalled());
+  expect((mocks.start.mock.calls[0]![0] as FormData).get("waiver_id")).toBe("w-1");
+});
+
+const job = (over: Record<string, unknown> = {}) => ({
+  id: "j1",
+  campaign_id: id,
+  driver_profile_id: "d1",
+  status: "active",
+  driver_profile: { full_name: "Ada Okafor" },
+  vehicle: { plate_number: "ABC-1" },
+  activity_flags: [],
+  ...over,
+});
+
+it("counts several trips under review without a link, and marks a car inactive 7 days", async () => {
+  setup(["trip_checks.decide"]);
+  routes["/api/v1/admin/campaign-assignments"] = {
+    items: [
+      job({ activity_flags: [{ flag_type: "inactivity", status: "open" }] }),
+      job({ id: "j2", driver_profile: null, vehicle: null }),
+    ],
+    total: 2,
+  };
+  routes["/api/v1/admin/fraud-flags"] = {
+    items: [
+      { id: "f1", assignment_id: "j1" },
+      { id: "f2", assignment_id: "j1" },
+    ],
+  };
+  await page({ tab: "cars" });
+  const rows = within(screen.getByRole("table", { name: "Cars on this campaign" }))
+    .getAllByRole("row")
+    .slice(1);
+  expect(within(rows[0]!).getByText("Inactive 7 days")).toBeVisible();
+  expect(within(rows[0]!).getByText("2")).toBeVisible();
+  expect(within(rows[0]!).queryByRole("link", { name: "2" })).toBeNull();
+  expect(within(rows[1]!).getByRole("link", { name: "Driver" })).toBeVisible();
+  expect(rows[1]).toHaveTextContent("—");
+  // Without job or photo rights there is no Actions column.
+  expect(screen.queryByRole("columnheader", { name: "Actions" })).toBeNull();
+});
+
+it("says trips under review are unavailable when the flags cannot be read", async () => {
+  setup();
+  routes["/api/v1/admin/campaign-assignments"] = { items: [job()], total: 1 };
+  routes["/api/v1/admin/fraud-flags"] = new Error("offline");
+  await page({ tab: "cars" });
+  expect(screen.getByRole("columnheader", { name: "Trips under review" })).toBeVisible();
+  expect(screen.getByText("Unavailable")).toBeVisible();
+});
+
+it("asks for the job's readiness, and says when it could not be checked", async () => {
+  setup(["assignments.manage", "installation.review"]);
+  routes["/api/v1/admin/campaign-assignments"] = {
+    items: [job({ status: "accepted", readiness: null }), job({ id: "j2", status: "declined" })],
+    total: 2,
+  };
+  routes["/api/v1/admin/campaign-assignments/{assignment_id}/readiness"] = new Error("offline");
+  routes["/api/v1/admin/installation-evidence/pending"] = new Error("offline");
+  await page({ tab: "cars" });
+  expect(screen.getByText("Couldn't check if it can start")).toBeVisible();
+  expect(screen.getByText("Couldn't load photos to review")).toBeVisible();
+  const rows = within(screen.getByRole("table", { name: "Cars on this campaign" }))
+    .getAllByRole("row")
+    .slice(1);
+  expect(within(rows[1]!).queryByRole("button")).toBeNull();
+});
+
+it("says there are no cars yet, and that a failed jobs read is unavailable", async () => {
+  setup();
+  await page({ tab: "cars" });
+  expect(screen.getByText("No cars yet.")).toBeVisible();
+  cleanup();
+  routes["/api/v1/admin/campaign-assignments"] = new Error("offline");
+  await page({ tab: "cars" });
+  expect(within(screen.getByRole("region", { name: "Cars" })).getByRole("alert")).toHaveTextContent(
+    "Unavailable",
+  );
+});
+
+it("says the artwork is unavailable or empty, and shows its size and state", async () => {
+  setup();
+  routes["/api/v1/admin/campaigns/{campaign_id}/creatives"] = new Error("offline");
+  await page({ tab: "artwork" });
+  expect(screen.getByRole("alert")).toHaveTextContent("Unavailable");
+  cleanup();
+  routes["/api/v1/admin/campaigns/{campaign_id}/creatives"] = { items: [], total: 0 };
+  await page({ tab: "artwork" });
+  expect(screen.getByText("No artwork yet.")).toBeVisible();
+  cleanup();
+  routes["/api/v1/admin/campaigns/{campaign_id}/creatives"] = {
+    items: [
+      {
+        id: "a1",
+        name: "Door panel",
+        status: "pending_review",
+        scan_status: "pending",
+        width_px: 1200,
+        height_px: 800,
+        updated_at: "2026-11-20T09:00:00Z",
+      },
+      { id: "a2", name: "Bonnet", status: "mystery", updated_at: "2026-11-20T09:00:00Z" },
+    ],
+    total: 2,
+  };
+  await page({ tab: "artwork" });
+  expect(screen.getByText(/^1200 × 800 px · Updated/)).toBeVisible();
+  // Waiting for review, but this login cannot review: the state, not a link.
+  expect(screen.getByText("For review")).toBeVisible();
+  expect(screen.queryByRole("link", { name: "Review" })).toBeNull();
+  expect(screen.queryByText("Artwork image")).toBeNull();
+  expect(screen.getByText("Unknown")).toBeVisible();
+});
+
+it("says changes are unavailable or none, and retries a change waiting for funding", async () => {
+  setup(["campaigns.operate"]);
+  routes["/api/v1/admin/campaign-change-requests/pending"] = new Error("offline");
+  await page({ tab: "changes" });
+  expect(screen.getByRole("alert")).toHaveTextContent("Unavailable");
+  cleanup();
+  routes["/api/v1/admin/campaign-change-requests/pending"] = { items: [], total: 0 };
+  await page({ tab: "changes" });
+  expect(screen.getByText("No change requests waiting.")).toBeVisible();
+  cleanup();
+  routes["/api/v1/admin/campaign-change-requests/pending"] = {
+    items: [
+      { id: "ch1", campaign_id: id, status: "pending_funding", review_reason: "Top-up paid" },
+      { id: "ch2", campaign_id: "another", status: "pending_admin" },
+    ],
+    total: 2,
+  };
+  await page({ tab: "changes" });
+  expect(screen.getAllByRole("region", { name: "Change request" })).toHaveLength(1);
+  expect(screen.getByText("Waiting for funding")).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Reject change" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Retry approved change" }));
+  expect(screen.getByRole("textbox", { name: "Reason" })).toHaveValue("Top-up paid");
+});
+
+it("shows changes without decisions to staff who cannot operate campaigns", async () => {
+  setup();
+  routes["/api/v1/admin/campaign-change-requests/pending"] = {
+    items: [{ id: "ch1", campaign_id: id, status: "pending_admin" }],
+    total: 1,
+  };
+  await page({ tab: "changes" });
+  expect(screen.getByText("For decision")).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Approve change" })).toBeNull();
+});
+
+it("says results are unavailable, and offers no re-run or download without the rights", async () => {
+  setup();
+  routes["/api/v1/admin/reports"] = new Error("offline");
+  await page({ tab: "results" });
+  expect(screen.getByRole("alert")).toHaveTextContent("Unavailable");
+  expect(screen.queryByText("Re-run")).toBeNull();
+  cleanup();
+  routes["/api/v1/admin/reports"] = {
+    items: [
+      { id: "r1", version: 1, status: "failed", start_date: "2026-11-01", end_date: "2026-11-07" },
+      { id: "r2", version: 1, status: "ready", start_date: "2026-11-08", end_date: "2026-11-14" },
+    ],
+    total: 2,
+  };
+  await page({ tab: "results" });
+  expect(screen.getByText("Failed")).toBeVisible();
+  expect(screen.queryByRole("columnheader", { name: "Download" })).toBeNull();
+  expect(screen.queryByRole("columnheader", { name: "Version" })).toBeNull();
+});
+
+it("shows the money figures to staff without Finance's forms, or says they are unavailable", async () => {
+  setup([], {}, new Error("offline"));
+  await page({ tab: "money" });
+  expect(screen.getAllByRole("alert")[0]).toHaveTextContent("Unavailable");
+  expect(screen.getByText("Pay terms figures")).toBeVisible();
+});
+
+it("lists the campaign's activity on its own tab", async () => {
+  setup();
+  await page({ tab: "activity" });
+  expect(screen.getByRole("region", { name: "Activity" })).toBeVisible();
+});

@@ -124,6 +124,8 @@ export async function editDriverAction(formData: FormData): Promise<ActionResult
   return { done: "Details saved" };
 }
 
+const YEAR = "Enter the year as four digits, from 1980.";
+
 const createVehicleSchema = z.object({
   user_id: z.string().uuid("Pick the driver"),
   plate_number: z.string().trim().min(2, "Plate number is required").max(32),
@@ -147,7 +149,7 @@ const createVehicleSchema = z.object({
     .string()
     .trim()
     .transform((v) => (v === "" ? null : Number(v)))
-    .pipe(z.number().int().min(1980).max(2100).nullable()),
+    .pipe(z.number({ error: YEAR }).int(YEAR).min(1980, YEAR).max(2100, YEAR).nullable()),
   color: z
     .string()
     .trim()

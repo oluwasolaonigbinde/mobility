@@ -102,7 +102,7 @@ const bankCheckSchema = z.object({
     .string()
     .trim()
     .min(1, "Enter the test-transfer reference.")
-    .max(512)
+    .max(512, "Use the bank's reference.")
     .refine((value) => !/[\u0000-\u001f\u007f-\u009f]/u.test(value), "Use the bank's reference."),
 });
 
@@ -133,7 +133,12 @@ export async function revealBankAction(versionId: string): Promise<BankShown> {
 /** Finance's bank check: the test-transfer reference that proves the account pays out. */
 export async function checkBankAction(form: FormData): Promise<ActionResult> {
   const parsed = bankCheckSchema.safeParse(Object.fromEntries(form));
-  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? STALE };
+  if (!parsed.success) {
+    // The reference's own messages; a bad hidden id or a missing field is a stale page.
+    const issue = parsed.error.issues[0];
+    const own = issue && ["too_small", "too_big", "custom"].includes(issue.code);
+    return { error: own ? issue.message : STALE };
+  }
   try {
     await createApiClient(await getSessionToken()).POST(
       "/api/v1/admin/payees/bank-account-versions/{version_id}/payout-verification",

@@ -1,0 +1,337 @@
+import { render, screen, within } from "@testing-library/react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+
+const mocks = vi.hoisted(() => ({
+  caps: [] as string[],
+  routes: {} as Record<string, unknown>,
+  place: {} as Record<string, unknown>,
+  refusal: undefined as unknown,
+}));
+vi.mock("@/lib/api/client", () => ({
+  createApiClient: () => ({
+    GET: async (path: string) => {
+      const value = mocks.routes[path];
+      if (value instanceof Error) throw value;
+      return { data: value };
+    },
+  }),
+}));
+vi.mock("@/lib/auth/session", () => ({ getSessionToken: async () => "token" }));
+vi.mock("./access", () => ({
+  complianceAccess: async () => ({
+    access: { can: (cap: string) => mocks.caps.includes(cap) },
+    refusal: mocks.refusal,
+  }),
+}));
+vi.mock("./queue", () => ({ queuePlace: async () => mocks.place }));
+vi.mock("./actions", () => ({
+  decideArtworkAction: vi.fn(),
+  decideInstallationAction: vi.fn(),
+  artworkFileAction: async () => ({ error: "Couldn't load" }),
+}));
+vi.mock("next/navigation", async (original) => ({
+  ...(await original<typeof import("next/navigation")>()),
+  notFound: () => {
+    throw new Error("NEXT_NOT_FOUND");
+  },
+  useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }),
+}));
+
+import { ApiError } from "@/lib/api/errors";
+import { resolveServerTree } from "@/test/server-tree";
+import ArtworkReviewPage from "./artwork/[creativeId]/page";
+import InstallationReviewPage from "./installations/[submissionId]/page";
+
+const SUBMISSION = "00000000-0000-4000-8000-0000000000a1";
+const JOB = "00000000-0000-4000-8000-0000000000a2";
+const CREATIVE = "00000000-0000-4000-8000-0000000000a3";
+const CAMPAIGN = "00000000-0000-4000-8000-0000000000a4";
+const ASSIGNMENT = "/api/v1/admin/campaign-assignments/{assignment_id}";
+const EVIDENCE = "/api/v1/admin/campaign-assignments/{assignment_id}/installation-evidence";
+const CREATIVES = "/api/v1/admin/campaigns/{campaign_id}/creatives";
+const CAMPAIGN_READ = "/api/v1/admin/campaigns/{campaign_id}";
+const HISTORY = "/api/v1/admin/creatives/{creative_id}/review-history";
+const offline = () => new ApiError(503, { code: "unavailable", message: "down" });
+const recent = new Date(Date.now() - 3 * 3_600_000).toISOString();
+
+const submission = (over: Record<string, unknown> = {}) => ({
+  id: SUBMISSION,
+  status: "pending_review",
+  revision: 1,
+  submitted_at: recent,
+  driver_name: "Kemi Adeyemi",
+  campaign_name: "Wuse Lunch Rush",
+  photos: [
+    { stored_file_id: "p-back", view: "rear" },
+    { stored_file_id: "p-front", view: "front" },
+  ],
+  ...over,
+});
+const creative = (over: Record<string, unknown> = {}) => ({
+  id: CREATIVE,
+  name: "Door panel",
+  status: "pending_review",
+  scan_status: "clean",
+  placement: "vehicle_exterior",
+  created_at: recent,
+  stored_file_id: "art-file",
+  ...over,
+});
+
+beforeEach(() => {
+  vi.spyOn(console, "warn").mockImplementation(() => undefined);
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => {
+      throw new Error("offline");
+    }),
+  );
+  mocks.caps = ["installation.review", "artwork.review"];
+  mocks.refusal = undefined;
+  mocks.place = {};
+  mocks.routes = {
+    [ASSIGNMENT]: {
+      id: JOB,
+      campaign_id: CAMPAIGN,
+      driver_profile_id: "d1",
+      status: "accepted",
+      driver_profile: { full_name: "Obinna Onyekachi" },
+      campaign: {
+        name: "Wuse Weekend Catering",
+        status: "active",
+        start_at: "2026-12-10T08:00:00Z",
+      },
+      vehicle: { plate_number: "ABJ-482-KD" },
+      offer_terms: { creative: { id: CREATIVE } },
+    },
+    [EVIDENCE]: { items: [submission()] },
+    [CREATIVES]: { items: [creative()] },
+    [CAMPAIGN_READ]: {
+      id: CAMPAIGN,
+      name: "Wuse Weekend Catering",
+      status: "active",
+      organization: { name: "PalmPay" },
+    },
+    [HISTORY]: { items: [] },
+  };
+});
+afterEach(() => vi.unstubAllGlobals());
+
+async function photos(submissionId = SUBMISSION, job = JOB) {
+  render(
+    (await resolveServerTree(
+      await InstallationReviewPage({
+        params: Promise.resolve({ submissionId }),
+        searchParams: Promise.resolve({ job }),
+      }),
+    )) as React.ReactElement,
+  );
+}
+async function artwork(creativeId = CREATIVE, campaign = CAMPAIGN) {
+  render(
+    (await resolveServerTree(
+      await ArtworkReviewPage({
+        params: Promise.resolve({ creativeId }),
+        searchParams: Promise.resolve({ campaign }),
+      }),
+    )) as React.ReactElement,
+  );
+}
+
+it("returns the refusal for staff outside Compliance on both reviews", async () => {
+  mocks.refusal = <p>This belongs to Compliance</p>;
+  await photos();
+  await artwork();
+  expect(screen.getAllByText("This belongs to Compliance")).toHaveLength(2);
+});
+
+it.each([
+  ["a malformed submission", () => photos("nope")],
+  ["a missing job", () => photos(SUBMISSION, "")],
+  ["a malformed job", () => photos(SUBMISSION, "nope")],
+  ["a malformed artwork", () => artwork("nope")],
+  ["a missing campaign", () => artwork(CREATIVE, "")],
+  ["a malformed campaign", () => artwork(CREATIVE, "nope")],
+])("treats %s as not found", async (_name, open) => {
+  await expect(open()).rejects.toThrow("NEXT_NOT_FOUND");
+});
+
+it("treats photos or artwork missing from their list as not found", async () => {
+  mocks.routes[EVIDENCE] = { items: [submission({ id: JOB })] };
+  await expect(photos()).rejects.toThrow("NEXT_NOT_FOUND");
+  mocks.routes[CREATIVES] = { items: [creative({ id: JOB })] };
+  await expect(artwork()).rejects.toThrow("NEXT_NOT_FOUND");
+});
+
+it.each([ASSIGNMENT, EVIDENCE])(
+  "offers a retry when the photo review's %s read fails",
+  async (path) => {
+    mocks.routes[path] = offline();
+    await photos();
+    expect(screen.getByRole("link", { name: /Try again/ })).toHaveAttribute(
+      "href",
+      `/admin/compliance/installations/${SUBMISSION}?job=${JOB}`,
+    );
+  },
+);
+
+it.each([CREATIVES, CAMPAIGN_READ])(
+  "offers a retry when the artwork review's %s read fails",
+  async (path) => {
+    mocks.routes[path] = offline();
+    await artwork();
+    expect(screen.getByRole("link", { name: /Try again/ })).toHaveAttribute(
+      "href",
+      `/admin/compliance/artwork/${CREATIVE}?campaign=${CAMPAIGN}`,
+    );
+  },
+);
+
+it("lays out a resubmitted set of photos beside the approved artwork and the earlier decisions", async () => {
+  mocks.place = { index: 2, total: 3, previous: "/prev", next: "/next", after: "/after" };
+  mocks.routes[EVIDENCE] = {
+    items: [
+      submission({ revision: 2 }),
+      {
+        ...submission({ id: "old-1", status: "rejected", revision: 1 }),
+        rejection_reason: "Too dark",
+        reviewed_at: "2026-11-20T09:00:00Z",
+      },
+      {
+        ...submission({ id: "old-0", status: "rejected", submitted_at: "2026-11-18T09:00:00Z" }),
+        rejection_reason: null,
+        reviewed_at: null,
+      },
+      submission({ id: "other", status: "approved" }),
+    ],
+  };
+  await photos();
+  expect(screen.getByText("Version 2 · Waiting 3 hours").previousElementSibling).toHaveTextContent(
+    "Installation",
+  );
+  expect(screen.getByText("2 of 3")).toBeVisible();
+  expect(screen.getByRole("link", { name: "Next in queue" })).toHaveAttribute("href", "/next");
+  const tiles = within(screen.getByRole("list", { name: "Photos" })).getAllByRole("listitem");
+  expect(tiles.map((tile) => tile.textContent)).toEqual([
+    expect.stringContaining("Front"),
+    expect.stringContaining("Rear"),
+    expect.stringContaining("Approved artwork"),
+  ]);
+  expect(screen.getByText("ABJ-482-KD")).toBeVisible();
+  expect(screen.getByRole("link", { name: "Wuse Weekend Catering" })).toHaveAttribute(
+    "href",
+    `/admin/campaigns/${CAMPAIGN}`,
+  );
+  expect(screen.getByText("Earlier decisions")).toBeVisible();
+  expect(screen.getByText("Changes asked: Too dark")).toBeVisible();
+  expect(screen.getAllByText(/^Changes asked/)).toHaveLength(2);
+  expect(screen.getByRole("button", { name: "Approve" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Ask for changes" })).toBeVisible();
+});
+
+it("falls back to the submission's names, skips an unreadable artwork list and offers no decision without the right", async () => {
+  mocks.caps = [];
+  mocks.routes[ASSIGNMENT] = {
+    ...(mocks.routes[ASSIGNMENT] as object),
+    driver_profile: null,
+    campaign: null,
+    vehicle: null,
+  };
+  mocks.routes[CREATIVES] = offline();
+  await photos();
+  expect(screen.getByRole("link", { name: "Kemi Adeyemi" })).toHaveAttribute(
+    "href",
+    "/admin/drivers/d1",
+  );
+  expect(screen.getByText("Waiting 3 hours")).toBeVisible();
+  expect(screen.getByRole("link", { name: "Wuse Lunch Rush" })).toBeVisible();
+  expect(screen.queryByText("Approved artwork")).toBeNull();
+  expect(screen.queryByText("Earlier decisions")).toBeNull();
+  expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
+});
+
+it("names an unnamed driver plainly and shows no artwork for a job without one", async () => {
+  mocks.routes[ASSIGNMENT] = {
+    ...(mocks.routes[ASSIGNMENT] as object),
+    driver_profile: null,
+    offer_terms: {},
+  };
+  mocks.routes[EVIDENCE] = { items: [submission({ driver_name: null })] };
+  await photos();
+  expect(screen.getByRole("link", { name: "Driver" })).toBeVisible();
+  expect(
+    within(screen.getByRole("list", { name: "Photos" })).getAllByRole("listitem"),
+  ).toHaveLength(2);
+});
+
+it("says photos already decided need nothing, with a way to the campaign's cars", async () => {
+  mocks.routes[EVIDENCE] = { items: [submission({ status: "approved" })] };
+  await photos();
+  expect(screen.getByText(/Nothing to review for these photos\./)).toBeVisible();
+  expect(screen.getByRole("link", { name: "Open campaign" })).toHaveAttribute(
+    "href",
+    `/admin/campaigns/${CAMPAIGN}?tab=cars`,
+  );
+  expect(screen.queryByText("Installation")).toBeNull();
+});
+
+it("shows artwork with its company, placement, size, queue place and earlier decisions", async () => {
+  mocks.place = { index: 1, total: 1, after: "/after" };
+  mocks.routes[CREATIVES] = {
+    items: [creative({ placement: "vehicle_interior", width_px: 1200, height_px: 800 })],
+  };
+  mocks.routes[HISTORY] = {
+    items: [
+      {
+        id: "h1",
+        new_status: "rejected",
+        rejection_reason: "Logo blurred",
+        created_at: "2026-11-20T09:00:00Z",
+      },
+      {
+        id: "h2",
+        new_status: "rejected",
+        rejection_reason: null,
+        created_at: "2026-11-21T09:00:00Z",
+      },
+      { id: "h3", new_status: "pending_review", created_at: "2026-11-19T09:00:00Z" },
+    ],
+  };
+  await artwork();
+  expect(screen.getByText("Waiting 3 hours").previousElementSibling).toHaveTextContent("Artwork");
+  expect(screen.getByText("1 of 1")).toBeVisible();
+  expect(screen.queryByRole("link", { name: "Next in queue" })).toBeNull();
+  expect(screen.getByText("PalmPay")).toBeVisible();
+  expect(screen.getByText("Inside the car")).toBeVisible();
+  expect(screen.getByText("1200 × 800 px")).toBeVisible();
+  expect(screen.getByText("Changes asked: Logo blurred")).toBeVisible();
+  expect(screen.getAllByText(/^Changes asked/)).toHaveLength(2);
+  expect(screen.getByRole("button", { name: "Approve" })).toBeDisabled();
+});
+
+it("blocks approval of a file that has not passed its safety check", async () => {
+  mocks.routes[CREATIVES] = { items: [creative({ scan_status: "pending" })] };
+  await artwork();
+  expect(screen.getByText("This file hasn't passed its safety check.")).toBeVisible();
+  expect(screen.getByRole("button", { name: "Approve" })).toBeDisabled();
+});
+
+it("shows no file to show, no earlier decisions on a failed history and no decision without the right", async () => {
+  mocks.caps = [];
+  mocks.routes[CREATIVES] = { items: [creative({ stored_file_id: null })] };
+  mocks.routes[HISTORY] = offline();
+  await artwork();
+  expect(screen.getByText("No file to show.")).toBeVisible();
+  expect(screen.queryByText("Earlier decisions")).toBeNull();
+  expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
+});
+
+it("says artwork already decided needs nothing, with a way to the campaign's artwork", async () => {
+  mocks.routes[CREATIVES] = { items: [creative({ status: "approved" })] };
+  await artwork();
+  expect(screen.getByText(/Nothing to review for this artwork\./)).toBeVisible();
+  expect(screen.getByRole("link", { name: "Open campaign" })).toHaveAttribute(
+    "href",
+    `/admin/campaigns/${CAMPAIGN}?tab=artwork`,
+  );
+});

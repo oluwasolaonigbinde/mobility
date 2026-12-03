@@ -51,6 +51,12 @@ function refusal(error: unknown): string {
   return error instanceof ApiError ? publicActionError(error, REFUSALS) : UNREACHABLE;
 }
 
+/** The reviewer's own words for a field they left empty; anything else is a stale page. */
+function formProblem(error: z.ZodError): string {
+  const issue = error.issues[0];
+  return issue?.code === "too_small" ? issue.message : STALE;
+}
+
 function refreshDriver() {
   revalidatePath("/admin/compliance", "layout");
   revalidatePath("/admin/drivers", "layout");
@@ -316,7 +322,7 @@ const decisionSchema = z.discriminatedUnion("intent", [
 
 export async function decideArtworkAction(form: FormData): Promise<ActionResult> {
   const parsed = decisionSchema.safeParse(Object.fromEntries(form));
-  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? STALE };
+  if (!parsed.success) return { error: formProblem(parsed.error) };
   const api = createApiClient(await getSessionToken());
   const path = { params: { path: { creative_id: parsed.data.id } } };
   try {
@@ -342,7 +348,7 @@ export async function decideArtworkAction(form: FormData): Promise<ActionResult>
 
 export async function decideInstallationAction(form: FormData): Promise<ActionResult> {
   const parsed = decisionSchema.safeParse(Object.fromEntries(form));
-  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? STALE };
+  if (!parsed.success) return { error: formProblem(parsed.error) };
   const api = createApiClient(await getSessionToken());
   const path = { params: { path: { submission_id: parsed.data.id } } };
   let done: string;
@@ -381,7 +387,7 @@ const tripSchema = z.object({
 
 export async function decideTripAction(form: FormData): Promise<ActionResult> {
   const parsed = tripSchema.safeParse(Object.fromEntries(form));
-  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? STALE };
+  if (!parsed.success) return { error: formProblem(parsed.error) };
   try {
     await createApiClient(await getSessionToken()).POST(
       "/api/v1/admin/fraud-flags/{flag_id}/review/resolve",
@@ -410,7 +416,7 @@ const spotCheckSchema = z.object({
 
 export async function recordSpotCheckAction(form: FormData): Promise<ActionResult> {
   const parsed = spotCheckSchema.safeParse(Object.fromEntries(form));
-  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? STALE };
+  if (!parsed.success) return { error: formProblem(parsed.error) };
   try {
     await createApiClient(await getSessionToken()).POST(
       "/api/v1/admin/evidence-verifications/physical-spot-checks",
