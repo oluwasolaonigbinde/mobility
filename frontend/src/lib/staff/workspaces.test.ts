@@ -42,8 +42,13 @@ describe("workspace menus", () => {
       for (const source of workspace.sources) {
         const found = WORK_SOURCES[source]!;
         expect(found.label).toBeTruthy();
-        if (found.listed) expect(found.href).toBe(`${workspace.home}?source=${source}`);
+        if (found.listed && source !== "jobs_to_start")
+          expect(found.href).toBe(`${workspace.home}?source=${source}`);
       }
+  });
+
+  it("sends the Jobs to start count to its exact list on Cars", () => {
+    expect(WORK_SOURCES.jobs_to_start!.href).toBe("/admin/cars?tab=start");
   });
 
   it("puts each of the seven existing page groups in at least one workspace menu", () => {
@@ -51,7 +56,7 @@ describe("workspace menus", () => {
     for (const page of [
       "/admin/drivers",
       "/admin/campaigns",
-      "/admin/trip-checks",
+      "/admin/compliance",
       "/admin/money",
       "/admin/support",
       "/admin/enquiries",
@@ -63,7 +68,7 @@ describe("workspace menus", () => {
 
 describe("current place", () => {
   it("matches an item by path and an exact item only by its own path", () => {
-    const drivers = workspaceById("operations").items[1]!;
+    const drivers = workspaceById("operations").items.find((item) => item.label === "Drivers")!;
     expect(itemIsCurrent(drivers, "/admin/drivers/123")).toBe(true);
     expect(itemIsCurrent(drivers, "/admin/drivers-old")).toBe(false);
     const overview = workspaceById("overview").items[0]!;
@@ -78,7 +83,11 @@ describe("current place", () => {
     expect(workspaceForPath("/admin/administration/staff/x", all)?.id).toBe("administration");
     expect(workspaceForPath("/admin/campaigns/1", all)?.id).toBe("operations");
     expect(workspaceForPath("/admin/campaigns/1", all, "finance")?.id).toBe("finance");
-    expect(workspaceForPath("/admin/campaigns/1", all, "customer_service")?.id).toBe("operations");
+    // A record page keeps the staffer in the workspace they came from.
+    expect(workspaceForPath("/admin/campaigns/1", all, "customer_service")?.id).toBe(
+      "customer_service",
+    );
+    expect(workspaceForPath("/admin/campaigns/1", all, "administration")?.id).toBe("operations");
     expect(workspaceForPath("/admin/nowhere", all)).toBeUndefined();
   });
 });

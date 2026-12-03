@@ -1,0 +1,37 @@
+import type { Stop } from "@/components/staff/route-line";
+
+/** The driver stages the client approved, shown the same on every page. */
+export const DRIVER_STAGES = [
+  "Applied",
+  "Bank check",
+  "Approved",
+  "Available",
+  "On a job",
+] as const;
+
+/**
+ * A driver's step bar: each stage done, current or later.
+ * `stage` is the server's driver stage; `bankChecked` says Finance has checked the account;
+ * `submitted` is false while the driver has not yet sent their details.
+ */
+export function driverStops(
+  stage: string,
+  bankChecked: boolean,
+  appliedNote?: string,
+  submitted = true,
+): Stop[] {
+  const approved = ["approved", "available", "on_a_job", "other"].includes(stage);
+  const done = [
+    approved || submitted,
+    approved || bankChecked,
+    approved,
+    stage === "available" || stage === "on_a_job",
+    stage === "on_a_job",
+  ];
+  const current = done.findIndex((value) => !value);
+  return DRIVER_STAGES.map((name, index) => ({
+    name,
+    state: done[index] ? "done" : index === current ? "current" : "later",
+    ...(index === 0 && appliedNote ? { note: appliedNote } : {}),
+  }));
+}

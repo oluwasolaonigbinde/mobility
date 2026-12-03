@@ -1,32 +1,65 @@
-/** Staff-facing job readiness copy; backend messages remain internal. */
-export function jobStartMessage(
-  result: { ready?: boolean; blocker_code?: string | null } | null | undefined,
+/** Why a job can't start, as a sentence saying what is missing. */
+export const JOB_START_REFUSALS: Readonly<Record<string, string>> = {
+  CAMPAIGN_REVIEW_APPROVAL_REQUIRED: "Approve the campaign first.",
+  PRODUCTION_FINANCIAL_AUTHORITY_REQUIRED: "Start production for this campaign first.",
+  CAMPAIGN_NOT_ACTIVE: "The campaign isn't running yet.",
+  CAMPAIGN_NOT_STARTED: "The campaign hasn't started yet.",
+  CAMPAIGN_EXPIRED: "The campaign has ended.",
+  DRIVER_PROFILE_NOT_ACTIVE: "The driver isn't active.",
+  VEHICLE_NOT_ACTIVE: "The car isn't active.",
+  VEHICLE_DRIVER_PROFILE_MISMATCH: "This car belongs to a different driver.",
+  VEHICLE_APPROVAL_REQUIRED: "The car's documents need approving first.",
+  ASSIGNMENT_ALREADY_ACTIVE: "This job has already started.",
+  FROZEN_OFFER_TERMS_REQUIRED: "Send a new offer with the current artwork and pay terms.",
+  APPROVED_CAMPAIGN_CREATIVE_REQUIRED: "Approve the artwork and send a new offer.",
+  OFFER_CREATIVE_CHANGED: "Artwork has changed. Send a new offer.",
+  FROZEN_PAYOUT_BINDING_REQUIRED: "Pay terms are missing. Send a new offer.",
+  ASSIGNMENT_FUNDING_REQUIRED: "Not enough funding for this job.",
+  NEW_WORK_NOT_FINANCIALLY_AUTHORIZED: "Not enough funding for this job.",
+  CREDIT_AUTHORITY_EXPIRED: "The approved company credit has expired.",
+  APPROVED_INSTALLATION_EVIDENCE_REQUIRED: "Installation photos must be approved first.",
+  INSTALLATION_EVIDENCE_EXPIRED: "New installation photos are needed.",
+};
+
+/** Why a job waiting to start has not started, in a list's few words. */
+export function jobBlocker(
+  result:
+    { ready?: boolean; blocker_code?: string | null; message?: string | null } | null | undefined,
 ): string {
-  if (result?.ready) return "Everything is ready. You can start this job.";
-  const messages: Record<string, string> = {
-    CAMPAIGN_REVIEW_APPROVAL_REQUIRED: "Approve the campaign first.",
-    PRODUCTION_FINANCIAL_AUTHORITY_REQUIRED: "Accept the quotation and approve production first.",
-    CAMPAIGN_NOT_ACTIVE: "The campaign isn't running yet.",
-    CAMPAIGN_NOT_STARTED: "The campaign hasn't started yet.",
-    CAMPAIGN_EXPIRED: "The campaign has ended.",
-    DRIVER_PROFILE_NOT_ACTIVE: "The driver isn't active.",
-    VEHICLE_NOT_ACTIVE: "The car isn't active.",
-    VEHICLE_DRIVER_PROFILE_MISMATCH: "This car belongs to a different driver.",
-    INVALID_ASSIGNMENT_TRANSITION: "The driver must accept the job first.",
-    ASSIGNMENT_ALREADY_ACTIVE: "This job has already started.",
-    FROZEN_OFFER_TERMS_REQUIRED: "Send a new offer with the current artwork and pay terms.",
-    APPROVED_CAMPAIGN_CREATIVE_REQUIRED: "Approve the artwork and send a new offer.",
-    OFFER_CREATIVE_CHANGED: "Artwork has changed. Send a new offer.",
-    FROZEN_PAYOUT_BINDING_REQUIRED: "Pay terms are missing. Send a new offer.",
-    ASSIGNMENT_FUNDING_REQUIRED: "Not enough funding for this job.",
-    NEW_WORK_NOT_FINANCIALLY_AUTHORIZED: "Not enough funding for this job.",
-    CREDIT_AUTHORITY_EXPIRED: "The approved company credit has expired.",
-    APPROVED_INSTALLATION_EVIDENCE_REQUIRED: "Installation photos must be approved first.",
-    INSTALLATION_EVIDENCE_EXPIRED: "New installation photos are needed.",
+  if (result?.ready) return "Ready to start";
+  const words: Record<string, string> = {
+    CAMPAIGN_NOT_ACTIVE: "Campaign not started",
+    CAMPAIGN_NOT_STARTED: "Campaign not started",
+    CAMPAIGN_REVIEW_APPROVAL_REQUIRED: "Campaign not approved",
+    PRODUCTION_FINANCIAL_AUTHORITY_REQUIRED: "Production not started",
+    ASSIGNMENT_FUNDING_REQUIRED: "Waiting for funding",
+    NEW_WORK_NOT_FINANCIALLY_AUTHORIZED: "Waiting for funding",
+    CREDIT_AUTHORITY_EXPIRED: "Company credit expired",
+    INSTALLATION_EVIDENCE_EXPIRED: "Photos expired",
+    APPROVED_INSTALLATION_EVIDENCE_REQUIRED: "Photos not approved",
+    OFFER_CREATIVE_CHANGED: "Artwork changed",
+    APPROVED_CAMPAIGN_CREATIVE_REQUIRED: "Artwork not approved",
+    VEHICLE_APPROVAL_REQUIRED: "Car approval expired",
+    VEHICLE_NOT_ACTIVE: "Car not active",
+    DRIVER_PROFILE_NOT_ACTIVE: "Driver not active",
+    DRIVER_LOGIN_NOT_ACTIVE: "Driver's login not active",
+    FROZEN_OFFER_TERMS_REQUIRED: "Offer out of date",
+    FROZEN_PAYOUT_BINDING_REQUIRED: "Offer out of date",
+    FROZEN_PAYOUT_TERMS_REQUIRED: "Offer out of date",
+    VALID_ACTIVATION_SNAPSHOT_REQUIRED: "Offer out of date",
+    INVALID_ASSIGNMENT_TRANSITION: "Job no longer accepted",
+    CAMPAIGN_NOT_ACCEPTABLE: "Campaign not running",
+    CAMPAIGN_NOT_ASSIGNABLE: "Campaign not running",
+    CAMPAIGN_EXPIRED: "Campaign ended",
+    ACTIVE_ASSIGNMENT_EXISTS_FOR_DRIVER: "Driver on another job",
+    ACTIVE_ASSIGNMENT_EXISTS_FOR_VEHICLE: "Car on another job",
+    MULTIPLE_ACTIVE_ASSIGNMENTS: "Car on another job",
+    VEHICLE_DRIVER_PROFILE_MISMATCH: "Car belongs to another driver",
+    ASSIGNMENT_ALREADY_ACTIVE: "Already started",
   };
+  const code = result?.blocker_code ?? "";
   return (
-    (Object.hasOwn(messages, result?.blocker_code ?? "")
-      ? messages[result?.blocker_code ?? ""]
-      : undefined) ?? "Check the driver, car, artwork, payment and installation photos."
+    (Object.hasOwn(words, code) ? words[code] : undefined) ??
+    (result?.message?.trim() || "Not ready")
   );
 }

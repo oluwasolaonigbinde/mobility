@@ -81,24 +81,16 @@ test("advertiser preview and reasoned admin decision complete a mid-flight chang
     expect(request.id).toMatch(/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i);
 
     await login(page, ADMIN, "admin");
-    await page.goto(`/admin/campaigns/${campaignId}#overview`);
-    const changeForm = page.locator("form").filter({
-      has: page.locator(`input[name="request_id"][value="${request.id}"]`),
-    });
-    await expect(changeForm).toHaveCount(1);
-    await expect(changeForm).toBeVisible();
-    await changeForm.getByLabel("Campaign change decision reason").fill(decisionReason);
-    const approvalResponse = page.waitForResponse(
-      (response) =>
-        response.request().method() === "POST" &&
-        new URL(response.url()).pathname === `/admin/campaigns/${campaignId}`,
-    );
-    await changeForm.getByRole("button", { name: "Approve change" }).click();
-    const response = await approvalResponse;
-    expect(response.ok(), "the browser approval action must complete successfully").toBe(true);
-    // The streamed action can remain open after its decision is applied. The
-    // rendered form and authenticated persisted request below are authoritative.
-    await expect(changeForm).toHaveCount(0);
+    await page.goto(`/admin/campaigns/${campaignId}?tab=changes`);
+    const decide = page.getByRole("button", { name: "Approve change" });
+    await expect(decide).toHaveCount(1);
+    await decide.click();
+    const dialog = page.getByRole("dialog", { name: "Approve change?" });
+    await dialog.getByRole("textbox", { name: "Reason" }).fill(decisionReason);
+    await dialog.getByRole("button", { name: "Approve change" }).click();
+    await expect(dialog).toBeHidden();
+    // The page's own message, not the shell's toast region.
+    await expect(page.getByText("No change requests waiting.")).toBeVisible();
 
     await login(page, ADVERTISER, "advertiser");
     await page.goto(`/advertiser/campaigns/${campaignId}`);

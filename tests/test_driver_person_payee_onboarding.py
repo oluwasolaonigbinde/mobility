@@ -477,7 +477,7 @@ def test_incomplete_person_payee_cannot_be_approved(db_client, db_sessionmaker, 
     )
 
     response = db_client.post(
-        f"/api/v1/admin/driver-applications/{application.id}/person-payee-decision",
+        f"/api/v1/admin/drivers/{application.driver_profile_id}/documents/person-payee-decision",
         headers=auth_headers(db_client, admin.email, PASSWORD),
         json={
             "submission_id": _current_submission_id(db_sessionmaker, application.driver_profile_id),
@@ -547,7 +547,7 @@ def test_admin_approval_is_idempotent_audited_safe_and_non_work_eligible(
         "bank_account_match_confirmed": True,
         "documents_readable_confirmed": True,
     }
-    path = f"/api/v1/admin/driver-applications/{application.id}/person-payee-decision"
+    path = f"/api/v1/admin/drivers/{application.driver_profile_id}/documents/person-payee-decision"
     first = db_client.post(
         path, headers=auth_headers(db_client, admin.email, PASSWORD), json=decision
     )
@@ -727,7 +727,7 @@ def test_approval_fails_closed_for_unsafe_evidence_and_unavailable_key(
 
     asyncio.run(make_unsafe())
     unsafe = db_client.post(
-        f"/api/v1/admin/driver-applications/{application.id}/person-payee-decision",
+        f"/api/v1/admin/drivers/{application.driver_profile_id}/documents/person-payee-decision",
         headers=auth_headers(db_client, admin.email, PASSWORD),
         json=decision_payload,
     )
@@ -797,7 +797,7 @@ def test_person_payee_decision_requires_an_active_admin(
         role=UserRole.ADVERTISER,
     )
     response = db_client.post(
-        f"/api/v1/admin/driver-applications/{application.id}/person-payee-decision",
+        f"/api/v1/admin/drivers/{application.driver_profile_id}/documents/person-payee-decision",
         headers=auth_headers(db_client, advertiser.email, PASSWORD),
         json={
             "submission_id": _current_submission_id(db_sessionmaker, application.driver_profile_id),
@@ -835,7 +835,7 @@ def test_rejected_or_expired_submission_resubmits_as_new_truthful_version(
         password=PASSWORD,
     )
     decided = db_client.post(
-        f"/api/v1/admin/driver-applications/{application.id}/person-payee-decision",
+        f"/api/v1/admin/drivers/{application.driver_profile_id}/documents/person-payee-decision",
         headers=auth_headers(db_client, admin.email, PASSWORD),
         json={
             "submission_id": _current_submission_id(db_sessionmaker, application.driver_profile_id),
@@ -900,8 +900,10 @@ def test_public_applicant_cannot_be_manually_activated_before_vehicle_approval(
         json={"onboarding_status": "active"},
     )
 
+    # REQ-346 round 2: an applicant is approved by the review decisions, never
+    # by setting the status; only a suspended driver can be restored.
     assert response.status_code == 409
-    assert response.json()["error"]["code"] == "DRIVER_WORK_ELIGIBILITY_INCOMPLETE"
+    assert response.json()["error"]["code"] == "DRIVER_RESTORE_NOT_ALLOWED"
 
 
 def test_postgres_concurrent_conflicting_decisions_serialize_once(

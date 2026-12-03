@@ -1,13 +1,14 @@
 """Finance controls for automatic payout approval (D39(c), Batch C)."""
 
 from datetime import UTC, date, datetime
-from typing import Annotated, Literal
+from typing import Annotated, Literal, cast
 from uuid import UUID
 
 from fastapi import APIRouter, Query
 
-from app.api.v1.dependencies import SessionDependency, staff
+from app.api.v1.dependencies import SessionDependency, SettingsDependency, staff
 from app.api.v1.disbursements import DisbursementDependency
+from app.core import clock
 from app.core.staff_access import Capability, StaffDepartment, alert_departments_visible_to
 from app.models.user import User
 from app.schemas.automatic_payouts import (
@@ -27,6 +28,7 @@ from app.services.automatic_payouts import (
     resolve_automatic_payout_alert,
     set_automatic_payouts_paused,
 )
+from app.services.business_health import stale_trip_total
 from app.services.payouts.common import lagos_day_for
 
 router = APIRouter(prefix="/admin/payouts/automatic", tags=["Admin automatic payouts"])
@@ -97,6 +99,7 @@ async def admin_release_unsent_automatic_payments(
 async def admin_automatic_payout_alerts(
     current_user: Annotated[User, staff(Capability.STAFF_READ)],
     session: SessionDependency,
+    settings: SettingsDependency,
     alert_status: Literal["open", "resolved", "all"] = Query(default="open"),
     limit: int = Query(default=25, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
@@ -108,16 +111,22 @@ async def admin_automatic_payout_alerts(
     owners = alert_departments_visible_to(current_user.staff_departments)
     if department is not None:
         owners = owners & {department}
-    return AutomaticPayoutAlertListRead.model_validate(
-        await list_automatic_payout_alerts(
-            session,
-            oldest_first=oldest_first,
-            alert_status=alert_status,
-            limit=limit,
-            offset=offset,
-            owners=owners,
-        )
+    listed = await list_automatic_payout_alerts(
+        session,
+        oldest_first=oldest_first,
+        alert_status=alert_status,
+        limit=limit,
+        offset=offset,
+        owners=owners,
     )
+    items = cast(list[dict[str, object]], listed["items"])
+    if any(item["list"] == "trips_not_reporting" for item in items):
+        # The same predicate and count as GET /admin/trips?attention=not_reporting.
+        live = await stale_trip_total(session, clock.now(), settings)
+        for item in items:
+            if item["list"] == "trips_not_reporting":
+                item["live_count"] = live
+    return AutomaticPayoutAlertListRead.model_validate(listed)
 
 
 @router.post("/alerts/{alert_id}/resolve", response_model=AutomaticPayoutAlertRead)

@@ -2,7 +2,7 @@ import { render, screen } from "@testing-library/react";
 import { expect, it } from "vitest";
 import { CampaignChangeSummary } from "./campaign-change-summary";
 
-it("shows dates, budgets, the advertiser's reason and the funding effect", () => {
+it("shows the reason, only what changes, and the funding effect", () => {
   render(
     <CampaignChangeSummary
       currency="NGN"
@@ -27,7 +27,8 @@ it("shows dates, budgets, the advertiser's reason and the funding effect", () =>
       }}
     />,
   );
-  expect(screen.getByText(/Keep the advert running/)).toBeVisible();
+  expect(screen.getByText("Keep the advert running for the launch")).toBeVisible();
+  expect(screen.queryByText("Start date")).toBeNull();
   expect(screen.getByText("₦100,000.00 → ₦125,000.00")).toBeVisible();
   expect(screen.getByText("₦5,000.00 → ₦6,000.00")).toBeVisible();
   expect(screen.getByText(/24 Oct 2026 → 31 Oct 2026/)).toBeVisible();

@@ -94,13 +94,18 @@ def test_department_change_needs_a_password_check_and_ends_the_staff_sessions(
     assert event.event_metadata["staff_departments_before"] == ["operations"]
     assert event.event_metadata["staff_departments_after"] == ["finance"]
 
-    # Leaving staff clears every department; a driver can't be given one.
+    # A staff login can't become a driver (drivers come only from an
+    # application, REQ-346 re-check 1); a driver can't be given a department.
     demoted = _patch(
         db_client, headers, colleague.id, {"role": "driver", "current_password": PASSWORD}
     )
-    assert demoted.status_code == 200, demoted.text
-    assert demoted.json()["staff_departments"] == []
-    given = _patch(db_client, headers, colleague.id, {"staff_departments": ["finance"]})
+    assert demoted.status_code == 409, demoted.text
+    assert demoted.json()["error"]["code"] == "DRIVER_LOGIN_REQUIRES_APPLICATION"
+    assert fetch_user_by_email(db_sessionmaker, colleague.email).staff_departments == ["finance"]
+    driver = create_test_user(
+        db_sessionmaker, email="r1-driver@example.com", password=PASSWORD, role=UserRole.DRIVER
+    )
+    given = _patch(db_client, headers, driver.id, {"staff_departments": ["finance"]})
     assert given.status_code == 422
     assert given.json()["error"]["code"] == "STAFF_DEPARTMENTS_NOT_ALLOWED"
 

@@ -78,11 +78,15 @@ export function UserStatusMenu({
       </button>
       {reauthenticating ? (
         <form
+          noValidate
           onSubmit={(event) => {
             event.preventDefault();
             const form = event.currentTarget;
             const proof = new FormData(form).get("current_password");
-            if (typeof proof !== "string" || !proof) return;
+            if (typeof proof !== "string" || !proof) {
+              setError("Enter your current password.");
+              return;
+            }
             form.reset();
             run(proof);
           }}

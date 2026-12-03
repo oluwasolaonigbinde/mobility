@@ -2,8 +2,9 @@ import { adminValueFailure } from "@/lib/api/admin-read";
 import { cache } from "react";
 import { createApiClient, type ApiClient } from "@/lib/api/client";
 import { getSessionToken } from "@/lib/auth/session";
-import { formatDate, formatMoneyExact } from "@/lib/format";
+import { formatDate } from "@/lib/format";
 import { CATEGORY_LABELS } from "@/lib/complaints/labels";
+import { jobBlocker } from "@/lib/assignments/start-message";
 import { alertDetail, alertLabel } from "@/lib/payouts/automatic";
 
 export type QueueTask = {
@@ -11,8 +12,6 @@ export type QueueTask = {
   at: string;
   event: string;
   describe: () => Promise<{ name: string; reason: string; href: string }>;
-  /** An open alert its owning workspace follows up in place. */
-  alertId?: string;
 };
 type Source = {
   id: string;
@@ -67,12 +66,17 @@ function source<T extends { id: string }>(
     },
   };
 }
-/** What a tracking check found, in staff words; no existing list shows exactly the trips. */
-export function trackingAlert(detail: Record<string, unknown>) {
+/** What a tracking check found, in staff words, counting the trips concerned now. */
+export function trackingAlert({
+  detail,
+  live_count,
+}: {
+  detail: Record<string, unknown>;
+  live_count?: number | null;
+}) {
+  const found = live_count ?? detail.count;
   const count =
-    typeof detail.count === "number" && Number.isSafeInteger(detail.count) && detail.count > 0
-      ? detail.count
-      : undefined;
+    typeof found === "number" && Number.isSafeInteger(found) && found >= 0 ? found : undefined;
   const many = (one: string, other: string) =>
     count === undefined
       ? other
@@ -116,92 +120,35 @@ export const sources: Source[] = [
       ),
   ),
   source(
-    "applications",
-    (api, limit, offset) =>
-      api.GET("/api/v1/admin/driver-applications", {
-        params: { query: { limit, offset, oldest_first: true } },
-      }),
-    (r) =>
-      task(
-        `application:${r.id}`,
-        r.created_at,
-        "Created",
-        r.full_name,
-        "New application",
-        `/admin/drivers/${r.driver_profile_id}?application=${r.id}#documents`,
-      ),
-  ),
-  source(
     "bank_checks",
     (api, limit, offset) =>
-      api.GET("/api/v1/admin/driver-applications", {
-        params: { query: { limit, offset, oldest_first: true, bank_check_waiting: true } },
+      api.GET("/api/v1/admin/drivers", {
+        params: { query: { review: "bank_check", limit, offset } },
       }),
     (r) =>
       task(
         `bank:${r.id}`,
-        r.created_at,
-        "Applied",
+        r.waiting_since,
+        "Waiting since",
         r.full_name,
         "Bank details to check",
-        `/admin/drivers/${r.driver_profile_id}?application=${r.id}#documents`,
-      ),
-  ),
-  ...(
-    [
-      ["paused", "other", "Paused"],
-      ["budget_paused", "budget", "Paused for budget"],
-    ] as const
-  ).map(([id, pause, reason]) =>
-    source(
-      id,
-      (api, limit, offset) =>
-        api.GET("/api/v1/admin/campaigns", {
-          params: { query: { status: "paused", pause, limit, offset, oldest_first: true } },
-        }),
-      (r) =>
-        task(
-          `${id}:${r.id}`,
-          r.updated_at,
-          "Paused",
-          r.name,
-          `${reason} · ${present(r.organization.name)}`,
-          `/admin/campaigns/${r.id}#overview`,
-        ),
-    ),
-  ),
-  source(
-    "cars",
-    (api, limit, offset) =>
-      api.GET("/api/v1/admin/vehicles", {
-        params: { query: { limit, offset, status: "pending", oldest_first: true } },
-      }),
-    (r) =>
-      task(
-        `vehicle:${r.id}`,
-        r.created_at,
-        "Created",
-        `${present(r.driver_profile.full_name)} · ${present(r.plate_number)}`,
-        "Car to approve",
-        `/admin/drivers/${r.driver_profile_id}#cars`,
+        `/admin/drivers/${r.id}`,
       ),
   ),
   source(
-    "trips",
+    "budget_paused",
     (api, limit, offset) =>
-      api.GET("/api/v1/admin/fraud-flags", {
-        params: {
-          query: { limit, offset, unresolved_only: true, group_by_trip: true, oldest_first: true },
-        },
+      api.GET("/api/v1/admin/campaigns", {
+        params: { query: { status: "paused", pause: "budget", limit, offset, oldest_first: true } },
       }),
     (r) =>
       task(
-        `trip:${r.trip_session_id}`,
-        r.detected_at,
-        "Detected",
-        present(r.driver_name),
-        `Trip on ${formatDate(r.trip_started_at)}: ${r.problem_count} ${r.problem_count === 1 ? "problem" : "problems"} · ${r.money_effect.held_currency ? `${formatMoneyExact(r.money_effect.held_pending_net, r.money_effect.held_currency)} held` : "no pay held"}`,
-        `/admin/trip-checks?flag=${r.id}`,
+        `budget_paused:${r.id}`,
+        r.updated_at,
+        "Paused",
+        r.name,
+        `Paused for budget · ${present(r.organization.name)}`,
+        `/admin/campaigns/${r.id}?tab=money`,
       ),
   ),
   source(
@@ -213,47 +160,11 @@ export const sources: Source[] = [
     (r) =>
       task(
         `campaign:${r.id}`,
-        r.created_at,
-        "Created",
-        r.name,
-        "Campaign for review",
-        `/admin/campaigns/${r.id}#overview`,
-      ),
-  ),
-  source(
-    "artwork",
-    (api, limit, offset) =>
-      api
-        .GET("/api/v1/admin/creatives/pending-review", { params: { query: { limit, offset } } })
-        .then(({ data }) => ({
-          data: data
-            ? { ...data, items: data.items.map((r) => ({ ...r, id: r.creative.id })) }
-            : undefined,
-        })),
-    (r) =>
-      task(
-        `artwork:${r.id}`,
-        r.creative.created_at,
-        "Created",
-        r.campaign_name,
-        `Artwork for review · ${r.creative.name}`,
-        `/admin/campaigns/${r.creative.campaign_id}#artwork`,
-      ),
-  ),
-  source(
-    "photos",
-    (api, limit, offset) =>
-      api.GET("/api/v1/admin/installation-evidence/pending", {
-        params: { query: { limit, offset } },
-      }),
-    (r) =>
-      task(
-        `photos:${r.id}`,
-        r.submitted_at,
+        r.submitted_at ?? r.created_at,
         "Submitted",
-        present(r.driver_name),
-        `Installation photos for ${present(r.campaign_name)}`,
-        `/admin/campaigns/${r.campaign_id}?drawer=job&job=${r.assignment_id}#drivers`,
+        r.name,
+        "Campaign to decide",
+        `/admin/campaigns/${r.id}`,
       ),
   ),
   source(
@@ -295,21 +206,18 @@ export const sources: Source[] = [
         }),
       (r) => {
         if (department === "operations") {
-          const tracking = trackingAlert(r.detail) ?? {
+          const tracking = trackingAlert(r) ?? {
             name: alertLabel(r.kind),
             reason: alertDetail(r) ?? "",
           };
-          return {
-            ...task(
-              `alert:${r.id}`,
-              r.created_at,
-              "Raised",
-              tracking.name,
-              tracking.reason,
-              "/admin/operations?source=tracking_alerts",
-            ),
-            alertId: r.id,
-          };
+          return task(
+            `alert:${r.id}`,
+            r.created_at,
+            "Raised",
+            tracking.name,
+            tracking.reason,
+            "/admin/cars?tab=tracking",
+          );
         }
         return task(
           `alert:${r.id}`,
@@ -385,7 +293,7 @@ export const sources: Source[] = [
         "Submitted",
         present(r.driver_name),
         "Disputes a trip review",
-        `/admin/trip-checks?flag=${r.fraud_flag_id}`,
+        `/admin/compliance/trips/${r.fraud_flag_id}`,
       ),
   ),
   source(
@@ -400,8 +308,40 @@ export const sources: Source[] = [
         r.created_at,
         "Requested",
         present(r.campaign_name),
-        "Change request for review",
-        `/admin/campaigns/${r.campaign_id}#overview`,
+        "Change request",
+        `/admin/campaigns/${r.campaign_id}?tab=changes`,
+      ),
+  ),
+  source(
+    "changes_funding",
+    (api, limit, offset) =>
+      api.GET("/api/v1/admin/campaign-change-requests/pending", {
+        params: { query: { limit, offset, status: "pending_funding" } },
+      }),
+    (r) =>
+      task(
+        `change_funding:${r.id}`,
+        r.reviewed_at ?? r.created_at,
+        "Approved",
+        present(r.campaign_name),
+        "Change waiting for funding",
+        `/admin/campaigns/${r.campaign_id}?tab=money`,
+      ),
+  ),
+  source(
+    "jobs_to_start",
+    (api, limit, offset) =>
+      api.GET("/api/v1/admin/campaign-assignments", {
+        params: { query: { limit, offset, attention: "jobs_to_start" } },
+      }),
+    (r) =>
+      task(
+        `job:${r.id}`,
+        r.photos_approved_at ?? r.accepted_at ?? r.updated_at,
+        r.photos_approved_at ? "Photos approved" : "Accepted",
+        `${present(r.driver_profile?.full_name)} · ${present(r.campaign?.name)}`,
+        jobBlocker(r.readiness),
+        `/admin/campaigns/${r.campaign_id}?tab=cars`,
       ),
   ),
   source(
@@ -417,8 +357,7 @@ export const sources: Source[] = [
         "Requested",
         r.campaign_name,
         `Quote requested by ${present(r.organization_name)}`,
-        // The billing section lives on the campaign page; /admin/billing has no route.
-        `/admin/campaigns/${r.campaign_id}#money`,
+        `/admin/campaigns/${r.campaign_id}?tab=money`,
       ),
   ),
 ];

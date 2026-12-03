@@ -4,13 +4,14 @@ import asyncio
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import and_, exists, func, or_, select
+from sqlalchemy import ColumnElement, and_, exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.adapters.messaging.email import email_is_available
 from app.core.config import Settings
 from app.core.gps_health import gps_window, minute_key
 from app.models.billing import PaymentGatewayEvent, PaymentGatewayProcessingAttempt
+from app.models.campaign import Campaign
 from app.models.disbursement import (
     PayoutAutomaticAlert,
     PayoutAutomaticAlertKind,
@@ -20,8 +21,11 @@ from app.models.disbursement import (
     PayoutProviderEventProcessingAttempt,
     PayoutSubmissionIntent,
 )
+from app.models.driver import DriverProfile
 from app.models.notification import Notification
 from app.models.trip import LocationPingBatch, TripSession
+from app.models.user import User
+from app.models.vehicle import Vehicle
 from app.services.automatic_payouts import _key, raise_alert
 from app.services.data_lifecycle import check_partition_coverage
 
@@ -97,32 +101,49 @@ async def unprocessed_webhooks(session: AsyncSession, now: datetime) -> int:
     return min(COUNT_LIMIT, payments + payouts)
 
 
-async def stale_trips(session: AsyncSession, now: datetime, settings: Settings) -> int:
-    last_ping = (
+def last_location_at() -> Any:
+    """The trip's last accepted location ping (correlated to TripSession)."""
+
+    return (
         select(func.max(LocationPingBatch.received_at))
         .where(
             LocationPingBatch.trip_session_id == TripSession.id,
             LocationPingBatch.pings_accepted > 0,
         )
+        .correlate(TripSession)
         .scalar_subquery()
     )
-    return await _count(
-        session,
-        select(TripSession.id).where(
-            or_(
-                and_(
-                    TripSession.status == "active",
-                    func.greatest(TripSession.started_at, last_ping) < now - timedelta(minutes=30),
-                ),
-                and_(
-                    TripSession.status == "ended",
-                    TripSession.sealed_at.is_(None),
-                    TripSession.evidence_adjudicated_at.is_(None),
-                    TripSession.ended_at
-                    < now - timedelta(seconds=settings.trip_seal_grace_seconds),
-                ),
-            )
+
+
+def stale_trip_clause(now: datetime, settings: Settings) -> ColumnElement[bool]:
+    """Trips not reporting: the one predicate for the alert and its list."""
+
+    return or_(
+        and_(
+            TripSession.status == "active",
+            func.greatest(TripSession.started_at, last_location_at()) < now - timedelta(minutes=30),
         ),
+        and_(
+            TripSession.status == "ended",
+            TripSession.sealed_at.is_(None),
+            TripSession.evidence_adjudicated_at.is_(None),
+            TripSession.ended_at < now - timedelta(seconds=settings.trip_seal_grace_seconds),
+        ),
+    )
+
+
+async def stale_trips(session: AsyncSession, now: datetime, settings: Settings) -> int:
+    return await _count(session, select(TripSession.id).where(stale_trip_clause(now, settings)))
+
+
+async def stale_trip_total(session: AsyncSession, now: datetime, settings: Settings) -> int:
+    """Uncapped count of trips not reporting; equals the list total."""
+
+    return int(
+        await session.scalar(
+            select(func.count()).select_from(TripSession).where(stale_trip_clause(now, settings))
+        )
+        or 0
     )
 
 
@@ -277,3 +298,46 @@ async def publish_health_alerts(
             )
             created += int(alert is not None)
     return created
+
+
+async def list_trips_not_reporting(
+    session: AsyncSession, *, now: datetime, settings: Settings, limit: int, offset: int
+) -> tuple[list[dict[str, Any]], int]:
+    """The list the Operations tracking alert opens (REQ-346 round 2, B11)."""
+
+    clause = stale_trip_clause(now, settings)
+    total = await stale_trip_total(session, now, settings)
+    last = last_location_at().label("last_location_at")
+    rows = (
+        await session.execute(
+            select(TripSession, User.full_name, Campaign.name, Vehicle.plate_number, last)
+            .join(DriverProfile, TripSession.driver_profile_id == DriverProfile.id)
+            .join(User, DriverProfile.user_id == User.id)
+            .join(Campaign, TripSession.campaign_id == Campaign.id)
+            .join(Vehicle, TripSession.vehicle_id == Vehicle.id)
+            .where(clause)
+            .order_by(
+                func.coalesce(TripSession.ended_at, TripSession.started_at).asc(),
+                TripSession.id.asc(),
+            )
+            .limit(limit)
+            .offset(offset)
+        )
+    ).all()
+    items = [
+        {
+            "id": trip.id,
+            "status": trip.status,
+            "driver_profile_id": trip.driver_profile_id,
+            "driver_name": driver_name,
+            "campaign_id": trip.campaign_id,
+            "campaign_name": campaign_name,
+            "vehicle_id": trip.vehicle_id,
+            "vehicle_plate": plate,
+            "started_at": trip.started_at,
+            "ended_at": trip.ended_at,
+            "last_location_at": last_at,
+        }
+        for trip, driver_name, campaign_name, plate, last_at in rows
+    ]
+    return items, total

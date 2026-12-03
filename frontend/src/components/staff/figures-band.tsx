@@ -11,7 +11,7 @@ export interface Figure {
 export function FiguresBand({ label, figures }: { label: string; figures: Figure[] }) {
   return (
     <section aria-label={label} className="staff-surface">
-      <dl className="staff-figures">
+      <dl className="staff-figures" data-count={figures.length}>
         {figures.map((figure) => (
           <div key={figure.label} className="staff-figure">
             <dt>{figure.label}</dt>

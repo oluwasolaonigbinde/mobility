@@ -190,6 +190,49 @@ ALERT_VIEW_BY_DEPARTMENT = {
 }
 
 
+async def closed_offer_wording(
+    session, notice: Notification, campaign_name: str | None
+) -> dict[str, str] | None:
+    """An offer notice asks the driver to act only while the offer is open."""
+    if notice.type_key != NotificationType.ASSIGNMENT_OFFERED:
+        return None
+    wording = await _closed_offer_text(session, notice)
+    if wording is None:
+        return None
+    title, body = wording
+    return {"title": f"{campaign_name} · {title}" if campaign_name else title, "body": body}
+
+
+async def _closed_offer_text(session, notice: Notification) -> tuple[str, str] | None:
+    from app.models.campaign_assignment import CampaignAssignment, CampaignAssignmentStatus
+    from app.services.payout_rule_serialization import database_clock
+
+    try:
+        assignment_id = UUID(str(notice.payload.get("assignment_id")))
+    except ValueError:
+        return None
+    assignment = await session.get(CampaignAssignment, assignment_id)
+    if assignment is None:
+        return None
+    if assignment.status == CampaignAssignmentStatus.OFFERED.value:
+        if assignment.expires_at is None or assignment.expires_at > await database_clock(session):
+            return None
+        return ("Job offer expired", "This job offer expired. There is nothing to do.")
+    if (
+        assignment.status == CampaignAssignmentStatus.CANCELLED.value
+        and assignment.accepted_at is None
+    ):
+        return (
+            "Job offer withdrawn",
+            "Terrax Media withdrew this job offer. There is nothing to do.",
+        )
+    if assignment.status == CampaignAssignmentStatus.DECLINED.value:
+        return ("Job offer declined", "You declined this job offer.")
+    if assignment.status == CampaignAssignmentStatus.EXPIRED.value:
+        return ("Job offer expired", "This job offer expired. There is nothing to do.")
+    return ("Job offer accepted", "You accepted this job offer. Open Jobs to see it.")
+
+
 async def current_feed_item(session, notice, user) -> NotificationFeedItemRead:
     from app.core.errors import AppError
     from app.services.driver_review_notifications import REVIEW_TYPES, review_notice_context
@@ -200,14 +243,13 @@ async def current_feed_item(session, notice, user) -> NotificationFeedItemRead:
     item = notification_feed_response(
         notice, await notification_campaign_context(session, notice=notice, user=user)
     )
-    if review:
-        return item.model_copy(
-            update={
-                "title": review["title"],
-                "body": review["body"],
-                "action_url": review["action_path"],
-            }
-        )
+    override = (
+        {"title": review["title"], "body": review["body"], "action_url": review["action_path"]}
+        if review
+        else await closed_offer_wording(session, notice, item.campaign_name)
+    )
+    if override:
+        return item.model_copy(update=override)
     if notice.recipient_user_id == user.id and user.role == UserRole.ADMIN:
         if notice.type_key == NotificationType.COMPLAINT_RECEIVED:
             complaint_id = notice.payload.get("complaint_id")

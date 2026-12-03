@@ -82,6 +82,7 @@ from app.schemas.billing import (
 )
 from app.services.admin_authorization import require_active_admin
 from app.services.billing.authority import (
+    production_can_start,
     record_approved_credit_authorization,
     record_expedited_production_waiver,
     record_prepaid_cash_authorization,
@@ -518,6 +519,7 @@ async def admin_campaign_commercial(
     return AdminCampaignCommercialRead(
         **state.model_dump(),
         issuing_available=await configured_invoice_issuer(session, settings) is not None,
+        production_can_start=await production_can_start(session, campaign_id=campaign_id),
         unapplied_receipts=[
             UnappliedReceiptRead.model_validate(item)
             for item in await unapplied_gateway_receipts(session, campaign_id=campaign_id)

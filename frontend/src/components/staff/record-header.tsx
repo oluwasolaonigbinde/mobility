@@ -1,30 +1,66 @@
+import Link from "next/link";
 import type { ReactNode } from "react";
+import { Crumbs, type Crumb } from "./review-layout";
 
-/** Title, status, one primary action and the record's route line. */
+/** Parent link, title, status, one primary action, the route line and the record's tabs. */
 export function RecordHeader({
   title,
   status,
   primary,
   children,
   heading: Heading = "h1",
+  back,
+  titleHref,
+  sub,
+  aside,
+  tabs,
 }: {
   title: string;
   status?: ReactNode;
+  /** The one main action, and the More menu beside it. */
   primary?: ReactNode;
+  /** The route line. */
   children?: ReactNode;
   /** h2 when the page already has its h1 (inside Administration). */
   heading?: "h1" | "h2";
+  /** The list this record belongs to ("‹ Campaigns"). */
+  back?: Crumb;
+  /** Makes the title a link to the record it names (the driver on a review). */
+  titleHref?: string;
+  /** One plain line under the title (the company of a campaign). */
+  sub?: ReactNode;
+  /** Beside the breadcrumb: the queue position. */
+  aside?: ReactNode;
+  tabs?: ReactNode;
 }) {
   return (
-    <header className="mb-8">
-      <div className="staff-head mb-0">
-        <div className="flex min-w-0 flex-wrap items-center gap-3">
-          <Heading className="staff-record-title min-w-0 break-words">{title}</Heading>
-          {status}
+    <header className={tabs ? "mb-2" : "mb-8"}>
+      {back || aside ? (
+        <div className="staff-record-top">
+          {back ? <Crumbs parent={back} /> : <span />}
+          {aside}
         </div>
-        {primary}
+      ) : null}
+      <div className="staff-head mb-0">
+        <div className="min-w-0">
+          <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
+            <Heading className="staff-record-title min-w-0 break-words">
+              {titleHref ? (
+                <Link href={titleHref} className="staff-record-title-link">
+                  {title}
+                </Link>
+              ) : (
+                title
+              )}
+            </Heading>
+            {status}
+          </div>
+          {sub ? <p className="staff-record-sub">{sub}</p> : null}
+        </div>
+        {primary ? <div className="staff-record-actions">{primary}</div> : null}
       </div>
-      {children ? <div className="mt-6">{children}</div> : null}
+      {children ? <div className="staff-record-route">{children}</div> : null}
+      {tabs ? <div className="mt-6">{tabs}</div> : null}
     </header>
   );
 }

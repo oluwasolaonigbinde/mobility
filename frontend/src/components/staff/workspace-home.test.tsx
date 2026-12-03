@@ -9,12 +9,7 @@ vi.mock("@/lib/auth/current-user", () => ({
     staff: { departments: mocks.departments, capabilities: [] },
   }),
 }));
-vi.mock("@/app/admin/payouts/automatic/controls", () => ({
-  ResolveAlertForm: ({ alertId }: { alertId: string }) => <p>Resolve form {alertId}</p>,
-}));
 import FinanceHome from "@/app/admin/finance/page";
-import OperationsHome from "@/app/admin/operations/page";
-import ComplianceHome from "@/app/admin/compliance/page";
 import CustomerServiceHome from "@/app/admin/customer-service/page";
 import type { WorkspaceId } from "@/lib/staff/workspaces";
 import { WorkspaceHome } from "./workspace-home";
@@ -58,14 +53,9 @@ beforeEach(() => {
       return { data: { items: [quote("q1", 60), quote("q2", 3)], total: 2 } };
     if (path.endsWith("/payout-batches/summaries"))
       return { data: { items: [run("r1", 30)], total: 1 } };
-    if (path.endsWith("/driver-applications"))
+    if (path.endsWith("/admin/drivers"))
       return {
-        data: {
-          items: [
-            { id: "a1", driver_profile_id: "d1", full_name: "Ada", created_at: hoursAgo(10) },
-          ],
-          total: 1,
-        },
+        data: { items: [{ id: "d1", full_name: "Ada", waiting_since: hoursAgo(10) }], total: 1 },
       };
     return { data: { items: [], total: 0 } };
   });
@@ -93,10 +83,10 @@ it("merges the oldest work across the workspace's lists, oldest first", async ()
     "link",
   );
   expect(rows.map((row) => row.getAttribute("href"))).toEqual([
-    "/admin/campaigns/c-q1#money",
+    "/admin/campaigns/c-q1?tab=money",
     "/admin/money?tab=runs&batch=r1",
-    "/admin/drivers/d1?application=a1#documents",
-    "/admin/campaigns/c-q2#money",
+    "/admin/drivers/d1",
+    "/admin/campaigns/c-q2?tab=money",
   ]);
   expect(rows[0]).toHaveTextContent("Quote requested by Marula Kitchens");
   expect(rows[0]).not.toHaveTextContent("Quotes to send");
@@ -144,39 +134,6 @@ it("shows a failed chosen list as unavailable", async () => {
   expect(screen.queryByText("Nothing waiting.")).toBeNull();
 });
 
-it("lets Operations resolve an open tracking alert from its home", async () => {
-  mocks.departments = ["operations"];
-  mocks.get.mockImplementation(
-    async (path: string, options?: { params?: { query?: { department?: string } } }) => {
-      if (path.endsWith("/automatic/alerts") && options?.params?.query?.department === "operations")
-        return {
-          data: {
-            items: [
-              {
-                id: "alert-1",
-                created_at: hoursAgo(4),
-                kind: "business_health",
-                driver_name: null,
-                detail: { check: "gps_telemetry_unavailable", count: 1 },
-                batch_id: null,
-              },
-            ],
-            total: 1,
-          },
-        };
-      if (path.endsWith("/badge-summary"))
-        return { data: { source_counts: { tracking_alerts: 1 } } };
-      return { data: { items: [], total: 0 } };
-    },
-  );
-  render(await page("operations"));
-  const list = within(screen.getByRole("region", { name: "All waiting work" }));
-  const row = list.getByText("GPS check is not working").closest("li")!;
-  expect(within(row).queryByRole("link")).toBeNull();
-  expect(within(row).getByText("Resolve")).toBeVisible();
-  expect(within(row).getByText("Resolve form alert-1", { exact: true })).toBeInTheDocument();
-});
-
 it("tells staff from another department who the workspace belongs to", async () => {
   render(await page("operations"));
   expect(screen.getByRole("heading", { name: "This belongs to Operations" })).toBeVisible();
@@ -190,8 +147,6 @@ it("tells staff from another department who the workspace belongs to", async () 
 it("gives every department its own home", async () => {
   const query = Promise.resolve({});
   for (const [Home, id] of [
-    [OperationsHome, "operations"],
-    [ComplianceHome, "compliance"],
     [FinanceHome, "finance"],
     [CustomerServiceHome, "customer_service"],
   ] as const) {

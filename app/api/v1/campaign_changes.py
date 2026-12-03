@@ -88,16 +88,20 @@ async def admin_list_pending_campaign_change_requests(
     status: str | None = Query(default=None, pattern="^(pending_admin|pending_funding)$"),
     campaign_id: UUID | None = None,
 ) -> CampaignChangeList:
-    from sqlalchemy import func, select
+    from sqlalchemy import func, or_, select
 
     from app.models.campaign_change import CampaignChangeRequest
     from app.services.admin_worklist_reads import staff_names
+    from app.services.work_sources import changes_funding_clause, changes_waiting_clause
 
+    # The `changes` and `changes_funding` work predicates: open campaigns only.
     query = select(CampaignChangeRequest).where(
-        CampaignChangeRequest.status.in_(("pending_admin", "pending_funding"))
+        changes_waiting_clause()
+        if status == "pending_admin"
+        else changes_funding_clause()
+        if status == "pending_funding"
+        else or_(changes_waiting_clause(), changes_funding_clause())
     )
-    if status is not None:
-        query = query.where(CampaignChangeRequest.status == status)
     if campaign_id is not None:
         query = query.where(CampaignChangeRequest.campaign_id == campaign_id)
     total = int(await session.scalar(select(func.count()).select_from(query.subquery())) or 0)
@@ -111,10 +115,24 @@ async def admin_list_pending_campaign_change_requests(
         ).all()
     )
     _, names = await staff_names(session, set(), {row.campaign_id for row in items})
+    from app.models.campaign import Campaign
+
+    dates = {
+        row.id: (row.start_at, row.end_at)
+        for row in await session.execute(
+            select(Campaign.id, Campaign.start_at, Campaign.end_at).where(
+                Campaign.id.in_({item.campaign_id for item in items})
+            )
+        )
+    }
     return CampaignChangeList(
         items=[
             CampaignChangeRead.model_validate(item).model_copy(
-                update={"campaign_name": names.get(item.campaign_id)}
+                update={
+                    "campaign_name": names.get(item.campaign_id),
+                    "campaign_start_at": dates[item.campaign_id][0],
+                    "campaign_end_at": dates[item.campaign_id][1],
+                }
             )
             for item in items
         ],

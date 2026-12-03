@@ -452,7 +452,7 @@ NOT_NATIVE: tuple[tuple[str, str], ...] = (
     ("GET", f"/api/v1/advertiser/files/{SAMPLE_ID}"),
     ("GET", "/api/v1/admin/installation-evidence/policy"),
     ("GET", "/api/v1/admin/badge-summary"),
-    ("POST", f"/api/v1/admin/drivers/{SAMPLE_ID}/profile"),
+    ("POST", "/api/v1/admin/drivers"),
     ("POST", "/api/v1/feedback"),
     ("GET", "/feedback"),
     ("GET", f"/api/v1/driver/trips/{SAMPLE_ID}/analytics-summary"),

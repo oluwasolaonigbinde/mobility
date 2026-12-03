@@ -71,3 +71,11 @@ it("keeps exact retry identity after an unknown response and suppresses double c
   expect(cancel).toHaveBeenCalledTimes(2);
   expect(cancel.mock.calls[1]![0].requestId).toBe(cancel.mock.calls[0]![0].requestId);
 });
+
+it("words an empty reason itself when the button is pressed", async () => {
+  const user = userEvent.setup();
+  render(<CancelCampaignForm campaignId="campaign" campaignName="Wuse" />);
+  await user.click(screen.getByRole("button", { name: "Cancel campaign" }));
+  expect(screen.getByRole("alert")).toHaveTextContent("Add a reason");
+  expect(cancel).not.toHaveBeenCalled();
+});

@@ -302,10 +302,10 @@ async def admin_pending_evidence(
 
     from app.models.installation_evidence import InstallationEvidencePhoto
     from app.services.admin_worklist_reads import staff_names
+    from app.services.work_sources import photos_waiting_clause
 
-    query = select(InstallationEvidenceSubmission).where(
-        InstallationEvidenceSubmission.status == "pending_review"
-    )
+    # The `photos` work predicate: unfinished jobs on open campaigns only.
+    query = select(InstallationEvidenceSubmission).where(photos_waiting_clause())
     total = int(await session.scalar(select(func.count()).select_from(query.subquery())) or 0)
     rows = list(
         (

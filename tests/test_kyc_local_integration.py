@@ -713,7 +713,7 @@ def test_driver_app_apply_and_onboarding_round_trip(
         )
         overrides[get_storage_provider] = lambda: storage
         decision = db_client.post(
-            f"/api/v1/admin/driver-applications/{application.id}/person-payee-decision",
+            f"/api/v1/admin/drivers/{application.driver_profile_id}/documents/person-payee-decision",
             headers=auth_headers(db_client, admin.email, PASSWORD),
             json={
                 "submission_id": _current_submission_id(

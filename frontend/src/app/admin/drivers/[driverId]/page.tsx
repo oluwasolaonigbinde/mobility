@@ -1,22 +1,955 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import type { ReactNode } from "react";
+import { ActivityList } from "@/components/staff/activity-list";
+import {
+  ActionDialog,
+  DialogField,
+  MoreMenu,
+  type MoreItem,
+} from "@/components/staff/action-dialog";
+import { Chip, type ChipTone } from "@/components/staff/chips";
+import { DataTable } from "@/components/staff/data-table";
+import { FiguresBand } from "@/components/staff/figures-band";
+import { RecordHeader } from "@/components/staff/record-header";
+import { Facts, Panel } from "@/components/staff/review-layout";
+import { RouteLine } from "@/components/staff/route-line";
+import { Empty, Unavailable } from "@/components/staff/states";
+import { Pagination } from "@/components/ui/pagination";
+import { ViewTabs } from "@/components/ui/tabs";
 import { adminValueFailure } from "@/lib/api/admin-read";
+import { createApiClient } from "@/lib/api/client";
+import type { components } from "@/lib/api/schema";
+import { ApiError } from "@/lib/api/errors";
+import { formatDate } from "@/lib/format";
+import { getSessionToken } from "@/lib/auth/session";
+import { requireStaff } from "@/lib/staff/access";
+import { readActivity } from "@/lib/staff/activity";
+import { documentKinds, documentLabel, reasonWords } from "@/lib/staff/documents";
+import { moneyFigure, shortDay } from "@/lib/staff/format";
+import { driverStops } from "@/lib/staff/driver-stages";
+import { driverActions, type DriverAction } from "@/lib/staff/record-actions";
 import { readDriver } from "../../entity-reads";
-import DriverHub, { type DriverHubQuery } from "../driver-hub";
-export default async function DriverPage({
-  params,
-  searchParams,
-}: {
-  params: Promise<{ driverId: string }>;
-  searchParams: Promise<DriverHubQuery>;
-}) {
-  return <DriverHub driverId={(await params).driverId} query={await searchParams} />;
+import { offerJobAction } from "../../assignments/actions";
+import { JobCancelDialog } from "../../assignments/job-cancel-dialog";
+import { BankCheckFields } from "./bank-check-fields";
+import { OfferFields } from "../../assignments/offer-fields";
+import { addCarAction, carStatusAction, editDriverAction } from "../../fleet-actions";
+import { checkBankAction, driverStatusAction, resendSetupLinkAction } from "../actions";
+import { phoneCheckAction } from "../phone-verification-actions";
+
+type Driver = components["schemas"]["AdminDriverProfileRead"];
+type Documents = components["schemas"]["AdminDriverDocumentsRead"];
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const PAGE = 25;
+const TABS = [
+  { id: "overview", label: "Overview" },
+  { id: "documents", label: "Documents" },
+  { id: "cars", label: "Cars" },
+  { id: "jobs", label: "Jobs" },
+  { id: "trips", label: "Trips" },
+  { id: "activity", label: "Activity" },
+] as const;
+type Tab = (typeof TABS)[number]["id"];
+
+const STAGE: Record<Driver["stage"], { label: string; tone?: ChipTone }> = {
+  applied: { label: "Applied", tone: "gold" },
+  approved: { label: "Approved" },
+  available: { label: "Available", tone: "green" },
+  on_a_job: { label: "On a job", tone: "green" },
+  suspended: { label: "Suspended", tone: "red" },
+  not_approved: { label: "Not approved", tone: "red" },
+  other: { label: "Not available" },
+};
+const REVIEW: Record<string, { label: string; tone?: ChipTone }> = {
+  not_submitted: { label: "Not sent" },
+  pending_review: { label: "For review", tone: "gold" },
+  approved: { label: "Approved", tone: "green" },
+  rejected: { label: "Changes asked", tone: "red" },
+  expired: { label: "Expired", tone: "red" },
+};
+const CAR: Record<string, { label: string; tone?: ChipTone }> = {
+  pending: { label: "Waiting for approval", tone: "gold" },
+  active: { label: "Active", tone: "green" },
+  suspended: { label: "Suspended", tone: "red" },
+  inactive: { label: "Retired" },
+};
+const JOB: Record<string, { label: string; tone?: ChipTone }> = {
+  offered: { label: "Offered", tone: "gold" },
+  accepted: { label: "Accepted", tone: "gold" },
+  active: { label: "Active", tone: "green" },
+  declined: { label: "Declined" },
+  expired: { label: "Expired" },
+  cancelled: { label: "Cancelled" },
+};
+const FLAG: Record<string, { label: string; tone?: ChipTone }> = {
+  open: { label: "For review", tone: "gold" },
+  confirmed: { label: "Confirmed", tone: "red" },
+  dismissed: { label: "Cleared", tone: "green" },
+};
+
+function look(map: Record<string, { label: string; tone?: ChipTone }>, value: string) {
+  const found = map[value] ?? { label: "Unknown" };
+  return <Chip tone={found.tone}>{found.label}</Chip>;
 }
 
-export async function generateMetadata({ params }: { params: Promise<{ driverId: string }> }) {
+function offsetOf(value: string | undefined) {
+  const number = Math.floor(Number(value));
+  return Number.isFinite(number) && number > 0 ? number : 0;
+}
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ driverId: string }>;
+}): Promise<Metadata> {
+  const { driverId } = await params;
+  if (!UUID.test(driverId)) return { title: "Driver" };
   try {
-    const { data } = await readDriver((await params).driverId);
+    const { data } = await readDriver(driverId);
     return { title: data?.full_name ?? "Driver" };
   } catch (error) {
     adminValueFailure(error);
     return { title: "Driver" };
   }
+}
+
+export default async function DriverPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ driverId: string }>;
+  searchParams: Promise<{ tab?: string; offset?: string }>;
+}) {
+  const access = await requireStaff();
+  const { driverId } = await params;
+  const query = await searchParams;
+  if (!UUID.test(driverId)) notFound();
+  const tab: Tab = TABS.find((item) => item.id === query.tab)?.id ?? "overview";
+  const offset = offsetOf(query.offset);
+  const root = `/admin/drivers/${driverId}`;
+  const here = tab === "overview" ? root : `${root}?tab=${tab}`;
+  const api = createApiClient(await getSessionToken());
+
+  const driver = await readDriver(driverId)
+    .then(({ data }) => data)
+    .catch((error: unknown) => {
+      if (error instanceof ApiError && [404, 422].includes(error.status)) notFound();
+      return adminValueFailure(error);
+    });
+  if (!driver) return <Unavailable retryHref={here} />;
+
+  const canOffer = access.can("assignments.manage");
+  const [documents, phone, activeCars, campaigns] = await Promise.all([
+    api
+      .GET("/api/v1/admin/drivers/{driver_profile_id}/documents", {
+        params: { path: { driver_profile_id: driverId } },
+      })
+      .then(({ data }) => data)
+      .catch(adminValueFailure),
+    access.can("driver_contact.manage")
+      ? api
+          .GET("/api/v1/admin/phone-verification-challenges", {
+            params: { query: { driver_profile_id: driverId, limit: 1 } },
+          })
+          .then(({ data }) => data?.items[0])
+          .catch(adminValueFailure)
+      : undefined,
+    canOffer
+      ? api
+          .GET("/api/v1/admin/vehicles", {
+            params: { query: { driver_profile_id: driverId, status: "active", limit: 25 } },
+          })
+          .then(({ data }) => data?.items)
+          .catch(adminValueFailure)
+      : undefined,
+    canOffer
+      ? api
+          .GET("/api/v1/admin/campaigns", {
+            params: { query: { assignable: true, limit: 100 } },
+          })
+          .then(({ data }) => data?.items)
+          .catch(adminValueFailure)
+      : undefined,
+  ]);
+
+  const person = documents?.person_payee;
+  // The same tests as Compliance's queues: neither holds a driver who was not approved, and
+  // a person waits there only once Finance has checked the bank account.
+  const reviewable = driver.onboarding_status !== "rejected";
+  const pendingCar = reviewable
+    ? documents?.vehicles?.find((stage) => stage.status === "pending_review" && stage.vehicle_id)
+    : undefined;
+  const personPending =
+    reviewable && person?.status === "pending_review" && person.bank_account_verified;
+  const { primary, more } = driverActions((cap) => access.can(cap), {
+    onboardingStatus: driver.onboarding_status,
+    loginStatus: driver.login_status,
+    personPending,
+    onJob: driver.stage === "on_a_job",
+    carPending: Boolean(pendingCar),
+    bankUnchecked: Boolean(person?.bank_account_version_id && !person.bank_account_verified),
+    setupLinkOpen: Boolean(
+      driver.application_id && driver.account_setup && driver.account_setup.state !== "used",
+    ),
+    phoneCheckOpen: Boolean(phone),
+  });
+
+  const name = driver.full_name;
+  const reviewHref =
+    personPending && access.can("identity.decide")
+      ? `/admin/compliance/drivers/${driverId}`
+      : pendingCar
+        ? `/admin/compliance/cars/${pendingCar.vehicle_id}`
+        : undefined;
+  const offerCars = (activeCars ?? []).map((car) => ({
+    id: car.id,
+    label: [car.plate_number, car.make, car.model].filter(Boolean).join(" · "),
+  }));
+  const offerDialog = (variant: "primary" | "secondary") => ({
+    label: "Offer a job",
+    title: `Offer ${name} a job`,
+    confirmLabel: "Send offer",
+    action: offerJobAction,
+    variant,
+    hidden: { driver_profile_id: driverId, name },
+    children:
+      campaigns && activeCars ? (
+        <OfferFields
+          campaigns={campaigns.map((item) => ({ id: item.id, label: item.name }))}
+          cars={offerCars}
+        />
+      ) : (
+        <Unavailable />
+      ),
+  });
+
+  const dialogs: Record<
+    Exclude<DriverAction, "review">,
+    Omit<MoreItem & { kind: "dialog" }, "kind">
+  > = {
+    check_bank: {
+      label: "Check bank details",
+      title: "Check bank details",
+      confirmLabel: "Mark as checked",
+      action: checkBankAction,
+      hidden: { bank_account_version_id: person?.bank_account_version_id ?? "" },
+      children: person?.bank_account_version_id ? (
+        <BankCheckFields versionId={person.bank_account_version_id} />
+      ) : (
+        <Unavailable />
+      ),
+    },
+    resend_link: {
+      label: "Resend setup link",
+      title: "Resend setup link?",
+      description: driver.email,
+      confirmLabel: "Send link",
+      action: resendSetupLinkAction,
+      hidden: {
+        application_id: driver.application_id ?? "",
+        client_request_id: crypto.randomUUID(),
+        name,
+      },
+    },
+    offer_job: offerDialog("primary"),
+    edit: {
+      label: "Edit details",
+      title: "Edit details",
+      confirmLabel: "Save",
+      action: editDriverAction,
+      hidden: { driver_profile_id: driverId },
+      children: (
+        <>
+          <DialogField label="City">
+            <input
+              name="service_city"
+              required
+              maxLength={128}
+              defaultValue={driver.service_city ?? ""}
+            />
+          </DialogField>
+          <div className="staff-two">
+            <DialogField label="Country code">
+              <input name="country_code" maxLength={2} defaultValue={driver.country_code ?? ""} />
+            </DialogField>
+            <DialogField label="Licence number">
+              <input
+                name="license_number"
+                maxLength={128}
+                defaultValue={driver.license_number ?? ""}
+              />
+            </DialogField>
+          </div>
+        </>
+      ),
+    },
+    add_car: {
+      label: "Add car",
+      title: "Add car",
+      confirmLabel: "Add car",
+      action: addCarAction,
+      hidden: { user_id: driver.user_id, vehicle_type: "car" },
+      children: <CarFields />,
+    },
+    suspend: {
+      label: "Suspend driver",
+      title: `Suspend ${name}?`,
+      confirmLabel: "Suspend",
+      tone: "danger",
+      action: driverStatusAction,
+      hidden: { driver_id: driverId, status: "suspended", name },
+    },
+    restore: {
+      label: "Restore driver",
+      title: `Restore ${name}?`,
+      confirmLabel: "Restore",
+      action: driverStatusAction,
+      hidden: { driver_id: driverId, status: "active", name },
+    },
+    phone_check: {
+      label: "Record phone check",
+      title: "Record phone check",
+      confirmLabel: "Record",
+      action: phoneCheckAction,
+      hidden: { driver_profile_id: driverId, challenge_id: phone?.id ?? "" },
+      children: (
+        <>
+          <DialogField label="Code received">
+            <input
+              name="code"
+              required
+              inputMode="numeric"
+              pattern="[0-9]{6}"
+              maxLength={6}
+              autoComplete="off"
+            />
+          </DialogField>
+          <DialogField label="Sent from" hint="With the country code">
+            <input name="sender_phone" type="tel" required maxLength={32} autoComplete="off" />
+          </DialogField>
+        </>
+      ),
+    },
+  };
+
+  const primaryControl =
+    primary === "review" && reviewHref ? (
+      <Link href={reviewHref} className="staff-btn staff-btn-primary">
+        Review
+      </Link>
+    ) : primary && primary !== "review" ? (
+      <ActionDialog {...dialogs[primary]} variant="primary" />
+    ) : null;
+  const moreItems: MoreItem[] = more.flatMap((action): MoreItem[] =>
+    action === "review"
+      ? reviewHref
+        ? [{ kind: "link", label: "Review", href: reviewHref }]
+        : []
+      : [{ kind: "dialog", ...dialogs[action] }],
+  );
+
+  const stage = STAGE[driver.stage] ?? STAGE.other;
+  const onRoute = driver.stage !== "suspended" && driver.stage !== "not_approved";
+
+  return (
+    <>
+      <RecordHeader
+        back={{ label: "Drivers", href: "/admin/drivers" }}
+        title={name}
+        // The progress line shows the stage; the chip only for a state off that line.
+        status={
+          onRoute && driver.stage !== "other" ? undefined : (
+            <Chip tone={stage.tone}>{stage.label}</Chip>
+          )
+        }
+        sub={[driver.service_city, driver.phone].filter(Boolean).join(" · ") || undefined}
+        primary={
+          primaryControl || moreItems.length ? (
+            <>
+              <MoreMenu items={moreItems} />
+              {primaryControl}
+            </>
+          ) : undefined
+        }
+        tabs={
+          <ViewTabs
+            fit
+            label="Driver"
+            items={TABS.map((item) => ({
+              href: item.id === "overview" ? root : `${root}?tab=${item.id}`,
+              label: item.label,
+              active: item.id === tab,
+            }))}
+          />
+        }
+      >
+        {onRoute ? (
+          <RouteLine
+            label="Driver progress"
+            stops={driverStops(
+              driver.stage,
+              Boolean(documents?.person_payee.bank_account_verified),
+              undefined,
+              !documents || Boolean(documents.person_payee.submission_id),
+            )}
+          />
+        ) : null}
+      </RecordHeader>
+      {tab === "overview" ? (
+        <Overview driver={driver} api={api} canComplaints={access.can("complaints.handle")} />
+      ) : tab === "documents" ? (
+        <DocumentsTab documents={documents} retry={here} />
+      ) : tab === "cars" ? (
+        <CarsTab
+          api={api}
+          driverId={driverId}
+          offset={offset}
+          here={here}
+          canManage={access.can("drivers.manage")}
+          addCar={access.can("drivers.manage") && driver.onboarding_status !== "rejected"}
+          userId={driver.user_id}
+        />
+      ) : tab === "jobs" ? (
+        <JobsTab api={api} driverId={driverId} offset={offset} here={here} canCancel={canOffer} />
+      ) : tab === "trips" ? (
+        <TripsTab
+          api={api}
+          driverId={driverId}
+          offset={offset}
+          here={here}
+          canReview={access.can("trip_checks.decide") || access.can("disputes.reply")}
+        />
+      ) : (
+        <section className="staff-surface" aria-label="Activity">
+          <ActivityList
+            page={await readActivity(api, "driver", driverId, offset).catch(adminValueFailure)}
+            offset={offset}
+            retryHref={here}
+            hrefFor={(next) => `${root}?tab=activity&offset=${next}`}
+          />
+        </section>
+      )}
+    </>
+  );
+}
+
+function CarFields() {
+  return (
+    <>
+      <div className="staff-two">
+        <DialogField label="Plate number">
+          <input name="plate_number" required minLength={2} maxLength={32} autoComplete="off" />
+        </DialogField>
+        <DialogField label="Plate country">
+          <input name="plate_country_code" required maxLength={2} defaultValue="NG" />
+        </DialogField>
+      </div>
+      <div className="staff-two">
+        <DialogField label="Make">
+          <input name="make" maxLength={80} />
+        </DialogField>
+        <DialogField label="Model">
+          <input name="model" maxLength={80} />
+        </DialogField>
+      </div>
+      <div className="staff-two">
+        <DialogField label="Year">
+          <input name="year" inputMode="numeric" pattern="[0-9]{4}" maxLength={4} />
+        </DialogField>
+        <DialogField label="Colour">
+          <input name="color" maxLength={40} />
+        </DialogField>
+      </div>
+    </>
+  );
+}
+
+type Api = ReturnType<typeof createApiClient>;
+
+async function Overview({
+  driver,
+  api,
+  canComplaints,
+}: {
+  driver: Driver;
+  api: Api;
+  canComplaints: boolean;
+}) {
+  const [job, complaints] = await Promise.all([
+    driver.stage === "on_a_job"
+      ? api
+          .GET("/api/v1/admin/campaign-assignments", {
+            params: { query: { driver_profile_id: driver.id, status: "active", limit: 1 } },
+          })
+          // null: no running job; undefined: the read failed.
+          .then(({ data }) => (data ? (data.items[0] ?? null) : undefined))
+          .catch(adminValueFailure)
+      : null,
+    api
+      .GET("/api/v1/admin/complaints", {
+        params: { query: { user_id: driver.user_id, status: "open", limit: 1 } },
+      })
+      .then(({ data }) => data?.total)
+      .catch(adminValueFailure),
+  ]);
+  const setup = driver.account_setup;
+  const login =
+    driver.login_status === "active"
+      ? "Active"
+      : driver.login_status === "suspended" || driver.login_status === "disabled"
+        ? "Turned off"
+        : setup?.state === "sent"
+          ? `Link sent ${shortDay(setup.sent_at) ?? ""}`.trim()
+          : setup?.state === "expired"
+            ? "Link expired"
+            : "Not set up";
+  const complaintsHref = `/admin/support?tab=complaints&user_id=${driver.user_id}`;
+  const items: { label: string; value: ReactNode }[] = [
+    { label: "Phone", value: driver.phone },
+    { label: "Email", value: <span className="break-all">{driver.email}</span> },
+    { label: "City", value: driver.service_city },
+    { label: "Licence number", value: driver.license_number },
+    { label: "Login", value: login },
+    {
+      label: "Open complaints",
+      value:
+        complaints === undefined ? (
+          "Unavailable"
+        ) : complaints === 0 ? (
+          "None"
+        ) : canComplaints ? (
+          <Link href={complaintsHref} className="staff-link staff-num">
+            {complaints}
+          </Link>
+        ) : (
+          <span className="staff-num">{complaints}</span>
+        ),
+    },
+  ];
+  return (
+    <div className="staff-cols">
+      <Panel title="Details">
+        <Facts items={items} />
+      </Panel>
+      {job === undefined ? (
+        <Panel title="Current job">
+          <Unavailable retryHref={`/admin/drivers/${driver.id}`} />
+        </Panel>
+      ) : job ? (
+        <Panel title="Current job">
+          <Facts
+            narrow
+            items={[
+              {
+                label: "Campaign",
+                value: (
+                  <Link href={`/admin/campaigns/${job.campaign_id}`} className="staff-link">
+                    {job.campaign?.name ?? "Campaign"}
+                  </Link>
+                ),
+              },
+              { label: "Car", value: job.vehicle?.plate_number },
+              { label: "Since", value: shortDay(job.activated_at) },
+            ]}
+          />
+        </Panel>
+      ) : null}
+    </div>
+  );
+}
+
+function DocumentsTab({ documents, retry }: { documents: Documents | undefined; retry: string }) {
+  if (!documents) return <Unavailable retryHref={retry} />;
+  const person = documents.person_payee;
+  const cars = documents.vehicles ?? [];
+  return (
+    <div className="staff-cols">
+      <Panel title="Identity" action={look(REVIEW, person.status)}>
+        <Facts
+          items={[
+            {
+              label: "NIN",
+              value: person.masked_nin ? (
+                <span className="staff-secret">{person.masked_nin}</span>
+              ) : undefined,
+            },
+            { label: "Decided", value: shortDay(person.decided_at) },
+            ...(person.status === "rejected"
+              ? [{ label: "Changes asked", value: reasonWords(person.reason_code) }]
+              : []),
+            {
+              label: "Bank",
+              value: person.bank_account_verified
+                ? "Checked"
+                : person.bank_account_version_id
+                  ? "Waiting for bank check"
+                  : undefined,
+            },
+          ]}
+        />
+        <DocumentRows documents={person.documents} files={person.document_file_ids} />
+      </Panel>
+      <Panel title="Cars">
+        {cars.length ? (
+          <ol className="staff-history">
+            {cars.map((car) => (
+              <li key={car.submission_id ?? car.vehicle_id ?? car.plate_number}>
+                <span className="flex flex-wrap items-center gap-2">
+                  <span className="font-medium">{car.plate_number ?? "Car"}</span>
+                  {car.status === "approved" && car.valid_until ? (
+                    <Chip tone="green">Approved until {formatDate(car.valid_until)}</Chip>
+                  ) : (
+                    look(REVIEW, car.status)
+                  )}
+                </span>
+                <span className="text-muted">
+                  {(car.status === "rejected" && reasonWords(car.reason_code)) ||
+                    [car.make, car.model].filter(Boolean).join(" ")}
+                </span>
+              </li>
+            ))}
+          </ol>
+        ) : (
+          <Empty>No car documents yet.</Empty>
+        )}
+      </Panel>
+    </div>
+  );
+}
+
+function DocumentRows({
+  documents,
+  files,
+}: {
+  documents?: Record<string, components["schemas"]["DocumentReviewRead"]>;
+  files?: Record<string, string | null | undefined> | null;
+}) {
+  const kinds = documentKinds(
+    Object.fromEntries(Object.keys({ ...documents, ...files }).map((kind) => [kind, kind])),
+  );
+  if (!kinds.length) return null;
+  return (
+    <ol className="staff-history border-edge border-t">
+      {kinds.map((kind) => {
+        const doc = documents?.[kind];
+        return (
+          <li key={kind}>
+            <span className="font-medium">{documentLabel(kind)}</span>
+            <span className="text-muted">
+              {[
+                doc?.status === "rejected"
+                  ? (reasonWords(doc.reason_code) ?? "Changes asked")
+                  : undefined,
+                doc?.status === "expired" ? "Expired" : undefined,
+                doc?.expires_on ? `Expires ${formatDate(doc.expires_on)}` : undefined,
+              ]
+                .filter(Boolean)
+                .join(" · ") || "On file"}
+            </span>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+async function CarsTab({
+  api,
+  driverId,
+  offset,
+  here,
+  canManage,
+  addCar,
+  userId,
+}: {
+  api: Api;
+  driverId: string;
+  offset: number;
+  here: string;
+  canManage: boolean;
+  addCar: boolean;
+  userId: string;
+}) {
+  const page = await api
+    .GET("/api/v1/admin/vehicles", {
+      params: { query: { driver_profile_id: driverId, limit: PAGE, offset } },
+    })
+    .then(({ data }) => data)
+    .catch(adminValueFailure);
+  type Car = components["schemas"]["AdminVehicleRead"];
+  const carMenu = (car: Car): MoreItem[] => {
+    const change = (
+      status: "active" | "inactive" | "suspended",
+      label: string,
+      danger = false,
+    ) => ({
+      kind: "dialog" as const,
+      label,
+      title: `${label} ${car.plate_number}?`,
+      confirmLabel: label,
+      tone: danger ? ("danger" as const) : ("primary" as const),
+      action: carStatusAction,
+      hidden: { vehicle_id: car.id, status, plate: car.plate_number },
+    });
+    if (car.status === "active")
+      return [change("suspended", "Suspend", true), change("inactive", "Retire")];
+    if (car.status === "suspended" || car.status === "inactive")
+      return [change("active", "Restore")];
+    return [];
+  };
+  return (
+    <section className="staff-surface" aria-label="Cars">
+      {addCar ? (
+        <div className="staff-panel-head">
+          <h2>Cars</h2>
+          <ActionDialog
+            label="Add car"
+            variant="secondary"
+            title="Add car"
+            confirmLabel="Add car"
+            action={addCarAction}
+            hidden={{ user_id: userId, vehicle_type: "car" }}
+          >
+            <CarFields />
+          </ActionDialog>
+        </div>
+      ) : null}
+      {!page ? (
+        <Unavailable retryHref={here} />
+      ) : (
+        <>
+          <DataTable
+            caption="Cars"
+            rows={page.items}
+            rowKey={(car) => car.id}
+            empty={<Empty>No cars yet.</Empty>}
+            columns={[
+              {
+                key: "plate",
+                header: "Plate",
+                cell: (car) => <span className="font-medium">{car.plate_number}</span>,
+              },
+              {
+                key: "car",
+                header: "Car",
+                cell: (car) =>
+                  [car.make, car.model, car.year, car.color].filter(Boolean).join(" · ") || "—",
+              },
+              { key: "status", header: "Status", cell: (car) => look(CAR, car.status) },
+              {
+                key: "until",
+                header: "Approved until",
+                cell: (car) => (
+                  <span className="staff-num">{formatDate(car.approval_valid_until)}</span>
+                ),
+              },
+              ...(canManage
+                ? [
+                    {
+                      key: "actions",
+                      header: "Actions",
+                      align: "end" as const,
+                      cell: (car: Car) => {
+                        const items = carMenu(car);
+                        return items.length ? (
+                          <MoreMenu items={items} label={`Actions for ${car.plate_number}`} />
+                        ) : null;
+                      },
+                    },
+                  ]
+                : []),
+            ]}
+          />
+          <Pagination
+            total={page.total}
+            limit={PAGE}
+            offset={offset}
+            hrefFor={(next) => `/admin/drivers/${driverId}?tab=cars&offset=${next}`}
+          />
+        </>
+      )}
+    </section>
+  );
+}
+
+async function JobsTab({
+  api,
+  driverId,
+  offset,
+  here,
+  canCancel,
+}: {
+  api: Api;
+  driverId: string;
+  offset: number;
+  here: string;
+  canCancel: boolean;
+}) {
+  const page = await api
+    .GET("/api/v1/admin/campaign-assignments", {
+      params: { query: { driver_profile_id: driverId, limit: PAGE, offset } },
+    })
+    .then(({ data }) => data)
+    .catch(adminValueFailure);
+  if (!page) return <Unavailable retryHref={here} />;
+  type Job = (typeof page.items)[number];
+  return (
+    <section className="staff-surface" aria-label="Jobs">
+      <DataTable
+        caption="Jobs"
+        rows={page.items}
+        rowKey={(job) => job.id}
+        empty={<Empty>No jobs yet.</Empty>}
+        columns={[
+          {
+            key: "campaign",
+            header: "Campaign",
+            cell: (job) => (
+              <Link href={`/admin/campaigns/${job.campaign_id}?tab=cars`} className="staff-link">
+                {job.campaign?.name ?? "Campaign"}
+              </Link>
+            ),
+          },
+          { key: "car", header: "Car", cell: (job) => job.vehicle?.plate_number ?? "—" },
+          { key: "status", header: "Status", cell: (job) => look(JOB, job.status) },
+          { key: "offered", header: "Offered", cell: (job) => shortDay(job.offered_at) ?? "—" },
+          { key: "started", header: "Started", cell: (job) => shortDay(job.activated_at) ?? "—" },
+          {
+            key: "ended",
+            header: "Ended",
+            cell: (job) => shortDay(job.deactivated_at ?? job.cancelled_at) ?? "—",
+          },
+          ...(canCancel
+            ? [
+                {
+                  key: "actions",
+                  header: "Actions",
+                  align: "end" as const,
+                  cell: (job: Job) =>
+                    ["offered", "accepted", "active"].includes(job.status) ? (
+                      <JobCancelDialog
+                        job={{
+                          id: job.id,
+                          status: job.status,
+                          plate: job.vehicle?.plate_number,
+                          campaign: job.campaign?.name,
+                        }}
+                      />
+                    ) : null,
+                },
+              ]
+            : []),
+        ]}
+      />
+      <Pagination
+        total={page.total}
+        limit={PAGE}
+        offset={offset}
+        hrefFor={(next) => `/admin/drivers/${driverId}?tab=jobs&offset=${next}`}
+      />
+    </section>
+  );
+}
+
+async function TripsTab({
+  api,
+  driverId,
+  offset,
+  here,
+  canReview,
+}: {
+  api: Api;
+  driverId: string;
+  offset: number;
+  here: string;
+  canReview: boolean;
+}) {
+  const [trips, flags] = await Promise.all([
+    api
+      .GET("/api/v1/admin/payout-calculations", {
+        params: { query: { driver_profile_id: driverId, limit: PAGE, offset } },
+      })
+      .then(({ data }) => data)
+      .catch(adminValueFailure),
+    api
+      .GET("/api/v1/admin/fraud-flags", {
+        params: { query: { driver_profile_id: driverId, limit: 100 } },
+      })
+      .then(({ data }) => data?.items)
+      .catch(adminValueFailure),
+  ]);
+  if (!trips) return <Unavailable retryHref={here} />;
+  const currency = trips.items[0]?.currency ?? "NGN";
+  const balance = await api
+    .GET("/api/v1/admin/payout-batches/money-balances/{driver_profile_id}", {
+      params: { path: { driver_profile_id: driverId }, query: { currency } },
+    })
+    .then(({ data }) => data)
+    .catch(adminValueFailure);
+  const flagFor = new Map((flags ?? []).map((flag) => [flag.trip_session_id, flag]));
+  return (
+    <>
+      <FiguresBand
+        label="Pay"
+        figures={[
+          { label: "Ready to pay", value: moneyFigure(balance?.batch_payable, currency) },
+          { label: "Paid", value: moneyFigure(balance?.cash_paid, currency) },
+        ]}
+      />
+      <section className="staff-surface mt-6" aria-label="Trips">
+        <DataTable
+          caption="Trips"
+          rows={trips.items}
+          rowKey={(trip) => trip.id}
+          empty={<Empty>No trips yet.</Empty>}
+          columns={[
+            { key: "date", header: "Date", cell: (trip) => shortDay(trip.trip_started_at) ?? "—" },
+            {
+              key: "campaign",
+              header: "Campaign",
+              cell: (trip) => (
+                <Link href={`/admin/campaigns/${trip.campaign_id}`} className="staff-link">
+                  {trip.campaign_name}
+                </Link>
+              ),
+            },
+            {
+              key: "pay",
+              header: "Pay",
+              align: "end",
+              cell: (trip) => (
+                <span className="staff-num">
+                  {moneyFigure(trip.final_payout, trip.currency) ?? "—"}
+                </span>
+              ),
+            },
+            {
+              key: "review",
+              header: "Review",
+              cell: (trip) => {
+                const flag = flagFor.get(trip.trip_session_id);
+                if (!flag) return flags ? "—" : "Unavailable";
+                return canReview ? (
+                  <Link href={`/admin/compliance/trips/${flag.id}`} className="staff-link">
+                    {(FLAG[flag.status] ?? FLAG.open!).label}
+                  </Link>
+                ) : (
+                  look(FLAG, flag.status)
+                );
+              },
+            },
+          ]}
+        />
+        <Pagination
+          total={trips.total}
+          limit={PAGE}
+          offset={offset}
+          hrefFor={(next) => `/admin/drivers/${driverId}?tab=trips&offset=${next}`}
+        />
+      </section>
+    </>
+  );
 }

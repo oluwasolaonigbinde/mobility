@@ -12,7 +12,7 @@ export default async function AddStaffPage() {
       <RecordHeader heading="h2" title="Add staff" />
       <section className="staff-surface max-w-2xl" aria-label="New staff login">
         <div className="staff-form">
-          <CreateUserForm fixedRole="admin" />
+          <CreateUserForm />
         </div>
       </section>
     </>

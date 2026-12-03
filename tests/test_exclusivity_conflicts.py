@@ -1145,10 +1145,13 @@ def test_q16_car_cannot_accept_a_second_campaign_with_overlapping_dates(
     from app.models.campaign import Campaign
 
     admin, campaigns, driver, profile, vehicle = build_graph(
-        postgis_db_sessionmaker, "q16", campaign_count=3
+        postgis_db_sessionmaker, "q16", campaign_count=4
     )
     first = create_offered_assignment(
         postgis_db_sessionmaker, settings, admin, campaigns[0], profile, vehicle
+    )
+    overlapping = create_offered_assignment(
+        postgis_db_sessionmaker, settings, admin, campaigns[1], profile, vehicle
     )
     accept_offered_assignment(postgis_db_sessionmaker, settings, driver.id, first)
 
@@ -1162,9 +1165,6 @@ def test_q16_car_cannot_accept_a_second_campaign_with_overlapping_dates(
             await session.commit()
 
     asyncio.run(move_after_first(campaigns[2].id))
-    overlapping = create_offered_assignment(
-        postgis_db_sessionmaker, settings, admin, campaigns[1], profile, vehicle
-    )
     later = create_offered_assignment(
         postgis_db_sessionmaker, settings, admin, campaigns[2], profile, vehicle
     )
@@ -1173,5 +1173,23 @@ def test_q16_car_cannot_accept_a_second_campaign_with_overlapping_dates(
     assert refused.value.code == "VEHICLE_BOOKED_FOR_THESE_DATES"
     assert refused.value.status_code == 409
     assert "one campaign at a time" in refused.value.message
+
+    # Walk fault 5: the same rule leaves the car out of the overlapping
+    # campaign's recommendations (not the later one's) and refuses an offer.
+    from app.services.campaign_assignments import list_assignment_recommendations
+
+    async def recommended(campaign_id) -> set:
+        async with postgis_db_sessionmaker() as session:
+            rows, _ = await list_assignment_recommendations(
+                session, campaign_id=campaign_id, service_city=None, limit=50, offset=0
+            )
+            return {row.vehicle_id for row in rows}
+
+    assert vehicle.id not in asyncio.run(recommended(campaigns[3].id))
+    with pytest.raises(AppError) as offer_refused:
+        create_offered_assignment(
+            postgis_db_sessionmaker, settings, admin, campaigns[3], profile, vehicle
+        )
+    assert offer_refused.value.code == "VEHICLE_BOOKED_FOR_THESE_DATES"
     accepted = accept_offered_assignment(postgis_db_sessionmaker, settings, driver.id, later)
     assert accepted.status == CampaignAssignmentStatus.ACCEPTED.value

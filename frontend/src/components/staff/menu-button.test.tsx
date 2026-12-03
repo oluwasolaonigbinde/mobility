@@ -1,6 +1,6 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { MenuButton } from "./menu-button";
 
 function Harness() {
@@ -66,4 +66,14 @@ it("opens from the keyboard and closes on Tab or a click outside", async () => {
   await user.click(button);
   await user.click(button);
   expect(screen.queryByRole("menu")).toBeNull();
+});
+
+it("slides a menu that would open off the left of a phone back into view", async () => {
+  const rect = vi
+    .spyOn(HTMLElement.prototype, "getBoundingClientRect")
+    .mockReturnValue({ left: -164 } as DOMRect);
+  render(<Harness />);
+  await userEvent.click(screen.getByRole("button", { name: "Finance" }));
+  expect(screen.getByRole("menu").style.translate).toBe("180px 0");
+  rect.mockRestore();
 });

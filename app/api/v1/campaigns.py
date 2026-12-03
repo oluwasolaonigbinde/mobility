@@ -32,7 +32,6 @@ from app.schemas.campaigns import (
     CampaignListItemRead,
     CampaignListResponse,
     CampaignRead,
-    CampaignResumeRequest,
     CampaignReviewEventListResponse,
     CampaignReviewEventRead,
     CampaignReviewReject,
@@ -120,7 +119,7 @@ def campaign_response(campaign: Campaign) -> CampaignRead:
 async def advertiser_campaign_response(session, campaign: Campaign) -> AdvertiserCampaignRead:
     pause_kind = None
     if campaign.status == CampaignStatus.PAUSED:
-        from app.services.campaign_resume import pause_info
+        from app.services.campaign_pause import pause_info
 
         pause_kind = (await pause_info(session, campaign))["kind"]
     return AdvertiserCampaignRead.model_validate(
@@ -646,26 +645,37 @@ async def admin_list_campaigns_endpoint(
     status: CampaignStatus | Literal["finished"] | None = None,
     q: Annotated[str | None, Query(max_length=120)] = None,
     oldest_first: bool = False,
-    pause: Literal["budget", "other"] | None = None,
+    pause: Literal["budget"] | None = None,
+    assignable: bool = False,
+    starts_or_ends_within_days: Annotated[int | None, Query(ge=1, le=31)] = None,
 ) -> AdminCampaignListResponse:
+    """`pause=budget` is Finance's budget pauses; `assignable` the campaigns a
+    job can be offered on; `starts_or_ends_within_days` approved, active or
+    paused campaigns whose start or end falls within that many days from now."""
     del current_user
     campaigns, total = await list_admin_campaigns(
         session,
         oldest_first=oldest_first,
         pause=pause,
+        assignable=assignable,
+        starts_or_ends_within_days=starts_or_ends_within_days,
         limit=limit,
         offset=offset,
         organization_id=organization_id,
         campaign_status=status,
         q=q,
     )
-    from app.services.list_counts import campaign_list_counts
+    from app.services.list_counts import campaign_list_counts, campaign_matching_facts
 
-    counts = await campaign_list_counts(session, [row.id for row, _org in campaigns])
+    identities = [row.id for row, _org in campaigns]
+    counts = await campaign_list_counts(session, identities)
+    facts = await campaign_matching_facts(session, identities)
     return AdminCampaignListResponse(
         items=[
             AdminCampaignListItemRead(
-                **admin_campaign_response(row, org).model_dump(), **counts[row.id]
+                **admin_campaign_response(row, org).model_dump(),
+                **counts[row.id],
+                **facts[row.id],
             )
             for row, org in campaigns
         ],
@@ -723,13 +733,28 @@ async def admin_list_pending_campaign_reviews(
         campaign_status=CampaignStatus.PENDING_REVIEW.value,
         lock_campaigns=True,
     )
-    from app.services.list_counts import campaign_list_counts
+    from app.services.list_counts import campaign_list_counts, campaign_matching_facts
+    from app.services.work_sources import campaign_submitted_at
 
-    counts = await campaign_list_counts(session, [row.id for row, _org in campaigns])
+    identities = [row.id for row, _org in campaigns]
+    counts = await campaign_list_counts(session, identities)
+    facts = await campaign_matching_facts(session, identities)
+    submitted = dict(
+        (
+            await session.execute(
+                select(Campaign.id, campaign_submitted_at()).where(Campaign.id.in_(identities))
+            )
+        )
+        .tuples()
+        .all()
+    )
     return AdminCampaignListResponse(
         items=[
             AdminCampaignListItemRead(
-                **admin_campaign_response(row, org).model_dump(), **counts[row.id]
+                **admin_campaign_response(row, org).model_dump(),
+                **counts[row.id],
+                **facts[row.id],
+                submitted_at=submitted[row.id],
             )
             for row, org in campaigns
         ],
@@ -839,29 +864,7 @@ async def admin_get_campaign_endpoint(
     campaign, organization = row
     result = admin_campaign_response(campaign, organization)
     if campaign.status == "paused":
-        from app.services.campaign_resume import pause_info
+        from app.services.campaign_pause import pause_info
 
         result.pause = AdminCampaignPauseRead.model_validate(await pause_info(session, campaign))
     return result
-
-
-@router.post("/admin/campaigns/{campaign_id}/resume", response_model=AdminCampaignRead)
-async def admin_resume_campaign(
-    campaign_id: UUID,
-    payload: CampaignResumeRequest,
-    current_user: Annotated[User, staff(Capability.CAMPAIGNS_OPERATE)],
-    session: SessionDependency,
-) -> AdminCampaignRead:
-    from app.services.campaign_resume import resume_campaign
-
-    campaign = await resume_campaign(
-        session,
-        campaign_id=campaign_id,
-        actor_user_id=current_user.id,
-        pause_id=payload.pause_id,
-        reason=payload.reason,
-    )
-    organization = await session.get(AdvertiserOrganization, campaign.organization_id)
-    assert organization is not None
-    await session.commit()
-    return admin_campaign_response(campaign, organization)

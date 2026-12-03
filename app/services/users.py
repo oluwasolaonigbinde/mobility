@@ -196,14 +196,12 @@ async def create_user(
     actor = _require_admin_actor(
         (await _lock_users(session, {actor_user_id})).get(actor_user_id), actor_session_version
     )
-    # REQ-346 M1: creating staff is Super Admin's; creating a driver is Operations'.
-    if payload.role == UserRole.ADMIN:
-        _require_actor_capabilities(actor, Capability.STAFF_MANAGE)
-        await _reauthenticate_admin(
-            actor, payload.current_password, rate_limiter=rate_limiter, client_ip=client_ip
-        )
-    else:
-        _require_actor_capabilities(actor, Capability.DRIVERS_MANAGE)
+    # REQ-346 M1: creating staff is Super Admin's. Drivers are added through
+    # their application (`POST /admin/drivers`), never with a temporary password.
+    _require_actor_capabilities(actor, Capability.STAFF_MANAGE)
+    await _reauthenticate_admin(
+        actor, payload.current_password, rate_limiter=rate_limiter, client_ip=client_ip
+    )
     validate_password_length(payload.password, settings)
     normalized_email = normalize_email(payload.email)
     if await get_user_by_email(session, normalized_email):
@@ -220,11 +218,7 @@ async def create_user(
         phone=payload.phone,
         role=payload.role,
         status=payload.status,
-        staff_departments=(
-            sorted_departments(payload.staff_departments or [])
-            if payload.role == UserRole.ADMIN
-            else []
-        ),
+        staff_departments=sorted_departments(payload.staff_departments or []),
         must_change_password=True,
     )
     session.add(user)
@@ -385,6 +379,14 @@ async def update_user(  # noqa: C901
         raise AppError(
             "SELF_LOGIN_CHANGE_FORBIDDEN",
             "You can't change the status, role or departments of your own login",
+            status_code=status.HTTP_409_CONFLICT,
+        )
+    if role_changed and update_values["role"] == UserRole.DRIVER:
+        # REQ-346: a driver login comes only from applying or from staff
+        # starting the application (POST /admin/drivers).
+        raise AppError(
+            "DRIVER_LOGIN_REQUIRES_APPLICATION",
+            "A driver login is created only by applying or by staff adding the driver.",
             status_code=status.HTTP_409_CONFLICT,
         )
     final_role = update_values.get("role", user.role)

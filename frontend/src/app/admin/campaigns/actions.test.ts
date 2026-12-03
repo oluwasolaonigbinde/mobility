@@ -1,64 +1,175 @@
-import { beforeEach, expect, it, vi } from "vitest";
-const mocks = vi.hoisted(() => ({ post: vi.fn(), guard: vi.fn(), revalidatePath: vi.fn() }));
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const mocks = vi.hoisted(() => ({
+  post: vi.fn(),
+  guard: vi.fn(),
+  cancel: vi.fn(),
+  revalidatePath: vi.fn(),
+}));
 vi.mock("@/lib/api/client", () => ({ createApiClient: () => ({ POST: mocks.post }) }));
 vi.mock("@/lib/auth/session", () => ({ getSessionToken: async () => "token" }));
 vi.mock("@/lib/auth/current-user", () => ({ requireRole: mocks.guard }));
 vi.mock("next/cache", () => ({ revalidatePath: mocks.revalidatePath }));
-import { resumeCampaign } from "./actions";
+vi.mock("./[campaignId]/cancellation-actions", () => ({ cancelWholeCampaign: mocks.cancel }));
+
 import { ApiError } from "@/lib/api/errors";
+import {
+  cancelCampaignAction,
+  decideCampaignAction,
+  decideChangeAction,
+  restartCampaignAction,
+  startProductionAction,
+} from "./actions";
+
 const id = "00000000-0000-4000-8000-000000000001";
-function form(reason = " Funding reviewed ") {
+const other = "00000000-0000-4000-8000-000000000002";
+
+function form(values: Record<string, string>) {
   const data = new FormData();
-  data.set("campaign_id", id);
-  data.set("reason", reason);
+  for (const [key, value] of Object.entries(values)) data.set(key, value);
   return data;
 }
+
 beforeEach(() => {
-  vi.clearAllMocks();
+  vi.resetAllMocks();
+  mocks.post.mockResolvedValue({ data: {} });
 });
-it("uses the existing guarded resume operation with a required reason", async () => {
-  expect(await resumeCampaign({}, form())).toEqual({ done: "Campaign resumed" });
-  expect(mocks.guard).toHaveBeenCalledWith("admin");
-  expect(mocks.post).toHaveBeenCalledExactlyOnceWith(
-    "/api/v1/admin/campaigns/{campaign_id}/budget-policy-resume",
-    { params: { path: { campaign_id: id } }, body: { reason: "Funding reviewed" } },
-  );
-  expect(mocks.revalidatePath).toHaveBeenCalledWith("/admin/campaigns/" + id);
-});
-it("sends the recorded pause ID to the staff Resume operation and never changes its reason category", async () => {
-  const input = form(" Inspection complete ");
-  input.set("pause_id", id);
-  expect(await resumeCampaign({}, input)).toEqual({ done: "Campaign resumed" });
-  expect(mocks.post).toHaveBeenCalledExactlyOnceWith(
-    "/api/v1/admin/campaigns/{campaign_id}/resume",
-    {
+
+describe("decideCampaignAction", () => {
+  it("approves", async () => {
+    expect(await decideCampaignAction(form({ campaign_id: id, intent: "approve" }))).toEqual({
+      done: "Campaign approved",
+    });
+    expect(mocks.post).toHaveBeenCalledWith("/api/v1/admin/campaigns/{campaign_id}/approve", {
       params: { path: { campaign_id: id } },
-      body: { pause_id: id, reason: "Inspection complete" },
-    },
-  );
-});
-it.each(["", " ".repeat(3), "x".repeat(1001)])(
-  "does not resume without a valid reason",
-  async (reason) => {
-    expect(await resumeCampaign({}, form(reason))).toHaveProperty("error");
-    expect(mocks.post).not.toHaveBeenCalled();
-  },
-);
-it("does not contact the backend after a denied staff session", async () => {
-  mocks.guard.mockRejectedValueOnce(new Error("denied"));
-  await expect(resumeCampaign({}, form())).rejects.toThrow("denied");
-  expect(mocks.post).not.toHaveBeenCalled();
-});
-it.each([
-  new ApiError(409, { code: "BLOCKED", message: "private campaign funding 0123456789" }),
-  new Error("offline"),
-])("reports refusal without claiming resume succeeded", async (error) => {
-  mocks.post.mockRejectedValueOnce(error);
-  expect(await resumeCampaign({}, form())).toEqual({
-    error:
-      error instanceof ApiError
-        ? "That didn't work. Please try again."
-        : "Could not reach the server.",
+    });
+    expect(mocks.revalidatePath).toHaveBeenCalledWith("/admin/campaigns", "layout");
   });
-  expect(mocks.revalidatePath).not.toHaveBeenCalled();
+
+  it("needs a reason to send a campaign back", async () => {
+    expect(
+      await decideCampaignAction(form({ campaign_id: id, intent: "reject", reason: " " })),
+    ).toEqual({ error: "Say what needs to change." });
+    expect(mocks.post).not.toHaveBeenCalled();
+    expect(
+      await decideCampaignAction(
+        form({ campaign_id: id, intent: "reject", reason: " New artwork " }),
+      ),
+    ).toEqual({ done: "Sent to advertiser" });
+    expect(mocks.post).toHaveBeenCalledWith("/api/v1/admin/campaigns/{campaign_id}/reject", {
+      params: { path: { campaign_id: id } },
+      body: { reason: "New artwork" },
+    });
+  });
+
+  it("refuses a stale decision in plain words", async () => {
+    mocks.post.mockRejectedValueOnce(
+      new ApiError(409, { code: "CAMPAIGN_REVIEW_STATE_CONFLICT", message: "x" }),
+    );
+    expect(await decideCampaignAction(form({ campaign_id: id, intent: "approve" }))).toEqual({
+      error: "This changed since you opened it. Reload the page.",
+    });
+  });
+});
+
+describe("startProductionAction", () => {
+  it("sends the advertiser's early-start agreement when there is one", async () => {
+    expect(await startProductionAction(form({ campaign_id: id, waiver_id: other }))).toEqual({
+      done: "Production started",
+    });
+    expect(mocks.post).toHaveBeenCalledWith(
+      "/api/v1/admin/campaigns/{campaign_id}/production-start",
+      { params: { path: { campaign_id: id } }, body: { waiver_id: other } },
+    );
+  });
+
+  it("sends no agreement when the field is empty", async () => {
+    await startProductionAction(form({ campaign_id: id, waiver_id: "" }));
+    expect(mocks.post.mock.calls[0]?.[1].body).toEqual({ waiver_id: null });
+  });
+
+  it.each([
+    ["PRODUCTION_WAIT_ACTIVE", "The 24-hour wait hasn't ended yet."],
+    ["PRODUCTION_FINANCIAL_AUTHORITY_REQUIRED", "Waiting for Finance's funding approval."],
+    ["FULL_FUNDING_REQUIRED", "Waiting for full funding."],
+    ["CREDIT_AUTHORITY_EXPIRED", "The company's credit has expired. Ask Finance to renew it."],
+  ])("refuses %s in plain words", async (code, error) => {
+    mocks.post.mockRejectedValueOnce(new ApiError(409, { code, message: "x" }));
+    expect(await startProductionAction(form({ campaign_id: id }))).toEqual({ error });
+  });
+});
+
+describe("restartCampaignAction", () => {
+  it("says what a refused restart needs", async () => {
+    mocks.post.mockRejectedValueOnce(
+      new ApiError(409, { code: "BUDGET_RESUME_NOT_AUTHORIZED", message: "x" }),
+    );
+    expect(await restartCampaignAction(form({ campaign_id: id, reason: "Paid" }))).toEqual({
+      error: "Record a payment or a bigger budget first.",
+    });
+  });
+
+  it("lifts a budget pause with a reason", async () => {
+    expect(
+      await restartCampaignAction(form({ campaign_id: id, reason: " Funding topped up " })),
+    ).toEqual({ done: "Campaign restarted" });
+    expect(mocks.guard).toHaveBeenCalledWith("admin");
+    expect(mocks.post).toHaveBeenCalledWith(
+      "/api/v1/admin/campaigns/{campaign_id}/budget-policy-resume",
+      { params: { path: { campaign_id: id } }, body: { reason: "Funding topped up" } },
+    );
+  });
+
+  it("needs a reason", async () => {
+    expect(await restartCampaignAction(form({ campaign_id: id, reason: "" }))).toEqual({
+      error: "Enter a reason.",
+    });
+    expect(mocks.post).not.toHaveBeenCalled();
+  });
+});
+
+describe("cancelCampaignAction", () => {
+  it("cancels once with the dialog's request id", async () => {
+    mocks.cancel.mockResolvedValue({});
+    expect(
+      await cancelCampaignAction(
+        form({ campaign_id: id, reason: " Advertiser withdrew ", client_request_id: other }),
+      ),
+    ).toEqual({ done: "Campaign cancelled" });
+    expect(mocks.cancel).toHaveBeenCalledWith({
+      campaignId: id,
+      reason: "Advertiser withdrew",
+      requestId: other,
+    });
+  });
+
+  it("passes the refusal through", async () => {
+    mocks.cancel.mockResolvedValue({ error: "This campaign has ended." });
+    expect(
+      await cancelCampaignAction(form({ campaign_id: id, reason: "x", client_request_id: other })),
+    ).toEqual({ error: "This campaign has ended." });
+  });
+});
+
+describe("decideChangeAction", () => {
+  const change = (intent: string) =>
+    form({ request_id: other, campaign_id: id, intent, reason: " Fine " });
+
+  it("says when an approved change waits for funding", async () => {
+    mocks.post.mockResolvedValueOnce({ data: { status: "pending_funding" } });
+    expect(await decideChangeAction(change("approve"))).toEqual({
+      done: "Change approved · waiting for funding",
+    });
+    expect(mocks.post).toHaveBeenCalledWith(
+      "/api/v1/admin/campaign-change-requests/{request_id}/approve",
+      { params: { path: { request_id: other } }, body: { reason: "Fine" } },
+    );
+  });
+
+  it("rejects a change", async () => {
+    expect(await decideChangeAction(change("reject"))).toEqual({ done: "Change rejected" });
+    expect(mocks.post.mock.calls[0]?.[0]).toBe(
+      "/api/v1/admin/campaign-change-requests/{request_id}/reject",
+    );
+  });
 });

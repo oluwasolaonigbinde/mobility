@@ -119,7 +119,7 @@ describe("recorded campaign money position", () => {
     expect(screen.queryByText("Physical removal requires evidence")).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Next" })).toHaveAttribute(
       "href",
-      "/admin/campaigns/campaign?drawer=closeout&page=2#money",
+      "/admin/campaigns/campaign?tab=money&drawer=closeout&page=2",
     );
   });
 });

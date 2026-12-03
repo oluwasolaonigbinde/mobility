@@ -61,7 +61,7 @@ def prepare(client, maker, settings):
     _review_files(client, maker, admin=admin, submission_id=submitted["submission_id"], files=files)
     requests = {
         "person": (
-            f"/api/v1/admin/driver-applications/{application.id}/person-payee-decision",
+            f"/api/v1/admin/drivers/{application.driver_profile_id}/documents/person-payee-decision",
             {
                 "submission_id": _current_submission_id(maker, application.driver_profile_id),
                 "client_request_id": str(uuid4()),
@@ -73,7 +73,9 @@ def prepare(client, maker, settings):
             },
         ),
         "vehicle": (
-            _decision_path(application.id, submitted["vehicle_id"], submitted["submission_id"]),
+            _decision_path(
+                application.driver_profile_id, submitted["vehicle_id"], submitted["submission_id"]
+            ),
             {
                 "client_request_id": str(uuid4()),
                 "decision": "approved",

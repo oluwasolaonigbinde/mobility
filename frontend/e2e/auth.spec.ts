@@ -12,31 +12,6 @@ async function login(page: Page, email: string, password: string) {
   await page.getByRole("button", { name: "Sign in" }).click();
 }
 
-async function createDriver(page: Page, email: string) {
-  await login(page, "admin@demo.mobility.local", "DemoAdmin12345!");
-  await page.waitForURL("**/admin");
-  await page.goto("/admin/drivers/new");
-  await expect(page.getByRole("region", { name: "Create driver login" })).toBeVisible();
-  await expect(
-    page.getByRole("region", { name: "Add profile for an existing login" }),
-  ).toBeVisible();
-  await expect(page.getByLabel("Driver user")).toBeVisible();
-  await page.getByLabel("Full name").fill("F7 driver");
-  await page.getByLabel("Email").fill(email);
-  await page.getByLabel("Temporary password").fill(TEMPORARY_PASSWORD);
-  await page.getByRole("button", { name: "Create account" }).click();
-  await page.waitForURL("**/admin/drivers");
-  await page.context().clearCookies();
-  await page.goto("/login");
-}
-
-async function completePasswordChange(page: Page) {
-  await page.getByLabel("Current password").fill(TEMPORARY_PASSWORD);
-  await page.getByLabel("New password", { exact: true }).fill(NEW_PASSWORD);
-  await page.getByLabel("Confirm new password").fill(NEW_PASSWORD);
-  await page.getByRole("button", { name: "Update password" }).click();
-}
-
 test("staff company invite requires one password setup before normal advertiser sign-in", async ({
   page,
 }, testInfo) => {
@@ -128,21 +103,30 @@ test("repeated login failures surface the 429 retry message", async ({ page }, t
   await expect(limitMessage).toBeVisible();
 });
 
-test("admin-created driver changes password inside the driver PWA scope", async ({
+test("staff add a driver by starting their application, with no password", async ({
   page,
 }, testInfo) => {
-  test.skip(testInfo.project.name !== "mobile-chrome", "mobile driver scenario");
+  test.skip(testInfo.project.name !== "chromium", "desktop portal scenario");
   const email = `f7e2e-driver-${Date.now()}@demo.mobility.local`;
-  await createDriver(page, email);
-  await login(page, email, TEMPORARY_PASSWORD);
-  await page.waitForURL("**/driver/change-password");
-  const preChangeCookies = await page.context().cookies();
-  await completePasswordChange(page);
-  await page.waitForURL("**/driver");
-  await expect(page).toHaveURL(/\/driver$/);
-  // D62 driver password replacement still revokes every older session.
-  await page.context().clearCookies();
-  await page.context().addCookies(preChangeCookies);
-  await page.goto("/login");
-  await expect(page.getByLabel("Email")).toBeVisible();
+  await login(page, "admin@demo.mobility.local", "DemoAdmin12345!");
+  await page.waitForURL("**/admin");
+  await page.goto("/admin/drivers/new");
+  // One form: no "Has a login" tab and no password; the driver finishes through Apply.
+  await expect(page.getByRole("link", { name: "Has a login" })).toHaveCount(0);
+  await expect(page.getByLabel(/password/i)).toHaveCount(0);
+  await page.getByLabel("Full name").fill("F7 driver");
+  await page.getByLabel("Email").fill(email);
+  await page.getByLabel("City").fill("Abuja");
+  await page.getByRole("button", { name: "Add driver" }).click();
+  await page.waitForURL(/\/admin\/drivers\/[0-9a-f-]{36}$/);
+  await expect(page.getByText(`Application link sent to ${email}`)).toBeVisible();
+  await expect(page.getByRole("heading", { name: "F7 driver" })).toBeVisible();
+  await expect(page.getByRole("list", { name: "Driver progress" })).toContainText("Applied");
+  // Adding the same email again is refused in plain words.
+  await page.goto("/admin/drivers/new");
+  await page.getByLabel("Full name").fill("F7 driver again");
+  await page.getByLabel("Email").fill(email);
+  await page.getByLabel("City").fill("Abuja");
+  await page.getByRole("button", { name: "Add driver" }).click();
+  await expect(page.getByRole("alert")).toHaveText("That email already has a login.");
 });

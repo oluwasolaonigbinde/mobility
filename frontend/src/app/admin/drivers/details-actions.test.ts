@@ -8,7 +8,7 @@ vi.mock("next/navigation", async (importOriginal) => ({
   ...(await importOriginal<typeof import("next/navigation")>()),
   redirect: vi.fn(),
 }));
-import { updateDriverDetailsAction } from "../fleet-actions";
+import { editDriverAction } from "../fleet-actions";
 import { ApiError } from "@/lib/api/errors";
 const id = "00000000-0000-4000-8000-000000000001";
 function form() {
@@ -20,25 +20,25 @@ function form() {
 }
 beforeEach(() => vi.clearAllMocks());
 it("edits profile details through the existing PATCH without status or account changes", async () => {
-  expect(await updateDriverDetailsAction({}, form())).toEqual({ saved: true });
+  expect(await editDriverAction(form())).toEqual({ done: "Details saved" });
   expect(mocks.guard).toHaveBeenCalledWith("admin");
   expect(mocks.patch).toHaveBeenCalledExactlyOnceWith("/api/v1/admin/drivers/{driver_profile_id}", {
     params: { path: { driver_profile_id: id } },
     body: { service_city: "Abuja", country_code: "NG", license_number: null },
   });
-  expect(mocks.revalidatePath).toHaveBeenCalledWith("/admin/drivers/[driverId]", "page");
+  expect(mocks.revalidatePath).toHaveBeenCalledWith("/admin/drivers", "layout");
 });
 it("rejects invalid selection before attempting a write", async () => {
   const data = form();
   data.set("driver_profile_id", "wrong");
-  expect(await updateDriverDetailsAction({}, data)).toHaveProperty("error");
+  expect(await editDriverAction(data)).toHaveProperty("error");
   expect(mocks.patch).not.toHaveBeenCalled();
 });
 it("allows existing 128-character profile values without truncation", async () => {
   const data = form();
   data.set("license_number", "L".repeat(128));
   data.set("service_city", "C".repeat(128));
-  expect(await updateDriverDetailsAction({}, data)).toEqual({ saved: true });
+  expect(await editDriverAction(data)).toEqual({ done: "Details saved" });
   expect(mocks.patch).toHaveBeenCalledWith(
     expect.any(String),
     expect.objectContaining({
@@ -51,7 +51,7 @@ it("allows existing 128-character profile values without truncation", async () =
 });
 it("does not write if staff authorization is denied", async () => {
   mocks.guard.mockRejectedValueOnce(new Error("denied"));
-  await expect(updateDriverDetailsAction({}, form())).rejects.toThrow("denied");
+  await expect(editDriverAction(form())).rejects.toThrow("denied");
   expect(mocks.patch).not.toHaveBeenCalled();
 });
 it.each([
@@ -59,11 +59,11 @@ it.each([
   new Error("offline"),
 ])("reports refused or failed writes without claiming success", async (error) => {
   mocks.patch.mockRejectedValueOnce(error);
-  expect(await updateDriverDetailsAction({}, form())).toEqual({
+  expect(await editDriverAction(form())).toEqual({
     error:
       error instanceof ApiError
         ? "That didn't work. Please try again."
-        : "Could not reach the server.",
+        : "Couldn't reach the server. Try again.",
   });
   expect(mocks.revalidatePath).not.toHaveBeenCalled();
 });

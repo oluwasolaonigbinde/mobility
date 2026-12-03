@@ -71,3 +71,10 @@ it("sends Super Admin alone even when other boxes stay ticked", async () => {
     ),
   );
 });
+
+it("asks for an empty password in its own words and sends nothing", async () => {
+  const user = await openConfirmation();
+  await user.click(screen.getByRole("button", { name: "Change departments" }));
+  expect(await screen.findByText("Enter your password.")).toBeVisible();
+  expect(mocks.action).not.toHaveBeenCalled();
+});

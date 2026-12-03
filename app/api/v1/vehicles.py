@@ -1,4 +1,5 @@
-from typing import Annotated
+from datetime import datetime
+from typing import Annotated, Any
 from uuid import UUID
 
 from fastapi import APIRouter, Query, status
@@ -6,6 +7,7 @@ from fastapi import APIRouter, Query, status
 from app.api.v1.dependencies import DriverUserDependency, SessionDependency, staff
 from app.core.errors import AppError
 from app.core.staff_access import Capability
+from app.models.campaign_assignment import CampaignAssignment
 from app.models.driver import DriverProfile
 from app.models.user import User
 from app.models.vehicle import Vehicle, VehicleStatus, VehicleType
@@ -13,6 +15,7 @@ from app.schemas.vehicles import (
     AdminVehicleListResponse,
     AdminVehicleRead,
     VehicleCreate,
+    VehicleCurrentJobRead,
     VehicleDriverSummary,
     VehicleListResponse,
     VehicleRead,
@@ -27,7 +30,10 @@ from app.services.vehicles import (
     list_admin_vehicles,
     list_driver_vehicles,
     update_vehicle,
+    vehicle_approval_ends,
+    vehicle_waiting_since,
 )
+from app.services.work_sources import current_jobs
 
 router = APIRouter(tags=["Vehicles"])
 
@@ -54,8 +60,14 @@ def admin_vehicle_response(
     vehicle: Vehicle,
     driver_profile: DriverProfile,
     user: User,
+    approval_valid_until: datetime | None = None,
+    waiting_since: datetime | None = None,
+    current_job: dict[str, Any] | None = None,
 ) -> AdminVehicleRead:
     return AdminVehicleRead(
+        current_job=VehicleCurrentJobRead(**current_job) if current_job else None,
+        approval_valid_until=approval_valid_until,
+        waiting_since=waiting_since,
         **vehicle_response(vehicle).model_dump(),
         metadata=vehicle.vehicle_metadata,
         driver_profile=VehicleDriverSummary(
@@ -169,9 +181,20 @@ async def admin_list_vehicles(
         driver_profile_id=driver_profile_id,
         q=q,
     )
+    ids = [vehicle.id for vehicle, _d, _u in vehicles]
+    ends = await vehicle_approval_ends(session, ids)
+    waiting = await vehicle_waiting_since(session, ids) if status == "pending" else {}
+    jobs = await current_jobs(session, CampaignAssignment.vehicle_id, ids)
     return AdminVehicleListResponse(
         items=[
-            admin_vehicle_response(vehicle, driver_profile, user)
+            admin_vehicle_response(
+                vehicle,
+                driver_profile,
+                user,
+                ends[vehicle.id],
+                waiting.get(vehicle.id),
+                jobs.get(vehicle.id),
+            )
             for vehicle, driver_profile, user in vehicles
         ],
         total=total,
@@ -199,7 +222,11 @@ async def admin_get_vehicle(
             status_code=status.HTTP_404_NOT_FOUND,
         )
     vehicle, driver_profile, user = row
-    return admin_vehicle_response(vehicle, driver_profile, user)
+    ends = await vehicle_approval_ends(session, [vehicle.id])
+    jobs = await current_jobs(session, CampaignAssignment.vehicle_id, [vehicle.id])
+    return admin_vehicle_response(
+        vehicle, driver_profile, user, ends[vehicle.id], current_job=jobs.get(vehicle.id)
+    )
 
 
 @router.patch(

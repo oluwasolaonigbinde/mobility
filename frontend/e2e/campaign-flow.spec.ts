@@ -23,6 +23,12 @@ const ADMIN = {
   password: "DemoAdmin12345!",
 };
 
+/** A seeded login that holds Operations alone. */
+const OPERATIONS = {
+  email: "ibrahim.danjuma@terraxmedia.com",
+  password: "TerraxRoutes2026!",
+};
+
 const COMPOSE_FILE = resolve(__dirname, "../../docker-compose.yml");
 
 function cleanupE2ECampaign(campaignId: string | undefined, campaignName: string) {
@@ -30,6 +36,12 @@ function cleanupE2ECampaign(campaignId: string | undefined, campaignName: string
   const databaseName = process.env.E2E_DATABASE_NAME ?? "mobility";
   const sql = `
 SET session_replication_role = replica;
+DELETE FROM production_starts WHERE campaign_id = NULLIF(:'campaign_id', '')::uuid;
+DELETE FROM campaign_financial_authorizations
+WHERE campaign_id = NULLIF(:'campaign_id', '')::uuid;
+DELETE FROM commercial_terms WHERE campaign_id = NULLIF(:'campaign_id', '')::uuid;
+DELETE FROM commercial_quotation_revisions WHERE campaign_id = NULLIF(:'campaign_id', '')::uuid;
+DELETE FROM commercial_quote_requests WHERE campaign_id = NULLIF(:'campaign_id', '')::uuid;
 DELETE FROM campaign_review_events
 WHERE campaign_id IN (
   SELECT c.id
@@ -117,6 +129,58 @@ async function loginAsAdmin(page: Page) {
   await page.getByLabel("Password").fill(ADMIN.password);
   await page.getByRole("button", { name: "Sign in" }).click();
   await page.waitForURL("**/admin");
+}
+
+async function loginAsOperations(page: Page) {
+  await page.context().clearCookies();
+  await page.goto("/login");
+  await page.getByLabel("Email").fill(OPERATIONS.email);
+  await page.getByLabel("Password").fill(OPERATIONS.password);
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await page.waitForURL("**/admin/operations");
+}
+
+/** Accepted terms and approved company credit, recorded as the signed-in staff member. */
+async function fundCampaign(page: Page, campaignId: string) {
+  const session = (await page.context().cookies()).find(
+    (cookie) => cookie.name === (process.env.SESSION_COOKIE_NAME ?? "mobility_session"),
+  );
+  expect(session, "staff login must set the session cookie").toBeTruthy();
+  const api = `${process.env.E2E_API_BASE_URL ?? "http://localhost:8000"}/api/v1`;
+  const headers = { Authorization: `Bearer ${session!.value}` };
+  const post = async <T>(path: string, data: object) => {
+    const response = await page.request.post(`${api}${path}`, { headers, data });
+    expect(response.ok(), `funding setup must succeed: ${path}`).toBe(true);
+    return (await response.json()) as T;
+  };
+  const me = (await (
+    await page.request.get(`${api}/me`, { headers })
+  ).json()) as components["schemas"]["MeResponse"];
+  const request = await post<{ id: string }>(`/admin/campaigns/${campaignId}/quote-request`, {});
+  const quote = await post<{ id: string }>(`/admin/quote-requests/${request.id}/revisions`, {
+    quote_reference: `QUOTE-${randomUUID()}`,
+    currency: "NGN",
+    line_items: [
+      { code: "MEDIA", description: "Vehicle media", kind: "media", amount: "100000.00" },
+    ],
+    production_scope: { vehicle_count: 1 },
+    payment_class: "approved_corporate_credit",
+    tax_rate: "0.075",
+  });
+  await post(`/admin/quotations/${quote.id}/accept-external`, {
+    acceptance_method: "external_recorded",
+    external_accepted_at: new Date(Date.now() - 60_000).toISOString(),
+    external_acceptance_reference: "Signed order",
+  });
+  await post(`/admin/campaigns/${campaignId}/financial-authority`, {
+    authority_type: "approved_credit",
+    credit_limit: "107500.00",
+    max_driver_liability: "50000.00",
+    due_at: new Date(Date.now() + 30 * 86_400_000).toISOString(),
+    approved_by_user_id: me.user.id,
+    credit_terms: { days: 30 },
+    reason: "Approved company credit",
+  });
 }
 
 async function openCampaignSection(page: Page, id: "details" | "manage") {
@@ -282,10 +346,10 @@ test("login rejects bad credentials without leaking detail", async ({ page }) =>
   expect(page.url()).toContain("/login");
 });
 
-test("campaign submission and admin approval preserve immutable review history", async ({
+test("a campaign goes from submission through approval to Operations' production start", async ({
   page,
 }) => {
-  test.setTimeout(60_000);
+  test.setTimeout(120_000);
   const name = `E2E Campaign ${randomUUID()}`;
   let campaignId: string | undefined;
   try {
@@ -407,6 +471,9 @@ test("campaign submission and admin approval preserve immutable review history",
     await page.goto(`/admin/campaigns/${campaignId}`);
     await expect(page.getByRole("heading", { name })).toBeVisible();
     await page.getByRole("button", { name: "Approve", exact: true }).click();
+    const approve = page.getByRole("dialog", { name: "Approve this campaign?" });
+    await approve.getByRole("button", { name: "Approve", exact: true }).click();
+    await expect(approve).toBeHidden();
     await expect(page.getByRole("button", { name: "Approve", exact: true })).not.toBeVisible();
     await page.reload();
     await expect(page.getByRole("button", { name: "Approve", exact: true })).not.toBeVisible();
@@ -429,6 +496,21 @@ test("campaign submission and admin approval preserve immutable review history",
       submission_event_id: submission!.id,
     });
     await expect(page.getByRole("button", { name: /launch|schedule|activate/i })).not.toBeVisible();
+
+    // Finance funds the campaign; Operations then starts production from the campaign page.
+    await loginAsAdmin(page);
+    await fundCampaign(page, campaignId);
+    await loginAsOperations(page);
+    await page.goto(`/admin/campaigns/${campaignId}`);
+    await page.getByRole("button", { name: "Start production", exact: true }).click();
+    const production = page.getByRole("dialog", { name: "Start production?" });
+    await production.getByRole("button", { name: "Start production", exact: true }).click();
+    await expect(production).toBeHidden();
+    await expect(page.getByRole("status")).toContainText("Production started");
+    await expect(page.getByRole("button", { name: "Start production", exact: true })).toHaveCount(
+      0,
+    );
+    await expect(page.getByText(/^Started \d/)).toBeVisible();
   } finally {
     cleanupE2ECampaign(campaignId, name);
   }

@@ -98,7 +98,7 @@ def test_worker_settings_registers_process_trip_and_sweep_cron() -> None:
     assert payout_event.coroutine is disbursement_jobs.process_payout_provider_event_job
     assert payout_event.keep_result_s == 0
 
-    assert len(WorkerSettings.cron_jobs) == 22
+    assert len(WorkerSettings.cron_jobs) == 23
     health_crons = [
         job
         for job in WorkerSettings.cron_jobs
@@ -121,7 +121,7 @@ def test_worker_settings_registers_process_trip_and_sweep_cron() -> None:
         for job in WorkerSettings.cron_jobs
         if job not in health_crons and job not in live_car_crons
     ]
-    assert len(existing_crons) == 20
+    assert len(existing_crons) == 21
     cron_job = existing_crons[0]
     assert isinstance(cron_job, CronJob)
     assert inspect.unwrap(cron_job.coroutine) is jobs.process_unprocessed_trips
@@ -199,7 +199,7 @@ def test_worker_settings_registers_process_trip_and_sweep_cron() -> None:
     assert scheduled.unique is True
 
     lifecycle_crons = {
-        inspect.unwrap(cron_job.coroutine): cron_job for cron_job in existing_crons[11:-3]
+        inspect.unwrap(cron_job.coroutine): cron_job for cron_job in existing_crons[11:-4]
     }
     assert set(lifecycle_crons) == {
         data_lifecycle_jobs.premake_ping_partitions,
@@ -217,7 +217,7 @@ def test_worker_settings_registers_process_trip_and_sweep_cron() -> None:
         # Daily, staggered hours so lifecycle DDL never stacks.
         assert len(cron_job.hour) == 1
     assert len({next(iter(job.hour)) for job in lifecycle_crons.values()}) == 5
-    disbursement_sweep = existing_crons[-3]
+    disbursement_sweep = existing_crons[-4]
     assert (
         inspect.unwrap(disbursement_sweep.coroutine) is disbursement_jobs.sweep_disbursement_intents
     )
@@ -225,19 +225,29 @@ def test_worker_settings_registers_process_trip_and_sweep_cron() -> None:
     assert disbursement_sweep.minute == sweep_cron_minutes(
         get_settings().worker_sweep_interval_minutes
     )
-    provider_event_sweep = existing_crons[-2]
+    provider_event_sweep = existing_crons[-3]
     assert (
         inspect.unwrap(provider_event_sweep.coroutine)
         is disbursement_jobs.sweep_payout_provider_events
     )
     assert provider_event_sweep.unique is True
     assert provider_event_sweep.minute == disbursement_sweep.minute
-    automatic_sweep = existing_crons[-1]
+    automatic_sweep = existing_crons[-2]
     assert (
         inspect.unwrap(automatic_sweep.coroutine) is automatic_payout_jobs.sweep_automatic_payouts
     )
     assert automatic_sweep.unique is True
     assert automatic_sweep.minute == disbursement_sweep.minute
+    # REQ-346 round 2: ready jobs start automatically at the campaign start.
+    job_start_sweep = existing_crons[-1]
+    assert (
+        inspect.unwrap(job_start_sweep.coroutine)
+        is campaign_assignment_jobs.sweep_ready_assignment_starts
+    )
+    assert job_start_sweep.unique is True
+    assert job_start_sweep.minute == sweep_cron_minutes(
+        get_settings().worker_sweep_interval_minutes
+    )
 
     registered_recovery = registered_recovery_jobs()
     assert {

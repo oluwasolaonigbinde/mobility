@@ -221,6 +221,7 @@ async def initiate_driver_account_setup(
     client_request_id: UUID,
     settings: Settings,
 ) -> DriverAccountSetupToken:
+    """Operations' resend: supersedes any open link (drivers.manage)."""
     await _acquire_client_request_lock(session, client_request_id)
     subject_id = await session.scalar(
         select(DriverApplication.user_id).where(DriverApplication.id == application_id)
@@ -238,15 +239,89 @@ async def initiate_driver_account_setup(
         .with_for_update()
         .execution_options(populate_existing=True)
     )
-    user = users.get(subject_id) if subject_id is not None else None
-    fingerprint = _request_fingerprint(application_id, actor_user_id)
+    if application is None or application.user_id != subject_id:
+        raise _not_ready()
+    return await issue_account_setup(
+        session,
+        application=application,
+        user=users.get(subject_id) if subject_id is not None else None,
+        issued_by_user_id=actor_user_id,
+        client_request_id=client_request_id,
+        settings=settings,
+        audit_action="admin.driver_account_setup.initiated",
+    )
+
+
+async def send_account_setup_on_approval(
+    session: AsyncSession,
+    *,
+    application: DriverApplication,
+    reviewer_user_id: UUID,
+    settings: Settings,
+) -> DriverAccountSetupToken | None:
+    """Email the setup link in the transaction that approved the application.
+
+    Runs under the reviewer's own decision (no drivers.manage recheck: the
+    approval is the authority). The caller holds the users and the locked
+    application, the order resend uses. Without email the approval still
+    completes and no link exists; Operations can resend once email works. A
+    driver whose login is already set up gets none.
+    """
+    from app.adapters.messaging.email import email_is_available
+
+    if not email_is_available(settings):
+        return None
+    user = await session.scalar(
+        select(User)
+        .where(User.id == application.user_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    if user is None or user.role != UserRole.DRIVER.value or user.status != UserStatus.INVITED:
+        # A login that is already set up (or disabled) needs no setup link.
+        return None
+    return await issue_account_setup(
+        session,
+        application=application,
+        user=user,
+        issued_by_user_id=reviewer_user_id,
+        # Server-made id: no caller can supply or pre-claim it. The approval
+        # path runs once per application (later replays send nothing).
+        client_request_id=uuid4(),
+        settings=settings,
+        audit_action="driver_account_setup.sent_on_approval",
+    )
+
+
+def _not_ready() -> AppError:
+    return AppError(
+        "DRIVER_ACCOUNT_SETUP_NOT_READY",
+        "The approved invited driver is not eligible for setup",
+        status_code=status.HTTP_409_CONFLICT,
+    )
+
+
+async def issue_account_setup(
+    session: AsyncSession,
+    *,
+    application: DriverApplication,
+    user: User | None,
+    issued_by_user_id: UUID,
+    client_request_id: UUID,
+    settings: Settings,
+    audit_action: str,
+) -> DriverAccountSetupToken:
+    """Issue a link for the locked application's own invited driver, bound to
+    the current approval evidence, superseding open links. A retry of the same
+    request returns its original link and never supersedes a newer one."""
+    fingerprint = _request_fingerprint(application.id, issued_by_user_id)
     retry = await session.scalar(
         select(DriverAccountSetupToken)
         .where(DriverAccountSetupToken.client_request_id == client_request_id)
         .with_for_update()
     )
     if retry is not None:
-        if retry.application_id != application_id or retry.request_fingerprint != fingerprint:
+        if retry.application_id != application.id or retry.request_fingerprint != fingerprint:
             raise AppError(
                 "DRIVER_ACCOUNT_SETUP_RETRY_CONFLICT",
                 "The setup retry does not match its original request",
@@ -254,18 +329,13 @@ async def initiate_driver_account_setup(
             )
         return retry
     if (
-        application is None
-        or application.user_id != subject_id
-        or application.status != DriverApplicationStatus.APPROVED.value
+        application.status != DriverApplicationStatus.APPROVED.value
         or user is None
+        or user.id != application.user_id
         or user.role != UserRole.DRIVER.value
         or user.status != UserStatus.INVITED.value
     ):
-        raise AppError(
-            "DRIVER_ACCOUNT_SETUP_NOT_READY",
-            "The approved invited driver is not eligible for setup",
-            status_code=status.HTTP_409_CONFLICT,
-        )
+        raise _not_ready()
     evidence_sha256 = await _current_evidence_digest(session, application=application)
     now = await database_clock(session)
     previous = list(
@@ -287,7 +357,7 @@ async def initiate_driver_account_setup(
         id=uuid4(),
         application_id=application.id,
         user_id=user.id,
-        issued_by_user_id=actor_user_id,
+        issued_by_user_id=issued_by_user_id,
         client_request_id=client_request_id,
         request_fingerprint=fingerprint,
         token_sha256="0" * 64,
@@ -304,8 +374,8 @@ async def initiate_driver_account_setup(
     await create_driver_account_setup_notification(session, user=user, setup=setup)
     await create_audit_event(
         session,
-        actor_user_id=actor_user_id,
-        action="admin.driver_account_setup.initiated",
+        actor_user_id=issued_by_user_id,
+        action=audit_action,
         entity_type="driver_account_setup_token",
         entity_id=str(setup.id),
         metadata={"application_id": str(application.id), "superseded_count": len(previous)},

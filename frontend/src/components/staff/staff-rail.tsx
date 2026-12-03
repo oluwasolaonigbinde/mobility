@@ -29,19 +29,37 @@ export interface StaffRailProps {
   workspaceIds: WorkspaceId[];
   /** The caller's waiting counts per work source; resolves undefined when unreadable. */
   counts: Promise<SourceCounts>;
+  /** The workspace this person was last in (its cookie), so a shared page keeps it. */
+  remembered?: WorkspaceId;
+}
+
+/** The cookie that keeps the workspace across full page loads; ids only, no personal data. */
+export const WORKSPACE_COOKIE = "staff_workspace";
+/** The cookie's workspace in the browser (the phone drawer mounts after the page loads). */
+function cookieWorkspace(): WorkspaceId | undefined {
+  if (typeof document === "undefined") return undefined;
+  const match = document.cookie.match(new RegExp(`(?:^|; )${WORKSPACE_COOKIE}=([a-z_]+)`));
+  return match?.[1] as WorkspaceId | undefined;
 }
 
 const TOP_LEVEL: readonly WorkspaceId[] = ["overview", "administration"];
 
-function useCurrentWorkspace(offered: Workspace[]): Workspace | undefined {
+function useCurrentWorkspace(
+  offered: Workspace[],
+  remembered: WorkspaceId | undefined,
+): Workspace | undefined {
   const pathname = usePathname() ?? "";
-  const [last, setLast] = useState<WorkspaceId>();
+  const [last, setLast] = useState<WorkspaceId | undefined>(() => cookieWorkspace() ?? remembered);
   const current =
     workspaceForPath(pathname, offered, last) ??
     offered.find((workspace) => workspace.id === last) ??
     offered.find((workspace) => !TOP_LEVEL.includes(workspace.id)) ??
     offered[0];
   if (current && current.id !== last) setLast(current.id);
+  useEffect(() => {
+    if (!current) return;
+    document.cookie = `${WORKSPACE_COOKIE}=${current.id}; path=/admin; SameSite=Lax`;
+  }, [current]);
   return current;
 }
 
@@ -88,12 +106,13 @@ export function RailContent({
   departments,
   workspaceIds,
   counts,
+  remembered,
   onPasswordChange,
   closeButton,
 }: StaffRailProps & { onPasswordChange: () => void; closeButton?: ReactNode }) {
   const pathname = usePathname() ?? "";
   const offered = WORKSPACES.filter((workspace) => workspaceIds.includes(workspace.id));
-  const current = useCurrentWorkspace(offered);
+  const current = useCurrentWorkspace(offered, remembered);
   const topLevel = !current || TOP_LEVEL.includes(current.id) || offered.length === 0;
   const multiple = offered.length > 1;
   const destination = (workspace: Workspace) =>

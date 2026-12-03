@@ -98,7 +98,7 @@ describe("Support work lists", () => {
     render(await page({ tab: "contact" }));
     expect(screen.getByRole("link", { name: "Damilola Akinwale" })).toHaveAttribute(
       "href",
-      "/admin/drivers/driver#phone",
+      "/admin/drivers/driver",
     );
     expect(screen.getByText("+44••••0114")).toBeVisible();
     expect(screen.getByRole("button", { name: "Record phone verification" })).toBeVisible();

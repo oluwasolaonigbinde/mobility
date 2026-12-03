@@ -21,8 +21,15 @@ from app.api.v1.disbursements import get_disbursement_adapter
 from app.core.config import get_settings
 from app.core.security import create_access_token
 from app.db.base import Base
-from app.models.disbursement import PayoutAutomaticAlert, PayoutAutomaticControl
+from app.models.disbursement import (
+    PayoutAutomaticAlert,
+    PayoutAutomaticAlertKind,
+    PayoutAutomaticControl,
+)
+from app.models.driver import DriverOnboardingStatus
+from app.models.notification import Notification
 from app.models.user import User, UserRole
+from app.services.automatic_payouts import raise_alert
 
 PASSWORD = "long-secure-password"
 OPAQUE_ID = "ffffffff-ffff-4fff-8fff-ffffffffffff"
@@ -236,7 +243,6 @@ def _code(response) -> tuple[int, str | None]:
 def test_mixed_m1_create_user_by_account_kind(postgis_db_client, postgis_db_sessionmaker) -> None:
     client, maker = postgis_db_client, postgis_db_sessionmaker
     operations = _staff(maker, client, "m1-ops", ["operations"])
-    compliance = _staff(maker, client, "m1-com", ["compliance"])
     driver = {
         "email": f"m1-driver-{uuid4().hex[:6]}@example.com",
         "password": PASSWORD,
@@ -255,19 +261,10 @@ def test_mixed_m1_create_user_by_account_kind(postgis_db_client, postgis_db_sess
     _assert_department_refusal(
         client.post("/api/v1/admin/users", headers=operations, json=staff_body), "M1 staff"
     )
-    _assert_department_refusal(
-        client.post("/api/v1/admin/users", headers=compliance, json=driver), "M1 driver"
-    )
+    # A driver login is never created with a password; a driver is added by
+    # starting their application (REQ-346 round 2).
+    assert client.post("/api/v1/admin/users", headers=operations, json=driver).status_code == 422
     assert _fingerprint(maker) == before
-    created = client.post("/api/v1/admin/users", headers=operations, json=driver)
-    assert created.status_code == 201, created.text
-    assert created.json()["staff_departments"] == []
-    # A driver cannot be given departments.
-    with_departments = {**driver, "email": "m1-other@example.com", "staff_departments": ["finance"]}
-    assert (
-        client.post("/api/v1/admin/users", headers=operations, json=with_departments).status_code
-        == 422
-    )
 
 
 def test_mixed_m2_update_user_by_target_and_field(
@@ -309,7 +306,12 @@ def test_mixed_m3_driver_profile_status_versus_profile(
     client, maker = postgis_db_client, postgis_db_sessionmaker
     operations = _staff(maker, client, "m3-ops", ["operations"])
     compliance = _staff(maker, client, "m3-com", ["compliance"])
-    profile = create_test_driver_profile(maker, user_id=_user(maker, UserRole.DRIVER).id)
+    # Only an approved (active) driver can be suspended (REQ-346 round 2).
+    profile = create_test_driver_profile(
+        maker,
+        user_id=_user(maker, UserRole.DRIVER).id,
+        onboarding_status=DriverOnboardingStatus.ACTIVE,
+    )
     path = f"/api/v1/admin/drivers/{profile.id}"
     before = _fingerprint(maker)
     _assert_department_refusal(
@@ -360,15 +362,32 @@ def test_mixed_m4_file_download_by_purpose(
 def _alert(maker, kind: str, check: str | None) -> PayoutAutomaticAlert:
     async def run() -> PayoutAutomaticAlert:
         async with maker() as session:
-            alert = PayoutAutomaticAlert(
-                kind=kind,
-                dedupe_key=uuid4().hex,
+            alert = await raise_alert(
+                session,
+                kind=PayoutAutomaticAlertKind(kind),
+                dedupe=(uuid4().hex,),
                 detail={"check": check, "count": 1} if check else {"reason": "matrix"},
             )
-            session.add(alert)
+            assert alert is not None
             await session.commit()
             await session.refresh(alert)
             return alert
+
+    return asyncio.run(run())
+
+
+def _notified(maker, alert_id) -> set[str]:
+    """Emails of everyone the alert's notice went to."""
+
+    async def run() -> set[str]:
+        async with maker() as session:
+            return set(
+                await session.scalars(
+                    select(User.email)
+                    .join(Notification, Notification.recipient_user_id == User.id)
+                    .where(Notification.payload["alert_id"].as_string() == str(alert_id))
+                )
+            )
 
     return asyncio.run(run())
 
@@ -379,7 +398,9 @@ def _alert(maker, kind: str, check: str | None) -> PayoutAutomaticAlert:
         ("failed_payment", None, "finance"),
         ("business_health", "stuck_payouts", "finance"),
         ("business_health", "stale_trips", "operations"),
-        ("business_health", "gps_rejections", "operations"),
+        # REQ-346 round 2: GPS alerts belong to Super Admin.
+        ("business_health", "gps_rejections", "super_admin"),
+        ("business_health", "gps_telemetry_unavailable", "super_admin"),
         ("business_health", "email_unavailable", "super_admin"),
         ("business_health", "unprocessed_webhooks", "super_admin"),
     ],
@@ -388,11 +409,13 @@ def test_mixed_m6_alerts_listed_and_resolved_by_owner(
     postgis_db_client, postgis_db_sessionmaker, kind, check, owner
 ) -> None:
     client, maker = postgis_db_client, postgis_db_sessionmaker
-    alert = _alert(maker, kind, check)
     logins = {
         department: _staff(maker, client, f"m6-{department}", [department])
         for department in ("operations", "compliance", "finance", "customer_service", "super_admin")
     }
+    alert = _alert(maker, kind, check)
+    notified = _notified(maker, alert.id)
+    assert len(notified) == 1 and notified.pop().startswith(f"m6-{owner}-")
     for department, headers in logins.items():
         listed = client.get("/api/v1/admin/payouts/automatic/alerts", headers=headers)
         assert listed.status_code == 200

@@ -124,7 +124,7 @@ describe("selected pay corrections", () => {
     );
     expect(screen.getByRole("link", { name: "Ada Driver" })).toHaveAttribute(
       "href",
-      `/admin/drivers/${driverId}?trip=${tripId}#trips-and-pay`,
+      `/admin/drivers/${driverId}?tab=trips`,
     );
     const rows = screen.getByRole("list", { name: "Trip pay changes" });
     expect(rows).toHaveTextContent("Current: ₦10.00 · Correct: ₦12.00");

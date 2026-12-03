@@ -121,7 +121,13 @@ const contexts: Record<string, Record<string, string>> = {
     empty: "No matching audience",
   },
   driver: { pending: "Applicant", rejected: "Not approved" },
-  campaign: { active: "Active", pending_review: "For review", finished: "Finished" },
+  campaign: {
+    active: "Active",
+    pending_review: "For review",
+    // The advertiser can edit it and send it again.
+    rejected: "Changes asked",
+    finished: "Finished",
+  },
   job: { active: "Running", accepted: "Accepted" },
   review: { pending: "Needs review", pending_review: "Needs review", archived: "Archived" },
   report: { queued: "Being prepared", processing: "Being prepared", ready: "Ready" },
@@ -217,7 +223,8 @@ const otherActions: Record<string, string> = {
   "admin.bank_account.rewrapped": "Bank details encryption updated",
   "admin.bank_account.verified": "Bank details verified",
   "admin.campaign.cancelled": "Campaign cancelled",
-  "admin.campaign_assignment.cancelled": "Job offer cancelled",
+  "admin.campaign_assignment.cancelled": "Job cancelled",
+  "admin.campaign_assignment.withdrawn": "Offer withdrawn",
   "admin.campaign_assignment.created": "Job offered",
   "admin.campaign_change.pending_funding": "Campaign change waiting for funding",
   "admin.campaign_change.rejected": "Campaign change not approved",
@@ -226,6 +233,8 @@ const otherActions: Record<string, string> = {
   "admin.complaint.replied": "Staff replied to a complaint",
   "admin.complaint.updated": "Complaint status updated",
   "admin.driver_account_setup.initiated": "Driver sign-in invitation sent",
+  "admin.driver_application.created": "Driver added by staff",
+  "driver_account_setup.sent_on_approval": "Setup link sent on approval",
   "admin.driver_application.approved": "Driver application approved",
   "admin.driver_application.rejected": "Driver application not approved",
   "admin.driver_vehicle.expired": "Car approval expired",
@@ -408,4 +417,9 @@ export function adminActor(email: string | null | undefined, name?: string | nul
   )
     return "System";
   return name ?? email ?? "System";
+}
+
+/** Words for a known activity; unknown actions stay hidden on record pages. */
+export function knownActivity(action: string): string | undefined {
+  return actions[action] ?? otherActions[action];
 }

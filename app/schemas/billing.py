@@ -518,6 +518,12 @@ class UnappliedReceiptRead(BaseModel):
 
 class AdminCampaignCommercialRead(CampaignCommercialRead):
     issuing_available: bool
+    production_can_start: bool = Field(
+        description=(
+            "True when starting production would succeed now, by the command's own rule. "
+            "Send the recorded waiver_id only when the authority is prepaid_cash."
+        )
+    )
     unapplied_receipts: list[UnappliedReceiptRead] = Field(
         description=(
             "Gateway payments for these terms that arrived after a no-payment cancellation "

@@ -4,6 +4,23 @@
  */
 
 export interface paths {
+    "/api/v1/admin/activity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List one record's activity */
+        get: operations["admin_list_record_activity_api_v1_admin_activity_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/advertiser-organizations": {
         parameters: {
             query?: never;
@@ -149,7 +166,12 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List campaign assignments */
+        /**
+         * List campaign assignments
+         * @description `attention` totals equal their counts: `jobs_to_start` the Operations
+         *     source (each row with its readiness), `inactive_car` and
+         *     `car_approval_expired` the Overview attention figures.
+         */
         get: operations["admin_list_campaign_assignments_api_v1_admin_campaign_assignments_get"];
         put?: never;
         /** Create a campaign assignment */
@@ -406,7 +428,12 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List campaigns across organizations */
+        /**
+         * List campaigns across organizations
+         * @description `pause=budget` is Finance's budget pauses; `assignable` the campaigns a
+         *     job can be offered on; `starts_or_ends_within_days` approved, active or
+         *     paused campaigns whose start or end falls within that many days from now.
+         */
         get: operations["admin_list_campaigns_endpoint_api_v1_admin_campaigns_get"];
         put?: never;
         post?: never;
@@ -688,23 +715,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/admin/campaigns/{campaign_id}/resume": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Admin Resume Campaign */
-        post: operations["admin_resume_campaign_api_v1_admin_campaigns__campaign_id__resume_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/admin/campaigns/{campaign_id}/review-history": {
         parameters: {
             query?: never;
@@ -910,40 +920,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/admin/driver-applications/{application_id}/person-payee-decision": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Admin Review Driver Person Payee */
-        post: operations["admin_review_driver_person_payee_api_v1_admin_driver_applications__application_id__person_payee_decision_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/admin/driver-applications/{application_id}/vehicles/{vehicle_id}/submissions/{submission_id}/decision": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Admin Review Driver Vehicle */
-        post: operations["admin_review_driver_vehicle_api_v1_admin_driver_applications__application_id__vehicles__vehicle_id__submissions__submission_id__decision_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/admin/drivers": {
         parameters: {
             query?: never;
@@ -951,10 +927,23 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List driver profiles */
+        /**
+         * List driver profiles
+         * @description `stage` totals equal the Overview driver pipeline; `review=person` is
+         *     Compliance's people and `review=bank_check` Finance's bank checks (oldest
+         *     first, with `waiting_since`).
+         */
         get: operations["admin_list_driver_profiles_api_v1_admin_drivers_get"];
         put?: never;
-        post?: never;
+        /**
+         * Add a driver by starting their application
+         * @description Staff add a driver exactly as if they had applied (REQ-346 round 2,
+         *     narrows D62): the same registration service Apply uses creates an invited
+         *     login, a pending profile and a pending application, and the driver is
+         *     emailed the standard continuation link. They finish through Apply, pass
+         *     Finance's and Compliance's checks, and get the set-up link on approval.
+         */
+        post: operations["admin_add_driver_api_v1_admin_drivers_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1041,23 +1030,6 @@ export interface paths {
         put?: never;
         /** Admin Vehicle Decision */
         post: operations["admin_vehicle_decision_api_v1_admin_drivers__driver_profile_id__vehicles__vehicle_id__submissions__submission_id__decision_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/admin/drivers/{user_id}/profile": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Create a driver profile */
-        post: operations["admin_create_driver_profile_api_v1_admin_drivers__user_id__profile_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1452,6 +1424,23 @@ export interface paths {
         put?: never;
         /** Admin Complete Contact Task */
         post: operations["admin_complete_contact_task_api_v1_admin_manual_driver_contact_tasks__task_id__complete_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/operations-summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Staff Operations Summary */
+        get: operations["staff_operations_summary_api_v1_admin_operations_summary_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2232,6 +2221,23 @@ export interface paths {
         put?: never;
         /** Admin Download Report */
         post: operations["admin_download_report_api_v1_admin_reports__report_id__artifacts__artifact_format__download_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/trips": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List trips needing attention */
+        get: operations["admin_list_attention_trips_api_v1_admin_trips_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -4577,6 +4583,11 @@ export interface components {
             invoices: components["schemas"]["InvoiceRead"][];
             /** Issuing Available */
             issuing_available: boolean;
+            /**
+             * Production Can Start
+             * @description True when starting production would succeed now, by the command's own rule. Send the recorded waiver_id only when the authority is prepaid_cash.
+             */
+            production_can_start: boolean;
             production_start: components["schemas"]["ProductionStartRead"] | null;
             quote_request: components["schemas"]["QuoteRequestRead"] | null;
             /** Revisions */
@@ -4615,6 +4626,7 @@ export interface components {
              * Format: uuid
              */
             id: string;
+            job_counts: components["schemas"]["CampaignJobCountsRead"];
             /** Metadata */
             metadata?: {
                 [key: string]: unknown;
@@ -4628,10 +4640,13 @@ export interface components {
              */
             organization_id: string;
             pause?: components["schemas"]["AdminCampaignPauseRead"] | null;
+            readiness: components["schemas"]["CampaignReadinessRead"];
             /** Start At */
             start_at: string | null;
             /** Status */
             status: components["schemas"]["CampaignStatus"] | "finished";
+            /** Submitted At */
+            submitted_at?: string | null;
             /** Target Zone Count */
             target_zone_count: number;
             /**
@@ -4748,6 +4763,9 @@ export interface components {
         };
         /** AdminDriverProfileRead */
         AdminDriverProfileRead: {
+            account_setup?: components["schemas"]["app__schemas__drivers__DriverAccountSetupRead"] | null;
+            /** Application Id */
+            application_id?: string | null;
             /** Country Code */
             country_code: string | null;
             /**
@@ -4755,6 +4773,7 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            current_job?: components["schemas"]["DriverCurrentJobRead"] | null;
             /** Email */
             email: string;
             /** Full Name */
@@ -4766,6 +4785,7 @@ export interface components {
             id: string;
             /** License Number */
             license_number: string | null;
+            login_status: components["schemas"]["UserStatus"];
             /** Metadata */
             metadata?: {
                 [key: string]: unknown;
@@ -4776,6 +4796,11 @@ export interface components {
             /** Service City */
             service_city: string | null;
             /**
+             * Stage
+             * @enum {string}
+             */
+            stage: "applied" | "approved" | "available" | "on_a_job" | "suspended" | "not_approved" | "other";
+            /**
              * Updated At
              * Format: date-time
              */
@@ -4785,6 +4810,8 @@ export interface components {
              * Format: uuid
              */
             user_id: string;
+            /** Waiting Since */
+            waiting_since?: string | null;
         };
         /** AdminEvidenceVerificationList */
         AdminEvidenceVerificationList: {
@@ -5347,6 +5374,59 @@ export interface components {
             /** Verified At */
             verified_at: string | null;
         };
+        /** AdminTripAttentionListRead */
+        AdminTripAttentionListRead: {
+            /** Items */
+            items: components["schemas"]["AdminTripAttentionRead"][];
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+            /** Total */
+            total: number;
+        };
+        /**
+         * AdminTripAttentionRead
+         * @description A trip on the Operations "Trips not reporting" list (REQ-346 round 2).
+         */
+        AdminTripAttentionRead: {
+            /**
+             * Campaign Id
+             * Format: uuid
+             */
+            campaign_id: string;
+            /** Campaign Name */
+            campaign_name: string;
+            /** Driver Name */
+            driver_name: string;
+            /**
+             * Driver Profile Id
+             * Format: uuid
+             */
+            driver_profile_id: string;
+            /** Ended At */
+            ended_at: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Last Location At */
+            last_location_at: string | null;
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+            status: components["schemas"]["TripSessionStatus"];
+            /**
+             * Vehicle Id
+             * Format: uuid
+             */
+            vehicle_id: string;
+            /** Vehicle Plate */
+            vehicle_plate: string;
+        };
         /** AdminTripRoutePointRead */
         AdminTripRoutePointRead: {
             /**
@@ -5445,6 +5525,8 @@ export interface components {
         };
         /** AdminVehicleRead */
         AdminVehicleRead: {
+            /** Approval Valid Until */
+            approval_valid_until?: string | null;
             /** Color */
             color: string | null;
             /**
@@ -5452,6 +5534,7 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            current_job?: components["schemas"]["VehicleCurrentJobRead"] | null;
             driver_profile: components["schemas"]["VehicleDriverSummary"];
             /**
              * Driver Profile Id
@@ -5484,6 +5567,8 @@ export interface components {
              */
             updated_at: string;
             vehicle_type: components["schemas"]["VehicleType"];
+            /** Waiting Since */
+            waiting_since?: string | null;
             /** Year */
             year: number | null;
         };
@@ -6179,6 +6264,10 @@ export interface components {
             lagos_day: string | null;
             /** Line Id */
             line_id: string | null;
+            /** List */
+            list?: "trips_not_reporting" | null;
+            /** Live Count */
+            live_count?: number | null;
             /** Resolution Note */
             resolution_note: string | null;
             /** Resolved At */
@@ -6609,6 +6698,8 @@ export interface components {
             campaign_id: string;
             /** Cancelled At */
             cancelled_at: string | null;
+            /** Car Approval Valid Until */
+            car_approval_valid_until?: string | null;
             /**
              * Created At
              * Format: date-time
@@ -6649,6 +6740,9 @@ export interface components {
              * Format: date-time
              */
             offered_at: string;
+            /** Photos Approved At */
+            photos_approved_at?: string | null;
+            readiness?: components["schemas"]["AssignmentReadinessRead"] | null;
             /** Status */
             status: components["schemas"]["CampaignAssignmentStatus"] | "finished";
             /**
@@ -6872,6 +6966,8 @@ export interface components {
             applied_at: string | null;
             /** Authorization Id */
             authorization_id: string | null;
+            /** Campaign End At */
+            campaign_end_at?: string | null;
             /**
              * Campaign Id
              * Format: uuid
@@ -6879,6 +6975,8 @@ export interface components {
             campaign_id: string;
             /** Campaign Name */
             campaign_name?: string | null;
+            /** Campaign Start At */
+            campaign_start_at?: string | null;
             /** Classifications */
             classifications: string[];
             /**
@@ -7015,6 +7113,15 @@ export interface components {
              * @default submitted
              */
             status: string;
+        };
+        /** CampaignJobCountsRead */
+        CampaignJobCountsRead: {
+            /** Accepted */
+            accepted: number;
+            /** Active */
+            active: number;
+            /** Offered */
+            offered: number;
         };
         /** CampaignListItemRead */
         CampaignListItemRead: {
@@ -7284,6 +7391,20 @@ export interface components {
             /** Paused */
             paused: number;
         };
+        /**
+         * CampaignReadinessRead
+         * @description What matching and starting jobs need, from existing rows.
+         */
+        CampaignReadinessRead: {
+            /** Artwork Approved */
+            artwork_approved: boolean;
+            /** Funded */
+            funded: boolean;
+            /** Pay Terms Published */
+            pay_terms_published: boolean;
+            /** Production Started */
+            production_started: boolean;
+        };
         /** CampaignReportCampaignRead */
         CampaignReportCampaignRead: {
             /**
@@ -7384,16 +7505,6 @@ export interface components {
              * Format: uuid
              */
             client_request_id: string;
-        };
-        /** CampaignResumeRequest */
-        CampaignResumeRequest: {
-            /**
-             * Pause Id
-             * Format: uuid
-             */
-            pause_id: string;
-            /** Reason */
-            reason: string;
         };
         /** CampaignReviewEventListResponse */
         CampaignReviewEventListResponse: {
@@ -8163,29 +8274,6 @@ export interface components {
              */
             client_request_id: string;
         };
-        /** DriverAccountSetupRead */
-        DriverAccountSetupRead: {
-            /**
-             * Application Id
-             * Format: uuid
-             */
-            application_id: string;
-            /**
-             * Expires At
-             * Format: date-time
-             */
-            expires_at: string;
-            /**
-             * Id
-             * Format: uuid
-             */
-            id: string;
-            /**
-             * State
-             * @enum {string}
-             */
-            state: "pending" | "used" | "superseded";
-        };
         /** DriverActiveCampaignAssignment */
         DriverActiveCampaignAssignment: {
             assignment: components["schemas"]["DriverCampaignAssignmentRead"] | null;
@@ -8409,6 +8497,30 @@ export interface components {
              * @enum {string}
              */
             photo_status: "ready" | "installation_required" | "unavailable";
+        };
+        /** DriverCurrentJobRead */
+        DriverCurrentJobRead: {
+            /**
+             * Assignment Id
+             * Format: uuid
+             */
+            assignment_id: string;
+            /**
+             * Campaign Id
+             * Format: uuid
+             */
+            campaign_id: string;
+            /** Campaign Name */
+            campaign_name: string;
+            /** Plate */
+            plate: string;
+            /** Started At */
+            started_at: string | null;
+            /**
+             * Vehicle Id
+             * Format: uuid
+             */
+            vehicle_id: string;
         };
         /** DriverDocumentsRead */
         DriverDocumentsRead: {
@@ -8906,21 +9018,6 @@ export interface components {
                 [key: string]: unknown;
             } | null;
             onboarding_status?: components["schemas"]["DriverOnboardingStatus"] | null;
-            /** Service City */
-            service_city?: string | null;
-        };
-        /** DriverProfileCreate */
-        DriverProfileCreate: {
-            /** Country Code */
-            country_code?: string | null;
-            /** License Number */
-            license_number?: string | null;
-            /** Metadata */
-            metadata?: {
-                [key: string]: unknown;
-            };
-            /** @default pending */
-            onboarding_status: components["schemas"]["DriverOnboardingStatus"];
             /** Service City */
             service_city?: string | null;
         };
@@ -10554,6 +10651,26 @@ export interface components {
              */
             requested_at: string;
         };
+        /** OperationsFigures */
+        OperationsFigures: {
+            /** Active Campaigns */
+            active_campaigns: number | null;
+            /** Cars Drove Today */
+            cars_drove_today: number | null;
+            /** Cars On Jobs */
+            cars_on_jobs: number | null;
+            /** Drivers Available */
+            drivers_available: number | null;
+            /** Offers Waiting */
+            offers_waiting: number | null;
+        };
+        /**
+         * OperationsSummaryRead
+         * @description Operations' Today figures: the Overview's definitions (null = unavailable).
+         */
+        OperationsSummaryRead: {
+            figures: components["schemas"]["OperationsFigures"];
+        };
         /** OrganizationMembershipRead */
         OrganizationMembershipRead: {
             role: components["schemas"]["MembershipRole"];
@@ -11918,6 +12035,62 @@ export interface components {
             /** Trips */
             trips: components["schemas"]["RecomputeDayTripResult"][];
         };
+        /** RecordActivityActor */
+        RecordActivityActor: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "staff" | "driver" | "advertiser" | "system";
+            /** Name */
+            name: string | null;
+        };
+        /**
+         * RecordActivityDetails
+         * @description Typed fields from the record activity allowlist; never free text.
+         */
+        RecordActivityDetails: {
+            /** Decision */
+            decision?: string | null;
+            /** Document Count */
+            document_count?: number | null;
+            /** Reason Code */
+            reason_code?: string | null;
+            /** Status After */
+            status_after?: string | null;
+            /** Status Before */
+            status_before?: string | null;
+            /** Valid Until */
+            valid_until?: string | null;
+        };
+        /** RecordActivityListResponse */
+        RecordActivityListResponse: {
+            /** Items */
+            items: components["schemas"]["RecordActivityRead"][];
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+            /** Total */
+            total: number;
+        };
+        /** RecordActivityRead */
+        RecordActivityRead: {
+            /** Action */
+            action: string;
+            actor: components["schemas"]["RecordActivityActor"];
+            details: components["schemas"]["RecordActivityDetails"];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Occurred At
+             * Format: date-time
+             */
+            occurred_at: string;
+        };
         /** RecordedSettlementRead */
         RecordedSettlementRead: {
             /** Amount */
@@ -12658,9 +12831,9 @@ export interface components {
             phone?: string | null;
             /**
              * Role
-             * @enum {string}
+             * @constant
              */
-            role: "admin" | "driver";
+            role: "admin";
             /** Staff Departments */
             staff_departments?: components["schemas"]["StaffDepartment"][] | null;
             status: components["schemas"]["UserStatus"];
@@ -12738,6 +12911,30 @@ export interface components {
             vehicle_type: components["schemas"]["VehicleType"];
             /** Year */
             year?: number | null;
+        };
+        /** VehicleCurrentJobRead */
+        VehicleCurrentJobRead: {
+            /**
+             * Assignment Id
+             * Format: uuid
+             */
+            assignment_id: string;
+            /**
+             * Campaign Id
+             * Format: uuid
+             */
+            campaign_id: string;
+            /** Campaign Name */
+            campaign_name: string;
+            /** Driver Name */
+            driver_name: string;
+            /**
+             * Driver Profile Id
+             * Format: uuid
+             */
+            driver_profile_id: string;
+            /** Started At */
+            started_at: string | null;
         };
         /** VehicleDriverSummary */
         VehicleDriverSummary: {
@@ -13085,6 +13282,44 @@ export interface components {
             /** Withdrawn At */
             withdrawn_at: string | null;
         };
+        /** DriverAccountSetupRead */
+        app__schemas__driver_applications__DriverAccountSetupRead: {
+            /**
+             * Application Id
+             * Format: uuid
+             */
+            application_id: string;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "pending" | "used" | "superseded";
+        };
+        /**
+         * DriverAccountSetupRead
+         * @description The application's latest account setup link (never the link itself).
+         */
+        app__schemas__drivers__DriverAccountSetupRead: {
+            /** Expires At */
+            expires_at?: string | null;
+            /** Sent At */
+            sent_at?: string | null;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "none" | "sent" | "expired" | "used";
+        };
     };
     responses: never;
     parameters: never;
@@ -13094,6 +13329,40 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    admin_list_record_activity_api_v1_admin_activity_get: {
+        parameters: {
+            query: {
+                record_type: "driver" | "campaign" | "company";
+                record_id: string;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecordActivityListResponse"];
+                };
+            };
+            /** @description Request validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     admin_list_advertiser_organizations_api_v1_admin_advertiser_organizations_get: {
         parameters: {
             query?: {
@@ -13439,6 +13708,7 @@ export interface operations {
                 vehicle_id?: string | null;
                 q?: string | null;
                 oldest_first?: boolean;
+                attention?: ("jobs_to_start" | "inactive_car" | "car_approval_expired") | null;
             };
             header?: never;
             path?: never;
@@ -13503,7 +13773,7 @@ export interface operations {
         parameters: {
             query: {
                 campaign_id: string;
-                service_city: string;
+                service_city?: string | null;
                 limit?: number;
                 offset?: number;
             };
@@ -14011,7 +14281,9 @@ export interface operations {
                 status?: components["schemas"]["CampaignStatus"] | "finished" | null;
                 q?: string | null;
                 oldest_first?: boolean;
-                pause?: ("budget" | "other") | null;
+                pause?: "budget" | null;
+                assignable?: boolean;
+                starts_or_ends_within_days?: number | null;
             };
             header?: never;
             path?: never;
@@ -14582,41 +14854,6 @@ export interface operations {
             };
         };
     };
-    admin_resume_campaign_api_v1_admin_campaigns__campaign_id__resume_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                campaign_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CampaignResumeRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AdminCampaignRead"];
-                };
-            };
-            /** @description Request validation failed */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
     admin_list_campaign_review_history_api_v1_admin_campaigns__campaign_id__review_history_get: {
         parameters: {
             query?: {
@@ -14965,7 +15202,6 @@ export interface operations {
                 driver_profile_id?: string | null;
                 oldest_first?: boolean;
                 include_staff_added?: boolean;
-                bank_check_waiting?: boolean;
             };
             header?: never;
             path?: never;
@@ -15045,79 +15281,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["DriverAccountSetupRead"];
-                };
-            };
-            /** @description Request validation failed */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    admin_review_driver_person_payee_api_v1_admin_driver_applications__application_id__person_payee_decision_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                application_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["PersonPayeeReviewDecisionCreate"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AdminPersonPayeeStageRead"];
-                };
-            };
-            /** @description Request validation failed */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    admin_review_driver_vehicle_api_v1_admin_driver_applications__application_id__vehicles__vehicle_id__submissions__submission_id__decision_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                application_id: string;
-                vehicle_id: string;
-                submission_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["VehicleReviewDecisionCreate"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AdminVehicleStageRead"];
+                    "application/json": components["schemas"]["app__schemas__driver_applications__DriverAccountSetupRead"];
                 };
             };
             /** @description Request validation failed */
@@ -15140,6 +15304,8 @@ export interface operations {
                 country_code?: string | null;
                 service_city?: string | null;
                 q?: string | null;
+                stage?: ("applied" | "approved" | "available" | "on_a_job") | null;
+                review?: ("person" | "bank_check") | null;
             };
             header?: never;
             path?: never;
@@ -15154,6 +15320,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DriverProfileListResponse"];
+                };
+            };
+            /** @description Request validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    admin_add_driver_api_v1_admin_drivers_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DriverApplicationCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminDriverProfileRead"];
                 };
             };
             /** @description Request validation failed */
@@ -15358,41 +15557,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AdminVehicleStageRead"];
-                };
-            };
-            /** @description Request validation failed */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    admin_create_driver_profile_api_v1_admin_drivers__user_id__profile_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                user_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["DriverProfileCreate"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AdminDriverProfileRead"];
                 };
             };
             /** @description Request validation failed */
@@ -16200,6 +16364,35 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ManualContactTaskRead"];
+                };
+            };
+            /** @description Request validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    staff_operations_summary_api_v1_admin_operations_summary_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OperationsSummaryRead"];
                 };
             };
             /** @description Request validation failed */
@@ -17777,6 +17970,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ReportArtifactDownloadRead"];
+                };
+            };
+            /** @description Request validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    admin_list_attention_trips_api_v1_admin_trips_get: {
+        parameters: {
+            query: {
+                attention: "not_reporting";
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminTripAttentionListRead"];
                 };
             };
             /** @description Request validation failed */

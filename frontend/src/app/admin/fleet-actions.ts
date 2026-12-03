@@ -2,27 +2,22 @@
 
 import { publicActionError } from "@/lib/api/public-action-error";
 import { revalidatePath } from "next/cache";
-import { redirect, unstable_rethrow } from "next/navigation";
+import { unstable_rethrow } from "next/navigation";
 import { z } from "zod";
 import { createApiClient } from "@/lib/api/client";
 import { ApiError } from "@/lib/api/errors";
 import { getSessionToken } from "@/lib/auth/session";
 import { requireRole } from "@/lib/auth/current-user";
+import type { ActionResult } from "@/components/staff/action-dialog";
 
-export interface AdminActionState {
-  error?: string;
-  saved?: boolean;
-}
-
-function toState(error: unknown): AdminActionState {
+function toState(error: unknown): { error: string } {
   if (error instanceof ApiError)
     return {
       error: publicActionError(error, {
-        VEHICLE_APPROVAL_REQUIRED:
-          "Use the car document review to approve this car. For an expired approval, changed car details or rejected documents, ask the driver for a fresh submission from Profile.",
+        VEHICLE_APPROVAL_REQUIRED: "The car's documents need approving first.",
       }),
     };
-  return { error: "Could not reach the server." };
+  return { error: "Couldn't reach the server. Try again." };
 }
 
 // --- driver profiles ---------------------------------------------------------
@@ -43,66 +38,58 @@ const createDriverSchema = z.object({
     .pipe(z.string().length(2, "Enter a two-letter country code, e.g. NG for Nigeria.").nullable()),
 });
 
-export async function createDriverProfileAction(
-  _prev: AdminActionState,
-  formData: FormData,
-): Promise<AdminActionState> {
-  const parsed = createDriverSchema.safeParse({
-    user_id: formData.get("user_id"),
-    license_number: formData.get("license_number") ?? "",
-    service_city: formData.get("service_city") ?? "",
-    country_code: formData.get("country_code") ?? "",
-  });
-  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Invalid input" };
-  const { user_id, ...profile } = parsed.data;
-  try {
-    const api = createApiClient(await getSessionToken());
-    await api.POST("/api/v1/admin/drivers/{user_id}/profile", {
-      params: { path: { user_id } },
-      body: { ...profile, onboarding_status: "active" },
-    });
-  } catch (error) {
-    unstable_rethrow(error);
-    return toState(error);
-  }
-  revalidatePath("/admin/drivers");
-  revalidatePath("/admin/drivers/[driverId]", "page");
-  revalidatePath("/admin/drivers/applicant/[applicationId]", "page");
-  redirect("/admin/drivers");
-}
-
-const onboardingSchema = z.object({
-  driverProfileId: z.string().uuid(),
-  status: z.enum(["pending", "active", "suspended", "rejected"]),
+const addDriverSchema = z.object({
+  full_name: z.string().trim().min(1, "Enter a full name.").max(255),
+  email: z.string().trim().toLowerCase().email("Enter a valid email."),
+  phone: z
+    .string()
+    .trim()
+    .max(32)
+    .transform((v) => (v === "" ? null : v)),
+  service_city: z.string().trim().min(1, "Enter a city.").max(128),
 });
 
-export async function updateDriverOnboardingAction(
-  input: z.input<typeof onboardingSchema>,
-): Promise<AdminActionState> {
-  const parsed = onboardingSchema.safeParse(input);
-  if (!parsed.success) return { error: "Invalid request" };
+/**
+ * Add driver starts the same application Apply does: the driver is emailed the normal link
+ * and finishes their details, documents and car there. Lands on the new driver's page.
+ */
+export async function addDriverAction(formData: FormData): Promise<ActionResult> {
+  const field = (name: string) => formData.get(name) ?? "";
+  const parsed = addDriverSchema.safeParse({
+    full_name: field("full_name"),
+    email: field("email"),
+    phone: field("phone"),
+    service_city: field("service_city"),
+  });
+  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Check the details." };
+  let driverId: string | undefined;
   try {
-    const api = createApiClient(await getSessionToken());
-    await api.PATCH("/api/v1/admin/drivers/{driver_profile_id}", {
-      params: { path: { driver_profile_id: parsed.data.driverProfileId } },
-      body: { onboarding_status: parsed.data.status },
+    const { data } = await createApiClient(await getSessionToken()).POST("/api/v1/admin/drivers", {
+      body: parsed.data,
     });
+    driverId = data?.id;
   } catch (error) {
-    unstable_rethrow(error);
-    return toState(error);
+    if (error instanceof ApiError)
+      return {
+        error: publicActionError(error, {
+          DUPLICATE_EMAIL: "That email already has a login.",
+          EMAIL_NOT_CONFIGURED: "Email isn't set up, so the application link can't be sent.",
+        }),
+      };
+    return { error: "Couldn't reach the server. Try again." };
   }
-  revalidatePath("/admin/drivers");
-  revalidatePath("/admin/drivers/[driverId]", "page");
-  revalidatePath("/admin/drivers/applicant/[applicationId]", "page");
-  return {};
+  if (!driverId) return { error: "Couldn't reach the server. Try again." };
+  revalidatePath("/admin/drivers", "layout");
+  return {
+    done: `Application link sent to ${parsed.data.email}`,
+    next: `/admin/drivers/${driverId}`,
+  };
 }
 
 // --- vehicles ------------------------------------------------------------------
 
-export async function updateDriverDetailsAction(
-  _prev: AdminActionState,
-  formData: FormData,
-): Promise<AdminActionState> {
+/** Edit a driver's city, country and licence number. */
+export async function editDriverAction(formData: FormData): Promise<ActionResult> {
   await requireRole("admin");
   const parsed = createDriverSchema
     .extend({
@@ -111,7 +98,6 @@ export async function updateDriverDetailsAction(
         .trim()
         .max(128)
         .transform((v) => (v === "" ? null : v)),
-      service_city: z.string().trim().min(1, "Enter the city this driver drives in").max(128),
     })
     .safeParse({
       user_id: formData.get("driver_profile_id"),
@@ -134,9 +120,8 @@ export async function updateDriverDetailsAction(
     unstable_rethrow(error);
     return toState(error);
   }
-  revalidatePath("/admin/drivers");
-  revalidatePath("/admin/drivers/[driverId]", "page");
-  return { saved: true };
+  revalidatePath("/admin/drivers", "layout");
+  return { done: "Details saved" };
 }
 
 const createVehicleSchema = z.object({
@@ -170,66 +155,60 @@ const createVehicleSchema = z.object({
     .transform((v) => (v === "" ? null : v)),
 });
 
-export async function createVehicleAction(
-  _prev: AdminActionState,
-  formData: FormData,
-): Promise<AdminActionState> {
+/** Add a car to a driver. */
+export async function addCarAction(formData: FormData): Promise<ActionResult> {
   const parsed = createVehicleSchema.safeParse({
     user_id: formData.get("user_id"),
     plate_number: formData.get("plate_number"),
     plate_country_code: formData.get("plate_country_code") ?? "NG",
-    vehicle_type: formData.get("vehicle_type"),
+    vehicle_type: formData.get("vehicle_type") ?? "car",
     make: formData.get("make") ?? "",
     model: formData.get("model") ?? "",
     year: formData.get("year") ?? "",
     color: formData.get("color") ?? "",
   });
-  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Invalid input" };
+  if (!parsed.success)
+    return { error: parsed.error.issues[0]?.message ?? "Check the car details." };
   const { user_id, ...vehicle } = parsed.data;
-  let driverProfileId: string | undefined;
   try {
-    const api = createApiClient(await getSessionToken());
-    const { data } = await api.POST("/api/v1/admin/drivers/{user_id}/vehicles", {
-      params: { path: { user_id } },
-      body: { ...vehicle, status: "active" },
-    });
-    driverProfileId = data?.driver_profile_id;
+    await createApiClient(await getSessionToken()).POST(
+      "/api/v1/admin/drivers/{user_id}/vehicles",
+      {
+        params: { path: { user_id } },
+        body: { ...vehicle, status: "active" },
+      },
+    );
   } catch (error) {
     unstable_rethrow(error);
     return toState(error);
   }
-  revalidatePath("/admin/drivers");
-  revalidatePath("/admin/drivers/[driverId]", "page");
-  revalidatePath("/admin/drivers/applicant/[applicationId]", "page");
-  redirect(
-    driverProfileId
-      ? `/admin/drivers/${driverProfileId}#cars`
-      : "/admin/drivers?source=cars&tab=active",
-  );
+  revalidatePath("/admin/drivers", "layout");
+  revalidatePath("/admin/cars");
+  return { done: `${vehicle.plate_number} added` };
 }
 
 const vehicleStatusSchema = z.object({
-  vehicleId: z.string().uuid(),
-  status: z.enum(["pending", "active", "inactive", "suspended"]),
+  vehicle_id: z.string().uuid(),
+  status: z.enum(["active", "inactive", "suspended"]),
+  plate: z.string().max(64),
 });
 
-export async function updateVehicleStatusAction(
-  input: z.input<typeof vehicleStatusSchema>,
-): Promise<AdminActionState> {
-  const parsed = vehicleStatusSchema.safeParse(input);
-  if (!parsed.success) return { error: "Invalid request" };
+const CAR_DONE = { active: "restored", inactive: "retired", suspended: "suspended" } as const;
+
+/** Suspend, retire or restore a car. */
+export async function carStatusAction(formData: FormData): Promise<ActionResult> {
+  const parsed = vehicleStatusSchema.safeParse(Object.fromEntries(formData));
+  if (!parsed.success) return { error: "This changed since you opened it. Reload the page." };
   try {
-    const api = createApiClient(await getSessionToken());
-    await api.PATCH("/api/v1/admin/vehicles/{vehicle_id}", {
-      params: { path: { vehicle_id: parsed.data.vehicleId } },
+    await createApiClient(await getSessionToken()).PATCH("/api/v1/admin/vehicles/{vehicle_id}", {
+      params: { path: { vehicle_id: parsed.data.vehicle_id } },
       body: { status: parsed.data.status },
     });
   } catch (error) {
     unstable_rethrow(error);
     return toState(error);
   }
-  revalidatePath("/admin/drivers");
-  revalidatePath("/admin/drivers/[driverId]", "page");
-  revalidatePath("/admin/drivers/applicant/[applicationId]", "page");
-  return {};
+  revalidatePath("/admin/drivers", "layout");
+  revalidatePath("/admin/cars");
+  return { done: `${parsed.data.plate} ${CAR_DONE[parsed.data.status]}` };
 }

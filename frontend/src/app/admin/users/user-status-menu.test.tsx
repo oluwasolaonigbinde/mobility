@@ -75,3 +75,12 @@ it("takes the staff page's button style when one is given", () => {
   );
   expect(screen.getByRole("button", { name: "Suspend" })).toHaveClass("staff-btn");
 });
+
+it("asks for an empty password in its own words, not the browser's", async () => {
+  const user = userEvent.setup();
+  render(<UserStatusMenu userId="target" userLabel="Ada Admin" role="admin" status="suspended" />);
+  await user.click(screen.getByRole("button", { name: "Restore" }));
+  await user.click(screen.getByRole("button", { name: "Confirm reactivation" }));
+  expect(screen.getByRole("alert")).toHaveTextContent("Enter your current password.");
+  expect(update).not.toHaveBeenCalled();
+});

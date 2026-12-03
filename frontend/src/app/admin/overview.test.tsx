@@ -132,11 +132,12 @@ describe("Overview", () => {
   it("names what needs attention, who owns it and since when", async () => {
     render(await OverviewPage());
     const list = within(screen.getByRole("region", { name: "Needs attention" }));
-    expect(
-      list.getByRole("link", { name: /2 suspicious trips past the 7-day review/ }),
-    ).toHaveAttribute("href", "/admin/compliance?source=trips");
-    // Counts with no exact list are plain text, not links.
-    expect(list.queryByRole("link", { name: /inactive/ })).toBeNull();
+    // A count links only to its exact list.
+    expect(list.queryByRole("link", { name: /suspicious trips/ })).toBeNull();
+    expect(list.getByRole("link", { name: /inactive for 7 days/ })).toHaveAttribute(
+      "href",
+      "/admin/cars?tab=inactive",
+    );
     expect(list.getByText("Compliance · since Sat 21 Nov")).toBeVisible();
     expect(list.getByText("1 car inactive for 7 days")).toBeVisible();
     expect(list.getByText("Operations")).toBeVisible();
@@ -154,7 +155,7 @@ describe("Overview", () => {
     const campaigns = screen.getByRole("list", { name: "Campaigns by stage" });
     expect(within(campaigns).getByRole("link", { name: /14\s*Active/ })).toHaveAttribute(
       "href",
-      "/admin/campaigns?tab=live&source=active",
+      "/admin/campaigns?tab=active",
     );
     expect(
       within(campaigns)
@@ -162,12 +163,22 @@ describe("Overview", () => {
         .map((stop) => stop.textContent),
     ).toEqual(["3In review", "2Approved", "14Active", "1Paused", "40Ended"]);
     expect(within(campaigns).queryByRole("link", { name: /Ended/ })).toBeNull();
+    expect(within(campaigns).queryByRole("link", { name: /In review/ })).toBeNull();
     const drivers = screen.getByRole("list", { name: "Drivers by stage" });
     expect(within(drivers).getByRole("link", { name: /9\s*Applied/ })).toHaveAttribute(
       "href",
-      "/admin/drivers?tab=applicants",
+      "/admin/drivers",
     );
-    expect(within(drivers).getAllByRole("link")).toHaveLength(1);
+    expect(
+      within(drivers)
+        .getAllByRole("link")
+        .map((link) => link.getAttribute("href")),
+    ).toEqual([
+      "/admin/drivers",
+      "/admin/drivers?tab=approved",
+      "/admin/drivers?tab=available",
+      "/admin/drivers?tab=on_a_job",
+    ]);
 
     mocks.get.mockResolvedValue({
       data: summary({ pipelines: { campaigns: null, drivers: null } }),

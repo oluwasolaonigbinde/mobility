@@ -2,7 +2,7 @@
 
 from uuid import UUID
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import InstrumentedAttribute
 from sqlalchemy.sql.elements import ColumnElement
@@ -29,6 +29,15 @@ async def grouped_counts(
     return {identity: count for identity, count in rows.all()}
 
 
+async def _present(
+    session: AsyncSession,
+    column: InstrumentedAttribute[UUID],
+    identities: list[UUID],
+    *filters: ColumnElement[bool],
+) -> set[UUID]:
+    return set(await grouped_counts(session, column, identities, *filters))
+
+
 async def campaign_list_counts(session: AsyncSession, identities: list[UUID]) -> dict:
     assignments = await grouped_counts(session, CampaignAssignment.campaign_id, identities)
     zones = await grouped_counts(
@@ -38,6 +47,64 @@ async def campaign_list_counts(session: AsyncSession, identities: list[UUID]) ->
         identity: {
             "assignment_count": assignments.get(identity, 0),
             "target_zone_count": zones.get(identity, 0),
+        }
+        for identity in identities
+    }
+
+
+async def campaign_matching_facts(session: AsyncSession, identities: list[UUID]) -> dict:
+    """Matching readiness and job counts for a page of campaigns (staff only).
+
+    Readiness reads existing rows only: approved artwork, a pay rule in effect,
+    a financial authorization in effect (funded) and a recorded production
+    start. Offered jobs count only offers not yet expired."""
+    from app.models.billing import CampaignFinancialAuthorization, ProductionStart
+    from app.models.payout import CampaignPayoutRuleRevision
+
+    now = func.now()
+    jobs: dict[str, dict[UUID, int]] = {
+        "offered": await grouped_counts(
+            session,
+            CampaignAssignment.campaign_id,
+            identities,
+            CampaignAssignment.status == "offered",
+            or_(CampaignAssignment.expires_at.is_(None), CampaignAssignment.expires_at > now),
+        ),
+        **{
+            job_status: await grouped_counts(
+                session,
+                CampaignAssignment.campaign_id,
+                identities,
+                CampaignAssignment.status == job_status,
+            )
+            for job_status in ("accepted", "active")
+        },
+    }
+    artwork = await _present(
+        session, CampaignCreative.campaign_id, identities, CampaignCreative.status == "approved"
+    )
+    pay_terms = await _present(
+        session,
+        CampaignPayoutRuleRevision.campaign_id,
+        identities,
+        CampaignPayoutRuleRevision.effective_from <= now,
+    )
+    funded = await _present(
+        session,
+        CampaignFinancialAuthorization.campaign_id,
+        identities,
+        CampaignFinancialAuthorization.effective_from <= now,
+    )
+    started = await _present(session, ProductionStart.campaign_id, identities)
+    return {
+        identity: {
+            "readiness": {
+                "artwork_approved": identity in artwork,
+                "pay_terms_published": identity in pay_terms,
+                "funded": identity in funded,
+                "production_started": identity in started,
+            },
+            "job_counts": {key: counts.get(identity, 0) for key, counts in jobs.items()},
         }
         for identity in identities
     }

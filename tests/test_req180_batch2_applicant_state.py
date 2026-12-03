@@ -69,7 +69,7 @@ def test_details_states_follow_the_latest_submission_and_its_review(
         db_sessionmaker, email="state-details-admin@example.com", password=PASSWORD
     )
     rejected = db_client.post(
-        f"/api/v1/admin/driver-applications/{application.id}/person-payee-decision",
+        f"/api/v1/admin/drivers/{application.driver_profile_id}/documents/person-payee-decision",
         headers=auth_headers(db_client, admin.email, PASSWORD),
         json={
             "submission_id": _current_submission_id(db_sessionmaker, application.driver_profile_id),
@@ -150,7 +150,9 @@ def test_car_states_and_the_link_closes_after_final_approval(db_client, db_sessi
     ).json()
     assert _state(db_client, token) == ("car", "car_in_review", None)
     rejected = db_client.post(
-        _decision_path(application.id, submitted["vehicle_id"], submitted["submission_id"]),
+        _decision_path(
+            application.driver_profile_id, submitted["vehicle_id"], submitted["submission_id"]
+        ),
         headers=auth_headers(db_client, admin.email, PASSWORD),
         json={
             "client_request_id": str(uuid4()),

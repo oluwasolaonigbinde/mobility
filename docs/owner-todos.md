@@ -121,6 +121,18 @@ and remind the owner of the open ones at each update. Last updated 2 Dec 2026.
   - **Cross-department flow tests:** the two end-to-end tests stop at job
     start (driver flow) and at campaign approval (advertiser flow); the money
     steps are to be covered in round 3.
+- [ ] **Round 2 questions and follow-ups.**
+  - **Tell a driver when a car's approval expires on a job?** The existing
+    notice could be reused. Recommended yes; not built until you say so.
+  - **What a finally rejected applicant is told** is a client question
+    (REQ-352). Until it is answered, nothing is sent.
+  - **Car approval end date:** it now comes from the earliest document expiry
+    date the reviewer records (amends your 2 Sep decision, D31; an approval
+    already could not outlast a document's expiry). Say so if Compliance
+    should keep choosing a separate end date on the screen.
+  - **Find cars on demo data:** every seeded car already has a job, so Find
+    cars lists candidates only for newly approved drivers or after an offer
+    is withdrawn. Say so if the demo data should carry a few free cars.
 
 ## Domain (REQ-033, REQ-043)
 

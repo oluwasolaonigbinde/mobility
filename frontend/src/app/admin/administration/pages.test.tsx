@@ -34,7 +34,7 @@ vi.mock("./staff/[userId]/departments-form", () => ({
   ),
 }));
 vi.mock("../users/new/create-user-form", () => ({
-  CreateUserForm: ({ fixedRole }: { fixedRole: string }) => <p>Create form for {fixedRole}</p>,
+  CreateUserForm: () => <p>Create staff form</p>,
 }));
 vi.mock("../payouts/automatic/controls", () => ({
   ResolveAlertForm: ({ alertId }: { alertId: string }) => <p>Follow-up form {alertId}</p>,
@@ -282,7 +282,7 @@ it("adds staff with the staff form under Administration", async () => {
   render(await AddStaffPage());
   expect(screen.getByRole("heading", { level: 2, name: "Add staff" })).toBeVisible();
   expect(screen.queryByRole("navigation", { name: "Breadcrumb" })).toBeNull();
-  expect(screen.getByText("Create form for admin")).toBeVisible();
+  expect(screen.getByText("Create staff form")).toBeVisible();
 });
 
 describe("Activity", () => {

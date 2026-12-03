@@ -734,6 +734,7 @@ async def review_application_person_payee(
             actor_user_id=actor_user_id,
             source_entity_type="driver_kyc_submission",
             source_entity_id=original_submission.id,
+            settings=settings,
         )
         return PersonPayeeView(
             original_submission,
@@ -844,6 +845,7 @@ async def review_application_person_payee(
         actor_user_id=actor_user_id,
         source_entity_type="driver_kyc_submission",
         source_entity_id=submission.id,
+        settings=settings,
     )
     return PersonPayeeView(
         submission,
@@ -875,6 +877,7 @@ async def _reconcile_review_eligibility(
     actor_user_id: UUID,
     source_entity_type: str,
     source_entity_id: UUID,
+    settings: Settings,
 ) -> None:
     from app.services.vehicle_onboarding import (
         reconcile_application_approval,
@@ -888,6 +891,7 @@ async def _reconcile_review_eligibility(
             actor_user_id=actor_user_id,
             source_entity_type=source_entity_type,
             source_entity_id=source_entity_id,
+            settings=settings,
         )
     else:
         await reconcile_driver_work_eligibility(session, driver_profile_id=driver_profile_id)

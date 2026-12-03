@@ -64,6 +64,9 @@ class AutomaticPayoutAlertRead(BaseModel):
     resolved_at: datetime | None
     resolved_by_name: str | None
     resolution_note: str | None
+    # REQ-346 round 2: the list a tracking alert opens and its live size.
+    list: Literal["trips_not_reporting"] | None = None
+    live_count: int | None = None
 
 
 class AutomaticPayoutAlertListRead(BaseModel):

@@ -190,3 +190,26 @@ class TripEvidenceReconcileResponse(BaseModel):
     receipt_key_version: int
     receipt_signature: str
     duplicate: bool
+
+
+class AdminTripAttentionRead(BaseModel):
+    """A trip on the Operations "Trips not reporting" list (REQ-346 round 2)."""
+
+    id: UUID
+    status: TripSessionStatus
+    driver_profile_id: UUID
+    driver_name: str
+    campaign_id: UUID
+    campaign_name: str
+    vehicle_id: UUID
+    vehicle_plate: str
+    started_at: datetime
+    ended_at: datetime | None
+    last_location_at: datetime | None
+
+
+class AdminTripAttentionListRead(BaseModel):
+    items: list[AdminTripAttentionRead]
+    total: int
+    limit: int
+    offset: int

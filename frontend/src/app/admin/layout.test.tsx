@@ -10,6 +10,9 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@/lib/auth/current-user", () => ({ requireRole: mocks.guard }));
 vi.mock("@/lib/api/client", () => ({ createApiClient: () => ({ GET: mocks.get }) }));
 vi.mock("@/lib/auth/session", () => ({ getSessionToken: async () => "token" }));
+vi.mock("next/headers", () => ({
+  cookies: async () => ({ get: () => ({ value: "compliance" }) }),
+}));
 vi.mock("next/navigation", () => ({
   redirect: (path: string) => {
     throw new Error(`redirect:${path}`);

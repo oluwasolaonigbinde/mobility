@@ -147,3 +147,11 @@ it("shows the shared busy copy when cancellation authority is locked", async () 
     error: "This page is busy. Try again in a moment.",
   });
 });
+
+it.each([
+  ["CAMPAIGN_FINISHED", "This campaign has ended."],
+  ["CAMPAIGN_CANCELLATION_NOT_AVAILABLE", "This campaign can't be cancelled now."],
+])("words %s plainly", async (code, error) => {
+  mocks.cancel.mockRejectedValue(new ApiError(409, { code, message: "Internal detail" }));
+  expect(await cancelWholeCampaign(input)).toEqual({ error });
+});

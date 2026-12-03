@@ -116,6 +116,34 @@ describe("DataTable", () => {
     );
   });
 
+  it("keeps each cell's content in one element, so a phone puts it beside its label", () => {
+    render(
+      <DataTable
+        caption="Reviews"
+        columns={[
+          { key: "name", header: "Name", cell: () => "Ada" },
+          {
+            key: "what",
+            header: "Review",
+            cell: () => (
+              <>
+                Car<span>KJA-123</span>
+              </>
+            ),
+          },
+          { key: "due", header: "Review by", cell: () => null },
+        ]}
+        rows={[{}]}
+        rowKey={() => "1"}
+        empty="None"
+      />,
+    );
+    const [, what, due] = screen.getAllByRole("cell");
+    expect(what!.childNodes).toHaveLength(1);
+    // The stylesheet hides a cell whose one element is empty.
+    expect(due!.firstElementChild).toBeEmptyDOMElement();
+  });
+
   it("shows the empty state instead of an empty table", () => {
     render(
       <DataTable
@@ -172,7 +200,7 @@ describe("TableToolbar", () => {
     expect(screen.queryByRole("searchbox")).toBeNull();
     expect(screen.queryByLabelText("From")).toBeNull();
     expect(screen.queryByRole("link")).toBeNull();
-    expect(screen.getByRole("button", { name: "Show" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Search" })).toBeVisible();
   });
 
   it("applies each change at once when asked, with no Show button", () => {
@@ -195,7 +223,7 @@ describe("TableToolbar", () => {
         ]}
       />,
     );
-    expect(screen.queryByRole("button", { name: "Show" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Search" })).toBeNull();
     fireEvent.change(screen.getByLabelText("Department"), { target: { value: "finance" } });
     expect(submit).toHaveBeenCalledTimes(1);
     submit.mockRestore();

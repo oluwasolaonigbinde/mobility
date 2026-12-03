@@ -4,7 +4,7 @@ import re
 from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
-from sqlalchemy import and_, func, or_, select
+from sqlalchemy import String, and_, cast, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
@@ -683,6 +683,31 @@ async def current_driver_contact_state(
     return phone, consent
 
 
+OFFER_CONTACT_EVENT_PREFIX = "assignment:offered:v1:"
+
+
+def contact_task_still_needed(now: datetime):
+    """Open contact work: an offer's call is needed only while the offer is
+    still open (not withdrawn, declined, accepted or past its expiry). Other
+    tasks are unaffected. The open list and its count both use this."""
+    from app.models.campaign_assignment import CampaignAssignment, CampaignAssignmentStatus
+
+    offer_open = (
+        select(CampaignAssignment.id)
+        .where(
+            ManualDriverContactTask.event_key
+            == OFFER_CONTACT_EVENT_PREFIX + cast(CampaignAssignment.id, String),
+            CampaignAssignment.status == CampaignAssignmentStatus.OFFERED.value,
+            or_(CampaignAssignment.expires_at.is_(None), CampaignAssignment.expires_at > now),
+        )
+        .correlate(ManualDriverContactTask)
+        .exists()
+    )
+    return or_(
+        ~ManualDriverContactTask.event_key.startswith(OFFER_CONTACT_EVENT_PREFIX), offer_open
+    )
+
+
 async def list_manual_driver_contact_tasks(
     session: AsyncSession,
     *,
@@ -727,7 +752,9 @@ async def list_manual_driver_contact_tasks(
         base = base.where(ManualDriverContactTask.driver_profile_id == driver_profile_id)
     if open_only:
         base = base.where(
-            ManualDriverContactTask.status == "open", ManualDriverContactTask.completed_at.is_(None)
+            ManualDriverContactTask.status == "open",
+            ManualDriverContactTask.completed_at.is_(None),
+            contact_task_still_needed(await database_clock(session)),
         )
     if not history:
         base = base.where(visible)

@@ -16,6 +16,9 @@ const names: Record<StaffIconName, PortalIconName> = {
   support: "lifebuoy",
   enquiries: "mail",
   companies: "building",
+  today: "home",
+  cars: "car",
+  reviews: "inbox",
 };
 
 /** Staff menu and workspace icons, drawn from the one portal icon set. */

@@ -363,14 +363,29 @@ async def review_installation_evidence(
     await acquire_work_eligibility_lock(
         session, driver_profile_id=context[1], vehicle_id=context[2]
     )
-    await session.scalar(select(Campaign).where(Campaign.id == campaign_id).with_for_update())
+    campaign = await session.scalar(
+        select(Campaign).where(Campaign.id == campaign_id).with_for_update()
+    )
     submission = await session.scalar(
         select(InstallationEvidenceSubmission)
         .where(InstallationEvidenceSubmission.id == submission_id)
         .with_for_update()
     )
-    assert submission is not None
-    await _assignment_context(session, assignment_id=submission.assignment_id, lock=True)
+    assert campaign is not None and submission is not None
+    assignment, _, _ = await _assignment_context(
+        session, assignment_id=submission.assignment_id, lock=True
+    )
+    # Photos of a cancelled or ended campaign, or of a job no longer accepted
+    # or active, take no decision (as artwork; walk fault 3).
+    from app.services.campaigns import ensure_campaign_open_for_review
+
+    ensure_campaign_open_for_review(campaign, now=await database_clock(session))
+    if assignment.status not in {"accepted", "active"}:
+        raise _error(
+            "JOB_NOT_OPEN",
+            "This job was cancelled or has ended, so its photos cannot be decided",
+            status.HTTP_409_CONFLICT,
+        )
     if submission.status != InstallationEvidenceStatus.PENDING_REVIEW.value:
         raise _error(
             "INSTALLATION_EVIDENCE_ALREADY_REVIEWED",
@@ -483,12 +498,9 @@ async def _activate_approved_installation(
     except AppError as exc:
         if exc.status_code in {401, 403, 404}:
             raise
-        return AssignmentReadinessRead(
-            assignment_id=assignment_id,
-            ready=False,
-            blocker_code=exc.code,
-            message=exc.message,
-        )
+        from app.services.campaign_assignments import activation_blocker
+
+        return activation_blocker(assignment_id, exc)
     return AssignmentReadinessRead(
         assignment_id=assignment_id,
         ready=True,

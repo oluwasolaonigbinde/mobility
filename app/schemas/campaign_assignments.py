@@ -176,6 +176,13 @@ class CampaignAssignmentRead(AssignmentLifecycleReadMixin, BaseModel):
     vehicle: AssignmentVehicleSummary | None = None
     events: list[CampaignActivationEventRead] | None = None
     activity_flags: list["AssignmentActivityFlagRead"] | None = None
+    readiness: AssignmentReadinessRead | None = None
+    # `attention=jobs_to_start` only: when the job's newest approved photos
+    # were approved (the order that list uses).
+    photos_approved_at: datetime | None = None
+    # Only on `attention=car_approval_expired` rows: when the car's approval
+    # ended (the value the expiry predicate reads).
+    car_approval_valid_until: datetime | None = None
 
 
 class DriverCampaignAssignmentRead(BaseModel):

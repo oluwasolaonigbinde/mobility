@@ -69,6 +69,10 @@ export function DepartmentsForm({
         pending={pending}
         error={error}
         onConfirm={() => {
+          if (!password) {
+            setError("Enter your password.");
+            return;
+          }
           startTransition(async () => {
             const result = await updateStaffDepartmentsAction({
               userId,

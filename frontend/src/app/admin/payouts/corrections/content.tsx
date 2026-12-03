@@ -145,10 +145,7 @@ export default async function Corrections({ query }: { query: MoneyQuery }) {
               <ul aria-label="Trip pay changes" className="mt-4 space-y-3">
                 {trips.map((trip) => (
                   <li key={trip.id}>
-                    <Link
-                      className="underline"
-                      href={`/admin/drivers/${trip.driverId}?trip=${trip.id}#trips-and-pay`}
-                    >
+                    <Link className="underline" href={`/admin/drivers/${trip.driverId}?tab=trips`}>
                       {driverNames.get(trip.driverId) ?? "Driver name unavailable"}
                     </Link>
                     <p>

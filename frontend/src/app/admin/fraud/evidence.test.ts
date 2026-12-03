@@ -1,10 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  evidenceVerificationId,
-  matchedTripIds,
-  readableEvidence,
-  tripReviewReason,
-} from "./evidence";
+import { matchedTripIds, readableEvidence, tripReviewLines, tripReviewReason } from "./evidence";
 
 describe("readableEvidence", () => {
   it("reads each detector's evidence as a sentence", () => {
@@ -44,7 +39,7 @@ describe("readableEvidence", () => {
     ).toEqual(["Ended 40 m from where it started after 12.5 km"]);
     expect(
       readableEvidence({ exclusion_zone_distance_m: 820, exclusion_zone_seconds: 95 }),
-    ).toEqual(["820 m, 95 s inside an excluded area"]);
+    ).toEqual(["820 m, 95 s in an excluded area"]);
   });
 
   it("hides seed bookkeeping and keeps unknown evidence readable", () => {
@@ -58,7 +53,6 @@ describe("readableEvidence", () => {
         staff_context: "Car parked outside",
       }),
     ).toEqual(["no wrap", "Staff note: Car parked outside"]);
-    expect(evidenceVerificationId({ verification_id: "check-1" })).toBe("check-1");
     expect(readableEvidence(null)).toEqual([]);
     expect(readableEvidence({ demo: true })).toEqual([]);
     expect(
@@ -91,10 +85,10 @@ describe("readableEvidence", () => {
       "2 location points timed in the future",
     ]);
     expect(readableEvidence({ exclusion_zone_seconds: 600 })).toEqual([
-      "10 min inside an excluded area",
+      "10 min in an excluded area",
     ]);
     expect(readableEvidence({ exclusion_zone_distance_m: 2400 })).toEqual([
-      "2.4 km inside an excluded area",
+      "2.4 km in an excluded area",
     ]);
   });
 
@@ -156,3 +150,24 @@ it.each([
   ["route_replay", "Route matches an earlier trip"],
   ["physical_spot_check_failed", "An in-person check found a problem"],
 ])("explains %s in plain words", (kind, label) => expect(tripReviewReason(kind)).toBe(label));
+
+describe("tripReviewLines", () => {
+  it("says the excluded-area reason once, as one line with its numbers", () => {
+    expect(
+      tripReviewLines("exclusion_zone_presence", {
+        exclusion_zone_distance_m: 1300,
+        exclusion_zone_seconds: 900,
+      }),
+    ).toEqual(["1.3 km, 15 min in an excluded area"]);
+  });
+
+  it("keeps the check's name when the numbers don't already say it", () => {
+    expect(tripReviewLines("exclusion_zone_presence", {})).toEqual([
+      "Driving recorded in an excluded area",
+    ]);
+    expect(tripReviewLines("impossible_speed", { max_observed_speed_mps: 50 })).toEqual([
+      "Speed higher than the review limit",
+      "Top speed 180 km/h",
+    ]);
+  });
+});

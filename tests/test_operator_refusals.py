@@ -121,7 +121,7 @@ def test_named_search_narrows_driver_vehicle_and_assignment_lists(db_sessionmake
                 q="   ",
             )
             return (
-                [profile.id for profile, _ in drivers],
+                [profile.id for profile, _user, _since in drivers],
                 driver_total,
                 [vehicle.id for vehicle, _, _ in vehicles],
                 vehicle_total,

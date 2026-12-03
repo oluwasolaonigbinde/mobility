@@ -1,10 +1,11 @@
 from datetime import datetime
-from typing import Any
+from typing import Any, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.models.driver import DriverOnboardingStatus
+from app.models.user import UserStatus
 
 
 def normalize_optional_text(value: str | None) -> str | None:
@@ -22,26 +23,6 @@ def normalize_optional_country_code(value: str | None) -> str | None:
     if len(normalized) != 2:
         raise ValueError("Country code must be two characters")
     return normalized
-
-
-class DriverProfileCreate(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    onboarding_status: DriverOnboardingStatus = DriverOnboardingStatus.PENDING
-    license_number: str | None = Field(default=None, max_length=128)
-    service_city: str | None = Field(default=None, max_length=128)
-    country_code: str | None = Field(default=None, min_length=2, max_length=2)
-    metadata: dict[str, Any] = Field(default_factory=dict)
-
-    @field_validator("license_number", "service_city")
-    @classmethod
-    def trim_optional_text(cls, value: str | None) -> str | None:
-        return normalize_optional_text(value)
-
-    @field_validator("country_code")
-    @classmethod
-    def uppercase_country_code(cls, value: str | None) -> str | None:
-        return normalize_optional_country_code(value)
 
 
 class DriverProfileAdminUpdate(BaseModel):
@@ -96,8 +77,38 @@ class DriverProfileRead(BaseModel):
     updated_at: datetime
 
 
+DriverStage = Literal[
+    "applied", "approved", "available", "on_a_job", "suspended", "not_approved", "other"
+]
+
+
+class DriverAccountSetupRead(BaseModel):
+    """The application's latest account setup link (never the link itself)."""
+
+    state: Literal["none", "sent", "expired", "used"]
+    sent_at: datetime | None = None
+    expires_at: datetime | None = None
+
+
+class DriverCurrentJobRead(BaseModel):
+    assignment_id: UUID
+    campaign_id: UUID
+    campaign_name: str
+    vehicle_id: UUID
+    plate: str
+    # Null until the job starts (accepted, waiting for photos).
+    started_at: datetime | None
+
+
 class AdminDriverProfileRead(DriverProfileRead):
     metadata: dict[str, Any] = Field(default_factory=dict)
+    login_status: UserStatus
+    stage: DriverStage
+    application_id: UUID | None = None
+    account_setup: DriverAccountSetupRead | None = None
+    waiting_since: datetime | None = None
+    # Set exactly when `stage` is `on_a_job`.
+    current_job: DriverCurrentJobRead | None = None
 
 
 class DriverProfileListResponse(BaseModel):

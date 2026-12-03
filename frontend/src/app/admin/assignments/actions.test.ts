@@ -3,7 +3,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   post: vi.fn(),
   get: vi.fn(),
-  redirect: vi.fn(),
   revalidatePath: vi.fn(),
 }));
 
@@ -13,124 +12,43 @@ vi.mock("@/lib/api/client", () => ({
   createApiClient: () => ({ POST: mocks.post, GET: mocks.get }),
 }));
 
-vi.mock("next/navigation", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("next/navigation")>()),
-  redirect: mocks.redirect,
-}));
-
 import { ApiError } from "@/lib/api/errors";
-import {
-  activateAssignmentAction,
-  cancelAssignmentAction,
-  createAssignmentAction,
-  listAssignmentRecommendationsAction,
-} from "./actions";
+import { campaignArtworkAction, cancelJobAction, offerJobAction, startJobAction } from "./actions";
 
-const ASSIGNMENT_ID = "00000000-0000-4000-8000-00000000000a";
+const id = "00000000-0000-4000-8000-000000000001";
+const JOB = "00000000-0000-4000-8000-00000000000a";
 
-describe("cancelAssignmentAction", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    mocks.post.mockResolvedValue({ data: {} });
-  });
+function form(values: Record<string, string>) {
+  const data = new FormData();
+  for (const [key, value] of Object.entries(values)) data.set(key, value);
+  return data;
+}
 
-  it("requires and trims the permanent removal reason", async () => {
-    await expect(cancelAssignmentAction(ASSIGNMENT_ID, "   ")).resolves.toEqual({
-      error: "A cancellation reason is required",
-    });
-    expect(mocks.post).not.toHaveBeenCalled();
-
-    await expect(
-      cancelAssignmentAction(ASSIGNMENT_ID, "  Vehicle removed from campaign scope  "),
-    ).resolves.toEqual({});
-    expect(mocks.post).toHaveBeenCalledWith(
-      "/api/v1/admin/campaign-assignments/{assignment_id}/cancel",
-      {
-        params: { path: { assignment_id: ASSIGNMENT_ID } },
-        body: { reason: "Vehicle removed from campaign scope" },
-      },
-    );
-    expect(mocks.revalidatePath).toHaveBeenCalledWith("/admin/campaigns");
-  });
-});
-
-describe("job start and recommendation failures", () => {
-  beforeEach(() => vi.resetAllMocks());
-  it("rejects an invalid job without sending a start", async () => {
-    expect(await activateAssignmentAction("invalid")).toEqual({
-      error: "Something went wrong. Refresh and try again.",
-    });
-    expect(mocks.post).not.toHaveBeenCalled();
-  });
-  it.each([true, false])("keeps failed activation honest (API refusal %s)", async (api) => {
-    mocks.post.mockRejectedValue(
-      api
-        ? new ApiError(409, { code: "NOT_READY", message: "raw details" })
-        : new Error("connection"),
-    );
-    expect(await activateAssignmentAction(ASSIGNMENT_ID)).toEqual({
-      error: api ? "That didn't work. Please try again." : "Could not reach the server.",
-    });
-    expect(mocks.revalidatePath).not.toHaveBeenCalled();
-  });
-  it.each([{ error: {} }, {}])(
-    "does not show candidates after an incomplete recommendation response",
-    async (response) => {
-      mocks.get.mockResolvedValue(response);
-      expect(
-        await listAssignmentRecommendationsAction({
-          campaign_id: ASSIGNMENT_ID,
-          service_city: "Abuja",
-        }),
-      ).toEqual({ error: "Could not load drivers and cars." });
-      expect(mocks.post).not.toHaveBeenCalled();
-    },
-  );
-  it.each([true, false])(
-    "reports failed recommendations without raw data (API %s)",
-    async (api) => {
-      mocks.get.mockRejectedValue(
-        api
-          ? new ApiError(403, { code: "FORBIDDEN", message: "raw driver data" })
-          : new Error("connection"),
-      );
-      expect(
-        await listAssignmentRecommendationsAction({
-          campaign_id: ASSIGNMENT_ID,
-          service_city: "Abuja",
-        }),
-      ).toEqual({
-        error: api ? "That didn't work. Please try again." : "Could not reach the server.",
-      });
-      expect(mocks.post).not.toHaveBeenCalled();
-    },
-  );
-});
-
-describe("createAssignmentAction", () => {
-  const id = "00000000-0000-4000-8000-000000000001";
-
+describe("offerJobAction", () => {
   function offer(expiry = "2026-11-19T00:00") {
-    const data = new FormData();
-    for (const field of ["campaign_id", "driver_profile_id", "vehicle_id", "creative_id"]) {
-      data.set(field, id);
-    }
-    data.set("expires_at", expiry);
-    data.set("recommendation_service_city", "Lagos");
-    data.set("recommendation_vehicle_type", "car");
-    data.set("recommendation_matching_version", "matching_v1");
-    data.set("recommendation_fingerprint", "a".repeat(64));
-    return data;
+    return form({
+      campaign_id: id,
+      driver_profile_id: id,
+      vehicle_id: id,
+      creative_id: id,
+      expires_at: expiry,
+      name: "Ada Obi",
+      recommendation_service_city: "Lagos",
+      recommendation_vehicle_type: "car",
+      recommendation_matching_version: "matching_v1",
+      recommendation_fingerprint: "a".repeat(64),
+    });
   }
 
   beforeEach(() => {
-    mocks.post.mockReset();
+    vi.resetAllMocks();
+    mocks.post.mockResolvedValue({ data: {} });
     vi.spyOn(Date, "now").mockReturnValue(Date.parse("2026-11-18T22:30:00Z"));
   });
   afterEach(() => vi.restoreAllMocks());
 
-  it("sends the chosen recommendation and converts midnight WAT to the prior UTC date", async () => {
-    await createAssignmentAction({}, offer());
+  it("sends the recommendation and converts midnight Nigeria time to UTC", async () => {
+    expect(await offerJobAction(offer())).toEqual({ done: "Offer sent to Ada Obi" });
     expect(mocks.post).toHaveBeenCalledWith("/api/v1/admin/campaign-assignments", {
       body: {
         campaign_id: id,
@@ -138,7 +56,6 @@ describe("createAssignmentAction", () => {
         vehicle_id: id,
         creative_id: id,
         expires_at: "2026-11-18T23:00:00.000Z",
-        notes: null,
         recommendation_context: {
           service_city: "Lagos",
           vehicle_type: "car",
@@ -147,101 +64,131 @@ describe("createAssignmentAction", () => {
         },
       },
     });
-    expect(mocks.redirect).toHaveBeenCalledWith(`/admin/campaigns/${id}#drivers`);
+    expect(mocks.revalidatePath).toHaveBeenCalledWith("/admin/drivers", "layout");
   });
 
-  it("checks the future boundary after converting from Nigeria time", async () => {
-    expect(await createAssignmentAction({}, offer("2026-11-18T23:30"))).toEqual({
-      error: "Choose a valid offer expiry in the future.",
+  it("sends a direct offer without recommendation context", async () => {
+    const data = offer();
+    for (const key of [...data.keys()].filter((key) => key.startsWith("recommendation_")))
+      data.delete(key);
+    await offerJobAction(data);
+    expect(mocks.post.mock.calls[0]?.[1].body.recommendation_context).toBeUndefined();
+  });
+
+  it("refuses an expiry that is not in the future", async () => {
+    expect(await offerJobAction(offer("2026-11-18T23:30"))).toEqual({
+      error: "Choose an expiry in the future.",
     });
     expect(mocks.post).not.toHaveBeenCalled();
   });
 
-  it("returns plain copy for incomplete recommendation evidence", async () => {
-    const form = offer();
-    form.delete("recommendation_vehicle_type");
-    expect(await createAssignmentAction({}, form)).toEqual({
+  it("asks for a current recommendation when its evidence is incomplete", async () => {
+    const data = offer();
+    data.delete("recommendation_vehicle_type");
+    expect(await offerJobAction(data)).toEqual({
       error: "Find drivers again and choose a current recommendation.",
     });
-    expect(mocks.post).not.toHaveBeenCalled();
   });
 
-  it("asks for an expiry when none was chosen", async () => {
-    const form = offer();
-    form.delete("expires_at");
-    expect(await createAssignmentAction({}, form)).toEqual({
-      error: "Choose a valid offer expiry in the future.",
-    });
-    expect(mocks.post).not.toHaveBeenCalled();
-  });
-
-  it("sends a manual offer without recommendation context", async () => {
-    const form = offer();
-    for (const field of [
-      "recommendation_service_city",
-      "recommendation_vehicle_type",
-      "recommendation_matching_version",
-      "recommendation_fingerprint",
-    ])
-      form.delete(field);
-    form.set("notes", "  Park near the gate  ");
-    await createAssignmentAction({}, form);
-    expect(mocks.post).toHaveBeenCalledWith("/api/v1/admin/campaign-assignments", {
-      body: expect.not.objectContaining({ recommendation_context: expect.anything() }),
-    });
-    expect(mocks.post.mock.calls[0]?.[1].body.notes).toBe("Park near the gate");
-  });
-
-  it("asks for shorter notes when they exceed 500 characters", async () => {
-    const form = offer();
-    form.set("notes", "x".repeat(501));
-    expect(await createAssignmentAction({}, form)).toEqual({
-      error: "Keep your notes to 500 characters or fewer.",
-    });
-    expect(mocks.post).not.toHaveBeenCalled();
-  });
-
-  it("asks for every offer choice when one is missing", async () => {
-    const form = offer();
-    form.delete("vehicle_id");
-    expect(await createAssignmentAction({}, form)).toEqual({
-      error: "Choose a campaign, driver, car and approved artwork.",
-    });
-    expect(mocks.post).not.toHaveBeenCalled();
-  });
-
-  it("reports an unreachable server without redirecting", async () => {
-    mocks.redirect.mockClear();
-    mocks.post.mockRejectedValueOnce(new TypeError("fetch failed"));
-    expect(await createAssignmentAction({}, offer())).toEqual({
-      error: "Could not reach the server.",
-    });
-    expect(mocks.redirect).not.toHaveBeenCalled();
+  it("asks for every choice when one is missing", async () => {
+    const data = offer();
+    data.delete("creative_id");
+    expect(await offerJobAction(data)).toEqual({ error: "Choose a campaign, car and artwork." });
   });
 
   it.each([
+    ["DRIVER_LOGIN_NOT_ACTIVE", "This driver's login isn't active."],
     ["FROZEN_PAYOUT_TERMS_REQUIRED", "Set pay terms that are in effect before offering jobs."],
-    ["STALE_RECOMMENDATION", "Find drivers again and choose a current recommendation."],
     [
-      "DRIVER_PERSON_PAYEE_NOT_APPROVED",
-      "Approve the driver’s identity and payment details first.",
+      "VEHICLE_BOOKED_FOR_THESE_DATES",
+      "This car already has a job on some of these dates. Choose another car.",
     ],
     ["UNRECOGNISED_CODE", "That didn't work. Please try again."],
-  ])("shows fixed copy for %s", async (code, error) => {
+  ])("refuses %s in plain words", async (code, error) => {
     mocks.post.mockRejectedValueOnce(new ApiError(409, { code, message: "Internal detail" }));
-    expect(await createAssignmentAction({}, offer())).toEqual({ error });
+    expect(await offerJobAction(offer())).toEqual({ error });
   });
 
-  it("keeps the driver-city recovery action", async () => {
-    mocks.post.mockRejectedValueOnce(
-      new ApiError(409, {
-        code: "DRIVER_SERVICE_AREA_REQUIRED",
-        message: "Internal detail",
-      }),
-    );
-    expect(await createAssignmentAction({}, offer())).toEqual({
-      cityRequiredForDriver: id,
-      error: "Add the driver’s city before sending a job offer.",
+  it("reports an unreachable server", async () => {
+    mocks.post.mockRejectedValueOnce(new TypeError("fetch failed"));
+    expect(await offerJobAction(offer())).toEqual({
+      error: "Couldn't reach the server. Try again.",
     });
+  });
+});
+
+describe("cancelJobAction and startJobAction", () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+    mocks.post.mockResolvedValue({ data: {} });
+  });
+
+  it("requires a reason and sends it trimmed", async () => {
+    expect(await cancelJobAction(form({ assignment_id: JOB, reason: "  " }))).toEqual({
+      error: "Enter a reason.",
+    });
+    expect(mocks.post).not.toHaveBeenCalled();
+    expect(await cancelJobAction(form({ assignment_id: JOB, reason: " Car sold " }))).toEqual({
+      done: "Job cancelled",
+    });
+    expect(mocks.post).toHaveBeenCalledWith(
+      "/api/v1/admin/campaign-assignments/{assignment_id}/cancel",
+      { params: { path: { assignment_id: JOB } }, body: { reason: "Car sold" } },
+    );
+  });
+
+  it("words a withdrawn offer as such, through the same cancel call", async () => {
+    expect(
+      await cancelJobAction(
+        form({ assignment_id: JOB, reason: "Found another car", intent: "withdraw" }),
+      ),
+    ).toEqual({ done: "Offer withdrawn" });
+    expect(mocks.post).toHaveBeenCalledWith(
+      "/api/v1/admin/campaign-assignments/{assignment_id}/cancel",
+      { params: { path: { assignment_id: JOB } }, body: { reason: "Found another car" } },
+    );
+  });
+
+  it("starts an accepted job", async () => {
+    expect(await startJobAction(form({ assignment_id: JOB }))).toEqual({ done: "Job started" });
+    expect(mocks.post).toHaveBeenCalledWith(
+      "/api/v1/admin/campaign-assignments/{assignment_id}/activate",
+      { params: { path: { assignment_id: JOB } }, body: {} },
+    );
+    expect(mocks.revalidatePath).toHaveBeenCalledWith("/admin/operations");
+  });
+
+  it.each([
+    ["INVALID_ASSIGNMENT_TRANSITION", "This changed since you opened it. Reload the page."],
+    ["DRIVER_LOGIN_NOT_ACTIVE", "This driver's login isn't active."],
+    ["ASSIGNMENT_FUNDING_REQUIRED", "Not enough funding for this job."],
+    ["PRODUCTION_FINANCIAL_AUTHORITY_REQUIRED", "Start production for this campaign first."],
+    ["INSTALLATION_EVIDENCE_EXPIRED", "New installation photos are needed."],
+    ["VEHICLE_APPROVAL_REQUIRED", "The car's documents need approving first."],
+  ])("refuses to start a job with %s in plain words", async (code, error) => {
+    mocks.post.mockRejectedValueOnce(new ApiError(409, { code, message: "x" }));
+    expect(await startJobAction(form({ assignment_id: JOB }))).toEqual({ error });
+  });
+});
+
+describe("campaignArtworkAction", () => {
+  beforeEach(() => vi.resetAllMocks());
+
+  it("offers only approved, clean artwork", async () => {
+    mocks.get.mockResolvedValue({
+      data: {
+        items: [
+          { id: "a", name: "Front", status: "approved", scan_status: "clean" },
+          { id: "b", name: "Side", status: "pending_review", scan_status: "clean" },
+          { id: "c", name: "Back", status: "approved", scan_status: "pending" },
+        ],
+      },
+    });
+    expect(await campaignArtworkAction(id)).toEqual({ items: [{ id: "a", name: "Front" }] });
+  });
+
+  it("returns nothing for an invalid campaign", async () => {
+    expect(await campaignArtworkAction("nope")).toEqual({ items: [] });
+    expect(mocks.get).not.toHaveBeenCalled();
   });
 });

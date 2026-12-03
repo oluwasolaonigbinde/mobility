@@ -57,12 +57,13 @@ def test_f4_a_session_stops_working_once_the_account_is_not_active(
     assert response.json()["error"]["code"] == "USER_NOT_ACTIVE"
 
 
-@pytest.mark.parametrize("status", ["invited", "suspended", "disabled"])
-def test_f4_staff_create_a_driver_only_as_active(status):
+@pytest.mark.parametrize("status", ["active", "invited", "suspended", "disabled"])
+def test_f4_staff_never_create_a_driver_login(status):
+    """REQ-346 re-check 1 (narrows D62): drivers start as applicants, through
+    Apply or staff's POST /admin/drivers, never as a staff-made login."""
     base = dict(email="new-driver@example.com", password="x" * 12, full_name="New Driver")
     with pytest.raises(ValidationError):
         UserCreate(**base, role=UserRole.DRIVER, status=status)
-    assert UserCreate(**base, role=UserRole.DRIVER, status="active").status == "active"
 
 
 # --- F5 ---------------------------------------------------------------------

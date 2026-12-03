@@ -99,7 +99,7 @@ export default async function Invoices({ query }: { query: MoneyQuery }) {
         <ul className="space-y-3">
           {refunds.slice(offset, offset + 25).map(({ settlement, campaign }) => (
             <li className="border-edge rounded border p-4" key={settlement.id}>
-              <Link className="underline" href={`/admin/campaigns/${campaign.id}#money`}>
+              <Link className="underline" href={`/admin/campaigns/${campaign.id}?tab=money`}>
                 {campaign.name}
               </Link>
               <p>
@@ -115,7 +115,7 @@ export default async function Invoices({ query }: { query: MoneyQuery }) {
             <li className="border-edge rounded border p-4" key={invoice.id}>
               <Link
                 className="underline"
-                href={`/admin/campaigns/${campaign.id}?drawer=invoice&invoice=${invoice.id}#money`}
+                href={`/admin/campaigns/${campaign.id}?tab=money&drawer=invoice&invoice=${invoice.id}`}
               >
                 {invoice.invoice_number ?? "Draft invoice"} · {campaign.name}
               </Link>

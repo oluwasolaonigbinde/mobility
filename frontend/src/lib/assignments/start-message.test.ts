@@ -1,16 +1,18 @@
 import { expect, it } from "vitest";
-import { jobStartMessage } from "./start-message";
+import { jobBlocker } from "./start-message";
 
-it("uses ready and blocker codes without exposing backend text", () => {
-  expect(jobStartMessage({ ready: true })).toBe("Everything is ready. You can start this job.");
-  expect(jobStartMessage({ blocker_code: "FROZEN_PAYOUT_BINDING_REQUIRED" })).toBe(
-    "Pay terms are missing. Send a new offer.",
+it("words why a job waiting to start has not started, falling back to the server", () => {
+  expect(jobBlocker({ ready: true })).toBe("Ready to start");
+  expect(jobBlocker({ blocker_code: "DRIVER_LOGIN_NOT_ACTIVE" })).toBe("Driver's login not active");
+  expect(jobBlocker({ blocker_code: "ASSIGNMENT_FUNDING_REQUIRED" })).toBe("Waiting for funding");
+  expect(jobBlocker({ blocker_code: "SOMETHING_NEW", message: " The zone is closed. " })).toBe(
+    "The zone is closed.",
   );
-  expect(jobStartMessage({ blocker_code: "INSTALLATION_EVIDENCE_EXPIRED" })).toBe(
-    "New installation photos are needed.",
-  );
-  expect(jobStartMessage({ blocker_code: "APPROVED_INSTALLATION_EVIDENCE_REQUIRED" })).toBe(
-    "Installation photos must be approved first.",
-  );
-  expect(jobStartMessage({ blocker_code: "NEW_INTERNAL_CODE" })).not.toContain("NEW_INTERNAL_CODE");
+  expect(jobBlocker({ blocker_code: "SOMETHING_NEW", message: null })).toBe("Not ready");
+  expect(
+    jobBlocker({
+      blocker_code: "INVALID_ASSIGNMENT_TRANSITION",
+      message: "Only accepted or active assignments can be activated",
+    }),
+  ).toBe("Job no longer accepted");
 });

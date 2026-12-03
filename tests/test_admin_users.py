@@ -179,10 +179,12 @@ def test_admin_endpoint_rejects_non_admin_users(db_client, db_sessionmaker) -> N
     assert response.json()["error"]["code"] == "FORBIDDEN_ROLE"
 
 
-def test_admin_can_create_user_with_normalized_email_and_audit(
+def test_staff_cannot_create_a_driver_login_with_a_temporary_password(
     db_client,
     db_sessionmaker,
 ) -> None:
+    """REQ-346 round 2 (narrows D62): a driver is added through their
+    application (`POST /admin/drivers`), never as a login with a password."""
     create_test_user(db_sessionmaker, email="admin@example.com", password=PASSWORD)
     response = db_client.post(
         "/api/v1/admin/users",
@@ -197,58 +199,33 @@ def test_admin_can_create_user_with_normalized_email_and_audit(
         },
     )
 
-    assert response.status_code == http_status.HTTP_201_CREATED
-    data = response.json()
-    assert data["email"] == "driver@example.com"
-    assert data["role"] == "driver"
-    assert data["must_change_password"] is True
-    assert "password_hash" not in response.text
-
-    stored_user = fetch_user_by_email(db_sessionmaker, "driver@example.com")
-    assert stored_user is not None
-    assert stored_user.password_hash != PASSWORD
-
-    login_response = db_client.post(
-        "/api/v1/auth/login",
-        json={"email": "DRIVER@example.com", "password": PASSWORD},
-    )
-    assert login_response.status_code == http_status.HTTP_200_OK
-    assert login_response.json()["user"]["must_change_password"] is True
-
-    audit_events = fetch_audit_events(db_sessionmaker)
-    assert [event.action for event in audit_events] == ["admin.user.created"]
+    assert response.status_code == http_status.HTTP_422_UNPROCESSABLE_CONTENT
+    assert fetch_user_by_email(db_sessionmaker, "driver@example.com") is None
+    assert fetch_audit_events(db_sessionmaker) == []
 
 
 def test_duplicate_normalized_email_is_rejected(db_client, db_sessionmaker) -> None:
     create_test_user(db_sessionmaker, email="admin@example.com", password=PASSWORD)
     headers = auth_headers(db_client, "admin@example.com", PASSWORD)
+    body = {
+        "password": PASSWORD,
+        "full_name": "Staff User",
+        "phone": None,
+        "role": "admin",
+        "status": "active",
+        "staff_departments": ["finance"],
+        "current_password": PASSWORD,
+    }
 
     first_response = db_client.post(
-        "/api/v1/admin/users",
-        headers=headers,
-        json={
-            "email": "Driver@Example.com",
-            "password": PASSWORD,
-            "full_name": "Driver User",
-            "phone": None,
-            "role": "driver",
-            "status": "active",
-        },
+        "/api/v1/admin/users", headers=headers, json={**body, "email": "Staff@Example.com"}
     )
     second_response = db_client.post(
-        "/api/v1/admin/users",
-        headers=headers,
-        json={
-            "email": "driver@example.com",
-            "password": PASSWORD,
-            "full_name": "Duplicate User",
-            "phone": None,
-            "role": "driver",
-            "status": "active",
-        },
+        "/api/v1/admin/users", headers=headers, json={**body, "email": "staff@example.com"}
     )
 
-    assert first_response.status_code == http_status.HTTP_201_CREATED
+    assert first_response.status_code == http_status.HTTP_201_CREATED, first_response.text
+    assert first_response.json()["email"] == "staff@example.com"
     assert second_response.status_code == http_status.HTTP_409_CONFLICT
     assert second_response.json()["error"]["code"] == "DUPLICATE_EMAIL"
 
@@ -482,7 +459,7 @@ def test_successful_elevation_refunds_its_reservation_and_non_elevation_skips_it
     ordinary = db_client.patch(
         f"/api/v1/admin/users/{ordinary_target.id}",
         headers=headers,
-        json={"role": "driver"},
+        json={"full_name": "Ordinary Renamed"},
     )
 
     assert elevated.status_code == http_status.HTTP_200_OK
@@ -490,7 +467,7 @@ def test_successful_elevation_refunds_its_reservation_and_non_elevation_skips_it
     assert ordinary.status_code == http_status.HTTP_200_OK
     stored = fetch_user_by_email(db_sessionmaker, ordinary_target.email)
     assert stored is not None
-    assert stored.role == UserRole.DRIVER
+    assert stored.full_name == "Ordinary Renamed"
     assert stored.session_version == ordinary_target.session_version
     assert (
         db_client.get("/api/v1/me", headers=target_headers).status_code == http_status.HTTP_200_OK
@@ -615,9 +592,11 @@ def test_admin_elevation_rotates_target_authority_once_and_audits_actor_and_targ
     assert len(elevation_audits) == 1
 
 
-def test_role_noop_and_non_admin_role_changes_do_not_require_password_or_rotate(
+def test_role_noop_needs_no_password_and_a_change_to_driver_is_refused(
     db_client, db_sessionmaker
 ) -> None:
+    """REQ-346 re-check 1: a driver login comes only from an application, so
+    staff cannot turn another login into one; nothing changes."""
     admin = create_test_user(db_sessionmaker, email="admin@example.com", password=PASSWORD)
     another_admin = create_test_user(
         db_sessionmaker,
@@ -646,12 +625,13 @@ def test_role_noop_and_non_admin_role_changes_do_not_require_password_or_rotate(
     )
 
     assert noop.status_code == http_status.HTTP_200_OK
-    assert changed.status_code == http_status.HTTP_200_OK
+    assert changed.status_code == http_status.HTTP_409_CONFLICT
+    assert changed.json()["error"]["code"] == "DRIVER_LOGIN_REQUIRES_APPLICATION"
     stored_admin = fetch_user_by_email(db_sessionmaker, another_admin.email)
     stored_target = fetch_user_by_email(db_sessionmaker, target_user.email)
     assert stored_admin is not None and stored_target is not None
     assert stored_admin.session_version == another_admin.session_version
-    assert stored_target.role == UserRole.DRIVER
+    assert stored_target.role == UserRole.ADVERTISER
     assert stored_target.session_version == target_user.session_version
     assert (
         db_client.get("/api/v1/me", headers=target_headers).status_code == http_status.HTTP_200_OK

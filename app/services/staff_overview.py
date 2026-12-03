@@ -11,12 +11,11 @@ from decimal import Decimal
 from itertools import groupby
 from typing import Any
 
-from sqlalchemy import and_, case, exists, func, or_, select
+from sqlalchemy import and_, case, func, or_, select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
-from app.models.assignment_activity import AssignmentActivityFlag
 from app.models.billing import (
     Invoice,
     InvoiceStatus,
@@ -31,15 +30,20 @@ from app.models.disbursement import (
     PayoutLineReconciliationEvent,
 )
 from app.models.driver import DriverProfile
-from app.models.driver_application import DriverApplication
-from app.models.kyc import VehicleEvidenceReviewDecision, VehicleEvidenceSubmission
 from app.models.payout import EarningsLedgerEntry
 from app.models.trip import LocationPing, TripSession
 from app.models.trip_analytics import FraudFlag
 from app.models.user import User
 from app.services.fraud_holds import fraud_hold_active_clause
 from app.services.payouts.common import LAGOS_TZ, lagos_day_for, lagos_day_utc_range
-from app.services.work_sources import work_sources
+from app.services.work_sources import (
+    car_approval_expired_clause,
+    car_approval_valid_until,
+    driver_stage_expression,
+    inactive_car_clause,
+    inactive_car_since,
+    work_sources,
+)
 
 CURRENCY = "NGN"
 SUSPICIOUS_TRIP_REVIEW_DAYS = 7  # D117
@@ -238,19 +242,6 @@ async def _attention(session: AsyncSession, now: datetime) -> list[dict[str, Any
         .correlate(PayoutBatchLine)
         .exists()
     )
-    latest_valid_until = (
-        select(func.max(VehicleEvidenceReviewDecision.valid_until))
-        .join(
-            VehicleEvidenceSubmission,
-            VehicleEvidenceSubmission.id == VehicleEvidenceReviewDecision.submission_id,
-        )
-        .where(
-            VehicleEvidenceSubmission.vehicle_id == CampaignAssignment.vehicle_id,
-            VehicleEvidenceReviewDecision.decision == "approved",
-        )
-        .correlate(CampaignAssignment)
-        .scalar_subquery()
-    )
     from app.services.automatic_payouts import alert_department_expression
 
     queries = {
@@ -260,11 +251,12 @@ async def _attention(session: AsyncSession, now: datetime) -> list[dict[str, Any
         "failed_driver_payments": select(
             func.count(), func.min(PayoutBatchLine.last_provider_evidence_at)
         ).where(PayoutBatchLine.status == "failed", ~replaced),
-        "expired_car_approvals": select(
-            func.count(func.distinct(CampaignAssignment.vehicle_id)), func.min(latest_valid_until)
-        ).where(CampaignAssignment.status == "active", latest_valid_until <= now),
-        "inactive_cars": select(func.count(), func.min(AssignmentActivityFlag.created_at)).where(
-            AssignmentActivityFlag.status == "open"
+        # The same predicates as the Operations job lists (round 2 B7).
+        "expired_car_approvals": select(func.count(), func.min(car_approval_valid_until())).where(
+            car_approval_expired_clause()
+        ),
+        "inactive_cars": select(func.count(), func.min(inactive_car_since())).where(
+            inactive_car_clause()
         ),
         "system_health_alerts": select(
             func.count(), func.min(PayoutAutomaticAlert.created_at)
@@ -300,42 +292,48 @@ async def _campaign_pipeline(session: AsyncSession, now: datetime) -> dict[str, 
 
 
 async def _driver_pipeline(session: AsyncSession) -> dict[str, int]:
-    """Applied is the applicants list population; the later stages are active
-    profiles not still in it, so the four stages never overlap."""
-    from app.services.admin_worklist_reads import applicant_population
-
-    on_job = exists().where(
-        CampaignAssignment.driver_profile_id == DriverProfile.id,
-        CampaignAssignment.status.in_(("accepted", "active")),
-    )
-    still_applying = exists().where(
-        DriverApplication.driver_profile_id == DriverProfile.id,
-        DriverApplication.status == "pending",
-    )
-    stage = case(
-        (on_job, "on_a_job"),
-        (User.status == "active", "available"),
-        (User.status == "invited", "approved"),
-        else_="other",
-    )
+    """One stage per driver from the expression the driver list filters by, so
+    each stage equals its list total and the stages never overlap."""
+    stage = driver_stage_expression()
     rows = (
         await session.execute(
             select(stage, func.count())
             .select_from(DriverProfile)
             .join(User, User.id == DriverProfile.user_id)
-            .where(DriverProfile.onboarding_status == "active", ~still_applying)
             .group_by(stage)
         )
     ).all()
     counts = {key: int(value) for key, value in rows}
-    applied = await session.scalar(
-        select(func.count()).select_from(applicant_population().subquery())
+    return {key: counts.get(key, 0) for key in ("applied", "approved", "available", "on_a_job")}
+
+
+async def _offers_waiting(session: AsyncSession, now: datetime) -> int:
+    """Offers sent and not yet expired."""
+    return int(
+        await session.scalar(
+            select(func.count()).where(
+                CampaignAssignment.status == "offered",
+                or_(CampaignAssignment.expires_at.is_(None), CampaignAssignment.expires_at > now),
+            )
+        )
+        or 0
     )
+
+
+async def operations_summary(session: AsyncSession, *, now: datetime) -> dict[str, Any]:
+    """Operations' Today figures, each from the Overview's own function."""
+
+    async def drivers_available() -> int:
+        return (await _driver_pipeline(session))["available"]
+
     return {
-        "applied": int(applied or 0),
-        "approved": counts.get("approved", 0),
-        "available": counts.get("available", 0),
-        "on_a_job": counts.get("on_a_job", 0),
+        "figures": {
+            "active_campaigns": await _readable(session, lambda: _active_campaigns(session, now)),
+            "cars_drove_today": await _readable(session, lambda: _cars_drove_today(session, now)),
+            "cars_on_jobs": await _readable(session, lambda: _cars_on_jobs(session)),
+            "drivers_available": await _readable(session, drivers_available),
+            "offers_waiting": await _readable(session, lambda: _offers_waiting(session, now)),
+        }
     }
 
 

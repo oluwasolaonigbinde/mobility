@@ -2,7 +2,7 @@ import { render, screen } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { ApiError } from "@/lib/api/errors";
 const mocks = vi.hoisted(() => ({
-  caps: ["audit.read_all"],
+  caps: ["advertisers.manage", "advertisers.billing_details"],
   get: vi.fn(),
   notFound: vi.fn(() => {
     throw new Error("NOT_FOUND");
@@ -88,8 +88,8 @@ it("keeps company details, company-only account and exact scoped reads together"
   expect(mocks.get).toHaveBeenCalledWith("/api/v1/admin/complaints", {
     params: { query: { organization_id: "org", limit: 25, offset: 0 } },
   });
-  expect(mocks.get).toHaveBeenCalledWith("/api/v1/admin/audit-events", {
-    params: { query: { entity_id: "org", limit: 25, offset: 0 } },
+  expect(mocks.get).toHaveBeenCalledWith("/api/v1/admin/activity", {
+    params: { query: { record_type: "company", record_id: "org", limit: 25, offset: 0 } },
   });
 });
 
@@ -233,17 +233,17 @@ it("keeps each company section and its independent page position scoped to the c
           ],
         },
       };
-    if (path.endsWith("/audit-events"))
+    if (path.endsWith("/activity"))
       return {
         data: {
           total: 80,
           items: [
             {
               id: "event",
-              actor_email: null,
-              created_at: "2026-09-03T00:00:00Z",
-              action: "company_profile_updated",
-              metadata: { source: "company" },
+              actor: { kind: "system", name: null },
+              occurred_at: "2026-09-03T00:00:00Z",
+              action: "advertiser_company_profile.updated",
+              details: {},
             },
           ],
         },
@@ -275,13 +275,14 @@ it("keeps each company section and its independent page position scoped to the c
 it("shows separate plain failures when company complaints and activity fail", async () => {
   const original = mocks.get.getMockImplementation()!;
   mocks.get.mockImplementation(async (path, options) => {
-    if (path.endsWith("/complaints") || path.endsWith("/audit-events")) throw new Error("offline");
+    if (path.endsWith("/complaints") || path.endsWith("/activity")) throw new Error("offline");
     return original(path, options);
   });
   render(await run());
+  const [complaints, activity] = screen.getAllByRole("alert");
   expect(screen.getAllByRole("alert")).toHaveLength(2);
-  for (const alert of screen.getAllByRole("alert"))
-    expect(alert).toHaveTextContent("Couldn't load this section — try again");
+  expect(complaints).toHaveTextContent("Couldn't load this section — try again");
+  expect(activity).toHaveTextContent("Unavailable");
   expect(screen.getByText("Amina Yusuf")).toBeVisible();
 });
 
@@ -342,13 +343,25 @@ it.each([
   expect(screen.queryByText(/Unknown status/)).toBeNull();
 });
 
-it("skips the activity log for staff without access to the full log", async () => {
-  mocks.caps = [];
-  try {
-    render(await run());
-    expect(mocks.get).not.toHaveBeenCalledWith("/api/v1/admin/audit-events", expect.anything());
-    expect(screen.queryByRole("heading", { name: "Activity" })).toBeNull();
-  } finally {
-    mocks.caps = ["audit.read_all"];
-  }
-});
+it.each([
+  ["Compliance", [], false, false],
+  ["Finance", ["advertisers.billing_details"], false, false],
+  ["Customer Service", ["advertisers.manage", "advertisers.billing_details"], true, true],
+])(
+  "shows %s the company's activity, and Save and Suspend only with their capabilities",
+  async (_, caps, save, suspend) => {
+    mocks.caps = caps;
+    try {
+      render(await run());
+      expect(mocks.get).toHaveBeenCalledWith("/api/v1/admin/activity", expect.anything());
+      expect(mocks.get).not.toHaveBeenCalledWith("/api/v1/admin/audit-events", expect.anything());
+      expect(screen.getByRole("heading", { name: "Activity" })).toBeInTheDocument();
+      expect(Boolean(screen.queryByRole("button", { name: "Save company profile" }))).toBe(save);
+      expect(screen.queryAllByRole("button", { name: "Account actions" })).toHaveLength(
+        suspend ? 1 : 0,
+      );
+    } finally {
+      mocks.caps = ["advertisers.manage", "advertisers.billing_details"];
+    }
+  },
+);

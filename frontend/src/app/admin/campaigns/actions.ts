@@ -1,42 +1,183 @@
 "use server";
 
-import { unstable_rethrow } from "next/navigation";
-
-import { publicActionError } from "@/lib/api/public-action-error";
 import { revalidatePath } from "next/cache";
+import { unstable_rethrow } from "next/navigation";
 import { z } from "zod";
+import type { ActionResult } from "@/components/staff/action-dialog";
 import { createApiClient } from "@/lib/api/client";
-import { getSessionToken } from "@/lib/auth/session";
 import { ApiError } from "@/lib/api/errors";
+import { publicActionError } from "@/lib/api/public-action-error";
 import { requireRole } from "@/lib/auth/current-user";
-export async function resumeCampaign(_previous: { error?: string; done?: string }, form: FormData) {
-  await requireRole("admin");
-  const parsed = z
-    .object({
-      campaign_id: z.string().uuid(),
-      reason: z.string().trim().min(1).max(1000),
-      pause_id: z.string().uuid().optional(),
-    })
-    .safeParse(Object.fromEntries(form));
-  if (!parsed.success) return { error: "Give a reason for resuming the campaign." };
+import { getSessionToken } from "@/lib/auth/session";
+import { cancelWholeCampaign } from "./[campaignId]/cancellation-actions";
+
+const STALE = "This changed since you opened it. Reload the page.";
+
+const REFUSALS: Record<string, string> = {
+  CAMPAIGN_REVIEW_STATE_CONFLICT: STALE,
+  CAMPAIGN_REJECTION_REASON_REQUIRED: "Say what needs to change.",
+  PRODUCTION_FINANCIAL_AUTHORITY_REQUIRED: "Waiting for Finance's funding approval.",
+  FULL_FUNDING_REQUIRED: "Waiting for full funding.",
+  PRODUCTION_WAIT_ACTIVE: "The 24-hour wait hasn't ended yet.",
+  CREDIT_AUTHORITY_EXPIRED: "The company's credit has expired. Ask Finance to renew it.",
+  WAIVER_NOT_APPLICABLE: STALE,
+  VALID_EXPEDITED_WAIVER_REQUIRED: STALE,
+  BUDGET_RESUME_NOT_AUTHORIZED: "Record a payment or a bigger budget first.",
+  BUDGET_RESUME_ALREADY_RECORDED: STALE,
+  BUDGET_PAUSE_AUTHORITY_MISSING: STALE,
+  CAMPAIGN_NOT_BUDGET_PAUSED: STALE,
+  CAMPAIGN_FINANCIAL_CUTOFF: "This campaign can no longer start production.",
+  CAMPAIGN_CHANGE_STALE: STALE,
+  CAMPAIGN_CHANGE_DECISION_CONFLICT: STALE,
+  CAMPAIGN_CANCELLED: "This campaign was cancelled.",
+  CAMPAIGN_FINISHED: "This campaign has ended.",
+  INVALID_CAMPAIGN_WINDOW: "The new dates don't fit this campaign.",
+};
+
+function refusal(error: unknown): string {
+  unstable_rethrow(error);
+  return error instanceof ApiError
+    ? publicActionError(error, REFUSALS)
+    : "Couldn't reach the server. Try again.";
+}
+
+function refresh(campaignId: string) {
+  revalidatePath("/admin/campaigns", "layout");
+  revalidatePath("/admin/operations");
+  revalidatePath(`/advertiser/campaigns/${campaignId}`);
+}
+
+const uuid = z.string().uuid();
+
+const decisionSchema = z.discriminatedUnion("intent", [
+  z.object({ campaign_id: uuid, intent: z.literal("approve") }),
+  z.object({
+    campaign_id: uuid,
+    intent: z.literal("reject"),
+    reason: z.string().trim().min(1, "Say what needs to change.").max(2000),
+  }),
+]);
+
+/** Approve a campaign in review, or send it back to the advertiser. */
+export async function decideCampaignAction(form: FormData): Promise<ActionResult> {
+  const parsed = decisionSchema.safeParse(Object.fromEntries(form));
+  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? STALE };
+  const api = createApiClient(await getSessionToken());
+  const path = { params: { path: { campaign_id: parsed.data.campaign_id } } };
   try {
-    const api = createApiClient(await getSessionToken());
-    if (parsed.data.pause_id) {
-      await api.POST("/api/v1/admin/campaigns/{campaign_id}/resume", {
-        params: { path: { campaign_id: parsed.data.campaign_id } },
-        body: { reason: parsed.data.reason, pause_id: parsed.data.pause_id },
-      });
-    } else
-      await api.POST("/api/v1/admin/campaigns/{campaign_id}/budget-policy-resume", {
-        params: { path: { campaign_id: parsed.data.campaign_id } },
+    if (parsed.data.intent === "approve")
+      await api.POST("/api/v1/admin/campaigns/{campaign_id}/approve", path);
+    else
+      await api.POST("/api/v1/admin/campaigns/{campaign_id}/reject", {
+        ...path,
         body: { reason: parsed.data.reason },
       });
   } catch (error) {
-    unstable_rethrow(error);
-    return {
-      error: error instanceof ApiError ? publicActionError(error) : "Could not reach the server.",
-    };
+    return { error: refusal(error) };
   }
-  revalidatePath(`/admin/campaigns/${parsed.data.campaign_id}`);
-  return { done: "Campaign resumed" };
+  refresh(parsed.data.campaign_id);
+  return { done: parsed.data.intent === "approve" ? "Campaign approved" : "Sent to advertiser" };
+}
+
+const productionSchema = z.object({
+  campaign_id: uuid,
+  waiver_id: z.union([uuid, z.literal("")]).optional(),
+});
+
+/** Operations records that production has started (wraps are being made). */
+export async function startProductionAction(form: FormData): Promise<ActionResult> {
+  const parsed = productionSchema.safeParse(Object.fromEntries(form));
+  if (!parsed.success) return { error: STALE };
+  try {
+    await createApiClient(await getSessionToken()).POST(
+      "/api/v1/admin/campaigns/{campaign_id}/production-start",
+      {
+        params: { path: { campaign_id: parsed.data.campaign_id } },
+        body: { waiver_id: parsed.data.waiver_id || null },
+      },
+    );
+  } catch (error) {
+    return { error: refusal(error) };
+  }
+  refresh(parsed.data.campaign_id);
+  return { done: "Production started" };
+}
+
+const reasonSchema = z.object({
+  campaign_id: uuid,
+  reason: z.string().trim().min(1, "Enter a reason.").max(1000),
+});
+
+/** Finance lifts a budget pause once funding allows it. */
+export async function restartCampaignAction(form: FormData): Promise<ActionResult> {
+  await requireRole("admin");
+  const parsed = reasonSchema.safeParse(Object.fromEntries(form));
+  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? STALE };
+  try {
+    await createApiClient(await getSessionToken()).POST(
+      "/api/v1/admin/campaigns/{campaign_id}/budget-policy-resume",
+      {
+        params: { path: { campaign_id: parsed.data.campaign_id } },
+        body: { reason: parsed.data.reason },
+      },
+    );
+  } catch (error) {
+    return { error: refusal(error) };
+  }
+  refresh(parsed.data.campaign_id);
+  revalidatePath("/admin/finance");
+  return { done: "Campaign restarted" };
+}
+
+const cancelSchema = reasonSchema.extend({ client_request_id: uuid });
+
+/** Cancel the whole campaign with a reason. */
+export async function cancelCampaignAction(form: FormData): Promise<ActionResult> {
+  const parsed = cancelSchema.safeParse(Object.fromEntries(form));
+  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? STALE };
+  const result = await cancelWholeCampaign({
+    campaignId: parsed.data.campaign_id,
+    reason: parsed.data.reason,
+    requestId: parsed.data.client_request_id,
+  });
+  if (result.error) return { error: result.error };
+  refresh(parsed.data.campaign_id);
+  return { done: "Campaign cancelled" };
+}
+
+const changeSchema = z.object({
+  request_id: uuid,
+  campaign_id: uuid,
+  intent: z.enum(["approve", "reject"]),
+  reason: z.string().trim().min(1, "Enter a reason.").max(1000),
+});
+
+/** Decide an advertiser's change request; an approval may wait for funding. */
+export async function decideChangeAction(form: FormData): Promise<ActionResult> {
+  const parsed = changeSchema.safeParse(Object.fromEntries(form));
+  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? STALE };
+  const endpoint =
+    parsed.data.intent === "approve"
+      ? "/api/v1/admin/campaign-change-requests/{request_id}/approve"
+      : "/api/v1/admin/campaign-change-requests/{request_id}/reject";
+  let waiting = false;
+  try {
+    const { data } = await createApiClient(await getSessionToken()).POST(endpoint, {
+      params: { path: { request_id: parsed.data.request_id } },
+      body: { reason: parsed.data.reason },
+    });
+    waiting = parsed.data.intent === "approve" && data?.status === "pending_funding";
+  } catch (error) {
+    return { error: refusal(error) };
+  }
+  refresh(parsed.data.campaign_id);
+  revalidatePath("/admin/finance");
+  return {
+    done:
+      parsed.data.intent === "reject"
+        ? "Change rejected"
+        : waiting
+          ? "Change approved · waiting for funding"
+          : "Change approved",
+  };
 }

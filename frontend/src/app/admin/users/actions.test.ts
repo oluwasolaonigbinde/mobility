@@ -50,8 +50,6 @@ it("forwards the exact proof only for administrator creation", async () => {
   expect(mocks.post).toHaveBeenLastCalledWith("/api/v1/admin/users", {
     body: expect.objectContaining({ role: "admin", current_password: " proof with spaces " }),
   });
-  await createUserAction({}, form("driver", "unneeded-secret"));
-  expect(mocks.post.mock.calls.at(-1)?.[1].body).not.toHaveProperty("current_password");
 });
 
 it("forwards reactivation proof without putting it in returned state", async () => {
@@ -67,9 +65,11 @@ it("forwards reactivation proof without putting it in returned state", async () 
   expect(result).toEqual({});
 });
 
-it("refuses advertiser temporary-password creation before calling the server", async () => {
-  expect((await createUserAction({}, form("advertiser"))).error).toBeTruthy();
-  expect(mocks.post).not.toHaveBeenCalled();
+it("makes only staff logins, whatever role a form sends", async () => {
+  // Drivers are added through Add driver, which starts their application.
+  await createUserAction({}, form("driver", "proof"));
+  expect(mocks.post.mock.calls.at(-1)?.[1].body).toMatchObject({ role: "admin" });
+  expect(mocks.post.mock.calls.at(-1)?.[1].body).not.toHaveProperty("license_number");
 });
 
 it("requires a department for staff and sends Super Admin on its own", async () => {
@@ -80,8 +80,6 @@ it("requires a department for staff and sends Super Admin on its own", async () 
   await createUserAction({}, form("admin", "proof", ["finance", "super_admin"]));
   expect(mocks.post.mock.calls.at(-1)?.[1].body.staff_departments).toEqual(["super_admin"]);
   expect(mocks.redirect).toHaveBeenLastCalledWith("/admin/administration/staff/new-user");
-  await createUserAction({}, form("driver", undefined, ["finance"]));
-  expect(mocks.post.mock.calls.at(-1)?.[1].body).not.toHaveProperty("staff_departments");
 });
 
 it("names a refused staff change in plain words", async () => {

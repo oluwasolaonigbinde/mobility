@@ -33,7 +33,7 @@ export default async function AdminInvoicePage({
     <div className="animate-rise mx-auto max-w-5xl">
       <nav className="micro text-muted mb-4">
         <Link href="/admin/campaigns">Campaigns</Link> /{" "}
-        <Link href={`/admin/campaigns/${campaignId}#money`}>{campaign.name}</Link> / Invoice
+        <Link href={`/admin/campaigns/${campaignId}?tab=money`}>{campaign.name}</Link> / Invoice
       </nav>
       <PrintInvoiceButton />
       <InvoiceDocument

@@ -1059,8 +1059,11 @@ STAFF_SPECS = (
     ("Aisha Garba", "aisha.garba@terraxmedia.com", "suspended", StaffDepartment.OPERATIONS),
 )
 # REQ-346: a demo login gets its real department only once that department's
-# workspace is live (stages 2-5); until then it is seeded as Super Admin.
-LIVE_WORKSPACE_DEPARTMENTS: frozenset[StaffDepartment] = frozenset()
+# workspace is live; until then it is seeded as Super Admin. Round 2 made
+# Compliance and Operations live.
+LIVE_WORKSPACE_DEPARTMENTS: frozenset[StaffDepartment] = frozenset(
+    {StaffDepartment.OPERATIONS, StaffDepartment.COMPLIANCE}
+)
 
 
 def seeded_staff_department(department: StaffDepartment) -> StaffDepartment:
@@ -1738,7 +1741,7 @@ async def ensure_portal_campaigns(session, *, graph, staff, settings):
                     )
                     await decide_campaign_review(
                         session,
-                        admin_user_id=staff[2].id,
+                        admin_user_id=staff[3].id,
                         campaign_id=campaign.id,
                         target_status=CampaignStatus.REJECTED
                         if state == "rejected"
@@ -1842,32 +1845,52 @@ async def ensure_portal_campaigns(session, *, graph, staff, settings):
                     },
                     dedupe_key=f"cardvert-preview:notice:{i}:{j}",
                 )
-    for paused in await session.scalars(select(Campaign).where(Campaign.status == "paused")):
-        key = uuid5(NAMESPACE_URL, f"cardvert-preview:pause:{paused.id}")
-        if not await session.get(AuditEvent, key):
-            session.add(
-                AuditEvent(
-                    id=key,
-                    actor_user_id=staff[3].id,
-                    actor_departments=await actor_departments_for(session, staff[3].id),
-                    action="admin.campaign.paused",
-                    entity_type="campaign",
-                    entity_id=str(paused.id),
-                    event_metadata={
-                        "reason": (
-                            "Please hold lunch deliveries while the Wuse kitchen is renovated."
-                            if paused.name.startswith("Marula Kitchens")
-                            else "Please hold deliveries while the Jabi showroom is repainted."
-                        ),
-                        "pause_reason_kind": "operational",
-                        "status_after": "paused",
-                        "pause_version": paused.updated_at.isoformat(),
-                        "previous_status": "active",
-                        "new_status": "paused",
-                    },
-                )
-            )
+    await ensure_budget_pauses(session)
     await session.flush()
+
+
+async def ensure_budget_pauses(session: AsyncSession) -> None:
+    """Every pause is a budget pause (REQ-346 round 2): record what budget
+    enforcement records, so Finance's budget restart can lift it once the
+    budget or funding changes."""
+    from app.models.billing import BudgetCampaignTransition
+    from app.services.audit import create_audit_event
+    from app.services.billing.budget import campaign_budget_check
+
+    for paused in await session.scalars(select(Campaign).where(Campaign.status == "paused")):
+        key = uuid5(NAMESPACE_URL, f"cardvert-preview:budget-pause:{paused.id}")
+        if await session.get(BudgetCampaignTransition, key):
+            continue
+        check = await campaign_budget_check(session, campaign=paused)
+        if check is None:
+            raise RuntimeError(f"Seeded paused campaign {paused.name} needs a budget")
+        session.add(
+            BudgetCampaignTransition(
+                id=key,
+                campaign_id=paused.id,
+                action="pause",
+                prior_status="active",
+                new_status="paused",
+                actor_user_id=None,
+                reason="Booked charges exceed the total budget and accepted price",
+                budget_amount=check.campaign_budget_amount,
+                funding_fingerprint=check.funding_fingerprint,
+                created_at=check.evaluated_at,
+            )
+        )
+        await session.flush()
+        await create_audit_event(
+            session,
+            actor_user_id=None,
+            action="billing.budget.paused",
+            entity_type="budget_campaign_transition",
+            entity_id=str(key),
+            metadata={
+                "campaign_id": str(paused.id),
+                "booked": str(check.billing_spend_amount),
+                "budget": str(check.campaign_budget_amount),
+            },
+        )
 
 
 async def ensure_offer_review_work(session, *, graph, staff, settings):
@@ -2272,7 +2295,7 @@ async def ensure_trip_review_work(session, *, graph, staff, settings):
     ):
         await record_physical_spot_check(
             session,
-            actor_user_id=staff[3].id,
+            actor_user_id=staff[2].id,
             assignment_id=trip.assignment_id,
             trip_session_id=trip.id,
             client_request_id=uuid5(trip.id, "spot-check"),

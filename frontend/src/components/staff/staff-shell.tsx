@@ -3,6 +3,7 @@ import { GlobalSearch } from "@/app/admin/global-search";
 import { PortalIcon } from "@/components/brand/portal-icon";
 import { NotificationCenter } from "@/components/notifications/notification-center";
 import type { StaffAccess } from "@/lib/staff/access";
+import type { WorkspaceId } from "@/lib/staff/workspaces";
 import { StaffFrame, type SourceCounts } from "./staff-rail";
 import { ToastProvider } from "./toast";
 
@@ -18,11 +19,14 @@ const todayFormat = new Intl.DateTimeFormat("en-GB", {
 export function StaffShell({
   access,
   counts,
+  remembered,
   now = new Date(),
   children,
 }: {
   access: StaffAccess;
   counts: Promise<SourceCounts>;
+  /** The workspace the person was last in, read from its cookie. */
+  remembered?: WorkspaceId;
   now?: Date;
   children: ReactNode;
 }) {
@@ -35,6 +39,9 @@ export function StaffShell({
             departments: access.departments,
             workspaceIds: access.workspaces.map((workspace) => workspace.id),
             counts,
+            remembered: access.workspaces.some((workspace) => workspace.id === remembered)
+              ? remembered
+              : undefined,
           }}
           search={<GlobalSearch />}
           notices={

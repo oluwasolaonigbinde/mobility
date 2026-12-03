@@ -58,7 +58,9 @@ def test_review_outcomes_queue_deduplicated_actionable_email(
         submitted = db_client.post(
             "/api/v1/auth/driver-onboarding/vehicle", json=_vehicle_payload(token, files)
         ).json()
-        path = _decision_path(application.id, submitted["vehicle_id"], submitted["submission_id"])
+        path = _decision_path(
+            application.driver_profile_id, submitted["vehicle_id"], submitted["submission_id"]
+        )
         decision = {
             "client_request_id": str(uuid4()),
             "decision": "approved" if approved else "rejected",
@@ -105,7 +107,9 @@ def test_review_outcomes_queue_deduplicated_actionable_email(
                 files=files,
                 verification_reference="TX 1",
             )
-        path = f"/api/v1/admin/driver-applications/{application.id}/person-payee-decision"
+        path = (
+            f"/api/v1/admin/drivers/{application.driver_profile_id}/documents/person-payee-decision"
+        )
         decision = {
             "submission_id": _current_submission_id(db_sessionmaker, application.driver_profile_id),
             "client_request_id": str(uuid4()),

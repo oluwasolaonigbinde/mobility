@@ -70,8 +70,8 @@ decision.
 
 ### Authorized role and entry point
 
-The driver/applicant supplies governed evidence; an active admin reviews it at
-`/admin/driver-applications`. Sensitive reveal and retention remain purpose-
+The driver/applicant supplies governed evidence; an active Compliance login
+reviews it from Reviews at `/admin/compliance`. Sensitive reveal and retention remain purpose-
 scoped admin API operations. Use the [KYC incident and retention runbook](../runbook.md)
 and the shipped [KYC router](../../app/api/v1/kyc.py). Admin access is not blanket
 permission to reveal NIN/bank values or download files.
@@ -87,8 +87,8 @@ permission to reveal NIN/bank values or download files.
 
 ### Ordered actions
 
-1. Inspect the synthetic application and masked person/payee/vehicle state at
-   `/admin/driver-applications`.
+1. Inspect the synthetic application and masked person/payee/vehicle state from
+   Reviews at `/admin/compliance`.
 2. Open files only through the governed private-file action. A quarantined,
    changed, missing, or unavailable object remains blocked.
 3. Approve or reject only the complete current submission. For any exceptional

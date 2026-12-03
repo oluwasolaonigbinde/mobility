@@ -100,6 +100,10 @@ class AdvertiserCampaignChangeRead(BaseModel):
 
 
 class CampaignChangeRead(AdvertiserCampaignChangeRead):
+    # The campaign's current dates (the pending list fills them; the proposed
+    # ones are in `proposed_changes`).
+    campaign_start_at: datetime | None = None
+    campaign_end_at: datetime | None = None
     impact_preview: dict[str, Any]
     requested_liability_amount: Decimal
     reserved_liability_amount: Decimal | None

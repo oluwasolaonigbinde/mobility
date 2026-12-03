@@ -1,10 +1,12 @@
 import hashlib
 import json
+from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal
+from typing import Any
 from uuid import UUID
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import ColumnElement, DateTime, exists, func, literal, or_, select, tuple_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
@@ -35,9 +37,10 @@ from app.models.driver import DriverOnboardingStatus, DriverProfile
 from app.models.payout import AssignmentRuleBinding, CampaignPayoutRuleRevision
 from app.models.stored_file import FilePurpose, FileScanStatus
 from app.models.trip_analytics import TripAnalytics, TripAnalyticsStatus
-from app.models.user import User
+from app.models.user import User, UserRole, UserStatus
 from app.models.vehicle import Vehicle, VehicleStatus, VehicleType
 from app.schemas.campaign_assignments import (
+    AssignmentReadinessRead,
     CampaignAssignmentCancel,
     CampaignAssignmentCreate,
     CampaignAssignmentRecommendation,
@@ -246,35 +249,49 @@ async def ensure_no_other_active_assignment_for_driver(
         )
 
 
+def vehicle_booked_clause(
+    vehicle_id: Any, start_at: Any, end_at: Any, *, assignment_id: UUID | None = None
+) -> ColumnElement[bool]:
+    """Q16: the car holds another accepted or running job on a campaign not
+    cancelled or ended whose dates overlap [start_at, end_at) (an open end
+    overlaps everything). Acceptance, offers and recommendations share it."""
+    booked = aliased(Campaign)
+    overlap = [
+        CampaignAssignment.vehicle_id == vehicle_id,
+        CampaignAssignment.status.in_(
+            {CampaignAssignmentStatus.ACCEPTED.value, CampaignAssignmentStatus.ACTIVE.value}
+        ),
+        booked.id == CampaignAssignment.campaign_id,
+        booked.status != CampaignStatus.CANCELLED.value,
+        booked.end_at.is_(None) | (booked.end_at > func.now()),
+        or_(end_at.is_(None), booked.start_at.is_(None), booked.start_at < end_at),
+        or_(start_at.is_(None), booked.end_at.is_(None), booked.end_at > start_at),
+    ]
+    if assignment_id is not None:
+        overlap.append(CampaignAssignment.id != assignment_id)
+    return exists().where(*overlap).correlate_except(CampaignAssignment, booked)
+
+
 async def ensure_vehicle_free_for_campaign_dates(
     session: AsyncSession,
     *,
     vehicle_id: UUID,
-    assignment_id: UUID,
+    assignment_id: UUID | None,
     campaign: Campaign,
 ) -> None:
     """Q16: one campaign per car; refuse a second booking whose dates overlap."""
-    booked = aliased(Campaign)
-    overlap = [
-        CampaignAssignment.vehicle_id == vehicle_id,
-        CampaignAssignment.id != assignment_id,
-        CampaignAssignment.status.in_(
-            {CampaignAssignmentStatus.ACCEPTED.value, CampaignAssignmentStatus.ACTIVE.value}
-        ),
-        booked.status != CampaignStatus.CANCELLED.value,
-        booked.end_at.is_(None) | (booked.end_at > func.now()),
-    ]
-    if campaign.end_at is not None:
-        overlap.append(booked.start_at.is_(None) | (booked.start_at < campaign.end_at))
-    if campaign.start_at is not None:
-        overlap.append(booked.end_at.is_(None) | (booked.end_at > campaign.start_at))
-    existing = await session.scalar(
-        select(CampaignAssignment.id)
-        .join(booked, booked.id == CampaignAssignment.campaign_id)
-        .where(*overlap)
-        .limit(1)
+    window = DateTime(timezone=True)
+    booked = await session.scalar(
+        select(
+            vehicle_booked_clause(
+                literal(vehicle_id),
+                literal(campaign.start_at, window),
+                literal(campaign.end_at, window),
+                assignment_id=assignment_id,
+            )
+        )
     )
-    if existing is not None:
+    if booked:
         raise AppError(
             "VEHICLE_BOOKED_FOR_THESE_DATES",
             "This car is already booked on another campaign for some of these dates. "
@@ -454,6 +471,17 @@ def ensure_active_driver_profile(driver_profile: DriverProfile) -> None:
         )
 
 
+def ensure_active_driver_login(user: User | None) -> None:
+    """A job needs a driver who can sign in: setup done, not suspended, and
+    still a driver login."""
+    if user is None or user.status != UserStatus.ACTIVE.value or user.role != UserRole.DRIVER.value:
+        raise AppError(
+            "DRIVER_LOGIN_NOT_ACTIVE",
+            "This driver has not set up their login, or it is suspended",
+            status_code=status.HTTP_409_CONFLICT,
+        )
+
+
 def ensure_active_vehicle(vehicle: Vehicle) -> None:
     if vehicle.status != VehicleStatus.ACTIVE.value:
         raise AppError(
@@ -521,6 +549,15 @@ async def create_campaign_assignment(
     if isinstance(campaign_id, UUID):
         await acquire_campaign_terms_lock(session, campaign_id)
     await require_active_admin(session, admin_user_id, capability=Capability.ASSIGNMENTS_MANAGE)
+    # The driver's login is held (shared) before the eligibility lock: the same
+    # user-then-eligibility order account setup uses.
+    driver_login = await session.scalar(
+        select(User)
+        .join(DriverProfile, DriverProfile.user_id == User.id)
+        .where(DriverProfile.id == payload.driver_profile_id)
+        .with_for_update(read=True, of=User)
+        .execution_options(populate_existing=True)
+    )
     await acquire_work_eligibility_lock(
         session,
         driver_profile_id=payload.driver_profile_id,
@@ -571,8 +608,13 @@ async def create_campaign_assignment(
             status_code=status.HTTP_400_BAD_REQUEST,
         )
     ensure_active_driver_profile(driver_profile)
+    ensure_active_driver_login(driver_login)
     ensure_active_vehicle(vehicle)
     ensure_vehicle_belongs_to_driver(vehicle, driver_profile)
+    # The acceptance rule's own booking check (walk fault 5).
+    await ensure_vehicle_free_for_campaign_dates(
+        session, vehicle_id=vehicle.id, assignment_id=None, campaign=campaign
+    )
     await ensure_current_driver_vehicle_eligibility(
         session,
         driver_profile=driver_profile,
@@ -680,16 +722,20 @@ async def list_assignment_recommendations(
     session: AsyncSession,
     *,
     campaign_id: UUID,
-    service_city: str,
+    service_city: str | None,
     limit: int,
     offset: int,
     driver_profile_id: UUID | None = None,
     vehicle_id: UUID | None = None,
     now: datetime | None = None,
 ) -> tuple[list[CampaignAssignmentRecommendation], int]:
-    """Read-only, deterministic current-assignment candidates for an admin choice."""
+    """Read-only, deterministic current-assignment candidates for an admin choice.
+
+    Without a city, every eligible driver who has one: an offer needs the
+    driver's city."""
     now = now or utc_now()
-    city = normalized_service_city(service_city)
+    driver_city = func.lower(func.trim(DriverProfile.service_city))
+    city = normalize_optional_text(service_city)
     vehicle_loads = (
         select(
             CampaignAssignment.vehicle_id.label("vehicle_id"),
@@ -746,10 +792,14 @@ async def list_assignment_recommendations(
         ),
         (Campaign.end_at.is_(None)) | (Campaign.end_at >= now),
         DriverProfile.onboarding_status == DriverOnboardingStatus.ACTIVE.value,
-        func.lower(func.trim(DriverProfile.service_city)) == city,
+        User.status == UserStatus.ACTIVE.value,
+        User.role == UserRole.DRIVER.value,
+        driver_city != "" if city is None else driver_city == normalized_service_city(city),
         Vehicle.status == VehicleStatus.ACTIVE.value,
         Vehicle.vehicle_type == VehicleType.CAR.value,
         ~same_campaign_vehicle_assignment,
+        # A car the acceptance rule would refuse for these dates is left out.
+        ~vehicle_booked_clause(Vehicle.id, Campaign.start_at, Campaign.end_at),
     ]
     if driver_profile_id is not None:
         filters.append(DriverProfile.id == driver_profile_id)
@@ -806,6 +856,7 @@ async def list_assignment_recommendations(
             signal,
             latest,
         ) = row
+        own_city = driver_profile.service_city or ""
         candidates.append(
             CampaignAssignmentRecommendation(
                 rank=index,
@@ -815,14 +866,14 @@ async def list_assignment_recommendations(
                 vehicle_plate_number=vehicle.plate_number,
                 vehicle_make=vehicle.make,
                 vehicle_model=vehicle.model,
-                service_city=service_city.strip(),
+                service_city=own_city.strip(),
                 vehicle_type=VehicleType.CAR.value,
                 matching_version=MATCHING_VERSION,
                 fingerprint=recommendation_fingerprint(
                     campaign=candidate_campaign,
                     driver_profile=driver_profile,
                     vehicle=vehicle,
-                    service_city=city,
+                    service_city=normalized_service_city(own_city),
                     vehicle_load=int(vehicle_count),
                     driver_load=int(driver_count),
                     active_tracking_seconds=int(signal),
@@ -892,6 +943,55 @@ async def ensure_recommendation_context_current(
         raise stale_recommendation_error()
 
 
+# A job's start blockers in words the screen shows (walk fault 3). A code not
+# listed falls back to a general sentence, never the technical message.
+ACTIVATION_BLOCKER_MESSAGES = {
+    "INVALID_ASSIGNMENT_TRANSITION": "The driver has not accepted this job, so it cannot start.",
+    "ASSIGNMENT_ALREADY_ACTIVE": "This job has already started.",
+    "CAMPAIGN_NOT_ACTIVE": "The campaign is not approved or running, so the job cannot start.",
+    "CAMPAIGN_NOT_STARTED": "The campaign has not started yet. The job starts once it does.",
+    "CAMPAIGN_EXPIRED": "The campaign has ended.",
+    "CAMPAIGN_REVIEW_APPROVAL_REQUIRED": "The campaign has not been approved yet.",
+    "DRIVER_PROFILE_NOT_ACTIVE": "The driver is not approved for work (suspended or in review).",
+    "DRIVER_LOGIN_NOT_ACTIVE": "The driver's login is not set up, or it is suspended.",
+    "DRIVER_PERSON_PAYEE_NOT_APPROVED": "The driver's ID and bank details are not approved.",
+    "VEHICLE_NOT_ACTIVE": "The car is not approved for work.",
+    "VEHICLE_APPROVAL_REQUIRED": "The car's approval is missing or has expired.",
+    "VEHICLE_DRIVER_PROFILE_MISMATCH": "The car no longer belongs to this driver.",
+    "FROZEN_OFFER_TERMS_REQUIRED": "The accepted offer is incomplete. Send a new offer.",
+    "FROZEN_PAYOUT_BINDING_REQUIRED": "The accepted offer's pay terms are missing. "
+    "Send a new offer.",
+    "APPROVED_CAMPAIGN_CREATIVE_REQUIRED": "The campaign artwork for this job is not approved.",
+    "OFFER_CREATIVE_CHANGED": "The artwork changed after the driver accepted. Send a new offer.",
+    "ASSIGNMENT_FUNDING_REQUIRED": "Not enough funding for this job. Finance must add funding.",
+    "NEW_WORK_NOT_FINANCIALLY_AUTHORIZED": "Not enough funding for this job. "
+    "Finance must add funding.",
+    "ZERO_LIABILITY_RESERVE": "The job's pay terms give nothing to reserve. Send a new offer.",
+    "CREDIT_AUTHORITY_EXPIRED": "The campaign's credit approval has expired. "
+    "Finance must renew it.",
+    "CAMPAIGN_FINANCIAL_CUTOFF": "The campaign is past its funding cut-off for new work.",
+    "PRODUCTION_FINANCIAL_AUTHORITY_REQUIRED": "Production has not started on this campaign.",
+    "APPROVED_INSTALLATION_EVIDENCE_REQUIRED": "The installation photos are not approved yet.",
+    "INSTALLATION_EVIDENCE_EXPIRED": "The installation photos have expired. "
+    "Ask the driver for new photos.",
+    "ACTIVE_ASSIGNMENT_EXISTS_FOR_VEHICLE": "The car is already running another job.",
+    "ACTIVE_ASSIGNMENT_EXISTS_FOR_DRIVER": "The driver is already running another job.",
+    "VALID_ACTIVATION_SNAPSHOT_REQUIRED": "This job's start record is incomplete. Contact support.",
+}
+
+
+def activation_blocker(assignment_id: UUID, exc: AppError) -> AssignmentReadinessRead:
+    """A refused start as readiness, with the blocker in plain words."""
+    return AssignmentReadinessRead(
+        assignment_id=assignment_id,
+        ready=False,
+        blocker_code=exc.code,
+        message=ACTIVATION_BLOCKER_MESSAGES.get(
+            exc.code, "This job cannot start yet. Open it to see what is missing."
+        ),
+    )
+
+
 def stale_recommendation_error() -> AppError:
     return AppError(
         "STALE_RECOMMENDATION",
@@ -959,7 +1059,11 @@ async def list_admin_assignments(
     vehicle_id: UUID | None,
     q: str | None = None,
     oldest_first: bool = False,
+    attention: str | None = None,
 ) -> tuple[list[CampaignAssignment], int]:
+    """`attention` lists Operations' job work with the predicate its count
+    uses: `jobs_to_start`, `inactive_car` or `car_approval_expired`, oldest
+    first."""
     query_now = await database_clock(session)
     due_offer = (
         (CampaignAssignment.status == CampaignAssignmentStatus.OFFERED.value)
@@ -992,6 +1096,29 @@ async def list_admin_assignments(
         filters.append(CampaignAssignment.driver_profile_id == driver_profile_id)
     if vehicle_id is not None:
         filters.append(CampaignAssignment.vehicle_id == vehicle_id)
+    order = (
+        CampaignAssignment.accepted_at.asc()
+        if oldest_first
+        else CampaignAssignment.created_at.desc()
+    )
+    if attention is not None:
+        from app.services import work_sources
+
+        clause, order = {
+            "jobs_to_start": (
+                work_sources.jobs_to_start_clause(),
+                work_sources.jobs_to_start_since().asc(),
+            ),
+            "inactive_car": (
+                work_sources.inactive_car_clause(),
+                work_sources.inactive_car_since().asc(),
+            ),
+            "car_approval_expired": (
+                work_sources.car_approval_expired_clause(),
+                work_sources.car_approval_valid_until().asc(),
+            ),
+        }[attention]
+        filters.append(clause)
 
     statement = select(CampaignAssignment)
     count_statement = select(func.count()).select_from(CampaignAssignment)
@@ -1001,14 +1128,7 @@ async def list_admin_assignments(
 
     total = await session.scalar(count_statement)
     result = await session.execute(
-        statement.order_by(
-            CampaignAssignment.accepted_at.asc()
-            if oldest_first
-            else CampaignAssignment.created_at.desc(),
-            CampaignAssignment.id,
-        )
-        .limit(limit)
-        .offset(offset)
+        statement.order_by(order, CampaignAssignment.id).limit(limit).offset(offset)
     )
     return list(result.scalars().all()), int(total or 0)
 
@@ -1877,7 +1997,7 @@ async def decline_driver_assignment(
     return assignment
 
 
-async def activate_admin_assignment(  # noqa: C901
+async def activate_admin_assignment(
     session: AsyncSession,
     *,
     admin_user_id: UUID,
@@ -1893,13 +2013,62 @@ async def activate_admin_assignment(  # noqa: C901
     installation approval activates it (installation.review, D116); the
     readiness read runs it advisory only (staff.read).
     """
+    assignment = await _activate_assignment(
+        session,
+        actor=_ActivationActor(admin_user_id, capability),
+        assignment_id=assignment_id,
+        payload=payload,
+        settings=settings,
+        advisory_only=advisory_only,
+    )
+    assert assignment is not None  # only the system start skips
+    return assignment
+
+
+async def start_ready_assignment(
+    session: AsyncSession, *, assignment_id: UUID, settings: Settings | None = None
+) -> CampaignAssignment | None:
+    """The automatic start (REQ-346 round 2, amends D116): the whole staff
+    activation transaction, with no staff actor. Every eligibility, production,
+    funding and exclusivity check applies; a refusal raises and the caller rolls
+    the attempt back, leaving no reservation. A job no longer accepted (a staff
+    activation won the race) is skipped and None returned. Not routed: only
+    the worker sweep calls it."""
+    return await _activate_assignment(
+        session,
+        actor=None,
+        assignment_id=assignment_id,
+        payload=CampaignAssignmentTransition(),
+        settings=settings,
+        advisory_only=False,
+    )
+
+
+@dataclass(frozen=True)
+class _ActivationActor:
+    user_id: UUID
+    capability: Capability
+
+
+async def _activate_assignment(  # noqa: C901
+    session: AsyncSession,
+    *,
+    actor: _ActivationActor | None,
+    assignment_id: UUID,
+    payload: CampaignAssignmentTransition,
+    settings: Settings | None,
+    advisory_only: bool,
+) -> CampaignAssignment | None:
+    """One activation transaction for staff (`actor`) and the system (None)."""
     settings = settings or get_settings()
+    actor_user_id = actor.user_id if actor is not None else None
     campaign_id = await session.scalar(
         select(CampaignAssignment.campaign_id).where(CampaignAssignment.id == assignment_id)
     )
     if campaign_id is not None:
         await acquire_campaign_terms_lock(session, campaign_id)
-    await require_active_admin(session, admin_user_id, capability=capability)
+    if actor is not None:
+        await require_active_admin(session, actor.user_id, capability=actor.capability)
     if campaign_id is None:
         raise assignment_not_found()
     eligibility_row = (
@@ -1912,6 +2081,15 @@ async def activate_admin_assignment(  # noqa: C901
     ).one_or_none()
     if eligibility_row is None:
         raise assignment_not_found()
+    # The driver's login is held (shared) before the eligibility lock, the
+    # order offers use: a login suspended after acceptance cannot start a job.
+    driver_login = await session.scalar(
+        select(User)
+        .join(DriverProfile, DriverProfile.user_id == User.id)
+        .where(DriverProfile.id == eligibility_row[0])
+        .with_for_update(read=True, of=User)
+        .execution_options(populate_existing=True)
+    )
     await acquire_work_eligibility_lock(
         session,
         driver_profile_id=eligibility_row[0],
@@ -1926,6 +2104,8 @@ async def activate_admin_assignment(  # noqa: C901
         select(CampaignAssignment).where(CampaignAssignment.id == assignment_id).with_for_update()
     )
     assert assignment is not None
+    if actor is None and assignment.status != CampaignAssignmentStatus.ACCEPTED.value:
+        return None
     if assignment.status not in {
         CampaignAssignmentStatus.ACCEPTED.value,
         CampaignAssignmentStatus.ACTIVE.value,
@@ -1964,6 +2144,7 @@ async def activate_admin_assignment(  # noqa: C901
     now = await database_clock(session)
     ensure_campaign_activatable(campaign, now)
     ensure_active_driver_profile(driver_profile)
+    ensure_active_driver_login(driver_login)
     ensure_active_vehicle(vehicle)
     ensure_vehicle_belongs_to_driver(vehicle, driver_profile)
     await ensure_current_driver_vehicle_eligibility(
@@ -2065,19 +2246,9 @@ async def activate_admin_assignment(  # noqa: C901
             .with_for_update()
         )
         if reservation is None:
-            reservation = await reserve_assignment_liability(
-                session,
-                assignment_id=assignment.id,
-                actor_user_id=admin_user_id,
-                capability=capability,
-            )
+            reservation = await _reserve_for_activation(session, assignment.id, actor)
     else:
-        reservation = await reserve_assignment_liability(
-            session,
-            assignment_id=assignment.id,
-            actor_user_id=admin_user_id,
-            capability=capability,
-        )
+        reservation = await _reserve_for_activation(session, assignment.id, actor)
     if reservation is None and not advisory_only:
         raise AppError(
             "ASSIGNMENT_FUNDING_REQUIRED",
@@ -2159,16 +2330,17 @@ async def activate_admin_assignment(  # noqa: C901
     await create_activation_event(
         session,
         assignment=assignment,
-        actor_user_id=admin_user_id,
+        actor_user_id=actor_user_id,
         event_type=CampaignActivationEventType.ACTIVATED,
         previous_status=previous_status,
         metadata=event_metadata,
         occurred_at=now,
     )
+    audit_prefix = "admin" if actor is not None else "system"
     await create_audit_event(
         session,
-        actor_user_id=admin_user_id,
-        action="admin.campaign_assignment.activated",
+        actor_user_id=actor_user_id,
+        action=f"{audit_prefix}.campaign_assignment.activated",
         entity_type="campaign_assignment",
         entity_id=str(assignment.id),
         metadata={
@@ -2179,8 +2351,8 @@ async def activate_admin_assignment(  # noqa: C901
     if activate_campaign:
         await create_audit_event(
             session,
-            actor_user_id=admin_user_id,
-            action="admin.campaign.activated",
+            actor_user_id=actor_user_id,
+            action=f"{audit_prefix}.campaign.activated",
             entity_type="campaign",
             entity_id=str(campaign.id),
             metadata={
@@ -2192,6 +2364,79 @@ async def activate_admin_assignment(  # noqa: C901
         )
     await session.refresh(assignment)
     return assignment
+
+
+async def _reserve_for_activation(
+    session: AsyncSession, assignment_id: UUID, actor: _ActivationActor | None
+) -> CampaignLiabilityReservation:
+    """Staff reserve under their own capability; the automatic start reserves
+    exactly the same liability with no staff actor."""
+    if actor is None:
+        return await reserve_assignment_liability(
+            session, assignment_id=assignment_id, actor_user_id=None, system_start=True
+        )
+    return await reserve_assignment_liability(
+        session,
+        assignment_id=assignment_id,
+        actor_user_id=actor.user_id,
+        capability=actor.capability,
+    )
+
+
+_SWEEP_PAGE = 100
+_SWEEP_MAX_ATTEMPTS = 1000
+
+
+async def list_jobs_to_start(
+    session: AsyncSession, *, limit: int = _SWEEP_PAGE, after: tuple[Any, UUID] | None = None
+) -> list[tuple[Any, UUID]]:
+    """Ready-or-blocked jobs to start, oldest photo approval first, as
+    (approved at, id) keys; `after` continues past the last key seen."""
+    from app.services.work_sources import jobs_to_start_clause, jobs_to_start_since
+
+    since = jobs_to_start_since()
+    query = select(since, CampaignAssignment.id).where(jobs_to_start_clause())
+    if after is not None:
+        query = query.where(
+            tuple_(since, CampaignAssignment.id) > tuple_(literal(after[0]), literal(after[1]))
+        )
+    rows = await session.execute(query.order_by(since.asc(), CampaignAssignment.id).limit(limit))
+    return [(row[0], row[1]) for row in rows]
+
+
+async def start_ready_assignments(
+    sessionmaker: Any, *, settings: Settings | None = None
+) -> dict[str, int]:
+    """Start every job that is ready (the automatic start, D116 as amended).
+
+    Each job runs in its own transaction, so a blocked job rolls back
+    completely (no reservation, no audit) and stays listed with its blocker,
+    and one job's failure never holds the others back. The walk pages past
+    blocked jobs in key order, up to a bounded number of attempts per run."""
+    started = blocked = attempts = 0
+    after: tuple[Any, UUID] | None = None
+    while attempts < _SWEEP_MAX_ATTEMPTS:
+        async with sessionmaker() as session:
+            page = await list_jobs_to_start(
+                session, limit=min(_SWEEP_PAGE, _SWEEP_MAX_ATTEMPTS - attempts), after=after
+            )
+        if not page:
+            break
+        for key in page:
+            attempts += 1
+            async with sessionmaker() as session:
+                try:
+                    assignment = await start_ready_assignment(
+                        session, assignment_id=key[1], settings=settings
+                    )
+                except AppError:
+                    await session.rollback()
+                    blocked += 1
+                    continue
+                started += assignment is not None
+                await session.commit()
+        after = page[-1]
+    return {"started": started, "blocked": blocked}
 
 
 async def deactivate_driver_assignment(
@@ -2312,14 +2557,7 @@ async def cancel_admin_assignment(
     ensure_not_expired(campaign, now, code="ASSIGNMENT_FINISHED")
     if await expire_assignment_if_due(session, assignment, now=now):
         raise OfferExpiredError("The assignment offer expired before it could be cancelled")
-    if assignment.status == CampaignAssignmentStatus.OFFERED.value and _offer_terms_complete(
-        assignment.offer_terms, assignment.offer_terms_sha256
-    ):
-        raise AppError(
-            "OFFER_DECISION_REQUIRED",
-            "A complete offer may only be accepted, declined, or expired",
-            status_code=status.HTTP_409_CONFLICT,
-        )
+    # An offer not yet accepted can be withdrawn (no liability exists yet).
     if assignment.status in {
         CampaignAssignmentStatus.CANCELLED.value,
         CampaignAssignmentStatus.DECLINED.value,

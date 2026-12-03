@@ -18,7 +18,6 @@ vi.mock("./actions", () => ({
   recordFinancialAuthorityAction: vi.fn(),
   recordInvoiceCorrectionAction: vi.fn(),
   recordManualTransferAction: vi.fn(),
-  recordProductionStartAction: vi.fn(),
   recordRefundAction: vi.fn(),
   recordRevisionAction: vi.fn(),
   reverseReceiptAction: vi.fn(),
@@ -417,7 +416,7 @@ describe("admin campaign billing page", () => {
       );
       expect(screen.getByRole("link", { name: "View invoice" })).toHaveAttribute(
         "href",
-        "/admin/campaigns/campaign-1?drawer=invoice&invoice=invoice-1#money",
+        "/admin/campaigns/campaign-1?tab=money&drawer=invoice&invoice=invoice-1",
       );
     },
   );
@@ -467,9 +466,8 @@ it.each([false, true])(
     expect(screen.getByLabelText("Maximum amount owed to drivers")).toBeRequired();
     expect(screen.getByLabelText("Supporting record and reason")).toBeRequired();
     expect(screen.getByRole("button", { name: "Record funding approval" })).toBeVisible();
-    expect(Boolean(screen.queryByRole("button", { name: "Record production start" }))).toBe(
-      !started,
-    );
+    // Operations starts production from the campaign header (R5), never from Money.
+    expect(screen.queryByRole("button", { name: /production start/i })).toBeNull();
   },
 );
 it("shows the server's funding refusal in plain words", async () => {

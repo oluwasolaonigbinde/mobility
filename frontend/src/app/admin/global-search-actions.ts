@@ -19,9 +19,8 @@ export async function searchAdmin(q: string): Promise<SearchGroup[]> {
     api.GET("/api/v1/admin/campaigns", { params: { query } }),
     api.GET("/api/v1/admin/advertiser-organizations", { params: { query } }),
     api.GET("/api/v1/admin/users", { params: { query: { ...query, role: "admin" } } }),
-    api.GET("/api/v1/admin/driver-applications", { params: { query } }),
   ]);
-  const [drivers, cars, campaigns, companies, staff, applicants] = reads;
+  const [drivers, cars, campaigns, companies, staff] = reads;
   for (const read of reads) {
     if (read.status === "rejected") adminValueFailure(read.reason);
   }
@@ -35,20 +34,11 @@ export async function searchAdmin(q: string): Promise<SearchGroup[]> {
           href: `/admin/drivers/${d.id}`,
         }))
       : [];
-  if (applicants.status === "fulfilled") {
-    for (const a of applicants.value.data?.items ?? []) {
-      const href = a.driver_profile_id
-        ? `/admin/drivers/${a.driver_profile_id}`
-        : `/admin/drivers/applicant/${a.id}`;
-      if (!driverHits.some((d) => d.href === href))
-        driverHits.push({ name: a.full_name, detail: a.phone ?? a.email, href });
-    }
-  }
   return [
     {
       name: "Drivers",
       items: driverHits.slice(0, 5),
-      unavailable: unavailable(drivers) || unavailable(applicants),
+      unavailable: unavailable(drivers),
     },
     {
       name: "Cars",
@@ -57,7 +47,7 @@ export async function searchAdmin(q: string): Promise<SearchGroup[]> {
           ? (cars.value.data?.items ?? []).map((v) => ({
               name: v.plate_number,
               detail: [v.make, v.model].filter(Boolean).join(" "),
-              href: `/admin/drivers/${v.driver_profile_id}#cars`,
+              href: `/admin/drivers/${v.driver_profile_id}?tab=cars`,
             }))
           : [],
       unavailable: unavailable(cars),

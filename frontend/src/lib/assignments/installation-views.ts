@@ -14,3 +14,10 @@ export function installationViewLabel(view: string): string {
   const label = view.replaceAll("_", " ");
   return label.charAt(0).toUpperCase() + label.slice(1);
 }
+
+/** Photos in the order a person walks round the car; other configured views come last. */
+export function byInstallationView<T extends { view: string }>(photos: readonly T[]): T[] {
+  const order = Object.keys(VIEW_LABELS);
+  const place = (view: string) => (order.includes(view) ? order.indexOf(view) : order.length);
+  return [...photos].sort((a, b) => place(a.view) - place(b.view));
+}

@@ -1,181 +1,219 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
+
 const get = vi.hoisted(() => vi.fn());
+const caps = vi.hoisted(() => ({ list: ["campaigns.review", "campaigns.operate"] }));
+vi.mock("@/lib/staff/access", () => ({
+  requireStaff: async () => ({ can: (cap: string) => caps.list.includes(cap) }),
+}));
 vi.mock("@/lib/api/client", () => ({ createApiClient: () => ({ GET: get }) }));
 vi.mock("@/lib/auth/session", () => ({ getSessionToken: async () => "token" }));
+vi.mock("@/lib/staff/counts", () => ({
+  readSourceCounts: async () => ({ campaigns: 1, changes: 1 }),
+}));
+
+import { resolveServerTree } from "@/test/server-tree";
 import CampaignsPage from "./page";
+
 const campaign = {
-  id: "campaign",
+  id: "c1",
   name: "Wuse Blitz",
   organization: { name: "PalmPay" },
-  currency: "NGN",
-  budget_amount: "100000",
   status: "active",
-  assignment_count: 2,
-  target_zone_count: 1,
   start_at: "2026-09-01T00:00:00Z",
   end_at: "2026-10-01T00:00:00Z",
+  created_at: "2026-08-20T00:00:00Z",
+  job_counts: { active: 3 },
 };
-beforeEach(() => {
-  get.mockReset();
-  get.mockImplementation(async (path) => {
-    if (path.endsWith("/campaigns")) return { data: { items: [campaign], total: 60 } };
-    if (path.endsWith("/campaigns/{campaign_id}")) return { data: campaign };
-    if (path.endsWith("/commercial"))
-      return { data: { budget_check: { billing_spend_amount: "20000" } } };
-    if (path.endsWith("/campaign-assignments")) return { data: { items: [], total: 2 } };
-    return { data: { items: [], total: 0 } };
-  });
-});
-const page = (query = {}) => CampaignsPage({ searchParams: Promise.resolve(query) });
-it.each([
-  ["needs-review", "pending_review", "Review campaign details", "overview"],
-  ["getting-ready", "draft", "View launch checklist", "overview"],
-  ["live", "paused", "Review pause and funding", "overview"],
-  ["ended", "finished", "View results", "results"],
-])(
-  "lists named campaigns in %s and preserves the selected work list",
-  async (tab, source, next, section) => {
-    render(await page({ tab, source, q: "Wuse", offset: "25" }));
-    expect(get).toHaveBeenCalledWith("/api/v1/admin/campaigns", {
-      params: { query: { status: source, q: "Wuse", limit: 25, offset: 25 } },
-    });
-    const row = screen.getByRole("link", { name: /Wuse Blitz PalmPay/ });
-    expect(row).toHaveAttribute("href", `/admin/campaigns/campaign#${section}`);
-    expect(row).toHaveTextContent(next);
-    expect(row).toHaveTextContent("2");
-    expect(screen.getByRole("link", { name: "Next →" })).toHaveAttribute(
-      "href",
-      expect.stringContaining("q=Wuse"),
-    );
-  },
-);
-it("sends a single cancelled campaign to its money summary in singular wording", async () => {
-  get.mockImplementation(async (path) => {
-    if (path.endsWith("/campaigns"))
-      return {
-        data: { items: [{ ...campaign, status: "cancelled", assignment_count: 1 }], total: 1 },
-      };
-    if (path.endsWith("/commercial")) return { data: { budget_check: null } };
-    return { data: { items: [], total: 0 } };
-  });
-  render(await page({ tab: "ended", source: "cancelled" }));
-  expect(get).toHaveBeenCalledWith("/api/v1/admin/campaigns", {
-    params: { query: { status: "cancelled", q: undefined, limit: 25, offset: 0 } },
-  });
-  expect(screen.getByText("1 matching campaign")).toBeInTheDocument();
-  const row = screen.getByRole("link", { name: /Wuse Blitz PalmPay/ });
-  expect(row).toHaveAttribute("href", "/admin/campaigns/campaign#money");
-  expect(row).toHaveTextContent("Next: See money summary");
-  expect(row).toHaveTextContent("1 driver job");
-  expect(row).not.toHaveTextContent("1 driver jobs");
-  expect(row).not.toHaveTextContent("₦");
-});
-it("pluralises several matching campaigns and their driver jobs", async () => {
-  render(await page({ tab: "live", source: "active" }));
-  expect(screen.getByText("60 matching campaigns")).toBeInTheDocument();
-  const row = screen.getByRole("link", { name: /Wuse Blitz PalmPay/ });
-  expect(row).toHaveTextContent("2 driver jobs");
-  expect(row).toHaveTextContent("₦20,000");
-});
-it.each(["artwork", "changes", "installation"])(
-  "opens %s work in its campaign section without an unsupported search",
-  async (source) => {
-    const normal = get.getMockImplementation()!;
-    get.mockImplementation(async (path, options) => {
-      if (path.endsWith("/creatives/pending-review"))
-        return {
-          data: {
-            items: [{ creative: { id: "creative", campaign_id: "campaign", name: "Door wrap" } }],
-            total: 1,
-          },
-        };
-      if (path.endsWith("/campaign-change-requests/pending"))
-        return { data: { items: [{ id: "change", campaign_id: "campaign" }] } };
-      if (path.endsWith("/installation-evidence/pending"))
-        return { data: { items: [{ id: "photo", assignment_id: "job", vehicle_id: "car" }] } };
-      if (path.endsWith("/campaign-assignments/{assignment_id}"))
-        return {
-          data: {
-            id: "job",
-            campaign_id: "campaign",
-            vehicle_id: "car",
-            driver_profile: { full_name: "Ada Okafor" },
-            vehicle: { plate_number: "ABC-123-XY" },
-          },
-        };
-      return normal(path, options);
-    });
-    render(await page({ tab: "needs-review", source }));
-    const row = screen.getByRole("link", { name: /Wuse Blitz PalmPay/ });
-    expect(row).toHaveAttribute(
-      "href",
-      source === "installation"
-        ? "/admin/campaigns/campaign?job=job#drivers"
-        : `/admin/campaigns/campaign#${source === "artwork" ? "artwork" : "overview"}`,
-    );
-    expect(screen.queryByRole("textbox", { name: "Search this work list" })).toBeNull();
-    if (source === "installation") expect(row).toHaveTextContent("Ada Okafor · ABC-123-XY");
-  },
-);
-it.each(["artwork", "changes", "installation", "active"])(
-  "does not describe failed %s reads as an empty work list",
-  async (source) => {
-    get.mockRejectedValue(new Error("offline"));
-    render(await page({ tab: source === "active" ? "live" : "needs-review", source }));
-    expect(screen.getByRole("alert")).toBeTruthy();
-    expect(screen.queryByText(/No matching campaigns/)).toBeNull();
-  },
-);
-it.each(["artwork", "changes", "installation"])(
-  "refuses to substitute an empty list when %s parent details cannot be read",
-  async (source) => {
-    get.mockImplementation(async (path) => {
-      if (path.endsWith("/creatives/pending-review"))
-        return {
-          data: { items: [{ creative: { id: "creative", campaign_id: "campaign" } }], total: 1 },
-        };
-      if (path.endsWith("/campaign-change-requests/pending"))
-        return { data: { items: [{ id: "change", campaign_id: "campaign" }] } };
-      if (path.endsWith("/installation-evidence/pending"))
-        return { data: { items: [{ id: "photo", assignment_id: "job", vehicle_id: "car" }] } };
-      throw new Error("parent unavailable");
-    });
-    render(await page({ tab: "needs-review", source }));
-    expect(screen.getByRole("alert")).toBeTruthy();
-    expect(screen.queryByRole("link", { name: /Wuse Blitz/ })).toBeNull();
-  },
-);
+const page = async (query: Record<string, string> = {}) =>
+  resolveServerTree(await CampaignsPage({ searchParams: Promise.resolve(query) }));
 
-it("includes paused campaigns beside live campaigns by default and keeps independent pages", async () => {
-  render(await page({ tab: "live", active_offset: "25" }));
-  expect(get).toHaveBeenCalledWith("/api/v1/admin/campaigns", {
-    params: { query: { status: "active", q: undefined, limit: 25, offset: 25 } },
+beforeEach(() => {
+  caps.list = ["campaigns.review", "campaigns.operate"];
+  get.mockReset().mockImplementation(async (path: string) => {
+    if (path.endsWith("/campaigns")) return { data: { items: [campaign], total: 60 } };
+    if (path.endsWith("/pending-review")) return { data: { items: [campaign], total: 1 } };
+    if (path.endsWith("/campaign-change-requests/pending"))
+      return {
+        data: {
+          items: [
+            {
+              id: "r1",
+              campaign_id: "c2",
+              campaign_name: "Ikeja Push",
+              campaign_start_at: "2026-09-05T00:00:00Z",
+              campaign_end_at: "2026-10-05T00:00:00Z",
+              created_at: "2026-08-10T00:00:00Z",
+            },
+          ],
+          total: 1,
+        },
+      };
+    return { data: { items: [], total: 0 } };
   });
-  expect(get).toHaveBeenCalledWith("/api/v1/admin/campaigns", {
-    params: { query: { status: "paused", q: undefined, limit: 25, offset: 0 } },
+});
+
+it("opens on Active, drawing how far each campaign has run", async () => {
+  const day = 86_400_000;
+  get.mockResolvedValue({
+    data: {
+      items: [
+        {
+          ...campaign,
+          name: "PalmPay — Wuse",
+          start_at: new Date(Date.now() - 30 * day).toISOString(),
+          end_at: new Date(Date.now() + 60 * day).toISOString(),
+        },
+      ],
+      total: 1,
+    },
   });
-  expect(screen.getAllByRole("link", { name: /Wuse Blitz PalmPay/ })).toHaveLength(2);
-  expect(screen.getAllByRole("link", { name: "Next →" })[1]).toHaveAttribute(
+  render(await page());
+  expect(screen.getByRole("link", { name: "Active" })).toHaveAttribute("aria-current", "page");
+  expect(get).toHaveBeenCalledWith("/api/v1/admin/campaigns", {
+    params: { query: { status: "active", q: undefined, limit: 25, offset: 0 } },
+  });
+  const progress = screen.getByText("Day 31 of 91").parentElement!;
+  expect(progress.querySelector("[style]")).toHaveStyle({ width: `${(31 / 91) * 100}%` });
+  // The name already says whose campaign it is.
+  expect(screen.queryByText("PalmPay")).toBeNull();
+});
+
+it("lists approvals and changes to decide, longest waiting first, with the count on the tab", async () => {
+  render(await page({ tab: "decide" }));
+  expect(screen.getByRole("link", { name: /To decide/ })).toHaveTextContent("2");
+  const rows = screen.getAllByRole("row").slice(1);
+  expect(rows).toHaveLength(2);
+  expect(within(rows[0]!).getByRole("link", { name: "Ikeja Push" })).toHaveAttribute(
     "href",
-    "/admin/campaigns?tab=live&active_offset=25&paused_offset=25",
+    "/admin/campaigns/c2?tab=changes",
+  );
+  expect(rows[0]).toHaveTextContent("Change");
+  // A change row shows its campaign's real dates.
+  expect(rows[0]).toHaveTextContent("Sat 5 Sept – Mon 5 Oct");
+  expect(within(rows[1]!).getByRole("link", { name: "Wuse Blitz" })).toHaveAttribute(
+    "href",
+    "/admin/campaigns/c1",
+  );
+  expect(rows[1]).toHaveTextContent("Approval");
+});
+
+it("pages To decide past the API's largest page", async () => {
+  const rows = Array.from({ length: 130 }, (_, index) => ({
+    ...campaign,
+    id: `c${index}`,
+    name: `Campaign ${index}`,
+    created_at: new Date(Date.UTC(2026, 0, 1, 0, index)).toISOString(),
+  }));
+  get.mockImplementation(async (path: string, options) => {
+    const { limit, offset } = options.params.query;
+    return path.endsWith("/pending-review")
+      ? { data: { items: rows.slice(offset, offset + limit), total: rows.length } }
+      : { data: { items: [], total: 0 } };
+  });
+  render(await page({ tab: "decide", offset: "100" }));
+  expect(screen.getByRole("link", { name: "Campaign 100" })).toBeVisible();
+  expect(screen.getByRole("link", { name: "Campaign 124" })).toBeVisible();
+  expect(screen.getByRole("link", { name: /Next/ })).toHaveAttribute(
+    "href",
+    "/admin/campaigns?tab=decide&offset=125",
   );
 });
-it("includes all review sources by default", async () => {
-  render(await page());
-  for (const path of [
-    "/api/v1/admin/creatives/pending-review",
-    "/api/v1/admin/installation-evidence/pending",
-    "/api/v1/admin/campaign-change-requests/pending",
-  ])
-    expect(get.mock.calls.some(([called]) => called === path)).toBe(true);
-  expect(screen.getByRole("region", { name: "Campaign details" })).toBeTruthy();
+
+it.each([
+  ["ready", "approved"],
+  ["active", "active"],
+  ["paused", "paused"],
+])("reads the %s tab by status and keeps the search in paging", async (tab, status) => {
+  render(await page({ tab, q: " Wuse ", offset: "25" }));
+  expect(get).toHaveBeenCalledWith("/api/v1/admin/campaigns", {
+    params: { query: { status, q: "Wuse", limit: 25, offset: 25 } },
+  });
+  expect(screen.getByRole("link", { name: /Next/ })).toHaveAttribute(
+    "href",
+    `/admin/campaigns?${tab === "active" ? "" : `tab=${tab}&`}q=Wuse&offset=50`,
+  );
+  expect(screen.getByRole("columnheader", { name: "Cars" })).toBeVisible();
 });
 
-it("narrows paused campaigns by why they are paused", async () => {
-  render(await page({ tab: "live", source: "paused", pause: "budget" }));
-  expect(get).toHaveBeenCalledWith("/api/v1/admin/campaigns", {
-    params: { query: expect.objectContaining({ status: "paused", pause: "budget" }) },
+it("lists finished and cancelled campaigns under Ended, newest first, with their status", async () => {
+  get.mockImplementation(async (path: string, options) => {
+    const { status } = options.params.query;
+    if (status === "finished")
+      return {
+        data: {
+          items: [{ ...campaign, id: "f1", name: "Old Run", status: "finished" }],
+          total: 1,
+        },
+      };
+    if (status === "cancelled")
+      return {
+        data: {
+          items: [
+            {
+              ...campaign,
+              id: "x1",
+              name: "Stopped Run",
+              status: "cancelled",
+              created_at: "2026-08-25T00:00:00Z",
+            },
+          ],
+          total: 1,
+        },
+      };
+    return { data: { items: [], total: 0 } };
   });
-  expect(document.querySelector('input[name="pause"]')).toHaveValue("budget");
+  render(await page({ tab: "ended", q: "Run" }));
+  for (const status of ["finished", "cancelled"])
+    expect(get).toHaveBeenCalledWith("/api/v1/admin/campaigns", {
+      params: { query: { status, q: "Run", limit: 25, offset: 0 } },
+    });
+  const rows = screen.getAllByRole("row").slice(1);
+  expect(rows.map((row) => row.textContent)).toEqual([
+    expect.stringContaining("Stopped Run"),
+    expect.stringContaining("Old Run"),
+  ]);
+  expect(within(rows[0]!).getByText("Cancelled")).toBeVisible();
+  expect(within(rows[1]!).getByText("Finished")).toBeVisible();
+  expect(screen.queryByRole("columnheader", { name: "Cars" })).toBeNull();
+});
+
+it("leaves To decide out for a login that decides neither campaigns nor changes", async () => {
+  caps.list = [];
+  render(await page({ tab: "decide" }));
+  expect(screen.queryByRole("link", { name: /To decide/ })).toBeNull();
+  expect(screen.getByRole("link", { name: "Active" })).toHaveAttribute("aria-current", "page");
+  expect(get).not.toHaveBeenCalledWith(
+    "/api/v1/admin/campaign-change-requests/pending",
+    expect.anything(),
+  );
+});
+
+it("waits from the submitted time, not from when the draft was started", async () => {
+  get.mockImplementation(async (path: string) =>
+    path.endsWith("/pending-review")
+      ? {
+          data: {
+            items: [
+              { ...campaign, submitted_at: new Date(Date.now() - 3 * 86_400_000).toISOString() },
+            ],
+            total: 1,
+          },
+        }
+      : { data: { items: [], total: 0 } },
+  );
+  render(await page({ tab: "decide" }));
+  expect(screen.getByText("3 days")).toBeVisible();
+});
+
+it("shows cars on jobs without wrapping the count", async () => {
+  render(await page({ tab: "active" }));
+  expect(screen.getByRole("cell", { name: "3" }).querySelector("span")).toHaveClass("staff-num");
+});
+
+it("says a failed read is unavailable, never an empty list", async () => {
+  get.mockRejectedValue(new Error("offline"));
+  render(await page({ tab: "paused" }));
+  expect(screen.queryByText("No campaigns here.")).toBeNull();
+  expect(screen.getByText("Unavailable")).toBeVisible();
 });

@@ -58,13 +58,16 @@ test("driver dispute and staff reply persist across the isolated cross-role flow
 
     await page.context().clearCookies();
     await login(page, "admin@demo.mobility.local", "DemoAdmin12345!", "admin");
-    await page.goto(`/admin/trip-checks?flag=${seedHold.id}`);
-    const dispute = page.getByRole("region", { name: "Driver dispute" });
+    await page.goto(`/admin/compliance/trips/${seedHold.id}`);
+    const dispute = page.getByRole("region", { name: "Driver's dispute" });
     await expect(dispute).toBeVisible();
     const reply = "We reviewed your route details and recorded the outcome.";
-    await dispute.getByLabel("Reply to driver").fill(reply);
-    await dispute.getByRole("button", { name: "Send reply" }).click();
-    await expect(dispute.getByText(reply)).toBeVisible();
+    await dispute.getByRole("button", { name: "Reply" }).click();
+    const dialog = page.getByRole("dialog", { name: "Reply to driver" });
+    await dialog.getByRole("textbox", { name: "Reply" }).fill(reply);
+    await dialog.getByRole("button", { name: "Send reply" }).click();
+    await expect(dialog).toBeHidden();
+    await expect(dispute.getByText(`Reply: ${reply}`)).toBeVisible();
 
     await page.context().clearCookies();
     await login(page, driver.email, driver.password, "driver");

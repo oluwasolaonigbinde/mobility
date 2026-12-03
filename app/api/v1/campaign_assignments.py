@@ -3,6 +3,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Query, Response, status
 from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.v1.dependencies import (
     DriverUserDependency,
@@ -11,6 +12,7 @@ from app.api.v1.dependencies import (
     StorageDependency,
     staff,
 )
+from app.core.config import Settings
 from app.core.errors import AppError
 from app.core.staff_access import Capability
 from app.models.assignment_activity import AssignmentActivityFlag, AssignmentActivityFlagEvent
@@ -47,6 +49,7 @@ from app.services.campaign_assignments import (
     OfferExpiredError,
     accept_driver_assignment,
     activate_admin_assignment,
+    activation_blocker,
     cancel_admin_assignment,
     create_campaign_assignment,
     deactivate_driver_assignment,
@@ -62,6 +65,33 @@ from app.services.campaign_assignments import (
     list_assignment_recommendations,
     list_driver_assignments,
 )
+
+
+async def assignment_readiness(
+    session: AsyncSession, *, user_id: UUID, assignment_id: UUID, settings: Settings
+) -> AssignmentReadinessRead:
+    """Whether a job could start now, and if not its first blocker: the whole
+    activation run advisory only (no work or money changes)."""
+    try:
+        await activate_admin_assignment(
+            session,
+            admin_user_id=user_id,
+            assignment_id=assignment_id,
+            payload=CampaignAssignmentTransition(),
+            settings=settings,
+            capability=Capability.STAFF_READ,
+            advisory_only=True,
+        )
+    except AppError as exc:
+        if exc.status_code in {401, 403, 404}:
+            raise
+        return activation_blocker(assignment_id, exc)
+    return AssignmentReadinessRead(
+        assignment_id=assignment_id,
+        ready=True,
+        message=("Every prerequisite passes. You can retry starting this approved job."),
+    )
+
 
 router = APIRouter(tags=["Campaign Assignments"])
 
@@ -295,6 +325,7 @@ async def admin_create_campaign_assignment(
 async def admin_list_campaign_assignments(
     current_user: Annotated[User, staff(Capability.STAFF_READ)],
     session: SessionDependency,
+    settings: SettingsDependency,
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
     offset: Annotated[int, Query(ge=0)] = 0,
     status: CampaignAssignmentStatus | Literal["finished"] | None = None,
@@ -303,12 +334,17 @@ async def admin_list_campaign_assignments(
     vehicle_id: UUID | None = None,
     q: Annotated[str | None, Query(max_length=120)] = None,
     oldest_first: bool = False,
+    attention: Literal["jobs_to_start", "inactive_car", "car_approval_expired"] | None = None,
 ) -> CampaignAssignmentListResponse:
-    del current_user
+    """`attention` totals equal their counts: `jobs_to_start` the Operations
+    source (each row with its readiness), `inactive_car` and
+    `car_approval_expired` the Overview attention figures."""
+    user_id = current_user.id
     await expire_due_assignment_offers(session)
     await session.commit()
     assignments, total = await list_admin_assignments(
         session,
+        attention=attention,
         oldest_first=oldest_first,
         limit=limit,
         offset=offset,
@@ -318,20 +354,53 @@ async def admin_list_campaign_assignments(
         vehicle_id=vehicle_id,
         q=q,
     )
-    return CampaignAssignmentListResponse(
-        items=[
-            await assignment_response(
-                session,
-                assignment,
-                include_events=True,
-                include_activity_flags=True,
+    items = [
+        await assignment_response(
+            session,
+            assignment,
+            include_events=True,
+            include_activity_flags=True,
+        )
+        for assignment in assignments
+    ]
+    if attention == "jobs_to_start":
+        from app.services.work_sources import jobs_to_start_since
+
+        approved_at = dict(
+            (
+                await session.execute(
+                    select(CampaignAssignment.id, jobs_to_start_since()).where(
+                        CampaignAssignment.id.in_([item.id for item in items])
+                    )
+                )
             )
-            for assignment in assignments
-        ],
-        total=total,
-        limit=limit,
-        offset=offset,
-    )
+            .tuples()
+            .all()
+        )
+        for item in items:
+            item.photos_approved_at = approved_at.get(item.id)
+            item.readiness = await assignment_readiness(
+                session, user_id=user_id, assignment_id=item.id, settings=settings
+            )
+            # Release the advisory read's row locks before the next job.
+            await session.rollback()
+    elif attention == "car_approval_expired":
+        from app.services.work_sources import car_approval_valid_until
+
+        ends = dict(
+            (
+                await session.execute(
+                    select(CampaignAssignment.id, car_approval_valid_until()).where(
+                        CampaignAssignment.id.in_([item.id for item in items])
+                    )
+                )
+            )
+            .tuples()
+            .all()
+        )
+        for item in items:
+            item.car_approval_valid_until = ends.get(item.id)
+    return CampaignAssignmentListResponse(items=items, total=total, limit=limit, offset=offset)
 
 
 @router.get(
@@ -341,9 +410,9 @@ async def admin_list_campaign_assignments(
 )
 async def admin_list_assignment_recommendations(
     campaign_id: UUID,
-    service_city: str,
     current_user: Annotated[User, staff(Capability.STAFF_READ)],
     session: SessionDependency,
+    service_city: str | None = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> CampaignAssignmentRecommendationListResponse:
@@ -403,15 +472,33 @@ async def admin_cancel_campaign_assignment(
     except OfferExpiredError:
         await session.commit()
         raise
+    # The cancellation's own event says what was cancelled: an offer not yet
+    # accepted is withdrawn; an accepted or running job is cancelled.
+    status_before = await session.scalar(
+        select(CampaignActivationEvent.previous_status)
+        .where(
+            CampaignActivationEvent.assignment_id == assignment.id,
+            CampaignActivationEvent.event_type == "cancelled",
+        )
+        .order_by(CampaignActivationEvent.occurred_at.desc())
+        .limit(1)
+    )
+    withdrawn = status_before == "offered"
     await create_audit_event(
         session,
         actor_user_id=current_user.id,
-        action="admin.campaign_assignment.cancelled",
+        action=(
+            "admin.campaign_assignment.withdrawn"
+            if withdrawn
+            else "admin.campaign_assignment.cancelled"
+        ),
         entity_type="campaign_assignment",
         entity_id=str(assignment.id),
         metadata={
             "campaign_id": str(assignment.campaign_id),
             "vehicle_id": str(assignment.vehicle_id),
+            "status_before": status_before,
+            "status_after": "cancelled",
             "reason": payload.reason,
         },
     )
@@ -589,26 +676,8 @@ async def admin_assignment_readiness(
     session: SessionDependency,
     settings: SettingsDependency,
 ) -> AssignmentReadinessRead:
-    try:
-        await activate_admin_assignment(
-            session,
-            admin_user_id=user.id,
-            assignment_id=assignment_id,
-            payload=CampaignAssignmentTransition(),
-            settings=settings,
-            capability=Capability.STAFF_READ,
-            advisory_only=True,
-        )
-    except AppError as exc:
-        if exc.status_code in {401, 403, 404}:
-            raise
-        return AssignmentReadinessRead(
-            assignment_id=assignment_id, ready=False, blocker_code=exc.code, message=exc.message
-        )
-    return AssignmentReadinessRead(
-        assignment_id=assignment_id,
-        ready=True,
-        message=("Every prerequisite passes. You can retry starting this approved job."),
+    return await assignment_readiness(
+        session, user_id=user.id, assignment_id=assignment_id, settings=settings
     )
 
 

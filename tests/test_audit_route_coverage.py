@@ -68,7 +68,6 @@ AUDITED = {
         "POST",
         "/api/v1/admin/campaigns/{campaign_id}/reports/re-run",
     ): "campaign_report.requested|campaign_report.rerun",
-    ("POST", "/api/v1/admin/campaigns/{campaign_id}/resume"): "admin.campaign.resumed",
     ("POST", "/api/v1/auth/login"): "auth.login.*",
     ("POST", "/api/v1/auth/change-password"): "auth.password.*",
     ("POST", "/api/v1/auth/password-reset/request"): "auth.password_reset.requested",
@@ -87,13 +86,15 @@ AUDITED = {
     ("POST", "/api/v1/admin/users"): "admin.user.created",
     ("PATCH", "/api/v1/admin/users/{user_id}"): "admin.user.updated",
     ("POST", "/api/v1/admin/advertiser-organizations"): ("admin.advertiser_organization.created"),
-    ("POST", "/api/v1/admin/drivers/{user_id}/profile"): "admin.driver_profile.created",
+    ("POST", "/api/v1/admin/drivers"): "admin.driver_application.created",
     ("PATCH", "/api/v1/admin/drivers/{driver_profile_id}"): "admin.driver_profile.updated",
     ("POST", "/api/v1/admin/drivers/{user_id}/vehicles"): "admin.vehicle.created",
     ("PATCH", "/api/v1/admin/vehicles/{vehicle_id}"): "admin.vehicle.updated",
     ("POST", "/api/v1/admin/campaign-assignments"): "admin.campaign_assignment.created",
+    # An accepted or running job is cancelled; an offer not yet accepted is withdrawn.
     ("POST", "/api/v1/admin/campaign-assignments/{assignment_id}/cancel"): (
-        "admin.campaign_assignment.cancelled"
+        "admin.campaign_assignment.cancelled",
+        "admin.campaign_assignment.withdrawn",
     ),
     ("POST", "/api/v1/admin/campaign-assignments/{assignment_id}/activate"): (
         "admin.campaign_assignment.activated"
@@ -358,17 +359,8 @@ AUDITED = {
     ("POST", "/api/v1/auth/driver-onboarding/vehicle"): ("driver.vehicle_profile.submitted"),
     (
         "POST",
-        "/api/v1/admin/driver-applications/{application_id}/person-payee-decision",
-    ): "admin.driver_person_payee.*",
-    (
-        "POST",
         "/api/v1/admin/driver-applications/{application_id}/account-setup",
     ): "admin.driver_account_setup.initiated",
-    (
-        "POST",
-        "/api/v1/admin/driver-applications/{application_id}/vehicles/{vehicle_id}"
-        "/submissions/{submission_id}/decision",
-    ): "admin.driver_vehicle.*|admin.driver_application.approved",
     ("POST", "/api/v1/admin/payees/bank-account-versions/{version_id}/payout-verification"): (
         "admin.bank_account.payout_verified"
     ),

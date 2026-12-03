@@ -20,7 +20,10 @@ from app.jobs.assignment_activity import sweep_assignment_activity_flags
 from app.jobs.automatic_payouts import sweep_automatic_payouts
 from app.jobs.budget_enforcement import sweep_campaign_budget_enforcement
 from app.jobs.business_health import sweep_business_health
-from app.jobs.campaign_assignments import sweep_campaign_assignment_expiries
+from app.jobs.campaign_assignments import (
+    sweep_campaign_assignment_expiries,
+    sweep_ready_assignment_starts,
+)
 from app.jobs.campaign_reports import generate_campaign_report
 from app.jobs.data_lifecycle import (
     check_ping_partition_coverage,
@@ -231,6 +234,12 @@ class WorkerSettings:
         ),
         # REQ-312: demo-only; a no-op unless DEMO_LIVE_CAR_REFRESH is set (local compose).
         cron(refresh_demo_live_cars_job, minute=sweep_cron_minutes(5), unique=True),
+        # REQ-346 round 2: ready jobs start at the campaign start without staff.
+        cron(
+            sweep_ready_assignment_starts,
+            minute=sweep_cron_minutes(get_settings().worker_sweep_interval_minutes),
+            unique=True,
+        ),
     ]
     # Worker-level too: finish_failed_job stores max-retries failures under the
     # deterministic job id using this value (func-level keep_result not consulted).

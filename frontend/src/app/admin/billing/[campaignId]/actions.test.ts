@@ -36,7 +36,7 @@ describe("receipt reversal and payment not received", () => {
     form.set("kind", kind);
     form.set("reason", " Bank confirmation ");
     await expect(reverseReceiptAction("campaign-1", "receipt-1", form)).rejects.toThrow(
-      "redirect:/admin/campaigns/campaign-1?saved=reversal#money",
+      "redirect:/admin/campaigns/campaign-1?tab=money&saved=reversal",
     );
     expect(post).toHaveBeenCalledWith("/api/v1/admin/receipts/{receipt_id}/reverse", {
       params: { path: { receipt_id: "receipt-1" } },
@@ -48,7 +48,7 @@ describe("receipt reversal and payment not received", () => {
     const form = new FormData();
     if (kind) form.set("kind", kind);
     await expect(reverseReceiptAction("campaign-1", "receipt-1", form)).rejects.toThrow(
-      "?error=REVERSAL_KIND_REQUIRED#money",
+      "?tab=money&error=REVERSAL_KIND_REQUIRED",
     );
     expect(post).not.toHaveBeenCalled();
     expect(billingErrorCopy("REVERSAL_KIND_REQUIRED")).toBe(
@@ -59,7 +59,7 @@ describe("receipt reversal and payment not received", () => {
     const form = new FormData();
     form.set("reason", " Chargeback confirmed ");
     await expect(recordPaymentNotReceivedAction("campaign-1", "receipt-1", form)).rejects.toThrow(
-      "redirect:/admin/campaigns/campaign-1?saved=not_received#money",
+      "redirect:/admin/campaigns/campaign-1?tab=money&saved=not_received",
     );
     expect(post).toHaveBeenCalledWith("/api/v1/admin/receipts/{receipt_id}/not-received", {
       params: { path: { receipt_id: "receipt-1" } },
@@ -85,7 +85,7 @@ describe("receipt reversal and payment not received", () => {
     post.mockRejectedValueOnce(new ApiError(409, { code, message: "private backend detail" }));
     await expect(
       recordPaymentNotReceivedAction("campaign-1", "receipt-1", new FormData()),
-    ).rejects.toThrow(`redirect:/admin/campaigns/campaign-1?error=${code}#money`);
+    ).rejects.toThrow(`redirect:/admin/campaigns/campaign-1?tab=money&error=${code}`);
     expect(billingErrorCopy(code)).toBe(copy);
     expect(revalidatePath).not.toHaveBeenCalled();
   });
@@ -96,7 +96,7 @@ describe("receipt reversal and payment not received", () => {
     const form = new FormData();
     form.set("kind", "refund");
     await expect(reverseReceiptAction("campaign-1", "receipt-1", form)).rejects.toThrow(
-      "?error=RECEIPT_ALREADY_REVERSED#money",
+      "?tab=money&error=RECEIPT_ALREADY_REVERSED",
     );
     expect(revalidatePath).not.toHaveBeenCalled();
   });
@@ -143,7 +143,7 @@ describe("recordRevisionAction", () => {
     form.set("payment_terms", "Pay before printing");
 
     await expect(recordRevisionAction("campaign-1", "quote-1", form)).rejects.toThrow(
-      "redirect:/admin/campaigns/campaign-1?saved=quotation#money",
+      "redirect:/admin/campaigns/campaign-1?tab=money&saved=quotation",
     );
     expect(post).toHaveBeenCalledWith("/api/v1/admin/quote-requests/{quote_request_id}/revisions", {
       params: { path: { quote_request_id: "quote-1" } },
@@ -224,7 +224,7 @@ it.each([
   // REQ-316 F10: the redirect carries the refusal code; the page maps it to fixed copy.
   await expect(
     recordFinancialAuthorityAction("campaign-1", "standard_prepaid", "admin-1", form),
-  ).rejects.toThrow(`redirect:/admin/campaigns/campaign-1?error=${code}#money`);
+  ).rejects.toThrow(`redirect:/admin/campaigns/campaign-1?tab=money&error=${code}`);
   expect(billingErrorCopy(code)).toBe(plain);
 });
 it("submits a raised approval to the existing authority command", async () => {
@@ -234,7 +234,7 @@ it("submits a raised approval to the existing authority command", async () => {
   form.set("reason", "Raised approval for funded work");
   await expect(
     recordFinancialAuthorityAction("campaign-1", "standard_prepaid", "admin-1", form),
-  ).rejects.toThrow("redirect:/admin/campaigns/campaign-1?saved=authority#money");
+  ).rejects.toThrow("redirect:/admin/campaigns/campaign-1?tab=money&saved=authority");
   expect(post).toHaveBeenLastCalledWith(
     "/api/v1/admin/campaigns/{campaign_id}/financial-authority",
     {
@@ -257,7 +257,7 @@ it("sends the credit due date as a Nigeria-time instant", async () => {
   form.set("due_at", "2026-11-19T00:00");
   await expect(
     recordFinancialAuthorityAction("campaign-1", "approved_corporate_credit", "admin-1", form),
-  ).rejects.toThrow("redirect:/admin/campaigns/campaign-1?saved=authority#money");
+  ).rejects.toThrow("redirect:/admin/campaigns/campaign-1?tab=money&saved=authority");
   expect(post).toHaveBeenLastCalledWith(
     "/api/v1/admin/campaigns/{campaign_id}/financial-authority",
     expect.objectContaining({
@@ -276,7 +276,7 @@ it("explains that a transfer needs an issued invoice", async () => {
   // REQ-316 F10: a code in the URL, fixed copy on the page.
   await expect(
     recordManualTransferAction("campaign-1", "org-1", "terms-1", new FormData()),
-  ).rejects.toThrow("redirect:/admin/campaigns/campaign-1?error=INVOICE_NOT_ISSUED#money");
+  ).rejects.toThrow("redirect:/admin/campaigns/campaign-1?tab=money&error=INVOICE_NOT_ISSUED");
   expect(billingErrorCopy("INVOICE_NOT_ISSUED")).toBe(
     "Payments can be recorded once the invoice is issued.",
   );
@@ -293,7 +293,7 @@ describe("recordInvoiceCorrectionAction", () => {
     form.set("tax_amount", "7.50");
     form.set("reason", " Scope reduced ");
     await expect(recordInvoiceCorrectionAction("campaign-1", "invoice-1", form)).rejects.toThrow(
-      "redirect:/admin/campaigns/campaign-1?saved=correction#money",
+      "redirect:/admin/campaigns/campaign-1?tab=money&saved=correction",
     );
     expect(post).toHaveBeenCalledWith("/api/v1/admin/invoices/{invoice_id}/corrections", {
       params: { path: { invoice_id: "invoice-1" } },
@@ -323,7 +323,7 @@ describe("recordInvoiceCorrectionAction", () => {
     const form = new FormData();
     form.set("correction_type", "credit_note");
     await expect(recordInvoiceCorrectionAction("campaign-1", "invoice-1", form)).rejects.toThrow(
-      `redirect:/admin/campaigns/campaign-1?error=${code}#money`,
+      `redirect:/admin/campaigns/campaign-1?tab=money&error=${code}`,
     );
     expect(billingErrorCopy(code)).toBe(plain);
   });
@@ -369,7 +369,7 @@ describe("billing failure copy does not claim money was recorded", () => {
       ).rejects.toThrow("redirect:");
       // REQ-316 F10: codes, not copy, travel in the URL.
       const code = api ? "INVOICE_NOT_ISSUED" : "failed";
-      expect(redirect).toHaveBeenCalledWith(`/admin/campaigns/campaign-1?error=${code}#money`);
+      expect(redirect).toHaveBeenCalledWith(`/admin/campaigns/campaign-1?tab=money&error=${code}`);
       expect(revalidatePath).not.toHaveBeenCalled();
     },
   );

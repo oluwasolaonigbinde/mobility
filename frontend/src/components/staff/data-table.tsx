@@ -59,7 +59,7 @@ export function DataTable<Row>({
                 data-align={column.align}
                 data-label={index === 0 ? undefined : column.header}
               >
-                {column.cell(row)}
+                <div>{column.cell(row)}</div>
               </td>
             ))}
           </tr>
@@ -95,7 +95,7 @@ export function TableToolbar({
   /** Shown only while a filter is set. */
   clearHref?: string;
   hidden?: Record<string, string>;
-  /** Apply each change at once instead of waiting for Show. */
+  /** Apply each change at once instead of waiting for Search. */
   autoApply?: boolean;
 }) {
   const fields = (
@@ -142,7 +142,7 @@ export function TableToolbar({
         <div className="staff-toolbar-actions">
           {autoApply ? null : (
             <button type="submit" className="staff-btn staff-btn-secondary">
-              Show
+              Search
             </button>
           )}
           {clearHref ? (

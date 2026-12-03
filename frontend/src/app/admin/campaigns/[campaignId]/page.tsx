@@ -1,726 +1,1132 @@
-import { adminValueFailure } from "@/lib/api/admin-read";
+import type { Metadata } from "next";
 import Link from "next/link";
-import { jobStartMessage } from "@/lib/assignments/start-message";
-import { campaignDay } from "@/lib/campaigns/day-progress";
-import { readCampaign, readCampaignCommercial } from "../../entity-reads";
-import { readPayTerms } from "../pay-terms-read";
-import { notFound, redirect } from "next/navigation";
+import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
-import { requireRole } from "@/lib/auth/current-user";
-import { accessFor } from "@/lib/staff/access";
-import { z } from "zod";
+import {
+  ActionDialog,
+  DialogField,
+  MoreMenu,
+  type MoreItem,
+} from "@/components/staff/action-dialog";
+import { ActivityList } from "@/components/staff/activity-list";
+import { Chip, type ChipTone } from "@/components/staff/chips";
+import { DataTable, type Column } from "@/components/staff/data-table";
+import { RecordHeader } from "@/components/staff/record-header";
+import { Facts, Panel } from "@/components/staff/review-layout";
+import { RouteLine, type Stop } from "@/components/staff/route-line";
+import { Empty, Unavailable } from "@/components/staff/states";
+import { Pagination } from "@/components/ui/pagination";
+import { ViewTabs } from "@/components/ui/tabs";
+import { jobBlocker } from "@/lib/assignments/start-message";
+import { adminValueFailure } from "@/lib/api/admin-read";
 import { createApiClient } from "@/lib/api/client";
 import { ApiError } from "@/lib/api/errors";
+import type { components } from "@/lib/api/schema";
 import { getSessionToken } from "@/lib/auth/session";
-import {
-  adminActor,
-  adminActivity,
-  adminStatus,
-  adminTone,
-  campaignSpendLabel,
-} from "@/lib/status/admin";
-import { formatDate, formatDateRange, formatDateTime, formatMoneyExact } from "@/lib/format";
-import { Button } from "@/components/ui/button";
-import { PageHeader } from "@/components/ui/page-header";
-import { StatusChip } from "@/components/ui/status-chip";
-import { Pagination } from "@/components/ui/pagination";
-import { HubChecklist, HubNav, HubSection } from "../../hub-section";
-import { HubDrawer } from "../../hub-drawer";
-import { QueueUnavailable } from "../../queue-search";
-import { ReviewActions } from "../../approvals/review-actions";
-import { CreativeReviewActions } from "../../approvals/creative-review-actions";
-import { CampaignChangeReviewActions } from "../../approvals/campaign-change-review-actions";
+import { campaignDay } from "@/lib/campaigns/day-progress";
+import { campaignClosed, isCancellableCampaign } from "@/lib/campaigns/cancellation";
+import { formatDateRange } from "@/lib/format";
+import { requireStaff, type StaffAccess } from "@/lib/staff/access";
+import { readActivity } from "@/lib/staff/activity";
+import { companyLine, moneyFigure, plural, shortDay } from "@/lib/staff/format";
+import { campaignActions, type CampaignAction } from "@/lib/staff/record-actions";
+import { newestFirst, reportKind } from "@/lib/campaigns/reports";
 import { CampaignChangeSummary } from "../../approvals/campaign-change-summary";
-import { InstallationReviewActions } from "../../approvals/installation-review-actions";
-import { ActivateAssignmentButton } from "../../assignments/activate-button";
-import { CancelAssignmentButton } from "../../assignments/cancel-button";
-import { CancelCampaignForm } from "./cancel-campaign-form";
-import { isCancellableCampaign } from "@/lib/campaigns/cancellation";
-import { AssignmentForm } from "../../assignments/new/assignment-form";
-import PayTermsSection from "../pay-terms-section";
+import { offerJobAction, startJobAction } from "../../assignments/actions";
+import { JobCancelDialog } from "../../assignments/job-cancel-dialog";
+import { OfferFields } from "../../assignments/offer-fields";
 import BillingSection from "../../billing/[campaignId]/content";
-import InvoiceContent from "../../billing/[campaignId]/invoices/[invoiceId]/content";
 import CloseoutContent from "../../billing/[campaignId]/closeout/content";
-import { RerunReportForm, ReportDownloads } from "../../reports/report-actions";
-import { ResumeForm } from "../resume-form";
-import { ArtworkPreview } from "../artwork-preview";
+import InvoiceContent from "../../billing/[campaignId]/invoices/[invoiceId]/content";
+import { readCampaign, readCampaignCommercial } from "../../entity-reads";
+import { HubDrawer } from "../../hub-drawer";
+import { ReportDownloads, RerunReportForm } from "../../reports/report-actions";
+import {
+  cancelCampaignAction,
+  decideCampaignAction,
+  decideChangeAction,
+  restartCampaignAction,
+  startProductionAction,
+} from "../actions";
+import { ArtworkImage } from "../../compliance/auto-evidence";
+import PayTermsSection from "../pay-terms-section";
+import { MoneyFigures } from "./money-figures";
+import { readPayTerms } from "../pay-terms-read";
 
-const sections = [
-  { id: "overview", title: "Overview" },
-  { id: "artwork", title: "Artwork" },
-  { id: "drivers", title: "Drivers" },
-  { id: "pay-terms", title: "Pay terms" },
-  { id: "money", title: "Money" },
-  { id: "results", title: "Results" },
-  { id: "trip-reviews", title: "Trip reviews" },
-  { id: "activity", title: "Activity" },
-];
+type Campaign = components["schemas"]["AdminCampaignRead"];
+type Job = components["schemas"]["CampaignAssignmentRead"];
+type Api = ReturnType<typeof createApiClient>;
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const PAGE = 25;
+const TABS = [
+  { id: "overview", label: "Overview" },
+  { id: "cars", label: "Cars" },
+  { id: "artwork", label: "Artwork" },
+  { id: "changes", label: "Changes" },
+  { id: "results", label: "Results" },
+  { id: "money", label: "Money" },
+  { id: "activity", label: "Activity" },
+] as const;
+type Tab = (typeof TABS)[number]["id"];
+
+const STATUS: Record<string, { label: string; tone?: ChipTone }> = {
+  draft: { label: "Draft" },
+  pending_review: { label: "In review", tone: "gold" },
+  approved: { label: "Approved" },
+  active: { label: "Active", tone: "green" },
+  paused: { label: "Paused", tone: "gold" },
+  finished: { label: "Ended" },
+  cancelled: { label: "Cancelled", tone: "red" },
+  rejected: { label: "Changes asked", tone: "red" },
+};
+const JOB: Record<string, { label: string; tone?: ChipTone }> = {
+  offered: { label: "Offered", tone: "gold" },
+  accepted: { label: "Accepted", tone: "gold" },
+  active: { label: "Active", tone: "green" },
+  declined: { label: "Declined" },
+  expired: { label: "Expired" },
+  cancelled: { label: "Cancelled" },
+  finished: { label: "Ended" },
+};
+const ARTWORK: Record<string, { label: string; tone?: ChipTone }> = {
+  draft: { label: "Draft" },
+  pending_review: { label: "For review", tone: "gold" },
+  approved: { label: "Approved", tone: "green" },
+  rejected: { label: "Changes asked", tone: "red" },
+  archived: { label: "Archived" },
+};
+
+function chip(map: Record<string, { label: string; tone?: ChipTone }>, value: string) {
+  const look = map[value] ?? { label: "Unknown" };
+  return <Chip tone={look.tone}>{look.label}</Chip>;
+}
+
+function offsetOf(value: string | undefined) {
+  const number = Math.floor(Number(value));
+  return Number.isFinite(number) && number > 0 ? number : 0;
+}
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ campaignId: string }>;
+}): Promise<Metadata> {
+  const { campaignId } = await params;
+  if (!UUID.test(campaignId)) return { title: "Campaign" };
+  try {
+    const { data } = await readCampaign(campaignId);
+    return { title: data?.name ?? "Campaign" };
+  } catch (error) {
+    adminValueFailure(error);
+    return { title: "Campaign" };
+  }
+}
+
 type Query = {
-  job?: string;
+  tab?: string;
+  offset?: string;
+  find?: string;
+  city?: string;
   drawer?: string;
   invoice?: string;
-  run?: string;
-  report?: string;
-  jobs_offset?: string;
-  artwork_offset?: string;
-  results_offset?: string;
-  activity_offset?: string;
-  history_offset?: string;
-  reviews_offset?: string;
   page?: string;
   error?: string;
   saved?: string;
 };
-function sectionFailure(error: unknown) {
-  adminValueFailure(error);
-  return { data: undefined };
-}
-async function renderSection(render: () => Promise<ReactNode>, retryHref: string) {
-  try {
-    return await render();
-  } catch (error) {
-    adminValueFailure(error);
-    return (
-      <div>
-        <QueueUnavailable />
-        <Link className="text-cyan mt-2 inline-block underline" href={retryHref}>
-          Try again
-        </Link>
-      </div>
-    );
-  }
-}
-export default async function CampaignHub({
+
+export default async function CampaignPage({
   params,
   searchParams,
 }: {
   params: Promise<{ campaignId: string }>;
   searchParams: Promise<Query>;
 }) {
-  const me = await requireRole("admin");
-  const canReadActivity = accessFor(me).can("audit.read_all");
+  const access = await requireStaff();
   const { campaignId } = await params;
-  if (!z.string().uuid().safeParse(campaignId).success) notFound();
   const query = await searchParams;
+  if (!UUID.test(campaignId)) notFound();
+  const tab: Tab = TABS.find((item) => item.id === query.tab)?.id ?? "overview";
+  const offset = offsetOf(query.offset);
+  const root = `/admin/campaigns/${campaignId}`;
+  const here = tab === "overview" ? root : `${root}?tab=${tab}`;
   const api = createApiClient(await getSessionToken());
-  let campaign;
+
+  const campaign = await readCampaign(campaignId)
+    .then(({ data }) => data)
+    .catch((error: unknown) => {
+      if (error instanceof ApiError && [404, 422].includes(error.status)) notFound();
+      return adminValueFailure(error);
+    });
+  if (!campaign) return <Unavailable retryHref={here} />;
+
+  const [commercial, terms] = await Promise.all([
+    readCampaignCommercial(campaignId)
+      .then(({ data }) => data)
+      .catch(adminValueFailure),
+    readPayTerms(campaignId),
+  ]);
+  const now = new Date();
+  const ended = campaign.end_at ? Date.parse(campaign.end_at) < now.getTime() : false;
+  const { primary, more } = campaignActions((cap) => access.can(cap), {
+    status: campaign.status,
+    productionReady: Boolean(commercial?.production_can_start),
+    canMatch: Boolean(terms?.ready) && !ended,
+    restartAllowed:
+      campaign.pause?.kind === "budget" && Boolean(commercial?.budget_check?.resume_allowed),
+    cancellable: isCancellableCampaign(campaign.status),
+  });
+
+  const findHref = `${root}?tab=cars&find=1`;
+  const dialogs: Record<
+    Exclude<CampaignAction, "find_cars">,
+    Omit<MoreItem & { kind: "dialog" }, "kind">
+  > = {
+    approve: {
+      label: "Approve",
+      title: "Approve this campaign?",
+      confirmLabel: "Approve",
+      action: decideCampaignAction,
+      hidden: { campaign_id: campaignId, intent: "approve" },
+    },
+    ask_changes: {
+      label: "Ask for changes",
+      title: "Ask for changes",
+      confirmLabel: "Send to advertiser",
+      action: decideCampaignAction,
+      hidden: { campaign_id: campaignId, intent: "reject" },
+      children: (
+        <DialogField label="What needs to change">
+          <textarea name="reason" required maxLength={2000} />
+        </DialogField>
+      ),
+    },
+    start_production: {
+      label: "Start production",
+      title: "Start production?",
+      description: "The wraps for this campaign are being made.",
+      confirmLabel: "Start production",
+      action: startProductionAction,
+      hidden: {
+        campaign_id: campaignId,
+        // The server refuses a waiver on approved credit, which has no wait to waive.
+        waiver_id:
+          commercial?.financial_authority?.authority_type === "prepaid_cash"
+            ? (commercial.waiver?.id ?? "")
+            : "",
+      },
+    },
+    restart: {
+      label: "Restart",
+      title: "Restart this campaign?",
+      confirmLabel: "Restart",
+      action: restartCampaignAction,
+      hidden: { campaign_id: campaignId },
+      children: (
+        <DialogField label="Reason">
+          <textarea name="reason" required maxLength={1000} />
+        </DialogField>
+      ),
+    },
+    cancel: {
+      label: "Cancel campaign",
+      title: `Cancel ${campaign.name}?`,
+      confirmLabel: "Cancel campaign",
+      tone: "danger",
+      action: cancelCampaignAction,
+      hidden: { campaign_id: campaignId, client_request_id: crypto.randomUUID() },
+      children: (
+        <DialogField label="Reason">
+          <textarea name="reason" required maxLength={1000} />
+        </DialogField>
+      ),
+    },
+  };
+  const primaryControl =
+    primary === "find_cars" ? (
+      <Link href={findHref} className="staff-btn staff-btn-primary">
+        Find cars
+      </Link>
+    ) : primary ? (
+      <ActionDialog {...dialogs[primary]} variant="primary" />
+    ) : null;
+  const moreItems: MoreItem[] = more.map((action) =>
+    action === "find_cars"
+      ? { kind: "link", label: "Find cars", href: findHref }
+      : { kind: "dialog", ...dialogs[action] },
+  );
+  const status = STATUS[campaign.status] ?? { label: "Unknown" };
+  const stops = campaignStops(campaign);
+  const company = (
+    <Link href={`/admin/advertisers/${campaign.organization.id}`} className="staff-link">
+      {campaign.organization.name}
+    </Link>
+  );
+
+  return (
+    <>
+      <RecordHeader
+        back={{ label: "Campaigns", href: "/admin/campaigns" }}
+        title={campaign.name}
+        // The progress line already shows where it is; the chip is for states off that line.
+        status={stops ? undefined : <Chip tone={status.tone}>{status.label}</Chip>}
+        sub={companyLine(campaign.name, campaign.organization.name) ? company : undefined}
+        primary={
+          primaryControl || moreItems.length ? (
+            <>
+              <MoreMenu items={moreItems} />
+              {primaryControl}
+            </>
+          ) : undefined
+        }
+        tabs={
+          <ViewTabs
+            fit
+            label="Campaign"
+            items={TABS.map((item) => ({
+              href: item.id === "overview" ? root : `${root}?tab=${item.id}`,
+              label: item.label,
+              active: item.id === tab,
+            }))}
+          />
+        }
+      >
+        {stops ? <RouteLine label="Campaign progress" stops={stops} /> : null}
+      </RecordHeader>
+      {tab === "overview" ? (
+        <Overview api={api} campaign={campaign} commercial={commercial} company={company} />
+      ) : tab === "cars" ? (
+        <CarsTab
+          api={api}
+          campaign={campaign}
+          access={access}
+          offset={offset}
+          here={here}
+          find={query.find === "1" && [primary, ...more].includes("find_cars")}
+          city={query.city?.trim().slice(0, 128) || undefined}
+        />
+      ) : tab === "artwork" ? (
+        <ArtworkTab
+          api={api}
+          campaignId={campaignId}
+          closed={Boolean(campaignClosed(campaign.status))}
+          access={access}
+          offset={offset}
+          here={here}
+        />
+      ) : tab === "changes" ? (
+        <ChangesTab
+          api={api}
+          campaign={campaign}
+          canDecide={access.can("campaigns.operate")}
+          here={here}
+        />
+      ) : tab === "results" ? (
+        <ResultsTab
+          api={api}
+          campaignId={campaignId}
+          offset={offset}
+          here={here}
+          staffId={access.can("campaigns.operate") ? access.me.user.id : undefined}
+          canDownload={access.can("reports.download")}
+        />
+      ) : tab === "money" ? (
+        <MoneyTab
+          campaign={campaign}
+          commercial={commercial}
+          access={access}
+          query={query}
+          ended={["cancelled", "finished"].includes(campaign.status)}
+        />
+      ) : (
+        <section className="staff-surface" aria-label="Activity">
+          <ActivityList
+            page={await readActivity(api, "campaign", campaignId, offset).catch(adminValueFailure)}
+            offset={offset}
+            retryHref={here}
+            hrefFor={(next) => `${root}?tab=activity&offset=${next}`}
+          />
+        </section>
+      )}
+    </>
+  );
+}
+
+function campaignStops(campaign: Campaign): Stop[] | undefined {
+  const order = ["pending_review", "approved", "active", "finished"];
+  const at = campaign.status === "paused" ? 2 : order.indexOf(campaign.status);
+  if (at < 0) return undefined;
+  return ["In review", "Approved", "Active", "Ended"].map((name, index) => ({
+    name,
+    state:
+      index < at || (index === at && index === 3) ? "done" : index === at ? "current" : "later",
+    note: index === 2 && campaign.status === "paused" ? "Paused" : undefined,
+  }));
+}
+
+async function Overview({
+  api,
+  campaign,
+  commercial,
+  company,
+}: {
+  company: ReactNode;
+  api: Api;
+  campaign: Campaign;
+  commercial: components["schemas"]["AdminCampaignCommercialRead"] | undefined;
+}) {
+  const [onJobs, changes] = await Promise.all([
+    api
+      .GET("/api/v1/admin/campaign-assignments", {
+        params: { query: { campaign_id: campaign.id, status: "active", limit: 1 } },
+      })
+      .then(({ data }) => data?.total)
+      .catch(adminValueFailure),
+    api
+      .GET("/api/v1/admin/campaign-change-requests/pending", {
+        params: { query: { campaign_id: campaign.id, limit: 1 } },
+      })
+      .then(({ data }) => data?.total)
+      .catch(adminValueFailure),
+  ]);
+  const day = campaignDay(campaign.start_at, campaign.end_at, campaign.status);
+  const items: { label: string; value: ReactNode }[] = [
+    // The header leaves the company out when the campaign's name already starts with it.
+    ...(companyLine(campaign.name, campaign.organization.name)
+      ? []
+      : [{ label: "Company", value: company }]),
+    {
+      label: "Dates",
+      value:
+        campaign.start_at && campaign.end_at ? (
+          <span className="grid">
+            <span className="staff-num">{formatDateRange(campaign.start_at, campaign.end_at)}</span>
+            {day ? <span className="staff-num text-muted text-sm">{day}</span> : null}
+          </span>
+        ) : undefined,
+    },
+    {
+      label: "Budget",
+      value: campaign.budget_amount ? (
+        <span className="staff-num">{moneyFigure(campaign.budget_amount, campaign.currency)}</span>
+      ) : undefined,
+    },
+    {
+      label: "Cars on jobs",
+      value: onJobs === undefined ? "Unavailable" : <span className="staff-num">{onJobs}</span>,
+    },
+    {
+      label: "Production",
+      value: !commercial
+        ? "Unavailable"
+        : commercial.production_start
+          ? `Started ${shortDay(commercial.production_start.started_at) ?? ""}`.trim()
+          : commercial.financial_authority
+            ? "Not started"
+            : "Waiting for funding",
+    },
+  ];
+  return (
+    <div className="staff-cols">
+      <div className="grid gap-6">
+        {campaign.status === "paused" ? (
+          <section className="staff-surface staff-note" aria-label="Paused">
+            {/* Every recorded pause is a budget pause; any other says what the server recorded. */}
+            <strong>
+              {campaign.pause?.kind === "budget" ? "Paused: out of budget" : "Paused"}
+            </strong>
+            {campaign.pause?.kind !== "budget" && campaign.pause?.reason
+              ? ` · ${campaign.pause.reason}`
+              : null}
+          </section>
+        ) : null}
+        {changes ? (
+          <section className="staff-surface staff-note">
+            <Link href={`/admin/campaigns/${campaign.id}?tab=changes`} className="staff-link">
+              {plural(changes, "change waits", "changes wait")} for a decision
+            </Link>
+          </section>
+        ) : null}
+        <Panel title="Details">
+          <Facts items={items} />
+        </Panel>
+      </div>
+      <Panel title="Description">
+        <p className="staff-note">{campaign.description || "—"}</p>
+      </Panel>
+    </div>
+  );
+}
+
+async function CarsTab({
+  api,
+  campaign,
+  access,
+  offset,
+  here,
+  find,
+  city,
+}: {
+  api: Api;
+  campaign: Campaign;
+  access: StaffAccess;
+  offset: number;
+  here: string;
+  find: boolean;
+  city?: string;
+}) {
+  const canJobs = access.can("assignments.manage");
+  const canPhotos = access.can("installation.review");
+  const canTrips = access.can("trip_checks.decide") || access.can("disputes.reply");
+  const [page, flags, photos] = await Promise.all([
+    api
+      .GET("/api/v1/admin/campaign-assignments", {
+        // While Find cars is open, the page number belongs to its list.
+        params: { query: { campaign_id: campaign.id, limit: PAGE, offset: find ? 0 : offset } },
+      })
+      .then(({ data }) => data)
+      .catch(adminValueFailure),
+    api
+      .GET("/api/v1/admin/fraud-flags", {
+        params: { query: { campaign_id: campaign.id, status: "open", limit: 100 } },
+      })
+      .then(({ data }) => data?.items)
+      .catch(adminValueFailure),
+    canPhotos
+      ? api
+          .GET("/api/v1/admin/installation-evidence/pending", { params: { query: { limit: 100 } } })
+          .then(({ data }) => data?.items)
+          .catch(adminValueFailure)
+      : undefined,
+  ]);
+  const flagsByJob = new Map<string, string[]>();
+  for (const flag of flags ?? [])
+    flagsByJob.set(flag.assignment_id, [...(flagsByJob.get(flag.assignment_id) ?? []), flag.id]);
+  const photoFor = new Map((photos ?? []).map((item) => [item.assignment_id, item.id]));
+  const root = `/admin/campaigns/${campaign.id}`;
+  // Start job is offered only when the server says the job can start now; otherwise the
+  // row says what it waits for, so the refusal is never met by pressing the button.
+  const accepted = canJobs ? (page?.items ?? []).filter((job) => job.status === "accepted") : [];
+  const readiness = new Map(
+    await Promise.all(
+      accepted.map(async (job) => {
+        const read =
+          job.readiness ??
+          (await api
+            .GET("/api/v1/admin/campaign-assignments/{assignment_id}/readiness", {
+              params: { path: { assignment_id: job.id } },
+            })
+            .then(({ data }) => data)
+            .catch(adminValueFailure));
+        return [job.id, read] as const;
+      }),
+    ),
+  );
+
+  const columns: Column<Job>[] = [
+    {
+      key: "driver",
+      header: "Driver",
+      cell: (job) => (
+        <Link href={`/admin/drivers/${job.driver_profile_id}?tab=jobs`} className="staff-row-link">
+          {job.driver_profile?.full_name ?? "Driver"}
+        </Link>
+      ),
+    },
+    { key: "car", header: "Car", cell: (job) => job.vehicle?.plate_number ?? "—" },
+    {
+      key: "status",
+      header: "Job",
+      cell: (job) => (
+        <span className="flex flex-wrap gap-1.5">
+          {chip(JOB, job.status)}
+          {job.activity_flags?.some(
+            (flag) => flag.flag_type === "inactivity" && flag.status === "open",
+          ) ? (
+            <Chip tone="red">Inactive 7 days</Chip>
+          ) : null}
+        </span>
+      ),
+    },
+    // Only when some car on this page has a trip under review (or the count failed to load).
+    ...(!flags || (page?.items ?? []).some((job) => flagsByJob.has(job.id))
+      ? [
+          {
+            key: "trips",
+            header: "Trips under review",
+            align: "end" as const,
+            cell: (job: Job) => {
+              const open = flagsByJob.get(job.id) ?? [];
+              if (!flags) return "Unavailable";
+              if (!open.length) return "—";
+              return canTrips && open.length === 1 ? (
+                <Link href={`/admin/compliance/trips/${open[0]}`} className="staff-link staff-num">
+                  1
+                </Link>
+              ) : (
+                <span className="staff-num">{open.length}</span>
+              );
+            },
+          },
+        ]
+      : []),
+    ...(canJobs || canPhotos
+      ? [
+          {
+            key: "actions",
+            header: "Actions",
+            align: "end" as const,
+            cell: (job: Job) => {
+              const photo = photoFor.get(job.id);
+              // An empty cell lets the phone card drop the Actions label.
+              if (!photo && !(canJobs && ["offered", "accepted", "active"].includes(job.status)))
+                return null;
+              return (
+                <span className="flex flex-wrap justify-end gap-3">
+                  {photo ? (
+                    <Link
+                      href={`/admin/compliance/installations/${photo}?job=${job.id}`}
+                      className="staff-link"
+                    >
+                      Review photos
+                    </Link>
+                  ) : null}
+                  {canJobs && job.status === "accepted" ? (
+                    readiness.get(job.id)?.ready ? (
+                      <ActionDialog
+                        label="Start job"
+                        variant="link"
+                        title={`Start ${job.driver_profile?.full_name ?? "this"}'s job?`}
+                        confirmLabel="Start job"
+                        action={startJobAction}
+                        hidden={{ assignment_id: job.id }}
+                      />
+                    ) : (
+                      <span className="text-muted">
+                        {readiness.get(job.id)
+                          ? jobBlocker(readiness.get(job.id))
+                          : "Couldn't check if it can start"}
+                      </span>
+                    )
+                  ) : null}
+                  {canJobs && ["offered", "accepted", "active"].includes(job.status) ? (
+                    <JobCancelDialog
+                      job={{
+                        id: job.id,
+                        status: job.status,
+                        driver: job.driver_profile?.full_name,
+                        plate: job.vehicle?.plate_number,
+                      }}
+                    />
+                  ) : null}
+                </span>
+              );
+            },
+          },
+        ]
+      : []),
+  ];
+
+  return (
+    <div className="grid gap-6">
+      {find ? <Matching api={api} campaign={campaign} city={city} offset={offset} /> : null}
+      {canPhotos && !photos ? (
+        <Unavailable retryHref={here}>Couldn&apos;t load photos to review</Unavailable>
+      ) : null}
+      <section className="staff-surface" aria-label="Cars">
+        {!page ? (
+          <Unavailable retryHref={here} />
+        ) : (
+          <>
+            <DataTable
+              caption="Cars on this campaign"
+              rows={page.items}
+              rowKey={(job) => job.id}
+              columns={columns}
+              empty={<Empty>No cars yet.</Empty>}
+            />
+            <div className="px-4 pb-4 sm:px-6">
+              <Pagination
+                total={page.total}
+                limit={PAGE}
+                offset={find ? 0 : offset}
+                hrefFor={(next) => `${root}?tab=cars&offset=${next}`}
+              />
+            </div>
+          </>
+        )}
+      </section>
+    </div>
+  );
+}
+
+async function Matching({
+  api,
+  campaign,
+  city,
+  offset,
+}: {
+  api: Api;
+  campaign: Campaign;
+  city?: string;
+  offset: number;
+}) {
+  const page = await api
+    .GET("/api/v1/admin/campaign-assignments/recommendations", {
+      params: { query: { campaign_id: campaign.id, service_city: city, limit: PAGE, offset } },
+    })
+    .then(({ data }) => data)
+    .catch(adminValueFailure);
+  const root = `/admin/campaigns/${campaign.id}`;
+  const href = (next: number) => {
+    const query = new URLSearchParams({ tab: "cars", find: "1" });
+    if (city) query.set("city", city);
+    if (next) query.set("offset", String(next));
+    return `${root}?${query}`;
+  };
+  return (
+    <section className="staff-surface" aria-labelledby="find-cars">
+      <div className="staff-panel-head">
+        <h2 id="find-cars">Find cars</h2>
+        <Link href={`${root}?tab=cars`} className="staff-link">
+          Close
+        </Link>
+      </div>
+      <form role="search" aria-label="Find cars" className="staff-toolbar px-4 pt-4 sm:px-6">
+        <input type="hidden" name="tab" value="cars" />
+        <input type="hidden" name="find" value="1" />
+        <label>
+          City
+          <input name="city" defaultValue={city ?? ""} maxLength={128} />
+        </label>
+        <div className="staff-toolbar-actions">
+          <button type="submit" className="staff-btn staff-btn-secondary">
+            Search
+          </button>
+          {city ? (
+            <Link href={`${root}?tab=cars&find=1`} className="staff-link px-2">
+              Clear
+            </Link>
+          ) : null}
+        </div>
+      </form>
+      {!page ? (
+        <Unavailable retryHref={href(offset)} />
+      ) : (
+        <>
+          <DataTable
+            caption="Drivers and cars to offer"
+            rows={page.items}
+            rowKey={(candidate) => candidate.fingerprint}
+            empty={<Empty>No available drivers{city ? ` in ${city}` : ""}.</Empty>}
+            columns={[
+              {
+                key: "driver",
+                header: "Driver",
+                cell: (candidate) => (
+                  <Link
+                    href={`/admin/drivers/${candidate.driver_profile_id}`}
+                    className="staff-row-link"
+                  >
+                    {candidate.driver_name}
+                  </Link>
+                ),
+              },
+              {
+                key: "car",
+                header: "Car",
+                cell: (candidate) =>
+                  [candidate.vehicle_plate_number, candidate.vehicle_make, candidate.vehicle_model]
+                    .filter(Boolean)
+                    .join(" · "),
+              },
+              { key: "city", header: "City", cell: (candidate) => candidate.service_city },
+              {
+                key: "jobs",
+                header: "Jobs now",
+                align: "end",
+                cell: (candidate) => (
+                  <span className="staff-num">{candidate.components.driver_load}</span>
+                ),
+              },
+              {
+                key: "offer",
+                header: "Offer",
+                align: "end",
+                cell: (candidate) => (
+                  <ActionDialog
+                    label="Offer"
+                    variant="secondary"
+                    title={`Offer ${candidate.driver_name} a job`}
+                    confirmLabel="Send offer"
+                    action={offerJobAction}
+                    hidden={{
+                      campaign_id: campaign.id,
+                      driver_profile_id: candidate.driver_profile_id,
+                      vehicle_id: candidate.vehicle_id,
+                      name: candidate.driver_name,
+                      recommendation_service_city: candidate.service_city,
+                      recommendation_vehicle_type: candidate.vehicle_type,
+                      recommendation_matching_version: candidate.matching_version,
+                      recommendation_fingerprint: candidate.fingerprint,
+                    }}
+                  >
+                    <OfferFields campaignId={campaign.id} />
+                  </ActionDialog>
+                ),
+              },
+            ]}
+          />
+          <div className="px-4 pb-4 sm:px-6">
+            <Pagination total={page.total} limit={PAGE} offset={offset} hrefFor={href} />
+          </div>
+        </>
+      )}
+    </section>
+  );
+}
+
+async function ArtworkTab({
+  api,
+  campaignId,
+  closed,
+  access,
+  offset,
+  here,
+}: {
+  api: Api;
+  campaignId: string;
+  /** Cancelled or ended: artwork still waiting is no longer for review. */
+  closed: boolean;
+  access: StaffAccess;
+  offset: number;
+  here: string;
+}) {
+  const page = await api
+    .GET("/api/v1/admin/campaigns/{campaign_id}/creatives", {
+      params: { path: { campaign_id: campaignId }, query: { limit: PAGE, offset } },
+    })
+    .then(({ data }) => data)
+    .catch(adminValueFailure);
+  if (!page) return <Unavailable retryHref={here} />;
+  if (!page.items.length)
+    return (
+      <section className="staff-surface">
+        <Empty>No artwork yet.</Empty>
+      </section>
+    );
+  const canReview = access.can("artwork.review");
+  return (
+    <>
+      <ul className="staff-artwork-grid" aria-label="Artwork">
+        {page.items.map((creative) => (
+          <li key={creative.id} className="staff-surface">
+            {creative.stored_file_id && creative.scan_status === "clean" ? (
+              <ArtworkImage fileId={creative.stored_file_id} name={creative.name} />
+            ) : null}
+            <div className="staff-artwork-foot">
+              <div className="min-w-0">
+                <p className="font-semibold break-words">{creative.name}</p>
+                <p className="staff-sub">
+                  {creative.width_px && creative.height_px
+                    ? `${creative.width_px} × ${creative.height_px} px · `
+                    : ""}
+                  Updated {shortDay(creative.updated_at)}
+                </p>
+              </div>
+              {creative.status === "pending_review" && closed ? null : canReview &&
+                creative.status === "pending_review" ? (
+                <Link
+                  href={`/admin/compliance/artwork/${creative.id}?campaign=${campaignId}`}
+                  className="staff-btn staff-btn-secondary"
+                >
+                  Review
+                </Link>
+              ) : (
+                chip(ARTWORK, creative.status)
+              )}
+            </div>
+          </li>
+        ))}
+      </ul>
+      <Pagination
+        total={page.total}
+        limit={PAGE}
+        offset={offset}
+        hrefFor={(next) => `/admin/campaigns/${campaignId}?tab=artwork&offset=${next}`}
+      />
+    </>
+  );
+}
+
+async function ChangesTab({
+  api,
+  campaign,
+  canDecide,
+  here,
+}: {
+  api: Api;
+  campaign: Campaign;
+  canDecide: boolean;
+  here: string;
+}) {
+  // Past decisions on changes have no list of their own yet; the campaign's own approval is in
+  // Activity, so this tab shows only the changes waiting.
+  const changes = await api
+    .GET("/api/v1/admin/campaign-change-requests/pending", {
+      params: { query: { campaign_id: campaign.id, limit: 25 } },
+    })
+    .then(({ data }) => data?.items.filter((change) => change.campaign_id === campaign.id))
+    .catch(adminValueFailure);
+  return (
+    <div className="grid gap-6">
+      {!changes ? (
+        <Unavailable retryHref={here} />
+      ) : !changes.length ? (
+        <section className="staff-surface">
+          <Empty>No change requests waiting.</Empty>
+        </section>
+      ) : (
+        changes.map((change) => {
+          const funding = change.status === "pending_funding";
+          const decide = (intent: "approve" | "reject", label: string) => (
+            <ActionDialog
+              label={label}
+              variant={intent === "approve" ? "primary" : "secondary"}
+              title={`${label}?`}
+              confirmLabel={label}
+              tone={intent === "reject" ? "danger" : "primary"}
+              action={decideChangeAction}
+              hidden={{ request_id: change.id, campaign_id: campaign.id, intent }}
+            >
+              <DialogField label="Reason">
+                <textarea
+                  name="reason"
+                  required
+                  maxLength={1000}
+                  defaultValue={funding ? (change.review_reason ?? "") : ""}
+                />
+              </DialogField>
+            </ActionDialog>
+          );
+          return (
+            <Panel
+              key={change.id}
+              title="Change request"
+              action={<Chip tone="gold">{funding ? "Waiting for funding" : "For decision"}</Chip>}
+            >
+              <CampaignChangeSummary change={change} currency={campaign.currency} />
+              {canDecide ? (
+                <div className="flex flex-wrap justify-end gap-2 px-4 pb-4 sm:px-6">
+                  {funding ? null : decide("reject", "Reject change")}
+                  {decide("approve", funding ? "Retry approved change" : "Approve change")}
+                </div>
+              ) : null}
+            </Panel>
+          );
+        })
+      )}
+    </div>
+  );
+}
+
+async function ResultsTab({
+  api,
+  campaignId,
+  offset,
+  here,
+  staffId,
+  canDownload,
+}: {
+  api: Api;
+  campaignId: string;
+  offset: number;
+  here: string;
+  staffId?: string;
+  canDownload: boolean;
+}) {
+  const page = await api
+    .GET("/api/v1/admin/reports", {
+      params: { query: { campaign_id: campaignId, limit: PAGE, offset } },
+    })
+    .then(({ data }) => data)
+    .catch(adminValueFailure);
+  return (
+    <section aria-label="Results">
+      {staffId ? <RerunReportForm key={staffId} campaignId={campaignId} staffId={staffId} /> : null}
+      <div className="staff-surface">
+        {!page ? (
+          <Unavailable retryHref={here} />
+        ) : (
+          <>
+            <DataTable
+              caption="Reports"
+              rows={newestFirst(page.items)}
+              rowKey={(report) => report.id}
+              empty={<Empty>No reports yet.</Empty>}
+              columns={[
+                {
+                  key: "period",
+                  header: "Period",
+                  cell: (report) => (
+                    <span className="staff-num">
+                      {formatDateRange(report.start_date, report.end_date)}
+                    </span>
+                  ),
+                },
+                {
+                  key: "kind",
+                  header: "Kind",
+                  cell: (report) => reportKind(report),
+                },
+                // Shown only when they tell rows apart: a re-run, or a report not ready.
+                ...(page.items.some((report) => report.version > 1)
+                  ? [
+                      {
+                        key: "version",
+                        header: "Version",
+                        align: "end" as const,
+                        cell: (report: (typeof page.items)[number]) => (
+                          <span className="staff-num">{report.version}</span>
+                        ),
+                      },
+                    ]
+                  : []),
+                ...(page.items.some((report) => report.status !== "ready")
+                  ? [
+                      {
+                        key: "status",
+                        header: "Status",
+                        cell: (report: (typeof page.items)[number]) =>
+                          report.status === "ready" ? (
+                            <Chip tone="green">Ready</Chip>
+                          ) : report.status === "queued" ? (
+                            <Chip tone="gold">Preparing</Chip>
+                          ) : (
+                            <Chip tone="red">Failed</Chip>
+                          ),
+                      },
+                    ]
+                  : []),
+                ...(canDownload
+                  ? [
+                      {
+                        key: "download",
+                        header: "Download",
+                        align: "end" as const,
+                        cell: (report: (typeof page.items)[number]) =>
+                          report.status === "ready" ? (
+                            <ReportDownloads reportId={report.id} legacy={report.legacy} />
+                          ) : null,
+                      },
+                    ]
+                  : []),
+              ]}
+            />
+            <div className="px-4 pb-4 sm:px-6">
+              <Pagination
+                total={page.total}
+                limit={PAGE}
+                offset={offset}
+                hrefFor={(next) => `/admin/campaigns/${campaignId}?tab=results&offset=${next}`}
+              />
+            </div>
+          </>
+        )}
+      </div>
+    </section>
+  );
+}
+
+async function render(build: () => Promise<ReactNode>, retry: string) {
   try {
-    campaign = (await readCampaign(campaignId)).data;
+    return await build();
   } catch (error) {
     adminValueFailure(error);
-    if (error instanceof ApiError && error.status === 401) redirect("/login");
-    if (error instanceof ApiError && [403, 404, 422].includes(error.status)) notFound();
-    throw error;
+    return <Unavailable retryHref={retry} />;
   }
-  if (!campaign) notFound();
-  const ended = ["cancelled", "finished"].includes(campaign.status);
-  const offset = (value?: string) =>
-    Number.isFinite(Number(value)) ? Math.max(0, Math.floor(Number(value))) : 0;
-  const [commercial, artwork, jobs, history, changes, results, reviews, activity, terms] =
-    await Promise.all([
-      readCampaignCommercial(campaignId).catch(sectionFailure),
-      api
-        .GET("/api/v1/admin/campaigns/{campaign_id}/creatives", {
-          params: {
-            path: { campaign_id: campaignId },
-            query: { limit: 25, offset: offset(query.artwork_offset) },
-          },
-        })
-        .catch(sectionFailure),
-      api
-        .GET("/api/v1/admin/campaign-assignments", {
-          params: {
-            query: { campaign_id: campaignId, limit: 25, offset: offset(query.jobs_offset) },
-          },
-        })
-        .catch(sectionFailure),
-      api
-        .GET("/api/v1/admin/campaigns/{campaign_id}/review-history", {
-          params: {
-            path: { campaign_id: campaignId },
-            query: { limit: 25, offset: offset(query.history_offset) },
-          },
-        })
-        .catch(sectionFailure),
-      api
-        .GET("/api/v1/admin/campaign-change-requests/pending", {
-          params: { query: { campaign_id: campaignId, limit: 25 } },
-        })
-        .catch(sectionFailure),
-      api
-        .GET("/api/v1/admin/reports", {
-          params: {
-            query: { campaign_id: campaignId, limit: 25, offset: offset(query.results_offset) },
-          },
-        })
-        .catch(sectionFailure),
-      api
-        .GET("/api/v1/admin/fraud-flags", {
-          params: {
-            query: { campaign_id: campaignId, limit: 25, offset: offset(query.reviews_offset) },
-          },
-        })
-        .catch(sectionFailure),
-      canReadActivity
-        ? api
-            .GET("/api/v1/admin/audit-events", {
-              params: {
-                query: {
-                  campaign_id: campaignId,
-                  limit: 25,
-                  offset: offset(query.activity_offset),
-                },
-              },
-            })
-            .catch(sectionFailure)
-        : { data: undefined },
-      readPayTerms(campaignId),
-    ]);
-  const drawer = ["invoice", "closeout"].includes(query.drawer ?? "")
-    ? query.drawer
-    : query.job
-      ? "job"
-      : query.run
-        ? "run"
-        : undefined;
-  const rows = (jobs.data?.items ?? []).map((job) => ({ job }));
-  let selectedJob = drawer === "job" ? rows.find((row) => row.job.id === query.job) : undefined;
-  let jobLookupFailed = false;
-  if (
-    drawer === "job" &&
-    query.job &&
-    !selectedJob &&
-    z.string().uuid().safeParse(query.job).success
-  ) {
-    const candidate = (
-      await api
-        .GET("/api/v1/admin/campaign-assignments/{assignment_id}", {
-          params: { path: { assignment_id: query.job } },
-        })
-        .catch(sectionFailure)
-    ).data;
-    jobLookupFailed = !candidate;
-    if (candidate?.campaign_id === campaignId) selectedJob = { job: candidate };
-  }
-  const [selectedReadiness, selectedPhotos] = selectedJob
-    ? await Promise.all([
-        api
-          .GET("/api/v1/admin/campaign-assignments/{assignment_id}/readiness", {
-            params: { path: { assignment_id: selectedJob.job.id } },
-          })
-          .catch(sectionFailure),
-        api
-          .GET("/api/v1/admin/campaign-assignments/{assignment_id}/installation-evidence", {
-            params: { path: { assignment_id: selectedJob.job.id } },
-          })
-          .catch(sectionFailure),
-      ])
-    : [{ data: undefined }, { data: undefined }];
-  const root = `/admin/campaigns/${campaignId}`;
+}
 
-  const closeHref = (section: string) =>
-    `${root}?${new URLSearchParams(Object.entries(query).filter(([key]) => !["drawer", "invoice", "job", "run", "report", "page"].includes(key)))}#${section}`;
-  const hrefFor = (key: string, value: number, anchor: string) =>
-    `${root}?${new URLSearchParams({ ...query, [key]: String(value) })}#${anchor}`;
-  const latestBudget = commercial.data?.budget_check;
-  const spent = latestBudget?.billing_spend_amount;
-  const budget = campaign.budget_amount;
-  const [payTermsContent, billingContent, invoiceContent, closeoutContent] = await Promise.all([
-    renderSection(() => PayTermsSection({ campaignId, editable: !ended }), `${root}#pay-terms`),
-    commercial.data
-      ? renderSection(
+/** Every money action the Money tab's forms send. */
+const MONEY_ACTIONS = [
+  "quotes.manage",
+  "invoices.manage",
+  "receipts.manage",
+  "settlements.record",
+  "funding.approve",
+];
+
+/** Finance's forms; everyone else sees the figures. */
+async function MoneyTab({
+  campaign,
+  commercial,
+  access,
+  query,
+  ended,
+}: {
+  campaign: Campaign;
+  commercial: components["schemas"]["AdminCampaignCommercialRead"] | undefined;
+  access: StaffAccess;
+  query: Query;
+  ended: boolean;
+}) {
+  const campaignId = campaign.id;
+  const root = `/admin/campaigns/${campaignId}?tab=money`;
+  const drawer = ["invoice", "closeout"].includes(query.drawer ?? "") ? query.drawer : undefined;
+  const [billing, payTerms, invoice, closeout] = await Promise.all([
+    !MONEY_ACTIONS.every(access.can) ? (
+      commercial ? (
+        <MoneyFigures commercial={commercial} campaignId={campaignId} />
+      ) : (
+        <Unavailable retryHref={root} />
+      )
+    ) : (
+      render(
+        () =>
+          BillingSection({
+            embedded: true,
+            params: Promise.resolve({ campaignId }),
+            searchParams: Promise.resolve({ error: query.error, saved: query.saved }),
+          }),
+        root,
+      )
+    ),
+    render(
+      () => PayTermsSection({ campaignId, editable: !ended && access.can("pay_terms.manage") }),
+      root,
+    ),
+    drawer === "invoice" && query.invoice && UUID.test(query.invoice)
+      ? render(
           () =>
-            BillingSection({
-              embedded: true,
-              params: Promise.resolve({ campaignId }),
-              searchParams: Promise.resolve({ error: query.error, saved: query.saved }),
-            }),
-          `${root}#money`,
-        )
-      : null,
-    drawer === "invoice" &&
-    query.invoice &&
-    commercial.data?.invoices.some((invoice) => invoice.id === query.invoice)
-      ? renderSection(
-          () =>
-            InvoiceContent({
-              params: Promise.resolve({ campaignId, invoiceId: query.invoice! }),
-            }),
-          `${root}?drawer=invoice&invoice=${query.invoice}#money`,
+            InvoiceContent({ params: Promise.resolve({ campaignId, invoiceId: query.invoice! }) }),
+          `${root}&drawer=invoice&invoice=${query.invoice}`,
         )
       : null,
     drawer === "closeout"
-      ? renderSection(
+      ? render(
           () =>
             CloseoutContent({
               params: Promise.resolve({ campaignId }),
               searchParams: Promise.resolve({ page: query.page }),
             }),
-          `${root}?drawer=closeout#money`,
+          `${root}&drawer=closeout`,
         )
       : null,
   ]);
   return (
-    <div className="mx-auto max-w-6xl">
-      <Link href="/admin/campaigns" className="text-cyan text-sm">
-        ← Campaigns
-      </Link>
-      <PageHeader
-        title={campaign.name}
-        eyebrow={[
-          formatDateRange(campaign.start_at, campaign.end_at),
-          campaignDay(campaign.start_at, campaign.end_at, campaign.status),
-        ]
-          .filter(Boolean)
-          .join(" · ")}
-        actions={
-          campaign.status === "pending_review" ? (
-            <ReviewActions campaignId={campaignId} />
-          ) : campaign.status === "paused" &&
-            campaign.pause?.resume_allowed &&
-            campaign.pause.pause_id ? (
-            <ResumeForm campaignId={campaignId} pauseId={campaign.pause.pause_id} />
-          ) : campaign.status === "paused" &&
-            campaign.pause?.kind === "budget" &&
-            latestBudget?.resume_allowed ? (
-            <ResumeForm campaignId={campaignId} />
-          ) : undefined
-        }
-      />
-      <div className="mb-5 flex flex-wrap items-center gap-3">
-        <StatusChip tone={adminTone(campaign.status)}>
-          {adminStatus(campaign.status, "campaign")}
-        </StatusChip>
-        <Link
-          className="text-cyan text-sm underline"
-          href={`/admin/advertisers/${campaign.organization.id}`}
-        >
-          {campaign.organization.name}
-        </Link>
-      </div>
-      {campaign.status === "paused" ? (
-        <div className="border-amber/40 mb-5 rounded-lg border p-4">
-          <p className="font-medium">
-            {campaign.pause?.reason ?? "The reason for this pause was not recorded."}
-          </p>
-          <p className="text-muted mt-1 text-sm">
-            {campaign.pause?.resume_explanation ??
-              "Staff cannot resume until the pause reason is recorded."}
-          </p>
-        </div>
+    <div className="grid gap-6">
+      <section aria-label="Money">{billing}</section>
+      <Panel title="Pay terms">{payTerms}</Panel>
+      {drawer === "invoice" && invoice ? (
+        <HubDrawer title="Invoice" closeHref={root}>
+          {invoice}
+        </HubDrawer>
       ) : null}
-      {isCancellableCampaign(campaign.status) ? (
-        <details className="border-edge mb-5 rounded-lg border p-4">
-          <summary className="cursor-pointer text-sm">Manage campaign</summary>
-          <CancelCampaignForm
-            key={campaignId}
-            campaignId={campaignId}
-            campaignName={campaign.name}
-          />
-        </details>
-      ) : null}
-      {spent != null ? (
-        <p className="text-muted mb-5 text-sm">
-          {campaignSpendLabel(campaign.status)}: {formatMoneyExact(spent, campaign.currency)}
-          {budget != null ? ` of ${formatMoneyExact(budget, campaign.currency)}` : null}
-        </p>
-      ) : null}
-      {!ended && artwork.data && commercial.data && jobs.data && terms ? (
-        <HubChecklist
-          title="Launch checklist"
-          items={[
-            {
-              label: "Details approved",
-              state: adminStatus(campaign.status, "campaign"),
-              done: ["approved", "active", "paused", "finished"].includes(campaign.status),
-              section: "overview",
-            },
-            {
-              label: "Artwork approved",
-              state: `${artwork.data.items.filter((c) => c.status === "approved").length} approved on this page`,
-              done: Boolean(
-                artwork.data &&
-                artwork.data.total > 0 &&
-                artwork.data.items.length === artwork.data.total &&
-                artwork.data.items.every((c) => c.status === "approved"),
-              ),
-              section: "artwork",
-            },
-            {
-              label: "Quotation accepted",
-              state: commercial.data?.terms ? "Accepted" : "Review quotation",
-              done: Boolean(commercial.data?.terms),
-              section: "money",
-            },
-            {
-              label: "Payment or approved credit",
-              state: commercial.data?.financial_authority
-                ? "Paid or credit approved"
-                : "Record funding approval",
-              done: Boolean(commercial.data?.financial_authority),
-              section: "money",
-            },
-            {
-              label: "Pay terms set",
-              state: terms?.summary ?? "Review pay terms",
-              done: terms?.ready,
-              section: "pay-terms",
-            },
-            {
-              label: "Drivers on board",
-              state: `${jobs.data.total} job${jobs.data.total === 1 ? "" : "s"} recorded`,
-              done: Boolean(
-                jobs.data &&
-                jobs.data.total > 0 &&
-                rows.length === jobs.data.total &&
-                rows.every((row) => ["accepted", "active"].includes(row.job.status)),
-              ),
-              section: "drivers",
-            },
-            {
-              label: "Installation photos approved",
-              state: "Check each driver's current installation",
-              done: Boolean(
-                jobs.data &&
-                jobs.data.total > 0 &&
-                rows.length === jobs.data.total &&
-                rows.every((row) => row.job.status === "active"),
-              ),
-              section: "drivers",
-            },
-          ]}
-        />
-      ) : null}
-      <HubNav sections={canReadActivity ? sections : sections.filter((s) => s.id !== "activity")} />
-      <div className="space-y-5">
-        <HubSection id="overview" title="Overview">
-          <p className="mb-4">{campaign.description ?? "No description recorded."}</p>
-          {!history.data || !changes.data ? (
-            <QueueUnavailable />
-          ) : (
-            <details>
-              <summary className="cursor-pointer">Review history</summary>
-              {history.data.items.map((event) => (
-                <p key={event.id} className="mt-2 text-sm">
-                  {formatDate(event.created_at)} · {adminStatus(event.new_status, "campaign")}
-                  {event.rejection_reason ? ` · ${event.rejection_reason}` : ""}
-                </p>
-              ))}
-              <Pagination
-                total={history.data.total}
-                limit={25}
-                offset={offset(query.history_offset)}
-                hrefFor={(n) => hrefFor("history_offset", n, "overview")}
-              />
-            </details>
-          )}
-          {history.data && changes.data
-            ? changes.data.items
-                .filter((change) => change.campaign_id === campaignId)
-                .map((change) => (
-                  <div key={change.id} className="border-edge mt-4 rounded-lg border p-4">
-                    <h3 className="mb-2 font-medium">
-                      Change request · {adminStatus(change.status)}
-                    </h3>
-                    <CampaignChangeSummary change={change} currency={campaign.currency} />
-                    <CampaignChangeReviewActions
-                      requestId={change.id}
-                      pendingFunding={change.status === "pending_funding"}
-                      initialReason={change.review_reason ?? undefined}
-                    />
-                  </div>
-                ))
-            : null}
-        </HubSection>
-        <HubSection id="artwork" title="Artwork">
-          {!artwork.data ? (
-            <QueueUnavailable />
-          ) : (
-            <>
-              {!artwork.data.items.length ? (
-                <p>No artwork submitted.</p>
-              ) : (
-                artwork.data.items.map((creative) => (
-                  <div className="border-edge mb-3 rounded-lg border p-4" key={creative.id}>
-                    <h3 className="font-medium">{creative.name}</h3>
-                    <p className="text-muted my-2 text-sm">
-                      {adminStatus(creative.status, "review")}
-                    </p>
-                    {creative.stored_file_id && creative.scan_status === "clean" ? (
-                      <ArtworkPreview fileId={creative.stored_file_id} name={creative.name} />
-                    ) : (
-                      <p className="text-muted text-sm">
-                        Artwork cannot be opened until its file checks pass.
-                      </p>
-                    )}
-                    {creative.status === "pending_review" ? (
-                      <CreativeReviewActions creativeId={creative.id} />
-                    ) : null}
-                  </div>
-                ))
-              )}
-              <Pagination
-                total={artwork.data.total}
-                limit={25}
-                offset={offset(query.artwork_offset)}
-                hrefFor={(n) => hrefFor("artwork_offset", n, "artwork")}
-              />
-            </>
-          )}
-        </HubSection>
-        <HubSection id="drivers" title="Drivers">
-          {!jobs.data ? (
-            <QueueUnavailable />
-          ) : (
-            <>
-              {!rows.length ? (
-                <p>No driver jobs recorded.</p>
-              ) : (
-                rows.map(({ job }) => (
-                  <div
-                    key={job.id}
-                    id={`job-${job.id}`}
-                    className="border-edge mb-3 rounded-lg border p-4"
-                  >
-                    <div className="flex flex-wrap justify-between gap-3">
-                      <div>
-                        <Link
-                          className="text-cyan font-medium"
-                          href={`/admin/drivers/${job.driver_profile_id}#jobs`}
-                        >
-                          {job.driver_profile?.full_name ?? "Driver"}
-                        </Link>
-                        <p className="text-muted mt-1 text-sm">
-                          {job.vehicle?.plate_number ?? "No car recorded"} ·{" "}
-                          {adminStatus(job.status, "job")}
-                        </p>
-                      </div>
-                      <div className="flex items-start gap-4">
-                        {["offered", "accepted", "active"].includes(job.status) ? (
-                          <CancelAssignmentButton
-                            assignmentId={job.id}
-                            assignmentLabel={job.driver_profile?.full_name ?? "this job"}
-                          />
-                        ) : null}
-                      </div>
-                    </div>
-                    {job.activity_flags
-                      ?.filter((flag) => flag.flag_type === "inactivity")
-                      .map((flag) => (
-                        <p key={flag.id} className="text-muted mb-2 text-sm">
-                          No recent driving ·{" "}
-                          {flag.status === "closed" ? "Closed" : "Needs attention"} ·{" "}
-                          {formatDateRange(flag.window_start, flag.window_end)}
-                        </p>
-                      ))}
-                    <Link
-                      className="text-cyan text-sm underline"
-                      href={`${root}?job=${job.id}#drivers`}
-                    >
-                      Installation photos and job details
-                    </Link>
-                  </div>
-                ))
-              )}
-              <Pagination
-                total={jobs.data.total}
-                limit={25}
-                offset={offset(query.jobs_offset)}
-                hrefFor={(n) => hrefFor("jobs_offset", n, "drivers")}
-              />
-            </>
-          )}
-          {ended ? null : terms?.ready ? (
-            <details className="mt-4">
-              <summary className="text-cyan cursor-pointer">Offer a job · Find drivers</summary>
-              <div className="mt-4">
-                <AssignmentForm campaignId={campaignId} />
-              </div>
-            </details>
-          ) : (
-            <div className="mt-4">
-              <Button type="button" disabled>
-                Offer a job
-              </Button>
-              <p className="text-muted text-sm">
-                {terms?.startsAt
-                  ? `Pay terms start on ${formatDateTime(terms.startsAt)}; you can offer jobs from then.`
-                  : terms
-                    ? "Set pay terms first"
-                    : "Pay terms couldn’t be checked. Try again."}
-              </p>
-            </div>
-          )}
-        </HubSection>
-        <HubSection id="pay-terms" title="Pay terms">
-          {payTermsContent}
-        </HubSection>
-        <HubSection id="money" title="Money">
-          {commercial.data ? billingContent : <QueueUnavailable />}
-        </HubSection>
-        <HubSection id="results" title="Reports">
-          <RerunReportForm key={me.user.id} campaignId={campaignId} staffId={me.user.id} />
-          {!results.data ? (
-            <QueueUnavailable />
-          ) : (
-            <>
-              {!results.data.items.length ? (
-                <p>No reports recorded.</p>
-              ) : (
-                results.data.items.map((report) => (
-                  <div key={report.id} className="border-edge mb-3 space-y-3 rounded-lg border p-5">
-                    <p className="text-ink text-sm font-medium">
-                      {formatDateRange(report.start_date, report.end_date)} ·{" "}
-                      {adminStatus(report.kind, "report_kind")} · Version {report.version}
-                    </p>
-                    <p className="text-muted text-sm">
-                      {report.status === "queued"
-                        ? "Preparing report"
-                        : report.status === "ready"
-                          ? "Ready"
-                          : report.error}
-                    </p>
-                    {report.status === "ready" ? (
-                      <ReportDownloads reportId={report.id} legacy={report.legacy} />
-                    ) : null}
-                  </div>
-                ))
-              )}
-              <Pagination
-                total={results.data.total}
-                limit={25}
-                offset={offset(query.results_offset)}
-                hrefFor={(n) => hrefFor("results_offset", n, "results")}
-              />
-            </>
-          )}
-        </HubSection>
-        <HubSection id="trip-reviews" title="Trip reviews">
-          {!reviews.data ? (
-            <QueueUnavailable />
-          ) : (
-            <>
-              {!reviews.data.items.length ? (
-                <p>No matching trip reviews.</p>
-              ) : (
-                reviews.data.items.map((review) => (
-                  <Link
-                    className="border-edge mb-2 block rounded-lg border p-3"
-                    key={review.id}
-                    href={`/admin/trip-checks?tab=suspicious&campaign_id=${campaignId}&flag=${review.id}`}
-                  >
-                    <p>
-                      {review.description} · {adminStatus(review.status, "review")}
-                    </p>
-                  </Link>
-                ))
-              )}
-              <Pagination
-                total={reviews.data.total}
-                limit={25}
-                offset={offset(query.reviews_offset)}
-                hrefFor={(n) => hrefFor("reviews_offset", n, "trip-reviews")}
-              />
-            </>
-          )}
-        </HubSection>
-        {canReadActivity ? (
-          <HubSection id="activity" title="Activity">
-            {!activity.data ? (
-              <QueueUnavailable />
-            ) : (
-              <>
-                {!activity.data.items.length ? (
-                  <p>No campaign activity recorded.</p>
-                ) : (
-                  activity.data.items.map((event) => (
-                    <p className="mb-2 text-sm" key={event.id}>
-                      {formatDate(event.created_at)} · {adminActivity(event.action)} ·{" "}
-                      {adminActor(event.actor_email, event.actor_name)}
-                    </p>
-                  ))
-                )}
-                <Pagination
-                  total={activity.data.total}
-                  limit={25}
-                  offset={offset(query.activity_offset)}
-                  hrefFor={(n) => hrefFor("activity_offset", n, "activity")}
-                />
-              </>
-            )}
-          </HubSection>
-        ) : null}
-      </div>
-      {drawer === "job" ? (
-        selectedJob ? (
-          <HubDrawer
-            title={`Installation photos · ${selectedJob.job.driver_profile?.full_name ?? "Driver"}`}
-            closeHref={closeHref("drivers")}
-          >
-            {!selectedReadiness.data || !selectedPhotos.data ? (
-              <QueueUnavailable />
-            ) : (
-              <>
-                {selectedReadiness.data ? (
-                  <div className="mb-4">
-                    <p>Job start: {jobStartMessage(selectedReadiness.data)}</p>
-                    {selectedReadiness.data.ready ? (
-                      <ActivateAssignmentButton assignmentId={selectedJob.job.id} />
-                    ) : null}
-                  </div>
-                ) : null}
-                {!selectedPhotos.data.items.length ? (
-                  <p>No installation photos submitted.</p>
-                ) : (
-                  selectedPhotos.data.items.map((photo) => (
-                    <div key={photo.id} className="mb-5">
-                      <h3 className="mb-2">
-                        Version {photo.revision} · {adminStatus(photo.status, "review")}
-                      </h3>
-                      <InstallationReviewActions
-                        submissionId={photo.id}
-                        photos={photo.photos}
-                        canReview={photo.status === "pending_review"}
-                      />
-                    </div>
-                  ))
-                )}
-              </>
-            )}
-          </HubDrawer>
-        ) : jobLookupFailed ? (
-          <QueueUnavailable />
-        ) : (
-          <p role="alert">That job does not belong to this campaign.</p>
-        )
-      ) : null}
-      {drawer === "invoice" ? (
-        query.invoice &&
-        commercial.data?.invoices.some((invoice) => invoice.id === query.invoice) ? (
-          <HubDrawer title="Invoice" closeHref={closeHref("money")}>
-            {invoiceContent}
-          </HubDrawer>
-        ) : !commercial.data ? (
-          <QueueUnavailable />
-        ) : (
-          <p role="alert">That invoice is not part of this campaign.</p>
-        )
-      ) : null}
-      {drawer === "closeout" ? (
-        <HubDrawer title="Close-out" closeHref={closeHref("money")}>
-          {closeoutContent}
+      {drawer === "closeout" && closeout ? (
+        <HubDrawer title="Close-out" closeHref={root}>
+          {closeout}
         </HubDrawer>
       ) : null}
     </div>
   );
-}
-
-export async function generateMetadata({ params }: { params: Promise<{ campaignId: string }> }) {
-  try {
-    const { data } = await readCampaign((await params).campaignId);
-    return { title: data?.name ?? "Campaign" };
-  } catch (error) {
-    adminValueFailure(error);
-    return { title: "Campaign" };
-  }
 }

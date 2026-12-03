@@ -57,7 +57,7 @@ describe("admin invoice page", () => {
     expect(screen.getByText("Invoice invoice-1 for October launch")).toBeVisible();
     expect(screen.getByRole("link", { name: "October launch" })).toHaveAttribute(
       "href",
-      "/admin/campaigns/campaign-1#money",
+      "/admin/campaigns/campaign-1?tab=money",
     );
   });
 

@@ -70,7 +70,7 @@ describe("Money invoices", () => {
     );
     expect(screen.getByRole("link", { name: "part-0 · City campaign" })).toHaveAttribute(
       "href",
-      "/admin/campaigns/campaign?drawer=invoice&invoice=part-0#money",
+      "/admin/campaigns/campaign?tab=money&drawer=invoice&invoice=part-0",
     );
   });
   it.each(["failed", "incomplete", "duplicate", "changed"])(
@@ -119,7 +119,7 @@ describe("Money invoices", () => {
     expect(screen.getByText(/Refund recorded · ₦12.34/)).toBeVisible();
     expect(screen.getByRole("link", { name: "City campaign" })).toHaveAttribute(
       "href",
-      "/admin/campaigns/campaign#money",
+      "/admin/campaigns/campaign?tab=money",
     );
   });
   it("rejects an invoice repeated across separate company snapshots", async () => {

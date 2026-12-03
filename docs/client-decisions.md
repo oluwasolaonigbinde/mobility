@@ -191,8 +191,14 @@ A department change needs the Super Admin's password and signs the person out
 everywhere. The last active Super Admin can't be removed or suspended
 (D181). A staff member can't suspend, disable or change the role or departments
 of their own login; another Super Admin must do it (D171, D181).
-Until each department's workspace is built, every existing staff and demo
-login is Super Admin. The two automatic accounts hold no department.
+The Compliance and Operations demo logins hold those departments; the other
+demo logins stay Super Admin until their workspaces are built (D182). The two
+automatic accounts hold no department.
+Each department can read a record's own activity on the driver, campaign and
+company pages (who did what, and when), without staff-written text, reveals or
+file reads; the full activity log stays with Super Admin. A record waits in
+exactly one department's queue at each step. GPS-rate and GPS-check alerts go
+to Super Admin; Operations keeps the alert for trips not reporting (D182).
 One login completes every driver approval check only if it holds both Finance
 (bank check) and Compliance (person and car decisions), or is Super Admin
 (D29 as narrowed by D181).
@@ -207,7 +213,8 @@ one-time temporary password that must be changed at first sign-in (REQ-208,
 D181).
 
 **History:**
-- **2026-12-02** — Client, via owner (REQ-346, D181): departments become access held by each staff login, enforced on the server, with Super Admin over all. Proposal approved 30 Nov; design signed off and delivery cut to three rounds 2 Dec. Previously there was one admin role whose departments were only sections of the shared Work queue (D38e), any admin could do everything, and one admin could complete all driver approval checks (D29); the first shell-created account was a plain admin.
+- **2026-12-02** — Client, via owner (REQ-346 round 2, D182): record activity is readable by every department, GPS alerts move to Super Admin, and the Compliance and Operations demo logins take their departments. Previously only Super Admin could read any activity, GPS alerts sat with Operations with no list behind them, and every demo login was Super Admin.
+- **2026-12-02** — Client, via owner (REQ-346, D181): departments become access held by each staff login, enforced on the server, with Super Admin over all. Proposal approved 30 Nov; design signed off and delivery cut to three rounds 2 Dec. Previously there was one admin role whose departments were only sections of the shared Work queue (D38e), any admin could do everything, and one admin could complete all driver approval checks (D29); the first shell-created account was a plain admin. Round 1 (the departments, their server checks, staff management) Built in `f4d63d9e`.
 - **2026-11-19** — Owner approved the self-change guard after the 18 Nov preview walkthrough found staff could suspend their own login (D171, REQ-335). Previously nothing stopped it.
 - **2026-11-03** — Delivery accepted on master. Built in `e9e990c7`; full CI passed on `1a6d563f`. See the [acceptance evidence](../issues/testing/req271-ci-acceptance-2026-11-03.md).
 - **2026-09-02** — Owner decision on single-company advertiser logins and one admin for driver checks (D29).
@@ -402,6 +409,7 @@ preview of those inputs (D71, REQ-140). Completed and cancelled campaigns no
 longer offer a new custom-quotation request (D71, REQ-142).
 
 **History:**
+- **2026-12-02** — Client, via owner (REQ-346 round 2, D182): a campaign change waiting for funding is counted for Finance and can be applied, once funded, by any Operations reviewer; a change on a cancelled campaign is refused; artwork and changes on cancelled or ended campaigns leave the queues. Previously only the original reviewer could apply a funded change and those items stayed queued.
 - **2026-11-04** - REQ-278 readable proposal dates/new-draft review and REQ-282 configured area-map styles with a usable schematic fallback are Built in `d98e72b9`.
 - **2026-10-07** — Owner W2-D brief replaces retained previews after edits with fresh-preview confirmation, and removes terminal-campaign quotation requests (D71, REQ-140, REQ-142); existing funding and approval rules remain. Built in `78ad5580` and real integration `21239a6d`.
 - **2026-08-14** — Client confirmed the lifecycle (Q6, Q9, Q15, D18).
@@ -473,6 +481,15 @@ Built in `763465fa` on master.
 - **2026-11-03** — Delivery accepted on master. Built in `763465fa`; full CI passed on `1a6d563f`. See the [acceptance evidence](../issues/testing/req271-ci-acceptance-2026-11-03.md).
 - **2026-10-27–29** — Owner replaces the multiple-live-job server error with a plain support message and a typed 409 (REQ-261). The earlier read returned 500; it did not permit multiple live jobs. Built on integrate/req252-264 (`763465fa`).
 
+**Offers and job start (client, via owner, 2 December 2026, REQ-346 round 2,
+D182):** A job can be offered only to a driver whose login is active; others
+are left out of the recommendations, as are cars already booked for those
+dates. Operations can withdraw an offer the driver has not accepted. An accepted job with approved installation
+photos starts automatically once the campaign's start date arrives and every
+existing check passes. Operations' "Jobs to start" lists the ones that are
+blocked, with the reason. A seven-day inactivity flag on a job that has ended
+or been cancelled, or on an ended campaign, is no longer listed or counted.
+
 **Current rule:** D109 removes high-earner/concurrent challenges, weekly hours floor and extra notices. Inspector records passed/failed plus note; failure holds pay. Seven-day inactivity flag self-closes with one staff notice. Owner-approved 20 October 2026, REQ-210–218; implemented locally. See the REQ-210 verification receipt; full CI and merge remain pending.
 
 **Previous rule (ended 20 October 2026; retained history):** Cardvert recommends eligible drivers and vehicles; an admin
@@ -482,10 +499,26 @@ declines (Q8); accepted terms are frozen. One active campaign per vehicle
 flagged after seven inactive days (Q20).
 
 **History:**
+- **2026-12-02** — Client, via owner (REQ-346 round 2, D182): offers need an active driver login and jobs start automatically at the campaign start. Previously an offer could go to a driver who had not finished account set-up, and a job whose photos were approved before the start date never started.
 - **2026-10-20** — D109 removes automatic challenges and the weekly floor; inspectors record passed/failed plus a note, and inactivity produces one initial notice per staff recipient then closes on verified activity. Built locally in `be1fc9de` and `c848e5c0` (REQ-211); final specialist reviews and merge pending.
 - **2026-08-14** — Client confirmed (Q7, Q8, Q16, Q20, D18).
 
 ### Drivers and vehicles
+
+**Approval, set-up and suspension (client, via owner, 2 December 2026, REQ-346
+round 2, D182):** When the last required check is approved, the driver's
+account set-up link is sent automatically; Operations can send a new one. A
+car's approval ends on the earliest document expiry date the reviewer records,
+unless the reviewer enters an end date; no default period is assumed. Only an
+approved driver can be suspended; restoring one rechecks eligibility and is
+refused where the application was rejected. When staff add a driver they start
+an application for that person: the driver gets the normal application link and
+goes through the same checks, with no temporary password (this replaces the
+staff-created driver login of D62). Nobody becomes approved without passing
+the checks. A car with no submission waits on the driver, not on Compliance.
+Renewals appear in Compliance's Reviews.
+
+**Still open:** [REQ-352](requests.md) what a finally rejected applicant is told.
 
 **Bank verification update (D89, REQ-187, 18 October):** When automatic account-name
 checking is unavailable, staff confirm the new driver's account with a small test
@@ -498,10 +531,8 @@ bank-version verification, audited staff approval and first manual payout remain
 
 
 
-**Current rule:** Drivers self-register through Apply (`/apply`), or staff create
-a driver login on `/admin/drivers/new` using the existing fixed-role form
-(D62, REQ-112). Staff-created logins must replace their temporary password;
-creating a login does not approve documents or activate driving. Drivers upload documents and are
+**Current rule:** Drivers self-register through Apply (`/apply`), or staff start
+an application for them on `/admin/drivers/new` (D182, replacing D62). Drivers upload documents and are
 approved by an admin before working (Q13); approved accounts are activated by
 the driver after admin authorisation (D28). Required: licence, vehicle
 registration, insurance, NIN, vehicle photos, a verified bank account and a
@@ -530,6 +561,8 @@ staff review. Work remains blocked until the current reviews pass. Unknown
 renewal periods stay unset (D69, REQ-137). Mark expired retains the recorded outcomes, dates and review history. Actually expired driver or vehicle documents require new clean uploads and audited current approval before work resumes; accepted retained documents remain reusable (D76, REQ-152).
 
 **History:**
+- **2026-12-02** — Client, via owner (REQ-346 round 2, D182): staff adding a driver now starts an application for them. Previously staff created a driver login with a temporary password and attached a profile on `/admin/drivers/new` (D62, REQ-112); the real-stack walk showed such a driver either became Available with no checks or could not submit first documents.
+- **2026-12-02** — Client, via owner (REQ-346 round 2, D182): the set-up link goes out on approval, the car approval end date comes from the recorded document expiry dates, and suspension applies to approved drivers only. Previously a staff member sent the set-up link as a separate step (D28), the reviewer always chose the car's end date (D31), a suspended applicant could not be restored, and renewals appeared in no queue.
 - **2026-11-04** - REQ-277: review-email access rotation is Built in `65a856e8`; replaced/expired-link decision-mail fallback is Built in `10e006fb`. REQ-299 terminal car queue correction is Built in `919c52fd`; REQ-300 presentation and one reviewable seeded car are Built in `c5b784cf`; REQ-301 activation guard is Built in `5d477924`; REQ-302 current unexpired snapshot authority, Profile recovery and scoped staff/driver wording are Built in `ac5fbb8e`. REQ-303 plain bank-check messages and intended-authority CI assertions are Built in `8eff5c0f`.
 - **2026-10-24** — Owner (D131, REQ-233): sending a new application link makes the older ones stop working. Previously every link worked until it expired after 24 hours.
 - **2026-10-20** — Owner-approved pre-push fixes (REQ-208): the approved-driver account set-up link lasts 24 hours instead of 30 minutes (D106), and Apply no longer needs the `DRIVER_REGISTRATION_ENABLED` switch, which a fresh deployment left off. Rate limits, expiry and single use are unchanged.
@@ -567,6 +600,7 @@ REQ-039 is superseded by D108/D109: daily proof is removed and inspectors record
 passed/failed observations with notes, without challenge windows to configure.
 
 **History:**
+- **2026-12-02** — Client, via owner (REQ-346 round 2, D182): approving photos before the campaign's start date no longer strands the job; it starts automatically when the date arrives (amends D116). Photos on cancelled or ended campaigns and finished jobs leave the review queue.
 - **2026-10-20** — Daily display proof and coupled automatic driver challenges removed under D108/D109 (REQ-211). Weekly approved five-view installation photos remain the trip-start gate. Built in `be1fc9de`; the remaining B1 simplifications are built in `c848e5c0`. Final specialist reviews and merge remain pending.
 - **2026-10-20** — Owner-approved pre-push fix (REQ-208): the installation-photo rule (five views, driver or admin, 7 days) is built into the code instead of three `INSTALLATION_EVIDENCE_*` settings that a fresh deployment left empty, which blocked every photo upload. Display-proof windows are unchanged.
 - **2026-10-06** — The registered temporary development installation/proof values (REQ-094) are integrated. Built in `6879c95`; unanswered client replacement inputs remain REQ-039.
@@ -1139,6 +1173,17 @@ the least on-screen wording, fewer menu items and pages, only real stored
 stages in any progress display, and cross-department flows tested end to end.
 The staff look follows that approved design, amending D126.
 
+**Compliance and Operations workspaces (client, via owner, 2 December 2026,
+REQ-346 round 2, D182):** Compliance has one menu item, Reviews: one queue of
+driver, car, artwork, installation and trip reviews. A review shows the
+evidence beside the decision, with one Approve; "Ask for changes" sends the
+item back with the reason, and a final rejection is a separate, rarer action.
+One Show opens the evidence files and logs each read. Operations has Today,
+Campaigns, Drivers and Cars. Driver stages are Applied, Approved, Available,
+On a job, Suspended and Not approved. The driver and campaign pages are shared
+by every department, each showing the viewer's own main action. A count is a
+link only where a list shows exactly that set.
+
 **Current rule:** The authoritative 1 October design governs named search,
 driver/campaign/company hubs and section drawers (D48, REQ-058); its
 eight-item menu, Work queue home and Settings area are replaced by the
@@ -1147,15 +1192,14 @@ remove obsolete admin routes and redirects, and update current callers to the
 canonical hubs/work lists (D51, REQ-067). Administration's Staff tab lists Terrax
 staff only and hides the two automatic accounts. Driver and advertiser logins
 live with their own records; campaign Pay terms belong on the campaign hub.
-One advertiser login per company remains the current scope (D47). Review driver-application and vehicle documents directly with View: the click acknowledges each individually logged application or vehicle review read, without a separate need checkbox (D58, REQ-105). Keep the one-minute/leave-page hiding, current-record resets and separate Show NIN reveal. Existing server decisions still govern activation, funding, pay and report issuance.
+One advertiser login per company remains the current scope (D47). On a Compliance review one Show opens the documents and the NIN and bank details the decision needs; each read is still logged individually, with no separate need checkbox (D58, REQ-105, D182). The one-minute and leave-page hiding and current-record resets remain. Existing server decisions still govern activation, funding, pay and report issuance.
 
-Staff Resume is permitted only for a recorded operational pause, classified on the server. Budget-related and unknown pauses are refused with a plain explanation; current start requirements are rechecked and the actor, reason and pause identity are logged (D55, REQ-081). Staff list totals, oldest-first paging and row names are approved to bound badges, work lists and Trip checks (D55, REQ-077/078/083/085).
+Staff no longer resume an operational pause: nothing in the product ever created one, so the action is removed (D182). A budget pause is restarted by Finance (D181). Staff list totals, oldest-first paging and row names are approved to bound badges, work lists and Trip checks (D55, REQ-077/078/083/085).
 
-Staff driver-login creation belongs on `/admin/drivers/new`, alongside attaching
-a profile to an existing login; company logins use `/admin/advertisers/new` and
-staff logins use Administration. D51 removed the shared `/admin/users/new` page.
-D62 restores the driver-specific form without a legacy alias or a change to
-password, profile, document approval or activation authority (REQ-112).
+Staff add a driver on `/admin/drivers/new`, which starts an application for
+that person (D182, replacing D62's driver login form); company logins use
+`/admin/advertisers/new` and staff logins use Administration. D51 removed the
+shared `/admin/users/new` page.
 
 The owner explicitly
 authorized starting L2-1b on the incomplete expedited A checkpoint (REQ-064);
@@ -1171,7 +1215,8 @@ campaign-area gap. A data-read failure must never appear as a confirmed empty
 list, completed check or zero balance.
 
 **History:**
-- **2026-12-02** — Client, via owner (REQ-346, D181): the Overview, four department workspaces and Administration replace the eight-item menu, the Work queue home (D50) and the Settings area; `/admin/settings` is removed. The staff side drops D126's plain-white, no-page-rewrites limit for the design approved on 2 Dec. Previously staff logins lived under Settings and the home was the Work queue, grouped by department sections.
+- **2026-12-02** — Client, via owner (REQ-346 round 2, D182): the Compliance and Operations workspaces replace the Applicants, Trip checks and separate decision pages, and the operational Resume is removed. One Show replaces a View click per document and a separate Show NIN (D58). Previously staff Resume was permitted only for a recorded operational pause classified on the server, with budget-related and unknown pauses refused (D55, REQ-081); the driver review asked for separate decisions on separate pages.
+- **2026-12-02** — Client, via owner (REQ-346, D181): the Overview, four department workspaces and Administration replace the eight-item menu, the Work queue home (D50) and the Settings area; `/admin/settings` is removed. The staff side drops D126's plain-white, no-page-rewrites limit for the design approved on 2 Dec. Previously staff logins lived under Settings and the home was the Work queue, grouped by department sections. Round 1 (the shell, Overview and Administration) Built in `f4d63d9e`.
 - **2026-11-03** — Delivery accepted on master. Built in `6d4d6a95`; full CI passed on `1a6d563f`. See the [acceptance evidence](../issues/testing/req271-ci-acceptance-2026-11-03.md).
 - **2026-10-06** — The development replacement rule (REQ-056) Built in `c2ab2d9`. Work queue naming Built in `39eb49c` and `009947c` (REQ-065); physical-check paging and suspicious-trip route/held-pay reads Built in `009947c` (REQ-066/069). The bounded-read, Trip checks, checklist, Pay terms, Resume, copy, grouped-pay, title and Applicants follow-up Built in `046e0dd` (REQ-077–085). Full CI and D33/D41 coverage verification passed; broader design gaps remain open.
 - **2026-10-27–29** — Owner replaces the stacked Payouts tab (automatic payouts, runs and ready-to-pay list together) with five Money tabs and compact payment runs (REQ-257). Built on integrate/req252-264 (`6d4d6a95`).
