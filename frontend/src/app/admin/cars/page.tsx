@@ -19,7 +19,7 @@ import { countFigure, shortDay, waitingFor } from "@/lib/staff/format";
 import { readQuietTrips } from "@/lib/staff/trips";
 import { startJobAction } from "../assignments/actions";
 import { JobCancelDialog } from "../assignments/job-cancel-dialog";
-import { resolveTrackingAlertAction } from "../payouts/automatic/actions";
+import { resolveTrackingAlertAction } from "../alert-actions";
 import { trackingAlert } from "../work-queue";
 
 export const metadata: Metadata = { title: "Cars" };

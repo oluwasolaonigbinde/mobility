@@ -68,7 +68,13 @@ export function driverActions(can: Can, state: DriverState) {
 }
 
 export type CampaignAction =
-  "approve" | "start_production" | "find_cars" | "restart" | "ask_changes" | "cancel";
+  | "approve"
+  | "start_production"
+  | "find_cars"
+  | "restart"
+  | "ask_changes"
+  | "cancel"
+  | "keep_running";
 
 export interface CampaignState {
   status: string;
@@ -79,6 +85,8 @@ export interface CampaignState {
   /** A budget pause the server says can be lifted. */
   restartAllowed: boolean;
   cancellable: boolean;
+  /** The page was opened from an advertiser's cancellation request Operations holds. */
+  cancellationRequested?: boolean;
 }
 
 const CAMPAIGN_MAIN: CampaignAction[] = ["approve", "start_production", "find_cars", "restart"];
@@ -93,9 +101,127 @@ export function campaignActions(can: Can, state: CampaignState) {
     restart: state.status === "paused" && state.restartAllowed && can("budget.resume"),
     ask_changes: state.status === "pending_review" && can("campaigns.review"),
     cancel: state.cancellable && can("campaigns.cancel"),
+    keep_running:
+      Boolean(state.cancellationRequested) && state.cancellable && can("campaigns.operate"),
   };
-  const primary = CAMPAIGN_MAIN.find((action) => applies[action]);
+  // An advertiser asking to cancel is what waits: deciding it comes first.
+  const main: CampaignAction[] = state.cancellationRequested
+    ? ["cancel", "keep_running", ...CAMPAIGN_MAIN]
+    : CAMPAIGN_MAIN;
+  const primary = main.find((action) => applies[action]);
   const more = (Object.keys(applies) as CampaignAction[]).filter(
+    (action) => applies[action] && action !== primary,
+  );
+  return { primary, more };
+}
+
+export type MoneyAction =
+  | "write_quotation"
+  | "revise_quotation"
+  | "issue_invoice"
+  | "record_payment"
+  | "approve_funding"
+  | "credit_settlement"
+  | "record_refund";
+
+export interface MoneyState {
+  status: string;
+  /** Where the quotation stands: asked for and unanswered, sent, or accepted. */
+  quotation: "none" | "requested" | "sent" | "accepted";
+  /** An issued invoice exists (drafts are never shown to staff). */
+  invoiced: boolean;
+  /** Terrax's invoice details are complete, so an invoice can be issued. */
+  issuingAvailable: boolean;
+  /** The issued invoice has money still owing and takes payments. */
+  balanceDue: boolean;
+  /** Finance's funding approval is what waits (none yet, new money, or a change). */
+  fundingWaiting: boolean;
+  /** A cancelled credit campaign whose settlement is not recorded yet. */
+  creditSettlementDue: boolean;
+  /** A cancelled campaign with a counted payment that still has refund due. */
+  refundDue: boolean;
+}
+
+const MONEY_MAIN: MoneyAction[] = [
+  "write_quotation",
+  "issue_invoice",
+  "record_payment",
+  "approve_funding",
+  "credit_settlement",
+];
+
+/**
+ * The campaign Money tab's actions: each needs its capability and the state it acts on.
+ * The main button is the first of the main ones that applies; funding counts as the
+ * main step only while funding is what waits, but a top-up stays possible any time.
+ */
+export function moneyActions(can: Can, state: MoneyState) {
+  const open = !["cancelled", "finished"].includes(state.status);
+  const accepted = state.quotation === "accepted";
+  const applies: Record<MoneyAction, boolean> = {
+    write_quotation: state.quotation === "requested" && open && can("quotes.manage"),
+    revise_quotation: state.quotation === "sent" && open && can("quotes.manage"),
+    issue_invoice:
+      accepted &&
+      !state.invoiced &&
+      state.status !== "cancelled" &&
+      state.issuingAvailable &&
+      can("invoices.manage"),
+    // Never while money is owed back: a cancelled campaign then waits for its refund.
+    record_payment:
+      state.invoiced && state.balanceDue && !state.refundDue && can("receipts.manage"),
+    approve_funding: accepted && open && can("funding.approve"),
+    credit_settlement: state.creditSettlementDue && can("settlements.record"),
+    // One act: marks the payment as returned (receipts) and records the refund (settlements).
+    record_refund: state.refundDue && can("receipts.manage") && can("settlements.record"),
+  };
+  // A refund due is what a cancelled campaign waits for, ahead of anything still owing.
+  const primary = applies.record_refund
+    ? "record_refund"
+    : MONEY_MAIN.find(
+        (action) => applies[action] && (action !== "approve_funding" || state.fundingWaiting),
+      );
+  return { primary, applies };
+}
+
+export type CompanyAction =
+  | "send_invite"
+  | "edit_details"
+  | "edit_billing"
+  | "suspend"
+  | "restore"
+  | "suspend_login"
+  | "restore_login";
+
+export interface CompanyState {
+  status: string;
+  login: "none" | "invited" | "expired" | "active" | "suspended";
+}
+
+const COMPANY_MAIN: CompanyAction[] = ["send_invite", "restore"];
+
+/**
+ * A company's actions. The invite is the main thing to do while the company has no login
+ * and no invite it can still use; Customer Service edits the details, Finance only the
+ * billing ones.
+ */
+export function companyActions(can: Can, state: CompanyState) {
+  const active = state.status === "active";
+  const applies: Record<CompanyAction, boolean> = {
+    send_invite:
+      active && ["none", "invited", "expired"].includes(state.login) && can("advertisers.manage"),
+    edit_details: can("advertisers.manage"),
+    edit_billing: can("advertisers.billing_details") && !can("advertisers.manage"),
+    suspend: active && can("staff.manage"),
+    restore: state.status === "suspended" && can("staff.manage"),
+    suspend_login: state.login === "active" && can("staff.manage"),
+    restore_login: state.login === "suspended" && can("staff.manage"),
+  };
+  // A valid invite already waits with the company: sending another is not the next step.
+  const primary = COMPANY_MAIN.find(
+    (action) => applies[action] && !(action === "send_invite" && state.login === "invited"),
+  );
+  const more = (Object.keys(applies) as CompanyAction[]).filter(
     (action) => applies[action] && action !== primary,
   );
   return { primary, more };

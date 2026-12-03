@@ -73,10 +73,13 @@ test("the switcher moves into Finance and back, and existing pages open from its
   await loginAsAdmin(page);
   await (await staffMenu(page)).getByRole("link", { name: /^Finance/ }).click();
   await page.waitForURL("**/admin/finance");
-  await expect(page.getByRole("heading", { level: 1, name: "Finance" })).toBeVisible();
-  await (await staffMenu(page)).getByRole("link", { name: /^Money/ }).click();
-  await page.waitForURL("**/admin/money");
-  await expect(page.getByRole("heading", { name: "Money", exact: true })).toBeVisible();
+  // The Dashboard reads every money source's oldest rows before it shows.
+  await expect(page.getByRole("heading", { level: 1, name: "Dashboard" })).toBeVisible({
+    timeout: 15_000,
+  });
+  await (await staffMenu(page)).getByRole("link", { name: /^Driver payouts/ }).click();
+  await page.waitForURL("**/admin/finance/payouts");
+  await expect(page.getByRole("heading", { name: "Driver payouts", exact: true })).toBeVisible();
 
   await staffMenu(page);
   const switcher = page
@@ -372,16 +375,22 @@ test("clearing a trip needs a decision note", async ({ page }, testInfo) => {
   await expect(page.getByRole("status").filter({ hasText: "Trip cleared" })).toBeVisible();
 });
 
-test("payouts section lists calculations and the trip pipeline", async ({ page }) => {
+test("Driver payouts has five tabs and lists what was paid", async ({ page }) => {
   await loginAsAdmin(page);
-  await page.goto("/admin/money");
-  await expect(page.getByRole("heading", { name: "Money", exact: true })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Payment runs" })).toBeVisible();
-  await page.getByRole("link", { name: "Ready to pay", exact: true }).click();
-  await page.waitForURL("**tab=ready*");
-  await expect(page.getByRole("heading", { name: "Available earnings" })).toBeVisible();
-  // Seeded + processed calculations exist with final payouts
-  await expect(page.getByText(/₦[\d,]+/).first()).toBeVisible();
+  await page.goto("/admin/finance/payouts");
+  await expect(page.getByRole("heading", { name: "Driver payouts", exact: true })).toBeVisible();
+  const tabs = page.getByRole("navigation", { name: "Driver payouts" });
+  for (const tab of ["To pay", "Paid", "Problems", "Corrections", "Bank checks"])
+    await expect(tabs.getByRole("link", { name: new RegExp(`^${tab}`) })).toBeVisible();
+  await tabs.getByRole("link", { name: /^Paid/ }).click();
+  await page.waitForURL("**tab=paid*");
+  // Seeded payments the bank confirmed.
+  await expect(
+    page
+      .getByRole("region", { name: "Paid" })
+      .getByText(/₦[\d,]+/)
+      .first(),
+  ).toBeVisible();
 });
 
 test("daily-rate terms show the frozen version and publishing controls", async ({ page }) => {
@@ -393,24 +402,21 @@ test("daily-rate terms show the frozen version and publishing controls", async (
     .click();
   await page.waitForURL("**tab=money*");
   const terms = page.getByRole("region", { name: "Pay terms" });
-  await terms.getByText("Change pay terms").click();
-  await expect(terms.getByText("Pay history")).toBeVisible();
-  await expect(terms.getByRole("columnheader", { name: "Pay from", exact: true })).toBeVisible();
+  await expect(terms.getByRole("table", { name: "Pay history" })).toBeVisible();
+  await expect(terms.getByRole("columnheader", { name: "From", exact: true })).toBeVisible();
   await expect(terms.getByText(/10,000/).first()).toBeVisible();
-  await expect(page.getByLabel("Day rate (₦)")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Publish daily rate" })).toBeVisible();
+  await terms.getByRole("button", { name: "Change pay terms" }).click();
+  const change = page.getByRole("dialog", { name: "Change pay terms" });
+  await expect(change.getByLabel("Day rate (₦)")).toBeVisible();
+  await expect(change.getByRole("button", { name: "Publish" })).toBeVisible();
 });
 
-test("corrections screen offers projection, draft creation and the order queue", async ({
-  page,
-}) => {
+test("Corrections offers a new correction and lists the orders", async ({ page }) => {
   await loginAsAdmin(page);
-  await page.goto("/admin/money");
-  // The retired direct recompute is replaced by a pointer to correction orders.
-  await page.getByRole("link", { name: "Corrections", exact: true }).click();
-  await page.waitForURL("**tab=corrections*");
+  await page.goto("/admin/finance/payouts?tab=corrections");
   // REQ-335: the seed no longer stages ₦0 correction orders, so the queue may start empty.
-  await page.getByText("Correct a driver's pay").click();
-  await expect(page.getByRole("button", { name: "Create pay correction" })).toBeVisible();
-  await expect(page.getByRole("navigation", { name: "Correction status" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Corrections" })).toBeVisible();
+  await page.getByRole("button", { name: "New correction" }).click();
+  const create = page.getByRole("dialog", { name: "New correction" });
+  await expect(create.getByLabel("Reason")).toBeVisible();
 });

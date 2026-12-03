@@ -25,9 +25,10 @@ export function vatRateToPercentage(value: string): string | null {
   return parsed === null ? null : decimal(parsed, 4);
 }
 
-export function smallVatConfirmation(value: string): string | null {
+/** A VAT below 1% (not 0) is almost always a slip, such as 0.075 for 7.5%: say so exactly. */
+export function smallVatProblem(value: string): string | null {
   const parsed = units(value, 4, BigInt(1000000));
   if (parsed === null || parsed === BigInt(0) || parsed >= BigInt(10000)) return null;
-  const percentage = decimal(parsed, 4);
-  return `VAT is ${percentage}%. Did you mean ${decimal(parsed * BigInt(100), 4)}%? Save using ${percentage}%?`;
+  const meant = decimal(parsed * BigInt(100), 4);
+  return `VAT of ${decimal(parsed, 4)}% looks wrong. For ${meant}%, enter ${meant}.`;
 }

@@ -1,9 +1,10 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { beforeEach, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   caps: [] as string[],
   start: vi.fn(),
+  keep: vi.fn(),
   get: vi.fn(),
   campaign: vi.fn(),
   commercial: vi.fn(),
@@ -28,11 +29,12 @@ vi.mock("../../entity-reads", () => ({
   readCampaign: mocks.campaign,
   readCampaignCommercial: mocks.commercial,
 }));
-vi.mock("../pay-terms-read", () => ({ readPayTerms: mocks.terms }));
+vi.mock("../pay-terms-read", () => ({ readPayTerms: mocks.terms, readPayoutRules: vi.fn() }));
 vi.mock("../actions", () => ({
   cancelCampaignAction: vi.fn(),
   decideCampaignAction: vi.fn(),
   decideChangeAction: vi.fn(),
+  keepRunningAction: mocks.keep,
   restartCampaignAction: vi.fn(),
   startProductionAction: mocks.start,
 }));
@@ -50,25 +52,10 @@ vi.mock("../../reports/report-actions", () => ({
   ReportDownloads: () => <p>Download</p>,
 }));
 vi.mock("../../compliance/auto-evidence", () => ({ ArtworkImage: () => <p>Artwork image</p> }));
-vi.mock("../pay-terms-section", () => ({
-  default: async ({ editable }: { editable: boolean }) => (
-    <p>{editable ? "Pay terms form" : "Pay terms figures"}</p>
-  ),
-}));
-vi.mock("../../billing/[campaignId]/content", () => ({
-  default: async () => <p>Campaign money</p>,
-}));
-vi.mock("../../billing/[campaignId]/invoices/[invoiceId]/content", () => ({
-  default: async () => <p>Invoice details</p>,
-}));
-vi.mock("../../billing/[campaignId]/closeout/content", () => ({
-  default: async () => <p>Close-out details</p>,
-}));
-vi.mock("../../hub-drawer", () => ({
-  HubDrawer: ({ title, children }: { title: string; children: React.ReactNode }) => (
-    <section role="dialog" aria-label={title}>
-      {children}
-    </section>
+vi.mock("./money/money-tab", () => ({
+  // The tab's own behaviour is tested in money/money-tab.test.tsx.
+  MoneyTab: async ({ commercial }: { commercial?: unknown }) => (
+    <p>{commercial ? "Campaign money" : "Campaign money unavailable"}</p>
   ),
 }));
 
@@ -76,7 +63,6 @@ import { resolveServerTree } from "@/test/server-tree";
 import CampaignPage from "./page";
 
 const id = "00000000-0000-4000-8000-000000000001";
-const invoice = "00000000-0000-4000-8000-000000000009";
 const campaign = {
   id,
   name: "PalmPay Wuse",
@@ -185,7 +171,7 @@ it("offers Compliance the approval with Ask for changes under More", async () =>
   );
   expect(screen.getByRole("link", { name: "PalmPay" })).toHaveAttribute(
     "href",
-    "/admin/advertisers/company",
+    "/admin/companies/company",
   );
   expect(screen.getByRole("button", { name: "Approve" })).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: /More/ }));
@@ -377,56 +363,10 @@ const finance = [
   "pay_terms.manage",
 ];
 
-it.each([[[]], [["invoices.manage"]]])(
-  "shows figures and no money forms to staff without Finance's actions (%j)",
-  async (caps) => {
-    setup({
-      status: "active",
-      caps,
-      commercial: {
-        revisions: [
-          {
-            quote_reference: "TX-1",
-            gross_amount: "3500000.00",
-            currency: "NGN",
-            payment_class: "standard_prepaid",
-          },
-        ],
-        invoices: [
-          {
-            id: invoice,
-            status: "issued",
-            payment_status: "part_paid",
-            invoice_number: "TXM-1",
-            currency: "NGN",
-            effective_obligation_amount: "3500000.00",
-            funded_amount: "1000000.00",
-          },
-        ],
-        terms: {},
-      } as never,
-    });
-    await page({ tab: "money" });
-    expect(screen.queryByText("Campaign money")).toBeNull();
-    expect(screen.getByText("₦2,500,000.00")).toBeVisible();
-    expect(screen.getByText("Part paid")).toBeVisible();
-    expect(screen.getByRole("link", { name: "TXM-1" })).toHaveAttribute(
-      "href",
-      `/admin/campaigns/${id}?tab=money&drawer=invoice&invoice=${invoice}`,
-    );
-    // Pay terms read only, too.
-    expect(screen.getByText("Pay terms")).toBeVisible();
-    expect(screen.queryByText("Pay terms form")).toBeNull();
-    expect(document.querySelector("main form, section form")).toBeNull();
-  },
-);
-
-it("keeps Finance's money and its invoice drawer on the Money tab", async () => {
+it("shows the campaign's money on the Money tab", async () => {
   setup({ caps: finance });
-  await page({ tab: "money", drawer: "invoice", invoice });
+  await page({ tab: "money" });
   expect(screen.getByText("Campaign money")).toBeVisible();
-  expect(screen.getByText("Pay terms form")).toBeVisible();
-  expect(screen.getByRole("dialog", { name: "Invoice" })).toHaveTextContent("Invoice details");
 });
 
 it("shows each artwork itself on the Artwork tab", async () => {
@@ -541,4 +481,100 @@ it("shows failed reads as unavailable rather than as a state", async () => {
   );
   await page({ tab: "cars" });
   expect(screen.getByText("Couldn't load photos to review")).toBeVisible();
+});
+
+describe("opened from a cancellation request", () => {
+  const requestId = "00000000-0000-4000-8000-000000000009";
+  const request = {
+    id: requestId,
+    category: "campaign_cancellation",
+    campaign_id: id,
+    party_name: "PalmPay",
+    created_at: "2026-11-28T09:00:00Z",
+    with_operations: true,
+  };
+  const withRequest = (over: Record<string, unknown> = {}) => {
+    const base = mocks.get.getMockImplementation()!;
+    mocks.get.mockImplementation(async (path: string, options: unknown) =>
+      path.endsWith("/complaints/{complaint_id}")
+        ? { data: { ...request, ...over } }
+        : base(path, options),
+    );
+  };
+
+  it("puts both answers side by side: Cancel campaign in danger tone, and Keep running", async () => {
+    mocks.keep.mockResolvedValue({ done: "Kept running" });
+    setup({ status: "active", caps: ["campaigns.operate", "campaigns.cancel"] });
+    withRequest();
+    await page({ request: requestId });
+    const cancelButton = screen.getByRole("button", { name: "Cancel campaign" });
+    expect(cancelButton).toHaveClass("staff-btn-danger");
+    expect(cancelButton).not.toHaveClass("staff-btn-primary");
+    fireEvent.click(cancelButton);
+    const cancel = within(screen.getByRole("dialog", { name: "Cancel PalmPay Wuse?" }));
+    expect(cancel.getByText("Asked by PalmPay on Sat 28 Nov")).toBeVisible();
+    fireEvent.click(cancel.getByRole("button", { name: "Back" }));
+    expect(screen.queryByRole("menuitem", { name: "Keep running" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Keep running" }));
+    const keep = within(screen.getByRole("dialog", { name: "Keep this campaign running?" }));
+    expect(keep.getByText(/Asked by PalmPay on Sat 28 Nov/)).toBeVisible();
+    expect(keep.getByRole("button", { name: "Back" })).toBeVisible();
+    fireEvent.click(keep.getByRole("button", { name: "Keep running" }));
+    await waitFor(() => expect(mocks.keep).toHaveBeenCalledOnce());
+    const sent = Object.fromEntries(mocks.keep.mock.calls[0]![0]);
+    expect(sent).toMatchObject({ campaign_id: id, complaint_id: requestId });
+    expect(sent.client_request_id).toMatch(/^[0-9a-f-]{36}$/);
+  });
+
+  it.each([
+    [{ campaign_id: "00000000-0000-4000-8000-000000000008" }],
+    [{ category: "billing_or_invoice" }],
+    [{ with_operations: false }],
+  ])("opens as usual when the request is not this campaign's to decide: %o", async (over) => {
+    setup({ status: "active", caps: ["campaigns.operate", "campaigns.cancel"] });
+    withRequest(over);
+    await page({ request: requestId });
+    expect(screen.queryByRole("button", { name: "Cancel campaign" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /More/ }));
+    expect(screen.queryByRole("menuitem", { name: "Keep running" })).toBeNull();
+  });
+
+  it("finds the open request when the page is opened without one, and shows it", async () => {
+    setup({ status: "active", caps: ["campaigns.operate", "campaigns.cancel"] });
+    const base = mocks.get.getMockImplementation()!;
+    mocks.get.mockImplementation(async (path: string, options: unknown) =>
+      path === "/api/v1/admin/complaints"
+        ? { data: { items: [request], total: 1 } }
+        : base(path, options),
+    );
+    await page();
+    expect(mocks.get).toHaveBeenCalledWith("/api/v1/admin/complaints", {
+      params: {
+        query: { queue: "with_operations", campaign_id: id, oldest_first: true, limit: 1 },
+      },
+    });
+    const note = screen.getByRole("note");
+    expect(note).toHaveTextContent("Cancellation request");
+    expect(note).toHaveTextContent("Asked by PalmPay on Sat 28 Nov");
+    expect(screen.getByRole("button", { name: "Cancel campaign" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Keep running" })).toBeVisible();
+  });
+
+  it("looks for no request on a campaign that can't be cancelled, or for a login that can't act", async () => {
+    setup({ status: "finished", caps: ["campaigns.operate", "campaigns.cancel"] });
+    await page();
+    setup({ status: "active", caps: ["campaigns.review"] });
+    await page();
+    expect(mocks.get).not.toHaveBeenCalledWith("/api/v1/admin/complaints", expect.anything());
+    expect(screen.queryByRole("note")).toBeNull();
+  });
+
+  it("does not read a malformed request id", async () => {
+    setup({ status: "active", caps: ["campaigns.operate", "campaigns.cancel"] });
+    await page({ request: "nope" });
+    expect(mocks.get).not.toHaveBeenCalledWith(
+      "/api/v1/admin/complaints/{complaint_id}",
+      expect.anything(),
+    );
+  });
 });

@@ -208,7 +208,7 @@ async def settle_demo_driver_history(
                         ),
                         source="poll",
                         reason="Checked driver's bank details",
-                        actor_user_id=staff[1].id,
+                        actor_user_id=staff[0].id,
                     )
                 finally:
                     event.remove(session.sync_session, "before_flush", initial_reconciliation)

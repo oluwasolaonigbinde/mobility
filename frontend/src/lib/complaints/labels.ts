@@ -31,11 +31,22 @@ export const COMPLAINANT_STATUS: Record<ComplaintStatus, { label: string; tone: 
   resolved: { label: "Conversation resolved", tone: "green" },
 };
 
-/** Staff-facing status. */
-export const STAFF_STATUS: Record<ComplaintStatus, { label: string; tone: Tone }> = {
-  open: { label: "Needs a reply", tone: "amber" },
-  answered: { label: "Waiting on them", tone: "cyan" },
-  resolved: { label: "Conversation resolved", tone: "green" },
+/** Staff words for a conversation's topic (the complainant's own words are CATEGORY_LABELS). */
+export const STAFF_TOPIC: Record<ComplaintCategory, string> = {
+  pay_or_payout: "Pay",
+  trip_or_tracking: "Trips",
+  campaign_or_job: "Campaign or job",
+  campaign_cancellation: "Cancellation request",
+  billing_or_invoice: "Billing",
+  account: "Account",
+  other: "Other",
+};
+
+/** Staff words for a conversation's state. */
+export const STAFF_STATUS: Record<ComplaintStatus, string> = {
+  open: "Needs a reply",
+  answered: "Waiting on them",
+  resolved: "Resolved",
 };
 
 type Tone = "default" | "amber" | "cyan" | "green" | "coral";

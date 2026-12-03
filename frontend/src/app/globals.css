@@ -358,8 +358,7 @@ button.staff-switcher[aria-expanded="true"] {
   align-items: center;
   gap: 10px;
   min-height: 38px;
-  padding: 0 10px;
-  white-space: nowrap;
+  padding: 6px 10px;
   border-radius: 0.5rem;
   color: var(--staff-rail-soft);
   font-size: 0.875rem;
@@ -373,6 +372,7 @@ button.staff-switcher[aria-expanded="true"] {
   color: white;
 }
 .staff-menu-item svg {
+  flex: none;
   width: 18px;
   height: 18px;
   color: var(--staff-rail-quiet);
@@ -389,13 +389,15 @@ button.staff-switcher[aria-expanded="true"] {
 .staff-menu-item[aria-current="page"] svg {
   color: var(--color-terrax-gold);
 }
+/* A menu label is never cut short: it wraps if the rail is ever too narrow for it. */
 .staff-menu-label {
   flex: 1;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
 }
 .staff-menu-count {
+  flex: none;
   font-size: 0.75rem;
   font-weight: 600;
   color: var(--staff-rail-ink);
@@ -889,8 +891,64 @@ h2.staff-record-title {
     border-left: 0;
   }
 }
+/* A listed band on a phone: label left, amount right, one short line each. */
+@media (max-width: 479px) {
+  .staff-figures[data-phone="list"] .staff-figure {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    column-gap: 12px;
+    padding: 10px 16px;
+  }
+  .staff-figures[data-phone="list"] .staff-figure-value {
+    margin: 0;
+    font-size: 1rem;
+  }
+  .staff-figures[data-phone="list"] .staff-figure-note {
+    flex-basis: 100%;
+  }
+}
+/* Five figures sit in one row of five once they fit. */
+@media (min-width: 1280px) {
+  .staff-figures[data-count="5"] {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+  .staff-figures[data-count="5"] .staff-figure {
+    border-top: 0;
+  }
+  .staff-figures[data-count="5"] .staff-figure:not(:first-child) {
+    border-left: 1px solid var(--color-edge);
+  }
+}
 
 /* Tables */
+/* A tab row with tabs out of sight fades on that side, so there is clearly more. */
+.staff-tabs[data-more="end"] {
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 48px), transparent);
+  mask-image: linear-gradient(to right, #000 calc(100% - 48px), transparent);
+}
+.staff-tabs[data-more="start"] {
+  -webkit-mask-image: linear-gradient(to left, #000 calc(100% - 48px), transparent);
+  mask-image: linear-gradient(to left, #000 calc(100% - 48px), transparent);
+}
+.staff-tabs[data-more="both"] {
+  -webkit-mask-image: linear-gradient(
+    to right,
+    transparent,
+    #000 48px,
+    #000 calc(100% - 48px),
+    transparent
+  );
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    #000 48px,
+    #000 calc(100% - 48px),
+    transparent
+  );
+}
+
 .staff-table {
   width: 100%;
   border-collapse: collapse;
@@ -1008,6 +1066,26 @@ h2.staff-record-title {
   display: flex;
   gap: 8px;
   align-items: center;
+}
+/* Filters a phone keeps behind its toggle; wider screens show them in line, with no toggle. */
+.staff-toolbar-more {
+  display: contents;
+}
+@media (max-width: 639px) {
+  .staff-toolbar-more:not([data-open]) {
+    display: none;
+  }
+}
+@media (min-width: 640px) {
+  .staff-toolbar-toggle {
+    display: none;
+  }
+}
+/* A filter on its own stays a sensible width instead of spanning the page. */
+.staff-toolbar > label:only-of-type {
+  flex-grow: 0;
+  flex-basis: 16.25rem;
+  max-width: 16.25rem;
 }
 
 /* A pager with one page leaves no gap under the last row. */
@@ -1594,6 +1672,46 @@ a.staff-stop:hover .staff-stop-name {
   .staff-table[data-stack="compact"] td[data-label]::before {
     content: none;
   }
+  /* Rows: name and amount on the first line; the other facts, then the action, on the second. */
+  .staff-table[data-stack="rows"] tr {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 2px 12px;
+  }
+  .staff-table[data-stack="rows"] tr::before {
+    content: "";
+    order: 2;
+    flex-basis: 100%;
+  }
+  .staff-table[data-stack="rows"] td {
+    display: block;
+    padding: 0;
+  }
+  .staff-table[data-stack="rows"] td[data-label]::before {
+    content: none;
+  }
+  .staff-table[data-stack="rows"] td[data-part="pick"] {
+    flex: none;
+  }
+  .staff-table[data-stack="rows"] td[data-part="lead"] {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  .staff-table[data-stack="rows"] td[data-part="amount"] {
+    order: 1;
+    text-align: right;
+    font-weight: 600;
+  }
+  .staff-table[data-stack="rows"] td[data-part="fact"] {
+    order: 3;
+    color: var(--color-muted);
+    font-size: 0.8125rem;
+  }
+  .staff-table[data-stack="rows"] td[data-part="action"] {
+    order: 4;
+    margin-left: auto;
+  }
   /* A record's road on a phone names only where it is now (or the end, once done). */
   .staff-record-route
     .staff-route
@@ -1626,7 +1744,7 @@ a.staff-stop:hover .staff-stop-name {
 }
 @media (min-width: 1024px) {
   .staff-app {
-    grid-template-columns: 248px minmax(0, 1fr);
+    grid-template-columns: 264px minmax(0, 1fr);
   }
   .staff-rail {
     display: block;
@@ -2677,6 +2795,259 @@ a.staff-tile-body {
 }
 
 /* Print only the invoice, without reserving space for the portal shell. */
+/* Round 3: Finance and Customer Service */
+.staff-head-line {
+  margin-top: 6px;
+  font-size: 0.875rem;
+  color: var(--color-muted);
+}
+.staff-btn-small {
+  min-height: 34px;
+  padding: 0 12px;
+  font-size: 0.8125rem;
+}
+.staff-tick {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--color-amber);
+  cursor: pointer;
+}
+.staff-pay-lines {
+  display: grid;
+  gap: 4px;
+  margin-bottom: 8px;
+  font-variant-numeric: tabular-nums;
+}
+.staff-tab-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.staff-tab-head > .staff-toolbar,
+.staff-tab-head > form {
+  flex: 1 1 16rem;
+  margin-bottom: 0;
+}
+.staff-clip {
+  display: -webkit-box;
+  -webkit-line-clamp: 1;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  max-width: 24rem;
+}
+.staff-dialog-wide {
+  width: min(calc(100% - 32px), 56rem);
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+}
+.staff-money-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.staff-money-head > p {
+  margin: 0;
+}
+.staff-section-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.staff-section-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.staff-section-actions:empty {
+  display: none;
+}
+.staff-section-pad {
+  padding: 12px 16px 0;
+}
+.staff-row-side {
+  grid-column: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+}
+.staff-row-side .staff-row-wait {
+  grid-column: auto;
+}
+.staff-row-amount {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+@media (min-width: 640px) {
+  .staff-row-side {
+    grid-row: 1 / span 2;
+    grid-column: 3;
+    display: grid;
+    justify-items: end;
+  }
+}
+.staff-title-count {
+  margin-left: 8px;
+  font: 500 0.9375rem/1 var(--font-sans, inherit);
+  color: var(--color-muted);
+  font-variant-numeric: tabular-nums;
+}
+@media (min-width: 1280px) {
+  .staff-cols.staff-cols-even {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+}
+/* Customer Service Inbox: the list beside the open conversation (≥1024 px). Below that,
+   the list alone, or the chosen conversation alone with a way back. */
+.staff-inbox {
+  display: grid;
+  gap: 16px;
+  align-items: start;
+}
+.staff-inbox[data-open="chosen"] > .staff-inbox-list,
+.staff-inbox[data-open="first"] > .staff-inbox-pane {
+  display: none;
+}
+@media (min-width: 1024px) {
+  .staff-inbox[data-open="chosen"],
+  .staff-inbox[data-open="first"] {
+    grid-template-columns: 380px minmax(0, 1fr);
+  }
+  .staff-inbox[data-open] > .staff-inbox-list,
+  .staff-inbox[data-open] > .staff-inbox-pane {
+    display: block;
+  }
+  .staff-inbox-back {
+    display: none !important;
+  }
+}
+.staff-row.staff-inbox-row {
+  grid-template-columns: minmax(0, 1fr) auto;
+  padding: 12px 16px;
+}
+.staff-inbox-row .staff-row-title,
+.staff-inbox-row .staff-row-detail {
+  grid-column: 1;
+}
+.staff-inbox-row .staff-row-wait {
+  grid-row: 1 / span 2;
+  grid-column: 2;
+}
+.staff-inbox-row .staff-row-title[data-strong] {
+  font-weight: 700;
+}
+.staff-inbox-row[aria-current] {
+  background: var(--staff-tint);
+  box-shadow: inset 3px 0 0 var(--color-amber);
+}
+.staff-inbox-pane {
+  min-width: 0;
+  padding: 16px;
+}
+.staff-inbox-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+.staff-inbox-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.staff-inbox-name {
+  font-size: 1.25rem;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+.staff-inbox-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  margin-top: 6px;
+  font-size: 0.875rem;
+  color: var(--color-muted);
+}
+.staff-inbox-facts {
+  margin-top: 16px;
+  border-top: 1px solid var(--color-edge);
+  padding-top: 8px;
+}
+.staff-thread {
+  display: grid;
+  gap: 12px;
+  margin: 20px 0;
+}
+.staff-thread > li {
+  max-width: min(36rem, 88%);
+  border: 1px solid var(--color-edge);
+  border-radius: 12px;
+  padding: 10px 14px;
+  background: var(--color-panel);
+}
+.staff-thread > li[data-side="staff"] {
+  justify-self: end;
+  background: var(--staff-wash);
+  border-color: var(--staff-tint);
+}
+.staff-thread-meta {
+  font-size: 0.8125rem;
+  color: var(--color-muted);
+}
+.staff-thread-body {
+  margin-top: 4px;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.staff-inbox-note {
+  margin-bottom: 12px;
+  font-size: 0.875rem;
+}
+.staff-composer {
+  display: grid;
+  gap: 8px;
+  border-top: 1px solid var(--color-edge);
+  padding-top: 16px;
+}
+.staff-composer textarea {
+  width: 100%;
+}
+.staff-composer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+@media (min-width: 640px) {
+  .staff-inbox-pane {
+    padding: 20px 24px;
+  }
+}
+/* An advertiser's cancellation request waiting on Operations, under the campaign header. */
+.staff-request-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 16px;
+  font-size: 0.875rem;
+}
+.staff-inline-error {
+  margin-top: 4px;
+  font-size: 0.8125rem;
+  color: var(--color-coral);
+}
+
 @media print {
   @page {
     size: A4;

@@ -65,9 +65,8 @@ describe("automatic payout copy helpers", () => {
       "Earned ₦9000.00 against a day rate of ₦8000.00.",
     );
     expect(alertDetail(alert("daily_limit", {}))).toBeNull();
-    expect(alertDetail(alert("run_failed", { reason: "provider_unavailable" }))).toMatch(
-      /Payouts aren't connected/,
-    );
+    // The page header says payouts aren't connected; the row does not repeat it.
+    expect(alertDetail(alert("run_failed", { reason: "provider_unavailable" }))).toBeNull();
     expect(alertDetail(alert("run_failed", { reason: "actor_changed" }))).toMatch(
       /payout account settings/,
     );

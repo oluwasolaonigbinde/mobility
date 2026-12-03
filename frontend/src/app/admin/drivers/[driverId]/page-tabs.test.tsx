@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -36,6 +36,7 @@ vi.mock("../actions", () => ({
   resendSetupLinkAction: vi.fn(),
 }));
 vi.mock("../phone-verification-actions", () => ({ phoneCheckAction: vi.fn() }));
+vi.mock("../../payouts/actions", () => ({ deductAction: vi.fn() }));
 
 import { ApiError } from "@/lib/api/errors";
 import { resolveServerTree } from "@/test/server-tree";
@@ -138,7 +139,7 @@ it("links open complaints for staff who handle them, and only counts them for ot
   await page();
   expect(
     within(detail("Login")!.parentElement!.parentElement!).getByRole("link", { name: "2" }),
-  ).toHaveAttribute("href", "/admin/support?tab=complaints&user_id=u1");
+  ).toHaveAttribute("href", "/admin/customer-service?user=u1");
 
   setup([]);
   mocks.routes["/api/v1/admin/complaints"] = { items: [], total: 2 };
@@ -420,7 +421,9 @@ it("shows trips with pay, and links a flagged trip to its review for trip checke
   );
   const rows = table.getAllByRole("row").slice(1);
   expect(within(rows[1]!).getAllByText("—")).toHaveLength(3);
-  expect(screen.getByRole("region", { name: "Pay" })).toHaveTextContent(/Ready to pay.*3,000/);
+  expect(screen.getByRole("region", { name: "Pay" })).toHaveTextContent(/To pay.*3,000/);
+  // Deducting is Finance's: a trip checker sees no action column.
+  expect(table.queryByRole("columnheader", { name: "Actions" })).toBeNull();
 });
 
 it("shows a flag's state without a link to others, and says when flags cannot be read", async () => {
@@ -470,5 +473,142 @@ it("lists the driver's activity on its own tab", async () => {
         query: expect.objectContaining({ record_id: id, offset: 25 }),
       }),
     }),
+  );
+});
+
+it("lets a login with pay corrections deduct from a trip that still has pay", async () => {
+  setup(["pay_corrections.manage"]);
+  const trip = {
+    trip_session_id: "t",
+    campaign_id: "c1",
+    campaign_name: "Wuse Blitz",
+    currency: "NGN",
+    final_payout: "1500.00",
+    trip_started_at: "2026-11-20T09:00:00Z",
+  };
+  mocks.routes["/api/v1/admin/payout-calculations"] = {
+    items: [
+      {
+        ...trip,
+        id: "p1",
+        ledger_entry: { id: "e1", status: "paid", amount: "1500.00", currency: "NGN" },
+      },
+      {
+        ...trip,
+        id: "p2",
+        ledger_entry: { id: "e2", status: "voided", amount: "1500.00", currency: "NGN" },
+      },
+      { ...trip, id: "p3", ledger_entry: null },
+    ],
+    total: 3,
+  };
+  await page({ tab: "trips" });
+  const buttons = screen.getAllByRole("button", { name: "Deduct" });
+  expect(buttons).toHaveLength(1);
+  fireEvent.click(buttons[0]!);
+  const dialog = within(screen.getByRole("dialog", { name: "Deduct from this trip" }));
+  expect(dialog.getByText("Fri 20 Nov · Wuse Blitz · Pay ₦1,500.00")).toBeVisible();
+  expect(dialog.getByRole("textbox", { name: "Amount (₦)" })).toBeVisible();
+  expect(dialog.getByLabelText(/Day/)).toHaveAttribute("type", "date");
+  expect(dialog.getByRole("textbox", { name: "Reason" })).toBeVisible();
+});
+
+it("lists the driver's payments for every staff login, by status", async () => {
+  setup();
+  mocks.routes["/api/v1/admin/payout-lines"] = {
+    items: [
+      {
+        id: "l1",
+        campaign_name: "Wuse Blitz",
+        trip_day: "2026-11-20",
+        amount: "1500.00",
+        currency: "NGN",
+        automatic: true,
+        by_name: null,
+        paid_at: "2026-11-21T10:00:00Z",
+        sent_at: "2026-11-21T09:00:00Z",
+        failed_at: null,
+      },
+      {
+        id: "l2",
+        campaign_name: null,
+        trip_day: null,
+        amount: "900.00",
+        currency: "NGN",
+        automatic: false,
+        by_name: "Bisi",
+        paid_at: null,
+        sent_at: null,
+        failed_at: null,
+      },
+    ],
+    total: 2,
+  };
+  await page({ tab: "payments" });
+  expect(mocks.get).toHaveBeenCalledWith("/api/v1/admin/payout-lines", {
+    params: { query: { state: "paid", driver_profile_id: id, limit: 25, offset: 0 } },
+  });
+  const rows = within(screen.getByRole("table", { name: "Payments" })).getAllByRole("row");
+  expect(rows[0]).toHaveTextContent("Paid");
+  expect(rows[1]).toHaveTextContent(/Wuse Blitz.*Fri 20 Nov.*Sat 21 Nov.*Automatic.*₦1,500\.00/);
+  expect(rows[2]).toHaveTextContent(/Trip pay.*—.*Bisi.*₦900\.00/);
+});
+
+it.each([
+  ["sending", "Sent", "Nothing on its way.", "Not yet", "sent_at"],
+  ["failed", "Failed", "No failed payments.", "—", "failed_at"],
+] as const)("filters payments to %s", async (status, header, empty, missing, dated) => {
+  setup();
+  await page({ tab: "payments", status });
+  expect(mocks.get).toHaveBeenCalledWith("/api/v1/admin/payout-lines", {
+    params: { query: { state: status, driver_profile_id: id, limit: 25, offset: 0 } },
+  });
+  expect(screen.getByText(empty)).toBeVisible();
+  expect(screen.getByRole("combobox", { name: "Status" })).toHaveValue(status);
+  cleanup();
+  const row = {
+    campaign_name: "Wuse Blitz",
+    trip_day: null,
+    currency: "NGN",
+    automatic: false,
+    by_name: null,
+    paid_at: null,
+    sent_at: null,
+    failed_at: null,
+  };
+  mocks.routes["/api/v1/admin/payout-lines"] = {
+    items: [
+      { ...row, id: "l1", amount: null },
+      { ...row, id: "l2", amount: "700.00", [dated]: "2026-11-22T10:00:00Z" },
+    ],
+    total: 2,
+  };
+  await page({ tab: "payments", status });
+  const rows = within(screen.getByRole("table", { name: "Payments" })).getAllByRole("row");
+  expect(rows[0]).toHaveTextContent(header);
+  // No date yet, no named payer and no amount each read plainly, never blank.
+  expect(rows[1]).toHaveTextContent(new RegExp(`Wuse Blitz.*${missing}.*—.*—`));
+  expect(rows[2]).toHaveTextContent(/Sun 22 Nov.*₦700\.00/);
+});
+
+it("pages through a long payment list, keeping the status", async () => {
+  setup();
+  mocks.routes["/api/v1/admin/payout-lines"] = { items: [], total: 60 };
+  await page({ tab: "payments", status: "sending", offset: "25" });
+  expect(mocks.get).toHaveBeenCalledWith("/api/v1/admin/payout-lines", {
+    params: { query: { state: "sending", driver_profile_id: id, limit: 25, offset: 25 } },
+  });
+  const hrefs = screen.getAllByRole("link").map((link) => link.getAttribute("href"));
+  expect(hrefs).toContain(`/admin/drivers/${id}?tab=payments&status=sending`);
+  expect(hrefs).toContain(`/admin/drivers/${id}?tab=payments&status=sending&offset=50`);
+});
+
+it("says payments are unavailable when they can't be read", async () => {
+  setup();
+  mocks.routes["/api/v1/admin/payout-lines"] = new Error("down");
+  await page({ tab: "payments", status: "failed", offset: "25" });
+  expect(screen.getByRole("link", { name: /Try again/ })).toHaveAttribute(
+    "href",
+    `/admin/drivers/${id}?tab=payments&status=failed&offset=25`,
   );
 });

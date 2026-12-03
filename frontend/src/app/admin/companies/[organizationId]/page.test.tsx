@@ -1,0 +1,354 @@
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const mocks = vi.hoisted(() => ({
+  get: vi.fn(),
+  profile: vi.fn(),
+  login: vi.fn<(form: FormData) => Promise<{ done: string }>>(async () => ({
+    done: "Login suspended",
+  })),
+  caps: [] as string[],
+  notFound: vi.fn(() => {
+    throw new Error("NEXT_NOT_FOUND");
+  }),
+}));
+vi.mock("@/lib/api/client", () => ({ createApiClient: () => ({ GET: mocks.get }) }));
+vi.mock("@/lib/auth/session", () => ({ getSessionToken: async () => "token" }));
+vi.mock("@/lib/staff/access", () => ({
+  requireStaff: async () => ({
+    me: { user: { id: "staff" } },
+    can: (cap: string) => mocks.caps.includes(cap),
+  }),
+}));
+vi.mock("next/navigation", async (original) => ({
+  ...(await original<typeof import("next/navigation")>()),
+  notFound: mocks.notFound,
+  useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }),
+}));
+vi.mock("../../entity-reads", () => ({ readAdvertiserCompany: mocks.profile }));
+vi.mock("../actions", () => ({
+  companyStatusAction: vi.fn(),
+  editCompanyAction: vi.fn(),
+  loginStatusAction: mocks.login,
+  sendInviteAction: vi.fn(),
+}));
+
+import { ApiError } from "@/lib/api/errors";
+import { resolveServerTree } from "@/test/server-tree";
+import CompanyPage, { generateMetadata } from "./page";
+
+const id = "00000000-0000-4000-8000-000000000001";
+const list = (items: unknown[], total = items.length) => ({ items, total, limit: 25, offset: 0 });
+let record: Record<string, unknown> | Error;
+let replies: Record<string, unknown>;
+const profile = {
+  name: "Marula Foods",
+  industry: "Food",
+  billing_contact_name: "Bola Ade",
+  billing_email: "billing@marula.ng",
+  billing_contact_phone: null,
+  operational_contact_name: "Chi Eze",
+  operational_contact_email: "ops@marula.ng",
+  operational_contact_phone: "+2348030000001",
+  address_line_1: "1 Marina",
+  address_line_2: null,
+  address_city: "Lagos",
+  address_region: null,
+  address_postal_code: null,
+  address_country_code: "NG",
+  profile_notes: "Pays on the 5th.",
+};
+
+beforeEach(() => {
+  mocks.caps = ["advertisers.manage"];
+  vi.spyOn(console, "warn").mockImplementation(() => {});
+  record = {
+    id,
+    name: "Marula Foods",
+    status: "active",
+    created_at: "2026-11-01T00:00:00Z",
+    login: { status: "active", email: "a@marula.ng", invite_expires_at: null },
+    owing: [{ amount: "150000.00", currency: "NGN" }],
+    campaigns: {},
+    open_conversations: 0,
+    queues: [],
+  };
+  replies = {};
+  mocks.profile.mockReset();
+  mocks.profile.mockResolvedValue({ data: profile });
+  mocks.get.mockReset();
+  mocks.get.mockImplementation((path: string) => {
+    if (path.endsWith("{organization_id}"))
+      return record instanceof Error ? Promise.reject(record) : Promise.resolve({ data: record });
+    const found = Object.entries(replies).find(([end]) => path.endsWith(end));
+    if (!found) return Promise.resolve({ data: list([]) });
+    return found[1] instanceof Error
+      ? Promise.reject(found[1])
+      : Promise.resolve({ data: found[1] });
+  });
+});
+
+async function open(query: Record<string, string> = {}) {
+  render(
+    <>
+      {await resolveServerTree(
+        await CompanyPage({
+          params: Promise.resolve({ organizationId: id }),
+          searchParams: Promise.resolve(query),
+        }),
+      )}
+    </>,
+  );
+}
+const queryOf = (end: string) =>
+  mocks.get.mock.calls.find(([path]) => (path as string).endsWith(end))?.[1]?.params?.query;
+
+describe("Company page", () => {
+  it("shows who to contact, with the five tabs", async () => {
+    await open();
+    expect(screen.getByRole("heading", { level: 1, name: "Marula Foods" })).toBeVisible();
+    expect(screen.getByRole("link", { name: "Companies" })).toHaveAttribute(
+      "href",
+      "/admin/companies",
+    );
+    const tabs = within(screen.getByRole("navigation", { name: "Company" }));
+    expect(tabs.getAllByRole("link").map((link) => link.textContent)).toEqual([
+      "Overview",
+      "Campaigns",
+      "Money",
+      "Messages",
+      "Activity",
+    ]);
+    const overview = within(screen.getByRole("region", { name: "Overview" }));
+    expect(overview.getByText("a@marula.ng · Active")).toBeVisible();
+    expect(overview.getByText("Bola Ade · billing@marula.ng")).toBeVisible();
+    expect(overview.getByText("1 Marina · Lagos · NG")).toBeVisible();
+    expect(overview.getByText("Pays on the 5th.")).toBeVisible();
+  });
+
+  it("names the page after the company", async () => {
+    expect(await generateMetadata({ params: Promise.resolve({ organizationId: id }) })).toEqual({
+      title: "Marula Foods",
+    });
+    mocks.profile.mockRejectedValueOnce(new Error("down"));
+    expect(await generateMetadata({ params: Promise.resolve({ organizationId: id }) })).toEqual({
+      title: "Company",
+    });
+  });
+
+  it("puts Send invite first while the invite has expired", async () => {
+    (record as Record<string, unknown>).login = {
+      status: "expired",
+      email: null,
+      invite_expires_at: null,
+    };
+    await open();
+    expect(screen.getByText("Invite expired")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Send invite" }));
+    const dialog = within(screen.getByRole("dialog", { name: "Send invite" }));
+    expect(dialog.getByText("The earlier invite stops working.")).toBeVisible();
+    expect(dialog.getByRole("textbox", { name: "Email" })).toHaveValue("ops@marula.ng");
+  });
+
+  it("lets Customer Service edit every detail", async () => {
+    await open();
+    fireEvent.click(screen.getByRole("button", { name: "More actions" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Edit details" }));
+    const dialog = within(screen.getByRole("dialog", { name: "Edit details" }));
+    expect(dialog.getByRole("textbox", { name: "Company name" })).toHaveValue("Marula Foods");
+    expect(dialog.queryByRole("textbox", { name: "Billing email" })).toBeNull();
+  });
+
+  it("lets Finance edit only the billing details", async () => {
+    mocks.caps = ["advertisers.billing_details"];
+    await open();
+    fireEvent.click(screen.getByRole("button", { name: "More actions" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Edit billing details" }));
+    const dialog = within(screen.getByRole("dialog", { name: "Edit billing details" }));
+    expect(dialog.getByRole("textbox", { name: "Billing email" })).toHaveValue("billing@marula.ng");
+    expect(dialog.queryByRole("textbox", { name: "Company name" })).toBeNull();
+  });
+
+  it("lets Super Admin suspend the company and its login", async () => {
+    mocks.caps = ["advertisers.manage", "advertisers.billing_details", "staff.manage"];
+    replies["/members"] = list([
+      { user: { id: "u-old", role: "advertiser", status: "disabled" } },
+      { user: { id: "u1", role: "advertiser", status: "active" } },
+    ]);
+    await open();
+    fireEvent.click(screen.getByRole("button", { name: "More actions" }));
+    expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
+      "Edit details",
+      "Suspend company",
+      "Suspend login",
+    ]);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Suspend login" }));
+    const dialog = within(screen.getByRole("dialog", { name: "Suspend this login?" }));
+    expect(dialog.getByText("a@marula.ng")).toBeVisible();
+    fireEvent.click(dialog.getByRole("button", { name: "Suspend" }));
+    await waitFor(() => expect(mocks.login).toHaveBeenCalled());
+    expect(Object.fromEntries(mocks.login.mock.calls[0]![0])).toMatchObject({
+      organization_id: id,
+      user_id: "u1",
+      status: "suspended",
+    });
+  });
+
+  it("offers Restore first on a suspended company, and no login actions without its login", async () => {
+    mocks.caps = ["staff.manage"];
+    record = {
+      ...(record as Record<string, unknown>),
+      status: "suspended",
+      login: { status: "suspended", email: "a@marula.ng", invite_expires_at: null },
+    };
+    replies["/members"] = new Error("down");
+    await open();
+    expect(screen.getByText("Suspended", { selector: ".staff-chip *, .staff-chip" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Restore company" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "More actions" })).toBeNull();
+  });
+
+  it("offers nothing to a login without company rights", async () => {
+    mocks.caps = [];
+    await open();
+    expect(screen.queryByRole("button")).toBeNull();
+  });
+
+  it("still names the login when the details can't be read", async () => {
+    mocks.profile.mockRejectedValue(new Error("down"));
+    await open();
+    expect(screen.getByText("a@marula.ng · Active")).toBeVisible();
+    expect(screen.getByText("Couldn't load the company's details.")).toBeVisible();
+    // Editing needs the details, so there is nothing to offer.
+    expect(screen.queryByRole("button", { name: "More actions" })).toBeNull();
+  });
+
+  it("is not found when the company doesn't exist, and says when it can't be read", async () => {
+    record = new ApiError(404, { code: "ORGANIZATION_NOT_FOUND", message: "x" });
+    await expect(open()).rejects.toThrow("NEXT_NOT_FOUND");
+    record = new Error("down");
+    await open();
+    expect(screen.getByRole("link", { name: /Try again/ })).toHaveAttribute(
+      "href",
+      `/admin/companies/${id}`,
+    );
+  });
+
+  it("lists the company's campaigns", async () => {
+    replies["/campaigns"] = list([
+      {
+        id: "c1",
+        name: "Lekki launch",
+        status: "active",
+        start_at: "2026-11-28T00:00:00Z",
+        end_at: null,
+      },
+      { id: "c2", name: "Draft idea", status: "draft", start_at: null, end_at: null },
+    ]);
+    await open({ tab: "campaigns" });
+    expect(queryOf("/campaigns")).toEqual({ organization_id: id, limit: 25, offset: 0 });
+    const row = screen.getByRole("row", { name: /Lekki launch/ });
+    expect(within(row).getByRole("link")).toHaveAttribute("href", "/admin/campaigns/c1");
+    expect(row).toHaveTextContent("Sat 28 Nov to —");
+    expect(screen.getByRole("row", { name: /Draft idea/ })).toHaveTextContent("—");
+  });
+
+  it.each([
+    ["campaigns", "No campaigns."],
+    ["money", "No invoices."],
+    ["messages", "No messages."],
+    ["activity", "No activity yet."],
+  ])("says when %s has none", async (tab, words) => {
+    await open({ tab });
+    expect(screen.getByText(words)).toBeVisible();
+  });
+
+  it.each([["campaigns"], ["money"], ["messages"]])("says when %s can't be read", async (tab) => {
+    replies[tab === "money" ? "/invoices" : tab === "messages" ? "/complaints" : "/campaigns"] =
+      new Error("down");
+    await open({ tab, offset: "25" });
+    expect(screen.getByRole("link", { name: /Try again/ })).toHaveAttribute(
+      "href",
+      `/admin/companies/${id}?tab=${tab}&offset=25`,
+    );
+  });
+
+  it("shows what the company owes and its invoices", async () => {
+    replies["/invoices"] = list([
+      {
+        id: "i1",
+        campaign_id: "c1",
+        campaign_name: "Lekki launch",
+        invoice_number: "INV-0001",
+        organization_name: "Marula Foods",
+        issued_at: "2026-11-28T00:00:00Z",
+        gross_amount: "150000.00",
+        paid_amount: "0.00",
+        currency: "NGN",
+        state: "issued",
+      },
+    ]);
+    await open({ tab: "money" });
+    expect(
+      within(screen.getByRole("region", { name: "Money" })).getByText("₦150,000.00"),
+    ).toBeVisible();
+    const row = screen.getByRole("row", { name: /INV-0001/ });
+    expect(row).toHaveTextContent("Lekki launch");
+    expect(screen.queryByRole("columnheader", { name: "Company" })).toBeNull();
+  });
+
+  it("shows nothing owing as ₦0", async () => {
+    (record as Record<string, unknown>).owing = [];
+    await open({ tab: "money" });
+    expect(screen.getByText("₦0.00")).toBeVisible();
+  });
+
+  it("links each conversation to the Inbox", async () => {
+    replies["/complaints"] = list([
+      {
+        id: "m1",
+        category: "campaign_cancellation",
+        reference_label: "Lekki launch",
+        last_message_at: new Date(Date.now() - 2 * 3_600_000).toISOString(),
+        status: "open",
+        with_operations: true,
+      },
+      {
+        id: "m2",
+        category: "billing_or_invoice",
+        reference_label: null,
+        last_message_at: new Date().toISOString(),
+        status: "resolved",
+        with_operations: false,
+      },
+    ]);
+    await open({ tab: "messages" });
+    expect(queryOf("/complaints")).toEqual({ organization_id: id, limit: 25, offset: 0 });
+    const first = screen.getByRole("row", { name: /Cancellation request/ });
+    expect(within(first).getByRole("link")).toHaveAttribute(
+      "href",
+      "/admin/customer-service?open=m1",
+    );
+    expect(first).toHaveTextContent("With Operations");
+    expect(screen.getByRole("row", { name: /Billing/ })).toHaveTextContent("Resolved");
+  });
+
+  it("names the campaign each activity row is about", async () => {
+    replies["/activity"] = list([
+      {
+        id: "a1",
+        action: "admin.campaign.paused",
+        actor: { kind: "staff", name: "Ada" },
+        occurred_at: "2026-11-28T10:00:00Z",
+        campaign: { id: "c1", name: "Lekki launch" },
+        details: {},
+      },
+    ]);
+    await open({ tab: "activity" });
+    expect(screen.getByText("Campaign paused")).toBeVisible();
+    expect(screen.getByRole("link", { name: "Lekki launch" })).toHaveAttribute(
+      "href",
+      "/admin/campaigns/c1",
+    );
+  });
+});

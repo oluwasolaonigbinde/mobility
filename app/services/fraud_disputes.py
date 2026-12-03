@@ -1,5 +1,6 @@
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from decimal import Decimal
 from uuid import UUID
 
 from sqlalchemy import func, select
@@ -269,6 +270,70 @@ async def list_admin_disputes(
         ).all()
     )
     return items, total
+
+
+async def dispute_row_details(
+    session: AsyncSession, disputes: list[FraudDispute]
+) -> dict[UUID, dict[str, object]]:
+    """The flag, trip, campaign and unpaid pay behind each dispute row (REQ-346
+    round 3). `held_amount` is the trip's pay not yet paid, from the canonical
+    trip money position; None when the trip earned nothing."""
+    from app.models.campaign import Campaign
+    from app.models.payout import EarningsLedgerEntry
+    from app.services.payout_balances import trip_money_positions
+
+    flag_ids = {dispute.fraud_flag_id for dispute in disputes}
+    if not flag_ids:
+        return {}
+    flags = {
+        row.id: row
+        for row in await session.execute(
+            select(
+                FraudFlag.id,
+                FraudFlag.status,
+                FraudFlag.flag_type,
+                FraudFlag.trip_session_id,
+                TripSession.started_at,
+                Campaign.name,
+            )
+            .join(TripSession, TripSession.id == FraudFlag.trip_session_id)
+            .join(Campaign, Campaign.id == FraudFlag.campaign_id)
+            .where(FraudFlag.id.in_(flag_ids))
+        )
+    }
+    entries = list(
+        await session.scalars(
+            select(EarningsLedgerEntry)
+            .where(
+                EarningsLedgerEntry.trip_session_id.in_(
+                    {row.trip_session_id for row in flags.values()}
+                )
+            )
+            .order_by(EarningsLedgerEntry.id)
+        )
+    )
+    # The trip's unpaid pay as the Overview reads it (cash paid and recovery
+    # offsets included, never below zero); None when the trip earned nothing.
+    earned: dict[UUID, Decimal] = {}
+    for (trip_id, _currency), position in (await trip_money_positions(session, entries)).items():
+        earned[trip_id] = earned.get(trip_id, Decimal("0.00")) + (
+            position.not_released + position.unpaid_authority
+        )
+    with_pay = {entry.trip_session_id for entry in entries if entry.status != "voided"}
+    earned = {trip_id: amount for trip_id, amount in earned.items() if trip_id in with_pay}
+    details: dict[UUID, dict[str, object]] = {}
+    for dispute in disputes:
+        flag = flags.get(dispute.fraud_flag_id)
+        if flag is None:
+            continue
+        details[dispute.id] = {
+            "flag_status": flag.status,
+            "flag_reason_label": PUBLIC_REASONS.get(flag.flag_type, GENERIC_PUBLIC_REASON)[1],
+            "trip_started_at": flag.started_at,
+            "campaign_name": flag.name,
+            "held_amount": earned.get(flag.trip_session_id),
+        }
+    return details
 
 
 async def list_driver_holds(

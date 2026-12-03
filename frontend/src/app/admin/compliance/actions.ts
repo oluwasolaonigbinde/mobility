@@ -7,13 +7,13 @@ import type { ActionResult } from "@/components/staff/action-dialog";
 import { jobBlocker } from "@/lib/assignments/start-message";
 import { createApiClient } from "@/lib/api/client";
 import { ApiError } from "@/lib/api/errors";
+import { formProblem, STALE } from "@/lib/api/form-problem";
 import { publicActionError } from "@/lib/api/public-action-error";
 import type { components } from "@/lib/api/schema";
 import { getSessionToken } from "@/lib/auth/session";
 import { bankDisplayName } from "@/lib/driver/bank-name";
 
 const UNREACHABLE = "Couldn't reach the server. Try again.";
-const STALE = "This changed since you opened it. Reload the page.";
 
 /** Server refusals in the reviewer's words. */
 const REFUSALS: Record<string, string> = {
@@ -46,15 +46,12 @@ const REFUSALS: Record<string, string> = {
   INSTALLATION_EVIDENCE_FILE_INVALID: "A photo can't be used. Ask for new photos.",
 };
 
+/** Fields the person types; any other bad value is a stale page. */
+const TYPED = ["reason", "note"];
+
 function refusal(error: unknown): string {
   unstable_rethrow(error);
   return error instanceof ApiError ? publicActionError(error, REFUSALS) : UNREACHABLE;
-}
-
-/** The reviewer's own words for a field they left empty; anything else is a stale page. */
-function formProblem(error: z.ZodError): string {
-  const issue = error.issues[0];
-  return issue?.code === "too_small" ? issue.message : STALE;
 }
 
 function refreshDriver() {
@@ -316,13 +313,17 @@ const decisionSchema = z.discriminatedUnion("intent", [
     id: uuid,
     intent: z.literal("changes"),
     name: z.string().max(200),
-    reason: z.string().trim().min(1, "Say what needs to change.").max(2000),
+    reason: z
+      .string()
+      .trim()
+      .min(1, "Say what needs to change.")
+      .max(2000, "Keep it under 2,000 characters."),
   }),
 ]);
 
 export async function decideArtworkAction(form: FormData): Promise<ActionResult> {
   const parsed = decisionSchema.safeParse(Object.fromEntries(form));
-  if (!parsed.success) return { error: formProblem(parsed.error) };
+  if (!parsed.success) return { error: formProblem(parsed.error, TYPED) };
   const api = createApiClient(await getSessionToken());
   const path = { params: { path: { creative_id: parsed.data.id } } };
   try {
@@ -348,7 +349,7 @@ export async function decideArtworkAction(form: FormData): Promise<ActionResult>
 
 export async function decideInstallationAction(form: FormData): Promise<ActionResult> {
   const parsed = decisionSchema.safeParse(Object.fromEntries(form));
-  if (!parsed.success) return { error: formProblem(parsed.error) };
+  if (!parsed.success) return { error: formProblem(parsed.error, TYPED) };
   const api = createApiClient(await getSessionToken());
   const path = { params: { path: { submission_id: parsed.data.id } } };
   let done: string;
@@ -382,12 +383,16 @@ export async function decideInstallationAction(form: FormData): Promise<ActionRe
 const tripSchema = z.object({
   flag_id: uuid,
   intent: z.enum(["confirm", "clear"]),
-  note: z.string().trim().min(1, "Write the decision note.").max(2000),
+  note: z
+    .string()
+    .trim()
+    .min(1, "Write the decision note.")
+    .max(2000, "Keep the note under 2,000 characters."),
 });
 
 export async function decideTripAction(form: FormData): Promise<ActionResult> {
   const parsed = tripSchema.safeParse(Object.fromEntries(form));
-  if (!parsed.success) return { error: formProblem(parsed.error) };
+  if (!parsed.success) return { error: formProblem(parsed.error, TYPED) };
   try {
     await createApiClient(await getSessionToken()).POST(
       "/api/v1/admin/fraud-flags/{flag_id}/review/resolve",
@@ -411,12 +416,16 @@ const spotCheckSchema = z.object({
   trip_session_id: uuid,
   client_request_id: uuid,
   outcome: z.enum(["passed", "failed"]),
-  note: z.string().trim().min(1, "Write what was seen.").max(2000),
+  note: z
+    .string()
+    .trim()
+    .min(1, "Write what was seen.")
+    .max(2000, "Keep the note under 2,000 characters."),
 });
 
 export async function recordSpotCheckAction(form: FormData): Promise<ActionResult> {
   const parsed = spotCheckSchema.safeParse(Object.fromEntries(form));
-  if (!parsed.success) return { error: formProblem(parsed.error) };
+  if (!parsed.success) return { error: formProblem(parsed.error, TYPED) };
   try {
     await createApiClient(await getSessionToken()).POST(
       "/api/v1/admin/evidence-verifications/physical-spot-checks",

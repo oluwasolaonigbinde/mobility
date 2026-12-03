@@ -273,9 +273,8 @@ def test_funded_offsets_become_debt_if_funding_trip_worth_falls(db_sessionmaker,
     asyncio.run(exercise())
 
 
-def test_original_transfer_reversal_restores_cash_authority_and_preview(db_sessionmaker):
+def test_original_transfer_reversal_restores_cash_authority(db_sessionmaker):
     from app.services.automatic_payouts import automatic_final_clean_authority
-    from app.services.payout_operations import preview_payment_selection
 
     graph = build_graph(db_sessionmaker, f"reverse-offset-{uuid4().hex[:8]}")
 
@@ -302,10 +301,6 @@ def test_original_transfer_reversal_restores_cash_authority_and_preview(db_sessi
                 session, trip_session_id=source.trip_session_id, currency="NGN"
             )
             compensation = await _seed_authority(session, graph, amount="100.00")
-            preview = await preview_payment_selection(
-                session, currency="NGN", ledger_entry_ids=(compensation.id,)
-            )
-            assert preview["total_amount"] == Decimal("100.00")
             assert position.settled == Decimal("-100.00")
             assert position.batch_payable == Decimal("10000.00")
             assert position.debt == 0

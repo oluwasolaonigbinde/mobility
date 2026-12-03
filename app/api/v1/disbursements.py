@@ -1,4 +1,4 @@
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, status
@@ -11,49 +11,32 @@ from app.api.v1.dependencies import SessionDependency, SettingsDependency, staff
 from app.core.errors import AppError
 from app.core.staff_access import Capability
 from app.db.session import get_engine
-from app.models.disbursement import PayoutBatchApprovalMode, PayoutBatchStatus
 from app.models.driver import DriverProfile
 from app.models.user import User
 from app.schemas.disbursements import (
     CampaignMoneyPositionRead,
     DriverMoneyBalanceRead,
-    EligiblePaymentListRead,
-    PayoutActionReason,
-    PayoutBatchCreate,
-    PayoutBatchDetailRead,
-    PayoutBatchLineRead,
-    PayoutBatchListRead,
-    PayoutBatchRead,
-    PayoutBatchReserve,
-    PayoutBatchSummaryListRead,
-    PayoutLineHistoryRead,
-    PayoutNothingToSendRead,
-    PayoutSelectionPreview,
-    PayoutSelectionPreviewRead,
+    PayableDriverListRead,
+    PayoutLineRowListRead,
+    PayoutLineRowRead,
+    PayoutPaidRead,
+    PayoutPay,
 )
 from app.services.disbursements import (
-    approve_payout_batch,
-    create_payout_batch_draft,
-    get_payout_batch,
-    list_payout_batches,
+    pay_driver_entries,
     poll_payout_line,
-    reserve_payout_batch,
-    retry_failed_payout_lines,
-    submit_payout_batch,
-    void_payout_batch,
+    retry_failed_payout_line,
 )
 from app.services.payout_balances import driver_money_balance
 from app.services.payout_operations import (
     campaign_money_position,
-    eligible_payment_entries,
-    payout_batch_detail,
-    payout_batch_summaries,
-    payout_line_history,
-    preview_payment_selection,
+    eligible_driver_rows,
+    payout_line_rows,
 )
 from app.services.paystack_disbursements import build_paystack_destination_resolver
 
 router = APIRouter(prefix="/admin/payout-batches", tags=["Admin payout batches"])
+lines_router = APIRouter(prefix="/admin/payout-lines", tags=["Admin payout batches"])
 
 
 def get_disbursement_adapter(settings: SettingsDependency) -> DisbursementAdapter:
@@ -67,110 +50,115 @@ def get_disbursement_adapter(settings: SettingsDependency) -> DisbursementAdapte
 
 
 DisbursementDependency = Annotated[DisbursementAdapter, Depends(get_disbursement_adapter)]
+CHECK_REASON = "Checked by Finance"
 
 
-def _response(batch, lines=()) -> PayoutBatchRead:
-    return PayoutBatchRead.model_validate(
-        {
-            **{column.name: getattr(batch, column.name) for column in batch.__table__.columns},
-            "lines": [PayoutBatchLineRead.model_validate(line) for line in lines],
-        }
-    )
-
-
-@router.post("", response_model=PayoutBatchRead, status_code=status.HTTP_201_CREATED)
-async def admin_create_payout_batch(
-    payload: PayoutBatchCreate,
-    current_user: Annotated[User, staff(Capability.PAYOUTS_PREPARE)],
-    session: SessionDependency,
-) -> PayoutBatchRead:
-    batch = await create_payout_batch_draft(
-        session,
-        currency=payload.currency,
-        actor_user_id=current_user.id,
-        request_id=payload.request_id,
-        reason=payload.reason,
-    )
-    await session.commit()
-    return _response(batch)
-
-
-@router.get("/eligible", response_model=EligiblePaymentListRead)
+@router.get("/eligible", response_model=PayableDriverListRead)
 async def admin_eligible_payment_entries(
     _: Annotated[User, staff(Capability.STAFF_READ)],
     session: SessionDependency,
+    manual: bool = True,
+    q: str = Query(default="", max_length=100),
     limit: int = Query(default=25, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
-    currency: str | None = Query(default=None, pattern=r"^[A-Za-z]{3}$"),
-    search: str = Query(default="", max_length=100),
-) -> EligiblePaymentListRead:
-    return EligiblePaymentListRead.model_validate(
-        await eligible_payment_entries(
-            session, limit=limit, offset=offset, currency=currency, search=search
-        )
+) -> PayableDriverListRead:
+    """To pay (`manual=true`, the `to_pay` count) or everything Pay would
+    accept now (`manual=false`), one row per driver."""
+    return PayableDriverListRead.model_validate(
+        await eligible_driver_rows(session, manual=manual, search=q, limit=limit, offset=offset)
     )
 
 
-@router.post("/selection-preview", response_model=PayoutSelectionPreviewRead)
-async def admin_preview_payment_selection(
-    payload: PayoutSelectionPreview,
-    _: Annotated[User, staff(Capability.PAYOUTS_PREPARE)],
+@router.post("/pay", response_model=PayoutPaidRead)
+async def admin_pay_driver_entries(
+    payload: PayoutPay,
+    current_user: Annotated[User, staff(Capability.PAYOUTS_PREPARE)],
     session: SessionDependency,
-) -> PayoutSelectionPreviewRead:
-    return PayoutSelectionPreviewRead.model_validate(
-        await preview_payment_selection(
-            session, currency=payload.currency, ledger_entry_ids=tuple(payload.ledger_entry_ids)
-        )
+    adapter: DisbursementDependency,
+) -> PayoutPaidRead:
+    result = await pay_driver_entries(
+        session,
+        request_id=payload.request_id,
+        ledger_entry_ids=tuple(payload.ledger_entry_ids),
+        expected_total=payload.expected_total,
+        currency=payload.currency,
+        actor_user_id=current_user.id,
+        adapter=adapter,
+    )
+    await session.commit()
+    return PayoutPaidRead.model_validate(result)
+
+
+@router.post("/lines/{line_id}/retry", response_model=PayoutPaidRead)
+async def admin_retry_failed_payout_line(
+    line_id: UUID,
+    current_user: Annotated[User, staff(Capability.PAYOUTS_PREPARE)],
+    session: SessionDependency,
+    adapter: DisbursementDependency,
+) -> PayoutPaidRead:
+    batch, lines = await retry_failed_payout_line(
+        session, line_id=line_id, actor_user_id=current_user.id, adapter=adapter
+    )
+    await session.commit()
+    return PayoutPaidRead(
+        line_count=len(lines),
+        total_amount=batch.total_amount,
+        currency=batch.currency,
+        queued=True,
     )
 
 
-@router.get("/summaries", response_model=PayoutBatchSummaryListRead)
-async def admin_payout_batch_summaries(
+async def _line_row(session, line_id: UUID) -> PayoutLineRowRead:
+    rows = await payout_line_rows(session, line_ids=(line_id,), limit=1)
+    if not rows["items"]:
+        raise AppError(
+            "PAYOUT_LINE_NOT_FOUND",
+            "Payout line was not found",
+            status_code=status.HTTP_404_NOT_FOUND,
+        )
+    return PayoutLineRowRead.model_validate(rows["items"][0])
+
+
+@router.post("/lines/{line_id}/poll", response_model=PayoutLineRowRead)
+async def admin_poll_payout_line(
+    line_id: UUID,
+    current_user: Annotated[User, staff(Capability.PAYOUTS_PREPARE)],
+    session: SessionDependency,
+    adapter: DisbursementDependency,
+) -> PayoutLineRowRead:
+    await poll_payout_line(
+        session,
+        line_id=line_id,
+        actor_user_id=current_user.id,
+        adapter=adapter,
+        reason=CHECK_REASON,
+    )
+    await session.commit()
+    return await _line_row(session, line_id)
+
+
+@lines_router.get("", response_model=PayoutLineRowListRead)
+async def admin_payout_lines(
     _: Annotated[User, staff(Capability.STAFF_READ)],
     session: SessionDependency,
+    state: Literal["paid", "sending", "failed", "stuck"],
+    month: Literal["this", "last"] | None = None,
+    driver_profile_id: UUID | None = None,
+    q: str = Query(default="", max_length=100),
     limit: int = Query(default=25, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
-    batch_status: PayoutBatchStatus | None = None,
-    approval_mode: PayoutBatchApprovalMode | None = None,
-    oldest_first: bool = False,
-    needs_attention: bool = False,
-) -> PayoutBatchSummaryListRead:
-    return PayoutBatchSummaryListRead.model_validate(
-        await payout_batch_summaries(
+) -> PayoutLineRowListRead:
+    """Payments to drivers by state: Paid, Problems and the driver page."""
+    return PayoutLineRowListRead.model_validate(
+        await payout_line_rows(
             session,
-            needs_attention=needs_attention,
-            oldest_first=oldest_first,
+            state=state,
+            month=month,
+            driver_profile_id=driver_profile_id,
+            search=q,
             limit=limit,
             offset=offset,
-            batch_status=batch_status,
-            approval_mode=approval_mode,
         )
-    )
-
-
-@router.get("/lines/{line_id}/history", response_model=PayoutLineHistoryRead)
-async def admin_payout_line_history(
-    line_id: UUID,
-    _: Annotated[User, staff(Capability.STAFF_READ)],
-    session: SessionDependency,
-    limit: int = Query(default=25, ge=1, le=100),
-    offset: int = Query(default=0, ge=0),
-) -> PayoutLineHistoryRead:
-    return PayoutLineHistoryRead.model_validate(
-        await payout_line_history(session, line_id=line_id, limit=limit, offset=offset)
-    )
-
-
-@router.get("/{batch_id}/detail", response_model=PayoutBatchDetailRead)
-async def admin_payout_batch_detail(
-    batch_id: UUID,
-    _: Annotated[User, staff(Capability.STAFF_READ)],
-    session: SessionDependency,
-    limit: int = Query(default=25, ge=1, le=100),
-    offset: int = Query(default=0, ge=0),
-) -> PayoutBatchDetailRead:
-    return PayoutBatchDetailRead.model_validate(
-        await payout_batch_detail(session, batch_id=batch_id, limit=limit, offset=offset)
     )
 
 
@@ -213,137 +201,4 @@ async def admin_get_driver_money_balance(
             currency=currency,
         ),
         from_attributes=True,
-    )
-
-
-@router.post("/{batch_id}/reserve", response_model=PayoutBatchRead | PayoutNothingToSendRead)
-async def admin_reserve_payout_batch(
-    batch_id: UUID,
-    payload: PayoutBatchReserve,
-    current_user: Annotated[User, staff(Capability.PAYOUTS_PREPARE)],
-    session: SessionDependency,
-) -> PayoutBatchRead | PayoutNothingToSendRead:
-    batch, lines = await reserve_payout_batch(
-        session,
-        batch_id=batch_id,
-        ledger_entry_ids=tuple(payload.ledger_entry_ids),
-        actor_user_id=current_user.id,
-        reason=payload.reason,
-    )
-    await session.commit()
-    if batch is None:
-        return PayoutNothingToSendRead()
-    return _response(batch, lines)
-
-
-@router.post("/{batch_id}/approve", response_model=PayoutBatchRead)
-async def admin_approve_payout_batch(
-    batch_id: UUID,
-    payload: PayoutActionReason,
-    current_user: Annotated[User, staff(Capability.PAYOUTS_APPROVE)],
-    session: SessionDependency,
-) -> PayoutBatchRead:
-    batch, lines = await approve_payout_batch(
-        session,
-        batch_id=batch_id,
-        actor_user_id=current_user.id,
-        reason=payload.reason,
-    )
-    await session.commit()
-    return _response(batch, lines)
-
-
-@router.post("/{batch_id}/submit", response_model=PayoutBatchRead)
-async def admin_submit_payout_batch(
-    batch_id: UUID,
-    current_user: Annotated[User, staff(Capability.PAYOUTS_PREPARE)],
-    session: SessionDependency,
-    adapter: DisbursementDependency,
-) -> PayoutBatchRead:
-    batch, lines = await submit_payout_batch(
-        session,
-        batch_id=batch_id,
-        actor_user_id=current_user.id,
-        adapter=adapter,
-    )
-    await session.commit()
-    return _response(batch, lines)
-
-
-@router.post("/lines/{line_id}/poll", response_model=PayoutBatchRead)
-async def admin_poll_payout_line(
-    line_id: UUID,
-    payload: PayoutActionReason,
-    current_user: Annotated[User, staff(Capability.PAYOUTS_PREPARE)],
-    session: SessionDependency,
-    adapter: DisbursementDependency,
-) -> PayoutBatchRead:
-    batch, lines, _ = await poll_payout_line(
-        session,
-        line_id=line_id,
-        actor_user_id=current_user.id,
-        adapter=adapter,
-        reason=payload.reason,
-    )
-    await session.commit()
-    return _response(batch, lines)
-
-
-@router.post("/{batch_id}/retry-failed", response_model=PayoutBatchRead)
-async def admin_retry_failed_payout_lines(
-    batch_id: UUID,
-    payload: PayoutActionReason,
-    current_user: Annotated[User, staff(Capability.PAYOUTS_PREPARE)],
-    session: SessionDependency,
-    adapter: DisbursementDependency,
-) -> PayoutBatchRead:
-    batch, lines = await retry_failed_payout_lines(
-        session,
-        batch_id=batch_id,
-        actor_user_id=current_user.id,
-        adapter=adapter,
-        reason=payload.reason,
-    )
-    await session.commit()
-    return _response(batch, lines)
-
-
-@router.post("/{batch_id}/void", response_model=PayoutBatchRead)
-async def admin_void_payout_batch(
-    batch_id: UUID,
-    current_user: Annotated[User, staff(Capability.PAYOUTS_PREPARE)],
-    session: SessionDependency,
-) -> PayoutBatchRead:
-    batch, lines = await void_payout_batch(
-        session,
-        batch_id=batch_id,
-        actor_user_id=current_user.id,
-    )
-    await session.commit()
-    return _response(batch, lines)
-
-
-@router.get("/{batch_id}", response_model=PayoutBatchRead)
-async def admin_get_payout_batch(
-    batch_id: UUID,
-    _: Annotated[User, staff(Capability.STAFF_READ)],
-    session: SessionDependency,
-) -> PayoutBatchRead:
-    batch, lines = await get_payout_batch(session, batch_id)
-    return _response(batch, lines)
-
-
-@router.get("", response_model=PayoutBatchListRead)
-async def admin_list_payout_batches(
-    _: Annotated[User, staff(Capability.STAFF_READ)],
-    session: SessionDependency,
-    limit: int = Query(default=25, ge=1, le=100),
-    offset: int = Query(default=0, ge=0),
-) -> PayoutBatchListRead:
-    batches, total = await list_payout_batches(session, limit=limit, offset=offset)
-    return PayoutBatchListRead(
-        items=[_response(batch, lines) for batch, lines in batches],
-        total=total,
-        limit=limit,
-        offset=offset,
     )

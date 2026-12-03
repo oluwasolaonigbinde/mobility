@@ -94,7 +94,7 @@ def test_alert_notices_go_to_the_department_that_owns_the_alert(
         links[name] = [item["action_url"] for item in feed.json()["items"]]
     assert links == {
         "operations": ["/admin/operations"],
-        "finance": ["/admin/money?tab=automatic#problems"],
+        "finance": ["/admin/finance/payouts?tab=problems"],
     }
 
 
@@ -184,3 +184,69 @@ def test_notices_are_rechecked_on_every_list_count_and_read(postgis_db_sessionma
         assert (await visible(member))[0] == {finance, everyone, old_budget, old_alert}
 
     asyncio.run(scenario())
+
+
+def test_a_cancellation_request_notice_goes_to_operations_and_opens_the_campaign(
+    db_client, db_sessionmaker, settings
+) -> None:
+    """Money review follow-up 7: a request to cancel a campaign that can still
+    be cancelled is Operations' record; any other complaint stays with
+    Customer Service."""
+    from sqlalchemy import select
+    from test_complaints import body, headers
+    from test_req180_batch2_staff_cancel import graph_and_request
+
+    operations = create_test_user(
+        db_sessionmaker, email="ops-notice@example.com", staff_departments=["operations"]
+    )
+    service = create_test_user(
+        db_sessionmaker, email="cs-notice@example.com", staff_departments=["customer_service"]
+    )
+    graph, request_id = graph_and_request(db_client, db_sessionmaker, settings)
+    other = db_client.post(
+        "/api/v1/advertiser/complaints",
+        headers=headers(graph.advertiser, settings),
+        json=body("other", reference_type="campaign", reference_id=str(graph.campaign.id)),
+    )
+    assert other.status_code == 200, other.text
+
+    async def notices():
+        async with db_sessionmaker() as session:
+            rows = await session.scalars(
+                select(Notification).where(
+                    Notification.type_key == NotificationType.COMPLAINT_RECEIVED.value
+                )
+            )
+            return {
+                (row.payload["complaint_id"], row.recipient_user_id): (
+                    row.staff_department,
+                    row.payload.get("campaign_id"),
+                )
+                for row in rows
+            }
+
+    assert asyncio.run(notices()) == {
+        (str(request_id), operations.id): ("operations", str(graph.campaign.id)),
+        (other.json()["id"], service.id): ("customer_service", None),
+    }
+
+    def links(user) -> dict[str, tuple[str, str]]:
+        response = db_client.get(
+            "/api/v1/notifications", headers=auth_headers(db_client, user.email, PASSWORD)
+        )
+        assert response.status_code == 200, response.text
+        return {
+            item["type_key"]: (item["action_url"], item["title"])
+            for item in response.json()["items"]
+        }
+
+    # Walk W3: the cancellation request's notice has its own plain title.
+    assert links(operations) == {
+        "complaint_received": (f"/admin/campaigns/{graph.campaign.id}", "Cancellation request")
+    }
+    assert links(service) == {
+        "complaint_received": (
+            f"/admin/customer-service?open={other.json()['id']}",
+            "Message waiting",
+        )
+    }

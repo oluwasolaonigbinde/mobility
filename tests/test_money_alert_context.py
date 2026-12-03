@@ -144,11 +144,13 @@ def test_sparse_blocked_alerts_identify_actual_payment_without_changing_records(
         assert response.status_code == 403
 
 
-def test_finance_demo_alert_references_its_actual_reserved_payment(
+def test_finance_demo_payments_show_one_paid_and_one_failed_without_alerts(
     db_sessionmaker, settings, monkeypatch
 ):
-    from app.models.disbursement import PayoutBatchLine
+    """REQ-346 round 3: the Finance demo has one paid payment and one the bank
+    returned (the failed_payments row), and a rerun adds nothing."""
     from app.seeds import rich
+    from app.services.payout_operations import payout_line_rows
 
     graph = build_graph(db_sessionmaker, f"seed-alert-{uuid4().hex[:8]}")
     graph.rich = SimpleNamespace(
@@ -166,26 +168,23 @@ def test_finance_demo_alert_references_its_actual_reserved_payment(
 
     async def exercise():
         async with db_sessionmaker() as session:
-            for _ in range(3):
-                await _seed_authority(session, graph, amount="100.07")
-            await rich.ensure_portal_payouts(
-                session, graph=graph, staff=[graph.admin] * 5, settings=settings
-            )
-            alert = await session.scalar(select(PayoutAutomaticAlert))
-            assert alert.line_id is not None
-            line = await session.get(PayoutBatchLine, alert.line_id)
-            assert line.reservation_active
-            assert (alert.batch_id, alert.ledger_entry_id, alert.amount, alert.currency) == (
-                line.batch_id,
-                line.ledger_entry_id,
-                line.amount,
-                line.currency,
-            )
-            await rich.ensure_portal_payouts(
-                session, graph=graph, staff=[graph.admin] * 5, settings=settings
-            )
-            result = await list_automatic_payout_alerts(session, alert_status="open")
-            assert result["total"] == 1
-            assert result["items"][0]["amount"] == Decimal("100.07")
+            entries = [await _seed_authority(session, graph, amount="100.07") for _ in range(3)]
+            for _ in range(2):
+                await rich.ensure_portal_payouts(
+                    session, graph=graph, staff=[graph.admin] * 5, settings=settings
+                )
+                paid = await payout_line_rows(session, state="paid")
+                failed = await payout_line_rows(session, state="failed")
+                assert paid["total"] == failed["total"] == 1
+                assert failed["items"][0]["amount"] == Decimal("100.07")
+                # Each fixture call added a newer checked account, so Retry
+                # would send to the new one.
+                assert failed["items"][0]["retry_destination"] == "new"
+                assert (await payout_line_rows(session, state="sending"))["total"] == 0
+                alerts = await list_automatic_payout_alerts(session, alert_status="open")
+                assert alerts["total"] == 0
+            for entry in entries:
+                await session.refresh(entry)
+            assert sorted(entry.status for entry in entries) == ["available", "available", "paid"]
 
     asyncio.run(exercise())

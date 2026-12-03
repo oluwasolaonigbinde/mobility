@@ -7,11 +7,22 @@ export interface Figure {
   note?: ReactNode;
 }
 
-/** One ruled strip of figures separated by hairlines. */
-export function FiguresBand({ label, figures }: { label: string; figures: Figure[] }) {
+/**
+ * One ruled strip of figures separated by hairlines. With `phone="list"` a phone shows
+ * them as a compact list, each label beside its amount, instead of stacked blocks.
+ */
+export function FiguresBand({
+  label,
+  figures,
+  phone,
+}: {
+  label: string;
+  figures: Figure[];
+  phone?: "list";
+}) {
   return (
     <section aria-label={label} className="staff-surface">
-      <dl className="staff-figures" data-count={figures.length}>
+      <dl className="staff-figures" data-count={figures.length} data-phone={phone}>
         {figures.map((figure) => (
           <div key={figure.label} className="staff-figure">
             <dt>{figure.label}</dt>

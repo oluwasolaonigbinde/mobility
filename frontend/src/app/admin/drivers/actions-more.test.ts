@@ -48,6 +48,8 @@ it.each([
     ["/admin/drivers", "layout"],
     ["/admin/compliance", "layout"],
     ["/admin/operations"],
+    // Bank checks and To pay live under Driver payouts.
+    ["/admin/finance", "layout"],
   ]);
 });
 
@@ -72,7 +74,7 @@ it("sends a new setup link with its request id and names who it went to", async 
     "/api/v1/admin/driver-applications/{application_id}/account-setup",
     { params: { path: { application_id: APPLICATION } }, body: { client_request_id: REQUEST } },
   );
-  expect(mocks.revalidatePath).toHaveBeenCalledTimes(3);
+  expect(mocks.revalidatePath).toHaveBeenCalledTimes(4);
 });
 
 it.each([
@@ -119,7 +121,7 @@ it("records the bank check's trimmed reference and says it is done", async () =>
       body: { verification_reference: "TRF-2026-11" },
     },
   );
-  expect(mocks.revalidatePath).toHaveBeenCalledTimes(3);
+  expect(mocks.revalidatePath).toHaveBeenCalledTimes(4);
 });
 
 it.each([

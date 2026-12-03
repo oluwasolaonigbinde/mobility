@@ -224,11 +224,30 @@ async def _historical_fully_funded_at(
     obligation = await effective_invoice_obligation(session, commercial_terms_id=terms.id)
     if obligation == 0:
         return terms.accepted_at
+    # The obligation as it stood at a moment: the invoice gross plus the signed
+    # corrections created at or before it. A later debit note does not undo a
+    # window that already opened (and may have closed).
+    invoice = await session.scalar(select(Invoice).where(Invoice.commercial_terms_id == terms.id))
+    corrections: list[tuple[datetime, Decimal]] = []
+    if invoice is not None:
+        for row in await session.scalars(
+            select(InvoiceCorrection).where(InvoiceCorrection.invoice_id == invoice.id)
+        ):
+            signed = Decimal(row.gross_amount)
+            if row.correction_type == InvoiceCorrectionType.CREDIT_NOTE:
+                signed = -signed
+            corrections.append((_stored_aware_utc(row.created_at), signed))
+    base = Decimal(invoice.gross_amount) if invoice is not None else Decimal(terms.gross_amount)
+
+    def obligation_at(moment: datetime) -> Decimal:
+        at = _stored_aware_utc(moment)
+        return base + sum((amount for when, amount in corrections if when <= at), Decimal("0"))
+
     cumulative = Decimal("0.00")
     # F1: a reversed receipt never funded the terms; a later replacement starts the window.
     for allocation in await _active_cash_allocations(session, terms.id):
         cumulative += Decimal(allocation.amount)
-        if cumulative >= obligation:
+        if cumulative >= obligation or cumulative >= obligation_at(allocation.allocated_at):
             return allocation.allocated_at
     return None
 
@@ -288,6 +307,13 @@ def _validate_refund_cancellation(
             "The immutable campaign cancellation records no cash refund due",
             status_code=status.HTTP_409_CONFLICT,
         )
+    if (
+        cancellation.funding_authorized_at is None
+        and cancellation.refund_eligibility_ends_at is None
+    ):
+        # The refund window never started: the cash never reached full funding,
+        # so no production began and all cash held was refundable (walk W1).
+        return cancellation
     if (
         cancellation.funding_authorized_at is None
         or cancellation.refund_eligibility_ends_at is None
@@ -493,10 +519,16 @@ async def record_refund_settlement(  # noqa: C901
         if cancellation.production_start_id is not None
         else None
     )
-    assert cancellation.funding_authorized_at is not None
-    assert cancellation.refund_eligibility_ends_at is not None
-    funded_at = _stored_aware_utc(cancellation.funding_authorized_at)
-    eligibility_ends_at = _stored_aware_utc(cancellation.refund_eligibility_ends_at)
+    funded_at = (
+        _stored_aware_utc(cancellation.funding_authorized_at)
+        if cancellation.funding_authorized_at is not None
+        else None
+    )
+    eligibility_ends_at = (
+        _stored_aware_utc(cancellation.refund_eligibility_ends_at)
+        if cancellation.refund_eligibility_ends_at is not None
+        else None
+    )
     eligibility_evaluated_at = _stored_aware_utc(cancellation.cutoff_at)
     now = await database_clock(session)
     settlement = RefundSettlement(
@@ -552,7 +584,9 @@ async def record_refund_settlement(  # noqa: C901
             "currency": terms.currency,
             "cancellation_id": str(cancellation.id),
             "eligibility_evaluated_at": eligibility_evaluated_at.isoformat(),
-            "eligibility_ends_at": eligibility_ends_at.isoformat(),
+            "eligibility_ends_at": (
+                eligibility_ends_at.isoformat() if eligibility_ends_at is not None else None
+            ),
         },
     )
     return settlement

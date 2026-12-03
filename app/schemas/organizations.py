@@ -1,3 +1,5 @@
+from datetime import datetime
+from typing import Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -55,7 +57,14 @@ class OutstandingInvoiceAmountRead(BaseModel):
     amount: str
 
 
+class CompanyLoginRead(BaseModel):
+    status: Literal["none", "invited", "expired", "active", "suspended"]
+    email: str | None
+    invite_expires_at: datetime | None
+
+
 class AdminOrganizationListItemRead(AdvertiserOrganizationRead):
+    login: CompanyLoginRead
     member_count: int = Field(ge=0)
     live_campaign_count: int = Field(ge=0)
     # Unpaid balance of issued invoices per currency; empty when none are issued.
@@ -63,6 +72,32 @@ class AdminOrganizationListItemRead(AdvertiserOrganizationRead):
     billing_contact_name: str | None
     operational_contact_name: str | None
     operational_contact_email: str | None
+
+
+class CompanyCampaignCounts(BaseModel):
+    draft: int
+    in_review: int
+    approved: int
+    active: int
+    paused: int
+    ended: int
+    cancelled: int
+    rejected: int
+
+
+class CompanyRecordRead(BaseModel):
+    """A company's record: login, campaigns by state, what it owes and the
+    queues holding one of its records now (REQ-346 round 3)."""
+
+    id: UUID
+    name: str
+    status: OrganizationStatus
+    created_at: datetime
+    login: CompanyLoginRead
+    campaigns: CompanyCampaignCounts
+    owing: list[OutstandingInvoiceAmountRead]
+    open_conversations: int
+    queues: list[str]
 
 
 class AdminOrganizationListResponse(BaseModel):

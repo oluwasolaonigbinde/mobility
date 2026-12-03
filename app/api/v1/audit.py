@@ -11,6 +11,7 @@ from app.schemas.audit import (
     AuditEventListResponse,
     AuditEventRead,
     RecordActivityActor,
+    RecordActivityCampaign,
     RecordActivityDetails,
     RecordActivityListResponse,
     RecordActivityRead,
@@ -104,6 +105,7 @@ async def admin_list_record_activity(
                 action=row.action,
                 actor=RecordActivityActor(kind=row.actor_kind, name=row.actor_name),
                 details=RecordActivityDetails(**row.details),
+                campaign=RecordActivityCampaign(**row.campaign) if row.campaign else None,
             )
             for row in rows
         ],

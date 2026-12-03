@@ -8,14 +8,16 @@ from test_payout_batches import _seed_authority
 
 from app.adapters.disbursement import FakeDisbursementAdapter
 from app.api.v1.disbursements import get_disbursement_adapter
-from app.models.disbursement import PayoutSubmissionIntent
+from app.models.disbursement import PayoutBatch, PayoutSubmissionIntent
 from app.models.user import UserRole
 from app.services.disbursements import process_payout_submission_intent
 
 
-def test_admin_batch_api_runs_fake_provider_flow_and_default_fails_closed(
+def test_pay_api_queues_one_step_and_fails_closed_without_a_provider(
     db_client, db_sessionmaker
 ) -> None:
+    """REQ-346 round 3 A1: Pay creates, reserves, approves and queues in one
+    transaction; with payments not connected it refuses and saves nothing."""
     graph = build_graph(db_sessionmaker, f"api-{uuid4().hex[:8]}")
 
     async def seed():
@@ -25,60 +27,52 @@ def test_admin_batch_api_runs_fake_provider_flow_and_default_fails_closed(
             return entry.id
 
     entry_id = asyncio.run(seed())
-    maker_headers = auth_headers(db_client, graph.admin.email)
+    headers = auth_headers(db_client, graph.admin.email)
+    body = {
+        "request_id": str(uuid4()),
+        "ledger_entry_ids": [str(entry_id)],
+        "expected_total": "100.00",
+        "currency": "NGN",
+    }
 
-    created = db_client.post(
-        "/api/v1/admin/payout-batches",
-        headers=maker_headers,
-        json={"currency": "ngn", "reason": "Synthetic manual payout"},
-    )
-    assert created.status_code == 201
-    batch_id = created.json()["id"]
-    reserved = db_client.post(
-        f"/api/v1/admin/payout-batches/{batch_id}/reserve",
-        headers=maker_headers,
-        json={"ledger_entry_ids": [str(entry_id)], "reason": "Reserve verified earnings"},
-    )
-    assert reserved.status_code == 200
-    assert reserved.json()["status"] == "reserved"
-    assert reserved.json()["total_amount"] == "100.00"
-
-    maker_approval = db_client.post(
-        f"/api/v1/admin/payout-batches/{batch_id}/approve",
-        headers=maker_headers,
-        json={"reason": "Synthetic verified payout action"},
-    )
-    assert maker_approval.status_code == 200
-    approved = db_client.post(
-        f"/api/v1/admin/payout-batches/{batch_id}/approve",
-        headers=maker_headers,
-        json={"reason": "Synthetic verified payout action"},
-    )
-    assert approved.status_code == 200
-
-    unavailable = db_client.post(
-        f"/api/v1/admin/payout-batches/{batch_id}/submit",
-        headers=maker_headers,
-        json={"reason": "Synthetic verified payout action"},
-    )
+    unavailable = db_client.post("/api/v1/admin/payout-batches/pay", headers=headers, json=body)
     assert unavailable.status_code == 503
     assert unavailable.json()["error"]["code"] == "DISBURSEMENT_PROVIDER_UNAVAILABLE"
 
+    async def batch_count() -> int:
+        async with db_sessionmaker() as session:
+            return len((await session.scalars(select(PayoutBatch.id))).all())
+
+    assert asyncio.run(batch_count()) == 0
+
     fake = FakeDisbursementAdapter()
     db_client.app.dependency_overrides[get_disbursement_adapter] = lambda: fake
-    submitted = db_client.post(
-        f"/api/v1/admin/payout-batches/{batch_id}/submit",
-        headers=maker_headers,
-        json={"reason": "Synthetic verified payout action"},
+    changed = db_client.post(
+        "/api/v1/admin/payout-batches/pay",
+        headers=headers,
+        json={**body, "request_id": str(uuid4()), "expected_total": "99.00"},
     )
-    replayed = db_client.post(
-        f"/api/v1/admin/payout-batches/{batch_id}/submit",
-        headers=maker_headers,
-        json={"reason": "Synthetic verified payout action"},
-    )
-    assert submitted.status_code == replayed.status_code == 200
-    assert submitted.json()["status"] == "reserved"
+    assert changed.status_code == 409
+    assert changed.json()["error"]["code"] == "PAYOUT_AMOUNT_CHANGED"
+    assert asyncio.run(batch_count()) == 0
+
+    paid = db_client.post("/api/v1/admin/payout-batches/pay", headers=headers, json=body)
+    replayed = db_client.post("/api/v1/admin/payout-batches/pay", headers=headers, json=body)
+    assert paid.status_code == replayed.status_code == 200, paid.text
+    assert paid.json() == replayed.json()
+    assert paid.json() == {
+        "line_count": 1,
+        "total_amount": "100.00",
+        "currency": "NGN",
+        "queued": True,
+    }
     assert fake.calls == []
+    sending = db_client.get(
+        "/api/v1/admin/payout-lines", headers=headers, params={"state": "sending"}
+    )
+    assert sending.status_code == 200
+    assert [row["status"] for row in sending.json()["items"]] == ["sending"]
+    assert sending.json()["items"][0]["by_name"] == graph.admin.full_name
 
     async def run_worker():
         async with db_sessionmaker() as session:
@@ -88,21 +82,23 @@ def test_admin_batch_api_runs_fake_provider_flow_and_default_fails_closed(
         )
 
     assert asyncio.run(run_worker()) == "resolved"
-    stored = db_client.get(f"/api/v1/admin/payout-batches/{batch_id}", headers=maker_headers)
-    assert stored.status_code == 200
-    assert stored.json()["status"] == "submitted"
     assert len(fake.calls) == 1
 
 
-def test_payout_batch_api_is_admin_only(db_client, db_sessionmaker) -> None:
+def test_pay_api_is_staff_only(db_client, db_sessionmaker) -> None:
     driver = create_test_user(
         db_sessionmaker,
         email=f"batch-api-driver-{uuid4().hex}@example.com",
         role=UserRole.DRIVER,
     )
     denied = db_client.post(
-        "/api/v1/admin/payout-batches",
+        "/api/v1/admin/payout-batches/pay",
         headers=auth_headers(db_client, driver.email),
-        json={"currency": "NGN", "reason": "Synthetic manual payout"},
+        json={
+            "request_id": str(uuid4()),
+            "ledger_entry_ids": [str(uuid4())],
+            "expected_total": "1.00",
+            "currency": "NGN",
+        },
     )
     assert denied.status_code == 403

@@ -1,7 +1,6 @@
 import type { ApiClient } from "./client";
-import type { components, paths } from "./schema";
+import type { components } from "./schema";
 
-type EnquiryQuery = paths["/api/v1/admin/campaign-enquiries"]["get"]["parameters"]["query"];
 export type ApplicationContinuation = components["schemas"]["ApplicationContinuationRead"];
 
 export const readCampaignPerformance = (api: ApiClient, campaignId: string) =>
@@ -12,17 +11,6 @@ export const rerunCampaignReport = (api: ApiClient, campaignId: string, clientRe
   api.POST("/api/v1/admin/campaigns/{campaign_id}/reports/re-run", {
     params: { path: { campaign_id: campaignId } },
     body: { client_request_id: clientRequestId },
-  });
-export const readStaffEnquiries = (api: ApiClient, query?: EnquiryQuery) =>
-  api.GET("/api/v1/admin/campaign-enquiries", { params: { query } });
-export const readStaffEnquiry = (api: ApiClient, enquiryId: string) =>
-  api.GET("/api/v1/admin/campaign-enquiries/{enquiry_id}", {
-    params: { path: { enquiry_id: enquiryId } },
-  });
-export const createAdvertiserFromEnquiry = (api: ApiClient, enquiryId: string) =>
-  api.POST("/api/v1/admin/campaign-enquiries/{enquiry_id}/create-advertiser", {
-    params: { path: { enquiry_id: enquiryId } },
-    body: {},
   });
 export const continueDriverApplication = (api: ApiClient, applicationAccessToken: string) =>
   api.POST("/api/v1/auth/driver-onboarding/continue", {
@@ -60,13 +48,9 @@ export const readCampaignCancellationRequests = (api: ApiClient, campaignId: str
 export const cancelCampaignAsStaff = (
   api: ApiClient,
   campaignId: string,
-  input: { reason: string; clientRequestId: string; complaintId?: string | null },
+  input: { reason: string; clientRequestId: string },
 ) =>
   api.POST("/api/v1/admin/campaigns/{campaign_id}/cancel", {
     params: { path: { campaign_id: campaignId } },
-    body: {
-      reason: input.reason,
-      client_request_id: input.clientRequestId,
-      complaint_id: input.complaintId,
-    },
+    body: { reason: input.reason, client_request_id: input.clientRequestId },
   });

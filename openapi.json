@@ -170,6 +170,13 @@
             "title": "Source Counts",
             "type": "object"
           },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/BadgeSource"
+            },
+            "title": "Sources",
+            "type": "array"
+          },
           "total": {
             "minimum": 0.0,
             "title": "Total",
@@ -178,7 +185,8 @@
         },
         "required": [
           "total",
-          "source_counts"
+          "source_counts",
+          "sources"
         ],
         "title": "AdminBadgeSummary",
         "type": "object"
@@ -1184,6 +1192,17 @@
       },
       "AdminFraudDisputeRead": {
         "properties": {
+          "campaign_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Campaign Name"
+          },
           "created_at": {
             "format": "date-time",
             "title": "Created At",
@@ -1205,10 +1224,51 @@
             "title": "Driver Profile Id",
             "type": "string"
           },
+          "flag_reason_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Flag Reason Label"
+          },
+          "flag_status": {
+            "anyOf": [
+              {
+                "enum": [
+                  "open",
+                  "confirmed",
+                  "dismissed"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "open = waiting for Compliance; dismissed = cleared",
+            "title": "Flag Status"
+          },
           "fraud_flag_id": {
             "format": "uuid",
             "title": "Fraud Flag Id",
             "type": "string"
+          },
+          "held_amount": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Pay on the trip not yet paid; null when nothing was earned",
+            "title": "Held Amount"
           },
           "id": {
             "format": "uuid",
@@ -1261,6 +1321,18 @@
             "format": "uuid",
             "title": "Submitted By User Id",
             "type": "string"
+          },
+          "trip_started_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trip Started At"
           },
           "updated_at": {
             "format": "date-time",
@@ -1795,6 +1867,9 @@
             "title": "Live Campaign Count",
             "type": "integer"
           },
+          "login": {
+            "$ref": "#/components/schemas/CompanyLoginRead"
+          },
           "member_count": {
             "minimum": 0.0,
             "title": "Member Count",
@@ -1844,6 +1919,7 @@
           "country_code",
           "currency",
           "status",
+          "login",
           "member_count",
           "live_campaign_count",
           "outstanding",
@@ -5214,6 +5290,38 @@
         "title": "AutomaticReconciliationRead",
         "type": "object"
       },
+      "BadgeSource": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "oldest_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the oldest waiting record entered its waiting state",
+            "title": "Oldest At"
+          }
+        },
+        "required": [
+          "id",
+          "count",
+          "oldest_at"
+        ],
+        "title": "BadgeSource",
+        "type": "object"
+      },
       "BankAccountPayoutVerificationCreate": {
         "additionalProperties": false,
         "properties": {
@@ -6421,6 +6529,28 @@
         "title": "CampaignAssignmentTransition",
         "type": "object"
       },
+      "CampaignCancellationCreate": {
+        "additionalProperties": false,
+        "properties": {
+          "client_request_id": {
+            "format": "uuid",
+            "title": "Client Request Id",
+            "type": "string"
+          },
+          "reason": {
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "client_request_id",
+          "reason"
+        ],
+        "title": "CampaignCancellationCreate",
+        "type": "object"
+      },
       "CampaignCancellationRead": {
         "properties": {
           "campaign_id": {
@@ -7144,12 +7274,18 @@
           "unbatched_available": {
             "title": "Unbatched Available",
             "type": "string"
+          },
+          "unpaid_amount": {
+            "description": "Not yet paid: pay earned less cash paid and recovery offsets, never negative",
+            "title": "Unpaid Amount",
+            "type": "string"
           }
         },
         "required": [
           "driver_profile_id",
           "driver_name",
           "currency",
+          "unpaid_amount",
           "earned_net",
           "not_released",
           "unbatched_available",
@@ -7162,14 +7298,48 @@
         "title": "CampaignDriverMoneyRead",
         "type": "object"
       },
+      "CampaignEnquiryClose": {
+        "additionalProperties": false,
+        "properties": {
+          "reason": {
+            "maxLength": 2000,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "title": "CampaignEnquiryClose",
+        "type": "object"
+      },
       "CampaignEnquiryConversion": {
         "additionalProperties": false,
-        "properties": {},
+        "properties": {
+          "email": {
+            "anyOf": [
+              {
+                "maxLength": 254,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The login email; defaults to the enquiry's",
+            "title": "Email"
+          }
+        },
         "title": "CampaignEnquiryConversion",
         "type": "object"
       },
       "CampaignEnquiryConverted": {
         "properties": {
+          "login_invite_sent": {
+            "description": "True when the login invite email was queued or sent; false when email is not connected, so the company was added with no invite",
+            "title": "Login Invite Sent",
+            "type": "boolean"
+          },
           "organization_id": {
             "format": "uuid",
             "title": "Organization Id",
@@ -7183,7 +7353,8 @@
           }
         },
         "required": [
-          "organization_id"
+          "organization_id",
+          "login_invite_sent"
         ],
         "title": "CampaignEnquiryConverted",
         "type": "object"
@@ -7476,11 +7647,17 @@
           "total": {
             "title": "Total",
             "type": "integer"
+          },
+          "unpaid_amount": {
+            "description": "Not yet paid for the whole campaign (every driver), in its currency",
+            "title": "Unpaid Amount",
+            "type": "string"
           }
         },
         "required": [
           "campaign_id",
           "campaign_name",
+          "unpaid_amount",
           "items",
           "total",
           "limit",
@@ -8666,6 +8843,32 @@
         "title": "CampaignZoneUpdate",
         "type": "object"
       },
+      "CancellationPaymentRead": {
+        "properties": {
+          "receipt_id": {
+            "format": "uuid",
+            "title": "Receipt Id",
+            "type": "string"
+          },
+          "refund_due": {
+            "description": "The most a refund recorded against this payment would accept now: its amount counted in the cancellation less refunds already recorded against it, bounded by the campaign's refund still due.",
+            "title": "Refund Due",
+            "type": "string"
+          },
+          "split": {
+            "description": "True when the payment is not yet reversed and also funds another campaign's terms: recording a refund reverses the whole payment, so it is left out of the one-step Record refund.",
+            "title": "Split",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "receipt_id",
+          "refund_due",
+          "split"
+        ],
+        "title": "CancellationPaymentRead",
+        "type": "object"
+      },
       "CancellationPositionRead": {
         "properties": {
           "currency": {
@@ -8692,6 +8895,14 @@
             ],
             "description": "Refunds under this cancellation paid against payments not received; null when the cancellation snapshot predates its counted allocations.",
             "title": "Owed Back"
+          },
+          "payments": {
+            "description": "Every payment the cancellation counted that can still be refunded, with the most its refund may be; empty when no refund is due.",
+            "items": {
+              "$ref": "#/components/schemas/CancellationPaymentRead"
+            },
+            "title": "Payments",
+            "type": "array"
           },
           "refund_still_due": {
             "anyOf": [
@@ -8904,6 +9115,99 @@
           "accepted_at"
         ],
         "title": "CommercialTermsRead",
+        "type": "object"
+      },
+      "CompanyCampaignCounts": {
+        "properties": {
+          "active": {
+            "title": "Active",
+            "type": "integer"
+          },
+          "approved": {
+            "title": "Approved",
+            "type": "integer"
+          },
+          "cancelled": {
+            "title": "Cancelled",
+            "type": "integer"
+          },
+          "draft": {
+            "title": "Draft",
+            "type": "integer"
+          },
+          "ended": {
+            "title": "Ended",
+            "type": "integer"
+          },
+          "in_review": {
+            "title": "In Review",
+            "type": "integer"
+          },
+          "paused": {
+            "title": "Paused",
+            "type": "integer"
+          },
+          "rejected": {
+            "title": "Rejected",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "draft",
+          "in_review",
+          "approved",
+          "active",
+          "paused",
+          "ended",
+          "cancelled",
+          "rejected"
+        ],
+        "title": "CompanyCampaignCounts",
+        "type": "object"
+      },
+      "CompanyLoginRead": {
+        "properties": {
+          "email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          },
+          "invite_expires_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invite Expires At"
+          },
+          "status": {
+            "enum": [
+              "none",
+              "invited",
+              "expired",
+              "active",
+              "suspended"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "email",
+          "invite_expires_at"
+        ],
+        "title": "CompanyLoginRead",
         "type": "object"
       },
       "CompanyProfileRead": {
@@ -9318,6 +9622,65 @@
           }
         },
         "title": "CompanyProfileUpdate",
+        "type": "object"
+      },
+      "CompanyRecordRead": {
+        "description": "A company's record: login, campaigns by state, what it owes and the\nqueues holding one of its records now (REQ-346 round 3).",
+        "properties": {
+          "campaigns": {
+            "$ref": "#/components/schemas/CompanyCampaignCounts"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "login": {
+            "$ref": "#/components/schemas/CompanyLoginRead"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "open_conversations": {
+            "title": "Open Conversations",
+            "type": "integer"
+          },
+          "owing": {
+            "items": {
+              "$ref": "#/components/schemas/OutstandingInvoiceAmountRead"
+            },
+            "title": "Owing",
+            "type": "array"
+          },
+          "queues": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Queues",
+            "type": "array"
+          },
+          "status": {
+            "$ref": "#/components/schemas/OrganizationStatus"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "status",
+          "created_at",
+          "login",
+          "campaigns",
+          "owing",
+          "open_conversations",
+          "queues"
+        ],
+        "title": "CompanyRecordRead",
         "type": "object"
       },
       "ComplaintCategory": {
@@ -10222,24 +10585,6 @@
           "reason"
         ],
         "title": "CreditSettlementCreate",
-        "type": "object"
-      },
-      "CurrencyAmountRead": {
-        "properties": {
-          "amount": {
-            "title": "Amount",
-            "type": "string"
-          },
-          "currency": {
-            "title": "Currency",
-            "type": "string"
-          }
-        },
-        "required": [
-          "currency",
-          "amount"
-        ],
-        "title": "CurrencyAmountRead",
         "type": "object"
       },
       "CurrentTripResponse": {
@@ -13072,140 +13417,6 @@
         "title": "EarningsWorkDayRead",
         "type": "object"
       },
-      "EligiblePaymentListRead": {
-        "properties": {
-          "items": {
-            "items": {
-              "$ref": "#/components/schemas/EligiblePaymentRead"
-            },
-            "title": "Items",
-            "type": "array"
-          },
-          "limit": {
-            "title": "Limit",
-            "type": "integer"
-          },
-          "offset": {
-            "title": "Offset",
-            "type": "integer"
-          },
-          "page_eligible_totals": {
-            "items": {
-              "$ref": "#/components/schemas/CurrencyAmountRead"
-            },
-            "title": "Page Eligible Totals",
-            "type": "array"
-          },
-          "total": {
-            "title": "Total",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "items",
-          "total",
-          "limit",
-          "offset",
-          "page_eligible_totals"
-        ],
-        "title": "EligiblePaymentListRead",
-        "type": "object"
-      },
-      "EligiblePaymentRead": {
-        "properties": {
-          "amount": {
-            "title": "Amount",
-            "type": "string"
-          },
-          "bank_account_version_id": {
-            "anyOf": [
-              {
-                "format": "uuid",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Bank Account Version Id"
-          },
-          "campaign_name": {
-            "title": "Campaign Name",
-            "type": "string"
-          },
-          "currency": {
-            "title": "Currency",
-            "type": "string"
-          },
-          "destination_verified": {
-            "title": "Destination Verified",
-            "type": "boolean"
-          },
-          "driver_name": {
-            "title": "Driver Name",
-            "type": "string"
-          },
-          "driver_profile_id": {
-            "format": "uuid",
-            "title": "Driver Profile Id",
-            "type": "string"
-          },
-          "eligible": {
-            "title": "Eligible",
-            "type": "boolean"
-          },
-          "ineligibility_reasons": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Ineligibility Reasons",
-            "type": "array"
-          },
-          "ledger_amount": {
-            "description": "Original earnings credit amount, before settlement",
-            "title": "Ledger Amount",
-            "type": "string"
-          },
-          "ledger_entry_id": {
-            "format": "uuid",
-            "title": "Ledger Entry Id",
-            "type": "string"
-          },
-          "occurred_at": {
-            "format": "date-time",
-            "title": "Occurred At",
-            "type": "string"
-          },
-          "payee_name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Payee Name"
-          }
-        },
-        "required": [
-          "ledger_entry_id",
-          "driver_profile_id",
-          "driver_name",
-          "payee_name",
-          "campaign_name",
-          "occurred_at",
-          "ledger_amount",
-          "amount",
-          "currency",
-          "destination_verified",
-          "bank_account_version_id",
-          "eligible",
-          "ineligibility_reasons"
-        ],
-        "title": "EligiblePaymentRead",
-        "type": "object"
-      },
       "ErrorDetail": {
         "additionalProperties": false,
         "properties": {
@@ -13822,6 +14033,87 @@
         "title": "FileUploadRead",
         "type": "object"
       },
+      "FinanceFigures": {
+        "properties": {
+          "owed_by_advertisers": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Owed By Advertisers"
+          },
+          "owed_to_drivers": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Owed To Drivers"
+          },
+          "owed_to_drivers_on_hold": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Owed To Drivers On Hold"
+          },
+          "paid_to_drivers_this_month": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paid To Drivers This Month"
+          },
+          "received_this_month": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Received This Month"
+          }
+        },
+        "required": [
+          "received_this_month",
+          "owed_by_advertisers",
+          "paid_to_drivers_this_month",
+          "owed_to_drivers",
+          "owed_to_drivers_on_hold"
+        ],
+        "title": "FinanceFigures",
+        "type": "object"
+      },
+      "FinanceSummaryRead": {
+        "description": "Finance's Dashboard figures: the Overview's definitions (null = unavailable).",
+        "properties": {
+          "figures": {
+            "$ref": "#/components/schemas/FinanceFigures"
+          }
+        },
+        "required": [
+          "figures"
+        ],
+        "title": "FinanceSummaryRead",
+        "type": "object"
+      },
       "FinancialAuthorityCreate": {
         "additionalProperties": false,
         "properties": {
@@ -13906,6 +14198,15 @@
       },
       "FinancialAuthorityRead": {
         "properties": {
+          "applied_change_ids": {
+            "description": "Changes waiting for funding that this funding applied",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Applied Change Ids",
+            "type": "array"
+          },
           "authority_type": {
             "title": "Authority Type",
             "type": "string"
@@ -13976,6 +14277,15 @@
           "reason": {
             "title": "Reason",
             "type": "string"
+          },
+          "rejected_change_ids": {
+            "description": "Changes waiting for funding rejected because the campaign changed",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Rejected Change Ids",
+            "type": "array"
           },
           "revision_number": {
             "title": "Revision Number",
@@ -15243,18 +15553,143 @@
         "title": "InvoiceCorrectionType",
         "type": "string"
       },
-      "InvoiceDraftCreate": {
+      "InvoiceListPage": {
         "properties": {
-          "commercial_terms_id": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/InvoiceListRow"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "InvoiceListPage",
+        "type": "object"
+      },
+      "InvoiceListRow": {
+        "properties": {
+          "campaign_id": {
             "format": "uuid",
-            "title": "Commercial Terms Id",
+            "title": "Campaign Id",
+            "type": "string"
+          },
+          "campaign_name": {
+            "title": "Campaign Name",
+            "type": "string"
+          },
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "gross_amount": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Gross Amount",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "invoice_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invoice Number"
+          },
+          "issued_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Issued At"
+          },
+          "net_amount": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Net Amount",
+            "type": "string"
+          },
+          "organization_id": {
+            "format": "uuid",
+            "title": "Organization Id",
+            "type": "string"
+          },
+          "organization_name": {
+            "title": "Organization Name",
+            "type": "string"
+          },
+          "outstanding_amount": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Outstanding Amount",
+            "type": "string"
+          },
+          "paid_amount": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Paid Amount",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "owing",
+              "part_paid",
+              "paid",
+              "cancelled",
+              "void"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "vat_amount": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Vat Amount",
             "type": "string"
           }
         },
         "required": [
-          "commercial_terms_id"
+          "id",
+          "invoice_number",
+          "organization_id",
+          "organization_name",
+          "campaign_id",
+          "campaign_name",
+          "currency",
+          "net_amount",
+          "vat_amount",
+          "gross_amount",
+          "issued_at",
+          "paid_amount",
+          "outstanding_amount",
+          "state"
         ],
-        "title": "InvoiceDraftCreate",
+        "title": "InvoiceListRow",
         "type": "object"
       },
       "InvoiceRead": {
@@ -15684,6 +16119,21 @@
         ],
         "title": "IssuerVerificationStatus",
         "type": "string"
+      },
+      "KeepRunningCreate": {
+        "additionalProperties": false,
+        "properties": {
+          "client_request_id": {
+            "format": "uuid",
+            "title": "Client Request Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "client_request_id"
+        ],
+        "title": "KeepRunningCreate",
+        "type": "object"
       },
       "KycReviewReason": {
         "enum": [
@@ -16469,6 +16919,128 @@
         "title": "MembershipStatus",
         "type": "string"
       },
+      "MoneyQueuePage": {
+        "properties": {
+          "issuing_available": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "to_invoice only: false when Terrax's invoice details are missing",
+            "title": "Issuing Available"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/MoneyQueueRow"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "MoneyQueuePage",
+        "type": "object"
+      },
+      "MoneyQueueRow": {
+        "properties": {
+          "amount": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount"
+          },
+          "campaign_id": {
+            "format": "uuid",
+            "title": "Campaign Id",
+            "type": "string"
+          },
+          "campaign_name": {
+            "title": "Campaign Name",
+            "type": "string"
+          },
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "kind": {
+            "anyOf": [
+              {
+                "enum": [
+                  "prepaid",
+                  "credit",
+                  "refund",
+                  "credit_settlement"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kind"
+          },
+          "organization_id": {
+            "format": "uuid",
+            "title": "Organization Id",
+            "type": "string"
+          },
+          "organization_name": {
+            "title": "Organization Name",
+            "type": "string"
+          },
+          "since": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Since"
+          }
+        },
+        "required": [
+          "campaign_id",
+          "campaign_name",
+          "organization_id",
+          "organization_name",
+          "since",
+          "amount",
+          "currency",
+          "kind"
+        ],
+        "title": "MoneyQueueRow",
+        "type": "object"
+      },
       "NinRevealRead": {
         "properties": {
           "nin": {
@@ -17123,6 +17695,128 @@
         "title": "PasswordResetResponse",
         "type": "object"
       },
+      "PayableDriverListRead": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PayableDriverRead"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "PayableDriverListRead",
+        "type": "object"
+      },
+      "PayableDriverRead": {
+        "properties": {
+          "amount": {
+            "description": "Net amount Pay sends for these entries",
+            "title": "Amount",
+            "type": "string"
+          },
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "day_count": {
+            "title": "Day Count",
+            "type": "integer"
+          },
+          "driver_name": {
+            "title": "Driver Name",
+            "type": "string"
+          },
+          "driver_profile_id": {
+            "format": "uuid",
+            "title": "Driver Profile Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "to_pay",
+              "automatic"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "ledger_entry_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Ledger Entry Ids",
+            "type": "array"
+          },
+          "new_bank_account": {
+            "description": "Paying this row would be the first payment to the driver's current checked bank account, whatever the reason shows",
+            "title": "New Bank Account",
+            "type": "boolean"
+          },
+          "oldest_at": {
+            "format": "date-time",
+            "title": "Oldest At",
+            "type": "string"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "enum": [
+                  "automatic_paused",
+                  "new_bank_account",
+                  "released_earlier",
+                  "flagged",
+                  "open_dispute",
+                  "adjusted",
+                  "not_daily_rate",
+                  "not_naira",
+                  "rates_differ",
+                  "other_pay_type",
+                  "no_day_rate",
+                  "over_daily_limit"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          }
+        },
+        "required": [
+          "driver_profile_id",
+          "driver_name",
+          "ledger_entry_ids",
+          "amount",
+          "currency",
+          "day_count",
+          "oldest_at",
+          "reason",
+          "kind",
+          "new_bank_account"
+        ],
+        "title": "PayableDriverRead",
+        "type": "object"
+      },
       "PayeeRead": {
         "properties": {
           "created_at": {
@@ -17256,22 +17950,6 @@
         "title": "PaymentWebhookReceipt",
         "type": "object"
       },
-      "PayoutActionReason": {
-        "additionalProperties": false,
-        "properties": {
-          "reason": {
-            "maxLength": 500,
-            "minLength": 3,
-            "title": "Reason",
-            "type": "string"
-          }
-        },
-        "required": [
-          "reason"
-        ],
-        "title": "PayoutActionReason",
-        "type": "object"
-      },
       "PayoutAutomaticAlertKind": {
         "enum": [
           "failed_payment",
@@ -17283,579 +17961,6 @@
         ],
         "title": "PayoutAutomaticAlertKind",
         "type": "string"
-      },
-      "PayoutBatchApprovalMode": {
-        "enum": [
-          "manual",
-          "automatic"
-        ],
-        "title": "PayoutBatchApprovalMode",
-        "type": "string"
-      },
-      "PayoutBatchCreate": {
-        "additionalProperties": false,
-        "properties": {
-          "currency": {
-            "maxLength": 3,
-            "minLength": 3,
-            "title": "Currency",
-            "type": "string"
-          },
-          "reason": {
-            "maxLength": 500,
-            "minLength": 3,
-            "title": "Reason",
-            "type": "string"
-          },
-          "request_id": {
-            "anyOf": [
-              {
-                "format": "uuid",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Request Id"
-          }
-        },
-        "required": [
-          "reason",
-          "currency"
-        ],
-        "title": "PayoutBatchCreate",
-        "type": "object"
-      },
-      "PayoutBatchDetailRead": {
-        "properties": {
-          "limit": {
-            "title": "Limit",
-            "type": "integer"
-          },
-          "lines": {
-            "items": {
-              "$ref": "#/components/schemas/PayoutOperationLineRead"
-            },
-            "title": "Lines",
-            "type": "array"
-          },
-          "offset": {
-            "title": "Offset",
-            "type": "integer"
-          },
-          "summary": {
-            "$ref": "#/components/schemas/PayoutBatchSummaryRead"
-          },
-          "total": {
-            "title": "Total",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "summary",
-          "lines",
-          "total",
-          "limit",
-          "offset"
-        ],
-        "title": "PayoutBatchDetailRead",
-        "type": "object"
-      },
-      "PayoutBatchLineRead": {
-        "properties": {
-          "amount": {
-            "title": "Amount",
-            "type": "string"
-          },
-          "bank_account_version_id": {
-            "format": "uuid",
-            "title": "Bank Account Version Id",
-            "type": "string"
-          },
-          "currency": {
-            "title": "Currency",
-            "type": "string"
-          },
-          "id": {
-            "format": "uuid",
-            "title": "Id",
-            "type": "string"
-          },
-          "idempotency_key": {
-            "title": "Idempotency Key",
-            "type": "string"
-          },
-          "instruction": {
-            "additionalProperties": {
-              "type": "string"
-            },
-            "title": "Instruction",
-            "type": "object"
-          },
-          "instruction_fingerprint": {
-            "title": "Instruction Fingerprint",
-            "type": "string"
-          },
-          "last_provider_evidence_at": {
-            "anyOf": [
-              {
-                "format": "date-time",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Last Provider Evidence At"
-          },
-          "ledger_entry_id": {
-            "format": "uuid",
-            "title": "Ledger Entry Id",
-            "type": "string"
-          },
-          "payee_version_id": {
-            "format": "uuid",
-            "title": "Payee Version Id",
-            "type": "string"
-          },
-          "predecessor_line_id": {
-            "anyOf": [
-              {
-                "format": "uuid",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Predecessor Line Id"
-          },
-          "provider_transfer_reference": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Provider Transfer Reference"
-          },
-          "reconciled_at": {
-            "anyOf": [
-              {
-                "format": "date-time",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Reconciled At"
-          },
-          "reconciled_by_user_id": {
-            "anyOf": [
-              {
-                "format": "uuid",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Reconciled By User Id"
-          },
-          "reservation_active": {
-            "title": "Reservation Active",
-            "type": "boolean"
-          },
-          "status": {
-            "$ref": "#/components/schemas/PayoutBatchLineStatus"
-          }
-        },
-        "required": [
-          "id",
-          "ledger_entry_id",
-          "predecessor_line_id",
-          "payee_version_id",
-          "bank_account_version_id",
-          "amount",
-          "currency",
-          "instruction",
-          "instruction_fingerprint",
-          "idempotency_key",
-          "status",
-          "provider_transfer_reference",
-          "reconciled_by_user_id",
-          "reconciled_at",
-          "last_provider_evidence_at",
-          "reservation_active"
-        ],
-        "title": "PayoutBatchLineRead",
-        "type": "object"
-      },
-      "PayoutBatchLineStatus": {
-        "enum": [
-          "reserved",
-          "submitted",
-          "succeeded",
-          "failed",
-          "void"
-        ],
-        "title": "PayoutBatchLineStatus",
-        "type": "string"
-      },
-      "PayoutBatchListRead": {
-        "properties": {
-          "items": {
-            "items": {
-              "$ref": "#/components/schemas/PayoutBatchRead"
-            },
-            "title": "Items",
-            "type": "array"
-          },
-          "limit": {
-            "title": "Limit",
-            "type": "integer"
-          },
-          "offset": {
-            "title": "Offset",
-            "type": "integer"
-          },
-          "total": {
-            "title": "Total",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "items",
-          "total",
-          "limit",
-          "offset"
-        ],
-        "title": "PayoutBatchListRead",
-        "type": "object"
-      },
-      "PayoutBatchRead": {
-        "properties": {
-          "approval_mode": {
-            "$ref": "#/components/schemas/PayoutBatchApprovalMode",
-            "default": "manual"
-          },
-          "approved_at": {
-            "anyOf": [
-              {
-                "format": "date-time",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Approved At"
-          },
-          "approved_by_user_id": {
-            "anyOf": [
-              {
-                "format": "uuid",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Approved By User Id"
-          },
-          "automatic_run_id": {
-            "anyOf": [
-              {
-                "format": "uuid",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Automatic Run Id"
-          },
-          "created_at": {
-            "format": "date-time",
-            "title": "Created At",
-            "type": "string"
-          },
-          "created_by_user_id": {
-            "format": "uuid",
-            "title": "Created By User Id",
-            "type": "string"
-          },
-          "currency": {
-            "title": "Currency",
-            "type": "string"
-          },
-          "id": {
-            "format": "uuid",
-            "title": "Id",
-            "type": "string"
-          },
-          "instruction_set_fingerprint": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Instruction Set Fingerprint"
-          },
-          "lines": {
-            "items": {
-              "$ref": "#/components/schemas/PayoutBatchLineRead"
-            },
-            "title": "Lines",
-            "type": "array"
-          },
-          "provider_submission_reference": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Provider Submission Reference"
-          },
-          "status": {
-            "$ref": "#/components/schemas/PayoutBatchStatus"
-          },
-          "submitted_at": {
-            "anyOf": [
-              {
-                "format": "date-time",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Submitted At"
-          },
-          "total_amount": {
-            "title": "Total Amount",
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "status",
-          "currency",
-          "total_amount",
-          "instruction_set_fingerprint",
-          "provider_submission_reference",
-          "created_by_user_id",
-          "approved_by_user_id",
-          "approved_at",
-          "submitted_at",
-          "created_at"
-        ],
-        "title": "PayoutBatchRead",
-        "type": "object"
-      },
-      "PayoutBatchReserve": {
-        "additionalProperties": false,
-        "properties": {
-          "ledger_entry_ids": {
-            "items": {
-              "format": "uuid",
-              "type": "string"
-            },
-            "maxItems": 500,
-            "minItems": 1,
-            "title": "Ledger Entry Ids",
-            "type": "array"
-          },
-          "reason": {
-            "maxLength": 500,
-            "minLength": 3,
-            "title": "Reason",
-            "type": "string"
-          }
-        },
-        "required": [
-          "reason",
-          "ledger_entry_ids"
-        ],
-        "title": "PayoutBatchReserve",
-        "type": "object"
-      },
-      "PayoutBatchStatus": {
-        "enum": [
-          "draft",
-          "reserved",
-          "submitted",
-          "reconciled",
-          "completed",
-          "failed",
-          "void"
-        ],
-        "title": "PayoutBatchStatus",
-        "type": "string"
-      },
-      "PayoutBatchSummaryListRead": {
-        "properties": {
-          "items": {
-            "items": {
-              "$ref": "#/components/schemas/PayoutBatchSummaryRead"
-            },
-            "title": "Items",
-            "type": "array"
-          },
-          "limit": {
-            "title": "Limit",
-            "type": "integer"
-          },
-          "offset": {
-            "title": "Offset",
-            "type": "integer"
-          },
-          "total": {
-            "title": "Total",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "items",
-          "total",
-          "limit",
-          "offset"
-        ],
-        "title": "PayoutBatchSummaryListRead",
-        "type": "object"
-      },
-      "PayoutBatchSummaryRead": {
-        "properties": {
-          "approval_mode": {
-            "$ref": "#/components/schemas/PayoutBatchApprovalMode",
-            "default": "manual"
-          },
-          "approved_at": {
-            "anyOf": [
-              {
-                "format": "date-time",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Approved At"
-          },
-          "approved_by_user_id": {
-            "anyOf": [
-              {
-                "format": "uuid",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Approved By User Id"
-          },
-          "checker_name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Checker Name"
-          },
-          "created_at": {
-            "format": "date-time",
-            "title": "Created At",
-            "type": "string"
-          },
-          "created_by_user_id": {
-            "format": "uuid",
-            "title": "Created By User Id",
-            "type": "string"
-          },
-          "currency": {
-            "title": "Currency",
-            "type": "string"
-          },
-          "deduction_amount": {
-            "default": "0.00",
-            "title": "Deduction Amount",
-            "type": "string"
-          },
-          "earnings_amount": {
-            "default": "0.00",
-            "title": "Earnings Amount",
-            "type": "string"
-          },
-          "id": {
-            "format": "uuid",
-            "title": "Id",
-            "type": "string"
-          },
-          "line_count": {
-            "title": "Line Count",
-            "type": "integer"
-          },
-          "maker_name": {
-            "title": "Maker Name",
-            "type": "string"
-          },
-          "outcomes": {
-            "additionalProperties": {
-              "type": "integer"
-            },
-            "title": "Outcomes",
-            "type": "object"
-          },
-          "status": {
-            "$ref": "#/components/schemas/PayoutBatchStatus"
-          },
-          "submitted_at": {
-            "anyOf": [
-              {
-                "format": "date-time",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Submitted At"
-          },
-          "total_amount": {
-            "title": "Total Amount",
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "status",
-          "currency",
-          "total_amount",
-          "created_by_user_id",
-          "approved_by_user_id",
-          "maker_name",
-          "checker_name",
-          "created_at",
-          "approved_at",
-          "submitted_at",
-          "line_count",
-          "outcomes"
-        ],
-        "title": "PayoutBatchSummaryRead",
-        "type": "object"
       },
       "PayoutCalculationListResponse": {
         "properties": {
@@ -18395,66 +18500,14 @@
         "title": "PayoutLedgerEntrySummary",
         "type": "object"
       },
-      "PayoutLineHistoryEventRead": {
-        "properties": {
-          "applied": {
-            "title": "Applied",
-            "type": "boolean"
-          },
-          "created_at": {
-            "format": "date-time",
-            "title": "Created At",
-            "type": "string"
-          },
-          "id": {
-            "format": "uuid",
-            "title": "Id",
-            "type": "string"
-          },
-          "outcome": {
-            "title": "Outcome",
-            "type": "string"
-          },
-          "provider_occurred_at": {
-            "format": "date-time",
-            "title": "Provider Occurred At",
-            "type": "string"
-          },
-          "source": {
-            "title": "Source",
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "outcome",
-          "source",
-          "applied",
-          "provider_occurred_at",
-          "created_at"
-        ],
-        "title": "PayoutLineHistoryEventRead",
-        "type": "object"
-      },
-      "PayoutLineHistoryRead": {
+      "PayoutLineRowListRead": {
         "properties": {
           "items": {
             "items": {
-              "$ref": "#/components/schemas/PayoutLineHistoryEventRead"
+              "$ref": "#/components/schemas/PayoutLineRowRead"
             },
             "title": "Items",
             "type": "array"
-          },
-          "latest_submission_outcome": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Latest Submission Outcome"
           },
           "limit": {
             "title": "Limit",
@@ -18471,12 +18524,157 @@
         },
         "required": [
           "items",
-          "latest_submission_outcome",
           "total",
           "limit",
           "offset"
         ],
-        "title": "PayoutLineHistoryRead",
+        "title": "PayoutLineRowListRead",
+        "type": "object"
+      },
+      "PayoutLineRowRead": {
+        "properties": {
+          "amount": {
+            "title": "Amount",
+            "type": "string"
+          },
+          "automatic": {
+            "title": "Automatic",
+            "type": "boolean"
+          },
+          "by_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "By Name"
+          },
+          "campaign_name": {
+            "title": "Campaign Name",
+            "type": "string"
+          },
+          "check_available": {
+            "title": "Check Available",
+            "type": "boolean"
+          },
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "driver_name": {
+            "title": "Driver Name",
+            "type": "string"
+          },
+          "driver_profile_id": {
+            "format": "uuid",
+            "title": "Driver Profile Id",
+            "type": "string"
+          },
+          "failed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failed At"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "paid_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paid At"
+          },
+          "retry_amount": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What Retry would send now (the trip's unpaid pay, capped at this payment); null when Retry is not available",
+            "title": "Retry Amount"
+          },
+          "retry_destination": {
+            "anyOf": [
+              {
+                "enum": [
+                  "same",
+                  "new"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Retry Destination"
+          },
+          "sent_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sent At"
+          },
+          "status": {
+            "enum": [
+              "paid",
+              "sending",
+              "failed"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "trip_day": {
+            "format": "date",
+            "title": "Trip Day",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "driver_profile_id",
+          "driver_name",
+          "amount",
+          "currency",
+          "status",
+          "campaign_name",
+          "trip_day",
+          "automatic",
+          "by_name",
+          "sent_at",
+          "paid_at",
+          "failed_at",
+          "retry_destination",
+          "retry_amount",
+          "check_available"
+        ],
+        "title": "PayoutLineRowRead",
         "type": "object"
       },
       "PayoutNegativeAdjustment": {
@@ -18533,170 +18731,19 @@
         "title": "PayoutNegativeAdjustment",
         "type": "object"
       },
-      "PayoutNothingToSendRead": {
-        "properties": {
-          "message": {
-            "default": "Nothing needs sending.",
-            "title": "Message",
-            "type": "string"
-          },
-          "outcome": {
-            "const": "nothing_to_send",
-            "default": "nothing_to_send",
-            "title": "Outcome",
-            "type": "string"
-          }
-        },
-        "title": "PayoutNothingToSendRead",
-        "type": "object"
-      },
-      "PayoutOperationLineRead": {
-        "properties": {
-          "amount": {
-            "title": "Amount",
-            "type": "string"
-          },
-          "bank_account_version_id": {
-            "format": "uuid",
-            "title": "Bank Account Version Id",
-            "type": "string"
-          },
-          "currency": {
-            "title": "Currency",
-            "type": "string"
-          },
-          "driver_name": {
-            "title": "Driver Name",
-            "type": "string"
-          },
-          "id": {
-            "format": "uuid",
-            "title": "Id",
-            "type": "string"
-          },
-          "idempotency_key": {
-            "title": "Idempotency Key",
-            "type": "string"
-          },
-          "ledger_entry_id": {
-            "format": "uuid",
-            "title": "Ledger Entry Id",
-            "type": "string"
-          },
-          "outcome": {
-            "title": "Outcome",
-            "type": "string"
-          },
-          "payee_name": {
-            "title": "Payee Name",
-            "type": "string"
-          },
-          "provider_transfer_reference": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Provider Transfer Reference"
-          },
-          "reconciled_at": {
-            "anyOf": [
-              {
-                "format": "date-time",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Reconciled At"
-          },
-          "reconciler_name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Reconciler Name"
-          },
-          "status": {
-            "title": "Status",
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "ledger_entry_id",
-          "driver_name",
-          "payee_name",
-          "bank_account_version_id",
-          "amount",
-          "currency",
-          "status",
-          "outcome",
-          "idempotency_key",
-          "provider_transfer_reference",
-          "reconciled_at",
-          "reconciler_name"
-        ],
-        "title": "PayoutOperationLineRead",
-        "type": "object"
-      },
-      "PayoutSelectionPreview": {
-        "additionalProperties": false,
-        "properties": {
-          "currency": {
-            "pattern": "^[A-Z]{3}$",
-            "title": "Currency",
-            "type": "string"
-          },
-          "ledger_entry_ids": {
-            "items": {
-              "format": "uuid",
-              "type": "string"
-            },
-            "maxItems": 100,
-            "minItems": 1,
-            "title": "Ledger Entry Ids",
-            "type": "array"
-          }
-        },
-        "required": [
-          "currency",
-          "ledger_entry_ids"
-        ],
-        "title": "PayoutSelectionPreview",
-        "type": "object"
-      },
-      "PayoutSelectionPreviewRead": {
+      "PayoutPaidRead": {
         "properties": {
           "currency": {
             "title": "Currency",
             "type": "string"
           },
-          "deduction_amount": {
-            "default": "0.00",
-            "title": "Deduction Amount",
-            "type": "string"
+          "line_count": {
+            "title": "Line Count",
+            "type": "integer"
           },
-          "earnings_amount": {
-            "default": "0.00",
-            "title": "Earnings Amount",
-            "type": "string"
-          },
-          "ledger_entry_ids": {
-            "items": {
-              "format": "uuid",
-              "type": "string"
-            },
-            "title": "Ledger Entry Ids",
-            "type": "array"
+          "queued": {
+            "title": "Queued",
+            "type": "boolean"
           },
           "total_amount": {
             "title": "Total Amount",
@@ -18704,11 +18751,58 @@
           }
         },
         "required": [
-          "currency",
+          "line_count",
           "total_amount",
-          "ledger_entry_ids"
+          "currency",
+          "queued"
         ],
-        "title": "PayoutSelectionPreviewRead",
+        "title": "PayoutPaidRead",
+        "type": "object"
+      },
+      "PayoutPay": {
+        "additionalProperties": false,
+        "properties": {
+          "currency": {
+            "pattern": "^[A-Z]{3}$",
+            "title": "Currency",
+            "type": "string"
+          },
+          "expected_total": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,12}|(?=[\\d.]{1,15}0*$)\\d{0,12}\\.\\d{0,2}0*$)",
+                "type": "string"
+              }
+            ],
+            "title": "Expected Total"
+          },
+          "ledger_entry_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 200,
+            "minItems": 1,
+            "title": "Ledger Entry Ids",
+            "type": "array"
+          },
+          "request_id": {
+            "format": "uuid",
+            "title": "Request Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "request_id",
+          "ledger_entry_ids",
+          "expected_total",
+          "currency"
+        ],
+        "title": "PayoutPay",
         "type": "object"
       },
       "PaystackWebhookReceipt": {
@@ -19726,6 +19820,25 @@
         "title": "ReceiptAllocationRead",
         "type": "object"
       },
+      "ReceiptCampaignRef": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "ReceiptCampaignRef",
+        "type": "object"
+      },
       "ReceiptEventRead": {
         "properties": {
           "id": {
@@ -19772,6 +19885,107 @@
           "occurred_at"
         ],
         "title": "ReceiptEventRead",
+        "type": "object"
+      },
+      "ReceiptListPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ReceiptListRow"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "ReceiptListPage",
+        "type": "object"
+      },
+      "ReceiptListRow": {
+        "properties": {
+          "amount": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Amount",
+            "type": "string"
+          },
+          "campaigns": {
+            "items": {
+              "$ref": "#/components/schemas/ReceiptCampaignRef"
+            },
+            "title": "Campaigns",
+            "type": "array"
+          },
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "method": {
+            "enum": [
+              "manual_transfer",
+              "online"
+            ],
+            "title": "Method",
+            "type": "string"
+          },
+          "observed_at": {
+            "format": "date-time",
+            "title": "Observed At",
+            "type": "string"
+          },
+          "organization_id": {
+            "format": "uuid",
+            "title": "Organization Id",
+            "type": "string"
+          },
+          "organization_name": {
+            "title": "Organization Name",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "received",
+              "reversed",
+              "not_received",
+              "recorded"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "observed_at",
+          "organization_id",
+          "organization_name",
+          "campaigns",
+          "method",
+          "amount",
+          "currency",
+          "status"
+        ],
+        "title": "ReceiptListRow",
         "type": "object"
       },
       "ReceiptNonReceiptRead": {
@@ -20098,6 +20312,25 @@
         "title": "RecordActivityActor",
         "type": "object"
       },
+      "RecordActivityCampaign": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "RecordActivityCampaign",
+        "type": "object"
+      },
       "RecordActivityDetails": {
         "description": "Typed fields from the record activity allowlist; never free text.",
         "properties": {
@@ -20211,6 +20444,17 @@
           },
           "actor": {
             "$ref": "#/components/schemas/RecordActivityActor"
+          },
+          "campaign": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RecordActivityCampaign"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The campaign the event is about, from the audited record"
           },
           "details": {
             "$ref": "#/components/schemas/RecordActivityDetails"
@@ -20546,40 +20790,6 @@
         "title": "SettlementRead",
         "type": "object"
       },
-      "StaffCampaignCancellationCreate": {
-        "additionalProperties": false,
-        "properties": {
-          "client_request_id": {
-            "format": "uuid",
-            "title": "Client Request Id",
-            "type": "string"
-          },
-          "complaint_id": {
-            "anyOf": [
-              {
-                "format": "uuid",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Complaint Id"
-          },
-          "reason": {
-            "maxLength": 1000,
-            "minLength": 1,
-            "title": "Reason",
-            "type": "string"
-          }
-        },
-        "required": [
-          "client_request_id",
-          "reason"
-        ],
-        "title": "StaffCampaignCancellationCreate",
-        "type": "object"
-      },
       "StaffCampaignEnquiryList": {
         "properties": {
           "items": {
@@ -20619,6 +20829,18 @@
             "minLength": 1,
             "title": "Brief",
             "type": "string"
+          },
+          "closed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Closed At"
           },
           "company": {
             "maxLength": 160,
@@ -20681,7 +20903,8 @@
           "status": {
             "enum": [
               "new",
-              "converted"
+              "added",
+              "closed"
             ],
             "title": "Status",
             "type": "string"
@@ -20696,7 +20919,8 @@
           "created_at",
           "status",
           "organization_id",
-          "converted_at"
+          "converted_at",
+          "closed_at"
         ],
         "title": "StaffCampaignEnquiryRead",
         "type": "object"
@@ -20714,6 +20938,18 @@
               }
             ],
             "title": "Advertiser Organization Id"
+          },
+          "campaign_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Campaign Id"
           },
           "category": {
             "$ref": "#/components/schemas/ComplaintCategory"
@@ -20758,6 +20994,18 @@
           "party_name": {
             "title": "Party Name",
             "type": "string"
+          },
+          "preview": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The latest message as one short line (whitespace collapsed, at most 120 characters), so two conversations on the same topic can be told apart",
+            "title": "Preview"
           },
           "raised_by_name": {
             "title": "Raised By Name",
@@ -20819,6 +21067,11 @@
           },
           "status": {
             "$ref": "#/components/schemas/ComplaintStatus"
+          },
+          "with_operations": {
+            "description": "A cancellation request Operations holds now (the cancellation_requests list)",
+            "title": "With Operations",
+            "type": "boolean"
           }
         },
         "required": [
@@ -20831,9 +21084,12 @@
           "driver_profile_id",
           "advertiser_organization_id",
           "party_name",
+          "campaign_id",
+          "with_operations",
           "reference_type",
           "reference_id",
           "reference_label",
+          "preview",
           "revision",
           "created_at",
           "last_message_at",
@@ -20964,6 +21220,18 @@
             ],
             "title": "Advertiser Organization Id"
           },
+          "campaign_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Campaign Id"
+          },
           "category": {
             "$ref": "#/components/schemas/ComplaintCategory"
           },
@@ -21000,6 +21268,18 @@
           "party_name": {
             "title": "Party Name",
             "type": "string"
+          },
+          "preview": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The latest message as one short line (whitespace collapsed, at most 120 characters), so two conversations on the same topic can be told apart",
+            "title": "Preview"
           },
           "raised_by_name": {
             "title": "Raised By Name",
@@ -21061,6 +21341,11 @@
           },
           "status": {
             "$ref": "#/components/schemas/ComplaintStatus"
+          },
+          "with_operations": {
+            "description": "A cancellation request Operations holds now (the cancellation_requests list)",
+            "title": "With Operations",
+            "type": "boolean"
           }
         },
         "required": [
@@ -21073,9 +21358,12 @@
           "driver_profile_id",
           "advertiser_organization_id",
           "party_name",
+          "campaign_id",
+          "with_operations",
           "reference_type",
           "reference_id",
           "reference_label",
+          "preview",
           "revision",
           "created_at",
           "last_message_at",
@@ -23674,6 +23962,30 @@
           },
           {
             "in": "query",
+            "name": "login",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "none",
+                    "invited",
+                    "expired",
+                    "active",
+                    "suspended",
+                    "needs_invite"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Login"
+            }
+          },
+          {
+            "in": "query",
             "name": "limit",
             "required": false,
             "schema": {
@@ -23768,6 +24080,54 @@
           }
         ],
         "summary": "Create an advertiser organization",
+        "tags": [
+          "Admin Users"
+        ]
+      }
+    },
+    "/api/v1/admin/advertiser-organizations/{organization_id}": {
+      "get": {
+        "operationId": "admin_advertiser_organization_record_api_v1_admin_advertiser_organizations__organization_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "organization_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Organization Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompanyRecordRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request validation failed"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Read an advertiser company's record",
         "tags": [
           "Admin Users"
         ]
@@ -25291,7 +25651,8 @@
               "default": "new",
               "enum": [
                 "new",
-                "converted"
+                "added",
+                "closed"
               ],
               "title": "Status",
               "type": "string"
@@ -25414,6 +25775,64 @@
           }
         ],
         "summary": "Read Staff Enquiry",
+        "tags": [
+          "Campaign enquiries"
+        ]
+      }
+    },
+    "/api/v1/admin/campaign-enquiries/{enquiry_id}/close": {
+      "post": {
+        "operationId": "close_staff_enquiry_api_v1_admin_campaign_enquiries__enquiry_id__close_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "enquiry_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Enquiry Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CampaignEnquiryClose"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StaffCampaignEnquiryRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request validation failed"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Close Staff Enquiry",
         "tags": [
           "Campaign enquiries"
         ]
@@ -25892,7 +26311,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/StaffCampaignCancellationCreate"
+                "$ref": "#/components/schemas/CampaignCancellationCreate"
               }
             }
           },
@@ -26103,6 +26522,54 @@
           }
         ],
         "summary": "Admin Record Financial Authority",
+        "tags": [
+          "Commercial billing"
+        ]
+      }
+    },
+    "/api/v1/admin/campaigns/{campaign_id}/invoice": {
+      "post": {
+        "operationId": "admin_issue_campaign_invoice_api_v1_admin_campaigns__campaign_id__invoice_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "campaign_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Campaign Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvoiceListRow"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request validation failed"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Admin Issue Campaign Invoice",
         "tags": [
           "Commercial billing"
         ]
@@ -26734,6 +27201,28 @@
           },
           {
             "in": "query",
+            "name": "queue",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "needs_reply",
+                    "waiting",
+                    "with_operations",
+                    "resolved"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Queue"
+            }
+          },
+          {
+            "in": "query",
             "name": "party",
             "required": false,
             "schema": {
@@ -26746,6 +27235,33 @@
                 }
               ],
               "title": "Party"
+            }
+          },
+          {
+            "in": "query",
+            "name": "category",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/ComplaintCategory"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Category"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 200,
+              "title": "Q",
+              "type": "string"
             }
           },
           {
@@ -26780,6 +27296,23 @@
                 }
               ],
               "title": "Organization Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "campaign_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Campaign Id"
             }
           },
           {
@@ -26948,6 +27481,64 @@
           }
         ],
         "summary": "Admin Update Complaint",
+        "tags": [
+          "Complaints"
+        ]
+      }
+    },
+    "/api/v1/admin/complaints/{complaint_id}/keep-running": {
+      "post": {
+        "operationId": "admin_keep_campaign_running_api_v1_admin_complaints__complaint_id__keep_running_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "complaint_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Complaint Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KeepRunningCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StaffComplaintDetailRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request validation failed"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Admin Keep Campaign Running",
         "tags": [
           "Complaints"
         ]
@@ -28496,6 +29087,42 @@
         ]
       }
     },
+    "/api/v1/admin/finance-summary": {
+      "get": {
+        "operationId": "staff_finance_summary_api_v1_admin_finance_summary_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FinanceSummaryRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request validation failed"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Staff Finance Summary",
+        "tags": [
+          "Navigation summaries"
+        ]
+      }
+    },
     "/api/v1/admin/fraud-disputes": {
       "get": {
         "operationId": "admin_get_fraud_disputes_api_v1_admin_fraud_disputes_get",
@@ -29538,24 +30165,105 @@
       }
     },
     "/api/v1/admin/invoices": {
-      "post": {
-        "operationId": "admin_create_invoice_api_v1_admin_invoices_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/InvoiceDraftCreate"
-              }
+      "get": {
+        "operationId": "admin_list_invoices_api_v1_admin_invoices_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "state",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "owing",
+                    "paid",
+                    "void"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "State"
             }
           },
-          "required": true
-        },
+          {
+            "in": "query",
+            "name": "organization_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Organization Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "campaign_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Campaign Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 200,
+              "title": "Q",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 25,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/InvoiceRead"
+                  "$ref": "#/components/schemas/InvoiceListPage"
                 }
               }
             },
@@ -29577,7 +30285,7 @@
             "OAuth2PasswordBearer": []
           }
         ],
-        "summary": "Admin Create Invoice",
+        "summary": "Admin List Invoices",
         "tags": [
           "Commercial billing"
         ]
@@ -29636,54 +30344,6 @@
           }
         ],
         "summary": "Admin Record Invoice Correction",
-        "tags": [
-          "Commercial billing"
-        ]
-      }
-    },
-    "/api/v1/admin/invoices/{invoice_id}/issue": {
-      "post": {
-        "operationId": "admin_issue_invoice_api_v1_admin_invoices__invoice_id__issue_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "invoice_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "title": "Invoice Id",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/InvoiceRead"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Request validation failed"
-          }
-        },
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ],
-        "summary": "Admin Issue Invoice",
         "tags": [
           "Commercial billing"
         ]
@@ -29958,6 +30618,115 @@
         "summary": "Admin Complete Contact Task",
         "tags": [
           "Verified contacts"
+        ]
+      }
+    },
+    "/api/v1/admin/money-queues": {
+      "get": {
+        "operationId": "admin_money_queue_api_v1_admin_money_queues_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "queue",
+            "required": true,
+            "schema": {
+              "enum": [
+                "to_invoice",
+                "to_fund",
+                "refunds_due"
+              ],
+              "title": "Queue",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "organization_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Organization Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "campaign_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Campaign Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 25,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MoneyQueuePage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request validation failed"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Admin Money Queue",
+        "tags": [
+          "Commercial billing"
         ]
       }
     },
@@ -30349,111 +31118,6 @@
         ]
       }
     },
-    "/api/v1/admin/payout-batches": {
-      "get": {
-        "operationId": "admin_list_payout_batches_api_v1_admin_payout_batches_get",
-        "parameters": [
-          {
-            "in": "query",
-            "name": "limit",
-            "required": false,
-            "schema": {
-              "default": 25,
-              "maximum": 100,
-              "minimum": 1,
-              "title": "Limit",
-              "type": "integer"
-            }
-          },
-          {
-            "in": "query",
-            "name": "offset",
-            "required": false,
-            "schema": {
-              "default": 0,
-              "minimum": 0,
-              "title": "Offset",
-              "type": "integer"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PayoutBatchListRead"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Request validation failed"
-          }
-        },
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ],
-        "summary": "Admin List Payout Batches",
-        "tags": [
-          "Admin payout batches"
-        ]
-      },
-      "post": {
-        "operationId": "admin_create_payout_batch_api_v1_admin_payout_batches_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/PayoutBatchCreate"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "201": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PayoutBatchRead"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Request validation failed"
-          }
-        },
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ],
-        "summary": "Admin Create Payout Batch",
-        "tags": [
-          "Admin payout batches"
-        ]
-      }
-    },
     "/api/v1/admin/payout-batches/campaigns/{campaign_id}/position": {
       "get": {
         "operationId": "admin_campaign_money_position_api_v1_admin_payout_batches_campaigns__campaign_id__position_get",
@@ -30527,8 +31191,30 @@
     },
     "/api/v1/admin/payout-batches/eligible": {
       "get": {
+        "description": "To pay (`manual=true`, the `to_pay` count) or everything Pay would\naccept now (`manual=false`), one row per driver.",
         "operationId": "admin_eligible_payment_entries_api_v1_admin_payout_batches_eligible_get",
         "parameters": [
+          {
+            "in": "query",
+            "name": "manual",
+            "required": false,
+            "schema": {
+              "default": true,
+              "title": "Manual",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 100,
+              "title": "Q",
+              "type": "string"
+            }
+          },
           {
             "in": "query",
             "name": "limit",
@@ -30551,34 +31237,6 @@
               "title": "Offset",
               "type": "integer"
             }
-          },
-          {
-            "in": "query",
-            "name": "currency",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "pattern": "^[A-Za-z]{3}$",
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Currency"
-            }
-          },
-          {
-            "in": "query",
-            "name": "search",
-            "required": false,
-            "schema": {
-              "default": "",
-              "maxLength": 100,
-              "title": "Search",
-              "type": "string"
-            }
           }
         ],
         "responses": {
@@ -30586,7 +31244,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/EligiblePaymentListRead"
+                  "$ref": "#/components/schemas/PayableDriverListRead"
                 }
               }
             },
@@ -30614,77 +31272,6 @@
         ]
       }
     },
-    "/api/v1/admin/payout-batches/lines/{line_id}/history": {
-      "get": {
-        "operationId": "admin_payout_line_history_api_v1_admin_payout_batches_lines__line_id__history_get",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "line_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "title": "Line Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "limit",
-            "required": false,
-            "schema": {
-              "default": 25,
-              "maximum": 100,
-              "minimum": 1,
-              "title": "Limit",
-              "type": "integer"
-            }
-          },
-          {
-            "in": "query",
-            "name": "offset",
-            "required": false,
-            "schema": {
-              "default": 0,
-              "minimum": 0,
-              "title": "Offset",
-              "type": "integer"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PayoutLineHistoryRead"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Request validation failed"
-          }
-        },
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ],
-        "summary": "Admin Payout Line History",
-        "tags": [
-          "Admin payout batches"
-        ]
-      }
-    },
     "/api/v1/admin/payout-batches/lines/{line_id}/poll": {
       "post": {
         "operationId": "admin_poll_payout_line_api_v1_admin_payout_batches_lines__line_id__poll_post",
@@ -30700,22 +31287,12 @@
             }
           }
         ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/PayoutActionReason"
-              }
-            }
-          },
-          "required": true
-        },
         "responses": {
           "200": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PayoutBatchRead"
+                  "$ref": "#/components/schemas/PayoutLineRowRead"
                 }
               }
             },
@@ -30738,6 +31315,54 @@
           }
         ],
         "summary": "Admin Poll Payout Line",
+        "tags": [
+          "Admin payout batches"
+        ]
+      }
+    },
+    "/api/v1/admin/payout-batches/lines/{line_id}/retry": {
+      "post": {
+        "operationId": "admin_retry_failed_payout_line_api_v1_admin_payout_batches_lines__line_id__retry_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "line_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Line Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PayoutPaidRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request validation failed"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Admin Retry Failed Payout Line",
         "tags": [
           "Admin payout batches"
         ]
@@ -30802,14 +31427,14 @@
         ]
       }
     },
-    "/api/v1/admin/payout-batches/selection-preview": {
+    "/api/v1/admin/payout-batches/pay": {
       "post": {
-        "operationId": "admin_preview_payment_selection_api_v1_admin_payout_batches_selection_preview_post",
+        "operationId": "admin_pay_driver_entries_api_v1_admin_payout_batches_pay_post",
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/PayoutSelectionPreview"
+                "$ref": "#/components/schemas/PayoutPay"
               }
             }
           },
@@ -30820,7 +31445,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PayoutSelectionPreviewRead"
+                  "$ref": "#/components/schemas/PayoutPaidRead"
                 }
               }
             },
@@ -30842,517 +31467,7 @@
             "OAuth2PasswordBearer": []
           }
         ],
-        "summary": "Admin Preview Payment Selection",
-        "tags": [
-          "Admin payout batches"
-        ]
-      }
-    },
-    "/api/v1/admin/payout-batches/summaries": {
-      "get": {
-        "operationId": "admin_payout_batch_summaries_api_v1_admin_payout_batches_summaries_get",
-        "parameters": [
-          {
-            "in": "query",
-            "name": "limit",
-            "required": false,
-            "schema": {
-              "default": 25,
-              "maximum": 100,
-              "minimum": 1,
-              "title": "Limit",
-              "type": "integer"
-            }
-          },
-          {
-            "in": "query",
-            "name": "offset",
-            "required": false,
-            "schema": {
-              "default": 0,
-              "minimum": 0,
-              "title": "Offset",
-              "type": "integer"
-            }
-          },
-          {
-            "in": "query",
-            "name": "batch_status",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "$ref": "#/components/schemas/PayoutBatchStatus"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Batch Status"
-            }
-          },
-          {
-            "in": "query",
-            "name": "approval_mode",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "$ref": "#/components/schemas/PayoutBatchApprovalMode"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Approval Mode"
-            }
-          },
-          {
-            "in": "query",
-            "name": "oldest_first",
-            "required": false,
-            "schema": {
-              "default": false,
-              "title": "Oldest First",
-              "type": "boolean"
-            }
-          },
-          {
-            "in": "query",
-            "name": "needs_attention",
-            "required": false,
-            "schema": {
-              "default": false,
-              "title": "Needs Attention",
-              "type": "boolean"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PayoutBatchSummaryListRead"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Request validation failed"
-          }
-        },
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ],
-        "summary": "Admin Payout Batch Summaries",
-        "tags": [
-          "Admin payout batches"
-        ]
-      }
-    },
-    "/api/v1/admin/payout-batches/{batch_id}": {
-      "get": {
-        "operationId": "admin_get_payout_batch_api_v1_admin_payout_batches__batch_id__get",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "batch_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "title": "Batch Id",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PayoutBatchRead"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Request validation failed"
-          }
-        },
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ],
-        "summary": "Admin Get Payout Batch",
-        "tags": [
-          "Admin payout batches"
-        ]
-      }
-    },
-    "/api/v1/admin/payout-batches/{batch_id}/approve": {
-      "post": {
-        "operationId": "admin_approve_payout_batch_api_v1_admin_payout_batches__batch_id__approve_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "batch_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "title": "Batch Id",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/PayoutActionReason"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PayoutBatchRead"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Request validation failed"
-          }
-        },
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ],
-        "summary": "Admin Approve Payout Batch",
-        "tags": [
-          "Admin payout batches"
-        ]
-      }
-    },
-    "/api/v1/admin/payout-batches/{batch_id}/detail": {
-      "get": {
-        "operationId": "admin_payout_batch_detail_api_v1_admin_payout_batches__batch_id__detail_get",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "batch_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "title": "Batch Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "limit",
-            "required": false,
-            "schema": {
-              "default": 25,
-              "maximum": 100,
-              "minimum": 1,
-              "title": "Limit",
-              "type": "integer"
-            }
-          },
-          {
-            "in": "query",
-            "name": "offset",
-            "required": false,
-            "schema": {
-              "default": 0,
-              "minimum": 0,
-              "title": "Offset",
-              "type": "integer"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PayoutBatchDetailRead"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Request validation failed"
-          }
-        },
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ],
-        "summary": "Admin Payout Batch Detail",
-        "tags": [
-          "Admin payout batches"
-        ]
-      }
-    },
-    "/api/v1/admin/payout-batches/{batch_id}/reserve": {
-      "post": {
-        "operationId": "admin_reserve_payout_batch_api_v1_admin_payout_batches__batch_id__reserve_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "batch_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "title": "Batch Id",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/PayoutBatchReserve"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "anyOf": [
-                    {
-                      "$ref": "#/components/schemas/PayoutBatchRead"
-                    },
-                    {
-                      "$ref": "#/components/schemas/PayoutNothingToSendRead"
-                    }
-                  ],
-                  "title": "Response Admin Reserve Payout Batch Api V1 Admin Payout Batches  Batch Id  Reserve Post"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Request validation failed"
-          }
-        },
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ],
-        "summary": "Admin Reserve Payout Batch",
-        "tags": [
-          "Admin payout batches"
-        ]
-      }
-    },
-    "/api/v1/admin/payout-batches/{batch_id}/retry-failed": {
-      "post": {
-        "operationId": "admin_retry_failed_payout_lines_api_v1_admin_payout_batches__batch_id__retry_failed_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "batch_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "title": "Batch Id",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/PayoutActionReason"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PayoutBatchRead"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Request validation failed"
-          }
-        },
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ],
-        "summary": "Admin Retry Failed Payout Lines",
-        "tags": [
-          "Admin payout batches"
-        ]
-      }
-    },
-    "/api/v1/admin/payout-batches/{batch_id}/submit": {
-      "post": {
-        "operationId": "admin_submit_payout_batch_api_v1_admin_payout_batches__batch_id__submit_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "batch_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "title": "Batch Id",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PayoutBatchRead"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Request validation failed"
-          }
-        },
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ],
-        "summary": "Admin Submit Payout Batch",
-        "tags": [
-          "Admin payout batches"
-        ]
-      }
-    },
-    "/api/v1/admin/payout-batches/{batch_id}/void": {
-      "post": {
-        "operationId": "admin_void_payout_batch_api_v1_admin_payout_batches__batch_id__void_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "batch_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "title": "Batch Id",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PayoutBatchRead"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Request validation failed"
-          }
-        },
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ],
-        "summary": "Admin Void Payout Batch",
+        "summary": "Admin Pay Driver Entries",
         "tags": [
           "Admin payout batches"
         ]
@@ -31516,6 +31631,131 @@
         "summary": "List payout calculations",
         "tags": [
           "Payouts"
+        ]
+      }
+    },
+    "/api/v1/admin/payout-lines": {
+      "get": {
+        "description": "Payments to drivers by state: Paid, Problems and the driver page.",
+        "operationId": "admin_payout_lines_api_v1_admin_payout_lines_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "state",
+            "required": true,
+            "schema": {
+              "enum": [
+                "paid",
+                "sending",
+                "failed",
+                "stuck"
+              ],
+              "title": "State",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "month",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "this",
+                    "last"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Month"
+            }
+          },
+          {
+            "in": "query",
+            "name": "driver_profile_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Driver Profile Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 100,
+              "title": "Q",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 25,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PayoutLineRowListRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request validation failed"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Admin Payout Lines",
+        "tags": [
+          "Admin payout batches"
         ]
       }
     },
@@ -32552,6 +32792,132 @@
           }
         ],
         "summary": "Admin Record Quote Revision",
+        "tags": [
+          "Commercial billing"
+        ]
+      }
+    },
+    "/api/v1/admin/receipts": {
+      "get": {
+        "operationId": "admin_list_receipts_api_v1_admin_receipts_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "month",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "this",
+                    "last"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Month"
+            }
+          },
+          {
+            "in": "query",
+            "name": "organization_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Organization Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "campaign_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Campaign Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 200,
+              "title": "Q",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 25,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReceiptListPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request validation failed"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Admin List Receipts",
         "tags": [
           "Commercial billing"
         ]

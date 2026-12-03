@@ -10,7 +10,7 @@ import {
   type MoreItem,
 } from "@/components/staff/action-dialog";
 import { Chip, type ChipTone } from "@/components/staff/chips";
-import { DataTable } from "@/components/staff/data-table";
+import { DataTable, TableToolbar } from "@/components/staff/data-table";
 import { FiguresBand } from "@/components/staff/figures-band";
 import { RecordHeader } from "@/components/staff/record-header";
 import { Facts, Panel } from "@/components/staff/review-layout";
@@ -28,9 +28,11 @@ import { requireStaff } from "@/lib/staff/access";
 import { readActivity } from "@/lib/staff/activity";
 import { documentKinds, documentLabel, reasonWords } from "@/lib/staff/documents";
 import { moneyFigure, shortDay } from "@/lib/staff/format";
-import { driverStops } from "@/lib/staff/driver-stages";
+import { oneOf } from "@/lib/staff/query";
+import { DRIVER_STAGE_WORDS, driverStops } from "@/lib/staff/driver-stages";
 import { driverActions, type DriverAction } from "@/lib/staff/record-actions";
 import { readDriver } from "../../entity-reads";
+import { deductAction } from "../../payouts/actions";
 import { offerJobAction } from "../../assignments/actions";
 import { JobCancelDialog } from "../../assignments/job-cancel-dialog";
 import { BankCheckFields } from "./bank-check-fields";
@@ -50,18 +52,17 @@ const TABS = [
   { id: "cars", label: "Cars" },
   { id: "jobs", label: "Jobs" },
   { id: "trips", label: "Trips" },
+  { id: "payments", label: "Payments" },
   { id: "activity", label: "Activity" },
 ] as const;
 type Tab = (typeof TABS)[number]["id"];
 
-const STAGE: Record<Driver["stage"], { label: string; tone?: ChipTone }> = {
-  applied: { label: "Applied", tone: "gold" },
-  approved: { label: "Approved" },
-  available: { label: "Available", tone: "green" },
-  on_a_job: { label: "On a job", tone: "green" },
-  suspended: { label: "Suspended", tone: "red" },
-  not_approved: { label: "Not approved", tone: "red" },
-  other: { label: "Not available" },
+const STAGE_TONE: Partial<Record<Driver["stage"], ChipTone>> = {
+  applied: "gold",
+  available: "green",
+  on_a_job: "green",
+  suspended: "red",
+  not_approved: "red",
 };
 const REVIEW: Record<string, { label: string; tone?: ChipTone }> = {
   not_submitted: { label: "Not sent" },
@@ -121,7 +122,7 @@ export default async function DriverPage({
   searchParams,
 }: {
   params: Promise<{ driverId: string }>;
-  searchParams: Promise<{ tab?: string; offset?: string }>;
+  searchParams: Promise<{ tab?: string; offset?: string; status?: string }>;
 }) {
   const access = await requireStaff();
   const { driverId } = await params;
@@ -351,7 +352,7 @@ export default async function DriverPage({
       : [{ kind: "dialog", ...dialogs[action] }],
   );
 
-  const stage = STAGE[driver.stage] ?? STAGE.other;
+  const stage = DRIVER_STAGE_WORDS[driver.stage] ? driver.stage : "other";
   const onRoute = driver.stage !== "suspended" && driver.stage !== "not_approved";
 
   return (
@@ -362,7 +363,7 @@ export default async function DriverPage({
         // The progress line shows the stage; the chip only for a state off that line.
         status={
           onRoute && driver.stage !== "other" ? undefined : (
-            <Chip tone={stage.tone}>{stage.label}</Chip>
+            <Chip tone={STAGE_TONE[stage]}>{DRIVER_STAGE_WORDS[stage]}</Chip>
           )
         }
         sub={[driver.service_city, driver.phone].filter(Boolean).join(" · ") || undefined}
@@ -421,6 +422,14 @@ export default async function DriverPage({
           offset={offset}
           here={here}
           canReview={access.can("trip_checks.decide") || access.can("disputes.reply")}
+          canDeduct={access.can("pay_corrections.manage")}
+        />
+      ) : tab === "payments" ? (
+        <PaymentsTab
+          api={api}
+          driverId={driverId}
+          status={oneOf(["sending", "failed"] as const, query.status)}
+          offset={offset}
         />
       ) : (
         <section className="staff-surface" aria-label="Activity">
@@ -506,7 +515,7 @@ async function Overview({
           : setup?.state === "expired"
             ? "Link expired"
             : "Not set up";
-  const complaintsHref = `/admin/support?tab=complaints&user_id=${driver.user_id}`;
+  const complaintsHref = `/admin/customer-service?user=${driver.user_id}`;
   const items: { label: string; value: ReactNode }[] = [
     { label: "Phone", value: driver.phone },
     { label: "Email", value: <span className="break-all">{driver.email}</span> },
@@ -860,12 +869,14 @@ async function TripsTab({
   offset,
   here,
   canReview,
+  canDeduct,
 }: {
   api: Api;
   driverId: string;
   offset: number;
   here: string;
   canReview: boolean;
+  canDeduct: boolean;
 }) {
   const [trips, flags] = await Promise.all([
     api
@@ -895,7 +906,7 @@ async function TripsTab({
       <FiguresBand
         label="Pay"
         figures={[
-          { label: "Ready to pay", value: moneyFigure(balance?.batch_payable, currency) },
+          { label: "To pay", value: moneyFigure(balance?.batch_payable, currency) },
           { label: "Paid", value: moneyFigure(balance?.cash_paid, currency) },
         ]}
       />
@@ -941,6 +952,18 @@ async function TripsTab({
                 );
               },
             },
+            ...(canDeduct
+              ? [
+                  {
+                    key: "actions",
+                    header: "Actions",
+                    cell: (trip: Trip) =>
+                      trip.ledger_entry && DEDUCTIBLE.has(trip.ledger_entry.status) ? (
+                        <DeductDialog trip={trip} entry={trip.ledger_entry} />
+                      ) : null,
+                  },
+                ]
+              : []),
           ]}
         />
         <Pagination
@@ -950,6 +973,156 @@ async function TripsTab({
           hrefFor={(next) => `/admin/drivers/${driverId}?tab=trips&offset=${next}`}
         />
       </section>
+    </>
+  );
+}
+
+type Trip = components["schemas"]["AdminPayoutCalculationRead"];
+type LedgerEntry = components["schemas"]["PayoutLedgerEntrySummary"];
+type PayoutLine = components["schemas"]["PayoutLineRowRead"];
+
+/** Trip pay that still exists to take money off (not voided or reversed). */
+const DEDUCTIBLE = new Set<LedgerEntry["status"]>(["pending", "available", "paid"]);
+
+function DeductDialog({ trip, entry }: { trip: Trip; entry: LedgerEntry }) {
+  const day = shortDay(trip.trip_started_at);
+  const pay = moneyFigure(entry.amount, entry.currency);
+  return (
+    <ActionDialog
+      label="Deduct"
+      variant="secondary"
+      title="Deduct from this trip"
+      description={[day, trip.campaign_name, pay ? `Pay ${pay}` : undefined]
+        .filter(Boolean)
+        .join(" · ")}
+      confirmLabel="Deduct"
+      tone="danger"
+      action={deductAction}
+      hidden={{ entry_id: entry.id, currency: entry.currency, request_id: crypto.randomUUID() }}
+    >
+      <DialogField label={`Amount (${entry.currency === "NGN" ? "₦" : entry.currency})`}>
+        <input name="amount" inputMode="decimal" required autoComplete="off" />
+      </DialogField>
+      <DialogField label="Day" hint="Only for a trip that ran past midnight.">
+        <input name="lagos_day" type="date" />
+      </DialogField>
+      <DialogField label="Reason">
+        <textarea name="reason" required minLength={3} maxLength={500} />
+      </DialogField>
+    </ActionDialog>
+  );
+}
+
+const PAYMENT_STATES = {
+  paid: { label: "Paid", date: "Paid", empty: "No payments yet." },
+  sending: { label: "Sending", date: "Sent", empty: "Nothing on its way." },
+  failed: { label: "Failed", date: "Failed", empty: "No failed payments." },
+} as const;
+
+/** What the driver was paid, what is on its way and what failed: readable by every staff login. */
+async function PaymentsTab({
+  api,
+  driverId,
+  status,
+  offset,
+}: {
+  api: Api;
+  driverId: string;
+  status: "sending" | "failed" | undefined;
+  offset: number;
+}) {
+  const state = status ?? "paid";
+  const words = PAYMENT_STATES[state];
+  const root = `/admin/drivers/${driverId}?tab=payments${status ? `&status=${status}` : ""}`;
+  const page = await api
+    .GET("/api/v1/admin/payout-lines", {
+      params: { query: { state, driver_profile_id: driverId, limit: PAGE, offset } },
+    })
+    .then(({ data }) => data)
+    .catch(adminValueFailure);
+  return (
+    <>
+      <TableToolbar
+        label="Filter payments"
+        hidden={{ tab: "payments" }}
+        autoApply
+        filters={[
+          {
+            name: "status",
+            label: "Status",
+            value: status ?? "",
+            options: [
+              { value: "", label: "Paid" },
+              { value: "sending", label: "Sending" },
+              { value: "failed", label: "Failed" },
+            ],
+          },
+        ]}
+      />
+      <section className="staff-surface" aria-label="Payments">
+        {!page ? (
+          <Unavailable retryHref={offset ? `${root}&offset=${offset}` : root} />
+        ) : (
+          <DataTable<PayoutLine>
+            caption="Payments"
+            rows={page.items}
+            rowKey={(row) => row.id}
+            empty={<Empty>{words.empty}</Empty>}
+            columns={[
+              {
+                key: "for",
+                header: "For",
+                cell: (row) => (
+                  <span className="grid">
+                    <span>{row.campaign_name ?? "Trip pay"}</span>
+                    {row.trip_day ? (
+                      <span className="staff-sub staff-num">
+                        {shortDay(`${row.trip_day}T12:00:00+01:00`)}
+                      </span>
+                    ) : null}
+                  </span>
+                ),
+              },
+              {
+                key: "date",
+                header: words.date,
+                cell: (row) => (
+                  <span className="staff-num">
+                    {shortDay(
+                      state === "paid"
+                        ? row.paid_at
+                        : state === "failed"
+                          ? row.failed_at
+                          : row.sent_at,
+                    ) ?? (state === "sending" ? "Not yet" : "—")}
+                  </span>
+                ),
+              },
+              {
+                key: "by",
+                header: "By",
+                cell: (row) => (row.automatic ? "Automatic" : (row.by_name ?? "—")),
+              },
+              {
+                key: "amount",
+                header: "Amount",
+                align: "end",
+                cell: (row) => (
+                  <span className="staff-num">{moneyFigure(row.amount, row.currency) ?? "—"}</span>
+                ),
+              },
+            ]}
+          />
+        )}
+      </section>
+      {page ? (
+        <Pagination
+          total={page.total}
+          limit={PAGE}
+          offset={offset}
+          hrefFor={(next) => (next ? `${root}&offset=${next}` : root)}
+        />
+      ) : null}
     </>
   );
 }

@@ -68,6 +68,8 @@ from app.models.payout import (
     EarningsLedgerEntryType,
     PayoutCalculation,
     PayoutCalculationStatus,
+    PayoutCorrectionOrder,
+    PayoutCorrectionOrderStatus,
 )
 from app.models.trip import TripSession
 from app.models.trip_analytics import FraudFlag
@@ -81,6 +83,7 @@ from app.services.disbursements import (
     _locked_batch_with_lines,
     _submission_capabilities,
     build_frozen_payout_line,
+    failed_payment_retry_amounts,
     freeze_batch_instruction_set,
 )
 from app.services.fraud_assessments import load_current_successful_assessment
@@ -97,7 +100,11 @@ from app.services.payout_balances import (
 )
 from app.services.payout_operations import _outcome
 from app.services.payouts.common import PAYOUT_V4, lagos_day_for, lagos_day_utc_range
-from app.services.payouts.ledger import _day_trip_overlap, latest_daily_rate_position
+from app.services.payouts.ledger import (
+    _day_trip_overlap,
+    daily_rate_position_from,
+    latest_daily_rate_position,
+)
 
 AUTOMATIC_CURRENCY = "NGN"
 # Separate admission and scan-work bounds: excluded rows do not use admission
@@ -267,6 +274,7 @@ async def scan_automatic_payout_alerts(session: AsyncSession, *, limit: int = 20
         .where(PayoutBatch.approval_mode == PayoutBatchApprovalMode.AUTOMATIC.value)
     )
     created = 0
+    waiting = list(await failed_payment_retry_amounts(session))
     failed = (
         await session.execute(
             select(PayoutBatchLine, EarningsLedgerEntry.driver_profile_id)
@@ -274,7 +282,7 @@ async def scan_automatic_payout_alerts(session: AsyncSession, *, limit: int = 20
             .join(EarningsLedgerEntry, EarningsLedgerEntry.id == PayoutBatchLine.ledger_entry_id)
             .where(
                 PayoutBatch.approval_mode == PayoutBatchApprovalMode.AUTOMATIC.value,
-                PayoutBatchLine.status == PayoutBatchLineStatus.FAILED.value,
+                PayoutBatchLine.id.in_(waiting),
                 ~exists().where(
                     PayoutAutomaticAlert.line_id == PayoutBatchLine.id,
                     PayoutAutomaticAlert.kind == PayoutAutomaticAlertKind.FAILED_PAYMENT.value,
@@ -479,6 +487,20 @@ class _DayPosition:
         return next(iter(self.rates))
 
 
+def day_limit_reason(position: _DayPosition) -> str | None:
+    """Why a day's pay is over the automatic limit, a lasting reason (To pay)."""
+    if position.mixed:
+        return "other_pay_type"
+    if position.missing_binding or not position.rates:
+        return "no_day_rate"
+    if len(position.rates) != 1:
+        return "rates_differ"
+    ceiling = position.ceiling
+    if ceiling is not None and position.earned > ceiling:
+        return "over_daily_limit"
+    return None
+
+
 def _positive_days(amount_by_day: dict) -> dict[date, Decimal]:
     return {
         date.fromisoformat(key): _money(value)
@@ -487,11 +509,8 @@ def _positive_days(amount_by_day: dict) -> dict[date, Decimal]:
     }
 
 
-async def _day_position(
-    session: AsyncSession, *, driver_profile_id: UUID, day: date
-) -> _DayPosition:
-    """Everything the driver earned on one Lagos day, across all campaigns (A4/R5)."""
-    counted_trip_payout = (
+def _counted_trip_payout() -> ColumnElement[bool]:
+    return (
         select(EarningsLedgerEntry.id)
         .where(
             EarningsLedgerEntry.trip_session_id == PayoutCalculation.trip_session_id,
@@ -501,6 +520,12 @@ async def _day_position(
         .correlate(PayoutCalculation)
         .exists()
     )
+
+
+async def _day_position(
+    session: AsyncSession, *, driver_profile_id: UUID, day: date
+) -> _DayPosition:
+    """Everything the driver earned on one Lagos day, across all campaigns (A4/R5)."""
     calculations = (
         await session.scalars(
             select(PayoutCalculation)
@@ -508,11 +533,38 @@ async def _day_position(
             .where(
                 PayoutCalculation.driver_profile_id == driver_profile_id,
                 _day_trip_overlap([day]),
-                counted_trip_payout,
+                _counted_trip_payout(),
             )
             .order_by(PayoutCalculation.calculated_at, PayoutCalculation.id)
         )
     ).all()
+    amounts: dict[UUID, dict] = {}
+    rates: dict[UUID, Decimal | None] = {}
+    for calculation in calculations:
+        if (
+            calculation.formula_version != PAYOUT_V4
+            or calculation.status != PayoutCalculationStatus.CALCULATED.value
+        ):
+            continue
+        _, amounts[calculation.id] = await latest_daily_rate_position(session, calculation)
+        rates[calculation.assignment_id] = await session.scalar(
+            select(AssignmentRuleBinding.daily_rate_naira).where(
+                AssignmentRuleBinding.assignment_id == calculation.assignment_id,
+                AssignmentRuleBinding.formula_version == PAYOUT_V4,
+            )
+        )
+    return _day_position_from(calculations, day=day, amounts=amounts, rates=rates)
+
+
+def _day_position_from(
+    calculations,
+    *,
+    day: date,
+    amounts: dict[UUID, dict],
+    rates: dict[UUID, Decimal | None],
+) -> _DayPosition:
+    """The day position from the day's counted calculations (oldest first),
+    each v4 calculation's latest amounts and its job's day rate."""
     position = _DayPosition()
     for calculation in calculations:
         if calculation.formula_version != PAYOUT_V4:
@@ -520,14 +572,8 @@ async def _day_position(
             continue
         if calculation.status != PayoutCalculationStatus.CALCULATED.value:
             continue
-        _, amount_by_day = await latest_daily_rate_position(session, calculation)
-        position.earned += _money(amount_by_day.get(day.isoformat(), "0"))
-        rate = await session.scalar(
-            select(AssignmentRuleBinding.daily_rate_naira).where(
-                AssignmentRuleBinding.assignment_id == calculation.assignment_id,
-                AssignmentRuleBinding.formula_version == PAYOUT_V4,
-            )
-        )
+        position.earned += _money(amounts[calculation.id].get(day.isoformat(), "0"))
+        rate = rates.get(calculation.assignment_id)
         if rate is None:
             position.missing_binding = True
         else:
@@ -638,17 +684,406 @@ class _Exclusions:
         current["amount"] = f"{_money(current['amount']) + amount:.2f}"
 
 
-async def _clean_reason(  # noqa: C901
+# Why the automatic run leaves an entry Pay would accept. Each reason is
+# lasting (the entry is To pay until a person pays it, REQ-346 round 3 A13) or
+# nightly (the run's own limits for one night; the entry stays Automatic). The
+# To pay list shows the first lasting reason in this order.
+TO_PAY_REASONS: tuple[str, ...] = (
+    "automatic_paused",
+    "new_bank_account",
+    "released_earlier",
+    "flagged",
+    "open_dispute",
+    "adjusted",
+    "not_daily_rate",
+    "not_naira",
+    "rates_differ",
+    "other_pay_type",
+    "no_day_rate",
+    "over_daily_limit",
+)
+NIGHTLY_REASONS: tuple[str, ...] = ("run_cap", "cash_position")
+# The run's stored exclusion keys that are lasting, by To pay reason.
+_LASTING_CLEAN_REASONS = {
+    "not_daily_rate": "not_daily_rate",
+    "adjusted_trip": "adjusted",
+    "fraud_flag": "flagged",
+    "open_dispute": "open_dispute",
+    "new_bank_destination": "new_bank_account",
+}
+
+
+def released_earlier_clause() -> ColumnElement[bool]:
+    """The entry (EarningsLedgerEntry rows) was in an automatic payment that was
+    released unsent: the run never takes it again."""
+    return (
+        select(PayoutBatchLine.id)
+        .join(PayoutBatch, PayoutBatch.id == PayoutBatchLine.batch_id)
+        .where(
+            PayoutBatchLine.ledger_entry_id == EarningsLedgerEntry.id,
+            PayoutBatch.approval_mode == PayoutBatchApprovalMode.AUTOMATIC.value,
+        )
+        .correlate(EarningsLedgerEntry)
+        .exists()
+    )
+
+
+class _LiveFacts:
+    """What the automatic rules read about one entry, read when asked, in the
+    order the rules ask (the run locks what it reads)."""
+
+    def __init__(self, session: AsyncSession, settings: Settings, *, lock: bool) -> None:
+        self.session, self.settings, self.lock = session, settings, lock
+
+    async def released_earlier(self, entry: EarningsLedgerEntry) -> bool:
+        return bool(
+            await self.session.scalar(
+                select(EarningsLedgerEntry.id)
+                .where(EarningsLedgerEntry.id == entry.id, released_earlier_clause())
+                .limit(1)
+            )
+        )
+
+    async def calculation(self, entry: EarningsLedgerEntry) -> PayoutCalculation | None:
+        return await self.session.get(PayoutCalculation, entry.payout_calculation_id)
+
+    async def latest_amounts(self, calculation: PayoutCalculation) -> dict:
+        return (await latest_daily_rate_position(self.session, calculation))[1]
+
+    async def other_entry_on_trip(self, entry: EarningsLedgerEntry) -> bool:
+        return bool(
+            await self.session.scalar(
+                select(EarningsLedgerEntry.id)
+                .where(
+                    EarningsLedgerEntry.trip_session_id == entry.trip_session_id,
+                    EarningsLedgerEntry.id != entry.id,
+                    EarningsLedgerEntry.status != EarningsLedgerEntryStatus.VOIDED.value,
+                )
+                .limit(1)
+            )
+        )
+
+    async def hold_active(self, trip_id: UUID) -> bool:
+        return bool(
+            await self.session.scalar(
+                select(FraudFlag.id)
+                .where(FraudFlag.trip_session_id == trip_id, fraud_hold_active_clause())
+                .limit(1)
+            )
+        )
+
+    async def flagged(self, trip_id: UUID) -> bool:
+        return bool(
+            await self.session.scalar(
+                select(FraudFlag.id).where(FraudFlag.trip_session_id == trip_id).limit(1)
+            )
+        )
+
+    async def open_dispute(self, driver_profile_id: UUID) -> bool:
+        dispute = (
+            select(FraudDispute.id)
+            .where(
+                FraudDispute.driver_profile_id == driver_profile_id,
+                FraudDispute.status == FraudDisputeStatus.OPEN.value,
+            )
+            .limit(1)
+        )
+        return bool(await self.session.scalar(dispute.with_for_update() if self.lock else dispute))
+
+    async def assessment_current(self, trip_id: UUID) -> bool:
+        assessment = await load_current_successful_assessment(
+            self.session, trip_id=trip_id, settings=self.settings, lock_rows=self.lock
+        )
+        return assessment.current
+
+    async def authority(self, entry: EarningsLedgerEntry, payee: Payee) -> tuple | None:
+        try:
+            return await _frozen_payee_authority(self.session, entry, payee)
+        except AppError:
+            return None
+
+    async def paid_before(self, bank_account_version_id: UUID) -> bool:
+        return await bank_account_paid_before(self.session, bank_account_version_id)
+
+    async def day_position(self, driver_profile_id: UUID, day: date) -> _DayPosition:
+        return await _day_position(self.session, driver_profile_id=driver_profile_id, day=day)
+
+
+@dataclass
+class _PreloadedFacts:
+    """The same facts as `_LiveFacts`, read once for many entries without
+    locks (the To pay count and list; see `load_to_pay_facts`)."""
+
+    released: set[UUID]
+    calculations: dict[UUID, PayoutCalculation]
+    trip_entries: dict[UUID, list[EarningsLedgerEntry]]
+    orders: dict[UUID, list[PayoutCorrectionOrder]]
+    held_trips: set[UUID]
+    flagged_trips: set[UUID]
+    disputing: set[UUID]
+    assessments: dict[UUID, bool]
+    authorities: dict[UUID, tuple | None]
+    paid_accounts: set[UUID]
+    days: dict[tuple[UUID, date], _DayPosition]
+
+    async def released_earlier(self, entry: EarningsLedgerEntry) -> bool:
+        return entry.id in self.released
+
+    async def calculation(self, entry: EarningsLedgerEntry) -> PayoutCalculation | None:
+        assert entry.payout_calculation_id is not None
+        return self.calculations.get(entry.payout_calculation_id)
+
+    async def latest_amounts(self, calculation: PayoutCalculation) -> dict:
+        return self._latest_amounts(calculation)
+
+    def _latest_amounts(self, calculation: PayoutCalculation) -> dict:
+        return daily_rate_position_from(
+            calculation,
+            self.trip_entries.get(calculation.trip_session_id, []),
+            self.orders.get(calculation.campaign_id, []),
+        )[1]
+
+    async def other_entry_on_trip(self, entry: EarningsLedgerEntry) -> bool:
+        assert entry.trip_session_id is not None
+        return any(
+            other.id != entry.id and other.status != EarningsLedgerEntryStatus.VOIDED.value
+            for other in self.trip_entries.get(entry.trip_session_id, [])
+        )
+
+    async def hold_active(self, trip_id: UUID) -> bool:
+        return trip_id in self.held_trips
+
+    async def flagged(self, trip_id: UUID) -> bool:
+        return trip_id in self.flagged_trips
+
+    async def open_dispute(self, driver_profile_id: UUID) -> bool:
+        return driver_profile_id in self.disputing
+
+    async def assessment_current(self, trip_id: UUID) -> bool:
+        return self.assessments.get(trip_id, False)
+
+    async def authority(self, entry: EarningsLedgerEntry, payee: Payee) -> tuple | None:
+        return self.authorities.get(payee.id)
+
+    async def paid_before(self, bank_account_version_id: UUID) -> bool:
+        return bank_account_version_id in self.paid_accounts
+
+    async def day_position(self, driver_profile_id: UUID, day: date) -> _DayPosition:
+        return self.days[(driver_profile_id, day)]
+
+
+async def load_to_pay_facts(  # noqa: C901
+    session: AsyncSession,
+    *,
+    entries: list[EarningsLedgerEntry],
+    assessments: dict[UUID, bool],
+    authorities: dict[UUID, tuple | None],
+) -> tuple[_PreloadedFacts, list[EarningsLedgerEntry]]:
+    """Everything `to_pay_reason` reads for these entries, in a fixed number
+    of reads whatever their number. Also returns every ledger entry on the
+    entries' trips (for their money positions)."""
+    entry_ids = [entry.id for entry in entries]
+    trip_ids = {entry.trip_session_id for entry in entries if entry.trip_session_id}
+    drivers = {entry.driver_profile_id for entry in entries}
+    released = set(
+        await session.scalars(
+            select(EarningsLedgerEntry.id).where(
+                EarningsLedgerEntry.id.in_(entry_ids), released_earlier_clause()
+            )
+        )
+    )
+    calculation_ids = {entry.payout_calculation_id for entry in entries}
+    calculations = {
+        row.id: row
+        for row in await session.scalars(
+            select(PayoutCalculation).where(PayoutCalculation.id.in_(calculation_ids - {None}))
+        )
+    }
+    wanted_days: set[tuple[UUID, date]] = set()
+    for entry in entries:
+        calculation = (
+            calculations.get(entry.payout_calculation_id) if entry.payout_calculation_id else None
+        )
+        if calculation is not None:
+            for day in _positive_days(calculation.amount_by_day or {}):
+                wanted_days.add((entry.driver_profile_id, day))
+    day_rows = []
+    if wanted_days:
+        day_rows = (
+            await session.execute(
+                select(PayoutCalculation, TripSession.started_at, TripSession.ended_at)
+                .join(TripSession, TripSession.id == PayoutCalculation.trip_session_id)
+                .where(
+                    PayoutCalculation.driver_profile_id.in_(drivers),
+                    _day_trip_overlap(sorted({day for _, day in wanted_days})),
+                    _counted_trip_payout(),
+                )
+                .order_by(PayoutCalculation.calculated_at, PayoutCalculation.id)
+            )
+        ).all()
+    all_trip_ids = trip_ids | {row[0].trip_session_id for row in day_rows}
+    trip_entries: dict[UUID, list[EarningsLedgerEntry]] = {}
+    every_entry = list(
+        await session.scalars(
+            select(EarningsLedgerEntry)
+            .where(EarningsLedgerEntry.trip_session_id.in_(all_trip_ids))
+            .order_by(EarningsLedgerEntry.id)
+        )
+    )
+    for entry in every_entry:
+        assert entry.trip_session_id is not None
+        trip_entries.setdefault(entry.trip_session_id, []).append(entry)
+    campaign_ids = {row.campaign_id for row in calculations.values()} | {
+        row[0].campaign_id for row in day_rows
+    }
+    orders: dict[UUID, list[PayoutCorrectionOrder]] = {}
+    for order in await session.scalars(
+        select(PayoutCorrectionOrder).where(
+            PayoutCorrectionOrder.campaign_id.in_(campaign_ids),
+            PayoutCorrectionOrder.status == PayoutCorrectionOrderStatus.EXECUTED.value,
+            PayoutCorrectionOrder.executed_at.is_not(None),
+        )
+    ):
+        orders.setdefault(order.campaign_id, []).append(order)
+    held_trips: set[UUID] = set()
+    flagged_trips: set[UUID] = set()
+    for trip_id, active in (
+        await session.execute(
+            select(FraudFlag.trip_session_id, fraud_hold_active_clause()).where(
+                FraudFlag.trip_session_id.in_(trip_ids)
+            )
+        )
+    ).tuples():
+        flagged_trips.add(trip_id)
+        if active:
+            held_trips.add(trip_id)
+    disputing = set(
+        await session.scalars(
+            select(FraudDispute.driver_profile_id).where(
+                FraudDispute.driver_profile_id.in_(drivers),
+                FraudDispute.status == FraudDisputeStatus.OPEN.value,
+            )
+        )
+    )
+    account_ids = [authority[1].id for authority in authorities.values() if authority]
+    paid_accounts = set(
+        await session.scalars(
+            select(PayoutBatchLine.bank_account_version_id).where(
+                PayoutBatchLine.bank_account_version_id.in_(account_ids),
+                PayoutBatchLine.status == PayoutBatchLineStatus.SUCCEEDED.value,
+            )
+        )
+    )
+    facts = _PreloadedFacts(
+        released=released,
+        calculations=calculations,
+        trip_entries=trip_entries,
+        orders=orders,
+        held_trips=held_trips,
+        flagged_trips=flagged_trips,
+        disputing=disputing,
+        assessments=assessments,
+        authorities=authorities,
+        paid_accounts=paid_accounts,
+        days={},
+    )
+    counted = [
+        row[0]
+        for row in day_rows
+        if row[0].formula_version == PAYOUT_V4
+        and row[0].status == PayoutCalculationStatus.CALCULATED.value
+    ]
+    rates = dict(
+        (
+            await session.execute(
+                select(
+                    AssignmentRuleBinding.assignment_id, AssignmentRuleBinding.daily_rate_naira
+                ).where(
+                    AssignmentRuleBinding.assignment_id.in_(
+                        {calculation.assignment_id for calculation in counted}
+                    ),
+                    AssignmentRuleBinding.formula_version == PAYOUT_V4,
+                )
+            )
+        )
+        .tuples()
+        .all()
+    )
+    amounts = {calculation.id: facts._latest_amounts(calculation) for calculation in counted}
+    for driver_profile_id, day in wanted_days:
+        day_start, day_end = lagos_day_utc_range(day)
+        on_day = [
+            calculation
+            for calculation, started_at, ended_at in day_rows
+            if calculation.driver_profile_id == driver_profile_id
+            and started_at < day_end
+            and (ended_at or started_at) >= day_start
+        ]
+        facts.days[(driver_profile_id, day)] = _day_position_from(
+            on_day, day=day, amounts=amounts, rates=rates
+        )
+    return facts, every_entry
+
+
+async def to_pay_reason(
     session: AsyncSession,
     *,
     entry: EarningsLedgerEntry,
     payee: Payee | None,
     settings: Settings,
+    paused: bool,
+    day_positions: dict[tuple[UUID, date], _DayPosition],
+    facts=None,
+) -> str | None:
+    """The lasting reason the automatic run leaves an entry Pay would accept,
+    or None when the run would send it (Automatic). Reads without locks;
+    `facts` may be preloaded for many entries (`load_to_pay_facts`)."""
+    facts = facts or _LiveFacts(session, settings, lock=False)
+    if paused:
+        return "automatic_paused"
+    if entry.currency != AUTOMATIC_CURRENCY:
+        return "not_naira"
+    if entry.entry_type != EarningsLedgerEntryType.TRIP_PAYOUT.value:
+        return "not_daily_rate"
+    if await facts.released_earlier(entry):
+        return "released_earlier"
+    reason, days, _ = await _clean_reason_with(facts, entry=entry, payee=payee)
+    if reason is not None:
+        return _LASTING_CLEAN_REASONS.get(reason)
+    for day in sorted(days):
+        scope = (entry.driver_profile_id, day)
+        if scope not in day_positions:
+            day_positions[scope] = await facts.day_position(entry.driver_profile_id, day)
+        day_reason = day_limit_reason(day_positions[scope])
+        if day_reason is not None:
+            return day_reason
+    return None
+
+
+async def _clean_reason(
+    session: AsyncSession,
+    *,
+    entry: EarningsLedgerEntry,
+    payee: Payee | None,
+    settings: Settings,
+    lock: bool = True,
 ) -> tuple[str | None, dict[date, Decimal], tuple | None]:
-    """(exclusion reason or None, the entry's paid days, payee authority)."""
+    """(exclusion reason or None, the entry's paid days, payee authority).
+
+    The run locks what it reads (`lock`); the To pay list reads without locks."""
+    return await _clean_reason_with(
+        _LiveFacts(session, settings, lock=lock), entry=entry, payee=payee
+    )
+
+
+async def _clean_reason_with(  # noqa: C901
+    facts, *, entry: EarningsLedgerEntry, payee: Payee | None
+) -> tuple[str | None, dict[date, Decimal], tuple | None]:
+    """The one rule for whether an entry is provably clean, over the facts
+    given (read live for the run, preloaded for the To pay read)."""
     if entry.trip_session_id is None or entry.payout_calculation_id is None:
         return "not_daily_rate", {}, None
-    calculation = await session.get(PayoutCalculation, entry.payout_calculation_id)
+    calculation = await facts.calculation(entry)
     if (
         calculation is None
         or calculation.formula_version != PAYOUT_V4
@@ -658,55 +1093,29 @@ async def _clean_reason(  # noqa: C901
     ):
         return "not_daily_rate", {}, None
     days = _positive_days(calculation.amount_by_day or {})
-    _, latest_amounts = await latest_daily_rate_position(session, calculation)
+    latest_amounts = await facts.latest_amounts(calculation)
     if (
         _money(calculation.final_payout) != entry.amount
         or sum(days.values(), Decimal("0.00")) != entry.amount
         or _positive_days(latest_amounts) != days
     ):
         return "adjusted_trip", days, None
-    if await session.scalar(
-        select(EarningsLedgerEntry.id)
-        .where(
-            EarningsLedgerEntry.trip_session_id == entry.trip_session_id,
-            EarningsLedgerEntry.id != entry.id,
-            EarningsLedgerEntry.status != EarningsLedgerEntryStatus.VOIDED.value,
-        )
-        .limit(1)
-    ):
+    if await facts.other_entry_on_trip(entry):
         return "adjusted_trip", days, None
-    if await session.scalar(
-        select(FraudFlag.id)
-        .where(FraudFlag.trip_session_id == entry.trip_session_id, fraud_hold_active_clause())
-        .limit(1)
-    ):
+    if await facts.hold_active(entry.trip_session_id):
         return "fraud_hold", days, None
-    if await session.scalar(
-        select(FraudFlag.id).where(FraudFlag.trip_session_id == entry.trip_session_id).limit(1)
-    ):
+    if await facts.flagged(entry.trip_session_id):
         return "fraud_flag", days, None
-    if await session.scalar(
-        select(FraudDispute.id)
-        .where(
-            FraudDispute.driver_profile_id == entry.driver_profile_id,
-            FraudDispute.status == FraudDisputeStatus.OPEN.value,
-        )
-        .limit(1)
-        .with_for_update()
-    ):
+    if await facts.open_dispute(entry.driver_profile_id):
         return "open_dispute", days, None
-    assessment = await load_current_successful_assessment(
-        session, trip_id=entry.trip_session_id, settings=settings, lock_rows=True
-    )
-    if not assessment.current:
+    if not await facts.assessment_current(entry.trip_session_id):
         return "assessment_not_current", days, None
     if payee is None:
         return "payee_unverified", days, None
-    try:
-        authority = await _frozen_payee_authority(session, entry, payee)
-    except AppError:
+    authority = await facts.authority(entry, payee)
+    if authority is None:
         return "payee_unverified", days, None
-    if not await bank_account_paid_before(session, authority[1].id):
+    if not await facts.paid_before(authority[1].id):
         return "new_bank_destination", days, None
     return None, days, authority
 
@@ -765,13 +1174,11 @@ async def run_automatic_payouts(  # noqa: C901
         )
         return {"outcome": "provider_unavailable", "period": period}
 
-    earlier_automatic_line = (
+    earlier_line = (
         select(PayoutBatchLine.id)
-        .join(PayoutBatch, PayoutBatch.id == PayoutBatchLine.batch_id)
         .where(
             PayoutBatchLine.ledger_entry_id == EarningsLedgerEntry.id,
-            (PayoutBatch.approval_mode == PayoutBatchApprovalMode.AUTOMATIC.value)
-            | (PayoutBatchLine.reservation_active.is_(True))
+            (PayoutBatchLine.reservation_active.is_(True))
             | (PayoutBatchLine.status == PayoutBatchLineStatus.FAILED.value),
         )
         .correlate(EarningsLedgerEntry)
@@ -796,7 +1203,8 @@ async def run_automatic_payouts(  # noqa: C901
             EarningsLedgerEntry.currency == AUTOMATIC_CURRENCY,
             EarningsLedgerEntry.trip_session_id.is_not(None),
             PayoutCalculation.formula_version == PAYOUT_V4,
-            ~earlier_automatic_line,
+            ~earlier_line,
+            ~released_earlier_clause(),
             ~exists().where(
                 FraudDispute.driver_profile_id == EarningsLedgerEntry.driver_profile_id,
                 FraudDispute.status == FraudDisputeStatus.OPEN.value,
@@ -919,7 +1327,7 @@ async def run_automatic_payouts(  # noqa: C901
                         ceiling is not None
                         and driver_cash.get(day, Decimal("0.00")) + days[day] > ceiling
                     )
-                    if ceiling is None or position.earned > ceiling or over_cash:
+                    if day_limit_reason(position) is not None or over_cash:
                         reason = "daily_limit"
                         await raise_alert(
                             session,
@@ -1364,6 +1772,7 @@ async def automatic_payout_status(
         await session.scalar(
             select(func.count(PayoutAutomaticAlert.id)).where(
                 PayoutAutomaticAlert.resolved_at.is_(None),
+                PayoutAutomaticAlert.kind != PayoutAutomaticAlertKind.FAILED_PAYMENT.value,
                 alert_department_expression().in_([owner.value for owner in alert_owners]),
             )
         )
@@ -1449,9 +1858,15 @@ async def list_automatic_payout_alerts(
     oldest_first: bool = False,
     owners: frozenset[StaffDepartment] | None = None,
 ) -> dict[str, object]:
-    """`owners` limits rows to alerts those departments own (REQ-346 R4)."""
+    """`owners` limits rows to alerts those departments own (REQ-346 R4). A
+    failed payment is listed once, in Problems' failed payments, never as an
+    alert (REQ-346 round 3 F10); `alert_id` still reads any alert."""
     _page(limit, offset)
     query = select(PayoutAutomaticAlert)
+    if alert_id is None:
+        query = query.where(
+            PayoutAutomaticAlert.kind != PayoutAutomaticAlertKind.FAILED_PAYMENT.value
+        )
     if owners is not None:
         query = query.where(alert_department_expression().in_([o.value for o in owners]))
     if alert_id is not None:

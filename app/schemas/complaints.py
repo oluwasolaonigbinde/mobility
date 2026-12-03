@@ -51,6 +51,12 @@ class StaffComplaintReplyCreate(ComplaintMessageCreate):
     resolve: bool = False
 
 
+class KeepRunningCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    client_request_id: UUID
+
+
 class StaffComplaintUpdate(BaseModel):
     """An omitted status is a valid no-op."""
 
@@ -115,9 +121,19 @@ class StaffComplaintSummaryRead(BaseModel):
     driver_profile_id: UUID | None
     advertiser_organization_id: UUID | None
     party_name: str
+    campaign_id: UUID | None
+    with_operations: bool = Field(
+        description="A cancellation request Operations holds now (the cancellation_requests list)"
+    )
     reference_type: ComplaintReferenceType | None
     reference_id: UUID | None
     reference_label: str | None
+    preview: str | None = Field(
+        description=(
+            "The latest message as one short line (whitespace collapsed, at most 120 "
+            "characters), so two conversations on the same topic can be told apart"
+        )
+    )
     revision: int
     created_at: datetime
     last_message_at: datetime

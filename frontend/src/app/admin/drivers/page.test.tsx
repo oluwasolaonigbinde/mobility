@@ -50,32 +50,10 @@ it("opens on Applied and keeps the search in paging", async () => {
   );
 });
 
-it("keeps Finance's bank checks to that set through search and paging", async () => {
-  render(await page({ review: "bank_check", q: "Tobi", offset: "25" }));
-  expect(mocks.get).toHaveBeenCalledExactlyOnceWith("/api/v1/admin/drivers", {
-    params: { query: { review: "bank_check", q: "Tobi", limit: 25, offset: 25 } },
-  });
-  expect(screen.getByRole("link", { name: "Bank checks" })).toHaveAttribute("aria-current", "page");
-  expect(screen.getByRole("link", { name: "Bank checks" })).toHaveAttribute(
-    "href",
-    "/admin/drivers?review=bank_check",
-  );
-  expect(screen.getByRole("link", { name: /Next/ })).toHaveAttribute(
-    "href",
-    "/admin/drivers?review=bank_check&q=Tobi&offset=50",
-  );
-  expect(screen.getByRole("link", { name: /Prev/ })).toHaveAttribute(
-    "href",
-    "/admin/drivers?review=bank_check&q=Tobi",
-  );
-  expect(document.querySelector('input[name="review"]')).toHaveValue("bank_check");
-  expect(screen.getByRole("columnheader", { name: "Waiting since" })).toBeVisible();
-});
-
-it("shows the bank checks tab only to a login that checks bank details", async () => {
-  mocks.can.mockImplementation(((cap: string) => cap !== "bank.manage") as () => boolean);
-  render(await page({}));
+it("has no Bank checks tab: they live under Driver payouts", async () => {
+  render(await page({ review: "bank_check" }));
   expect(screen.queryByRole("link", { name: "Bank checks" })).toBeNull();
+  expect(mocks.get.mock.calls[0]?.[1].params.query).toMatchObject({ stage: "applied" });
 });
 
 it.each([

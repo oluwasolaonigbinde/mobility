@@ -5,12 +5,12 @@ from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from uuid import UUID, uuid4
 
-from sqlalchemy import String, case, cast, func, or_, select
+from sqlalchemy import ColumnElement, String, and_, case, cast, exists, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+from sqlalchemy.orm import aliased
 from starlette import status
 
-from app.adapters.crypto import EnvelopeCryptoProvider
 from app.adapters.disbursement import (
     DisbursementAdapter,
     DisbursementInstruction,
@@ -66,12 +66,14 @@ from app.services.fraud_holds import (
     lock_fraud_hold_scope,
     lock_fraud_hold_scopes,
 )
-from app.services.payees import read_verified_bank_account
 from app.services.payout_balances import (
+    TripMoneyPosition,
     allocate_payout_recovery,
     lock_driver_money_scope,
     trip_money_position,
+    trip_money_positions,
 )
+from app.services.payout_rule_serialization import database_clock
 from app.services.route_replay import route_replay_config_fingerprint
 
 DISBURSEMENT_CLAIM_LEASE = timedelta(minutes=2)
@@ -209,6 +211,28 @@ async def _frozen_payee_authority(
         .order_by(PayeeBankAccountVersion.version.desc())
         .limit(1)
     )
+    verified = (
+        account_version is not None
+        and payee_version is not None
+        and account_version.payee_version_id == payee_version.id
+        and await session.scalar(
+            select(PayeeBankAccountPayoutVerification.id).where(
+                PayeeBankAccountPayoutVerification.bank_account_version_id == account_version.id
+            )
+        )
+        is not None
+    )
+    return payee_authority_from(payee_version, account_version, verified=verified)
+
+
+def payee_authority_from(
+    payee_version: PayeeVersion | None,
+    account_version: PayeeBankAccountVersion | None,
+    *,
+    verified: bool,
+) -> tuple[PayeeVersion, PayeeBankAccountVersion]:
+    """The payee's current version and its current checked bank account, or
+    the refusal (one rule for Pay, the automatic run and the To pay read)."""
     if payee_version is None or account_version is None:
         raise _error(
             "PAYOUT_BANK_ACCOUNT_MISSING",
@@ -219,17 +243,65 @@ async def _frozen_payee_authority(
             "PAYOUT_PAYEE_VERSION_STALE",
             "The verified account does not bind the current payee version",
         )
-    payout_verification = await session.scalar(
-        select(PayeeBankAccountPayoutVerification.id).where(
-            PayeeBankAccountPayoutVerification.bank_account_version_id == account_version.id
-        )
-    )
-    if payout_verification is None:
+    if not verified:
         raise _error(
             "PAYOUT_BANK_ACCOUNT_UNVERIFIED",
             "The current bank-account version has no authorized payout verification",
         )
     return payee_version, account_version
+
+
+async def frozen_payee_authorities(
+    session: AsyncSession, payee_ids: set[UUID]
+) -> dict[UUID, tuple[PayeeVersion, PayeeBankAccountVersion] | None]:
+    """`_frozen_payee_authority` for many payees in three reads, without
+    locks: each payee's authority, or None where Pay would refuse it."""
+    if not payee_ids:
+        return {}
+    payee_versions = {
+        row.payee_id: row
+        for row in await session.scalars(
+            select(PayeeVersion)
+            .where(PayeeVersion.payee_id.in_(payee_ids))
+            .order_by(PayeeVersion.payee_id, PayeeVersion.version.desc())
+            .distinct(PayeeVersion.payee_id)
+        )
+    }
+    account_versions = {
+        payee_id: version
+        for payee_id, version in (
+            await session.execute(
+                select(PayeeBankAccount.payee_id, PayeeBankAccountVersion)
+                .join(
+                    PayeeBankAccount, PayeeBankAccount.id == PayeeBankAccountVersion.bank_account_id
+                )
+                .where(PayeeBankAccount.payee_id.in_(payee_ids))
+                .order_by(PayeeBankAccount.payee_id, PayeeBankAccountVersion.version.desc())
+                .distinct(PayeeBankAccount.payee_id)
+            )
+        ).tuples()
+    }
+    verified = set(
+        await session.scalars(
+            select(PayeeBankAccountPayoutVerification.bank_account_version_id).where(
+                PayeeBankAccountPayoutVerification.bank_account_version_id.in_(
+                    [version.id for version in account_versions.values()]
+                )
+            )
+        )
+    )
+    authorities: dict[UUID, tuple[PayeeVersion, PayeeBankAccountVersion] | None] = {}
+    for payee_id in payee_ids:
+        account_version = account_versions.get(payee_id)
+        try:
+            authorities[payee_id] = payee_authority_from(
+                payee_versions.get(payee_id),
+                account_version,
+                verified=account_version is not None and account_version.id in verified,
+            )
+        except AppError:
+            authorities[payee_id] = None
+    return authorities
 
 
 def build_frozen_payout_line(
@@ -778,7 +850,19 @@ async def _final_payout_authority(  # noqa: C901
     for line in lines:
         intent = intents_by_line.get(line.id)
         if line.status != PayoutBatchLineStatus.RESERVED.value:
-            if intent is not None and intent.state != PayoutSubmissionIntentState.RESOLVED.value:
+            # A line voided before it was ever sent (a correction on its trip)
+            # is finished with a cancelled intent; the rest of the run still
+            # goes out.
+            cancelled_before_sending = (
+                line.status == PayoutBatchLineStatus.VOID.value
+                and intent is not None
+                and intent.state == PayoutSubmissionIntentState.CANCELLED.value
+            )
+            if (
+                intent is not None
+                and intent.state != PayoutSubmissionIntentState.RESOLVED.value
+                and not cancelled_before_sending
+            ):
                 raise _error(
                     "PAYOUT_SUBMISSION_INTENT_CONFLICT",
                     "A provider-final payout line has unresolved submission authority",
@@ -1225,6 +1309,19 @@ async def claim_payout_submission_intent(  # noqa: C901
         else:
             return None
         if action == PayoutSubmissionClaimAction.SUBMIT and inactive_authority_error is not None:
+            # REQ-346 round 3 A13(3): the person who paid no longer holds
+            # Finance. Payments of this run never handed to the provider are
+            # cancelled, so the pay is reachable again by a current Finance
+            # login; one that may have reached the provider keeps waiting.
+            if await _cancel_never_sent_lines(
+                session,
+                batch=batch,
+                lines=lines,
+                intents_by_line=intents_by_line,
+                inactive_ids=inactive_authority_ids,
+            ):
+                await session.commit()
+                return None
             raise inactive_authority_error
         if action == PayoutSubmissionClaimAction.SUBMIT and automatic_blocker is not None:
             if automatic_blocker == "actor_invalid":
@@ -1308,6 +1405,53 @@ async def claim_payout_submission_intent(  # noqa: C901
             instruction={str(key): str(value) for key, value in intent.instruction.items()},
             instruction_fingerprint=intent.instruction_fingerprint,
         )
+
+
+async def _cancel_never_sent_lines(
+    session: AsyncSession,
+    *,
+    batch: PayoutBatch,
+    lines: tuple[PayoutBatchLine, ...],
+    intents_by_line: dict[UUID, PayoutSubmissionIntent],
+    inactive_ids: list[UUID],
+) -> bool:
+    """Cancel the batch's lines whose intent was never claimed (no attempt at
+    all, so no provider call can have happened). Callers hold the batch, line
+    and intent locks."""
+    attempted = set(
+        await session.scalars(
+            select(PayoutSubmissionAttempt.intent_id).where(
+                PayoutSubmissionAttempt.intent_id.in_(
+                    [intent.id for intent in intents_by_line.values()]
+                )
+            )
+        )
+    )
+    cancelled_at = _aware_utc(await database_clock(session))
+    cancelled = [
+        line
+        for line in lines
+        if (intent := intents_by_line.get(line.id)) is not None
+        and intent.id not in attempted
+        and _cancel_uncalled_line(line, intent, cancelled_at=cancelled_at)
+    ]
+    if not cancelled:
+        return False
+    batch.status = _derive_batch_status(lines)
+    await session.flush()
+    await create_audit_event(
+        session,
+        actor_user_id=None,
+        action="worker.payout_submission.cancelled",
+        entity_type="payout_batch",
+        entity_id=str(batch.id),
+        metadata={
+            "reason": "payer_no_longer_authorized",
+            "line_ids": [str(line.id) for line in cancelled],
+            "inactive_batch_authority_user_ids": [str(item) for item in inactive_ids],
+        },
+    )
+    return True
 
 
 def _clear_disbursement_claim(intent: PayoutSubmissionIntent) -> None:
@@ -2302,262 +2446,161 @@ async def poll_payout_line(
     )
 
 
-async def retry_failed_payout_lines(  # noqa: C901
+async def retry_failed_payout_line(  # noqa: C901
     session: AsyncSession,
     *,
-    batch_id: UUID,
+    line_id: UUID,
     actor_user_id: UUID,
     adapter: DisbursementAdapter,
-    reason: str,
 ) -> tuple[PayoutBatch, tuple[PayoutBatchLine, ...]]:
+    """Send one provider-verified failed payment again, approved and queued in
+    one step, to the driver's current checked bank account, same or new
+    (REQ-346 round 3, D183). One retry per failure: the unique predecessor.
+    A successor cancelled before it was ever sent does not use the retry; the
+    new payment chains from it."""
     await require_active_admin(session, actor_user_id, capability=Capability.PAYOUTS_PREPARE)
-    reason = _reason(reason)
-    trip_ids = tuple(
-        await session.scalars(
-            select(EarningsLedgerEntry.trip_session_id)
-            .join(
-                PayoutBatchLine,
-                PayoutBatchLine.ledger_entry_id == EarningsLedgerEntry.id,
-            )
-            .where(
-                PayoutBatchLine.batch_id == batch_id,
-                EarningsLedgerEntry.trip_session_id.is_not(None),
-            )
-            .distinct()
+    stub = (
+        await session.execute(
+            select(PayoutBatchLine.batch_id, EarningsLedgerEntry.trip_session_id)
+            .join(EarningsLedgerEntry, EarningsLedgerEntry.id == PayoutBatchLine.ledger_entry_id)
+            .where(PayoutBatchLine.id == line_id)
         )
-    )
-    await lock_fraud_hold_scopes(session, trip_ids)
-    batch, lines = await _locked_batch_with_lines(session, batch_id)
-    failed_lines = tuple(line for line in lines if line.status == PayoutBatchLineStatus.FAILED)
-    if not failed_lines:
-        raise _error("PAYOUT_FAILED_LINES_MISSING", "The batch has no failed lines to retry")
-    if any(
-        line.status
-        in {
-            PayoutBatchLineStatus.RESERVED.value,
-            PayoutBatchLineStatus.SUBMITTED.value,
-        }
-        for line in lines
-    ):
+    ).one_or_none()
+    if stub is None:
         raise _error(
-            "PAYOUT_UNRESOLVED_LINES_REMAIN",
-            "Every provider-visible line must resolve before replacement authorization",
+            "PAYOUT_LINE_NOT_FOUND",
+            "Payout line was not found",
+            http_status=status.HTTP_404_NOT_FOUND,
         )
-    _assert_frozen(batch, lines)
+    if stub.trip_session_id is not None:
+        await lock_fraud_hold_scopes(session, (stub.trip_session_id,))
+    _, lines = await _locked_batch_with_lines(session, stub.batch_id)
+    predecessor = next(line for line in lines if line.id == line_id)
+    if (
+        predecessor.status != PayoutBatchLineStatus.FAILED.value
+        or predecessor.reservation_active
+        or stub.trip_session_id is None
+    ):
+        raise _error("PAYOUT_LINE_NOT_FAILED", "Only a payment the bank returned can be retried")
     _submission_capabilities(adapter)
-    if any(line.reservation_active for line in failed_lines):
-        raise _error(
-            "PAYOUT_TERMINAL_FAILURE_NOT_RELEASED",
-            "A terminally failed payout still has an active reservation",
+    tail = predecessor
+    while True:
+        child = await session.scalar(
+            select(PayoutBatchLine)
+            .where(PayoutBatchLine.predecessor_line_id == tail.id)
+            .with_for_update()
         )
-    existing_children = tuple(
-        (
-            await session.scalars(
-                select(PayoutBatchLine)
-                .where(PayoutBatchLine.predecessor_line_id.in_([line.id for line in failed_lines]))
-                .order_by(PayoutBatchLine.id)
-                .with_for_update()
+        if child is None:
+            break
+        if child.status != PayoutBatchLineStatus.VOID.value:
+            raise _error("PAYOUT_LINE_ALREADY_RETRIED", "This payment was already sent again")
+        tail = child
+    entry_stub = (
+        await session.execute(
+            select(EarningsLedgerEntry.driver_profile_id, EarningsLedgerEntry.currency).where(
+                EarningsLedgerEntry.id == predecessor.ledger_entry_id
             )
-        ).all()
+        )
+    ).one()
+    await lock_driver_money_scope(
+        session, driver_profile_id=entry_stub.driver_profile_id, currency=entry_stub.currency
     )
-    if existing_children:
-        if (
-            len(existing_children) != len(failed_lines)
-            or len({line.batch_id for line in existing_children}) != 1
-            or {line.predecessor_line_id for line in existing_children}
-            != {line.id for line in failed_lines}
-        ):
-            raise _error(
-                "PAYOUT_REPLACEMENT_CONFLICT",
-                "The failed payout lines do not share one immutable replacement",
-            )
-        replacement_batch_id = existing_children[0].batch_id
-        return await _locked_batch_with_lines(session, replacement_batch_id)
-
-    stubs = tuple(
-        (
-            await session.execute(
-                select(
-                    EarningsLedgerEntry.id,
-                    EarningsLedgerEntry.trip_session_id,
-                    EarningsLedgerEntry.driver_profile_id,
-                    EarningsLedgerEntry.currency,
-                ).where(EarningsLedgerEntry.id.in_([line.ledger_entry_id for line in failed_lines]))
-            )
-        ).all()
+    entry = await session.scalar(
+        select(EarningsLedgerEntry)
+        .where(EarningsLedgerEntry.id == predecessor.ledger_entry_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
     )
-    if len(stubs) != len(failed_lines) or any(stub.trip_session_id is None for stub in stubs):
-        raise _error("PAYOUT_REPLACEMENT_CONFLICT", "Replacement ledger authority is missing")
-    for driver_profile_id, currency in sorted(
-        {(stub.driver_profile_id, stub.currency) for stub in stubs},
-        key=lambda item: (str(item[0]), item[1]),
+    if (
+        entry is None
+        or entry.status != EarningsLedgerEntryStatus.AVAILABLE.value
+        or entry.entry_type == EarningsLedgerEntryType.REVERSAL.value
+        or not Decimal("0.00") < predecessor.amount <= entry.amount
+        or entry.currency != predecessor.currency
+        or entry.trip_session_id is None
     ):
-        await lock_driver_money_scope(
-            session,
-            driver_profile_id=driver_profile_id,
-            currency=currency,
+        raise _error(
+            "PAYOUT_REPLACEMENT_CONFLICT",
+            "A failed payout no longer has its original available ledger authority",
         )
-    ledgers = tuple(
-        (
-            await session.scalars(
-                select(EarningsLedgerEntry)
-                .where(EarningsLedgerEntry.id.in_([line.ledger_entry_id for line in failed_lines]))
-                .order_by(EarningsLedgerEntry.id)
-                .with_for_update()
-            )
-        ).all()
+    assessment = await load_current_successful_assessment(
+        session, trip_id=entry.trip_session_id, settings=get_settings(), lock_rows=True
     )
-    ledgers_by_id = {entry.id: entry for entry in ledgers}
-    for trip_id in sorted({entry.trip_session_id for entry in ledgers}, key=str):
-        assessment = await load_current_successful_assessment(
-            session, trip_id=trip_id, settings=get_settings(), lock_rows=True
+    if not assessment.current:
+        raise _error(
+            "PAYOUT_ASSESSMENT_NOT_CURRENT",
+            "A replacement entry lacks a current successful fraud assessment",
         )
-        if not assessment.current:
-            raise _error(
-                "PAYOUT_ASSESSMENT_NOT_CURRENT",
-                "A replacement entry lacks a current successful fraud assessment",
-            )
-    payees = tuple(
-        (
-            await session.scalars(
-                select(Payee)
-                .where(
-                    Payee.payee_type == "driver",
-                    Payee.subject_id.in_({entry.driver_profile_id for entry in ledgers}),
-                )
-                .order_by(Payee.id)
-                .with_for_update()
-            )
-        ).all()
+    payee = await session.scalar(
+        select(Payee)
+        .where(
+            Payee.payee_type == "driver",
+            Payee.subject_id == entry.driver_profile_id,
+            Payee.tenant_id == entry.driver_user_id,
+        )
+        .with_for_update()
     )
-    payees_by_subject = {(payee.subject_id, payee.tenant_id): payee for payee in payees}
+    if payee is None:
+        raise _error("PAYOUT_PAYEE_MISSING", "The ledger entry has no pilot payee")
     await session.execute(
         select(PayeeBankAccount.id)
-        .where(PayeeBankAccount.payee_id.in_([payee.id for payee in payees]))
+        .where(PayeeBankAccount.payee_id == payee.id)
         .order_by(PayeeBankAccount.id)
         .with_for_update()
     )
+    held = await session.scalar(
+        select(FraudFlag.id)
+        .where(FraudFlag.trip_session_id == entry.trip_session_id, fraud_hold_active_clause())
+        .limit(1)
+    )
+    if held is not None:
+        raise _error("PAYOUT_ENTRY_HELD", "A failed payout now has an active fraud hold")
+    payee_version, account_version = await _frozen_payee_authority(session, entry, payee)
+    position = await trip_money_position(
+        session, trip_session_id=entry.trip_session_id, currency=entry.currency
+    )
+    amount = min(predecessor.amount, position.batch_payable)
+    if amount <= 0:
+        raise _error("PAYOUT_ENTRY_INELIGIBLE", "This trip has no unpaid cash authority")
     replacement = PayoutBatch(
         id=uuid4(),
         status=PayoutBatchStatus.RESERVED.value,
-        currency=batch.currency,
+        currency=entry.currency,
         total_amount=Decimal("0.00"),
         created_by_user_id=actor_user_id,
     )
-    settings = get_settings()
-    crypto = EnvelopeCryptoProvider(
-        keys=settings.payout_crypto_keys, active_key_version=settings.payout_crypto_key_version
+    instruction = {
+        "ledger_entry_id": str(entry.id),
+        "payee_version_id": str(payee_version.id),
+        "bank_account_version_id": str(account_version.id),
+        "amount": f"{amount:.2f}",
+        "currency": entry.currency,
+    }
+    instruction_fingerprint = _fingerprint(instruction)
+    line = PayoutBatchLine(
+        batch_id=replacement.id,
+        ledger_entry_id=entry.id,
+        predecessor_line_id=tail.id,
+        payee_version_id=payee_version.id,
+        bank_account_version_id=account_version.id,
+        amount=amount,
+        currency=entry.currency,
+        instruction=instruction,
+        instruction_fingerprint=instruction_fingerprint,
+        idempotency_key=_line_idempotency_key(
+            batch_id=replacement.id,
+            instruction_fingerprint=instruction_fingerprint,
+            predecessor_line_id=tail.id,
+        ),
+        status=PayoutBatchLineStatus.RESERVED.value,
+        reservation_active=True,
     )
-    replacement_lines: list[PayoutBatchLine] = []
-    remaining_by_trip: dict[UUID, Decimal] = {}
-    for predecessor in failed_lines:
-        entry = ledgers_by_id.get(predecessor.ledger_entry_id)
-        if (
-            entry is None
-            or entry.status != EarningsLedgerEntryStatus.AVAILABLE.value
-            or entry.entry_type == EarningsLedgerEntryType.REVERSAL.value
-            or not Decimal("0.00") < predecessor.amount <= entry.amount
-            or entry.currency != predecessor.currency
-        ):
-            raise _error(
-                "PAYOUT_REPLACEMENT_CONFLICT",
-                "A failed payout no longer has its original available ledger authority",
-            )
-        assert entry.trip_session_id is not None  # Checked on the locked source stubs.
-        held = await session.scalar(
-            select(FraudFlag.id)
-            .where(
-                FraudFlag.trip_session_id == entry.trip_session_id,
-                fraud_hold_active_clause(),
-            )
-            .limit(1)
-        )
-        if held is not None:
-            raise _error("PAYOUT_ENTRY_HELD", "A failed payout now has an active fraud hold")
-        payee = payees_by_subject.get((entry.driver_profile_id, entry.driver_user_id))
-        if payee is None:
-            raise _error("PAYOUT_PAYEE_MISSING", "The ledger entry has no pilot payee")
-        payee_version, account_version = await _frozen_payee_authority(session, entry, payee)
-        if account_version.id == predecessor.bank_account_version_id:
-            raise _error(
-                "PAYOUT_RESOLVED_LINES_NOT_RETRYABLE",
-                "A replacement requires a newer verified bank-account version",
-            )
-        previous_destination = await read_verified_bank_account(
-            session,
-            bank_account_version_id=predecessor.bank_account_version_id,
-            actor_user_id=actor_user_id,
-            crypto=crypto,
-            purpose="payout_replacement_destination",
-            capability=Capability.PAYOUTS_PREPARE,
-        )
-        current_destination = await read_verified_bank_account(
-            session,
-            bank_account_version_id=account_version.id,
-            actor_user_id=actor_user_id,
-            crypto=crypto,
-            purpose="payout_replacement_destination",
-            capability=Capability.PAYOUTS_PREPARE,
-        )
-        if (previous_destination.bank_code, previous_destination.account_number) == (
-            current_destination.bank_code,
-            current_destination.account_number,
-        ):
-            raise _error(
-                "PAYOUT_RESOLVED_LINES_NOT_RETRYABLE",
-                "A replacement requires a different verified bank destination",
-            )
-        if entry.trip_session_id not in remaining_by_trip:
-            position = await trip_money_position(
-                session,
-                trip_session_id=entry.trip_session_id,
-                currency=entry.currency,
-            )
-            remaining_by_trip[entry.trip_session_id] = position.batch_payable
-        amount = min(predecessor.amount, remaining_by_trip[entry.trip_session_id])
-        if amount <= 0:
-            raise _error("PAYOUT_ENTRY_INELIGIBLE", "This trip has no unpaid cash authority")
-        remaining_by_trip[entry.trip_session_id] -= amount
-        instruction = {
-            "ledger_entry_id": str(entry.id),
-            "payee_version_id": str(payee_version.id),
-            "bank_account_version_id": str(account_version.id),
-            "amount": f"{amount:.2f}",
-            "currency": entry.currency,
-        }
-        instruction_fingerprint = _fingerprint(instruction)
-        replacement_lines.append(
-            PayoutBatchLine(
-                batch_id=replacement.id,
-                ledger_entry_id=entry.id,
-                predecessor_line_id=predecessor.id,
-                payee_version_id=payee_version.id,
-                bank_account_version_id=account_version.id,
-                amount=amount,
-                currency=entry.currency,
-                instruction=instruction,
-                instruction_fingerprint=instruction_fingerprint,
-                idempotency_key=_line_idempotency_key(
-                    batch_id=replacement.id,
-                    instruction_fingerprint=instruction_fingerprint,
-                    predecessor_line_id=predecessor.id,
-                ),
-                status=PayoutBatchLineStatus.RESERVED.value,
-                reservation_active=True,
-            )
-        )
-    replacement.total_amount = sum((line.amount for line in replacement_lines), Decimal("0.00"))
-    replacement.instruction_set_fingerprint = _fingerprint(
-        {
-            "currency": replacement.currency,
-            "total_amount": f"{replacement.total_amount:.2f}",
-            "line_fingerprints": sorted(line.instruction_fingerprint for line in replacement_lines),
-        }
-    )
+    freeze_batch_instruction_set(replacement, [line])
     try:
         async with session.begin_nested():
             session.add(replacement)
-            session.add_all(replacement_lines)
+            await session.flush()
+            session.add(line)
             await session.flush()
     except IntegrityError as exc:
         constraint = integrity_constraint_name(exc)
@@ -2566,10 +2609,7 @@ async def retry_failed_payout_lines(  # noqa: C901
             "uq_payout_batch_lines_predecessor",
         }:
             raise
-        raise _error(
-            "PAYOUT_REPLACEMENT_CONFLICT",
-            "Another replacement already owns this failed payout",
-        ) from exc
+        raise _error("PAYOUT_LINE_ALREADY_RETRIED", "This payment was already sent again") from exc
     await create_audit_event(
         session,
         actor_user_id=actor_user_id,
@@ -2577,13 +2617,259 @@ async def retry_failed_payout_lines(  # noqa: C901
         entity_type="payout_batch",
         entity_id=str(replacement.id),
         metadata={
-            "reason": reason,
-            "predecessor_batch_id": str(batch.id),
-            "predecessor_line_ids": [str(line.id) for line in failed_lines],
-            "line_count": len(replacement_lines),
+            "reason": PAY_REASON,
+            "predecessor_batch_id": str(predecessor.batch_id),
+            "line_id": str(predecessor.id),
+            "predecessor_line_ids": [str(tail.id)],
+            "line_count": 1,
         },
     )
-    return replacement, tuple(replacement_lines)
+    await approve_payout_batch(
+        session, batch_id=replacement.id, actor_user_id=actor_user_id, reason=PAY_REASON
+    )
+    batch, queued = await submit_payout_batch(
+        session, batch_id=replacement.id, actor_user_id=actor_user_id, adapter=adapter
+    )
+    await _close_failed_payment_alerts(session, line_id=predecessor.id, actor_user_id=actor_user_id)
+    return batch, queued
+
+
+async def _close_failed_payment_alerts(
+    session: AsyncSession, *, line_id: UUID, actor_user_id: UUID
+) -> None:
+    from app.models.disbursement import PayoutAutomaticAlert, PayoutAutomaticAlertKind
+
+    alerts = (
+        await session.scalars(
+            select(PayoutAutomaticAlert)
+            .where(
+                PayoutAutomaticAlert.line_id == line_id,
+                PayoutAutomaticAlert.kind == PayoutAutomaticAlertKind.FAILED_PAYMENT.value,
+                PayoutAutomaticAlert.resolved_at.is_(None),
+            )
+            .with_for_update()
+        )
+    ).all()
+    for alert in alerts:
+        alert.resolved_by_user_id = actor_user_id
+        alert.resolved_at = datetime.now(UTC)
+        alert.resolution_note = "Sent again"
+        await session.flush()
+        await create_audit_event(
+            session,
+            actor_user_id=actor_user_id,
+            action="admin.payout_automatic_alert.resolved",
+            entity_type="payout_automatic_alert",
+            entity_id=str(alert.id),
+            metadata={"kind": alert.kind, "note": "Sent again"},
+        )
+
+
+def failed_payment_clause() -> ColumnElement[bool]:
+    """A failed payment waiting for Finance (PayoutBatchLine rows): the bank
+    returned it, its pay is still unpaid, and its retry is unused (no later
+    payment for the same pay except ones cancelled before sending). One rule
+    for the `failed_payments` source, the Overview, Problems and the alert scan
+    (REQ-346 round 3 A3)."""
+    later = aliased(PayoutBatchLine)
+    return and_(
+        PayoutBatchLine.status == PayoutBatchLineStatus.FAILED.value,
+        PayoutBatchLine.reservation_active.is_(False),
+        exists()
+        .where(
+            EarningsLedgerEntry.id == PayoutBatchLine.ledger_entry_id,
+            EarningsLedgerEntry.status == EarningsLedgerEntryStatus.AVAILABLE.value,
+        )
+        .correlate_except(EarningsLedgerEntry),
+        ~exists()
+        .where(
+            later.ledger_entry_id == PayoutBatchLine.ledger_entry_id,
+            later.id != PayoutBatchLine.id,
+            later.created_at > PayoutBatchLine.created_at,
+            later.status != PayoutBatchLineStatus.VOID.value,
+        )
+        .correlate_except(later),
+    )
+
+
+async def failed_payment_retry_amounts(session: AsyncSession) -> dict[UUID, Decimal]:
+    """Rule A3 in full: each failed payment waiting for Finance, with what
+    Retry would send now. That is the payment's amount capped at its trip's
+    unpaid pay, as `retry_failed_payout_line` caps it; a failed payment whose
+    trip has no unpaid pay left (a correction took it) is not waiting. The
+    `failed_payments` source, the Overview, Problems and the alert scan all
+    read this. A fixed number of reads, whatever the number of payments."""
+    rows = (
+        await session.execute(
+            select(
+                PayoutBatchLine.id,
+                PayoutBatchLine.amount,
+                EarningsLedgerEntry.trip_session_id,
+                EarningsLedgerEntry.currency,
+            )
+            .join(EarningsLedgerEntry, EarningsLedgerEntry.id == PayoutBatchLine.ledger_entry_id)
+            .where(failed_payment_clause(), EarningsLedgerEntry.trip_session_id.is_not(None))
+        )
+    ).all()
+    if not rows:
+        return {}
+    trip_ids = {trip_id for _, _, trip_id, _ in rows}
+    entries = list(
+        await session.scalars(
+            select(EarningsLedgerEntry).where(EarningsLedgerEntry.trip_session_id.in_(trip_ids))
+        )
+    )
+    positions = await trip_money_positions(session, entries)
+    amounts: dict[UUID, Decimal] = {}
+    for line_id, amount, trip_id, currency in rows:
+        payable = positions.get((trip_id, currency), TripMoneyPosition()).batch_payable
+        retry = min(Decimal(amount), payable)
+        if retry > 0:
+            amounts[line_id] = retry
+    return amounts
+
+
+PAY_REASON = "Paid by Finance"
+
+
+async def _pay_replay(
+    session: AsyncSession,
+    *,
+    request_id: UUID,
+    ledger_entry_ids: tuple[UUID, ...],
+    expected_total: Decimal,
+    currency: str,
+    actor_user_id: UUID,
+) -> dict | None:
+    """The first result of an earlier Pay with this request id, or None. The
+    same request is the same person, entries, currency and confirmed total;
+    anything else reusing the id is refused."""
+    batch = await session.get(PayoutBatch, request_id)
+    offsets = list(
+        (
+            await session.scalars(
+                select(PayoutRecoveryOffset).where(PayoutRecoveryOffset.request_id == request_id)
+            )
+        ).all()
+    )
+    if (batch is None or batch.status == PayoutBatchStatus.DRAFT) and not offsets:
+        return None
+    lines = (
+        list(
+            (
+                await session.scalars(
+                    select(PayoutBatchLine).where(PayoutBatchLine.batch_id == batch.id)
+                )
+            ).all()
+        )
+        if batch is not None
+        else []
+    )
+    selection = {line.ledger_entry_id for line in lines} | {
+        offset.funding_entry_id for offset in offsets
+    }
+    owners = {offset.actor_user_id for offset in offsets} | (
+        {batch.created_by_user_id} if batch is not None else set()
+    )
+    if owners != {actor_user_id} or selection != set(ledger_entry_ids):
+        raise _error("PAYOUT_DRAFT_RETRY_CONFLICT", "This payment reference cannot be reused")
+    if batch is None:
+        result = {
+            "line_count": 0,
+            "total_amount": Decimal("0.00"),
+            "currency": offsets[0].currency,
+            "queued": False,
+        }
+    else:
+        result = {
+            "line_count": len(lines),
+            "total_amount": batch.total_amount,
+            "currency": batch.currency,
+            "queued": True,
+        }
+    if result["currency"] != currency.strip().upper() or result["total_amount"] != expected_total:
+        raise _error("PAYOUT_DRAFT_RETRY_CONFLICT", "This payment reference cannot be reused")
+    return result
+
+
+async def pay_driver_entries(
+    session: AsyncSession,
+    *,
+    request_id: UUID,
+    ledger_entry_ids: tuple[UUID, ...],
+    expected_total: Decimal,
+    currency: str,
+    actor_user_id: UUID,
+    adapter: DisbursementAdapter,
+) -> dict:
+    """Pay the confirmed entries in one transaction: create, reserve, approve
+    and queue (REQ-346 round 3 A1, D183). The net amount must equal what the
+    person confirmed; any refusal leaves nothing saved. An exact replay of the
+    request id returns the first result before any other check."""
+    replay = await _pay_replay(
+        session,
+        request_id=request_id,
+        ledger_entry_ids=ledger_entry_ids,
+        expected_total=expected_total,
+        currency=currency,
+        actor_user_id=actor_user_id,
+    )
+    if replay is not None:
+        return replay
+    if not ledger_entry_ids or len(set(ledger_entry_ids)) != len(ledger_entry_ids):
+        raise _error(
+            "PAYOUT_BATCH_ENTRIES_INVALID",
+            "Select one or more distinct ledger entries",
+            http_status=status.HTTP_422_UNPROCESSABLE_CONTENT,
+        )
+    normalized = currency.strip().upper()
+    currencies = set(
+        await session.scalars(
+            select(EarningsLedgerEntry.currency).where(EarningsLedgerEntry.id.in_(ledger_entry_ids))
+        )
+    )
+    if currencies - {normalized}:
+        raise _error(
+            "PAYOUT_CURRENCY_MIXED",
+            "Pay one currency at a time",
+            http_status=status.HTTP_422_UNPROCESSABLE_CONTENT,
+        )
+    _submission_capabilities(adapter)
+    with session.no_autoflush:
+        await require_active_admin(session, actor_user_id, capability=Capability.PAYOUTS_APPROVE)
+    batch = await create_payout_batch_draft(
+        session,
+        currency=normalized,
+        actor_user_id=actor_user_id,
+        reason=PAY_REASON,
+        request_id=request_id,
+    )
+    reserved, lines = await reserve_payout_batch(
+        session,
+        batch_id=batch.id,
+        ledger_entry_ids=ledger_entry_ids,
+        actor_user_id=actor_user_id,
+        reason=PAY_REASON,
+    )
+    total = reserved.total_amount if reserved is not None else Decimal("0.00")
+    if total != expected_total:
+        raise _error(
+            "PAYOUT_AMOUNT_CHANGED", "The amount to pay changed. The list is up to date again."
+        )
+    if reserved is None:
+        return {"line_count": 0, "total_amount": total, "currency": normalized, "queued": False}
+    await approve_payout_batch(
+        session, batch_id=reserved.id, actor_user_id=actor_user_id, reason=PAY_REASON
+    )
+    await submit_payout_batch(
+        session, batch_id=reserved.id, actor_user_id=actor_user_id, adapter=adapter
+    )
+    return {
+        "line_count": len(lines),
+        "total_amount": total,
+        "currency": normalized,
+        "queued": True,
+    }
 
 
 async def void_payout_batch(
@@ -2643,43 +2929,3 @@ async def void_payout_batch(
         metadata={"released_line_count": len(lines)},
     )
     return batch, lines
-
-
-async def get_payout_batch(
-    session: AsyncSession, batch_id: UUID
-) -> tuple[PayoutBatch, tuple[PayoutBatchLine, ...]]:
-    return await _locked_batch_with_lines(session, batch_id)
-
-
-async def list_payout_batches(
-    session: AsyncSession, *, limit: int, offset: int
-) -> tuple[list[tuple[PayoutBatch, tuple[PayoutBatchLine, ...]]], int]:
-    total = int(await session.scalar(select(func.count()).select_from(PayoutBatch)) or 0)
-    batches = list(
-        (
-            await session.scalars(
-                select(PayoutBatch)
-                .order_by(PayoutBatch.created_at.desc(), PayoutBatch.id.desc())
-                .limit(limit)
-                .offset(offset)
-            )
-        ).all()
-    )
-    batch_ids = [batch.id for batch in batches]
-    lines = (
-        list(
-            (
-                await session.scalars(
-                    select(PayoutBatchLine)
-                    .where(PayoutBatchLine.batch_id.in_(batch_ids))
-                    .order_by(PayoutBatchLine.id)
-                )
-            ).all()
-        )
-        if batch_ids
-        else []
-    )
-    lines_by_batch: dict[UUID, list[PayoutBatchLine]] = {}
-    for line in lines:
-        lines_by_batch.setdefault(line.batch_id, []).append(line)
-    return [(batch, tuple(lines_by_batch.get(batch.id, []))) for batch in batches], total

@@ -2,15 +2,17 @@ import { adminValueFailure } from "@/lib/api/admin-read";
 import { cache } from "react";
 import { createApiClient, type ApiClient } from "@/lib/api/client";
 import { getSessionToken } from "@/lib/auth/session";
-import { formatDate } from "@/lib/format";
-import { CATEGORY_LABELS } from "@/lib/complaints/labels";
+import { STAFF_TOPIC } from "@/lib/complaints/labels";
 import { jobBlocker } from "@/lib/assignments/start-message";
 import { alertDetail, alertLabel } from "@/lib/payouts/automatic";
+import { financeAlertWords, payReason } from "@/lib/staff/payouts";
 
 export type QueueTask = {
   key: string;
   at: string;
   event: string;
+  /** The money the row is about, when it has one. */
+  amount?: { value: string; currency: string };
   describe: () => Promise<{ name: string; reason: string; href: string }>;
 };
 type Source = {
@@ -32,10 +34,36 @@ function task(
   name: string,
   reason: string,
   href: string,
+  amount?: { value: string | null | undefined; currency: string | null | undefined },
 ): QueueTask {
   if (!at || !Number.isFinite(Date.parse(at))) throw new Error("Incomplete queue date");
-  return { key, at, event, describe: async () => ({ name: present(name), reason, href }) };
+  return {
+    key,
+    at,
+    event,
+    ...(amount?.value && amount.currency
+      ? { amount: { value: amount.value, currency: amount.currency } }
+      : {}),
+    describe: async () => ({ name: present(name), reason, href }),
+  };
 }
+/** "What · company", leaving the company out when the campaign's own name already says it. */
+const forCompany = (what: string, name: string, company: string | null | undefined) => {
+  const shown = present(company);
+  return name.toLowerCase().includes(shown.toLowerCase()) ? what : `${what} · ${shown}`;
+};
+
+/** List rows keyed by something other than `id` get one, so duplicates are still caught. */
+function keyed<T>(
+  read: Promise<{ data?: { items: T[]; total?: number | null } }>,
+  id: (row: T) => string,
+) {
+  return read.then(({ data }) => ({
+    data: data && { ...data, items: data.items.map((row) => ({ ...row, id: id(row) })) },
+  }));
+}
+const PAYOUTS = "/admin/finance/payouts";
+const INBOX = "/admin/customer-service";
 function source<T extends { id: string }>(
   id: string,
   read: (
@@ -116,7 +144,7 @@ export const sources: Source[] = [
         "Received",
         r.company,
         `New enquiry from ${r.contact_name}`,
-        `/admin/enquiries/${r.id}`,
+        `/admin/companies?tab=enquiries&enquiry=${r.id}`,
       ),
   ),
   source(
@@ -129,10 +157,10 @@ export const sources: Source[] = [
       task(
         `bank:${r.id}`,
         r.waiting_since,
-        "Waiting since",
+        "Waiting",
         r.full_name,
-        "Bank details to check",
-        `/admin/drivers/${r.id}`,
+        "Bank check",
+        `${PAYOUTS}?tab=bank-checks`,
       ),
   ),
   source(
@@ -147,7 +175,7 @@ export const sources: Source[] = [
         r.updated_at,
         "Paused",
         r.name,
-        `Paused for budget · ${present(r.organization.name)}`,
+        forCompany("Paused by budget", r.name, r.organization.name),
         `/admin/campaigns/${r.id}?tab=money`,
       ),
   ),
@@ -168,26 +196,40 @@ export const sources: Source[] = [
       ),
   ),
   source(
-    "batches",
+    "to_pay",
     (api, limit, offset) =>
-      api.GET("/api/v1/admin/payout-batches/summaries", {
-        params: { query: { limit, offset, needs_attention: true, oldest_first: true } },
+      keyed(
+        api.GET("/api/v1/admin/payout-batches/eligible", {
+          params: { query: { manual: true, limit, offset } },
+        }),
+        (r) => `${r.driver_profile_id}:${r.kind}`,
+      ),
+    (r) =>
+      task(
+        `to_pay:${r.id}`,
+        r.oldest_at,
+        "Waiting",
+        r.driver_name,
+        `To pay · ${payReason(r)}`,
+        `${PAYOUTS}?tab=to-pay&q=${encodeURIComponent(r.driver_name)}`,
+        { value: r.amount, currency: r.currency },
+      ),
+  ),
+  source(
+    "failed_payments",
+    (api, limit, offset) =>
+      api.GET("/api/v1/admin/payout-lines", {
+        params: { query: { state: "failed", limit, offset } },
       }),
     (r) =>
       task(
-        `run:${r.id}`,
-        r.created_at,
-        "Created",
-        `Payment run ${formatDate(r.created_at)}`,
-        [
-          r.status === "reserved" && r.approval_mode === "manual" && !r.approved_at
-            ? "Waiting for approval"
-            : null,
-          (r.outcomes.failed ?? 0) > 0 ? "Has failed payments" : null,
-        ]
-          .filter(Boolean)
-          .join(" · "),
-        `/admin/money?tab=runs&batch=${r.id}`,
+        `failed:${r.id}`,
+        r.failed_at,
+        "Returned",
+        r.driver_name,
+        "Payment failed",
+        `${PAYOUTS}?tab=problems`,
+        { value: r.amount, currency: r.currency },
       ),
   ),
   ...(
@@ -223,11 +265,10 @@ export const sources: Source[] = [
           `alert:${r.id}`,
           r.created_at,
           "Raised",
-          r.driver_name ?? alertLabel(r.kind),
-          r.driver_name ? alertLabel(r.kind) : (alertDetail(r) ?? alertLabel(r.kind)),
-          r.batch_id
-            ? `/admin/money?tab=automatic&batch=${r.batch_id}`
-            : "/admin/money?tab=automatic#problems",
+          r.driver_name ?? "Automatic payouts",
+          financeAlertWords(r.kind),
+          `${PAYOUTS}?tab=problems&show=alerts`,
+          { value: r.amount, currency: r.currency },
         );
       },
     ),
@@ -244,24 +285,40 @@ export const sources: Source[] = [
         r.created_at,
         "Created",
         present(r.campaign_name),
-        "Pay correction to approve",
-        `/admin/money?tab=corrections&correction=${r.id}`,
+        "Correction to apply",
+        `${PAYOUTS}?tab=corrections`,
       ),
   ),
   source(
     "complaints",
     (api, limit, offset) =>
       api.GET("/api/v1/admin/complaints", {
-        params: { query: { limit, offset, status: "open", oldest_first: true } },
+        params: { query: { limit, offset, queue: "needs_reply", oldest_first: true } },
       }),
     (r) =>
       task(
         `complaint:${r.id}`,
-        r.last_message_at,
-        "Last message",
+        r.created_at,
+        "Raised",
         present(r.party_name),
-        `Complaint · ${CATEGORY_LABELS[r.category]}`,
-        `/admin/support?tab=complaints&complaint=${r.id}`,
+        STAFF_TOPIC[r.category],
+        `${INBOX}?open=${r.id}`,
+      ),
+  ),
+  source(
+    "cancellation_requests",
+    (api, limit, offset) =>
+      api.GET("/api/v1/admin/complaints", {
+        params: { query: { limit, offset, queue: "with_operations", oldest_first: true } },
+      }),
+    (r) =>
+      task(
+        `cancellation:${r.id}`,
+        r.created_at,
+        "Asked",
+        present(r.reference_label ?? r.party_name),
+        `Cancellation asked · ${present(r.party_name)}`,
+        `/admin/campaigns/${present(r.campaign_id)}?request=${r.id}`,
       ),
   ),
   source(
@@ -277,7 +334,7 @@ export const sources: Source[] = [
         "Requested",
         present(r.driver_name),
         "Driver contact task",
-        `/admin/support?tab=contact&driver_profile_id=${r.driver_profile_id}&task=${r.id}`,
+        `${INBOX}?tab=contact&task=${r.id}`,
       ),
   ),
   source(
@@ -293,7 +350,7 @@ export const sources: Source[] = [
         "Submitted",
         present(r.driver_name),
         "Disputes a trip review",
-        `/admin/compliance/trips/${r.fraud_flag_id}`,
+        `${INBOX}?tab=disputes&dispute=${r.id}`,
       ),
   ),
   source(
@@ -326,6 +383,7 @@ export const sources: Source[] = [
         present(r.campaign_name),
         "Change waiting for funding",
         `/admin/campaigns/${r.campaign_id}?tab=money`,
+        { value: r.requested_liability_amount, currency: "NGN" },
       ),
   ),
   source(
@@ -356,9 +414,39 @@ export const sources: Source[] = [
         r.requested_at,
         "Requested",
         r.campaign_name,
-        `Quote requested by ${present(r.organization_name)}`,
+        forCompany("Quotation to send", r.campaign_name, r.organization_name),
         `/admin/campaigns/${r.campaign_id}?tab=money`,
       ),
+  ),
+  ...(
+    [
+      ["to_invoice", "Invoice to issue"],
+      ["to_fund", "Funding to approve"],
+      ["refunds_due", "Refund due"],
+    ] as const
+  ).map(([queue, reason]) =>
+    source(
+      queue,
+      (api, limit, offset) =>
+        keyed(
+          api.GET("/api/v1/admin/money-queues", { params: { query: { queue, limit, offset } } }),
+          (r) => `${r.campaign_id}:${r.kind ?? ""}`,
+        ),
+      (r) =>
+        task(
+          `${queue}:${r.id}`,
+          r.since,
+          "Since",
+          r.campaign_name,
+          forCompany(
+            r.kind === "credit_settlement" ? "Credit payment due" : reason,
+            r.campaign_name,
+            r.organization_name,
+          ),
+          `/admin/campaigns/${r.campaign_id}?tab=money`,
+          { value: r.amount, currency: r.currency },
+        ),
+    ),
   ),
 ];
 export const readQueueSource = cache(async (id: string, limit: number, offset = 0) =>

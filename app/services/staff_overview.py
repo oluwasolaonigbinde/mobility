@@ -10,11 +10,11 @@ from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
 from itertools import groupby
 from typing import Any
+from uuid import UUID
 
 from sqlalchemy import and_, case, func, or_, select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import aliased
 
 from app.models.billing import (
     Invoice,
@@ -27,7 +27,6 @@ from app.models.campaign_assignment import CampaignAssignment
 from app.models.disbursement import (
     PayoutAutomaticAlert,
     PayoutBatchLine,
-    PayoutLineReconciliationEvent,
 )
 from app.models.driver import DriverProfile
 from app.models.payout import EarningsLedgerEntry
@@ -110,9 +109,9 @@ async def _cars_on_jobs(session: AsyncSession) -> int:
     )
 
 
-async def _received_this_month(session: AsyncSession, now: datetime) -> str:
-    """Receipts confirmed in the month, excluding those since reversed."""
-    start, end = lagos_month_utc_range(lagos_day_for(now))
+def received_in_month_clause(start: datetime, end: datetime) -> Any:
+    """Naira receipts (PaymentReceipt rows) confirmed in [start, end) and not
+    since reversed: the Overview's "received" figure and the Received list."""
     reversed_ = (
         select(ReceiptLifecycleEvent.id)
         .where(
@@ -133,10 +132,14 @@ async def _received_this_month(session: AsyncSession, now: datetime) -> str:
         .correlate(PaymentReceipt)
         .exists()
     )
+    return and_(PaymentReceipt.currency == CURRENCY, confirmed_in_month, ~reversed_)
+
+
+async def _received_this_month(session: AsyncSession, now: datetime) -> str:
+    """Receipts confirmed in the month, excluding those since reversed."""
+    start, end = lagos_month_utc_range(lagos_day_for(now))
     total = await session.scalar(
-        select(func.sum(PaymentReceipt.amount)).where(
-            PaymentReceipt.currency == CURRENCY, confirmed_in_month, ~reversed_
-        )
+        select(func.sum(PaymentReceipt.amount)).where(received_in_month_clause(start, end))
     )
     return _money(total)
 
@@ -145,24 +148,15 @@ async def _paid_to_drivers_this_month(session: AsyncSession, now: datetime) -> s
     """Lines still succeeded whose success was applied in the month: the line's
     recorded application time, backed by applied provider success evidence.
     Duplicate evidence counts the line once."""
+    from app.services.payout_operations import paid_line_clause
+
     start, end = lagos_month_utc_range(lagos_day_for(now))
-    applied_success = (
-        select(PayoutLineReconciliationEvent.id)
-        .where(
-            PayoutLineReconciliationEvent.line_id == PayoutBatchLine.id,
-            PayoutLineReconciliationEvent.outcome == "succeeded",
-            PayoutLineReconciliationEvent.applied.is_(True),
-        )
-        .correlate(PayoutBatchLine)
-        .exists()
-    )
     total = await session.scalar(
         select(func.sum(PayoutBatchLine.amount)).where(
-            PayoutBatchLine.status == "succeeded",
+            paid_line_clause(),
             PayoutBatchLine.currency == CURRENCY,
             PayoutBatchLine.reconciled_at >= start,
             PayoutBatchLine.reconciled_at < end,
-            applied_success,
         )
     )
     return _money(total)
@@ -233,15 +227,10 @@ async def _owed_to_drivers(session: AsyncSession) -> tuple[str, str]:
     return _money(owed), _money(held)
 
 
-async def _attention(session: AsyncSession, now: datetime) -> list[dict[str, Any]]:
+async def _attention(
+    session: AsyncSession, now: datetime, failed: list[UUID]
+) -> list[dict[str, Any]]:
     review_due = now - timedelta(days=SUSPICIOUS_TRIP_REVIEW_DAYS)
-    replacement = aliased(PayoutBatchLine)
-    replaced = (
-        select(replacement.id)
-        .where(replacement.predecessor_line_id == PayoutBatchLine.id)
-        .correlate(PayoutBatchLine)
-        .exists()
-    )
     from app.services.automatic_payouts import alert_department_expression
 
     queries = {
@@ -250,7 +239,7 @@ async def _attention(session: AsyncSession, now: datetime) -> list[dict[str, Any
         ).where(FraudFlag.status == "open", FraudFlag.detected_at <= review_due),
         "failed_driver_payments": select(
             func.count(), func.min(PayoutBatchLine.last_provider_evidence_at)
-        ).where(PayoutBatchLine.status == "failed", ~replaced),
+        ).where(PayoutBatchLine.id.in_(failed)),
         # The same predicates as the Operations job lists (round 2 B7).
         "expired_car_approvals": select(func.count(), func.min(car_approval_valid_until())).where(
             car_approval_expired_clause()
@@ -337,6 +326,24 @@ async def operations_summary(session: AsyncSession, *, now: datetime) -> dict[st
     }
 
 
+async def finance_summary(session: AsyncSession, *, now: datetime) -> dict[str, Any]:
+    """Finance's Dashboard figures, each from the Overview's own function."""
+    owed = await _readable(session, lambda: _owed_to_drivers(session))
+    return {
+        "figures": {
+            "received_this_month": await _readable(
+                session, lambda: _received_this_month(session, now)
+            ),
+            "owed_by_advertisers": await _readable(session, lambda: _owed_by_advertisers(session)),
+            "paid_to_drivers_this_month": await _readable(
+                session, lambda: _paid_to_drivers_this_month(session, now)
+            ),
+            "owed_to_drivers": owed[0] if owed else None,
+            "owed_to_drivers_on_hold": owed[1] if owed else None,
+        }
+    }
+
+
 async def overview_summary(session: AsyncSession, *, now: datetime) -> dict[str, Any]:
     owed = await _readable(session, lambda: _owed_to_drivers(session))
     figures = {
@@ -353,7 +360,11 @@ async def overview_summary(session: AsyncSession, *, now: datetime) -> dict[str,
     }
     # Work and attention have no "Unavailable" form: a failed read fails the
     # request, so the page shows its error state rather than "0 waiting".
-    sources = await work_sources(session)
+    from app.services.disbursements import failed_payment_retry_amounts
+
+    # One read of the failed payments for both the work count and attention.
+    failed = list(await failed_payment_retry_amounts(session))
+    sources = await work_sources(session, failed_payments=failed)
     return {
         "currency": CURRENCY,
         "figures": figures,
@@ -366,7 +377,7 @@ async def overview_summary(session: AsyncSession, *, now: datetime) -> dict[str,
             }
             for source in sources
         ],
-        "attention": await _attention(session, now),
+        "attention": await _attention(session, now, failed),
         "pipelines": {
             "campaigns": await _readable(session, lambda: _campaign_pipeline(session, now)),
             "drivers": await _readable(session, lambda: _driver_pipeline(session)),

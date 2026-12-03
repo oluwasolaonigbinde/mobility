@@ -3,7 +3,7 @@ import { resolve, join } from "node:path";
 import { expect, it } from "vitest";
 import { adminStatus, adminTone, paymentRunStatus } from "./admin";
 import { advertiserStatus } from "./advertiser";
-import { adminActivity, campaignSpendLabel } from "./admin";
+import { adminActivity, campaignSpendLabel, knownActivity } from "./admin";
 
 it.each([
   ["draft", "Paid so far"],
@@ -19,7 +19,10 @@ it.each([
   ["stored_file.read", "Private document viewed"],
   ["installation_evidence.read", "Installation photo viewed"],
   ["auth.session.refreshed", "Sign-in session renewed"],
-  ["billing.receipt.observed", "Transfer recorded"],
+  ["billing.receipt.observed", "Payment recorded"],
+  ["billing.receipt.reversed", "Payment reversed"],
+  ["billing.budget.paused", "Paused by budget"],
+  ["billing.financial_authority.recorded", "Funding approved"],
   ["campaign_report.ready", "Campaign report ready"],
 ])("labels the visible activity %s", (action, label) => expect(adminActivity(action)).toBe(label));
 it("matches advertiser receipt labels without implying an unchecked payment is confirmed", () => {
@@ -210,11 +213,19 @@ it("maps automation actors consistently while keeping human names and addresses"
 });
 
 it.each([
-  ["void", "invoice", "Voided"],
+  ["void", "invoice", "Cancelled – nothing to pay"],
   ["archived", "review", "Archived"],
   ["calculated", "payout_calculation", "Calculated"],
   ["insufficient_data", "payout_calculation", "Not enough trip data"],
   ["blocked", "payout_calculation", "Pay calculation blocked"],
 ])("labels the reachable %s status in %s", (value, context, label) => {
   expect(adminStatus(value, context)).toBe(label);
+});
+
+it("keeps internal steps off a record's activity, but in the full log", () => {
+  expect(knownActivity("billing.receipt.confirmation_checked")).toBeUndefined();
+  expect(adminActivity("billing.receipt.confirmation_checked")).toBe(
+    "Payment confirmation checked",
+  );
+  expect(knownActivity("billing.receipt.reversed")).toBe("Payment reversed");
 });

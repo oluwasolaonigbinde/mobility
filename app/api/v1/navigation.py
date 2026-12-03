@@ -17,10 +17,14 @@ from app.models.driver import DriverProfile
 from app.models.user import User
 from app.schemas.navigation import AdminBadgeSummary, DriverCurrentJob
 from app.schemas.reports import ASSIGNMENT_STATUSES
-from app.schemas.staff_overview import OperationsSummaryRead, OverviewSummaryRead
+from app.schemas.staff_overview import (
+    FinanceSummaryRead,
+    OperationsSummaryRead,
+    OverviewSummaryRead,
+)
 from app.services.campaign_lifecycle import assignment_status_expression
 from app.services.navigation import admin_badge_summary
-from app.services.staff_overview import operations_summary, overview_summary
+from app.services.staff_overview import finance_summary, operations_summary, overview_summary
 
 router = APIRouter(tags=["Navigation summaries"])
 
@@ -44,6 +48,13 @@ async def staff_operations_summary(
     _user: Annotated[User, staff(Capability.STAFF_READ)], session: SessionDependency
 ) -> OperationsSummaryRead:
     return OperationsSummaryRead.model_validate(await operations_summary(session, now=clock.now()))
+
+
+@router.get("/admin/finance-summary", response_model=FinanceSummaryRead)
+async def staff_finance_summary(
+    _user: Annotated[User, staff(Capability.STAFF_READ)], session: SessionDependency
+) -> FinanceSummaryRead:
+    return FinanceSummaryRead.model_validate(await finance_summary(session, now=clock.now()))
 
 
 @router.get("/driver/current-job", response_model=DriverCurrentJob)

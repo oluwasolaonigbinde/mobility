@@ -18,10 +18,17 @@ import { readOldestAcross, readQueueSource, type QueueTask } from "../work-queue
 export const metadata: Metadata = { title: "Today" };
 
 const PAGE = 25;
-const SOURCES = ["campaigns", "changes", "jobs_to_start", "tracking_alerts"] as const;
+const SOURCES = [
+  "campaigns",
+  "changes",
+  "cancellation_requests",
+  "jobs_to_start",
+  "tracking_alerts",
+] as const;
 const ICONS: Record<string, { icon: PortalIconName; tone?: "red" }> = {
   campaigns: { icon: "megaphone" },
   changes: { icon: "document" },
+  cancellation_requests: { icon: "close", tone: "red" },
   jobs_to_start: { icon: "car" },
   tracking_alerts: { icon: "alert", tone: "red" },
 };

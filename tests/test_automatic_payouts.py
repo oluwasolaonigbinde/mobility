@@ -1667,24 +1667,10 @@ def test_finance_api_status_pause_alerts_and_reconciliation(
     ]
     assert data["awaiting_provider_count"] == 1
     assert data["lines"][0]["driver_name"] == graph.driver.full_name
-    summaries = postgis_db_client.get(
-        "/api/v1/admin/payout-batches/summaries", headers=headers
+    sending = postgis_db_client.get(
+        "/api/v1/admin/payout-lines", headers=headers, params={"state": "sending"}
     ).json()["items"]
-    assert summaries[0]["approval_mode"] == "automatic"
-    assert summaries[0]["checker_name"] is None
-    assert summaries[0]["maker_name"] == "Cardvert (automatic payouts)"
-    manual_only = postgis_db_client.get(
-        "/api/v1/admin/payout-batches/summaries",
-        headers=headers,
-        params={"approval_mode": "manual", "batch_status": "submitted"},
-    ).json()
-    assert manual_only["total"] == 0
-    automatic_only = postgis_db_client.get(
-        "/api/v1/admin/payout-batches/summaries",
-        headers=headers,
-        params={"approval_mode": "automatic"},
-    ).json()
-    assert automatic_only["total"] == 1
+    assert [(row["automatic"], row["by_name"]) for row in sending] == [(True, None)]
     empty = postgis_db_client.get(
         "/api/v1/admin/payouts/automatic/reconciliation",
         headers=headers,

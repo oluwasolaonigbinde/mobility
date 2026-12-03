@@ -25,8 +25,6 @@ import {
   followUpDriverComplaintAction,
   raiseAdvertiserComplaintAction,
   raiseDriverComplaintAction,
-  replyToComplaintAction,
-  updateComplaintAction,
 } from "./actions";
 
 const COMPLAINT = "00000000-0000-4000-8000-00000000000c";
@@ -190,53 +188,5 @@ describe("follow-up actions", () => {
     expect(
       await followUpDriverComplaintAction({}, form({ ...values, complaint_id: "bad" })),
     ).toHaveProperty("error");
-  });
-});
-
-describe("staff actions", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    mocks.post.mockResolvedValue({ data: {} });
-    mocks.patch.mockResolvedValue({ data: {} });
-  });
-
-  it("replies, optionally resolving", async () => {
-    const values = { complaint_id: COMPLAINT, message: "Fixed", client_request_id: REQUEST };
-    expect(await replyToComplaintAction({}, form({ ...values, resolve: "on" }))).toEqual({
-      done: "Reply sent and conversation resolved.",
-    });
-    expect(mocks.post).toHaveBeenCalledWith("/api/v1/admin/complaints/{complaint_id}/messages", {
-      params: { path: { complaint_id: COMPLAINT } },
-      body: { message: "Fixed", client_request_id: REQUEST, resolve: true },
-    });
-    expect(await replyToComplaintAction({}, form(values))).toEqual({ done: "Reply sent." });
-    expect(mocks.revalidatePath).toHaveBeenCalledWith("/admin/support");
-    mocks.post.mockRejectedValueOnce(apiError(404, "COMPLAINT_NOT_FOUND"));
-    expect(await replyToComplaintAction({}, form(values))).toEqual({
-      error: "This conversation couldn't be found.",
-    });
-    expect(await replyToComplaintAction({}, form({ ...values, message: "" }))).toEqual({
-      error: "Write a message first",
-    });
-  });
-
-  it.each([
-    [{ status: "resolved" }, { status: "resolved" }],
-    [{ status: "open" }, { status: "open" }],
-    [{ status: "" }, {}],
-  ])("maps the status form %#", async (values, body) => {
-    expect(await updateComplaintAction({}, form({ complaint_id: COMPLAINT, ...values }))).toEqual({
-      done: "Saved.",
-    });
-    expect(mocks.patch).toHaveBeenCalledWith("/api/v1/admin/complaints/{complaint_id}", {
-      params: { path: { complaint_id: COMPLAINT } },
-      body,
-    });
-  });
-
-  it("refuses an invalid status", async () => {
-    expect(
-      await updateComplaintAction({}, form({ complaint_id: COMPLAINT, status: "closed" })),
-    ).toEqual({ error: "Choose a status." });
   });
 });

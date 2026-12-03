@@ -63,26 +63,11 @@ it("names a payment alert without a driver by what happened", async () => {
     },
   ]);
   const [row] = await rows("payment_alerts");
-  expect(row?.reason).toBe("Check the pending payments.");
-  expect(row?.name).not.toBe("");
-});
-
-it("says a payment run waits for approval and has failed payments", async () => {
-  listing([
-    {
-      id: "r1",
-      created_at: date,
-      status: "reserved",
-      approval_mode: "manual",
-      approved_at: null,
-      outcomes: { failed: 2 },
-    },
-    { id: "r2", created_at: date, status: "paid", approval_mode: "auto", outcomes: {} },
-  ]);
-  expect((await rows("batches")).map((row) => row.reason)).toEqual([
-    "Waiting for approval · Has failed payments",
-    "",
-  ]);
+  expect(row).toEqual({
+    name: "Automatic payouts",
+    reason: "Payments need checking",
+    href: "/admin/finance/payouts?tab=problems&show=alerts",
+  });
 });
 
 it("links pay corrections, complaints and contact tasks to their records", async () => {
@@ -90,15 +75,15 @@ it("links pay corrections, complaints and contact tasks to their records", async
   expect(await rows("corrections")).toEqual([
     {
       name: "Wuse Blitz",
-      reason: "Pay correction to approve",
-      href: "/admin/money?tab=corrections&correction=k1",
+      reason: "Correction to apply",
+      href: "/admin/finance/payouts?tab=corrections",
     },
   ]);
-  listing([{ id: "m1", last_message_at: date, party_name: "Ada Obi", category: "payment" }]);
+  listing([{ id: "m1", created_at: date, party_name: "Ada Obi", category: "payment" }]);
   expect(await rows("complaints")).toEqual([
     expect.objectContaining({
       name: "Ada Obi",
-      href: "/admin/support?tab=complaints&complaint=m1",
+      href: "/admin/customer-service?open=m1",
     }),
   ]);
   listing([{ id: "t1", created_at: date, driver_name: "Bayo Ade", driver_profile_id: "d9" }]);
@@ -106,7 +91,7 @@ it("links pay corrections, complaints and contact tasks to their records", async
     {
       name: "Bayo Ade",
       reason: "Driver contact task",
-      href: "/admin/support?tab=contact&driver_profile_id=d9&task=t1",
+      href: "/admin/customer-service?tab=contact&task=t1",
     },
   ]);
 });

@@ -1,4 +1,4 @@
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Header, Query, Request, status
@@ -17,6 +17,7 @@ from app.api.v1.dependencies import (
     SettingsDependency,
     staff,
 )
+from app.core import clock
 from app.core.config import Settings
 from app.core.errors import AppError
 from app.core.staff_access import Capability
@@ -52,12 +53,14 @@ from app.schemas.billing import (
     FinancialAuthorityRead,
     InvoiceCorrectionCreate,
     InvoiceCorrectionRead,
-    InvoiceDraftCreate,
+    InvoiceListPage,
+    InvoiceListRow,
     InvoiceRead,
     IssuerProfileCreate,
     IssuerProfileRead,
     ManualTransferCreate,
     ManualTransferResult,
+    MoneyQueuePage,
     OpenQuoteRequestPage,
     OpenQuoteRequestRead,
     PaymentCheckoutRead,
@@ -69,6 +72,7 @@ from app.schemas.billing import (
     QuoteRequestRead,
     QuoteRevisionCreate,
     QuoteRevisionRead,
+    ReceiptListPage,
     ReceiptNonReceiptRead,
     ReceiptNotReceivedCreate,
     ReceiptRead,
@@ -82,6 +86,7 @@ from app.schemas.billing import (
 )
 from app.services.admin_authorization import require_active_admin
 from app.services.billing.authority import (
+    funding_change_outcome,
     production_can_start,
     record_approved_credit_authorization,
     record_expedited_production_waiver,
@@ -109,9 +114,8 @@ from app.services.billing.gateway import (
 )
 from app.services.billing.invoices import (
     configured_invoice_issuer,
-    create_invoice_draft,
     invoice_payment_status,
-    issue_invoice,
+    issue_campaign_invoice,
     record_invoice_issuer_profile,
 )
 from app.services.billing.queries import (
@@ -136,6 +140,7 @@ from app.services.billing.settlements import (
     record_invoice_correction,
     record_refund_settlement,
 )
+from app.services.finance_reads import invoice_row, invoice_rows, money_queue_rows, receipt_rows
 from app.services.organizations import (
     get_advertiser_organization_for_user,
     get_company_profile,
@@ -441,6 +446,7 @@ async def advertiser_accept_quote(
     payload: QuoteAccept,
     user: AdvertiserUserDependency,
     session: SessionDependency,
+    settings: SettingsDependency,
 ) -> CommercialTermsRead:
     if payload.acceptance_method.value != "in_platform":
         raise AppError(
@@ -453,6 +459,7 @@ async def advertiser_accept_quote(
         quotation_revision_id=revision_id,
         actor_user_id=user.id,
         acceptance_method=payload.acceptance_method,
+        settings=settings,
     )
     await session.commit()
     return CommercialTermsRead.model_validate(result)
@@ -467,6 +474,7 @@ async def admin_record_external_quote_acceptance(
     payload: QuoteAccept,
     user: Annotated[User, staff(Capability.QUOTES_MANAGE)],
     session: SessionDependency,
+    settings: SettingsDependency,
 ) -> CommercialTermsRead:
     if payload.acceptance_method.value != "external_recorded":
         raise AppError(
@@ -481,6 +489,7 @@ async def admin_record_external_quote_acceptance(
         acceptance_method=payload.acceptance_method,
         external_accepted_at=payload.external_accepted_at,
         external_acceptance_reference=payload.external_acceptance_reference,
+        settings=settings,
     )
     await session.commit()
     return CommercialTermsRead.model_validate(result)
@@ -672,37 +681,91 @@ async def admin_record_issuer_profile(
     return IssuerProfileRead.model_validate(profile)
 
 
-@router.post("/admin/invoices", response_model=InvoiceRead)
-async def admin_create_invoice(
-    payload: InvoiceDraftCreate,
+@router.post("/admin/campaigns/{campaign_id}/invoice", response_model=InvoiceListRow)
+async def admin_issue_campaign_invoice(
+    campaign_id: UUID,
     user: Annotated[User, staff(Capability.INVOICES_MANAGE)],
     session: SessionDependency,
     settings: SettingsDependency,
-) -> InvoiceRead:
-    invoice = await create_invoice_draft(
-        session,
-        commercial_terms_id=payload.commercial_terms_id,
-        actor_user_id=user.id,
+) -> InvoiceListRow:
+    invoice = await issue_campaign_invoice(
+        session, campaign_id=campaign_id, actor_user_id=user.id, settings=settings
     )
     await session.commit()
-    return await _invoice_read(session, invoice, settings)
+    return InvoiceListRow.model_validate(await invoice_row(session, invoice))
 
 
-@router.post("/admin/invoices/{invoice_id}/issue", response_model=InvoiceRead)
-async def admin_issue_invoice(
-    invoice_id: UUID,
-    user: Annotated[User, staff(Capability.INVOICES_MANAGE)],
+@router.get("/admin/invoices", response_model=InvoiceListPage)
+async def admin_list_invoices(
+    _user: Annotated[User, staff(Capability.STAFF_READ)],
+    session: SessionDependency,
+    state: Annotated[Literal["owing", "paid", "void"] | None, Query()] = None,
+    organization_id: Annotated[UUID | None, Query()] = None,
+    campaign_id: Annotated[UUID | None, Query()] = None,
+    q: Annotated[str, Query(max_length=200)] = "",
+    limit: Annotated[int, Query(ge=1, le=100)] = 25,
+    offset: Annotated[int, Query(ge=0)] = 0,
+) -> InvoiceListPage:
+    return InvoiceListPage.model_validate(
+        await invoice_rows(
+            session,
+            state=state,
+            organization_id=organization_id,
+            campaign_id=campaign_id,
+            search=q,
+            limit=limit,
+            offset=offset,
+        )
+    )
+
+
+@router.get("/admin/receipts", response_model=ReceiptListPage)
+async def admin_list_receipts(
+    _user: Annotated[User, staff(Capability.STAFF_READ)],
+    session: SessionDependency,
+    month: Annotated[Literal["this", "last"] | None, Query()] = None,
+    organization_id: Annotated[UUID | None, Query()] = None,
+    campaign_id: Annotated[UUID | None, Query()] = None,
+    q: Annotated[str, Query(max_length=200)] = "",
+    limit: Annotated[int, Query(ge=1, le=100)] = 25,
+    offset: Annotated[int, Query(ge=0)] = 0,
+) -> ReceiptListPage:
+    return ReceiptListPage.model_validate(
+        await receipt_rows(
+            session,
+            month=month,
+            organization_id=organization_id,
+            campaign_id=campaign_id,
+            search=q,
+            limit=limit,
+            offset=offset,
+            now=clock.now(),
+        )
+    )
+
+
+@router.get("/admin/money-queues", response_model=MoneyQueuePage)
+async def admin_money_queue(
+    _user: Annotated[User, staff(Capability.STAFF_READ)],
     session: SessionDependency,
     settings: SettingsDependency,
-) -> InvoiceRead:
-    invoice = await issue_invoice(
-        session,
-        invoice_id=invoice_id,
-        actor_user_id=user.id,
-        settings=settings,
+    queue: Annotated[Literal["to_invoice", "to_fund", "refunds_due"], Query()],
+    organization_id: Annotated[UUID | None, Query()] = None,
+    campaign_id: Annotated[UUID | None, Query()] = None,
+    limit: Annotated[int, Query(ge=1, le=100)] = 25,
+    offset: Annotated[int, Query(ge=0)] = 0,
+) -> MoneyQueuePage:
+    return MoneyQueuePage.model_validate(
+        await money_queue_rows(
+            session,
+            queue=queue,
+            settings=settings,
+            organization_id=organization_id,
+            campaign_id=campaign_id,
+            limit=limit,
+            offset=offset,
+        )
     )
-    await session.commit()
-    return await _invoice_read(session, invoice, settings)
 
 
 @router.post(
@@ -741,8 +804,11 @@ async def admin_record_financial_authority(
             credit_terms=payload.credit_terms or {},
             reason=payload.reason,
         )
+    applied, rejected = funding_change_outcome(session, authority)
     await session.commit()
-    return FinancialAuthorityRead.model_validate(authority)
+    return FinancialAuthorityRead.model_validate(authority).model_copy(
+        update={"applied_change_ids": applied, "rejected_change_ids": rejected}
+    )
 
 
 @router.post(

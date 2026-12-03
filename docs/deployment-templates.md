@@ -51,7 +51,8 @@ full CI and merge remain pending. This setup does not authorize a deployment.
 
 3. Restart the API with that configuration after the separately authorized
    staging change.
-4. Open a draft invoice as an admin and check that **Issue invoice** appears.
+4. As Finance, open Advertiser payments › Invoices › To issue (or a campaign's
+   Money tab with accepted terms) and check that **Issue invoice** appears.
 
 Issued invoices use the normal prefix and layout: no `TEST-` prefix or Test
 invoice label. Synthetic and verified profiles share one number series per

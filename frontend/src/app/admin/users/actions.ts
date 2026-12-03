@@ -7,6 +7,7 @@ import { z } from "zod";
 import { createApiClient } from "@/lib/api/client";
 import { ApiError } from "@/lib/api/errors";
 import { getSessionToken } from "@/lib/auth/session";
+import { formProblem, STALE } from "@/lib/api/form-problem";
 import { DEPARTMENTS } from "@/lib/staff/workspaces";
 
 const departmentList = z.array(z.enum(DEPARTMENTS)).max(DEPARTMENTS.length);
@@ -31,14 +32,14 @@ export interface AdminActionState {
 /** A staff login; drivers are added through Add driver, which starts their application. */
 const createUserSchema = z
   .object({
-    email: z.string().trim().toLowerCase().email("Enter a valid email"),
-    full_name: z.string().trim().min(1, "Full name is required").max(255),
+    email: z.string().trim().toLowerCase().email("Enter a valid email."),
+    full_name: z.string().trim().min(1, "Enter a full name.").max(255, "Keep the name shorter."),
     phone: z
       .string()
       .trim()
-      .max(32)
+      .max(32, "Enter a phone number of up to 32 characters.")
       .transform((v) => (v === "" ? null : v)),
-    password: z.string().min(12, "Password must be at least 12 characters"),
+    password: z.string().min(12, "Use a password of at least 12 characters."),
     current_password: z.string().optional(),
     staff_departments: departmentList,
   })
@@ -47,14 +48,14 @@ const createUserSchema = z
       ctx.addIssue({
         code: "custom",
         path: ["staff_departments"],
-        message: "Choose at least one department",
+        message: "Choose at least one department.",
       });
     }
     if (!data.current_password) {
       ctx.addIssue({
         code: "custom",
         path: ["current_password"],
-        message: "Your current password is required",
+        message: "Enter your current password.",
       });
     }
   });
@@ -71,7 +72,17 @@ export async function createUserAction(
     current_password: formData.get("current_password") ?? undefined,
     staff_departments: formData.getAll("staff_departments"),
   });
-  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Invalid input" };
+  if (!parsed.success)
+    return {
+      error: formProblem(parsed.error, [
+        "email",
+        "full_name",
+        "phone",
+        "password",
+        "current_password",
+        "staff_departments",
+      ]),
+    };
   const { current_password, staff_departments, ...user } = parsed.data;
   let destination: string;
   try {
@@ -108,7 +119,7 @@ export async function updateUserStatusAction(
   input: z.input<typeof userStatusSchema>,
 ): Promise<AdminActionState> {
   const parsed = userStatusSchema.safeParse(input);
-  if (!parsed.success) return { error: "Invalid request" };
+  if (!parsed.success) return { error: STALE };
   try {
     const api = createApiClient(await getSessionToken());
     await api.PATCH("/api/v1/admin/users/{user_id}", {

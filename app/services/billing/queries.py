@@ -1,6 +1,8 @@
 """Billing: queries domain operations."""
 
+from collections.abc import Sequence
 from decimal import Decimal
+from typing import Any
 from uuid import UUID
 
 from sqlalchemy import exists, func, select
@@ -79,6 +81,10 @@ async def _snapshot_counted_allocations(
             CampaignCancellationSettlementRevision.revision_number == 1,
         )
     )
+    return counted_allocations_from(snapshot)
+
+
+def counted_allocations_from(snapshot: dict | None) -> list[dict] | None:
     if snapshot is None or "counted_allocations" not in snapshot:
         return None
     return [
@@ -112,7 +118,6 @@ async def cancellation_refund_position(
     counted: list[dict] | None = None,
 ) -> dict[str, Decimal]:
     """REQ-325b: one refund position shared by refund recording and the closeout read."""
-    zero = Decimal("0.00")
     if counted is None:
         counted = await cancellation_counted_allocations(session, cancellation)
     refunds = (
@@ -128,6 +133,18 @@ async def cancellation_refund_position(
     not_received = await not_received_receipt_ids(
         session, {item["receipt_id"] for item in counted} | {row[0] for row in refunds}
     )
+    return refund_position_from(cancellation, counted, refunds, not_received)
+
+
+def refund_position_from(
+    cancellation: CampaignCancellation,
+    counted: list[dict],
+    refunds: Sequence[Any],
+    not_received: set[UUID],
+) -> dict[str, Decimal]:
+    """The refund position from loaded facts: ``refunds`` holds (receipt_id,
+    total recorded refund) pairs, one per receipt of this cancellation."""
+    zero = Decimal("0.00")
     not_received_counted = sum(
         (item["amount"] for item in counted if item["receipt_id"] in not_received), zero
     )
@@ -145,6 +162,129 @@ async def cancellation_refund_position(
         "refund_still_due": max(zero, refundable - not_received_counted - refunded_received),
         "owed_back": owed_back,
     }
+
+
+async def cancellation_refundable_payments(
+    session: AsyncSession,
+    cancellation: CampaignCancellation,
+    *,
+    counted: list[dict],
+    position: dict[str, Decimal],
+) -> list[dict]:
+    """Each counted payment's `refund_due`: the most `record_refund_settlement`
+    accepts for it now. It applies the write's limits on the same facts: the
+    payment's counted amount, its allocation to the terms and its own amount
+    (each less refunds already recorded against it), the cancellation's
+    refundable amount less its refunds, and `refund_still_due`. Payments not
+    received and payments with nothing left are left out."""
+    zero = Decimal("0.00")
+    if cancellation.disposition != CampaignCancellationDisposition.CASH_REFUND_DUE.value:
+        return []
+    counted_by_receipt: dict[UUID, Decimal] = {}
+    for item in counted:
+        counted_by_receipt[item["receipt_id"]] = (
+            counted_by_receipt.get(item["receipt_id"], zero) + item["amount"]
+        )
+    receipt_ids = set(counted_by_receipt) - await not_received_receipt_ids(
+        session, set(counted_by_receipt)
+    )
+    if not receipt_ids:
+        return []
+    refunds = (
+        await session.execute(
+            select(
+                RefundSettlement.receipt_id,
+                RefundSettlement.cancellation_id,
+                RefundSettlement.commercial_terms_id,
+                func.sum(RefundSettlement.amount),
+            )
+            .where(
+                RefundSettlement.disposition == SettlementDisposition.REFUND_RECORDED,
+                (RefundSettlement.receipt_id.in_(receipt_ids))
+                | (RefundSettlement.cancellation_id == cancellation.id),
+            )
+            .group_by(
+                RefundSettlement.receipt_id,
+                RefundSettlement.cancellation_id,
+                RefundSettlement.commercial_terms_id,
+            )
+        )
+    ).all()
+    allocated: dict[UUID, Decimal] = {
+        receipt_id: Decimal(amount)
+        for receipt_id, amount in (
+            await session.execute(
+                select(ReceiptAllocation.receipt_id, ReceiptAllocation.amount).where(
+                    ReceiptAllocation.receipt_id.in_(receipt_ids),
+                    ReceiptAllocation.commercial_terms_id == cancellation.commercial_terms_id,
+                )
+            )
+        ).tuples()
+    }
+    receipt_amounts: dict[UUID, Decimal] = {
+        receipt_id: Decimal(amount)
+        for receipt_id, amount in (
+            await session.execute(
+                select(PaymentReceipt.id, PaymentReceipt.amount).where(
+                    PaymentReceipt.id.in_(receipt_ids)
+                )
+            )
+        ).tuples()
+    }
+    # A payment not yet reversed that also funds other terms: recording its
+    # refund reverses all of it, so the one-step dialog leaves it out.
+    reversed_ids = set(
+        await session.scalars(
+            select(ReceiptLifecycleEvent.receipt_id).where(
+                ReceiptLifecycleEvent.receipt_id.in_(receipt_ids),
+                ReceiptLifecycleEvent.status == ReceiptLifecycleStatus.REVERSED,
+            )
+        )
+    )
+    shared_ids = set(
+        await session.scalars(
+            select(ReceiptAllocation.receipt_id).where(
+                ReceiptAllocation.receipt_id.in_(receipt_ids),
+                ReceiptAllocation.commercial_terms_id != cancellation.commercial_terms_id,
+            )
+        )
+    )
+    cancellation_left = Decimal(cancellation.refundable_amount) - sum(
+        (Decimal(total) for _, owner, _, total in refunds if owner == cancellation.id), zero
+    )
+    payments = []
+    for receipt_id in sorted(receipt_ids, key=str):
+        if receipt_id not in allocated:
+            continue
+
+        def refunded(*, under_cancellation=False, under_terms=False, rid=receipt_id) -> Decimal:
+            return sum(
+                (
+                    Decimal(total)
+                    for receipt, owner, terms_id, total in refunds
+                    if receipt == rid
+                    and (not under_cancellation or owner == cancellation.id)
+                    and (not under_terms or terms_id == cancellation.commercial_terms_id)
+                ),
+                zero,
+            )
+
+        due = min(
+            counted_by_receipt[receipt_id] - refunded(under_cancellation=True),
+            allocated[receipt_id] - refunded(under_terms=True),
+            receipt_amounts[receipt_id] - refunded(),
+            cancellation_left,
+            position["refund_still_due"],
+        )
+        if due > 0:
+            payments.append(
+                {
+                    "receipt_id": receipt_id,
+                    "refund_due": due,
+                    "split": receipt_id in shared_ids and receipt_id not in reversed_ids,
+                }
+            )
+    return payments
 
 
 async def campaign_settlement_position(
@@ -169,6 +309,13 @@ async def campaign_settlement_position(
             "refundable_amount": cancellation.refundable_amount,
             "refund_still_due": position["refund_still_due"] if position else None,
             "owed_back": position["owed_back"] if position else None,
+            "payments": (
+                await cancellation_refundable_payments(
+                    session, cancellation, counted=counted, position=position
+                )
+                if counted is not None and position is not None
+                else []
+            ),
         }
     query = select(RefundSettlement).where(RefundSettlement.campaign_id == campaign_id)
     total = await session.scalar(select(func.count()).select_from(query.subquery()))

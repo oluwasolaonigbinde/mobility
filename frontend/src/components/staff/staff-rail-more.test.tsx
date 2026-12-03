@@ -44,7 +44,7 @@ async function frame(rail: Partial<StaffRailProps> = {}) {
     name: "Efe Okoro",
     departments: ["super_admin"],
     workspaceIds: ALL,
-    counts: Promise.resolve({ quotes: 2, batches: 1, people: 4 }),
+    counts: Promise.resolve({ quotes: 2, to_pay: 1, people: 4 }),
     ...rail,
   };
   await act(async () => {
@@ -60,7 +60,7 @@ async function frame(rail: Partial<StaffRailProps> = {}) {
 afterEach(() => vi.unstubAllGlobals());
 
 it("shows one initial for a one-word name and lists every department", async () => {
-  nav.pathname = "/admin/money";
+  nav.pathname = "/admin/finance/payouts";
   const rail = await frame({
     name: "Efe",
     departments: ["finance", "compliance"],
@@ -72,12 +72,12 @@ it("shows one initial for a one-word name and lists every department", async () 
 });
 
 it("counts what waits in each other workspace on the switcher, and nothing at zero", async () => {
-  nav.pathname = "/admin/money";
+  nav.pathname = "/admin/finance/payouts";
   const user = userEvent.setup();
   const rail = await frame({
     departments: ["finance", "compliance"],
     workspaceIds: ["compliance", "finance"],
-    counts: Promise.resolve({ people: 4, quotes: 0, batches: 0 }),
+    counts: Promise.resolve({ people: 4, quotes: 0, to_pay: 0 }),
   });
   await user.click(rail.getByRole("button", { name: /Workspace:/ }));
   const options = within(rail.getByRole("menu", { name: "Workspaces" }));

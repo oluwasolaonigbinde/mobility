@@ -71,7 +71,7 @@ export async function searchAdmin(q: string): Promise<SearchGroup[]> {
           ? (companies.value.data?.items ?? []).map((c) => ({
               name: c.name,
               detail: c.billing_email ?? undefined,
-              href: `/admin/advertisers/${c.id}`,
+              href: `/admin/companies/${c.id}`,
             }))
           : [],
       unavailable: unavailable(companies),

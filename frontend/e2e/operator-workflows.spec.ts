@@ -109,8 +109,8 @@ test("review and contact queues show recorded work and useful empty searches", a
   // D114 applies eligible late uploads automatically; staff review only pay-changing flags.
   await page.goto("/admin/compliance?kind=trips");
   await expect(page.locator('main a[href^="/admin/compliance/trips/"]').first()).toBeVisible();
-  await page.goto("/admin/support?tab=contact");
-  await expect(page.locator('main a[href*="task="]').first()).toBeVisible();
+  await page.goto("/admin/customer-service?tab=contact");
+  await expect(page.getByRole("button", { name: "Record outcome" }).first()).toBeVisible();
   await page.goto("/admin/drivers?tab=on_a_job&q=NoSuchPerson");
   await expect(page.getByText("No drivers match.")).toBeVisible();
   await expectNoHorizontalOverflow(page);
@@ -142,22 +142,19 @@ test("an approved driver with no setup link can be sent one from the Approved li
   await expect(row.getByRole("button", { name: "Resend link" })).toBeVisible();
 });
 
-test("payout selection explains ineligible credits and closeout keeps paid facts separate", async ({
+test("To pay lists one row per driver with why it waits, and close-out shows once a campaign ends", async ({
   page,
 }) => {
   await loginAsAdmin(page);
 
-  // Finance's set-aside example belongs to Amina; older released credits fill page one.
-  await page.goto("/admin/money?tab=ready&q=Amina+Bello");
-  await expect(page.getByRole("heading", { name: "Available earnings" })).toBeVisible();
+  await page.goto("/admin/finance/payouts");
+  await expect(page.getByRole("heading", { name: "Driver payouts", exact: true })).toBeVisible();
+  const toPay = page.getByRole("region", { name: "To pay" });
   await expect(
-    page.getByText("Already set aside in a payment run or being sent").first(),
+    toPay.getByRole("columnheader", { name: "Why" }).or(toPay.getByText("Nothing to pay.")),
   ).toBeVisible();
-  const ineligibleCredit = page
-    .getByRole("listitem")
-    .filter({ hasText: "Already set aside in a payment run or being sent" })
-    .first();
-  await expect(ineligibleCredit.getByRole("checkbox")).toBeDisabled();
+  // No payment runs: paying is one confirmed step.
+  await expect(page.getByText(/payment run/i)).toHaveCount(0);
   await expectNoHorizontalOverflow(page);
   await page.goto("/admin/campaigns?tab=active&q=Lunch");
   await page.getByRole("link", { name: "Marula Kitchens — Abuja Lunch Routes" }).click();
@@ -166,14 +163,26 @@ test("payout selection explains ineligible credits and closeout keeps paid facts
     .getByRole("link", { name: "Money" })
     .click();
   await page.waitForURL("**tab=money*");
-  await page.getByRole("link", { name: "Close-out" }).click();
-  const closeout = page.getByRole("dialog");
-  await expect(closeout.getByRole("heading", { name: "Money summary" })).toBeVisible();
-  const primaryDriver = closeout
-    .getByRole("heading", { name: "Emeka Nwankwo · NGN" })
-    .locator("..");
-  await expect(primaryDriver.getByText("Total paid: ₦38,496.63")).toBeVisible();
-  await expect(primaryDriver.getByText("Of that, by transfer: ₦38,496.63")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Quotation" })).toBeVisible();
+  // A running campaign has nothing to close out yet.
+  await expect(page.getByRole("region", { name: "Close-out" })).toHaveCount(0);
+
+  // A cancelled campaign closes out on its Money tab: what is refunded and each driver's pay.
+  await page.goto("/admin/campaigns?tab=ended&q=Lugbe");
+  await page.getByRole("link", { name: "Marula Kitchens — Lugbe Lunch Collection" }).click();
+  await page
+    .getByRole("navigation", { name: "Campaign" })
+    .getByRole("link", { name: "Money" })
+    .click();
+  await page.waitForURL("**tab=money*");
+  const closeout = page.getByRole("region", { name: "Close-out" });
+  await expect(closeout.getByText("Refund due")).toBeVisible();
+  await expect(closeout.getByText("₦1,000,000.00")).toBeVisible();
+  await expect(
+    closeout
+      .getByRole("table", { name: "Driver pay on this campaign" })
+      .or(closeout.getByText("No driver pay on this campaign.")),
+  ).toBeVisible();
   await expect(closeout.getByRole("button", { name: /complete|close campaign/i })).toHaveCount(0);
   await expectNoHorizontalOverflow(page);
 });

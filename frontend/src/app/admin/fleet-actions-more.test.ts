@@ -52,9 +52,11 @@ it("adds an active car with empty details left out, and names it", async () => {
 it.each([
   [{ year: "1975" }, "Enter the year as four digits, from 1980."],
   [{ year: "twenty" }, "Enter the year as four digits, from 1980."],
-  [{ plate_number: "K" }, "Plate number is required"],
+  [{ plate_number: "K" }, "Enter the plate number."],
+  [{ make: "x".repeat(81) }, "Keep the make under 80 characters."],
   [{ plate_country_code: "NGA" }, "Enter a two-letter country code, e.g. NG for Nigeria."],
-  [{ user_id: "nope" }, "Pick the driver"],
+  // A hidden id that no longer fits is a stale page, never the validator's words.
+  [{ user_id: "nope" }, "This changed since you opened it. Reload the page."],
 ])("asks for a usable car detail before writing (%o)", async (extra, error) => {
   expect(await addCarAction(car(extra))).toEqual({ error });
   expect(mocks.post).not.toHaveBeenCalled();
@@ -96,7 +98,7 @@ it("saves a driver's details with the country in capitals and blanks as none", a
 });
 
 it.each([
-  [{ service_city: "" }, "Enter the city this driver drives in"],
+  [{ service_city: "" }, "Enter the city this driver drives in."],
   [
     { service_city: "Abuja", country_code: "N" },
     "Enter a two-letter country code, e.g. NG for Nigeria.",

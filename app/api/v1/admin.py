@@ -1,4 +1,4 @@
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Query, Request, status
@@ -37,6 +37,7 @@ from app.schemas.organizations import (
     AdvertiserLoginInviteCreate,
     AdvertiserLoginInviteRead,
     AdvertiserOrganizationRead,
+    CompanyRecordRead,
     OrganizationMembershipRead,
 )
 from app.schemas.users import (
@@ -180,25 +181,32 @@ async def admin_list_advertiser_organizations(
     current_user: Annotated[User, staff(Capability.STAFF_READ)],
     session: SessionDependency,
     q: Annotated[str | None, Query(max_length=120)] = None,
+    login: Annotated[
+        Literal["none", "invited", "expired", "active", "suspended", "needs_invite"] | None,
+        Query(),
+    ] = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 25,
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> AdminOrganizationListResponse:
     del current_user
     organizations, total = await list_advertiser_organizations(
-        session, q=q, limit=limit, offset=offset
+        session, q=q, limit=limit, offset=offset, login=login
     )
     from app.services.billing.invoices import outstanding_invoice_totals
+    from app.services.company_reads import company_logins
     from app.services.list_counts import organization_list_counts
 
     identities = [org.id for org in organizations]
     counts = await organization_list_counts(session, identities)
     outstanding = await outstanding_invoice_totals(session, identities)
+    logins = await company_logins(session, identities)
     return AdminOrganizationListResponse(
         items=[
             AdminOrganizationListItemRead.model_validate(
                 {
                     **AdvertiserOrganizationRead.model_validate(org).model_dump(),
                     **counts[org.id],
+                    "login": logins[org.id],
                     "outstanding": outstanding[org.id],
                     "billing_contact_name": org.billing_contact_name,
                     "operational_contact_name": org.operational_contact_name,
@@ -251,6 +259,21 @@ async def admin_create_user(
     )
     await session.commit()
     return AdminUserRead.model_validate(user)
+
+
+@router.get(
+    "/advertiser-organizations/{organization_id}",
+    response_model=CompanyRecordRead,
+    summary="Read an advertiser company's record",
+)
+async def admin_advertiser_organization_record(
+    organization_id: UUID,
+    _user: Annotated[User, staff(Capability.STAFF_READ)],
+    session: SessionDependency,
+) -> CompanyRecordRead:
+    from app.services.company_reads import company_record
+
+    return CompanyRecordRead.model_validate(await company_record(session, organization_id))
 
 
 @router.get(

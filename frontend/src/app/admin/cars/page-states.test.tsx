@@ -22,7 +22,7 @@ vi.mock("next/navigation", async (original) => ({
   useSearchParams: () => new URLSearchParams(),
 }));
 vi.mock("../assignments/actions", () => ({ cancelJobAction: vi.fn(), startJobAction: vi.fn() }));
-vi.mock("../payouts/automatic/actions", () => ({ resolveTrackingAlertAction: vi.fn() }));
+vi.mock("../alert-actions", () => ({ resolveTrackingAlertAction: vi.fn() }));
 
 import { resolveServerTree } from "@/test/server-tree";
 import CarsPage from "./page";

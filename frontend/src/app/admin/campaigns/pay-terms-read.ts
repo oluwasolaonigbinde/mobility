@@ -23,14 +23,20 @@ function hasCompletePayTerms(
   );
 }
 
+/** A campaign's pay rules, read once per request for every part of the page that needs them. */
+export const readPayoutRules = cache(async (campaignId: string) =>
+  createApiClient(await getSessionToken()).GET(
+    "/api/v1/admin/campaigns/{campaign_id}/payout-rules",
+    { params: { path: { campaign_id: campaignId }, query: { limit: 100 } } },
+  ),
+);
+
 /** One request-local selection feeds the summary and launch checklist. */
 export const readPayTerms = cache(async (campaignId: string) => {
   const now = new Date().toISOString();
   const api = createApiClient(await getSessionToken());
   try {
-    const { data } = await api.GET("/api/v1/admin/campaigns/{campaign_id}/payout-rules", {
-      params: { path: { campaign_id: campaignId }, query: { limit: 100 } },
-    });
+    const { data } = await readPayoutRules(campaignId);
     if (!data) return undefined;
     const rule = data.items.find((r) => r.status === "active");
     if (!rule)

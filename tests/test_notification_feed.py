@@ -839,11 +839,12 @@ def test_staff_notification_links_use_the_signed_in_role_and_canonical_route(not
         )
         expected = None
         if role == UserRole.ADMIN:
-            expected = (
-                f"/admin/support?tab=complaints&complaint={complaint_id}"
-                if notice_type == NotificationType.COMPLAINT_RECEIVED
-                else "/admin/money?tab=automatic#problems"
-            )
+            expected = {
+                NotificationType.COMPLAINT_RECEIVED: (
+                    f"/admin/customer-service?open={complaint_id}"
+                ),
+                NotificationType.PAYOUT_AUTOMATIC_ALERT: "/admin/finance/payouts?tab=problems",
+            }.get(notice_type, "/admin/finance/payouts")
         assert asyncio.run(current_feed_item(None, notice, user)).action_url == expected
         if role == UserRole.ADMIN and notice_type == NotificationType.PAYOUT_AUTOMATIC_ALERT:
             # An alert with no owning department falls back to Super Admin's view.

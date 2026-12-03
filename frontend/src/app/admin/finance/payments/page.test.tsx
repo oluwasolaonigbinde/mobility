@@ -1,0 +1,401 @@
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const mocks = vi.hoisted(() => ({
+  get: vi.fn(),
+  departments: ["finance"] as string[],
+  capabilities: [] as string[],
+  counts: {} as Record<string, number> | undefined,
+}));
+vi.mock("@/lib/api/client", () => ({ createApiClient: () => ({ GET: mocks.get }) }));
+vi.mock("@/lib/auth/session", () => ({ getSessionToken: async () => "token" }));
+vi.mock("@/lib/auth/current-user", () => ({
+  requireRole: async () => ({
+    user: { id: "staff" },
+    staff: { departments: mocks.departments, capabilities: mocks.capabilities },
+  }),
+}));
+vi.mock("@/lib/staff/counts", async (original) => ({
+  ...(await original<typeof import("@/lib/staff/counts")>()),
+  readSourceCounts: async () => mocks.counts,
+}));
+vi.mock("next/navigation", async (original) => ({
+  ...(await original<typeof import("next/navigation")>()),
+  useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }),
+  usePathname: () => "/admin/finance/payments",
+  useSearchParams: () => new URLSearchParams(),
+}));
+vi.mock("../../campaigns/[campaignId]/money/actions", () => ({ issueInvoiceAction: vi.fn() }));
+
+import { resolveServerTree } from "@/test/server-tree";
+import AdvertiserPaymentsPage from "./page";
+import { invoiceState, receiptState } from "./query";
+
+type Reply = (query: Record<string, unknown>) => unknown;
+let replies: Record<string, Reply>;
+const list = (items: unknown[], extra: Record<string, unknown> = {}) => ({
+  items,
+  total: items.length,
+  limit: 25,
+  offset: 0,
+  ...extra,
+});
+const queued = (over: Record<string, unknown> = {}) => ({
+  campaign_id: "c1",
+  campaign_name: "Marula Kitchens",
+  organization_id: "o1",
+  organization_name: "Marula Foods",
+  since: "2026-11-28T09:00:00Z",
+  amount: "2500000.00",
+  currency: "NGN",
+  kind: null,
+  ...over,
+});
+
+beforeEach(() => {
+  mocks.departments = ["finance"];
+  mocks.capabilities = ["invoices.manage"];
+  mocks.counts = { quotes: 2, to_invoice: 1, to_fund: 0, refunds_due: 3 };
+  vi.spyOn(console, "warn").mockImplementation(() => {});
+  replies = {};
+  mocks.get.mockImplementation(
+    (path: string, options?: { params?: { query?: Record<string, unknown> } }) => {
+      const found = Object.entries(replies).find(([end]) => path.endsWith(end));
+      if (!found) return Promise.resolve({ data: list([]) });
+      const data = found[1](options?.params?.query ?? {});
+      return data instanceof Error ? Promise.reject(data) : Promise.resolve({ data });
+    },
+  );
+});
+
+async function open(params: Record<string, string> = {}) {
+  render(
+    <>
+      {await resolveServerTree(
+        await AdvertiserPaymentsPage({ searchParams: Promise.resolve(params) }),
+      )}
+    </>,
+  );
+}
+
+describe("Advertiser payments", () => {
+  it("lists quotations to send, oldest first, each to its campaign's Money tab", async () => {
+    replies["/quote-requests/open"] = () =>
+      list([
+        {
+          id: "q1",
+          campaign_id: "c1",
+          campaign_name: "Marula Kitchens",
+          organization_name: "Marula Foods",
+          requested_at: "2026-11-28T09:00:00Z",
+        },
+      ]);
+    await open();
+    expect(screen.getByRole("heading", { level: 1, name: "Advertiser payments" })).toBeVisible();
+    expect(screen.getByRole("link", { name: /Quotations/ })).toHaveTextContent("2");
+    expect(screen.getByRole("link", { name: /Refunds/ })).toHaveTextContent("3");
+    expect(screen.getByRole("link", { name: "Marula Kitchens" })).toHaveAttribute(
+      "href",
+      "/admin/campaigns/c1?tab=money",
+    );
+    expect(mocks.get).toHaveBeenCalledWith("/api/v1/admin/quote-requests/open", {
+      params: { query: { limit: 25, offset: 0, oldest_first: true } },
+    });
+  });
+
+  it("says when there is nothing to send, and when it can't read", async () => {
+    await open();
+    expect(screen.getByText("No quotations to send.")).toBeVisible();
+    replies["/quote-requests/open"] = () => new Error("down");
+    await open({ tab: "quotations", offset: "25" });
+    expect(screen.getByRole("link", { name: /Try again/ })).toHaveAttribute(
+      "href",
+      "/admin/finance/payments?tab=quotations&offset=25",
+    );
+  });
+
+  it("lists issued invoices with their state, filtered and searched", async () => {
+    replies["/invoices"] = () =>
+      list([
+        {
+          id: "i1",
+          invoice_number: "TXM-2026-000010",
+          organization_id: "o1",
+          organization_name: "Marula Foods",
+          campaign_id: "c1",
+          campaign_name: "Marula Kitchens",
+          currency: "NGN",
+          net_amount: "2325581.40",
+          vat_amount: "174418.60",
+          gross_amount: "2500000.00",
+          issued_at: "2026-11-30T09:00:00Z",
+          paid_amount: "1000000.00",
+          outstanding_amount: "1500000.00",
+          state: "part_paid",
+        },
+      ]);
+    await open({ tab: "invoices", state: "owing", q: "Marula" });
+    expect(mocks.get).toHaveBeenCalledWith("/api/v1/admin/invoices", {
+      params: { query: { state: "owing", q: "Marula", limit: 25, offset: 0 } },
+    });
+    const row = screen.getByRole("row", { name: /TXM-2026-000010/ });
+    expect(row).toHaveTextContent("Part paid");
+    expect(row).toHaveTextContent("₦2,500,000.00");
+    expect(row).toHaveTextContent("₦1,000,000.00");
+    expect(screen.getByRole("link", { name: "TXM-2026-000010" })).toHaveAttribute(
+      "href",
+      "/admin/campaigns/c1?tab=money",
+    );
+  });
+
+  it("searches with nothing found", async () => {
+    await open({ tab: "invoices", q: "Zed" });
+    expect(screen.getByText('No match for "Zed".')).toBeVisible();
+  });
+
+  it("offers To issue only while an accepted campaign still has no invoice", async () => {
+    await open({ tab: "invoices" });
+    expect(screen.getByRole("combobox", { name: "Show" })).toBeVisible();
+    cleanup();
+    mocks.counts = { to_invoice: 0 };
+    await open({ tab: "invoices" });
+    expect(screen.queryByRole("combobox", { name: "Show" })).toBeNull();
+    expect(screen.queryByText("To issue")).toBeNull();
+    cleanup();
+    // An unreadable count never hides a campaign that may be waiting.
+    mocks.counts = undefined;
+    await open({ tab: "invoices" });
+    expect(screen.getByRole("combobox", { name: "Show" })).toBeVisible();
+    cleanup();
+    // Opened from a link while the list is empty: the filter stays so it can be left.
+    mocks.counts = { to_invoice: 0 };
+    replies["/money-queues"] = () => list([], { issuing_available: true });
+    await open({ tab: "invoices", show: "to-issue" });
+    expect(screen.getByRole("combobox", { name: "Show" })).toHaveValue("to-issue");
+    expect(screen.getByText("No invoices to issue.")).toBeVisible();
+  });
+
+  it("issues an invoice in one step from To issue", async () => {
+    replies["/money-queues"] = () => list([queued()], { issuing_available: true });
+    await open({ tab: "invoices", show: "to-issue" });
+    expect(mocks.get).toHaveBeenCalledWith("/api/v1/admin/money-queues", {
+      params: { query: { queue: "to_invoice", limit: 25, offset: 0 } },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Issue" }));
+    const dialog = within(screen.getByRole("dialog", { name: "Issue invoice for ₦2,500,000.00?" }));
+    expect(dialog.getByText("Marula Kitchens · Marula Foods")).toBeVisible();
+  });
+
+  it("says one line and offers no Issue while Terrax's details are missing", async () => {
+    replies["/money-queues"] = () => list([queued()], { issuing_available: false });
+    await open({ tab: "invoices", show: "to-issue" });
+    expect(screen.getByText("Terrax's invoice details are missing.")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Issue" })).toBeNull();
+  });
+
+  it("offers no Issue to a login that can't issue", async () => {
+    mocks.capabilities = [];
+    replies["/money-queues"] = () => list([queued()], { issuing_available: true });
+    await open({ tab: "invoices", show: "to-issue" });
+    expect(screen.queryByRole("button", { name: "Issue" })).toBeNull();
+    expect(screen.getByText("Marula Kitchens")).toBeVisible();
+  });
+
+  it("lists payments received this month with their campaigns", async () => {
+    replies["/receipts"] = () =>
+      list([
+        {
+          id: "r1",
+          observed_at: "2026-12-01T10:00:00Z",
+          organization_id: "o1",
+          organization_name: "Marula Foods",
+          campaigns: [{ id: "c1", name: "Marula Kitchens" }],
+          method: "manual_transfer",
+          amount: "1000000.00",
+          currency: "NGN",
+          status: "received",
+        },
+        {
+          id: "r2",
+          observed_at: "2026-12-02T10:00:00Z",
+          organization_id: "o1",
+          organization_name: "Marula Foods",
+          campaigns: [],
+          method: "online",
+          amount: "5000.00",
+          currency: "NGN",
+          status: "reversed",
+        },
+      ]);
+    await open({ tab: "received", month: "this" });
+    expect(mocks.get).toHaveBeenCalledWith("/api/v1/admin/receipts", {
+      params: { query: { month: "this", q: undefined, limit: 25, offset: 0 } },
+    });
+    expect(screen.getByRole("row", { name: /Bank transfer/ })).toHaveTextContent("Received");
+    expect(screen.getByRole("row", { name: /Online/ })).toHaveTextContent("Reversed");
+    expect(screen.getByRole("link", { name: "Marula Kitchens" })).toBeVisible();
+  });
+
+  it("says no payments in the month", async () => {
+    await open({ tab: "received", month: "last" });
+    expect(screen.getByText("No payments in this month.")).toBeVisible();
+  });
+
+  it("opens a counted tab on exactly the rows its count holds, and the whole list at zero", async () => {
+    mocks.counts = { quotes: 0, to_invoice: 2, to_fund: 3, refunds_due: 0 };
+    await open();
+    const tabs = within(screen.getByRole("navigation", { name: "Advertiser payments" }));
+    expect(tabs.getByRole("link", { name: /Received/ })).toHaveAttribute(
+      "href",
+      "/admin/finance/payments?tab=received&show=to-fund",
+    );
+    expect(tabs.getByRole("link", { name: /Invoices/ })).toHaveAttribute(
+      "href",
+      "/admin/finance/payments?tab=invoices&show=to-issue",
+    );
+    // No count, no chip, and the tab opens its whole list.
+    document.body.innerHTML = "";
+    mocks.counts = { quotes: 0, to_invoice: 0, to_fund: 0, refunds_due: 0 };
+    await open();
+    const plain = within(screen.getByRole("navigation", { name: "Advertiser payments" }));
+    expect(plain.getByRole("link", { name: /Received/ })).toHaveAttribute(
+      "href",
+      "/admin/finance/payments?tab=received",
+    );
+    expect(plain.getByRole("link", { name: /Invoices/ })).toHaveTextContent(/^Invoices$/);
+  });
+
+  it("lists funding to approve", async () => {
+    replies["/money-queues"] = () => list([queued({ kind: "credit", amount: "300000.00" })]);
+    await open({ tab: "received", show: "to-fund" });
+    const row = screen.getByRole("row", { name: /Marula Kitchens/ });
+    expect(row).toHaveTextContent("Company credit");
+    expect(row).toHaveTextContent("₦300,000.00");
+    expect(mocks.get).toHaveBeenCalledWith("/api/v1/admin/money-queues", {
+      params: { query: { queue: "to_fund", limit: 25, offset: 0 } },
+    });
+  });
+
+  it("lists refunds and credit payments due", async () => {
+    replies["/money-queues"] = () =>
+      list([
+        queued({ kind: "refund", amount: "900000.00" }),
+        queued({ campaign_id: "c2", kind: "credit_settlement" }),
+      ]);
+    await open({ tab: "refunds" });
+    expect(screen.getByRole("row", { name: /Refund/ })).toHaveTextContent("₦900,000.00");
+    expect(screen.getByText("Credit payment due")).toBeVisible();
+  });
+
+  it("says when payments or funding can't be read, retrying the same view", async () => {
+    replies["/receipts"] = () => new Error("down");
+    await open({ tab: "received", month: "this", q: "Marula" });
+    expect(screen.getByRole("link", { name: /Try again/ })).toHaveAttribute(
+      "href",
+      "/admin/finance/payments?tab=received&month=this&q=Marula",
+    );
+    cleanup();
+    replies["/money-queues"] = () => new Error("down");
+    await open({ tab: "received", show: "to-fund" });
+    expect(screen.getByRole("region", { name: "Funding to approve" })).toHaveTextContent(
+      "Try again",
+    );
+    expect(screen.getByRole("link", { name: /Try again/ })).toHaveAttribute(
+      "href",
+      "/admin/finance/payments?tab=received&show=to-fund",
+    );
+  });
+
+  it("says when nothing was received or matched, and dashes what is missing", async () => {
+    await open({ tab: "received" });
+    expect(screen.getByText("No payments received.")).toBeVisible();
+    cleanup();
+    await open({ tab: "received", q: "Zed" });
+    expect(screen.getByText('No match for "Zed".')).toBeVisible();
+    cleanup();
+    replies["/money-queues"] = () => list([queued({ since: null, amount: null })]);
+    await open({ tab: "received", show: "to-fund" });
+    const row = screen.getByRole("row", { name: /Marula Kitchens/ });
+    expect(row).toHaveTextContent("In advance");
+    expect(row).toHaveTextContent("—");
+    expect(screen.queryByRole("combobox", { name: "Month" })).toBeNull();
+  });
+
+  it("dashes what an invoice is missing, and says when invoices can't be read", async () => {
+    replies["/invoices"] = () =>
+      list([
+        {
+          id: "i2",
+          invoice_number: null,
+          organization_id: "o1",
+          organization_name: "Marula Foods",
+          campaign_id: "c1",
+          campaign_name: "Marula Kitchens",
+          currency: "NGN",
+          net_amount: null,
+          vat_amount: null,
+          gross_amount: null,
+          issued_at: null,
+          paid_amount: null,
+          outstanding_amount: null,
+          state: "cancelled",
+        },
+      ]);
+    await open({ tab: "invoices" });
+    const row = screen.getByRole("row", { name: /Marula Kitchens/ });
+    expect(within(row).getByRole("link", { name: "Invoice" })).toBeVisible();
+    expect(row).toHaveTextContent("—");
+    cleanup();
+    replies["/invoices"] = () => new Error("down");
+    await open({ tab: "invoices", state: "owing" });
+    expect(screen.getByRole("link", { name: /Try again/ })).toHaveAttribute(
+      "href",
+      "/admin/finance/payments?tab=invoices&state=owing",
+    );
+    cleanup();
+    replies["/invoices"] = () => list([]);
+    await open({ tab: "invoices" });
+    expect(screen.getByText("No invoices.")).toBeVisible();
+  });
+
+  it("names the campaign when an invoice to issue has no amount yet", async () => {
+    replies["/money-queues"] = () =>
+      list([queued({ since: null, amount: null })], { issuing_available: true });
+    await open({ tab: "invoices", show: "to-issue" });
+    expect(screen.getByRole("row", { name: /Marula Kitchens/ })).toHaveTextContent("—");
+    fireEvent.click(screen.getByRole("button", { name: "Issue" }));
+    expect(screen.getByRole("dialog", { name: "Issue invoice for this campaign?" })).toBeVisible();
+  });
+
+  it("dashes a refund's missing date and amount", async () => {
+    replies["/money-queues"] = () => list([queued({ kind: "refund", since: null, amount: null })]);
+    await open({ tab: "refunds" });
+    const row = screen.getByRole("row", { name: /Refund/ });
+    expect(row.textContent?.match(/—/g)).toHaveLength(2);
+  });
+
+  it("says no refunds due, and when they can't be read", async () => {
+    await open({ tab: "refunds" });
+    expect(screen.getByText("No refunds due.")).toBeVisible();
+    replies["/money-queues"] = () => new Error("down");
+    await open({ tab: "refunds" });
+    expect(screen.getByRole("link", { name: /Try again/ })).toBeVisible();
+  });
+
+  it("belongs to Finance", async () => {
+    mocks.departments = ["customer_service"];
+    await open();
+    expect(screen.getByText(/belongs to Finance/)).toBeVisible();
+  });
+});
+
+describe("state words", () => {
+  it("names every state and falls back to a neutral word", () => {
+    expect(invoiceState("owing").label).toBe("Owing");
+    expect(invoiceState("void").label).toBe("Cancelled");
+    expect(invoiceState("cancelled").label).toBe("Cancelled");
+    expect(invoiceState("something_new").label).toBe("Other");
+    expect(receiptState("not_received").label).toBe("Not received");
+    expect(receiptState("x").label).toBe("Other");
+  });
+});

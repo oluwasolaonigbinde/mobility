@@ -173,7 +173,7 @@ def test_staff_route_table_matches_the_app_exactly() -> None:
     assert set(staff_routes) == set(STAFF_ROUTE_CAPABILITIES)
     for key, route in staff_routes.items():
         assert route.capabilities == STAFF_ROUTE_CAPABILITIES[key], key
-    assert len(staff_routes) == 149
+    assert len(staff_routes) == 146
     assert len(MIXED_ROUTES) == 7
 
 
@@ -395,7 +395,7 @@ def _notified(maker, alert_id) -> set[str]:
 @pytest.mark.parametrize(
     ("kind", "check", "owner"),
     [
-        ("failed_payment", None, "finance"),
+        ("duplicate_payment", None, "finance"),
         ("business_health", "stuck_payouts", "finance"),
         ("business_health", "stale_trips", "operations"),
         # REQ-346 round 2: GPS alerts belong to Super Admin.
@@ -454,7 +454,9 @@ def test_open_alert_count_follows_the_alert_owner_rule(
     """R4: the status count uses the same owner rule as the alert list."""
     client, maker = postgis_db_client, postgis_db_sessionmaker
     _alert(maker, "business_health", "email_unavailable")  # Super Admin's
-    _alert(maker, "failed_payment", None)  # Finance's
+    _alert(maker, "duplicate_payment", None)  # Finance's
+    # A failed payment is counted in failed_payments, never as an alert (F10).
+    _alert(maker, "failed_payment", None)
     logins = {
         department: _staff(maker, client, f"count-{department}", [department])
         for department in ("customer_service", "finance", "super_admin")
@@ -533,7 +535,7 @@ def test_losing_a_department_takes_effect_on_the_next_request(
     )
     headers = _headers(client, user)
     alerts = "/api/v1/admin/payouts/automatic/pause"
-    assert client.get("/api/v1/admin/payout-batches", headers=headers).status_code == 200
+    assert client.get("/api/v1/admin/payout-lines?state=paid", headers=headers).status_code == 200
 
     async def move_to_operations() -> None:
         async with maker() as session:

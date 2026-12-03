@@ -1811,10 +1811,11 @@ async def _build_demo_graph(session: AsyncSession, settings: Settings) -> DemoGr
             balance_paid_workdays=balance_paid_workdays,
         )
     from app.seeds.demo_authority import ensure_job_driver_documents
-    from app.seeds.rich import ensure_seed_enquiry
+    from app.seeds.rich import ensure_round3_queue_work, ensure_seed_enquiry
 
     await ensure_job_driver_documents(session, reviewer=staff[2], settings=settings)
     await ensure_seed_enquiry(session)
+    await ensure_round3_queue_work(session, graph=graph, staff=staff, settings=settings)
     await process_demo_trip_backlog(session, settings=settings)
     await settle_demo_worker_reviews(session, settings=settings)
     await ensure_portal_reports(session, graph=graph, settings=settings)

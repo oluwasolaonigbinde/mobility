@@ -516,22 +516,21 @@ async def seed_campaign_financials(
             commercial_terms_id=terms.id,
             campaign_id=campaign.id,
             organization_id=campaign.organization_id,
-            issuer_profile_id=issuer.id if invoice_status != "draft" else None,
+            issuer_profile_id=issuer.id,
             status=invoice_status,
             customer_snapshot=_customer_snapshot(organization),
-            issuer_snapshot=None
-            if invoice_status == "draft"
-            else issuer_snapshot(issuer, synthetic_test_authority=True),
+            issuer_snapshot=issuer_snapshot(issuer, synthetic_test_authority=True),
             line_items=lines,
             currency="NGN",
             net_amount=net,
             tax_rate=Decimal("0.075"),
             tax_amount=tax,
             gross_amount=gross,
-            created_by_user_id=admin.id,
-            issued_by_user_id=admin.id if invoice_status != "draft" else None,
-            issued_at=at + timedelta(hours=2) if invoice_status != "draft" else None,
-            created_at=at + timedelta(hours=2),
+            # Cardvert issues the invoice when the terms are accepted (owner, 3 Dec 2026).
+            created_by_user_id=None,
+            issued_by_user_id=None,
+            issued_at=terms.accepted_at,
+            created_at=terms.accepted_at,
         )
     )
 

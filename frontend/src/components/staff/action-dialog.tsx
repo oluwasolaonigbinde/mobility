@@ -15,6 +15,10 @@ export interface ActionResult {
   /** Open this next (the next item in a queue); otherwise the page refreshes. */
   next?: string;
   link?: { href: string; label: string };
+  /** With an error: the page behind the dialog is out of date, so it reloads too. */
+  refresh?: boolean;
+  /** With an error: trying again cannot help, so the dialog offers only Close. */
+  final?: boolean;
 }
 
 export type StaffAction = (form: FormData) => Promise<ActionResult>;
@@ -29,6 +33,8 @@ export interface ActionDialogProps {
   title: string;
   description?: ReactNode;
   confirmLabel: string;
+  /** The button that closes without acting; "Back" where "Cancel" would read as the action. */
+  dismissLabel?: string;
   action: StaffAction;
   /** Values the action needs that the person does not edit. */
   hidden?: Record<string, string>;
@@ -50,6 +56,7 @@ export function ActionDialog({
   title,
   description,
   confirmLabel,
+  dismissLabel = "Cancel",
   action,
   hidden = {},
   tone = "primary",
@@ -64,6 +71,7 @@ export function ActionDialog({
   const dialog = useRef<HTMLDialogElement>(null);
   const form = useRef<HTMLFormElement>(null);
   const [error, setError] = useState<string>();
+  const [ended, setEnded] = useState(false);
   const [isOpen, setIsOpen] = useState(openOnMount);
   const [pending, start] = useTransition();
   const router = useRouter();
@@ -78,6 +86,7 @@ export function ActionDialog({
   }
   function open() {
     setError(undefined);
+    setEnded(false);
     setIsOpen(true);
     show();
   }
@@ -159,10 +168,16 @@ export function ActionDialog({
               }
               if (result.error) {
                 setError(result.error);
+                setEnded(Boolean(result.final));
+                if (result.refresh) router.refresh();
                 return;
               }
               close();
-              if (result.done) toast(result.done, result.link);
+              if (result.done)
+                toast(
+                  result.done,
+                  result.link && { href: result.link.href, linkLabel: result.link.label },
+                );
               const target = result.next ?? next;
               if (target) router.push(target);
               else router.refresh();
@@ -186,15 +201,17 @@ export function ActionDialog({
               disabled={pending}
               onClick={close}
             >
-              Cancel
+              {ended ? "Close" : dismissLabel}
             </button>
-            <button
-              type="submit"
-              className={`staff-btn ${tone === "danger" ? "staff-btn-danger-solid" : "staff-btn-primary"}`}
-              disabled={pending}
-            >
-              {pending ? "Working…" : confirmLabel}
-            </button>
+            {ended ? null : (
+              <button
+                type="submit"
+                className={`staff-btn ${tone === "danger" ? "staff-btn-danger-solid" : "staff-btn-primary"}`}
+                disabled={pending}
+              >
+                {pending ? "Working…" : confirmLabel}
+              </button>
+            )}
           </div>
         </form>
       </dialog>

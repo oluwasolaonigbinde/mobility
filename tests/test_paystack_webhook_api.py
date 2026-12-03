@@ -392,11 +392,6 @@ def test_paystack_webhook_is_disabled_without_a_key(db_client, settings) -> None
 
 def _submitted_paystack_line(db_client, db_sessionmaker, suffix: str):
     graph = build_graph(db_sessionmaker, f"paystack-{suffix}-{uuid4().hex[:8]}")
-    checker = create_test_user(
-        db_sessionmaker,
-        email=f"paystack-checker-{uuid4().hex}@example.com",
-        role=UserRole.ADMIN,
-    )
 
     async def seed():
         async with db_sessionmaker() as session:
@@ -425,25 +420,15 @@ def _submitted_paystack_line(db_client, db_sessionmaker, suffix: str):
         PaystackPaymentGatewayAdapter(PaystackClient(SYNTHETIC_TEST_KEY))
     )
     db_client.app.dependency_overrides[get_payout_event_enqueuer] = lambda: enqueuer
-    batch_id = db_client.post(
-        "/api/v1/admin/payout-batches",
-        headers=maker_headers,
-        json={"currency": "NGN", "reason": "Synthetic manual payout"},
-    ).json()["id"]
-    db_client.post(
-        f"/api/v1/admin/payout-batches/{batch_id}/reserve",
-        headers=maker_headers,
-        json={"ledger_entry_ids": [str(entry_id)], "reason": "Reserve verified earnings"},
-    )
-    db_client.post(
-        f"/api/v1/admin/payout-batches/{batch_id}/approve",
-        headers=auth_headers(db_client, checker.email),
-        json={"reason": "Approve verified manual payout"},
-    )
     queued = db_client.post(
-        f"/api/v1/admin/payout-batches/{batch_id}/submit",
+        "/api/v1/admin/payout-batches/pay",
         headers=maker_headers,
-        json={"reason": "Synthetic verified payout action"},
+        json={
+            "request_id": str(uuid4()),
+            "ledger_entry_ids": [str(entry_id)],
+            "expected_total": "100.00",
+            "currency": "NGN",
+        },
     )
     assert queued.status_code == 200, queued.text
 
@@ -462,9 +447,19 @@ def _submitted_paystack_line(db_client, db_sessionmaker, suffix: str):
         )
         == "resolved"
     )
-    line = db_client.get(f"/api/v1/admin/payout-batches/{batch_id}", headers=maker_headers).json()[
-        "lines"
-    ][0]
+
+    async def sent_line():
+        async with db_sessionmaker() as session:
+            row = await session.scalar(
+                select(PayoutBatchLine).where(PayoutBatchLine.id == submission.payout_batch_line_id)
+            )
+            return {
+                "id": str(row.id),
+                "status": row.status,
+                "provider_transfer_reference": row.provider_transfer_reference,
+            }
+
+    line = asyncio.run(sent_line())
     assert line["status"] == "submitted"
     assert line["provider_transfer_reference"] == "TRF_synthetic0001"
     assert [item.instruction for item in resolved] == [submission.instruction]
@@ -527,7 +522,6 @@ def test_paystack_transfer_webhook_queues_before_reconciliation(db_client, db_se
     polled = db_client.post(
         f"/api/v1/admin/payout-batches/lines/{line['id']}/poll",
         headers=auth_headers(db_client, reconciler.email),
-        json={"reason": "Reconcile verified provider evidence"},
     )
     assert polled.status_code == 200, polled.text
     assert (

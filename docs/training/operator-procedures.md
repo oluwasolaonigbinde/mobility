@@ -134,7 +134,7 @@ destruction or treat local adapters as selected production providers.
 
 ### Authorized role and entry point
 
-An active admin reviews flags and replies to disputes at `/admin/fraud`. A
+Compliance reviews flags from the Trips tab of Reviews at `/admin/compliance`, and Customer Service replies to disputes from Trip disputes in the Inbox at `/admin/customer-service`. A
 driver sees only the public reason/status and dispute path for their own trip at
 `/driver/earnings/trips/{tripId}`. The [fraud API](../../app/api/v1/fraud_disputes.py)
 preserves that projection boundary.
@@ -152,7 +152,7 @@ preserves that projection boundary.
 
 1. As driver, inspect the public hold reason and submit a bounded dispute if the
    UI offers it. Confirm internal evidence is absent.
-2. As admin, filter `/admin/fraud`, inspect the current synthetic flag, public
+2. As Compliance, open the flag from Reviews at `/admin/compliance`, inspect the current synthetic flag, public
    dispute, deadline, and displayed money effect.
 3. Acknowledge only to record active review. Confirming fraud retains the
    governed hold/reversal behavior; dismissing removes the hold and still
@@ -193,11 +193,11 @@ operator decision involving a real person is recorded.
 
 ### Authorized role and entry point
 
-An active admin uses `/admin/money` and campaign pay settings. A driver reads only
+A Finance login uses Driver payouts at `/admin/finance/payouts` and the campaign's Money tab for pay settings. A driver reads only
 their own ledger and breakdown at `/driver/earnings`. The shipped
 [payout router](../../app/api/v1/payouts.py) and
 [disbursement router](../../app/api/v1/disbursements.py) remain authoritative.
-The prepared exercise uses `<MONEY_OPERATOR_ROLE>`; the same active admin may prepare, approve/apply and reconcile with reasons and audit (D112).
+The prepared exercise uses `<MONEY_OPERATOR_ROLE>`; the same Finance login may pay, and prepare and approve a correction, with audit (D112 as amended by D183: Pay and Retry record a fixed reason, corrections keep a typed one).
 
 ### Prerequisites
 
@@ -210,12 +210,14 @@ The prepared exercise uses `<MONEY_OPERATOR_ROLE>`; the same active admin may pr
 
 ### Ordered actions
 
-1. Inspect the calculation and ledger lineage at `/admin/money`; process only
-   the documented synthetic trip when the current pipeline requires it.
+1. Inspect the driver's pay on the driver page and the To pay list at
+   `/admin/finance/payouts`; a Super Admin processes only the documented
+   synthetic trip, from Administration, System, when the current pipeline
+   requires it.
 2. Review the frozen campaign pay settings; never reprice accepted work.
 3. Preview the exact correction and use Approve and apply with a reason. The same active admin may perform it; stale changes require a fresh review.
-4. Reserve only eligible synthetic ledger entries. Use an audited add-only manual negative adjustment for an overpayment, on its actual Nigeria day (D113); no automatic debt recovery.
-5. Stop before provider submission. A disabled adapter or missing live gate is
+4. Pay only eligible synthetic entries from To pay, confirming the total shown. Use an audited add-only manual negative adjustment for an overpayment, on its actual Nigeria day (D113); cash already paid above the corrected worth is recovered from the next payout (D146).
+5. With payments not connected, Pay is refused and nothing is saved. That is
    the expected provider-neutral boundary, not an error to bypass.
 6. As driver, confirm the own-ledger projection matches the governed state and
    exposes no admin controls or another driver's money.

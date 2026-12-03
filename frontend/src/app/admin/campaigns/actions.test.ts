@@ -17,6 +17,7 @@ import {
   cancelCampaignAction,
   decideCampaignAction,
   decideChangeAction,
+  keepRunningAction,
   restartCampaignAction,
   startProductionAction,
 } from "./actions";
@@ -148,6 +149,42 @@ describe("cancelCampaignAction", () => {
     expect(
       await cancelCampaignAction(form({ campaign_id: id, reason: "x", client_request_id: other })),
     ).toEqual({ error: "This campaign has ended." });
+  });
+});
+
+describe("keepRunningAction", () => {
+  const third = "00000000-0000-4000-8000-000000000003";
+  const keep = () => form({ campaign_id: id, complaint_id: other, client_request_id: third });
+
+  it("answers the request once with the dialog's request id", async () => {
+    expect(await keepRunningAction(keep())).toEqual({ done: "Kept running" });
+    expect(mocks.post).toHaveBeenCalledWith(
+      "/api/v1/admin/complaints/{complaint_id}/keep-running",
+      {
+        params: { path: { complaint_id: other } },
+        body: { client_request_id: third },
+      },
+    );
+    expect(mocks.revalidatePath).toHaveBeenCalledWith("/admin/customer-service");
+  });
+
+  it("says plainly when the request was already answered", async () => {
+    mocks.post.mockRejectedValue(
+      new ApiError(409, { code: "COMPLAINT_NOT_WITH_OPERATIONS", message: "internal" }),
+    );
+    expect(await keepRunningAction(keep())).toEqual({
+      error: "This request was already answered.",
+      refresh: true,
+    });
+    mocks.post.mockRejectedValue(new Error("offline"));
+    expect((await keepRunningAction(keep())).error).toBe("Couldn't reach the server. Try again.");
+  });
+
+  it("treats a malformed form as a stale page", async () => {
+    expect(await keepRunningAction(form({ campaign_id: id }))).toEqual({
+      error: "This changed since you opened it. Reload the page.",
+    });
+    expect(mocks.post).not.toHaveBeenCalled();
   });
 });
 

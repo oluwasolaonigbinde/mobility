@@ -22,7 +22,7 @@ from app.services.disbursements import (
     create_payout_batch_draft,
     process_payout_submission_intent,
     reserve_payout_batch,
-    retry_failed_payout_lines,
+    retry_failed_payout_line,
     submit_payout_batch,
 )
 from app.services.payout_adjustments import record_negative_adjustment
@@ -68,16 +68,7 @@ def test_reduced_replacement_and_deep_pending_descendant_after_ancestor_success(
             root = roots[0]
             assert root.amount == Decimal("80.00")
 
-            async def send(batch, line):
-                await approve_payout_batch(
-                    session,
-                    batch_id=batch.id,
-                    actor_user_id=graph.admin.id,
-                    reason="Checked net replacement",
-                )
-                await submit_payout_batch(
-                    session, batch_id=batch.id, actor_user_id=graph.admin.id, adapter=fake
-                )
+            async def deliver(line):
                 intent = await session.scalar(
                     select(PayoutSubmissionIntent).where(
                         PayoutSubmissionIntent.payout_batch_line_id == line.id
@@ -89,6 +80,18 @@ def test_reduced_replacement_and_deep_pending_descendant_after_ancestor_success(
                     == "resolved"
                 )
                 await session.refresh(line)
+
+            async def send(batch, line):
+                await approve_payout_batch(
+                    session,
+                    batch_id=batch.id,
+                    actor_user_id=graph.admin.id,
+                    reason="Checked net replacement",
+                )
+                await submit_payout_batch(
+                    session, batch_id=batch.id, actor_user_id=graph.admin.id, adapter=fake
+                )
+                await deliver(line)
 
             await send(root_batch, root)
             await _poll(
@@ -111,16 +114,12 @@ def test_reduced_replacement_and_deep_pending_descendant_after_ancestor_success(
                 actor_user_id=graph.admin.id,
             )
             await _add_new_bank_version(session, graph)
-            child_batch, children = await retry_failed_payout_lines(
-                session,
-                batch_id=root_batch.id,
-                actor_user_id=graph.admin.id,
-                adapter=fake,
-                reason="Use corrected bank and seventy net",
+            _, children = await retry_failed_payout_line(
+                session, line_id=root.id, actor_user_id=graph.admin.id, adapter=fake
             )
             child = children[0]
             assert child.amount == Decimal("70.00") and child.instruction["amount"] == "70.00"
-            await send(child_batch, child)
+            await deliver(child)
             await _poll(
                 session,
                 adapter=fake,
@@ -132,24 +131,11 @@ def test_reduced_replacement_and_deep_pending_descendant_after_ancestor_success(
             )
             await session.commit()
             await _add_new_bank_version(session, graph)
-            grand_batch, grandchildren = await retry_failed_payout_lines(
-                session,
-                batch_id=child_batch.id,
-                actor_user_id=graph.admin.id,
-                adapter=fake,
-                reason="Replace failed seventy net to new bank",
+            _, grandchildren = await retry_failed_payout_line(
+                session, line_id=child.id, actor_user_id=graph.admin.id, adapter=fake
             )
             grand = grandchildren[0]
             assert grand.amount == Decimal("70.00") and grand.predecessor_line_id == child.id
-            await approve_payout_batch(
-                session,
-                batch_id=grand_batch.id,
-                actor_user_id=graph.admin.id,
-                reason="Checked final replacement",
-            )
-            await submit_payout_batch(
-                session, batch_id=grand_batch.id, actor_user_id=graph.admin.id, adapter=fake
-            )
             intent = await session.scalar(
                 select(PayoutSubmissionIntent).where(
                     PayoutSubmissionIntent.payout_batch_line_id == grand.id

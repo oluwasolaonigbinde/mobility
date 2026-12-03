@@ -266,8 +266,12 @@ def test_summary_endpoints_enforce_roles_and_zero_counts(db_client, db_sessionma
     assert badges.status_code == 200, badges.text
     assert badges.json()["total"] == 0
     # S16/D114 removes the late-data queue; S32/D109 removes pending spot checks;
-    # D167 adds open quote requests; REQ-346 splits sources by owning department.
-    assert len(badges.json()["source_counts"]) == 21
+    # D167 adds open quote requests; REQ-346 splits sources by owning department;
+    # round 3 replaces batches with to_pay and failed_payments and adds five queues.
+    assert len(badges.json()["source_counts"]) == 27
+    assert [source["id"] for source in badges.json()["sources"]] == list(
+        badges.json()["source_counts"]
+    )
     assert db_client.get("/api/v1/admin/badge-summary", headers=dh).status_code == 403
     assert db_client.get("/api/v1/driver/current-job", headers=ah).status_code == 403
     current = db_client.get("/api/v1/driver/current-job", headers=dh)

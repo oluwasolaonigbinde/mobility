@@ -43,11 +43,11 @@ const ATTENTION: Record<
     tone: "red",
   },
   failed_driver_payments: {
-    text: (n) => plural(n, "failed driver payment", "failed driver payments"),
+    text: (n) => plural(n, "failed payment", "failed payments"),
     owner: "finance",
     icon: "alert",
     tone: "red",
-    href: "/admin/money?tab=runs",
+    href: "/admin/finance/payouts?tab=problems",
   },
   expired_car_approvals: {
     text: (n) => `${plural(n, "car approval", "car approvals")} expired on an active job`,

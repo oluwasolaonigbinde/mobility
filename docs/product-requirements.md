@@ -1307,13 +1307,13 @@ external prerequisite register. It is for reviewers; it adds no requirements.
 | Driver | Home, assignments, track, earnings, trip detail, profile | `/driver`, `/driver/assignments`, `/driver/track`, `/driver/earnings`, `/driver/earnings/trips/{trip}`, `/driver/profile` |
 | Driver | Phone diagnostics | `/driver/capabilities` |
 | Operator | Overview, users, drivers, vehicles | `/admin`, `/admin/users`, `/admin/drivers`, `/admin/vehicles` (each with `/new`) |
-| Operator | Advertiser company | `/admin/advertisers/{organization}/company` |
+| Operator | Companies and enquiries, company record (Customer Service, D183) | `/admin/companies`, `/admin/companies/{organization}` |
 | Operator | Driver applications and detail | `/admin/driver-applications`, `/admin/driver-applications/{application}` |
 | Operator | Approvals | `/admin/approvals` |
 | Operator | Assignments, new offer, assignment detail | `/admin/assignments`, `/admin/assignments/new`, `/admin/assignments/{assignment}` |
 | Operator | Fraud, late evidence, contact | `/admin/fraud`, `/admin/late-data`, `/admin/contact` |
 | Operator | Measurement runs and detail | `/admin/measurement`, `/admin/measurement/{run}` |
-| Operator | Billing, campaign billing, closeout | `/admin/billing`, `/admin/billing/{campaign}`, `/admin/billing/{campaign}/closeout` |
-| Operator | Payouts, rules, corrections | `/admin/payouts`, `/admin/payouts/rules`, `/admin/payouts/corrections` |
-| Operator | Payout batches, batch detail, line detail | `/admin/payouts/batches`, `/admin/payouts/batches/{batch}`, `/admin/payouts/batches/{batch}/lines/{line}` |
+| Operator | Advertiser payments; campaign money and close-out (Finance, D183) | `/admin/finance/payments`, `/admin/campaigns/{campaign}?tab=money` |
+| Operator | Finance dashboard and driver payouts: To pay, Paid, Problems, Corrections, Bank checks (Finance, D183) | `/admin/finance`, `/admin/finance/payouts` |
+| Operator | Inbox: complaints, trip disputes, driver contact (Customer Service, D183) | `/admin/customer-service` |
 | Operator | Traffic profiles, planning sources, audit | `/admin/traffic`, `/admin/planning-sources`, `/admin/audit` |

@@ -39,7 +39,7 @@ it("groups named destinations, caps groups and uses server-filtered staff", asyn
   expect(groups[0]!.items.filter((h) => h.href === "/admin/drivers/d0")).toHaveLength(1);
   expect(groups[1]!.items[0]!.href).toBe("/admin/drivers/d0?tab=cars");
   expect(groups[2]!.items[0]!.href).toBe("/admin/campaigns/c");
-  expect(groups[3]!.items[0]!.href).toBe("/admin/advertisers/o");
+  expect(groups[3]!.items[0]!.href).toBe("/admin/companies/o");
   expect(groups[4]!.items[0]!.href).toBe("/admin/administration/staff/human");
   expect(groups[4]!.items.map((h) => h.name)).toEqual(["Ada"]);
   expect(mocks.get).not.toHaveBeenCalledWith(

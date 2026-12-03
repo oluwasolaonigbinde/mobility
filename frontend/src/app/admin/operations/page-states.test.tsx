@@ -135,7 +135,13 @@ it("shows the whole list as unavailable when a row's details are incomplete", as
 });
 
 it("says nothing needs you, keeps a chosen empty filter and hides cars to check at zero", async () => {
-  mocks.counts = { campaigns: 0, changes: 0, jobs_to_start: 0, tracking_alerts: 0 };
+  mocks.counts = {
+    campaigns: 0,
+    changes: 0,
+    jobs_to_start: 0,
+    tracking_alerts: 0,
+    cancellation_requests: 0,
+  };
   mocks.routes["/api/v1/admin/campaigns/pending-review"] = { data: { items: [], total: 0 } };
   mocks.routes["/api/v1/admin/campaign-change-requests/pending"] = {
     data: { items: [], total: 0 },

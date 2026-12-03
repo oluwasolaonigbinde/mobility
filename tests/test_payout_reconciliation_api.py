@@ -9,7 +9,7 @@ from test_payout_batches import _seed_authority
 
 from app.adapters.disbursement import FakeDisbursementAdapter
 from app.api.v1.disbursements import get_disbursement_adapter
-from app.models.disbursement import PayoutSubmissionIntent
+from app.models.disbursement import PayoutBatchLine, PayoutSubmissionIntent
 from app.models.user import UserRole
 from app.services.disbursements import process_payout_submission_intent
 
@@ -27,11 +27,6 @@ def test_reconciliation_api_allows_reasoned_same_admin_and_verified_line_finalit
     db_client, db_sessionmaker
 ) -> None:
     graph = build_graph(db_sessionmaker, f"reconcile-api-{uuid4().hex[:8]}")
-    checker = create_test_user(
-        db_sessionmaker,
-        email=f"reconcile-api-checker-{uuid4().hex}@example.com",
-        role=UserRole.ADMIN,
-    )
     reconciler = create_test_user(
         db_sessionmaker,
         email=f"reconcile-api-worker-{uuid4().hex}@example.com",
@@ -46,63 +41,47 @@ def test_reconciliation_api_allows_reasoned_same_admin_and_verified_line_finalit
 
     entry_id = asyncio.run(seed())
     maker_headers = auth_headers(db_client, graph.admin.email)
-    checker_headers = auth_headers(db_client, checker.email)
     reconciler_headers = auth_headers(db_client, reconciler.email)
     fake = FakeDisbursementAdapter()
     db_client.app.dependency_overrides[get_disbursement_adapter] = lambda: fake
 
-    batch_id = db_client.post(
-        "/api/v1/admin/payout-batches",
+    paid = db_client.post(
+        "/api/v1/admin/payout-batches/pay",
         headers=maker_headers,
-        json={"currency": "NGN", "reason": "Synthetic manual payout"},
-    ).json()["id"]
-    reserved = db_client.post(
-        f"/api/v1/admin/payout-batches/{batch_id}/reserve",
-        headers=maker_headers,
-        json={"ledger_entry_ids": [str(entry_id)], "reason": "Reserve verified earnings"},
+        json={
+            "request_id": str(uuid4()),
+            "ledger_entry_ids": [str(entry_id)],
+            "expected_total": "100.00",
+            "currency": "NGN",
+        },
     )
-    assert reserved.status_code == 200
-    assert (
-        db_client.post(
-            f"/api/v1/admin/payout-batches/{batch_id}/approve",
-            headers=checker_headers,
-            json={"reason": "Synthetic verified payout action"},
-        ).status_code
-        == 200
-    )
-    submitted = db_client.post(
-        f"/api/v1/admin/payout-batches/{batch_id}/submit",
-        headers=maker_headers,
-        json={"reason": "Synthetic verified payout action"},
-    )
-    assert submitted.status_code == 200
-    assert submitted.json()["lines"][0]["status"] == "reserved"
+    assert paid.status_code == 200, paid.text
     assert fake.calls == []
     asyncio.run(_run_submission_worker(db_sessionmaker, fake))
-    line = db_client.get(f"/api/v1/admin/payout-batches/{batch_id}", headers=maker_headers).json()[
-        "lines"
-    ][0]
-    assert line["status"] == "submitted"
+
+    async def sent_line() -> PayoutBatchLine:
+        async with db_sessionmaker() as session:
+            return (await session.scalars(select(PayoutBatchLine))).one()
+
+    line = asyncio.run(sent_line())
+    assert line.status == "submitted"
     fake.set_poll_result(
-        provider_transfer_reference=line["provider_transfer_reference"],
+        provider_transfer_reference=line.provider_transfer_reference,
         provider_event_id="api-poll-success",
         outcome="succeeded",
         occurred_at=datetime(2026, 8, 23, 12, 0, tzinfo=UTC),
     )
+    # "Check now": any Finance login may ask; a repeat is idempotent.
     maker_poll = db_client.post(
-        f"/api/v1/admin/payout-batches/lines/{line['id']}/poll",
-        headers=maker_headers,
-        json={"reason": "Synthetic verified payout action"},
+        f"/api/v1/admin/payout-batches/lines/{line.id}/poll", headers=maker_headers
     )
-    assert maker_poll.status_code == 200
+    assert maker_poll.status_code == 200, maker_poll.text
     reconciled = db_client.post(
-        f"/api/v1/admin/payout-batches/lines/{line['id']}/poll",
-        headers=reconciler_headers,
-        json={"reason": "Synthetic verified payout action"},
+        f"/api/v1/admin/payout-batches/lines/{line.id}/poll", headers=reconciler_headers
     )
     assert reconciled.status_code == 200
-    assert reconciled.json()["status"] == "completed"
-    assert reconciled.json()["lines"][0]["status"] == "succeeded"
+    assert reconciled.json()["status"] == "paid"
+    assert reconciled.json()["paid_at"] is not None
     earnings = db_client.get(
         "/api/v1/driver/earnings/summary",
         headers=auth_headers(db_client, graph.driver.email),

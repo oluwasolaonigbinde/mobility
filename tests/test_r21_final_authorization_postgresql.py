@@ -466,7 +466,7 @@ def test_any_final_authority_drift_blocks_before_adapter(
 
 
 @pytest.mark.parametrize("inactive_authority", ("maker", "checker", "requester"))
-def test_inactive_admin_authority_blocks_final_claim_before_adapter(
+def test_inactive_admin_authority_cancels_never_sent_payments_before_adapter(
     postgis_db_sessionmaker,
     settings,
     inactive_authority,
@@ -500,12 +500,11 @@ def test_inactive_admin_authority_blocks_final_claim_before_adapter(
             assert authority is not None
             authority.status = "suspended"
             await session.commit()
-        with pytest.raises(AppError) as blocked:
-            await process_payout_submission_intent(
-                postgis_db_sessionmaker,
-                intent_id=intent_ids[0],
-                adapter=adapter,
-            )
+        outcome = await process_payout_submission_intent(
+            postgis_db_sessionmaker,
+            intent_id=intent_ids[0],
+            adapter=adapter,
+        )
         async with postgis_db_sessionmaker() as session:
             attempts = int(
                 await session.scalar(
@@ -515,23 +514,33 @@ def test_inactive_admin_authority_blocks_final_claim_before_adapter(
                 )
                 or 0
             )
-        return blocked.value.code, attempts
+            intents = [await session.get(PayoutSubmissionIntent, item) for item in intent_ids]
+            lines = [
+                await session.get(PayoutBatchLine, intent.payout_batch_line_id)
+                for intent in intents
+            ]
+        return outcome, attempts, intents, lines
 
-    code, attempts = asyncio.run(exercise())
-    assert code == "FORBIDDEN_ROLE"
+    outcome, attempts, intents, lines = asyncio.run(exercise())
+    # REQ-346 round 3 A13(3): the never-sent payments are cancelled so a
+    # current Finance login can pay them again; nothing reaches the provider.
+    assert outcome == "skipped"
     assert attempts == 0
     assert adapter.calls == []
+    assert {intent.state for intent in intents} == {"cancelled"}
+    assert {(line.status, line.reservation_active) for line in lines} == {("void", False)}
 
 
 @pytest.mark.parametrize("moved_authority", ("maker", "checker"))
-def test_run_stops_when_its_preparer_or_approver_leaves_finance_before_sending(
+def test_run_cancels_when_its_preparer_or_approver_leaves_finance_before_sending(
     postgis_db_sessionmaker,
     settings,
     moved_authority,
 ) -> None:
     """REQ-346 R7: the send step rechecks payouts.prepare (preparer) and
     payouts.approve (approver); moving one of them to Operations after approval
-    stops the run before any provider effect and leaves it waiting, unsent."""
+    stops the run before any provider effect and cancels its never-sent
+    payments (round 3 A13(3))."""
     graph = build_graph(postgis_db_sessionmaker, f"r21-dept-{uuid4().hex[:8]}")
     seed_assessment_authority(postgis_db_sessionmaker, graph, settings)
     adapter = FakeDisbursementAdapter()
@@ -561,16 +570,14 @@ def test_run_stops_when_its_preparer_or_approver_leaves_finance_before_sending(
             moved = await session.get(type(graph.admin), authority_ids[moved_authority])
             moved.staff_departments = ["operations"]
             await session.commit()
-        with pytest.raises(AppError) as blocked:
-            await process_payout_submission_intent(
-                postgis_db_sessionmaker,
-                intent_id=intent_ids[0],
-                adapter=adapter,
-            )
+        outcome = await process_payout_submission_intent(
+            postgis_db_sessionmaker,
+            intent_id=intent_ids[0],
+            adapter=adapter,
+        )
         async with postgis_db_sessionmaker() as session:
-            batch = await session.get(PayoutBatch, batch_id)
             intent = await session.get(PayoutSubmissionIntent, intent_ids[0])
-            after = (batch.status, intent.state)
+            line = await session.get(PayoutBatchLine, intent.payout_batch_line_id)
             attempts = int(
                 await session.scalar(
                     select(func.count(PayoutSubmissionAttempt.id)).where(
@@ -579,16 +586,17 @@ def test_run_stops_when_its_preparer_or_approver_leaves_finance_before_sending(
                 )
                 or 0
             )
-        return blocked.value, before, after, attempts
+        return outcome, before, intent.state, line, attempts
 
-    error, before, after, attempts = asyncio.run(exercise())
-    assert error.code == "FORBIDDEN_DEPARTMENT"
-    assert "finance" in error.details["departments"]
+    outcome, before, state, line, attempts = asyncio.run(exercise())
+    assert before[1] == "pending"
+    assert outcome == "skipped"
     assert attempts == 0
     assert adapter.calls == []
-    # Nothing moved: the run stays approved and its payment waits unsent.
-    assert after == before
-    assert after[1] == "pending"
+    # REQ-346 round 3 A13(3): the never-sent payment is cancelled, so the pay
+    # is reachable again by a current Finance login.
+    assert state == "cancelled"
+    assert (line.status, line.reservation_active) == ("void", False)
 
 
 async def _suspend_batch_authority(sessionmaker, batch_id, intent_id, role, admin_type):
@@ -939,3 +947,70 @@ def test_clean_claim_persists_complete_final_authority(
     assert metadata["trip_authorities"][0]["fraud_hold_active"] is False
     assert metadata["trip_authorities"][0]["route_replay_signature_id"]
     assert metadata["ledger_authorities"][0]["status"] == "available"
+
+
+def test_a_line_voided_by_a_correction_does_not_strand_the_rest_of_the_run(
+    postgis_db_sessionmaker,
+    settings,
+) -> None:
+    """Money review fix 1: Finance pays three trips together; a correction on
+    one trip voids its line before sending; the worker still sends the other
+    two."""
+    from decimal import Decimal
+
+    from app.services.payout_adjustments import record_negative_adjustment
+
+    graphs = tuple(
+        build_graph(postgis_db_sessionmaker, f"r21-void-{index}-{uuid4().hex[:6]}")
+        for index in range(3)
+    )
+    for graph in graphs:
+        seed_assessment_authority(postgis_db_sessionmaker, graph, settings)
+    adapter = FakeDisbursementAdapter()
+
+    async def exercise():
+        _, intent_ids = await _prepare_cross_trip_batch(postgis_db_sessionmaker, graphs, adapter)
+        async with postgis_db_sessionmaker() as session:
+            intents = [await session.get(PayoutSubmissionIntent, item) for item in intent_ids]
+            lines = {
+                intent.id: await session.get(PayoutBatchLine, intent.payout_batch_line_id)
+                for intent in intents
+            }
+            entries = {
+                intent_id: await session.get(EarningsLedgerEntry, line.ledger_entry_id)
+                for intent_id, line in lines.items()
+            }
+            corrected = next(
+                intent_id
+                for intent_id, entry in entries.items()
+                if entry.trip_session_id == graphs[1].trip.id
+            )
+            await record_negative_adjustment(
+                session,
+                source_entry_id=entries[corrected].id,
+                request_id=uuid4(),
+                amount=Decimal("20.00"),
+                currency="NGN",
+                reason="Correct an overpaid trip",
+                actor_user_id=graphs[0].admin.id,
+            )
+            await session.commit()
+        outcomes = {}
+        for intent_id in intent_ids:
+            if intent_id != corrected:
+                outcomes[intent_id] = await process_payout_submission_intent(
+                    postgis_db_sessionmaker, intent_id=intent_id, adapter=adapter
+                )
+        async with postgis_db_sessionmaker() as session:
+            states = {}
+            for intent_id in intent_ids:
+                intent = await session.get(PayoutSubmissionIntent, intent_id)
+                line = await session.get(PayoutBatchLine, intent.payout_batch_line_id)
+                states[intent_id] = (intent.state, line.status, line.reservation_active)
+        return corrected, outcomes, states
+
+    corrected, outcomes, states = asyncio.run(exercise())
+    assert states.pop(corrected) == ("cancelled", "void", False)
+    assert set(outcomes.values()) == {"resolved"}
+    assert {state[1] for state in states.values()} == {"submitted"}
+    assert len(adapter.calls) == 2

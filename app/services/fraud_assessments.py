@@ -1,5 +1,5 @@
 import logging
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from uuid import UUID
@@ -145,6 +145,28 @@ async def load_current_successful_assessment(
     if lock_rows:
         signature_statement = signature_statement.with_for_update()
     signature = await session.scalar(signature_statement)
+    return evaluate_current_assessment(
+        trip_id=trip_id,
+        analytics=analytics,
+        assessment=assessment,
+        flags=flags,
+        signature=signature,
+        settings=settings,
+    )
+
+
+def evaluate_current_assessment(
+    *,
+    trip_id: UUID,
+    analytics: TripAnalytics,
+    assessment: FraudAssessment | None,
+    flags: list[FraudFlag],
+    signature: RouteReplaySignature | None,
+    settings: Settings,
+) -> CurrentFraudAssessment:
+    """Whether the stored assessment is the current successful one: every
+    watermark checked against the trip's analytics, flags and replay
+    signature (one rule for the single and the batched read)."""
     if signature is None:
         return CurrentFraudAssessment(assessment, analytics, flags, False)
 
@@ -187,15 +209,75 @@ async def load_current_successful_assessment(
     return CurrentFraudAssessment(assessment, analytics, flags, current, signature)
 
 
+async def load_current_assessments(
+    session: AsyncSession, *, trip_ids: Iterable[UUID], settings: Settings
+) -> dict[UUID, CurrentFraudAssessment]:
+    """`load_current_successful_assessment` for many trips in four reads,
+    without locks (for lists and counts)."""
+    trip_ids = set(trip_ids)
+    if not trip_ids:
+        return {}
+    analytics_by_trip = {
+        row.trip_session_id: row
+        for row in await session.scalars(
+            select(TripAnalytics).where(TripAnalytics.trip_session_id.in_(trip_ids))
+        )
+    }
+    current_analytics = {
+        trip_id: analytics
+        for trip_id, analytics in analytics_by_trip.items()
+        if analytics.formula_version == settings.route_analytics_formula_version
+    }
+    assessments = {
+        row.trip_session_id: row
+        for row in await session.scalars(
+            select(FraudAssessment).where(FraudAssessment.trip_session_id.in_(current_analytics))
+        )
+    }
+    flags_by_analytics: dict[UUID, list[FraudFlag]] = {}
+    analytics_ids = {analytics.id: analytics for analytics in current_analytics.values()}
+    for flag in await session.scalars(
+        select(FraudFlag)
+        .where(FraudFlag.trip_analytics_id.in_(analytics_ids))
+        .order_by(FraudFlag.flag_type, FraudFlag.severity, FraudFlag.id)
+    ):
+        analytics_id = flag.trip_analytics_id
+        if analytics_id is not None and flag.detected_at == analytics_ids[analytics_id].computed_at:
+            flags_by_analytics.setdefault(analytics_id, []).append(flag)
+    signatures = {
+        row.trip_session_id: row
+        for row in await session.scalars(
+            select(RouteReplaySignature).where(
+                RouteReplaySignature.trip_session_id.in_(current_analytics)
+            )
+        )
+    }
+    result: dict[UUID, CurrentFraudAssessment] = {}
+    for trip_id in trip_ids:
+        analytics = current_analytics.get(trip_id)
+        if analytics is None:
+            result[trip_id] = CurrentFraudAssessment(
+                None, analytics_by_trip.get(trip_id), [], False
+            )
+            continue
+        result[trip_id] = evaluate_current_assessment(
+            trip_id=trip_id,
+            analytics=analytics,
+            assessment=assessments.get(trip_id),
+            flags=flags_by_analytics.get(analytics.id, []),
+            signature=signatures.get(trip_id),
+            settings=settings,
+        )
+    return result
+
+
 async def _locked_assessment(
     session: AsyncSession,
     *,
     trip_id: UUID,
 ) -> FraudAssessment | None:
     return await session.scalar(
-        select(FraudAssessment)
-        .where(FraudAssessment.trip_session_id == trip_id)
-        .with_for_update()
+        select(FraudAssessment).where(FraudAssessment.trip_session_id == trip_id).with_for_update()
     )
 
 
@@ -308,9 +390,7 @@ async def assess_trip_fraud(
         assessment.assessed_at = now
     else:
         assessment.status = (
-            FraudAssessmentStatus.FLAGGED.value
-            if flags
-            else FraudAssessmentStatus.CLEAN.value
+            FraudAssessmentStatus.FLAGGED.value if flags else FraudAssessmentStatus.CLEAN.value
         )
         assessment.error_code = None
         assessment.assessed_at = now

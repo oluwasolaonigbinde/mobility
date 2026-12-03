@@ -18,6 +18,7 @@ from app.api.v1.campaign_zones import router as campaign_zones_router
 from app.api.v1.campaigns import router as campaigns_router
 from app.api.v1.complaints import router as complaints_router
 from app.api.v1.contacts import router as contacts_router
+from app.api.v1.disbursements import lines_router as payout_lines_router
 from app.api.v1.disbursements import router as disbursements_router
 from app.api.v1.driver_documents import router as driver_documents_router
 from app.api.v1.driver_profiles import router as driver_profiles_router
@@ -49,6 +50,7 @@ api_router.include_router(me_router)
 api_router.include_router(notifications_router)
 api_router.include_router(payees_router)
 api_router.include_router(disbursements_router)
+api_router.include_router(payout_lines_router)
 api_router.include_router(automatic_payouts_router)
 api_router.include_router(admin_router)
 api_router.include_router(audit_router)

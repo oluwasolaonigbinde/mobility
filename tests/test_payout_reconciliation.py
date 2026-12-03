@@ -25,14 +25,14 @@ from app.models.disbursement import (
 from app.models.payout import EarningsLedgerEntry
 from app.models.user import UserRole
 from app.services.disbursements import (
+    _locked_batch_with_lines,
     approve_payout_batch,
     create_payout_batch_draft,
-    get_payout_batch,
     poll_payout_line,
     process_payout_submission_intent,
     reconcile_payout_webhook,
     reserve_payout_batch,
-    retry_failed_payout_lines,
+    retry_failed_payout_line,
     submit_payout_batch,
     void_payout_batch,
 )
@@ -87,7 +87,7 @@ async def _submitted_batch(session, graph, checker, fake, *, line_count=1, amoun
     worker_sessions = async_sessionmaker(session.bind, expire_on_commit=False)
     for intent_id in intent_ids:
         await process_payout_submission_intent(worker_sessions, intent_id=intent_id, adapter=fake)
-    batch, lines = await get_payout_batch(session, batch.id)
+    batch, lines = await _locked_batch_with_lines(session, batch.id)
     return batch, lines, entries
 
 
@@ -150,15 +150,17 @@ def test_line_level_partial_reconciliation_preserves_paid_and_failed_finality(
             assert fake.poll_calls == [second.provider_transfer_reference]
             assert second.status == "failed"
             assert second_ledger.status == "available"
-            with pytest.raises(AppError) as resolved:
-                await retry_failed_payout_lines(
-                    session,
-                    reason="Focused staff payout action",
-                    batch_id=batch.id,
-                    actor_user_id=graph.admin.id,
-                    adapter=fake,
+            _, retried = await retry_failed_payout_line(
+                session, line_id=second_id, actor_user_id=graph.admin.id, adapter=fake
+            )
+            assert [line.predecessor_line_id for line in retried] == [second_id]
+            assert retried[0].status == "reserved"
+            assert retried[0].idempotency_key != frozen_retry[0]
+            with pytest.raises(AppError) as again:
+                await retry_failed_payout_line(
+                    session, line_id=second_id, actor_user_id=graph.admin.id, adapter=fake
                 )
-            assert resolved.value.code == "PAYOUT_RESOLVED_LINES_NOT_RETRYABLE"
+            assert again.value.code == "PAYOUT_LINE_ALREADY_RETRIED"
             assert second.status == "failed"
             assert (second.idempotency_key, second.provider_transfer_reference) == frozen_retry
             await session.commit()

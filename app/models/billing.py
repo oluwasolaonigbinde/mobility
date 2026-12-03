@@ -503,7 +503,9 @@ class Invoice(Base):
             "issued_by_user_id IS NULL) OR "
             "(status IN ('issued', 'void') AND invoice_number IS NOT NULL AND "
             "issued_at IS NOT NULL AND issuer_profile_id IS NOT NULL AND "
-            "issuer_snapshot IS NOT NULL AND issued_by_user_id IS NOT NULL)",
+            "issuer_snapshot IS NOT NULL AND "
+            # Cardvert's automatic issue on acceptance has no staff creator or issuer.
+            "(issued_by_user_id IS NOT NULL OR created_by_user_id IS NULL))",
             name="ck_invoices_issuance_state",
         ),
         UniqueConstraint("commercial_terms_id", name="uq_invoices_commercial_terms"),
@@ -539,8 +541,9 @@ class Invoice(Base):
     tax_rate: Mapped[Decimal] = mapped_column(Numeric(7, 6), nullable=False)
     tax_amount: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
     gross_amount: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
-    created_by_user_id: Mapped[UUID] = mapped_column(
-        ForeignKey("users.id", ondelete="RESTRICT"), nullable=False
+    # Empty when Cardvert issued the invoice automatically on acceptance.
+    created_by_user_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="RESTRICT")
     )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     issued_by_user_id: Mapped[UUID | None] = mapped_column(
@@ -938,7 +941,9 @@ class RefundSettlement(Base):
         CheckConstraint("length(currency) = 3", name="ck_refund_settlements_currency"),
         CheckConstraint(
             "(disposition = 'refund_recorded' AND receipt_id IS NOT NULL AND amount > 0 "
-            "AND funding_authorized_at IS NOT NULL AND eligibility_ends_at IS NOT NULL) OR "
+            "AND ((funding_authorized_at IS NOT NULL AND eligibility_ends_at IS NOT NULL) OR "
+            "(funding_authorized_at IS NULL AND eligibility_ends_at IS NULL "
+            "AND cancellation_id IS NOT NULL))) OR "
             "(disposition = 'credit_settlement_recorded' AND receipt_id IS NULL "
             "AND amount = 0 AND funding_authorized_at IS NULL AND eligibility_ends_at IS NULL "
             "AND cancellation_id IS NULL AND eligibility_evaluated_at IS NULL)",
@@ -950,7 +955,8 @@ class RefundSettlement(Base):
             name="ck_refund_settlements_frozen_provenance",
         ),
         CheckConstraint(
-            "eligibility_evaluated_at IS NULL OR eligibility_evaluated_at < eligibility_ends_at",
+            "eligibility_evaluated_at IS NULL OR eligibility_ends_at IS NULL "
+            "OR eligibility_evaluated_at < eligibility_ends_at",
             name="ck_refund_settlements_eligibility_window",
         ),
         UniqueConstraint(

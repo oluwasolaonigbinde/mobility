@@ -1,7 +1,7 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { ComplaintMessageForm, ComplaintUpdateForm, RaiseComplaintForm } from "./forms";
+import { ComplaintMessageForm, RaiseComplaintForm } from "./forms";
 
 vi.mock("@/lib/complaints/actions", () => ({}));
 
@@ -56,29 +56,6 @@ describe("complaint forms", () => {
     expect(screen.getByRole("option", { name: "Billing or invoices" })).toBeInTheDocument();
   });
 
-  it("sends a staff reply with the resolve choice and shows success", async () => {
-    const user = userEvent.setup();
-    const action = vi.fn(async (_state: unknown, data: FormData) => {
-      expect(data.get("resolve")).toBe("on");
-      expect(data.get("complaint_id")).toBe("c1");
-      return { done: "Reply sent and conversation resolved." };
-    });
-    render(
-      <ComplaintMessageForm
-        complaintId="c1"
-        action={action}
-        label="Reply as Terrax Media"
-        placeholder="…"
-        submitLabel="Send reply"
-        allowResolve
-      />,
-    );
-    await user.type(screen.getByLabelText("Reply as Terrax Media"), "Done");
-    await user.click(screen.getByLabelText("Mark as resolved with this reply"));
-    await user.click(screen.getByRole("button", { name: "Send reply" }));
-    expect(await screen.findByText(/Reply sent and conversation resolved/)).toBeInTheDocument();
-  });
-
   it("does not submit an empty message", async () => {
     const user = userEvent.setup();
     const action = vi.fn();
@@ -91,22 +68,8 @@ describe("complaint forms", () => {
         submitLabel="Send message"
       />,
     );
-    expect(screen.queryByLabelText(/Mark as resolved/)).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Send message" }));
     expect(action).not.toHaveBeenCalled();
-  });
-
-  it("saves the complaint status", async () => {
-    const user = userEvent.setup();
-    const action = vi.fn(async (_state: unknown, data: FormData) => {
-      expect(data.get("status")).toBe("resolved");
-      expect(data.has("assignee")).toBe(false);
-      return { done: "Saved." };
-    });
-    render(<ComplaintUpdateForm complaintId="c1" action={action} />);
-    await user.selectOptions(screen.getByLabelText("Status"), "resolved");
-    await user.click(screen.getByRole("button", { name: "Save" }));
-    await waitFor(() => expect(screen.getByText(/Saved\./)).toBeInTheDocument());
   });
 });
 

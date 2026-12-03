@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { smallVatConfirmation, vatPercentageToRate, vatRateToPercentage } from "./vat-percentage";
+import { smallVatProblem, vatPercentageToRate, vatRateToPercentage } from "./vat-percentage";
 
 it.each([
   ["7.5", "0.075"],
@@ -26,12 +26,10 @@ it.each(["0.0750000", "1.000001", "-0.1", ""])("refuses invalid saved rate %s", 
   expect(vatRateToPercentage(value)).toBeNull();
 });
 
-it("asks about the actual small percentage with an exact suggested value", () => {
-  expect(smallVatConfirmation("0.075")).toBe(
-    "VAT is 0.075%. Did you mean 7.5%? Save using 0.075%?",
-  );
-  expect(smallVatConfirmation("0.0001")).toContain("VAT is 0.0001%.");
+it("names a small percentage with the exact value it probably meant", () => {
+  expect(smallVatProblem("0.075")).toBe("VAT of 0.075% looks wrong. For 7.5%, enter 7.5.");
+  expect(smallVatProblem("0.05")).toBe("VAT of 0.05% looks wrong. For 5%, enter 5.");
   for (const value of ["0", "1", "7.5", "100", "invalid"]) {
-    expect(smallVatConfirmation(value)).toBeNull();
+    expect(smallVatProblem(value)).toBeNull();
   }
 });

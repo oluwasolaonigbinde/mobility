@@ -1192,33 +1192,38 @@ def test_a5_late_gateway_payment_after_cash_refund_not_due_still_allocates(
 
     async def scenario():
         async with db_sessionmaker() as session:
-            terms = await _accepted_terms(
+            # Walk W1: a part-paid campaign never fully funded is now a refund
+            # due, so "not due but still owing" is a fully paid campaign
+            # cancelled after its refund window, whose invoice then grows.
+            terms, _, _ = await _funded_terms(
                 session,
-                campaign=campaign,
                 admin=admin,
                 owner=owner,
-                reference="R325-A5-LATE-OK",
-                amount="100.00",
-                issued=True,
-            )
-            await _pay(
-                session,
                 organization=organization,
-                admin=admin,
-                terms=terms,
-                reference="R325-A5-LATE-OK-PART",
-                amount="60.00",
-                observed_at=datetime.now(UTC),
+                campaign=campaign,
+                reference="R325-A5-LATE-OK",
             )
             cancellation = await _cancel_for_refund(
                 session,
                 campaign=campaign,
                 admin=admin,
-                cutoff=_cutoff(),
+                cutoff=datetime.now(UTC) + timedelta(hours=25),
                 monkeypatch=monkeypatch,
-                reason="cancel a part-paid campaign",
+                reason="cancel after the refund window",
             )
             assert cancellation.disposition == "cash_refund_not_due"
+            invoice = await session.scalar(
+                select(Invoice).where(Invoice.commercial_terms_id == terms.id)
+            )
+            await record_invoice_correction(
+                session,
+                invoice_id=invoice.id,
+                actor_user_id=admin.id,
+                correction_reference="r325-a5-late-ok-debit",
+                correction_type=InvoiceCorrectionType.DEBIT_NOTE,
+                net_amount="40.00",
+                reason="extra work",
+            )
             body = _gateway_payload(terms.id, organization.id, event_id="r325-a5-late-ok")
             event, _ = await ingest_payment_gateway_webhook(
                 session, adapter=fake, payload=body, signature=fake.sign_webhook(body)
@@ -1282,35 +1287,37 @@ def test_a5b_cash_refund_not_due_cancellation_stays_payable(
 
     async def scenario():
         async with db_sessionmaker() as session:
-            terms = await _accepted_terms(
+            # Walk W1: a part-paid campaign never fully funded is now a refund
+            # due, so "not due but still owing" is a fully paid campaign
+            # cancelled after its refund window, whose invoice then grows.
+            terms, _, _ = await _funded_terms(
                 session,
-                campaign=campaign,
                 admin=admin,
                 owner=owner,
-                reference="R325-A5B",
-                amount="100.00",
-                issued=True,
-            )
-            await _pay(
-                session,
                 organization=organization,
-                admin=admin,
-                terms=terms,
-                reference="R325-A5B-PART",
-                amount="60.00",
-                observed_at=datetime.now(UTC),
+                campaign=campaign,
+                reference="R325-A5B",
             )
             cancellation = await _cancel_for_refund(
                 session,
                 campaign=campaign,
                 admin=admin,
-                cutoff=_cutoff(),
+                cutoff=datetime.now(UTC) + timedelta(hours=25),
                 monkeypatch=monkeypatch,
-                reason="cancel a part-paid campaign",
+                reason="cancel after the refund window",
             )
             assert cancellation.disposition == "cash_refund_not_due"
             invoice = await session.scalar(
                 select(Invoice).where(Invoice.commercial_terms_id == terms.id)
+            )
+            await record_invoice_correction(
+                session,
+                invoice_id=invoice.id,
+                actor_user_id=admin.id,
+                correction_reference="r325-a5b-debit",
+                correction_type=InvoiceCorrectionType.DEBIT_NOTE,
+                net_amount="40.00",
+                reason="extra work",
             )
             checkout = await prepare_invoice_payment_checkout(
                 session, invoice_id=invoice.id, actor_user_id=owner.id, adapter=PAYSTACK
@@ -1328,8 +1335,8 @@ def test_a5b_cash_refund_not_due_cancellation_stays_payable(
     assert body["accepts_payments"] is True
     [invoice] = body["invoices"]
     assert (invoice["effective_obligation_amount"], invoice["funded_amount"]) == (
+        "140.00",
         "100.00",
-        "60.00",
     )
     assert invoice["payment_status"] != "paid"
 

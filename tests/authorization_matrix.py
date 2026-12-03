@@ -104,6 +104,7 @@ _TRANSITION_TERMS = frozenset(
         "allocate",
         "approve",
         "cancel",
+        "close",
         "complete",
         "confirm",
         "deactivate",
@@ -112,7 +113,9 @@ _TRANSITION_TERMS = frozenset(
         "end",
         "execute",
         "issue",
+        "keep-running",
         "not-received",
+        "pay",
         "poll",
         "read",
         "read-all",
@@ -121,7 +124,7 @@ _TRANSITION_TERMS = frozenset(
         "resolve",
         "reserve",
         "resume",
-        "retry-failed",
+        "retry",
         "reverse",
         "rewrap",
         "start",
@@ -189,8 +192,6 @@ def _principal(key: tuple[str, str], dependencies: frozenset[str]) -> Principal:
 
 
 def _action(method: str, path: str, principal: Principal) -> Action:
-    if method == "POST" and path == "/api/v1/admin/payout-batches/selection-preview":
-        return Action.READ
     if principal is Principal.MACHINE:
         return Action.CALLBACK
     final = path.rstrip("/").rsplit("/", 1)[-1]

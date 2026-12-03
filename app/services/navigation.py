@@ -17,7 +17,13 @@ async def admin_badge_summary(session: AsyncSession, *, actor_user_id: UUID) -> 
     departments = parse_departments(
         await session.scalar(select(User.staff_departments).where(User.id == actor_user_id))
     )
-    counts = {
-        source.id: source.count for source in await work_sources(session, departments=departments)
+    sources = await work_sources(session, departments=departments)
+    counts = {source.id: source.count for source in sources}
+    return {
+        "total": sum(counts.values()),
+        "source_counts": counts,
+        "sources": [
+            {"id": source.id, "count": source.count, "oldest_at": source.oldest_at}
+            for source in sources
+        ],
     }
-    return {"total": sum(counts.values()), "source_counts": counts}

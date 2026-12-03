@@ -15,6 +15,7 @@ from app.adapters.disbursement import (
     FakeDisbursementAdapter,
     ProviderSubmission,
 )
+from app.api.v1.disbursements import get_disbursement_adapter
 from app.core.config import get_settings
 from app.core.errors import AppError
 from app.models.audit import AuditEvent
@@ -639,12 +640,6 @@ def test_reservation_conflict_keeps_public_error_envelope(db_client, db_sessionm
                 currency="NGN",
                 actor_user_id=graph.admin.id,
             )
-            second = await create_payout_batch_draft(
-                session,
-                reason="Focused staff payout action",
-                currency="NGN",
-                actor_user_id=graph.admin.id,
-            )
             await reserve_payout_batch(
                 session,
                 reason="Focused staff payout action",
@@ -653,13 +648,19 @@ def test_reservation_conflict_keeps_public_error_envelope(db_client, db_sessionm
                 actor_user_id=graph.admin.id,
             )
             await session.commit()
-            return entry.id, second.id
+            return entry.id
 
-    entry_id, batch_id = asyncio.run(seed())
+    entry_id = asyncio.run(seed())
+    db_client.app.dependency_overrides[get_disbursement_adapter] = lambda: FakeDisbursementAdapter()
     response = db_client.post(
-        f"/api/v1/admin/payout-batches/{batch_id}/reserve",
+        "/api/v1/admin/payout-batches/pay",
         headers=auth_headers(db_client, graph.admin.email, "long-secure-password"),
-        json={"ledger_entry_ids": [str(entry_id)], "reason": "Reserve checked credit"},
+        json={
+            "request_id": str(uuid4()),
+            "ledger_entry_ids": [str(entry_id)],
+            "expected_total": "100.00",
+            "currency": "NGN",
+        },
     )
 
     assert response.status_code == 409

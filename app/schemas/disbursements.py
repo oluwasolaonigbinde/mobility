@@ -12,12 +12,6 @@ from pydantic import (
     field_validator,
 )
 
-from app.models.disbursement import (
-    PayoutBatchApprovalMode,
-    PayoutBatchLineStatus,
-    PayoutBatchStatus,
-)
-
 
 class PayoutActionReason(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -28,25 +22,6 @@ class PayoutActionReason(BaseModel):
     @classmethod
     def strip_reason(cls, value):
         return value.strip() if isinstance(value, str) else value
-
-
-class PayoutBatchCreate(PayoutActionReason):
-    currency: str = Field(min_length=3, max_length=3)
-    request_id: UUID | None = None
-
-    @field_validator("currency")
-    @classmethod
-    def normalize_currency(cls, value: str) -> str:
-        return value.strip().upper()
-
-
-class PayoutBatchReserve(PayoutActionReason):
-    ledger_entry_ids: list[UUID] = Field(min_length=1, max_length=500)
-
-
-class PayoutNothingToSendRead(BaseModel):
-    outcome: Literal["nothing_to_send"] = "nothing_to_send"
-    message: str = "Nothing needs sending."
 
 
 class PayoutNegativeAdjustment(PayoutActionReason):
@@ -80,61 +55,6 @@ class DriverMoneyBalanceRead(BaseModel):
         return str(value)
 
 
-class PayoutBatchLineRead(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
-    id: UUID
-    ledger_entry_id: UUID
-    predecessor_line_id: UUID | None
-    payee_version_id: UUID
-    bank_account_version_id: UUID
-    amount: Decimal
-    currency: str
-    instruction: dict[str, str]
-    instruction_fingerprint: str
-    idempotency_key: str
-    status: PayoutBatchLineStatus
-    provider_transfer_reference: str | None
-    reconciled_by_user_id: UUID | None
-    reconciled_at: datetime | None
-    last_provider_evidence_at: datetime | None
-    reservation_active: bool
-
-    @field_serializer("amount")
-    def serialize_amount(self, value: Decimal) -> str:
-        return str(value)
-
-
-class PayoutBatchRead(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
-    id: UUID
-    status: PayoutBatchStatus
-    currency: str
-    total_amount: Decimal
-    instruction_set_fingerprint: str | None
-    provider_submission_reference: str | None
-    created_by_user_id: UUID
-    approved_by_user_id: UUID | None
-    approved_at: datetime | None
-    submitted_at: datetime | None
-    approval_mode: PayoutBatchApprovalMode = PayoutBatchApprovalMode.MANUAL
-    automatic_run_id: UUID | None = None
-    created_at: datetime
-    lines: list[PayoutBatchLineRead] = Field(default_factory=list)
-
-    @field_serializer("total_amount")
-    def serialize_total(self, value: Decimal) -> str:
-        return str(value)
-
-
-class PayoutBatchListRead(BaseModel):
-    items: list[PayoutBatchRead]
-    total: int
-    limit: int
-    offset: int
-
-
 Money = Annotated[Decimal, PlainSerializer(str, return_type=str)]
 
 
@@ -143,106 +63,89 @@ class CurrencyAmountRead(BaseModel):
     amount: Money
 
 
-class EligiblePaymentRead(BaseModel):
-    ledger_entry_id: UUID
+TO_PAY_REASON_CODES = Literal[
+    "automatic_paused",
+    "new_bank_account",
+    "released_earlier",
+    "flagged",
+    "open_dispute",
+    "adjusted",
+    "not_daily_rate",
+    "not_naira",
+    "rates_differ",
+    "other_pay_type",
+    "no_day_rate",
+    "over_daily_limit",
+]
+
+
+class PayableDriverRead(BaseModel):
     driver_profile_id: UUID
     driver_name: str
-    payee_name: str | None
-    campaign_name: str
-    occurred_at: datetime
-    ledger_amount: Money = Field(description="Original earnings credit amount, before settlement")
-    amount: Money
-    currency: str
-    destination_verified: bool
-    bank_account_version_id: UUID | None
-    eligible: bool
-    ineligibility_reasons: list[str]
-
-
-class EligiblePaymentListRead(BaseModel):
-    items: list[EligiblePaymentRead]
-    total: int
-    limit: int
-    offset: int
-    page_eligible_totals: list[CurrencyAmountRead]
-
-
-class PayoutSelectionPreview(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    currency: str = Field(pattern=r"^[A-Z]{3}$")
-    ledger_entry_ids: list[UUID] = Field(min_length=1, max_length=100)
-
-
-class PayoutSelectionPreviewRead(BaseModel):
-    currency: str
-    total_amount: Money
-    earnings_amount: Money = Decimal("0.00")
-    deduction_amount: Money = Decimal("0.00")
     ledger_entry_ids: list[UUID]
-
-
-class PayoutBatchSummaryRead(BaseModel):
-    id: UUID
-    status: PayoutBatchStatus
+    amount: Money = Field(description="Net amount Pay sends for these entries")
     currency: str
-    total_amount: Money
-    earnings_amount: Money = Decimal("0.00")
-    deduction_amount: Money = Decimal("0.00")
-    created_by_user_id: UUID
-    approved_by_user_id: UUID | None
-    maker_name: str
-    checker_name: str | None
-    approval_mode: PayoutBatchApprovalMode = PayoutBatchApprovalMode.MANUAL
-    created_at: datetime
-    approved_at: datetime | None
-    submitted_at: datetime | None
-    line_count: int
-    outcomes: dict[str, int]
+    day_count: int
+    oldest_at: datetime
+    reason: TO_PAY_REASON_CODES | None
+    kind: Literal["to_pay", "automatic"]
+    new_bank_account: bool = Field(
+        description="Paying this row would be the first payment to the driver's current "
+        "checked bank account, whatever the reason shows"
+    )
 
 
-class PayoutBatchSummaryListRead(BaseModel):
-    items: list[PayoutBatchSummaryRead]
+class PayableDriverListRead(BaseModel):
+    items: list[PayableDriverRead]
     total: int
     limit: int
     offset: int
 
 
-class PayoutOperationLineRead(BaseModel):
+# The most pay entries one Pay takes; a driver row never carries more.
+PAY_ENTRY_LIMIT = 200
+
+
+class PayoutPay(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    request_id: UUID
+    ledger_entry_ids: list[UUID] = Field(min_length=1, max_length=PAY_ENTRY_LIMIT)
+    expected_total: Decimal = Field(ge=0, max_digits=14, decimal_places=2)
+    currency: str = Field(pattern=r"^[A-Z]{3}$")
+
+
+class PayoutPaidRead(BaseModel):
+    line_count: int
+    total_amount: Money
+    currency: str
+    queued: bool
+
+
+class PayoutLineRowRead(BaseModel):
     id: UUID
-    ledger_entry_id: UUID
+    driver_profile_id: UUID
     driver_name: str
-    payee_name: str
-    bank_account_version_id: UUID
     amount: Money
     currency: str
-    status: str
-    outcome: str
-    idempotency_key: str
-    provider_transfer_reference: str | None
-    reconciled_at: datetime | None
-    reconciler_name: str | None
+    status: Literal["paid", "sending", "failed"]
+    campaign_name: str
+    trip_day: date
+    automatic: bool
+    by_name: str | None
+    sent_at: datetime | None
+    paid_at: datetime | None
+    failed_at: datetime | None
+    retry_destination: Literal["same", "new"] | None
+    retry_amount: Money | None = Field(
+        description="What Retry would send now (the trip's unpaid pay, capped at this "
+        "payment); null when Retry is not available"
+    )
+    check_available: bool
 
 
-class PayoutBatchDetailRead(BaseModel):
-    summary: PayoutBatchSummaryRead
-    lines: list[PayoutOperationLineRead]
-    total: int
-    limit: int
-    offset: int
-
-
-class PayoutLineHistoryEventRead(BaseModel):
-    id: UUID
-    outcome: str
-    source: str
-    applied: bool
-    provider_occurred_at: datetime
-    created_at: datetime
-
-
-class PayoutLineHistoryRead(BaseModel):
-    items: list[PayoutLineHistoryEventRead]
-    latest_submission_outcome: str | None
+class PayoutLineRowListRead(BaseModel):
+    items: list[PayoutLineRowRead]
     total: int
     limit: int
     offset: int
@@ -252,6 +155,9 @@ class CampaignDriverMoneyRead(BaseModel):
     driver_profile_id: UUID
     driver_name: str
     currency: str
+    unpaid_amount: Money = Field(
+        description="Not yet paid: pay earned less cash paid and recovery offsets, never negative"
+    )
     earned_net: Money
     not_released: Money
     unbatched_available: Money
@@ -274,6 +180,24 @@ class CampaignDriverMoneyRead(BaseModel):
     )
 
 
+class CancellationPaymentRead(BaseModel):
+    receipt_id: UUID
+    refund_due: Money = Field(
+        description=(
+            "The most a refund recorded against this payment would accept now: its "
+            "amount counted in the cancellation less refunds already recorded against it, "
+            "bounded by the campaign's refund still due."
+        )
+    )
+    split: bool = Field(
+        description=(
+            "True when the payment is not yet reversed and also funds another campaign's "
+            "terms: recording a refund reverses the whole payment, so it is left out of the "
+            "one-step Record refund."
+        )
+    )
+
+
 class CancellationPositionRead(BaseModel):
     cutoff_at: datetime
     disposition: str
@@ -291,6 +215,13 @@ class CancellationPositionRead(BaseModel):
             "null when the cancellation snapshot predates its counted allocations."
         )
     )
+    payments: list[CancellationPaymentRead] = Field(
+        default_factory=list,
+        description=(
+            "Every payment the cancellation counted that can still be refunded, with the "
+            "most its refund may be; empty when no refund is due."
+        ),
+    )
 
 
 class RecordedSettlementRead(BaseModel):
@@ -304,6 +235,9 @@ class RecordedSettlementRead(BaseModel):
 class CampaignMoneyPositionRead(BaseModel):
     campaign_id: UUID
     campaign_name: str
+    unpaid_amount: Money = Field(
+        description="Not yet paid for the whole campaign (every driver), in its currency"
+    )
     items: list[CampaignDriverMoneyRead]
     total: int
     limit: int

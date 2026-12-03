@@ -86,21 +86,18 @@ test("advertiser cancellation request keeps running until staff confirms one cut
     expect(cutoffCount()).toBe(0);
 
     await login(page, "admin");
-    await page.goto(`/admin/support?complaint=${complaintId}`);
-    const drawer = page.getByRole("dialog", { name: "Cancellation request", exact: true });
-    const staffPanel = drawer.getByRole("region", { name: "Cancel campaign", exact: true });
-    await expect(staffPanel).toBeVisible();
-    await staffPanel
-      .getByLabel("Reason", { exact: true })
-      .fill("Staff confirmed the isolated cancellation request");
-    const cancel = staffPanel.getByRole("button", { name: "Cancel campaign", exact: true });
+    // Operations opens the request from Today or Campaigns › To decide.
+    await page.goto(`/admin/campaigns/${campaignId}?request=${complaintId}`);
+    const cancel = page.getByRole("button", { name: "Cancel campaign", exact: true });
     await cancel.click();
-    const confirmation = page.getByRole("alertdialog");
-    await expect(confirmation).toContainText(`Cancel ${campaignName}?`);
-    await expect(confirmation).toContainText("this does not confirm a refund");
-    await confirmation.getByRole("button", { name: "Keep campaign running" }).click();
+    const confirmation = page.getByRole("dialog", { name: `Cancel ${campaignName}?` });
+    await expect(confirmation).toContainText("Asked by");
+    await confirmation.getByRole("button", { name: "Back", exact: true }).click();
     expect(cutoffCount()).toBe(0);
     await cancel.click();
+    await confirmation
+      .getByLabel("Reason", { exact: true })
+      .fill("Staff confirmed the isolated cancellation request");
     await confirmation.getByRole("button", { name: "Cancel campaign", exact: true }).click();
     await expect.poll(cutoffCount).toBe(1);
     const cancelled = await page.request.get(`${apiBase}/api/v1/admin/campaigns/${campaignId}`, {
@@ -120,7 +117,8 @@ test("advertiser cancellation request keeps running until staff confirms one cut
       (await conversation.json()) as components["schemas"]["StaffComplaintDetailRead"];
     expect(recorded.reference_id).toBe(campaignId);
     expect(recorded.category).toBe("campaign_cancellation");
-    expect(recorded.status).toBe("answered");
+    // Cancelling answers and resolves the request; no complaint id is sent with it.
+    expect(recorded.status).toBe("resolved");
     expect(
       recorded.messages.filter(
         (message) =>
@@ -128,10 +126,14 @@ test("advertiser cancellation request keeps running until staff confirms one cut
       ),
     ).toHaveLength(1);
     await page.reload();
-    await expect(
-      drawer.getByRole("status").filter({ hasText: "This campaign has already been cancelled." }),
-    ).toBeVisible();
+    await expect(page.getByRole("button", { name: "Cancel campaign", exact: true })).toHaveCount(0);
     expect(cutoffCount()).toBe(1);
+
+    // Customer Service sees the conversation resolved in the Inbox.
+    await page.goto(`/admin/customer-service?open=${complaintId}`);
+    const pane = page.locator(".staff-inbox-pane");
+    await expect(pane.getByText("Resolved", { exact: true })).toBeVisible();
+    await expect(pane.getByText("The campaign has been cancelled.")).toBeVisible();
 
     await login(page);
     await page.goto(`/advertiser/campaigns/${campaignId}`);

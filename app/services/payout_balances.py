@@ -5,7 +5,7 @@ from datetime import UTC, datetime
 from decimal import Decimal
 from uuid import UUID
 
-from sqlalchemy import or_, select
+from sqlalchemy import or_, select, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.disbursement import PayoutBatchLine, PayoutRecoveryOffset, PayoutSubmissionIntent
@@ -239,19 +239,38 @@ async def driver_money_balance(
 
 
 async def driver_recovery_positions(session, *, driver_profile_id, currency):
+    return (await drivers_recovery_positions(session, {(driver_profile_id, currency)}))[
+        (driver_profile_id, currency)
+    ]
+
+
+async def drivers_recovery_positions(session, scopes):
+    """Each (driver, currency) scope's trip positions, oldest trip first (the
+    order recovery takes debt in), for many drivers in three reads."""
+    scopes = set(scopes)
+    result = {scope: {} for scope in scopes}
+    if not scopes:
+        return result
     entries = list(
         (
             await session.scalars(
                 select(EarningsLedgerEntry)
                 .where(
-                    EarningsLedgerEntry.driver_profile_id == driver_profile_id,
-                    EarningsLedgerEntry.currency == currency,
+                    tuple_(EarningsLedgerEntry.driver_profile_id, EarningsLedgerEntry.currency).in_(
+                        scopes
+                    )
                 )
                 .order_by(EarningsLedgerEntry.occurred_at, EarningsLedgerEntry.id)
             )
         ).all()
     )
-    return await trip_money_positions(session, entries)
+    positions = await trip_money_positions(session, entries)
+    for entry in entries:
+        trip_scope = (entry.trip_session_id, entry.currency)
+        driver_positions = result[(entry.driver_profile_id, entry.currency)]
+        if trip_scope not in driver_positions:
+            driver_positions[trip_scope] = positions[trip_scope]
+    return result
 
 
 async def allocate_payout_recovery(

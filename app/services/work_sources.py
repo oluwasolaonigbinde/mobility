@@ -29,13 +29,31 @@ from sqlalchemy.orm import InstrumentedAttribute
 
 from app.core.staff_access import StaffDepartment
 from app.models.assignment_activity import AssignmentActivityFlag
-from app.models.billing import BudgetCampaignTransition, CommercialQuoteRequest
+from app.models.billing import (
+    BudgetCampaignTransition,
+    CampaignFinancialAuthorization,
+    CommercialQuoteRequest,
+    CommercialTerms,
+    FinancialAuthorityType,
+    FinancialAuthorizationAllocation,
+    Invoice,
+    InvoiceStatus,
+    PaymentClass,
+    ReceiptAllocation,
+    ReceiptLifecycleEvent,
+)
 from app.models.campaign import Campaign, CampaignCreative, CampaignReviewEvent
 from app.models.campaign_assignment import CampaignAssignment
+from app.models.campaign_cancellation import CampaignCancellation
 from app.models.campaign_change import CampaignChangeRequest
 from app.models.campaign_enquiry import CampaignEnquiry
 from app.models.complaint import Complaint
-from app.models.disbursement import PayoutAutomaticAlert, PayoutBatch
+from app.models.contact import PasswordResetToken
+from app.models.disbursement import (
+    PayoutAutomaticAlert,
+    PayoutAutomaticAlertKind,
+    PayoutBatchLine,
+)
 from app.models.driver import DriverProfile
 from app.models.driver_application import DriverApplication
 from app.models.fraud_dispute import FraudDispute
@@ -46,6 +64,7 @@ from app.models.kyc import (
     VehicleEvidenceReviewDecision,
     VehicleEvidenceSubmission,
 )
+from app.models.organization import AdvertiserOrganization, OrganizationMembership
 from app.models.payee import PayeeBankAccountPayoutVerification
 from app.models.payout import PayoutCorrectionOrder
 from app.models.trip_analytics import FraudFlag
@@ -54,7 +73,7 @@ from app.models.vehicle import Vehicle
 from app.services.billing.quotes import open_quote_request_clause
 from app.services.campaign_lifecycle import campaign_status_expression
 from app.services.contacts import list_manual_driver_contact_tasks
-from app.services.payout_operations import payout_batch_waiting_clause
+from app.services.disbursements import failed_payment_retry_amounts
 
 D = StaffDepartment
 
@@ -69,17 +88,23 @@ SOURCE_DEPARTMENTS: dict[str, StaffDepartment] = {
     "changes": D.OPERATIONS,
     "jobs_to_start": D.OPERATIONS,
     "tracking_alerts": D.OPERATIONS,
+    "cancellation_requests": D.OPERATIONS,
     "bank_checks": D.FINANCE,
     "quotes": D.FINANCE,
-    "batches": D.FINANCE,
+    "to_pay": D.FINANCE,
+    "failed_payments": D.FINANCE,
     "payment_alerts": D.FINANCE,
     "corrections": D.FINANCE,
     "budget_paused": D.FINANCE,
     "changes_funding": D.FINANCE,
+    "to_invoice": D.FINANCE,
+    "to_fund": D.FINANCE,
+    "refunds_due": D.FINANCE,
     "complaints": D.CUSTOMER_SERVICE,
     "contacts": D.CUSTOMER_SERVICE,
     "disputes": D.CUSTOMER_SERVICE,
     "enquiries": D.CUSTOMER_SERVICE,
+    "invites": D.CUSTOMER_SERVICE,
     "system_alerts": D.SUPER_ADMIN,
 }
 
@@ -489,12 +514,228 @@ def driver_stage_expression() -> Any:
 
 
 def _alert_clause(owner: StaffDepartment) -> ColumnElement[bool]:
+    """Open alerts the department owns. A failed payment is counted once, in
+    `failed_payments`, not again as an alert (REQ-346 round 3 F10)."""
     from app.services.automatic_payouts import alert_department_expression
 
     return and_(
         PayoutAutomaticAlert.resolved_at.is_(None),
         alert_department_expression() == owner.value,
+        PayoutAutomaticAlert.kind != PayoutAutomaticAlertKind.FAILED_PAYMENT.value,
     )
+
+
+def failed_payment_since() -> Any:
+    return func.coalesce(PayoutBatchLine.last_provider_evidence_at, PayoutBatchLine.created_at)
+
+
+def cancellation_request_clause() -> ColumnElement[bool]:
+    """Operations' cancellation requests (Complaint rows): an unresolved
+    request to cancel a campaign that can still be cancelled (approved, active
+    or paused, not past its end, not cancelled). While this holds the request
+    is Operations', whatever Customer Service replied (REQ-346 round 3 A7)."""
+    cancellable = (
+        exists()
+        .where(
+            Campaign.id == Complaint.campaign_id,
+            Campaign.status.in_(("approved", "active", "paused")),
+            campaign_status_expression().not_in(("cancelled", "finished")),
+            ~exists().where(CampaignCancellation.campaign_id == Campaign.id),
+        )
+        .correlate_except(Campaign, CampaignCancellation)
+    )
+    return and_(
+        Complaint.category == "campaign_cancellation",
+        Complaint.status != "resolved",
+        cancellable,
+    )
+
+
+def complaint_needs_reply_clause() -> ColumnElement[bool]:
+    """Customer Service's complaints: open and not with Operations."""
+    return and_(Complaint.status == "open", ~cancellation_request_clause())
+
+
+def enquiry_waiting_clause() -> ColumnElement[bool]:
+    return and_(CampaignEnquiry.organization_id.is_(None), CampaignEnquiry.closed_at.is_(None))
+
+
+def _terms_campaign_open(
+    *, finished_counts: bool, rejected_counts: bool = False
+) -> ColumnElement[bool]:
+    closed = ("cancelled", "finished") if finished_counts else ("cancelled",)
+    if rejected_counts:
+        closed = (*closed, "rejected")
+    return (
+        exists()
+        .where(
+            Campaign.id == CommercialTerms.campaign_id,
+            campaign_status_expression().not_in(closed),
+        )
+        .correlate_except(Campaign)
+    )
+
+
+def to_invoice_clause() -> ColumnElement[bool]:
+    """Finance's invoices to issue (CommercialTerms rows): accepted terms on a
+    campaign not cancelled or rejected, with no issued invoice. A void invoice
+    holds the terms' one invoice place, so it leaves the queue too. One-step
+    Issue takes exactly these rows (anything else is INVOICE_NOT_DUE)."""
+    invoiced = (
+        exists()
+        .where(
+            Invoice.commercial_terms_id == CommercialTerms.id,
+            Invoice.status.in_((InvoiceStatus.ISSUED.value, InvoiceStatus.VOID.value)),
+        )
+        .correlate_except(Invoice)
+    )
+    return and_(_terms_campaign_open(finished_counts=False, rejected_counts=True), ~invoiced)
+
+
+def _current_authorization_id() -> Any:
+    """The authority in effect now for the terms' campaign (CommercialTerms rows)."""
+    return (
+        select(CampaignFinancialAuthorization.id)
+        .where(
+            CampaignFinancialAuthorization.campaign_id == CommercialTerms.campaign_id,
+            CampaignFinancialAuthorization.effective_from <= func.now(),
+        )
+        .order_by(
+            CampaignFinancialAuthorization.effective_from.desc(),
+            CampaignFinancialAuthorization.revision_number.desc(),
+        )
+        .limit(1)
+        .correlate(CommercialTerms)
+        .scalar_subquery()
+    )
+
+
+def _uncovered_allocation() -> Any:
+    """Active payment allocations to the terms (confirmed, not reversed) that the
+    authority in effect now does not include (CommercialTerms rows)."""
+    confirmed = exists().where(
+        ReceiptLifecycleEvent.receipt_id == ReceiptAllocation.receipt_id,
+        ReceiptLifecycleEvent.status == "confirmed",
+    )
+    reversed_ = exists().where(
+        ReceiptLifecycleEvent.receipt_id == ReceiptAllocation.receipt_id,
+        ReceiptLifecycleEvent.status == "reversed",
+    )
+    covered = exists().where(
+        FinancialAuthorizationAllocation.receipt_allocation_id == ReceiptAllocation.id,
+        FinancialAuthorizationAllocation.authorization_id == _current_authorization_id(),
+    )
+    return select(ReceiptAllocation.allocated_at).where(
+        ReceiptAllocation.commercial_terms_id == CommercialTerms.id,
+        confirmed,
+        ~reversed_,
+        ~covered,
+    )
+
+
+def to_fund_clause() -> ColumnElement[bool]:
+    """Finance's funding to record (CommercialTerms rows), on a campaign not
+    cancelled or finished: prepaid terms with an active payment allocation the
+    authority in effect now does not include (so cash that replaced a reversed
+    payment needs a new approval), or credit terms with no credit authority in
+    effect now (an expired one does not count). The actions that clear it are
+    the funding approvals (REQ-346 round 3 A8, A13(8))."""
+    credit_in_effect = exists().where(
+        CampaignFinancialAuthorization.id == _current_authorization_id(),
+        CampaignFinancialAuthorization.authority_type
+        == FinancialAuthorityType.APPROVED_CREDIT.value,
+        CampaignFinancialAuthorization.credit_due_at > func.now(),
+    )
+    return and_(
+        _terms_campaign_open(finished_counts=True),
+        or_(
+            and_(
+                CommercialTerms.payment_class == PaymentClass.STANDARD_PREPAID.value,
+                _uncovered_allocation().correlate(CommercialTerms).exists(),
+            ),
+            and_(
+                CommercialTerms.payment_class == PaymentClass.APPROVED_CORPORATE_CREDIT.value,
+                ~credit_in_effect,
+            ),
+        ),
+    )
+
+
+def to_fund_since() -> Any:
+    first_uncovered = (
+        _uncovered_allocation()
+        .with_only_columns(func.min(ReceiptAllocation.allocated_at))
+        .correlate(CommercialTerms)
+        .scalar_subquery()
+    )
+    return func.coalesce(first_uncovered, CommercialTerms.accepted_at)
+
+
+def _active_login() -> Any:
+    return exists().where(
+        OrganizationMembership.organization_id == AdvertiserOrganization.id,
+        OrganizationMembership.status == "active",
+    )
+
+
+def _usable_invite() -> Any:
+    """An unused, unexpired login link for one of the company's invited logins."""
+    return exists().where(
+        PasswordResetToken.organization_id == AdvertiserOrganization.id,
+        PasswordResetToken.purpose == "advertiser_invite",
+        PasswordResetToken.used_at.is_(None),
+        PasswordResetToken.expires_at > func.now(),
+        exists().where(
+            OrganizationMembership.organization_id == AdvertiserOrganization.id,
+            OrganizationMembership.user_id == PasswordResetToken.user_id,
+            OrganizationMembership.status == "invited",
+        ),
+    )
+
+
+def company_login_expression() -> Any:
+    """One login state per company (AdvertiserOrganization rows)."""
+    suspended = exists().where(
+        OrganizationMembership.organization_id == AdvertiserOrganization.id,
+        OrganizationMembership.status == "active",
+        User.id == OrganizationMembership.user_id,
+        User.status != "active",
+    )
+    invited = exists().where(
+        OrganizationMembership.organization_id == AdvertiserOrganization.id,
+        OrganizationMembership.status == "invited",
+    )
+    return case(
+        (and_(_active_login(), suspended), "suspended"),
+        (_active_login(), "active"),
+        (_usable_invite(), "invited"),
+        (invited, "expired"),
+        else_="none",
+    )
+
+
+def invite_needed_clause() -> ColumnElement[bool]:
+    """Customer Service's invites (AdvertiserOrganization rows): an active
+    company with no active login and no usable login link (expired, or none
+    ever sent)."""
+    return and_(
+        AdvertiserOrganization.status == "active",
+        ~_active_login(),
+        ~_usable_invite(),
+    )
+
+
+def invite_needed_since() -> Any:
+    last_expiry = (
+        select(func.max(PasswordResetToken.expires_at))
+        .where(
+            PasswordResetToken.organization_id == AdvertiserOrganization.id,
+            PasswordResetToken.purpose == "advertiser_invite",
+        )
+        .correlate(AdvertiserOrganization)
+        .scalar_subquery()
+    )
+    return func.coalesce(last_expiry, AdvertiserOrganization.created_at)
 
 
 def _sql_sources() -> dict[str, tuple[Any, ColumnElement[bool], Any]]:
@@ -523,7 +764,6 @@ def _sql_sources() -> dict[str, tuple[Any, ColumnElement[bool], Any]]:
         "jobs_to_start": (count, jobs_to_start_clause(), jobs_to_start_since()),
         "bank_checks": (count, bank_check_waiting_clause(), person_waiting_since()),
         "quotes": (count, open_quote_request_clause(), CommercialQuoteRequest.requested_at),
-        "batches": (count, payout_batch_waiting_clause(), PayoutBatch.created_at),
         "corrections": (
             count,
             PayoutCorrectionOrder.status == "draft",
@@ -535,9 +775,13 @@ def _sql_sources() -> dict[str, tuple[Any, ColumnElement[bool], Any]]:
             changes_funding_clause(),
             func.coalesce(CampaignChangeRequest.reviewed_at, CampaignChangeRequest.created_at),
         ),
-        "complaints": (count, Complaint.status == "open", Complaint.created_at),
+        "to_invoice": (count, to_invoice_clause(), CommercialTerms.accepted_at),
+        "to_fund": (count, to_fund_clause(), to_fund_since()),
+        "cancellation_requests": (count, cancellation_request_clause(), Complaint.created_at),
+        "complaints": (count, complaint_needs_reply_clause(), Complaint.created_at),
         "disputes": (count, FraudDispute.status == "open", FraudDispute.created_at),
-        "enquiries": (count, CampaignEnquiry.organization_id.is_(None), CampaignEnquiry.created_at),
+        "enquiries": (count, enquiry_waiting_clause(), CampaignEnquiry.created_at),
+        "invites": (count, invite_needed_clause(), invite_needed_since()),
         **{
             source: (count, _alert_clause(owner), PayoutAutomaticAlert.created_at)
             for source, owner in ALERT_SOURCES.items()
@@ -557,11 +801,16 @@ def _budget_paused_since() -> Any:
 
 
 async def work_sources(
-    session: AsyncSession, *, departments: frozenset[StaffDepartment] | None = None
+    session: AsyncSession,
+    *,
+    departments: frozenset[StaffDepartment] | None = None,
+    failed_payments: list[UUID] | None = None,
 ) -> list[WorkSource]:
     """Every work source (or only those the given departments own), in order.
 
     Super Admin owns every source, so passing a set that contains it returns all.
+    `failed_payments` passes the failed payments already worked out in the
+    same request (the Overview), so they are not worked out twice.
     """
     wanted = [
         source_id
@@ -584,6 +833,33 @@ async def work_sources(
         values = (await session.execute(select(*columns))).one()._mapping
         for source_id in selected:
             results[source_id] = (int(values[f"{source_id}__n"]), values[f"{source_id}__o"])
+    if "to_pay" in wanted:
+        from app.services.payout_operations import payable_driver_rows
+
+        to_pay = await payable_driver_rows(session, manual=True)
+        results["to_pay"] = (len(to_pay), min((row["oldest_at"] for row in to_pay), default=None))
+    if "failed_payments" in wanted:
+        failed = (
+            failed_payments
+            if failed_payments is not None
+            else list(await failed_payment_retry_amounts(session))
+        )
+        since = (
+            await session.scalar(
+                select(func.min(failed_payment_since())).where(PayoutBatchLine.id.in_(failed))
+            )
+            if failed
+            else None
+        )
+        results["failed_payments"] = (len(failed), since)
+    if "refunds_due" in wanted:
+        from app.services.finance_reads import refunds_due_rows
+
+        refunds = await refunds_due_rows(session)
+        results["refunds_due"] = (
+            len(refunds),
+            min((row["since"] for row in refunds), default=None),
+        )
     if "contacts" in wanted:
         rows, total = await list_manual_driver_contact_tasks(
             session, limit=1, offset=0, history=False, open_only=True, oldest_first=True
