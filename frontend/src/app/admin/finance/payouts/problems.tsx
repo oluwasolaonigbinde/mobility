@@ -9,6 +9,7 @@ import { getSessionToken } from "@/lib/auth/session";
 import { formatMoney } from "@/lib/format";
 import { alertDetail, type AutomaticAlert } from "@/lib/payouts/automatic";
 import { Pagination } from "@/components/ui/pagination";
+import { type readSourceCounts, sourceCount } from "@/lib/staff/counts";
 import { countFigure, waitingFor } from "@/lib/staff/format";
 import { offsetOf, oneOf } from "@/lib/staff/query";
 import { financeAlertWords, type PayoutLine } from "@/lib/staff/payouts";
@@ -29,6 +30,14 @@ export const PROBLEM_VIEWS = [
   { value: "sending", label: "Still sending" },
 ] as const;
 export type ProblemView = (typeof PROBLEM_VIEWS)[number]["value"];
+
+/** Failed payments first; Other problems when it alone has rows. */
+async function openingView(read: ReturnType<typeof readSourceCounts>): Promise<ProblemView> {
+  const counts = await read;
+  const failed = sourceCount(counts, "failed_payments");
+  const alerts = sourceCount(counts, "payment_alerts");
+  return failed === 0 && alerts ? "alerts" : "failed";
+}
 
 interface ProblemRow {
   key: string;
@@ -53,19 +62,24 @@ const reasonField = (label: string, name: string) => (
  */
 export async function Problems({
   query,
+  counts,
   unsent,
   can,
 }: {
   query: PayoutQuery;
+  /** The tab counts, read once by the page: they pick the opening view. */
+  counts: ReturnType<typeof readSourceCounts>;
   /** Read with the page's header, so it is not read twice. */
   unsent: Promise<number | undefined> | number | undefined;
   can: { retry: boolean; check: boolean; followUp: boolean };
 }) {
-  const view =
-    oneOf(
-      PROBLEM_VIEWS.map((item) => item.value),
-      query.show,
-    ) ?? ("failed" as ProblemView);
+  const chosen = oneOf(
+    PROBLEM_VIEWS.map((item) => item.value),
+    query.show,
+  );
+  // With no view chosen, open the one that has rows: the tab's count is never met by an
+  // empty list.
+  const view: ProblemView = chosen ?? (await openingView(counts));
   const offset = offsetOf(query.offset);
   const href = (next: number) =>
     payoutsHref({

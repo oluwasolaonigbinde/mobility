@@ -176,9 +176,17 @@ and remind the owner of the open ones at each update. Last updated 3 Dec 2026.
     leaves such a payment out and says so. Refunding one campaign's share
     alone needs its own job. Rare: it takes one transfer applied to two
     campaigns and one of them cancelled with a refund due.
-  - **Finance Dashboard and Overview speed:** each takes a few seconds on
-    demo data because every open invoice is looked up one at a time. Fixing
-    it means reworking money code; worth doing once real volumes are known.
+  - **Finance Dashboard and Overview speed:** on the preview each opens in
+    about 2 to 5 seconds (measured 3 Dec), because every open invoice is
+    looked up one at a time. Fixing it means reworking money code; worth
+    doing once real volumes are known.
+  - **Preview demo data:** the preview was not reseeded, so it has no
+    refund due and no open cancellation request to try, and 55 old seeded
+    payments show under Problems as "Still sending". Say so if you want the
+    preview reseeded (it replaces what testers have entered there).
+  - **Demo logins on the preview (set 3 Dec):** Hauwa Sani is Finance and
+    Chiamaka Obi is Customer Service; Olumide Fashola is Compliance and
+    Ibrahim Danjuma is Operations (round 2). The rest are Super Admin.
   - **Sending a real payment** from the new Pay button was proven by
     automated tests only; no payment provider could be switched on for the
     local walk-through. The real-transfer proof stays with "Live Paystack
