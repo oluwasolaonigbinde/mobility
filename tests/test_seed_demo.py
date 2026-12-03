@@ -2130,9 +2130,11 @@ def test_seed_business_ownership_and_applicant_financial_separation(
                 )
             )
             assert submission.status == "pending_review"
+            # Car approval belongs to Compliance (D181): use its seeded login.
             reviewer = await session.scalar(
-                select(User).where(User.role == "admin", User.status == "active").order_by(User.id)
+                select(User).where(User.email == "olumide.fashola@terraxmedia.com")
             )
+            assert reviewer.status == "active" and reviewer.staff_departments == ["compliance"]
             application = await session.scalar(
                 select(DriverApplication).where(
                     DriverApplication.driver_profile_id == car.driver_profile_id
