@@ -58,7 +58,8 @@ test("Pay asks once, says Paying, and the payment shows on the driver's page", a
   await expect(page.getByRole("status").filter({ hasText: /^Paid/ })).toHaveCount(0);
   if (await notConnected.isVisible()) {
     await expect(confirm.getByRole("button", { name: "Pay", exact: true })).toHaveCount(0);
-    await confirm.getByRole("button", { name: "Close" }).click();
+    // The dialog's own Close; the corner X carries the same name.
+    await confirm.getByRole("button", { name: "Close" }).first().click();
     await expect(confirm).toBeHidden();
   }
   await expectNoHorizontalOverflow(page);

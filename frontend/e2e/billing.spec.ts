@@ -70,8 +70,7 @@ test("admin company update persists and is visible to the advertiser", async ({ 
   await login(page, "admin@demo.mobility.local", "DemoAdmin12345!", "admin");
   const campaign = await adminCampaign(page, "Marula Kitchens — Abuja Lunch Routes");
   await page.goto(`/admin/companies/${campaign.organization.id}`);
-  await page.getByRole("button", { name: "More actions" }).click();
-  await page.getByRole("menuitem", { name: "Edit details" }).click();
+  await page.getByRole("button", { name: "Edit details" }).click();
   const edit = page.getByRole("dialog", { name: "Edit details" });
   await edit.getByLabel("Billing contact").fill(billingContact);
   await edit.getByRole("button", { name: "Save" }).click();
