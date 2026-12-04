@@ -161,6 +161,21 @@ and remind the owner of the open ones at each update. Last updated 3 Dec 2026.
     refused, with no credit: Finance returns the extra from the bank. The
     bank's reason for a failed payment is stored and shown. Payments still
     sending are checked every hour.
+- [ ] **REQ-354 follow-ups (4 Dec 2026).** None blocks; decide whether any
+  is worth doing.
+  - **Other departments on a phone:** Finance, Operations, Compliance and
+    Super Admin have not had the same phone walk-through as Customer Service.
+  - **No hand-over of a complaint** to Finance or Compliance inside the
+    system; only cancellation requests move between departments.
+  - **Lost invite email:** staff cannot send an invite again until the first
+    one lapses (7 days).
+  - **Two buttons called "Close"** on pop-ups that already had one; a
+    screen-reader user hears the name twice.
+  - **Change password pop-up** can be closed while the change is still
+    saving, which hides the result (it was like this before).
+  - **Android driver app** pop-ups have no corner X; adding one needs an app
+    release.
+  - **Invite email** states no deadline; the page staff see does.
 - [ ] **REQ-353 follow-ups (4 Dec 2026).** None blocks; decide whether any
   is worth doing.
   - **The bank's reason is unproven.** Paystack's documents give the field
