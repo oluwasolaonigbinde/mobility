@@ -38,7 +38,10 @@ describe("InfoDialog", () => {
     expect(screen.queryByRole("button", { name: "Print or save as PDF" })).toBeNull();
     // A second click while open changes nothing.
     fireEvent.click(button);
-    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    // The Close button at the foot, and the X in the corner, which closes it too.
+    const [, corner] = screen.getAllByRole("button", { name: "Close" });
+    expect(corner).toHaveClass("dialog-close");
+    fireEvent.click(corner!);
     expect(dialog).not.toHaveAttribute("open");
     expect(screen.queryByText("Invoice body")).toBeNull();
   });
@@ -52,7 +55,7 @@ describe("InfoDialog", () => {
     expect(dialog).toHaveAttribute("open");
     fireEvent.click(screen.getByRole("button", { name: "Print or save as PDF" }));
     expect(print).toHaveBeenCalledOnce();
-    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    fireEvent.click(screen.getAllByRole("button", { name: "Close" })[0]!);
     expect(dialog).not.toHaveAttribute("open");
   });
 });

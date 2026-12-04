@@ -58,7 +58,7 @@ def test_explicit_invite_email_and_password_activate_one_login_without_auto_sign
         async with db_sessionmaker() as session:
             reset, user, token = await token_rows(session, settings)
             assert user.status == "invited" and user.role == "advertiser"
-            assert reset.expires_at - reset.created_at == timedelta(hours=24)
+            assert reset.expires_at - reset.created_at == timedelta(days=7)
             assert reset.attempt_id is None and reset.organization_id == company.id
             assert reset.token_hash == hashlib.sha256(token.encode()).hexdigest()
             membership = await session.scalar(
@@ -90,7 +90,9 @@ def test_explicit_invite_email_and_password_activate_one_login_without_auto_sign
         )
         assert len(mail.messages) == 1
         body = mail.messages[0].text_body
-        assert "24 hours" in body and "invited" in body
+        assert "works once" in body and "invited" in body
+        # Written when sent, so no fixed duration that an older invite would contradict.
+        assert "24 hours" not in body and "7 days" not in body
         link = urlsplit(body.split("Set password: ", 1)[1])
         assert link.path == "/advertiser-invite" and not link.query
         assert parse_qs(link.fragment) == {"token": [token]}

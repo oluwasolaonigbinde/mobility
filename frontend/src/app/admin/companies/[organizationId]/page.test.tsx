@@ -120,7 +120,8 @@ describe("Company page", () => {
       "Activity",
     ]);
     const overview = within(screen.getByRole("region", { name: "Overview" }));
-    expect(overview.getByText("a@marula.ng · Active")).toBeVisible();
+    expect(screen.getByText("Active", { selector: ".staff-chip" })).toBeVisible();
+    expect(overview.getByText("a@marula.ng")).toBeVisible();
     expect(overview.getByText("Bola Ade · billing@marula.ng")).toBeVisible();
     expect(overview.getByText("1 Marina · Lagos · NG")).toBeVisible();
     expect(overview.getByText("Pays on the 5th.")).toBeVisible();
@@ -136,24 +137,80 @@ describe("Company page", () => {
     });
   });
 
-  it("puts Send invite first while the invite has expired", async () => {
-    (record as Record<string, unknown>).login = {
-      status: "expired",
-      email: null,
-      invite_expires_at: null,
-    };
+  const login = (status: string, email: string | null, until: string | null = null) => {
+    (record as Record<string, unknown>).login = { status, email, invite_expires_at: until };
+  };
+
+  it("offers Send invite again, as a button, once the invite has expired", async () => {
+    login("expired", "new@marula.ng");
     await open();
-    expect(screen.getByText("Invite expired")).toBeVisible();
+    expect(screen.getByText("Invite expired", { selector: ".staff-chip" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "More actions" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Edit details" })).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Send invite again" }));
+    const dialog = within(screen.getByRole("dialog", { name: "Send invite again" }));
+    expect(dialog.getByText("The login invite goes to this email.")).toBeVisible();
+    expect(dialog.getByRole("textbox", { name: "Email" })).toHaveValue("new@marula.ng");
+  });
+
+  it("offers Send invite when none was sent, to the contact's email", async () => {
+    login("none", null);
+    await open();
+    expect(screen.getByText("No login yet", { selector: ".staff-chip" })).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Send invite" }));
-    const dialog = within(screen.getByRole("dialog", { name: "Send invite" }));
-    expect(dialog.getByText("The earlier invite stops working.")).toBeVisible();
-    expect(dialog.getByRole("textbox", { name: "Email" })).toHaveValue("ops@marula.ng");
+    expect(
+      within(screen.getByRole("dialog", { name: "Send invite" })).getByRole("textbox", {
+        name: "Email",
+      }),
+    ).toHaveValue("ops@marula.ng");
+  });
+
+  it("offers no invite while the one sent can still be used, and says until when once", async () => {
+    login("invited", "new@marula.ng", "2026-12-05T10:00:00Z");
+    await open();
+    expect(
+      screen.getByText("Invited, not signed in yet", { selector: ".staff-chip" }),
+    ).toBeVisible();
+    expect(screen.getAllByText(/Sat 5 Dec/)).toHaveLength(1);
+    expect(screen.getByText("Invite sent, valid until Sat 5 Dec")).toBeVisible();
+    expect(screen.queryByRole("button", { name: /Send invite/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: "More actions" })).toBeNull();
+  });
+
+  it("reads Suspended when the company is active but its login is suspended", async () => {
+    login("suspended", "a@marula.ng");
+    await open();
+    expect(screen.getByText("Suspended", { selector: ".staff-chip" })).toBeVisible();
+  });
+
+  it("shows only the details before the login was ever used, unless there is history", async () => {
+    login("invited", "new@marula.ng", "2026-12-05T10:00:00Z");
+    (record as Record<string, unknown>).owing = [];
+    (record as Record<string, unknown>).campaigns = { draft: 0, active: 0 };
+    await open({ tab: "money" });
+    expect(screen.queryByRole("navigation", { name: "Company" })).toBeNull();
+    expect(screen.getByRole("region", { name: "Overview" })).toBeVisible();
+    expect(mocks.get.mock.calls.some(([path]) => (path as string).endsWith("/invoices"))).toBe(
+      false,
+    );
+  });
+
+  it.each([
+    ["a campaign", { campaigns: { draft: 1 } }],
+    ["money owed", { owing: [{ amount: "5000.00", currency: "NGN" }] }],
+    ["a conversation", { open_conversations: 1 }],
+  ])("keeps every tab for a company without a login that has %s", async (_, over) => {
+    login("expired", null);
+    Object.assign(record as Record<string, unknown>, { owing: [], campaigns: {}, ...over });
+    await open();
+    expect(
+      within(screen.getByRole("navigation", { name: "Company" })).getAllByRole("link"),
+    ).toHaveLength(5);
   });
 
   it("lets Customer Service edit every detail", async () => {
     await open();
-    fireEvent.click(screen.getByRole("button", { name: "More actions" }));
-    fireEvent.click(screen.getByRole("menuitem", { name: "Edit details" }));
+    fireEvent.click(screen.getByRole("button", { name: "Edit details" }));
     const dialog = within(screen.getByRole("dialog", { name: "Edit details" }));
     expect(dialog.getByRole("textbox", { name: "Company name" })).toHaveValue("Marula Foods");
     expect(dialog.queryByRole("textbox", { name: "Billing email" })).toBeNull();
@@ -162,8 +219,7 @@ describe("Company page", () => {
   it("lets Finance edit only the billing details", async () => {
     mocks.caps = ["advertisers.billing_details"];
     await open();
-    fireEvent.click(screen.getByRole("button", { name: "More actions" }));
-    fireEvent.click(screen.getByRole("menuitem", { name: "Edit billing details" }));
+    fireEvent.click(screen.getByRole("button", { name: "Edit billing details" }));
     const dialog = within(screen.getByRole("dialog", { name: "Edit billing details" }));
     expect(dialog.getByRole("textbox", { name: "Billing email" })).toHaveValue("billing@marula.ng");
     expect(dialog.queryByRole("textbox", { name: "Company name" })).toBeNull();
@@ -176,13 +232,11 @@ describe("Company page", () => {
       { user: { id: "u1", role: "advertiser", status: "active" } },
     ]);
     await open();
-    fireEvent.click(screen.getByRole("button", { name: "More actions" }));
-    expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
-      "Edit details",
-      "Suspend company",
-      "Suspend login",
-    ]);
-    fireEvent.click(screen.getByRole("menuitem", { name: "Suspend login" }));
+    // Two other actions: buttons, not a menu.
+    expect(screen.queryByRole("button", { name: "More actions" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Edit details" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Suspend company" })).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Suspend login" }));
     const dialog = within(screen.getByRole("dialog", { name: "Suspend this login?" }));
     expect(dialog.getByText("a@marula.ng")).toBeVisible();
     fireEvent.click(dialog.getByRole("button", { name: "Suspend" }));
@@ -217,10 +271,10 @@ describe("Company page", () => {
   it("still names the login when the details can't be read", async () => {
     mocks.profile.mockRejectedValue(new Error("down"));
     await open();
-    expect(screen.getByText("a@marula.ng · Active")).toBeVisible();
+    expect(screen.getByText("a@marula.ng")).toBeVisible();
     expect(screen.getByText("Couldn't load the company's details.")).toBeVisible();
     // Editing needs the details, so there is nothing to offer.
-    expect(screen.queryByRole("button", { name: "More actions" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Edit details" })).toBeNull();
   });
 
   it("is not found when the company doesn't exist, and says when it can't be read", async () => {

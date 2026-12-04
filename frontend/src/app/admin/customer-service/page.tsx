@@ -5,11 +5,12 @@ import { readSourceCounts, sourceCount } from "@/lib/staff/counts";
 import { Complaints } from "./complaints";
 import { Contact } from "./contact";
 import { Disputes } from "./disputes";
+import { Enquiries } from "./enquiries";
 import { INBOX_TABS, inboxHref, type InboxQuery } from "./query";
 
 export const metadata: Metadata = { title: "Inbox" };
 
-/** Customer Service's work: conversations, trip disputes and drivers to call. */
+/** Customer Service's work: conversations, trip disputes, drivers to call and website enquiries. */
 export default async function InboxPage({ searchParams }: { searchParams: Promise<InboxQuery> }) {
   const { access, refusal } = await workspaceAccess("customer_service");
   if (refusal) return refusal;
@@ -35,8 +36,10 @@ export default async function InboxPage({ searchParams }: { searchParams: Promis
         <Complaints query={query} can={{ handle: access.can("complaints.handle") }} />
       ) : tab === "disputes" ? (
         <Disputes query={query} />
-      ) : (
+      ) : tab === "contact" ? (
         <Contact query={query} canRecord={access.can("driver_contact.manage")} />
+      ) : (
+        <Enquiries query={query} canManage={access.can("advertisers.manage")} />
       )}
     </>
   );

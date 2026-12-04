@@ -144,7 +144,7 @@ export const sources: Source[] = [
         "Received",
         r.company,
         `New enquiry from ${r.contact_name}`,
-        `/admin/companies?tab=enquiries&enquiry=${r.id}`,
+        "/admin/customer-service?tab=enquiries",
       ),
   ),
   source(

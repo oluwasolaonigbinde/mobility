@@ -201,15 +201,14 @@ export interface CompanyState {
 const COMPANY_MAIN: CompanyAction[] = ["send_invite", "restore"];
 
 /**
- * A company's actions. The invite is the main thing to do while the company has no login
- * and no invite it can still use; Customer Service edits the details, Finance only the
- * billing ones.
+ * A company's actions. An invite can be sent only while the company has no login and no
+ * invite it can still use (none sent, or expired); Customer Service edits the details,
+ * Finance only the billing ones.
  */
 export function companyActions(can: Can, state: CompanyState) {
   const active = state.status === "active";
   const applies: Record<CompanyAction, boolean> = {
-    send_invite:
-      active && ["none", "invited", "expired"].includes(state.login) && can("advertisers.manage"),
+    send_invite: active && ["none", "expired"].includes(state.login) && can("advertisers.manage"),
     edit_details: can("advertisers.manage"),
     edit_billing: can("advertisers.billing_details") && !can("advertisers.manage"),
     suspend: active && can("staff.manage"),
@@ -217,10 +216,7 @@ export function companyActions(can: Can, state: CompanyState) {
     suspend_login: state.login === "active" && can("staff.manage"),
     restore_login: state.login === "suspended" && can("staff.manage"),
   };
-  // A valid invite already waits with the company: sending another is not the next step.
-  const primary = COMPANY_MAIN.find(
-    (action) => applies[action] && !(action === "send_invite" && state.login === "invited"),
-  );
+  const primary = COMPANY_MAIN.find((action) => applies[action]);
   const more = (Object.keys(applies) as CompanyAction[]).filter(
     (action) => applies[action] && action !== primary,
   );

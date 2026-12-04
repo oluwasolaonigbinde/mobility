@@ -28,19 +28,14 @@ import { formatMoney } from "@/lib/format";
 import { requireStaff } from "@/lib/staff/access";
 import { readActivity } from "@/lib/staff/activity";
 import { CAMPAIGN_STATUS } from "@/lib/staff/campaign-status";
-import { loginWords } from "@/lib/staff/companies";
 import { shortDay, waitingFor } from "@/lib/staff/format";
 import { offsetOf } from "@/lib/staff/query";
 import { companyActions, type CompanyAction } from "@/lib/staff/record-actions";
 import { readAdvertiserCompany } from "../../entity-reads";
 import { InvoiceTable } from "../../finance/payments/invoices";
-import {
-  companyStatusAction,
-  editCompanyAction,
-  loginStatusAction,
-  sendInviteAction,
-} from "../actions";
+import { companyStatusAction, editCompanyAction, loginStatusAction } from "../actions";
 import { COMPANY_FIELDS, type CompanyField } from "../fields";
+import { inviteDialog } from "../invite";
 
 type Profile = components["schemas"]["CompanyProfileRead"];
 type Campaign = components["schemas"]["AdminCampaignListItemRead"];
@@ -55,11 +50,40 @@ const TABS = [
 ] as const;
 type Tab = (typeof TABS)[number]["id"];
 const PAGE = 25;
-const STATUS = {
-  active: { label: "Active", tone: "green" },
-  suspended: { label: "Suspended", tone: "red" },
-  disabled: { label: "Disabled" },
-} as const;
+/** Shown as buttons, the main one last; the rest go under More only when there are three or more. */
+const NAMED: CompanyAction[] = ["edit_details", "edit_billing", "send_invite", "restore"];
+
+/** One status in words: the company's, or its login's while the company is active. */
+function statusOf(record: CompanyRecord): { label: string; tone?: "green" | "red" } {
+  if (record.status === "suspended") return { label: "Suspended", tone: "red" };
+  if (record.status !== "active") return { label: "Disabled" };
+  switch (record.login.status) {
+    case "active":
+      return { label: "Active", tone: "green" };
+    case "suspended":
+      return { label: "Suspended", tone: "red" };
+    case "invited":
+      return { label: "Invited, not signed in yet" };
+    case "expired":
+      return { label: "Invite expired" };
+    default:
+      return { label: "No login yet" };
+  }
+}
+
+/**
+ * A login that has never worked: nothing but details and the invite to show. A login
+ * that once worked never returns to none, invited or expired, and anything the company
+ * already has (a campaign, money owed, a conversation) keeps every tab.
+ */
+function beforeFirstSignIn(record: CompanyRecord): boolean {
+  return (
+    ["none", "invited", "expired"].includes(record.login.status) &&
+    Object.values(record.campaigns).every((count) => count === 0) &&
+    !record.owing.length &&
+    !record.open_conversations
+  );
+}
 
 export async function generateMetadata({
   params,
@@ -86,7 +110,6 @@ export default async function CompanyPage({
   const access = await requireStaff();
   const { organizationId } = await params;
   const query = await searchParams;
-  const tab: Tab = TABS.find((item) => item.id === query.tab)?.id ?? "overview";
   const offset = offsetOf(query.offset);
   const api = createApiClient(await getSessionToken());
   const root = `/admin/companies/${organizationId}`;
@@ -113,6 +136,8 @@ export default async function CompanyPage({
       </>
     );
 
+  const tabs = beforeFirstSignIn(record) ? TABS.slice(0, 1) : TABS;
+  const tab: Tab = tabs.find((item) => item.id === query.tab)?.id ?? "overview";
   const { primary, more } = companyActions(access.can, {
     status: record.status,
     login: record.login.status,
@@ -122,12 +147,22 @@ export default async function CompanyPage({
       ? await readLogin(api, organizationId)
       : undefined;
   const dialogs = actionDialogs(record, profile, login, access.can("advertisers.billing_details"));
-  const moreItems: MoreItem[] = more.flatMap((action) => {
+  const actions = [...(primary ? [primary] : []), ...more];
+  const named = NAMED.filter((action) => actions.includes(action));
+  const others = actions.filter((action) => !named.includes(action));
+  const menu = others.length >= 3;
+  const buttons = [...(menu ? [] : others), ...named].flatMap((action) => {
     const dialog = dialogs[action];
-    return dialog ? [{ kind: "dialog" as const, ...dialog }] : [];
+    return dialog ? [<ActionDialog key={action} {...dialog} />] : [];
   });
-  const primaryDialog = primary ? dialogs[primary] : undefined;
-  const status = STATUS[record.status] ?? STATUS.disabled;
+  const moreItems: MoreItem[] = menu
+    ? others.flatMap((action) => {
+        const dialog = dialogs[action];
+        return dialog ? [{ kind: "dialog" as const, ...dialog }] : [];
+      })
+    : [];
+  const status = statusOf(record);
+  const until = record.login.status === "invited" ? shortDay(record.login.invite_expires_at) : null;
   const tabHref = (id: Tab) => (id === "overview" ? root : `${root}?tab=${id}`);
 
   return (
@@ -135,25 +170,28 @@ export default async function CompanyPage({
       <RecordHeader
         back={{ label: "Companies", href: "/admin/companies" }}
         title={record.name}
-        status={<Chip tone={"tone" in status ? status.tone : undefined}>{status.label}</Chip>}
+        status={<Chip tone={status.tone}>{status.label}</Chip>}
+        sub={until ? `Invite sent, valid until ${until}` : undefined}
         primary={
-          primaryDialog || moreItems.length ? (
+          buttons.length || moreItems.length ? (
             <>
               <MoreMenu items={moreItems} />
-              {primaryDialog ? <ActionDialog {...primaryDialog} /> : null}
+              {buttons}
             </>
           ) : undefined
         }
         tabs={
-          <ViewTabs
-            fit
-            label="Company"
-            items={TABS.map((item) => ({
-              href: tabHref(item.id),
-              label: item.label,
-              active: item.id === tab,
-            }))}
-          />
+          tabs.length > 1 ? (
+            <ViewTabs
+              fit
+              label="Company"
+              items={tabs.map((item) => ({
+                href: tabHref(item.id),
+                label: item.label,
+                active: item.id === tab,
+              }))}
+            />
+          ) : undefined
         }
       />
       {tab === "overview" ? (
@@ -239,28 +277,12 @@ function actionDialogs(
       : undefined;
   return {
     send_invite: {
-      label: "Send invite",
-      title: "Send invite",
-      description: record.login.status === "none" ? undefined : "The earlier invite stops working.",
-      confirmLabel: "Send invite",
-      action: sendInviteAction,
-      hidden: id,
-      children: (
-        <DialogField label="Email">
-          <input
-            name="email"
-            type="email"
-            required
-            maxLength={254}
-            defaultValue={
-              record.login.email ??
-              profile?.operational_contact_email ??
-              profile?.billing_email ??
-              ""
-            }
-          />
-        </DialogField>
+      ...inviteDialog(
+        record.id,
+        record.login,
+        record.login.email ?? profile?.operational_contact_email ?? profile?.billing_email ?? "",
       ),
+      variant: "primary",
     },
     edit_details: edit(false),
     edit_billing: edit(true),
@@ -270,6 +292,7 @@ function actionDialogs(
       description: "Its login stops working until the company is restored.",
       confirmLabel: "Suspend",
       tone: "danger",
+      variant: "secondary",
       action: companyStatusAction,
       hidden: { ...id, status: "suspended" },
     },
@@ -288,6 +311,7 @@ function actionDialogs(
             description: record.login.email ?? undefined,
             confirmLabel: "Suspend",
             tone: "danger" as const,
+            variant: "secondary" as const,
             action: loginStatusAction,
             hidden: { ...id, user_id: login.id, status: "suspended" },
           },
@@ -296,6 +320,7 @@ function actionDialogs(
             title: "Restore this login?",
             description: record.login.email ?? undefined,
             confirmLabel: "Restore",
+            variant: "secondary" as const,
             action: loginStatusAction,
             hidden: { ...id, user_id: login.id, status: "active" },
           },
@@ -318,7 +343,8 @@ function Overview({
   retry: string;
 }) {
   const items: { label: string; value: ReactNode; private?: boolean }[] = [
-    { label: "Login", value: joined(record.login.email, loginWords(record.login)) },
+    // The login's state is the page's status; its email is here.
+    { label: "Login", value: record.login.email },
   ];
   return (
     <section className="staff-surface staff-section-pad pb-3" aria-label="Overview">

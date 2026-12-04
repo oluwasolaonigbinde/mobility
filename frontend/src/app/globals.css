@@ -3143,3 +3143,155 @@ a.staff-tile-body {
     margin-top: 8px;
   }
 }
+
+/* REQ-354: the X in every dialog's top corner (shared by staff, advertiser, driver and feedback). */
+.dialog-close {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 0.5rem;
+  color: var(--color-muted);
+  cursor: pointer;
+}
+.dialog-close:hover {
+  background: var(--color-raised);
+  color: var(--color-ink);
+}
+.dialog-close:focus-visible {
+  outline: 2px solid var(--color-amber);
+  outline-offset: 2px;
+}
+.dialog-close:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.staff-dialog-title {
+  padding-right: 32px;
+}
+
+/* An enquiry: its first line, opening to all of it with line breaks kept. */
+.staff-disclosure summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+  cursor: pointer;
+  list-style: none;
+}
+.staff-disclosure summary::-webkit-details-marker {
+  display: none;
+}
+.staff-disclosure-text {
+  display: -webkit-box;
+  -webkit-line-clamp: 1;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  min-width: 0;
+  max-width: 32rem;
+  overflow-wrap: anywhere;
+  color: var(--color-muted);
+}
+.staff-disclosure[open] .staff-disclosure-text {
+  display: block;
+  white-space: pre-line;
+  color: var(--color-ink);
+}
+.staff-disclosure-more {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--color-amber);
+}
+.staff-disclosure[open] .staff-disclosure-more {
+  display: none;
+}
+
+/* A company name opens its page: it looks like a link, and on a phone the whole row is. */
+.staff-table a[data-row-link] {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--color-amber);
+  text-decoration: underline;
+  text-decoration-color: rgb(37 111 26 / 0.35);
+  text-underline-offset: 3px;
+  overflow-wrap: anywhere;
+}
+.staff-invites {
+  margin-bottom: 24px;
+}
+@media (max-width: 639px) {
+  .staff-table[data-stack] tr:has(a[data-row-link]) {
+    position: relative;
+  }
+  .staff-table[data-stack] a[data-row-link] {
+    text-decoration: none;
+  }
+  .staff-table[data-stack] a[data-row-link]::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+  }
+  /* The row's own buttons stay above the row link. */
+  .staff-table[data-stack] tr:has(a[data-row-link]) button {
+    position: relative;
+    z-index: 1;
+  }
+  .staff-invites {
+    margin-bottom: 16px;
+  }
+  /* A balance in more than one currency wraps instead of pushing the row wider. */
+  .staff-table[data-stack="rows"] .staff-num {
+    white-space: normal;
+  }
+}
+
+/* iPhones zoom into a focused field smaller than 16px and stay zoomed: every form field in
+   the app is 16px on a phone. */
+@media (max-width: 639px) {
+  /* Companies: the search field and its button on one line. */
+  .staff-one-line .staff-toolbar {
+    flex-wrap: nowrap;
+  }
+  .staff-one-line .staff-toolbar > label {
+    flex: 1 1 auto;
+  }
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+}
+
+/* Staff pages on a phone: smaller titles, larger row text, one spacing step. */
+@media (max-width: 639px) {
+  .staff-content .staff-head h1,
+  .staff-content .staff-head .staff-record-title {
+    font-size: 1.5rem;
+  }
+  .staff-content .staff-head {
+    margin-bottom: 16px;
+  }
+  .staff-content .staff-tabs {
+    margin-bottom: 16px;
+  }
+  .staff-content .staff-table,
+  .staff-content .staff-dl,
+  .staff-content .staff-table[data-stack="compact"] td:first-child {
+    font-size: 0.9375rem;
+  }
+  .staff-content .staff-table[data-stack="rows"] td[data-part="fact"] {
+    font-size: 0.875rem;
+  }
+  /* The Inbox: the latest message on its own line under the name. */
+  .staff-inbox-row .staff-row-detail {
+    flex-wrap: wrap;
+    font-size: 0.875rem;
+  }
+  .staff-inbox-row .staff-row-detail > .truncate {
+    flex-basis: 100%;
+  }
+}

@@ -145,7 +145,8 @@ the controller owns CI, commits and the independent rerun.
   an invite purpose and company binding. Normal reset tokens still require a
   reset attempt; invite tokens have none, so no IP or request-attempt value is
   invented. Both use the existing hashed, single-use, session-version mechanics.
-  Invites expire after a fixed 24 hours. Company locking serializes send/use;
+  Invites expire after a fixed 7 days (D185; 24 hours before 4 Dec 2026, and
+  invites already sent keep their deadline). Company locking serializes send/use;
   resending revokes prior tokens, and changing email disables the prior pending
   user and membership. Completion activates both, rotates the session version
   and requires normal sign-in. Invited advertisers cannot use Forgot password.
@@ -2944,8 +2945,8 @@ records the status each message left behind).
   the client answers how erasure requests treat it.
 - **Surfaces.** Driver `/driver/help` (Help link in the driver header),
   advertiser `/advertiser/help` (nav "Help"), and the staff Inbox
-  `/admin/customer-service` (Complaints, Trip disputes, Driver contact; D183),
-  which the `complaints` work source counts. Notices for a cancellation
+  `/admin/customer-service` (Complaints, Trip disputes, Driver contact; D183;
+  and Enquiries, D185), which the `complaints` work source counts. Notices for a cancellation
   request go to Operations and open the campaign.
 
 ## 21. Matching & assignment evolution
@@ -4075,8 +4076,22 @@ Advertiser payments (`/admin/finance/payments`: Quotations, Invoices,
 Received, Refunds) and Driver payouts (`/admin/finance/payouts`: To pay, Paid,
 Problems, Corrections, Bank checks, with the automatic switch in the header).
 Customer Service has Inbox (`/admin/customer-service`) and Companies
-(`/admin/companies`: Companies, Enquiries); staff screens and routes say
-Companies, not Advertisers. The campaign page's Money tab carries every
+(`/admin/companies`); staff screens and routes say Companies, not Advertisers.
+**[BUILT — REQ-354, D185]** Enquiries are the Inbox's fourth tab
+(`?tab=enquiries`, counted by the `enquiries` source on the Inbox), each
+readable in full in one disclosure with Add as company and Close enquiry as
+named buttons. Companies is one directory with a search field and no tabs or
+login filter; a "Needs an invite" block above it reads
+`GET /admin/advertiser-organizations?login=needs_invite` (first 25, name
+order) on the first unsearched page, and the `invites` source opens
+`/admin/companies`. The company page shows one status in words, named action
+buttons (a More menu only for three or more others), and hides Campaigns,
+Money, Messages and Activity while the login is none, invited or expired and
+the record shows no campaign, money owed or open conversation. Staff are
+offered an invite only for an active company whose login is none or expired
+(`record-actions.ts`). Every dialog has a corner Close (`components/ui/dialog-close.tsx`);
+form controls are 16px on phones app-wide, and
+staff phone type and spacing are set in the staff styles only. The campaign page's Money tab carries every
 advertiser money action, each behind its capability, with one main next step;
 the company page (`/admin/companies/{organizationId}`, read from
 `GET /admin/advertiser-organizations/{organization_id}`) has Overview,
@@ -5176,3 +5191,10 @@ Money semantics outside D164 are unchanged. Launch gates are unchanged.
 - D184: §16 records that a refused payment ends after the provider confirms no transfer exists, the hourly check of payments still sending, and the stored failure reason. Overpayments stay refused; no credit is kept.
 - Migration `0127_payment_loose_ends`: `provider_message` on submission observations; `failure_reason` on provider events and reconciliation events; a claimed instruction may be cancelled after a refusal.
 - §9: `failure_reason` on payout-line rows and the provider's message on payment alerts; all baselines moved together. The worker gains one hourly cron job.
+
+## Amendment / changelog 1.192 - REQ-354 / D185 (Customer Service screens on a phone, 4 Dec 2026)
+
+- D185: §27.5 moves Enquiries into the Inbox as its fourth tab and makes Companies a directory with a "Needs an invite" block; the `enquiries` work source counts on the Inbox and links to `/admin/customer-service?tab=enquiries`, and `invites` links to `/admin/companies`. `/admin/companies?tab=enquiries` and the Login filter are removed with no redirect. The company page shows one status in words, named buttons and, before its login ever worked and while it has nothing else, only its details.
+- §1.2/§23 (amends D130): the advertiser invite lasts 7 days; staff are offered an invite only when the login is none or expired; the server's replacement and revocation of an older invite are unchanged. The invite email states no duration.
+- Shared UI: every dialog has a corner Close (X); form controls are 16px on phones; staff phone titles, row text and spacing are set in the staff styles. Desktop layout is unchanged apart from company names shown as links, named buttons on the company page and the X.
+- §9: the only contract change is the default `message` of `AdvertiserLoginInviteRead` ("It works once, for 7 days."); `openapi.json`, the snapshot and `schema.d.ts` moved together. No migration, no new endpoint. Launch gates are unchanged.

@@ -5802,7 +5802,7 @@ export interface components {
         AdvertiserLoginInviteRead: {
             /**
              * Message
-             * @default Login invite sent. It works once, for 24 hours.
+             * @default Login invite sent. It works once, for 7 days.
              */
             message: string;
         };

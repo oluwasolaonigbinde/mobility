@@ -11,7 +11,8 @@ export default function AdvertiserInvitePage() {
         <p className="micro text-amber mb-3">Your Cardvert login</p>
         <h1 className="font-display text-4xl font-semibold">Accept your invite</h1>
         <p className="text-muted mt-3 text-sm">
-          Choose a password, then sign in. Your invite works once, for 24 hours.
+          Choose a password, then sign in. Your invite works once. If it has expired, ask Terrax for
+          a new one.
         </p>
         <Panel className="mt-8 p-6">
           <InvitePassword />

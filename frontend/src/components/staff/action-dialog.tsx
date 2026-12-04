@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useEffect, useId, useRef, useState, useTransition, type ReactNode } from "react";
 import { PortalIcon } from "@/components/brand/portal-icon";
+import { DialogClose } from "@/components/ui/dialog-close";
 import { MenuButton } from "./menu-button";
 import { useToast } from "./toast";
 
@@ -214,6 +215,7 @@ export function ActionDialog({
             )}
           </div>
         </form>
+        <DialogClose onClick={close} disabled={pending} />
       </dialog>
     </>
   );

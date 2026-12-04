@@ -116,8 +116,8 @@ export const WORK_SOURCES: Record<string, WorkSource> = Object.fromEntries(
     source("complaints", "Complaints", "/admin/customer-service"),
     source("disputes", "Trip disputes", "/admin/customer-service?tab=disputes"),
     source("contacts", "Driver contact", "/admin/customer-service?tab=contact"),
-    source("enquiries", "New enquiries", "/admin/companies?tab=enquiries"),
-    source("invites", "Invite expired", "/admin/companies?login=needs_invite"),
+    source("enquiries", "New enquiries", "/admin/customer-service?tab=enquiries"),
+    source("invites", "Needs an invite", "/admin/companies"),
     source("system_alerts", "System health alerts", "/admin/administration/system"),
   ].map((item) => [item.id, item]),
 );
@@ -142,8 +142,8 @@ export const ADVERTISER_PAYMENT_SOURCES = [
   "to_fund",
   "refunds_due",
 ] as const;
-const INBOX_SOURCES = ["complaints", "disputes", "contacts"] as const;
-const COMPANY_SOURCES = ["enquiries", "invites"] as const;
+const INBOX_SOURCES = ["complaints", "disputes", "contacts", "enquiries"] as const;
+const COMPANY_SOURCES = ["invites"] as const;
 
 const STAFF: readonly Department[] = ["operations", "compliance", "finance", "customer_service"];
 

@@ -31,6 +31,10 @@ vi.mock("./actions", () => ({
   setConversationStatusAction: vi.fn(),
   recordContactAction: vi.fn(),
 }));
+vi.mock("../companies/actions", () => ({
+  addFromEnquiryAction: vi.fn(),
+  closeEnquiryAction: vi.fn(),
+}));
 
 import { resolveServerTree } from "@/test/server-tree";
 import InboxPage from "./page";
@@ -532,6 +536,127 @@ describe("Inbox · Driver contact", () => {
     expect(screen.getByRole("link", { name: /Try again/ })).toHaveAttribute(
       "href",
       "/admin/customer-service?tab=contact",
+    );
+  });
+});
+
+describe("Inbox · Enquiries", () => {
+  const LONG = "Ten cars around Lekki for a month.\nStart in January.\n" + "x".repeat(400);
+  const enquiry = (over: Record<string, unknown> = {}) => ({
+    id: "e1",
+    company: "Lagoon Fitness",
+    contact_name: "Ada Obi",
+    email: "ada@lagoon.ng",
+    phone: "+2348030000000",
+    brief: LONG,
+    created_at: hoursAgo(5),
+    status: "new",
+    organization_id: null,
+    converted_at: null,
+    closed_at: null,
+    ...over,
+  });
+  beforeEach(() => {
+    mocks.capabilities = ["advertisers.manage"];
+    mocks.counts = { complaints: 2, enquiries: 3 };
+  });
+
+  it("is the Inbox's fourth tab, with its waiting count", async () => {
+    await open({ tab: "enquiries" });
+    const tabs = within(screen.getByRole("navigation", { name: "Inbox" })).getAllByRole("link");
+    expect(tabs.map((tab) => tab.textContent)).toEqual([
+      "Complaints2",
+      "Trip disputes",
+      "Driver contact",
+      "Enquiries3",
+    ]);
+    expect(tabs[3]).toHaveAttribute("href", "/admin/customer-service?tab=enquiries");
+    expect(tabs[3]).toHaveAttribute("aria-current", "page");
+  });
+
+  it("shows each enquiry in full, with how to reach them, without acting", async () => {
+    replies["/campaign-enquiries"] = () => list([enquiry()]);
+    await open({ tab: "enquiries" });
+    expect(queryOf("/campaign-enquiries")).toEqual({
+      status: "new",
+      q: undefined,
+      limit: 25,
+      offset: 0,
+    });
+    const row = screen.getByRole("row", { name: /Lagoon Fitness/ });
+    expect(row).toHaveTextContent("Ada Obi");
+    expect(row).toHaveTextContent("5 hours");
+    // The whole message is there, line breaks kept, behind one tap.
+    const details = row.querySelector("details")!;
+    expect(details.querySelector(".staff-disclosure-text")!.textContent).toBe(LONG);
+    expect(details).toHaveAttribute("data-feedback-private");
+    expect(within(row).getByText("Read all")).toBeInTheDocument();
+    fireEvent.click(within(row).getByText("Read all"));
+    expect(details.open).toBe(true);
+    expect(within(details).getByText("ada@lagoon.ng · +2348030000000")).toBeVisible();
+  });
+
+  it("has two named actions: Add as company and Close enquiry", async () => {
+    replies["/campaign-enquiries"] = () => list([enquiry()]);
+    await open({ tab: "enquiries" });
+    const row = screen.getByRole("row", { name: /Lagoon Fitness/ });
+    expect(within(row).queryByRole("button", { name: /More actions/ })).toBeNull();
+    fireEvent.click(within(row).getByRole("button", { name: "Add as company" }));
+    const add = within(screen.getByRole("dialog", { name: "Add Lagoon Fitness as a company" }));
+    expect(add.getByText(/in the same step, sends the login invite to this email/)).toBeVisible();
+    expect(add.getByRole("textbox", { name: "Login email" })).toHaveValue("ada@lagoon.ng");
+    fireEvent.click(within(row).getByRole("button", { name: "Close enquiry" }));
+    expect(
+      within(
+        screen.getByRole("dialog", { name: "Close the enquiry from Lagoon Fitness?" }),
+      ).getByRole("textbox", { name: "Reason" }),
+    ).toBeVisible();
+  });
+
+  it("links added enquiries to their company, with no actions", async () => {
+    replies["/campaign-enquiries"] = () =>
+      list([
+        enquiry({ status: "added", organization_id: "o9", created_at: "2026-11-28T09:00:00Z" }),
+      ]);
+    await open({ tab: "enquiries", status: "added" });
+    expect(queryOf("/campaign-enquiries")).toMatchObject({ status: "added" });
+    const row = screen.getByRole("row", { name: /Lagoon Fitness/ });
+    expect(within(row).getByRole("link", { name: "Lagoon Fitness" })).toHaveAttribute(
+      "href",
+      "/admin/companies/o9",
+    );
+    expect(row).toHaveTextContent("Sat 28 Nov");
+    expect(within(row).queryByRole("button")).toBeNull();
+  });
+
+  it("offers no actions to a login that can't add companies", async () => {
+    mocks.capabilities = [];
+    replies["/campaign-enquiries"] = () => list([enquiry()]);
+    await open({ tab: "enquiries" });
+    expect(screen.queryByRole("button", { name: "Add as company" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Close enquiry" })).toBeNull();
+  });
+
+  it.each([
+    [{}, "No new enquiries."],
+    [{ status: "added" }, "No enquiries added yet."],
+    [{ status: "closed" }, "No closed enquiries."],
+    [{ q: "Zed" }, 'No match for "Zed".'],
+  ])("says when %o has none", async (params, words) => {
+    await open({ tab: "enquiries", ...params });
+    expect(screen.getByText(words)).toBeVisible();
+  });
+
+  it("says when enquiries can't be read, and pages and clears within the tab", async () => {
+    replies["/campaign-enquiries"] = () => new Error("down");
+    await open({ tab: "enquiries", status: "closed" });
+    expect(screen.getByRole("link", { name: /Try again/ })).toHaveAttribute(
+      "href",
+      "/admin/customer-service?tab=enquiries&status=closed",
+    );
+    expect(screen.getByRole("link", { name: "Clear" })).toHaveAttribute(
+      "href",
+      "/admin/customer-service?tab=enquiries",
     );
   });
 });

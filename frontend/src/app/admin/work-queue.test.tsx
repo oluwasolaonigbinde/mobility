@@ -50,7 +50,7 @@ describe("work sources", () => {
     expect(result!.total).toBe(12);
     expect(await result!.items[0]!.describe()).toMatchObject({
       name: "Acme",
-      href: "/admin/companies?tab=enquiries&enquiry=enquiry-1",
+      href: "/admin/customer-service?tab=enquiries",
     });
     expect(queryFor("/campaign-enquiries")).toMatchObject({ status: "new", limit: 1, offset: 0 });
   });

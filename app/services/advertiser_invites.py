@@ -31,7 +31,7 @@ from app.services.organizations import create_advertiser_organization
 from app.services.payout_rule_serialization import database_clock
 from app.services.users import _lock_users, normalize_email, validate_password_length
 
-ADVERTISER_INVITE_LIFETIME = timedelta(hours=24)
+ADVERTISER_INVITE_LIFETIME = timedelta(days=7)
 
 
 async def _lock_company_invites(session: AsyncSession, organization_id: UUID) -> None:

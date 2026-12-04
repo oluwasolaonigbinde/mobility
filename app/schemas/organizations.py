@@ -126,7 +126,7 @@ class AdvertiserLoginInviteCreate(BaseModel):
 
 
 class AdvertiserLoginInviteRead(BaseModel):
-    message: str = "Login invite sent. It works once, for 24 hours."
+    message: str = "Login invite sent. It works once, for 7 days."
 
 
 class AdminOrganizationCreateResponse(BaseModel):

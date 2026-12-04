@@ -250,7 +250,7 @@ describe("Money tab: the next step", () => {
     fireEvent.click(screen.getByRole("button", { name: "Open invoice" }));
     const dialog = within(screen.getByRole("dialog", { name: "TXM-2026-000010" }));
     expect(dialog.getByRole("button", { name: "Print or save as PDF" })).toBeVisible();
-    fireEvent.click(dialog.getByRole("button", { name: "Close" }));
+    fireEvent.click(dialog.getAllByRole("button", { name: "Close" })[0]!);
   });
 
   it("asks for funding once paid, adding any change that waits for it", async () => {

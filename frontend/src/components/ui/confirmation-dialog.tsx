@@ -2,6 +2,7 @@
 
 import { type ReactNode, type RefObject, useEffect, useId, useRef } from "react";
 import { Button } from "./button";
+import { DialogClose } from "./dialog-close";
 
 export function ConfirmationDialog({
   open,
@@ -102,7 +103,7 @@ export function ConfirmationDialog({
           onConfirm();
         }}
       >
-        <h2 id={titleId} className="font-display text-lg font-semibold">
+        <h2 id={titleId} className="font-display pr-10 text-lg font-semibold">
           {title}
         </h2>
         <p id={descriptionId} className="text-muted mt-2 text-sm">
@@ -129,6 +130,7 @@ export function ConfirmationDialog({
           </Button>
         </div>
       </form>
+      <DialogClose onClick={close} disabled={pending} />
     </dialog>
   );
 }

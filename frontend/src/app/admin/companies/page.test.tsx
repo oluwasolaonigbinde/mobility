@@ -25,11 +25,7 @@ vi.mock("next/navigation", async (original) => ({
   usePathname: () => "/admin/companies",
   useSearchParams: () => new URLSearchParams(),
 }));
-vi.mock("./actions", () => ({
-  addCompanyAction: vi.fn(),
-  addFromEnquiryAction: vi.fn(),
-  closeEnquiryAction: vi.fn(),
-}));
+vi.mock("./actions", () => ({ addCompanyAction: vi.fn(), sendInviteAction: vi.fn() }));
 
 import { resolveServerTree } from "@/test/server-tree";
 import CompaniesPage from "./page";
@@ -47,21 +43,6 @@ const company = (over: Record<string, unknown> = {}) => ({
   outstanding: [{ amount: "150000.00", currency: "NGN" }],
   ...over,
 });
-const enquiry = (over: Record<string, unknown> = {}) => ({
-  id: "e1",
-  company: "Lagoon Fitness",
-  contact_name: "Ada Obi",
-  email: "ada@lagoon.ng",
-  phone: "+2348030000000",
-  brief: "Ten cars around Lekki for a month.",
-  created_at: new Date(Date.now() - 5 * 3_600_000).toISOString(),
-  status: "new",
-  organization_id: null,
-  converted_at: null,
-  closed_at: null,
-  ...over,
-});
-
 beforeEach(() => {
   mocks.departments = ["customer_service"];
   mocks.capabilities = ["advertisers.manage"];
@@ -102,26 +83,35 @@ describe("Companies", () => {
         company({ id: "o3", name: "Old Co", status: "suspended" }),
       ]);
     await open();
-    expect(screen.getByRole("heading", { level: 1, name: "Companies" })).toBeVisible();
-    expect(screen.getByRole("link", { name: /Enquiries/ })).toHaveTextContent("3");
+    expect(screen.getAllByRole("heading", { level: 1 }).map((h) => h.textContent)).toEqual([
+      "Companies",
+    ]);
+    // A plain directory: no tabs, no enquiries, no Login filter.
+    expect(screen.queryByRole("navigation")).toBeNull();
+    expect(screen.queryByText(/Enquir/)).toBeNull();
+    expect(screen.queryByRole("combobox")).toBeNull();
+    expect(screen.getByRole("searchbox", { name: "Search" })).toBeVisible();
     expect(queryOf("/advertiser-organizations")).toEqual({
       q: undefined,
       login: undefined,
       limit: 25,
       offset: 0,
     });
-    const first = screen.getByRole("row", { name: /Marula Foods/ });
+    const directory = within(screen.getByRole("table", { name: "Companies" }));
+    const first = directory.getByRole("row", { name: /Marula Foods/ });
     expect(within(first).getByRole("link", { name: "Marula Foods" })).toHaveAttribute(
       "href",
       "/admin/companies/o1",
     );
     expect(first).toHaveTextContent("Active");
     expect(first).toHaveTextContent("₦150,000.00");
-    expect(screen.getByRole("row", { name: /Wren Hill/ })).toHaveTextContent("Invite expired");
+    expect(first).toHaveTextContent("2 active campaigns");
+    const wren = directory.getByRole("row", { name: /Wren Hill/ });
+    expect(wren).toHaveTextContent("Invite expired");
     // Nothing owed is an amount, not a dash.
-    expect(screen.getByRole("row", { name: /Wren Hill/ })).toHaveTextContent("₦0.00");
-    expect(screen.getByRole("row", { name: /Wren Hill/ })).not.toHaveTextContent("—");
-    expect(screen.getByRole("row", { name: /Old Co/ })).toHaveTextContent("Company suspended");
+    expect(wren).toHaveTextContent("₦0.00 owing");
+    expect(wren).not.toHaveTextContent("—");
+    expect(directory.getByRole("row", { name: /Old Co/ })).toHaveTextContent("Company suspended");
   });
 
   it("adds a company from the header", async () => {
@@ -132,19 +122,78 @@ describe("Companies", () => {
     expect(dialog.getByRole("textbox", { name: "Login email" })).toBeVisible();
   });
 
-  it("filters companies whose invite expired, and searches", async () => {
-    await open({ login: "needs_invite", q: "Wren" });
-    expect(queryOf("/advertiser-organizations")).toMatchObject({
-      login: "needs_invite",
-      q: "Wren",
-    });
-    expect(screen.getByText('No match for "Wren".')).toBeVisible();
+  it("shows those needing an invite first, each with its own invite button", async () => {
+    replies["/advertiser-organizations"] = (query) =>
+      query.login === "needs_invite"
+        ? list(
+            [
+              company({
+                id: "o2",
+                name: "Wren Hill Stationers and Office Supplies of Lekki Phase One Limited",
+                login: { status: "expired", email: "old@wren.ng", invite_expires_at: null },
+              }),
+              company({
+                id: "o4",
+                name: "Zed Paints",
+                login: { status: "none", email: null, invite_expires_at: null },
+                operational_contact_email: "ops@zed.ng",
+              }),
+            ],
+            27,
+          )
+        : list([company()]);
+    await open();
+    expect(queryOf("/advertiser-organizations")).toBeDefined();
+    const calls = mocks.get.mock.calls.map(([, options]) => options.params.query);
+    expect(calls).toContainEqual({ q: undefined, login: "needs_invite", limit: 25, offset: 0 });
+    const block = within(screen.getByRole("region", { name: "Needs an invite" }));
+    const wren = block.getByRole("row", { name: /Wren Hill/ });
+    expect(wren).toHaveTextContent("Invite expired");
+    fireEvent.click(within(wren).getByRole("button", { name: "Send invite again" }));
+    expect(
+      within(screen.getByRole("dialog", { name: "Send invite again" })).getByRole("textbox", {
+        name: "Email",
+      }),
+    ).toHaveValue("old@wren.ng");
+    const zed = block.getByRole("row", { name: /Zed Paints/ });
+    expect(zed).toHaveTextContent("No invite sent yet");
+    fireEvent.click(within(zed).getByRole("button", { name: "Send invite" }));
+    expect(
+      within(screen.getByRole("dialog", { name: "Send invite" })).getByRole("textbox", {
+        name: "Email",
+      }),
+    ).toHaveValue("ops@zed.ng");
+    expect(block.getByText(/25 more companies need an invite/)).toBeVisible();
+  });
+
+  it("leaves the invite block out when none need one, and while searching or paging", async () => {
+    replies["/advertiser-organizations"] = (query) =>
+      query.login === "needs_invite" ? list([]) : list([company()]);
+    await open();
+    expect(screen.queryByRole("region", { name: "Needs an invite" })).toBeNull();
+    mocks.get.mockClear();
+    await open({ q: "Wren" });
+    expect(mocks.get).toHaveBeenCalledTimes(1);
+    expect(queryOf("/advertiser-organizations")).toMatchObject({ q: "Wren", login: undefined });
     expect(screen.getByRole("link", { name: "Clear" })).toHaveAttribute("href", "/admin/companies");
+    mocks.get.mockClear();
+    await open({ offset: "25" });
+    expect(mocks.get).toHaveBeenCalledTimes(1);
+  });
+
+  it("offers no invite button to a login that can't add companies", async () => {
+    mocks.capabilities = [];
+    replies["/advertiser-organizations"] = (query) =>
+      query.login === "needs_invite"
+        ? list([company({ login: { status: "none", email: null, invite_expires_at: null } })])
+        : list([]);
+    await open();
+    expect(screen.getByRole("region", { name: "Needs an invite" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: /Send invite/ })).toBeNull();
   });
 
   it("says when there are none, and when they can't be read", async () => {
-    await open({ login: "bogus" });
-    expect(queryOf("/advertiser-organizations")).toMatchObject({ login: undefined });
+    await open();
     expect(screen.getByText("No companies.")).toBeVisible();
     replies["/advertiser-organizations"] = () => new Error("down");
     await open({ offset: "25" });
@@ -167,80 +216,7 @@ describe("Companies", () => {
   });
 });
 
-describe("Enquiries", () => {
-  it("lists new enquiries with Add company and Close enquiry", async () => {
-    replies["/campaign-enquiries"] = () => list([enquiry()]);
-    await open({ tab: "enquiries" });
-    expect(queryOf("/campaign-enquiries")).toEqual({
-      status: "new",
-      q: undefined,
-      limit: 25,
-      offset: 0,
-    });
-    // Only the row's own Add company: none in the header here.
-    expect(screen.getAllByRole("button", { name: "Add company" })).toHaveLength(1);
-    const row = screen.getByRole("row", { name: /Lagoon Fitness/ });
-    expect(row).toHaveTextContent("Ada Obi");
-    expect(row).toHaveTextContent("5 hours");
-    expect(row).toHaveTextContent("Ten cars around Lekki");
-    fireEvent.click(within(row).getByRole("button", { name: "Add company" }));
-    const dialog = within(screen.getByRole("dialog", { name: "Enquiry from Lagoon Fitness" }));
-    expect(dialog.getByText("+2348030000000")).toBeVisible();
-    expect(dialog.getByRole("textbox", { name: "Login email" })).toHaveValue("ada@lagoon.ng");
-    fireEvent.click(within(row).getByRole("button", { name: "More actions for Lagoon Fitness" }));
-    fireEvent.click(screen.getByRole("menuitem", { name: "Close enquiry" }));
-    expect(
-      within(
-        screen.getByRole("dialog", { name: "Close the enquiry from Lagoon Fitness?" }),
-      ).getByRole("textbox", { name: "Reason" }),
-    ).toBeVisible();
-  });
-
-  it("links added enquiries to their company, with no actions", async () => {
-    replies["/campaign-enquiries"] = () =>
-      list([
-        enquiry({ status: "added", organization_id: "o9", created_at: "2026-11-28T09:00:00Z" }),
-      ]);
-    await open({ tab: "enquiries", status: "added" });
-    expect(queryOf("/campaign-enquiries")).toMatchObject({ status: "added" });
-    const row = screen.getByRole("row", { name: /Lagoon Fitness/ });
-    expect(within(row).getByRole("link", { name: "Lagoon Fitness" })).toHaveAttribute(
-      "href",
-      "/admin/companies/o9",
-    );
-    expect(row).toHaveTextContent("Sat 28 Nov");
-    expect(within(row).queryByRole("button")).toBeNull();
-  });
-
-  it("offers no actions to a login that can't add companies", async () => {
-    mocks.capabilities = [];
-    replies["/campaign-enquiries"] = () => list([enquiry()]);
-    await open({ tab: "enquiries" });
-    expect(screen.queryByRole("button", { name: "Add company" })).toBeNull();
-  });
-
-  it.each([
-    [{}, "No new enquiries."],
-    [{ status: "added" }, "No enquiries added yet."],
-    [{ status: "closed" }, "No closed enquiries."],
-    [{ q: "Zed" }, 'No match for "Zed".'],
-  ])("says when %o has none", async (params, words) => {
-    await open({ tab: "enquiries", ...params });
-    expect(screen.getByText(words)).toBeVisible();
-  });
-
-  it("says when enquiries can't be read", async () => {
-    replies["/campaign-enquiries"] = () => new Error("down");
-    await open({ tab: "enquiries", status: "closed" });
-    expect(screen.getByRole("link", { name: /Try again/ })).toHaveAttribute(
-      "href",
-      "/admin/companies?tab=enquiries&status=closed",
-    );
-  });
-
-  it("keeps default values out of the address", () => {
-    expect(companiesHref({ tab: "companies", status: "new", offset: "0" })).toBe(
-      "/admin/companies",
-    );
-  });
+it("keeps default values out of the address", () => {
+  expect(companiesHref({ offset: "0" })).toBe("/admin/companies");
+  expect(companiesHref({ q: "Wren", offset: "25" })).toBe("/admin/companies?q=Wren&offset=25");
 });
