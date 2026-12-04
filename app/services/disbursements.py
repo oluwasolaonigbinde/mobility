@@ -1503,8 +1503,10 @@ async def _record_refused_payment(
     message: str | None,
 ) -> None:
     """Audit the ended payment and tell Finance: one "Couldn't be sent" alert
-    per payment run and provider message, naming the driver when the run paid
-    one line, so many lines refused for one cause make one row."""
+    per pay run and provider message, so many lines refused for one cause make
+    one row. The automatic run makes one batch per driver, so its alert is keyed
+    by the run; a staff Pay is keyed by its batch and names the driver when it
+    paid one line."""
     from app.models.disbursement import PayoutAutomaticAlertKind
     from app.services.automatic_payouts import raise_alert
 
@@ -1516,13 +1518,15 @@ async def _record_refused_payment(
         entity_id=str(batch.id),
         metadata={"reason": PROVIDER_REFUSED, "line_ids": [str(line.id)]},
     )
+    run_id = batch.automatic_run_id
     await raise_alert(
         session,
         kind=PayoutAutomaticAlertKind.SUBMISSION_BLOCKED,
-        dedupe=(PROVIDER_REFUSED, batch.id, message or ""),
+        dedupe=(PROVIDER_REFUSED, run_id or batch.id, message or ""),
         detail={"error_code": PROVIDER_REFUSED, "message": message},
-        batch_id=batch.id,
-        line_id=line.id if len(lines) == 1 else None,
+        run_id=run_id,
+        batch_id=None if run_id else batch.id,
+        line_id=line.id if run_id is None and len(lines) == 1 else None,
     )
 
 
@@ -2117,6 +2121,10 @@ async def _apply_verified_line_evidence(  # noqa: C901
                 "PAYOUT_PROVIDER_EVENT_REPLAY_CONFLICT",
                 "The provider event ID was replayed with conflicting evidence",
             )
+        if existing_event.failure_reason is None and evidence.outcome == "failed":
+            # REQ-353: Paystack's failure webhook has no reason; a later lookup of
+            # the same event may. Fill it once; a stored reason is never replaced.
+            existing_event.failure_reason = provider_text(evidence.failure_reason)
         return batch, lines, existing_event
 
     occurred_at = _aware_utc(evidence.occurred_at)

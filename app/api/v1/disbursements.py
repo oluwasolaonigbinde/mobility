@@ -9,7 +9,7 @@ from app.adapters.disbursement import DisbursementAdapter
 from app.adapters.disbursement.paystack import build_disbursement_adapter
 from app.api.v1.dependencies import SessionDependency, SettingsDependency, staff
 from app.core.errors import AppError
-from app.core.staff_access import Capability
+from app.core.staff_access import Capability, capabilities_of
 from app.db.session import get_engine
 from app.models.driver import DriverProfile
 from app.models.user import User
@@ -134,7 +134,7 @@ async def admin_poll_payout_line(
 
 @lines_router.get("", response_model=PayoutLineRowListRead)
 async def admin_payout_lines(
-    _: Annotated[User, staff(Capability.STAFF_READ)],
+    current_user: Annotated[User, staff(Capability.STAFF_READ)],
     session: SessionDependency,
     state: Literal["paid", "sending", "failed", "stuck"],
     month: Literal["this", "last"] | None = None,
@@ -144,17 +144,20 @@ async def admin_payout_lines(
     offset: int = Query(default=0, ge=0),
 ) -> PayoutLineRowListRead:
     """Payments to drivers by state: Paid, Problems and the driver page."""
-    return PayoutLineRowListRead.model_validate(
-        await payout_line_rows(
-            session,
-            state=state,
-            month=month,
-            driver_profile_id=driver_profile_id,
-            search=q,
-            limit=limit,
-            offset=offset,
-        )
+    page = await payout_line_rows(
+        session,
+        state=state,
+        month=month,
+        driver_profile_id=driver_profile_id,
+        search=q,
+        limit=limit,
+        offset=offset,
     )
+    if Capability.PAYOUTS_PREPARE not in capabilities_of(current_user.staff_departments):
+        # REQ-353 C3: the bank's failure reason is for Finance only.
+        for item in page["items"]:
+            item["failure_reason"] = None
+    return PayoutLineRowListRead.model_validate(page)
 
 
 @router.get("/campaigns/{campaign_id}/position", response_model=CampaignMoneyPositionRead)

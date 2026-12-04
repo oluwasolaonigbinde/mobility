@@ -470,7 +470,7 @@ Current OpenAPI: **283 operations across 256 paths**; **282 operations under `/a
 | `/health` | 1 | 1 |
 
 SQLAlchemy metadata contains **112 mapped tables**.
-Alembic contains **21 linear revisions**, from base `0106_development_baseline` to the single head `0126_automatic_invoice`.
+Alembic contains **22 linear revisions**, from base `0106_development_baseline` to the single head `0127_payment_loose_ends`.
 
 Required public driver-onboarding paths:
 
@@ -870,7 +870,7 @@ Notes:
 
 ### 7.2 Migration policy **[BUILT]**
 
-- Alembic has **21 linear revisions**, from base `0106_development_baseline` to the single head `0126_automatic_invoice`.
+- Alembic has **22 linear revisions**, from base `0106_development_baseline` to the single head `0127_payment_loose_ends`.
   <!-- verified by scripts/update_architecture_inventory.py from Alembic's ScriptDirectory -->
 - The baseline enables `pgcrypto` + `postgis`.
 - D83 authorizes the one-time development squash because there is no live data.
@@ -2240,14 +2240,17 @@ terms, pay calculation or D43's proportional short-day rule. W1-P hardening
   provider refuses is recorded as `provider_refused` with the provider's
   message and leaves the instruction `query_only`; when the next lookup
   answers not found, the instruction is cancelled, the line voided and a
-  `SUBMISSION_BLOCKED` alert raised, keyed by pay run and message. Unknown
+  `SUBMISSION_BLOCKED` alert raised, keyed by automatic run (else batch) and
+  message. Unknown
   outcomes keep the existing retry under the same reference. The hourly
   `sweep_stuck_payout_lines` job polls up to 100 lines that have been sending
   for an hour, through the same evidence path as the staff poll, with no
   actor and the reason "Checked automatically". A failed transfer's
   `gateway_response` is stored as `failure_reason` on the provider event and
   the reconciliation event, outside the evidence fingerprint, and returned on
-  failed payout-line rows.
+  failed payout-line rows only to callers holding `payouts.prepare`. After a
+  failure webhook with no reason commits, the worker makes one lookup and
+  fills the empty reason; errors write nothing.
 - **Paying by hand (D183, REQ-346 round 3) [BUILT]:** the staged staff
   commands (create, reserve, approve, submit, void, retry-failed) and the run
   reads are removed. `POST /admin/payout-batches/pay`

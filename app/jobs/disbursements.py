@@ -2,15 +2,17 @@ import logging
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import exists, func, select
+from sqlalchemy import exists, func, select, update
 
 from app.adapters.disbursement import DisabledDisbursementAdapter, DisbursementAdapter
+from app.adapters.disbursement.provider import provider_text
 from app.core.config import Settings, get_settings
 from app.core.errors import AppError
 from app.models.disbursement import (
     PayoutBatch,
     PayoutBatchLine,
     PayoutBatchLineStatus,
+    PayoutLineReconciliationEvent,
     PayoutProviderEvent,
     PayoutProviderEventProcessingAttempt,
 )
@@ -111,11 +113,58 @@ async def process_payout_provider_event_job(
                 )
                 await failure_session.commit()
             raise
+    await _fill_failure_reason(ctx, event_id=parsed_event_id, attempt=attempt)
     return {
         "event_id": str(parsed_event_id),
         "outcome": attempt.outcome,
         "attempt_number": attempt.attempt_number,
     }
+
+
+async def _fill_failure_reason(
+    ctx: dict[str, Any], *, event_id: UUID, attempt: PayoutProviderEventProcessingAttempt
+) -> None:
+    """REQ-353: Paystack's failure webhook has no reason. After the failure is
+    committed, look the transfer up once and keep its reason when the answer is
+    the same evidence. Never changes money; any problem writes nothing."""
+    try:
+        async with ctx["sessionmaker"]() as session:
+            event = await session.get(PayoutProviderEvent, event_id)
+            reconciliation = await session.get(
+                PayoutLineReconciliationEvent, attempt.reconciliation_event_id
+            )
+        if (
+            event is None
+            or reconciliation is None
+            or reconciliation.outcome != "failed"
+            or reconciliation.failure_reason is not None
+        ):
+            return
+        evidence = await _adapter(ctx).poll_line(
+            provider_transfer_reference=event.provider_transfer_reference
+        )
+        reason = provider_text(evidence.failure_reason)
+        if (
+            reason is None
+            or evidence.provider_event_id != event.provider_event_id
+            or evidence.evidence_fingerprint != event.evidence_fingerprint
+        ):
+            return
+        async with ctx["sessionmaker"]() as session:
+            await session.execute(
+                update(PayoutLineReconciliationEvent)
+                .where(
+                    PayoutLineReconciliationEvent.id == reconciliation.id,
+                    PayoutLineReconciliationEvent.failure_reason.is_(None),
+                )
+                .values(failure_reason=reason)
+            )
+            await session.commit()
+    except Exception as exc:
+        logger.info(
+            "Failure reason lookup wrote nothing",
+            extra={"event_id": str(event_id), "error_code": type(exc).__name__},
+        )
 
 
 async def sweep_payout_provider_events(ctx: dict[str, Any]) -> dict[str, int]:

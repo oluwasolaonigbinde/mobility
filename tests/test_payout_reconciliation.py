@@ -6,7 +6,7 @@ from decimal import Decimal
 from uuid import uuid4
 
 import pytest
-from conftest import create_test_user
+from conftest import auth_headers, create_test_user
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import async_sessionmaker
 from test_mny03a_earnings_release import build_graph
@@ -17,7 +17,7 @@ from app.adapters.disbursement import (
     ProviderSubmission,
 )
 from app.core.errors import AppError
-from app.jobs.disbursements import sweep_stuck_payout_lines
+from app.jobs.disbursements import process_payout_provider_event_job, sweep_stuck_payout_lines
 from app.models.disbursement import (
     PayoutBatch,
     PayoutBatchLine,
@@ -691,3 +691,151 @@ def test_failed_transfer_webhook_reason_survives_the_stored_event(db_sessionmake
     stored, event = asyncio.run(exercise())
     assert stored.failure_reason == "Account name mismatch"
     assert event.outcome == "failed" and event.failure_reason == "Account name mismatch"
+
+
+def test_reason_from_a_later_lookup_fills_a_webhook_failure_for_finance_only(
+    postgis_db_client, postgis_db_sessionmaker
+) -> None:
+    """REQ-353 C1/C3: Paystack's failure webhook has no reason; a later lookup of
+    the same event fills it once (never replaced), and only Finance reads it."""
+    db = postgis_db_sessionmaker
+    client = postgis_db_client
+    graph = build_graph(db, f"late-reason-{uuid4().hex[:8]}")
+    checker, reconciler = _admins(db, "late-reason")
+    fake = FakeDisbursementAdapter()
+    occurred_at = datetime(2026, 12, 4, 9, 0, tzinfo=UTC)
+    finance = create_test_user(
+        db, email=f"finance-{uuid4().hex}@example.com", staff_departments=["finance"]
+    )
+    service = create_test_user(
+        db, email=f"service-{uuid4().hex}@example.com", staff_departments=["customer_service"]
+    )
+
+    async def exercise():
+        async with db() as session:
+            _, lines, _ = await _submitted_batch(session, graph, checker, fake)
+            line = lines[0]
+            await session.commit()
+        ref = line.provider_transfer_reference
+        fake.set_poll_result(
+            provider_transfer_reference=ref,
+            provider_event_id="late-reason-failed",
+            outcome="failed",
+            occurred_at=occurred_at,
+        )
+        # The webhook carries the same evidence, without a reason.
+        payload = json.dumps(
+            {
+                "provider_transfer_reference": ref,
+                "provider_event_id": "late-reason-failed",
+                "outcome": "failed",
+                "occurred_at": occurred_at.isoformat(),
+            },
+            sort_keys=True,
+            separators=(",", ":"),
+        ).encode()
+        async with db() as session:
+            await reconcile_payout_webhook(
+                session, payload=payload, signature=fake.sign_webhook(payload), adapter=fake
+            )
+            await session.commit()
+        for said in ("Beneficiary account is dormant", "A different later reason"):
+            fake.poll_results[ref] = replace(fake.poll_results[ref], failure_reason=said)
+            async with db() as session:
+                await poll_payout_line(
+                    session,
+                    reason="Focused staff payout action",
+                    line_id=line.id,
+                    actor_user_id=reconciler.id,
+                    adapter=fake,
+                )
+                await session.commit()
+        async with db() as session:
+            events = list(await session.scalars(select(PayoutLineReconciliationEvent)))
+        return line, events
+
+    line, events = asyncio.run(exercise())
+    assert [(e.outcome, e.failure_reason) for e in events] == [
+        ("failed", "Beneficiary account is dormant")
+    ]
+    reasons = {}
+    for user in (finance, service):
+        listed = client.get(
+            "/api/v1/admin/payout-lines",
+            headers=auth_headers(client, user.email),
+            params={"state": "failed"},
+        )
+        assert listed.status_code == 200, listed.text
+        [row] = [item for item in listed.json()["items"] if item["id"] == str(line.id)]
+        reasons[user.email] = row["failure_reason"]
+    assert reasons == {finance.email: "Beneficiary account is dormant", service.email: None}
+
+
+@pytest.mark.parametrize("lookup", ["reason", "raises"])
+def test_worker_looks_up_the_reason_once_after_a_reasonless_failure_webhook(
+    db_sessionmaker, lookup
+) -> None:
+    """REQ-353 C1: after the failure is committed, one lookup may add the reason;
+    a failing lookup changes nothing and surfaces no error."""
+    graph = build_graph(db_sessionmaker, f"job-reason-{lookup}-{uuid4().hex[:6]}")
+    checker, _ = _admins(db_sessionmaker, f"job-reason-{lookup}")
+
+    class StoredWebhooks(FakeDisbursementAdapter):
+        async def verify_webhook(self, *, payload, signature):
+            evidence = await super().verify_webhook(payload=payload, signature=signature)
+            return replace(
+                evidence,
+                provider_reference="synthetic-reference",
+                amount="100.00",
+                currency="NGN",
+                provider_event_type="transfer.failed",
+            )
+
+    fake = StoredWebhooks()
+    occurred_at = datetime(2026, 12, 4, 9, 0, tzinfo=UTC)
+
+    async def exercise():
+        async with db_sessionmaker() as session:
+            _, lines, _ = await _submitted_batch(session, graph, checker, fake)
+            line = lines[0]
+            await session.commit()
+        ref = line.provider_transfer_reference
+        fake.set_poll_result(
+            provider_transfer_reference=ref,
+            provider_event_id="job-reason-failed",
+            outcome="failed",
+            occurred_at=occurred_at,
+        )
+        if lookup == "reason":
+            fake.poll_results[ref] = replace(
+                fake.poll_results[ref], failure_reason="Beneficiary account is dormant"
+            )
+        else:
+            del fake.poll_results[ref]  # the lookup raises
+        payload = json.dumps(
+            {
+                "provider_transfer_reference": ref,
+                "provider_event_id": "job-reason-failed",
+                "outcome": "failed",
+                "occurred_at": occurred_at.isoformat(),
+            },
+            sort_keys=True,
+            separators=(",", ":"),
+        ).encode()
+        async with db_sessionmaker() as session:
+            stored, _ = await ingest_payout_provider_webhook(
+                session, payload=payload, signature=fake.sign_webhook(payload), adapter=fake
+            )
+            await session.commit()
+        ctx = {"sessionmaker": db_sessionmaker, "disbursement_adapter": fake}
+        result = await process_payout_provider_event_job(ctx, str(stored.id))
+        async with db_sessionmaker() as session:
+            [row] = (await payout_line_rows(session, line_ids=(line.id,)))["items"]
+        return result, row, fake.poll_calls
+
+    result, row, poll_calls = asyncio.run(exercise())
+    assert result["outcome"] == "processed"
+    assert row["status"] == "failed"
+    assert len(poll_calls) == 1
+    expected = "Beneficiary account is dormant" if lookup == "reason" else None
+    assert row["failure_reason"] == expected
