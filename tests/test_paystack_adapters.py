@@ -593,6 +593,51 @@ def test_poll_matches_webhook_evidence_and_non_final_states_raise() -> None:
             asyncio.run(poller.poll_line(provider_transfer_reference="TRF_synthetic0001"))
 
 
+def test_failed_transfer_keeps_the_bank_reason_outside_the_fingerprint() -> None:
+    """REQ-353 C: Paystack's `gateway_response` on a failed transfer is the reason;
+    `reason` is our own narration and the documented webhook sample has none."""
+    failed = transfer(
+        reference="cvp_ref",
+        status="failed",
+        gateway_response="  Beneficiary account\n is dormant  ",
+    )
+    polled = asyncio.run(
+        transfers(RecordingTransport(ok(failed)))[0].poll_line(
+            provider_transfer_reference="TRF_synthetic0001"
+        )
+    )
+    assert polled.outcome == "failed"
+    assert polled.failure_reason == "Beneficiary account is dormant"
+    adapter, _ = transfers(RecordingTransport())
+    raw = payload(transfer_event("transfer.failed", reference="cvp_ref"))
+    webhook = asyncio.run(adapter.verify_webhook(payload=raw, signature=sign(raw)))
+    assert webhook.failure_reason is None
+    assert webhook.evidence_fingerprint == polled.evidence_fingerprint
+    succeeded = transfer(reference="cvp_ref", status="success", gateway_response="Approved")
+    polled = asyncio.run(
+        transfers(RecordingTransport(ok(succeeded)))[0].poll_line(
+            provider_transfer_reference="TRF_synthetic0001"
+        )
+    )
+    assert polled.failure_reason is None
+
+
+def test_refused_submit_carries_paystack_message_and_unknowns_do_not() -> None:
+    """REQ-353 A1: a 4xx or status-false refusal keeps Paystack's own message."""
+    for refusal in (
+        httpx.Response(400, json={"status": False, "message": "Your balance is not enough"}),
+        httpx.Response(200, json={"status": False, "message": "Your balance is not enough"}),
+    ):
+        adapter, _ = transfers(RecordingTransport(ok(recipient()), refusal))
+        with pytest.raises(PaystackRejectedError) as error:
+            asyncio.run(adapter.submit_batch(batch_id="b", instructions=(instruction(),)))
+        assert error.value.provider_message == "Your balance is not enough"
+    adapter, _ = transfers(RecordingTransport(ok(recipient()), httpx.Response(400, text="x")))
+    with pytest.raises(PaystackRejectedError) as error:
+        asyncio.run(adapter.submit_batch(batch_id="b", instructions=(instruction(),)))
+    assert error.value.provider_message is None
+
+
 # --- settings, factories and money (AC10, AC11, AC12) ------------------------------
 
 

@@ -36,6 +36,7 @@ from app.jobs.disbursements import (
     process_payout_provider_event_job,
     sweep_disbursement_intents,
     sweep_payout_provider_events,
+    sweep_stuck_payout_lines,
 )
 from app.jobs.earnings_release import sweep_earnings_release_reviews
 from app.jobs.email_delivery import deliver_email, enqueue_pending_email
@@ -227,6 +228,8 @@ class WorkerSettings:
             minute=sweep_cron_minutes(get_settings().worker_sweep_interval_minutes),
             unique=True,
         ),
+        # REQ-353: payments still sending an hour after Pay are checked hourly.
+        cron(sweep_stuck_payout_lines, minute={40}, unique=True),
         cron(
             sweep_automatic_payouts,
             minute=sweep_cron_minutes(get_settings().worker_sweep_interval_minutes),

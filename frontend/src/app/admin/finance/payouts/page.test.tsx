@@ -68,6 +68,7 @@ const line = (over: Record<string, unknown> = {}) => ({
   sent_at: "2026-11-28T10:00:00Z",
   paid_at: "2026-11-28T11:00:00Z",
   failed_at: null,
+  failure_reason: null,
   retry_destination: null,
   retry_amount: null,
   check_available: false,
@@ -542,6 +543,53 @@ describe("Problems", () => {
     expect(table.getAllByRole("button", { name: "Check now" })).toHaveLength(1);
     expect(reads("/payout-lines")).toEqual([{ state: "stuck", limit: 25, offset: 0 }]);
     expect(screen.getByRole("combobox", { name: "Show" })).toHaveValue("sending");
+  });
+
+  it("shows the bank's reason and the provider's message where they were given", async () => {
+    replies["/payout-lines"] = () => ({
+      items: [
+        line({
+          id: "f3",
+          status: "failed",
+          failed_at: "2026-11-30T10:00:00Z",
+          failure_reason: "Beneficiary account is dormant",
+          retry_destination: "same",
+        }),
+      ],
+      total: 1,
+    });
+    replies["/automatic/alerts"] = () => ({
+      items: [
+        {
+          id: "a2",
+          kind: "submission_blocked",
+          driver_name: null,
+          amount: null,
+          currency: null,
+          created_at: "2026-11-30T10:00:00Z",
+          detail: {
+            error_code: "provider_refused",
+            message: "Your balance is not enough to fulfil this request",
+          },
+        },
+      ],
+      total: 1,
+    });
+    await open({ tab: "problems" });
+    let table = within(screen.getByRole("table", { name: "Failed payments" }));
+    expect(table.getByText("Beneficiary account is dormant")).toBeVisible();
+    expect(table.queryByText("The bank returned it")).toBeNull();
+    document.body.innerHTML = "";
+    await open({ tab: "problems", show: "alerts" });
+    table = within(screen.getByRole("table", { name: "Other problems" }));
+    expect(table.getByText("Couldn't be sent")).toBeVisible();
+    expect(
+      table.getByText(
+        "Your balance is not enough to fulfil this request. The pay is back in To pay.",
+      ),
+    ).toBeVisible();
+    expect(table.getByText("Driver payments")).toBeVisible();
+    expect(screen.queryByText(/provider_refused|paystack/i)).toBeNull();
   });
 
   it("opens on Other problems when no payment has failed", async () => {

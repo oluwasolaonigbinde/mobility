@@ -109,8 +109,9 @@ def transfer(
     domain: str = "test",
     updated_at: str = "2026-09-26T10:32:40.000Z",
     updated_key: str = "updatedAt",
+    gateway_response: str | None = None,
 ) -> dict[str, Any]:
-    return {
+    body: dict[str, Any] = {
         "amount": amount,
         "createdAt": "2026-09-26T10:32:40.000Z",
         "currency": "NGN",
@@ -128,6 +129,12 @@ def transfer(
         updated_key: updated_at,
         "recipient": recipient(),
     }
+    if gateway_response is not None:
+        # Fetch and Verify Transfer carry `gateway_response` (nullable string) in
+        # Paystack's OpenAPI (PaystackOSS/openapi TransferFetchResponse.yaml); the
+        # documented transfer.failed webhook sample has no such key.
+        body["gateway_response"] = gateway_response
+    return body
 
 
 def transfer_event(event: str, **kwargs: Any) -> dict[str, Any]:

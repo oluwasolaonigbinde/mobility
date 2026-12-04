@@ -460,6 +460,62 @@ def test_clean_v4_earning_is_approved_by_cardvert_and_submitted(
     assert batch.approved_by_user_id is None
 
 
+def test_one_cause_refusing_an_automatic_run_makes_one_alert(
+    postgis_db_sessionmaker, settings
+) -> None:
+    """REQ-353 A3: the run makes one batch per driver; refusals for one cause
+    across the run are one "Couldn't be sent" row naming no single driver."""
+    from app.adapters.payments.paystack import PaystackRejectedError
+    from app.services.disbursements import _record_refused_payment
+
+    db = postgis_db_sessionmaker
+    clean_graph(db, settings, "a-refused")
+    install_automatic(db)
+
+    class Refusing(FakeDisbursementAdapter):
+        async def submit_batch(self, *, batch_id, instructions):
+            self.calls.append((batch_id, instructions))
+            raise PaystackRejectedError("refused", provider_message="Insufficient balance")
+
+    fake = Refusing()
+    assert run(db, settings, adapter=fake)["batch_count"] == 1
+    (intent,) = fetch(db, PayoutSubmissionIntent)
+    for _ in range(2):  # submit (refused), then the lookup that finds nothing
+        asyncio.run(
+            process_payout_submission_intent(
+                db, intent_id=intent.id, adapter=fake, settings=settings
+            )
+        )
+    assert len(fake.calls) == 1
+    assert fetch(db, PayoutSubmissionIntent)[0].state == "cancelled"
+    (run_row,) = fetch(db, PayoutAutomaticRun)
+    (batch,) = fetch(db, PayoutBatch)
+    (line,) = fetch(db, PayoutBatchLine)
+
+    async def another_driver_refused_in_the_same_run():
+        async with db() as session:
+            other = PayoutBatch(id=uuid4(), automatic_run_id=run_row.id)
+            await _record_refused_payment(
+                session, batch=other, lines=(line,), line=line, message="Insufficient balance"
+            )
+            await session.commit()
+
+    asyncio.run(another_driver_refused_in_the_same_run())
+    (alert,) = fetch(db, PayoutAutomaticAlert, PayoutAutomaticAlert.kind == "submission_blocked")
+    assert batch.automatic_run_id == run_row.id
+    assert (alert.run_id, alert.batch_id, alert.line_id) == (run_row.id, None, None)
+    assert alert.detail == {"error_code": "provider_refused", "message": "Insufficient balance"}
+
+    async def listed():
+        async with db() as session:
+            return (await automatic.list_automatic_payout_alerts(session, alert_status="open"))[
+                "items"
+            ]
+
+    (row,) = [item for item in asyncio.run(listed()) if item["kind"] == "submission_blocked"]
+    assert row["driver_name"] is None and row["amount"] is None
+
+
 def test_human_cannot_approve_or_submit_an_automatic_batch(
     postgis_db_sessionmaker, settings
 ) -> None:

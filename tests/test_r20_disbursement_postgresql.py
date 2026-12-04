@@ -485,6 +485,23 @@ def test_current_database_guards_and_model_have_no_owned_drift(monkeypatch) -> N
         finally:
             await engine.dispose()
 
+    async def cancel_refused_claim() -> None:
+        # REQ-353 (0127): a claimed intent whose refused submit the provider's
+        # lookup confirmed never landed may end as cancelled.
+        engine = create_async_engine(migration_url, poolclass=NullPool)
+        try:
+            async with engine.begin() as connection:
+                await connection.execute(
+                    text(
+                        "UPDATE payout_submission_intents SET state = 'cancelled', "
+                        "claim_token = NULL, claim_action = NULL, claim_expires_at = NULL, "
+                        "resolved_at = now() "
+                        "WHERE id = '83000000-0000-0000-0000-000000000001'"
+                    )
+                )
+        finally:
+            await engine.dispose()
+
     async def compare_owned() -> list:
         engine = create_async_engine(migration_url, poolclass=NullPool)
         try:
@@ -518,5 +535,6 @@ def test_current_database_guards_and_model_have_no_owned_drift(monkeypatch) -> N
         asyncio.run(exercise())
         upgrade_to(migration_url, "head", monkeypatch)
         assert asyncio.run(compare_owned()) == []
+        asyncio.run(cancel_refused_claim())
     finally:
         asyncio.run(drop_database(migration_url))

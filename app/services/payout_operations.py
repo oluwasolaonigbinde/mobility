@@ -438,6 +438,21 @@ async def payout_line_rows(  # noqa: C901
         [entry for line, entry, _, _, _ in rows if line.status == PayoutBatchLineStatus.FAILED],
     )
     retryable = await _retryable_trips(session, waiting)
+    failed_ids = [line.id for line, _, _, _, _ in rows if line.status == "failed"]
+    reasons: dict[UUID, str] = {}
+    if failed_ids:
+        # Oldest first, so each line keeps its latest stated reason.
+        for line_id, reason in await session.execute(
+            select(
+                PayoutLineReconciliationEvent.line_id, PayoutLineReconciliationEvent.failure_reason
+            )
+            .where(
+                PayoutLineReconciliationEvent.line_id.in_(failed_ids),
+                PayoutLineReconciliationEvent.failure_reason.is_not(None),
+            )
+            .order_by(PayoutLineReconciliationEvent.created_at, PayoutLineReconciliationEvent.id)
+        ):
+            reasons[line_id] = reason
     items = []
     for line, entry, batch, driver_name, campaign_name in rows:
         failed = line.status == PayoutBatchLineStatus.FAILED.value
@@ -465,6 +480,7 @@ async def payout_line_rows(  # noqa: C901
                 "sent_at": batch.approved_at,
                 "paid_at": line.reconciled_at if line.status == "succeeded" else None,
                 "failed_at": line.last_provider_evidence_at if failed else None,
+                "failure_reason": reasons.get(line.id) if failed else None,
                 "retry_destination": destination,
                 "retry_amount": retry_amount,
                 "check_available": line.status == PayoutBatchLineStatus.SUBMITTED.value

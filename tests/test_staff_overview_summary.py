@@ -168,7 +168,8 @@ def test_figures_follow_their_definitions_at_the_lagos_boundaries(
     campaigns = {}
     for name, status, end_at in (
         ("open-ended", CampaignStatus.ACTIVE, None),
-        ("running", CampaignStatus.ACTIVE, NOW + timedelta(days=3)),
+        # Far-future end: the driver-stage rule reads the real clock.
+        ("running", CampaignStatus.ACTIVE, NOW + timedelta(days=36500)),
         ("past-end", CampaignStatus.ACTIVE, NOW),  # end_at <= now: ended, not active
         ("in-review", CampaignStatus.PENDING_REVIEW, None),
         ("paused", CampaignStatus.PAUSED, None),

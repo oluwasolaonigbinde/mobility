@@ -470,7 +470,7 @@ Current OpenAPI: **283 operations across 256 paths**; **282 operations under `/a
 | `/health` | 1 | 1 |
 
 SQLAlchemy metadata contains **112 mapped tables**.
-Alembic contains **21 linear revisions**, from base `0106_development_baseline` to the single head `0126_automatic_invoice`.
+Alembic contains **22 linear revisions**, from base `0106_development_baseline` to the single head `0127_payment_loose_ends`.
 
 Required public driver-onboarding paths:
 
@@ -870,7 +870,7 @@ Notes:
 
 ### 7.2 Migration policy **[BUILT]**
 
-- Alembic has **21 linear revisions**, from base `0106_development_baseline` to the single head `0126_automatic_invoice`.
+- Alembic has **22 linear revisions**, from base `0106_development_baseline` to the single head `0127_payment_loose_ends`.
   <!-- verified by scripts/update_architecture_inventory.py from Alembic's ScriptDirectory -->
 - The baseline enables `pgcrypto` + `postgis`.
 - D83 authorizes the one-time development squash because there is no live data.
@@ -2236,6 +2236,21 @@ terms, pay calculation or D43's proportional short-day rule. W1-P hardening
   call may have happened. Result polling rechecks `payouts.prepare` under
   lock, and webhook reconciliation keeps its system authority. The worker still uses the disabled adapter, so nothing is submitted
   until `W2-01C` wires a provider.
+- **Refused and unconfirmed payments (D184, REQ-353) [BUILT]:** a submit the
+  provider refuses is recorded as `provider_refused` with the provider's
+  message and leaves the instruction `query_only`; when the next lookup
+  answers not found, the instruction is cancelled, the line voided and a
+  `SUBMISSION_BLOCKED` alert raised, keyed by automatic run (else batch) and
+  message. Unknown
+  outcomes keep the existing retry under the same reference. The hourly
+  `sweep_stuck_payout_lines` job polls up to 100 lines that have been sending
+  for an hour, through the same evidence path as the staff poll, with no
+  actor and the reason "Checked automatically". A failed transfer's
+  `gateway_response` is stored as `failure_reason` on the provider event and
+  the reconciliation event, outside the evidence fingerprint, and returned on
+  failed payout-line rows only to callers holding `payouts.prepare`. After a
+  failure webhook with no reason commits, the worker makes one lookup and
+  fills the empty reason; errors write nothing.
 - **Paying by hand (D183, REQ-346 round 3) [BUILT]:** the staged staff
   commands (create, reserve, approve, submit, void, retry-failed) and the run
   reads are removed. `POST /admin/payout-batches/pay`
@@ -5155,3 +5170,9 @@ Money semantics outside D164 are unchanged. Launch gates are unchanged.
 - §20.4: cancellation requests are Operations' to decide (cancel, or Keep running); Customer Service cannot resolve one while Operations holds it; the staff surface is the Inbox.
 - §23/§27.5: enquiry conversion sends the login invite in the same step (amends D130); enquiries can be closed. Migration `0125_campaign_enquiry_closed` adds `campaign_enquiries.closed_at`; `0126_automatic_invoice` makes `invoices.created_by_user_id` nullable and lets an automatically issued invoice carry no issuer (audit rows have no actor and `issued_automatically: true`; record activity names actor-less rows "Cardvert", D38), and relaxes the cancellation and refund-settlement checks so a refund-due cancellation before full funding carries no funding time and no eligibility end.
 - §9: all three baselines moved together (new and removed routes as listed in D183; new list filters and row fields); the generated inventory above carries the operation counts. Launch gates are unchanged.
+
+## Amendment / changelog 1.191 - REQ-353 / D184 (refused and unconfirmed driver payments, 4 Dec 2026)
+
+- D184: §16 records that a refused payment ends after the provider confirms no transfer exists, the hourly check of payments still sending, and the stored failure reason. Overpayments stay refused; no credit is kept.
+- Migration `0127_payment_loose_ends`: `provider_message` on submission observations; `failure_reason` on provider events and reconciliation events; a claimed instruction may be cancelled after a refusal.
+- §9: `failure_reason` on payout-line rows and the provider's message on payment alerts; all baselines moved together. The worker gains one hourly cron job.

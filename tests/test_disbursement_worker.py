@@ -13,9 +13,11 @@ from app.adapters.disbursement import (
     ProviderLookupStatus,
     ProviderSubmission,
 )
+from app.adapters.payments.paystack import PaystackRejectedError
 from app.jobs.disbursements import sweep_disbursement_intents
 from app.models.audit import AuditEvent
 from app.models.disbursement import (
+    PayoutAutomaticAlert,
     PayoutBatch,
     PayoutBatchLine,
     PayoutSubmissionAttempt,
@@ -31,6 +33,7 @@ from app.services.disbursements import (
     reserve_payout_batch,
     submit_payout_batch,
 )
+from app.services.payout_operations import payable_driver_rows
 from tests.test_mny03a_earnings_release import build_graph
 from tests.test_payout_batches import _seed_authority
 
@@ -445,3 +448,124 @@ def test_partial_batch_progress_is_per_line_and_duplicate_reference_never_replay
     assert duplicate_errors == 2
     assert ledger_statuses == ("available", "available")
     assert batch.total_amount == Decimal("201.00")
+
+
+def _refusal(message: str) -> PaystackRejectedError:
+    exc = PaystackRejectedError("Paystack rejected the request (400)")
+    exc.provider_message = message
+    return exc
+
+
+def test_refused_payment_ends_after_the_provider_says_it_does_not_exist(
+    db_sessionmaker,
+) -> None:
+    """REQ-353 A2/A4: refusal -> lookup 404 -> cancelled and voided, one alert,
+    never submitted again (it used to loop submit -> 404 -> submit for ever)."""
+    graph = build_graph(db_sessionmaker, f"intent-refused-{uuid4().hex[:8]}")
+
+    class RefusingAdapter(FakeDisbursementAdapter):
+        async def submit_batch(self, *, batch_id, instructions):
+            self.calls.append((batch_id, instructions))
+            raise _refusal("  Your balance is not enough to fulfil this request  ")
+
+    adapter = RefusingAdapter()
+
+    async def exercise():
+        batch_id, line_ids, intent_ids = await _prepare_batch(db_sessionmaker, graph, adapter)
+        ctx = {"sessionmaker": db_sessionmaker, "disbursement_adapter": adapter}
+        sweeps = [await sweep_disbursement_intents(ctx) for _ in range(5)]
+        async with db_sessionmaker() as session:
+            batch = await session.get(PayoutBatch, batch_id)
+            line = await session.get(PayoutBatchLine, line_ids[0])
+            intent = await session.get(PayoutSubmissionIntent, intent_ids[0])
+            observations = tuple(
+                await session.scalars(
+                    select(PayoutSubmissionObservation)
+                    .where(PayoutSubmissionObservation.intent_id == intent_ids[0])
+                    .order_by(PayoutSubmissionObservation.generation)
+                )
+            )
+            alerts = tuple(
+                await session.scalars(
+                    select(PayoutAutomaticAlert).where(
+                        PayoutAutomaticAlert.kind == "submission_blocked"
+                    )
+                )
+            )
+            payable = {
+                entry_id
+                for row in await payable_driver_rows(session, manual=None)
+                for entry_id in row["ledger_entry_ids"]
+            }
+            return sweeps, batch, line, intent, observations, alerts, payable
+
+    sweeps, batch, line, intent, observations, alerts, payable = asyncio.run(exercise())
+    assert len(adapter.calls) == 1
+    assert [sweep["selected"] for sweep in sweeps] == [1, 1, 0, 0, 0]
+    assert intent.state == "cancelled" and intent.claim_token is None
+    assert line.status == "void" and line.reservation_active is False
+    assert batch.status == "void"
+    assert [(o.outcome, o.error_code) for o in observations] == [
+        ("unknown", "provider_refused"),
+        ("not_found", None),
+    ]
+    assert observations[0].provider_message == "Your balance is not enough to fulfil this request"
+    assert len(alerts) == 1
+    assert alerts[0].batch_id == batch.id and alerts[0].line_id == line.id
+    assert alerts[0].detail["message"] == "Your balance is not enough to fulfil this request"
+    # A5: the pay is back where Pay can take it.
+    assert line.ledger_entry_id in payable
+
+
+def test_refusal_after_a_lost_submit_that_landed_resolves_and_never_voids(
+    db_sessionmaker,
+) -> None:
+    """REQ-353 A4: timeout -> lookup 404 -> resubmit refused as a duplicate ->
+    lookup finds the transfer -> resolved; the line is not voided."""
+    graph = build_graph(db_sessionmaker, f"intent-dup-{uuid4().hex[:8]}")
+
+    class LateLandingAdapter(FakeDisbursementAdapter):
+        async def submit_batch(self, *, batch_id, instructions):
+            if not self.calls:
+                self.calls.append((batch_id, instructions))
+                raise TimeoutError("no answer")
+            # The first transfer lands late: the resubmit is refused as a duplicate.
+            await super().submit_batch(batch_id=batch_id, instructions=instructions)
+            raise _refusal("Duplicate Transaction Reference")
+
+    adapter = LateLandingAdapter()
+
+    async def exercise():
+        batch_id, line_ids, intent_ids = await _prepare_batch(db_sessionmaker, graph, adapter)
+        ctx = {"sessionmaker": db_sessionmaker, "disbursement_adapter": adapter}
+        for _ in range(5):
+            await sweep_disbursement_intents(ctx)
+        async with db_sessionmaker() as session:
+            line = await session.get(PayoutBatchLine, line_ids[0])
+            intent = await session.get(PayoutSubmissionIntent, intent_ids[0])
+            outcomes = tuple(
+                (
+                    await session.execute(
+                        select(
+                            PayoutSubmissionObservation.outcome,
+                            PayoutSubmissionObservation.error_code,
+                        )
+                        .where(PayoutSubmissionObservation.intent_id == intent_ids[0])
+                        .order_by(PayoutSubmissionObservation.generation)
+                    )
+                ).tuples()
+            )
+            alerts = int(await session.scalar(select(func.count(PayoutAutomaticAlert.id))) or 0)
+            return line, intent, outcomes, alerts
+
+    line, intent, outcomes, alerts = asyncio.run(exercise())
+    assert len(adapter.calls) == 2
+    assert outcomes == (
+        ("unknown", "timeouterror"),
+        ("not_found", None),
+        ("unknown", "provider_refused"),
+        ("found", None),
+    )
+    assert intent.state == "resolved"
+    assert line.status == "submitted" and line.reservation_active is True
+    assert alerts == 0

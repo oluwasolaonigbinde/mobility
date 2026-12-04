@@ -11338,6 +11338,11 @@ export interface components {
             /** Failed At */
             failed_at: string | null;
             /**
+             * Failure Reason
+             * @description The bank's reason for a failed payment, when it gave one
+             */
+            failure_reason: string | null;
+            /**
              * Id
              * Format: uuid
              */

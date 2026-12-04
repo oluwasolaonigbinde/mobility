@@ -501,6 +501,8 @@ class PayoutSubmissionObservation(Base):
     provider_transfer_reference: Mapped[str | None] = mapped_column(Text)
     evidence_fingerprint: Mapped[str] = mapped_column(String(64), nullable=False)
     error_code: Mapped[str | None] = mapped_column(String(64))
+    # The provider's message when it refused a submit (REQ-353).
+    provider_message: Mapped[str | None] = mapped_column(Text)
     observed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
@@ -532,6 +534,8 @@ _SUBMISSION_INTENT_TRANSITIONS = frozenset(
         ),
         (PayoutSubmissionIntentState.CLAIMED.value, PayoutSubmissionIntentState.RESOLVED.value),
         (PayoutSubmissionIntentState.PENDING.value, PayoutSubmissionIntentState.CANCELLED.value),
+        # REQ-353: a refused submit whose lookup found no transfer ends here.
+        (PayoutSubmissionIntentState.CLAIMED.value, PayoutSubmissionIntentState.CANCELLED.value),
     }
 )
 
@@ -565,6 +569,7 @@ def validate_payout_submission_intent_update(_mapper, _connection, target) -> No
         PayoutSubmissionIntentState.PENDING.value,
         PayoutSubmissionIntentState.QUERY_ONLY.value,
         PayoutSubmissionIntentState.RESOLVED.value,
+        PayoutSubmissionIntentState.CANCELLED.value,
     }
     if entering_claimed:
         if not generation_changed or target.generation != old_generation + 1:
@@ -623,6 +628,8 @@ class PayoutLineReconciliationEvent(Base):
     evidence_fingerprint: Mapped[str] = mapped_column(String(64), nullable=False)
     provider_occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     applied: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    # The provider's reason for a failed transfer, when it gave one (REQ-353).
+    failure_reason: Mapped[str | None] = mapped_column(Text)
     reconciled_by_user_id: Mapped[UUID | None] = mapped_column(
         ForeignKey("users.id", ondelete="RESTRICT")
     )
@@ -665,6 +672,7 @@ class PayoutProviderEvent(Base):
     outcome: Mapped[str] = mapped_column(String(16), nullable=False)
     provider_occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     evidence_fingerprint: Mapped[str] = mapped_column(String(64), nullable=False)
+    failure_reason: Mapped[str | None] = mapped_column(Text)
     received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
 
