@@ -161,6 +161,18 @@ and remind the owner of the open ones at each update. Last updated 3 Dec 2026.
     refused, with no credit: Finance returns the extra from the bank. The
     bank's reason for a failed payment is stored and shown. Payments still
     sending are checked every hour.
+- [ ] **REQ-353 follow-ups (4 Dec 2026).** None blocks; decide whether any
+  is worth doing.
+  - **The bank's reason is unproven.** Paystack's documents give the field
+    but no example of a failed payment with it filled in. The first real
+    failed payment will show whether a reason arrives.
+  - **Bank outage:** a payment whose result is unknown (timeout, bank error)
+    is still retried every five minutes until the bank answers.
+  - **Hourly check** handles 100 payments a run, oldest first.
+  - **A refused retry** of a failed payment goes back to Failed payments;
+    this has no test of its own.
+  - **Preview:** the automatic run pays the demo drivers' fake bank accounts
+    every day, so each day Finance sees a new "Couldn't be sent" row there.
 - [ ] **Round 3 follow-ups.** These don't block; decide whether any is worth
   doing.
   - **Part-paid cancellations are now refunded.** A prepaid campaign
