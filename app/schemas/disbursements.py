@@ -136,6 +136,9 @@ class PayoutLineRowRead(BaseModel):
     sent_at: datetime | None
     paid_at: datetime | None
     failed_at: datetime | None
+    failure_reason: str | None = Field(
+        description="The bank's reason for a failed payment, when it gave one"
+    )
     retry_destination: Literal["same", "new"] | None
     retry_amount: Money | None = Field(
         description="What Retry would send now (the trip's unpaid pay, capped at this "

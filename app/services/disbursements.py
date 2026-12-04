@@ -19,7 +19,8 @@ from app.adapters.disbursement import (
     VerifiedLineEvidence,
 )
 from app.adapters.disbursement.paystack import paystack_transfer_reference
-from app.adapters.disbursement.provider import DisbursementUnavailableError
+from app.adapters.disbursement.provider import DisbursementUnavailableError, provider_text
+from app.adapters.payments.paystack import PaystackRejectedError
 from app.core.config import Settings, get_settings
 from app.core.errors import AppError
 from app.core.staff_access import Capability
@@ -78,6 +79,13 @@ from app.services.route_replay import route_replay_config_fingerprint
 
 DISBURSEMENT_CLAIM_LEASE = timedelta(minutes=2)
 FINAL_DISBURSEMENT_GATE_VERSION = "payout_final_authorization_v1"
+# REQ-353: a submit the provider definitively refused. Errors from the
+# destination resolver are raised before any provider call, so they count too.
+PROVIDER_REFUSED = "provider_refused"
+_REFUSING_DESTINATION_ERRORS = frozenset(
+    {"PAYOUT_DESTINATION_INSTRUCTION_INVALID", "PAYOUT_DESTINATION_AUTHORITY_INVALID"}
+)
+AUTOMATIC_CHECK_REASON = "Checked automatically"
 
 
 @dataclass(frozen=True, slots=True)
@@ -99,6 +107,7 @@ class DisbursementClaimObservation:
     provider_submission_reference: str | None = None
     provider_transfer_reference: str | None = None
     error_code: str | None = None
+    provider_message: str | None = None
 
 
 def _error(code: str, message: str, *, http_status: int = status.HTTP_409_CONFLICT) -> AppError:
@@ -1460,6 +1469,63 @@ def _clear_disbursement_claim(intent: PayoutSubmissionIntent) -> None:
     intent.claim_expires_at = None
 
 
+async def _latest_submit_refusal(session: AsyncSession, intent_id: UUID) -> str | None:
+    """The provider's message ("" when it gave none) if the intent's latest
+    submit was refused; None otherwise."""
+    row = (
+        await session.execute(
+            select(
+                PayoutSubmissionObservation.error_code, PayoutSubmissionObservation.provider_message
+            )
+            .join(
+                PayoutSubmissionAttempt,
+                PayoutSubmissionAttempt.id == PayoutSubmissionObservation.attempt_id,
+            )
+            .where(
+                PayoutSubmissionObservation.intent_id == intent_id,
+                PayoutSubmissionAttempt.action == PayoutSubmissionClaimAction.SUBMIT.value,
+            )
+            .order_by(PayoutSubmissionObservation.generation.desc())
+            .limit(1)
+        )
+    ).one_or_none()
+    if row is None or row.error_code != PROVIDER_REFUSED:
+        return None
+    return row.provider_message or ""
+
+
+async def _record_refused_payment(
+    session: AsyncSession,
+    *,
+    batch: PayoutBatch,
+    lines: tuple[PayoutBatchLine, ...],
+    line: PayoutBatchLine,
+    message: str | None,
+) -> None:
+    """Audit the ended payment and tell Finance: one "Couldn't be sent" alert
+    per payment run and provider message, naming the driver when the run paid
+    one line, so many lines refused for one cause make one row."""
+    from app.models.disbursement import PayoutAutomaticAlertKind
+    from app.services.automatic_payouts import raise_alert
+
+    await create_audit_event(
+        session,
+        actor_user_id=None,
+        action="worker.payout_submission.cancelled",
+        entity_type="payout_batch",
+        entity_id=str(batch.id),
+        metadata={"reason": PROVIDER_REFUSED, "line_ids": [str(line.id)]},
+    )
+    await raise_alert(
+        session,
+        kind=PayoutAutomaticAlertKind.SUBMISSION_BLOCKED,
+        dedupe=(PROVIDER_REFUSED, batch.id, message or ""),
+        detail={"error_code": PROVIDER_REFUSED, "message": message},
+        batch_id=batch.id,
+        line_id=line.id if len(lines) == 1 else None,
+    )
+
+
 def _submission_observation_fingerprint(
     claim: ClaimedDisbursementIntent,
     observation: DisbursementClaimObservation,
@@ -1582,11 +1648,22 @@ async def _resolve_payout_submission_claim(  # noqa: C901
                 provider_transfer_reference=final_observation.provider_transfer_reference,
                 evidence_fingerprint=_submission_observation_fingerprint(claim, final_observation),
                 error_code=final_observation.error_code,
+                provider_message=final_observation.provider_message,
                 observed_at=observed_at,
             )
         )
         first_provider_resolution = batch.submitted_at is None
-        if resolved:
+        refusal: str | None = None
+        if final_observation.outcome == PayoutSubmissionObservationOutcome.NOT_FOUND:
+            refusal = await _latest_submit_refusal(session, intent.id)
+        ended = refusal is not None and _cancel_uncalled_line(
+            line, intent, cancelled_at=observed_at, provider_refused=True
+        )
+        if ended:
+            # REQ-353: the provider refused the submit and now says the transfer
+            # does not exist, so nothing was sent: the pay goes back to be paid.
+            batch.status = _derive_batch_status(lines).value
+        elif resolved:
             intent.state = PayoutSubmissionIntentState.RESOLVED.value
             intent.provider_submission_reference = final_observation.provider_submission_reference
             intent.provider_transfer_reference = final_observation.provider_transfer_reference
@@ -1605,6 +1682,10 @@ async def _resolve_payout_submission_claim(  # noqa: C901
             intent.state = PayoutSubmissionIntentState.QUERY_ONLY.value
         _clear_disbursement_claim(intent)
         await session.flush()
+        if ended:
+            await _record_refused_payment(
+                session, batch=batch, lines=lines, line=line, message=refusal or None
+            )
         if resolved and first_provider_resolution:
             await create_audit_event(
                 session,
@@ -1659,9 +1740,15 @@ async def process_payout_submission_intent(
                 provider_transfer_reference=provider_transfer_reference,
             )
         except Exception as exc:
+            refused = isinstance(exc, PaystackRejectedError) or (
+                isinstance(exc, AppError) and exc.code in _REFUSING_DESTINATION_ERRORS
+            )
             observation = DisbursementClaimObservation(
                 outcome=PayoutSubmissionObservationOutcome.UNKNOWN,
-                error_code=type(exc).__name__.lower(),
+                error_code=PROVIDER_REFUSED if refused else type(exc).__name__.lower(),
+                provider_message=provider_text(getattr(exc, "provider_message", None))
+                if refused
+                else None,
             )
     else:
         try:
@@ -1846,23 +1933,25 @@ async def lock_payout_chains(
     )
 
 
-def _intent_has_unknown_effect(intent: PayoutSubmissionIntent | None) -> bool:
-    return intent is not None and intent.state in {
-        PayoutSubmissionIntentState.CLAIMED.value,
-        PayoutSubmissionIntentState.QUERY_ONLY.value,
-    }
-
-
 def _cancel_uncalled_line(
     line: PayoutBatchLine,
     intent: PayoutSubmissionIntent | None,
     *,
     cancelled_at: datetime,
+    provider_refused: bool = False,
 ) -> bool:
-    if line.status != PayoutBatchLineStatus.RESERVED.value or _intent_has_unknown_effect(intent):
+    """Void a reserved line nothing was sent for. A claimed intent qualifies only
+    with `provider_refused`: the caller holds that claim's lookup, which found no
+    transfer after the provider refused the latest submit (REQ-353)."""
+    if line.status != PayoutBatchLineStatus.RESERVED.value:
         return False
     if intent is not None:
-        if intent.state != PayoutSubmissionIntentState.PENDING.value:
+        allowed = (
+            PayoutSubmissionIntentState.CLAIMED.value
+            if provider_refused
+            else PayoutSubmissionIntentState.PENDING.value
+        )
+        if intent.state != allowed:
             return False
         intent.state = PayoutSubmissionIntentState.CANCELLED.value
         intent.resolved_at = cancelled_at
@@ -1947,9 +2036,9 @@ async def _apply_verified_line_evidence(  # noqa: C901
         raise ValueError("Unknown provider evidence source")
     if source == "webhook" and actor_user_id is not None:
         raise ValueError("Webhook evidence must use the system actor")
-    if source == "poll" and actor_user_id is None:
+    if source == "poll" and actor_user_id is None and reason != AUTOMATIC_CHECK_REASON:
         raise ValueError("Poll evidence must use an authenticated admin actor")
-    if source == "poll":
+    if source == "poll" and actor_user_id is not None:
         await require_active_admin(session, actor_user_id, capability=Capability.PAYOUTS_PREPARE)
         reason = _reason(reason or "")
     stub = (
@@ -2124,6 +2213,9 @@ async def _apply_verified_line_evidence(  # noqa: C901
         evidence_fingerprint=evidence.evidence_fingerprint,
         provider_occurred_at=occurred_at,
         applied=applied,
+        failure_reason=provider_text(evidence.failure_reason)
+        if evidence.outcome == PayoutBatchLineStatus.FAILED
+        else None,
         reconciled_by_user_id=actor_user_id,
     )
     session.add(event)
@@ -2273,6 +2365,7 @@ async def ingest_payout_provider_webhook(
         outcome=evidence.outcome,
         provider_occurred_at=evidence.occurred_at,
         evidence_fingerprint=evidence.evidence_fingerprint,
+        failure_reason=provider_text(evidence.failure_reason),
         received_at=datetime.now(UTC),
     )
     try:
@@ -2339,6 +2432,7 @@ async def process_payout_provider_event(
         amount=f"{event.amount:.2f}",
         currency=event.currency,
         provider_event_type=event.provider_event_type,
+        failure_reason=event.failure_reason,
     )
     _, _, reconciliation = await _apply_verified_line_evidence(
         session, evidence=evidence, source="webhook", actor_user_id=None
@@ -2400,10 +2494,39 @@ async def poll_payout_line(
     adapter: DisbursementAdapter,
     reason: str,
 ) -> tuple[PayoutBatch, tuple[PayoutBatchLine, ...], PayoutLineReconciliationEvent]:
+    await require_active_admin(session, actor_user_id, capability=Capability.PAYOUTS_PREPARE)
+    return await _poll_and_apply(
+        session,
+        line_id=line_id,
+        actor_user_id=actor_user_id,
+        adapter=adapter,
+        reason=_reason(reason),
+    )
+
+
+async def check_payout_line_automatically(
+    session: AsyncSession, *, line_id: UUID, adapter: DisbursementAdapter
+) -> tuple[PayoutBatch, tuple[PayoutBatchLine, ...], PayoutLineReconciliationEvent]:
+    """ "Check now" with no staff member: the hourly stuck-payment check (REQ-353)."""
+    return await _poll_and_apply(
+        session,
+        line_id=line_id,
+        actor_user_id=None,
+        adapter=adapter,
+        reason=AUTOMATIC_CHECK_REASON,
+    )
+
+
+async def _poll_and_apply(
+    session: AsyncSession,
+    *,
+    line_id: UUID,
+    actor_user_id: UUID | None,
+    adapter: DisbursementAdapter,
+    reason: str,
+) -> tuple[PayoutBatch, tuple[PayoutBatchLine, ...], PayoutLineReconciliationEvent]:
     if session.new or session.dirty or session.deleted:
         raise RuntimeError("Provider polling requires a clean database unit of work")
-    await require_active_admin(session, actor_user_id, capability=Capability.PAYOUTS_PREPARE)
-    reason = _reason(reason)
     authority = (
         await session.execute(
             select(

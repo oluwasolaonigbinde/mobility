@@ -50,6 +50,8 @@ def _is_paystack_checkout_url(value: object) -> bool:
         )
     except ValueError:
         return False
+
+
 _TRANSACTION_REFERENCE_RE = re.compile(r"[A-Za-z0-9.=-]{1,100}")
 _EMAIL_RE = re.compile(r"[^@\s]+@[^@\s]+\.[^@\s]+")
 _CENT = Decimal("0.01")
@@ -72,7 +74,22 @@ class PaystackMalformedResponseError(PaystackOutcomeUnknownError):
 
 
 class PaystackRejectedError(PaystackError):
-    """Paystack definitively refused the request, or its answer failed our checks."""
+    """Paystack definitively refused the request, or its answer failed our checks.
+
+    `provider_message` is Paystack's own `message` for the refusal, when it gave one."""
+
+    def __init__(self, *args: object, provider_message: str | None = None) -> None:
+        super().__init__(*args)
+        self.provider_message = provider_message
+
+
+def _response_message(response: httpx.Response) -> str | None:
+    try:
+        body = response.json()
+    except ValueError:
+        return None
+    message = body.get("message") if isinstance(body, dict) else None
+    return message if isinstance(message, str) else None
 
 
 def paystack_key_mode(secret_key: str) -> str:
@@ -204,7 +221,10 @@ class PaystackClient:
         if status_code == 404:
             raise PaystackNotFoundError("Paystack object was not found")
         if status_code >= 400:
-            raise PaystackRejectedError(f"Paystack rejected the request ({status_code})")
+            raise PaystackRejectedError(
+                f"Paystack rejected the request ({status_code})",
+                provider_message=_response_message(response),
+            )
         try:
             body = response.json()
         except ValueError as exc:
@@ -212,7 +232,11 @@ class PaystackClient:
         if not isinstance(body, dict) or not isinstance(body.get("status"), bool):
             raise PaystackMalformedResponseError("Paystack response envelope is malformed")
         if body["status"] is False:
-            raise PaystackRejectedError("Paystack rejected the request")
+            message = body.get("message")
+            raise PaystackRejectedError(
+                "Paystack rejected the request",
+                provider_message=message if isinstance(message, str) else None,
+            )
         return body if include_meta else body.get("data")
 
 

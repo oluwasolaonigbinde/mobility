@@ -764,6 +764,15 @@ of days on hold. Paid money is never counted as on hold (REQ-208).
 
 **Current rule:** D111 fixes daily automatic payouts under Pause, clean earnings only, first new-bank payout human. D112 permits same admin for manual preparation/approval/reconciliation and corrections with reasons/audit and stale checks. D146 / REQ-262 takes actual overpaid cash from the next eligible payout(s), after computing the corrected trip worth under owner rule A; it supersedes D113's no-carry-forward direction. Fully offset credits settle without a batch, and any remaining cash uses the existing provider and reconciliation controls. Built in `98a86547` on master.
 
+**Refused and unconfirmed payments (owner, 4 December 2026; D184, REQ-353):**
+A payment the bank refuses is not sent again: once the bank confirms no
+transfer exists, the pay goes back to To pay and Finance sees "Couldn't be
+sent" with the bank's message. Payments still sending after an hour are
+checked with the bank every hour, with no one pressing a button. When the
+bank gives a reason for a failed payment, Finance sees it on Failed payments.
+A bank transfer from a company for more than the amount owing is still
+refused; Finance returns the extra from the bank and no credit is kept.
+
 **Paying by hand (client, via owner, 3 December 2026; D183, REQ-346 round
 3):** Finance pays drivers in one step from the To pay list, which holds pay
 the automatic run will not send for a lasting reason (automatic payouts
@@ -803,6 +812,7 @@ dashboard and statements show fees. Accepted work and the short-day calculation
 remain unchanged. Requested hardening: [REQ-036](requests.md), [REQ-040](requests.md).
 
 **History:**
+- **2026-12-04** — Owner (D184, REQ-353): a payment the bank refuses stops instead of being re-sent every five minutes; unconfirmed payments are checked every hour; the bank's reason for a failure is stored and shown; overpayments stay refused with no credit. Before: a refused payment was retried without end, unconfirmed payments were checked only when Finance pressed "Check now", and Finance saw only "The bank returned it".
 - **2026-12-03** — Client, via owner (REQ-346 round 3, D183): one-step Pay and Retry replace payment runs on staff screens. Previously one admin prepared, reserved, approved and sent a payment run in four actions, each with a typed reason (D112), and a returned payment could be sent again only to a different bank account. Built in `e7627c9e`.
 - **2026-11-17** — Client, relayed by the owner (D165 / REQ-327): payouts are funded from the Moniepoint account. Previously from OPay (client answers item 8).
 - **2026-11-04** - REQ-273/275: unavailable payment sending is hidden with saved/unsent guidance, and reserved closeout amounts have one truthful label. Built in `d98e72b9`. REQ-291 check-specific alert advice is Built in `57d3f94e`.

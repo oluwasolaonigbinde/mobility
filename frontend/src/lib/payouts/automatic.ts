@@ -121,6 +121,11 @@ export function alertDetail(alert: AutomaticAlert): string | null {
     }
     return null;
   }
+  if (alert.kind === "submission_blocked" && detail.error_code === "provider_refused") {
+    // The bank's own words when it gave them; the pay goes back to To pay.
+    const said = typeof detail.message === "string" ? detail.message.replace(/[.\s]+$/, "") : "";
+    return said ? `${said}. The pay is back in To pay.` : "The pay is back in To pay.";
+  }
   if (alert.kind === "run_failed") {
     // The page header already says when payouts aren't connected.
     return detail.reason === "provider_unavailable"

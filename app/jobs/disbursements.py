@@ -7,14 +7,22 @@ from sqlalchemy import exists, func, select
 from app.adapters.disbursement import DisabledDisbursementAdapter, DisbursementAdapter
 from app.core.config import Settings, get_settings
 from app.core.errors import AppError
-from app.models.disbursement import PayoutProviderEvent, PayoutProviderEventProcessingAttempt
+from app.models.disbursement import (
+    PayoutBatch,
+    PayoutBatchLine,
+    PayoutBatchLineStatus,
+    PayoutProviderEvent,
+    PayoutProviderEventProcessingAttempt,
+)
 from app.services.audit import create_audit_event
 from app.services.disbursements import (
+    check_payout_line_automatically,
     find_due_payout_submission_intent_ids,
     process_payout_provider_event,
     process_payout_submission_intent,
     record_payout_provider_event_failure,
 )
+from app.services.payout_operations import STUCK_AFTER
 
 logger = logging.getLogger(__name__)
 
@@ -157,3 +165,44 @@ async def sweep_payout_provider_events(ctx: dict[str, Any]) -> dict[str, int]:
         except Exception:
             failed += 1
     return {"selected": len(event_ids), "processed": processed, "failed": failed}
+
+
+async def sweep_stuck_payout_lines(ctx: dict[str, Any]) -> dict[str, int]:
+    """Hourly "Check now" for payments still sending an hour after Pay (REQ-353).
+
+    A payment still in progress writes nothing; one line's error does not stop
+    the others."""
+    adapter = _adapter(ctx)
+    if isinstance(adapter, DisabledDisbursementAdapter):
+        return {"selected": 0, "checked": 0, "unchanged": 0}
+    async with ctx["sessionmaker"]() as session:
+        line_ids = list(
+            await session.scalars(
+                select(PayoutBatchLine.id)
+                .join(PayoutBatch, PayoutBatch.id == PayoutBatchLine.batch_id)
+                .where(
+                    PayoutBatchLine.status == PayoutBatchLineStatus.SUBMITTED.value,
+                    PayoutBatchLine.provider_transfer_reference.is_not(None),
+                    PayoutBatch.approved_at <= func.now() - STUCK_AFTER,
+                )
+                .order_by(PayoutBatch.approved_at, PayoutBatchLine.id)
+                .limit(100)
+            )
+        )
+    checked = 0
+    for line_id in line_ids:
+        async with ctx["sessionmaker"]() as session:
+            try:
+                await check_payout_line_automatically(session, line_id=line_id, adapter=adapter)
+                await session.commit()
+                checked += 1
+            except Exception as exc:
+                await session.rollback()
+                logger.info(
+                    "Stuck payout check left the line unchanged",
+                    extra={
+                        "line_id": str(line_id),
+                        "error_code": exc.code if isinstance(exc, AppError) else type(exc).__name__,
+                    },
+                )
+    return {"selected": len(line_ids), "checked": checked, "unchanged": len(line_ids) - checked}

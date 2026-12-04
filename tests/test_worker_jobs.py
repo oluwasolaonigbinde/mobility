@@ -98,7 +98,16 @@ def test_worker_settings_registers_process_trip_and_sweep_cron() -> None:
     assert payout_event.coroutine is disbursement_jobs.process_payout_provider_event_job
     assert payout_event.keep_result_s == 0
 
-    assert len(WorkerSettings.cron_jobs) == 23
+    assert len(WorkerSettings.cron_jobs) == 24
+    # REQ-353: payments still sending an hour after Pay are checked once an hour.
+    stuck_crons = [
+        job
+        for job in WorkerSettings.cron_jobs
+        if inspect.unwrap(job.coroutine) is disbursement_jobs.sweep_stuck_payout_lines
+    ]
+    assert len(stuck_crons) == 1
+    assert stuck_crons[0].minute == {40} and stuck_crons[0].hour is None
+    assert stuck_crons[0].unique is True
     health_crons = [
         job
         for job in WorkerSettings.cron_jobs
@@ -119,7 +128,7 @@ def test_worker_settings_registers_process_trip_and_sweep_cron() -> None:
     existing_crons = [
         job
         for job in WorkerSettings.cron_jobs
-        if job not in health_crons and job not in live_car_crons
+        if job not in health_crons and job not in live_car_crons and job not in stuck_crons
     ]
     assert len(existing_crons) == 21
     cron_job = existing_crons[0]

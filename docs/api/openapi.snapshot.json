@@ -18585,6 +18585,18 @@
             ],
             "title": "Failed At"
           },
+          "failure_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The bank's reason for a failed payment, when it gave one",
+            "title": "Failure Reason"
+          },
           "id": {
             "format": "uuid",
             "title": "Id",
@@ -18670,6 +18682,7 @@
           "sent_at",
           "paid_at",
           "failed_at",
+          "failure_reason",
           "retry_destination",
           "retry_amount",
           "check_available"

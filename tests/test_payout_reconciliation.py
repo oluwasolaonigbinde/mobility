@@ -1,5 +1,6 @@
 import asyncio
 import json
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from uuid import uuid4
@@ -16,6 +17,7 @@ from app.adapters.disbursement import (
     ProviderSubmission,
 )
 from app.core.errors import AppError
+from app.jobs.disbursements import sweep_stuck_payout_lines
 from app.models.disbursement import (
     PayoutBatch,
     PayoutBatchLine,
@@ -28,7 +30,9 @@ from app.services.disbursements import (
     _locked_batch_with_lines,
     approve_payout_batch,
     create_payout_batch_draft,
+    ingest_payout_provider_webhook,
     poll_payout_line,
+    process_payout_provider_event,
     process_payout_submission_intent,
     reconcile_payout_webhook,
     reserve_payout_batch,
@@ -36,6 +40,7 @@ from app.services.disbursements import (
     submit_payout_batch,
     void_payout_batch,
 )
+from app.services.payout_operations import payout_line_rows
 
 
 def _admins(db_sessionmaker, tag: str):
@@ -576,3 +581,113 @@ def test_postgres_webhook_and_poll_converge_to_one_paid_transition(
     assert ledger.status == "paid"
     assert len(events) == 2
     assert sum(event.applied for event in events) == 1
+
+
+def test_hourly_stuck_check_needs_no_staff_and_keeps_the_bank_reason(db_sessionmaker) -> None:
+    """REQ-353 B1/B2/C1: payments sending for an hour are checked with no staff
+    member; one still in progress (or erroring) writes nothing and does not stop
+    the others; a failed one keeps the provider's reason on its row."""
+    graph = build_graph(db_sessionmaker, f"stuck-check-{uuid4().hex[:8]}")
+    checker, _ = _admins(db_sessionmaker, "stuck-check")
+    fake = FakeDisbursementAdapter()
+    occurred_at = datetime(2026, 12, 4, 9, 0, tzinfo=UTC)
+
+    async def exercise():
+        async with db_sessionmaker() as session:
+            batch, lines, _ = await _submitted_batch(session, graph, checker, fake, line_count=3)
+            batch_id = batch.id
+            waiting, failing, paying = sorted(lines, key=lambda line: line.id)
+            await session.commit()
+        for line, outcome in ((failing, "failed"), (paying, "succeeded")):
+            fake.set_poll_result(
+                provider_transfer_reference=line.provider_transfer_reference,
+                provider_event_id=f"stuck-{outcome}",
+                outcome=outcome,
+                occurred_at=occurred_at,
+            )
+        failed_ref = failing.provider_transfer_reference
+        fake.poll_results[failed_ref] = replace(
+            fake.poll_results[failed_ref], failure_reason="  Beneficiary account is dormant "
+        )
+        ctx = {"sessionmaker": db_sessionmaker, "disbursement_adapter": fake}
+        too_soon = await sweep_stuck_payout_lines(ctx)
+        async with db_sessionmaker() as session:
+            stored = await session.get(PayoutBatch, batch_id)
+            stored.approved_at = stored.approved_at - timedelta(hours=1, minutes=1)
+            await session.commit()
+        checked = await sweep_stuck_payout_lines(ctx)
+        async with db_sessionmaker() as session:
+            statuses = {
+                line.id: line.status
+                for line in await session.scalars(
+                    select(PayoutBatchLine).where(PayoutBatchLine.batch_id == batch_id)
+                )
+            }
+            events = {
+                event.line_id: event
+                for event in await session.scalars(select(PayoutLineReconciliationEvent))
+            }
+            [row] = (await payout_line_rows(session, line_ids=(failing.id,)))["items"]
+        return too_soon, checked, (waiting, failing, paying), statuses, events, row
+
+    too_soon, checked, (waiting, failing, paying), statuses, events, row = asyncio.run(exercise())
+    assert too_soon == {"selected": 0, "checked": 0, "unchanged": 0}
+    assert checked == {"selected": 3, "checked": 2, "unchanged": 1}
+    assert statuses == {waiting.id: "submitted", failing.id: "failed", paying.id: "succeeded"}
+    assert set(events) == {failing.id, paying.id}
+    assert all(e.source == "poll" and e.reconciled_by_user_id is None for e in events.values())
+    assert events[failing.id].failure_reason == "Beneficiary account is dormant"
+    assert events[paying.id].failure_reason is None
+    assert row["status"] == "failed"
+    assert row["failure_reason"] == "Beneficiary account is dormant"
+
+
+def test_failed_transfer_webhook_reason_survives_the_stored_event(db_sessionmaker) -> None:
+    """REQ-353 C1: the webhook is stored first and applied later; the reason
+    goes through the stored provider event to the reconciliation event."""
+    graph = build_graph(db_sessionmaker, f"webhook-reason-{uuid4().hex[:8]}")
+    checker, _ = _admins(db_sessionmaker, "webhook-reason")
+
+    class ReasonedWebhooks(FakeDisbursementAdapter):
+        async def verify_webhook(self, *, payload, signature):
+            evidence = await super().verify_webhook(payload=payload, signature=signature)
+            return replace(
+                evidence,
+                provider_reference="synthetic-reference",
+                amount="100.00",
+                currency="NGN",
+                provider_event_type="transfer.failed",
+                failure_reason="Account name mismatch",
+            )
+
+    fake = ReasonedWebhooks()
+
+    async def exercise():
+        async with db_sessionmaker() as session:
+            _, lines, _ = await _submitted_batch(session, graph, checker, fake)
+            line = lines[0]
+            await session.commit()
+        payload = json.dumps(
+            {
+                "provider_transfer_reference": line.provider_transfer_reference,
+                "provider_event_id": "webhook-failed-reason",
+                "outcome": "failed",
+                "occurred_at": datetime(2026, 12, 4, 9, 0, tzinfo=UTC).isoformat(),
+            }
+        ).encode()
+        async with db_sessionmaker() as session:
+            stored, _ = await ingest_payout_provider_webhook(
+                session, payload=payload, signature=fake.sign_webhook(payload), adapter=fake
+            )
+            await session.commit()
+        async with db_sessionmaker() as session:
+            attempt = await process_payout_provider_event(session, event_id=stored.id)
+            await session.commit()
+            event = await session.get(
+                PayoutLineReconciliationEvent, attempt.reconciliation_event_id
+            )
+        return stored, event
+
+    stored, event = asyncio.run(exercise())
+    assert stored.failure_reason == "Account name mismatch"
+    assert event.outcome == "failed" and event.failure_reason == "Account name mismatch"

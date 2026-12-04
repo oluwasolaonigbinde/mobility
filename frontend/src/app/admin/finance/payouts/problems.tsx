@@ -19,6 +19,9 @@ import { payoutsHref, type PayoutQuery } from "./query";
 
 const PAGE = 25;
 
+/** The bank's reason when it gave one. */
+const returnedWords = (line: PayoutLine) => line.failure_reason ?? "The bank returned it";
+
 /**
  * What Problems lists, one kind at a time, so each count opens exactly its rows:
  * failed payments (the `failed_payments` count) and other problems (`payment_alerts`)
@@ -125,10 +128,10 @@ export async function Problems({
     at: line.failed_at,
     who: driver(line),
     what: line.retry_destination ? (
-      "The bank returned it"
+      returnedWords(line)
     ) : (
       <span className="grid">
-        <span>The bank returned it</span>
+        <span>{returnedWords(line)}</span>
         <Link href={`/admin/drivers/${line.driver_profile_id}`} className="staff-sub staff-link">
           No checked bank account
         </Link>
@@ -178,7 +181,10 @@ export async function Problems({
     return {
       key: `alert:${alert.id}`,
       at: alert.created_at,
-      who: alert.driver_name ?? "Automatic payouts",
+      // A refusal in a run of several drivers is one row that names no driver.
+      who:
+        alert.driver_name ??
+        (alert.kind === "submission_blocked" ? "Driver payments" : "Automatic payouts"),
       what: detail ? (
         <span className="grid">
           <span>{financeAlertWords(alert.kind)}</span>

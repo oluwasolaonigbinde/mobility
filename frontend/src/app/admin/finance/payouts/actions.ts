@@ -222,7 +222,12 @@ export async function checkNowAction(form: FormData): Promise<ActionResult> {
     };
   }
   refresh();
-  return { done: (line && STATUS_WORDS[line.status]) ?? "Checked" };
+  return {
+    done:
+      (line?.status === "failed" && line.failure_reason) ||
+      (line && STATUS_WORDS[line.status]) ||
+      "Checked",
+  };
 }
 
 /** Move automatic payments that were never sent to To pay, where a person pays them. */

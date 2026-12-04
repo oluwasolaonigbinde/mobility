@@ -56,6 +56,19 @@ class VerifiedLineEvidence:
     amount: str | None = None
     currency: str | None = None
     provider_event_type: str | None = None
+    # The provider's words for why a transfer failed; never part of the fingerprint.
+    failure_reason: str | None = None
+
+
+PROVIDER_TEXT_LIMIT = 300
+
+
+def provider_text(value: object) -> str | None:
+    """A provider's free text, trimmed to one line and capped; None when empty."""
+    if not isinstance(value, str):
+        return None
+    text = " ".join(value.split())
+    return text[:PROVIDER_TEXT_LIMIT] or None
 
 
 class DisbursementAdapter(Protocol):

@@ -19,6 +19,7 @@ from app.adapters.disbursement.provider import (
     ProviderLookupStatus,
     ProviderSubmission,
     VerifiedLineEvidence,
+    provider_text,
 )
 from app.adapters.payments.paystack import (
     PAYSTACK_PROVIDER_NAME,
@@ -265,6 +266,11 @@ class PaystackDisbursementAdapter:
             amount=f"{from_subunits(amount_subunits):.2f}",
             currency=currency,
             provider_event_type=event,
+            # Paystack's Fetch and Verify Transfer responses carry `gateway_response`
+            # (a nullable string); `reason` is our own narration, never the bank's.
+            failure_reason=provider_text(data.get("gateway_response"))
+            if outcome == "failed"
+            else None,
         )
 
 

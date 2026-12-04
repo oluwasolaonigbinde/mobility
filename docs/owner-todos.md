@@ -157,14 +157,10 @@ and remind the owner of the open ones at each update. Last updated 3 Dec 2026.
       "Your campaign is still running. Reply here if you still want to cancel
       it." Customer Service can reply but not close the request. Built; say
       so if the wording should change.
-  - **Not built; nothing is rebuilt whichever way you answer.**
-    - **C1. Overpayments:** when an advertiser pays more than the invoice,
-      the extra cannot yet be given back in part. Refund the extra, or keep
-      it as credit against the company's next invoice?
-    - **C2. Why a payment failed:** the bank's reason is not stored, so staff
-      see only "The bank returned it". Store and show the reason?
-    - **C3. Stuck payments** are checked when Finance presses "Check now",
-      not automatically. Check them automatically?
+  - **C1 to C3 answered 4 Dec 2026 (REQ-353, D184).** Overpayments stay
+    refused, with no credit: Finance returns the extra from the bank. The
+    bank's reason for a failed payment is stored and shown. Payments still
+    sending are checked every hour.
 - [ ] **Round 3 follow-ups.** These don't block; decide whether any is worth
   doing.
   - **Part-paid cancellations are now refunded.** A prepaid campaign
