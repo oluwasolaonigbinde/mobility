@@ -3244,7 +3244,7 @@ a.staff-tile-body {
     margin-bottom: 16px;
   }
   /* A balance in more than one currency wraps instead of pushing the row wider. */
-  .staff-table[data-stack="rows"] .staff-num {
+  .staff-num.staff-owing {
     white-space: normal;
   }
 }

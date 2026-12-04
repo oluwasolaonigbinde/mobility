@@ -101,7 +101,7 @@ export async function CompanyList({
                 cell: (row) => {
                   const owed = row.outstanding.filter((item) => Number(item.amount) > 0);
                   return (
-                    <span className="staff-num">
+                    <span className="staff-num staff-owing">
                       {owed.length
                         ? owed.map((item) => formatMoney(item.amount, item.currency)).join(" · ")
                         : formatMoney("0", "NGN")}
