@@ -315,10 +315,10 @@ describe("companyActions", () => {
     },
   );
 
-  it("keeps sending again under More while a sent invite can still be used", () => {
+  it("offers no invite at all while a sent invite can still be used", () => {
     expect(companyActions(cs, { status: "active", login: "invited" })).toEqual({
       primary: undefined,
-      more: ["send_invite", "edit_details"],
+      more: ["edit_details"],
     });
   });
 

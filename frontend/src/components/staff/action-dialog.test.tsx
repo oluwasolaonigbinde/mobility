@@ -93,7 +93,7 @@ it("offers only Close after a refusal that trying again cannot change", async ()
     "Payments aren't connected, so nothing was sent.",
   );
   expect(box.queryByRole("button", { name: "Suspend" })).toBeNull();
-  await userEvent.click(box.getByRole("button", { name: "Close" }));
+  await userEvent.click(box.getAllByRole("button", { name: "Close" })[0]!);
   expect(screen.queryByRole("dialog")).toBeNull();
   // Opened again, it offers the action afresh.
   await userEvent.click(screen.getByRole("button", { name: "Suspend" }));
@@ -191,12 +191,31 @@ it("keeps Tab inside the dialog", async () => {
   await userEvent.click(screen.getByRole("button", { name: "Suspend" }));
   const box = within(screen.getByRole("dialog"));
   const reason = box.getByRole("textbox", { name: "Reason" });
-  const confirm = box.getByRole("button", { name: "Suspend" });
-  confirm.focus();
-  fireEvent.keyDown(confirm, { key: "Tab" });
+  // The corner X is the last control: it can be reached, and Tab wraps after it.
+  const corner = box.getByRole("button", { name: "Close" });
+  corner.focus();
+  fireEvent.keyDown(corner, { key: "Tab" });
   expect(reason).toHaveFocus();
   fireEvent.keyDown(reason, { key: "Tab", shiftKey: true });
-  expect(confirm).toHaveFocus();
+  expect(corner).toHaveFocus();
+});
+
+it("closes from the X in the corner without acting, and not while the action runs", async () => {
+  let finish: (value: { done: string }) => void = () => {};
+  const action = dialog(vi.fn(() => new Promise<{ done: string }>((done) => (finish = done))));
+  await userEvent.click(screen.getByRole("button", { name: "Suspend" }));
+  let box = within(screen.getByRole("dialog"));
+  await userEvent.click(box.getByRole("button", { name: "Close" }));
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(action).not.toHaveBeenCalled();
+  await userEvent.click(screen.getByRole("button", { name: "Suspend" }));
+  box = within(screen.getByRole("dialog"));
+  await userEvent.click(box.getByRole("button", { name: "Suspend" }));
+  expect(await box.findByRole("button", { name: "Working…" })).toBeDisabled();
+  expect(box.getByRole("button", { name: "Close" })).toBeDisabled();
+  expect(box.getByRole("button", { name: "Cancel" })).toBeDisabled();
+  finish({ done: "Driver suspended" });
+  expect(await screen.findByText("Driver suspended")).toBeInTheDocument();
 });
 
 it("names the closing button when Cancel would read as the action", () => {

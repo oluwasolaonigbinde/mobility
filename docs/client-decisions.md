@@ -131,12 +131,12 @@ The public website uses **Request a Quote** for its on-site advertiser
 enquiry, **Apply to drive** for `/apply`, and **Sign in** for `/login` (D52,
 REQ-070). Advertiser account setup remains operator-led; the enquiry creates
 neither an account nor a campaign. `/` is the only public landing route.
-Accepted enquiries are saved for staff in New enquiries, and new ones show in
-the staff Work queue. Staff can create an advertiser company from one; the
-submission itself creates no login or membership (D93, REQ-191). The company's
-first login comes from a staff-sent invite: staff type the email on the
-company's People page, and the person sets their own password through a
-one-time link that lasts 24 hours (D130, REQ-232).
+Accepted enquiries are saved for staff in the Inbox's Enquiries tab, and new
+ones show in the staff Work queue. Staff can create an advertiser company from
+one; the submission itself creates no login or membership (D93, REQ-191). The
+company's first login comes from a staff-sent invite: staff type the email
+when adding the company or on its page, and the person sets their own password
+through a one-time link that lasts 7 days (D130, REQ-232; D185, REQ-354).
 The enquiry form is always on: there is no deployment switch, and its rate
 limits still apply (REQ-208).
 The enquiry keeps the notice explaining use of contact details and that no
@@ -156,6 +156,7 @@ small labels use sans, and past jobs do not repeat their dated status. Demo
 work days use realistic qualifying mileage and separate next-day payments.
 
 **History:**
+- **2026-12-04** — Owner, 4 Dec 2026, after testing the preview on a phone (REQ-354, D185): enquiries are read and handled in the Inbox's Enquiries tab, and an advertiser invite lasts 7 days. Previously enquiries sat under Companies and an invite lasted 24 hours. Invites already sent keep their original deadline.
 - **2026-11-04** - REQ-288/289/292/293: the cross-area preview wording and short-name work is Built in `fc041a64`, `e8f22841`, `57d3f94e`, `0ee15135`, `ca5bdbac`, `61d116ce` and `e08561d1` (driver, advertiser, staff money, reviews/jobs, sign-in/application/errors, exports/mail and receipt follow-up respectively). Stored records and historical issued artifacts retain their prior content.
 - **2026-10-24** — Owner, after the REQ-209 clean audit: an advertiser's first login comes from a staff-sent invite, including companies made with Add company (D130, REQ-232). Previously enquiry conversion needed an existing owner login, which an empty system did not have, and Add company set a temporary password that staff passed on. Saved enquiries now also appear in the Work queue (REQ-231).
 - **2026-10-20** — Orchestrator screenshot review refines compact cards, hierarchy, hero composition, honest withholding, consistent state words, existing-geometry driver map and the admin mark (D129). Shared worker repair verified in production builds. Local taste, privacy/security and consolidated review PASS; [receipt](../issues/testing/req220-client-feedback-2026-10-20.md). Full CI/merge remain pending.
@@ -205,8 +206,9 @@ One login completes every driver approval check only if it holds both Finance
 Advertiser logins belong to one company (D29). For now, set up one advertiser
 login per company; do not add invitations for additional company staff (D47,
 REQ-060). That one login is created by a staff-sent invite, which is offered
-only while the company has no login; staff never set an advertiser's password
-(D130, REQ-232).
+only while the company has no login and no invite it can still use (none sent,
+or the last one expired); staff never set an advertiser's password (D130,
+REQ-232; D185, REQ-354).
 The first staff account on a fresh deployment is created from the server shell
 (`python -m app.operations.create_staff`); it is an active Super Admin with a
 one-time temporary password that must be changed at first sign-in (REQ-208,
@@ -219,6 +221,7 @@ payments received and the company record with its login email; only the
 owning department acts (D183).
 
 **History:**
+- **2026-12-04** — Owner, 4 Dec 2026, after testing the preview on a phone (REQ-354, D185): staff can no longer send an invite while the one already sent is still valid. Previously "Send invite" stayed under More while an invite waited, and sending again replaced it.
 - **2026-12-03** — Client, via owner (REQ-346 round 3, D183): the Finance and Customer Service demo logins take their departments, and payment, invoice and company reads open to every department. Previously those two logins were Super Admin, and payment runs and invoices were read on Finance's own screens only. Built in `e7627c9e`.
 - **2026-12-02** — Client, via owner (REQ-346 round 2, D182): record activity is readable by every department, GPS alerts move to Super Admin, and the Compliance and Operations demo logins take their departments. Previously only Super Admin could read any activity, GPS alerts sat with Operations with no list behind them, and every demo login was Super Admin. Built in `fe9fc1e3`.
 - **2026-12-02** — Client, via owner (REQ-346, D181): departments become access held by each staff login, enforced on the server, with Super Admin over all. Proposal approved 30 Nov; design signed off and delivery cut to three rounds 2 Dec. Previously there was one admin role whose departments were only sections of the shared Work queue (D38e), any admin could do everything, and one admin could complete all driver approval checks (D29); the first shell-created account was a plain admin. Round 1 (the departments, their server checks, staff management) Built in `f4d63d9e`.
@@ -852,11 +855,18 @@ escalate after day seven (Q22).
 
 **Current rule:** D109 removes named staff assignment and its notification. Existing department handling, messages and cancellation requests stay. Owner-approved 20 October 2026, REQ-210–218; implemented locally. See the REQ-210 verification receipt; full CI and merge remain pending.
 
-**Inbox (client, via owner, 3 December 2026; D183, REQ-346 round 3):**
-Customer Service works from one Inbox with Complaints, Trip disputes and
-Driver contact, the conversation beside the list. A cancellation request
-shows there marked "With Operations" and Customer Service can reply to it but
-not close it. There is still no reply-time target (REQ-021).
+**Inbox (owner, 4 December 2026, after testing the preview on a phone; D185,
+REQ-354):** Customer Service works from one Inbox with Complaints, Trip
+disputes, Driver contact and Enquiries, the conversation beside the list. Each
+website enquiry can be read in full (the whole message and how to reach the
+person) without acting on it, and has two named buttons: Add as company (which
+sends the login invite in the same step) and Close enquiry (with a reason). A
+cancellation request shows there marked "With Operations" and Customer Service
+can reply to it but not close it. There is still no reply-time target (REQ-021).
+
+**Previous Inbox rule (3 December to 4 December 2026; D183, REQ-346 round 3):**
+the Inbox had Complaints, Trip disputes and Driver contact; enquiries were a
+tab of the Companies page, with the full message only inside Add company.
 
 **Previous rule (ended 20 October 2026; retained history):** Drivers and advertisers raise complaints in the app, with a
 category and an optional reference to one of their own campaigns, trips or
@@ -872,6 +882,7 @@ target, [REQ-022](requests.md) driver email/WhatsApp, [REQ-023](requests.md)
 company-wide visibility, [REQ-024](requests.md) erasure.
 
 **History:**
+- **2026-12-04** — Owner, 4 Dec 2026, after testing the preview on a phone (REQ-354, D185): enquiries move from the Companies page into the Inbox as a fourth tab, readable in full, with Add as company and Close enquiry as named buttons instead of a three-dots menu. Previously Companies held both companies and enquiries.
 - **2026-12-03** — Client, via owner (REQ-346 round 3, D183): the Inbox replaces the separate complaints, disputes and contact pages, and cancellation requests are handed to Operations. Previously each had its own page and Customer Service could close a cancellation request without anyone deciding it. Built in `e7627c9e`.
 - **2026-10-20** — D109 removes named complaint assignment; active staff handle the shared queue. Built locally in `c848e5c0` (REQ-211); final specialist reviews and merge pending.
 - **2026-09-25** — Client asked for in-app complaints handled by Customer Service (D39d). Built in `7e39c66` (REQ-005).
@@ -1275,15 +1286,35 @@ link only where a list shows exactly that set.
 2026, REQ-346 round 3, D183):** Finance has Dashboard, Advertiser payments
 (Quotations, Invoices, Received, Refunds) and Driver payouts (To pay, Paid,
 Problems, Corrections, Bank checks, with the automatic switch in the header).
-Customer Service has Inbox and Companies (Companies, Enquiries). Staff screens
-say Companies, not Advertisers (`/admin/companies`). The campaign page's Money
-tab is the one place for advertiser money actions; the company page has
-Overview, Campaigns, Money, Messages and Activity. Turning an enquiry into a
-company sends the invite in the same step, and an enquiry that will not
-become a company can be closed with a reason. Company logins waiting for an
-invite show under an "Invite expired" filter. The Money page's five tabs,
-payment runs, the draft invoice step and the separate enquiry, complaint and
-advertiser pages are removed.
+Customer Service has Inbox (Complaints, Trip disputes, Driver contact,
+Enquiries) and Companies. Staff screens say Companies, not Advertisers
+(`/admin/companies`). The campaign page's Money tab is the one place for
+advertiser money actions. The money owed, invoices and payment flows are
+unchanged. The Money page's five tabs, payment runs, the draft invoice step and
+the separate enquiry, complaint and advertiser pages are removed.
+
+**Companies and the company page (owner, 4 December 2026, after testing the
+preview on a phone; D185, REQ-354):** Companies is a plain directory with one
+search field and no tabs or login filter. Companies with no login and no
+invite they can still use are listed first under "Needs an invite", each with
+its own Send invite (or Send invite again) button. On a phone each company is
+one tappable row. The company page shows one status in words (Active,
+Suspended, Invited, not signed in yet, Invite expired, or No login yet), the
+invite's valid-until date once, and named buttons (Edit details, and the invite
+button only when none is valid) instead of the three-dots menu; More remains
+only where a page has three or more other actions. Until its login has ever
+worked, and while it has no campaign, money owed or conversation, a company
+page shows only its details and invite: Campaigns, Money, Messages and
+Activity appear after that. Every pop-up has an X in its top corner that
+closes it without acting. On a phone, form fields are at least 16px so the
+iPhone does not zoom in, and staff pages use smaller titles, larger row text
+and even spacing.
+
+Previous Customer Service rule (3 December to 4 December 2026, D183): Companies
+had two tabs (Companies, Enquiries) and a Login filter, company logins waiting
+for an invite showed under an "Invite expired" filter, and the company page
+showed Overview, Campaigns, Money, Messages and Activity for every company,
+with its actions under a three-dots menu.
 
 **Current rule:** The authoritative 1 October design governs named search,
 driver/campaign/company hubs and section drawers (D48, REQ-058); its
@@ -1316,6 +1347,7 @@ campaign-area gap. A data-read failure must never appear as a confirmed empty
 list, completed check or zero balance.
 
 **History:**
+- **2026-12-04** — Owner, 4 Dec 2026, after testing the preview on a phone (REQ-354, D185): enquiries move to the Inbox, Companies becomes a directory with "Needs an invite" first, the company page shows one status and named buttons and hides empty tabs before the first sign-in, every pop-up gets a Close (X) button, and phone type and spacing are tidied. Previously Companies held enquiries and a Login filter, the company page used a three-dots menu, and pop-ups closed only from Cancel or Escape.
 - **2026-12-03** — Client, via owner (REQ-346 round 3, D183): the Finance and Customer Service workspaces replace the Money page (REQ-257), the payment-run screens, the billing page, and the separate advertiser, enquiry, complaint and dispute pages. Previously Finance worked from five Money tabs built around payment runs, and Customer Service from four separate pages. Company logins are added from Companies; `/admin/advertisers/new` is removed. Built in `e7627c9e`.
 - **2026-12-02** — Client, via owner (REQ-346 round 2, D182): the Compliance and Operations workspaces replace the Applicants, Trip checks and separate decision pages, and the operational Resume is removed. One Show replaces a View click per document and a separate Show NIN (D58). Previously staff Resume was permitted only for a recorded operational pause classified on the server, with budget-related and unknown pauses refused (D55, REQ-081); the driver review asked for separate decisions on separate pages. Built in `fe9fc1e3`.
 - **2026-12-02** — Client, via owner (REQ-346, D181): the Overview, four department workspaces and Administration replace the eight-item menu, the Work queue home (D50) and the Settings area; `/admin/settings` is removed. The staff side drops D126's plain-white, no-page-rewrites limit for the design approved on 2 Dec. Previously staff logins lived under Settings and the home was the Work queue, grouped by department sections. Round 1 (the shell, Overview and Administration) Built in `f4d63d9e`.

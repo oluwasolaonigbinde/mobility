@@ -6,6 +6,7 @@ export const INBOX_TABS = [
   { id: "complaints", label: "Complaints", source: "complaints" },
   { id: "disputes", label: "Trip disputes", source: "disputes" },
   { id: "contact", label: "Driver contact", source: "contacts" },
+  { id: "enquiries", label: "Enquiries", source: "enquiries" },
 ] as const;
 export type InboxTab = (typeof INBOX_TABS)[number]["id"];
 
@@ -21,7 +22,7 @@ export type InboxQuery = {
   user?: string;
   company?: string;
   open?: string;
-  /** Trip disputes: replied; Driver contact: all. */
+  /** Trip disputes: replied; Driver contact: all; Enquiries: added or closed (new by default). */
   status?: string;
   offset?: string;
 };

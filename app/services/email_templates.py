@@ -52,8 +52,10 @@ def _advertiser_login_invite(payload: dict[str, Any]) -> RenderedEmail:
         raise ValueError("advertiser_invite_action_missing")
     return _linked(
         "Your Cardvert login invite",
+        # No duration: the email is written when it is sent, and an older invite keeps
+        # the deadline it was given.
         "Terrax Media has invited you to Cardvert. Choose a password, then sign in. "
-        "This link works once, for 24 hours.",
+        "This link works once. If it has expired, ask Terrax Media for a new invite.",
         action,
         "Set password",
     )

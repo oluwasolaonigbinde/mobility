@@ -57,7 +57,9 @@ describe("workspace menus", () => {
       "/admin/finance/payments?tab=invoices&show=to-issue",
     );
     expect(WORK_SOURCES.to_fund!.href).toBe("/admin/finance/payments?tab=received&show=to-fund");
-    expect(WORK_SOURCES.invites!.href).toBe("/admin/companies?login=needs_invite");
+    // The Companies page shows those needing an invite first; enquiries are an Inbox tab.
+    expect(WORK_SOURCES.invites!.href).toBe("/admin/companies");
+    expect(WORK_SOURCES.enquiries!.href).toBe("/admin/customer-service?tab=enquiries");
     expect(WORK_SOURCES.budget_paused!.href).toBe("/admin/finance?source=budget_paused");
   });
 
@@ -66,6 +68,9 @@ describe("workspace menus", () => {
       workspaceById(id).items.map((item) => item.label);
     expect(labels("finance")).toEqual(["Dashboard", "Advertiser payments", "Driver payouts"]);
     expect(labels("customer_service")).toEqual(["Inbox", "Companies"]);
+    const [inbox, companies] = workspaceById("customer_service").items;
+    expect(inbox!.sources).toEqual(["complaints", "disputes", "contacts", "enquiries"]);
+    expect(companies!.sources).toEqual(["invites"]);
     // The Dashboard has no count of its own: its sources are counted on the two lists.
     expect(workspaceById("finance").items[0]!.sources).toBeUndefined();
     const hrefs = new Set(WORKSPACES.flatMap((w) => w.items.map((item) => item.href)));

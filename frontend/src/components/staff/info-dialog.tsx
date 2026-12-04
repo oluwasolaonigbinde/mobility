@@ -1,6 +1,7 @@
 "use client";
 
 import { useId, useRef, useState, type ReactNode } from "react";
+import { DialogClose } from "@/components/ui/dialog-close";
 
 /**
  * A button that shows something to read in a dialog, with Close and, when asked, Print.
@@ -66,6 +67,7 @@ export function InfoDialog({
             Close
           </button>
         </div>
+        <DialogClose onClick={close} />
       </dialog>
     </>
   );

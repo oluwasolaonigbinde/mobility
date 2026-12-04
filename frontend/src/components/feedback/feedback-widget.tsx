@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { usePathname } from "next/navigation";
 import { Button } from "@/components/ui/button";
+import { DialogClose } from "@/components/ui/dialog-close";
 import { cx } from "@/lib/cx";
 import { feedbackNamePrefill } from "./actions";
 import { captureViewport } from "./capture";
@@ -213,7 +214,7 @@ function FeedbackWidgetPanel() {
           className="border-edge bg-panel text-ink fixed right-4 z-40 w-[min(24rem,calc(100vw-2rem))] overflow-y-auto rounded-xl border p-4 shadow-xl"
           style={{ bottom: panelBottom, maxHeight: panelMaxHeight }}
         >
-          <h2 id={titleId} className="font-display text-lg font-semibold">
+          <h2 id={titleId} className="font-display pr-10 text-lg font-semibold">
             Send feedback
           </h2>
           {phase === "sent" ? (
@@ -338,6 +339,7 @@ function FeedbackWidgetPanel() {
               </div>
             </form>
           )}
+          <DialogClose onClick={close} disabled={phase === "sending"} />
         </div>
       ) : null}
 

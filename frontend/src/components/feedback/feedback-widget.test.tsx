@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
@@ -59,8 +59,30 @@ it("prefills the signed-in name, sends a text note, and returns focus on close",
     website: null,
     screenshot: null,
   });
-  await user.click(screen.getByRole("button", { name: "Close" }));
+  await user.click(screen.getAllByRole("button", { name: "Close" })[0]!);
   await waitFor(() => expect(screen.getByRole("button", { name: "Feedback" })).toHaveFocus());
+});
+
+it("closes from the X in the corner without sending, except while sending", async () => {
+  const user = userEvent.setup({ delay: null });
+  render(<FeedbackWidget />);
+  await user.click(screen.getByRole("button", { name: "Feedback" }));
+  const corner = within(screen.getByRole("dialog", { name: "Send feedback" })).getByRole("button", {
+    name: "Close",
+  });
+  expect(corner).toBeEnabled();
+  await user.click(corner);
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(fetchMock).not.toHaveBeenCalled();
+  // While a note is on its way the X waits, as Cancel does.
+  fetchMock.mockImplementationOnce(() => new Promise(() => {}));
+  await user.click(screen.getByRole("button", { name: "Feedback" }));
+  await waitFor(() => expect(screen.getByLabelText("Your name")).toHaveValue("Ada Advertiser"));
+  await user.type(screen.getByLabelText("Feedback"), "Slow.");
+  await user.click(screen.getByRole("button", { name: "Send feedback" }));
+  expect(await screen.findByRole("button", { name: "Sending…" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Close" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Cancel" })).toBeDisabled();
 });
 
 it("requires a name and feedback before sending", async () => {
