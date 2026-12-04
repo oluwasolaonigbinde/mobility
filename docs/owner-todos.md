@@ -168,7 +168,7 @@ and remind the owner of the open ones at each update. Last updated 3 Dec 2026.
   - **No hand-over of a complaint** to Finance or Compliance inside the
     system; only cancellation requests move between departments.
   - **Lost invite email:** staff cannot send an invite again until the first
-    one lapses (7 days). Changing the login email is the way round it.
+    one lapses (7 days).
   - **Two buttons called "Close"** on pop-ups that already had one; a
     screen-reader user hears the name twice.
   - **Change password pop-up** can be closed while the change is still
