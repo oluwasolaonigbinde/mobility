@@ -1,31 +1,41 @@
 import { act, render, screen } from "@testing-library/react";
-import { afterEach, expect, it, vi } from "vitest";
+import { expect, it } from "vitest";
 import { ViewTabs } from "./tabs";
 
-const originalScroll = HTMLElement.prototype.scrollIntoView;
-afterEach(() => {
-  HTMLElement.prototype.scrollIntoView = originalScroll;
-});
+const tabItems = (active: number) =>
+  ["Complaints", "Trip disputes", "Driver contact"].map((label, index) => ({
+    href: `/${index}`,
+    label,
+    active: index === active,
+  }));
 
-it("keeps the newly selected view visible when navigation reuses the tabs", () => {
-  const scrolled: string[] = [];
-  HTMLElement.prototype.scrollIntoView = vi.fn(function (this: HTMLElement) {
-    scrolled.push(this.textContent ?? "");
+/** Three 120px tabs in a 200px row: lays them out for the scroll code to measure. */
+function layOut() {
+  const row = screen.getByRole("navigation", { name: "Views" });
+  Object.defineProperty(row, "scrollWidth", { configurable: true, value: 360 });
+  Object.defineProperty(row, "clientWidth", { configurable: true, value: 200 });
+  row.getBoundingClientRect = () => ({ left: 0 }) as DOMRect;
+  screen.getAllByRole("link").forEach((tab, index) => {
+    Object.defineProperty(tab, "offsetWidth", { configurable: true, value: 120 });
+    tab.getBoundingClientRect = () => ({ left: index * 120 - row.scrollLeft }) as DOMRect;
   });
-  const items = [
-    { href: "/first", label: "First", active: true },
-    { href: "/last", label: "Last", active: false },
-  ];
-  const { rerender } = render(<ViewTabs label="Views" items={items} />);
-  expect(scrolled).toEqual(["First"]);
-  rerender(
-    <ViewTabs
-      label="Views"
-      items={items.map((item) => ({ ...item, active: item.href === "/last" }))}
-    />,
+  return row;
+}
+
+it("scrolls the current tab fully into view, starting the row at a tab's edge", () => {
+  const { rerender } = render(<ViewTabs label="Views" items={tabItems(0)} />);
+  const row = layOut();
+  rerender(<ViewTabs label="Views" items={tabItems(2)} />);
+  // The last tab ends at 360: the row starts at its own edge, never mid-way through a tab.
+  expect(row.scrollLeft).toBe(240);
+  expect(screen.getByRole("link", { name: "Driver contact" })).toHaveAttribute(
+    "aria-current",
+    "page",
   );
-  expect(screen.getByRole("link", { name: "Last" })).toHaveAttribute("aria-current", "page");
-  expect(scrolled).toEqual(["First", "Last"]);
+  rerender(<ViewTabs label="Views" items={tabItems(1)} />);
+  expect(row.scrollLeft).toBe(120);
+  rerender(<ViewTabs label="Views" items={tabItems(0)} />);
+  expect(row.scrollLeft).toBe(0);
 });
 
 it("shows a count only above zero", () => {

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { usePathname } from "next/navigation";
 import { Button } from "@/components/ui/button";
+import { PortalIcon } from "@/components/brand/portal-icon";
 import { DialogClose } from "@/components/ui/dialog-close";
 import { cx } from "@/lib/cx";
 import { feedbackNamePrefill } from "./actions";
@@ -166,6 +167,9 @@ function FeedbackWidgetPanel() {
 
   if (pathname.startsWith("/feedback")) return null;
   const bottom = bottomOffset(pathname);
+  // Staff lists put amounts and actions at the right edge: on a phone the button is a small
+  // round one there, still named "Feedback".
+  const compact = pathname.startsWith("/admin");
   const panelVisible = phase === "open" || phase === "sending" || phase === "sent";
   const keyboardOpen = keyboard.inset > 80;
   const panelBottom = keyboardOpen ? `${keyboard.inset + 8}px` : bottom;
@@ -184,10 +188,20 @@ function FeedbackWidgetPanel() {
           type="button"
           onClick={open}
           aria-haspopup="dialog"
-          className="bg-ink fixed right-4 z-40 inline-flex h-10 items-center gap-2 rounded-full px-4 text-sm font-medium text-white shadow-lg transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2"
+          className={cx(
+            "bg-ink fixed right-4 z-40 inline-flex h-10 items-center gap-2 rounded-full px-4 text-sm font-medium text-white shadow-lg transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2",
+            compact && "max-sm:size-11 max-sm:justify-center max-sm:px-0",
+          )}
           style={{ bottom }}
         >
-          Feedback
+          {compact ? (
+            <>
+              <PortalIcon name="chat" className="size-5 sm:hidden" />
+              <span className="max-sm:sr-only">Feedback</span>
+            </>
+          ) : (
+            "Feedback"
+          )}
         </button>
       ) : null}
 

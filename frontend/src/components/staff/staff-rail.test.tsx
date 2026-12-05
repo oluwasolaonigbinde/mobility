@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { act } from "react";
 import { renderToString } from "react-dom/server";
@@ -190,6 +190,39 @@ describe("shared record pages", () => {
     nav.pathname = "/admin/drivers/d1";
     const rail = await frame(both);
     expect(menuLinks(rail).some((text) => text?.startsWith("Today"))).toBe(true);
+  });
+});
+
+describe("department above the page title", () => {
+  const where = () => screen.getByRole("main").querySelector(".staff-where")?.textContent;
+  const both: Partial<StaffRailProps> = {
+    departments: ["operations", "compliance"],
+    workspaceIds: ["operations", "compliance"],
+  };
+
+  it("names the department a page belongs to, but not where the title already says it", async () => {
+    nav.pathname = "/admin/customer-service";
+    await frame();
+    expect(where()).toBe("Customer Service");
+    cleanup();
+    nav.pathname = "/admin";
+    await frame();
+    expect(where()).toBeUndefined();
+    cleanup();
+    nav.pathname = "/admin/administration/system";
+    await frame();
+    expect(where()).toBeUndefined();
+  });
+
+  it("names the workspace a shared record was reached from, as the rail does", async () => {
+    nav.pathname = "/admin/drivers/d1";
+    await frame({ ...both, remembered: "compliance" });
+    expect(where()).toBe("Compliance");
+    cleanup();
+    document.cookie = "staff_workspace=; path=/admin; max-age=0";
+    document.cookie = "staff_workspace=; max-age=0";
+    await frame({ ...both, remembered: "operations" });
+    expect(where()).toBe("Operations");
   });
 });
 

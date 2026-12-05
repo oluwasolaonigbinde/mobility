@@ -436,8 +436,10 @@ describe("Inbox · Trip disputes", () => {
     expect(row).toHaveTextContent("Sat 28 Nov · Marula Kitchens");
     expect(row).toHaveTextContent("For review");
     expect(row).toHaveTextContent("Route needs review");
-    expect(row).toHaveTextContent("₦8,000.00");
-    expect(row).toHaveTextContent("5 hours");
+    // A phone row has no column names, so each value carries its word.
+    expect(row).toHaveTextContent("Held ₦8,000.00");
+    expect(row).toHaveTextContent("Waiting 5 hours");
+    expect(row.closest("table")).toHaveAttribute("data-stack", "rows");
   });
 
   it("lists replied disputes with their outcome and reply day", async () => {
@@ -495,8 +497,9 @@ describe("Inbox · Driver contact", () => {
       offset: 0,
     });
     const row = screen.getByRole("row", { name: /Ada Obi/ });
-    expect(row).toHaveTextContent("Pay released");
+    expect(row).toHaveTextContent("Why: Pay released");
     expect(row).toHaveTextContent("+234 *** *** 0000");
+    expect(row.closest("table")).toHaveAttribute("data-stack", "rows");
     expect(row).toHaveTextContent("3 hours");
     fireEvent.click(within(row).getByRole("button", { name: "Record outcome" }));
     const dialog = within(screen.getByRole("dialog", { name: "Contact Ada Obi" }));
@@ -673,7 +676,44 @@ describe("Inbox words", () => {
 });
 
 describe("Inbox list", () => {
-  it("shows each conversation's latest message on one line, so two on one topic differ", async () => {
+  it("draws every conversation alike: who wrote, its age, the topic and the message", async () => {
+    replies["/complaints"] = () =>
+      list([
+        summary({ preview: "My Tuesday trip ended near Garki and I was not paid for it" }),
+        summary({
+          id: B,
+          party: "advertiser",
+          party_name: "Marula Kitchens",
+          driver_profile_id: null,
+          advertiser_organization_id: "o1",
+          category: "billing_or_invoice",
+          status: "answered",
+          preview: "Could you send the invoice",
+        }),
+      ]);
+    await open({ q: "Ma" });
+    const search = screen.getByRole("searchbox", { name: "Search" });
+    expect(search).toHaveAttribute("placeholder", "Driver or company name");
+    expect(search).toHaveValue("Ma");
+    expect(screen.getByRole("link", { name: "Clear" })).toHaveAttribute(
+      "href",
+      "/admin/customer-service",
+    );
+    const rows = within(screen.getByRole("region", { name: "Conversations" })).getAllByRole("link");
+    expect(rows.map((row) => row.className)).toEqual([rows[0]!.className, rows[0]!.className]);
+    expect(rows[0]).toHaveTextContent(/^Ada ObiDriverNeeds a reply.*1 dayPayMy Tuesday trip/);
+    expect(rows[0]!.querySelector(".staff-inbox-preview")).toHaveTextContent(
+      "My Tuesday trip ended near Garki and I was not paid for it",
+    );
+    expect(within(rows[0]!).getByText("Needs a reply")).toHaveClass("sr-only");
+    expect(rows[1]).toHaveTextContent(/^Marula KitchensCompany.*BillingCould you send/);
+    expect(within(rows[1]!).queryByText("Needs a reply")).toBeNull();
+    // The open one says so; going back to the list is a plain link.
+    expect(rows[0]).toHaveAttribute("aria-current", "true");
+    expect(rows[1]).not.toHaveAttribute("aria-current");
+  });
+
+  it("shows each conversation's latest message, so two on one topic differ", async () => {
     replies["/complaints"] = () =>
       list([
         summary({ id: "k1", party_name: "Marula Kitchens", preview: "Invoice 19 is wrong" }),

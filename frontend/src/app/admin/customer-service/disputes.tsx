@@ -66,6 +66,7 @@ export async function Disputes({ query }: { query: InboxQuery }) {
             rows={page.items}
             rowKey={(row) => row.id}
             empty={<Empty>{replied ? "No replied disputes." : "No disputes waiting."}</Empty>}
+            stack="rows"
             columns={[
               {
                 key: "driver",
@@ -107,11 +108,17 @@ export async function Disputes({ query }: { query: InboxQuery }) {
                 key: "held",
                 header: "Pay held",
                 align: "end",
+                phone: "amount",
                 cell: (row) =>
                   row.held_amount ? (
-                    <span className="staff-num">{moneyFigure(row.held_amount)}</span>
+                    <span className="staff-num">
+                      {/* A phone row has no column names: the amount says what it is. */}
+                      <span className="sm:hidden">Held </span>
+                      {moneyFigure(row.held_amount)}
+                    </span>
                   ) : (
-                    "—"
+                    // Nothing held: a phone row leaves it out rather than show a bare dash.
+                    <span className="max-sm:hidden">—</span>
                   ),
               },
               {
@@ -120,6 +127,7 @@ export async function Disputes({ query }: { query: InboxQuery }) {
                 align: "end",
                 cell: (row) => (
                   <span className="staff-num">
+                    <span className="sm:hidden">{replied ? "Replied " : "Waiting "}</span>
                     {replied ? shortDay(row.replied_at) : waitingFor(row.created_at, now)}
                   </span>
                 ),

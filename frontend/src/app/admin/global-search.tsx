@@ -1,9 +1,27 @@
 "use client";
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { searchAdmin, type SearchGroup } from "./global-search-actions";
 
+const PHONE = "(max-width: 639px)";
+const watchPhone = (change: () => void) => {
+  const query = window.matchMedia?.(PHONE);
+  query?.addEventListener("change", change);
+  return () => query?.removeEventListener("change", change);
+};
+
+/** The full hint is cut mid-word on a phone, so a phone shows a shorter one. */
+function usePlaceholder() {
+  const phone = useSyncExternalStore(
+    watchPhone,
+    () => window.matchMedia?.(PHONE).matches ?? false,
+    () => false,
+  );
+  return phone ? "Search drivers, cars, campaigns…" : "Search drivers, cars, campaigns, companies";
+}
+
 export function GlobalSearch() {
+  const placeholder = usePlaceholder();
   const [q, setQ] = useState("");
   const [open, setOpen] = useState(false);
   const [result, setResult] = useState<SearchGroup[]>();
@@ -58,7 +76,7 @@ export function GlobalSearch() {
         autoComplete="off"
         value={q}
         maxLength={120}
-        placeholder="Search drivers, cars, campaigns, companies"
+        placeholder={placeholder}
         aria-controls="admin-search-results"
         className="border-edge bg-raised h-10 w-full min-w-0 rounded-lg border px-3 text-sm"
         onFocus={() => setOpen(true)}
