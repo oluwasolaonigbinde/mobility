@@ -255,8 +255,7 @@ test("the driver page suspends the driver or one car only after a confirmation",
     .getByRole("link", { name: "Cars" })
     .click();
   await page.waitForURL("**tab=cars*");
-  await page.getByRole("button", { name: "More actions for ABJ-482-KD" }).click();
-  await page.getByRole("menuitem", { name: "Suspend", exact: true }).click();
+  await page.getByRole("button", { name: "Suspend ABJ-482-KD" }).click();
   const car = page.getByRole("dialog", { name: "Suspend ABJ-482-KD?" });
   await expect(car).toBeVisible();
   await car.getByRole("button", { name: "Cancel" }).click();
