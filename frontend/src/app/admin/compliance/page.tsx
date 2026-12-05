@@ -6,6 +6,7 @@ import { Pagination } from "@/components/ui/pagination";
 import { ViewTabs } from "@/components/ui/tabs";
 import { readSourceCounts, sourceCount } from "@/lib/staff/counts";
 import { shortDay, waitingFor } from "@/lib/staff/format";
+import { NONE } from "@/lib/staff/none";
 import { readFirst } from "@/lib/staff/read-first";
 import { sumSources } from "@/lib/staff/workspaces";
 import { complianceAccess } from "./access";
@@ -49,7 +50,13 @@ function Due({ due, now }: { due?: string; now: Date }) {
   if (!due) return null;
   const at = Date.parse(due);
   if (!Number.isFinite(at)) return null;
-  if (at >= now.getTime()) return <span className="staff-num">{shortDay(due)}</span>;
+  if (at >= now.getTime())
+    return (
+      <span className="staff-num">
+        <span className="sm:hidden">Due </span>
+        {shortDay(due)}
+      </span>
+    );
   const days = Math.max(1, Math.floor((now.getTime() - at) / 86_400_000));
   return (
     <span className="staff-due staff-num" data-late>
@@ -117,6 +124,7 @@ export default async function ReviewsPage({
             caption={selected ? `${selected.label} waiting for review` : "Everything waiting"}
             rows={rows.items}
             rowKey={(row) => `${row.kind}:${row.id}`}
+            stack="rows"
             empty={<Empty>Nothing waiting.</Empty>}
             columns={[
               {
@@ -130,7 +138,7 @@ export default async function ReviewsPage({
               },
               {
                 key: "what",
-                header: "Review",
+                header: kind ? "Details" : "Type",
                 cell: (row) =>
                   kind ? (
                     row.what
@@ -144,15 +152,23 @@ export default async function ReviewsPage({
               {
                 key: "waiting",
                 header: "Waiting",
-                cell: (row) => (
-                  <span className="staff-num text-muted">{waitingFor(row.at, now) ?? "—"}</span>
-                ),
+                cell: (row) => {
+                  const waiting = waitingFor(row.at, now);
+                  return waiting ? (
+                    <span className="staff-num text-muted">
+                      <span className="sm:hidden">Waiting </span>
+                      {waiting}
+                    </span>
+                  ) : (
+                    NONE
+                  );
+                },
               },
               ...(showDue
                 ? [
                     {
                       key: "due",
-                      header: "Review by",
+                      header: "Due",
                       cell: (row: ReviewRow) => <Due due={row.due} now={now} />,
                     },
                   ]

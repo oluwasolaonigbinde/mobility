@@ -6,7 +6,8 @@ import { Pagination } from "@/components/ui/pagination";
 import { adminValueFailure } from "@/lib/api/admin-read";
 import { createApiClient } from "@/lib/api/client";
 import { getSessionToken } from "@/lib/auth/session";
-import { moneyFigure, shortDay } from "@/lib/staff/format";
+import { companyLine, moneyFigure, shortDay } from "@/lib/staff/format";
+import { NONE } from "@/lib/staff/none";
 import { offsetOf, oneOf, searchOf } from "@/lib/staff/query";
 import { paymentsHref, receiptState, type PaymentQuery } from "./query";
 
@@ -57,7 +58,7 @@ export async function Received({ query }: { query: PaymentQuery }) {
             label: "Show",
             value: toFund ? "to-fund" : "",
             options: [
-              { value: "", label: "Received" },
+              { value: "", label: "Payments" },
               { value: "to-fund", label: "Funding to approve" },
             ],
           },
@@ -97,11 +98,23 @@ export async function Received({ query }: { query: PaymentQuery }) {
                 header: "Campaign",
                 cell: (row) => campaignLink(row.campaign_id, row.campaign_name),
               },
-              { key: "company", header: "Company", cell: (row) => row.organization_name },
+              {
+                key: "company",
+                header: "Company",
+                cell: (row) => companyLine(row.campaign_name, row.organization_name),
+              },
               {
                 key: "since",
                 header: "Since",
-                cell: (row) => <span className="staff-num">{shortDay(row.since) ?? "—"}</span>,
+                cell: (row) =>
+                  row.since ? (
+                    <span className="staff-num">
+                      <span className="sm:hidden">Since </span>
+                      {shortDay(row.since)}
+                    </span>
+                  ) : (
+                    NONE
+                  ),
               },
               {
                 key: "how",
@@ -113,7 +126,7 @@ export async function Received({ query }: { query: PaymentQuery }) {
                 header: "Amount",
                 align: "end",
                 cell: (row) => (
-                  <span className="staff-num">{moneyFigure(row.amount, row.currency) ?? "—"}</span>
+                  <span className="staff-num">{moneyFigure(row.amount, row.currency) ?? NONE}</span>
                 ),
               },
             ]}
@@ -138,7 +151,7 @@ export async function Received({ query }: { query: PaymentQuery }) {
                 key: "date",
                 header: "Date",
                 cell: (row) => (
-                  <span className="staff-num">{shortDay(row.observed_at) ?? "—"}</span>
+                  <span className="staff-num">{shortDay(row.observed_at) ?? NONE}</span>
                 ),
               },
               {
@@ -154,11 +167,19 @@ export async function Received({ query }: { query: PaymentQuery }) {
                   row.campaigns.length ? (
                     <span className="grid">
                       {row.campaigns.map((campaign) => (
-                        <span key={campaign.id}>{campaignLink(campaign.id, campaign.name)}</span>
+                        <span key={campaign.id}>
+                          {/* A plain link here: the row leads with the company. */}
+                          <Link
+                            href={`/admin/campaigns/${campaign.id}?tab=money`}
+                            className="staff-link"
+                          >
+                            {campaign.name}
+                          </Link>
+                        </span>
                       ))}
                     </span>
                   ) : (
-                    "—"
+                    NONE
                   ),
               },
               {
@@ -171,15 +192,27 @@ export async function Received({ query }: { query: PaymentQuery }) {
                 header: "Status",
                 cell: (row) => {
                   const state = receiptState(row.status);
-                  return <Chip tone={state.tone}>{state.label}</Chip>;
+                  // On a phone only a payment that is not plainly received says its state.
+                  return (
+                    <span className={row.status === "received" ? "max-sm:hidden" : undefined}>
+                      <Chip tone={state.tone}>{state.label}</Chip>
+                    </span>
+                  );
                 },
               },
               {
                 key: "amount",
                 header: "Amount",
                 align: "end",
+                // Reversed, not received or not counted: shown, but not as money in.
                 cell: (row) => (
-                  <span className="staff-num">{moneyFigure(row.amount, row.currency) ?? "—"}</span>
+                  <span
+                    className={
+                      row.status === "received" ? "staff-num" : "staff-num text-muted font-normal"
+                    }
+                  >
+                    {moneyFigure(row.amount, row.currency) ?? NONE}
+                  </span>
                 ),
               },
             ]}

@@ -107,6 +107,14 @@ it("links artwork to its campaign and names photos and trips with fallbacks", as
     what: "Door · PalmPay",
     href: "/admin/compliance/artwork/a1?campaign=c1",
   });
+  respond([
+    {
+      campaign_name: "PalmPay — Wuse Blitz",
+      organization: { name: "PalmPay" },
+      creative: { id: "a2", name: "Door", campaign_id: "c1", created_at: "2026-11-03T09:00:00Z" },
+    },
+  ]);
+  expect((await readReviews("artwork", 25, 0))?.items[0]?.what).toBe("Door");
 
   respond([
     { id: "p1", assignment_id: "j1", submitted_at: "2026-11-04T09:00:00Z" },

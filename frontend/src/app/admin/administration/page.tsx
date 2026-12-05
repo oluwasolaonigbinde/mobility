@@ -71,6 +71,7 @@ export default async function StaffPage({
             caption="Staff logins"
             rows={data.items}
             rowKey={(user) => user.id}
+            stack="rows"
             empty={<Empty>{filtered ? "No staff match." : "No staff logins yet."}</Empty>}
             columns={[
               {
@@ -96,6 +97,7 @@ export default async function StaffPage({
               {
                 key: "status",
                 header: "Status",
+                phone: "amount",
                 cell: (user) => <StatusChip status={user.status} />,
               },
             ]}

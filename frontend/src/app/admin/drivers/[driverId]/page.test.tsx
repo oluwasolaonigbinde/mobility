@@ -207,7 +207,7 @@ it("makes Restore the main action on a suspended driver", async () => {
   expect(screen.getByText("Suspended")).toBeVisible();
 });
 
-it("names each car's menu button by its plate, and the record's own More by what it holds", async () => {
+it("names each car's buttons by its plate, and leaves Add car to the Cars tab's own button", async () => {
   setup(["drivers.manage", "drivers.status"]);
   const normal = mocks.get.getMockImplementation()!;
   mocks.get.mockImplementation(async (path: string, options: unknown) =>
@@ -221,7 +221,16 @@ it("names each car's menu button by its plate, and the record's own More by what
       : normal(path, options),
   );
   await page({ tab: "cars" });
-  expect(screen.getByRole("button", { name: "More actions" })).toBeVisible();
-  fireEvent.click(screen.getByRole("button", { name: "More actions for ABJ-482-KD" }));
-  expect(screen.getByRole("menuitem", { name: "Suspend" })).toBeVisible();
+  // Add car is the tab's own button, so the header keeps two, both named.
+  expect(screen.getAllByRole("button", { name: "Add car" })).toHaveLength(1);
+  expect(screen.getByRole("button", { name: "Edit details" })).toBeVisible();
+  expect(screen.getByRole("button", { name: "Suspend driver" })).toBeVisible();
+  expect(screen.queryByRole("button", { name: "More actions" })).toBeNull();
+  // The car has two: named buttons that say which car.
+  expect(screen.queryByRole("button", { name: "More actions for ABJ-482-KD" })).toBeNull();
+  expect(screen.getByRole("button", { name: "Suspend ABJ-482-KD" })).toHaveClass(
+    "staff-btn-danger",
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Retire ABJ-482-KD" }));
+  expect(screen.getByRole("dialog", { name: "Retire ABJ-482-KD?" })).toBeInTheDocument();
 });

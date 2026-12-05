@@ -177,7 +177,7 @@ it("lists inactive cars with a Cancel job action", async () => {
   await page({ tab: "inactive" });
   const row = screen.getAllByRole("row")[1]!;
   expect(row).toHaveTextContent("KJA-123");
-  expect(row).toHaveTextContent("Not since the job started");
+  expect(row).toHaveTextContent("Not driven since the job started");
   expect(within(row).getByRole("button", { name: "Cancel job" })).toBeVisible();
 });
 

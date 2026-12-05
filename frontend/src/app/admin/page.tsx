@@ -143,12 +143,13 @@ function Summary({ summary }: { summary: OverviewSummary }) {
                       {row.label}
                     </Link>
                     {row.sources.length ? (
-                      <ul className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1">
+                      <ul className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 max-sm:gap-2">
                         {row.sources.map((source) => (
                           <li key={source.id}>
+                            {/* On a phone each count and its label are one tappable box. */}
                             <Link
                               href={source.href}
-                              className="text-muted hover:text-amber-soft text-[0.8125rem] underline-offset-[3px] hover:underline"
+                              className="text-muted hover:text-amber-soft max-sm:border-edge max-sm:bg-raised text-[0.8125rem] underline-offset-[3px] hover:underline max-sm:inline-flex max-sm:min-h-9 max-sm:items-center max-sm:rounded-md max-sm:border max-sm:px-2.5"
                             >
                               {source.label}{" "}
                               <span className="text-ink font-semibold tabular-nums">
@@ -199,7 +200,9 @@ function Summary({ summary }: { summary: OverviewSummary }) {
         </section>
       </div>
 
-      <section className="staff-section" aria-labelledby="pipelines-title">
+      {/* Not on a phone: there it would be a third block of the same counts after
+          Departments and Needs attention; the Campaigns and Drivers tabs list each stage. */}
+      <section className="staff-section max-sm:hidden" aria-labelledby="pipelines-title">
         <div className="staff-section-head">
           <h2 id="pipelines-title">Pipelines</h2>
         </div>
@@ -318,7 +321,8 @@ function AttentionList({ attention }: { attention: OverviewSummary["attention"] 
             </span>
             <span className="staff-row-title">{kind.text(item.count)}</span>
             <span className="staff-row-detail">
-              {DEPARTMENT_LABELS[kind.owner]}
+              {/* Where it is handled: the Administration workspace, not the role's name. */}
+              {kind.owner === "super_admin" ? "Administration" : DEPARTMENT_LABELS[kind.owner]}
               {since ? ` · since ${since}` : ""}
             </span>
           </>
