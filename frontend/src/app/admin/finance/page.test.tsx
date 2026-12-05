@@ -150,14 +150,15 @@ describe("Finance Dashboard", () => {
       within(row)
         .getAllByRole("cell")
         .map((cell) => cell.textContent);
-    expect(cells(rows[0]!)).toEqual(["Bola Ade", "Payment failed", "1 day", "₦8,000.00"]);
+    // Each row says its kind in words.
+    expect(cells(rows[0]!)).toEqual(["Bola Ade", "Driver payment failed", "1 day", "₦8,000.00"]);
     expect(within(rows[0]!).getByRole("link", { name: "Bola Ade" })).toHaveAttribute(
       "href",
       "/admin/finance/payouts?tab=problems",
     );
     expect(cells(rows[1]!)).toEqual([
       "Emeka Nwankwo",
-      "To pay · New bank account",
+      "Driver payment to send · New bank account",
       "5 days",
       "₦10,000.00",
     ]);
@@ -199,11 +200,33 @@ describe("Finance Dashboard", () => {
       );
     await open();
     const inward = within(screen.getByRole("region", { name: /Money in/ }));
-    expect(screen.getByRole("heading", { name: "Money in 14" })).toBeVisible();
-    expect(inward.getByRole("link", { name: /Paused by budget 14/ })).toHaveAttribute(
+    expect(screen.getByRole("heading", { name: "Money in 14 waiting" })).toBeVisible();
+    expect(inward.getByRole("link", { name: "Paused by budget: all 14" })).toHaveAttribute(
       "href",
       "/admin/finance?source=budget_paused",
     );
+  });
+
+  it("dates a past automatic run's problem and names a driver's alert as a driver payment", async () => {
+    const at = new Date("2026-12-04T09:00:00Z").toISOString();
+    replies["/payouts/automatic/alerts"] = (query) =>
+      query.department === "finance"
+        ? page([
+            { id: "a1", kind: "submission_blocked", created_at: at },
+            {
+              id: "a2",
+              kind: "duplicate_payment",
+              created_at: at,
+              driver_name: "Kemi Balogun",
+              amount: "500.00",
+              currency: "NGN",
+            },
+          ])
+        : page([]);
+    await open();
+    const out = within(screen.getByRole("region", { name: /Money out/ }));
+    expect(out.getByText("Failed automatic run · couldn't be sent on Fri 4 Dec")).toBeVisible();
+    expect(out.getByText("Driver payment · paid twice")).toBeVisible();
   });
 
   it("offers each cut kind's full list when the kinds together pass the rows shown", async () => {
@@ -211,7 +234,7 @@ describe("Finance Dashboard", () => {
     const lines = (count: number, from: number) =>
       Array.from({ length: count }, (_, index) => ({
         id: `l${from + index}`,
-        driver_name: `Driver ${from + index}`,
+        driver_name: `Ada ${from + index}`,
         driver_profile_id: `d${from + index}`,
         failed_at: day(from + index + 1),
         amount: "1000.00",
@@ -236,7 +259,7 @@ describe("Finance Dashboard", () => {
         { id: "k2", created_at: day(31), campaign_name: "Ikeja" },
       ]);
     await open();
-    expect(screen.getByRole("heading", { name: "Money out 13" })).toBeVisible();
+    expect(screen.getByRole("heading", { name: "Money out 13 waiting" })).toBeVisible();
     const out = within(screen.getByRole("region", { name: /Money out/ }));
     expect(out.getAllByRole("row").slice(1)).toHaveLength(10);
     // Every kind with a row left out can be opened in full; the count is always reachable.
@@ -249,9 +272,9 @@ describe("Finance Dashboard", () => {
       .getAllByRole("link")
       .filter((link) => link.getAttribute("href")?.startsWith("/admin/finance?source="));
     const cutSources = cut.map((link) => link.getAttribute("href")!.split("=")[1]);
-    expect(shown("Driver") + shown("Payee") + shown("Wuse") + shown("Ikeja")).toBe(10);
+    expect(shown("Ada") + shown("Payee") + shown("Wuse") + shown("Ikeja")).toBe(10);
     for (const [source, prefix, total] of [
-      ["failed_payments", "Driver", 3],
+      ["failed_payments", "Ada", 3],
       ["to_pay", "Payee", 8],
     ] as const)
       expect(cutSources.includes(source)).toBe(shown(prefix) < total);

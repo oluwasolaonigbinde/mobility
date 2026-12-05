@@ -14,6 +14,7 @@ import { adminStatus } from "@/lib/status/admin";
 import { campaignDay, campaignDayProgress } from "@/lib/campaigns/day-progress";
 import { readSourceCounts } from "@/lib/staff/counts";
 import { companyLine, shortDay, waitingFor } from "@/lib/staff/format";
+import { NONE } from "@/lib/staff/none";
 import { readFirst } from "@/lib/staff/read-first";
 import { sumSources } from "@/lib/staff/workspaces";
 
@@ -52,7 +53,7 @@ const REQUEST_TONE: Record<DecideRow["request"], ChipTone | undefined> = {
 };
 
 function dates(start?: string | null, end?: string | null) {
-  return start && end ? `${shortDay(start)} – ${shortDay(end)}` : "—";
+  return start && end ? `${shortDay(start)} – ${shortDay(end)}` : NONE;
 }
 
 export default async function CampaignsPage({
@@ -119,7 +120,7 @@ export default async function CampaignsPage({
 /** The campaign's road so far: "Day 31 of 91" over the stretch already driven. */
 function Progress({ campaign, now }: { campaign: Campaign; now: Date }) {
   const day = campaignDay(campaign.start_at, campaign.end_at, campaign.status, now);
-  if (!day) return "—";
+  if (!day) return NONE;
   const { elapsed, duration } = campaignDayProgress(campaign.start_at!, campaign.end_at!, now)!;
   return (
     <span className="staff-progress">
@@ -222,6 +223,7 @@ async function ToDecide({
         caption="Campaigns to decide"
         rows={rows.slice(offset, offset + PAGE)}
         rowKey={(row) => row.key}
+        stack="rows"
         empty={<Empty>Nothing to decide.</Empty>}
         columns={[
           {
@@ -249,7 +251,12 @@ async function ToDecide({
           {
             key: "waiting",
             header: "Waiting",
-            cell: (row) => <span className="staff-num">{waitingFor(row.at, now)}</span>,
+            cell: (row) => (
+              <span className="staff-num">
+                <span className="sm:hidden">Waiting </span>
+                {waitingFor(row.at, now)}
+              </span>
+            ),
           },
         ]}
       />
@@ -334,7 +341,12 @@ async function ByStatus({
             header: "Cars",
             align: "end" as const,
             cell: (campaign: Campaign) => (
-              <span className="staff-num">{campaign.job_counts.active}</span>
+              <span className="staff-num">
+                {campaign.job_counts.active}{" "}
+                <span className="sm:hidden">
+                  {campaign.job_counts.active === 1 ? "car" : "cars"}
+                </span>
+              </span>
             ),
           },
         ]),
@@ -358,6 +370,7 @@ async function ByStatus({
               columns={columns}
               rows={page.items}
               rowKey={(campaign) => campaign.id}
+              stack="rows"
               empty={<Empty>{q ? "No campaigns match." : "No campaigns here."}</Empty>}
             />
             <div className="px-4 pb-4 sm:px-6">

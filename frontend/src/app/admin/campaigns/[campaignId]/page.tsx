@@ -13,6 +13,7 @@ import { Chip, type ChipTone } from "@/components/staff/chips";
 import { CAMPAIGN_STATUS } from "@/lib/staff/campaign-status";
 import { DataTable, type Column } from "@/components/staff/data-table";
 import { RecordHeader } from "@/components/staff/record-header";
+import { NamedActions } from "@/lib/staff/named-actions";
 import { Facts, Panel } from "@/components/staff/review-layout";
 import { RouteLine, type Stop } from "@/components/staff/route-line";
 import { Empty, Unavailable } from "@/components/staff/states";
@@ -282,8 +283,17 @@ export default async function CampaignPage({
     const dialog = dialogs[action];
     return dialog ? [{ kind: "dialog", ...dialog }] : [];
   });
+  // Up to two other actions are named buttons; three or more go under More.
+  const menu = moreItems.length + (answers ? 1 : 0) >= 3;
   const status = CAMPAIGN_STATUS[campaign.status] ?? { label: "Unknown" };
   const stops = campaignStops(campaign);
+  const stageAt = stops?.findIndex((stop) => stop.state === "current") ?? -1;
+  const stage = stops
+    ? {
+        ...stops[stageAt < 0 ? stops.length - 1 : stageAt]!,
+        index: stageAt < 0 ? stops.length - 1 : stageAt,
+      }
+    : undefined;
   const company = (
     <Link href={`/admin/companies/${campaign.organization.id}`} className="staff-link">
       {campaign.organization.name}
@@ -301,7 +311,7 @@ export default async function CampaignPage({
         primary={
           primaryControl || moreItems.length ? (
             <>
-              <MoreMenu items={moreItems} />
+              {menu ? <MoreMenu items={moreItems} /> : <NamedActions items={moreItems} />}
               {answers ? <ActionDialog {...answers} variant="secondary" /> : null}
               {primaryControl}
             </>
@@ -320,6 +330,13 @@ export default async function CampaignPage({
         }
       >
         {stops ? <RouteLine label="Campaign progress" stops={stops} /> : null}
+        {stage ? (
+          // A phone names only the current stop on the line: the stage in words as well.
+          <p className="staff-sub mt-2 sm:hidden" aria-hidden="true">
+            Stage {stage.index + 1} of {stops!.length}: {stage.name}
+            {stage.note ? <> · {stage.note}</> : null}
+          </p>
+        ) : null}
       </RecordHeader>
       {request ? (
         <p className="staff-request-note" role="note">

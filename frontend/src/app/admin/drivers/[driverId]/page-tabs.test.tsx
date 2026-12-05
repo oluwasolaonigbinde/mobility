@@ -217,8 +217,9 @@ it("asks for the code and sender when a phone check is open", async () => {
   setup(["driver_contact.manage"]);
   mocks.routes["/api/v1/admin/phone-verification-challenges"] = { items: [{ id: "ch-1" }] };
   await page();
-  fireEvent.click(screen.getByRole("button", { name: "More actions" }));
-  fireEvent.click(screen.getByRole("menuitem", { name: "Record phone check" }));
+  // The only action: a named button, no More menu.
+  expect(screen.queryByRole("button", { name: "More actions" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Record phone check" }));
   const dialog = within(screen.getByRole("dialog", { name: "Record phone check" }));
   expect(dialog.getByRole("textbox", { name: "Code received" })).toBeRequired();
   expect(dialog.getByRole("textbox", { name: "Sent from" })).toBeRequired();
@@ -227,8 +228,10 @@ it("asks for the code and sender when a phone check is open", async () => {
 it("asks for a plate and country when a car is added", async () => {
   setup(["drivers.manage"]);
   await page();
-  fireEvent.click(screen.getByRole("button", { name: "More actions" }));
-  fireEvent.click(screen.getByRole("menuitem", { name: "Add car" }));
+  // Two other actions: both named, no More menu.
+  expect(screen.getByRole("button", { name: "Edit details" })).toBeVisible();
+  expect(screen.queryByRole("button", { name: "More actions" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Add car" }));
   const dialog = within(screen.getByRole("dialog", { name: "Add car" }));
   expect(dialog.getByRole("textbox", { name: "Plate number" })).toBeRequired();
   expect(dialog.getByRole("textbox", { name: "Plate country" })).toHaveValue("NG");
@@ -311,9 +314,10 @@ it("offers Restore on a suspended or retired car and nothing on one waiting", as
   expect(table.getByText("Retired")).toBeVisible();
   expect(table.getByText("Waiting for approval")).toBeVisible();
   expect(table.getByText("2019")).toBeVisible();
-  expect(table.queryByRole("button", { name: "More actions for KJA-3" })).toBeNull();
-  fireEvent.click(table.getByRole("button", { name: "More actions for KJA-1" }));
-  expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Restore"]);
+  expect(table.queryByRole("button", { name: /KJA-3/ })).toBeNull();
+  expect(table.queryByRole("button", { name: /More actions/ })).toBeNull();
+  fireEvent.click(table.getByRole("button", { name: "Restore KJA-1" }));
+  expect(screen.getByRole("dialog", { name: "Restore KJA-1?" })).toBeInTheDocument();
   // Staff who manage drivers add a car from the tab too.
   expect(screen.getByRole("button", { name: "Add car" })).toBeVisible();
 });

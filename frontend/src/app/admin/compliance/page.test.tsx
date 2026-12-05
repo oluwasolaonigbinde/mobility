@@ -63,13 +63,14 @@ it("merges every queue oldest first and shows late trip reviews", async () => {
   );
   expect(body[0]).toHaveTextContent("Suspicious trip");
   expect(body[0]).toHaveTextContent("2 days late");
+  expect(screen.getByRole("columnheader", { name: "Due" })).toBeInTheDocument();
   expect(within(body[1]!).getByRole("link", { name: "Ada Obi" })).toBeVisible();
 });
 
-it("shows one queue without the review-by column when it has no deadline", async () => {
+it("shows one queue without the due column when it has no deadline", async () => {
   render(await ReviewsPage({ searchParams: Promise.resolve({ kind: "drivers" }) }));
   expect(mocks.read).toHaveBeenCalledWith("drivers", 25, 0);
-  expect(screen.queryByRole("columnheader", { name: "Review by" })).toBeNull();
+  expect(screen.queryByRole("columnheader", { name: "Due" })).toBeNull();
   expect(screen.getByRole("cell", { name: "Identity and bank" })).toBeVisible();
 });
 

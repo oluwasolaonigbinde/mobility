@@ -11,6 +11,7 @@ import type { components } from "@/lib/api/schema";
 import { getSessionToken } from "@/lib/auth/session";
 import { requireStaff } from "@/lib/staff/access";
 import { shortDay } from "@/lib/staff/format";
+import { NONE } from "@/lib/staff/none";
 import { resendSetupLinkAction } from "./actions";
 
 export const metadata: Metadata = { title: "Drivers" };
@@ -73,16 +74,27 @@ export default async function DriversPage({
       </Link>
     ),
   };
-  const phone: Column<Driver> = { key: "phone", header: "Phone", cell: (row) => row.phone ?? "—" };
+  const phone: Column<Driver> = { key: "phone", header: "Phone", cell: (row) => row.phone ?? NONE };
   const city: Column<Driver> = {
     key: "city",
     header: "City",
-    cell: (row) => row.service_city ?? "—",
+    cell: (row) => row.service_city ?? NONE,
   };
+  // On a phone row the date keeps a word, "Since Sat 30 May": not the tab's own name again.
   const since = (header: string, at: (row: Driver) => string | null | undefined) => ({
     key: "since",
     header,
-    cell: (row: Driver) => <span className="staff-num">{shortDay(at(row)) ?? "—"}</span>,
+    cell: (row: Driver) => {
+      const day = shortDay(at(row));
+      return day ? (
+        <span className="staff-num">
+          <span className="sm:hidden">Since </span>
+          {day}
+        </span>
+      ) : (
+        NONE
+      );
+    },
   });
   const columns: Column<Driver>[] =
     tab.id === "applied"
@@ -135,18 +147,23 @@ export default async function DriversPage({
                       {job.campaign_name}
                     </Link>
                   ) : (
-                    "—"
+                    NONE
                   ),
               },
-              { key: "car", header: "Car", cell: (row) => row.current_job?.plate ?? "—" },
+              { key: "car", header: "Car", cell: (row) => row.current_job?.plate ?? NONE },
               {
                 key: "since",
                 header: "Since",
                 cell: ({ current_job: job }) =>
                   job && !job.started_at ? (
                     "Not started"
+                  ) : job?.started_at ? (
+                    <span className="staff-num">
+                      <span className="sm:hidden">Since </span>
+                      {shortDay(job.started_at)}
+                    </span>
                   ) : (
-                    <span className="staff-num">{shortDay(job?.started_at) ?? "—"}</span>
+                    NONE
                   ),
               },
             ]
@@ -190,6 +207,7 @@ export default async function DriversPage({
               columns={columns}
               rows={page.items}
               rowKey={(row) => row.id}
+              stack="rows"
               empty={<Empty>{q ? "No drivers match." : "No drivers here."}</Empty>}
             />
             <div className="px-4 pb-4 sm:px-6">

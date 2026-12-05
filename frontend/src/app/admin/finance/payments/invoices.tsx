@@ -8,7 +8,8 @@ import { adminValueFailure } from "@/lib/api/admin-read";
 import { createApiClient } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
 import { getSessionToken } from "@/lib/auth/session";
-import { moneyFigure, shortDay } from "@/lib/staff/format";
+import { companyLine, moneyFigure, shortDay } from "@/lib/staff/format";
+import { NONE } from "@/lib/staff/none";
 import { offsetOf, oneOf, searchOf } from "@/lib/staff/query";
 import { issueInvoiceAction } from "../../campaigns/[campaignId]/money/actions";
 import { invoiceState, paymentsHref, type PaymentQuery } from "./query";
@@ -17,8 +18,10 @@ const PAGE = 25;
 type Invoice = components["schemas"]["InvoiceListRow"];
 
 const money = (value: string | null | undefined, currency: string) => (
-  <span className="staff-num">{moneyFigure(value, currency) ?? "—"}</span>
+  <span className="staff-num">{moneyFigure(value, currency) ?? NONE}</span>
 );
+/** Cancelled invoices keep their figures, but without the weight of a live amount. */
+const cancelled = (row: Invoice) => invoiceState(row.state).label === "Cancelled";
 
 /** Issued invoices, the same columns wherever they are listed (here and on a company). */
 export function InvoiceTable({
@@ -51,26 +54,51 @@ export function InvoiceTable({
           ),
         },
         ...(company
-          ? [{ key: "company", header: "Company", cell: (row: Invoice) => row.organization_name }]
+          ? [
+              {
+                key: "company",
+                header: "Company",
+                // Not again when the campaign's name already starts with it.
+                cell: (row: Invoice) => companyLine(row.campaign_name, row.organization_name),
+              },
+            ]
           : []),
         { key: "campaign", header: "Campaign", cell: (row) => row.campaign_name },
         {
           key: "issued",
           header: "Issued",
-          cell: (row) => <span className="staff-num">{shortDay(row.issued_at) ?? "—"}</span>,
+          cell: (row) =>
+            row.issued_at ? (
+              <span className="staff-num">
+                <span className="sm:hidden">Issued </span>
+                {shortDay(row.issued_at)}
+              </span>
+            ) : (
+              NONE
+            ),
         },
         {
           key: "total",
           header: "Total",
           align: "end",
           phone: "amount",
-          cell: (row) => money(row.gross_amount, row.currency),
+          cell: (row) => (
+            <span className={cancelled(row) ? "text-muted font-normal" : undefined}>
+              {money(row.gross_amount, row.currency)}
+              <span className="sm:hidden"> total</span>
+            </span>
+          ),
         },
         {
           key: "paid",
           header: "Paid",
           align: "end",
-          cell: (row) => money(row.paid_amount, row.currency),
+          cell: (row) => (
+            <span className={cancelled(row) ? "text-muted" : undefined}>
+              {money(row.paid_amount, row.currency)}
+              <span className="sm:hidden"> paid</span>
+            </span>
+          ),
         },
         {
           key: "state",
@@ -190,11 +218,23 @@ export async function Invoices({
                   </Link>
                 ),
               },
-              { key: "company", header: "Company", cell: (row) => row.organization_name },
+              {
+                key: "company",
+                header: "Company",
+                cell: (row) => companyLine(row.campaign_name, row.organization_name),
+              },
               {
                 key: "accepted",
                 header: "Accepted",
-                cell: (row) => <span className="staff-num">{shortDay(row.since) ?? "—"}</span>,
+                cell: (row) =>
+                  row.since ? (
+                    <span className="staff-num">
+                      <span className="sm:hidden">Accepted </span>
+                      {shortDay(row.since)}
+                    </span>
+                  ) : (
+                    NONE
+                  ),
               },
               {
                 key: "total",

@@ -46,6 +46,7 @@ const summary = (overrides: Record<string, unknown> = {}) => ({
     { kind: "suspicious_trips_past_review", count: 2, since: "2026-11-21T09:00:00Z" },
     { kind: "inactive_cars", count: 1, since: null },
     { kind: "failed_driver_payments", count: 0, since: null },
+    { kind: "system_health_alerts", count: 1, since: null },
   ],
   pipelines: {
     campaigns: { in_review: 3, approved: 2, active: 14, paused: 1, ended: 40 },
@@ -141,6 +142,8 @@ describe("Overview", () => {
     expect(list.getByText("Compliance · since Sat 21 Nov")).toBeVisible();
     expect(list.getByText("1 car inactive for 7 days")).toBeVisible();
     expect(list.getByText("Operations")).toBeVisible();
+    // Named by the workspace that handles it, not the role.
+    expect(list.getByText("Administration")).toBeVisible();
     expect(list.queryByText(/failed payment/)).toBeNull();
   });
 

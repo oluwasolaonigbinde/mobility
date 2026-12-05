@@ -3,12 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 import { ActivityList } from "@/components/staff/activity-list";
-import {
-  ActionDialog,
-  DialogField,
-  MoreMenu,
-  type MoreItem,
-} from "@/components/staff/action-dialog";
+import { ActionDialog, DialogField, type MoreItem } from "@/components/staff/action-dialog";
 import { Chip, type ChipTone } from "@/components/staff/chips";
 import { DataTable, TableToolbar } from "@/components/staff/data-table";
 import { FiguresBand } from "@/components/staff/figures-band";
@@ -30,6 +25,7 @@ import { documentKinds, documentLabel, reasonWords } from "@/lib/staff/documents
 import { moneyFigure, shortDay } from "@/lib/staff/format";
 import { oneOf } from "@/lib/staff/query";
 import { DRIVER_STAGE_WORDS, driverStops } from "@/lib/staff/driver-stages";
+import { NamedActions } from "@/lib/staff/named-actions";
 import { driverActions, type DriverAction } from "@/lib/staff/record-actions";
 import { readDriver } from "../../entity-reads";
 import { deductAction } from "../../payouts/actions";
@@ -344,12 +340,15 @@ export default async function DriverPage({
     ) : primary && primary !== "review" ? (
       <ActionDialog {...dialogs[primary]} variant="primary" />
     ) : null;
+  // On the Cars tab its own Add car button is the one shown.
   const moreItems: MoreItem[] = more.flatMap((action): MoreItem[] =>
-    action === "review"
-      ? reviewHref
-        ? [{ kind: "link", label: "Review", href: reviewHref }]
-        : []
-      : [{ kind: "dialog", ...dialogs[action] }],
+    action === "add_car" && tab === "cars"
+      ? []
+      : action === "review"
+        ? reviewHref
+          ? [{ kind: "link", label: "Review", href: reviewHref }]
+          : []
+        : [{ kind: "dialog", ...dialogs[action] }],
   );
 
   const stage = DRIVER_STAGE_WORDS[driver.stage] ? driver.stage : "other";
@@ -370,7 +369,7 @@ export default async function DriverPage({
         primary={
           primaryControl || moreItems.length ? (
             <>
-              <MoreMenu items={moreItems} />
+              <NamedActions items={moreItems} />
               {primaryControl}
             </>
           ) : undefined
@@ -764,7 +763,14 @@ async function CarsTab({
                       cell: (car: Car) => {
                         const items = carMenu(car);
                         return items.length ? (
-                          <MoreMenu items={items} label={`More actions for ${car.plate_number}`} />
+                          <span className="flex flex-wrap justify-end gap-2">
+                            <NamedActions
+                              items={items}
+                              label={`More actions for ${car.plate_number}`}
+                              name={car.plate_number}
+                              small
+                            />
+                          </span>
                         ) : null;
                       },
                     },

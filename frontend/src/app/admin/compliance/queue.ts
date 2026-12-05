@@ -3,7 +3,7 @@ import { cache } from "react";
 import { adminValueFailure } from "@/lib/api/admin-read";
 import { createApiClient, type ApiClient } from "@/lib/api/client";
 import { getSessionToken } from "@/lib/auth/session";
-import { shortDay } from "@/lib/staff/format";
+import { companyLine, shortDay } from "@/lib/staff/format";
 
 /** Compliance's five review queues, each the list behind one server count. */
 export const REVIEW_KINDS = [
@@ -99,7 +99,10 @@ const readers: Record<ReviewKind, Reader> = {
       id: row.creative.id,
       kind: "artwork",
       name: row.campaign_name,
-      what: `${row.creative.name} · ${row.organization.name}`,
+      // The company only when the campaign's name does not already start with it.
+      what: [row.creative.name, companyLine(row.campaign_name, row.organization.name)]
+        .filter(Boolean)
+        .join(" · "),
       href: `/admin/compliance/artwork/${row.creative.id}?campaign=${row.creative.campaign_id}`,
       at: row.creative.created_at,
       order: row.creative.created_at,

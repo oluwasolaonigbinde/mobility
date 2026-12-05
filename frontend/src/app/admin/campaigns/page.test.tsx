@@ -206,9 +206,11 @@ it("waits from the submitted time, not from when the draft was started", async (
   expect(screen.getByText("3 days")).toBeVisible();
 });
 
-it("shows cars on jobs without wrapping the count", async () => {
+it("shows cars on jobs without wrapping the count, named on a phone row", async () => {
   render(await page({ tab: "active" }));
-  expect(screen.getByRole("cell", { name: "3" }).querySelector("span")).toHaveClass("staff-num");
+  const cell = screen.getByRole("cell", { name: "3 cars" });
+  expect(cell.querySelector("span")).toHaveClass("staff-num");
+  expect(screen.getByRole("table")).toHaveAttribute("data-stack", "rows");
 });
 
 it("says a failed read is unavailable, never an empty list", async () => {

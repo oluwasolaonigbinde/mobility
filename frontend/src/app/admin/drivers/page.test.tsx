@@ -87,7 +87,8 @@ it("shows which campaign and car each driver is on, and since when", async () =>
   });
   render(await page({ tab: "on_a_job" }));
   const [first, second] = screen.getAllByRole("row").slice(1);
-  expect(first).toHaveTextContent("Ada ObiWuse BlitzKJA-123Fri 20 Nov");
+  // "Since" is said only on a phone row, where the column names are hidden.
+  expect(first).toHaveTextContent("Ada ObiWuse BlitzKJA-123Since Fri 20 Nov");
   expect(second).toHaveTextContent("Not started");
   expect(screen.getAllByRole("link", { name: "Wuse Blitz" })[0]).toHaveAttribute(
     "href",
