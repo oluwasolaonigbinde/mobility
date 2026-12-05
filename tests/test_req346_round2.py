@@ -565,6 +565,16 @@ def test_jobs_start_automatically_once_and_a_blocked_start_leaves_nothing(
     assert asyncio.run(state()) == ("active", 1)
     assert listed() == 0
 
+    # Whoever won the race, a later automatic attempt on the started job is skipped.
+    async def again() -> object:
+        async with maker() as session:
+            return await start_ready_assignment(
+                session, assignment_id=assignment_id, settings=settings
+            )
+
+    assert asyncio.run(again()) is None
+    assert asyncio.run(state()) == ("active", 1)
+
 
 def _jobs_to_start(client, headers) -> int:
     response = client.get(
