@@ -54,7 +54,7 @@ export async function CompanyList({
       {waiting?.items.length ? (
         <NeedsInvite companies={waiting.items} total={waiting.total} canManage={canManage} />
       ) : null}
-      <div className="staff-one-line">
+      <div>
         <TableToolbar
           label="Find companies"
           q={q ?? ""}

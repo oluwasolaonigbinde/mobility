@@ -7,6 +7,7 @@ import { createApiClient } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
 import { getSessionToken } from "@/lib/auth/session";
 import { shortDay, waitingFor } from "@/lib/staff/format";
+import { NONE } from "@/lib/staff/none";
 import { offsetOf } from "@/lib/staff/query";
 import { BankCheckButton } from "./bank-check-button";
 import { payoutsHref, type PayoutQuery } from "./query";
@@ -35,6 +36,7 @@ export async function BankChecks({ query, canCheck }: { query: PayoutQuery; canC
             caption="Bank details waiting for a check"
             rows={page.items}
             rowKey={(driver) => driver.id}
+            stack="rows"
             empty={<Empty>No bank checks waiting.</Empty>}
             columns={[
               {
@@ -47,19 +49,30 @@ export async function BankChecks({ query, canCheck }: { query: PayoutQuery; canC
                 ),
               },
               {
-                // When the bank details were sent, the same moment Waiting counts from.
+                // When the bank details were sent, the same moment Waiting counts from: a
+                // phone row shows only how long it has waited.
                 key: "since",
                 header: "Since",
                 cell: (driver) => (
-                  <span className="staff-num">{shortDay(driver.waiting_since) ?? "—"}</span>
+                  <span className="staff-num max-sm:hidden">
+                    {shortDay(driver.waiting_since) ?? "—"}
+                  </span>
                 ),
               },
               {
                 key: "waiting",
                 header: "Waiting",
-                cell: (driver) => (
-                  <span className="staff-num">{waitingFor(driver.waiting_since, now) ?? "—"}</span>
-                ),
+                cell: (driver) => {
+                  const waiting = waitingFor(driver.waiting_since, now);
+                  return waiting ? (
+                    <span className="staff-num">
+                      <span className="sm:hidden">Waiting </span>
+                      {waiting}
+                    </span>
+                  ) : (
+                    NONE
+                  );
+                },
               },
               ...(canCheck
                 ? [
@@ -67,6 +80,7 @@ export async function BankChecks({ query, canCheck }: { query: PayoutQuery; canC
                       key: "check",
                       header: "Action",
                       align: "end" as const,
+                      phone: "action" as const,
                       cell: (driver: Driver) => (
                         <BankCheckButton driverId={driver.id} name={driver.full_name} />
                       ),

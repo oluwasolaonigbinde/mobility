@@ -331,12 +331,12 @@
       ]
     },
     "frontend": {
-      "branch_covered": 10265,
-      "branch_percent": 87.8176,
-      "branch_total": 11689,
-      "line_covered": 9896,
-      "line_percent": 93.429,
-      "line_total": 10592,
+      "branch_covered": 10349,
+      "branch_percent": 87.8448,
+      "branch_total": 11781,
+      "line_covered": 9943,
+      "line_percent": 93.4492,
+      "line_total": 10640,
       "paths": [
         "frontend/src/app/.well-known/assetlinks.json/route.ts",
         "frontend/src/app/admin/administration/access.ts",
@@ -802,6 +802,8 @@
         "frontend/src/lib/staff/documents.ts",
         "frontend/src/lib/staff/driver-stages.ts",
         "frontend/src/lib/staff/format.ts",
+        "frontend/src/lib/staff/named-actions.tsx",
+        "frontend/src/lib/staff/none.tsx",
         "frontend/src/lib/staff/overview.ts",
         "frontend/src/lib/staff/payouts.ts",
         "frontend/src/lib/staff/private-file.ts",
@@ -825,31 +827,28 @@
       ]
     }
   },
-  "eligible_inventory_sha256": "f89afc524f9b90ffe90d0ef34eeedeca780edc7cd783dad2b4abf9fe76d0610b",
+  "eligible_inventory_sha256": "2f715686405ef6d68049c75a8a51b2656a2ef8096c1ed233073d501995d85e57",
   "global": {
-    "branch_covered": 17312,
-    "branch_percent": 86.9207,
-    "branch_total": 19917,
-    "line_covered": 42607,
-    "line_percent": 94.8086,
-    "line_total": 44940
+    "branch_covered": 17396,
+    "branch_percent": 86.9409,
+    "branch_total": 20009,
+    "line_covered": 42654,
+    "line_percent": 94.8119,
+    "line_total": 44988
   },
   "policy_sha256": "a9c855e61beb9ace90dcb0372073ee743405ba1a1736725acfe502a1cc36ce99",
   "refresh": {
     "inventory_changes": {
       "added": [
-        "frontend/src/app/admin/companies/invite.tsx",
-        "frontend/src/app/admin/customer-service/enquiries.tsx",
-        "frontend/src/components/ui/dialog-close.tsx"
+        "frontend/src/lib/staff/named-actions.tsx",
+        "frontend/src/lib/staff/none.tsx"
       ],
-      "removed": [
-        "frontend/src/app/admin/companies/enquiries.tsx"
-      ]
+      "removed": []
     },
-    "previous_baseline_sha256": "3f21c0509fd6b628e161789b98c0cda324c01912c701f8fb76ded4fbdad0261a",
-    "reason": "REQ-354: enquiries move to the Inbox and two shared files are added (invite dialog, dialog close button); measured on run 47363372509 at 8d9d9623"
+    "previous_baseline_sha256": "51736cca4b95f175fe24500e0658fe8b59691db4ebcc99e24f463558b6eb8559",
+    "reason": "REQ-355 adds lib/staff/named-actions.tsx and none.tsx and reshapes staff pages for phones"
   },
-  "source_parent_sha": "b03484b4dfcceb81faa8be9356e4ca394cba35b1",
-  "source_sha256": "3b516f145bf7a068d78a080a6e01ca4d97f4482e27627761daac98416784b546",
+  "source_parent_sha": "07fb856a4a96fcb7ebba229fbb48063d4f4438dc",
+  "source_sha256": "a18e040beb155748235684d9c3d039c478172dd2ac32bac0a992e1ee0f55c773",
   "version": 3
 }

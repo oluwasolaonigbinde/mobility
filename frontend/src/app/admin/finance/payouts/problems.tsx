@@ -11,6 +11,7 @@ import { alertDetail, type AutomaticAlert } from "@/lib/payouts/automatic";
 import { Pagination } from "@/components/ui/pagination";
 import { type readSourceCounts, sourceCount } from "@/lib/staff/counts";
 import { countFigure, waitingFor } from "@/lib/staff/format";
+import { NONE } from "@/lib/staff/none";
 import { offsetOf, oneOf } from "@/lib/staff/query";
 import { financeAlertWords, type PayoutLine } from "@/lib/staff/payouts";
 import { followUpAlertAction } from "../../alert-actions";
@@ -261,6 +262,7 @@ export async function Problems({
             caption={words.label}
             rows={rows}
             rowKey={(row) => row.key}
+            stack="rows"
             empty={
               <Empty>
                 {view === "failed"
@@ -275,8 +277,18 @@ export async function Problems({
               { key: "what", header: "What happened", cell: (row) => row.what },
               {
                 key: "since",
-                header: "Since",
-                cell: (row) => <span className="staff-num">{waitingFor(row.at, now) ?? "—"}</span>,
+                header: "Waiting",
+                cell: (row) => {
+                  const waiting = waitingFor(row.at, now);
+                  return waiting ? (
+                    <span className="staff-num">
+                      <span className="sm:hidden">Waiting </span>
+                      {waiting}
+                    </span>
+                  ) : (
+                    NONE
+                  );
+                },
               },
               {
                 key: "amount",
@@ -288,7 +300,7 @@ export async function Problems({
                       {formatMoney(row.amount, row.currency ?? "NGN")}
                     </span>
                   ) : (
-                    "—"
+                    NONE
                   ),
               },
               {

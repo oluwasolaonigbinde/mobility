@@ -301,7 +301,8 @@ function NextWeek({
           <h3>{shortDay(list[0]!.at)}</h3>
           <ul className="staff-history">
             {list.map(({ campaign, kind }) => (
-              <li key={`${campaign.id}-${kind}`} className="staff-week-row">
+              // `.staff-history li` would shrink the gap to 2px: the badge kept clear of the name.
+              <li key={`${campaign.id}-${kind}`} className="staff-week-row max-sm:gap-x-3!">
                 <Chip tone={kind === "Starts" ? "green" : undefined}>{kind}</Chip>
                 <Link href={`/admin/campaigns/${campaign.id}`} className="staff-link min-w-0">
                   {campaign.name}

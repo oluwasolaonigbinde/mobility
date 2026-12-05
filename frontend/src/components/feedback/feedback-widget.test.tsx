@@ -40,6 +40,18 @@ it("renders nothing unless the build flag is 1, and nothing on the review page",
   expect(screen.queryByRole("button", { name: "Feedback" })).toBeNull();
 });
 
+it("is a small round button on staff pages on a phone, still named Feedback", () => {
+  const { rerender } = render(<FeedbackWidget />);
+  const plain = screen.getByRole("button", { name: "Feedback" });
+  expect(plain.querySelector("svg")).toBeNull();
+  expect(plain.className).not.toContain("max-sm:size-11");
+  mocks.path = "/admin/finance/payouts";
+  rerender(<FeedbackWidget />);
+  const round = screen.getByRole("button", { name: "Feedback" });
+  expect(round.querySelector("svg")).not.toBeNull();
+  expect(round.className).toContain("max-sm:size-11");
+});
+
 it("prefills the signed-in name, sends a text note, and returns focus on close", async () => {
   const user = userEvent.setup({ delay: null });
   render(<FeedbackWidget />);

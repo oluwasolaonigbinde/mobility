@@ -94,7 +94,7 @@ export async function Complaints({ query, can }: { query: InboxQuery; can: { han
       <TableToolbar
         label="Find conversations"
         q={q ?? ""}
-        searchLabel="Name"
+        placeholder="Driver or company name"
         hidden={{ ...(user ? { user } : {}), ...(company ? { company } : {}) }}
         filters={[
           {
@@ -176,6 +176,11 @@ export async function Complaints({ query, can }: { query: InboxQuery; can: { han
   );
 }
 
+/**
+ * One conversation: who wrote (driver or company), how long ago, the topic, and two lines of
+ * the latest message. Every row looks the same; one waiting on a reply has a heavier name
+ * and says so to screen readers.
+ */
 function ConversationRow({ row, href, current }: { row: Summary; href: string; current: boolean }) {
   const waiting = row.status === "open" && !row.with_operations;
   return (
@@ -185,15 +190,12 @@ function ConversationRow({ row, href, current }: { row: Summary; href: string; c
         className="staff-row staff-inbox-row"
         aria-current={current ? "true" : undefined}
       >
-        <span className="staff-row-title" data-strong={waiting ? "" : undefined}>
-          {row.party_name}
-        </span>
-        <span className="staff-row-detail flex min-w-0 items-center gap-2">
-          <Chip tone={row.category === "campaign_cancellation" ? "gold" : undefined}>
-            {STAFF_TOPIC[row.category]}
-          </Chip>
-          {/* The latest message, one line: tells two conversations on one topic apart. */}
-          {row.preview ? <span className="min-w-0 truncate">{row.preview}</span> : null}
+        <span className="staff-inbox-who">
+          <span className="staff-row-title" data-strong={waiting ? "" : undefined}>
+            {row.party_name}
+          </span>
+          <span className="staff-inbox-tag">{row.party === "driver" ? "Driver" : "Company"}</span>
+          {waiting ? <span className="sr-only">Needs a reply</span> : null}
         </span>
         <span className="staff-row-wait">
           {row.with_operations ? (
@@ -205,6 +207,8 @@ function ConversationRow({ row, href, current }: { row: Summary; href: string; c
             </>
           )}
         </span>
+        <span className="staff-inbox-topic">{STAFF_TOPIC[row.category]}</span>
+        {row.preview ? <span className="staff-inbox-preview">{row.preview}</span> : null}
       </Link>
     </li>
   );

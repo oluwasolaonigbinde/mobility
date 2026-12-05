@@ -322,6 +322,15 @@ export function StaffFrame({
   children: ReactNode;
 }) {
   const pathname = usePathname() ?? "";
+  // The rail's own current workspace, named on a phone above a title that doesn't say it
+  // ("Inbox" under Customer Service); not where the title is the workspace ("Overview").
+  const where = useCurrentWorkspace(
+    WORKSPACES.filter((workspace) => rail.workspaceIds.includes(workspace.id)),
+    rail.remembered,
+  );
+  const namedByTitle = where?.items.some(
+    (item) => item.label === where.label && itemIsCurrent(item, pathname),
+  );
   const drawer = useRef<HTMLDialogElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const drawerClose = useRef<HTMLButtonElement>(null);
@@ -397,6 +406,7 @@ export function StaffFrame({
           </div>
         </header>
         <main id="main" tabIndex={-1} className="staff-content focus:outline-none">
+          {where && !namedByTitle ? <p className="staff-where">{where.label}</p> : null}
           {children}
         </main>
       </div>

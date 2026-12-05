@@ -67,6 +67,7 @@ export async function Contact({ query, canRecord }: { query: InboxQuery; canReco
             rows={page.items}
             rowKey={(row) => row.id}
             empty={<Empty>{all ? "No contact tasks." : "No drivers to contact."}</Empty>}
+            stack="rows"
             columns={[
               {
                 key: "driver",
@@ -80,7 +81,17 @@ export async function Contact({ query, canRecord }: { query: InboxQuery; canReco
                   </Link>
                 ),
               },
-              { key: "why", header: "Why", cell: (row) => contactPurpose(row.purpose) },
+              {
+                key: "why",
+                header: "Why",
+                cell: (row) => (
+                  <>
+                    {/* A phone row has no column names: "Other" alone says nothing. */}
+                    <span className="sm:hidden">Why: </span>
+                    {contactPurpose(row.purpose)}
+                  </>
+                ),
+              },
               {
                 key: "phone",
                 header: "Phone",
@@ -90,6 +101,7 @@ export async function Contact({ query, canRecord }: { query: InboxQuery; canReco
                 key: "since",
                 header: all ? "Status" : "Waiting",
                 align: all ? undefined : "end",
+                phone: all ? undefined : ("amount" as const),
                 cell: (row) =>
                   all ? (
                     open(row) ? (

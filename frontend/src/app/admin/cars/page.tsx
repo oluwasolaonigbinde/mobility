@@ -16,6 +16,7 @@ import { requireStaff } from "@/lib/staff/access";
 import { readSourceCounts, sourceCount } from "@/lib/staff/counts";
 import { jobBlocker } from "@/lib/assignments/start-message";
 import { countFigure, shortDay, waitingFor } from "@/lib/staff/format";
+import { NONE } from "@/lib/staff/none";
 import { readQuietTrips } from "@/lib/staff/trips";
 import { startJobAction } from "../assignments/actions";
 import { JobCancelDialog } from "../assignments/job-cancel-dialog";
@@ -198,6 +199,7 @@ async function AllCars({
               caption="Cars"
               rows={page.items}
               rowKey={(car) => car.id}
+              stack="rows"
               empty={<Empty>{q || status ? "No cars match." : "No cars yet."}</Empty>}
               columns={[
                 {
@@ -220,7 +222,7 @@ async function AllCars({
                 {
                   key: "driver",
                   header: "Driver",
-                  cell: (car) => car.driver_profile.full_name ?? "—",
+                  cell: (car) => car.driver_profile.full_name ?? NONE,
                 },
                 {
                   key: "campaign",
@@ -239,12 +241,13 @@ async function AllCars({
                         </span>
                       </>
                     ) : (
-                      "—"
+                      "No campaign"
                     ),
                 },
                 {
                   key: "status",
                   header: "Status",
+                  phone: "amount",
                   cell: (car) => {
                     const look = STATUS[car.status] ?? { label: "Unknown" };
                     return <Chip tone={look.tone}>{look.label}</Chip>;
@@ -253,9 +256,15 @@ async function AllCars({
                 {
                   key: "until",
                   header: "Approved until",
-                  cell: (car) => (
-                    <span className="staff-num">{formatDate(car.approval_valid_until)}</span>
-                  ),
+                  cell: (car) =>
+                    car.approval_valid_until ? (
+                      <span className="staff-num">
+                        <span className="sm:hidden">Approved until </span>
+                        {formatDate(car.approval_valid_until)}
+                      </span>
+                    ) : (
+                      NONE
+                    ),
                 },
               ]}
             />
@@ -360,6 +369,7 @@ async function Tracking({
               caption="Trips not reporting"
               rows={quiet.items}
               rowKey={(trip) => trip.id}
+              stack="rows"
               empty={<Empty>Every trip is reporting its location.</Empty>}
               columns={[
                 {
@@ -374,7 +384,7 @@ async function Tracking({
                     </Link>
                   ),
                 },
-                { key: "car", header: "Car", cell: (trip) => trip.vehicle_plate ?? "—" },
+                { key: "car", header: "Car", cell: (trip) => trip.vehicle_plate ?? NONE },
                 {
                   key: "campaign",
                   header: "Campaign",
@@ -387,15 +397,27 @@ async function Tracking({
                 {
                   key: "started",
                   header: "Started",
-                  cell: (trip) => shortDay(trip.started_at) ?? "—",
+                  cell: (trip) =>
+                    trip.started_at ? (
+                      <>
+                        <span className="sm:hidden">Started </span>
+                        {shortDay(trip.started_at)}
+                      </>
+                    ) : (
+                      NONE
+                    ),
                 },
                 {
                   key: "last",
                   header: "Last location",
-                  cell: (trip) =>
-                    trip.last_location_at
-                      ? `${waitingFor(trip.last_location_at, now)} ago`
-                      : "None",
+                  cell: (trip) => (
+                    <>
+                      <span className="sm:hidden">Last location </span>
+                      {trip.last_location_at
+                        ? `${waitingFor(trip.last_location_at, now)} ago`
+                        : "None"}
+                    </>
+                  ),
                 },
               ]}
             />
@@ -429,6 +451,7 @@ function JobsToStart({
         caption="Jobs to start"
         rows={page.items}
         rowKey={(job) => job.id}
+        stack="rows"
         empty={<Empty>No jobs waiting to start.</Empty>}
         columns={[
           {
@@ -448,13 +471,19 @@ function JobsToStart({
             header: "Driver",
             cell: (job) => job.driver_profile?.full_name ?? "Driver",
           },
-          { key: "car", header: "Car", cell: (job) => job.vehicle?.plate_number ?? "—" },
+          { key: "car", header: "Car", cell: (job) => job.vehicle?.plate_number ?? NONE },
           {
             key: "approved",
             header: "Photos approved",
-            cell: (job) => (
-              <span className="staff-num">{shortDay(job.photos_approved_at) ?? "—"}</span>
-            ),
+            cell: (job) =>
+              job.photos_approved_at ? (
+                <span className="staff-num">
+                  <span className="sm:hidden">Photos approved </span>
+                  {shortDay(job.photos_approved_at)}
+                </span>
+              ) : (
+                NONE
+              ),
           },
           {
             key: "reason",
@@ -515,7 +544,7 @@ function JobsWithProblem({
   const lastDrove = (job: Job) => {
     const flag = job.activity_flags?.find((item) => item.status === "open");
     const at = flag?.last_verified_activity_at;
-    return at ? `${waitingFor(at, now)} ago` : "Not since the job started";
+    return at ? `${waitingFor(at, now)} ago` : "Not driven since the job started";
   };
   return (
     <section
@@ -526,6 +555,7 @@ function JobsWithProblem({
         caption={kind === "inactive" ? "Cars inactive for 7 days" : "Cars whose approval expired"}
         rows={page.items}
         rowKey={(job) => job.id}
+        stack="rows"
         empty={
           <Empty>
             {kind === "inactive" ? "Every car on a job is driving." : "No expired approvals."}
@@ -556,12 +586,33 @@ function JobsWithProblem({
             ),
           },
           ...(kind === "inactive"
-            ? [{ key: "last", header: "Last drove", cell: lastDrove }]
+            ? [
+                {
+                  key: "last",
+                  header: "Last drove",
+                  cell: (job: Job) => {
+                    const last = lastDrove(job);
+                    return last.endsWith(" ago") ? (
+                      <>
+                        <span className="sm:hidden">Last drove </span>
+                        {last}
+                      </>
+                    ) : (
+                      last
+                    );
+                  },
+                },
+              ]
             : [
                 {
                   key: "expired",
                   header: "Expired on",
-                  cell: (job: Job) => formatDate(job.car_approval_valid_until),
+                  cell: (job: Job) => (
+                    <>
+                      <span className="sm:hidden">Expired on </span>
+                      {formatDate(job.car_approval_valid_until)}
+                    </>
+                  ),
                 },
               ]),
           ...(canCancel

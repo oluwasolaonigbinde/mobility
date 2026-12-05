@@ -10,7 +10,8 @@ import { adminValueFailure } from "@/lib/api/admin-read";
 import { createApiClient } from "@/lib/api/client";
 import { getSessionToken } from "@/lib/auth/session";
 import { readSourceCounts, sourceCount } from "@/lib/staff/counts";
-import { moneyFigure, waitingFor } from "@/lib/staff/format";
+import { moneyFigure, shortDay, waitingFor } from "@/lib/staff/format";
+import { NONE } from "@/lib/staff/none";
 import { offsetOf } from "@/lib/staff/query";
 import { WORK_SOURCES } from "@/lib/staff/workspaces";
 import { readOldestAcross, readQueueSource, type QueueTask } from "../work-queue";
@@ -40,6 +41,25 @@ async function describe(source: string, tasks: QueueTask[]): Promise<Row[]> {
 const oldestFirst = (a: Row, b: Row) =>
   Date.parse(a.at) - Date.parse(b.at) || a.key.localeCompare(b.key);
 
+/**
+ * Money out mixes drivers' payments, payout alerts and bank checks: each row says which
+ * kind it is. An automatic run's problem is dated, so it reads as past, not as automatic
+ * payouts being off now.
+ */
+function what(row: Row): string {
+  if (row.source === "failed_payments") return "Driver payment failed";
+  if (row.source === "to_pay") return row.reason.replace(/^To pay · /, "Driver payment to send · ");
+  if (row.source === "payment_alerts") {
+    const words = row.reason.charAt(0).toLowerCase() + row.reason.slice(1);
+    // An alert with no driver is about payouts as a whole (a run, a batch or their health),
+    // not one payment; the date keeps it reading as something that happened then.
+    return row.name === "Automatic payouts"
+      ? `Payouts alert · ${words} on ${shortDay(row.at)}`
+      : `Driver payment · ${words}`;
+  }
+  return row.reason;
+}
+
 /** One ledger for every money list: who, what, how long it has waited, and the amount. */
 const ledger = (now: Date): Column<Row>[] => [
   {
@@ -51,7 +71,7 @@ const ledger = (now: Date): Column<Row>[] => [
       </Link>
     ),
   },
-  { key: "what", header: "What", cell: (row) => row.reason },
+  { key: "what", header: "What", cell: what },
   {
     key: "waiting",
     header: "Waiting",
@@ -65,7 +85,7 @@ const ledger = (now: Date): Column<Row>[] => [
       row.amount ? (
         <span className="staff-num">{moneyFigure(row.amount.value, row.amount.currency)}</span>
       ) : (
-        "—"
+        NONE
       ),
   },
 ];
@@ -241,7 +261,7 @@ async function WaitingList({
         {total ? (
           <>
             {" "}
-            <span className="staff-title-count">{total}</span>
+            <span className="staff-title-count">{total} waiting</span>
           </>
         ) : null}
       </h2>
@@ -269,7 +289,7 @@ async function WaitingList({
         )}
         {rows && more.length ? (
           <p className="staff-list-foot">
-            <span>Show all:</span>
+            <span>Not all shown:</span>
             <span className="flex flex-wrap gap-x-4 gap-y-1">
               {more.map((item) => (
                 <Link
@@ -277,7 +297,8 @@ async function WaitingList({
                   href={`/admin/finance?source=${item.source}`}
                   className="staff-link"
                 >
-                  {WORK_SOURCES[item.source]!.label} <span className="staff-num">{item.total}</span>
+                  {WORK_SOURCES[item.source]!.label}: all{" "}
+                  <span className="staff-num">{item.total}</span>
                 </Link>
               ))}
             </span>

@@ -114,6 +114,7 @@ export function TableToolbar({
   label,
   q,
   searchLabel = "Search",
+  placeholder,
   filters = [],
   dateRange,
   clearHref,
@@ -123,6 +124,8 @@ export function TableToolbar({
   label: string;
   q?: string;
   searchLabel?: string;
+  /** What the search field looks through, when its label alone doesn't say. */
+  placeholder?: string;
   filters?: ToolbarFilter[];
   dateRange?: { from?: string; to?: string; fromLabel?: string; toLabel?: string };
   /** Shown only while a filter is set. */
@@ -156,7 +159,14 @@ export function TableToolbar({
       {q !== undefined ? (
         <label>
           {searchLabel}
-          <input name="q" type="search" defaultValue={q} maxLength={120} autoComplete="off" />
+          <input
+            name="q"
+            type="search"
+            defaultValue={q}
+            maxLength={120}
+            autoComplete="off"
+            placeholder={placeholder}
+          />
         </label>
       ) : null}
       {filters.filter((filter) => !filter.phone).map(select)}

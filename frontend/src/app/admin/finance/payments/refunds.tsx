@@ -5,7 +5,8 @@ import { Pagination } from "@/components/ui/pagination";
 import { adminValueFailure } from "@/lib/api/admin-read";
 import { createApiClient } from "@/lib/api/client";
 import { getSessionToken } from "@/lib/auth/session";
-import { moneyFigure, shortDay } from "@/lib/staff/format";
+import { companyLine, moneyFigure, shortDay } from "@/lib/staff/format";
+import { NONE } from "@/lib/staff/none";
 import { offsetOf } from "@/lib/staff/query";
 import { paymentsHref, type PaymentQuery } from "./query";
 
@@ -31,6 +32,7 @@ export async function Refunds({ query }: { query: PaymentQuery }) {
             caption="Refunds due"
             rows={page.items}
             rowKey={(row) => `${row.campaign_id}:${row.kind}`}
+            stack="rows"
             empty={<Empty>No refunds due.</Empty>}
             columns={[
               {
@@ -45,23 +47,44 @@ export async function Refunds({ query }: { query: PaymentQuery }) {
                   </Link>
                 ),
               },
-              { key: "company", header: "Company", cell: (row) => row.organization_name },
+              {
+                key: "company",
+                header: "Company",
+                cell: (row) =>
+                  companyLine(row.campaign_name, row.organization_name) ?? (
+                    <span className="max-sm:hidden">{row.organization_name}</span>
+                  ),
+              },
               {
                 key: "cancelled",
-                header: "Cancelled",
-                cell: (row) => <span className="staff-num">{shortDay(row.since) ?? "—"}</span>,
+                header: "Cancelled on",
+                cell: (row) =>
+                  row.since ? (
+                    <span className="staff-num">
+                      <span className="sm:hidden">Cancelled </span>
+                      {shortDay(row.since)}
+                    </span>
+                  ) : (
+                    NONE
+                  ),
               },
               {
                 key: "kind",
                 header: "What",
-                cell: (row) => (row.kind === "credit_settlement" ? "Credit payment due" : "Refund"),
+                // On a phone a refund says nothing more: the tab already says so.
+                cell: (row) =>
+                  row.kind === "credit_settlement" ? (
+                    "Credit payment due"
+                  ) : (
+                    <span className="max-sm:hidden">Refund</span>
+                  ),
               },
               {
                 key: "amount",
                 header: "Amount",
                 align: "end",
                 cell: (row) => (
-                  <span className="staff-num">{moneyFigure(row.amount, row.currency) ?? "—"}</span>
+                  <span className="staff-num">{moneyFigure(row.amount, row.currency) ?? NONE}</span>
                 ),
               },
             ]}

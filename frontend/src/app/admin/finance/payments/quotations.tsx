@@ -5,7 +5,7 @@ import { Pagination } from "@/components/ui/pagination";
 import { adminValueFailure } from "@/lib/api/admin-read";
 import { createApiClient } from "@/lib/api/client";
 import { getSessionToken } from "@/lib/auth/session";
-import { shortDay, waitingFor } from "@/lib/staff/format";
+import { companyLine, shortDay, waitingFor } from "@/lib/staff/format";
 import { offsetOf } from "@/lib/staff/query";
 import { paymentsHref, type PaymentQuery } from "./query";
 
@@ -32,6 +32,7 @@ export async function Quotations({ query }: { query: PaymentQuery }) {
             caption="Quotations to send"
             rows={page.items}
             rowKey={(row) => row.id}
+            stack="rows"
             empty={<Empty>No quotations to send.</Empty>}
             columns={[
               {
@@ -46,18 +47,34 @@ export async function Quotations({ query }: { query: PaymentQuery }) {
                   </Link>
                 ),
               },
-              { key: "company", header: "Company", cell: (row) => row.organization_name },
+              {
+                key: "company",
+                header: "Company",
+                // Not again when the campaign's name already starts with it.
+                cell: (row) =>
+                  companyLine(row.campaign_name, row.organization_name) ?? (
+                    <span className="max-sm:hidden">{row.organization_name}</span>
+                  ),
+              },
               {
                 key: "requested",
                 header: "Requested",
-                cell: (row) => <span className="staff-num">{shortDay(row.requested_at)}</span>,
+                cell: (row) => (
+                  <span className="staff-num">
+                    <span className="sm:hidden">Requested </span>
+                    {shortDay(row.requested_at)}
+                  </span>
+                ),
               },
               {
                 key: "waiting",
                 header: "Waiting",
                 align: "end",
                 cell: (row) => (
-                  <span className="staff-num">{waitingFor(row.requested_at, now)}</span>
+                  <span className="staff-num">
+                    <span className="sm:hidden">Waiting </span>
+                    {waitingFor(row.requested_at, now)}
+                  </span>
                 ),
               },
             ]}

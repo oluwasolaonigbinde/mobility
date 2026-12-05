@@ -159,12 +159,12 @@ beforeEach(() => {
   });
 });
 
-it("offers Compliance the approval with Ask for changes under More", async () => {
+it("offers Compliance the approval with Ask for changes named beside it", async () => {
   setup({ status: "pending_review", caps: ["campaigns.review", "campaigns.cancel"] });
   await page();
   expect(screen.getByRole("heading", { name: "PalmPay Wuse" })).toBeVisible();
   // Said once, by the progress line; the breadcrumb names only the list.
-  expect(screen.getAllByText("In review")).toHaveLength(1);
+  expect(screen.getAllByText("In review", { exact: true })).toHaveLength(1);
   expect(screen.getByRole("navigation", { name: "Breadcrumb" })).toHaveTextContent(/^Campaigns$/);
   expect(screen.getByRole("list", { name: "Campaign progress" })).toHaveTextContent(
     "In reviewApprovedActiveEnded",
@@ -174,11 +174,15 @@ it("offers Compliance the approval with Ask for changes under More", async () =>
     "/admin/companies/company",
   );
   expect(screen.getByRole("button", { name: "Approve" })).toBeVisible();
-  fireEvent.click(screen.getByRole("button", { name: /More/ }));
-  const menu = screen.getByRole("menu");
-  expect(within(menu).getByRole("menuitem", { name: "Ask for changes" })).toBeVisible();
+  // One other action: a named button, no More menu.
+  expect(screen.getByRole("button", { name: "Ask for changes" })).toHaveClass(
+    "staff-btn-secondary",
+  );
+  expect(screen.queryByRole("button", { name: /More/ })).toBeNull();
   // Only approved, active or paused campaigns can be cancelled.
-  expect(within(menu).queryByRole("menuitem", { name: "Cancel campaign" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Cancel campaign" })).toBeNull();
+  // A phone names the current stage in words too.
+  expect(screen.getByText("Stage 1 of 4: In review", { exact: false })).toBeInTheDocument();
 });
 
 it("says a budget pause in three words, and keeps the chip for states off the progress line", async () => {
@@ -209,8 +213,8 @@ it("makes production start Operations' main action when the server says it can",
   setup({ caps: ["campaigns.operate", "assignments.manage"] });
   await page();
   expect(screen.getByRole("button", { name: "Start production" })).toBeVisible();
-  fireEvent.click(screen.getByRole("button", { name: /More/ }));
-  expect(screen.getByRole("menuitem", { name: "Find cars" })).toHaveAttribute(
+  expect(screen.queryByRole("button", { name: /More/ })).toBeNull();
+  expect(screen.getByRole("link", { name: "Find cars" })).toHaveAttribute(
     "href",
     `/admin/campaigns/${id}?tab=cars&find=1`,
   );
@@ -534,9 +538,27 @@ describe("opened from a cancellation request", () => {
     setup({ status: "active", caps: ["campaigns.operate", "campaigns.cancel"] });
     withRequest(over);
     await page({ request: requestId });
-    expect(screen.queryByRole("button", { name: "Cancel campaign" })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: /More/ }));
+    // Cancel campaign is then one of the other actions, not an answer to a request.
+    expect(screen.getByRole("button", { name: "Cancel campaign" })).not.toHaveClass(
+      "staff-btn-primary",
+    );
+    expect(screen.queryByRole("button", { name: "Keep running" })).toBeNull();
     expect(screen.queryByRole("menuitem", { name: "Keep running" })).toBeNull();
+  });
+
+  it("keeps two other actions named beside both answers to a cancellation request", async () => {
+    setup({
+      status: "active",
+      caps: ["campaigns.operate", "campaigns.cancel", "assignments.manage"],
+    });
+    withRequest();
+    await page({ request: requestId });
+    expect(screen.getByRole("button", { name: "Cancel campaign" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Keep running" })).toBeVisible();
+    // The two answers are not counted: the two other actions stay named too.
+    expect(screen.getByRole("button", { name: "Start production" })).toBeVisible();
+    expect(screen.getByRole("link", { name: "Find cars" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: /More/ })).toBeNull();
   });
 
   it("finds the open request when the page is opened without one, and shows it", async () => {
