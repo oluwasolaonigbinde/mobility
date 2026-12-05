@@ -546,7 +546,7 @@ describe("opened from a cancellation request", () => {
     expect(screen.queryByRole("menuitem", { name: "Keep running" })).toBeNull();
   });
 
-  it("puts three or more other actions under More, keeping both answers named", async () => {
+  it("keeps two other actions named beside both answers to a cancellation request", async () => {
     setup({
       status: "active",
       caps: ["campaigns.operate", "campaigns.cancel", "assignments.manage"],
@@ -555,12 +555,10 @@ describe("opened from a cancellation request", () => {
     await page({ request: requestId });
     expect(screen.getByRole("button", { name: "Cancel campaign" })).toBeVisible();
     expect(screen.getByRole("button", { name: "Keep running" })).toBeVisible();
-    expect(screen.queryByRole("button", { name: "Start production" })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: /More/ }));
-    expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
-      "Start production",
-      "Find cars",
-    ]);
+    // The two answers are not counted: the two other actions stay named too.
+    expect(screen.getByRole("button", { name: "Start production" })).toBeVisible();
+    expect(screen.getByRole("link", { name: "Find cars" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: /More/ })).toBeNull();
   });
 
   it("finds the open request when the page is opened without one, and shows it", async () => {

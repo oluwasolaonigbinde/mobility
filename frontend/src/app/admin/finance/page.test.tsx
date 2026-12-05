@@ -225,7 +225,7 @@ describe("Finance Dashboard", () => {
         : page([]);
     await open();
     const out = within(screen.getByRole("region", { name: /Money out/ }));
-    expect(out.getByText("Failed automatic run · couldn't be sent on Fri 4 Dec")).toBeVisible();
+    expect(out.getByText("Payouts alert · couldn't be sent on Fri 4 Dec")).toBeVisible();
     expect(out.getByText("Driver payment · paid twice")).toBeVisible();
   });
 

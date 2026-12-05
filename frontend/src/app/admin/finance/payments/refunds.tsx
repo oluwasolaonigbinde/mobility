@@ -50,7 +50,10 @@ export async function Refunds({ query }: { query: PaymentQuery }) {
               {
                 key: "company",
                 header: "Company",
-                cell: (row) => companyLine(row.campaign_name, row.organization_name),
+                cell: (row) =>
+                  companyLine(row.campaign_name, row.organization_name) ?? (
+                    <span className="max-sm:hidden">{row.organization_name}</span>
+                  ),
               },
               {
                 key: "cancelled",

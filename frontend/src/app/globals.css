@@ -3372,6 +3372,13 @@ a.staff-tile-body {
   .staff-toolbar:has(> label > input[type="search"]) > .staff-toolbar-actions {
     order: 1;
   }
+  /* The first line ends after the buttons, so no other filter squeezes the search field. */
+  .staff-toolbar:has(> label > input[type="search"])::after {
+    content: "";
+    order: 1;
+    flex: 0 0 100%;
+    margin-top: -12px;
+  }
   .staff-toolbar:has(> label > input[type="search"]) > label:not(:has(> input[type="search"])),
   .staff-toolbar:has(> label > input[type="search"]) > .staff-toolbar-more > label {
     order: 2;

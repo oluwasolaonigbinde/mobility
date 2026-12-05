@@ -42,7 +42,7 @@ const oldestFirst = (a: Row, b: Row) =>
   Date.parse(a.at) - Date.parse(b.at) || a.key.localeCompare(b.key);
 
 /**
- * Money out mixes drivers' payments, automatic runs and bank checks: each row says which
+ * Money out mixes drivers' payments, payout alerts and bank checks: each row says which
  * kind it is. An automatic run's problem is dated, so it reads as past, not as automatic
  * payouts being off now.
  */
@@ -51,9 +51,10 @@ function what(row: Row): string {
   if (row.source === "to_pay") return row.reason.replace(/^To pay · /, "Driver payment to send · ");
   if (row.source === "payment_alerts") {
     const words = row.reason.charAt(0).toLowerCase() + row.reason.slice(1);
-    // The queue names an alert with no driver "Automatic payouts": one about a whole run.
+    // An alert with no driver is about payouts as a whole (a run, a batch or their health),
+    // not one payment; the date keeps it reading as something that happened then.
     return row.name === "Automatic payouts"
-      ? `Failed automatic run · ${words} on ${shortDay(row.at)}`
+      ? `Payouts alert · ${words} on ${shortDay(row.at)}`
       : `Driver payment · ${words}`;
   }
   return row.reason;

@@ -284,7 +284,7 @@ export default async function CampaignPage({
     return dialog ? [{ kind: "dialog", ...dialog }] : [];
   });
   // Up to two other actions are named buttons; three or more go under More.
-  const menu = moreItems.length + (answers ? 1 : 0) >= 3;
+  const menu = moreItems.length >= 3;
   const status = CAMPAIGN_STATUS[campaign.status] ?? { label: "Unknown" };
   const stops = campaignStops(campaign);
   const stageAt = stops?.findIndex((stop) => stop.state === "current") ?? -1;

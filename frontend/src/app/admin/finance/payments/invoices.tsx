@@ -47,7 +47,7 @@ export function InvoiceTable({
           cell: (row) => (
             <Link
               href={`/admin/campaigns/${row.campaign_id}?tab=money`}
-              className="staff-row-link font-medium whitespace-nowrap"
+              className="staff-row-link font-medium sm:whitespace-nowrap"
             >
               {row.invoice_number ?? "Invoice"}
             </Link>
@@ -59,7 +59,10 @@ export function InvoiceTable({
                 key: "company",
                 header: "Company",
                 // Not again when the campaign's name already starts with it.
-                cell: (row: Invoice) => companyLine(row.campaign_name, row.organization_name),
+                cell: (row: Invoice) =>
+                  companyLine(row.campaign_name, row.organization_name) ?? (
+                    <span className="max-sm:hidden">{row.organization_name}</span>
+                  ),
               },
             ]
           : []),
@@ -221,7 +224,10 @@ export async function Invoices({
               {
                 key: "company",
                 header: "Company",
-                cell: (row) => companyLine(row.campaign_name, row.organization_name),
+                cell: (row) =>
+                  companyLine(row.campaign_name, row.organization_name) ?? (
+                    <span className="max-sm:hidden">{row.organization_name}</span>
+                  ),
               },
               {
                 key: "accepted",
