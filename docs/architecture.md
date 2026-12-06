@@ -5198,3 +5198,10 @@ Money semantics outside D164 are unchanged. Launch gates are unchanged.
 - §1.2/§23 (amends D130): the advertiser invite lasts 7 days; staff are offered an invite only when the login is none or expired; the server's replacement and revocation of an older invite are unchanged. The invite email states no duration.
 - Shared UI: every dialog has a corner Close (X); form controls are 16px on phones; staff phone titles, row text and spacing are set in the staff styles. Desktop layout is unchanged apart from company names shown as links, named buttons on the company page and the X.
 - §9: the only contract change is the default `message` of `AdvertiserLoginInviteRead` ("It works once, for 7 days."); `openapi.json`, the snapshot and `schema.d.ts` moved together. No migration, no new endpoint. Launch gates are unchanged.
+
+## Amendment / changelog 1.193 - REQ-355 (every staff department on a phone, 5 Dec 2026)
+
+- §27 staff screens, presentation only (no API, rule, money or access change). Under 640px: staff lists are two-line rows (`DataTable stack="rows"`), the lead name that opens a record is link-coloured with a chevron, filter chips scroll on one line, figure tiles sit two per row, a list's search field and its Search button share the first line, the page header names the department above a title that does not, and the Feedback button on `/admin` is a 44px round button with page padding that lets the last row scroll clear of it.
+- Record actions: up to two secondary actions are named buttons and three or more go under More (`lib/staff/named-actions.tsx`), on campaign and driver pages and on a driver's cars; the two answers to an open cancellation request are not counted.
+- Customer Service Inbox: each conversation row shows the name with a Driver or Company tag, the age, the topic in words and two lines of the message; every existing filter is kept.
+- Finance dashboard "Money out" rows say what kind they are; an alert with no named driver reads "Payouts alert · … on <day>".

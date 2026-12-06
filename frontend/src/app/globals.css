@@ -3341,17 +3341,14 @@ a.staff-tile-body {
   .staff-table[data-stack]
     :is(td:not([data-label]), td[data-part="lead"])
     a.staff-row-link:not([data-row-link])::after {
-    content: "";
-    display: inline-block;
-    width: 1em;
-    height: 1em;
-    margin-left: 4px;
-    vertical-align: -0.15em;
+    /* A no-break space carries the chevron, so it never wraps onto a line of its own. */
+    content: "\00a0";
+    padding-left: 1em;
     background: currentColor;
     -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9 6 6 6-6 6'/%3E%3C/svg%3E")
-      center / contain no-repeat;
+      right center / 1em 1em no-repeat;
     mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9 6 6 6-6 6'/%3E%3C/svg%3E")
-      center / contain no-repeat;
+      right center / 1em 1em no-repeat;
   }
 
   /* The last row scrolls clear of the round Feedback button (44px, 16px from the bottom). */

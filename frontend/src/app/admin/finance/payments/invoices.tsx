@@ -47,7 +47,7 @@ export function InvoiceTable({
           cell: (row) => (
             <Link
               href={`/admin/campaigns/${row.campaign_id}?tab=money`}
-              className="staff-row-link font-medium sm:whitespace-nowrap"
+              className="staff-row-link font-medium whitespace-nowrap"
             >
               {row.invoice_number ?? "Invoice"}
             </Link>
@@ -84,7 +84,6 @@ export function InvoiceTable({
           key: "total",
           header: "Total",
           align: "end",
-          phone: "amount",
           cell: (row) => (
             <span className={cancelled(row) ? "text-muted font-normal" : undefined}>
               {money(row.gross_amount, row.currency)}
@@ -106,6 +105,8 @@ export function InvoiceTable({
         {
           key: "state",
           header: "Status",
+          // On a phone the status ends line one; both amounts sit together on line two.
+          phone: "amount",
           cell: (row) => {
             const state = invoiceState(row.state);
             return <Chip tone={state.tone}>{state.label}</Chip>;
