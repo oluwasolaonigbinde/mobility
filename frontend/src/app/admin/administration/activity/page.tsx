@@ -136,7 +136,7 @@ export default async function ActivityPage({ searchParams }: { searchParams: Pro
                   event.actor_departments?.length ? (
                     <DepartmentChips departments={event.actor_departments} />
                   ) : (
-                    <span className="text-muted">—</span>
+                    <span className="text-muted max-sm:hidden">—</span>
                   ),
               },
               {

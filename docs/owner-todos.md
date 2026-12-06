@@ -161,10 +161,31 @@ and remind the owner of the open ones at each update. Last updated 3 Dec 2026.
     refused, with no credit: Finance returns the extra from the bank. The
     bank's reason for a failed payment is stored and shown. Payments still
     sending are checked every hour.
+- [ ] **REQ-355 seen but not changed (5 Dec 2026).** Each needs a data or
+  rule decision, not a screen fix.
+  - **Overview vs menu count:** the Overview says Customer Service has 8
+    waiting; the menu badge says 4.
+  - **A car shown Active with no approval date** (GWA-592-TV in the demo
+    data).
+  - **Tab counts that differ from the rows shown:** Driver payouts
+    "Problems 3" opens on one failed payment; Advertiser payments
+    "Received 3" lists every receipt.
+  - **Same campaign twice on Operations Today** when it has both a change
+    request and a cancellation request; the row says "Cancellation asked"
+    while the filter says "Cancellation requests".
+  - **No action on some rows:** applied drivers, quotations, refunds,
+    suspended and invited staff can only be opened, not acted on from the
+    list.
+  - **Wording left alone because the meaning was not certain:** "Jobs to
+    start", "Production", "Moved from automatic", "New bank account",
+    "Paused by budget", "Funding to approve", "Needs you", "Mark followed
+    up", "Recalculate a trip".
+  - **System page mixes** health alerts with the trip recalculation tool.
+  - **One dialog test is unsteady in CI** (`action-dialog-fields.test.tsx`,
+    Escape while saving); it failed once and passed on the next run.
+
 - [ ] **REQ-354 follow-ups (4 Dec 2026).** None blocks; decide whether any
   is worth doing.
-  - **Other departments on a phone:** Finance, Operations, Compliance and
-    Super Admin have not had the same phone walk-through as Customer Service.
   - **No hand-over of a complaint** to Finance or Compliance inside the
     system; only cancellation requests move between departments.
   - **Lost invite email:** staff cannot send an invite again until the first

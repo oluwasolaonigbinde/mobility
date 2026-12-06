@@ -201,7 +201,7 @@ describe("Finance Dashboard", () => {
     await open();
     const inward = within(screen.getByRole("region", { name: /Money in/ }));
     expect(screen.getByRole("heading", { name: "Money in 14 waiting" })).toBeVisible();
-    expect(inward.getByRole("link", { name: "Paused by budget: all 14" })).toHaveAttribute(
+    expect(inward.getByRole("link", { name: "Paused by budget (14)" })).toHaveAttribute(
       "href",
       "/admin/finance?source=budget_paused",
     );

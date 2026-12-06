@@ -8,6 +8,7 @@ import { DataTable, type Column } from "@/components/staff/data-table";
 import { Empty } from "@/components/staff/states";
 import { formatMoney } from "@/lib/format";
 import { shortDay } from "@/lib/staff/format";
+import { NONE } from "@/lib/staff/none";
 import { TOO_MANY_PAYMENTS, payPlan, payReason, type PayRow } from "@/lib/staff/payouts";
 import { payAction } from "./actions";
 
@@ -107,7 +108,17 @@ export function ToPayTable({
     {
       key: "since",
       header: "Since",
-      cell: (row) => <span className="staff-num">{shortDay(row.oldest_at) ?? "—"}</span>,
+      cell: (row) => {
+        const day = shortDay(row.oldest_at);
+        return day ? (
+          <span className="staff-num">
+            <span className="sm:hidden">Since </span>
+            {day}
+          </span>
+        ) : (
+          NONE
+        );
+      },
     },
     {
       key: "why",

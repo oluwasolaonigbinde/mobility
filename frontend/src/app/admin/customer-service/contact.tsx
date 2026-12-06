@@ -110,7 +110,10 @@ export async function Contact({ query, canRecord }: { query: InboxQuery; canReco
                       `${outcomeWords(row.completion_outcome)} · ${shortDay(row.completed_at) ?? ""}`
                     )
                   ) : (
-                    <span className="staff-num">{waitingFor(row.created_at, now)}</span>
+                    <span className="staff-num">
+                      <span className="sm:hidden">Waiting </span>
+                      {waitingFor(row.created_at, now)}
+                    </span>
                   ),
               },
               ...(canRecord

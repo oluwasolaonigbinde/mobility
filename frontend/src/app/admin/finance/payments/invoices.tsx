@@ -47,7 +47,7 @@ export function InvoiceTable({
           cell: (row) => (
             <Link
               href={`/admin/campaigns/${row.campaign_id}?tab=money`}
-              className="staff-row-link font-medium sm:whitespace-nowrap"
+              className="staff-row-link font-medium whitespace-nowrap"
             >
               {row.invoice_number ?? "Invoice"}
             </Link>
@@ -84,11 +84,16 @@ export function InvoiceTable({
           key: "total",
           header: "Total",
           align: "end",
-          phone: "amount",
           cell: (row) => (
-            <span className={cancelled(row) ? "text-muted font-normal" : undefined}>
-              {money(row.gross_amount, row.currency)}
-              <span className="sm:hidden"> total</span>
+            // On a phone both amounts are one item on a line of their own, so they never split.
+            <span className={`grid ${cancelled(row) ? "text-muted font-normal" : ""}`}>
+              <span>
+                {money(row.gross_amount, row.currency)}
+                <span className="sm:hidden">
+                  {" total · "}
+                  {money(row.paid_amount, row.currency)} paid
+                </span>
+              </span>
             </span>
           ),
         },
@@ -97,15 +102,16 @@ export function InvoiceTable({
           header: "Paid",
           align: "end",
           cell: (row) => (
-            <span className={cancelled(row) ? "text-muted" : undefined}>
+            <span className={`max-sm:hidden ${cancelled(row) ? "text-muted" : ""}`}>
               {money(row.paid_amount, row.currency)}
-              <span className="sm:hidden"> paid</span>
             </span>
           ),
         },
         {
           key: "state",
           header: "Status",
+          // On a phone the status ends line one; both amounts sit together on line two.
+          phone: "amount",
           cell: (row) => {
             const state = invoiceState(row.state);
             return <Chip tone={state.tone}>{state.label}</Chip>;

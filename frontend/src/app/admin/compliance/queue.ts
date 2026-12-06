@@ -132,7 +132,11 @@ const readers: Record<ReviewKind, Reader> = {
       id: row.id,
       kind: "trips",
       name: row.driver_name ?? "Driver",
-      what: [row.campaign_name, row.trip_started_at ? `Trip ${shortDay(row.trip_started_at)}` : ""]
+      // No-break spaces keep "Trip Tue 1 Dec" on one line when the row wraps.
+      what: [
+        row.campaign_name,
+        row.trip_started_at ? `Trip ${shortDay(row.trip_started_at)}`.replace(/ /g, "\u00a0") : "",
+      ]
         .filter(Boolean)
         .join(" · "),
       href: `/admin/compliance/trips/${row.id}`,

@@ -148,7 +148,7 @@ it("links artwork to its campaign and names photos and trips with fallbacks", as
   expect(trips?.items[0]).toMatchObject({ name: "Driver", what: "", due: undefined });
   expect(trips?.items[1]).toMatchObject({
     name: "Ada Obi",
-    what: "Wuse Blitz · Trip Fri 6 Nov",
+    what: "Wuse Blitz · Trip\u00a0Fri\u00a06\u00a0Nov",
     due: "2026-11-09T09:00:00Z",
   });
 });

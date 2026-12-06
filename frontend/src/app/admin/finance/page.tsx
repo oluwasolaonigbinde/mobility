@@ -289,16 +289,20 @@ async function WaitingList({
         )}
         {rows && more.length ? (
           <p className="staff-list-foot">
-            <span>Not all shown:</span>
-            <span className="flex flex-wrap gap-x-4 gap-y-1">
+            {/* One phrase with its links: "See all waiting: To pay (12)". */}
+            <span className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+              <span>See all waiting:</span>
               {more.map((item) => (
                 <Link
                   key={item.source}
                   href={`/admin/finance?source=${item.source}`}
                   className="staff-link"
                 >
-                  {WORK_SOURCES[item.source]!.label}: all{" "}
-                  <span className="staff-num">{item.total}</span>
+                  {/* One piece of text: the link's flex gap would split "(12)". */}
+                  <span>
+                    {WORK_SOURCES[item.source]!.label} (
+                    <span className="staff-num">{item.total}</span>)
+                  </span>
                 </Link>
               ))}
             </span>
