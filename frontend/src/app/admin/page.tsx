@@ -149,7 +149,7 @@ function Summary({ summary }: { summary: OverviewSummary }) {
                             {/* On a phone each count and its label are one tappable box. */}
                             <Link
                               href={source.href}
-                              className="text-muted hover:text-amber-soft max-sm:border-edge max-sm:bg-raised text-[0.8125rem] underline-offset-[3px] hover:underline max-sm:inline-flex max-sm:min-h-9 max-sm:items-center max-sm:rounded-md max-sm:border max-sm:px-2.5"
+                              className="text-muted hover:text-amber-soft max-sm:border-edge max-sm:bg-raised text-[0.8125rem] underline-offset-[3px] hover:underline max-sm:inline-flex max-sm:min-h-9 max-sm:items-center max-sm:gap-1.5 max-sm:rounded-md max-sm:border max-sm:px-2.5"
                             >
                               {source.label}{" "}
                               <span className="text-ink font-semibold tabular-nums">

@@ -63,6 +63,7 @@ export async function Enquiries({ query, canManage }: { query: InboxQuery; canMa
             caption="Enquiries"
             rows={page.items}
             rowKey={(row) => row.id}
+            stack="rows"
             empty={<Empty>{q ? `No match for "${q}".` : EMPTY[status]}</Empty>}
             columns={[
               {
@@ -87,13 +88,19 @@ export async function Enquiries({ query, canManage }: { query: InboxQuery; canMa
               {
                 key: "contact",
                 header: "Contact",
-                cell: (row) => <span data-feedback-private>{row.contact_name}</span>,
+                cell: (row) => (
+                  <>
+                    <span className="sm:hidden">Contact </span>
+                    <span data-feedback-private>{row.contact_name}</span>
+                  </>
+                ),
               },
               {
                 key: "received",
                 header: status === "new" ? "Waiting" : "Received",
                 cell: (row) => (
                   <span className="staff-num">
+                    <span className="sm:hidden">{status === "new" ? "Waiting " : "Received "}</span>
                     {status === "new" ? waitingFor(row.created_at, now) : shortDay(row.created_at)}
                   </span>
                 ),

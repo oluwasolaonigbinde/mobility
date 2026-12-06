@@ -23,6 +23,7 @@ import { requireStaff } from "@/lib/staff/access";
 import { readActivity } from "@/lib/staff/activity";
 import { documentKinds, documentLabel, reasonWords } from "@/lib/staff/documents";
 import { moneyFigure, shortDay } from "@/lib/staff/format";
+import { NONE } from "@/lib/staff/none";
 import { oneOf } from "@/lib/staff/query";
 import { DRIVER_STAGE_WORDS, driverStops } from "@/lib/staff/driver-stages";
 import { NamedActions } from "@/lib/staff/named-actions";
@@ -733,6 +734,7 @@ async function CarsTab({
             caption="Cars"
             rows={page.items}
             rowKey={(car) => car.id}
+            stack="rows"
             empty={<Empty>No cars yet.</Empty>}
             columns={[
               {
@@ -744,15 +746,26 @@ async function CarsTab({
                 key: "car",
                 header: "Car",
                 cell: (car) =>
-                  [car.make, car.model, car.year, car.color].filter(Boolean).join(" · ") || "—",
+                  [car.make, car.model, car.year, car.color].filter(Boolean).join(" · ") || NONE,
               },
-              { key: "status", header: "Status", cell: (car) => look(CAR, car.status) },
+              {
+                key: "status",
+                header: "Status",
+                phone: "amount" as const,
+                cell: (car) => look(CAR, car.status),
+              },
               {
                 key: "until",
                 header: "Approved until",
-                cell: (car) => (
-                  <span className="staff-num">{formatDate(car.approval_valid_until)}</span>
-                ),
+                cell: (car) =>
+                  car.approval_valid_until ? (
+                    <span className="staff-num">
+                      <span className="sm:hidden">Approved until </span>
+                      {formatDate(car.approval_valid_until)}
+                    </span>
+                  ) : (
+                    NONE
+                  ),
               },
               ...(canManage
                 ? [

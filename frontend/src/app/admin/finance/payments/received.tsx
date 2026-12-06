@@ -160,18 +160,27 @@ export async function Received({ query }: { query: PaymentQuery }) {
               {
                 key: "company",
                 header: "Company",
-                phone: "lead",
-                cell: (row) => row.organization_name,
+                // Not again on a phone when every campaign's name already starts with it.
+                cell: (row) =>
+                  row.campaigns.length &&
+                  row.campaigns.every(
+                    (campaign) => !companyLine(campaign.name, row.organization_name),
+                  ) ? (
+                    <span className="max-sm:hidden">{row.organization_name}</span>
+                  ) : (
+                    row.organization_name
+                  ),
               },
               {
                 key: "campaign",
                 header: "Campaign",
+                // On a phone the row leads with what it opens: the campaign.
+                phone: "lead",
                 cell: (row) =>
                   row.campaigns.length ? (
                     <span className="grid">
                       {row.campaigns.map((campaign) => (
                         <span key={campaign.id}>
-                          {/* A plain link here: the row leads with the company. */}
                           <Link
                             href={`/admin/campaigns/${campaign.id}?tab=money`}
                             className="staff-link"

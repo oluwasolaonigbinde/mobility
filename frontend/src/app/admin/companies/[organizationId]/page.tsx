@@ -329,8 +329,9 @@ function actionDialogs(
   };
 }
 
+/** "A · B · C"; a no-break space keeps each "·" with the item after it when the line wraps. */
 function joined(...parts: (string | null | undefined)[]): string | undefined {
-  return parts.filter(Boolean).join(" · ") || undefined;
+  return parts.filter(Boolean).join(" \u00b7\u00a0") || undefined;
 }
 
 function Overview({

@@ -7,6 +7,7 @@ import { createApiClient } from "@/lib/api/client";
 import { getSessionToken } from "@/lib/auth/session";
 import { formatMoney } from "@/lib/format";
 import { shortDay } from "@/lib/staff/format";
+import { NONE } from "@/lib/staff/none";
 import type { PayoutLine } from "@/lib/staff/payouts";
 import { offsetOf, oneOf, searchOf } from "@/lib/staff/query";
 import { payoutsHref, type PayoutQuery } from "./query";
@@ -107,6 +108,7 @@ export async function Paid({ query }: { query: PayoutQuery }) {
                     <span>{row.campaign_name ?? "Trip pay"}</span>
                     {row.trip_day ? (
                       <span className="staff-sub staff-num">
+                        <span className="sm:hidden">Trip day </span>
                         {shortDay(`${row.trip_day}T12:00:00+01:00`)}
                       </span>
                     ) : null}
@@ -116,16 +118,31 @@ export async function Paid({ query }: { query: PayoutQuery }) {
               {
                 key: "date",
                 header: sending ? "Sent" : "Paid",
-                cell: (row) => (
-                  <span className="staff-num">
-                    {shortDay(sending ? row.sent_at : row.paid_at) ?? (sending ? "Not yet" : "—")}
-                  </span>
-                ),
+                cell: (row) => {
+                  const day = shortDay(sending ? row.sent_at : row.paid_at);
+                  if (!day) return sending ? "Not sent yet" : NONE;
+                  return (
+                    <span className="staff-num">
+                      <span className="sm:hidden">{sending ? "Sent " : "Paid "}</span>
+                      {day}
+                    </span>
+                  );
+                },
               },
               {
                 key: "by",
                 header: "By",
-                cell: (row) => (row.automatic ? "Automatic" : (row.by_name ?? "—")),
+                cell: (row) =>
+                  row.automatic ? (
+                    "Automatic"
+                  ) : row.by_name ? (
+                    <>
+                      <span className="sm:hidden">By </span>
+                      {row.by_name}
+                    </>
+                  ) : (
+                    NONE
+                  ),
               },
               {
                 key: "amount",

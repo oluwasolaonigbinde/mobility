@@ -929,17 +929,20 @@ h2.staff-record-title {
 }
 
 /* Tables */
-/* A tab row with tabs out of sight fades on that side, so there is clearly more. The fade is
+/* A tab or chip row with items out of sight fades on that side, so there is clearly more. The fade is
    no wider than a tab's own padding, so a tab in view is never reduced to its count. */
-.staff-tabs[data-more="end"] {
+.staff-tabs[data-more="end"],
+.staff-chip-row[data-more="end"] {
   -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 16px), transparent);
   mask-image: linear-gradient(to right, #000 calc(100% - 16px), transparent);
 }
-.staff-tabs[data-more="start"] {
+.staff-tabs[data-more="start"],
+.staff-chip-row[data-more="start"] {
   -webkit-mask-image: linear-gradient(to left, #000 calc(100% - 16px), transparent);
   mask-image: linear-gradient(to left, #000 calc(100% - 16px), transparent);
 }
-.staff-tabs[data-more="both"] {
+.staff-tabs[data-more="both"],
+.staff-chip-row[data-more="both"] {
   -webkit-mask-image: linear-gradient(
     to right,
     transparent,
@@ -1652,7 +1655,9 @@ a.staff-stop:hover .staff-stop-name {
     font-size: 0.8125rem;
     color: var(--color-muted);
   }
-  .staff-table[data-stack] td:has(> div:empty) {
+  .staff-table[data-stack] td:has(> div:empty),
+  .staff-table[data-stack] td:has(> div > .max-sm\:hidden:only-child) {
+    /* A cell that shows nothing on a phone takes no room or gap. */
     display: none;
   }
   .staff-table[data-stack] td:not([data-label]) {
@@ -1683,7 +1688,9 @@ a.staff-stop:hover .staff-stop-name {
   .staff-table[data-stack="rows"] tr {
     display: flex;
     flex-wrap: wrap;
-    align-items: center;
+    /* Every item hangs from its first line, so a two-line fact never pushes the next one to
+       mid-height and the amount sits level with the name. */
+    align-items: baseline;
     gap: 2px 12px;
   }
   .staff-table[data-stack="rows"] tr::before {
@@ -1700,6 +1707,14 @@ a.staff-stop:hover .staff-stop-name {
   }
   .staff-table[data-stack="rows"] td[data-part="pick"] {
     flex: none;
+    width: 18px;
+  }
+  /* The tick box hangs in the row's left margin, so the facts line up under the name. */
+  .staff-table[data-stack="rows"] tr:has(td[data-part="pick"]) {
+    padding-left: calc(16px + 18px + 12px);
+  }
+  .staff-table[data-stack="rows"] td[data-part="pick"] {
+    margin-left: calc(-18px - 12px);
   }
   .staff-table[data-stack="rows"] td[data-part="lead"] {
     flex: 1 1 0;
@@ -1714,6 +1729,12 @@ a.staff-stop:hover .staff-stop-name {
     order: 3;
     color: var(--color-muted);
     font-size: 0.8125rem;
+  }
+  /* A fact of more than one line (a name over a date, a progress bar) has a line of its own,
+     so the short facts after it always start on the next line, whatever the name's length. */
+  .staff-table[data-stack="rows"]
+    td[data-part="fact"]:has(:is(.staff-sub, .grid, .staff-progress)) {
+    flex-basis: 100%;
   }
   .staff-table[data-stack="rows"] td[data-part="action"] {
     order: 4;
@@ -3340,7 +3361,8 @@ a.staff-tile-body {
   }
   .staff-table[data-stack]
     :is(td:not([data-label]), td[data-part="lead"])
-    a.staff-row-link:not([data-row-link])::after {
+    a.staff-row-link:not([data-row-link])::after,
+  .staff-table[data-stack="rows"] td[data-part="lead"] a.staff-link::after {
     /* A no-break space carries the chevron, so it never wraps onto a line of its own. */
     content: "\00a0";
     padding-left: 1em;
@@ -3380,6 +3402,12 @@ a.staff-tile-body {
   .staff-toolbar:has(> label > input[type="search"]) > .staff-toolbar-more > label {
     order: 2;
     flex: 1 1 40%;
+  }
+
+  /* A filter bar's only filter, a select, spans the line like the search field does. */
+  .staff-toolbar > label:only-of-type:has(> select) {
+    flex: 1 1 100%;
+    max-width: none;
   }
 
   /* Filter chips stay on one line that scrolls sideways. */
