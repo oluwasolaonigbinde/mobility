@@ -85,9 +85,15 @@ export function InvoiceTable({
           header: "Total",
           align: "end",
           cell: (row) => (
-            <span className={cancelled(row) ? "text-muted font-normal" : undefined}>
-              {money(row.gross_amount, row.currency)}
-              <span className="sm:hidden"> total</span>
+            // On a phone both amounts are one item on a line of their own, so they never split.
+            <span className={`grid ${cancelled(row) ? "text-muted font-normal" : ""}`}>
+              <span>
+                {money(row.gross_amount, row.currency)}
+                <span className="sm:hidden">
+                  {" total · "}
+                  {money(row.paid_amount, row.currency)} paid
+                </span>
+              </span>
             </span>
           ),
         },
@@ -96,9 +102,8 @@ export function InvoiceTable({
           header: "Paid",
           align: "end",
           cell: (row) => (
-            <span className={cancelled(row) ? "text-muted" : undefined}>
+            <span className={`max-sm:hidden ${cancelled(row) ? "text-muted" : ""}`}>
               {money(row.paid_amount, row.currency)}
-              <span className="sm:hidden"> paid</span>
             </span>
           ),
         },

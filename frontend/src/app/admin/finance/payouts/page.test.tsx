@@ -418,7 +418,7 @@ describe("Paid", () => {
     await open({ tab: "paid", status: "sending" });
     const row = screen.getByRole("row", { name: /Emeka Nwankwo/ });
     expect(row).toHaveTextContent("Trip pay");
-    expect(row).toHaveTextContent("Not sent yet");
+    expect(row).toHaveTextContent("Not yet");
     expect(row).toHaveTextContent("—");
     document.body.innerHTML = "";
     replies["/payout-lines"] = () => ({ items: [], total: 0 });

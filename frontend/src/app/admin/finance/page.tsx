@@ -289,9 +289,9 @@ async function WaitingList({
         )}
         {rows && more.length ? (
           <p className="staff-list-foot">
-            {/* One phrase with its links: "More waiting: To pay (12)". */}
+            {/* One phrase with its links: "See all waiting: To pay (12)". */}
             <span className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
-              <span>More waiting:</span>
+              <span>See all waiting:</span>
               {more.map((item) => (
                 <Link
                   key={item.source}

@@ -160,9 +160,9 @@ export async function Received({ query }: { query: PaymentQuery }) {
               {
                 key: "company",
                 header: "Company",
-                // Not again on a phone when every campaign's name already starts with it.
+                // Not again on a phone when every campaign's name already starts with it, or
+                // when there is no campaign and the company leads the row instead.
                 cell: (row) =>
-                  row.campaigns.length &&
                   row.campaigns.every(
                     (campaign) => !companyLine(campaign.name, row.organization_name),
                   ) ? (
@@ -191,7 +191,10 @@ export async function Received({ query }: { query: PaymentQuery }) {
                       ))}
                     </span>
                   ) : (
-                    NONE
+                    <>
+                      <span className="font-medium sm:hidden">{row.organization_name}</span>
+                      {NONE}
+                    </>
                   ),
               },
               {

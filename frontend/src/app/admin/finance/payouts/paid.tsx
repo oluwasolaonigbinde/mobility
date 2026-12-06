@@ -120,10 +120,11 @@ export async function Paid({ query }: { query: PayoutQuery }) {
                 header: sending ? "Sent" : "Paid",
                 cell: (row) => {
                   const day = shortDay(sending ? row.sent_at : row.paid_at);
-                  if (!day) return sending ? "Not sent yet" : NONE;
+                  if (!day) return sending ? <span className="max-sm:hidden">Not yet</span> : NONE;
                   return (
                     <span className="staff-num">
-                      <span className="sm:hidden">{sending ? "Sent " : "Paid "}</span>
+                      {/* A payment being sent carries the day its batch was approved. */}
+                      <span className="sm:hidden">{sending ? "Approved " : "Paid "}</span>
                       {day}
                     </span>
                   );
