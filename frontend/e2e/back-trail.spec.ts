@@ -278,8 +278,9 @@ test("sign-out forgets the trail and a second sign-in in the same tab starts a n
   await page.getByLabel("Password").fill("DemoAdmin12345!");
   await page.getByRole("button", { name: "Sign in" }).click();
   await page.waitForURL("**/admin");
+  // The new trail is written once the page has loaded, a moment after the address changes.
+  await expect.poll(() => trailKeys(page)).toHaveLength(1);
   const keys = await trailKeys(page);
-  expect(keys).toHaveLength(1);
   expect(keys[0]).not.toBe(first);
 
   // Nothing from the first sign-in leads anywhere: a record opened here has its fixed list.
@@ -289,6 +290,9 @@ test("sign-out forgets the trail and a second sign-in in the same tab starts a n
   // Signed in again without signing out (another login in this tab): a new key again.
   await page.context().clearCookies();
   await loginAsAdmin(page);
+  await expect
+    .poll(async () => (await trailKeys(page)).filter((key) => key !== keys[0]))
+    .toHaveLength(1);
   const again = await trailKeys(page);
   expect(again).toHaveLength(1);
   expect(again[0]).not.toBe(keys[0]);

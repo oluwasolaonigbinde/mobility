@@ -62,7 +62,7 @@ def test_invoice_read_reports_gateway_and_return_url_readiness(
         billing, "adjusted_invoice_obligation", AsyncMock(return_value=Decimal(100))
     )
     session = SimpleNamespace(scalars=AsyncMock(return_value=[]))
-    invoice = InvoiceRead.model_construct(id=uuid4())
+    invoice = InvoiceRead.model_construct(id=uuid4(), status="issued")
     result = asyncio.run(billing._invoice_read(session, invoice, settings))
     assert result.online_payment_available is available
 

@@ -9,7 +9,7 @@ import {
   useEffect,
   useMemo,
   useRef,
-  useState,
+  useSyncExternalStore,
   type ReactNode,
 } from "react";
 import { DRIVER_SESSION_CHANNEL } from "@/components/driver/logout-button";
@@ -37,9 +37,6 @@ const RESTORE_MS = 2000;
 const SAVE_MS = 250;
 
 interface BackTrailValue {
-  /** The page the origin was worked out for, so a page never shows its predecessor's. */
-  page?: string;
-  origin?: TrailEntry;
   /** Opens the entry's page; false when its address is not a staff page (nothing happens). */
   goBack: (entry: TrailEntry) => boolean;
   /** The page on `page` (its path) said "This belongs to …". */
@@ -48,15 +45,46 @@ interface BackTrailValue {
 
 const BackTrailContext = createContext<BackTrailValue | null>(null);
 
+/** The page the origin was worked out for, so a page never shows its predecessor's. */
+interface View {
+  page: string;
+  origin?: TrailEntry;
+}
+
+/**
+ * The current page's origin, told to the Back links that watch it. Deliberately not in the
+ * context above: a context value that changes on arrival, while the page below is still
+ * arriving from the server, makes React discard the server's page and render it again.
+ */
+let view: View | undefined;
+const watchers = new Set<() => void>();
+function show(next: View | undefined) {
+  view = next;
+  for (const tell of watchers) tell();
+}
+const watch = (tell: () => void) => {
+  watchers.add(tell);
+  return () => {
+    watchers.delete(tell);
+  };
+};
+const useView = () =>
+  useSyncExternalStore(
+    watch,
+    () => view,
+    () => undefined,
+  );
+
 /** The current page's origin, if the trail knows one; undefined outside the staff shell. */
 export function useBackOrigin(): {
   origin?: TrailEntry;
   goBack?: (entry: TrailEntry) => boolean;
 } {
   const value = useContext(BackTrailContext);
+  const shown = useView();
   const pathname = usePathname();
-  if (!value || value.page !== pathname) return {};
-  return { origin: value.origin, goBack: value.goBack };
+  if (!value || shown?.page !== pathname) return {};
+  return { origin: shown.origin, goBack: value.goBack };
 }
 
 function read(key: string): Trail {
@@ -86,13 +114,15 @@ function write(key: string, trail: Trail) {
 export function endTrails() {
   liveKey = undefined;
   clearTrails();
+  show(undefined);
 }
 
 /** Marks the page it is shown on as a refusal, which Back never leads to. */
 export function RefusalMark() {
   const value = useContext(BackTrailContext);
+  const shown = useView();
   // Runs again on each arrival, so the mark lands on this page's entry whatever the order.
-  useEffect(() => value?.refused(window.location.pathname), [value]);
+  useEffect(() => value?.refused(window.location.pathname), [value, shown]);
   return null;
 }
 
@@ -165,7 +195,6 @@ function restoreScroll(y: number) {
  */
 export function BackTrail({ storageKey, children }: { storageKey: string; children: ReactNode }) {
   const router = useRouter();
-  const [view, setView] = useState<{ page: string; origin?: TrailEntry }>();
   const goBack = useCallback(
     (entry: TrailEntry) => {
       const address = staffAddress(entry.address);
@@ -180,14 +209,11 @@ export function BackTrail({ storageKey, children }: { storageKey: string; childr
     (page: string) => write(storageKey, markRefused(read(storageKey), page)),
     [storageKey],
   );
-  const value = useMemo(() => ({ ...view, goBack, refused }), [view, goBack, refused]);
+  const value = useMemo(() => ({ goBack, refused }), [goBack, refused]);
 
   // Signed out (here, or in another tab of this browser): forget every trail and stop.
   useEffect(() => {
-    const end = () => {
-      endTrails();
-      setView(undefined);
-    };
+    const end = () => endTrails();
     window.addEventListener("cardvert-driver-logout", end);
     const channel =
       "BroadcastChannel" in window ? new BroadcastChannel(DRIVER_SESSION_CHANNEL) : undefined;
@@ -198,12 +224,13 @@ export function BackTrail({ storageKey, children }: { storageKey: string; childr
     return () => {
       window.removeEventListener("cardvert-driver-logout", end);
       channel?.close();
+      show(undefined);
     };
   }, []);
   return (
     <BackTrailContext.Provider value={value}>
       <Suspense fallback={null}>
-        <Recorder storageKey={storageKey} onArrive={setView} />
+        <Recorder storageKey={storageKey} onArrive={show} />
       </Suspense>
       {children}
     </BackTrailContext.Provider>
@@ -215,7 +242,7 @@ function Recorder({
   onArrive,
 }: {
   storageKey: string;
-  onArrive: (view: { page: string; origin?: TrailEntry }) => void;
+  onArrive: (view: View) => void;
 }) {
   const pathname = usePathname() ?? "";
   const search = useSearchParams()?.toString() ?? "";
