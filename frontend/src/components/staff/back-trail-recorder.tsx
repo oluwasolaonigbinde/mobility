@@ -114,6 +114,7 @@ function write(key: string, trail: Trail) {
 export function endTrails() {
   liveKey = undefined;
   clearTrails();
+  show(undefined);
 }
 
 /** Marks the page it is shown on as a refusal, which Back never leads to. */
@@ -212,10 +213,7 @@ export function BackTrail({ storageKey, children }: { storageKey: string; childr
 
   // Signed out (here, or in another tab of this browser): forget every trail and stop.
   useEffect(() => {
-    const end = () => {
-      endTrails();
-      show(undefined);
-    };
+    const end = () => endTrails();
     window.addEventListener("cardvert-driver-logout", end);
     const channel =
       "BroadcastChannel" in window ? new BroadcastChannel(DRIVER_SESSION_CHANNEL) : undefined;

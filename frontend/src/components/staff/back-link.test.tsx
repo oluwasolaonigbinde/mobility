@@ -11,7 +11,7 @@ vi.mock("next/navigation", () => ({
 }));
 
 import { BackLink } from "./back-link";
-import { BackTrail, clearTrails, RefusalMark } from "./back-trail-recorder";
+import { BackTrail, clearTrails, endTrails, RefusalMark } from "./back-trail-recorder";
 
 const KEY = `${TRAIL_PREFIX}u1:abc`;
 const FALLBACK = { label: "Campaigns", href: "/admin/campaigns" };
@@ -166,6 +166,35 @@ it("falls back for a record opened from a page that said This belongs to", async
     "href",
     "/admin/campaigns",
   );
+});
+
+it("shows the fixed fallback at once when sign-out ends the trail without the logout event", async () => {
+  // An expired session signs out without the event: the Back link must not keep the old page.
+  sessionStorage.setItem(
+    KEY,
+    JSON.stringify({
+      entries: [
+        { id: "e1", address: INVOICES, title: "Advertiser payments", scroll: 0 },
+        {
+          id: "e2",
+          address: "/admin/campaigns/c1",
+          title: "Lagos launch",
+          scroll: 0,
+          origin: "e1",
+        },
+      ],
+      current: "e2",
+    }),
+  );
+  window.history.replaceState({ __staffTrail: "e2" }, "", "/admin/campaigns/c1");
+  render(page());
+  await screen.findByRole("link", { name: "Advertiser payments" });
+  act(() => endTrails());
+  expect(screen.getByRole("link", { name: "Campaigns" })).toHaveAttribute(
+    "href",
+    "/admin/campaigns",
+  );
+  expect(sessionStorage.getItem(KEY)).toBeNull();
 });
 
 it("forgets the trail at sign-out, here and in another tab, and writes nothing after", async () => {
