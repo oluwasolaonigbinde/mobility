@@ -39,8 +39,9 @@ def _git(repo: Path, *args: str) -> str:
 
 def changed_files(repo: Path, base_sha: str) -> list[str]:
     merge_base = _git(repo, "merge-base", base_sha, "HEAD").strip()
-    return [line for line in _git(repo, "diff", "--name-only", merge_base, "HEAD").splitlines()
-            if line]
+    # --no-renames: a file moved out of app/ shows as a deletion under app/.
+    diff = _git(repo, "diff", "--no-renames", "--name-only", merge_base, "HEAD")
+    return [line for line in diff.splitlines() if line]
 
 
 def named_requests(*texts: str) -> set[int]:

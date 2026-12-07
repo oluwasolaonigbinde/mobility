@@ -181,6 +181,15 @@ def test_unknown_request_id_fails(repo: Repo) -> None:
     assert reference_check.check(repo.path, base, "REQ-999: new", "req999/new")
 
 
+def test_moving_a_file_out_of_app_counts_as_a_product_change(repo: Repo) -> None:
+    base = _pr_repo(repo)
+    (repo.path / "tools").mkdir()
+    repo.git("mv", "app/main.py", "tools/main.py")
+    repo.commit("move out of app")
+    errors = reference_check.check(repo.path, base, "Move", "feature")
+    assert errors and "app/main.py" in errors[0], errors
+
+
 def test_register_change_or_docs_only_passes(repo: Repo) -> None:
     base = _pr_repo(repo)
     repo.write("docs/notes.md", "docs only\n")
@@ -281,6 +290,19 @@ def test_pull_request_base_is_the_merge_base_of_an_advanced_base(repo: Repo) -> 
     base = append_check.base_revision(repo.path, env)
     assert base == fork
     assert append_check.check(repo.path, base) == []
+
+
+def test_missing_base_fails_but_log_absent_at_valid_base_passes(repo: Repo) -> None:
+    repo.write("README.md", "no log yet\n")
+    before_log = repo.commit()
+    repo.write("docs/decisions-log.md", _log([D1]))
+    repo.commit()
+    assert append_check.check(repo.path, before_log) == []
+    with pytest.raises(append_check.CheckError):
+        append_check.check(repo.path, "0123456789abcdef0123456789abcdef01234567")
+    with pytest.raises(append_check.CheckError):
+        append_check.check(repo.path, "not-a-revision")
+    assert append_check.main(["--repo", str(repo.path), "--base", "deadbeef"]) == 1
 
 
 def test_master_merge_push_compares_with_before(repo: Repo) -> None:
@@ -400,8 +422,41 @@ def test_numeric_response_money_fails(schema: dict) -> None:
     spec = _spec({"daily_rate_naira": schema})
     spec["components"]["schemas"]["Naira"] = {"type": "number"}
     assert money_check.check(spec) == [
-        "Out.daily_rate_naira: response money field allows a JSON number; use a decimal string"
+        "Out.daily_rate_naira: response money field allows a JSON number or integer; "
+        "use a decimal string"
     ]
+
+
+def test_inline_response_number_money_fails() -> None:
+    spec = {"paths": {"/x": {"get": {"responses": {"200": {"content": {"application/json": {
+        "schema": {"type": "object", "properties": {"rows": {"type": "array", "items": {
+            "type": "object", "properties": {"amount": {"type": "number"}}}}}}}}}}}}}}
+    errors = money_check.check(spec)
+    assert len(errors) == 1 and ".amount: response money field" in errors[0], errors
+
+
+def test_referenced_response_integer_money_fails() -> None:
+    spec = _spec({"amount": {"type": "integer"}})
+    assert money_check.check(spec) == [
+        "Out.amount: response money field allows a JSON number or integer; use a decimal string"
+    ]
+
+
+def test_pagination_and_count_integers_pass() -> None:
+    spec = _spec({
+        "total": {"type": "integer"}, "limit": {"type": "integer"},
+        "offset": {"type": "integer"}, "payout_count": {"type": "integer"},
+        "settlements": {"type": "array", "items": {"type": "string"}},
+        "settlements_total": {"type": "integer"},
+    })
+    assert money_check.check(spec) == []
+    spec = _spec({"settlements_total": {"type": "integer"}})  # no settlements list: money
+    assert money_check.check(spec)
+
+
+def test_repository_snapshot_responses_pass() -> None:
+    snapshot = ROOT / "docs" / "api" / "openapi.snapshot.json"
+    assert money_check.check(json.loads(snapshot.read_text())) == []
 
 
 def test_repository_openapi_responses_pass() -> None:

@@ -66,10 +66,12 @@ def base_revision(repo: Path, env: dict[str, str]) -> str | None:
 
 
 def check(repo: Path, base: str) -> list[str]:
-    try:
-        old_text = _git(repo, "show", f"{base}:{LOG}")
-    except CheckError:
-        return []  # the log did not exist at the base
+    # An unknown or invalid base fails with git's error; a valid base without
+    # the log (it did not exist yet) passes.
+    commit = _git(repo, "rev-parse", "--verify", "--end-of-options", f"{base}^{{commit}}").strip()
+    if _git(repo, "ls-tree", "--name-only", commit, "--", LOG).strip() != LOG:
+        return []
+    old_text = _git(repo, "show", f"{commit}:{LOG}")
     old = part1_rows(old_text)
     new = part1_rows((repo / LOG).read_text(encoding="utf-8"))
     errors = []

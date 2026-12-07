@@ -333,32 +333,4 @@ Closed specifications: [archive](archive/delivery-contracts-closed.md#closed-che
 
 ## Coverage proof
 
-| Source requirement | Complete owning path |
-| --- | --- |
-| RM1, RM3, RM4, RM5 | Already built; preserved and inherited by R14-B/W4-01B |
-| RM2 | FND-02A/B |
-| RM6 | MNY-06A/B/C |
-| RM7 | FND-07 |
-| RM8 | MNY-08A/B/C + MNY-03A |
-| RM9 | MNY-09A + W2-03C/D/G + W3-03 + W4-01 |
-| RM10 | MNY-10A/B/C |
-| RM11 | MNY-11A |
-| RM12 | W2-00A/C + W2-03D/E |
-| RM13 | W2-00B + W2-01B/C/D + W2-03D/F |
-| RM14 | Deferred by D18, then reopened by D177: the standalone Android driver app (REQ-343) is built beside the production PWA, whose proof R14-A/B + W4-01A/B/C/D own |
-| RM15 | W3-00A/B/C + W4-02A/B |
-| RM16 | W3-00D/E + W3-01/02 + W4-02A/B |
-| RM17 | R14-A/B + R17-A + W4-03A/B/C |
-| RM18 | MNY-10A + W2-02A/B/D/E + W3-04B/C + W4-01/03 |
-| Proposal A — admin | W1 money operations + W2 admin queues + W3 monitoring + W4 reports/training |
-| Proposal B — advertiser | W2-00D company profile + W2 commercial/creative/campaign flows + W3 retargeting/analytics + W4 reports |
-| Proposal B advertiser registration exclusion | Operator-led advertiser/org onboarding per D1; public advertiser self-serve is proposal §8 post-MVP |
-| Proposal C — driver pilot client (D18 override) | W3-03/04A/B/C + W4-01A/B/C/D production PWA; native background client is Phase 2 |
-| Proposal D — analytics/impressions | Built engine + W3-00D/E + W3-01C/D + W3-02 |
-| Proposal E — driver payouts | Built payout v2 history + MNY-06 (`payout_v3`)/08/03/10/11 + W2 earning gates |
-| Proposal F — heatmaps/reporting | W3-00C/D/E + W3-02B + W4-02A/B |
-| Proposal G — retargeting | W3-01A/B/C/D + W3-02B + W4-02A/B |
-| §30 advertiser/admin password reset | W2-04D |
-| §30 WhatsApp opt-in / phone verification | W2-04D; W2-04C consumes only verified active consent |
-| §30 driver vehicle-profile ownership | W3-04C backend/review + W4-01C PWA integration |
-| Pilot and handover | R17-A + W4-03A/B/C + W4-04A/B |
+The historical requirement-to-checklist mapping is kept intact in [archive/delivery-contracts-closed.md](archive/delivery-contracts-closed.md#coverage-proof); `docs/progress.md` controls status and dependencies.

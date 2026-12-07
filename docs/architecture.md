@@ -1,7 +1,8 @@
 # Cardvert System Architecture
 
 The design rules Cardvert is built to. Read the **Core** part before any
-change. Read a **domain** section only when the change touches that domain.
+change, **Where code lives** (section 12) when placing new code, and a
+**domain** section only when the change touches that domain.
 
 - Every rule here is meant to be true of the code today. A rule that is wrong
   is a bug in this file: fix it in place in the same change.
@@ -48,7 +49,8 @@ from GPS over PostGIS.
 - An unanswered client value stays unset and fails closed; never invent one.
 - Build the smallest design that works under every still-open answer.
 - Contract-changing work moves all three API baselines together (section 6).
-- If a feature cannot be placed from section 12, add its row there.
+- If a feature cannot be placed from section 12 (Where code lives), add its
+  row there.
 
 ## 3. Principles
 
@@ -154,11 +156,19 @@ Every endpoint obeys all of these.
    `formula_version` (`route_analytics_v1`, `impressions_v1`,
    `fraud_assessment_v1`, `exposure_v1`, `payout_v4`). Changing a formula
    bumps its version; frozen history is never rescored.
-9. **Audit trail.** Every mutation writes `audit_events` through
+9. **Audit trail.** By default every mutation writes `audit_events` through
    `app/services/audit.create_audit_event` in the same transaction.
-   `tests/test_audit_route_coverage.py` fails on an unregistered mutating
-   route. The one approved exception is ping-batch ingestion, whose immutable
-   `location_ping_batches` row is the evidence.
+   `tests/test_audit_route_coverage.py` fails on a mutating route that neither
+   audits nor is a registered exception there. The registered ingestion
+   exceptions keep append-only evidence instead and leave the auditing to
+   the worker that applies the money change:
+   - ping-batch ingestion (`POST /driver/trips/{trip_id}/pings`): the
+     immutable `location_ping_batches` row is the evidence;
+   - payment callbacks (`POST /webhooks/payments`, `POST /webhooks/paystack`)
+     and advertiser checkout verification
+     (`POST /advertiser/payment-checkouts/{reference}/verify`): each writes an
+     append-only `payment_gateway_events` row, and the worker audits the
+     receipt and allocation changes.
 10. **Contract baselines move together.** `openapi.json`,
     `docs/api/openapi.snapshot.json` and `frontend/src/lib/api/schema.d.ts`
     change in the same commit as the backend change that caused them:
@@ -231,21 +241,7 @@ Next.js server.
 
 ## 9. Code organisation
 
-```
-app/
-├── main.py         create_app(): middleware, errors, routers, /health
-├── api/v1/         routers only, one module per area + dependencies.py
-├── core/           config, security, errors, middleware, rate limits, staff access
-├── db/             engine, session, base, integrity classifier
-├── models/         SQLAlchemy models
-├── schemas/        Pydantic request/response models
-├── services/       all business logic (billing/ and payouts/ are packages)
-├── adapters/       vendor code: payments, disbursement, messaging, storage,
-│                   scanner, crypto, banks.py
-├── jobs/           arq task wrappers + worker.py schedule
-├── operations/     operator CLIs (create_staff, readiness, recovery, storage)
-└── seeds/          demo seed CLI
-```
+The `app/` tree is in section 12.
 
 **Import direction** (true today; keep it):
 
@@ -314,7 +310,29 @@ fault. The trip chain (analytics → fraud → views → pay) runs only on
   (`audit_events.actor_departments`); the full activity log is Super Admin
   only.
 
-## 12. Placement map
+---
+
+# Where code lives
+
+Read when placing new code.
+
+## 12. Where code lives
+
+```
+app/
+├── main.py         create_app(): middleware, errors, routers, /health
+├── api/v1/         routers only, one module per area + dependencies.py
+├── core/           config, security, errors, middleware, rate limits, staff access
+├── db/             engine, session, base, integrity classifier
+├── models/         SQLAlchemy models
+├── schemas/        Pydantic request/response models
+├── services/       all business logic (billing/ and payouts/ are packages)
+├── adapters/       vendor code: payments, disbursement, messaging, storage,
+│                   scanner, crypto, banks.py
+├── jobs/           arq task wrappers + worker.py schedule
+├── operations/     operator CLIs (create_staff, readiness, recovery, storage)
+└── seeds/          demo seed CLI
+```
 
 Where new work goes. Paths are under `app/` unless shown otherwise. If a
 feature is missing, add a row.
@@ -403,8 +421,9 @@ feature is missing, add a row.
   to two decimals. Each trip earns `D(before + this) − D(before)` under the
   driver/campaign/day locks. Stops up to five minutes count; a longer stay is
   excluded whole. Calculations are write-once and fingerprint every input.
-- **History.** v1/v2 history stays readable and is never repriced. Direct
-  recompute is retired; changes go through maker-checker correction orders
+- **One formula.** D80 removed the development payout v1–v3 formats;
+  `payout_v4` is the only supported calculation path. Direct recompute is
+  retired; changes go through maker-checker correction orders
   (RM6), which are append-only.
 - **Release (Q22).** Clean trips release on schedule; flagged trips wait for
   review (seven-day SLA, D18). Only dismissal of a fraud flag removes a hold.
@@ -425,7 +444,19 @@ feature is missing, add a row.
   payments still sending. Failure reasons are stored.
 - **Automatic payouts (D39(c), D40, D111).** A disabled system actor prepares
   and approves runs on a fixed daily cadence under a Pause control. A run
-  stops if its preparer or approver loses Finance before it is sent.
+  stops if its preparer or approver loses Finance before it is sent. It takes
+  only entries `app/services/automatic_payouts.py` proves safe; anything else
+  stays in To pay for a person:
+  - **Clean earnings only:** an uncorrected `payout_v4` trip payout in naira,
+    with no fraud hold, no review flag, no open dispute and a current fraud
+    assessment, never one released unsent by an earlier automatic run.
+  - **First payment to an account is manual:** the payee account must be
+    verified and must already have received a successful payment made by a
+    person (`new_bank_destination`).
+  - **Cross-campaign daily ceiling:** a driver's automatic pay for one
+    Nigeria day, across all campaigns, may not exceed that day's single
+    frozen day rate; mixed pay types, a missing binding or differing rates on
+    the same day go to a person (`over_daily_limit`, `rates_differ`).
 - **Fees.** Terrax bears transfer fees outside Cardvert; Cardvert stores and
   shows none (D67).
 - **Provider.** Paystack transfers behind `adapters/disbursement/`. Live
@@ -779,4 +810,4 @@ controls build order and external inputs.
 | **G-GPS** | Any real-driver tracking, web or Android | RM2–RM5 closed; RM9, RM14, RM15, RM18 |
 | **G-commercial** | Real invoice issuance, production spend or live activation | RM12, RM13 |
 | **G-advertiser** | Any live advertiser map or issued report | RM15, RM16; `EXT-BASEMAP`, `EXT-LEGAL-PRIVACY`, `EXT-PRIVACY-RESTORATION`, `EXT-REPORT-METHOD` |
-| **G-pilot** | Production pilot | All of the above, RM17 and the production driver-app acceptance |
+| **G-pilot** | Production pilot | All of the above, RM17, the D18 production-PWA acceptance (ADR 014) and the D177 Android real-phone proof (RM14) |

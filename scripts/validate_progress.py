@@ -1010,6 +1010,7 @@ def validate_text(
             archived_packages = ""
         marker = "## Closed checklist item specifications"
         archived_specs = archive_text.split(marker, 1)[1] if marker in archive_text else ""
+        archived_specs = re.split(r"^## ", archived_specs, maxsplit=1, flags=re.MULTILINE)[0]
         if not archived_specs:
             errors.append(f"archived contracts heading {marker!r} is missing")
 
