@@ -6,12 +6,12 @@
   },
   "critical": {
     "backend": {
-      "branch_covered": 7047,
-      "branch_percent": 85.6466,
-      "branch_total": 8228,
-      "line_covered": 32711,
-      "line_percent": 95.2341,
-      "line_total": 34348,
+      "branch_covered": 7066,
+      "branch_percent": 85.69,
+      "branch_total": 8246,
+      "line_covered": 32793,
+      "line_percent": 95.2537,
+      "line_total": 34427,
       "paths": [
         "app/__init__.py",
         "app/adapters/banks.py",
@@ -286,6 +286,7 @@
         "app/services/list_counts.py",
         "app/services/navigation.py",
         "app/services/notifications.py",
+        "app/services/offer_eligibility.py",
         "app/services/operator_search.py",
         "app/services/organizations.py",
         "app/services/payees.py",
@@ -331,12 +332,12 @@
       ]
     },
     "frontend": {
-      "branch_covered": 10349,
-      "branch_percent": 87.8448,
-      "branch_total": 11781,
-      "line_covered": 9943,
-      "line_percent": 93.4492,
-      "line_total": 10640,
+      "branch_covered": 10497,
+      "branch_percent": 87.9367,
+      "branch_total": 11937,
+      "line_covered": 10148,
+      "line_percent": 93.6162,
+      "line_total": 10840,
       "paths": [
         "frontend/src/app/.well-known/assetlinks.json/route.ts",
         "frontend/src/app/admin/administration/access.ts",
@@ -449,7 +450,6 @@
         "frontend/src/app/admin/queue-options.ts",
         "frontend/src/app/admin/reports/report-actions.tsx",
         "frontend/src/app/admin/search-select.tsx",
-        "frontend/src/app/admin/use-artwork-preview.ts",
         "frontend/src/app/admin/users/actions.ts",
         "frontend/src/app/admin/users/new/create-user-form.tsx",
         "frontend/src/app/admin/users/new/department-choice.tsx",
@@ -658,6 +658,8 @@
         "frontend/src/components/staff/action-dialog.tsx",
         "frontend/src/components/staff/activity-list.tsx",
         "frontend/src/components/staff/auto-apply-form.tsx",
+        "frontend/src/components/staff/back-link.tsx",
+        "frontend/src/components/staff/back-trail-recorder.tsx",
         "frontend/src/components/staff/chips.tsx",
         "frontend/src/components/staff/data-table.tsx",
         "frontend/src/components/staff/evidence-viewer.tsx",
@@ -667,6 +669,7 @@
         "frontend/src/components/staff/record-header.tsx",
         "frontend/src/components/staff/review-layout.tsx",
         "frontend/src/components/staff/route-line.tsx",
+        "frontend/src/components/staff/staff-clock.tsx",
         "frontend/src/components/staff/staff-icon.tsx",
         "frontend/src/components/staff/staff-rail.tsx",
         "frontend/src/components/staff/staff-shell.tsx",
@@ -796,6 +799,7 @@
         "frontend/src/lib/qr/privacy.ts",
         "frontend/src/lib/staff/access.ts",
         "frontend/src/lib/staff/activity.ts",
+        "frontend/src/lib/staff/back-trail.ts",
         "frontend/src/lib/staff/campaign-status.ts",
         "frontend/src/lib/staff/companies.ts",
         "frontend/src/lib/staff/counts.ts",
@@ -827,28 +831,33 @@
       ]
     }
   },
-  "eligible_inventory_sha256": "2f715686405ef6d68049c75a8a51b2656a2ef8096c1ed233073d501995d85e57",
+  "eligible_inventory_sha256": "89e941991e7990640bc03daed849f836e5bf5a971001ac138ddbf3d7c2fb40f0",
   "global": {
-    "branch_covered": 17396,
-    "branch_percent": 86.9409,
-    "branch_total": 20009,
-    "line_covered": 42654,
-    "line_percent": 94.8119,
-    "line_total": 44988
+    "branch_covered": 17563,
+    "branch_percent": 87.0188,
+    "branch_total": 20183,
+    "line_covered": 42941,
+    "line_percent": 94.8616,
+    "line_total": 45267
   },
   "policy_sha256": "a9c855e61beb9ace90dcb0372073ee743405ba1a1736725acfe502a1cc36ce99",
   "refresh": {
     "inventory_changes": {
       "added": [
-        "frontend/src/lib/staff/named-actions.tsx",
-        "frontend/src/lib/staff/none.tsx"
+        "app/services/offer_eligibility.py",
+        "frontend/src/components/staff/back-link.tsx",
+        "frontend/src/components/staff/back-trail-recorder.tsx",
+        "frontend/src/components/staff/staff-clock.tsx",
+        "frontend/src/lib/staff/back-trail.ts"
       ],
-      "removed": []
+      "removed": [
+        "frontend/src/app/admin/use-artwork-preview.ts"
+      ]
     },
-    "previous_baseline_sha256": "51736cca4b95f175fe24500e0658fe8b59691db4ebcc99e24f463558b6eb8559",
-    "reason": "REQ-355 adds lib/staff/named-actions.tsx and none.tsx and reshapes staff pages for phones"
+    "previous_baseline_sha256": "2b3d72f70fddfe0e95e98e220c5e8a601004d0f69dc9dee44bcad3bc5b12006c",
+    "reason": "REQ-358 adds the offer rule, the Back trail and the header clock, and removes the artwork preview hook"
   },
-  "source_parent_sha": "07fb856a4a96fcb7ebba229fbb48063d4f4438dc",
-  "source_sha256": "a18e040beb155748235684d9c3d039c478172dd2ac32bac0a992e1ee0f55c773",
+  "source_parent_sha": "808f7c33334410c59f9bcf72b1b631e98bf567da",
+  "source_sha256": "deb7d29cbf10ff77616c4c32a181e6937d5fba10d6c89b1dcebc5db22c9632f1",
   "version": 3
 }
