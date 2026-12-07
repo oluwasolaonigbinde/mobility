@@ -235,7 +235,12 @@ Next.js server.
   Nobody changes their own role, status or departments (D171); the last
   active Super Admin cannot be removed (409 `LAST_SUPER_ADMIN`). `GET /me`
   carries `staff: {departments, capabilities}`; the frontend uses it only to
-  choose menus.
+  choose menus. Staff logins are listed and counted by `GET /admin/users` (and
+  so in global search) only for a caller holding `staff.manage` (D187).
+- **State decides what is offered (D187).** An action or picker is offered only
+  for records the action can apply to, and the server enforces the same rule;
+  a list that fills a picker is filtered on the server by that rule before
+  paging.
 - **Automatic accounts.** The automatic-payout and report-automation accounts
   hold no department, are hidden from staff lists and cannot be edited.
 
@@ -381,7 +386,10 @@ feature is missing, add a row.
   per-campaign amount and due date with no company cap (D166).
 - **Invoices.** Prices are entered before VAT; VAT is computed once on the net
   total, half-up. Issued invoices are immutable; corrections are append-only
-  credit or debit notes with derived VAT. The invoice is issued automatically
+  credit or debit notes with derived VAT. Every invoice read carries one staff
+  `state` (`finance_reads.invoice_state`: owing, part paid, paid, cancelled,
+  void) used by the Invoices list, its filters (`cancelled` holds void too)
+  and the campaign Money tab. The invoice is issued automatically
   on acceptance, with a one-step staff issue as fallback (D183). Numbers come
   from `invoice_number_sequences` per issuer prefix and year. A verified issuer
   profile needs complete D42 facts and `INVOICE_ISSUER_EXTERNAL_INPUT_REFERENCE`
@@ -424,7 +432,10 @@ feature is missing, add a row.
 - **One formula.** D80 removed the development payout v1–v3 formats;
   `payout_v4` is the only supported calculation path. Direct recompute is
   retired; changes go through maker-checker correction orders
-  (RM6), which are append-only.
+  (RM6), which are append-only. A correction applies only to a campaign day
+  with an ended or sealed trip that has a pay calculation, never a future
+  Lagos day (`payout_corrections.correctable_trip_exists`, D187); the pay
+  history decides, not the campaign's present status or dates.
 - **Release (Q22).** Clean trips release on schedule; flagged trips wait for
   review (seven-day SLA, D18). Only dismissal of a fraud flag removes a hold.
   Paid rows are immutable; later corrections create currency-scoped debt
@@ -526,6 +537,11 @@ feature is missing, add a row.
   booking predicate. Competitor separation and approval-before-work apply.
 - Staff cancel on an offered job withdraws the offer. Photo decisions are
   refused on closed campaigns and jobs.
+- The campaign conditions for an offer (status, not ended, full window, not
+  paused by budget, complete current pay terms, a target area, usable artwork)
+  are SQL clauses in `app/services/offer_eligibility.py`, used by the offer
+  write and by the `assignable` campaign and `offerable` artwork lists (D187).
+  A paused campaign is its own job-start blocker (`CAMPAIGN_PAUSED`).
 - The activity-floor sweep (Q20) runs in the worker; its value is configured,
   not invented.
 
@@ -754,6 +770,11 @@ Native allowlist (one row per method + path):
   Administration holds Staff, Activity and System. Record pages are readable
   by any staff login; an action the user does not own shows the server's
   "This belongs to <department>" refusal.
+- **Back (D187).** `BackLink` returns to the page the person came from in that
+  tab, with its query and scroll, from a trail (`lib/staff/back-trail.ts`) kept
+  only in the tab's session storage, keyed by the staff id and a one-way digest
+  of the sign-in, cleared at sign-out. With no trail it opens `backFallback`: the
+  record's list if the person's workspaces hold it, otherwise their home.
 - **Work queue.** `app/services/work_sources.py` is the one registry of work
   sources and their counts; every count has a server list filter behind it.
 - **Phones.** Under 640px staff lists are two-line rows

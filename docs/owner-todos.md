@@ -176,8 +176,9 @@ and remind the owner of the open ones at each update. Last updated 7 Dec 2026.
   tracked, so it is a job of its own. Nothing is built until you say.
 - [ ] **REQ-355 seen but not changed (5 Dec 2026).** Each needs a data or
   rule decision, not a screen fix.
-  - **Overview vs menu count:** the Overview says Customer Service has 8
-    waiting; the menu badge says 4.
+  - **Overview vs menu count:** the Overview lists Customer Service's
+    "Needs an invite" with its other waiting kinds (8 in all on the preview);
+    the menu badge counts the Inbox only (4).
   - **A car shown Active with no approval date** (GWA-592-TV in the demo
     data).
   - **Tab counts that differ from the rows shown:** Driver payouts
@@ -191,11 +192,29 @@ and remind the owner of the open ones at each update. Last updated 7 Dec 2026.
     list.
   - **Wording left alone because the meaning was not certain:** "Jobs to
     start", "Production", "Moved from automatic", "New bank account",
-    "Paused by budget", "Funding to approve", "Needs you", "Mark followed
-    up", "Recalculate a trip".
+    "Paused by budget", "Funding to approve", "Needs you", "Recalculate a
+    trip".
   - **System page mixes** health alerts with the trip recalculation tool.
   - **One dialog test is unsteady in CI** (`action-dialog-fields.test.tsx`,
     Escape while saving); it failed once and passed on the next run.
+
+- [ ] **REQ-358 gaps found and left (7 Dec 2026).** None blocks; decide
+  whether any is worth doing.
+  - **Find cars checks only the pay terms.** On the campaign page, Find cars
+    shows once pay terms are ready, without the rest of the offer rule (dates,
+    target area, usable artwork). The offer itself is still refused correctly,
+    and the driver page's Offer a job uses the whole rule.
+  - **Restore car can still show** when the car's details changed since its
+    approval: the page can't see that, so the button shows and the server
+    refuses it.
+  - **A driver with no application can be given an Active car with no
+    approval** through Add car.
+  - **Trip flags on cancelled or ended campaigns** are still queued and can
+    be decided, although your 2 Dec rule (D182) says they should not be.
+    Adding that check also needs a rule for the pay those flags hold, which
+    would otherwise never be decided.
+  - **One word left over:** the driver page's Trips tab says "Confirmed" where
+    the trip review and Trip disputes now say "Problem confirmed".
 
 - [ ] **REQ-354 follow-ups (4 Dec 2026).** None blocks; decide whether any
   is worth doing.
