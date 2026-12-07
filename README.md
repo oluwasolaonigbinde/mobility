@@ -92,7 +92,9 @@ Root `AGENTS.md` enforces this loop.
 acceptance-detail companion** for the packages and checklist items in the
 control page.
 
-Supporting reference: `docs/runbook.md` (operations), `docs/next-steps.md`
+Supporting reference: `docs/staff-portal-guide.md` (the staff portal page by
+page, as built: figures, statuses, actions, rules and known gaps),
+`docs/runbook.md` (operations), `docs/next-steps.md`
 (historical W1 planning research — never the current queue),
 `docs/staging-options.md` (hosting research), `docs/api/openapi.snapshot.json`
 (frozen contract).
