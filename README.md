@@ -94,7 +94,9 @@ Root `AGENTS.md` enforces this loop.
 acceptance-detail companion** for the open packages and checklist items in the
 control page; closed ones are in `docs/archive/delivery-contracts-closed.md`.
 
-Supporting reference: `docs/runbook.md` (operations),
+Supporting reference: `docs/staff-portal-guide.md` (the staff portal page by
+page, as built: figures, statuses, actions, rules and known gaps),
+`docs/runbook.md` (operations),
 `docs/demo-data.md` (development data and placeholders),
 `docs/api/openapi.snapshot.json` (contract snapshot).
 History: `docs/archive/` (superseded artefacts and journals, including the
