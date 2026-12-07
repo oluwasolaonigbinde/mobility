@@ -80,6 +80,13 @@ def artwork_ids(client, campaign_id) -> set[str]:
     return {item["id"] for item in response.json()["items"]}
 
 
+def record_offerable(client, campaign_id) -> bool:
+    """The campaign record's answer, which decides Find cars on its page."""
+    response = client.get(f"/api/v1/admin/campaigns/{campaign_id}", headers=admin_headers(client))
+    assert response.status_code == http_status.HTTP_200_OK
+    return response.json()["offerable"]
+
+
 def offer(client, campaign, profile, vehicle):
     return client.post(
         "/api/v1/admin/campaign-assignments",
@@ -96,6 +103,7 @@ def test_an_approved_campaign_before_its_start_is_listed_and_takes_an_offer(
     )
     creative_id = campaign.campaign_metadata["_test_creative_id"]
     assert str(campaign.id) in offerable_ids(db_client)
+    assert record_offerable(db_client, campaign.id) is True
     assert artwork_ids(db_client, campaign.id) == {creative_id}
     assert offer(db_client, campaign, profile, vehicle).status_code == http_status.HTTP_201_CREATED
 
@@ -111,6 +119,7 @@ def test_each_campaign_level_gap_is_left_out_of_the_list_and_refused(
 
     def refused(code: str) -> None:
         assert str(campaign.id) not in offerable_ids(db_client), code
+        assert record_offerable(db_client, campaign.id) is False, code
         response = offer(db_client, campaign, profile, vehicle)
         assert response.status_code == http_status.HTTP_409_CONFLICT, code
         assert response.json()["error"]["code"] == code

@@ -200,10 +200,6 @@ and remind the owner of the open ones at each update. Last updated 7 Dec 2026.
 
 - [ ] **REQ-358 gaps found and left (7 Dec 2026).** None blocks; decide
   whether any is worth doing.
-  - **Find cars checks only the pay terms.** On the campaign page, Find cars
-    shows once pay terms are ready, without the rest of the offer rule (dates,
-    target area, usable artwork). The offer itself is still refused correctly,
-    and the driver page's Offer a job uses the whole rule.
   - **Restore car can still show** when the car's details changed since its
     approval: the page can't see that, so the button shows and the server
     refuses it.

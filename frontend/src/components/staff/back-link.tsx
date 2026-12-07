@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import type { BackTarget } from "@/lib/staff/back-trail";
+import { staffAddress, type BackTarget } from "@/lib/staff/back-trail";
 import { useBackOrigin } from "./back-trail-recorder";
 
 /**
@@ -11,16 +11,17 @@ import { useBackOrigin } from "./back-trail-recorder";
  */
 export function BackLink({ fallback }: { fallback?: BackTarget }) {
   const { origin, goBack } = useBackOrigin();
-  if (origin && goBack) {
+  // Only ever a staff portal page; anything else stored is ignored for the fallback.
+  const href = origin && staffAddress(origin.address);
+  if (origin && href && goBack) {
     return (
       <nav aria-label="Back" className="staff-crumbs">
         <Link
-          href={origin.address}
+          href={href}
           onClick={(event) => {
             // A new tab or window opens the address itself.
             if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-            event.preventDefault();
-            goBack(origin);
+            if (goBack(origin)) event.preventDefault();
           }}
         >
           {origin.title || fallback?.label || "Back"}

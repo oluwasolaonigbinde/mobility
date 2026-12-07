@@ -4719,6 +4719,57 @@ export interface components {
              */
             updated_at: string;
         };
+        /**
+         * AdminCampaignRecordRead
+         * @description `GET /admin/campaigns/{id}`: the campaign record, with whether a job offer can be
+         *     made on it now by the offer write's own campaign rule (`offerable_campaign_clause`).
+         */
+        AdminCampaignRecordRead: {
+            /** Budget Amount */
+            budget_amount: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Currency */
+            currency: string;
+            /** Daily Budget Amount */
+            daily_budget_amount: string | null;
+            /** Description */
+            description: string | null;
+            /** End At */
+            end_at: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Metadata */
+            metadata?: {
+                [key: string]: unknown;
+            };
+            /** Name */
+            name: string;
+            /** Offerable */
+            offerable: boolean;
+            organization: components["schemas"]["AdminCampaignOrganizationSummary"];
+            /**
+             * Organization Id
+             * Format: uuid
+             */
+            organization_id: string;
+            pause?: components["schemas"]["AdminCampaignPauseRead"] | null;
+            /** Start At */
+            start_at: string | null;
+            /** Status */
+            status: components["schemas"]["CampaignStatus"] | "finished";
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
         /** AdminCreativeReviewItem */
         AdminCreativeReviewItem: {
             /** Campaign Name */
@@ -14537,7 +14588,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["AdminCampaignRead"];
+                    "application/json": components["schemas"]["AdminCampaignRecordRead"];
                 };
             };
             /** @description Request validation failed */

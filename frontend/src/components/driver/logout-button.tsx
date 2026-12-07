@@ -54,10 +54,13 @@ export function SessionLogoutButton({
   label,
   className,
   formClassName,
+  onSignedOut,
 }: {
   label: ReactNode;
   className?: string;
   formClassName?: string;
+  /** Runs once the sign-out has succeeded, just before this tab leaves for sign-in. */
+  onSignedOut?: () => void;
 }) {
   const [error, setError] = useState<string>();
   const [pending, startTransition] = useTransition();
@@ -76,7 +79,14 @@ export function SessionLogoutButton({
       onSubmit={(event) => {
         event.preventDefault();
         setError(undefined);
-        startTransition(async () => setError(await runSignOutFlow()));
+        startTransition(async () =>
+          setError(
+            await runSignOutFlow(undefined, (path) => {
+              onSignedOut?.();
+              window.location.assign(path);
+            }),
+          ),
+        );
       }}
       className={formClassName}
     >

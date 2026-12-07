@@ -540,7 +540,8 @@ feature is missing, add a row.
 - The campaign conditions for an offer (status, not ended, full window, not
   paused by budget, complete current pay terms, a target area, usable artwork)
   are SQL clauses in `app/services/offer_eligibility.py`, used by the offer
-  write and by the `assignable` campaign and `offerable` artwork lists (D187).
+  write, by the `assignable` campaign and `offerable` artwork lists and by the
+  campaign record read's `offerable` (Find cars) (D187).
   A paused campaign is its own job-start blocker (`CAMPAIGN_PAUSED`).
 - The activity-floor sweep (Q20) runs in the worker; its value is configured,
   not invented.

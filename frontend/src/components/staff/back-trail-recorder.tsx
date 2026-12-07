@@ -12,14 +12,16 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { DRIVER_SESSION_CHANNEL } from "@/components/driver/logout-button";
 import {
   arriveKnown,
   arriveNew,
   emptyTrail,
-  entryById,
+  markRefused,
   originOf,
   pageTitle,
   parseTrail,
+  staffAddress,
   startBack,
   TRAIL_PREFIX,
   updateCurrent,
@@ -38,13 +40,19 @@ interface BackTrailValue {
   /** The page the origin was worked out for, so a page never shows its predecessor's. */
   page?: string;
   origin?: TrailEntry;
-  goBack: (entry: TrailEntry) => void;
+  /** Opens the entry's page; false when its address is not a staff page (nothing happens). */
+  goBack: (entry: TrailEntry) => boolean;
+  /** The page on `page` (its path) said "This belongs to …". */
+  refused: (page: string) => void;
 }
 
 const BackTrailContext = createContext<BackTrailValue | null>(null);
 
 /** The current page's origin, if the trail knows one; undefined outside the staff shell. */
-export function useBackOrigin(): { origin?: TrailEntry; goBack?: (entry: TrailEntry) => void } {
+export function useBackOrigin(): {
+  origin?: TrailEntry;
+  goBack?: (entry: TrailEntry) => boolean;
+} {
   const value = useContext(BackTrailContext);
   const pathname = usePathname();
   if (!value || value.page !== pathname) return {};
@@ -59,7 +67,14 @@ function read(key: string): Trail {
   }
 }
 
+/**
+ * The one key this tab may write: the signed-in staff member's. Unset after sign-out, so
+ * nothing (a scroll save, the page being left) writes a trail again until the next sign-in.
+ */
+let liveKey: string | undefined;
+
 function write(key: string, trail: Trail) {
+  if (key !== liveKey) return;
   try {
     window.sessionStorage.setItem(key, JSON.stringify(trail));
   } catch {
@@ -67,7 +82,21 @@ function write(key: string, trail: Trail) {
   }
 }
 
-/** Removes every stored trail but `keep` (sign-out passes none). */
+/** Signed out: forgets every trail in this tab and stops recording. */
+export function endTrails() {
+  liveKey = undefined;
+  clearTrails();
+}
+
+/** Marks the page it is shown on as a refusal, which Back never leads to. */
+export function RefusalMark() {
+  const value = useContext(BackTrailContext);
+  // Runs again on each arrival, so the mark lands on this page's entry whatever the order.
+  useEffect(() => value?.refused(window.location.pathname), [value]);
+  return null;
+}
+
+/** Removes every stored trail but `keep`. */
 export function clearTrails(keep?: string) {
   try {
     const store = window.sessionStorage;
@@ -135,12 +164,38 @@ export function BackTrail({ storageKey, children }: { storageKey: string; childr
   const [view, setView] = useState<{ page: string; origin?: TrailEntry }>();
   const goBack = useCallback(
     (entry: TrailEntry) => {
+      const address = staffAddress(entry.address);
+      if (!address) return false;
       write(storageKey, startBack(read(storageKey), entry.id));
-      router.push(entry.address, { scroll: false });
+      router.push(address, { scroll: false });
+      return true;
     },
     [router, storageKey],
   );
-  const value = useMemo(() => ({ ...view, goBack }), [view, goBack]);
+  const refused = useCallback(
+    (page: string) => write(storageKey, markRefused(read(storageKey), page)),
+    [storageKey],
+  );
+  const value = useMemo(() => ({ ...view, goBack, refused }), [view, goBack, refused]);
+
+  // Signed out (here, or in another tab of this browser): forget every trail and stop.
+  useEffect(() => {
+    const end = () => {
+      endTrails();
+      setView(undefined);
+    };
+    window.addEventListener("cardvert-driver-logout", end);
+    const channel =
+      "BroadcastChannel" in window ? new BroadcastChannel(DRIVER_SESSION_CHANNEL) : undefined;
+    if (channel)
+      channel.onmessage = (event: MessageEvent) => {
+        if ((event.data as { type?: string } | null)?.type === "logout") end();
+      };
+    return () => {
+      window.removeEventListener("cardvert-driver-logout", end);
+      channel?.close();
+    };
+  }, []);
   return (
     <BackTrailContext.Provider value={value}>
       <Suspense fallback={null}>
@@ -165,8 +220,11 @@ function Recorder({
   const popped = useRef(false);
   const current = useRef<{ id: string; address: string }>(undefined);
 
-  // Another sign-in's trail in this tab is removed; it is never read.
-  useEffect(() => clearTrails(storageKey), [storageKey]);
+  // This sign-in's trail is the one recorded; another sign-in's in this tab is removed unread.
+  useEffect(() => {
+    liveKey = storageKey;
+    clearTrails(storageKey);
+  }, [storageKey]);
 
   useEffect(() => {
     const onPop = () => {
@@ -211,32 +269,35 @@ function Recorder({
   }, [storageKey]);
 
   useEffect(() => {
+    // The browser's own address, as typed or linked: the hooks' query is re-encoded.
+    const at = here();
     const before = read(storageKey);
     const title = pageTitle(document.title);
     const known = historyId();
     let trail: Trail;
     let id: string;
+    let restore: number | undefined;
     if (known) {
       id = known;
-      trail = arriveKnown(before, known, address, title);
+      trail = arriveKnown(before, known, at, title);
     } else {
       const arrival: Arrival = !loaded.current
         ? { how: "load", referrer: sameSiteReferrer() }
         : popped.current
           ? { how: "traverse" }
           : { how: "navigate" };
-      ({ trail, id } = arriveNew(before, arrival, { id: newId(), address, title }));
+      ({ trail, id, restore } = arriveNew(before, arrival, { id: newId(), address: at, title }));
       stamp(id);
     }
     loaded.current = true;
     popped.current = false;
-    current.current = { id, address };
+    current.current = { id, address: at };
     write(storageKey, trail);
     onArrive({ page: pathname, origin: originOf(trail) });
-    if (before.back === id) restoreScroll(entryById(trail, id)?.scroll ?? 0);
+    if (restore) restoreScroll(restore);
     // The new page's title may arrive after it renders; this is the name Back will show.
     const later = window.setTimeout(() => {
-      if (here() === address)
+      if (here() === at)
         write(storageKey, updateCurrent(read(storageKey), { title: pageTitle(document.title) }));
     }, 600);
     return () => window.clearTimeout(later);

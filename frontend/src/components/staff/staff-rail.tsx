@@ -27,7 +27,7 @@ import {
   type WorkspaceId,
   type WorkspaceItem,
 } from "@/lib/staff/workspaces";
-import { clearTrails } from "./back-trail-recorder";
+import { endTrails } from "./back-trail-recorder";
 import { StaffIcon } from "./staff-icon";
 import { MenuButton } from "./menu-button";
 
@@ -329,8 +329,7 @@ function AccountSignOut() {
     button?.setAttribute("tabindex", "-1");
   }, []);
   return (
-    // Signing out forgets this tab's Back trail.
-    <div ref={ref} className="contents" onSubmit={() => clearTrails()}>
+    <div ref={ref} className="contents">
       <SessionLogoutButton
         label={
           <>
@@ -338,6 +337,8 @@ function AccountSignOut() {
             Sign out
           </>
         }
+        // Signing out forgets this tab's Back trail and records no more of it.
+        onSignedOut={endTrails}
       />
     </div>
   );

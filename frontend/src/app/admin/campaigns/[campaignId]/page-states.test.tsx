@@ -7,7 +7,6 @@ const mocks = vi.hoisted(() => ({
   get: vi.fn(),
   campaign: vi.fn(),
   commercial: vi.fn(),
-  terms: vi.fn(),
   notFound: vi.fn(),
   readiness: { ready: true } as Record<string, unknown>,
 }));
@@ -29,7 +28,7 @@ vi.mock("../../entity-reads", () => ({
   readCampaign: mocks.campaign,
   readCampaignCommercial: mocks.commercial,
 }));
-vi.mock("../pay-terms-read", () => ({ readPayTerms: mocks.terms, readPayoutRules: vi.fn() }));
+vi.mock("../pay-terms-read", () => ({ readPayoutRules: vi.fn() }));
 vi.mock("../actions", () => ({
   cancelCampaignAction: vi.fn(),
   decideCampaignAction: vi.fn(),
@@ -74,6 +73,7 @@ const base = {
   budget_amount: "500000.00",
   currency: "NGN",
   pause: null,
+  offerable: true,
 };
 const routes: Record<string, unknown> = {};
 
@@ -90,7 +90,6 @@ function setup(
   mocks.campaign.mockResolvedValue({ data: { ...base, ...campaign } });
   if (commercial instanceof Error) mocks.commercial.mockRejectedValue(commercial);
   else mocks.commercial.mockResolvedValue({ data: commercial });
-  mocks.terms.mockResolvedValue({ ready: true });
   for (const key of Object.keys(routes)) delete routes[key];
   mocks.get.mockImplementation(async (path: string) => {
     const value = routes[path];
