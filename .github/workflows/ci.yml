@@ -43,6 +43,19 @@ jobs:
       - run: python scripts/install_ci_dependencies.py --static
       - name: Validate delivery packages and checklist
         run: python scripts/validate_progress.py
+      - name: Validate the requests register
+        run: python scripts/validate_requests.py
+      - name: Decisions-log Part 1 is append-only
+        env:
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: python scripts/check_decisions_append_only.py
+      - name: Doc links resolve
+        run: python scripts/check_doc_links.py
+      - name: Agent doc size budget
+        run: python scripts/check_doc_budget.py
+      - name: OpenAPI response money fields are decimal strings
+        run: python scripts/check_openapi_money.py
       - name: Runtime OpenAPI contract drift check
         env:
           PAYOUT_CRYPTO_KEYRING_B64: '{"1":"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8="}'
@@ -371,6 +384,8 @@ jobs:
       - run: npm run build
       - name: Frontend dependency vulnerability audit
         run: node ../scripts/check_frontend_audit.mjs
+      - name: ESLint repository rule tests
+        run: node --test eslint-rules/cardvert.test.mjs
 
   coverage:
     name: changed-code coverage policy

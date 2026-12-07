@@ -2,7 +2,7 @@
 
 - **Status:** Accepted build contract; physical-device validation remains not run
 - **Date:** 2026-08-16
-- **Authority:** `docs/progress.md` R14-A/R14-B; architecture §1/§9/§23/§30/§35; D15, D16, D18/Q10, D23
+- **Authority:** `docs/progress.md` R14-A/R14-B; architecture §1/§9/§23/§30/§35 as frozen in [archive/architecture-v1.193.md](../archive/architecture-v1.193.md) (current rules: [architecture.md](../architecture.md) sections 6 and 21); D15, D16, D18/Q10, D23
 - **Executable probe:** authenticated `/driver/capabilities`
 - **Contract:** `r14-a-v1`; backend protocol remains `d15-d16-v1`
 
@@ -93,7 +93,7 @@ R14-A adopts the existing backend/OpenAPI/BFF/auth shapes unchanged:
 - late batches reuse live-batch idempotency: admit only before any affected Nigeria day has calculated pay; otherwise acknowledge a signed drop with per-sample dispositions and one audit, retaining no GPS payload (D113, REQ-213);
 - audited apply/discard remains serialized; apply requires initial payout, names affected Lagos days, never auto-recomputes money; and pre-seal analytics are not reused for money.
 
-Architecture §9 baselines stay byte-identical: `openapi.json`, `frontend/src/lib/api/schema.d.ts`, and `docs/api/openapi.snapshot.json` do not move.
+The three API baselines (architecture.md section 6, rule 10) stay byte-identical: `openapi.json`, `frontend/src/lib/api/schema.d.ts`, and `docs/api/openapi.snapshot.json` do not move.
 
 ## Threat model
 

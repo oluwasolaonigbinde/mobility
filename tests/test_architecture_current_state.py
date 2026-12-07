@@ -1,36 +1,27 @@
-from pathlib import Path
+"""Repository facts that docs/architecture.md states as rules (section 9 and 24).
+
+The generated inventory block was dropped from the architecture doc (REQ-360);
+these plain checks keep the two facts it guarded.
+"""
 
 from alembic.config import Config
 from alembic.script import ScriptDirectory
 
 from app.main import create_app
-from scripts.update_architecture_inventory import (
-    REQUIRED_ONBOARDING_ROUTES,
-    collect_inventory,
-    render_architecture,
+
+REQUIRED_ONBOARDING_ROUTES = frozenset(
+    {
+        "/api/v1/auth/driver-onboarding/files/uploads",
+        "/api/v1/auth/driver-onboarding/files/uploads/{upload_id}/confirm",
+        "/api/v1/auth/driver-onboarding/files/{file_id}/status",
+        "/api/v1/auth/driver-onboarding/person-payee",
+        "/api/v1/auth/driver-onboarding/vehicle",
+        "/api/v1/auth/register-driver",
+    }
 )
 
-ROOT = Path(__file__).resolve().parents[1]
-ARCHITECTURE_PATH = ROOT / "docs" / "architecture.md"
 
-
-def test_architecture_current_state_inventory_matches_repository() -> None:
-    current = ARCHITECTURE_PATH.read_text(encoding="utf-8")
-
-    assert render_architecture(current, collect_inventory()) == current
-
-
-def test_representative_inventory_drift_is_detected() -> None:
-    current = ARCHITECTURE_PATH.read_text(encoding="utf-8")
-    inventory = collect_inventory()
-    expected = f"Current OpenAPI: **{inventory.operations} operations"
-    drifted = current.replace(expected, f"Current OpenAPI: **{inventory.operations - 1} operations")
-
-    assert drifted != current
-    assert render_architecture(drifted, inventory) == current
-
-
-def test_architecture_inventory_requires_one_linear_alembic_head() -> None:
+def test_alembic_has_one_linear_head_from_the_development_baseline() -> None:
     scripts = ScriptDirectory.from_config(Config("alembic.ini"))
     revisions = tuple(scripts.walk_revisions())
 
