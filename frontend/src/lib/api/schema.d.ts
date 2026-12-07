@@ -10996,6 +10996,11 @@ export interface components {
              * Format: date-time
              */
             oldest_at: string;
+            /**
+             * Payment Count
+             * @description Payments Pay sends for these entries: one for each entry with cash left after money owed back
+             */
+            payment_count: number;
             /** Reason */
             reason: ("automatic_paused" | "new_bank_account" | "released_earlier" | "flagged" | "open_dispute" | "adjusted" | "not_daily_rate" | "not_naira" | "rates_differ" | "other_pay_type" | "no_day_rate" | "over_daily_limit") | null;
         };
@@ -11389,6 +11394,11 @@ export interface components {
         PayoutPaidRead: {
             /** Currency */
             currency: string;
+            /**
+             * Driver Count
+             * @description Distinct drivers the payments go to
+             */
+            driver_count: number;
             /** Line Count */
             line_count: number;
             /** Queued */

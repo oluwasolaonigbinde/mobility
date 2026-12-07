@@ -39,6 +39,7 @@ def test_fully_offset_selection_pays_nothing_and_leaves_no_batch(
     assert listed.status_code == 200, listed.text
     [row] = [item for item in listed.json()["items"] if entry_id in item["ledger_entry_ids"]]
     assert row["amount"] == "0.00"
+    assert row["payment_count"] == 0  # Settled against the debt: no payment is sent.
     client.app.dependency_overrides[get_disbursement_adapter] = lambda: FakeDisbursementAdapter()
     request_id = str(uuid4())
     body = {
@@ -52,6 +53,7 @@ def test_fully_offset_selection_pays_nothing_and_leaves_no_batch(
         assert settled.status_code == 200, settled.text
         assert settled.json() == {
             "line_count": 0,
+            "driver_count": 0,
             "total_amount": "0.00",
             "currency": "NGN",
             "queued": False,

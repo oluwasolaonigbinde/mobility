@@ -439,6 +439,9 @@ feature is missing, add a row.
   checked under the reservation locks). Each provider line reconciles on its
   own; only a successful line marks its ledger row paid. A provider-verified
   failed line may be retried once per failure to the current checked account.
+  Each pay entry with cash left after recovery is its own line and bank
+  transfer, so the eligible rows report `payment_count` and the Pay/Retry
+  answer reports `driver_count` beside `line_count` (REQ-356).
 - **Refused and unconfirmed payments (D184).** A refusal is not resent; it ends
   after the provider confirms no transfer exists. An hourly job checks
   payments still sending. Failure reasons are stored.
