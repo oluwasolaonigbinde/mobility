@@ -2,7 +2,7 @@
 
 Next.js 16 (App Router) frontend for the Mobility AdTech platform: advertiser
 portal (`/advertiser`), admin console (`/admin`), and the installable Cardvert
-Driver PWA (`/driver`). See `../docs/architecture.md` §8 for the full frontend
+Driver PWA (`/driver`). See `../docs/architecture.md` (Core section 7, BFF rule, and section 23) for the frontend
 architecture and invariants.
 
 ## BFF architecture

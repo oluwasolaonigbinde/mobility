@@ -26,14 +26,15 @@ When the client, the PM or the owner changes or adds a rule:
    rule. Add a topic if none fits. Never delete history.
 3. If the change affects product behaviour, money, privacy, eligibility or
    security, also add a new D-row to decisions-log Part 1, update the affected
-   Q-row in Part 2 (if there is one), and amend `docs/architecture.md`, all in
-   the same commit.
+   Q-row in Part 2 (if there is one), and, when a design rule changes, edit
+   that rule in place in `docs/architecture.md` (D186: no changelog or
+   amendment entry), all in the same commit.
 4. Put open questions in [requests.md](requests.md) as `NEEDS ANSWER` rows and
    link them under **Still open**; do not copy the question text here.
 5. When the work merges, add "Built in `<commit>`" to the history line.
 
 Live accepted work is never repriced or silently changed (D14, D21, D80).
-There is no live data yet: D80 removes obsolete development payout v1?v3 and
+There is no live data yet: D80 removes obsolete development payout v1–v3 and
 evidence v1 instead of preserving their old formats (REQ-161).
 
 The owner approved a single development database baseline on 13 October 2026
@@ -1089,7 +1090,7 @@ https://terraxmedia.com. The interim Contabo preview was retired on 2 Dec 2026
 serves the homepage mock-ups until the client picks one.
 
 **Still open:** [REQ-050](requests.md) Postmark account (the Hetzner account and the preview server at 23.88.42.94, running since 19 Nov 2026, exist; the street map needs no account);
-[REQ-043](requests.md) domain connection; [REQ-033](requests.md) which address (for example app.terraxmedia.com); [REQ-032](requests.md) residency and legal prerequisites.
+[REQ-032](requests.md) residency and legal prerequisites. (REQ-033 and REQ-043 closed 7 Dec 2026: terraxmedia.com has served the Hetzner preview since 30 Nov 2026.)
 
 **History:**
 - **2026-12-02** — Owner retired the Contabo preview; terraxmedia.com on Hetzner is the only preview (REQ-351). Previously the client preview also ran on the owner's Contabo VPS at https://213-199-54-25.sslip.io (REQ-329). Done on the server only; no repo commit.
@@ -1224,7 +1225,7 @@ is proved. The shared bank picker remains one implementation under D78.
 
 **Current rule:** Use realistic seed-backed content for missing external inputs
 in demo/staging, without sample badges, and list every placeholder, location,
-real replacement input and waiting request in `docs/placeholders.md` (D46,
+real replacement input and waiting request in `docs/demo-data.md` (D46,
 REQ-059). D56 removes legal display/collection switches for development while retaining real provider, money, tenant and aggregation protections.
 Owner, 27–29 October 2026 (D141 / REQ-263), explicitly allows synthetic issuer
 profiles to issue local, test and staging invoices, without a `TEST-` prefix or
@@ -1379,8 +1380,6 @@ list, completed check or zero balance.
 - **2026-10-01** — Phone-number matching in the existing driver search was separately approved (REQ-061).
 
 - **2026-10-02** — Core admin source Built in `39eb49c` (L2-1a expedited checkpoint); A-only build, 283 tests and source review passed. Full design acceptance and CI/D33 remain open; B source is delivered separately.
-
-W1B identifiers renumbered at merge on 2026-10-06: Compose REQ-108 → REQ-117, wording REQ-112 → REQ-116, D62 → D68, architecture v1.117 → v1.125. Master identifiers retain their meanings.
 
 Combined Wave 1 merge: payout architecture entry renumbered at merge from lane v1.125 to v1.126 because W1-B retains v1.125. Both original lane approvals remain historical; D67/D68 and request identifiers are unchanged.
 

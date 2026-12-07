@@ -2,8 +2,8 @@
 
 ``NATIVE_PAIRS`` is the cumulative list of exact method + path pairs the edge
 passes straight to the API. It must equal the Caddyfile's ``@native_api`` lines
-and the table in architecture §23. REQ-343's five stages built it; any new
-native call changes all three together.
+and the table in docs/architecture.md ("Driver PWA and Android app"). REQ-343's
+five stages built it; any new native call changes all three together.
 """
 
 from __future__ import annotations

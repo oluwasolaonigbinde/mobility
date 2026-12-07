@@ -185,8 +185,6 @@ profile: Moniepoint, account 8246017023, Terrax Media Company Ltd (REQ-327).
 Real issuance still needs the accountant's confirmation (D42, REQ-042). External payment, deployment,
 legal, device and pilot gates remain unchanged.
 
-W1B identifiers renumbered at merge on 2026-10-06: Compose REQ-108 → REQ-117, wording REQ-112 → REQ-116, D62 → D68, architecture v1.117 → v1.125. Master identifiers retain their meanings.
-
 ## Client preview host checklist (REQ-287 / D150)
 
 - Change every seeded password straight after seeding and before sharing the preview link, and update the owner's login list. Re-running the seed restores known passwords, so repeat this step after every seed run.
