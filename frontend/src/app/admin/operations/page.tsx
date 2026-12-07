@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { PortalIcon, type PortalIconName } from "@/components/brand/portal-icon";
+import { PortalIcon } from "@/components/brand/portal-icon";
 import { Chip } from "@/components/staff/chips";
+import { DataTable } from "@/components/staff/data-table";
 import { FiguresBand } from "@/components/staff/figures-band";
 import { Empty, Unavailable } from "@/components/staff/states";
 import { workspaceAccess } from "@/components/staff/workspace-access";
@@ -11,11 +12,11 @@ import { adminValueFailure } from "@/lib/api/admin-read";
 import { createApiClient } from "@/lib/api/client";
 import { getSessionToken } from "@/lib/auth/session";
 import { readSourceCounts, sourceCount } from "@/lib/staff/counts";
-import { countFigure, plural, shortDay, waitingFor } from "@/lib/staff/format";
+import { countFigure, plural, runningCarsNote, shortDay, waitingFor } from "@/lib/staff/format";
 import { sumSources, WORK_SOURCES } from "@/lib/staff/workspaces";
 import { readOldestAcross, readQueueSource, type QueueTask } from "../work-queue";
 
-export const metadata: Metadata = { title: "Today" };
+export const metadata: Metadata = { title: "Dashboard" };
 
 const PAGE = 25;
 const SOURCES = [
@@ -25,13 +26,6 @@ const SOURCES = [
   "jobs_to_start",
   "tracking_alerts",
 ] as const;
-const ICONS: Record<string, { icon: PortalIconName; tone?: "red" }> = {
-  campaigns: { icon: "megaphone" },
-  changes: { icon: "document" },
-  cancellation_requests: { icon: "close", tone: "red" },
-  jobs_to_start: { icon: "car" },
-  tracking_alerts: { icon: "alert", tone: "red" },
-};
 const dayKey = new Intl.DateTimeFormat("en-CA", {
   timeZone: "Africa/Lagos",
   year: "numeric",
@@ -45,7 +39,7 @@ async function describe(source: string, tasks: QueueTask[]): Promise<Row[]> {
   return Promise.all(tasks.map(async (task) => ({ ...task, ...(await task.describe()), source })));
 }
 
-export default async function TodayPage({
+export default async function OperationsDashboard({
   searchParams,
 }: {
   searchParams: Promise<{ source?: string; offset?: string }>;
@@ -84,6 +78,7 @@ export default async function TodayPage({
 
   let rows: Row[] | undefined;
   let rowsTotal = 0;
+  // With All chosen, how many rows wait across every kind: said only when every kind was read.
   try {
     if (selected) {
       if (one) {
@@ -104,6 +99,8 @@ export default async function TodayPage({
   const failed = (all ?? [])
     .filter((read) => !read.read)
     .map((read) => WORK_SOURCES[read.id]!.label);
+  const allTotal =
+    all && !failed.length ? all.reduce((sum, read) => sum + read.read!.total, 0) : undefined;
   // Not in the list or its counts: each opens its own tab on Cars.
   const carsToCheck = [
     { href: "/admin/cars?tab=inactive", label: "Inactive 7 days", count: inactive },
@@ -117,54 +114,53 @@ export default async function TodayPage({
     return query.size ? `/admin/operations?${query}` : "/admin/operations";
   };
 
-  const fig = (value: number | null | undefined, link?: string) => {
-    const count = countFigure(value);
-    if (count === undefined) return undefined;
-    return link && count > 0 ? (
-      <Link href={link}>
-        {count}
-        <PortalIcon name="arrow" />
-      </Link>
-    ) : (
-      count
-    );
-  };
+  const carsOnJobs = countFigure(summary?.cars_on_jobs);
 
   return (
     <>
       <div className="staff-skyline" aria-hidden="true" />
       <header className="staff-head">
-        <h1>Today</h1>
+        <h1>Dashboard</h1>
       </header>
-      <FiguresBand
-        label="Fleet today"
-        figures={[
-          {
-            label: "Active campaigns",
-            value: fig(summary?.active_campaigns, "/admin/campaigns?tab=active"),
-          },
-          {
-            label: "Cars that drove today",
-            value: fig(summary?.cars_drove_today),
-            note:
-              countFigure(summary?.cars_on_jobs) !== undefined
-                ? `of ${summary!.cars_on_jobs} on jobs`
-                : undefined,
-          },
-          {
-            label: "Drivers available",
-            value: fig(summary?.drivers_available, "/admin/drivers?tab=available"),
-          },
-          { label: "Offers waiting", value: fig(summary?.offers_waiting) },
-        ]}
-      />
+      <div>
+        {/* Totals as of now; "Cars that drove today" keeps its own day in its name. */}
+        <h2 id="now" className="staff-section-title">
+          Now
+        </h2>
+        <FiguresBand
+          label="Now"
+          figures={[
+            {
+              label: "Active campaigns",
+              value: countFigure(summary?.active_campaigns),
+              href: "/admin/campaigns?tab=active",
+            },
+            {
+              label: "Cars that drove today",
+              value: countFigure(summary?.cars_drove_today),
+              note: carsOnJobs === undefined ? undefined : runningCarsNote(carsOnJobs),
+            },
+            {
+              label: "Drivers available",
+              value: countFigure(summary?.drivers_available),
+              href: "/admin/drivers?tab=available",
+            },
+            {
+              label: "Offers waiting",
+              value: countFigure(summary?.offers_waiting),
+              // Cars > Offers lists exactly these: one rule for the figure and the list.
+              href: "/admin/cars?tab=offers",
+            },
+          ]}
+        />
+      </div>
       <div className="staff-cols mt-8">
-        <section aria-labelledby="needs-you">
-          <h2 id="needs-you" className="staff-section-title">
-            Needs you
+        <section aria-labelledby="to-do">
+          <h2 id="to-do" className="staff-section-title">
+            To do
           </h2>
           <FilterChips
-            label="Needs you"
+            label="To do"
             items={[
               {
                 href: href(),
@@ -188,31 +184,45 @@ export default async function TodayPage({
             ) : null}
             {!rows ? (
               <Unavailable retryHref={href(selected, offset)} />
-            ) : !rows.length ? (
-              <Empty>Nothing needs you.</Empty>
             ) : (
-              <ul className="staff-list">
-                {rows.map((row) => {
-                  const look = ICONS[row.source] ?? { icon: "inbox" as const };
-                  return (
-                    <li key={row.key}>
-                      <Link href={row.href} className="staff-row">
-                        <span className="staff-row-icon" data-tone={look.tone} aria-hidden="true">
-                          <PortalIcon name={look.icon} />
-                        </span>
-                        <span className="staff-row-title">{row.name}</span>
-                        <span className="staff-row-detail">{row.reason}</span>
-                        <span className="staff-row-wait">
-                          <PortalIcon name="clock" />
-                          <span className="sr-only">{row.event} </span>
-                          {waitingFor(row.at, now)}
-                        </span>
+              <DataTable<Row>
+                caption="To do"
+                rows={rows}
+                rowKey={(row) => row.key}
+                stack="rows"
+                empty={<Empty>Nothing to do.</Empty>}
+                columns={[
+                  { key: "kind", header: "Kind", cell: (row) => WORK_SOURCES[row.source]!.label },
+                  {
+                    key: "name",
+                    header: "Campaign or driver",
+                    phone: "lead",
+                    cell: (row) => (
+                      <Link href={row.href} className="staff-row-link font-medium">
+                        {row.name}
                       </Link>
-                    </li>
-                  );
-                })}
-              </ul>
+                    ),
+                  },
+                  { key: "what", header: "What", cell: (row) => row.reason },
+                  {
+                    key: "waiting",
+                    header: "Waiting",
+                    cell: (row) => (
+                      <span className="staff-num">
+                        <span className="sr-only">{row.event} </span>
+                        <span className="sm:hidden">Waiting </span>
+                        {waitingFor(row.at, now)}
+                      </span>
+                    ),
+                  },
+                ]}
+              />
             )}
+            {!selected && rows && allTotal !== undefined && allTotal > rows.length ? (
+              <p className="staff-list-foot">
+                The {rows.length} oldest of {allTotal}. Choose a kind to see the rest.
+              </p>
+            ) : null}
             {selected && rows ? (
               <div className="px-4 pb-4 sm:px-6">
                 <Pagination
@@ -269,7 +279,7 @@ function NextWeek({
     name: string;
     start_at: string | null;
     end_at: string | null;
-    job_counts: { active: number };
+    job_counts: { accepted: number; running: number };
   }[];
   now: Date;
 }) {
@@ -308,7 +318,10 @@ function NextWeek({
                   {campaign.name}
                 </Link>
                 <span className="staff-num text-muted">
-                  {plural(campaign.job_counts.active, "car", "cars")}
+                  {/* Starting: the cars booked for it; ending: the cars on running jobs. */}
+                  {kind === "Starts"
+                    ? `${plural(campaign.job_counts.accepted, "car", "cars")} booked`
+                    : plural(campaign.job_counts.running, "car", "cars")}
                 </span>
               </li>
             ))}

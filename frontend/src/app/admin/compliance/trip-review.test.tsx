@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -122,6 +122,27 @@ it("says the review is unavailable when the flag cannot be read", async () => {
   expect(screen.getByRole("alert")).toHaveTextContent("Unavailable");
 });
 
+it("counts the trip's other open flags, less the one being reviewed only while it is open", async () => {
+  setup(["trip_checks.decide"], { problem_count: 3 });
+  await page();
+  expect(screen.getByText("2 more flags on this trip")).toBeVisible();
+  expect(screen.getByText(/They show in Reviews once this one is decided/)).toBeVisible();
+  cleanup();
+  setup(["trip_checks.decide"], { problem_count: 2 });
+  await page();
+  expect(screen.getByText("1 more flag on this trip")).toBeVisible();
+  expect(screen.getByText(/It shows in Reviews once this one is decided/)).toBeVisible();
+  cleanup();
+  // A decided flag is not among the open ones, so nothing is taken off.
+  setup(["trip_checks.decide"], { status: "dismissed", problem_count: 1 });
+  await page();
+  expect(screen.getByText("1 more flag on this trip")).toBeVisible();
+  cleanup();
+  setup(["trip_checks.decide"], { problem_count: 1 });
+  await page();
+  expect(screen.queryByText(/more flags? on this trip/)).toBeNull();
+});
+
 it("shows an open trip's facts, held pay and all three decisions to a trip checker", async () => {
   setup(["trip_checks.decide", "routes.view"], {
     money_effect: { held_currency: "NGN", held_pending_net: "4500.00" },
@@ -148,9 +169,12 @@ it("shows an open trip's facts, held pay and all three decisions to a trip check
   );
   expect(screen.getByText(/2 of 5/)).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "Clear trip" }));
-  expect(screen.getByRole("dialog", { name: "Clear this trip?" })).toHaveTextContent(
-    "₦4,500.00 is released to the next payout.",
+  // REQ-359 C: the pop-up promises no payment and no time.
+  const clear = screen.getByRole("dialog", { name: "Clear this trip?" });
+  expect(clear).toHaveTextContent(
+    "This flag is cleared. The trip's pay is released once no flag on the trip is open or confirmed and its checks are up to date. Pay from a flagged trip is never sent automatically: Finance handles any pay that is due, by hand. A release time already set for a pay correction on this trip still applies.",
   );
+  expect(clear).not.toHaveTextContent("next payout");
   fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
   fireEvent.click(screen.getByRole("button", { name: "Confirm problem" }));
   expect(screen.getByRole("dialog", { name: "Confirm problem?" })).toHaveTextContent(

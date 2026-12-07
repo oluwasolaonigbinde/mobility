@@ -69,13 +69,49 @@ describe("Overview", () => {
     const band = screen.getByRole("region", { name: "This month and today" });
     const figure = (label: string) => within(band).getByText(label).parentElement!;
     expect(figure("Active campaigns")).toHaveTextContent("14");
-    expect(figure("Cars that drove today")).toHaveTextContent("41of 52 on jobs");
+    // One rule, a running job, for both: the first is a share of the second.
+    expect(figure("Cars that drove today")).toHaveTextContent("41of 52 cars on running jobs");
     expect(figure("Received this month")).toHaveTextContent("₦18,450,000.00");
     expect(figure("Paid to drivers this month")).toHaveTextContent("₦6,120,000.50");
     expect(figure("Owed by advertisers")).toHaveTextContent("₦2,300,000.00");
-    expect(figure("Owed to drivers")).toHaveTextContent("₦940,000.00₦120,000.00 on hold");
-    expect(document.body).not.toHaveTextContent(/running|profit/i);
+    expect(figure("Earned, not yet paid")).toHaveTextContent("₦940,000.00₦120,000.00 on hold");
+    expect(within(band).queryByText("Owed to drivers")).toBeNull();
+    expect(document.body).not.toHaveTextContent(/profit/i);
     expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+  });
+
+  it("opens each figure's own list from the whole tile, and leaves the others plain (K1, K2)", async () => {
+    render(await OverviewPage());
+    const band = screen.getByRole("region", { name: "This month and today" });
+    const tile = (label: string) => within(band).getByText(label).parentElement!;
+    const opens = (label: string) => within(tile(label)).queryByRole("link")?.getAttribute("href");
+    // Each opens the list that reads the same rule as the figure (server tests compare them).
+    expect(opens("Active campaigns")).toBe("/admin/campaigns?tab=active");
+    expect(opens("Received this month")).toBe("/admin/finance/payments?tab=received&month=this");
+    expect(opens("Paid to drivers this month")).toBe("/admin/finance/payouts?tab=paid&month=this");
+    expect(opens("Owed by advertisers")).toBe(
+      "/admin/finance/payments?tab=invoices&state=owing&currency=NGN",
+    );
+    // No list holds exactly these: plain, with no link look at all.
+    expect(opens("Cars that drove today")).toBeUndefined();
+    expect(opens("Earned, not yet paid")).toBeUndefined();
+    for (const label of ["Active campaigns", "Owed by advertisers"])
+      expect(tile(label)).toHaveAttribute("data-link");
+    expect(tile("Earned, not yet paid")).not.toHaveAttribute("data-link");
+  });
+
+  it("opens nothing from an unreadable figure, and still opens a list at zero", async () => {
+    const base = summary().figures;
+    mocks.get.mockResolvedValue({
+      data: summary({ figures: { ...base, active_campaigns: null, owed_by_advertisers: "0" } }),
+    });
+    render(await OverviewPage());
+    const band = screen.getByRole("region", { name: "This month and today" });
+    const tile = (label: string) => within(band).getByText(label).parentElement!;
+    // Unreadable: Unavailable and no link. Zero: still opens its (empty) list.
+    expect(tile("Active campaigns")).toHaveTextContent("Unavailable");
+    expect(within(tile("Active campaigns")).queryByRole("link")).toBeNull();
+    expect(within(tile("Owed by advertisers")).getByRole("link")).toHaveTextContent("₦0.00");
   });
 
   it("marks each unreadable figure Unavailable on its own, never zero", async () => {
@@ -91,7 +127,7 @@ describe("Overview", () => {
         expect(within(band).queryByText(/on hold/)).toBeNull();
       } else if (key === "cars_on_jobs") {
         expect(missing).toHaveLength(0);
-        expect(within(band).queryByText(/on jobs/)).toBeNull();
+        expect(within(band).queryByText(/running jobs/)).toBeNull();
       } else expect(missing).toHaveLength(1);
       unmount();
     }
@@ -138,11 +174,15 @@ describe("Overview", () => {
   it("names what needs attention, who owns it and since when", async () => {
     render(await OverviewPage());
     const list = within(screen.getByRole("region", { name: "Needs attention" }));
-    // A count links only to its exact list.
-    expect(list.queryByRole("link", { name: /suspicious trips/ })).toBeNull();
+    // A count links only to its exact list: late trips open Reviews > Trips, Late.
+    expect(list.getByRole("link", { name: /past the 7-day review/ })).toHaveAttribute(
+      "href",
+      "/admin/compliance?kind=trips&late=1",
+    );
+    // Cars is shared by two departments: the link names the one whose menu lists it.
     expect(list.getByRole("link", { name: /inactive for 7 days/ })).toHaveAttribute(
       "href",
-      "/admin/cars?tab=inactive",
+      "/admin/cars?tab=inactive&in=operations",
     );
     expect(list.getByText("Compliance · since Sat 21 Nov")).toBeVisible();
     expect(list.getByText("1 car inactive for 7 days")).toBeVisible();
@@ -171,7 +211,11 @@ describe("Overview", () => {
         .map((stop) => stop.textContent),
     ).toEqual(["3In review", "2Approved", "14Active", "1Paused", "40Ended"]);
     expect(within(campaigns).queryByRole("link", { name: /Ended/ })).toBeNull();
-    expect(within(campaigns).queryByRole("link", { name: /In review/ })).toBeNull();
+    // In review opens Campaigns to decide on the Operations home: In review campaigns only.
+    expect(within(campaigns).getByRole("link", { name: /3\s*In review/ })).toHaveAttribute(
+      "href",
+      "/admin/operations?source=campaigns",
+    );
     const drivers = screen.getByRole("list", { name: "Drivers by stage" });
     expect(within(drivers).getByRole("link", { name: /9\s*Applied/ })).toHaveAttribute(
       "href",
@@ -192,11 +236,33 @@ describe("Overview", () => {
       data: summary({ pipelines: { campaigns: null, drivers: null } }),
     });
     render(await OverviewPage());
+    const unreadDrivers = within(screen.getAllByRole("list", { name: "Drivers by stage" })[1]!);
+    expect(unreadDrivers.getAllByText("Unavailable")).toHaveLength(4);
+    // A stop that cannot be read opens nothing and carries no arrow.
+    const unreadCampaigns = within(screen.getAllByRole("list", { name: "Campaigns by stage" })[1]!);
+    expect(unreadCampaigns.getAllByText("Unavailable")).toHaveLength(5);
+    expect(unreadDrivers.queryAllByRole("link")).toHaveLength(0);
+    expect(unreadCampaigns.queryAllByRole("link")).toHaveLength(0);
     expect(
-      within(screen.getAllByRole("list", { name: "Drivers by stage" })[1]!).getAllByText(
-        "Unavailable",
-      ),
-    ).toHaveLength(4);
+      screen.getAllByRole("list", { name: "Drivers by stage" })[1]!.querySelector("svg"),
+    ).toBeNull();
+  });
+
+  it("keeps a pipeline stop at zero a link", async () => {
+    mocks.get.mockResolvedValue({
+      data: summary({
+        pipelines: {
+          campaigns: { in_review: 0, approved: 0, active: 0, paused: 0, ended: 0 },
+          drivers: { applied: 0, approved: 0, available: 0, on_a_job: 0 },
+        },
+      }),
+    });
+    render(await OverviewPage());
+    const drivers = screen.getByRole("list", { name: "Drivers by stage" });
+    expect(within(drivers).getByRole("link", { name: /0\s*Applied/ })).toHaveAttribute(
+      "href",
+      "/admin/drivers",
+    );
   });
 
   it("shows the whole summary as unavailable when it cannot be read", async () => {

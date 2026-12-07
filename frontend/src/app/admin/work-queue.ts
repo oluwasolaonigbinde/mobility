@@ -267,7 +267,7 @@ export const sources: Source[] = [
           "Raised",
           r.driver_name ?? "Automatic payouts",
           financeAlertWords(r.kind),
-          `${PAYOUTS}?tab=problems&show=alerts`,
+          `${PAYOUTS}?tab=problems#other-problems`,
           { value: r.amount, currency: r.currency },
         );
       },
@@ -439,7 +439,12 @@ export const sources: Source[] = [
           "Since",
           r.campaign_name,
           forCompany(
-            r.kind === "credit_settlement" ? "Credit payment due" : reason,
+            r.kind === "credit_settlement"
+              ? "Credit payment due"
+              : queue === "to_fund"
+                ? // How the campaign pays decides what the approval is: credit, or money in hand.
+                  `${reason} · ${r.kind === "credit" ? "Company credit" : "In advance"}`
+                : reason,
             r.campaign_name,
             r.organization_name,
           ),

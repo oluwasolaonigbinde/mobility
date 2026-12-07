@@ -7,7 +7,7 @@ import { FiguresBand } from "@/components/staff/figures-band";
 import { RouteLine } from "@/components/staff/route-line";
 import { Empty, Unavailable } from "@/components/staff/states";
 import { requireStaff } from "@/lib/staff/access";
-import { countFigure, moneyFigure, plural, shortDay } from "@/lib/staff/format";
+import { countFigure, moneyFigure, plural, runningCarsNote, shortDay } from "@/lib/staff/format";
 import { readOverviewSummary, type OverviewSummary } from "@/lib/staff/overview";
 import {
   DEPARTMENT_LABELS,
@@ -41,6 +41,8 @@ const ATTENTION: Record<
     owner: "compliance",
     icon: "flag",
     tone: "red",
+    // Reviews > Trips with its Late filter: the same seven-day rule as this count.
+    href: "/admin/compliance?kind=trips&late=1",
   },
   failed_driver_payments: {
     text: (n) => plural(n, "failed payment", "failed payments"),
@@ -53,13 +55,14 @@ const ATTENTION: Record<
     text: (n) => `${plural(n, "car approval", "car approvals")} expired on an active job`,
     owner: "compliance",
     icon: "document",
-    href: "/admin/cars?tab=expired",
+    // Cars is shared with Operations: the link names Compliance, whose menu lists it.
+    href: "/admin/cars?tab=expired&in=compliance",
   },
   inactive_cars: {
     text: (n) => `${plural(n, "car", "cars")} inactive for 7 days`,
     owner: "operations",
     icon: "car",
-    href: "/admin/cars?tab=inactive",
+    href: "/admin/cars?tab=inactive&in=operations",
   },
   system_health_alerts: {
     text: (n) => plural(n, "system health alert", "system health alerts"),
@@ -98,20 +101,35 @@ function Summary({ summary }: { summary: OverviewSummary }) {
       <FiguresBand
         label="This month and today"
         figures={[
-          { label: "Active campaigns", value: countFigure(figures.active_campaigns) },
+          {
+            label: "Active campaigns",
+            value: countFigure(figures.active_campaigns),
+            href: "/admin/campaigns?tab=active",
+          },
           {
             label: "Cars that drove today",
             value: countFigure(figures.cars_drove_today),
-            note: carsOnJobs === undefined ? undefined : `of ${carsOnJobs} on jobs`,
+            // Both counts use one rule, a running job, so the first is a share of the second.
+            note: carsOnJobs === undefined ? undefined : runningCarsNote(carsOnJobs),
           },
-          { label: "Received this month", value: money(figures.received_this_month) },
+          {
+            label: "Received this month",
+            value: money(figures.received_this_month),
+            href: "/admin/finance/payments?tab=received&month=this",
+          },
           {
             label: "Paid to drivers this month",
             value: money(figures.paid_to_drivers_this_month),
+            href: "/admin/finance/payouts?tab=paid&month=this",
           },
-          { label: "Owed by advertisers", value: money(figures.owed_by_advertisers) },
           {
-            label: "Owed to drivers",
+            label: "Owed by advertisers",
+            value: money(figures.owed_by_advertisers),
+            href: "/admin/finance/payments?tab=invoices&state=owing&currency=NGN",
+          },
+          {
+            // No list holds exactly this total, so it opens nothing.
+            label: "Earned, not yet paid",
             value: money(figures.owed_to_drivers),
             note:
               onHold && Number(figures.owed_to_drivers_on_hold) > 0
@@ -194,6 +212,8 @@ function Summary({ summary }: { summary: OverviewSummary }) {
                 {
                   name: "In review",
                   count: pipelineCount(campaigns?.in_review),
+                  // Campaigns to decide on the Operations home: In review campaigns only.
+                  href: "/admin/operations?source=campaigns",
                 },
                 {
                   name: "Approved",

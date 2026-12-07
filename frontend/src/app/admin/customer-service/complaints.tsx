@@ -14,7 +14,7 @@ import type { components } from "@/lib/api/schema";
 import { getSessionToken } from "@/lib/auth/session";
 import { STAFF_STATUS, STAFF_TOPIC, formatWat } from "@/lib/complaints/labels";
 import { formatMoney } from "@/lib/format";
-import { loginWords } from "@/lib/staff/companies";
+import { companyStatusText } from "@/lib/staff/companies";
 import { DRIVER_STAGE_WORDS } from "@/lib/staff/driver-stages";
 import { maskPhone, waitingFor } from "@/lib/staff/format";
 import { offsetOf, oneOf, searchOf } from "@/lib/staff/query";
@@ -270,7 +270,7 @@ async function readFacts(api: ApiClient, detail: Detail) {
       });
       if (!data) return undefined;
       return [
-        { label: "Login", value: loginWords(data.login) },
+        { label: "Status", value: companyStatusText(data.login) },
         {
           label: "Active campaigns",
           value: <span className="staff-num">{data.campaigns.active}</span>,

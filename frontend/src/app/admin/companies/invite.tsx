@@ -11,7 +11,7 @@ export function inviteDialog(
   login: CompanyLogin,
   email: string,
 ): Omit<ActionDialogProps, "openOnMount" | "onClosed"> {
-  const label = login.status === "expired" ? "Send invite again" : "Send invite";
+  const label = login.company_status === "expired" ? "Send invite again" : "Send invite";
   return {
     label,
     title: label,

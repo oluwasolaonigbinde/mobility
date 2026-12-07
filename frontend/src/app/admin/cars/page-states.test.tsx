@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -267,4 +267,198 @@ it("says how long ago an inactive car last drove", async () => {
   expect(row).toHaveTextContent(/9 days ago/);
   expect(within(row).getByRole("link", { name: "Driver" })).toBeVisible();
   expect(screen.queryByRole("columnheader", { name: "Actions" })).toBeNull();
+});
+
+it("lists an offer whose driver, car and campaign are missing with plain stand-ins", async () => {
+  setup(["assignments.manage"]);
+  mocks.routes["/api/v1/admin/campaign-assignments"] = {
+    items: [
+      {
+        id: "o1",
+        campaign_id: "c9",
+        driver_profile_id: "d9",
+        status: "offered",
+        campaign: null,
+        driver_profile: null,
+        vehicle: null,
+        offered_at: null,
+        expires_at: null,
+      },
+    ],
+    total: 1,
+  };
+  await page({ tab: "offers" });
+  const table = within(screen.getByRole("table", { name: "Offers waiting for an answer" }));
+  const row = table.getAllByRole("row")[1]!;
+  expect(within(row).getByRole("link", { name: "Driver" })).toHaveAttribute(
+    "href",
+    "/admin/drivers/d9?tab=jobs",
+  );
+  expect(within(row).getByRole("link", { name: "Campaign" })).toHaveAttribute(
+    "href",
+    "/admin/campaigns/c9?tab=cars",
+  );
+  // Car, Sent and Expires have nothing to show.
+  expect(within(row).getAllByText("—")).toHaveLength(3);
+  expect(within(row).getByRole("button", { name: "Withdraw offer" })).toBeVisible();
+});
+
+it("keeps the page it was on when a failed jobs list is retried", async () => {
+  mocks.routes["/api/v1/admin/campaign-assignments"] = new Error("offline");
+  await page({ tab: "start", offset: "25" });
+  expect(screen.getByRole("link", { name: /Try again/ })).toHaveAttribute(
+    "href",
+    "/admin/cars?tab=start&offset=25",
+  );
+  document.body.innerHTML = "";
+  await page({ tab: "inactive", offset: "25" });
+  expect(screen.getByRole("link", { name: /Try again/ })).toHaveAttribute(
+    "href",
+    "/admin/cars?tab=inactive&offset=25",
+  );
+  document.body.innerHTML = "";
+  await page({ tab: "expired" });
+  expect(screen.getByRole("link", { name: /Try again/ })).toHaveAttribute(
+    "href",
+    "/admin/cars?tab=expired",
+  );
+});
+
+it("keeps the search and status filter when paging all cars", async () => {
+  mocks.routes["/api/v1/admin/vehicles"] = {
+    items: [
+      {
+        id: "v1",
+        driver_profile_id: "d1",
+        plate_number: "KJA-123",
+        status: "active",
+        driver_profile: { full_name: "Ada Obi" },
+      },
+    ],
+    total: 60,
+  };
+  await page({ q: "KJA", status: "active", offset: "25" });
+  expect(screen.getByRole("link", { name: /Next/ })).toHaveAttribute(
+    "href",
+    "/admin/cars?q=KJA&status=active&offset=50",
+  );
+  expect(screen.getByRole("link", { name: /Prev/ })).toHaveAttribute(
+    "href",
+    "/admin/cars?q=KJA&status=active",
+  );
+  document.body.innerHTML = "";
+  await page({ offset: "25" });
+  expect(screen.getByRole("link", { name: /Prev/ })).toHaveAttribute("href", "/admin/cars");
+});
+
+it("names a tracking alert it has no words for by its kind, without a reason", async () => {
+  mocks.routes[ALERTS] = {
+    items: [
+      {
+        id: "a1",
+        kind: "run_failed",
+        detail: {},
+        created_at: "2026-12-01T09:00:00Z",
+      },
+      {
+        id: "a2",
+        kind: "business_health",
+        detail: {},
+        list: "trips_not_reporting",
+        created_at: "2026-12-01T09:00:00Z",
+      },
+    ],
+  };
+  mocks.routes["/api/v1/admin/trips"] = {
+    items: [
+      {
+        id: "t1",
+        driver_profile_id: "d1",
+        driver_name: "Ada Obi",
+        campaign_id: "c1",
+        campaign_name: "Wuse Blitz",
+        vehicle_plate: "KJA-123",
+        started_at: "2026-12-01T08:00:00Z",
+        last_location_at: new Date(Date.now() - 3 * 86_400_000).toISOString(),
+      },
+    ],
+    total: 1,
+  };
+  await page({ tab: "tracking" });
+  const other = screen.getByRole("region", { name: "Automatic payouts could not run" });
+  expect(within(other).getByRole("heading")).toHaveTextContent("Automatic payouts could not run");
+  expect(other.querySelector(".staff-note")).toBeNull();
+  expect(screen.getByText(/System check needs attention · raised/)).toBeVisible();
+  const row = within(screen.getByRole("table", { name: "Trips not reporting" })).getAllByRole(
+    "row",
+  )[1]!;
+  expect(row).toHaveTextContent(/3 days ago/);
+});
+
+it("lists an inactive car whose campaign is missing under a plain Campaign link", async () => {
+  mocks.routes["/api/v1/admin/campaign-assignments"] = {
+    items: [
+      {
+        id: "j1",
+        campaign_id: "c1",
+        driver_profile_id: "d1",
+        status: "active",
+        campaign: null,
+        driver_profile: { full_name: "Ada Obi" },
+        vehicle: { plate_number: "KJA-123" },
+        activity_flags: [],
+      },
+    ],
+    total: 1,
+  };
+  await page({ tab: "inactive" });
+  const row = within(screen.getByRole("table", { name: "Cars inactive for 7 days" })).getAllByRole(
+    "row",
+  )[1]!;
+  expect(within(row).getByRole("link", { name: "Campaign" })).toHaveAttribute(
+    "href",
+    "/admin/campaigns/c1?tab=cars",
+  );
+});
+
+it("pages jobs to start and inactive cars, and asks to start a job with no driver name plainly", async () => {
+  setup(["assignments.manage"]);
+  mocks.routes["/api/v1/admin/campaign-assignments"] = {
+    items: [
+      {
+        id: "j1",
+        campaign_id: "c1",
+        driver_profile_id: "d1",
+        status: "accepted",
+        campaign: { name: "Wuse Blitz" },
+        driver_profile: null,
+        vehicle: { plate_number: "KJA-123" },
+        photos_approved_at: null,
+        readiness: { ready: true },
+        activity_flags: [],
+      },
+    ],
+    total: 60,
+  };
+  await page({ tab: "start", offset: "25" });
+  expect(screen.getByRole("link", { name: /Next/ })).toHaveAttribute(
+    "href",
+    "/admin/cars?tab=start&offset=50",
+  );
+  expect(screen.getByRole("link", { name: /Prev/ })).toHaveAttribute(
+    "href",
+    "/admin/cars?tab=start",
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Start job" }));
+  expect(screen.getByRole("dialog", { name: "Start this's job?" })).toBeVisible();
+  document.body.innerHTML = "";
+  await page({ tab: "inactive", offset: "25" });
+  expect(screen.getByRole("link", { name: /Next/ })).toHaveAttribute(
+    "href",
+    "/admin/cars?tab=inactive&offset=50",
+  );
+  expect(screen.getByRole("link", { name: /Prev/ })).toHaveAttribute(
+    "href",
+    "/admin/cars?tab=inactive",
+  );
 });

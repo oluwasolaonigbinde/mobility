@@ -113,11 +113,17 @@ export async function MoneyTab({
   commercial,
   access,
   rules,
+  invoiceId,
+  paymentId,
 }: {
   api: ApiClient;
   campaign: Campaign;
   commercial: Commercial | undefined;
   access: StaffAccess;
+  /** An invoice a list linked to: it opens in its pop-up when it belongs to this campaign. */
+  invoiceId?: string;
+  /** A payment Received linked to: read by id, shown marked at the top of Payments. */
+  paymentId?: string;
   /** The page's shared read of the pay rules, so the Money tab doesn't read them again. */
   rules?: () => Promise<{ data?: RulesPage }>;
 }) {
@@ -127,12 +133,20 @@ export async function MoneyTab({
   const closed = cancelled || campaign.status === "finished";
   const organization = campaign.organization.id;
 
-  const [receipts, change, toFund, dueBack, position, revisions] = await Promise.all([
+  const [receipts, picked, change, toFund, dueBack, position, revisions] = await Promise.all([
     attempt(() =>
       api.GET("/api/v1/admin/receipts", {
         params: { query: { campaign_id: campaign.id, limit: 100 } },
       }),
     ),
+    // The server returns it only when it is allocated to this campaign, even past the first 100.
+    paymentId
+      ? attempt(() =>
+          api.GET("/api/v1/admin/receipts", {
+            params: { query: { campaign_id: campaign.id, receipt_id: paymentId, limit: 1 } },
+          }),
+        )
+      : undefined,
     attempt(() =>
       api.GET("/api/v1/admin/campaign-change-requests/pending", {
         params: { query: { campaign_id: campaign.id, status: "pending_funding", limit: 1 } },
@@ -172,13 +186,20 @@ export async function MoneyTab({
 
   const quotation = quotationState(commercial);
   const invoice = issuedInvoice(commercial);
+  // Only an issued invoice of this campaign opens from a link; any other id is ignored.
+  const linked = invoiceId
+    ? commercial.invoices.find((item) => item.id === invoiceId && item.status !== "draft")
+    : undefined;
   const balance = invoice ? invoiceBalance(invoice) : undefined;
   const waiting = change?.items[0];
   const terms = commercial.terms;
   const latest = commercial.revisions.at(-1);
   const credit = (terms?.payment_class ?? latest?.payment_class) === "approved_corporate_credit";
+  const marked = picked?.items.find((row) => row.id === paymentId);
   const receiptRows: ReceiptRow[] = [
-    ...(receipts?.items ?? []),
+    // The payment a link named leads the list, marked; it is not listed twice.
+    ...(marked ? [marked] : []),
+    ...(receipts?.items ?? []).filter((row) => row.id !== marked?.id),
     ...commercial.unapplied_receipts
       .filter((item) => !receipts?.items.some((row) => row.id === item.receipt_id))
       .map((item) => ({
@@ -409,12 +430,17 @@ export async function MoneyTab({
       ) : null,
   };
   // The main step shows once, at the top; every other action sits in its own section.
+  // Record refund belongs to Close-out, beside the refund due, so it never sits in the header.
+  const headPrimary = primary === "record_refund" ? undefined : primary;
   const action = (name: MoneyAction) =>
     applies[name] && name !== primary ? dialogs[name]("secondary") : null;
+  const refund = applies.record_refund
+    ? dialogs.record_refund(primary === "record_refund" ? "primary" : "secondary")
+    : null;
 
   return (
     <div className="grid gap-6">
-      {primary || campaign.pause?.kind === "budget" ? (
+      {headPrimary || campaign.pause?.kind === "budget" ? (
         <div className="staff-money-head">
           <p className="staff-head-line">
             {campaign.pause?.kind === "budget" && commercial.budget_check
@@ -423,11 +449,21 @@ export async function MoneyTab({
                 ? "Paused by budget."
                 : null}
           </p>
-          {primary ? dialogs[primary]("primary") : null}
+          {headPrimary ? dialogs[headPrimary]("primary") : null}
         </div>
       ) : null}
 
       <Figures commercial={commercial} invoice={invoice} balance={balance} />
+
+      {/* An ended or cancelled campaign: what is left to settle comes first. */}
+      {closed ? (
+        <CloseOut
+          position={position}
+          settlements={commercial.settlements}
+          here={here}
+          refund={refund}
+        />
+      ) : null}
 
       <section className="staff-surface" aria-labelledby="money-quotation">
         <SectionHead
@@ -461,10 +497,30 @@ export async function MoneyTab({
           }
         >
           {invoice ? (
-            <InfoDialog label="Open invoice" title={invoice.invoice_number ?? "Invoice"} print>
+            <InfoDialog
+              label="Open invoice"
+              title={invoice.invoice_number ?? "Invoice"}
+              print
+              openParam={linked?.id === invoice.id ? "invoice" : undefined}
+            >
               <InvoiceDocument
                 invoice={invoice}
                 terms={terms ?? null}
+                campaignName={campaign.name}
+              />
+            </InfoDialog>
+          ) : null}
+          {/* An earlier invoice a list linked to (the campaign's terms changed since). */}
+          {linked && linked.id !== invoice?.id ? (
+            <InfoDialog
+              label={`Open ${linked.invoice_number ?? "earlier invoice"}`}
+              title={linked.invoice_number ?? "Invoice"}
+              print
+              openParam="invoice"
+            >
+              <InvoiceDocument
+                invoice={linked}
+                terms={linked.commercial_terms_id === terms?.id ? terms : null}
                 campaignName={campaign.name}
               />
             </InfoDialog>
@@ -543,9 +599,11 @@ export async function MoneyTab({
             rows={receiptRows}
             rowKey={(row) => row.id}
             empty={<Empty>No payments.</Empty>}
+            marked={(row) => row.id === marked?.id}
             columns={paymentColumns({
               campaignId: campaign.id,
               can,
+              markedId: marked?.id,
             })}
           />
         )}
@@ -597,10 +655,6 @@ export async function MoneyTab({
           here={here}
         />
       )}
-
-      {closed ? (
-        <CloseOut position={position} settlements={commercial.settlements} here={here} />
-      ) : null}
     </div>
   );
 }
@@ -899,9 +953,11 @@ function noteItem(
 function paymentColumns({
   campaignId,
   can,
+  markedId,
 }: {
   campaignId: string;
   can: (capability: string) => boolean;
+  markedId?: string;
 }): Column<ReceiptRow>[] {
   const items = (row: ReceiptRow): MoreItem[] => {
     const list: MoreItem[] = [];
@@ -953,7 +1009,12 @@ function paymentColumns({
     {
       key: "date",
       header: "Date",
-      cell: (row) => <span className="staff-num">{shortDay(row.observed_at) ?? "—"}</span>,
+      cell: (row) => (
+        <span className="staff-num">
+          {row.id === markedId ? <span className="sr-only">The payment you opened: </span> : null}
+          {shortDay(row.observed_at) ?? "—"}
+        </span>
+      ),
     },
     {
       key: "how",
@@ -1106,17 +1167,22 @@ function CloseOut({
   position,
   settlements,
   here,
+  refund,
 }: {
   position: Position | undefined;
   settlements: Commercial["settlements"];
   here: string;
+  /** Record refund, when it applies: beside the refund due. */
+  refund?: ReactNode;
 }) {
   const cancellation = position?.cancellation;
   // Campaign money is in one currency; the campaign total uses the rows' own.
   const currency = position?.items[0]?.currency ?? cancellation?.currency;
   return (
     <section className="staff-surface" aria-labelledby="money-close-out">
-      <SectionHead id="money-close-out" title="Close-out" />
+      <SectionHead id="money-close-out" title="Close-out">
+        {refund}
+      </SectionHead>
       {!position ? (
         <Unavailable retryHref={here} />
       ) : (

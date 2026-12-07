@@ -23,6 +23,10 @@ const money = (value: string | null | undefined, currency: string) => (
 /** Cancelled invoices keep their figures, but without the weight of a live amount. */
 const cancelled = (row: Invoice) => invoiceState(row.state).label === "Cancelled";
 
+/** The campaign's Money tab with this invoice open in its pop-up. */
+export const invoiceHref = (row: Pick<Invoice, "campaign_id" | "id">) =>
+  `/admin/campaigns/${row.campaign_id}?tab=money&invoice=${row.id}`;
+
 /** Issued invoices, the same columns wherever they are listed (here and on a company). */
 export function InvoiceTable({
   rows,
@@ -45,28 +49,25 @@ export function InvoiceTable({
           key: "invoice",
           header: "Invoice",
           cell: (row) => (
-            <Link
-              href={`/admin/campaigns/${row.campaign_id}?tab=money`}
-              className="staff-row-link font-medium whitespace-nowrap"
-            >
+            <Link href={invoiceHref(row)} className="staff-row-link font-medium whitespace-nowrap">
               {row.invoice_number ?? "Invoice"}
             </Link>
           ),
         },
-        ...(company
-          ? [
-              {
-                key: "company",
-                header: "Company",
-                // Not again when the campaign's name already starts with it.
-                cell: (row: Invoice) =>
-                  companyLine(row.campaign_name, row.organization_name) ?? (
-                    <span className="max-sm:hidden">{row.organization_name}</span>
-                  ),
-              },
-            ]
-          : []),
-        { key: "campaign", header: "Campaign", cell: (row) => row.campaign_name },
+        {
+          key: "campaign",
+          header: company ? "Company and campaign" : "Campaign",
+          // One two-line cell: the company, then its campaign; all information kept.
+          cell: (row: Invoice) =>
+            company ? (
+              <span className="grid">
+                <span>{row.organization_name}</span>
+                <span className="staff-sub">{row.campaign_name}</span>
+              </span>
+            ) : (
+              row.campaign_name
+            ),
+        },
         {
           key: "issued",
           header: "Issued",
@@ -88,7 +89,8 @@ export function InvoiceTable({
             // On a phone both amounts are one item on a line of their own, so they never split.
             <span className={`grid ${cancelled(row) ? "text-muted font-normal" : ""}`}>
               <span>
-                {money(row.gross_amount, row.currency)}
+                {/* The amount after credit and debit notes: the figure used everywhere. */}
+                {money(row.amount_after_notes, row.currency)}
                 <span className="sm:hidden">
                   {" total · "}
                   {money(row.paid_amount, row.currency)} paid
@@ -140,16 +142,20 @@ export async function Invoices({
   const toIssue = query.show === "to-issue";
   const offerToIssue = toIssue || toIssueCount !== 0;
   const state = toIssue ? undefined : oneOf(["owing", "paid", "cancelled"] as const, query.state);
+  // Owed by advertisers counts naira only, so its link lists naira invoices only.
+  const currency = toIssue ? undefined : oneOf(["NGN"] as const, query.currency);
   const q = toIssue ? undefined : searchOf(query.q);
   const offset = offsetOf(query.offset);
-  const base = { tab: "invoices", show: toIssue ? "to-issue" : undefined, state, q };
+  const base = { tab: "invoices", show: toIssue ? "to-issue" : undefined, state, currency, q };
   const href = (next: number) => paymentsHref({ ...base, offset: next });
   const api = createApiClient(await getSessionToken());
   const [invoices, due] = await Promise.all([
     toIssue
       ? undefined
       : api
-          .GET("/api/v1/admin/invoices", { params: { query: { state, q, limit: PAGE, offset } } })
+          .GET("/api/v1/admin/invoices", {
+            params: { query: { state, currency, q, limit: PAGE, offset } },
+          })
           .then(({ data }) => data)
           .catch(adminValueFailure),
     toIssue
@@ -198,10 +204,33 @@ export async function Invoices({
                     { value: "cancelled", label: "Cancelled" },
                   ],
                 },
+                // Offered only while set, so the person sees the list is naira only and can undo it.
+                ...(currency
+                  ? [
+                      {
+                        name: "currency",
+                        label: "Currency",
+                        value: currency,
+                        options: [
+                          { value: "NGN", label: "Naira only" },
+                          { value: "", label: "All" },
+                        ],
+                      },
+                    ]
+                  : []),
               ]),
         ]}
-        clearHref={toIssue || state || q ? paymentsHref({ tab: "invoices" }) : undefined}
+        clearHref={
+          toIssue || state || currency || q ? paymentsHref({ tab: "invoices" }) : undefined
+        }
       />
+      {currency ? (
+        <p className="staff-note mb-4">
+          {state === "owing" && !q
+            ? "Naira invoices only: the ones Owed by advertisers adds up."
+            : "Naira invoices only."}
+        </p>
+      ) : null}
       {due && due.issuing_available === false ? (
         <p className="staff-note staff-surface mb-4">Terrax&apos;s invoice details are missing.</p>
       ) : null}

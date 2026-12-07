@@ -1053,10 +1053,13 @@ async def list_admin_assignments(
     q: str | None = None,
     oldest_first: bool = False,
     attention: str | None = None,
+    scope: str | None = None,
 ) -> tuple[list[CampaignAssignment], int]:
     """`attention` lists Operations' job work with the predicate its count
     uses: `jobs_to_start`, `inactive_car` or `car_approval_expired`, oldest
-    first."""
+    first. `scope` narrows before paging with a shared job rule (REQ-359):
+    `running` (the figures' running jobs), `open_offers` (the "Offers waiting"
+    figure) or `current` (a campaign record's Current cars)."""
     query_now = await database_clock(session)
     due_offer = (
         (CampaignAssignment.status == CampaignAssignmentStatus.OFFERED.value)
@@ -1089,6 +1092,16 @@ async def list_admin_assignments(
         filters.append(CampaignAssignment.driver_profile_id == driver_profile_id)
     if vehicle_id is not None:
         filters.append(CampaignAssignment.vehicle_id == vehicle_id)
+    if scope is not None:
+        from app.services import work_sources
+
+        filters.append(
+            {
+                "running": work_sources.running_job_clause,
+                "open_offers": work_sources.open_offer_clause,
+                "current": work_sources.current_job_or_offer_clause,
+            }[scope]()
+        )
     order = (
         CampaignAssignment.accepted_at.asc()
         if oldest_first

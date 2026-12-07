@@ -94,7 +94,7 @@ it("describes a car with only what is known of it", async () => {
   ]);
 });
 
-it("links artwork to its campaign and names photos and trips with fallbacks", async () => {
+it("names artwork first with its campaign beneath, links it, and names photos and trips with fallbacks", async () => {
   respond([
     {
       campaign_name: "Wuse Blitz",
@@ -103,8 +103,8 @@ it("links artwork to its campaign and names photos and trips with fallbacks", as
     },
   ]);
   expect((await readReviews("artwork", 25, 0))?.items[0]).toMatchObject({
-    name: "Wuse Blitz",
-    what: "Door · PalmPay",
+    name: "Door",
+    what: "Wuse Blitz · PalmPay",
     href: "/admin/compliance/artwork/a1?campaign=c1",
   });
   respond([
@@ -114,7 +114,15 @@ it("links artwork to its campaign and names photos and trips with fallbacks", as
       creative: { id: "a2", name: "Door", campaign_id: "c1", created_at: "2026-11-03T09:00:00Z" },
     },
   ]);
-  expect((await readReviews("artwork", 25, 0))?.items[0]?.what).toBe("Door");
+  expect((await readReviews("artwork", 25, 0))?.items[0]?.what).toBe("PalmPay — Wuse Blitz");
+  respond([
+    {
+      campaign_name: "Wuse Blitz",
+      organization: { name: "PalmPay" },
+      creative: { id: "a3", name: "  ", campaign_id: "c1", created_at: "2026-11-03T09:00:00Z" },
+    },
+  ]);
+  expect((await readReviews("artwork", 25, 0))?.items[0]?.name).toBe("Artwork");
 
   respond([
     { id: "p1", assignment_id: "j1", submitted_at: "2026-11-04T09:00:00Z" },

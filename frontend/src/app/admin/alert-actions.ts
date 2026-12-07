@@ -6,7 +6,7 @@ import { z } from "zod";
 import type { ActionResult } from "@/components/staff/action-dialog";
 import { createApiClient } from "@/lib/api/client";
 import { ApiError } from "@/lib/api/errors";
-import { formProblem } from "@/lib/api/form-problem";
+import { formProblem, STALE } from "@/lib/api/form-problem";
 import { publicActionError } from "@/lib/api/public-action-error";
 import { getSessionToken } from "@/lib/auth/session";
 
@@ -32,6 +32,7 @@ async function resolve(form: FormData): Promise<string | undefined> {
     return error instanceof ApiError
       ? publicActionError(error, {
           PAYOUT_AUTOMATIC_ALERT_RESOLVED: "Someone already followed this up.",
+          PAYOUT_AUTOMATIC_ALERT_NOT_FOUND: STALE,
         })
       : "Couldn't reach the server. Try again.";
   }

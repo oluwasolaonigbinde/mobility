@@ -66,10 +66,15 @@ const RETRY_REFUSALS: Record<string, string> = {
   PAYOUT_ASSESSMENT_NOT_CURRENT: "This pay is being recalculated. Try again in a minute.",
   PAYOUT_ENTRY_INELIGIBLE: "Nothing is left to pay on this trip.",
   PAYOUT_LINE_NOT_FOUND: STALE,
+  PAYOUT_LINE_STATE_INVALID: STALE,
+  // The failed payment's pay is no longer waiting to be paid (another attempt may have
+  // succeeded); the server sends nothing.
+  PAYOUT_REPLACEMENT_CONFLICT: "This pay is no longer available for retry. Refresh the list.",
   ADMIN_CAPABILITY_REQUIRED: "Your login can't pay drivers.",
 };
 
 const AUTOMATIC_REFUSALS: Record<string, string> = {
+  PAYOUT_AUTOMATIC_NOT_INSTALLED: "Automatic payouts aren't set up, so there is nothing to switch.",
   PAYOUT_AUTOMATIC_ALREADY_PAUSED: STALE,
   PAYOUT_AUTOMATIC_NOT_PAUSED: STALE,
   PAYOUT_AUTOMATIC_RELEASE_REQUIRES_PAUSE:
@@ -85,6 +90,8 @@ const CORRECTION_REFUSALS: Record<string, string> = {
   CORRECTION_DAY_IN_FUTURE: "That day hasn't come yet. Choose today or an earlier day.",
   CORRECTION_DAY_HAS_NO_TRIPS:
     "This campaign has no trip pay on that day, so there is nothing to correct.",
+  CORRECTION_ORDER_INVALID_STATE: STALE,
+  CORRECTION_ORDER_NOT_FOUND: STALE,
 };
 
 /** `fallback` also covers refusal codes with no words of their own. */
@@ -232,6 +239,9 @@ export async function checkNowAction(form: FormData): Promise<ActionResult> {
     return {
       error: refusal(error, {
         PAYOUT_PROVIDER_LINE_NOT_FOUND: "This payment hasn't been sent yet.",
+        // It may or may not have reached the bank; only its check is unavailable.
+        PAYOUT_LINE_NOT_SUBMITTED: "This payment can't be checked with the bank yet.",
+        PAYOUT_LINE_STATE_INVALID: STALE,
         DISBURSEMENT_PROVIDER_UNAVAILABLE: "Payments aren't connected, so the bank can't be asked.",
         DISBURSEMENT_POLL_FAILED: "The bank didn't answer. Try again later.",
       }),

@@ -393,6 +393,9 @@ class InvoiceListRow(BaseModel):
     net_amount: Decimal
     vat_amount: Decimal
     gross_amount: Decimal
+    amount_after_notes: Decimal = Field(
+        description="The issued total after credit and debit notes (REQ-359 K6)"
+    )
     issued_at: datetime | None
     paid_amount: Decimal
     outstanding_amount: Decimal
@@ -414,6 +417,9 @@ class ReceiptCampaignRef(BaseModel):
 class ReceiptListRow(BaseModel):
     id: UUID
     observed_at: datetime
+    confirmed_at: datetime | None = Field(
+        description="When the payment was counted: the time the month filter reads (REQ-359 K7)"
+    )
     organization_id: UUID
     organization_name: str
     campaigns: list[ReceiptCampaignRef]

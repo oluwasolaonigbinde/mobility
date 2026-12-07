@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({ read: vi.fn(), refusal: undefined as unknown }));
@@ -14,6 +14,7 @@ vi.mock("@/lib/staff/counts", async (original) => ({
   readSourceCounts: async () => ({ people: 1, cars: 0, artwork: 0, photos: 0, trips: 1 }),
 }));
 
+import { shortDay } from "@/lib/staff/format";
 import ReviewsPage from "./page";
 
 const day = 86_400_000;
@@ -52,7 +53,7 @@ beforeEach(() => {
   });
 });
 
-it("merges every queue oldest first and shows late trip reviews", async () => {
+it("merges every queue oldest first, without the Due column only trips have", async () => {
   render(await ReviewsPage({ searchParams: Promise.resolve({}) }));
   const tabs = within(screen.getByRole("navigation", { name: "Reviews" }));
   expect(tabs.getByRole("link", { name: /All/ })).toHaveTextContent("2");
@@ -62,14 +63,57 @@ it("merges every queue oldest first and shows late trip reviews", async () => {
     "/admin/compliance/trips/f1",
   );
   expect(body[0]).toHaveTextContent("Suspicious trip");
-  expect(body[0]).toHaveTextContent("2 days late");
-  expect(screen.getByRole("columnheader", { name: "Due" })).toBeInTheDocument();
+  expect(screen.queryByRole("columnheader", { name: "Due" })).toBeNull();
+  expect(screen.queryByText("2 days late")).toBeNull();
+  expect(screen.queryByRole("navigation", { name: "Which trips" })).toBeNull();
   expect(within(body[1]!).getByRole("link", { name: "Ada Obi" })).toBeVisible();
+});
+
+it("shows Trips with its Due column and a Late filter read on the server (REQ-359 K1)", async () => {
+  render(await ReviewsPage({ searchParams: Promise.resolve({ kind: "trips" }) }));
+  expect(mocks.read).toHaveBeenCalledWith("trips", 25, 0, false);
+  expect(screen.getByRole("columnheader", { name: "Due" })).toBeInTheDocument();
+  expect(screen.getByText("2 days late")).toBeVisible();
+  const chips = within(screen.getByRole("navigation", { name: "Which trips" }));
+  expect(chips.getByRole("link", { name: "All" })).toHaveAttribute("aria-current", "page");
+  expect(chips.getByRole("link", { name: "Late" })).toHaveAttribute(
+    "href",
+    "/admin/compliance?kind=trips&late=1",
+  );
+});
+
+it("lists only late trips under Late, pages them with the filter kept, and says when none are", async () => {
+  const late = Array.from({ length: 25 }, (_, index) => ({
+    ...(rows.trips![0] as object),
+    id: `f${index}`,
+    name: `Driver ${index}`,
+  }));
+  mocks.read.mockImplementation(async () => ({ items: late, total: 30 }));
+  render(await ReviewsPage({ searchParams: Promise.resolve({ kind: "trips", late: "1" }) }));
+  expect(mocks.read).toHaveBeenCalledWith("trips", 25, 0, true);
+  expect(
+    within(screen.getByRole("navigation", { name: "Which trips" })).getByRole("link", {
+      name: "Late",
+    }),
+  ).toHaveAttribute("aria-current", "page");
+  const next = screen.getByRole("link", { name: /Next/ });
+  expect(next.getAttribute("href")).toContain("late=1");
+  expect(next.getAttribute("href")).toContain("offset=25");
+  cleanup();
+  mocks.read.mockImplementation(async () => ({ items: [], total: 0 }));
+  render(await ReviewsPage({ searchParams: Promise.resolve({ kind: "trips", late: "1" }) }));
+  expect(screen.getByText("No trip is past its review.")).toBeVisible();
+});
+
+it("ignores the Late filter on any other kind", async () => {
+  render(await ReviewsPage({ searchParams: Promise.resolve({ kind: "drivers", late: "1" }) }));
+  expect(mocks.read).toHaveBeenCalledWith("drivers", 25, 0, false);
+  expect(screen.queryByRole("navigation", { name: "Which trips" })).toBeNull();
 });
 
 it("shows one queue without the due column when it has no deadline", async () => {
   render(await ReviewsPage({ searchParams: Promise.resolve({ kind: "drivers" }) }));
-  expect(mocks.read).toHaveBeenCalledWith("drivers", 25, 0);
+  expect(mocks.read).toHaveBeenCalledWith("drivers", 25, 0, false);
   expect(screen.queryByRole("columnheader", { name: "Due" })).toBeNull();
   expect(screen.getByRole("cell", { name: "Identity and bank" })).toBeVisible();
 });
@@ -86,4 +130,53 @@ it("refuses staff outside Compliance", async () => {
   render(await ReviewsPage({ searchParams: Promise.resolve({}) }));
   expect(screen.getByRole("heading", { name: "This belongs to Compliance" })).toBeVisible();
   expect(mocks.read).not.toHaveBeenCalled();
+});
+
+it("says when each trip is due, how late it is, and nothing when it has no usable deadline", async () => {
+  const soon = new Date(Date.now() + 3 * day).toISOString();
+  const trip = rows.trips![0] as Record<string, unknown>;
+  mocks.read.mockImplementation(async () => ({
+    items: [
+      { ...trip, id: "f1", name: "Due soon", due: soon },
+      { ...trip, id: "f2", name: "One day late", due: ago(1.5) },
+      { ...trip, id: "f3", name: "Bad deadline", due: "not a date" },
+      { ...trip, id: "f4", name: "No deadline", due: undefined, at: "not a date" },
+    ],
+    total: 4,
+  }));
+  render(await ReviewsPage({ searchParams: Promise.resolve({ kind: "trips" }) }));
+  const cells = (name: string) => {
+    const row = screen.getByRole("link", { name }).closest("tr")!;
+    return within(row).getAllByRole("cell");
+  };
+  expect(cells("Due soon").at(-1)).toHaveTextContent(`Due ${shortDay(soon)}`);
+  expect(cells("One day late").at(-1)).toHaveTextContent(/^1 day late$/);
+  expect(cells("Bad deadline").at(-1)).toHaveTextContent(/^$/);
+  expect(cells("No deadline").at(-1)).toHaveTextContent(/^$/);
+  // A row whose waiting time cannot be read shows a dash, not a made-up figure.
+  expect(cells("No deadline").at(-2)).toHaveTextContent("—");
+});
+
+it("orders rows waiting since the same moment by id, and shows a type without details", async () => {
+  const at = ago(4);
+  mocks.read.mockImplementation(async (kind: string) =>
+    kind === "artwork"
+      ? {
+          items: [
+            { id: "b", kind, name: "Second", href: "/b", at, order: at },
+            { id: "a", kind, name: "First", href: "/a", at, order: at, what: "Logo" },
+          ],
+          total: 2,
+        }
+      : { items: [], total: 0 },
+  );
+  render(await ReviewsPage({ searchParams: Promise.resolve({}) }));
+  const body = screen.getAllByRole("row").slice(1);
+  expect(body[0]).toHaveTextContent("First");
+  expect(body[0]).toHaveTextContent("Logo");
+  expect(body[1]).toHaveTextContent("Second");
+  expect(body[1]!.querySelector(".staff-sub")).toBeNull();
+  cleanup();
+  render(await ReviewsPage({ searchParams: Promise.resolve({ kind: "artwork" }) }));
+  expect(screen.getByRole("columnheader", { name: "Artwork" })).toBeVisible();
 });

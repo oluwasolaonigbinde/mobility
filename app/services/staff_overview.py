@@ -41,11 +41,13 @@ from app.services.work_sources import (
     driver_stage_expression,
     inactive_car_clause,
     inactive_car_since,
+    open_offer_clause,
+    running_job_clause,
+    trip_review_late_clause,
     work_sources,
 )
 
 CURRENCY = "NGN"
-SUSPICIOUS_TRIP_REVIEW_DAYS = 7  # D117
 MONEY_QUANTUM = Decimal("0.01")
 # Ledger entries per canonical balance read: keeps each read's bind parameters
 # (about two per entry) well under asyncpg's 32,767 limit.
@@ -86,23 +88,31 @@ async def _active_campaigns(session: AsyncSession, now: datetime) -> int:
 
 
 async def _cars_drove_today(session: AsyncSession, now: datetime) -> int:
+    """Different cars with a location point today on a trip of a running job, so
+    never more than the cars on running jobs (REQ-359 K3)."""
     start, end = lagos_day_utc_range(lagos_day_for(now))
     return int(
         await session.scalar(
             select(func.count(func.distinct(TripSession.vehicle_id)))
             .select_from(LocationPing)
             .join(TripSession, TripSession.id == LocationPing.trip_session_id)
-            .where(LocationPing.recorded_at >= start, LocationPing.recorded_at < end)
+            .join(CampaignAssignment, CampaignAssignment.id == TripSession.assignment_id)
+            .where(
+                LocationPing.recorded_at >= start,
+                LocationPing.recorded_at < end,
+                running_job_clause(),
+            )
         )
         or 0
     )
 
 
 async def _cars_on_jobs(session: AsyncSession) -> int:
+    """Different cars on running jobs (REQ-359 K3)."""
     return int(
         await session.scalar(
             select(func.count(func.distinct(CampaignAssignment.vehicle_id))).where(
-                CampaignAssignment.status == "active"
+                running_job_clause()
             )
         )
         or 0
@@ -230,13 +240,13 @@ async def _owed_to_drivers(session: AsyncSession) -> tuple[str, str]:
 async def _attention(
     session: AsyncSession, now: datetime, failed: list[UUID]
 ) -> list[dict[str, Any]]:
-    review_due = now - timedelta(days=SUSPICIOUS_TRIP_REVIEW_DAYS)
     from app.services.automatic_payouts import alert_department_expression
 
     queries = {
+        # The same rule as Reviews > Trips' Late filter (REQ-359 K1).
         "suspicious_trips_past_review": select(
             func.count(func.distinct(FraudFlag.trip_session_id)), func.min(FraudFlag.detected_at)
-        ).where(FraudFlag.status == "open", FraudFlag.detected_at <= review_due),
+        ).where(trip_review_late_clause(now)),
         "failed_driver_payments": select(
             func.count(), func.min(PayoutBatchLine.last_provider_evidence_at)
         ).where(PayoutBatchLine.id.in_(failed)),
@@ -296,17 +306,9 @@ async def _driver_pipeline(session: AsyncSession) -> dict[str, int]:
     return {key: counts.get(key, 0) for key in ("applied", "approved", "available", "on_a_job")}
 
 
-async def _offers_waiting(session: AsyncSession, now: datetime) -> int:
-    """Offers sent and not yet expired."""
-    return int(
-        await session.scalar(
-            select(func.count()).where(
-                CampaignAssignment.status == "offered",
-                or_(CampaignAssignment.expires_at.is_(None), CampaignAssignment.expires_at > now),
-            )
-        )
-        or 0
-    )
+async def _offers_waiting(session: AsyncSession) -> int:
+    """Offers waiting for the driver: the Cars > Offers list's rule (REQ-359 K4)."""
+    return int(await session.scalar(select(func.count()).where(open_offer_clause())) or 0)
 
 
 async def operations_summary(session: AsyncSession, *, now: datetime) -> dict[str, Any]:
@@ -321,7 +323,7 @@ async def operations_summary(session: AsyncSession, *, now: datetime) -> dict[st
             "cars_drove_today": await _readable(session, lambda: _cars_drove_today(session, now)),
             "cars_on_jobs": await _readable(session, lambda: _cars_on_jobs(session)),
             "drivers_available": await _readable(session, drivers_available),
-            "offers_waiting": await _readable(session, lambda: _offers_waiting(session, now)),
+            "offers_waiting": await _readable(session, lambda: _offers_waiting(session)),
         }
     }
 

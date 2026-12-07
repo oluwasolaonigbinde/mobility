@@ -28,6 +28,10 @@ import { backFallback } from "@/lib/staff/back-trail";
 
 export const metadata: Metadata = { title: "Trip review" };
 
+/** The Clear pop-up's words (REQ-359 C, second amendments; a correction keeps its release time). */
+const CLEAR_WORDS =
+  "This flag is cleared. The trip's pay is released once no flag on the trip is open or confirmed and its checks are up to date. Pay from a flagged trip is never sent automatically: Finance handles any pay that is due, by hand. A release time already set for a pay correction on this trip still applies.";
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const STATUS: Record<string, { label: string; tone: "green" | "red" }> = {
   confirmed: { label: "Problem confirmed", tone: "red" },
@@ -104,6 +108,8 @@ export default async function TripReviewPage({ params }: { params: Promise<{ fla
   const late = Date.parse(flag.review_due_at) < now.getTime();
   const status = STATUS[flag.status];
   const reasons = tripReviewLines(flag.flag_type, flag.evidence);
+  // The trip's other open flags: the read counts this one too while it is open.
+  const others = Math.max(0, (flag.problem_count ?? 0) - (open ? 1 : 0));
 
   return (
     <>
@@ -128,6 +134,16 @@ export default async function TripReviewPage({ params }: { params: Promise<{ fla
           </>
         }
       />
+      {others ? (
+        <p className="staff-request-note" role="note">
+          <Chip tone="gold">
+            {others} more {others === 1 ? "flag" : "flags"} on this trip
+          </Chip>
+          <span>
+            {others === 1 ? "It shows" : "They show"} in Reviews once this one is decided.
+          </span>
+        </p>
+      ) : null}
       <ReviewLayout
         evidence={
           <>
@@ -311,7 +327,8 @@ export default async function TripReviewPage({ params }: { params: Promise<{ fla
             label="Clear trip"
             variant="secondary"
             title="Clear this trip?"
-            description={held ? `${held} is released to the next payout.` : undefined}
+            // Only what is certain: no payment is promised, and no time.
+            description={CLEAR_WORDS}
             confirmLabel="Clear trip"
             action={decideTripAction}
             hidden={{ flag_id: flagId, intent: "clear" }}

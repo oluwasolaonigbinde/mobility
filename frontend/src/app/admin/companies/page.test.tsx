@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -39,7 +39,12 @@ const company = (over: Record<string, unknown> = {}) => ({
   name: "Marula Foods",
   status: "active",
   live_campaign_count: 2,
-  login: { status: "active", email: "a@marula.ng", invite_expires_at: null },
+  login: {
+    status: "active",
+    company_status: "active",
+    email: "a@marula.ng",
+    invite_expires_at: null,
+  },
   outstanding: [{ amount: "150000.00", currency: "NGN" }],
   ...over,
 });
@@ -69,49 +74,230 @@ const queryOf = (end: string) =>
   mocks.get.mock.calls.find(([path]) => (path as string).endsWith(end))?.[1]?.params?.query;
 
 describe("Companies", () => {
-  it("lists companies with their login, live campaigns and what they owe", async () => {
+  it("lists every company in one table with its contact, status, running campaigns and what it owes", async () => {
     replies["/advertiser-organizations"] = () =>
       list([
-        company(),
+        company({
+          operational_contact_name: "Ngozi Ade",
+          operational_contact_email: "ngozi@marula.ng",
+        }),
         company({
           id: "o2",
           name: "Wren Hill Stationers",
           live_campaign_count: 0,
-          login: { status: "expired", email: null, invite_expires_at: null },
+          login: {
+            status: "expired",
+            company_status: "expired",
+            email: null,
+            invite_expires_at: null,
+          },
           outstanding: [],
         }),
-        company({ id: "o3", name: "Old Co", status: "suspended" }),
+        company({
+          id: "o3",
+          name: "Old Co",
+          status: "suspended",
+          login: {
+            status: "active",
+            company_status: "suspended",
+            email: "x@old.ng",
+            invite_expires_at: null,
+          },
+        }),
+        company({
+          id: "o5",
+          name: "Fresh Bakes",
+          login: {
+            status: "invited",
+            company_status: "invited",
+            email: "f@bakes.ng",
+            invite_expires_at: "2026-12-05T10:00:00Z",
+          },
+        }),
       ]);
     await open();
     expect(screen.getAllByRole("heading", { level: 1 }).map((h) => h.textContent)).toEqual([
       "Companies",
     ]);
-    // A plain directory: no tabs, no enquiries, no Login filter.
-    expect(screen.queryByRole("navigation")).toBeNull();
+    // One directory: no tabs, no enquiries, no separate invite block.
+    expect(screen.queryByRole("navigation", { name: /Companies/ })).toBeNull();
     expect(screen.queryByText(/Enquir/)).toBeNull();
-    expect(screen.queryByRole("combobox")).toBeNull();
-    expect(screen.getByRole("searchbox", { name: "Search" })).toBeVisible();
+    expect(screen.queryByRole("region", { name: "Needs an invite" })).toBeNull();
+    expect(screen.getByRole("searchbox", { name: "Search" })).toHaveAttribute(
+      "placeholder",
+      "Company or contact",
+    );
     expect(queryOf("/advertiser-organizations")).toEqual({
       q: undefined,
       login: undefined,
+      sort: undefined,
       limit: 25,
       offset: 0,
     });
     const directory = within(screen.getByRole("table", { name: "Companies" }));
+    expect(directory.getAllByRole("columnheader").map((cell) => cell.textContent)).toEqual([
+      "Company",
+      "Primary contact",
+      "Status",
+      "Active campaigns",
+      "Owing",
+      "Actions",
+    ]);
     const first = directory.getByRole("row", { name: /Marula Foods/ });
     expect(within(first).getByRole("link", { name: "Marula Foods" })).toHaveAttribute(
       "href",
       "/admin/companies/o1",
     );
+    expect(first).toHaveTextContent("Ngozi Ade");
+    expect(first).toHaveTextContent("ngozi@marula.ng");
     expect(first).toHaveTextContent("Active");
     expect(first).toHaveTextContent("₦150,000.00");
     expect(first).toHaveTextContent("2 active campaigns");
+    expect(within(first).queryByRole("button")).toBeNull();
     const wren = directory.getByRole("row", { name: /Wren Hill/ });
     expect(wren).toHaveTextContent("Invite expired");
     // Nothing owed is an amount, not a dash.
     expect(wren).toHaveTextContent("₦0.00 owing");
-    expect(wren).not.toHaveTextContent("—");
-    expect(directory.getByRole("row", { name: /Old Co/ })).toHaveTextContent("Company suspended");
+    expect(within(wren).getByRole("button", { name: "Send invite again" })).toBeVisible();
+    // The company's own state comes first.
+    const old = directory.getByRole("row", { name: /Old Co/ });
+    expect(old).toHaveTextContent("Suspended");
+    expect(within(old).queryByRole("button")).toBeNull();
+    // A valid invite says until when, and offers nothing to send.
+    const fresh = directory.getByRole("row", { name: /Fresh Bakes/ });
+    expect(fresh).toHaveTextContent("Invite sent");
+    expect(fresh).toHaveTextContent("Until Sat 5 Dec");
+    expect(within(fresh).queryByRole("button")).toBeNull();
+  });
+
+  it("filters by status, with Needs an invite first, and sorts", async () => {
+    await open();
+    const status = screen.getByRole("combobox", { name: "Status" });
+    expect(
+      within(status)
+        .getAllByRole("option")
+        .map((option) => option.textContent),
+    ).toEqual([
+      "All",
+      "Needs an invite",
+      "Invite needed",
+      "Invite sent",
+      "Invite expired",
+      "Active",
+      "Suspended",
+      "Disabled",
+    ]);
+    const sort = screen.getByRole("combobox", { name: "Sort" });
+    expect(
+      within(sort)
+        .getAllByRole("option")
+        .map((option) => option.textContent),
+    ).toEqual(["Name, A to Z", "Newest first", "Most active campaigns"]);
+    cleanup();
+    mocks.get.mockClear();
+    await open({ login: "expired", sort: "active_campaigns", q: "Wren" });
+    expect(queryOf("/advertiser-organizations")).toEqual({
+      q: "Wren",
+      login: "expired",
+      sort: "active_campaigns",
+      limit: 25,
+      offset: 0,
+    });
+    expect(screen.getByRole("link", { name: "Clear" })).toHaveAttribute("href", "/admin/companies");
+    cleanup();
+    mocks.get.mockClear();
+    // A value the address made up is dropped, never sent.
+    await open({ login: "nobody", sort: "oldest" });
+    expect(queryOf("/advertiser-organizations")).toMatchObject({
+      login: undefined,
+      sort: undefined,
+    });
+  });
+
+  it("opens the menu's invite count as exactly those companies, each with its invite button (REQ-359 V)", async () => {
+    replies["/advertiser-organizations"] = (query) =>
+      query.login === "needs_invite"
+        ? list(
+            [
+              company({
+                id: "o2",
+                name: "Wren Hill Stationers and Office Supplies of Lekki Phase One Limited",
+                login: {
+                  status: "expired",
+                  company_status: "expired",
+                  email: "old@wren.ng",
+                  invite_expires_at: null,
+                },
+              }),
+              company({
+                id: "o4",
+                name: "Zed Paints",
+                login: {
+                  status: "none",
+                  company_status: "none",
+                  email: null,
+                  invite_expires_at: null,
+                },
+                operational_contact_email: "ops@zed.ng",
+              }),
+            ],
+            27,
+          )
+        : list([company()]);
+    await open({ login: "needs_invite" });
+    expect(queryOf("/advertiser-organizations")).toEqual({
+      q: undefined,
+      login: "needs_invite",
+      sort: undefined,
+      limit: 25,
+      offset: 0,
+    });
+    const directory = within(screen.getByRole("table", { name: "Companies" }));
+    const wren = directory.getByRole("row", { name: /Wren Hill/ });
+    expect(wren).toHaveTextContent("Invite expired");
+    fireEvent.click(within(wren).getByRole("button", { name: "Send invite again" }));
+    expect(
+      within(screen.getByRole("dialog", { name: "Send invite again" })).getByRole("textbox", {
+        name: "Email",
+      }),
+    ).toHaveValue("old@wren.ng");
+    const zed = directory.getByRole("row", { name: /Zed Paints/ });
+    expect(zed).toHaveTextContent("Invite needed");
+    fireEvent.click(within(zed).getByRole("button", { name: "Send invite" }));
+    expect(
+      within(screen.getByRole("dialog", { name: "Send invite" })).getByRole("textbox", {
+        name: "Email",
+      }),
+    ).toHaveValue("ops@zed.ng");
+    // Beyond one page: the filter stays in the next page's address.
+    const next = screen.getByRole("link", { name: /Next/ }).getAttribute("href")!;
+    expect(next).toContain("login=needs_invite");
+    expect(next).toContain("offset=25");
+  });
+
+  it("says when no company needs an invite or has the status chosen", async () => {
+    await open({ login: "needs_invite" });
+    expect(screen.getByText("No company needs an invite.")).toBeVisible();
+    cleanup();
+    await open({ login: "suspended" });
+    expect(screen.getByText("No companies with this status.")).toBeVisible();
+    cleanup();
+    await open({ q: "Wren" });
+    expect(screen.getByText('No match for "Wren".')).toBeVisible();
+  });
+
+  it("offers no invite button to a login that can't add companies", async () => {
+    mocks.capabilities = [];
+    replies["/advertiser-organizations"] = () =>
+      list([
+        company({
+          login: { status: "none", company_status: "none", email: null, invite_expires_at: null },
+        }),
+      ]);
+    await open();
+    expect(screen.getByRole("row", { name: /Marula Foods/ })).toHaveTextContent("Invite needed");
+    expect(screen.queryByRole("button", { name: /Send invite/ })).toBeNull();
+    expect(screen.queryByRole("columnheader", { name: "Actions" })).toBeNull();
   });
 
   it("adds a company from the header", async () => {
@@ -120,76 +306,6 @@ describe("Companies", () => {
     const dialog = within(screen.getByRole("dialog", { name: "Add company" }));
     expect(dialog.getByRole("textbox", { name: "Company name" })).toBeVisible();
     expect(dialog.getByRole("textbox", { name: "Login email" })).toBeVisible();
-  });
-
-  it("shows those needing an invite first, each with its own invite button", async () => {
-    replies["/advertiser-organizations"] = (query) =>
-      query.login === "needs_invite"
-        ? list(
-            [
-              company({
-                id: "o2",
-                name: "Wren Hill Stationers and Office Supplies of Lekki Phase One Limited",
-                login: { status: "expired", email: "old@wren.ng", invite_expires_at: null },
-              }),
-              company({
-                id: "o4",
-                name: "Zed Paints",
-                login: { status: "none", email: null, invite_expires_at: null },
-                operational_contact_email: "ops@zed.ng",
-              }),
-            ],
-            27,
-          )
-        : list([company()]);
-    await open();
-    expect(queryOf("/advertiser-organizations")).toBeDefined();
-    const calls = mocks.get.mock.calls.map(([, options]) => options.params.query);
-    expect(calls).toContainEqual({ q: undefined, login: "needs_invite", limit: 25, offset: 0 });
-    const block = within(screen.getByRole("region", { name: "Needs an invite" }));
-    const wren = block.getByRole("row", { name: /Wren Hill/ });
-    expect(wren).toHaveTextContent("Invite expired");
-    fireEvent.click(within(wren).getByRole("button", { name: "Send invite again" }));
-    expect(
-      within(screen.getByRole("dialog", { name: "Send invite again" })).getByRole("textbox", {
-        name: "Email",
-      }),
-    ).toHaveValue("old@wren.ng");
-    const zed = block.getByRole("row", { name: /Zed Paints/ });
-    expect(zed).toHaveTextContent("No invite sent yet");
-    fireEvent.click(within(zed).getByRole("button", { name: "Send invite" }));
-    expect(
-      within(screen.getByRole("dialog", { name: "Send invite" })).getByRole("textbox", {
-        name: "Email",
-      }),
-    ).toHaveValue("ops@zed.ng");
-    expect(block.getByText(/25 more companies need an invite/)).toBeVisible();
-  });
-
-  it("leaves the invite block out when none need one, and while searching or paging", async () => {
-    replies["/advertiser-organizations"] = (query) =>
-      query.login === "needs_invite" ? list([]) : list([company()]);
-    await open();
-    expect(screen.queryByRole("region", { name: "Needs an invite" })).toBeNull();
-    mocks.get.mockClear();
-    await open({ q: "Wren" });
-    expect(mocks.get).toHaveBeenCalledTimes(1);
-    expect(queryOf("/advertiser-organizations")).toMatchObject({ q: "Wren", login: undefined });
-    expect(screen.getByRole("link", { name: "Clear" })).toHaveAttribute("href", "/admin/companies");
-    mocks.get.mockClear();
-    await open({ offset: "25" });
-    expect(mocks.get).toHaveBeenCalledTimes(1);
-  });
-
-  it("offers no invite button to a login that can't add companies", async () => {
-    mocks.capabilities = [];
-    replies["/advertiser-organizations"] = (query) =>
-      query.login === "needs_invite"
-        ? list([company({ login: { status: "none", email: null, invite_expires_at: null } })])
-        : list([]);
-    await open();
-    expect(screen.getByRole("region", { name: "Needs an invite" })).toBeVisible();
-    expect(screen.queryByRole("button", { name: /Send invite/ })).toBeNull();
   });
 
   it("says when there are none, and when they can't be read", async () => {
@@ -219,4 +335,5 @@ describe("Companies", () => {
 it("keeps default values out of the address", () => {
   expect(companiesHref({ offset: "0" })).toBe("/admin/companies");
   expect(companiesHref({ q: "Wren", offset: "25" })).toBe("/admin/companies?q=Wren&offset=25");
+  expect(companiesHref({ login: "needs_invite" })).toBe("/admin/companies?login=needs_invite");
 });

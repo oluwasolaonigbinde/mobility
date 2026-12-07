@@ -81,6 +81,7 @@ const source = (id: string, label: string, href: string): WorkSource => ({ id, l
 
 const PAYOUTS = "/admin/finance/payouts";
 const PAYMENTS = "/admin/finance/payments";
+const FUNDING = `${PAYMENTS}?tab=funding`;
 
 /** Every work source the server counts, with the name staff see and the list it opens. */
 export const WORK_SOURCES: Record<string, WorkSource> = Object.fromEntries(
@@ -102,24 +103,21 @@ export const WORK_SOURCES: Record<string, WorkSource> = Object.fromEntries(
     source("trips", "Suspicious trips", "/admin/compliance?kind=trips"),
     source("to_pay", "To pay", `${PAYOUTS}?tab=to-pay`),
     source("failed_payments", "Failed payments", `${PAYOUTS}?tab=problems`),
-    source("payment_alerts", "Other problems", `${PAYOUTS}?tab=problems&show=alerts`),
+    // Problems lists both kinds on one page; Other problems is its second list.
+    source("payment_alerts", "Other problems", `${PAYOUTS}?tab=problems#other-problems`),
     source("bank_checks", "Bank checks", `${PAYOUTS}?tab=bank-checks`),
     source("corrections", "Pay corrections", `${PAYOUTS}?tab=corrections`),
     source("quotes", "Quotations to send", `${PAYMENTS}?tab=quotations`),
     source("to_invoice", "Invoices to issue", `${PAYMENTS}?tab=invoices&show=to-issue`),
-    source("to_fund", "Funding to approve", `${PAYMENTS}?tab=received&show=to-fund`),
+    source("to_fund", "Funding to approve", `${FUNDING}&show=to-fund`),
     source("refunds_due", "Refunds due", `${PAYMENTS}?tab=refunds`),
-    source("budget_paused", "Paused by budget", "/admin/finance?source=budget_paused"),
-    source(
-      "changes_funding",
-      "Changes waiting for funding",
-      "/admin/finance?source=changes_funding",
-    ),
+    source("budget_paused", "Paused by budget", `${FUNDING}&show=budget-paused`),
+    source("changes_funding", "Changes waiting for funding", `${FUNDING}&show=changes-funding`),
     source("complaints", "Complaints", "/admin/customer-service"),
     source("disputes", "Trip disputes", "/admin/customer-service?tab=disputes"),
     source("contacts", "Driver contact", "/admin/customer-service?tab=contact"),
     source("enquiries", "New enquiries", "/admin/customer-service?tab=enquiries"),
-    source("invites", "Needs an invite", "/admin/companies"),
+    source("invites", "Needs an invite", "/admin/companies?login=needs_invite"),
     source("system_alerts", "System health alerts", "/admin/administration/system"),
   ].map((item) => [item.id, item]),
 );
@@ -131,17 +129,19 @@ const OPERATIONS_SOURCES = [
   "tracking_alerts",
   "cancellation_requests",
 ] as const;
-export const DRIVER_PAYOUT_SOURCES = [
+const DRIVER_PAYOUT_SOURCES = [
   "to_pay",
   "failed_payments",
   "payment_alerts",
   "corrections",
   "bank_checks",
 ] as const;
-export const ADVERTISER_PAYMENT_SOURCES = [
+/** Advertiser payments' Funding tab: the three kinds of funding work. */
+export const FUNDING_SOURCES = ["to_fund", "budget_paused", "changes_funding"] as const;
+const ADVERTISER_PAYMENT_SOURCES = [
   "quotes",
   "to_invoice",
-  "to_fund",
+  ...FUNDING_SOURCES,
   "refunds_due",
 ] as const;
 const INBOX_SOURCES = ["complaints", "disputes", "contacts", "enquiries"] as const;
@@ -169,7 +169,12 @@ export const WORKSPACES: readonly Workspace[] = [
     owner: "operations",
     sources: OPERATIONS_SOURCES,
     items: [
-      { label: "Today", href: "/admin/operations", icon: "today", sources: OPERATIONS_SOURCES },
+      {
+        label: "Dashboard",
+        href: "/admin/operations",
+        icon: "today",
+        sources: OPERATIONS_SOURCES,
+      },
       { label: "Campaigns", href: "/admin/campaigns", icon: "campaigns" },
       { label: "Drivers", href: "/admin/drivers", icon: "drivers" },
       { label: "Cars", href: "/admin/cars", icon: "cars" },
@@ -183,6 +188,7 @@ export const WORKSPACES: readonly Workspace[] = [
     departments: ["compliance"],
     owner: "compliance",
     sources: ["people", "cars", "artwork", "photos", "trips"],
+    // Drivers (suspend and restore) and Cars (Approval expired) are pages it already works in.
     items: [
       {
         label: "Reviews",
@@ -190,8 +196,10 @@ export const WORKSPACES: readonly Workspace[] = [
         icon: "reviews",
         sources: ["people", "cars", "artwork", "photos", "trips"],
       },
+      { label: "Drivers", href: "/admin/drivers", icon: "drivers" },
+      { label: "Cars", href: "/admin/cars?tab=expired", icon: "cars" },
     ],
-    records: ["/admin/drivers", "/admin/campaigns", "/admin/cars"],
+    records: ["/admin/campaigns"],
   },
   {
     id: "finance",
@@ -200,12 +208,7 @@ export const WORKSPACES: readonly Workspace[] = [
     icon: "finance",
     departments: ["finance"],
     owner: "finance",
-    sources: [
-      ...DRIVER_PAYOUT_SOURCES,
-      ...ADVERTISER_PAYMENT_SOURCES,
-      "budget_paused",
-      "changes_funding",
-    ],
+    sources: [...DRIVER_PAYOUT_SOURCES, ...ADVERTISER_PAYMENT_SOURCES],
     items: [
       // The Dashboard repeats what the two lists count, so it shows no number of its own.
       { label: "Dashboard", href: "/admin/finance", icon: "today", exact: true },
@@ -229,7 +232,14 @@ export const WORKSPACES: readonly Workspace[] = [
     sources: [...INBOX_SOURCES, ...COMPANY_SOURCES],
     items: [
       { label: "Inbox", href: "/admin/customer-service", icon: "inbox", sources: INBOX_SOURCES },
-      { label: "Companies", href: "/admin/companies", icon: "companies", sources: COMPANY_SOURCES },
+      {
+        label: "Companies",
+        href: "/admin/companies",
+        icon: "companies",
+        sources: COMPANY_SOURCES,
+        // While companies need an invite, the number opens exactly those companies.
+        countHref: WORK_SOURCES.invites!.href,
+      },
     ],
     records: ["/admin/drivers", "/admin/campaigns", "/admin/cars", "/admin/compliance/trips"],
   },
@@ -301,6 +311,11 @@ export function workspaceForPath(
   // A record page opened from this workspace's own work keeps its menu.
   if (kept && (owns(kept) || kept.records?.some((path) => matches(path, pathname)))) return kept;
   return offered.find(owns);
+}
+
+/** Every kind counted on a workspace's menu items: its department number is their sum. */
+export function departmentSources(workspace: Workspace): string[] {
+  return workspace.items.flatMap((item) => item.sources ?? []);
 }
 
 /** Sum the counted sources (uncounted ones are skipped); undefined for any invalid count, never a false zero. */

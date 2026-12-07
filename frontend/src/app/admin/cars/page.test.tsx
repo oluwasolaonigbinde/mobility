@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({ get: vi.fn(), caps: [] as string[] }));
@@ -38,6 +38,21 @@ beforeEach(() => {
   mocks.caps = ["assignments.manage", "campaigns.operate"];
   mocks.get.mockReset().mockImplementation(async (path: string, options) => {
     const query = options?.params?.query ?? {};
+    if (path.endsWith("/campaign-assignments") && query.scope === "open_offers")
+      return {
+        data: {
+          items: [
+            {
+              ...job,
+              id: "offer-1",
+              status: "offered",
+              offered_at: "2026-12-05T09:00:00Z",
+              expires_at: "2026-12-08T09:00:00Z",
+            },
+          ],
+          total: 26,
+        },
+      };
     if (path.endsWith("/campaign-assignments"))
       return query.attention === "inactive_car"
         ? { data: { items: [job], total: 3 } }
@@ -261,4 +276,77 @@ it("says a failed jobs read is unavailable, never an empty list", async () => {
     "href",
     "/admin/cars?tab=start",
   );
+});
+
+it("counts open offers on their own tab, read by the same rule as Offers waiting (REQ-359 K4)", async () => {
+  await page();
+  const tabs = within(screen.getByRole("navigation", { name: "Cars" }));
+  expect(tabs.getByRole("link", { name: /Offers/ })).toHaveTextContent("26");
+  expect(tabs.getByRole("link", { name: /Offers/ })).toHaveAttribute(
+    "href",
+    "/admin/cars?tab=offers",
+  );
+  expect(mocks.get).toHaveBeenCalledWith("/api/v1/admin/campaign-assignments", {
+    params: { query: { scope: "open_offers", limit: 1, offset: 0 } },
+  });
+});
+
+it("lists open offers with when each was sent and expires, pages them, and lets managers withdraw", async () => {
+  await page({ tab: "offers", offset: "25" });
+  expect(mocks.get).toHaveBeenCalledWith("/api/v1/admin/campaign-assignments", {
+    params: { query: { scope: "open_offers", limit: 25, offset: 25 } },
+  });
+  const table = screen.getByRole("table", { name: "Offers waiting for an answer" });
+  const row = within(table).getAllByRole("row")[1]!;
+  expect(within(row).getByRole("link", { name: "Ada Obi" })).toHaveAttribute(
+    "href",
+    "/admin/drivers/d1?tab=jobs",
+  );
+  expect(within(row).getByRole("link", { name: "Wuse Blitz" })).toHaveAttribute(
+    "href",
+    "/admin/campaigns/c1?tab=cars",
+  );
+  expect(row).toHaveTextContent("KJA-123");
+  expect(row).toHaveTextContent("Sat 5 Dec");
+  expect(row).toHaveTextContent("Tue 8 Dec");
+  expect(within(row).getByRole("button", { name: "Withdraw offer" })).toBeVisible();
+  expect(screen.getByRole("link", { name: /Prev/ })).toHaveAttribute(
+    "href",
+    "/admin/cars?tab=offers",
+  );
+});
+
+it("hides Withdraw offer from staff who cannot manage jobs, and says when no offer waits", async () => {
+  mocks.caps = [];
+  await page({ tab: "offers" });
+  expect(screen.queryByRole("button", { name: "Withdraw offer" })).toBeNull();
+  cleanup();
+  mocks.get.mockImplementation(async () => ({ data: { items: [], total: 0 } }));
+  await page({ tab: "offers" });
+  expect(screen.getByText("No offers waiting for an answer.")).toBeVisible();
+  expect(
+    within(screen.getByRole("navigation", { name: "Cars" })).getByRole("link", { name: /Offers/ }),
+  ).not.toHaveTextContent(/\d/);
+});
+
+it("says the offers count and list are unavailable when their read fails", async () => {
+  const plain = mocks.get.getMockImplementation()!;
+  mocks.get.mockImplementation(
+    async (path: string, options: { params?: { query?: { scope?: string } } }) => {
+      if (options?.params?.query?.scope === "open_offers") throw new Error("offline");
+      return plain(path, options);
+    },
+  );
+  await page({ tab: "offers" });
+  expect(screen.getByRole("alert")).toHaveTextContent("Unavailable");
+  expect(screen.queryByText("No offers waiting for an answer.")).toBeNull();
+});
+
+it("says which measure the Tracking tab counts and which the table lists", async () => {
+  await page({ tab: "tracking" });
+  expect(
+    screen.getByText(
+      "The number on this tab counts open tracking alerts. The table lists every trip not reporting its location now, whether or not an alert names it.",
+    ),
+  ).toBeVisible();
 });

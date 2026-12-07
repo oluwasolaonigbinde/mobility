@@ -61,6 +61,7 @@ from app.services.driver_onboarding import (
     application_person_payee_view,
 )
 from app.services.organizations import (
+    CompanySort,
     get_company_profile,
     list_advertiser_organizations,
     list_organization_members,
@@ -182,15 +183,22 @@ async def admin_list_advertiser_organizations(
     session: SessionDependency,
     q: Annotated[str | None, Query(max_length=120)] = None,
     login: Annotated[
-        Literal["none", "invited", "expired", "active", "suspended", "needs_invite"] | None,
+        Literal["none", "invited", "expired", "active", "suspended", "disabled", "needs_invite"]
+        | None,
         Query(),
     ] = None,
+    sort: Annotated[CompanySort, Query()] = "name",
     limit: Annotated[int, Query(ge=1, le=100)] = 25,
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> AdminOrganizationListResponse:
+    """`q` finds a company by its name or a contact's name or address (the
+    contacts on its profile and its logins). `login` filters by the row's
+    `login.company_status` or `needs_invite` (the menu's "needs an invite"
+    count). `sort`: name A to Z, newest first, or most running campaigns
+    first."""
     del current_user
     organizations, total = await list_advertiser_organizations(
-        session, q=q, limit=limit, offset=offset, login=login
+        session, q=q, limit=limit, offset=offset, login=login, sort=sort
     )
     from app.services.billing.invoices import outstanding_invoice_totals
     from app.services.company_reads import company_logins

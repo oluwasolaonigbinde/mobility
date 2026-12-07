@@ -38,13 +38,19 @@ def test_login_filter_row_and_record_agree(db_client, db_sessionmaker):
     assert active == {
         "Login Ltd": {
             "status": "active",
+            "company_status": "active",
             "email": owner.email,
             "invite_expires_at": None,
         }
     }
     assert listed("needs_invite") == listed("none")
     assert listed("needs_invite") == {
-        "No Login Ltd": {"status": "none", "email": None, "invite_expires_at": None}
+        "No Login Ltd": {
+            "status": "none",
+            "company_status": "none",
+            "email": None,
+            "invite_expires_at": None,
+        }
     }
     assert listed("invited") == listed("expired") == {}
 

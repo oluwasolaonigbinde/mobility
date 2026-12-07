@@ -85,12 +85,16 @@ test("Problems opens from its own address and offers Retry only where it applies
     .all())
     await expect(row.getByRole("button", { name: /^Retry/ })).toHaveCount(0);
   await expectNoHorizontalOverflow(page);
-  // Each kind of problem is its own view: failed payments first, then the others.
-  await expect(page.getByRole("table", { name: "Failed payments" })).toBeVisible();
-  await page.getByRole("combobox", { name: "Show" }).selectOption("alerts");
-  await expect(page).toHaveURL(/[?&]show=alerts/);
-  await expect(page.getByRole("table", { name: "Other problems" })).toBeVisible();
-  await page.goto("/admin/finance/payouts?tab=problems&show=sending");
+  // One page, two lists that page on their own: failed payments, then the other problems.
+  const views = page.getByRole("navigation", { name: "Problems" });
+  await expect(views.getByRole("link", { name: "Failed and other problems" })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  await expect(page.getByRole("heading", { name: /^Failed payments/ })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /^Other problems/ })).toBeVisible();
+  await views.getByRole("link", { name: "Still sending" }).click();
+  await expect(page).toHaveURL(/[?&]show=sending/);
   // A fresh seed may have nothing stuck sending; the view then says so in a sentence.
   await expect(
     page

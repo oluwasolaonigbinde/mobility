@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { ActionDialog, DialogField } from "@/components/staff/action-dialog";
-import { DataTable, TableToolbar } from "@/components/staff/data-table";
+import { DataTable } from "@/components/staff/data-table";
 import { Empty, Unavailable } from "@/components/staff/states";
 import { adminValueFailure } from "@/lib/api/admin-read";
 import { createApiClient } from "@/lib/api/client";
@@ -9,10 +9,10 @@ import { getSessionToken } from "@/lib/auth/session";
 import { formatMoney } from "@/lib/format";
 import { alertDetail, type AutomaticAlert } from "@/lib/payouts/automatic";
 import { Pagination } from "@/components/ui/pagination";
-import { type readSourceCounts, sourceCount } from "@/lib/staff/counts";
+import { FilterChips } from "@/components/ui/tabs";
 import { countFigure, waitingFor } from "@/lib/staff/format";
 import { NONE } from "@/lib/staff/none";
-import { offsetOf, oneOf } from "@/lib/staff/query";
+import { offsetOf } from "@/lib/staff/query";
 import { financeAlertWords, type PayoutLine } from "@/lib/staff/payouts";
 import { followUpAlertAction } from "../../alert-actions";
 import { checkNowAction, moveUnsentAction, retryAction } from "./actions";
@@ -23,25 +23,12 @@ const PAGE = 25;
 /** The bank's reason when it gave one. */
 const returnedWords = (line: PayoutLine) => line.failure_reason ?? "The bank returned it";
 
-/**
- * What Problems lists, one kind at a time, so each count opens exactly its rows:
- * failed payments (the `failed_payments` count) and other problems (`payment_alerts`)
- * make up the tab's count; Still sending is its own view that no count includes.
- */
-export const PROBLEM_VIEWS = [
-  { value: "failed", label: "Failed payments" },
-  { value: "alerts", label: "Other problems" },
-  { value: "sending", label: "Still sending" },
-] as const;
-export type ProblemView = (typeof PROBLEM_VIEWS)[number]["value"];
-
-/** Failed payments first; Other problems when it alone has rows. */
-async function openingView(read: ReturnType<typeof readSourceCounts>): Promise<ProblemView> {
-  const counts = await read;
-  const failed = sourceCount(counts, "failed_payments");
-  const alerts = sourceCount(counts, "payment_alerts");
-  return failed === 0 && alerts ? "alerts" : "failed";
-}
+/** Why Retry is not offered on a failed payment, from the server's own Retry checks. */
+const NO_RETRY_WORDS: Record<NonNullable<PayoutLine["retry_blocked_by"]>, string> = {
+  trip_held: "Trip is held",
+  pay_rechecking: "Pay is being rechecked",
+  no_checked_account: "No checked bank account",
+};
 
 interface ProblemRow {
   key: string;
@@ -60,19 +47,17 @@ const reasonField = (label: string, name: string) => (
 );
 
 /**
- * Everything in driver pay that went wrong and is not cleared, one kind per view:
- * payments the bank returned, other payment alerts, and payments still on their way
- * an hour after Pay. Each view pages through its full list.
+ * Everything in driver pay that went wrong and is not cleared, on one page: failed payments
+ * (the `failed_payments` count), then other problems (`payment_alerts`), each under its own
+ * heading with its count and paged on its own; the tab's number is the two totals together.
+ * Still sending, payments on their way an hour after Pay, is its own view that no count holds.
  */
 export async function Problems({
   query,
-  counts,
   automatic,
   can,
 }: {
   query: PayoutQuery;
-  /** The tab counts, read once by the page: they pick the opening view. */
-  counts: ReturnType<typeof readSourceCounts>;
   /** The automatic switch, read with the page's header so it is not read twice. */
   automatic:
     | Promise<{ paused: boolean; unsent_count: number } | undefined>
@@ -80,24 +65,34 @@ export async function Problems({
     | undefined;
   can: { retry: boolean; check: boolean; followUp: boolean };
 }) {
-  const chosen = oneOf(
-    PROBLEM_VIEWS.map((item) => item.value),
-    query.show,
-  );
-  // With no view chosen, open the one that has rows: the tab's count is never met by an
-  // empty list.
-  const view: ProblemView = chosen ?? (await openingView(counts));
-  const offset = offsetOf(query.offset);
-  const href = (next: number) =>
-    payoutsHref({
+  const sending = query.show === "sending";
+  const offsets = {
+    failed: offsetOf(query.failed_offset),
+    alerts: offsetOf(query.alerts_offset),
+    sending: offsetOf(query.offset),
+  };
+  // Moving one list's page leaves the other where it was.
+  const href = (next: Partial<typeof offsets>) => {
+    const at = { ...offsets, ...next };
+    return payoutsHref({
       tab: "problems",
-      show: view === "failed" ? undefined : view,
-      offset: next || undefined,
+      failed_offset: at.failed || undefined,
+      alerts_offset: at.alerts || undefined,
     });
+  };
+  const sendingHref = (next: number) =>
+    payoutsHref({ tab: "problems", show: "sending", offset: next || undefined });
   const api = createApiClient(await getSessionToken());
-  const page =
-    view === "alerts"
-      ? await api
+  const lines = (state: "failed" | "stuck", offset: number) =>
+    api
+      .GET("/api/v1/admin/payout-lines", { params: { query: { state, limit: PAGE, offset } } })
+      .then(({ data }) => data)
+      .catch(adminValueFailure);
+  const [failed, alerts, stuck] = await Promise.all([
+    sending ? undefined : lines("failed", offsets.failed),
+    sending
+      ? undefined
+      : api
           .GET("/api/v1/admin/payouts/automatic/alerts", {
             params: {
               query: {
@@ -105,20 +100,14 @@ export async function Problems({
                 alert_status: "open",
                 oldest_first: true,
                 limit: PAGE,
-                offset,
+                offset: offsets.alerts,
               },
             },
           })
           .then(({ data }) => data)
-          .catch(adminValueFailure)
-      : await api
-          .GET("/api/v1/admin/payout-lines", {
-            params: {
-              query: { state: view === "failed" ? "failed" : "stuck", limit: PAGE, offset },
-            },
-          })
-          .then(({ data }) => data)
-          .catch(adminValueFailure);
+          .catch(adminValueFailure),
+    sending ? lines("stuck", offsets.sending) : undefined,
+  ]);
   const now = new Date();
   const driver = (line: PayoutLine) => (
     <Link href={`/admin/drivers/${line.driver_profile_id}`} className="staff-row-link font-medium">
@@ -128,20 +117,23 @@ export async function Problems({
   const switchState = await automatic;
   const unsentCount = countFigure(switchState?.unsent_count) ?? 0;
 
+  // When Retry is not offered the row says why, in the server's own order of checks.
+  const noRetry = (line: PayoutLine) => {
+    const blocked = line.retry_blocked_by;
+    if (!blocked) return undefined;
+    return blocked === "no_checked_account" ? (
+      <Link href={`/admin/drivers/${line.driver_profile_id}`} className="staff-link">
+        {NO_RETRY_WORDS[blocked]}
+      </Link>
+    ) : (
+      <span className="text-muted">{NO_RETRY_WORDS[blocked]}</span>
+    );
+  };
   const failedRow = (line: PayoutLine): ProblemRow => ({
     key: `failed:${line.id}`,
     at: line.failed_at,
     who: driver(line),
-    what: line.retry_destination ? (
-      returnedWords(line)
-    ) : (
-      <span className="grid">
-        <span>{returnedWords(line)}</span>
-        <Link href={`/admin/drivers/${line.driver_profile_id}`} className="staff-sub staff-link">
-          No checked bank account
-        </Link>
-      </span>
-    ),
+    what: returnedWords(line),
     amount: line.amount,
     currency: line.currency,
     action:
@@ -159,7 +151,9 @@ export async function Problems({
           action={retryAction}
           hidden={{ line_id: line.id }}
         />
-      ) : undefined,
+      ) : (
+        noRetry(line)
+      ),
   });
   const sendingRow = (line: PayoutLine): ProblemRow => ({
     key: `stuck:${line.id}`,
@@ -215,12 +209,76 @@ export async function Problems({
       ) : undefined,
     };
   };
-  const rows: ProblemRow[] | undefined = !page
-    ? undefined
-    : view === "alerts"
-      ? (page.items as AutomaticAlert[]).map(alertRow)
-      : (page.items as PayoutLine[]).map(view === "failed" ? failedRow : sendingRow);
-  const words = PROBLEM_VIEWS.find((item) => item.value === view)!;
+  const failedRows = failed ? (failed.items as PayoutLine[]).map(failedRow) : undefined;
+  const alertRows = alerts ? (alerts.items as AutomaticAlert[]).map(alertRow) : undefined;
+  const stuckRows = stuck ? (stuck.items as PayoutLine[]).map(sendingRow) : undefined;
+  const table = (caption: string, rows: ProblemRow[], empty: string) => (
+    <DataTable<ProblemRow>
+      caption={caption}
+      rows={rows}
+      rowKey={(row) => row.key}
+      stack="rows"
+      empty={<Empty>{empty}</Empty>}
+      columns={[
+        { key: "who", header: "Driver", cell: (row) => row.who },
+        { key: "what", header: "What happened", cell: (row) => row.what },
+        {
+          key: "since",
+          header: "Waiting",
+          cell: (row) => {
+            const waiting = waitingFor(row.at, now);
+            return waiting ? (
+              <span className="staff-num">
+                <span className="sm:hidden">Waiting </span>
+                {waiting}
+              </span>
+            ) : (
+              NONE
+            );
+          },
+        },
+        {
+          key: "amount",
+          header: "Amount",
+          align: "end",
+          cell: (row) =>
+            row.amount ? (
+              <span className="staff-num">{formatMoney(row.amount, row.currency ?? "NGN")}</span>
+            ) : (
+              NONE
+            ),
+        },
+        { key: "action", header: "Action", align: "end", cell: (row) => row.action ?? null },
+      ]}
+    />
+  );
+  const list = (
+    id: string,
+    title: string,
+    page: { total: number } | undefined,
+    rows: ProblemRow[] | undefined,
+    empty: string,
+    offset: number,
+    pageHref: (next: number) => string,
+  ) => (
+    <section aria-labelledby={id} className="grid gap-3">
+      <h2 id={id} className="staff-section-title">
+        {title}
+        {page ? (
+          <>
+            {" "}
+            <span className="staff-title-count">{page.total}</span>
+          </>
+        ) : null}
+      </h2>
+      <div className="staff-surface">
+        {!rows ? <Unavailable retryHref={pageHref(offset)} /> : table(title, rows, empty)}
+      </div>
+      {page && rows ? (
+        <Pagination total={page.total} limit={PAGE} offset={offset} hrefFor={pageHref} />
+      ) : null}
+    </section>
+  );
 
   return (
     <>
@@ -248,79 +306,49 @@ export async function Problems({
           )}
         </p>
       ) : null}
-      <TableToolbar
-        label="Filter problems"
-        hidden={{ tab: "problems" }}
-        autoApply
-        filters={[
+      <FilterChips
+        label="Problems"
+        items={[
           {
-            name: "show",
-            label: "Show",
-            value: view,
-            options: PROBLEM_VIEWS.map(({ value, label }) => ({ value, label })),
+            href: payoutsHref({ tab: "problems" }),
+            label: "Failed and other problems",
+            active: !sending,
           },
+          { href: sendingHref(0), label: "Still sending", active: sending },
         ]}
       />
-      <section className="staff-surface" aria-label="Problems">
-        {!rows ? (
-          <Unavailable retryHref={href(offset)} />
-        ) : (
-          <DataTable<ProblemRow>
-            caption={words.label}
-            rows={rows}
-            rowKey={(row) => row.key}
-            stack="rows"
-            empty={
-              <Empty>
-                {view === "failed"
-                  ? "No failed payments."
-                  : view === "alerts"
-                    ? "No other problems."
-                    : "Nothing is stuck sending."}
-              </Empty>
-            }
-            columns={[
-              { key: "who", header: "Driver", cell: (row) => row.who },
-              { key: "what", header: "What happened", cell: (row) => row.what },
-              {
-                key: "since",
-                header: "Waiting",
-                cell: (row) => {
-                  const waiting = waitingFor(row.at, now);
-                  return waiting ? (
-                    <span className="staff-num">
-                      <span className="sm:hidden">Waiting </span>
-                      {waiting}
-                    </span>
-                  ) : (
-                    NONE
-                  );
-                },
-              },
-              {
-                key: "amount",
-                header: "Amount",
-                align: "end",
-                cell: (row) =>
-                  row.amount ? (
-                    <span className="staff-num">
-                      {formatMoney(row.amount, row.currency ?? "NGN")}
-                    </span>
-                  ) : (
-                    NONE
-                  ),
-              },
-              {
-                key: "action",
-                header: "Action",
-                align: "end",
-                cell: (row) => row.action ?? null,
-              },
-            ]}
-          />
-        )}
-      </section>
-      {page ? <Pagination total={page.total} limit={PAGE} offset={offset} hrefFor={href} /> : null}
+      {sending ? (
+        list(
+          "still-sending",
+          "Still sending",
+          stuck,
+          stuckRows,
+          "Nothing is stuck sending.",
+          offsets.sending,
+          sendingHref,
+        )
+      ) : (
+        <div className="grid gap-8">
+          {list(
+            "failed-payments",
+            "Failed payments",
+            failed,
+            failedRows,
+            "No failed payments.",
+            offsets.failed,
+            (next) => href({ failed: next }),
+          )}
+          {list(
+            "other-problems",
+            "Other problems",
+            alerts,
+            alertRows,
+            "No other problems.",
+            offsets.alerts,
+            (next) => href({ alerts: next }),
+          )}
+        </div>
+      )}
     </>
   );
 }

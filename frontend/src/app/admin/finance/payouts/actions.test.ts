@@ -228,6 +228,8 @@ describe("retryAction", () => {
     ["PAYOUT_LINE_NOT_FAILED", STALE],
     ["PAYOUT_ENTRY_HELD", "This pay is now on hold."],
     ["PAYOUT_ENTRY_INELIGIBLE", "Nothing is left to pay on this trip."],
+    // Refused before anything was sent: never says it was sent again.
+    ["PAYOUT_REPLACEMENT_CONFLICT", "This pay is no longer available for retry. Refresh the list."],
     ["PAYOUT_BANK_ACCOUNT_UNVERIFIED", "The driver's bank details haven't been checked."],
     ["SOMETHING_NEW", UNCONFIRMED],
   ])("puts %s in plain words", async (code, error) => {
@@ -271,6 +273,7 @@ describe("checkNowAction", () => {
 
   it.each([
     ["PAYOUT_PROVIDER_LINE_NOT_FOUND", "This payment hasn't been sent yet."],
+    ["PAYOUT_LINE_NOT_SUBMITTED", "This payment can't be checked with the bank yet."],
     ["DISBURSEMENT_POLL_FAILED", "The bank didn't answer. Try again later."],
   ])("puts %s in plain words", async (code, error) => {
     mocks.post.mockRejectedValue(refused(code, 502));

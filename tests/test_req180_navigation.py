@@ -202,7 +202,8 @@ def test_navigation_counts_match_filtered_lists_and_group_pages_without_fanout(
     ).json()
     assert companies["total"] == 1
     assert companies["items"][0]["member_count"] == 1
-    assert companies["items"][0]["live_campaign_count"] == len(CampaignAssignmentStatus) - 1
+    # REQ-359 V: running campaigns only, so neither the one in review nor the paused one.
+    assert companies["items"][0]["live_campaign_count"] == len(CampaignAssignmentStatus) - 2
 
     async def query_bound():
         engine = db_sessionmaker.kw["bind"]

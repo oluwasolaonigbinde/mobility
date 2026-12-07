@@ -3,8 +3,11 @@ import userEvent from "@testing-library/user-event";
 import { act, type ReactNode } from "react";
 import { renderToString } from "react-dom/server";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-const nav = vi.hoisted(() => ({ pathname: "/admin" }));
-vi.mock("next/navigation", () => ({ usePathname: () => nav.pathname }));
+const nav = vi.hoisted(() => ({ pathname: "/admin", search: "" }));
+vi.mock("next/navigation", () => ({
+  usePathname: () => nav.pathname,
+  useSearchParams: () => new URLSearchParams(nav.search ?? ""),
+}));
 vi.mock("@/components/driver/logout-button", () => ({
   SessionLogoutButton: ({ label }: { label: ReactNode }) => <button type="button">{label}</button>,
 }));
@@ -27,6 +30,7 @@ beforeAll(() => {
 });
 beforeEach(() => {
   nav.pathname = "/admin";
+  nav.search = "";
   document.cookie = "staff_workspace=; path=/admin; max-age=0";
   document.cookie = "staff_workspace=; max-age=0";
 });
@@ -168,7 +172,7 @@ describe("shared record pages", () => {
     nav.pathname = "/admin/drivers/d1";
     const rail = await frame({ ...both, remembered: "compliance" });
     expect(menuLinks(rail).some((text) => text?.startsWith("Reviews"))).toBe(true);
-    expect(menuLinks(rail).some((text) => text?.startsWith("Today"))).toBe(false);
+    expect(menuLinks(rail).some((text) => text?.startsWith("Dashboard"))).toBe(false);
     // The server's HTML follows the request's cookie, not a newer one in the browser,
     // so hydration draws the same workspace.
     document.cookie = "staff_workspace=operations";
@@ -205,7 +209,7 @@ describe("shared record pages", () => {
   it("opens a shared page in its owner's workspace when nothing is remembered", async () => {
     nav.pathname = "/admin/drivers/d1";
     const rail = await frame(both);
-    expect(menuLinks(rail).some((text) => text?.startsWith("Today"))).toBe(true);
+    expect(menuLinks(rail).some((text) => text?.startsWith("Dashboard"))).toBe(true);
   });
 });
 

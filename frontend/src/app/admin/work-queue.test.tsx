@@ -111,7 +111,8 @@ describe("work sources", () => {
 
   it.each([
     ["to_invoice", null, "Invoice to issue"],
-    ["to_fund", "credit", "Funding to approve"],
+    ["to_fund", "credit", "Funding to approve · Company credit"],
+    ["to_fund", "prepaid", "Funding to approve · In advance"],
     ["refunds_due", "refund", "Refund due"],
     ["refunds_due", "credit_settlement", "Credit payment due"],
   ])("lists %s money rows by campaign", async (queue, kind, words) => {
@@ -155,7 +156,7 @@ describe("work sources", () => {
     });
     expect(
       await Promise.all(payments!.items.map(async (row) => (await row.describe()).href)),
-    ).toEqual(["/admin/finance/payouts?tab=problems&show=alerts"]);
+    ).toEqual(["/admin/finance/payouts?tab=problems#other-problems"]);
 
     get.mockClear();
     const tracking = await read("tracking_alerts");

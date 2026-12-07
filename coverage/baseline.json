@@ -6,12 +6,12 @@
   },
   "critical": {
     "backend": {
-      "branch_covered": 7066,
-      "branch_percent": 85.69,
-      "branch_total": 8246,
-      "line_covered": 32793,
-      "line_percent": 95.2537,
-      "line_total": 34427,
+      "branch_covered": 7080,
+      "branch_percent": 85.735,
+      "branch_total": 8258,
+      "line_covered": 32838,
+      "line_percent": 95.2654,
+      "line_total": 34470,
       "paths": [
         "app/__init__.py",
         "app/adapters/banks.py",
@@ -332,12 +332,12 @@
       ]
     },
     "frontend": {
-      "branch_covered": 10497,
-      "branch_percent": 87.9367,
-      "branch_total": 11937,
-      "line_covered": 10148,
-      "line_percent": 93.6162,
-      "line_total": 10840,
+      "branch_covered": 10671,
+      "branch_percent": 88.2849,
+      "branch_total": 12087,
+      "line_covered": 10233,
+      "line_percent": 93.7174,
+      "line_total": 10919,
       "paths": [
         "frontend/src/app/.well-known/assetlinks.json/route.ts",
         "frontend/src/app/admin/administration/access.ts",
@@ -416,8 +416,10 @@
         "frontend/src/app/admin/drivers/record-phone-verification.tsx",
         "frontend/src/app/admin/entity-reads.ts",
         "frontend/src/app/admin/error.tsx",
+        "frontend/src/app/admin/finance/ledger.tsx",
         "frontend/src/app/admin/finance/loading.tsx",
         "frontend/src/app/admin/finance/page.tsx",
+        "frontend/src/app/admin/finance/payments/funding.tsx",
         "frontend/src/app/admin/finance/payments/invoices.tsx",
         "frontend/src/app/admin/finance/payments/loading.tsx",
         "frontend/src/app/admin/finance/payments/page.tsx",
@@ -831,33 +833,28 @@
       ]
     }
   },
-  "eligible_inventory_sha256": "89e941991e7990640bc03daed849f836e5bf5a971001ac138ddbf3d7c2fb40f0",
+  "eligible_inventory_sha256": "26f430333fa4587496d31fbf91d922b5e447488b461815121a62ee9d1baaeab8",
   "global": {
-    "branch_covered": 17563,
-    "branch_percent": 87.0188,
-    "branch_total": 20183,
-    "line_covered": 42941,
-    "line_percent": 94.8616,
-    "line_total": 45267
+    "branch_covered": 17751,
+    "branch_percent": 87.2499,
+    "branch_total": 20345,
+    "line_covered": 43071,
+    "line_percent": 94.893,
+    "line_total": 45389
   },
   "policy_sha256": "a9c855e61beb9ace90dcb0372073ee743405ba1a1736725acfe502a1cc36ce99",
   "refresh": {
     "inventory_changes": {
       "added": [
-        "app/services/offer_eligibility.py",
-        "frontend/src/components/staff/back-link.tsx",
-        "frontend/src/components/staff/back-trail-recorder.tsx",
-        "frontend/src/components/staff/staff-clock.tsx",
-        "frontend/src/lib/staff/back-trail.ts"
+        "frontend/src/app/admin/finance/ledger.tsx",
+        "frontend/src/app/admin/finance/payments/funding.tsx"
       ],
-      "removed": [
-        "frontend/src/app/admin/use-artwork-preview.ts"
-      ]
+      "removed": []
     },
-    "previous_baseline_sha256": "2b3d72f70fddfe0e95e98e220c5e8a601004d0f69dc9dee44bcad3bc5b12006c",
-    "reason": "REQ-358 adds the offer rule, the Back trail and the header clock, and removes the artwork preview hook"
+    "previous_baseline_sha256": "fc6589753a57ae905a3275270c92ed1a6ee0d10b70e4a8585ab81c2243909315",
+    "reason": "REQ-359 adds the Advertiser payments Funding tab and the shared finance ledger list"
   },
-  "source_parent_sha": "808f7c33334410c59f9bcf72b1b631e98bf567da",
-  "source_sha256": "deb7d29cbf10ff77616c4c32a181e6937d5fba10d6c89b1dcebc5db22c9632f1",
+  "source_parent_sha": "fa5212c47630ed663da91e31dc35704891cedb1c",
+  "source_sha256": "bed8b8dac36392e811144b135011aeccbd622fa8f22e2dc7379bc824e0513dd1",
   "version": 3
 }

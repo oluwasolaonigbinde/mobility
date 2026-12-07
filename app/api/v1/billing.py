@@ -709,6 +709,7 @@ async def admin_list_invoices(
     state: Annotated[Literal["owing", "paid", "cancelled"] | None, Query()] = None,
     organization_id: Annotated[UUID | None, Query()] = None,
     campaign_id: Annotated[UUID | None, Query()] = None,
+    currency: Annotated[str | None, Query(pattern="^[A-Z]{3}$")] = None,
     q: Annotated[str, Query(max_length=200)] = "",
     limit: Annotated[int, Query(ge=1, le=100)] = 25,
     offset: Annotated[int, Query(ge=0)] = 0,
@@ -719,6 +720,7 @@ async def admin_list_invoices(
             state=state,
             organization_id=organization_id,
             campaign_id=campaign_id,
+            currency=currency,
             search=q,
             limit=limit,
             offset=offset,
@@ -733,16 +735,20 @@ async def admin_list_receipts(
     month: Annotated[Literal["this", "last"] | None, Query()] = None,
     organization_id: Annotated[UUID | None, Query()] = None,
     campaign_id: Annotated[UUID | None, Query()] = None,
+    receipt_id: Annotated[UUID | None, Query()] = None,
     q: Annotated[str, Query(max_length=200)] = "",
     limit: Annotated[int, Query(ge=1, le=100)] = 25,
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> ReceiptListPage:
+    """`receipt_id` with `campaign_id` reads one payment only when it is
+    allocated to that campaign (the Money tab's marked payment)."""
     return ReceiptListPage.model_validate(
         await receipt_rows(
             session,
             month=month,
             organization_id=organization_id,
             campaign_id=campaign_id,
+            receipt_id=receipt_id,
             search=q,
             limit=limit,
             offset=offset,

@@ -32,23 +32,26 @@ _STATE_NAMES = {"pending_review": "in_review", "finished": "ended"}
 async def company_logins(
     session: AsyncSession, organization_ids: list[UUID]
 ) -> dict[UUID, dict[str, Any]]:
-    """`{status, email, invite_expires_at}` per company; `status` is
-    `company_login_expression`, so the list filter and the row agree."""
-    from app.services.work_sources import company_login_expression
+    """`{status, company_status, email, invite_expires_at}` per company:
+    `status` is the login's own state (`company_login_expression`), which the
+    record's login actions read; `company_status` is the one status word staff
+    see (`company_status_expression`), which the list filter uses."""
+    from app.services.work_sources import company_login_expression, company_status_expression
 
     if not organization_ids:
         return {}
-    states = dict(
-        (
-            await session.execute(
-                select(AdvertiserOrganization.id, company_login_expression()).where(
-                    AdvertiserOrganization.id.in_(organization_ids)
-                )
-            )
+    rows = (
+        await session.execute(
+            select(
+                AdvertiserOrganization.id,
+                company_login_expression(),
+                company_status_expression(),
+            ).where(AdvertiserOrganization.id.in_(organization_ids))
         )
-        .tuples()
-        .all()
-    )
+    ).tuples()
+    states, words = {}, {}
+    for identity, state, word in rows:
+        states[identity], words[identity] = state, word
     members = (
         await session.execute(
             select(
@@ -96,6 +99,7 @@ async def company_logins(
         )
         logins[organization_id] = {
             "status": state,
+            "company_status": words.get(organization_id, state),
             "email": email if state != "none" else None,
             "invite_expires_at": expires,
         }
@@ -103,11 +107,13 @@ async def company_logins(
 
 
 def login_filter(login: str) -> Any:
-    from app.services.work_sources import company_login_expression, invite_needed_clause
+    """`needs_invite` is the `invites` source's own clause; any other value is
+    a company status word (`company_status_expression`)."""
+    from app.services.work_sources import company_status_expression, invite_needed_clause
 
     if login == "needs_invite":
         return invite_needed_clause()
-    return company_login_expression() == login
+    return company_status_expression() == login
 
 
 async def company_record(session: AsyncSession, organization_id: UUID) -> dict[str, Any]:

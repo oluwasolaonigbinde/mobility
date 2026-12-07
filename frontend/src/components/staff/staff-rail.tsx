@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import {
   Suspense,
   use,
@@ -19,6 +19,7 @@ import { ChangePasswordForm } from "@/components/auth/change-password-form";
 import {
   DEPARTMENT_LABELS,
   WORKSPACES,
+  departmentSources,
   itemIsCurrent,
   sumSources,
   workspaceForPath,
@@ -53,6 +54,9 @@ function cookieWorkspace(): WorkspaceId | undefined {
   return match?.[1] as WorkspaceId | undefined;
 }
 
+/** The address value a link uses to open a shared page in a named workspace. */
+export const WORKSPACE_PARAM = "in";
+
 const TOP_LEVEL: readonly WorkspaceId[] = ["overview", "administration"];
 // The cookie is only read, never watched: nothing to subscribe to.
 const noSubscription = () => () => {};
@@ -69,8 +73,11 @@ function useCurrentWorkspace(
     () => cookieWorkspace() ?? remembered,
     () => remembered,
   );
+  // A link that names its workspace ("?in=compliance": a page two departments share) wins.
+  const asked = useSearchParams()?.get(WORKSPACE_PARAM) ?? undefined;
+  const named = offered.find((workspace) => workspace.id === asked)?.id;
   const [chosen, setChosen] = useState<WorkspaceId | undefined>();
-  const last = chosen ?? stored;
+  const last = named ?? chosen ?? stored;
   const current =
     workspaceForPath(pathname, offered, last) ??
     offered.find((workspace) => workspace.id === last) ??
@@ -162,7 +169,8 @@ export function RailContent({
   const multiple = offered.length > 1;
   const homeItem = (workspace: Workspace) =>
     workspace.items.find((item) => item.href === workspace.home);
-  const destination = (workspace: Workspace) => homeItem(workspace)?.sources ?? workspace.sources;
+  // A department's number is the sum of its menu items' numbers, here and in the switcher.
+  const destination = departmentSources;
 
   return (
     <div className="staff-rail-inner">
@@ -257,8 +265,10 @@ export function RailContent({
               </div>
             ))
           : current?.items.map((item) => (
-              <Link
+              <EntryLink
                 key={item.href}
+                counts={counts}
+                item={item}
                 href={item.href}
                 className="staff-menu-item"
                 aria-current={itemIsCurrent(item, pathname) ? "page" : undefined}
@@ -266,7 +276,7 @@ export function RailContent({
                 <StaffIcon name={item.icon} />
                 <span className="staff-menu-label">{item.label}</span>
                 <MenuCount counts={counts} sources={item.sources ?? []} />
-              </Link>
+              </EntryLink>
             ))}
       </nav>
 

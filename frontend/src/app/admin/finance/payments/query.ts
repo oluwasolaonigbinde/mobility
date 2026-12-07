@@ -1,12 +1,21 @@
 import type { ChipTone } from "@/components/staff/chips";
 import { hrefWith } from "@/lib/staff/query";
+import { FUNDING_SOURCES } from "@/lib/staff/workspaces";
 
-/** Advertiser payments' tabs, each counting the sources it lists. */
+/** Advertiser payments' tabs, each counting the sources it lists (Received is a plain list). */
 export const PAYMENT_TABS = [
   { id: "quotations", label: "Quotations", sources: ["quotes"] },
   { id: "invoices", label: "Invoices", sources: ["to_invoice"] },
-  { id: "received", label: "Received", sources: ["to_fund"] },
+  { id: "funding", label: "Funding", sources: FUNDING_SOURCES },
+  { id: "received", label: "Received", sources: [] },
   { id: "refunds", label: "Refunds", sources: ["refunds_due"] },
+] as const;
+
+/** The Funding tab's three kinds, each a view of its own, in the address as `show=`. */
+export const FUNDING_VIEWS = [
+  { value: "to-fund", source: "to_fund" },
+  { value: "budget-paused", source: "budget_paused" },
+  { value: "changes-funding", source: "changes_funding" },
 ] as const;
 export type PaymentTab = (typeof PAYMENT_TABS)[number]["id"];
 
@@ -16,6 +25,8 @@ export type PaymentQuery = {
   q?: string;
   show?: string;
   state?: string;
+  /** Invoices: `NGN` lists naira invoices only, as Owed by advertisers counts them. */
+  currency?: string;
   month?: string;
   offset?: string;
 };

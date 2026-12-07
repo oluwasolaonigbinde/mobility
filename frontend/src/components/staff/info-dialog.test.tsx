@@ -58,4 +58,42 @@ describe("InfoDialog", () => {
     fireEvent.click(screen.getAllByRole("button", { name: "Close" })[0]!);
     expect(dialog).not.toHaveAttribute("open");
   });
+
+  it("opens with the page when its address value is set, and closing takes the value out", () => {
+    proto.showModal = function (this: HTMLDialogElement) {
+      this.setAttribute("open", "");
+    };
+    proto.close = function (this: HTMLDialogElement) {
+      this.removeAttribute("open");
+      this.dispatchEvent(new Event("close"));
+    };
+    window.history.replaceState({ __staffTrail: "t9", other: 1 }, "", "/x?tab=money&invoice=i1");
+    render(
+      <InfoDialog label="Open invoice" title="TXM-1" openParam="invoice">
+        <p>Invoice body</p>
+      </InfoDialog>,
+    );
+    const dialog = screen.getByRole("dialog", { name: "TXM-1" });
+    expect(dialog).toHaveAttribute("open");
+    expect(screen.getByText("Invoice body")).toBeVisible();
+    fireEvent.click(screen.getAllByRole("button", { name: "Close" })[0]!);
+    expect(dialog).not.toHaveAttribute("open");
+    expect(window.location.pathname + window.location.search).toBe("/x?tab=money");
+    // The entry keeps its own state: the Back trail's id is not lost.
+    expect(window.history.state).toEqual({ __staffTrail: "t9", other: 1 });
+    // Opened again by its button, closing leaves the address alone.
+    fireEvent.click(screen.getByRole("button", { name: "Open invoice" }));
+    expect(dialog).toHaveAttribute("open");
+    fireEvent.click(screen.getAllByRole("button", { name: "Close" })[0]!);
+    expect(window.location.search).toBe("?tab=money");
+    window.history.replaceState(null, "", "/");
+  });
+
+  it("stays closed without its address value", () => {
+    window.history.replaceState(null, "", "/x?tab=money");
+    view();
+    expect(screen.getByRole("dialog", { hidden: true })).not.toHaveAttribute("open");
+    expect(screen.queryByText("Invoice body")).toBeNull();
+    window.history.replaceState(null, "", "/");
+  });
 });

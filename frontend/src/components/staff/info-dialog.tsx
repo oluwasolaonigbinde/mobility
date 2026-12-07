@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { DialogClose } from "@/components/ui/dialog-close";
 
 /**
@@ -13,41 +13,65 @@ export function InfoDialog({
   children,
   print = false,
   className = "staff-link",
+  openParam,
 }: {
   label: ReactNode;
   title: string;
   children: ReactNode;
   print?: boolean;
   className?: string;
+  /**
+   * The address value that opened this dialog with the page (an invoice link from a list).
+   * It opens at once, and closing it takes the value out of the address, so the page left
+   * behind is the tab itself and a reload or Back to it does not open it again.
+   */
+  openParam?: string;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
-  const [open, setOpen] = useState(false);
+  // Opened by its address value, the content is ready from the first render.
+  const [open, setOpen] = useState(Boolean(openParam));
   const titleId = useId();
+  const display = () => {
+    const node = dialog.current;
+    if (!node || node.open) return;
+    if (typeof node.showModal === "function") node.showModal();
+    else node.setAttribute("open", "");
+  };
+  const show = () => {
+    setOpen(true);
+    display();
+  };
   const close = () => {
     const node = dialog.current;
     if (node && typeof node.close === "function") node.close();
     else node?.removeAttribute("open");
   };
+  useEffect(() => {
+    if (openParam) display();
+    // Only on arrival: the value names what the link asked to see.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const forget = () => {
+    if (!openParam) return;
+    const url = new URL(window.location.href);
+    if (!url.searchParams.has(openParam)) return;
+    url.searchParams.delete(openParam);
+    // The entry keeps its own state (the Back trail's id lives there).
+    window.history.replaceState(window.history.state, "", url);
+  };
   return (
     <>
-      <button
-        type="button"
-        className={className}
-        onClick={() => {
-          setOpen(true);
-          const node = dialog.current;
-          if (!node || node.open) return;
-          if (typeof node.showModal === "function") node.showModal();
-          else node.setAttribute("open", "");
-        }}
-      >
+      <button type="button" className={className} onClick={show}>
         {label}
       </button>
       <dialog
         ref={dialog}
         className="staff-dialog staff-dialog-wide"
         aria-labelledby={titleId}
-        onClose={() => setOpen(false)}
+        onClose={() => {
+          setOpen(false);
+          forget();
+        }}
       >
         <h2 id={titleId} className="staff-dialog-title">
           {title}

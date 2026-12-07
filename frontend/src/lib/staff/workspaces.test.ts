@@ -4,6 +4,7 @@ import {
   WORKSPACES,
   canOpen,
   departmentPhrase,
+  departmentSources,
   isDepartment,
   itemIsCurrent,
   sumSources,
@@ -48,19 +49,59 @@ describe("workspace menus", () => {
   it("sends each money count to the tab or filter that lists exactly it", () => {
     expect(WORK_SOURCES.jobs_to_start!.href).toBe("/admin/cars?tab=start");
     expect(WORK_SOURCES.to_pay!.href).toBe("/admin/finance/payouts?tab=to-pay");
-    // Failed payments are Problems' first view; other payment problems have their own.
+    // Problems lists failed payments, then other problems, on one page.
     expect(WORK_SOURCES.failed_payments!.href).toBe("/admin/finance/payouts?tab=problems");
     expect(WORK_SOURCES.payment_alerts!.href).toBe(
-      "/admin/finance/payouts?tab=problems&show=alerts",
+      "/admin/finance/payouts?tab=problems#other-problems",
     );
     expect(WORK_SOURCES.to_invoice!.href).toBe(
       "/admin/finance/payments?tab=invoices&show=to-issue",
     );
-    expect(WORK_SOURCES.to_fund!.href).toBe("/admin/finance/payments?tab=received&show=to-fund");
-    // The Companies page shows those needing an invite first; enquiries are an Inbox tab.
-    expect(WORK_SOURCES.invites!.href).toBe("/admin/companies");
+    // The three kinds of funding work open their own view of the Funding tab.
+    expect(WORK_SOURCES.to_fund!.href).toBe("/admin/finance/payments?tab=funding&show=to-fund");
+    expect(WORK_SOURCES.budget_paused!.href).toBe(
+      "/admin/finance/payments?tab=funding&show=budget-paused",
+    );
+    expect(WORK_SOURCES.changes_funding!.href).toBe(
+      "/admin/finance/payments?tab=funding&show=changes-funding",
+    );
+    // The invite count opens Companies filtered to exactly those rows.
+    expect(WORK_SOURCES.invites!.href).toBe("/admin/companies?login=needs_invite");
     expect(WORK_SOURCES.enquiries!.href).toBe("/admin/customer-service?tab=enquiries");
-    expect(WORK_SOURCES.budget_paused!.href).toBe("/admin/finance?source=budget_paused");
+  });
+
+  it("puts each kind on exactly one menu item, so a department's number is its items' sum", () => {
+    for (const workspace of WORKSPACES) {
+      const onItems = departmentSources(workspace);
+      expect(new Set(onItems).size).toBe(onItems.length);
+      expect([...onItems].sort()).toEqual([...workspace.sources].sort());
+    }
+    const payments = workspaceById("finance").items.find(
+      (item) => item.label === "Advertiser payments",
+    )!;
+    expect(payments.sources).toEqual([
+      "quotes",
+      "to_invoice",
+      "to_fund",
+      "budget_paused",
+      "changes_funding",
+      "refunds_due",
+    ]);
+  });
+
+  it("names the Operations home Dashboard and gives Compliance its three pages", () => {
+    const operations = workspaceById("operations").items;
+    expect(operations[0]).toMatchObject({ label: "Dashboard", href: "/admin/operations" });
+    expect(workspaceById("compliance").items.map((item) => [item.label, item.href])).toEqual([
+      ["Reviews", "/admin/compliance"],
+      ["Drivers", "/admin/drivers"],
+      ["Cars", "/admin/cars?tab=expired"],
+    ]);
+    // A driver or car page opened from Compliance keeps Compliance's menu.
+    const all = workspacesFor(["super_admin"]);
+    expect(workspaceForPath("/admin/cars", all, "compliance")?.id).toBe("compliance");
+    expect(workspaceForPath("/admin/drivers/d1", all, "compliance")?.id).toBe("compliance");
+    expect(workspaceForPath("/admin/cars", all)?.id).toBe("operations");
   });
 
   it("gives Finance three menu items and Customer Service two", () => {

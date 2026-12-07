@@ -370,3 +370,62 @@ def test_a_failed_payment_on_a_trip_since_put_on_hold_is_not_retried(postgis_db_
             assert await session.scalar(select(func.count(PayoutBatchLine.id))) == lines
 
     asyncio.run(exercise())
+
+
+def test_a_failed_payment_says_why_retry_is_not_offered(postgis_db_sessionmaker, monkeypatch):
+    """REQ-359 F: a failed payment waiting for Retry carries the reason Retry is
+    not offered, from the checks the list already runs: no checked bank
+    account, the trip's pay check not current, a hold on the trip (the hold
+    named first)."""
+    from test_mny03a_earnings_release import create_flag
+
+    from app.services import payout_operations
+
+    sessions = postgis_db_sessionmaker
+    graph = build_graph(sessions, f"review-why-{uuid4().hex[:8]}")
+    checker, reconciler = _admins(sessions, "review-why")
+    adapter = FakeDisbursementAdapter()
+
+    async def fail():
+        async with sessions() as session:
+            _, original, _ = await _fail(session, graph, checker, reconciler, adapter)
+            return original.id
+
+    line_id = asyncio.run(fail())
+
+    async def row() -> dict:
+        async with sessions() as session:
+            [item] = (await payout_operations.payout_line_rows(session, state="failed"))["items"]
+            assert item["id"] == line_id
+            return item
+
+    offered = asyncio.run(row())
+    assert offered["retry_amount"] is not None and offered["retry_blocked_by"] is None
+
+    real_accounts = payout_operations._current_account_ids
+
+    async def no_account(session, entries):
+        return dict.fromkeys((await real_accounts(session, entries)).keys())
+
+    monkeypatch.setattr(payout_operations, "_current_account_ids", no_account)
+    unchecked = asyncio.run(row())
+    assert (unchecked["retry_amount"], unchecked["retry_blocked_by"]) == (
+        None,
+        "no_checked_account",
+    )
+    monkeypatch.setattr(payout_operations, "_current_account_ids", real_accounts)
+
+    async def stale_assessment() -> None:
+        async with sessions() as session:
+            stale = await session.scalar(
+                select(FraudAssessment).where(FraudAssessment.trip_session_id == graph.trip.id)
+            )
+            stale.inputs_fingerprint = "0" * 64
+            await session.commit()
+
+    asyncio.run(stale_assessment())
+    assert asyncio.run(row())["retry_blocked_by"] == "pay_rechecking"
+
+    create_flag(sessions, graph)
+    held = asyncio.run(row())
+    assert (held["retry_amount"], held["retry_blocked_by"]) == (None, "trip_held")

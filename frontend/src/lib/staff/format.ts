@@ -60,6 +60,15 @@ export function plural(count: number, one: string, many: string): string {
 }
 
 /**
+ * The note under "Cars that drove today": "of 12 cars on running jobs". A running job is an
+ * Active job on a campaign that is Active, not paused and not past its end date; the big
+ * number counts cars that drove on such a job, so it is never more than this.
+ */
+export function runningCarsNote(cars: number): string {
+  return `of ${plural(cars, "car", "cars")} on running jobs`;
+}
+
+/**
  * A Nigeria calendar day ("2026-12-02") as the inclusive UTC bounds of that day.
  * undefined for anything that is not a real date.
  */

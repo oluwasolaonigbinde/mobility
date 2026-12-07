@@ -7528,12 +7528,18 @@
             "minimum": 0.0,
             "title": "Offered",
             "type": "integer"
+          },
+          "running": {
+            "minimum": 0.0,
+            "title": "Running",
+            "type": "integer"
           }
         },
         "required": [
           "offered",
           "accepted",
-          "active"
+          "active",
+          "running"
         ],
         "title": "CampaignJobCountsRead",
         "type": "object"
@@ -9309,6 +9315,19 @@
       },
       "CompanyLoginRead": {
         "properties": {
+          "company_status": {
+            "description": "The one status word staff see: the company's own state first (suspended, disabled), then its login (REQ-359 V)",
+            "enum": [
+              "none",
+              "invited",
+              "expired",
+              "active",
+              "suspended",
+              "disabled"
+            ],
+            "title": "Company Status",
+            "type": "string"
+          },
           "email": {
             "anyOf": [
               {
@@ -9346,6 +9365,7 @@
         },
         "required": [
           "status",
+          "company_status",
           "email",
           "invite_expires_at"
         ],
@@ -15728,6 +15748,12 @@
       },
       "InvoiceListRow": {
         "properties": {
+          "amount_after_notes": {
+            "description": "The issued total after credit and debit notes (REQ-359 K6)",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Amount After Notes",
+            "type": "string"
+          },
           "campaign_id": {
             "format": "uuid",
             "title": "Campaign Id",
@@ -15826,6 +15852,7 @@
           "net_amount",
           "vat_amount",
           "gross_amount",
+          "amount_after_notes",
           "issued_at",
           "paid_amount",
           "outstanding_amount",
@@ -18779,6 +18806,23 @@
             "description": "What Retry would send now (the trip's unpaid pay, capped at this payment); null when Retry is not available",
             "title": "Retry Amount"
           },
+          "retry_blocked_by": {
+            "anyOf": [
+              {
+                "enum": [
+                  "trip_held",
+                  "pay_rechecking",
+                  "no_checked_account"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why Retry is not offered on a payment waiting for it, from Retry's own checks, the first that applies: a fraud hold on the trip, the trip's pay check not current, no checked bank account; null when Retry is offered or the payment is not waiting",
+            "title": "Retry Blocked By"
+          },
           "retry_destination": {
             "anyOf": [
               {
@@ -18838,6 +18882,7 @@
           "failure_reason",
           "retry_destination",
           "retry_amount",
+          "retry_blocked_by",
           "check_available"
         ],
         "title": "PayoutLineRowRead",
@@ -20104,6 +20149,19 @@
             "title": "Campaigns",
             "type": "array"
           },
+          "confirmed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the payment was counted: the time the month filter reads (REQ-359 K7)",
+            "title": "Confirmed At"
+          },
           "currency": {
             "title": "Currency",
             "type": "string"
@@ -20149,6 +20207,7 @@
         "required": [
           "id",
           "observed_at",
+          "confirmed_at",
           "organization_id",
           "organization_name",
           "campaigns",
@@ -24113,6 +24172,7 @@
     },
     "/api/v1/admin/advertiser-organizations": {
       "get": {
+        "description": "`q` finds a company by its name or a contact's name or address (the\ncontacts on its profile and its logins). `login` filters by the row's\n`login.company_status` or `needs_invite` (the menu's \"needs an invite\"\ncount). `sort`: name A to Z, newest first, or most running campaigns\nfirst.",
         "operationId": "admin_list_advertiser_organizations_api_v1_admin_advertiser_organizations_get",
         "parameters": [
           {
@@ -24145,6 +24205,7 @@
                     "expired",
                     "active",
                     "suspended",
+                    "disabled",
                     "needs_invite"
                   ],
                   "type": "string"
@@ -24154,6 +24215,21 @@
                 }
               ],
               "title": "Login"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "default": "name",
+              "enum": [
+                "name",
+                "newest",
+                "active_campaigns"
+              ],
+              "title": "Sort",
+              "type": "string"
             }
           },
           {
@@ -24867,7 +24943,7 @@
     },
     "/api/v1/admin/campaign-assignments": {
       "get": {
-        "description": "`attention` totals equal their counts: `jobs_to_start` the Operations\nsource (each row with its readiness), `inactive_car` and\n`car_approval_expired` the Overview attention figures.",
+        "description": "`attention` totals equal their counts: `jobs_to_start` the Operations\nsource (each row with its readiness), `inactive_car` and\n`car_approval_expired` the Overview attention figures. `scope` totals\nequal their figures too: `running` the cars on running jobs (one job per\ncar and campaign), `open_offers` \"Offers waiting\"; `current` is a campaign\nrecord's Current cars (offered, accepted or active on an open campaign).",
         "operationId": "admin_list_campaign_assignments_api_v1_admin_campaign_assignments_get",
         "parameters": [
           {
@@ -25010,6 +25086,27 @@
                 }
               ],
               "title": "Attention"
+            }
+          },
+          {
+            "in": "query",
+            "name": "scope",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "running",
+                    "open_offers",
+                    "current"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Scope"
             }
           }
         ],
@@ -29483,6 +29580,7 @@
     },
     "/api/v1/admin/fraud-flags": {
       "get": {
+        "description": "`late` keeps only open flags past the seven-day review (the Overview's\n\"past the 7-day review\" rule); with `group_by_trip` its total equals that\ncount.",
         "operationId": "admin_list_fraud_flags_api_v1_admin_fraud_flags_get",
         "parameters": [
           {
@@ -29651,6 +29749,16 @@
             "schema": {
               "default": false,
               "title": "Group By Trip",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "late",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Late",
               "type": "boolean"
             }
           }
@@ -30414,6 +30522,23 @@
                 }
               ],
               "title": "Campaign Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "currency",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "pattern": "^[A-Z]{3}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Currency"
             }
           },
           {
@@ -32992,6 +33117,7 @@
     },
     "/api/v1/admin/receipts": {
       "get": {
+        "description": "`receipt_id` with `campaign_id` reads one payment only when it is\nallocated to that campaign (the Money tab's marked payment).",
         "operationId": "admin_list_receipts_api_v1_admin_receipts_get",
         "parameters": [
           {
@@ -33046,6 +33172,23 @@
                 }
               ],
               "title": "Campaign Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "receipt_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Receipt Id"
             }
           },
           {

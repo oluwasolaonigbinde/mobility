@@ -41,7 +41,13 @@ export interface ReviewPage {
   total: number;
 }
 
-type Reader = (api: ApiClient, limit: number, offset: number) => Promise<ReviewPage | undefined>;
+type Reader = (
+  api: ApiClient,
+  limit: number,
+  offset: number,
+  /** Trips only: just the flags past the seven-day review (the Overview's late count). */
+  late?: boolean,
+) => Promise<ReviewPage | undefined>;
 
 function page<T>(
   data: { items: T[]; total?: number | null } | undefined,
@@ -98,9 +104,10 @@ const readers: Record<ReviewKind, Reader> = {
     return page(data, limit, (row) => ({
       id: row.creative.id,
       kind: "artwork",
-      name: row.campaign_name,
+      // The artwork leads, as every other kind names its subject; its campaign beneath.
+      name: row.creative.name?.trim() || "Artwork",
       // The company only when the campaign's name does not already start with it.
-      what: [row.creative.name, companyLine(row.campaign_name, row.organization.name)]
+      what: [row.campaign_name, companyLine(row.campaign_name, row.organization.name)]
         .filter(Boolean)
         .join(" · "),
       href: `/admin/compliance/artwork/${row.creative.id}?campaign=${row.creative.campaign_id}`,
@@ -122,10 +129,17 @@ const readers: Record<ReviewKind, Reader> = {
       order: row.submitted_at,
     }));
   },
-  trips: async (api, limit, offset) => {
+  trips: async (api, limit, offset, late) => {
     const { data } = await api.GET("/api/v1/admin/fraud-flags", {
       params: {
-        query: { limit, offset, unresolved_only: true, group_by_trip: true, oldest_first: true },
+        query: {
+          limit,
+          offset,
+          unresolved_only: true,
+          group_by_trip: true,
+          oldest_first: true,
+          ...(late ? { late: true } : {}),
+        },
       },
     });
     return page(data, limit, (row) => ({
@@ -149,9 +163,14 @@ const readers: Record<ReviewKind, Reader> = {
 
 /** One queue's page, oldest first; undefined when it cannot be read (never an empty list). */
 export const readReviews = cache(
-  async (kind: ReviewKind, limit: number, offset = 0): Promise<ReviewPage | undefined> => {
+  async (
+    kind: ReviewKind,
+    limit: number,
+    offset = 0,
+    late = false,
+  ): Promise<ReviewPage | undefined> => {
     try {
-      return await readers[kind](createApiClient(await getSessionToken()), limit, offset);
+      return await readers[kind](createApiClient(await getSessionToken()), limit, offset, late);
     } catch (error) {
       return adminValueFailure(error);
     }

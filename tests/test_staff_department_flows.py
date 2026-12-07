@@ -1016,7 +1016,7 @@ def test_one_driver_from_application_to_a_first_trip_and_a_cancelled_job(
         "funded": True,
         "production_started": True,
     }
-    assert row["job_counts"] == {"offered": 0, "accepted": 0, "active": 1}
+    assert row["job_counts"] == {"offered": 0, "accepted": 0, "active": 1, "running": 1}
 
     # First trip: a location ping makes the car count as driven today, and the
     # Operations summary agrees with the Overview (B12, B13).

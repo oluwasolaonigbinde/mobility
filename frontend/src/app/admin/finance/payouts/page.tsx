@@ -48,7 +48,6 @@ export default async function DriverPayoutsPage({
       ) : tab === "problems" ? (
         <Problems
           query={query}
-          counts={counts}
           automatic={status}
           can={{
             retry: access.can("payouts.prepare") && access.can("payouts.approve"),

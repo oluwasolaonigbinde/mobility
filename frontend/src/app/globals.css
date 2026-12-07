@@ -849,7 +849,12 @@ h2.staff-record-title {
   /* A figure is read whole: never broken across lines. */
   white-space: nowrap;
 }
-/* A figure that opens its list reads like every other figure; the arrow marks the link. */
+/* A figure that opens its list (REQ-359 K2): one look, seen without hovering and on touch.
+   The amount is underlined with the arrow beside it, the whole tile is the link, and the
+   tile shows the focus ring. A plain figure has neither. */
+.staff-figure[data-link] {
+  position: relative;
+}
 .staff-figure-value a {
   display: inline-flex;
   align-items: center;
@@ -857,16 +862,33 @@ h2.staff-record-title {
   font: inherit;
   letter-spacing: inherit;
   color: inherit;
-  border-radius: 4px;
-  text-underline-offset: 4px;
+  text-decoration: underline;
+  text-decoration-color: var(--color-amber);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 5px;
+}
+.staff-figure-value a::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+.staff-figure-value a:focus-visible {
+  outline: none;
+}
+.staff-figure[data-link]:has(a:focus-visible) {
+  outline: 2px solid var(--color-amber);
+  outline-offset: -2px;
 }
 .staff-figure-value a svg {
   width: 16px;
   height: 16px;
   color: var(--color-amber);
 }
-.staff-figure-value a:hover {
-  text-decoration: underline;
+.staff-figure[data-link]:hover {
+  background: var(--staff-wash);
+}
+.staff-figure[data-link]:hover .staff-figure-value a {
+  text-decoration-color: var(--color-amber-soft);
 }
 .staff-figure-value[data-unavailable] {
   font: 500 0.9375rem/1.9 var(--font-sans);
@@ -989,6 +1011,11 @@ h2.staff-record-title {
 }
 .staff-table tbody tr:hover {
   background: var(--staff-wash);
+}
+/* The row a link named (a payment opened from Received): marked until the page is left. */
+.staff-table tbody tr[data-marked] {
+  background: rgb(214 160 52 / 0.12);
+  box-shadow: inset 3px 0 0 var(--color-amber);
 }
 .staff-table [data-align="end"] {
   text-align: right;
@@ -1351,9 +1378,22 @@ a.staff-row[data-go] .staff-row-title {
   font-size: 0.8125rem;
   color: var(--color-faint);
 }
-/* Only a stop that opens its list looks like a link. */
+/* Only a stop that opens its list looks like a link: the figures' look, underline and arrow. */
 a.staff-stop .staff-stop-name {
   color: var(--color-amber);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+a.staff-stop .staff-stop-name svg {
+  display: inline;
+  width: 12px;
+  height: 12px;
+  margin-left: 3px;
+  vertical-align: -1px;
+}
+a.staff-stop:focus-visible {
+  outline: 2px solid var(--color-amber);
+  outline-offset: -2px;
 }
 a.staff-stop:hover {
   background: var(--staff-wash);

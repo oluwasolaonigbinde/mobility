@@ -19,7 +19,7 @@ their latest submission for review.
 """
 
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any
 from uuid import UUID
 
@@ -405,6 +405,65 @@ def car_approval_expired_clause() -> ColumnElement[bool]:
     return and_(_job_running(), car_approval_valid_until() <= func.now())
 
 
+def running_job_clause() -> ColumnElement[bool]:
+    """A running job (CampaignAssignment rows): stored Active, on a campaign that
+    is Active (not paused) and not past its end date. "Cars on running jobs",
+    "Cars that drove today", the campaign list's running cars and the campaign
+    record's "Cars on jobs" all use it (REQ-359 K3). The attention queues keep
+    their own rules."""
+    running_campaign = (
+        exists()
+        .where(
+            Campaign.id == CampaignAssignment.campaign_id,
+            campaign_status_expression() == "active",
+        )
+        .correlate_except(Campaign)
+    )
+    return and_(CampaignAssignment.status == "active", running_campaign)
+
+
+def open_offer_clause() -> ColumnElement[bool]:
+    """An offer waiting for the driver (CampaignAssignment rows): offered, not
+    expired, on a campaign neither ended nor cancelled. The "Offers waiting"
+    figure and Cars > Offers both use it (REQ-359 K4)."""
+    return and_(
+        CampaignAssignment.status == "offered",
+        or_(CampaignAssignment.expires_at.is_(None), CampaignAssignment.expires_at > func.now()),
+        _open_campaign(CampaignAssignment.campaign_id),
+    )
+
+
+def current_job_or_offer_clause() -> ColumnElement[bool]:
+    """A campaign record's Current cars (CampaignAssignment rows): offered (not
+    expired), accepted or active, on a campaign neither ended nor cancelled; a
+    paused campaign's jobs are current (REQ-359 T)."""
+    from app.services.campaign_lifecycle import assignment_window_open
+
+    return and_(
+        CampaignAssignment.status.in_(("offered", "accepted", "active")),
+        or_(
+            CampaignAssignment.status != "offered",
+            CampaignAssignment.expires_at.is_(None),
+            CampaignAssignment.expires_at > func.now(),
+        ),
+        assignment_window_open(),
+    )
+
+
+# D117: a flagged trip not decided within this many days is late.
+TRIP_REVIEW_DAYS = 7
+
+
+def trip_review_late_clause(now: Any) -> ColumnElement[bool]:
+    """An open flag detected at least seven days before `now` (FraudFlag rows):
+    the Overview's "past the 7-day review" count and Reviews > Trips' Late
+    filter (REQ-359 K1)."""
+    return and_(
+        FraudFlag.status == "open",
+        FraudFlag.detected_at <= now - timedelta(days=TRIP_REVIEW_DAYS),
+    )
+
+
 def _current_job() -> ColumnElement[bool]:
     """An accepted or active job on a campaign that has neither ended nor been
     cancelled (CampaignAssignment rows)."""
@@ -694,7 +753,10 @@ def _usable_invite() -> Any:
 
 
 def company_login_expression() -> Any:
-    """One login state per company (AdvertiserOrganization rows)."""
+    """One login state per company (AdvertiserOrganization rows): `suspended`
+    (the login user is suspended), `active`, `invited` (a usable link),
+    `expired` (only links that ran out), `none` (never invited). The record's
+    login actions read it."""
     suspended = exists().where(
         OrganizationMembership.organization_id == AdvertiserOrganization.id,
         OrganizationMembership.status == "active",
@@ -711,6 +773,17 @@ def company_login_expression() -> Any:
         (_usable_invite(), "invited"),
         (invited, "expired"),
         else_="none",
+    )
+
+
+def company_status_expression() -> Any:
+    """The one status word staff see for a company (AdvertiserOrganization
+    rows), the company's own state first (REQ-359 V): `suspended`, `disabled`,
+    then its login state (`company_login_expression`)."""
+    return case(
+        (AdvertiserOrganization.status == "suspended", "suspended"),
+        (AdvertiserOrganization.status == "disabled", "disabled"),
+        else_=company_login_expression(),
     )
 
 

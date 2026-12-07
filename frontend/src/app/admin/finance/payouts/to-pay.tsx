@@ -10,7 +10,7 @@ import { ToPayTable } from "./to-pay-table";
 
 const PAGE = 25;
 
-/** One row per driver: "Needs you" by default, or everything Pay would accept now. */
+/** One row per driver: "By hand" (what the automatic run will not pay) by default, or all. */
 export async function ToPay({ query, canPay }: { query: PayoutQuery; canPay: boolean }) {
   const all = query.show === "all";
   const q = searchOf(query.q);
@@ -34,7 +34,7 @@ export async function ToPay({ query, canPay }: { query: PayoutQuery; canPay: boo
             label: "Show",
             value: all ? "all" : "",
             options: [
-              { value: "", label: "Needs you" },
+              { value: "", label: "By hand" },
               { value: "all", label: "All" },
             ],
           },

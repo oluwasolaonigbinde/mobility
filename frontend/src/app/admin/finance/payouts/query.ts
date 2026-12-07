@@ -19,6 +19,9 @@ export type PayoutQuery = {
   status?: string;
   driver?: string;
   offset?: string;
+  /** Problems: each list pages on its own. */
+  failed_offset?: string;
+  alerts_offset?: string;
 };
 
 /** A Driver payouts address with only the values given. */
