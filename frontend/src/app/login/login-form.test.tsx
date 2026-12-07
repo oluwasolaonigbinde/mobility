@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { LoginForm } from "./login-form";
 import type { LoginState } from "./actions";
@@ -48,6 +48,16 @@ describe("LoginForm", () => {
     render(<LoginForm />);
     expect(screen.getByLabelText("Email")).toHaveValue("person@example.test");
     expect(screen.getByLabelText("Password")).toHaveValue("");
+  });
+
+  it("shows and hides the typed password with the eye button", () => {
+    render(<LoginForm />);
+    const password = screen.getByLabelText("Password");
+    expect(password).toHaveAttribute("type", "password");
+    fireEvent.click(screen.getByRole("button", { name: "Show password" }));
+    expect(password).toHaveAttribute("type", "text");
+    fireEvent.click(screen.getByRole("button", { name: "Hide password" }));
+    expect(password).toHaveAttribute("type", "password");
   });
 
   it.each([undefined, "advertiser"] as const)(
