@@ -52,7 +52,8 @@ test("a Super Admin lands on the Overview with every workspace in the menu", asy
   await loginAsAdmin(page);
   await expect(page.getByRole("heading", { level: 1, name: "Overview" })).toBeVisible();
   await expect(page.getByRole("region", { name: "This month and today" })).toBeVisible();
-  await expect(page.getByText("Running", { exact: false })).toHaveCount(0);
+  // No "Running" label of its own; the note "of N cars on running jobs" is a different thing.
+  await expect(page.getByText("Running", { exact: true })).toHaveCount(0);
   await expect(page.getByText(/profit/i)).toHaveCount(0);
   const menu = await staffMenu(page);
   for (const item of [

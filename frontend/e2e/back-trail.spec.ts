@@ -41,10 +41,18 @@ async function filteredInvoices(page: Page) {
   return here(page);
 }
 
-/** Opens the campaign's Money tab from its invoice row. */
+/**
+ * Opens the campaign's Money tab from its invoice row. The row opens that invoice's pop-up;
+ * closing it leaves the Money tab itself in the address.
+ */
 async function openInvoiceCampaign(page: Page) {
   await page.getByRole("region", { name: "Invoices" }).getByRole("link").first().click();
-  await page.waitForURL(/\/admin\/campaigns\/[^/?]+\?tab=money$/);
+  await page.waitForURL(/\/admin\/campaigns\/[^/?]+\?tab=money&invoice=[^&]+$/);
+  const invoice = page.getByRole("dialog");
+  await expect(invoice).toBeVisible();
+  await invoice.getByRole("button", { name: "Close" }).first().click();
+  await expect(invoice).toBeHidden();
+  await expect(page).toHaveURL(/\/admin\/campaigns\/[^/?]+\?tab=money$/);
   await expect(page.getByRole("heading", { name: CAMPAIGN })).toBeVisible();
 }
 
