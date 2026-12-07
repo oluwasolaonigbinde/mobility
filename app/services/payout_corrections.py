@@ -6,7 +6,7 @@ from decimal import Decimal
 from uuid import UUID
 
 from fastapi import status
-from sqlalchemy import func, select
+from sqlalchemy import ColumnElement, exists, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
@@ -15,6 +15,7 @@ from app.core.staff_access import Capability
 from app.models.payout import (
     EarningsLedgerEntry,
     EarningsLedgerEntryStatus,
+    PayoutCalculation,
     PayoutCorrectionOrder,
     PayoutCorrectionOrderStatus,
 )
@@ -23,7 +24,12 @@ from app.services.admin_authorization import require_active_admin
 from app.services.audit import create_audit_event
 from app.services.disbursements import _reason
 from app.services.impressions import quantize_2
-from app.services.payouts.common import correction_release_at_required, lagos_day_utc_range, utc_now
+from app.services.payouts.common import (
+    correction_release_at_required,
+    lagos_day_for,
+    lagos_day_utc_range,
+    utc_now,
+)
 from app.services.payouts.corrections import (
     DayComputation,
     RecomputeDayOutcome,
@@ -58,6 +64,53 @@ def correction_order_stale() -> AppError:
         " order is now stale — project a new correction order",
         status_code=status.HTTP_409_CONFLICT,
     )
+
+
+def correction_day_in_future() -> AppError:
+    return AppError(
+        "CORRECTION_DAY_IN_FUTURE",
+        "That Lagos day has not come yet; a correction needs today or an earlier day",
+        status_code=status.HTTP_409_CONFLICT,
+    )
+
+
+def correction_day_has_no_trips() -> AppError:
+    return AppError(
+        "CORRECTION_DAY_HAS_NO_TRIPS",
+        "The campaign has no calculated trip on that Lagos day, so there is no pay to correct",
+        status_code=status.HTTP_409_CONFLICT,
+    )
+
+
+def correctable_trip_exists(campaign_id: ColumnElement | UUID, *, lagos_day: date | None = None):
+    """A calculated trip a correction could reprice (REQ-358, D187): an ended or
+    sealed trip of the campaign with a pay calculation, overlapping the Lagos day
+    when one is given. The same trips `compute_payout_day_targets` prices, so the
+    correction picker and the refusal below can never disagree with a projection.
+    Follows the pay history, not the campaign's present dates or status."""
+    conditions = [
+        TripSession.campaign_id == campaign_id,
+        TripSession.status.in_([TripSessionStatus.ENDED.value, TripSessionStatus.SEALED.value]),
+        TripSession.ended_at.is_not(None),
+        exists().where(PayoutCalculation.trip_session_id == TripSession.id),
+    ]
+    if lagos_day is not None:
+        day_start, day_end = lagos_day_utc_range(lagos_day)
+        conditions += [TripSession.started_at < day_end, TripSession.ended_at >= day_start]
+    return exists().where(*conditions)
+
+
+async def ensure_correction_day_applicable(
+    session: AsyncSession, *, campaign_id: UUID, lagos_day: date
+) -> None:
+    """Preview and draft creation only: refuse a future Lagos day and a day with
+    no calculated trip. A valid day whose projection comes to no change stays
+    allowed, and approval keeps its own fingerprint check."""
+    await get_campaign(session, campaign_id)
+    if lagos_day > lagos_day_for(utc_now()):
+        raise correction_day_in_future()
+    if not await session.scalar(select(correctable_trip_exists(campaign_id, lagos_day=lagos_day))):
+        raise correction_day_has_no_trips()
 
 
 @dataclass(frozen=True)
@@ -253,6 +306,7 @@ async def create_correction_order(
         session, created_by_user_id, capability=Capability.PAY_CORRECTIONS_MANAGE
     )
     reason = _reason(reason)
+    await ensure_correction_day_applicable(session, campaign_id=campaign_id, lagos_day=lagos_day)
     projection = await project_campaign_day(
         session, campaign_id=campaign_id, lagos_day=lagos_day, settings=settings
     )

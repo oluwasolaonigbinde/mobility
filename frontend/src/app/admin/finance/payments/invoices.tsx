@@ -139,7 +139,7 @@ export async function Invoices({
 }) {
   const toIssue = query.show === "to-issue";
   const offerToIssue = toIssue || toIssueCount !== 0;
-  const state = toIssue ? undefined : oneOf(["owing", "paid", "void"] as const, query.state);
+  const state = toIssue ? undefined : oneOf(["owing", "paid", "cancelled"] as const, query.state);
   const q = toIssue ? undefined : searchOf(query.q);
   const offset = offsetOf(query.offset);
   const base = { tab: "invoices", show: toIssue ? "to-issue" : undefined, state, q };
@@ -194,7 +194,8 @@ export async function Invoices({
                     { value: "", label: "All" },
                     { value: "owing", label: "Owing" },
                     { value: "paid", label: "Paid" },
-                    { value: "void", label: "Cancelled" },
+                    // The server holds void invoices here too: both read Cancelled.
+                    { value: "cancelled", label: "Cancelled" },
                   ],
                 },
               ]),

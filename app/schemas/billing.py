@@ -303,6 +303,8 @@ class InvoiceRead(ORMRead):
     effective_obligation_amount: Decimal = Decimal("0.00")
     funded_amount: Decimal = Decimal("0.00")
     payment_status: str = "unpaid"
+    # The staff state the Invoices list shows for this invoice (finance_reads.invoice_state).
+    state: str = "owing"
     online_payment_available: bool = False
     corrections: list[InvoiceCorrectionRead] = Field(default_factory=list)
     created_at: datetime

@@ -465,7 +465,8 @@ export interface paths {
         /**
          * List campaigns across organizations
          * @description `pause=budget` is Finance's budget pauses; `assignable` the campaigns a
-         *     job can be offered on; `starts_or_ends_within_days` approved, active or
+         *     job can be offered on; `correctable` the campaigns with a calculated trip a
+         *     pay correction can reprice; `starts_or_ends_within_days` approved, active or
          *     paused campaigns whose start or end falls within that many days from now.
          */
         get: operations["admin_list_campaigns_endpoint_api_v1_admin_campaigns_get"];
@@ -586,7 +587,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Admin List Campaign Creatives */
+        /**
+         * Admin List Campaign Creatives
+         * @description `offerable` is the artwork a job offer can carry, by the offer write's rule.
+         */
         get: operations["admin_list_campaign_creatives_api_v1_admin_campaigns__campaign_id__creatives_get"];
         put?: never;
         post?: never;
@@ -2291,7 +2295,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List users */
+        /**
+         * List users
+         * @description Staff logins are listed, and counted, only for a caller who manages staff
+         *     (REQ-358 A8): a staff member's page is Super Admin's alone.
+         */
         get: operations["admin_list_users_api_v1_admin_users_get"];
         put?: never;
         /** Create a user */
@@ -10328,6 +10336,11 @@ export interface components {
              * @default unpaid
              */
             payment_status: string;
+            /**
+             * State
+             * @default owing
+             */
+            state: string;
             /** Status */
             status: string;
             /** Tax Amount */
@@ -14445,6 +14458,7 @@ export interface operations {
                 oldest_first?: boolean;
                 pause?: "budget" | null;
                 assignable?: boolean;
+                correctable?: boolean;
                 starts_or_ends_within_days?: number | null;
             };
             header?: never;
@@ -14674,6 +14688,7 @@ export interface operations {
             query?: {
                 limit?: number;
                 offset?: number;
+                offerable?: boolean;
             };
             header?: never;
             path: {
@@ -16405,7 +16420,7 @@ export interface operations {
     admin_list_invoices_api_v1_admin_invoices_get: {
         parameters: {
             query?: {
-                state?: ("owing" | "paid" | "void") | null;
+                state?: ("owing" | "paid" | "cancelled") | null;
                 organization_id?: string | null;
                 campaign_id?: string | null;
                 q?: string;

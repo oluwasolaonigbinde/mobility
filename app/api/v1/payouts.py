@@ -60,6 +60,7 @@ from app.services.payout_adjustments import record_negative_adjustment
 from app.services.payout_corrections import (
     approve_correction_order,
     create_correction_order,
+    ensure_correction_day_applicable,
     get_correction_order,
     list_correction_orders,
     project_campaign_day,
@@ -639,6 +640,7 @@ async def admin_project_payout_day(
     """Side-effect-free replacement for the retired direct recompute: the PR6
     core in dry-run mode. Writes nothing and changes no order state."""
     del current_user
+    await ensure_correction_day_applicable(session, campaign_id=campaign_id, lagos_day=lagos_day)
     projection = await project_campaign_day(
         session, campaign_id=campaign_id, lagos_day=lagos_day, settings=settings
     )

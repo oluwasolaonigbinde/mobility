@@ -72,6 +72,8 @@ const RETRY_REFUSALS: Record<string, string> = {
 const AUTOMATIC_REFUSALS: Record<string, string> = {
   PAYOUT_AUTOMATIC_ALREADY_PAUSED: STALE,
   PAYOUT_AUTOMATIC_NOT_PAUSED: STALE,
+  PAYOUT_AUTOMATIC_RELEASE_REQUIRES_PAUSE:
+    "Automatic payouts were restarted, so nothing was moved. Pause them first.",
 };
 
 const CORRECTION_REFUSALS: Record<string, string> = {
@@ -80,6 +82,9 @@ const CORRECTION_REFUSALS: Record<string, string> = {
   CORRECTION_ORDER_STALE: "Pay for that day changed since this was worked out. Create it again.",
   PAYOUT_CORRECTION_ORDER_NOT_DRAFT: STALE,
   CORRECTION_RELEASE_AT_REQUIRED: "Choose when the extra pay can be paid.",
+  CORRECTION_DAY_IN_FUTURE: "That day hasn't come yet. Choose today or an earlier day.",
+  CORRECTION_DAY_HAS_NO_TRIPS:
+    "This campaign has no trip pay on that day, so there is nothing to correct.",
 };
 
 /** `fallback` also covers refusal codes with no words of their own. */

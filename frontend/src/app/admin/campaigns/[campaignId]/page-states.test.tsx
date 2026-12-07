@@ -344,9 +344,14 @@ it("says changes are unavailable or none, and retries a change waiting for fundi
   await page({ tab: "changes" });
   expect(screen.getAllByRole("region", { name: "Change request" })).toHaveLength(1);
   expect(screen.getByText("Waiting for funding")).toBeVisible();
-  expect(screen.queryByRole("button", { name: "Reject change" })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Retry approved change" }));
   expect(screen.getByRole("textbox", { name: "Reason" })).toHaveValue("Top-up paid");
+  cleanup();
+  // The server takes a rejection while the change waits for funding: offered, with its own reason.
+  await page({ tab: "changes" });
+  fireEvent.click(screen.getByRole("button", { name: "Reject change" }));
+  expect(screen.getByRole("dialog", { name: "Reject change?" })).toBeInTheDocument();
+  expect(screen.getByRole("textbox", { name: "Reason" })).toHaveValue("");
 });
 
 it("shows changes without decisions to staff who cannot operate campaigns", async () => {

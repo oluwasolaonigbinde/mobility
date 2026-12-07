@@ -59,29 +59,27 @@ describe("searchOperatorOptions", () => {
     expect(mocks.GET).not.toHaveBeenCalled();
   });
 
-  it("lists campaigns and marks only approved or active campaigns selectable", async () => {
+  it("lists only the campaigns the server says a correction can apply to, none greyed", async () => {
     mocks.GET.mockResolvedValue({
       data: {
         total: 60,
         items: [
-          { id: "aaaaaaaa-0000-4000-8000-000000000001", name: "Approved", status: "approved" },
           { id: "bbbbbbbb-0000-4000-8000-000000000002", name: "Paused", status: "paused" },
           { id: "cccccccc-0000-4000-8000-000000000003", name: "Live", status: "active" },
-          { id: "dddddddd-0000-4000-8000-000000000004", name: "Draft", status: "draft" },
+          { id: "dddddddd-0000-4000-8000-000000000004", name: "Stopped", status: "cancelled" },
         ],
       },
     });
     const result = await searchOperatorOptions({ kind: "campaign", q: "rain", offset: 25 });
     expect(mocks.token).toHaveBeenCalledWith("operator-token");
     expect(mocks.GET).toHaveBeenCalledExactlyOnceWith("/api/v1/admin/campaigns", {
-      params: { query: { q: "rain", limit: 25, offset: 25 } },
+      params: { query: { q: "rain", limit: 25, offset: 25, correctable: true } },
     });
     expect(result.total).toBe(60);
     expect(result.items.map((i) => [i.label, i.detail, i.unavailable])).toEqual([
-      ["Approved", "Approved", undefined],
-      ["Paused", "Paused", "Campaign approval required"],
+      ["Paused", "Paused", undefined],
       ["Live", "Active", undefined],
-      ["Draft", "Draft", "Campaign approval required"],
+      ["Stopped", "Cancelled", undefined],
     ]);
   });
 

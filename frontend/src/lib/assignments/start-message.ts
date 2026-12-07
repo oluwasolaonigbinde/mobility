@@ -3,6 +3,7 @@ export const JOB_START_REFUSALS: Readonly<Record<string, string>> = {
   CAMPAIGN_REVIEW_APPROVAL_REQUIRED: "Approve the campaign first.",
   PRODUCTION_FINANCIAL_AUTHORITY_REQUIRED: "Start production for this campaign first.",
   CAMPAIGN_NOT_ACTIVE: "The campaign isn't running yet.",
+  CAMPAIGN_PAUSED: "The campaign is paused.",
   CAMPAIGN_NOT_STARTED: "The campaign hasn't started yet.",
   CAMPAIGN_EXPIRED: "The campaign has ended.",
   DRIVER_PROFILE_NOT_ACTIVE: "The driver isn't active.",
@@ -30,6 +31,7 @@ export function jobBlocker(
   const words: Record<string, string> = {
     CAMPAIGN_NOT_ACTIVE: "Campaign not started",
     CAMPAIGN_NOT_STARTED: "Campaign not started",
+    CAMPAIGN_PAUSED: "Campaign paused",
     CAMPAIGN_REVIEW_APPROVAL_REQUIRED: "Campaign not approved",
     PRODUCTION_FINANCIAL_AUTHORITY_REQUIRED: "Production not started",
     ASSIGNMENT_FUNDING_REQUIRED: "Waiting for funding",

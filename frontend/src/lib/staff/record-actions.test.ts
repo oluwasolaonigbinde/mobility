@@ -18,6 +18,7 @@ const base: DriverState = {
   bankUnchecked: false,
   setupLinkOpen: false,
   phoneCheckOpen: false,
+  applied: false,
 };
 
 const holding =
@@ -33,6 +34,12 @@ describe("driverActions", () => {
         personPending: true,
       }),
     ).toEqual({ primary: "review", more: ["suspend"] });
+  });
+
+  it("offers Add car only for a driver with no application, as the server allows", () => {
+    const ops = holding("drivers.manage");
+    expect(driverActions(ops, base).more).toContain("add_car");
+    expect(driverActions(ops, { ...base, applied: true }).more).not.toContain("add_car");
   });
 
   it("does not offer Review to someone who cannot decide that stage", () => {
@@ -227,6 +234,7 @@ describe("moneyActions", () => {
     issuingAvailable: true,
     balanceDue: false,
     fundingWaiting: false,
+    fundingUsable: true,
     creditSettlementDue: false,
     refundDue: false,
     ...over,
@@ -255,6 +263,16 @@ describe("moneyActions", () => {
       moneyActions(holding(...FINANCE), state({ ...refund, balanceDue: true })).applies
         .record_payment,
     ).toBe(false);
+  });
+
+  it("offers Approve funding only when there is funding the approval can use", () => {
+    expect(main({ fundingWaiting: true, fundingUsable: true })).toBe("approve_funding");
+    const { primary, applies } = moneyActions(
+      holding(...FINANCE),
+      state({ fundingWaiting: true, fundingUsable: false }),
+    );
+    expect(applies.approve_funding).toBe(false);
+    expect(primary).toBeUndefined();
   });
 
   it("keeps a funding top-up possible when funding is not what waits", () => {

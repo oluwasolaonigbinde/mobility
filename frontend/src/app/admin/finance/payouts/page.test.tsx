@@ -497,7 +497,7 @@ describe("Problems", () => {
       ],
       total: 1,
     });
-    replies["/automatic/status"] = () => ({ ...status, unsent_count: 3 });
+    replies["/automatic/status"] = () => ({ ...status, paused: true, unsent_count: 3 });
   });
 
   /** The query each list was read with, by the end of its path. */
@@ -524,6 +524,14 @@ describe("Problems", () => {
     expect(screen.getByText("3 payments weren't sent by the automatic run.")).toBeVisible();
     expect(screen.getByRole("button", { name: "Move to To pay" })).toBeVisible();
     expect(screen.queryByText(/paystack|batch|intent/i)).toBeNull();
+  });
+
+  it("offers Move to To pay only while automatic payouts are paused", async () => {
+    replies["/automatic/status"] = () => ({ ...status, paused: false, unsent_count: 3 });
+    await open({ tab: "problems" });
+    expect(screen.getByText("3 payments weren't sent by the automatic run.")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Move to To pay" })).toBeNull();
+    expect(screen.getByText("Pause automatic payouts to move them to To pay.")).toBeVisible();
   });
 
   it("shows other problems and still sending as their own views", async () => {

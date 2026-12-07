@@ -14,6 +14,7 @@ const invoice: Invoice = {
   invoice_number: "INV-2026-0001",
   status: "issued",
   payment_status: "partially_paid",
+  state: "part_paid",
   online_payment_available: true,
   currency: "NGN",
   net_amount: "100.00",

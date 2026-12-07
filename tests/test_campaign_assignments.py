@@ -2280,7 +2280,7 @@ def test_admin_activation_checks_campaign_and_driver_gates(
     assert scheduled_activate.status_code == http_status.HTTP_409_CONFLICT
     assert scheduled_activate.json()["error"]["code"] == "CAMPAIGN_REVIEW_APPROVAL_REQUIRED"
     assert paused_activate.status_code == http_status.HTTP_400_BAD_REQUEST
-    assert paused_activate.json()["error"]["code"] == "CAMPAIGN_NOT_ACTIVE"
+    assert paused_activate.json()["error"]["code"] == "CAMPAIGN_PAUSED"
     assert future_activate.status_code == http_status.HTTP_400_BAD_REQUEST
     assert future_activate.json()["error"]["code"] == "CAMPAIGN_NOT_STARTED"
     assert inactive_driver_activate.status_code == http_status.HTTP_400_BAD_REQUEST

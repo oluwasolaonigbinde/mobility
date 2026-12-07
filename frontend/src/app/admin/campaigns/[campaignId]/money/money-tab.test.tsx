@@ -77,6 +77,7 @@ const quote = {
 const terms = { ...quote, id: "terms-1" };
 const invoice = (over: Record<string, unknown> = {}) => ({
   id: "inv-1",
+  commercial_terms_id: "terms-1",
   invoice_number: "TXM-2026-000010",
   status: "issued",
   currency: "NGN",
@@ -87,6 +88,7 @@ const invoice = (over: Record<string, unknown> = {}) => ({
   effective_obligation_amount: "2500000.00",
   funded_amount: "1000000.00",
   payment_status: "partially_paid",
+  state: "part_paid",
   corrections: [],
   line_items: lines,
   customer_snapshot: { name: "Marula Foods" },
@@ -308,6 +310,17 @@ describe("Money tab: the next step", () => {
     expect(screen.getByLabelText("Credit amount (₦)")).toHaveValue("2500000.00");
     expect(screen.getByLabelText("Due on")).toHaveValue("2027-01-31");
     expect(section("Funding").getByText("Company credit")).toBeVisible();
+  });
+
+  it("offers no prepaid approval until a confirmed payment counts under the terms", async () => {
+    await open({
+      commercialOver: {
+        revisions: [quote],
+        terms,
+        invoices: [invoice({ funded_amount: "0.00", payment_status: "unpaid" })],
+      },
+    });
+    expect(screen.queryByRole("button", { name: "Approve funding" })).toBeNull();
   });
 
   it("puts funding first when this campaign waits in To fund", async () => {
@@ -710,10 +723,13 @@ describe("Money tab: pay terms, pauses and other logins", () => {
       "Number",
       "Issued",
     ]);
+    // The chip is the server's state for the invoice, the one the Invoices list shows:
+    // a cancelled campaign's unpaid invoice reads Cancelled, never Owing.
     for (const [over, chip] of [
-      [{ payment_status: "paid" }, "Paid"],
-      [{ payment_status: "unpaid" }, "Owing"],
-      [{ status: "void" }, "Cancelled"],
+      [{ payment_status: "paid", state: "paid" }, "Paid"],
+      [{ payment_status: "unpaid", state: "owing" }, "Owing"],
+      [{ status: "void", state: "void" }, "Cancelled"],
+      [{ payment_status: "cancelled", state: "cancelled" }, "Cancelled"],
     ] as const) {
       document.body.innerHTML = "";
       await open({ commercialOver: { revisions: [quote], terms, invoices: [invoice(over)] } });

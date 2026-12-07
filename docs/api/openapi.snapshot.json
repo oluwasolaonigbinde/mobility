@@ -15822,6 +15822,11 @@
             "title": "Payment Status",
             "type": "string"
           },
+          "state": {
+            "default": "owing",
+            "title": "State",
+            "type": "string"
+          },
           "status": {
             "title": "Status",
             "type": "string"
@@ -25923,7 +25928,7 @@
     },
     "/api/v1/admin/campaigns": {
       "get": {
-        "description": "`pause=budget` is Finance's budget pauses; `assignable` the campaigns a\njob can be offered on; `starts_or_ends_within_days` approved, active or\npaused campaigns whose start or end falls within that many days from now.",
+        "description": "`pause=budget` is Finance's budget pauses; `assignable` the campaigns a\njob can be offered on; `correctable` the campaigns with a calculated trip a\npay correction can reprice; `starts_or_ends_within_days` approved, active or\npaused campaigns whose start or end falls within that many days from now.",
         "operationId": "admin_list_campaigns_endpoint_api_v1_admin_campaigns_get",
         "parameters": [
           {
@@ -26037,6 +26042,16 @@
             "schema": {
               "default": false,
               "title": "Assignable",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "correctable",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Correctable",
               "type": "boolean"
             }
           },
@@ -26425,6 +26440,7 @@
     },
     "/api/v1/admin/campaigns/{campaign_id}/creatives": {
       "get": {
+        "description": "`offerable` is the artwork a job offer can carry, by the offer write's rule.",
         "operationId": "admin_list_campaign_creatives_api_v1_admin_campaigns__campaign_id__creatives_get",
         "parameters": [
           {
@@ -26458,6 +26474,16 @@
               "minimum": 0,
               "title": "Offset",
               "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offerable",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Offerable",
+              "type": "boolean"
             }
           }
         ],
@@ -30203,7 +30229,7 @@
                   "enum": [
                     "owing",
                     "paid",
-                    "void"
+                    "cancelled"
                   ],
                   "type": "string"
                 },
@@ -33636,6 +33662,7 @@
     },
     "/api/v1/admin/users": {
       "get": {
+        "description": "Staff logins are listed, and counted, only for a caller who manages staff\n(REQ-358 A8): a staff member's page is Super Admin's alone.",
         "operationId": "admin_list_users_api_v1_admin_users_get",
         "parameters": [
           {

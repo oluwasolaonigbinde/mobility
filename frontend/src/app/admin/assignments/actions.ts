@@ -34,6 +34,8 @@ const offerErrors = {
   VEHICLE_NOT_FOUND: "This car could not be found. Choose a car again.",
   CAMPAIGN_NOT_ASSIGNABLE: "This campaign can't take job offers in its current status.",
   CAMPAIGN_EXPIRED: "This campaign has ended. You can no longer offer jobs for it.",
+  CAMPAIGN_PAUSED_BY_BUDGET:
+    "This campaign is paused by its budget. Restart it before offering jobs.",
   COMPLETE_CAMPAIGN_WINDOW_REQUIRED: "Set the campaign’s start and end before offering jobs.",
   INVALID_OFFER_EXPIRY: "Choose an expiry in the future and within the campaign dates.",
   DRIVER_PROFILE_NOT_ACTIVE: "Choose a driver whose profile is active.",
@@ -178,14 +180,11 @@ export async function campaignArtworkAction(
   try {
     const { data } = await createApiClient(await getSessionToken()).GET(
       "/api/v1/admin/campaigns/{campaign_id}/creatives",
-      { params: { path: { campaign_id: campaignId }, query: { limit: 100 } } },
+      // The server lists only artwork an offer can carry, by the offer's own rule.
+      { params: { path: { campaign_id: campaignId }, query: { offerable: true, limit: 100 } } },
     );
     if (!data) return { error: "Couldn't load the artwork." };
-    return {
-      items: data.items
-        .filter((item) => item.status === "approved" && item.scan_status === "clean")
-        .map((item) => ({ id: item.id, name: item.name })),
-    };
+    return { items: data.items.map((item) => ({ id: item.id, name: item.name })) };
   } catch (error) {
     unstable_rethrow(error);
     return { error: "Couldn't load the artwork." };

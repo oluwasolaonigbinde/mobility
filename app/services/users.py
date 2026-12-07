@@ -243,8 +243,11 @@ async def list_users(
     user_status: str | None,
     q: str | None = None,
     department: StaffDepartment | None = None,
+    include_staff: bool = True,
 ) -> tuple[list[User], int]:
     human_account = User.id.not_in([CARDVERT_AUTOMATIC_PAYOUT_ACTOR_ID, REPORT_ACTOR_ID])
+    if not include_staff:
+        human_account = human_account & (User.role != UserRole.ADMIN.value)
     statement: Select[tuple[User]] = select(User).where(human_account)
     count_statement = select(func.count()).select_from(User).where(human_account)
     if q and q.strip():

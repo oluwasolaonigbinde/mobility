@@ -285,6 +285,26 @@ it("lists the campaign's cars with job actions, trip reviews and photo reviews",
   expect(screen.getByRole("columnheader", { name: "Trips under review" })).toBeVisible();
 });
 
+it("shows a campaign past its end date as Ended and offers none of the refused actions", async () => {
+  setup({
+    status: "finished",
+    caps: ["assignments.manage", "campaigns.cancel", "campaigns.operate", "budget.resume"],
+  });
+  const normal = mocks.get.getMockImplementation()!;
+  mocks.get.mockImplementation(async (path: string, options: unknown) =>
+    path.endsWith("/campaign-assignments")
+      ? { data: { items: [{ ...job, status: "finished" }], total: 1 } }
+      : normal(path, options),
+  );
+  await page({ tab: "cars" });
+  expect(screen.getAllByText("Ended").length).toBeGreaterThan(0);
+  for (const name of ["Cancel campaign", "Restart", "More actions", "Find cars"])
+    expect(screen.queryByRole("button", { name })).toBeNull();
+  const row = screen.getAllByRole("row")[1]!;
+  expect(within(row).getByText("Ended")).toBeVisible();
+  expect(within(row).queryByRole("button", { name: /Withdraw|Cancel job|Start job/ })).toBeNull();
+});
+
 it("leaves out the trips column when no car has a trip under review", async () => {
   setup({ caps: ["assignments.manage"] });
   const normal = mocks.get.getMockImplementation()!;

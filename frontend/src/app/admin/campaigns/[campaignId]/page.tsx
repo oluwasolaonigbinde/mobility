@@ -161,12 +161,11 @@ export default async function CampaignPage({
         ? findCancellationRequest(api, campaignId)
         : undefined,
   ]);
-  const now = new Date();
-  const ended = campaign.end_at ? Date.parse(campaign.end_at) < now.getTime() : false;
   const { primary, more } = campaignActions((cap) => access.can(cap), {
     status: campaign.status,
     productionReady: Boolean(commercial?.production_can_start),
-    canMatch: Boolean(terms?.ready) && !ended,
+    // An ended campaign reads "finished" from the server, so Find cars is already closed.
+    canMatch: Boolean(terms?.ready),
     restartAllowed:
       campaign.pause?.kind === "budget" && Boolean(commercial?.budget_check?.resume_allowed),
     cancellable: isCancellableCampaign(campaign.status),
@@ -955,7 +954,7 @@ async function ChangesTab({
                   name="reason"
                   required
                   maxLength={1000}
-                  defaultValue={funding ? (change.review_reason ?? "") : ""}
+                  defaultValue={funding && intent === "approve" ? (change.review_reason ?? "") : ""}
                 />
               </DialogField>
             </ActionDialog>
@@ -969,7 +968,8 @@ async function ChangesTab({
               <CampaignChangeSummary change={change} currency={campaign.currency} />
               {canDecide ? (
                 <div className="flex flex-wrap justify-end gap-2 px-4 pb-4 sm:px-6">
-                  {funding ? null : decide("reject", "Reject change")}
+                  {/* The server takes a rejection while the change waits for funding too. */}
+                  {decide("reject", "Reject change")}
                   {decide("approve", funding ? "Retry approved change" : "Approve change")}
                 </div>
               ) : null}

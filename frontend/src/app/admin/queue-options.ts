@@ -6,8 +6,8 @@ import { getSessionToken } from "@/lib/auth/session";
 import { z } from "zod";
 import { adminStatus } from "@/lib/status/admin";
 
-export type SelectionKind =
-  "campaign" | "campaign_any" | "driver" | "driver_any" | "vehicle" | "creative";
+/** `campaign` is the pay correction picker: only campaigns with calculated trip pay. */
+export type SelectionKind = "campaign" | "driver" | "driver_any" | "vehicle" | "creative";
 export type SelectionOption = {
   id: string;
   label: string;
@@ -23,7 +23,7 @@ export async function searchOperatorOptions(input: {
 }): Promise<{ items: SelectionOption[]; total: number; error?: string }> {
   const parsed = z
     .object({
-      kind: z.enum(["campaign", "campaign_any", "driver", "driver_any", "vehicle", "creative"]),
+      kind: z.enum(["campaign", "driver", "driver_any", "vehicle", "creative"]),
       q: z.string().max(120),
       offset: z.number().int().nonnegative(),
       parentId: z.string().uuid().optional(),
@@ -33,9 +33,10 @@ export async function searchOperatorOptions(input: {
   const { kind, q, offset, parentId } = parsed.data;
   const api = createApiClient(await getSessionToken());
   try {
-    if (kind === "campaign" || kind === "campaign_any") {
+    if (kind === "campaign") {
+      // The server lists only campaigns a correction can apply to (REQ-358).
       const { data } = await api.GET("/api/v1/admin/campaigns", {
-        params: { query: { q, limit: 25, offset } },
+        params: { query: { q, limit: 25, offset, correctable: true } },
       });
       if (!data) throw new Error();
       return {
@@ -44,10 +45,6 @@ export async function searchOperatorOptions(input: {
           id: c.id,
           label: c.name,
           detail: adminStatus(c.status, "campaign"),
-          unavailable:
-            kind === "campaign_any" || ["approved", "scheduled", "active"].includes(c.status)
-              ? undefined
-              : "Campaign approval required",
         })),
       };
     }

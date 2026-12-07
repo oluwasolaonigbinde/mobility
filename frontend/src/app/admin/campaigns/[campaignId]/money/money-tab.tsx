@@ -215,6 +215,15 @@ export async function MoneyTab({
       !commercial.financial_authority ||
       Boolean(waiting) ||
       Boolean(toFund?.items.some((row) => row.campaign_id === campaign.id)),
+    // Every invoice under the current terms reports the same confirmed, unreversed funding.
+    fundingUsable:
+      credit ||
+      commercial.invoices.some(
+        (item) =>
+          item.status !== "draft" &&
+          item.commercial_terms_id === terms?.id &&
+          Number(item.funded_amount) > 0,
+      ),
     creditSettlementDue: Boolean(settlementDue),
     // Company credit is settled, never refunded in cash.
     refundDue: Boolean(terms && !credit && refundPayments.length),
@@ -444,8 +453,9 @@ export async function MoneyTab({
           title="Invoice"
           chip={
             invoice ? (
-              <Chip tone={invoiceState(invoiceChip(invoice)).tone}>
-                {invoiceState(invoiceChip(invoice)).label}
+              // The server's own state for the invoice, the one the Invoices list shows.
+              <Chip tone={invoiceState(invoice.state).tone}>
+                {invoiceState(invoice.state).label}
               </Chip>
             ) : undefined
           }
@@ -616,13 +626,6 @@ function SectionHead({
       <div className="staff-section-actions">{children}</div>
     </div>
   );
-}
-
-/** The invoice's state for its chip: cancelled (or void), paid, part paid, or owing. */
-function invoiceChip(invoice: Invoice) {
-  if (invoice.status === "void" || invoice.status === "cancelled") return "cancelled";
-  if (invoice.payment_status === "paid") return "paid";
-  return invoice.payment_status === "partially_paid" ? "part_paid" : "owing";
 }
 
 function Figures({

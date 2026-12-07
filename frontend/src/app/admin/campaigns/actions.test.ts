@@ -106,7 +106,8 @@ describe("restartCampaignAction", () => {
       new ApiError(409, { code: "BUDGET_RESUME_NOT_AUTHORIZED", message: "x" }),
     );
     expect(await restartCampaignAction(form({ campaign_id: id, reason: "Paid" }))).toEqual({
-      error: "Record a payment or a bigger budget first.",
+      error:
+        "Restart needs a new payment or a bigger budget since the pause, enough to cover what's booked.",
     });
   });
 

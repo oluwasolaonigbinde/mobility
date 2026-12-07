@@ -322,6 +322,37 @@ it("offers Restore on a suspended or retired car and nothing on one waiting", as
   expect(screen.getByRole("button", { name: "Add car" })).toBeVisible();
 });
 
+it("offers no Restore or Add car where the server always refuses them", async () => {
+  // A driver who applied: cars become active only through the car document review.
+  setup(["drivers.manage"], { application_id: "app-1" });
+  mocks.routes["/api/v1/admin/vehicles"] = {
+    items: [{ id: "v1", plate_number: "KJA-1", status: "suspended" }],
+    total: 1,
+  };
+  await page({ tab: "cars" });
+  expect(screen.queryByRole("button", { name: "Restore KJA-1" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Add car" })).toBeNull();
+
+  // No application, but the car's latest documents are not approved.
+  document.body.innerHTML = "";
+  setup(["drivers.manage"]);
+  mocks.routes["/api/v1/admin/drivers/{driver_profile_id}/documents"] = {
+    person_payee: { status: "approved" },
+    vehicles: [{ vehicle_id: "v1", submission_id: "s1", status: "rejected" }],
+  };
+  mocks.routes["/api/v1/admin/vehicles"] = {
+    items: [
+      { id: "v1", plate_number: "KJA-1", status: "suspended" },
+      { id: "v2", plate_number: "KJA-2", status: "suspended" },
+    ],
+    total: 2,
+  };
+  await page({ tab: "cars" });
+  expect(screen.queryByRole("button", { name: "Restore KJA-1" })).toBeNull();
+  expect(screen.getByRole("button", { name: "Restore KJA-2" })).toBeVisible();
+  expect(screen.getByRole("button", { name: "Add car" })).toBeVisible();
+});
+
 it("shows cars without actions to staff who cannot manage them, and a failed read", async () => {
   setup();
   mocks.routes["/api/v1/admin/vehicles"] = {
@@ -357,8 +388,10 @@ it("lists jobs with a cancel only on open ones, for staff who manage jobs", asyn
         vehicle: { plate_number: "KJA-1" },
         cancelled_at: "2026-11-21T09:00:00Z",
       },
+      // A running job on a campaign past its end date: the read says finished.
+      { id: "j3", campaign_id: "c3", status: "finished", campaign: { name: "Old Run" } },
     ],
-    total: 2,
+    total: 3,
   };
   await page({ tab: "jobs" });
   const table = within(screen.getByRole("table", { name: "Jobs" }));
@@ -372,6 +405,8 @@ it("lists jobs with a cancel only on open ones, for staff who manage jobs", asyn
   expect(within(rows[0]!).getByRole("button", { name: /Withdraw|Cancel/ })).toBeVisible();
   expect(within(rows[1]!).getByText("Cancelled")).toBeVisible();
   expect(within(rows[1]!).queryByRole("button")).toBeNull();
+  expect(within(rows[2]!).getByText("Ended")).toBeVisible();
+  expect(within(rows[2]!).queryByRole("button")).toBeNull();
 });
 
 it("says there are no jobs, and that a failed jobs read is unavailable", async () => {

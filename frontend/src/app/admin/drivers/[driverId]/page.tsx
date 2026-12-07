@@ -81,6 +81,9 @@ const JOB: Record<string, { label: string; tone?: ChipTone }> = {
   declined: { label: "Declined" },
   expired: { label: "Expired" },
   cancelled: { label: "Cancelled" },
+  // The job reads work out "finished" from the campaign's end date, as the server's
+  // refusals do, so a job on an ended campaign offers nothing.
+  finished: { label: "Ended" },
 };
 const FLAG: Record<string, { label: string; tone?: ChipTone }> = {
   open: { label: "For review", tone: "gold" },
@@ -182,6 +185,21 @@ export default async function DriverPage({
     : undefined;
   const personPending =
     reviewable && person?.status === "pending_review" && person.bank_account_verified;
+  const now = new Date();
+  const unapprovedCars = new Set(
+    (documents?.vehicles ?? [])
+      .filter(
+        (stage) =>
+          stage.vehicle_id &&
+          stage.submission_id &&
+          !(
+            stage.status === "approved" &&
+            stage.valid_until &&
+            Date.parse(stage.valid_until) > now.getTime()
+          ),
+      )
+      .map((stage) => stage.vehicle_id!),
+  );
   const { primary, more } = driverActions((cap) => access.can(cap), {
     onboardingStatus: driver.onboarding_status,
     loginStatus: driver.login_status,
@@ -193,6 +211,7 @@ export default async function DriverPage({
       driver.application_id && driver.account_setup && driver.account_setup.state !== "used",
     ),
     phoneCheckOpen: Boolean(phone),
+    applied: Boolean(driver.application_id),
   });
 
   const name = driver.full_name;
@@ -410,7 +429,12 @@ export default async function DriverPage({
           offset={offset}
           here={here}
           canManage={access.can("drivers.manage")}
-          addCar={access.can("drivers.manage") && driver.onboarding_status !== "rejected"}
+          addCar={more.includes("add_car")}
+          restorable={(car) =>
+            // The server restores a car only for a driver with no application, and never one
+            // whose latest documents are not currently approved.
+            !driver.application_id && !unapprovedCars.has(car)
+          }
           userId={driver.user_id}
         />
       ) : tab === "jobs" ? (
@@ -672,6 +696,7 @@ async function CarsTab({
   here,
   canManage,
   addCar,
+  restorable,
   userId,
 }: {
   api: Api;
@@ -680,6 +705,8 @@ async function CarsTab({
   here: string;
   canManage: boolean;
   addCar: boolean;
+  /** Whether the server would make this car active again. */
+  restorable: (carId: string) => boolean;
   userId: string;
 }) {
   const page = await api
@@ -705,7 +732,7 @@ async function CarsTab({
     });
     if (car.status === "active")
       return [change("suspended", "Suspend", true), change("inactive", "Retire")];
-    if (car.status === "suspended" || car.status === "inactive")
+    if ((car.status === "suspended" || car.status === "inactive") && restorable(car.id))
       return [change("active", "Restore")];
     return [];
   };

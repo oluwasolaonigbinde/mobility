@@ -413,3 +413,79 @@ def test_lists_filter_search_and_follow_a_cancelled_part_paid_campaign(
             assert refused.value.code == "MONEY_QUEUE_INVALID"
 
     asyncio.run(exercise())
+
+
+def test_cancelled_filter_holds_void_and_cancelled_invoices_and_not_a_paid_one(
+    db_sessionmaker, monkeypatch
+):
+    """REQ-358 A9: Invoices > Cancelled returns exactly the rows whose state reads
+    Cancelled (a cancelled campaign's unpaid balance, and void invoices), before
+    paging. An invoice paid in full whose campaign was then cancelled stays Paid."""
+    from datetime import timedelta
+
+    from sqlalchemy import update
+    from test_billing_corrections import _cancel_for_refund, _fixture
+    from test_req314_money_fixes import _pay
+
+    from app.models.billing import Invoice, InvoiceStatus
+    from app.services.finance_reads import invoice_rows, invoice_state
+
+    owing = _fixture(db_sessionmaker, "a9-owing")
+    paid = _fixture(db_sessionmaker, "a9-paid")
+
+    async def exercise():
+        async with db_sessionmaker() as session:
+            for (admin, owner, organization, campaign), amount, tag in (
+                (owing, "40.00", "A9-OWING"),
+                (paid, "100.00", "A9-PAID"),
+            ):
+                terms = await _accepted_terms(
+                    session,
+                    campaign=campaign,
+                    admin=admin,
+                    owner=owner,
+                    reference=tag,
+                    amount="100.00",
+                    issued=True,
+                )
+                await _pay(
+                    session,
+                    organization=organization,
+                    admin=admin,
+                    terms=terms,
+                    reference=f"{tag}-P1",
+                    amount=amount,
+                    observed_at=datetime.now(UTC),
+                )
+                await _cancel_for_refund(
+                    session,
+                    campaign=campaign,
+                    admin=admin,
+                    cutoff=datetime.now(UTC) + timedelta(hours=1),
+                    monkeypatch=monkeypatch,
+                    reason="cancelled",
+                )
+
+            async def listed(state, organization):
+                page = await invoice_rows(session, state=state, organization_id=organization.id)
+                return {row["state"] for row in page["items"]}, page["total"]
+
+            # Cancelled with money unpaid: Cancelled, never Owing.
+            assert await listed("cancelled", owing[2]) == ({"cancelled"}, 1)
+            assert await listed("owing", owing[2]) == (set(), 0)
+            # Paid in full, then cancelled: Paid, and not in the Cancelled filter.
+            assert await listed("paid", paid[2]) == ({"paid"}, 1)
+            assert await listed("cancelled", paid[2]) == (set(), 0)
+            # A void invoice is in the Cancelled filter too.
+            await session.execute(
+                update(Invoice)
+                .where(Invoice.organization_id == paid[2].id)
+                .values(status=InvoiceStatus.VOID.value)
+            )
+            await session.flush()
+            assert await listed("cancelled", paid[2]) == ({"void"}, 1)
+            # One mapping for the list and the invoice read the Money tab chip uses.
+            assert invoice_state("void", "unpaid") == "void"
+            assert invoice_state("issued", "cancelled") == "cancelled"
+
+    asyncio.run(exercise())
