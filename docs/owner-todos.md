@@ -5,7 +5,7 @@ Things only the owner can do or decide, kept in one place so none is lost
 here points to its request where one exists, and this file adds nothing that
 is not also recorded there or in [client-decisions.md](client-decisions.md).
 Agents add an item when it comes up, tick it off with the date when it is done,
-and remind the owner of the open ones at each update. Last updated 3 Dec 2026.
+and remind the owner of the open ones at each update. Last updated 7 Dec 2026.
 
 ## Before real drivers use the Android app (REQ-343)
 
@@ -161,6 +161,19 @@ and remind the owner of the open ones at each update. Last updated 3 Dec 2026.
     refused, with no credit: Finance returns the extra from the bank. The
     bank's reason for a failed payment is stored and shown. Payments still
     sending are checked every hour.
+- [ ] **One bank transfer per driver, or one per pay entry? (REQ-361, 7 Dec
+  2026.)** Today each pay entry with money left to send is its own bank
+  transfer, both when Finance pays by hand and in the nightly automatic run.
+  A trip normally has one pay entry; a correction adds another. That is why
+  paying two drivers showed 86 payments (REQ-356): they had 86 unpaid trips,
+  one entry each. Terrax pays
+  the provider's fee on every transfer, and a driver with 43 pay entries that
+  have money left to send (normally 43 trips) gets 43 bank alerts. In normal
+  daily running a driver has one or two trips a day, so the difference is
+  small; it grows when pay has built up.
+  Recommended: one transfer per driver each time, with the trips listed in
+  Cardvert. It changes how failed payments, retries and corrections are
+  tracked, so it is a job of its own. Nothing is built until you say.
 - [ ] **REQ-355 seen but not changed (5 Dec 2026).** Each needs a data or
   rule decision, not a screen fix.
   - **Overview vs menu count:** the Overview says Customer Service has 8

@@ -1,11 +1,23 @@
 import hashlib
 import json
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from uuid import UUID, uuid4
 
-from sqlalchemy import ColumnElement, String, and_, case, cast, exists, func, or_, select
+from sqlalchemy import (
+    ColumnElement,
+    String,
+    and_,
+    case,
+    cast,
+    distinct,
+    exists,
+    func,
+    or_,
+    select,
+)
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from sqlalchemy.orm import aliased
@@ -2863,6 +2875,20 @@ async def failed_payment_retry_amounts(session: AsyncSession) -> dict[UUID, Deci
 PAY_REASON = "Paid by Finance"
 
 
+async def _paid_driver_count(session: AsyncSession, lines: Sequence[PayoutBatchLine]) -> int:
+    """The drivers these payments go to: the stored lines' own, never the request's."""
+    if not lines:
+        return 0
+    return int(
+        await session.scalar(
+            select(func.count(distinct(EarningsLedgerEntry.driver_profile_id))).where(
+                EarningsLedgerEntry.id.in_([line.ledger_entry_id for line in lines])
+            )
+        )
+        or 0
+    )
+
+
 async def _pay_replay(
     session: AsyncSession,
     *,
@@ -2907,6 +2933,7 @@ async def _pay_replay(
     if batch is None:
         result = {
             "line_count": 0,
+            "driver_count": 0,
             "total_amount": Decimal("0.00"),
             "currency": offsets[0].currency,
             "queued": False,
@@ -2914,6 +2941,7 @@ async def _pay_replay(
     else:
         result = {
             "line_count": len(lines),
+            "driver_count": await _paid_driver_count(session, lines),
             "total_amount": batch.total_amount,
             "currency": batch.currency,
             "queued": True,
@@ -2988,7 +3016,13 @@ async def pay_driver_entries(
             "PAYOUT_AMOUNT_CHANGED", "The amount to pay changed. The list is up to date again."
         )
     if reserved is None:
-        return {"line_count": 0, "total_amount": total, "currency": normalized, "queued": False}
+        return {
+            "line_count": 0,
+            "driver_count": 0,
+            "total_amount": total,
+            "currency": normalized,
+            "queued": False,
+        }
     await approve_payout_batch(
         session, batch_id=reserved.id, actor_user_id=actor_user_id, reason=PAY_REASON
     )
@@ -2997,6 +3031,7 @@ async def pay_driver_entries(
     )
     return {
         "line_count": len(lines),
+        "driver_count": await _paid_driver_count(session, lines),
         "total_amount": total,
         "currency": normalized,
         "queued": True,

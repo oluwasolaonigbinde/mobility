@@ -74,6 +74,7 @@ def test_retry_clears_the_failed_payment_everywhere_and_closes_its_alert(
     assert sent.status_code == 200, sent.text
     assert sent.json() == {
         "line_count": 1,
+        "driver_count": 1,
         "total_amount": "100.00",
         "currency": "NGN",
         "queued": True,

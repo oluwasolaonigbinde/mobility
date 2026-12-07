@@ -213,9 +213,10 @@ export function ToPayTable({
             ledger_entry_ids: JSON.stringify(plan.entryIds),
             expected_total: plan.total,
             currency: plan.currency,
+            chosen_drivers: String(plan.count),
           }}
           description={
-            plan.lines.length || plan.newAccount ? (
+            plan.lines.length || plan.payments || plan.newAccount ? (
               <>
                 {plan.lines.length ? (
                   <ul className="staff-pay-lines">
@@ -224,6 +225,7 @@ export function ToPayTable({
                     ))}
                   </ul>
                 ) : null}
+                {plan.payments ? <p>{plan.payments}</p> : null}
                 {plan.newAccount ? <p>{plan.newAccount}</p> : null}
               </>
             ) : undefined

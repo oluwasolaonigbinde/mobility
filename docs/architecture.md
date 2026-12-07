@@ -2267,7 +2267,12 @@ terms, pay calculation or D43's proportional short-day rule. W1-P hardening
   `GET /admin/payout-batches/eligible` lists what Pay would accept now, one
   row per driver, split by `payout_operations` into To pay (the automatic run
   leaves it for a lasting reason) and Automatic; the `to_pay` work source is
-  computed by that same function. `POST /admin/payout-batches/lines/{line_id}/retry`
+  computed by that same function. Each pay entry with cash left after money
+  owed back becomes its own payout line and bank transfer, so a row reports
+  `payment_count` and the Pay and Retry answer reports `driver_count` (distinct
+  drivers on the stored lines) beside `line_count`; staff see drivers and
+  payments stated apart before and after confirming (REQ-356).
+  `POST /admin/payout-batches/lines/{line_id}/retry`
   sends a provider-verified failed line again, once per failure, to the
   driver's current checked account, the same destination included (amends
   v1.92's different-destination rule); holds and the assessment are rechecked
@@ -5205,3 +5210,8 @@ Money semantics outside D164 are unchanged. Launch gates are unchanged.
 - Record actions: up to two secondary actions are named buttons and three or more go under More (`lib/staff/named-actions.tsx`), on campaign and driver pages and on a driver's cars; the two answers to an open cancellation request are not counted.
 - Customer Service Inbox: each conversation row shows the name with a Driver or Company tag, the age, the topic in words and two lines of the message; every existing filter is kept.
 - Finance dashboard "Money out" rows say what kind they are; an alert with no named driver reads "Payouts alert · … on <day>".
+
+## Amendment / changelog 1.194 - REQ-356 (Pay states drivers and payments apart, 7 Dec 2026)
+
+- §16.3 Paying by hand, presentation only: selection, amounts, reservation, approval, submission and replay are unchanged. Each pay entry with cash left after money owed back is one payout line and one bank transfer, so staff now see drivers and payments as separate figures: the confirmation says how many separate payments will be sent when it is not one for each driver, and the result names the drivers paid, the total and the payments.
+- §9: `PayableDriverRead` gains `payment_count` (entries of the row with cash left after recovery, counted beside the row total) and `PayoutPaidRead` (Pay and Retry) gains `driver_count` (distinct drivers on the stored lines; 0 when nothing is queued, 1 for a retry). `openapi.json`, the snapshot and `schema.d.ts` moved together. No migration, no new endpoint. Launch gates are unchanged.

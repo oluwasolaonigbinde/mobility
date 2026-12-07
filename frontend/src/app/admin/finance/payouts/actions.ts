@@ -123,7 +123,11 @@ const paySchema = z.object({
     .pipe(z.array(uuid).min(1)),
   expected_total: money,
   currency: z.literal("NGN"),
+  // What the dialog said, for the confirmation's wording only; never sent to the server.
+  chosen_drivers: z.coerce.number().int().min(1),
 });
+
+const driverWords = (count: number) => (count === 1 ? "1 driver" : `${count} drivers`);
 
 /**
  * One confirmed Pay: exactly the entries the person saw, at the total they saw. The
@@ -132,14 +136,15 @@ const paySchema = z.object({
 export async function payAction(form: FormData): Promise<ActionResult> {
   const parsed = paySchema.safeParse(Object.fromEntries(form));
   if (!parsed.success) return { error: STALE };
-  const ids = parsed.data.ledger_entry_ids;
+  const { chosen_drivers: chosen, ...body } = parsed.data;
+  const ids = body.ledger_entry_ids;
   if (new Set(ids).size !== ids.length) return { error: STALE };
   if (ids.length > PAY_ENTRY_LIMIT) return { error: TOO_MANY_PAYMENTS };
   let result: PayResult | undefined;
   try {
     ({ data: result } = await createApiClient(await getSessionToken()).POST(
       "/api/v1/admin/payout-batches/pay",
-      { body: parsed.data },
+      { body },
     ));
   } catch (error) {
     unstable_rethrow(error);
@@ -160,8 +165,14 @@ export async function payAction(form: FormData): Promise<ActionResult> {
   refresh();
   if (!result.queued)
     return { done: "Nothing needed sending: it all went against money owed back" };
+  // Drivers paid and payments are the server's own counts: a driver's pay is one payment
+  // per pay entry, and a chosen driver whose pay all went against money owed back gets none.
+  const paid = result.driver_count;
+  const short = paid < chosen;
+  const who = short ? `${paid} of ${driverWords(chosen)}` : driverWords(paid);
+  const payments = result.line_count === paid ? "" : ` · ${result.line_count} separate payments`;
   return {
-    done: `Paying ${result.line_count === 1 ? "1 payment" : `${result.line_count} payments`} · ${formatMoney(result.total_amount, result.currency)}`,
+    done: `Paying ${who} · ${formatMoney(result.total_amount, result.currency)}${payments}${short ? ". The rest went against money owed back." : ""}`,
     link: { href: PAID, label: "See in Paid" },
   };
 }

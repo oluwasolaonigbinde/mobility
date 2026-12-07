@@ -160,6 +160,7 @@ describe("To pay", () => {
       driver_name: "Emeka Nwankwo",
       ledger_entry_ids: ["e1", "e2"],
       amount: "10000.00",
+      payment_count: 2,
       currency: "NGN",
       day_count: 2,
       oldest_at: "2026-11-23T08:00:00Z",
@@ -172,6 +173,7 @@ describe("To pay", () => {
       driver_name: "Ada Obi",
       ledger_entry_ids: ["e3"],
       amount: "20000.00",
+      payment_count: 1,
       currency: "NGN",
       day_count: 1,
       oldest_at: "2026-11-24T08:00:00Z",
@@ -188,6 +190,7 @@ describe("To pay", () => {
       driver_name: "Bola Ade",
       ledger_entry_ids: ["e4"],
       amount: "5000.00",
+      payment_count: 1,
       day_count: 1,
       reason: null,
       new_bank_account: false,
@@ -215,6 +218,8 @@ describe("To pay", () => {
     expect(dialog.getByRole("heading", { name: "Pay ₦15,000.00 to 2 drivers?" })).toBeVisible();
     expect(dialog.getByText("Emeka Nwankwo ₦10,000.00")).toBeVisible();
     expect(dialog.queryByText(/Ada Obi/)).toBeNull();
+    // Emeka's two pay entries and Bola's one: said before the person confirms (REQ-356).
+    expect(dialog.getByText("Sent as 3 separate payments.")).toBeVisible();
     expect(dialog.getByText("1 goes to a new bank account for the first time.")).toBeVisible();
     // No typed reason on Pay.
     expect(dialog.queryByRole("textbox")).toBeNull();
@@ -229,6 +234,7 @@ describe("To pay", () => {
       driver_profile_id: id,
       driver_name: name,
       ledger_entry_ids: [`${id}-e`],
+      payment_count: 1,
       reason: "automatic_paused",
       new_bank_account: first,
     });
@@ -326,6 +332,7 @@ describe("To pay", () => {
     fireEvent.click(dialog.getByRole("button", { name: "Pay" }));
     await waitFor(() => expect(payAction).toHaveBeenCalledOnce());
     const form = vi.mocked(payAction).mock.calls[0]![0];
+    expect(form.get("chosen_drivers")).toBe("2");
     expect(JSON.parse(String(form.get("ledger_entry_ids")))).toEqual([
       ...rows[0]!.ledger_entry_ids,
       "e4",
