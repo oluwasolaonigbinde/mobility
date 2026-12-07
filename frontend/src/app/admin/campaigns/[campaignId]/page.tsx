@@ -50,6 +50,7 @@ import {
 import { ArtworkImage } from "../../compliance/auto-evidence";
 import { readPayoutRules, readPayTerms } from "../pay-terms-read";
 import { MoneyTab } from "./money/money-tab";
+import { backFallback } from "@/lib/staff/back-trail";
 
 type Campaign = components["schemas"]["AdminCampaignRead"];
 type Job = components["schemas"]["CampaignAssignmentRead"];
@@ -302,7 +303,7 @@ export default async function CampaignPage({
   return (
     <>
       <RecordHeader
-        back={{ label: "Campaigns", href: "/admin/campaigns" }}
+        back={backFallback("campaign", access.departments)}
         title={campaign.name}
         // The progress line already shows where it is; the chip is for states off that line.
         status={stops ? undefined : <Chip tone={status.tone}>{status.label}</Chip>}

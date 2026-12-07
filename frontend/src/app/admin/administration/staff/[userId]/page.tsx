@@ -10,6 +10,7 @@ import { ApiError } from "@/lib/api/errors";
 import { getSessionToken } from "@/lib/auth/session";
 import { formatDateTime } from "@/lib/format";
 import { adminActivity } from "@/lib/status/admin";
+import { backFallback } from "@/lib/staff/back-trail";
 import { isDepartment } from "@/lib/staff/workspaces";
 import { UserStatusMenu } from "../../../users/user-status-menu";
 import { administrationAccess } from "../../access";
@@ -48,6 +49,7 @@ export default async function StaffMemberPage({ params }: { params: Promise<{ us
     <>
       <RecordHeader
         heading="h2"
+        back={backFallback("staff", access.departments)}
         title={member.full_name}
         status={<StatusChip status={member.status} />}
       />

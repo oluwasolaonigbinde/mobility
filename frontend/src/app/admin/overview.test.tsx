@@ -113,9 +113,14 @@ describe("Overview", () => {
       "href",
       "/admin/finance/payments?tab=quotations",
     );
-    expect(finance).toHaveTextContent("3");
-    expect(finance).toHaveTextContent("2 days");
-    expect(rows[0]).toHaveTextContent("0");
+    // No Waiting or Oldest column: the department's own counts are the row.
+    expect(
+      within(table)
+        .getAllByRole("columnheader")
+        .map((cell) => cell.textContent),
+    ).toEqual(["Department"]);
+    expect(finance).not.toHaveTextContent("2 days");
+    expect(rows[0]).toHaveTextContent("Nothing waiting");
     expect(within(table).queryByText(/System health/)).toBeNull();
   });
 
@@ -127,7 +132,7 @@ describe("Overview", () => {
     });
     render(await OverviewPage());
     const finance = within(screen.getByRole("table")).getAllByRole("row")[3]!;
-    expect(finance).toHaveTextContent("Unavailable");
+    expect(finance).toHaveTextContent("Waiting count unavailable");
   });
 
   it("names what needs attention, who owns it and since when", async () => {
@@ -142,8 +147,8 @@ describe("Overview", () => {
     expect(list.getByText("Compliance · since Sat 21 Nov")).toBeVisible();
     expect(list.getByText("1 car inactive for 7 days")).toBeVisible();
     expect(list.getByText("Operations")).toBeVisible();
-    // Named by the workspace that handles it, not the role.
-    expect(list.getByText("Administration")).toBeVisible();
+    // Named as the refusal page names the owner.
+    expect(list.getByText("Super Admin")).toBeVisible();
     expect(list.queryByText(/failed payment/)).toBeNull();
   });
 

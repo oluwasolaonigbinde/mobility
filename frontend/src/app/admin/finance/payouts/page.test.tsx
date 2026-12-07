@@ -220,7 +220,9 @@ describe("To pay", () => {
     expect(dialog.queryByText(/Ada Obi/)).toBeNull();
     // Emeka's two pay entries and Bola's one: said before the person confirms (REQ-356).
     expect(dialog.getByText("Sent as 3 separate payments.")).toBeVisible();
-    expect(dialog.getByText("1 goes to a new bank account for the first time.")).toBeVisible();
+    expect(
+      dialog.getByText("First payment to a new bank account for 1 of 2 drivers."),
+    ).toBeVisible();
     // No typed reason on Pay.
     expect(dialog.queryByRole("textbox")).toBeNull();
     fireEvent.click(bar.getByRole("button", { name: "Clear" }));
@@ -251,7 +253,7 @@ describe("To pay", () => {
     );
     expect(
       within(screen.getByRole("dialog")).getByText(
-        "2 go to a new bank account for the first time.",
+        "First payment to a new bank account for 2 of 2 drivers.",
       ),
     ).toBeVisible();
   });
@@ -358,7 +360,7 @@ describe("To pay", () => {
         name: "Pay Emeka Nwankwo ₦10,000.00?",
       }),
     ).toBeVisible();
-    expect(screen.getByText("This goes to a new bank account for the first time.")).toBeVisible();
+    expect(screen.getByText("First payment to a new bank account.")).toBeVisible();
   });
 
   it("shows no choosing or Pay without both payout capabilities", async () => {

@@ -16,6 +16,7 @@ vi.mock("@/lib/auth/session", () => ({ getSessionToken: async () => "token" }));
 vi.mock("@/lib/staff/access", () => ({
   requireStaff: async () => ({
     me: { user: { id: "staff" } },
+    departments: ["super_admin"],
     can: (cap: string) => mocks.caps.includes(cap),
   }),
 }));

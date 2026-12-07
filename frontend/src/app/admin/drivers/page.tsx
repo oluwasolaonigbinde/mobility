@@ -81,14 +81,18 @@ export default async function DriversPage({
     cell: (row) => row.service_city ?? NONE,
   };
   // On a phone row the date keeps a word, "Since Sat 30 May": not the tab's own name again.
-  const since = (header: string, at: (row: Driver) => string | null | undefined) => ({
+  const since = (
+    header: string,
+    at: (row: Driver) => string | null | undefined,
+    word = "Since",
+  ) => ({
     key: "since",
     header,
     cell: (row: Driver) => {
       const day = shortDay(at(row));
       return day ? (
         <span className="staff-num">
-          <span className="sm:hidden">Since </span>
+          <span className="sm:hidden">{word} </span>
           {day}
         </span>
       ) : (
@@ -169,7 +173,8 @@ export default async function DriversPage({
             ]
           : tab.id === "available"
             ? [driver, phone, city]
-            : [driver, phone, since("Since", (row) => row.updated_at)];
+            : // The profile's last change, not the day of the suspension or refusal.
+              [driver, phone, since("Last change", (row) => row.updated_at, "Last change")];
 
   return (
     <>

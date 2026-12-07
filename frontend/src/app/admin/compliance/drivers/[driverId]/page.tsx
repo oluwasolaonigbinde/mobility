@@ -17,6 +17,7 @@ import { driverStatusAction } from "../../../drivers/actions";
 import { complianceAccess } from "../../access";
 import { EvidenceReview } from "../../evidence-review";
 import { queuePlace } from "../../queue";
+import { backFallback } from "@/lib/staff/back-trail";
 
 export const metadata: Metadata = { title: "Driver review" };
 
@@ -61,7 +62,7 @@ export default async function DriverReviewPage({
   return (
     <>
       <RecordHeader
-        back={{ label: "Reviews", href: "/admin/compliance?kind=drivers" }}
+        back={backFallback("drivers_review", access.departments)}
         aside={
           place.index && place.total ? (
             <QueuePosition

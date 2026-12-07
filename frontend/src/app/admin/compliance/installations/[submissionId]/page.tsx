@@ -15,6 +15,7 @@ import { complianceAccess } from "../../access";
 import { decideInstallationAction } from "../../actions";
 import { AutoReview, type AutoFile } from "../../auto-evidence";
 import { queuePlace } from "../../queue";
+import { backFallback } from "@/lib/staff/back-trail";
 
 export const metadata: Metadata = { title: "Installation review" };
 
@@ -94,7 +95,7 @@ export default async function InstallationReviewPage({
   return (
     <>
       <RecordHeader
-        back={{ label: "Reviews", href: "/admin/compliance?kind=installations" }}
+        back={backFallback("installations_review", access.departments)}
         aside={
           place.index && place.total ? (
             <QueuePosition

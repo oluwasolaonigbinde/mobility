@@ -37,6 +37,7 @@ import { OfferFields } from "../../assignments/offer-fields";
 import { addCarAction, carStatusAction, editDriverAction } from "../../fleet-actions";
 import { checkBankAction, driverStatusAction, resendSetupLinkAction } from "../actions";
 import { phoneCheckAction } from "../phone-verification-actions";
+import { backFallback } from "@/lib/staff/back-trail";
 
 type Driver = components["schemas"]["AdminDriverProfileRead"];
 type Documents = components["schemas"]["AdminDriverDocumentsRead"];
@@ -377,7 +378,7 @@ export default async function DriverPage({
   return (
     <>
       <RecordHeader
-        back={{ label: "Drivers", href: "/admin/drivers" }}
+        back={backFallback("driver", access.departments)}
         title={name}
         // The progress line shows the stage; the chip only for a state off that line.
         status={

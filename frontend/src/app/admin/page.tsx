@@ -7,7 +7,7 @@ import { FiguresBand } from "@/components/staff/figures-band";
 import { RouteLine } from "@/components/staff/route-line";
 import { Empty, Unavailable } from "@/components/staff/states";
 import { requireStaff } from "@/lib/staff/access";
-import { countFigure, moneyFigure, plural, shortDay, waitingFor } from "@/lib/staff/format";
+import { countFigure, moneyFigure, plural, shortDay } from "@/lib/staff/format";
 import { readOverviewSummary, type OverviewSummary } from "@/lib/staff/overview";
 import {
   DEPARTMENT_LABELS,
@@ -92,7 +92,6 @@ function Summary({ summary }: { summary: OverviewSummary }) {
   const money = (value: string | null) => moneyFigure(value, currency);
   const carsOnJobs = countFigure(figures.cars_on_jobs);
   const onHold = money(figures.owed_to_drivers_on_hold);
-  const now = new Date();
   const { campaigns, drivers } = summary.pipelines;
   return (
     <>
@@ -131,7 +130,7 @@ function Summary({ summary }: { summary: OverviewSummary }) {
             caption="Waiting work by department"
             stack="compact"
             rowKey={(row) => row.department}
-            rows={DEPARTMENT_ROWS.map((row) => departmentRow(summary, row, now))}
+            rows={DEPARTMENT_ROWS.map((row) => departmentRow(summary, row))}
             empty={null}
             columns={[
               {
@@ -142,6 +141,11 @@ function Summary({ summary }: { summary: OverviewSummary }) {
                     <Link href={row.home} className="staff-row-link">
                       {row.label}
                     </Link>
+                    {row.unavailable || !row.sources.length ? (
+                      <p className="text-muted mt-1.5 text-[0.8125rem]">
+                        {row.unavailable ? "Waiting count unavailable" : "Nothing waiting"}
+                      </p>
+                    ) : null}
                     {row.sources.length ? (
                       <ul className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 max-sm:gap-2">
                         {row.sources.map((source) => (
@@ -162,31 +166,6 @@ function Summary({ summary }: { summary: OverviewSummary }) {
                     ) : null}
                   </>
                 ),
-              },
-              {
-                key: "waiting",
-                header: "Waiting",
-                align: "end",
-                cell: (row) =>
-                  row.waiting === undefined ? (
-                    <span className="text-muted">Unavailable</span>
-                  ) : (
-                    <span className="font-display text-lg font-semibold tabular-nums">
-                      {row.waiting}
-                      <span className="font-sans text-sm font-normal sm:hidden"> waiting</span>
-                    </span>
-                  ),
-              },
-              {
-                key: "oldest",
-                header: "Oldest",
-                cell: (row) =>
-                  row.oldest ? (
-                    <span className="text-muted whitespace-nowrap">
-                      <span className="sm:hidden">oldest </span>
-                      {row.oldest}
-                    </span>
-                  ) : null,
               },
             ]}
           />
@@ -276,23 +255,15 @@ function pipelineCount(value: number | null | undefined): number | null {
 function departmentRow(
   summary: OverviewSummary,
   { department, workspace }: (typeof DEPARTMENT_ROWS)[number],
-  now: Date,
 ) {
   const own = summary.sources.filter((source) => source.department === department);
-  const counts = own.map((source) => countFigure(source.count));
-  const waiting = counts.some((count) => count === undefined)
-    ? undefined
-    : counts.reduce<number>((total, count) => total + (count ?? 0), 0);
-  const oldest = own
-    .filter((source) => (countFigure(source.count) ?? 0) > 0 && source.oldest_at)
-    .map((source) => source.oldest_at!)
-    .sort((a, b) => Date.parse(a) - Date.parse(b))[0];
+  // A count the server could not give is said, never shown as nothing waiting.
+  const unavailable = own.some((source) => countFigure(source.count) === undefined);
   return {
     department,
     label: DEPARTMENT_LABELS[department],
     home: workspaceById(workspace).home,
-    waiting,
-    oldest: waiting ? waitingFor(oldest, now) : undefined,
+    unavailable,
     sources: own
       .filter((source) => (countFigure(source.count) ?? 0) > 0)
       .map((source) => ({
@@ -321,8 +292,8 @@ function AttentionList({ attention }: { attention: OverviewSummary["attention"] 
             </span>
             <span className="staff-row-title">{kind.text(item.count)}</span>
             <span className="staff-row-detail">
-              {/* Where it is handled: the Administration workspace, not the role's name. */}
-              {kind.owner === "super_admin" ? "Administration" : DEPARTMENT_LABELS[kind.owner]}
+              {/* Who handles it, named as the refusal page names them ("Super Admin"). */}
+              {DEPARTMENT_LABELS[kind.owner]}
               {since ? ` · since ${since}` : ""}
             </span>
           </>

@@ -27,7 +27,7 @@ const PAGE = 25;
 const TABS = [
   { id: "active", label: "Active", status: "active" },
   { id: "decide", label: "To decide" },
-  { id: "ready", label: "Getting ready", status: "approved" },
+  { id: "ready", label: "Approved", status: "approved" },
   { id: "paused", label: "Paused", status: "paused" },
   { id: "ended", label: "Ended", status: "finished" },
 ] as const;

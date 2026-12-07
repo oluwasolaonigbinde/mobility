@@ -36,6 +36,7 @@ import { InvoiceTable } from "../../finance/payments/invoices";
 import { companyStatusAction, editCompanyAction, loginStatusAction } from "../actions";
 import { COMPANY_FIELDS, type CompanyField } from "../fields";
 import { inviteDialog } from "../invite";
+import { backFallback } from "@/lib/staff/back-trail";
 
 type Profile = components["schemas"]["CompanyProfileRead"];
 type Campaign = components["schemas"]["AdminCampaignListItemRead"];
@@ -131,7 +132,7 @@ export default async function CompanyPage({
   if (!record || record.id !== organizationId)
     return (
       <>
-        <RecordHeader back={{ label: "Companies", href: "/admin/companies" }} title="Company" />
+        <RecordHeader back={backFallback("company", access.departments)} title="Company" />
         <Unavailable retryHref={root} />
       </>
     );
@@ -168,7 +169,7 @@ export default async function CompanyPage({
   return (
     <>
       <RecordHeader
-        back={{ label: "Companies", href: "/admin/companies" }}
+        back={backFallback("company", access.departments)}
         title={record.name}
         status={<Chip tone={status.tone}>{status.label}</Chip>}
         sub={until ? `Invite sent, valid until ${until}` : undefined}

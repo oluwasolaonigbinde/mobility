@@ -11,7 +11,10 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@/lib/api/client", () => ({ createApiClient: () => ({ GET: mocks.get }) }));
 vi.mock("@/lib/auth/session", () => ({ getSessionToken: async () => "token" }));
 vi.mock("@/lib/staff/access", () => ({
-  requireStaff: async () => ({ can: (cap: string) => mocks.caps.includes(cap) }),
+  requireStaff: async () => ({
+    departments: ["super_admin"],
+    can: (cap: string) => mocks.caps.includes(cap),
+  }),
 }));
 vi.mock("next/navigation", async (original) => ({
   ...(await original<typeof import("next/navigation")>()),

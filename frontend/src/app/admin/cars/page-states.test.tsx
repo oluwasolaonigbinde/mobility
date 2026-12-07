@@ -22,7 +22,7 @@ vi.mock("next/navigation", async (original) => ({
   useSearchParams: () => new URLSearchParams(),
 }));
 vi.mock("../assignments/actions", () => ({ cancelJobAction: vi.fn(), startJobAction: vi.fn() }));
-vi.mock("../alert-actions", () => ({ resolveTrackingAlertAction: vi.fn() }));
+vi.mock("../alert-actions", () => ({ followUpAlertAction: vi.fn() }));
 
 import { resolveServerTree } from "@/test/server-tree";
 import CarsPage from "./page";
@@ -153,7 +153,7 @@ it("lists other tracking alerts with their reason, resolvable by Operations", as
   await page({ tab: "tracking" });
   const alert = within(screen.getByRole("region", { name: "12 location updates refused" }));
   expect(alert.getByText("A quarter or more of updates in 15 minutes")).toBeVisible();
-  expect(alert.getByRole("button", { name: "Resolve" })).toBeVisible();
+  expect(alert.getByRole("button", { name: "Mark followed up" })).toBeVisible();
   const row = within(screen.getByRole("table", { name: "Trips not reporting" })).getAllByRole(
     "row",
   )[1]!;
@@ -165,7 +165,7 @@ it("lists other tracking alerts with their reason, resolvable by Operations", as
   expect(row).toHaveTextContent("None");
 });
 
-it("offers no Resolve to staff who cannot operate campaigns, and says all trips report", async () => {
+it("offers no Mark followed up to staff who cannot operate campaigns, and says all trips report", async () => {
   mocks.routes[ALERTS] = {
     items: [
       {
@@ -178,7 +178,7 @@ it("offers no Resolve to staff who cannot operate campaigns, and says all trips 
   };
   await page({ tab: "tracking" });
   expect(screen.getByRole("region", { name: "GPS check is not working" })).toBeVisible();
-  expect(screen.queryByRole("button", { name: "Resolve" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Mark followed up" })).toBeNull();
   expect(screen.getByText("Every trip is reporting its location.")).toBeVisible();
 });
 

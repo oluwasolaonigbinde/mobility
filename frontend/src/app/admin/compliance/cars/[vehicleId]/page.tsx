@@ -14,6 +14,7 @@ import { shortDay, waitingFor } from "@/lib/staff/format";
 import { complianceAccess } from "../../access";
 import { EvidenceReview } from "../../evidence-review";
 import { queuePlace } from "../../queue";
+import { backFallback } from "@/lib/staff/back-trail";
 
 export const metadata: Metadata = { title: "Car review" };
 
@@ -63,7 +64,7 @@ export default async function CarReviewPage({
   return (
     <>
       <RecordHeader
-        back={{ label: "Reviews", href: "/admin/compliance?kind=cars" }}
+        back={backFallback("cars_review", access.departments)}
         aside={
           place.index && place.total ? (
             <QueuePosition

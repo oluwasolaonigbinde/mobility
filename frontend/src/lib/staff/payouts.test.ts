@@ -115,14 +115,12 @@ describe("payPlan", () => {
         reason: "new_bank_account",
         new_bank_account: true,
       });
-    expect(payPlan([fresh("a")]).newAccount).toBe(
-      "This goes to a new bank account for the first time.",
-    );
+    expect(payPlan([fresh("a")]).newAccount).toBe("First payment to a new bank account.");
     expect(payPlan([fresh("a"), row({ driver_profile_id: "b" })]).newAccount).toBe(
-      "1 goes to a new bank account for the first time.",
+      "First payment to a new bank account for 1 of 2 drivers.",
     );
     expect(payPlan([fresh("a"), fresh("b")]).newAccount).toBe(
-      "2 go to a new bank account for the first time.",
+      "First payment to a new bank account for 2 of 2 drivers.",
     );
   });
 
@@ -135,7 +133,7 @@ describe("payPlan", () => {
         new_bank_account: first,
       });
     expect(payPlan([paused("a", true), paused("b", true), paused("c", false)]).newAccount).toBe(
-      "2 go to a new bank account for the first time.",
+      "First payment to a new bank account for 2 of 3 drivers.",
     );
     // The reason alone never makes a payment count as going to a new account.
     expect(

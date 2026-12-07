@@ -18,7 +18,7 @@ vi.mock("next/navigation", async (original) => ({
   useSearchParams: () => new URLSearchParams(),
 }));
 vi.mock("../assignments/actions", () => ({ cancelJobAction: vi.fn(), startJobAction: vi.fn() }));
-vi.mock("../alert-actions", () => ({ resolveTrackingAlertAction: vi.fn() }));
+vi.mock("../alert-actions", () => ({ followUpAlertAction: vi.fn() }));
 
 import { resolveServerTree } from "@/test/server-tree";
 import CarsPage from "./page";
@@ -199,7 +199,7 @@ it("names a tracking alert by the live count and lists the trips behind it", asy
   await page({ tab: "tracking" });
   expect(screen.getByRole("heading", { name: "Trips not reporting" })).toBeVisible();
   expect(screen.getByText(/1 trip has not ended properly · raised/)).toBeVisible();
-  expect(screen.getByRole("button", { name: "Resolve" })).toBeVisible();
+  expect(screen.getByRole("button", { name: "Mark followed up" })).toBeVisible();
   const trips = within(screen.getByRole("table", { name: "Trips not reporting" }));
   expect(trips.getByRole("link", { name: "Ada Obi" })).toHaveAttribute(
     "href",
@@ -216,7 +216,7 @@ it("keeps listing the trips not reporting after their alert is resolved", async 
   await page({ tab: "tracking" });
   const trips = within(screen.getByRole("table", { name: "Trips not reporting" }));
   expect(trips.getByRole("link", { name: "Ada Obi" })).toBeVisible();
-  expect(screen.queryByRole("button", { name: "Resolve" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Mark followed up" })).toBeNull();
   expect(screen.queryByText(/No tracking problems/)).toBeNull();
 });
 

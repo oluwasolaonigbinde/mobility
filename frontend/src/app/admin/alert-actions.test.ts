@@ -6,7 +6,7 @@ vi.mock("@/lib/api/client", () => ({ createApiClient: () => ({ POST: mocks.post 
 vi.mock("@/lib/auth/session", () => ({ getSessionToken: async () => "token" }));
 vi.mock("next/cache", () => ({ revalidatePath: mocks.revalidate }));
 
-import { followUpAlertAction, resolveTrackingAlertAction } from "./alert-actions";
+import { followUpAlertAction } from "./alert-actions";
 
 const STALE = "This changed since you opened it. Reload the page.";
 const ID = "4b8e2c55-8a8b-4c8f-9f15-1d2f1a4f7a10";
@@ -36,14 +36,6 @@ describe("alert follow-up", () => {
     expect(mocks.revalidate).toHaveBeenCalledWith("/admin/administration/system");
   });
 
-  it("resolves a tracking alert in Operations' words", async () => {
-    expect(await resolveTrackingAlertAction(form({ alert_id: ID, note: "Driver called" }))).toEqual(
-      {
-        done: "Resolved",
-      },
-    );
-  });
-
   it("asks for what was done in plain words and hides a bad id", async () => {
     expect(await followUpAlertAction(form({ alert_id: ID, note: "x" }))).toEqual({
       error: "Say what was done, in at least 3 characters.",
@@ -60,7 +52,7 @@ describe("alert follow-up", () => {
     mocks.post.mockRejectedValue(
       new ApiError(409, { code: "PAYOUT_AUTOMATIC_ALERT_RESOLVED", message: "no" }),
     );
-    expect(await resolveTrackingAlertAction(form({ alert_id: ID, note: "Called" }))).toEqual({
+    expect(await followUpAlertAction(form({ alert_id: ID, note: "Called" }))).toEqual({
       error: "Someone already followed this up.",
     });
     mocks.post.mockRejectedValue(new Error("offline"));

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useState, useTransition, type ReactNode } from "react";
 import { signOutAction, type SignOutResult } from "@/lib/auth/actions";
 import { SIGN_OUT_UNCONFIRMED } from "@/lib/auth/sign-in-rules";
 
@@ -55,7 +55,7 @@ export function SessionLogoutButton({
   className,
   formClassName,
 }: {
-  label: string;
+  label: ReactNode;
   className?: string;
   formClassName?: string;
 }) {

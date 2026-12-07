@@ -17,6 +17,7 @@ vi.mock("@/lib/auth/session", () => ({ getSessionToken: async () => "token" }));
 vi.mock("@/lib/staff/access", () => ({
   requireStaff: async () => ({
     me: { user: { id: "staff" } },
+    departments: ["super_admin"],
     can: (cap: string) => mocks.caps.includes(cap),
   }),
 }));
@@ -165,7 +166,7 @@ it("offers Compliance the approval with Ask for changes named beside it", async 
   expect(screen.getByRole("heading", { name: "PalmPay Wuse" })).toBeVisible();
   // Said once, by the progress line; the breadcrumb names only the list.
   expect(screen.getAllByText("In review", { exact: true })).toHaveLength(1);
-  expect(screen.getByRole("navigation", { name: "Breadcrumb" })).toHaveTextContent(/^Campaigns$/);
+  expect(screen.getByRole("navigation", { name: "Back" })).toHaveTextContent(/^Campaigns$/);
   expect(screen.getByRole("list", { name: "Campaign progress" })).toHaveTextContent(
     "In reviewApprovedActiveEnded",
   );

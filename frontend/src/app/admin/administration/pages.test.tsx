@@ -104,6 +104,18 @@ describe("Administration layout", () => {
     expect(screen.getByText("Tab body")).toBeVisible();
   });
 
+  it("shows the open system alerts on the System tab, the menu's Administration number", async () => {
+    mocks.get.mockImplementation(async (path: string) =>
+      path === "/api/v1/admin/badge-summary"
+        ? { data: { source_counts: { system_alerts: 3 } } }
+        : { data: { items: [], total: 0 } },
+    );
+    render(await AdministrationLayout({ children: null }));
+    const tabs = screen.getByRole("navigation", { name: "Administration" });
+    expect(within(tabs).getByRole("link", { name: /System/ })).toHaveTextContent("3");
+    expect(within(tabs).getByRole("link", { name: "Staff" })).not.toHaveTextContent("3");
+  });
+
   it("marks the tab of a nested page", async () => {
     mocks.pathname = "/admin/administration/activity";
     render(await AdministrationLayout({ children: null }));
@@ -210,7 +222,8 @@ describe("Staff member", () => {
     // Everything recorded under this login, as it is.
     expect(within(recent).getAllByRole("row")).toHaveLength(4);
     expect(recent).toHaveTextContent("Signed in");
-    expect(screen.queryByRole("navigation", { name: "Breadcrumb" })).toBeNull();
+    // Back to where the person came from; with no trail, the Staff list.
+    expect(screen.getByRole("navigation", { name: "Back" })).toHaveTextContent(/^Staff$/);
     expect(screen.getByText("hauwa@terrax.example")).toHaveClass("[overflow-wrap:anywhere]");
     expect(queryOf("/api/v1/admin/audit-events")).toEqual({
       actor_user_id: "00000000-0000-4000-8000-000000000002",
@@ -273,7 +286,7 @@ describe("Staff member", () => {
 it("adds staff with the staff form under Administration", async () => {
   render(await AddStaffPage());
   expect(screen.getByRole("heading", { level: 2, name: "Add staff" })).toBeVisible();
-  expect(screen.queryByRole("navigation", { name: "Breadcrumb" })).toBeNull();
+  expect(screen.getByRole("navigation", { name: "Back" })).toHaveTextContent(/^Staff$/);
   expect(screen.getByText("Create staff form")).toBeVisible();
 });
 

@@ -24,6 +24,11 @@ vi.mock("@/components/notifications/notification-center", () => ({
   ),
 }));
 vi.mock("@/lib/auth/actions", () => ({ signOutAction: vi.fn() }));
+vi.mock("next/navigation", () => ({
+  usePathname: () => "/admin",
+  useSearchParams: () => new URLSearchParams(),
+  useRouter: () => ({ push: vi.fn() }),
+}));
 vi.mock("@/lib/auth/current-user", () => ({ requireRole: mocks.requireRole }));
 vi.mock("@/app/admin/global-search", () => ({ GlobalSearch: () => <input aria-label="Search" /> }));
 vi.mock("@/lib/auth/change-password-action", () => ({ changePasswordAction: vi.fn() }));
@@ -46,7 +51,11 @@ function me(role: "admin" | "advertiser" | "driver", membershipRole?: "advertise
 describe("notification shell placement", () => {
   it("mounts the common centre in both standard role shells", () => {
     const { rerender } = render(
-      <StaffShell access={accessFor(me("admin"))} counts={Promise.resolve(undefined)}>
+      <StaffShell
+        access={accessFor(me("admin"))}
+        counts={Promise.resolve(undefined)}
+        trailKey="staff-trail:u1:abc"
+      >
         <p>Admin content</p>
       </StaffShell>,
     );

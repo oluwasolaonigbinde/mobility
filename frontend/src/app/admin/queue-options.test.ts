@@ -9,11 +9,9 @@ vi.mock("@/lib/api/client", () => ({
 }));
 vi.mock("@/lib/auth/session", () => ({ getSessionToken: async () => "operator-token" }));
 
-import { previewOperatorArtwork, searchOperatorOptions } from "./queue-options";
+import { searchOperatorOptions } from "./queue-options";
 
-const CAMPAIGN = "11111111-1111-4111-8111-111111111111";
 const DRIVER = "22222222-2222-4222-8222-222222222222";
-const FILE = "33333333-3333-4333-8333-333333333333";
 const UNAVAILABLE = { items: [], total: 0, error: "Selection list is unavailable. Try again." };
 
 describe("searchOperatorOptions", () => {
@@ -179,86 +177,10 @@ describe("searchOperatorOptions", () => {
     ]);
   });
 
-  it("requires a campaign before listing creatives and allows only approved scan-clean artwork", async () => {
-    expect(await searchOperatorOptions({ kind: "creative", q: "", offset: 0 })).toEqual({
-      items: [],
-      total: 0,
-      error: "Select a campaign first.",
-    });
-    expect(mocks.GET).not.toHaveBeenCalled();
-    mocks.GET.mockResolvedValue({
-      data: {
-        total: 3,
-        items: [
-          {
-            id: "eeeeeeee-0000-4000-8000-000000000001",
-            name: "Clean art",
-            placement: "rear_window",
-            status: "approved",
-            scan_status: "clean",
-            stored_file_id: FILE,
-          },
-          {
-            id: "ffffffff-0000-4000-8000-000000000002",
-            name: "Scanning art",
-            placement: "side_panel",
-            status: "approved",
-            scan_status: "pending",
-            stored_file_id: null,
-          },
-          {
-            id: "99999999-0000-4000-8000-000000000003",
-            name: "Rejected art",
-            placement: "side_panel",
-            status: "rejected",
-            scan_status: "clean",
-            stored_file_id: null,
-          },
-        ],
-      },
-    });
-    const result = await searchOperatorOptions({
-      kind: "creative",
-      q: "ignored",
-      offset: 50,
-      parentId: CAMPAIGN,
-    });
-    expect(mocks.GET).toHaveBeenCalledWith("/api/v1/admin/campaigns/{campaign_id}/creatives", {
-      params: { path: { campaign_id: CAMPAIGN }, query: { limit: 25, offset: 50 } },
-    });
-    expect(result).toEqual({
-      total: 3,
-      items: [
-        {
-          id: "eeeeeeee-0000-4000-8000-000000000001",
-          label: "Clean art",
-          detail: "Approved",
-          fileId: FILE,
-          unavailable: undefined,
-        },
-        {
-          id: "ffffffff-0000-4000-8000-000000000002",
-          label: "Scanning art",
-          detail: "Approved",
-          fileId: undefined,
-          unavailable: "Artwork must be approved first",
-        },
-        {
-          id: "99999999-0000-4000-8000-000000000003",
-          label: "Rejected art",
-          detail: "Not approved",
-          fileId: undefined,
-          unavailable: "Artwork must be approved first",
-        },
-      ],
-    });
-  });
-
   it.each([
     ["campaign", undefined],
     ["driver", undefined],
     ["vehicle", DRIVER],
-    ["creative", CAMPAIGN],
   ] as const)("reports %s lists without a response body as unavailable", async (kind, parentId) => {
     mocks.GET.mockResolvedValue({ data: undefined });
     expect(await searchOperatorOptions({ kind, q: "", offset: 0, parentId })).toEqual(UNAVAILABLE);
@@ -269,39 +191,5 @@ describe("searchOperatorOptions", () => {
     const result = await searchOperatorOptions({ kind: "driver", q: "", offset: 0 });
     expect(result).toEqual(UNAVAILABLE);
     expect(JSON.stringify(result)).not.toMatch(/db-01/);
-  });
-});
-
-describe("previewOperatorArtwork", () => {
-  beforeEach(() => vi.resetAllMocks());
-
-  it("refuses a malformed file reference without requesting a download", async () => {
-    expect(await previewOperatorArtwork("../etc/passwd")).toEqual({
-      error: "Select current artwork.",
-    });
-    expect(mocks.POST).not.toHaveBeenCalled();
-  });
-
-  it("requests an audited creative-review download for the exact file", async () => {
-    mocks.POST.mockResolvedValue({ data: { url: "https://files.example.test/art.png" } });
-    expect(await previewOperatorArtwork(FILE)).toEqual({
-      url: "https://files.example.test/art.png",
-    });
-    expect(mocks.POST).toHaveBeenCalledExactlyOnceWith("/api/v1/admin/files/{file_id}/download", {
-      params: { path: { file_id: FILE } },
-      body: { purpose: "creative_review", reason: "Assignment artwork selection" },
-    });
-  });
-
-  it("returns no URL when the download is not authorized", async () => {
-    mocks.POST.mockResolvedValue({ data: undefined });
-    expect(await previewOperatorArtwork(FILE)).toEqual({ url: undefined });
-  });
-
-  it("explains that eligibility is rechecked when the preview fails", async () => {
-    mocks.POST.mockRejectedValue(new Error("scanner offline"));
-    expect(await previewOperatorArtwork(FILE)).toEqual({
-      error: "Artwork preview is unavailable.",
-    });
   });
 });

@@ -43,14 +43,8 @@ async function resolve(form: FormData): Promise<string | undefined> {
   return undefined;
 }
 
-/** Record how a payment or system alert was followed up. */
+/** Record how a payment, system or tracking alert was followed up. */
 export async function followUpAlertAction(form: FormData): Promise<ActionResult> {
   const error = await resolve(form);
   return error ? { error } : { done: "Marked followed up" };
-}
-
-/** Resolve a tracking alert from Operations' Cars page. */
-export async function resolveTrackingAlertAction(form: FormData): Promise<ActionResult> {
-  const error = await resolve(form);
-  return error ? { error } : { done: "Resolved" };
 }

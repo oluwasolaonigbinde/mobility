@@ -9,7 +9,11 @@ const mocks = vi.hoisted(() => ({
 }));
 vi.mock("@/lib/api/client", () => ({ createApiClient: () => ({ GET: mocks.get }) }));
 vi.mock("@/lib/auth/session", () => ({ getSessionToken: async () => "token" }));
-vi.mock("./access", () => ({ complianceAccess: async () => ({ access: { can: () => true } }) }));
+vi.mock("./access", () => ({
+  complianceAccess: async () => ({
+    access: { can: () => true, departments: ["compliance"], workspaces: [{ id: "compliance" }] },
+  }),
+}));
 vi.mock("./queue", () => ({ queuePlace: async () => ({}) }));
 vi.mock("./actions", () => ({
   decideArtworkAction: vi.fn(),
@@ -220,7 +224,7 @@ it("names the driver once on photo and trip reviews: the title links to the driv
   );
   expect(screen.queryByText("Driver", { selector: "dt" })).toBeNull();
   // The parent list only; the title already names the record.
-  expect(screen.getByRole("navigation", { name: "Breadcrumb" })).toHaveTextContent(/^Reviews$/);
+  expect(screen.getByRole("navigation", { name: "Back" })).toHaveTextContent(/^Reviews$/);
 });
 
 it("says why a trip was flagged in one line and names its driver once", async () => {
