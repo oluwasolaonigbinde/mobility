@@ -185,6 +185,28 @@ and remind the owner of the open ones at each update. Last updated 7 Dec 2026.
   "unknown"), then allow one automatic retry, only for "try again" and only to
   the same checked account. Recommended: not yet. Nothing is built until you
   say.
+- [ ] **Choose which stage 5 recommendations to build (REQ-362, 7 Dec
+  2026).** Sent to you on 7 Dec. Nothing is built until you say.
+  - **Finance Dashboard:** replace the two mixed lists (Money out, Money in)
+    with one table of waiting work by kind: count, oldest, link. Keep the four
+    figures. Small. Yours: hide kinds at zero, or show them greyed.
+  - **Customer Service Inbox:** tidy Complaints only. Status always visible,
+    search, and From and Topic behind one Filter button. Small. Anything
+    bigger waits for the client's reply-time target and topic list.
+  - **Overview, "Money coming up":** refunds to make, driver pay waiting for
+    a person, company credit falling due in 30 days. Small to medium.
+  - **Campaign Money tab:** a one-line money summary at the top, finished
+    sections folded, and the driver pay table on running campaigns too. Small
+    to medium.
+  - **Compliance:** a Cars filter "Expiring in 14 days". Small.
+  - **Not recommended:** charts on staff home pages, a full Finance or Inbox
+    redesign, a separate invoice page, a manual campaign pause (unless the
+    client names a real case).
+  - **Also yours to decide:** close drivers' jobs when a campaign ends (a
+    Finished state that frees the money set aside; needs a money review); a
+    Super Admin action to send a staff member a password reset or invite
+    (security); keep trip flags on ended campaigns decidable and correct the
+    2 Dec rule to say so (records only).
 - [ ] **REQ-355 seen but not changed (5 Dec 2026).** Each needs a data or
   rule decision, not a screen fix.
   - **A car shown Active with no approval date** (GWA-592-TV in the demo
@@ -216,6 +238,17 @@ and remind the owner of the open ones at each update. Last updated 7 Dec 2026.
     says the trip is held, but if a trip becomes held after the page opened,
     Retry is refused with "This pay is being recalculated. Try again in a
     minute.", because the server checks the pay before the hold.
+  - **A Back link can reopen a closed invoice pop-up.** Open an invoice from
+    the list, close its pop-up, open another record from that page and press
+    its Back link: the Money tab returns with the pop-up open again. Browser
+    Back does not do this.
+  - **"Start this's job?"** is the confirmation's title for a job with no
+    driver name, which real data should never have.
+  - **The naira notice on Invoices shows only from the figure's link.**
+    Choosing Status: Owing by hand shows every currency with no notice and no
+    Currency filter. All invoices are in naira today, so the totals agree.
+  - **The on-hold note is worded two ways:** "₦X on hold" on the Overview,
+    "₦X of it on hold." on the Finance Dashboard.
 
 - [ ] **REQ-358 gaps found and left (7 Dec 2026).** None blocks; decide
   whether any is worth doing.
@@ -228,6 +261,10 @@ and remind the owner of the open ones at each update. Last updated 7 Dec 2026.
     be decided, although your 2 Dec rule (D182) says they should not be.
     Adding that check also needs a rule for the pay those flags hold, which
     would otherwise never be decided.
+  - **The pay correction form's campaign list says "Finished"** where the
+    Campaigns list and the record say "Ended".
+  - **Ended jobs show a dash in the Ended date column** on a driver's Jobs
+    tab.
 
 - [ ] **REQ-354 follow-ups (4 Dec 2026).** None blocks; decide whether any
   is worth doing.
