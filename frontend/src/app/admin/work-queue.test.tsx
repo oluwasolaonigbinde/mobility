@@ -155,7 +155,7 @@ describe("work sources", () => {
     });
     expect(
       await Promise.all(payments!.items.map(async (row) => (await row.describe()).href)),
-    ).toEqual(["/admin/finance/payouts?tab=problems&show=alerts"]);
+    ).toEqual(["/admin/finance/payouts?tab=problems#other-problems"]);
 
     get.mockClear();
     const tracking = await read("tracking_alerts");

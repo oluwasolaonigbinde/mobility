@@ -3,7 +3,7 @@ import Link from "next/link";
 import { DataTable } from "@/components/staff/data-table";
 import { Empty, Unavailable } from "@/components/staff/states";
 import { Pagination } from "@/components/ui/pagination";
-import { ViewTabs } from "@/components/ui/tabs";
+import { FilterChips, ViewTabs } from "@/components/ui/tabs";
 import { readSourceCounts, sourceCount } from "@/lib/staff/counts";
 import { shortDay, waitingFor } from "@/lib/staff/format";
 import { NONE } from "@/lib/staff/none";
@@ -68,25 +68,30 @@ function Due({ due, now }: { due?: string; now: Date }) {
 export default async function ReviewsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ kind?: string; offset?: string }>;
+  searchParams: Promise<{ kind?: string; offset?: string; late?: string }>;
 }) {
   const { refusal } = await complianceAccess();
   if (refusal) return refusal;
   const params = await searchParams;
   const kind = isReviewKind(params.kind) ? params.kind : undefined;
+  // Trips past the seven-day review: the Overview's late count opens this, applied by the
+  // server before paging so its total equals that count.
+  const late = kind === "trips" && params.late === "1";
   const offset = Math.max(0, Math.floor(Number(params.offset) || 0));
   const [counts, rows] = await Promise.all([
     readSourceCounts(),
-    kind ? readReviews(kind, PAGE, offset) : readAll(offset),
+    kind ? readReviews(kind, PAGE, offset, late) : readAll(offset),
   ]);
   const now = new Date();
-  const href = (next: { kind?: ReviewKind; offset?: number }) => {
+  const href = (next: { kind?: ReviewKind; offset?: number; late?: boolean }) => {
     const query = new URLSearchParams();
     if (next.kind) query.set("kind", next.kind);
+    if (next.late) query.set("late", "1");
     if (next.offset) query.set("offset", String(next.offset));
     return query.size ? `/admin/compliance?${query}` : "/admin/compliance";
   };
-  const showDue = !kind || kind === "trips";
+  // Only trips have a due date (the seven-day review); no other kind shows the column.
+  const showDue = kind === "trips";
   const selected = REVIEW_KINDS.find((item) => item.id === kind);
 
   return (
@@ -116,20 +121,29 @@ export default async function ReviewsPage({
           })),
         ]}
       />
+      {kind === "trips" ? (
+        <FilterChips
+          label="Which trips"
+          items={[
+            { href: href({ kind }), label: "All", active: !late },
+            { href: href({ kind, late: true }), label: "Late", active: late },
+          ]}
+        />
+      ) : null}
       <section className="staff-surface" aria-label={selected?.label ?? "All reviews"}>
         {!rows ? (
-          <Unavailable retryHref={href({ kind, offset })} />
+          <Unavailable retryHref={href({ kind, offset, late })} />
         ) : (
           <DataTable<ReviewRow>
             caption={selected ? `${selected.label} waiting for review` : "Everything waiting"}
             rows={rows.items}
             rowKey={(row) => `${row.kind}:${row.id}`}
             stack="rows"
-            empty={<Empty>Nothing waiting.</Empty>}
+            empty={<Empty>{late ? "No trip is past its review." : "Nothing waiting."}</Empty>}
             columns={[
               {
                 key: "name",
-                header: kind === "artwork" ? "Campaign" : "Name",
+                header: kind === "artwork" ? "Artwork" : "Name",
                 cell: (row) => (
                   <Link href={row.href} className="staff-row-link">
                     {row.name}
@@ -182,7 +196,7 @@ export default async function ReviewsPage({
           total={rows.total}
           limit={PAGE}
           offset={offset}
-          hrefFor={(next) => href({ kind, offset: next })}
+          hrefFor={(next) => href({ kind, offset: next, late })}
         />
       ) : null}
     </>

@@ -1,5 +1,5 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/auth/session", () => ({ getSessionToken: async () => "token" }));
 vi.mock("next/navigation", async (original) => ({
@@ -149,11 +149,15 @@ async function open({
   commercialOver = {},
   caps = FINANCE,
   missing = false,
+  invoiceId,
+  paymentId,
 }: {
   campaignOver?: Record<string, unknown>;
   commercialOver?: Record<string, unknown>;
   caps?: string[];
   missing?: boolean;
+  invoiceId?: string;
+  paymentId?: string;
 } = {}) {
   const tree = await resolveServerTree(
     await MoneyTab({
@@ -161,6 +165,8 @@ async function open({
       campaign: campaign(campaignOver) as never,
       commercial: missing ? undefined : (commercial(commercialOver) as never),
       access: { can: (cap: string) => caps.includes(cap) } as never,
+      invoiceId,
+      paymentId,
     }),
   );
   return render(<>{tree}</>);
@@ -416,6 +422,144 @@ describe("Money tab: payments", () => {
   });
 });
 
+describe("Money tab: opened from a list (REQ-359 F)", () => {
+  const dialogs = HTMLDialogElement.prototype as Partial<HTMLDialogElement>;
+  const original = { showModal: dialogs.showModal, close: dialogs.close };
+  beforeEach(() => {
+    dialogs.showModal = function (this: HTMLDialogElement) {
+      this.setAttribute("open", "");
+    };
+    dialogs.close = function (this: HTMLDialogElement) {
+      this.removeAttribute("open");
+      this.dispatchEvent(new Event("close"));
+    };
+    window.history.replaceState(
+      { __staffTrail: "t1" },
+      "",
+      `/admin/campaigns/${CAMPAIGN}?tab=money&invoice=inv-1`,
+    );
+  });
+  afterEach(() => {
+    dialogs.showModal = original.showModal;
+    dialogs.close = original.close;
+    window.history.replaceState(null, "", "/");
+  });
+
+  it("opens the linked invoice at once, closes it back to the tab, and opens it again", async () => {
+    const before = window.history.length;
+    await open({
+      commercialOver: { revisions: [quote], terms, invoices: [invoice()] },
+      invoiceId: "inv-1",
+    });
+    const dialog = screen.getByRole("dialog", { name: "TXM-2026-000010" });
+    expect(dialog).toHaveAttribute("open");
+    expect(within(dialog).getAllByText("Marula Foods").length).toBeGreaterThan(0);
+    fireEvent.click(within(dialog).getAllByRole("button", { name: "Close" })[0]!);
+    expect(dialog).not.toHaveAttribute("open");
+    // The address loses the invoice and keeps its Back trail; no entry is added, so Back
+    // leads to the list the link came from.
+    expect(window.location.search).toBe("?tab=money");
+    expect(window.history.state).toEqual({ __staffTrail: "t1" });
+    expect(window.history.length).toBe(before);
+    fireEvent.click(screen.getByRole("button", { name: "Open invoice" }));
+    expect(dialog).toHaveAttribute("open");
+  });
+
+  // A closed dialog is outside the accessibility tree, so it is found by its title.
+  const titled = (title: string) =>
+    [...document.querySelectorAll("dialog")].find(
+      (node) => node.querySelector("h2")?.textContent === title,
+    );
+
+  it("opens an earlier invoice of this campaign by its own button, never a draft or another campaign's", async () => {
+    const older = invoice({
+      id: "inv-0",
+      invoice_number: "TXM-2026-000004",
+      commercial_terms_id: "old",
+    });
+    await open({
+      commercialOver: { revisions: [quote], terms, invoices: [older, invoice()] },
+      invoiceId: "inv-0",
+    });
+    expect(screen.getByRole("dialog", { name: "TXM-2026-000004" })).toHaveAttribute("open");
+    expect(titled("TXM-2026-000010")).not.toHaveAttribute("open");
+    expect(screen.getByRole("button", { name: "Open TXM-2026-000004" })).toBeVisible();
+    cleanup();
+    await open({
+      commercialOver: {
+        revisions: [quote],
+        terms,
+        invoices: [invoice(), invoice({ id: "inv-d", status: "draft", invoice_number: null })],
+      },
+      invoiceId: "inv-d",
+    });
+    expect(titled("TXM-2026-000010")).not.toHaveAttribute("open");
+    cleanup();
+    await open({
+      commercialOver: { revisions: [quote], terms, invoices: [invoice()] },
+      invoiceId: "inv-elsewhere",
+    });
+    expect(titled("TXM-2026-000010")).not.toHaveAttribute("open");
+    expect(screen.queryByRole("button", { name: /^Open TXM/ })).toBeNull();
+  });
+
+  it("reads the linked payment by id and shows it marked first, even past the first 100", async () => {
+    replies["/receipts"] = (query) =>
+      query.receipt_id
+        ? {
+            items: [
+              receipt({ id: "rc-200", observed_at: "2026-10-05T10:00:00Z", amount: "5000.00" }),
+            ],
+            total: 1,
+          }
+        : {
+            items: Array.from({ length: 100 }, (_, index) =>
+              receipt({ id: `rc-${index}`, observed_at: "2026-12-01T10:00:00Z" }),
+            ),
+            total: 140,
+          };
+    await open({
+      commercialOver: { revisions: [quote], terms, invoices: [invoice()] },
+      paymentId: "rc-200",
+    });
+    expect(get).toHaveBeenCalledWith("/api/v1/admin/receipts", {
+      params: { query: { campaign_id: CAMPAIGN, receipt_id: "rc-200", limit: 1 } },
+    });
+    const rows = section("Payments").getAllByRole("row").slice(1);
+    expect(rows).toHaveLength(101);
+    expect(rows[0]).toHaveAttribute("data-marked");
+    expect(rows[0]).toHaveTextContent("The payment you opened:");
+    expect(rows[0]).toHaveTextContent("Mon 5 Oct");
+    expect(rows.slice(1).every((row) => !row.hasAttribute("data-marked"))).toBe(true);
+  });
+
+  it("marks the linked payment once when it is already listed, and shows none for another campaign's", async () => {
+    replies["/receipts"] = (query) =>
+      query.receipt_id === "rc-1"
+        ? { items: [receipt()], total: 1 }
+        : query.receipt_id
+          ? { items: [], total: 0 }
+          : { items: [receipt(), receipt({ id: "rc-2" })], total: 2 };
+    await open({
+      commercialOver: { revisions: [quote], terms, invoices: [invoice()] },
+      paymentId: "rc-1",
+    });
+    let rows = section("Payments").getAllByRole("row").slice(1);
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toHaveAttribute("data-marked");
+    cleanup();
+    // The server returns a payment only if it is allocated to this campaign.
+    await open({
+      commercialOver: { revisions: [quote], terms, invoices: [invoice()] },
+      paymentId: "rc-other",
+    });
+    rows = section("Payments").getAllByRole("row").slice(1);
+    expect(rows).toHaveLength(2);
+    expect(rows.some((row) => row.hasAttribute("data-marked"))).toBe(false);
+    expect(screen.queryByText("The payment you opened:")).toBeNull();
+  });
+});
+
 describe("Money tab: a cancelled campaign", () => {
   beforeEach(() => {
     replies["/receipts"] = () => ({
@@ -483,6 +627,15 @@ describe("Money tab: a cancelled campaign", () => {
     await open(cancelled);
     const button = screen.getByRole("button", { name: "Record refund" });
     expect(button).toHaveClass("staff-btn-primary");
+    // REQ-359 F: Record refund sits in Close-out, beside the refund due, and Close-out comes
+    // before every other section; the header carries no button.
+    expect(section("Close-out").getByRole("button", { name: "Record refund" })).toBe(button);
+    const regions = screen
+      .getAllByRole("region")
+      .map((region) => region.getAttribute("aria-labelledby"));
+    expect(regions.indexOf("money-close-out")).toBeLessThan(regions.indexOf("money-quotation"));
+    expect(regions.indexOf("money-close-out")).toBeLessThan(regions.indexOf("money-payments"));
+    expect(document.querySelector(".staff-money-head")).toBeNull();
     fireEvent.click(button);
     const dialog = within(screen.getByRole("dialog", { name: "Record refund" }));
     // One payment: named, not chosen.

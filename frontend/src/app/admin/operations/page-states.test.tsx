@@ -90,26 +90,35 @@ async function renderPage(searchParams: { source?: string; offset?: string } = {
 
 it("merges the lists oldest first, breaking a tie by record, with each row's wait and link", async () => {
   await renderPage();
-  const list = within(screen.getByRole("region", { name: "Needs you" })).getByRole("list");
-  const rows = within(list).getAllByRole("link");
-  expect(rows.map((row) => row.getAttribute("href"))).toEqual([
+  // One table: Kind, Campaign or driver, What, Waiting.
+  const table = within(screen.getByRole("region", { name: "To do" })).getByRole("table", {
+    name: "To do",
+  });
+  expect(
+    within(table)
+      .getAllByRole("columnheader")
+      .map((cell) => cell.textContent),
+  ).toEqual(["Kind", "Campaign or driver", "What", "Waiting"]);
+  const rows = within(table).getAllByRole("row").slice(1);
+  expect(rows.map((row) => within(row).getByRole("link").getAttribute("href"))).toEqual([
     "/admin/campaigns/c1",
     "/admin/campaigns/c9?tab=changes",
     "/admin/campaigns/c2",
   ]);
+  expect(rows[1]).toHaveTextContent("Change requests");
   expect(rows[1]).toHaveTextContent("Lekki Lights");
-  expect(rows[1]).toHaveTextContent("Change request");
   expect(rows[1]).toHaveTextContent("Requested");
   expect(rows[1]).toHaveTextContent("1 day");
   expect(rows[2]).toHaveTextContent("5 hours");
-  // Zero figures are plain numbers, and no "on jobs" note without a count.
-  const band = within(screen.getByRole("region", { name: "Fleet today" }));
-  expect(band.queryByRole("link", { name: "0" })).toBeNull();
+  // Every kind was read and nothing is cut off: no "oldest of" line.
+  expect(screen.queryByText(/oldest of/)).toBeNull();
+  // No "running jobs" note without a count.
+  const band = within(screen.getByRole("region", { name: "Now" }));
   expect(band.getByRole("link", { name: "2" })).toHaveAttribute(
     "href",
     "/admin/drivers?tab=available",
   );
-  expect(band.queryByText(/on jobs/)).toBeNull();
+  expect(band.queryByText(/running jobs/)).toBeNull();
   // Approval expired is shown alone when no car is inactive.
   const cars = within(screen.getByRole("region", { name: "Cars to check" }));
   expect(cars.getByRole("link", { name: /Approval expired/ })).toHaveTextContent("1 car");
@@ -119,7 +128,7 @@ it("merges the lists oldest first, breaking a tie by record, with each row's wai
 it("names each list that failed to load above the rows that did", async () => {
   mocks.routes["/api/v1/admin/payouts/automatic/alerts"] = offline();
   await renderPage();
-  const needs = within(screen.getByRole("region", { name: "Needs you" }));
+  const needs = within(screen.getByRole("region", { name: "To do" }));
   expect(needs.getByText("Couldn't load Tracking alerts")).toBeVisible();
   expect(needs.getByRole("link", { name: /Wuse Blitz/ })).toBeVisible();
 });
@@ -129,12 +138,12 @@ it("shows the whole list as unavailable when a row's details are incomplete", as
     data: { items: [campaign("c1", " ", 3)], total: 1 },
   };
   await renderPage();
-  const needs = within(screen.getByRole("region", { name: "Needs you" }));
+  const needs = within(screen.getByRole("region", { name: "To do" }));
   expect(needs.getByText("Unavailable")).toBeVisible();
   expect(needs.queryByRole("link", { name: /Campaign to decide/ })).toBeNull();
 });
 
-it("says nothing needs you, keeps a chosen empty filter and hides cars to check at zero", async () => {
+it("says there is nothing to do, keeps a chosen empty filter and hides cars to check at zero", async () => {
   mocks.counts = {
     campaigns: 0,
     changes: 0,
@@ -150,7 +159,7 @@ it("says nothing needs you, keeps a chosen empty filter and hides cars to check 
     data: { items: [], total: 0 },
   };
   await renderPage({ source: "jobs_to_start" });
-  const chips = within(screen.getByRole("navigation", { name: "Needs you" }));
+  const chips = within(screen.getByRole("navigation", { name: "To do" }));
   expect(chips.getAllByRole("link").map((link) => link.textContent)).toEqual([
     expect.stringContaining("All"),
     expect.stringContaining("Jobs to start"),
@@ -159,8 +168,23 @@ it("says nothing needs you, keeps a chosen empty filter and hides cars to check 
     "aria-current",
     "page",
   );
-  expect(screen.getByText("Nothing needs you.")).toBeVisible();
+  expect(screen.getByText("Nothing to do.")).toBeVisible();
   expect(screen.queryByRole("region", { name: "Cars to check" })).toBeNull();
+});
+
+it("says which rows All shows when more wait than one page, only when every kind was read", async () => {
+  const many = Array.from({ length: 25 }, (_, index) =>
+    campaign(`k${index}`, `Campaign ${index}`, 100 - index),
+  );
+  mocks.routes["/api/v1/admin/campaigns/pending-review"] = { data: { items: many, total: 59 } };
+  await renderPage();
+  // 59 campaigns plus 1 change request wait; the page shows the 25 oldest.
+  expect(screen.getByText("The 25 oldest of 60. Choose a kind to see the rest.")).toBeVisible();
+  document.body.innerHTML = "";
+  mocks.routes["/api/v1/admin/payouts/automatic/alerts"] = offline();
+  await renderPage();
+  // A kind could not be read, so the total is unknown: the line is not shown.
+  expect(screen.queryByText(/oldest of/)).toBeNull();
 });
 
 it("pages one chosen list from its own read", async () => {
@@ -168,7 +192,7 @@ it("pages one chosen list from its own read", async () => {
     data: { items: [campaign("c3", "Garki Run", 50)], total: 26 },
   };
   await renderPage({ source: "campaigns", offset: "25" });
-  const needs = within(screen.getByRole("region", { name: "Needs you" }));
+  const needs = within(screen.getByRole("region", { name: "To do" }));
   expect(needs.getByRole("link", { name: /Garki Run/ })).toHaveAttribute(
     "href",
     "/admin/campaigns/c3",
@@ -183,7 +207,7 @@ it("pages one chosen list from its own read", async () => {
 it("offers a retry on the chosen page when its list fails, and ignores an unknown filter", async () => {
   mocks.routes["/api/v1/admin/campaigns/pending-review"] = offline();
   await renderPage({ source: "campaigns", offset: "50" });
-  const needs = within(screen.getByRole("region", { name: "Needs you" }));
+  const needs = within(screen.getByRole("region", { name: "To do" }));
   expect(needs.getByRole("link", { name: /Try again/ })).toHaveAttribute(
     "href",
     "/admin/operations?source=campaigns&offset=50",
@@ -193,7 +217,7 @@ it("offers a retry on the chosen page when its list fails, and ignores an unknow
   document.body.innerHTML = "";
   await renderPage({ source: "payments", offset: "-3" });
   expect(
-    within(screen.getByRole("navigation", { name: "Needs you" })).getByRole("link", {
+    within(screen.getByRole("navigation", { name: "To do" })).getByRole("link", {
       name: /All/,
     }),
   ).toHaveAttribute("aria-current", "page");
@@ -205,7 +229,7 @@ it("shows failed figures, a failed week and failed car counts as unavailable", a
   mocks.routes["/api/v1/admin/campaigns"] = offline();
   mocks.routes["/api/v1/admin/campaign-assignments?car_approval_expired"] = offline();
   await renderPage();
-  const band = within(screen.getByRole("region", { name: "Fleet today" }));
+  const band = within(screen.getByRole("region", { name: "Now" }));
   expect(band.getAllByText("Unavailable")).toHaveLength(4);
   const week = within(screen.getByRole("region", { name: "Next 7 days" }));
   expect(week.getByRole("link", { name: /Try again/ })).toHaveAttribute(
@@ -224,28 +248,28 @@ it("groups starts and ends by day and leaves out dates outside the week", async 
           name: "Abuja Ends",
           start_at: null,
           end_at: inDays(3),
-          job_counts: { active: 1 },
+          job_counts: { accepted: 0, running: 1 },
         },
         {
           id: "b",
           name: "Bida Starts",
           start_at: inDays(3),
           end_at: "not a date",
-          job_counts: { active: 0 },
+          job_counts: { accepted: 0, running: 0 },
         },
         {
           id: "c",
           name: "Calabar Past",
           start_at: inDays(-2),
           end_at: inDays(9),
-          job_counts: { active: 4 },
+          job_counts: { accepted: 4, running: 0 },
         },
         {
           id: "d",
           name: "Delta Soon",
           start_at: inDays(1),
           end_at: null,
-          job_counts: { active: 2 },
+          job_counts: { accepted: 2, running: 0 },
         },
       ],
       total: 4,
@@ -265,8 +289,9 @@ it("groups starts and ends by day and leaves out dates outside the week", async 
   ).toEqual(["Abuja Ends", "Bida Starts"]);
   expect(later.getByText("Ends")).toBeVisible();
   expect(later.getByText("Starts")).toBeVisible();
+  // Ending: cars on running jobs; starting: the cars booked for it.
   expect(later.getByText("1 car")).toBeVisible();
-  expect(later.getByText("0 cars")).toBeVisible();
+  expect(later.getByText("0 cars booked")).toBeVisible();
   expect(within(week).queryByText("Calabar Past")).toBeNull();
 });
 
@@ -279,7 +304,7 @@ it("says when no campaign starts or ends this week", async () => {
           name: "Far Off",
           start_at: inDays(20),
           end_at: inDays(40),
-          job_counts: { active: 1 },
+          job_counts: { accepted: 1, running: 0 },
         },
       ],
       total: 1,

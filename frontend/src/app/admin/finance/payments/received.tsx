@@ -13,38 +13,37 @@ import { paymentsHref, receiptState, type PaymentQuery } from "./query";
 
 const PAGE = 25;
 
-const campaignLink = (id: string, name: string) => (
-  <Link href={`/admin/campaigns/${id}?tab=money`} className="staff-row-link font-medium">
-    {name}
-  </Link>
-);
+/** The campaign's Money tab with this payment marked at the top of its Payments. */
+export const paymentHref = (campaignId: string, receiptId: string) =>
+  `/admin/campaigns/${campaignId}?tab=money&payment=${receiptId}#money-payments`;
 
-/** Payments from advertisers, or with "Funding to approve" what still needs approving. */
+const lagosDay = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "Africa/Lagos",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
+/** The day the payment was counted, when it is not the day the money arrived. */
+export function recordedDay(observed: string | null, confirmed: string | null | undefined) {
+  if (!observed || !confirmed) return undefined;
+  const [a, b] = [Date.parse(observed), Date.parse(confirmed)];
+  if (!Number.isFinite(a) || !Number.isFinite(b)) return undefined;
+  return lagosDay.format(a) === lagosDay.format(b) ? undefined : shortDay(confirmed);
+}
+
+/**
+ * Payments from advertisers. The month filter reads the day a payment was counted, so a
+ * row counted on another day than the money arrived says "Recorded <date>".
+ */
 export async function Received({ query }: { query: PaymentQuery }) {
-  const toFund = query.show === "to-fund";
-  const month = toFund ? undefined : oneOf(["this", "last"] as const, query.month);
-  const q = toFund ? undefined : searchOf(query.q);
+  const month = oneOf(["this", "last"] as const, query.month);
+  const q = searchOf(query.q);
   const offset = offsetOf(query.offset);
-  const href = (next: number) =>
-    paymentsHref({ tab: "received", show: toFund ? "to-fund" : undefined, month, q, offset: next });
-  const api = createApiClient(await getSessionToken());
-  const [receipts, due] = await Promise.all([
-    toFund
-      ? undefined
-      : api
-          .GET("/api/v1/admin/receipts", { params: { query: { month, q, limit: PAGE, offset } } })
-          .then(({ data }) => data)
-          .catch(adminValueFailure),
-    toFund
-      ? api
-          .GET("/api/v1/admin/money-queues", {
-            params: { query: { queue: "to_fund", limit: PAGE, offset } },
-          })
-          .then(({ data }) => data)
-          .catch(adminValueFailure)
-      : undefined,
-  ]);
-  const page = toFund ? due : receipts;
+  const href = (next: number) => paymentsHref({ tab: "received", month, q, offset: next });
+  const page = await createApiClient(await getSessionToken())
+    .GET("/api/v1/admin/receipts", { params: { query: { month, q, limit: PAGE, offset } } })
+    .then(({ data }) => data)
+    .catch(adminValueFailure);
   return (
     <>
       <TableToolbar
@@ -54,91 +53,26 @@ export async function Received({ query }: { query: PaymentQuery }) {
         hidden={{ tab: "received" }}
         filters={[
           {
-            name: "show",
-            label: "Show",
-            value: toFund ? "to-fund" : "",
+            name: "month",
+            label: "Month",
+            value: month ?? "",
             options: [
-              { value: "", label: "Payments" },
-              { value: "to-fund", label: "Funding to approve" },
+              { value: "", label: "All" },
+              { value: "this", label: "This month" },
+              { value: "last", label: "Last month" },
             ],
           },
-          ...(toFund
-            ? []
-            : [
-                {
-                  name: "month",
-                  label: "Month",
-                  value: month ?? "",
-                  options: [
-                    { value: "", label: "All" },
-                    { value: "this", label: "This month" },
-                    { value: "last", label: "Last month" },
-                  ],
-                },
-              ]),
         ]}
-        clearHref={toFund || month || q ? paymentsHref({ tab: "received" }) : undefined}
+        clearHref={month || q ? paymentsHref({ tab: "received" }) : undefined}
       />
-      <section
-        className="staff-surface"
-        aria-label={toFund ? "Funding to approve" : "Payments received"}
-      >
+      <section className="staff-surface" aria-label="Payments received">
         {!page ? (
           <Unavailable retryHref={href(offset)} />
-        ) : due ? (
-          <DataTable
-            caption="Funding to approve"
-            stack="rows"
-            rows={due.items}
-            rowKey={(row) => row.campaign_id}
-            empty={<Empty>No funding to record.</Empty>}
-            columns={[
-              {
-                key: "campaign",
-                header: "Campaign",
-                cell: (row) => campaignLink(row.campaign_id, row.campaign_name),
-              },
-              {
-                key: "company",
-                header: "Company",
-                cell: (row) =>
-                  companyLine(row.campaign_name, row.organization_name) ?? (
-                    <span className="max-sm:hidden">{row.organization_name}</span>
-                  ),
-              },
-              {
-                key: "since",
-                header: "Since",
-                cell: (row) =>
-                  row.since ? (
-                    <span className="staff-num">
-                      <span className="sm:hidden">Since </span>
-                      {shortDay(row.since)}
-                    </span>
-                  ) : (
-                    NONE
-                  ),
-              },
-              {
-                key: "how",
-                header: "Pays",
-                cell: (row) => (row.kind === "credit" ? "Company credit" : "In advance"),
-              },
-              {
-                key: "amount",
-                header: "Amount",
-                align: "end",
-                cell: (row) => (
-                  <span className="staff-num">{moneyFigure(row.amount, row.currency) ?? NONE}</span>
-                ),
-              },
-            ]}
-          />
         ) : (
           <DataTable
             caption="Payments received"
             stack="rows"
-            rows={receipts!.items}
+            rows={page.items}
             rowKey={(row) => row.id}
             empty={
               <Empty>
@@ -153,9 +87,17 @@ export async function Received({ query }: { query: PaymentQuery }) {
               {
                 key: "date",
                 header: "Date",
-                cell: (row) => (
-                  <span className="staff-num">{shortDay(row.observed_at) ?? NONE}</span>
-                ),
+                cell: (row) => {
+                  const recorded = recordedDay(row.observed_at, row.confirmed_at);
+                  return (
+                    <span className="grid">
+                      <span className="staff-num">{shortDay(row.observed_at) ?? NONE}</span>
+                      {recorded ? (
+                        <span className="staff-sub staff-num">Recorded {recorded}</span>
+                      ) : null}
+                    </span>
+                  );
+                },
               },
               {
                 key: "company",
@@ -181,10 +123,7 @@ export async function Received({ query }: { query: PaymentQuery }) {
                     <span className="grid">
                       {row.campaigns.map((campaign) => (
                         <span key={campaign.id}>
-                          <Link
-                            href={`/admin/campaigns/${campaign.id}?tab=money`}
-                            className="staff-link"
-                          >
+                          <Link href={paymentHref(campaign.id, row.id)} className="staff-link">
                             {campaign.name}
                           </Link>
                         </span>

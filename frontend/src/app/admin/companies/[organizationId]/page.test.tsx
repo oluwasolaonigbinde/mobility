@@ -68,7 +68,12 @@ beforeEach(() => {
     name: "Marula Foods",
     status: "active",
     created_at: "2026-11-01T00:00:00Z",
-    login: { status: "active", email: "a@marula.ng", invite_expires_at: null },
+    login: {
+      status: "active",
+      company_status: "active",
+      email: "a@marula.ng",
+      invite_expires_at: null,
+    },
     owing: [{ amount: "150000.00", currency: "NGN" }],
     campaigns: {},
     open_conversations: 0,
@@ -138,8 +143,14 @@ describe("Company page", () => {
     });
   });
 
+  // `status` is the login's own state; the server sends `company_status` as the one word shown.
   const login = (status: string, email: string | null, until: string | null = null) => {
-    (record as Record<string, unknown>).login = { status, email, invite_expires_at: until };
+    (record as Record<string, unknown>).login = {
+      status: status === "none" ? "none" : status,
+      company_status: status,
+      email,
+      invite_expires_at: until,
+    };
   };
 
   it("offers Send invite again, as a button, once the invite has expired", async () => {
@@ -157,7 +168,7 @@ describe("Company page", () => {
   it("offers Send invite when none was sent, to the contact's email", async () => {
     login("none", null);
     await open();
-    expect(screen.getByText("No login yet", { selector: ".staff-chip" })).toBeVisible();
+    expect(screen.getByText("Invite needed", { selector: ".staff-chip" })).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Send invite" }));
     expect(
       within(screen.getByRole("dialog", { name: "Send invite" })).getByRole("textbox", {
@@ -169,11 +180,9 @@ describe("Company page", () => {
   it("offers no invite while the one sent can still be used, and says until when once", async () => {
     login("invited", "new@marula.ng", "2026-12-05T10:00:00Z");
     await open();
-    expect(
-      screen.getByText("Invited, not signed in yet", { selector: ".staff-chip" }),
-    ).toBeVisible();
+    expect(screen.getByText("Invite sent", { selector: ".staff-chip" })).toBeVisible();
     expect(screen.getAllByText(/Sat 5 Dec/)).toHaveLength(1);
-    expect(screen.getByText("Invite sent, valid until Sat 5 Dec")).toBeVisible();
+    expect(screen.getByText("Until Sat 5 Dec")).toBeVisible();
     expect(screen.queryByRole("button", { name: /Send invite/ })).toBeNull();
     expect(screen.queryByRole("button", { name: "More actions" })).toBeNull();
   });
@@ -182,6 +191,14 @@ describe("Company page", () => {
     login("suspended", "a@marula.ng");
     await open();
     expect(screen.getByText("Suspended", { selector: ".staff-chip" })).toBeVisible();
+  });
+
+  it("reads Disabled for a disabled company, whatever its login", async () => {
+    (record as Record<string, unknown>).status = "disabled";
+    login("disabled", "a@marula.ng");
+    await open();
+    expect(screen.getByText("Disabled", { selector: ".staff-chip" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: /Send invite/ })).toBeNull();
   });
 
   it("shows only the details before the login was ever used, unless there is history", async () => {
@@ -254,7 +271,13 @@ describe("Company page", () => {
     record = {
       ...(record as Record<string, unknown>),
       status: "suspended",
-      login: { status: "suspended", email: "a@marula.ng", invite_expires_at: null },
+      // The company's own state comes first in the one status word.
+      login: {
+        status: "active",
+        company_status: "suspended",
+        email: "a@marula.ng",
+        invite_expires_at: null,
+      },
     };
     replies["/members"] = new Error("down");
     await open();

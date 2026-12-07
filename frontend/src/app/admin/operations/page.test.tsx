@@ -72,7 +72,7 @@ beforeEach(() => {
               name: "Ikeja Push",
               start_at: inDays(2),
               end_at: inDays(40),
-              job_counts: { active: 5 },
+              job_counts: { accepted: 5, running: 0 },
             },
           ],
           total: 1,
@@ -82,22 +82,32 @@ beforeEach(() => {
   });
 });
 
-it("shows the fleet figures, linking only counts with an exact list", async () => {
+it("names the page Dashboard and its figures Now, linking each count with an exact list", async () => {
   render(await TodayPage({ searchParams: Promise.resolve({}) }));
-  const band = within(screen.getByRole("region", { name: "Fleet today" }));
+  expect(screen.getByRole("heading", { level: 1, name: "Dashboard" })).toBeVisible();
+  expect(screen.getByRole("heading", { level: 2, name: "Now" })).toBeVisible();
+  const band = within(screen.getByRole("region", { name: "Now" }));
   const active = band.getByRole("link", { name: "4" });
   expect(active).toHaveAttribute("href", "/admin/campaigns?tab=active");
-  // A linked figure keeps the figure's own type; only the arrow marks the link.
+  // A linked figure keeps the figure's own type, underlined with the arrow, on the whole tile.
   expect(active).not.toHaveClass("staff-link");
   expect(active.closest("dd")).toHaveClass("staff-figure-value");
-  expect(band.getByText("of 9 on jobs")).toBeVisible();
-  // Zero and plain counts are not links.
-  expect(band.getAllByRole("link")).toHaveLength(1);
+  expect(active.closest(".staff-figure")).toHaveAttribute("data-link");
+  expect(band.getByText("of 9 cars on running jobs")).toBeVisible();
+  // Offers waiting opens Cars > Offers, which reads the same rule; zero still opens its list.
+  expect(band.getByRole("link", { name: "2" })).toHaveAttribute("href", "/admin/cars?tab=offers");
+  expect(band.getByRole("link", { name: "0" })).toHaveAttribute(
+    "href",
+    "/admin/drivers?tab=available",
+  );
+  // Cars that drove today has no list of its own: plain.
+  expect(band.getAllByRole("link")).toHaveLength(3);
+  expect(band.getByText("7").closest(".staff-figure")).not.toHaveAttribute("data-link");
 });
 
 it("lists what needs Operations with a filter per list, and car problems apart from the count", async () => {
   render(await TodayPage({ searchParams: Promise.resolve({}) }));
-  const chips = within(screen.getByRole("navigation", { name: "Needs you" }));
+  const chips = within(screen.getByRole("navigation", { name: "To do" }));
   expect(chips.getByRole("link", { name: /All/ })).toHaveTextContent("3");
   expect(chips.queryByRole("link", { name: /Change requests/ })).toBeNull();
   expect(chips.getByRole("link", { name: /Jobs to start/ })).toHaveAttribute(
@@ -124,7 +134,8 @@ it("groups the next 7 days by day", async () => {
     "href",
     "/admin/campaigns/c2",
   );
-  expect(week.getByText("5 cars")).toBeVisible();
+  // A campaign about to start shows the cars booked for it.
+  expect(week.getByText("5 cars booked")).toBeVisible();
   expect(week.queryByText("Ends")).toBeNull();
 });
 

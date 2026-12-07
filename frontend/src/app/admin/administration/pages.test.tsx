@@ -398,11 +398,42 @@ describe("System", () => {
       alert_status: "open",
       department: "super_admin",
       limit: 50,
+      offset: 0,
     });
     expect(screen.getByText("Emails aren't connected yet.")).toBeVisible();
     expect(screen.getByText("3 hours")).toBeVisible();
     expect(screen.getByRole("button", { name: "Mark followed up" })).toBeVisible();
     expect(mocks.get).toHaveBeenCalledTimes(1);
+  });
+
+  it("pages the alerts on their own, keeping the trips' place (REQ-359 T)", async () => {
+    mocks.get.mockImplementation(async (path: string) =>
+      path.endsWith("/alerts")
+        ? {
+            data: {
+              items: Array.from({ length: 50 }, (_, index) => ({
+                id: `alert-${index}`,
+                kind: "business_health",
+                detail: { check: "email_unavailable" },
+                created_at: new Date().toISOString(),
+              })),
+              total: 120,
+            },
+          }
+        : { data: { items: [], total: 0 } },
+    );
+    render(await SystemPage(props({ alerts_offset: "50", offset: "25", driver_profile_id: "d1" })));
+    expect(queryOf("/api/v1/admin/payouts/automatic/alerts")).toMatchObject({
+      limit: 50,
+      offset: 50,
+    });
+    const health = screen.getByRole("region", { name: "System health alerts" });
+    const pager = within(within(health).getByRole("navigation", { name: "Pagination" }));
+    expect(pager.getByText("Page 2 of 3 · 120 total")).toBeVisible();
+    const next = pager.getByRole("link", { name: /Next/ }).getAttribute("href")!;
+    expect(next).toContain("alerts_offset=100");
+    expect(next).toContain("offset=25");
+    expect(next).toContain("driver_profile_id=d1");
   });
 
   it("says when there are no alerts and when they cannot be read", async () => {

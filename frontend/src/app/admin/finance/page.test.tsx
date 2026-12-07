@@ -75,8 +75,15 @@ describe("Finance Dashboard", () => {
       "href",
       "/admin/finance/payouts?tab=paid&month=this",
     );
+    // Earned, not yet paid: no list holds exactly this total, so it opens nothing.
+    expect(cash.getByText("Earned, not yet paid")).toBeVisible();
     expect(cash.getByText("₦90,000.00").closest("a")).toBeNull();
-    expect(cash.getByText("Earned and not yet paid; ₦40,000.00 of it on hold.")).toBeVisible();
+    expect(cash.getByText("₦40,000.00 of it on hold.")).toBeVisible();
+    // Each linked tile has the one link look; the plain one has none.
+    expect(cash.getByText("₦90,000.00").closest(".staff-figure")).not.toHaveAttribute("data-link");
+    expect(
+      cash.getByRole("link", { name: /₦300,000.00/ }).closest(".staff-figure"),
+    ).toHaveAttribute("data-link");
     expect(cash.getByText(/^Advertiser payments recorded since 1 [A-Z][a-z]{2}\.$/)).toBeVisible();
   });
 
@@ -201,9 +208,10 @@ describe("Finance Dashboard", () => {
     await open();
     const inward = within(screen.getByRole("region", { name: /Money in/ }));
     expect(screen.getByRole("heading", { name: "Money in 14 waiting" })).toBeVisible();
+    // Funding work's full list is Advertiser payments' Funding tab.
     expect(inward.getByRole("link", { name: "Paused by budget (14)" })).toHaveAttribute(
       "href",
-      "/admin/finance?source=budget_paused",
+      "/admin/finance/payments?tab=funding&show=budget-paused",
     );
   });
 

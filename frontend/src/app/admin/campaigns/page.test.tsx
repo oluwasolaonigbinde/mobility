@@ -23,7 +23,7 @@ const campaign = {
   start_at: "2026-09-01T00:00:00Z",
   end_at: "2026-10-01T00:00:00Z",
   created_at: "2026-08-20T00:00:00Z",
-  job_counts: { active: 3 },
+  job_counts: { offered: 0, accepted: 1, active: 4, running: 3 },
 };
 const page = async (query: Record<string, string> = {}) =>
   resolveServerTree(await CampaignsPage({ searchParams: Promise.resolve(query) }));
@@ -138,7 +138,7 @@ it.each([
     "href",
     `/admin/campaigns?${tab === "active" ? "" : `tab=${tab}&`}q=Wuse&offset=50`,
   );
-  expect(screen.getByRole("columnheader", { name: "Cars" })).toBeVisible();
+  expect(screen.getByRole("columnheader", { name: "Cars on jobs" })).toBeVisible();
 });
 
 it("lists finished and cancelled campaigns under Ended, newest first, with their status", async () => {
@@ -180,7 +180,7 @@ it("lists finished and cancelled campaigns under Ended, newest first, with their
   ]);
   expect(within(rows[0]!).getByText("Cancelled")).toBeVisible();
   expect(within(rows[1]!).getByText("Finished")).toBeVisible();
-  expect(screen.queryByRole("columnheader", { name: "Cars" })).toBeNull();
+  expect(screen.queryByRole("columnheader", { name: "Cars on jobs" })).toBeNull();
 });
 
 it("leaves To decide out for a login that decides neither campaigns nor changes", async () => {
@@ -211,9 +211,10 @@ it("waits from the submitted time, not from when the draft was started", async (
   expect(screen.getByText("3 days")).toBeVisible();
 });
 
-it("shows cars on jobs without wrapping the count, named on a phone row", async () => {
+it("shows cars on running jobs without wrapping the count, named on a phone row", async () => {
   render(await page({ tab: "active" }));
-  const cell = screen.getByRole("cell", { name: "3 cars" });
+  // The running-job rule (4 jobs stored Active, 3 on a running campaign): the record's count.
+  const cell = screen.getByRole("cell", { name: "3 cars on jobs" });
   expect(cell.querySelector("span")).toHaveClass("staff-num");
   expect(screen.getByRole("table")).toHaveAttribute("data-stack", "rows");
 });

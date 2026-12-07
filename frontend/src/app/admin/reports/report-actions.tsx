@@ -3,6 +3,17 @@
 import { useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 
+/**
+ * Re-run refusals the server gives a reason for, in staff words. Trying again gives the same
+ * answer, so each says what is missing; any other refusal keeps the general message.
+ */
+export const RERUN_REFUSALS: Record<string, string> = {
+  REPORT_NOT_DUE:
+    "No report is due yet, or its daily figures aren't ready. Re-run works once the first weekly or final report is due and its figures are in.",
+  REPORT_REQUEST_CONFLICT: "This request was already used for another report. Refresh the page.",
+  CAMPAIGN_NOT_FOUND: "This campaign can't be found. Refresh the page.",
+};
+
 function subscribeToStorage(callback: () => void) {
   window.addEventListener("storage", callback);
   return () => window.removeEventListener("storage", callback);
@@ -53,6 +64,9 @@ export function RerunReportForm({ campaignId, staffId }: { campaignId: string; s
           } catch {
             /* optional */
           }
+          // A refusal with a known reason is certain: nothing was requested, and it says why.
+          const code = body?.error?.code;
+          if (code && Object.hasOwn(RERUN_REFUSALS, code)) throw new Error(RERUN_REFUSALS[code]);
         }
         throw new Error("We couldn't confirm this request. Check the list before trying again.");
       }

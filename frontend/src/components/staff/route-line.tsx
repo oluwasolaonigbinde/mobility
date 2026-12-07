@@ -49,7 +49,10 @@ export function RouteLine({
                 <span className="staff-stop-count">{stop.count}</span>
               )
             ) : null}
-            <span className="staff-stop-name">{stop.name}</span>
+            <span className="staff-stop-name">
+              {stop.name}
+              {stop.href ? <PortalIcon name="arrow" /> : null}
+            </span>
             {stop.note ? <span className="staff-stop-note">{stop.note}</span> : null}
           </>
         );

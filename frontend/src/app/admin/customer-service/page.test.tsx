@@ -222,7 +222,7 @@ describe("Inbox · Complaints", () => {
     expect(screen.getByRole("dialog", { name: "Resolve without replying?" })).toBeVisible();
   });
 
-  it("names a company's login, live campaigns and what it owes", async () => {
+  it("names a company's status, live campaigns and what it owes", async () => {
     replies["/complaints"] = () =>
       list([
         summary({
@@ -248,7 +248,12 @@ describe("Inbox · Complaints", () => {
         reference_label: "Marula Kitchens",
       });
     replies["/advertiser-organizations/{organization_id}"] = () => ({
-      login: { status: "expired", email: "a@marula.ng", invite_expires_at: null },
+      login: {
+        status: "invited",
+        company_status: "invited",
+        email: "a@marula.ng",
+        invite_expires_at: "2026-12-05T10:00:00Z",
+      },
       campaigns: { active: 2 },
       owing: [{ currency: "NGN", amount: "150000.00" }],
     });
@@ -263,7 +268,9 @@ describe("Inbox · Complaints", () => {
       "/admin/campaigns/c1",
     );
     expect(pane.getByText("Billing")).toBeVisible();
-    expect(pane.getByText("Invite expired")).toBeVisible();
+    expect(pane.getByText("Status", { selector: "dt" }).nextElementSibling).toHaveTextContent(
+      "Invite sent until Sat 5 Dec",
+    );
     expect(pane.getByText("2")).toBeVisible();
     expect(pane.getByText("₦150,000.00")).toBeVisible();
   });

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { PortalIcon } from "@/components/brand/portal-icon";
 import { ActionDialog } from "@/components/staff/action-dialog";
+import { Chip } from "@/components/staff/chips";
 import { DataTable, TableToolbar } from "@/components/staff/data-table";
 import { Empty, Unavailable } from "@/components/staff/states";
 import { Pagination } from "@/components/ui/pagination";
@@ -9,10 +10,11 @@ import { createApiClient } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
 import { getSessionToken } from "@/lib/auth/session";
 import { formatMoney } from "@/lib/format";
-import { loginWords } from "@/lib/staff/companies";
-import { offsetOf, searchOf } from "@/lib/staff/query";
+import { COMPANY_STATUS, companyStatus, inviteEnds } from "@/lib/staff/companies";
+import { NONE } from "@/lib/staff/none";
+import { offsetOf, oneOf, searchOf } from "@/lib/staff/query";
 import { inviteDialog } from "./invite";
-import { companiesHref, type CompaniesQuery } from "./query";
+import { companiesHref, LOGIN_FILTERS, SORTS, type CompaniesQuery } from "./query";
 
 type Company = components["schemas"]["AdminOrganizationListItemRead"];
 
@@ -25,7 +27,11 @@ const companyLink = (row: Company) => (
   </Link>
 );
 
-/** Every company, with its login and what it owes; those needing an invite come first. */
+/**
+ * Every company in one table: its primary contact, its status word, its running campaigns,
+ * what it owes, and the invite it waits for. The menu's "needs an invite" number opens this
+ * list filtered to exactly those companies.
+ */
 export async function CompanyList({
   query,
   canManage,
@@ -34,51 +40,104 @@ export async function CompanyList({
   canManage: boolean;
 }) {
   const q = searchOf(query.q);
+  const login = oneOf(LOGIN_FILTERS, query.login);
+  const sort = oneOf(
+    SORTS.map((item) => item.value),
+    query.sort,
+  );
   const offset = offsetOf(query.offset);
-  const api = createApiClient(await getSessionToken());
-  const read = (login: "needs_invite" | undefined, from: number) =>
-    api
-      .GET("/api/v1/admin/advertiser-organizations", {
-        params: { query: { q: login ? undefined : q, login, limit: PAGE, offset: from } },
-      })
-      .then(({ data }) => data)
-      .catch(adminValueFailure);
-  // The invite block shows only on the first, unsearched page.
-  const first = !q && !offset;
-  const [page, waiting] = await Promise.all([
-    read(undefined, offset),
-    first ? read("needs_invite", 0) : undefined,
-  ]);
+  const values = { q, login, sort };
+  const page = await createApiClient(await getSessionToken())
+    .GET("/api/v1/admin/advertiser-organizations", {
+      params: { query: { q, login, sort, limit: PAGE, offset } },
+    })
+    .then(({ data }) => data)
+    .catch(adminValueFailure);
   return (
     <>
-      {waiting?.items.length ? (
-        <NeedsInvite companies={waiting.items} total={waiting.total} canManage={canManage} />
-      ) : null}
-      <div>
-        <TableToolbar
-          label="Find companies"
-          q={q ?? ""}
-          searchLabel="Search"
-          clearHref={q ? companiesHref({}) : undefined}
-        />
-      </div>
+      <TableToolbar
+        label="Find companies"
+        q={q ?? ""}
+        searchLabel="Search"
+        placeholder="Company or contact"
+        filters={[
+          {
+            name: "login",
+            label: "Status",
+            value: login ?? "",
+            options: [
+              { value: "", label: "All" },
+              { value: "needs_invite", label: "Needs an invite" },
+              ...LOGIN_FILTERS.filter((value) => value !== "needs_invite").map((value) => ({
+                value,
+                label: COMPANY_STATUS[value].label,
+              })),
+            ],
+          },
+          {
+            name: "sort",
+            label: "Sort",
+            value: sort ?? "",
+            phone: "more",
+            options: SORTS.map((item, index) => ({
+              value: index === 0 ? "" : item.value,
+              label: item.label,
+            })),
+          },
+        ]}
+        clearHref={q || login || sort ? companiesHref({}) : undefined}
+      />
       <section className="staff-surface" aria-label="Companies">
         {!page ? (
-          <Unavailable retryHref={companiesHref({ q, offset: String(offset) })} />
+          <Unavailable retryHref={companiesHref({ ...values, offset: String(offset) })} />
         ) : (
           <DataTable<Company>
             caption="Companies"
             rows={page.items}
             rowKey={(row) => row.id}
             stack="rows"
-            empty={<Empty>{q ? `No match for "${q}".` : "No companies."}</Empty>}
+            empty={
+              <Empty>
+                {q
+                  ? `No match for "${q}".`
+                  : login === "needs_invite"
+                    ? "No company needs an invite."
+                    : login
+                      ? "No companies with this status."
+                      : "No companies."}
+              </Empty>
+            }
             columns={[
               { key: "company", header: "Company", cell: companyLink },
               {
-                key: "login",
-                header: "Login",
+                key: "contact",
+                header: "Primary contact",
                 cell: (row) =>
-                  row.status === "active" ? loginWords(row.login) : "Company suspended",
+                  row.operational_contact_name || row.operational_contact_email ? (
+                    <span className="grid">
+                      <span>{row.operational_contact_name ?? row.operational_contact_email}</span>
+                      {row.operational_contact_name && row.operational_contact_email ? (
+                        <span className="staff-sub">{row.operational_contact_email}</span>
+                      ) : null}
+                    </span>
+                  ) : (
+                    NONE
+                  ),
+              },
+              {
+                key: "login",
+                header: "Status",
+                phone: "amount",
+                cell: (row) => {
+                  const status = companyStatus(row.login);
+                  const ends = inviteEnds(row.login);
+                  return (
+                    <span className="grid justify-items-start gap-1 max-sm:justify-items-end">
+                      <Chip tone={status.tone}>{status.label}</Chip>
+                      {ends ? <span className="staff-sub">{ends}</span> : null}
+                    </span>
+                  );
+                },
               },
               {
                 key: "live",
@@ -110,6 +169,31 @@ export async function CompanyList({
                   );
                 },
               },
+              ...(canManage
+                ? [
+                    {
+                      key: "actions",
+                      header: "Actions",
+                      align: "end" as const,
+                      // Send invite while none was sent, Send invite again once it ran out;
+                      // nothing while an invite can still be used.
+                      cell: (row: Company) =>
+                        ["none", "expired"].includes(row.login.company_status) ? (
+                          <ActionDialog
+                            {...inviteDialog(
+                              row.id,
+                              row.login,
+                              row.login.email ??
+                                row.operational_contact_email ??
+                                row.billing_email ??
+                                "",
+                            )}
+                            className="staff-btn staff-btn-secondary staff-btn-small"
+                          />
+                        ) : null,
+                    },
+                  ]
+                : []),
             ]}
           />
         )}
@@ -119,74 +203,9 @@ export async function CompanyList({
           total={page.total}
           limit={PAGE}
           offset={offset}
-          hrefFor={(value) => companiesHref({ q, offset: String(value) })}
+          hrefFor={(value) => companiesHref({ ...values, offset: String(value) })}
         />
       ) : null}
     </>
-  );
-}
-
-/** Active companies with no login and no invite they can still use. */
-function NeedsInvite({
-  companies,
-  total,
-  canManage,
-}: {
-  companies: Company[];
-  total: number;
-  canManage: boolean;
-}) {
-  const more = total - companies.length;
-  return (
-    <section className="staff-invites" aria-labelledby="needs-invite">
-      <div className="staff-section-head">
-        <h2 id="needs-invite">Needs an invite</h2>
-      </div>
-      <div className="staff-surface">
-        <DataTable<Company>
-          caption="Companies that need an invite"
-          rows={companies}
-          rowKey={(row) => row.id}
-          stack="rows"
-          empty={null}
-          columns={[
-            { key: "company", header: "Company", cell: companyLink },
-            {
-              key: "login",
-              header: "Login",
-              cell: (row) =>
-                row.login.status === "none" ? "No invite sent yet" : loginWords(row.login),
-            },
-            ...(canManage
-              ? [
-                  {
-                    key: "actions",
-                    header: "Actions",
-                    align: "end" as const,
-                    cell: (row: Company) => (
-                      <ActionDialog
-                        {...inviteDialog(
-                          row.id,
-                          row.login,
-                          row.login.email ??
-                            row.operational_contact_email ??
-                            row.billing_email ??
-                            "",
-                        )}
-                      />
-                    ),
-                  },
-                ]
-              : []),
-          ]}
-        />
-      </div>
-      {more > 0 ? (
-        <p className="staff-sub mt-2">
-          {more === 1 ? "1 more company needs" : `${more} more companies need`} an invite. Search
-          the list below to find them.
-        </p>
-      ) : null}
-    </section>
   );
 }

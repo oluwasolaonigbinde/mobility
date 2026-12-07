@@ -71,6 +71,7 @@ const line = (over: Record<string, unknown> = {}) => ({
   failure_reason: null,
   retry_destination: null,
   retry_amount: null,
+  retry_blocked_by: null,
   check_available: false,
   ...over,
 });
@@ -182,6 +183,18 @@ describe("To pay", () => {
       new_bank_account: false,
     },
   ];
+
+  it("opens on By hand, the rows the automatic run will not pay, with All beside it", async () => {
+    await open();
+    const show = screen.getByRole("combobox", { name: "Show" });
+    expect(show).toHaveValue("");
+    expect(
+      within(show)
+        .getAllByRole("option")
+        .map((option) => option.textContent),
+    ).toEqual(["By hand", "All"]);
+    expect(screen.queryByText("Needs you")).toBeNull();
+  });
 
   it("lists one row per driver with why, and pays the chosen rows together", async () => {
     const bola = {
@@ -508,24 +521,66 @@ describe("Problems", () => {
       .filter(([path]) => String(path).endsWith(end))
       .map(([, options]) => options.params.query);
 
-  it("opens on failed payments only, with Retry where a checked account allows it", async () => {
+  it("lists failed payments, then other problems, on one page, each with its count", async () => {
     await open({ tab: "problems" });
-    const table = within(screen.getByRole("table", { name: "Failed payments" }));
-    expect(table.getAllByText("The bank returned it")).toHaveLength(2);
-    expect(table.getAllByRole("button", { name: "Retry" })).toHaveLength(1);
-    expect(table.getByRole("link", { name: "No checked bank account" })).toHaveAttribute(
-      "href",
-      "/admin/drivers/d2",
-    );
-    // Nothing from the other kinds is mixed in.
-    expect(table.queryByText("Still sending")).toBeNull();
-    expect(table.queryByText("Paid twice")).toBeNull();
+    const headings = screen
+      .getAllByRole("heading", { level: 2 })
+      .map((heading) => heading.textContent);
+    expect(headings).toEqual(["Failed payments 2", "Other problems 1"]);
+    const failed = within(screen.getByRole("table", { name: "Failed payments" }));
+    expect(failed.getAllByText("The bank returned it")).toHaveLength(2);
+    expect(failed.getAllByRole("button", { name: "Retry" })).toHaveLength(1);
+    expect(failed.queryByText("Paid twice")).toBeNull();
+    const other = within(screen.getByRole("table", { name: "Other problems" }));
+    expect(other.getByText("Paid twice")).toBeVisible();
+    expect(other.getByRole("button", { name: "Mark followed up" })).toBeVisible();
     expect(reads("/payout-lines")).toEqual([{ state: "failed", limit: 25, offset: 0 }]);
-    expect(reads("/automatic/alerts")).toEqual([]);
+    expect(reads("/automatic/alerts")).toEqual([
+      { department: "finance", alert_status: "open", oldest_first: true, limit: 25, offset: 0 },
+    ]);
+    // No Show filter: Still sending is the page's one other view.
+    expect(screen.queryByRole("combobox", { name: "Show" })).toBeNull();
     // The automatic run's unsent payments are their own line, in no count.
     expect(screen.getByText("3 payments weren't sent by the automatic run.")).toBeVisible();
     expect(screen.getByRole("button", { name: "Move to To pay" })).toBeVisible();
     expect(screen.queryByText(/paystack|batch|intent/i)).toBeNull();
+  });
+
+  it("makes the tab's number the two lists' totals together", async () => {
+    mocks.counts = { ...mocks.counts, failed_payments: 2, payment_alerts: 1 };
+    await open({ tab: "problems" });
+    expect(
+      within(screen.getByRole("navigation", { name: "Driver payouts" })).getByRole("link", {
+        name: /Problems/,
+      }),
+    ).toHaveTextContent("3");
+    expect(screen.getByRole("heading", { name: "Failed payments 2" })).toBeVisible();
+    expect(screen.getByRole("heading", { name: "Other problems 1" })).toBeVisible();
+  });
+
+  it("says why Retry is not offered, in the server's own words for it", async () => {
+    replies["/payout-lines"] = () => ({
+      items: [
+        line({ id: "h", status: "failed", retry_blocked_by: "trip_held" }),
+        line({ id: "r", status: "failed", retry_blocked_by: "pay_rechecking" }),
+        line({
+          id: "n",
+          driver_profile_id: "d2",
+          status: "failed",
+          retry_blocked_by: "no_checked_account",
+        }),
+      ],
+      total: 3,
+    });
+    await open({ tab: "problems" });
+    const failed = within(screen.getByRole("table", { name: "Failed payments" }));
+    expect(failed.getByText("Trip is held")).toBeVisible();
+    expect(failed.getByText("Pay is being rechecked")).toBeVisible();
+    expect(failed.getByRole("link", { name: "No checked bank account" })).toHaveAttribute(
+      "href",
+      "/admin/drivers/d2",
+    );
+    expect(failed.queryByRole("button", { name: "Retry" })).toBeNull();
   });
 
   it("offers Move to To pay only while automatic payouts are paused", async () => {
@@ -536,30 +591,22 @@ describe("Problems", () => {
     expect(screen.getByText("Pause automatic payouts to move them to To pay.")).toBeVisible();
   });
 
-  it("shows other problems and still sending as their own views", async () => {
-    await open({ tab: "problems", show: "alerts" });
-    let table = within(screen.getByRole("table", { name: "Other problems" }));
-    expect(table.getByText("Paid twice")).toBeVisible();
-    expect(table.getByRole("button", { name: "Mark followed up" })).toBeVisible();
-    expect(table.queryByText("The bank returned it")).toBeNull();
-    expect(reads("/automatic/alerts")).toEqual([
-      {
-        department: "finance",
-        alert_status: "open",
-        oldest_first: true,
-        limit: 25,
-        offset: 0,
-      },
-    ]);
-    expect(reads("/payout-lines")).toEqual([]);
-    document.body.innerHTML = "";
-    mocks.get.mockClear();
+  it("keeps Still sending as its own view, with Check now", async () => {
     await open({ tab: "problems", show: "sending" });
-    table = within(screen.getByRole("table", { name: "Still sending" }));
+    const table = within(screen.getByRole("table", { name: "Still sending" }));
     expect(table.getAllByRole("cell", { name: "Still sending" })).toHaveLength(2);
     expect(table.getAllByRole("button", { name: "Check now" })).toHaveLength(1);
     expect(reads("/payout-lines")).toEqual([{ state: "stuck", limit: 25, offset: 0 }]);
-    expect(screen.getByRole("combobox", { name: "Show" })).toHaveValue("sending");
+    expect(reads("/automatic/alerts")).toEqual([]);
+    const views = within(screen.getByRole("navigation", { name: "Problems" }));
+    expect(views.getByRole("link", { name: "Still sending" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    expect(views.getByRole("link", { name: "Failed and other problems" })).toHaveAttribute(
+      "href",
+      "/admin/finance/payouts?tab=problems",
+    );
   });
 
   it("shows the bank's reason and the provider's message where they were given", async () => {
@@ -593,76 +640,69 @@ describe("Problems", () => {
       total: 1,
     });
     await open({ tab: "problems" });
-    let table = within(screen.getByRole("table", { name: "Failed payments" }));
-    expect(table.getByText("Beneficiary account is dormant")).toBeVisible();
-    expect(table.queryByText("The bank returned it")).toBeNull();
-    document.body.innerHTML = "";
-    await open({ tab: "problems", show: "alerts" });
-    table = within(screen.getByRole("table", { name: "Other problems" }));
-    expect(table.getByText("Couldn't be sent")).toBeVisible();
+    const failed = within(screen.getByRole("table", { name: "Failed payments" }));
+    expect(failed.getByText("Beneficiary account is dormant")).toBeVisible();
+    expect(failed.queryByText("The bank returned it")).toBeNull();
+    const other = within(screen.getByRole("table", { name: "Other problems" }));
+    expect(other.getByText("Couldn't be sent")).toBeVisible();
     expect(
-      table.getByText(
+      other.getByText(
         "Your balance is not enough to fulfil this request. The pay is back in To pay.",
       ),
     ).toBeVisible();
-    expect(table.getByText("Driver payments")).toBeVisible();
+    expect(other.getByText("Driver payments")).toBeVisible();
     expect(screen.queryByText(/provider_refused|paystack/i)).toBeNull();
   });
 
-  it("opens on Other problems when no payment has failed", async () => {
-    mocks.counts = { ...mocks.counts, failed_payments: 0, payment_alerts: 2 };
-    await open({ tab: "problems" });
-    expect(screen.getByRole("table", { name: "Other problems" })).toBeVisible();
-    expect(screen.getByRole("combobox", { name: "Show" })).toHaveValue("alerts");
-    expect(reads("/payout-lines")).toEqual([]);
-    // Chosen by hand, the empty view still opens.
-    document.body.innerHTML = "";
-    replies["/payout-lines"] = () => ({ items: [], total: 0 });
-    await open({ tab: "problems", show: "failed" });
-    expect(screen.getByText("No failed payments.")).toBeVisible();
-  });
-
   it("opens exactly the rows each count links to", async () => {
-    for (const [source, caption, end] of [
-      ["failed_payments", "Failed payments", "/payout-lines"],
-      ["payment_alerts", "Other problems", "/automatic/alerts"],
+    for (const [source, caption] of [
+      ["failed_payments", "Failed payments"],
+      ["payment_alerts", "Other problems"],
     ] as const) {
       document.body.innerHTML = "";
-      mocks.get.mockClear();
       const href = new URL(WORK_SOURCES[source]!.href, "http://cardvert.test");
       expect(href.pathname).toBe("/admin/finance/payouts");
       await open(Object.fromEntries(href.searchParams));
-      expect(screen.getByRole("table", { name: caption })).toBeVisible();
-      const lists = mocks.get.mock.calls
-        .map(([path]) => String(path))
-        .filter((path) => path.endsWith("/payout-lines") || path.endsWith("/automatic/alerts"));
-      expect(lists.map((path) => path.endsWith(end))).toEqual([true]);
+      // Other problems is reached by its heading's anchor on the same page.
+      const table = screen.getByRole("table", { name: caption });
+      expect(table).toBeVisible();
+      if (href.hash) expect(document.getElementById(href.hash.slice(1))).toHaveTextContent(caption);
     }
-    expect(reads("/automatic/alerts")[0]).toMatchObject({ department: "finance" });
   });
 
-  it("pages each kind through its whole list, never cutting it short", async () => {
+  it("pages each list on its own, beyond one page, leaving the other where it was", async () => {
     replies["/payout-lines"] = (query) => ({
       items: [line({ id: `p${String(query.offset)}`, status: "failed" })],
       total: 60,
     });
-    await open({ tab: "problems", offset: "25" });
+    replies["/automatic/alerts"] = (query) => ({
+      items: [
+        {
+          id: `a${String(query.offset)}`,
+          kind: "duplicate_payment",
+          driver_name: "Tunde Bakare",
+          created_at: "2026-11-30T10:00:00Z",
+          detail: {},
+        },
+      ],
+      total: 250,
+    });
+    await open({ tab: "problems", failed_offset: "25", alerts_offset: "50" });
     expect(reads("/payout-lines")).toEqual([{ state: "failed", limit: 25, offset: 25 }]);
-    const pages = within(screen.getByRole("navigation", { name: "Pagination" }));
-    expect(pages.getByText("Page 2 of 3 · 60 total")).toBeVisible();
-    expect(pages.getByRole("link", { name: "Next →" })).toHaveAttribute(
+    expect(reads("/automatic/alerts")[0]).toMatchObject({ offset: 50 });
+    const [failedPages, alertPages] = screen.getAllByRole("navigation", { name: "Pagination" });
+    expect(within(failedPages!).getByText("Page 2 of 3 · 60 total")).toBeVisible();
+    expect(within(failedPages!).getByRole("link", { name: "Next →" })).toHaveAttribute(
       "href",
-      "/admin/finance/payouts?tab=problems&offset=50",
+      "/admin/finance/payouts?tab=problems&failed_offset=50&alerts_offset=50",
     );
-    document.body.innerHTML = "";
-    replies["/automatic/alerts"] = () => ({ items: [], total: 250 });
-    await open({ tab: "problems", show: "alerts" });
-    expect(
-      within(screen.getByRole("navigation", { name: "Pagination" })).getByRole("link", {
-        name: "Next →",
-      }),
-    ).toHaveAttribute("href", "/admin/finance/payouts?tab=problems&show=alerts&offset=25");
-    expect(screen.queryByText(/oldest 100/)).toBeNull();
+    expect(within(alertPages!).getByRole("link", { name: "Next →" })).toHaveAttribute(
+      "href",
+      "/admin/finance/payouts?tab=problems&failed_offset=25&alerts_offset=75",
+    );
+    // The headings count every page, not the rows shown.
+    expect(screen.getByRole("heading", { name: "Failed payments 60" })).toBeVisible();
+    expect(screen.getByRole("heading", { name: "Other problems 250" })).toBeVisible();
   });
 
   it("asks to send what Retry would send now, while the row shows what failed", async () => {
@@ -679,7 +719,9 @@ describe("Problems", () => {
       total: 1,
     });
     await open({ tab: "problems" });
-    expect(within(screen.getByRole("table")).getByText("₦10,000.00")).toBeVisible();
+    expect(
+      within(screen.getByRole("table", { name: "Failed payments" })).getByText("₦10,000.00"),
+    ).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
     const dialog = within(screen.getByRole("dialog"));
     expect(
@@ -702,36 +744,38 @@ describe("Problems", () => {
       total: 1,
     });
     await open({ tab: "problems" });
-    expect(within(screen.getByRole("table")).getByText("Emeka Nwankwo")).toBeVisible();
+    const failed = within(screen.getByRole("table", { name: "Failed payments" }));
+    expect(failed.getByText("Emeka Nwankwo")).toBeVisible();
     expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
   });
 
   it("shows no actions to a login without them", async () => {
     mocks.capabilities = [];
     await open({ tab: "problems" });
-    expect(within(screen.getByRole("table")).queryAllByRole("button")).toHaveLength(0);
+    for (const name of ["Failed payments", "Other problems"])
+      expect(within(screen.getByRole("table", { name })).queryAllByRole("button")).toHaveLength(0);
     expect(screen.queryByRole("button", { name: "Move to To pay" })).toBeNull();
   });
 
-  it("says each view's own empty, or Unavailable when its list can't be read", async () => {
+  it("says each list's own empty, or Unavailable when only that list can't be read", async () => {
     replies["/payout-lines"] = () => ({ items: [], total: 0 });
     replies["/automatic/alerts"] = () => ({ items: [], total: 0 });
     replies["/automatic/status"] = () => status;
     await open({ tab: "problems" });
     expect(screen.getByText("No failed payments.")).toBeVisible();
+    expect(screen.getByText("No other problems.")).toBeVisible();
+    expect(screen.getByRole("heading", { name: "Failed payments 0" })).toBeVisible();
     expect(screen.queryByText(/weren't sent/)).toBeNull();
-    for (const [show, empty] of [
-      ["alerts", "No other problems."],
-      ["sending", "Nothing is stuck sending."],
-    ]) {
-      document.body.innerHTML = "";
-      await open({ tab: "problems", show: show! });
-      expect(screen.getByText(empty!)).toBeVisible();
-    }
+    document.body.innerHTML = "";
+    await open({ tab: "problems", show: "sending" });
+    expect(screen.getByText("Nothing is stuck sending.")).toBeVisible();
     document.body.innerHTML = "";
     replies["/automatic/alerts"] = () => new Error("down");
-    await open({ tab: "problems", show: "alerts" });
+    await open({ tab: "problems" });
     expect(screen.getByRole("alert")).toHaveTextContent("Unavailable");
+    // The failed list still shows; the unread count is not shown as a number.
+    expect(screen.getByText("No failed payments.")).toBeVisible();
+    expect(screen.getByRole("heading", { name: "Other problems" })).toBeVisible();
   });
 });
 

@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import { workspaceAccess } from "@/components/staff/workspace-access";
 import { ViewTabs } from "@/components/ui/tabs";
 import { readSourceCounts, sourceCount } from "@/lib/staff/counts";
+import { sumSources } from "@/lib/staff/workspaces";
+import { Funding } from "./funding";
 import { Invoices } from "./invoices";
 import { PAYMENT_TABS, type PaymentQuery, type PaymentTab } from "./query";
 import { Quotations } from "./quotations";
@@ -27,13 +29,15 @@ export default async function AdvertiserPaymentsPage({
   const counts = await readSourceCounts();
   const href = (id: PaymentTab) =>
     `/admin/finance/payments${id === "quotations" ? "" : `?tab=${id}`}`;
-  // A tab with a count opens the view that lists exactly those rows.
-  const COUNTED: Partial<Record<PaymentTab, string>> = {
-    invoices: "to-issue",
-    received: "to-fund",
-  };
+  // Invoices with a count opens To issue, the view that lists exactly those rows.
   const tabHref = (id: PaymentTab, count: number | undefined) =>
-    count && COUNTED[id] ? `${href(id)}&show=${COUNTED[id]}` : href(id);
+    count && id === "invoices" ? `${href(id)}&show=to-issue` : href(id);
+  const tabCount = (sources: readonly string[]) =>
+    !sources.length
+      ? undefined
+      : sources.length === 1
+        ? sourceCount(counts, sources[0]!)
+        : sumSources(counts, sources);
   return (
     <>
       <header className="staff-head">
@@ -43,10 +47,10 @@ export default async function AdvertiserPaymentsPage({
         fit
         label="Advertiser payments"
         items={PAYMENT_TABS.map((item) => ({
-          href: tabHref(item.id, sourceCount(counts, item.sources[0])),
+          href: tabHref(item.id, tabCount(item.sources)),
           label: item.label,
           active: item.id === tab,
-          count: sourceCount(counts, item.sources[0]),
+          count: tabCount(item.sources),
         }))}
       />
       {tab === "quotations" ? (
@@ -57,6 +61,8 @@ export default async function AdvertiserPaymentsPage({
           canIssue={access.can("invoices.manage")}
           toIssueCount={sourceCount(counts, "to_invoice")}
         />
+      ) : tab === "funding" ? (
+        <Funding query={query} counts={counts} />
       ) : tab === "received" ? (
         <Received query={query} />
       ) : (

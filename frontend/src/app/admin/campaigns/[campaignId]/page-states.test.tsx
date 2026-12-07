@@ -163,10 +163,10 @@ it("says production is unavailable when the money read fails, and links waiting 
   routes["/api/v1/admin/campaign-change-requests/pending"] = { items: [], total: 2 };
   await page();
   expect(detail("Production")).toHaveTextContent("Unavailable");
-  expect(screen.getByRole("link", { name: "2 changes wait for a decision" })).toHaveAttribute(
-    "href",
-    `/admin/campaigns/${id}?tab=changes`,
-  );
+  // Each status is read on its own: changes to decide, and changes waiting for funding.
+  expect(
+    screen.getByRole("link", { name: "2 changes wait for a decision · 2 wait for funding" }),
+  ).toHaveAttribute("href", `/admin/campaigns/${id}?tab=changes`);
 });
 
 it("says a pause that is not for budget with the reason recorded", async () => {
@@ -279,10 +279,59 @@ it("asks for the job's readiness, and says when it could not be checked", async 
   expect(within(rows[1]!).queryByRole("button")).toBeNull();
 });
 
-it("says there are no cars yet, and that a failed jobs read is unavailable", async () => {
+it("counts changes to decide and changes waiting for funding apart (REQ-359 K8)", async () => {
+  setup();
+  const plain = mocks.get.getMockImplementation()!;
+  mocks.get.mockImplementation(
+    async (path: string, init?: { params?: { query?: { status?: string } } }) => {
+      if (path === "/api/v1/admin/campaign-change-requests/pending") {
+        const status = init?.params?.query?.status;
+        return {
+          data: {
+            items: [],
+            total: status === "pending_admin" ? 1 : status === "pending_funding" ? 3 : 0,
+          },
+        };
+      }
+      return plain(path, init);
+    },
+  );
+  await page();
+  expect(
+    screen.getByRole("link", { name: "1 change waits for a decision · 3 wait for funding" }),
+  ).toHaveAttribute("href", `/admin/campaigns/${id}?tab=changes`);
+});
+
+it("lists the current cars by default and every car under All (REQ-359 T)", async () => {
   setup();
   await page({ tab: "cars" });
+  const scopes = () =>
+    mocks.get.mock.calls
+      .filter(([path]) => path === "/api/v1/admin/campaign-assignments")
+      .map(([, init]) => (init as { params: { query: { scope?: string } } }).params.query.scope);
+  expect(scopes()).toContain("current");
+  const chips = screen.getByRole("navigation", { name: "Which cars" });
+  expect(within(chips).getByRole("link", { name: "Current" })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  expect(within(chips).getByRole("link", { name: "All" })).toHaveAttribute(
+    "href",
+    `/admin/campaigns/${id}?tab=cars&jobs=all`,
+  );
+  cleanup();
+  mocks.get.mockClear();
+  await page({ tab: "cars", jobs: "all" });
+  expect(scopes().every((scope) => scope !== "current")).toBe(true);
+});
+
+it("says there are no cars yet, and that a failed jobs read is unavailable", async () => {
+  setup();
+  await page({ tab: "cars", jobs: "all" });
   expect(screen.getByText("No cars yet.")).toBeVisible();
+  cleanup();
+  await page({ tab: "cars" });
+  expect(screen.getByText("No cars offered, booked or on the job.")).toBeVisible();
   cleanup();
   routes["/api/v1/admin/campaign-assignments"] = new Error("offline");
   await page({ tab: "cars" });

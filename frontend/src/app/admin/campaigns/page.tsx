@@ -338,13 +338,14 @@ async function ByStatus({
       : [
           {
             key: "cars",
-            header: "Cars",
+            // Cars on running jobs: the rule the record's "Cars on jobs" and the Overview use.
+            header: "Cars on jobs",
             align: "end" as const,
             cell: (campaign: Campaign) => (
               <span className="staff-num">
-                {campaign.job_counts.active}{" "}
+                {campaign.job_counts.running}{" "}
                 <span className="sm:hidden">
-                  {campaign.job_counts.active === 1 ? "car" : "cars"}
+                  {campaign.job_counts.running === 1 ? "car on a job" : "cars on jobs"}
                 </span>
               </span>
             ),

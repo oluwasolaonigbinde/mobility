@@ -32,6 +32,7 @@ const TABS = [
   { id: "all", label: "All" },
   { id: "tracking", label: "Tracking" },
   { id: "start", label: "Jobs to start" },
+  { id: "offers", label: "Offers" },
   { id: "inactive", label: "Inactive 7 days" },
   { id: "expired", label: "Approval expired" },
 ] as const;
@@ -63,7 +64,21 @@ export default async function CarsPage({
       })
       .then(({ data }) => data)
       .catch(adminValueFailure);
-  const [counts, start, inactive, expired] = await Promise.all([
+  // Offers not yet answered and not expired, on a campaign neither ended nor cancelled: the
+  // same rule as the Operations figure "Offers waiting", so the two always match.
+  const offers = api
+    .GET("/api/v1/admin/campaign-assignments", {
+      params: {
+        query: {
+          scope: "open_offers",
+          limit: tab.id === "offers" ? PAGE : 1,
+          offset: tab.id === "offers" ? offset : 0,
+        },
+      },
+    })
+    .then(({ data }) => data)
+    .catch(adminValueFailure);
+  const [counts, start, inactive, expired, open] = await Promise.all([
     readSourceCounts(),
     attention("jobs_to_start", tab.id === "start" ? PAGE : 1, tab.id === "start" ? offset : 0),
     attention("inactive_car", tab.id === "inactive" ? PAGE : 1, tab.id === "inactive" ? offset : 0),
@@ -72,6 +87,7 @@ export default async function CarsPage({
       tab.id === "expired" ? PAGE : 1,
       tab.id === "expired" ? offset : 0,
     ),
+    offers,
   ]);
   const href = (id: string, extra: Record<string, string> = {}) => {
     const query = new URLSearchParams(id === "all" ? extra : { tab: id, ...extra });
@@ -96,11 +112,13 @@ export default async function CarsPage({
               ? sourceCount(counts, "tracking_alerts")
               : item.id === "start"
                 ? countFigure(start?.total)
-                : item.id === "inactive"
-                  ? countFigure(inactive?.total)
-                  : item.id === "expired"
-                    ? countFigure(expired?.total)
-                    : undefined,
+                : item.id === "offers"
+                  ? countFigure(open?.total)
+                  : item.id === "inactive"
+                    ? countFigure(inactive?.total)
+                    : item.id === "expired"
+                      ? countFigure(expired?.total)
+                      : undefined,
         }))}
       />
       {tab.id === "all" ? (
@@ -116,6 +134,14 @@ export default async function CarsPage({
           canResolve={access.can("campaigns.operate")}
           offset={offset}
           hrefFor={(next) => href("tracking", next ? { offset: String(next) } : {})}
+        />
+      ) : tab.id === "offers" ? (
+        <Offers
+          page={open}
+          offset={offset}
+          retry={href("offers", offset ? { offset: String(offset) } : {})}
+          hrefFor={(next) => href("offers", next ? { offset: String(next) } : {})}
+          canWithdraw={canCancel}
         />
       ) : tab.id === "start" ? (
         <JobsToStart
@@ -324,6 +350,11 @@ async function Tracking({
     ) : null;
   return (
     <div className="grid gap-6">
+      {/* Two measures on one tab: the tab's number and the table are not the same count. */}
+      <p className="staff-note staff-surface">
+        The number on this tab counts open tracking alerts. The table lists every trip not reporting
+        its location now, whether or not an alert names it.
+      </p>
       {!alerts ? (
         <Unavailable retryHref={hrefFor(offset)}>Couldn&apos;t load alerts</Unavailable>
       ) : null}
@@ -428,6 +459,104 @@ async function Tracking({
         )}
       </section>
     </div>
+  );
+}
+
+function Offers({
+  page,
+  offset,
+  retry,
+  hrefFor,
+  canWithdraw,
+}: {
+  page: { items: Job[]; total: number } | undefined;
+  offset: number;
+  retry: string;
+  hrefFor: (offset: number) => string;
+  canWithdraw: boolean;
+}) {
+  if (!page) return <Unavailable retryHref={retry} />;
+  return (
+    <section className="staff-surface" aria-label="Offers">
+      <DataTable
+        caption="Offers waiting for an answer"
+        rows={page.items}
+        rowKey={(job) => job.id}
+        stack="rows"
+        empty={<Empty>No offers waiting for an answer.</Empty>}
+        columns={[
+          {
+            key: "driver",
+            header: "Driver",
+            cell: (job) => (
+              <Link
+                href={`/admin/drivers/${job.driver_profile_id}?tab=jobs`}
+                className="staff-row-link"
+              >
+                {job.driver_profile?.full_name ?? "Driver"}
+              </Link>
+            ),
+          },
+          { key: "car", header: "Car", cell: (job) => job.vehicle?.plate_number ?? NONE },
+          {
+            key: "campaign",
+            header: "Campaign",
+            cell: (job) => (
+              <Link href={`/admin/campaigns/${job.campaign_id}?tab=cars`} className="staff-link">
+                {job.campaign?.name ?? "Campaign"}
+              </Link>
+            ),
+          },
+          {
+            key: "sent",
+            header: "Sent",
+            cell: (job) => (
+              <span className="staff-num">
+                <span className="sm:hidden">Sent </span>
+                {shortDay(job.offered_at) ?? NONE}
+              </span>
+            ),
+          },
+          {
+            key: "expires",
+            header: "Expires",
+            cell: (job) =>
+              job.expires_at ? (
+                <span className="staff-num">
+                  <span className="sm:hidden">Expires </span>
+                  {shortDay(job.expires_at)}
+                </span>
+              ) : (
+                NONE
+              ),
+          },
+          ...(canWithdraw
+            ? [
+                {
+                  key: "actions",
+                  header: "Actions",
+                  align: "end" as const,
+                  // The campaign's Cars tab offers the same Withdraw offer.
+                  cell: (job: Job) => (
+                    <JobCancelDialog
+                      job={{
+                        id: job.id,
+                        status: job.status,
+                        driver: job.driver_profile?.full_name,
+                        plate: job.vehicle?.plate_number,
+                        campaign: job.campaign?.name,
+                      }}
+                    />
+                  ),
+                },
+              ]
+            : []),
+        ]}
+      />
+      <div className="px-4 pb-4 sm:px-6">
+        <Pagination total={page.total} limit={PAGE} offset={offset} hrefFor={hrefFor} />
+      </div>
+    </section>
   );
 }
 

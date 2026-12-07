@@ -48,6 +48,7 @@ export function DataTable<Row>({
   rowKey,
   empty,
   stack = "labels",
+  marked,
 }: {
   caption: string;
   columns: Column<Row>[];
@@ -56,6 +57,8 @@ export function DataTable<Row>({
   empty: ReactNode;
   /** On a phone: label beside each value, one compact line, or a two-line row. */
   stack?: "labels" | "compact" | "rows";
+  /** The row the person came to see (a link that named it): shown marked. */
+  marked?: (row: Row) => boolean;
 }) {
   if (!rows.length) return <>{empty}</>;
   const used = columns.filter(
@@ -82,7 +85,7 @@ export function DataTable<Row>({
       </thead>
       <tbody>
         {rows.map((row) => (
-          <tr key={rowKey(row)}>
+          <tr key={rowKey(row)} data-marked={marked?.(row) ? "" : undefined}>
             {used.map((column, index) => (
               <td
                 key={column.key}

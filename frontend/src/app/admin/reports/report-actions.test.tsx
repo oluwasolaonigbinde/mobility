@@ -61,3 +61,17 @@ it("keeps the general message for other refusals and lets a new request start", 
   expect(await screen.findByText(/We couldn't confirm this request/)).toBeVisible();
   expect(sessionStorage.getItem("campaign-report-rerun:staff:campaign")).toBeNull();
 });
+
+it("says why a report can't be re-run yet when the server gives the reason", async () => {
+  fetchMock.mockResolvedValueOnce(
+    Response.json({ error: { code: "REPORT_NOT_DUE", message: "x" } }, { status: 409 }),
+  );
+  render(<RerunReportForm campaignId="campaign" staffId="staff" />);
+  fireEvent.click(screen.getByRole("button", { name: "Re-run" }));
+  expect(
+    await screen.findByText(/No report is due yet, or its daily figures aren't ready/),
+  ).toBeVisible();
+  // Certain: nothing was requested, so a new request can start.
+  expect(screen.getByRole("button", { name: "Re-run" })).toBeEnabled();
+  expect(sessionStorage.getItem("campaign-report-rerun:staff:campaign")).toBeNull();
+});

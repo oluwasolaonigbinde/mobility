@@ -267,7 +267,7 @@ export const sources: Source[] = [
           "Raised",
           r.driver_name ?? "Automatic payouts",
           financeAlertWords(r.kind),
-          `${PAYOUTS}?tab=problems&show=alerts`,
+          `${PAYOUTS}?tab=problems#other-problems`,
           { value: r.amount, currency: r.currency },
         );
       },

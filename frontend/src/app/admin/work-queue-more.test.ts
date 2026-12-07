@@ -66,7 +66,7 @@ it("names a payment alert without a driver by what happened", async () => {
   expect(row).toEqual({
     name: "Automatic payouts",
     reason: "Payments need checking",
-    href: "/admin/finance/payouts?tab=problems&show=alerts",
+    href: "/admin/finance/payouts?tab=problems#other-problems",
   });
 });
 

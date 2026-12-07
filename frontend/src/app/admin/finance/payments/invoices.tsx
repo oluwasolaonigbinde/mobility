@@ -23,6 +23,10 @@ const money = (value: string | null | undefined, currency: string) => (
 /** Cancelled invoices keep their figures, but without the weight of a live amount. */
 const cancelled = (row: Invoice) => invoiceState(row.state).label === "Cancelled";
 
+/** The campaign's Money tab with this invoice open in its pop-up. */
+export const invoiceHref = (row: Pick<Invoice, "campaign_id" | "id">) =>
+  `/admin/campaigns/${row.campaign_id}?tab=money&invoice=${row.id}`;
+
 /** Issued invoices, the same columns wherever they are listed (here and on a company). */
 export function InvoiceTable({
   rows,
@@ -45,28 +49,25 @@ export function InvoiceTable({
           key: "invoice",
           header: "Invoice",
           cell: (row) => (
-            <Link
-              href={`/admin/campaigns/${row.campaign_id}?tab=money`}
-              className="staff-row-link font-medium whitespace-nowrap"
-            >
+            <Link href={invoiceHref(row)} className="staff-row-link font-medium whitespace-nowrap">
               {row.invoice_number ?? "Invoice"}
             </Link>
           ),
         },
-        ...(company
-          ? [
-              {
-                key: "company",
-                header: "Company",
-                // Not again when the campaign's name already starts with it.
-                cell: (row: Invoice) =>
-                  companyLine(row.campaign_name, row.organization_name) ?? (
-                    <span className="max-sm:hidden">{row.organization_name}</span>
-                  ),
-              },
-            ]
-          : []),
-        { key: "campaign", header: "Campaign", cell: (row) => row.campaign_name },
+        {
+          key: "campaign",
+          header: company ? "Company and campaign" : "Campaign",
+          // One two-line cell: the company, then its campaign; all information kept.
+          cell: (row: Invoice) =>
+            company ? (
+              <span className="grid">
+                <span>{row.organization_name}</span>
+                <span className="staff-sub">{row.campaign_name}</span>
+              </span>
+            ) : (
+              row.campaign_name
+            ),
+        },
         {
           key: "issued",
           header: "Issued",
@@ -88,7 +89,8 @@ export function InvoiceTable({
             // On a phone both amounts are one item on a line of their own, so they never split.
             <span className={`grid ${cancelled(row) ? "text-muted font-normal" : ""}`}>
               <span>
-                {money(row.gross_amount, row.currency)}
+                {/* The amount after credit and debit notes: the figure used everywhere. */}
+                {money(row.amount_after_notes, row.currency)}
                 <span className="sm:hidden">
                   {" total · "}
                   {money(row.paid_amount, row.currency)} paid

@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { PortalIcon } from "@/components/brand/portal-icon";
-import { DataTable, type Column } from "@/components/staff/data-table";
+import { DataTable } from "@/components/staff/data-table";
 import { FiguresBand } from "@/components/staff/figures-band";
 import { Empty, Unavailable } from "@/components/staff/states";
 import { workspaceAccess } from "@/components/staff/workspace-access";
@@ -10,11 +9,11 @@ import { adminValueFailure } from "@/lib/api/admin-read";
 import { createApiClient } from "@/lib/api/client";
 import { getSessionToken } from "@/lib/auth/session";
 import { readSourceCounts, sourceCount } from "@/lib/staff/counts";
-import { moneyFigure, shortDay, waitingFor } from "@/lib/staff/format";
-import { NONE } from "@/lib/staff/none";
+import { moneyFigure } from "@/lib/staff/format";
 import { offsetOf } from "@/lib/staff/query";
-import { WORK_SOURCES } from "@/lib/staff/workspaces";
-import { readOldestAcross, readQueueSource, type QueueTask } from "../work-queue";
+import { FUNDING_SOURCES, WORK_SOURCES } from "@/lib/staff/workspaces";
+import { readOldestAcross, readQueueSource } from "../work-queue";
+import { describe, ledger, oldestFirst, type Row } from "./ledger";
 
 export const metadata: Metadata = { title: "Dashboard" };
 
@@ -33,62 +32,11 @@ const MONEY_IN = [
 /** Problems list before everything else. */
 const PROBLEMS = new Set(["failed_payments", "payment_alerts"]);
 
-type Row = QueueTask & { source: string; name: string; reason: string; href: string };
-
-async function describe(source: string, tasks: QueueTask[]): Promise<Row[]> {
-  return Promise.all(tasks.map(async (task) => ({ ...task, ...(await task.describe()), source })));
-}
-const oldestFirst = (a: Row, b: Row) =>
-  Date.parse(a.at) - Date.parse(b.at) || a.key.localeCompare(b.key);
-
-/**
- * Money out mixes drivers' payments, payout alerts and bank checks: each row says which
- * kind it is. An automatic run's problem is dated, so it reads as past, not as automatic
- * payouts being off now.
- */
-function what(row: Row): string {
-  if (row.source === "failed_payments") return "Driver payment failed";
-  if (row.source === "to_pay") return row.reason.replace(/^To pay · /, "Driver payment to send · ");
-  if (row.source === "payment_alerts") {
-    const words = row.reason.charAt(0).toLowerCase() + row.reason.slice(1);
-    // An alert with no driver is about payouts as a whole (a run, a batch or their health),
-    // not one payment; the date keeps it reading as something that happened then.
-    return row.name === "Automatic payouts"
-      ? `Payouts alert · ${words} on ${shortDay(row.at)}`
-      : `Driver payment · ${words}`;
-  }
-  return row.reason;
-}
-
-/** One ledger for every money list: who, what, how long it has waited, and the amount. */
-const ledger = (now: Date): Column<Row>[] => [
-  {
-    key: "name",
-    header: "Name",
-    cell: (row) => (
-      <Link href={row.href} className="staff-row-link font-medium">
-        {row.name}
-      </Link>
-    ),
-  },
-  { key: "what", header: "What", cell: what },
-  {
-    key: "waiting",
-    header: "Waiting",
-    cell: (row) => <span className="staff-num">{waitingFor(row.at, now)}</span>,
-  },
-  {
-    key: "amount",
-    header: "Amount",
-    align: "end",
-    cell: (row) =>
-      row.amount ? (
-        <span className="staff-num">{moneyFigure(row.amount.value, row.amount.currency)}</span>
-      ) : (
-        NONE
-      ),
-  },
-];
+/** Funding work lives on Advertiser payments' Funding tab; every other kind lists here in full. */
+const seeAllHref = (source: string) =>
+  (FUNDING_SOURCES as readonly string[]).includes(source)
+    ? WORK_SOURCES[source]!.href
+    : `/admin/finance?source=${source}`;
 
 /** "1 Dec": the start of this month in Nigeria. */
 function monthStart(now = new Date()) {
@@ -123,17 +71,9 @@ export default async function FinanceDashboard({
     selected ? readQueueSource(selected, PAGE, offset) : undefined,
   ]);
 
-  const money = (value: string | null | undefined, href?: string) => {
+  const money = (value: string | null | undefined) => {
     const text = moneyFigure(value);
-    if (text === undefined) return undefined;
-    return href ? (
-      <Link href={href}>
-        <span className="staff-num">{text}</span>
-        <PortalIcon name="arrow" />
-      </Link>
-    ) : (
-      <span className="staff-num">{text}</span>
-    );
+    return text === undefined ? undefined : <span className="staff-num">{text}</span>;
   };
   const onHold = moneyFigure(figures?.owed_to_drivers_on_hold);
   const month = monthStart();
@@ -149,35 +89,30 @@ export default async function FinanceDashboard({
         figures={[
           {
             label: "Received this month",
-            value: money(
-              figures?.received_this_month,
-              "/admin/finance/payments?tab=received&month=this",
-            ),
+            value: money(figures?.received_this_month),
+            href: "/admin/finance/payments?tab=received&month=this",
             note: `Advertiser payments recorded since ${month}.`,
           },
           {
             label: "Owed by advertisers",
-            value: money(
-              figures?.owed_by_advertisers,
-              "/admin/finance/payments?tab=invoices&state=owing",
-            ),
+            value: money(figures?.owed_by_advertisers),
+            href: "/admin/finance/payments?tab=invoices&state=owing",
             note: "Issued invoices not yet paid.",
           },
           {
             label: "Paid to drivers this month",
-            value: money(
-              figures?.paid_to_drivers_this_month,
-              "/admin/finance/payouts?tab=paid&month=this",
-            ),
+            value: money(figures?.paid_to_drivers_this_month),
+            href: "/admin/finance/payouts?tab=paid&month=this",
             note: `Payments the bank confirmed since ${month}.`,
           },
           {
-            label: "Owed to drivers",
+            // No list holds exactly this total (To pay nets money owed back), so it stays plain.
+            label: "Earned, not yet paid",
             value: money(figures?.owed_to_drivers),
             note:
               onHold && Number(figures?.owed_to_drivers_on_hold) > 0
-                ? `Earned and not yet paid; ${onHold} of it on hold.`
-                : "Earned and not yet paid.",
+                ? `${onHold} of it on hold.`
+                : undefined,
           },
         ]}
       />
@@ -293,11 +228,7 @@ async function WaitingList({
             <span className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
               <span>See all waiting:</span>
               {more.map((item) => (
-                <Link
-                  key={item.source}
-                  href={`/admin/finance?source=${item.source}`}
-                  className="staff-link"
-                >
+                <Link key={item.source} href={seeAllHref(item.source)} className="staff-link">
                   {/* One piece of text: the link's flex gap would split "(12)". */}
                   <span>
                     {WORK_SOURCES[item.source]!.label} (

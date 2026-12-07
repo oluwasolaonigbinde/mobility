@@ -18,7 +18,7 @@ import { Facts, Panel } from "@/components/staff/review-layout";
 import { RouteLine, type Stop } from "@/components/staff/route-line";
 import { Empty, Unavailable } from "@/components/staff/states";
 import { Pagination } from "@/components/ui/pagination";
-import { ViewTabs } from "@/components/ui/tabs";
+import { FilterChips, ViewTabs } from "@/components/ui/tabs";
 import { jobBlocker } from "@/lib/assignments/start-message";
 import { adminValueFailure } from "@/lib/api/admin-read";
 import { createApiClient } from "@/lib/api/client";
@@ -119,6 +119,12 @@ type Query = {
   city?: string;
   /** An advertiser's cancellation request Operations opened this page from. */
   request?: string;
+  /** Money tab: the invoice a list linked to, opened in its pop-up. */
+  invoice?: string;
+  /** Money tab: the payment Received linked to, marked at the top of Payments. */
+  payment?: string;
+  /** Cars tab: "all" lists every job; otherwise only current ones. */
+  jobs?: string;
 };
 
 export default async function CampaignPage({
@@ -355,6 +361,7 @@ export default async function CampaignPage({
           here={here}
           find={query.find === "1" && [primary, ...more].includes("find_cars")}
           city={query.city?.trim().slice(0, 128) || undefined}
+          all={query.jobs === "all"}
         />
       ) : tab === "artwork" ? (
         <ArtworkTab
@@ -388,6 +395,8 @@ export default async function CampaignPage({
           commercial={commercial}
           access={access}
           rules={() => readPayoutRules(campaignId)}
+          invoiceId={query.invoice && UUID.test(query.invoice) ? query.invoice : undefined}
+          paymentId={query.payment && UUID.test(query.payment) ? query.payment : undefined}
         />
       ) : (
         <section className="staff-surface" aria-label="Activity">
@@ -426,19 +435,23 @@ async function Overview({
   campaign: Campaign;
   commercial: components["schemas"]["AdminCampaignCommercialRead"] | undefined;
 }) {
-  const [onJobs, changes] = await Promise.all([
-    api
-      .GET("/api/v1/admin/campaign-assignments", {
-        params: { query: { campaign_id: campaign.id, status: "active", limit: 1 } },
-      })
-      .then(({ data }) => data?.total)
-      .catch(adminValueFailure),
+  const waitingChanges = (status: "pending_admin" | "pending_funding") =>
     api
       .GET("/api/v1/admin/campaign-change-requests/pending", {
-        params: { query: { campaign_id: campaign.id, limit: 1 } },
+        params: { query: { campaign_id: campaign.id, status, limit: 1 } },
+      })
+      .then(({ data }) => data?.total)
+      .catch(adminValueFailure);
+  const [onJobs, toDecide, toFund] = await Promise.all([
+    // Cars on running jobs: the same rule as the Overview's "of N cars on running jobs".
+    api
+      .GET("/api/v1/admin/campaign-assignments", {
+        params: { query: { campaign_id: campaign.id, scope: "running", limit: 1 } },
       })
       .then(({ data }) => data?.total)
       .catch(adminValueFailure),
+    waitingChanges("pending_admin"),
+    waitingChanges("pending_funding"),
   ]);
   const day = campaignDay(campaign.start_at, campaign.end_at, campaign.status);
   const items: { label: string; value: ReactNode }[] = [
@@ -491,10 +504,18 @@ async function Overview({
               : null}
           </section>
         ) : null}
-        {changes ? (
+        {toDecide || toFund ? (
+          // A decision is Operations'; funding is Finance's: counted apart.
           <section className="staff-surface staff-note">
             <Link href={`/admin/campaigns/${campaign.id}?tab=changes`} className="staff-link">
-              {plural(changes, "change waits", "changes wait")} for a decision
+              {[
+                toDecide
+                  ? `${plural(toDecide, "change waits", "changes wait")} for a decision`
+                  : "",
+                toFund ? `${toFund} ${toFund === 1 ? "waits" : "wait"} for funding` : "",
+              ]
+                .filter(Boolean)
+                .join(" · ")}
             </Link>
           </section>
         ) : null}
@@ -517,6 +538,7 @@ async function CarsTab({
   here,
   find,
   city,
+  all,
 }: {
   api: Api;
   campaign: Campaign;
@@ -525,6 +547,8 @@ async function CarsTab({
   here: string;
   find: boolean;
   city?: string;
+  /** Every job ever offered; otherwise Current (offered, accepted or running), decided by the server. */
+  all: boolean;
 }) {
   const canJobs = access.can("assignments.manage");
   const canPhotos = access.can("installation.review");
@@ -533,7 +557,14 @@ async function CarsTab({
     api
       .GET("/api/v1/admin/campaign-assignments", {
         // While Find cars is open, the page number belongs to its list.
-        params: { query: { campaign_id: campaign.id, limit: PAGE, offset: find ? 0 : offset } },
+        params: {
+          query: {
+            campaign_id: campaign.id,
+            ...(all ? {} : { scope: "current" as const }),
+            limit: PAGE,
+            offset: find ? 0 : offset,
+          },
+        },
       })
       .then(({ data }) => data)
       .catch(adminValueFailure),
@@ -684,6 +715,13 @@ async function CarsTab({
       {canPhotos && !photos ? (
         <Unavailable retryHref={here}>Couldn&apos;t load photos to review</Unavailable>
       ) : null}
+      <FilterChips
+        label="Which cars"
+        items={[
+          { href: `${root}?tab=cars`, label: "Current", active: !all },
+          { href: `${root}?tab=cars&jobs=all`, label: "All", active: all },
+        ]}
+      />
       <section className="staff-surface" aria-label="Cars">
         {!page ? (
           <Unavailable retryHref={here} />
@@ -694,14 +732,17 @@ async function CarsTab({
               rows={page.items}
               rowKey={(job) => job.id}
               columns={columns}
-              empty={<Empty>No cars yet.</Empty>}
+              stack="rows"
+              empty={
+                <Empty>{all ? "No cars yet." : "No cars offered, booked or on the job."}</Empty>
+              }
             />
             <div className="px-4 pb-4 sm:px-6">
               <Pagination
                 total={page.total}
                 limit={PAGE}
                 offset={find ? 0 : offset}
-                hrefFor={(next) => `${root}?tab=cars&offset=${next}`}
+                hrefFor={(next) => `${root}?tab=cars${all ? "&jobs=all" : ""}&offset=${next}`}
               />
             </div>
           </>

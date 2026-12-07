@@ -29,6 +29,7 @@ import { requireStaff } from "@/lib/staff/access";
 import { readActivity } from "@/lib/staff/activity";
 import { CAMPAIGN_STATUS } from "@/lib/staff/campaign-status";
 import { shortDay, waitingFor } from "@/lib/staff/format";
+import { companyStatus, inviteEnds } from "@/lib/staff/companies";
 import { offsetOf } from "@/lib/staff/query";
 import { companyActions, type CompanyAction } from "@/lib/staff/record-actions";
 import { readAdvertiserCompany } from "../../entity-reads";
@@ -53,24 +54,6 @@ type Tab = (typeof TABS)[number]["id"];
 const PAGE = 25;
 /** Shown as buttons, the main one last; the rest go under More only when there are three or more. */
 const NAMED: CompanyAction[] = ["edit_details", "edit_billing", "send_invite", "restore"];
-
-/** One status in words: the company's, or its login's while the company is active. */
-function statusOf(record: CompanyRecord): { label: string; tone?: "green" | "red" } {
-  if (record.status === "suspended") return { label: "Suspended", tone: "red" };
-  if (record.status !== "active") return { label: "Disabled" };
-  switch (record.login.status) {
-    case "active":
-      return { label: "Active", tone: "green" };
-    case "suspended":
-      return { label: "Suspended", tone: "red" };
-    case "invited":
-      return { label: "Invited, not signed in yet" };
-    case "expired":
-      return { label: "Invite expired" };
-    default:
-      return { label: "No login yet" };
-  }
-}
 
 /**
  * A login that has never worked: nothing but details and the invite to show. A login
@@ -162,8 +145,9 @@ export default async function CompanyPage({
         return dialog ? [{ kind: "dialog" as const, ...dialog }] : [];
       })
     : [];
-  const status = statusOf(record);
-  const until = record.login.status === "invited" ? shortDay(record.login.invite_expires_at) : null;
+  // The same status word as the Companies list: the company's state, then its login's.
+  const status = companyStatus(record.login);
+  const ends = inviteEnds(record.login);
   const tabHref = (id: Tab) => (id === "overview" ? root : `${root}?tab=${id}`);
 
   return (
@@ -172,7 +156,7 @@ export default async function CompanyPage({
         back={backFallback("company", access.departments)}
         title={record.name}
         status={<Chip tone={status.tone}>{status.label}</Chip>}
-        sub={until ? `Invite sent, valid until ${until}` : undefined}
+        sub={ends}
         primary={
           buttons.length || moreItems.length ? (
             <>
