@@ -285,9 +285,6 @@ async def _uncovered_cash(session: AsyncSession, terms_ids: list[UUID]) -> dict[
     return {terms_id: Decimal(total or 0) for terms_id, total in rows.tuples()}
 
 
-INVOICE_STATES = ("owing", "part_paid", "paid", "cancelled", "void")
-
-
 def invoice_state(invoice_status: str, payment_status: str) -> str:
     """An invoice's one staff state (REQ-358 A9): the Invoices list's rows and filter
     and the campaign Money tab's chip all take it from here."""

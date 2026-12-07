@@ -6,8 +6,9 @@ from decimal import Decimal
 from uuid import UUID
 
 from fastapi import status
-from sqlalchemy import ColumnElement, exists, func, select
+from sqlalchemy import exists, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import InstrumentedAttribute
 
 from app.core.config import Settings
 from app.core.errors import AppError
@@ -82,7 +83,9 @@ def correction_day_has_no_trips() -> AppError:
     )
 
 
-def correctable_trip_exists(campaign_id: ColumnElement | UUID, *, lagos_day: date | None = None):
+def correctable_trip_exists(
+    campaign_id: InstrumentedAttribute[UUID] | UUID, *, lagos_day: date | None = None
+):
     """A calculated trip a correction could reprice (REQ-358, D187): an ended or
     sealed trip of the campaign with a pay calculation, overlapping the Lagos day
     when one is given. The same trips `compute_payout_day_targets` prices, so the

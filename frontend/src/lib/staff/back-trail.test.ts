@@ -4,10 +4,12 @@ import {
   arriveNew,
   backFallback,
   emptyTrail,
+  markRefused,
   originOf,
   pageOf,
   pageTitle,
   parseTrail,
+  staffAddress,
   startBack,
   TRAIL_LIMIT,
   updateCurrent,
@@ -148,22 +150,99 @@ describe("the Back trail", () => {
     expect(originOf(fresh)).toBeUndefined();
   });
 
-  it("takes the latest entry with the same address when the router dropped an entry's id", () => {
+  it("gives the entry a Back link creates its own id, so each keeps its own scroll", () => {
+    const tab = browser();
+    tab.go(INVOICES);
+    let trail = updateCurrent(tab.trail, { scroll: 900 });
+    trail = arriveNew(trail, { how: "navigate" }, { id: "e2", address: MONEY, title: "C" }).trail;
+    trail = startBack(trail, "e1");
+    const back = arriveNew(trail, { how: "navigate" }, { id: "e3", address: INVOICES, title: "I" });
+    expect(back.id).toBe("e3");
+    expect(back.restore).toBe(900);
+    // Scrolling the new visit elsewhere leaves the first visit's place as it was.
+    const scrolled = updateCurrent(back.trail, { scroll: 40 });
+    expect(scrolled.entries.map((entry) => [entry.id, entry.scroll])).toEqual([
+      ["e1", 900],
+      ["e2", 0],
+      ["e3", 40],
+    ]);
+    expect(new Set(scrolled.entries.map((entry) => entry.id)).size).toBe(3);
+  });
+
+  it("recovers an entry whose id the router dropped only when its address is unique", () => {
     const tab = browser();
     tab.go(INVOICES);
     tab.go(MONEY);
     tab.go(DRIVER);
-    const { trail, id } = arriveNew(
+    const lost = { id: "lost", address: MONEY, title: "Campaign" };
+    const one = arriveNew(tab.trail, { how: "traverse" }, lost);
+    expect(one.id).toBe("e2");
+    expect(originOf(one.trail)?.address).toBe(INVOICES);
+
+    // The same campaign reached again from the driver: two entries share the address, so
+    // nothing says which one this is. No guessed origin: the fixed fallback.
+    tab.go(MONEY);
+    const two = arriveNew(tab.trail, { how: "traverse" }, lost);
+    expect(two.id).toBe("lost");
+    expect(originOf(two.trail)).toBeUndefined();
+  });
+
+  it("never leads Back to a page that said This belongs to", () => {
+    const tab = browser();
+    tab.go(INVOICES);
+    tab.go("/admin/administration");
+    const refused = markRefused(tab.trail, "/admin/administration");
+    // Global search from the refusal opens a campaign: Back is its fixed fallback.
+    const next = arriveNew(refused, { how: "navigate" }, { id: "x", address: MONEY, title: "C" });
+    expect(originOf(next.trail)).toBeUndefined();
+    // A mark for another page changes nothing.
+    expect(markRefused(tab.trail, "/admin/campaigns")).toEqual(tab.trail);
+    // An origin stored before the mark is not offered either.
+    const before = arriveNew(
       tab.trail,
-      { how: "traverse" },
-      {
-        id: "lost",
-        address: MONEY,
-        title: "Campaign",
-      },
+      { how: "navigate" },
+      { id: "y", address: MONEY, title: "C" },
     );
-    expect(id).toBe("e2");
-    expect(originOf(trail)?.address).toBe(INVOICES);
+    const marked = {
+      ...before.trail,
+      entries: before.trail.entries.map((entry) =>
+        entry.address === "/admin/administration" ? { ...entry, refused: true } : entry,
+      ),
+    };
+    expect(originOf(before.trail)?.address).toBe("/admin/administration");
+    expect(originOf(marked)).toBeUndefined();
+  });
+
+  it("keeps Back inside the staff portal, keeping the address exactly as the browser had it", () => {
+    expect(staffAddress("/admin")).toBe("/admin");
+    expect(staffAddress("/admin/finance/payments?q=Marula%20Kitchens&offset=25")).toBe(
+      "/admin/finance/payments?q=Marula%20Kitchens&offset=25",
+    );
+    for (const address of [
+      "/admin/../login",
+      "/admin/%2e%2e/driver",
+      "/admin/./../advertiser",
+      "/administration",
+      "//elsewhere.example/admin",
+      "/\\elsewhere.example/admin",
+      "/admin\\..\\login",
+      "https://elsewhere.example/admin",
+      "javascript:alert(1)",
+      "admin/drivers",
+    ])
+      expect(staffAddress(address), address).toBeUndefined();
+    const stored = {
+      entries: [
+        { id: "a", address: "/admin/../login", title: "Sign in", scroll: 0 },
+        { id: "b", address: "/admin/drivers", title: "Drivers", scroll: 0, origin: "a" },
+      ],
+      current: "b",
+    };
+    const trail = parseTrail(JSON.stringify(stored));
+    expect(trail.entries.map((entry) => entry.id)).toEqual(["b"]);
+    expect(originOf(trail)).toBeUndefined();
+    // Even an entry that reached the trail without parsing is never offered.
+    expect(originOf(stored)).toBeUndefined();
   });
 
   it("saves scroll and title on the current entry only, and keeps at most 50 entries", () => {

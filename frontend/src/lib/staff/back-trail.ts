@@ -16,6 +16,8 @@ export interface TrailEntry {
   scroll: number;
   /** The entry the person came from when that was a different page. */
   origin?: string;
+  /** The page said "This belongs to …": never a place Back leads to. */
+  refused?: boolean;
 }
 
 export interface Trail {
@@ -55,9 +57,30 @@ export function entryById(trail: Trail, id: string | undefined): TrailEntry | un
   return id === undefined ? undefined : trail.entries.find((entry) => entry.id === id);
 }
 
-/** The page Back leads to from the current entry, if the trail knows one. */
+const BASE = "https://staff.invalid";
+
+/**
+ * The address as a staff portal path and query, or undefined when it would lead anywhere
+ * else: another site, or a path whose dot segments resolve outside `/admin`.
+ */
+export function staffAddress(address: string): string | undefined {
+  if (!address.startsWith("/") || address.startsWith("//") || address.includes("\\"))
+    return undefined;
+  let url: URL;
+  try {
+    url = new URL(address, BASE);
+  } catch {
+    return undefined;
+  }
+  if (url.origin !== BASE) return undefined;
+  if (url.pathname !== "/admin" && !url.pathname.startsWith("/admin/")) return undefined;
+  return url.pathname + url.search;
+}
+
+/** The page Back leads to from the current entry, if the trail knows a permitted one. */
 export function originOf(trail: Trail): TrailEntry | undefined {
-  return entryById(trail, entryById(trail, trail.current)?.origin);
+  const origin = entryById(trail, entryById(trail, trail.current)?.origin);
+  return origin && !origin.refused && staffAddress(origin.address) ? origin : undefined;
 }
 
 function append(trail: Trail, entry: TrailEntry): Trail {
@@ -73,14 +96,18 @@ export function arriveKnown(trail: Trail, id: string, address: string, title: st
 }
 
 /**
- * Arriving at an entry with no id. Returns the new trail and the id to write into the entry.
- * - after a Back link click, the entry is the one Back chose (its own origin stays, so
- *   repeated Back walks home instead of bouncing);
+ * Arriving at an entry with no id. Returns the new trail, the id to write into the entry
+ * (always the new one: no two history entries share an id) and, after a Back link click,
+ * the scroll to restore.
+ * - after a Back link click, the entry copies the one Back chose: its origin (so repeated
+ *   Back walks home instead of bouncing) and its scroll;
  * - the same page as the entry the person was on (a tab, filter, search or page number, or an
  *   entry the router replaced) keeps that entry's origin;
- * - a different page reached from the current entry takes it as origin;
- * - browser Back or Forward to an entry whose id was lost takes the latest entry with that
- *   address, when there is one;
+ * - a different page reached from the current entry takes it as origin, unless that page
+ *   was a refusal;
+ * - browser Back or Forward to an entry whose id was lost is that entry when exactly one
+ *   stored entry has its address; otherwise nothing tells them apart, so it has no origin
+ *   (the fixed fallback) rather than a guessed one;
  * - a fresh load counts as reached from the current entry only when the referrer is its
  *   address; otherwise (pasted address, new tab) it has no origin.
  */
@@ -88,20 +115,24 @@ export function arriveNew(
   trail: Trail,
   arrival: Arrival,
   next: { id: string; address: string; title: string },
-): { trail: Trail; id: string } {
+): { trail: Trail; id: string; restore?: number } {
+  const base: Trail = { entries: trail.entries, current: trail.current };
   const back = entryById(trail, trail.back);
   if (back && samePage(back.address, next.address)) {
-    return { trail: { entries: trail.entries, current: back.id }, id: back.id };
+    const copy = { ...next, scroll: back.scroll, ...(back.origin ? { origin: back.origin } : {}) };
+    return { trail: append(base, copy), id: next.id, restore: back.scroll };
   }
-  const base: Trail = { entries: trail.entries, current: trail.current };
   if (arrival.how === "traverse") {
-    const known = base.entries.findLast((entry) => entry.address === next.address);
-    if (known) return { trail: { entries: base.entries, current: known.id }, id: known.id };
+    const known = base.entries.filter((entry) => entry.address === next.address);
+    if (known.length === 1)
+      return { trail: { entries: base.entries, current: known[0]!.id }, id: known[0]!.id };
+    return { trail: append(base, { ...next, scroll: 0 }), id: next.id };
   }
   const previous = entryById(base, base.current);
   let origin: string | undefined;
-  if (previous && arrival.how !== "traverse") {
+  if (previous) {
     if (samePage(previous.address, next.address)) origin = previous.origin;
+    else if (previous.refused) origin = undefined;
     else if (arrival.how === "navigate") origin = previous.id;
     else if (arrival.referrer !== undefined && arrival.referrer === previous.address)
       origin = previous.id;
@@ -109,6 +140,18 @@ export function arriveNew(
   return {
     trail: append(base, { ...next, scroll: 0, ...(origin ? { origin } : {}) }),
     id: next.id,
+  };
+}
+
+/** The current entry showed "This belongs to …" on `page` (its path): Back never leads there. */
+export function markRefused(trail: Trail, page: string): Trail {
+  return {
+    ...trail,
+    entries: trail.entries.map((entry) =>
+      entry.id === trail.current && pageOf(entry.address) === page
+        ? { ...entry, refused: true }
+        : entry,
+    ),
   };
 }
 
@@ -140,10 +183,11 @@ export function parseTrail(raw: string | null): Trail {
           (entry): entry is TrailEntry =>
             typeof entry?.id === "string" &&
             typeof entry.address === "string" &&
-            entry.address.startsWith("/admin") &&
+            staffAddress(entry.address) !== undefined &&
             typeof entry.title === "string" &&
             typeof entry.scroll === "number" &&
-            (entry.origin === undefined || typeof entry.origin === "string"),
+            (entry.origin === undefined || typeof entry.origin === "string") &&
+            (entry.refused === undefined || typeof entry.refused === "boolean"),
         )
       : [];
     return {

@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { TRAIL_PREFIX } from "@/lib/staff/back-trail";
@@ -11,27 +11,43 @@ vi.mock("next/navigation", () => ({
 }));
 
 import { BackLink } from "./back-link";
-import { BackTrail, clearTrails } from "./back-trail-recorder";
+import { BackTrail, clearTrails, RefusalMark } from "./back-trail-recorder";
 
 const KEY = `${TRAIL_PREFIX}u1:abc`;
 const FALLBACK = { label: "Campaigns", href: "/admin/campaigns" };
 const INVOICES = "/admin/finance/payments?tab=invoices&status=owing&offset=25";
 
-function page() {
+function page(refusal = false) {
   return (
     <BackTrail storageKey={KEY}>
-      <BackLink fallback={FALLBACK} />
+      {refusal ? <RefusalMark /> : <BackLink fallback={FALLBACK} />}
     </BackTrail>
   );
 }
+
+class FakeBroadcastChannel {
+  static instances: FakeBroadcastChannel[] = [];
+  onmessage: ((event: MessageEvent) => void) | null = null;
+  close = vi.fn();
+  constructor(public readonly name: string) {
+    FakeBroadcastChannel.instances.push(this);
+  }
+}
+
+const stored = () => JSON.parse(sessionStorage.getItem(KEY) ?? "null");
 
 beforeEach(() => {
   sessionStorage.clear();
   window.history.replaceState(null, "", "/admin/campaigns/c1");
   nav.push.mockReset();
   nav.pathname = "/admin/campaigns/c1";
+  nav.search = "";
 });
-afterEach(() => sessionStorage.clear());
+afterEach(() => {
+  sessionStorage.clear();
+  FakeBroadcastChannel.instances = [];
+  vi.unstubAllGlobals();
+});
 
 it("is the fixed fallback with no trail, and in the markup sent before JavaScript runs", async () => {
   const html = renderToString(page());
@@ -98,4 +114,157 @@ it("is the fallback outside the staff shell, and nothing when there is no fallba
   expect(screen.getByRole("link", { name: "Campaigns" })).toBeVisible();
   rerender(<BackLink />);
   expect(container).toBeEmptyDOMElement();
+});
+
+it("records the browser's own address, not the query as re-encoded by the router", async () => {
+  window.history.replaceState(null, "", "/admin/finance/payments?q=Marula%20Kitchens");
+  nav.pathname = "/admin/finance/payments";
+  nav.search = "q=Marula+Kitchens";
+  render(page());
+  await act(async () => {});
+  expect(stored().entries[0].address).toBe("/admin/finance/payments?q=Marula%20Kitchens");
+  // Its scroll is saved: the saved address and the address bar are the same text.
+  Object.defineProperty(window, "scrollY", { value: 640, configurable: true });
+  window.dispatchEvent(new Event("pagehide"));
+  expect(stored().entries[0].scroll).toBe(640);
+  Object.defineProperty(window, "scrollY", { value: 0, configurable: true });
+});
+
+it("goes to the fixed fallback when the stored page is not a staff page", async () => {
+  sessionStorage.setItem(
+    KEY,
+    JSON.stringify({
+      entries: [
+        { id: "e1", address: "/admin/../login", title: "Sign in", scroll: 0 },
+        { id: "e2", address: "/admin/campaigns/c1", title: "Lagos", scroll: 0, origin: "e1" },
+      ],
+      current: "e2",
+    }),
+  );
+  window.history.replaceState({ __staffTrail: "e2" }, "", "/admin/campaigns/c1");
+  render(page());
+  await act(async () => {});
+  expect(screen.getByRole("link", { name: "Campaigns" })).toHaveAttribute(
+    "href",
+    "/admin/campaigns",
+  );
+});
+
+it("falls back for a record opened from a page that said This belongs to", async () => {
+  window.history.replaceState(null, "", "/admin/administration");
+  nav.pathname = "/admin/administration";
+  const { rerender } = render(page(true));
+  await act(async () => {});
+  expect(stored().entries[0].refused).toBe(true);
+  // Global search on the refusal opens a campaign (a new history entry).
+  window.history.pushState(null, "", "/admin/campaigns/c1");
+  nav.pathname = "/admin/campaigns/c1";
+  rerender(page());
+  await act(async () => {});
+  expect(stored().entries).toHaveLength(2);
+  expect(screen.getByRole("link", { name: "Campaigns" })).toHaveAttribute(
+    "href",
+    "/admin/campaigns",
+  );
+});
+
+it("forgets the trail at sign-out, here and in another tab, and writes nothing after", async () => {
+  vi.stubGlobal("BroadcastChannel", FakeBroadcastChannel);
+  render(page());
+  await act(async () => {});
+  expect(stored()).not.toBeNull();
+  // This tab signed out (the existing logout event); leaving the page writes nothing.
+  act(() => window.dispatchEvent(new Event("cardvert-driver-logout")));
+  expect(sessionStorage.getItem(KEY)).toBeNull();
+  window.dispatchEvent(new Event("pagehide"));
+  window.dispatchEvent(new Event("scroll"));
+  await new Promise((resolve) => setTimeout(resolve, 700));
+  expect(sessionStorage.getItem(KEY)).toBeNull();
+  cleanup();
+  sessionStorage.clear();
+
+  // Another tab of this browser signed out: its message clears this tab's trail too.
+  render(page());
+  await act(async () => {});
+  expect(stored()).not.toBeNull();
+  const channel = FakeBroadcastChannel.instances.at(-1)!;
+  expect(channel.name).toBe("cardvert-driver-session");
+  act(() => channel.onmessage?.({ data: { type: "logout", sender: "other-tab" } } as MessageEvent));
+  expect(sessionStorage.getItem(KEY)).toBeNull();
+  window.dispatchEvent(new Event("pagehide"));
+  expect(sessionStorage.getItem(KEY)).toBeNull();
+});
+
+it("tells apart two visits to the same address after a jump between them", async () => {
+  // Invoices → campaign Cars (e2) → driver Jobs (e3) → the same campaign Cars again (e4).
+  const CARS = "/admin/campaigns/c1?tab=cars";
+  const JOBS = "/admin/drivers/d1?tab=jobs";
+  sessionStorage.setItem(
+    KEY,
+    JSON.stringify({
+      entries: [
+        { id: "e1", address: INVOICES, title: "Advertiser payments", scroll: 900 },
+        { id: "e2", address: CARS, title: "Lagos launch", scroll: 300, origin: "e1" },
+        { id: "e3", address: JOBS, title: "Emeka Nwankwo", scroll: 0, origin: "e2" },
+        { id: "e4", address: CARS, title: "Lagos launch", scroll: 0, origin: "e3" },
+      ],
+      current: "e4",
+    }),
+  );
+  window.history.replaceState({ __staffTrail: "e2" }, "", CARS);
+  window.history.pushState({ __staffTrail: "e3" }, "", JOBS);
+  window.history.pushState({ __staffTrail: "e4" }, "", CARS);
+  nav.search = "tab=cars";
+  render(page());
+  expect(await screen.findByRole("link", { name: "Emeka Nwankwo" })).toHaveAttribute("href", JOBS);
+
+  // The browser's history menu jumps straight to the first Cars visit: same address, so the
+  // router shows no change, but it is the other entry and Back is its origin.
+  const popped = new Promise((resolve) =>
+    window.addEventListener("popstate", resolve, { once: true }),
+  );
+  window.history.go(-2);
+  await act(async () => {
+    await popped;
+  });
+  expect((window.history.state as Record<string, unknown>).__staffTrail).toBe("e2");
+  expect(stored().current).toBe("e2");
+  expect(screen.getByRole("link", { name: "Advertiser payments" })).toHaveAttribute(
+    "href",
+    INVOICES,
+  );
+
+  // A scroll save lands on that entry, under its own id; the later visit is untouched.
+  Object.defineProperty(window, "scrollY", { value: 480, configurable: true });
+  window.dispatchEvent(new Event("pagehide"));
+  Object.defineProperty(window, "scrollY", { value: 0, configurable: true });
+  expect((window.history.state as Record<string, unknown>).__staffTrail).toBe("e2");
+  const after = stored();
+  expect(after.entries.find((entry: { id: string }) => entry.id === "e2").scroll).toBe(480);
+  expect(after.entries.find((entry: { id: string }) => entry.id === "e4").scroll).toBe(0);
+});
+
+it("never writes its id onto a history entry that carries another one", async () => {
+  window.history.replaceState({ __staffTrail: "e2" }, "", "/admin/campaigns/c1");
+  sessionStorage.setItem(
+    KEY,
+    JSON.stringify({
+      entries: [
+        { id: "e1", address: "/admin/campaigns/c1", title: "Lagos", scroll: 0 },
+        { id: "e2", address: "/admin/campaigns/c1", title: "Lagos", scroll: 0 },
+      ],
+      current: "e2",
+    }),
+  );
+  render(page());
+  await act(async () => {});
+  expect(stored().current).toBe("e2");
+  // The entry now carries another visit's id with no event telling the recorder (a missed
+  // traversal): neither a scroll save nor a link click writes over it.
+  window.history.replaceState({ __staffTrail: "e1" }, "", "/admin/campaigns/c1");
+  Object.defineProperty(window, "scrollY", { value: 200, configurable: true });
+  window.dispatchEvent(new Event("pagehide"));
+  Object.defineProperty(window, "scrollY", { value: 0, configurable: true });
+  expect((window.history.state as Record<string, unknown>).__staffTrail).toBe("e1");
+  expect(stored().entries.map((entry: { scroll: number }) => entry.scroll)).toEqual([0, 0]);
 });

@@ -25,6 +25,7 @@ from app.schemas.campaigns import (
     AdminCampaignOrganizationSummary,
     AdminCampaignPauseRead,
     AdminCampaignRead,
+    AdminCampaignRecordRead,
     AdminCreativeReviewItem,
     AdminCreativeReviewListResponse,
     AdvertiserCampaignRead,
@@ -854,14 +855,14 @@ async def admin_list_campaign_review_history(
 
 @router.get(
     "/admin/campaigns/{campaign_id}",
-    response_model=AdminCampaignRead,
+    response_model=AdminCampaignRecordRead,
     summary="Get a campaign across organizations",
 )
 async def admin_get_campaign_endpoint(
     campaign_id: UUID,
     current_user: Annotated[User, staff(Capability.STAFF_READ)],
     session: SessionDependency,
-) -> AdminCampaignRead:
+) -> AdminCampaignRecordRead:
     del current_user
     row = await get_admin_campaign(session, campaign_id)
     if row is None:
@@ -871,7 +872,16 @@ async def admin_get_campaign_endpoint(
             status_code=status.HTTP_404_NOT_FOUND,
         )
     campaign, organization = row
-    result = admin_campaign_response(campaign, organization)
+    from app.services.offer_eligibility import offerable_campaign_clause
+
+    # Find cars follows the rule the offer write and the "Offer a job" list use (A6).
+    offerable = await session.scalar(
+        select(offerable_campaign_clause()).where(Campaign.id == campaign.id)
+    )
+    result = AdminCampaignRecordRead(
+        **admin_campaign_response(campaign, organization).model_dump(),
+        offerable=bool(offerable),
+    )
     if campaign.status == "paused":
         from app.services.campaign_pause import pause_info
 

@@ -48,11 +48,11 @@ import {
   startProductionAction,
 } from "../actions";
 import { ArtworkImage } from "../../compliance/auto-evidence";
-import { readPayoutRules, readPayTerms } from "../pay-terms-read";
+import { readPayoutRules } from "../pay-terms-read";
 import { MoneyTab } from "./money/money-tab";
 import { backFallback } from "@/lib/staff/back-trail";
 
-type Campaign = components["schemas"]["AdminCampaignRead"];
+type Campaign = components["schemas"]["AdminCampaignRecordRead"];
 type Job = components["schemas"]["CampaignAssignmentRead"];
 type Api = ReturnType<typeof createApiClient>;
 
@@ -144,13 +144,10 @@ export default async function CampaignPage({
   const here = tab === "overview" ? root : `${root}?tab=${tab}`;
   const api = createApiClient(await getSessionToken());
 
-  // These need only the campaign's id, so they start alongside the campaign read.
-  const early = Promise.all([
-    readCampaignCommercial(campaignId)
-      .then(({ data }) => data)
-      .catch(adminValueFailure),
-    readPayTerms(campaignId),
-  ]);
+  // This needs only the campaign's id, so it starts alongside the campaign read.
+  const early = readCampaignCommercial(campaignId)
+    .then(({ data }) => data)
+    .catch(adminValueFailure);
   const campaign = await readCampaign(campaignId)
     .then(({ data }) => data)
     .catch((error: unknown) => {
@@ -159,7 +156,7 @@ export default async function CampaignPage({
     });
   if (!campaign) return <Unavailable retryHref={here} />;
 
-  const [[commercial, terms], request] = await Promise.all([
+  const [commercial, request] = await Promise.all([
     early,
     query.request && UUID.test(query.request)
       ? readCancellationRequest(api, query.request, campaignId)
@@ -171,8 +168,8 @@ export default async function CampaignPage({
   const { primary, more } = campaignActions((cap) => access.can(cap), {
     status: campaign.status,
     productionReady: Boolean(commercial?.production_can_start),
-    // An ended campaign reads "finished" from the server, so Find cars is already closed.
-    canMatch: Boolean(terms?.ready),
+    // The server's own offer rule (the one the offer write and "Offer a job" use).
+    canMatch: campaign.offerable,
     restartAllowed:
       campaign.pause?.kind === "budget" && Boolean(commercial?.budget_check?.resume_allowed),
     cancellable: isCancellableCampaign(campaign.status),
