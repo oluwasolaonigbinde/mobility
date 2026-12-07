@@ -875,7 +875,7 @@ Provider-neutral implementation and synthetic preparation have reached the exter
 | Design and placement | `docs/architecture.md` |
 | Which package/checkpoint may execute; statuses, dependencies and external gates | This file only |
 | Binding package and checklist acceptance detail | [delivery-contracts.md](delivery-contracts.md), read with this file's status and execution lock |
-| Historical receipts | [September delivery history](archive/progress-history-2026-09.md), earlier Git history and `docs/build-loop/` |
+| Historical receipts | [September delivery history](archive/progress-history-2026-09.md), earlier Git history and `docs/archive/build-loop/` |
 | Operations | `docs/runbook.md` |
 
 ## Update rules
@@ -884,4 +884,4 @@ Provider-neutral implementation and synthetic preparation have reached the exter
 2. For a package change, update this file's status, evidence and pointers, plus the live detailed criteria when needed. Keep external gates and deferred validation truthful.
 3. Client product decisions land in `decisions-log.md` (formal record) and [client-decisions.md](client-decisions.md) (current rule and history by topic) in the same change; amend architecture only for a genuine design or product change.
 4. A `DONE` claim requires every owned checklist item `DONE`, proportional deterministic and live/synthetic evidence, required review and applicable docs. Code alone is not completion.
-5. Historical receipts may be archived after closure; live acceptance criteria remain editable in `delivery-contracts.md`. `docs/next-steps.md` and `docs/build-loop/` do not authorize work.
+5. Historical receipts may be archived after closure; live acceptance criteria remain editable in `delivery-contracts.md`. `docs/archive/next-steps.md` and `docs/archive/build-loop/` do not authorize work.

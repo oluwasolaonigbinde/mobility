@@ -67,7 +67,8 @@ architecture, local setup, and testing.
 One loop for new work: the request is recorded in `docs/requests.md` → a
 changed client rule updates its topic in `docs/client-decisions.md` (and, for
 product behaviour, money, privacy, eligibility or security, a new
-decisions-log D-row and the architecture amendment) → the change is built on a
+decisions-log D-row, and the architecture rule edited in place when a design
+rule changes, D186) → the change is built on a
 branch and merged after full CI passes → the request is marked done. The
 proposal is the scope baseline; later adopted decisions override conflicts.
 Root `AGENTS.md` enforces this loop.
@@ -80,8 +81,9 @@ Root `AGENTS.md` enforces this loop.
    baseline**: the client-facing MVP promise (D11), interpreted through later
    direct client answers and subsequent adopted decisions. Never edited by
    agents.
-2. `docs/architecture.md` — **design**: verified current state and the target
-   architecture that fulfils the proposal, with the §31 wave roadmap.
+2. `docs/architecture.md` — **design rules**: a Core part read before any
+   change and domain sections read when touched. Old "§N" references resolve
+   in the frozen `docs/archive/architecture-v1.193.md`.
 3. `docs/decisions-log.md` — **decisions**: Part 1 append-only D-row history,
    Part 2 current Q1–Q34 statuses + divergence guards.
 4. `docs/progress.md` — **build programme and launch gates**: current
@@ -89,15 +91,17 @@ Root `AGENTS.md` enforces this loop.
    gates.
 
 [`docs/delivery-contracts.md`](docs/delivery-contracts.md) is the **live
-acceptance-detail companion** for the packages and checklist items in the
-control page.
+acceptance-detail companion** for the open packages and checklist items in the
+control page; closed ones are in `docs/archive/delivery-contracts-closed.md`.
 
-Supporting reference: `docs/runbook.md` (operations), `docs/next-steps.md`
-(historical W1 planning research — never the current queue),
-`docs/staging-options.md` (hosting research), `docs/api/openapi.snapshot.json`
-(frozen contract).
-History: `docs/build-loop/` (closed backend ledger), `docs/archive/`
-(superseded artefacts and journals).
+Supporting reference: `docs/staff-portal-guide.md` (the staff portal page by
+page, as built: figures, statuses, actions, rules and known gaps),
+`docs/runbook.md` (operations),
+`docs/demo-data.md` (development data and placeholders),
+`docs/api/openapi.snapshot.json` (contract snapshot).
+History: `docs/archive/` (superseded artefacts and journals, including the
+closed backend ledger `docs/archive/build-loop/`, W1 planning research and
+hosting research).
 
 ## Local Prerequisites
 
@@ -304,20 +308,10 @@ Live local docs remain available at:
 - `/docs`
 - `/openapi.json`
 
-Regenerate the snapshot only as part of an intentional contract update:
-
-```powershell
-@'
-import json
-from pathlib import Path
-from app.main import create_app
-
-Path("docs/api/openapi.snapshot.json").write_text(
-    json.dumps(create_app().openapi(), indent=2, sort_keys=True) + "\n",
-    encoding="utf-8",
-)
-'@ | python -
-```
+Regenerate the contract only as part of an intentional contract update.
+`python scripts/update_openapi_snapshot.py` rewrites `openapi.json` and the
+snapshot together (`--check` verifies them, as CI does); then run
+`npm run api:types` in `frontend/` and commit all three files.
 
 Protected endpoints use bearer auth:
 
@@ -453,7 +447,7 @@ Compose starts the API, the arq worker, PostgreSQL/PostGIS, and Redis. The
 `worker` service (no published port) automates post-trip processing — analytics,
 fraud flags, impression estimate, and payout calculation for ended trips — via an
 enqueue on trip end plus a Postgres-derived sweep; see "Post-trip processing
-worker" in `docs/runbook.md`. Its payout stage uses the approved `payout_v2`
-hourly-pay and daily-cap model. Since S4, this worker is also responsible for
+worker" in `docs/runbook.md`. Its payout stage uses the current `payout_v4`
+daily-rate model (D39/D43). Since S4, this worker is also responsible for
 partition premaking, coverage monitoring, and retention, so it is mandatory in
 production.

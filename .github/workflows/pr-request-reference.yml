@@ -1,0 +1,33 @@
+# REQ-360 item 7b: a PR that changes product code names its request.
+# Kept out of ci.yml so that editing a PR title or description reruns only this
+# gate, instead of restarting (and cancelling) the full CI run.
+name: pr-request-reference
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  request_reference:
+    name: request reference
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+      - name: Product changes name a request
+        # Title and branch are passed as data, never interpolated into the script.
+        env:
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_BRANCH: ${{ github.event.pull_request.head.ref }}
+        run: python3 scripts/check_request_reference.py

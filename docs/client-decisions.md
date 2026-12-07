@@ -26,14 +26,15 @@ When the client, the PM or the owner changes or adds a rule:
    rule. Add a topic if none fits. Never delete history.
 3. If the change affects product behaviour, money, privacy, eligibility or
    security, also add a new D-row to decisions-log Part 1, update the affected
-   Q-row in Part 2 (if there is one), and amend `docs/architecture.md`, all in
-   the same commit.
+   Q-row in Part 2 (if there is one), and, when a design rule changes, edit
+   that rule in place in `docs/architecture.md` (D186: no changelog or
+   amendment entry), all in the same commit.
 4. Put open questions in [requests.md](requests.md) as `NEEDS ANSWER` rows and
    link them under **Still open**; do not copy the question text here.
 5. When the work merges, add "Built in `<commit>`" to the history line.
 
 Live accepted work is never repriced or silently changed (D14, D21, D80).
-There is no live data yet: D80 removes obsolete development payout v1?v3 and
+There is no live data yet: D80 removes obsolete development payout v1–v3 and
 evidence v1 instead of preserving their old formats (REQ-161).
 
 The owner approved a single development database baseline on 13 October 2026
@@ -815,6 +816,7 @@ dashboard and statements show fees. Accepted work and the short-day calculation
 remain unchanged. Requested hardening: [REQ-036](requests.md), [REQ-040](requests.md).
 
 **History:**
+- **2026-12-07** — Owner (REQ-356): Pay states what it sends. The pop-up says how many separate payments go out when that is not one per driver, and the result names the drivers paid, the total and the separate payments. Previously the result counted payments as if they were drivers' pay ("86 payments" for two drivers); only the chosen drivers were ever paid. One payment is still sent for each pay entry with cash left after money owed back; whether to send one per driver is asked in [REQ-361](requests.md). Built in `fa21fedc`.
 - **2026-12-04** — Owner (D184, REQ-353): a payment the bank refuses stops instead of being re-sent every five minutes; unconfirmed payments are checked every hour; the bank's reason for a failure is stored and shown; overpayments stay refused with no credit. Before: a refused payment was retried without end, unconfirmed payments were checked only when Finance pressed "Check now", and Finance saw only "The bank returned it". Built in `c1d21c80`.
 - **2026-12-03** — Client, via owner (REQ-346 round 3, D183): one-step Pay and Retry replace payment runs on staff screens. Previously one admin prepared, reserved, approved and sent a payment run in four actions, each with a typed reason (D112), and a returned payment could be sent again only to a different bank account. Built in `e7627c9e`.
 - **2026-11-17** — Client, relayed by the owner (D165 / REQ-327): payouts are funded from the Moniepoint account. Previously from OPay (client answers item 8).
@@ -1088,7 +1090,7 @@ https://terraxmedia.com. The interim Contabo preview was retired on 2 Dec 2026
 serves the homepage mock-ups until the client picks one.
 
 **Still open:** [REQ-050](requests.md) Postmark account (the Hetzner account and the preview server at 23.88.42.94, running since 19 Nov 2026, exist; the street map needs no account);
-[REQ-043](requests.md) domain connection; [REQ-033](requests.md) which address (for example app.terraxmedia.com); [REQ-032](requests.md) residency and legal prerequisites.
+[REQ-032](requests.md) residency and legal prerequisites. (REQ-033 and REQ-043 closed 7 Dec 2026: terraxmedia.com has served the Hetzner preview since 30 Nov 2026.)
 
 **History:**
 - **2026-12-02** — Owner retired the Contabo preview; terraxmedia.com on Hetzner is the only preview (REQ-351). Previously the client preview also ran on the owner's Contabo VPS at https://213-199-54-25.sslip.io (REQ-329). Done on the server only; no repo commit.
@@ -1223,7 +1225,7 @@ is proved. The shared bank picker remains one implementation under D78.
 
 **Current rule:** Use realistic seed-backed content for missing external inputs
 in demo/staging, without sample badges, and list every placeholder, location,
-real replacement input and waiting request in `docs/placeholders.md` (D46,
+real replacement input and waiting request in `docs/demo-data.md` (D46,
 REQ-059). D56 removes legal display/collection switches for development while retaining real provider, money, tenant and aggregation protections.
 Owner, 27–29 October 2026 (D141 / REQ-263), explicitly allows synthetic issuer
 profiles to issue local, test and staging invoices, without a `TEST-` prefix or
@@ -1347,6 +1349,7 @@ campaign-area gap. A data-read failure must never appear as a confirmed empty
 list, completed check or zero balance.
 
 **History:**
+- **2026-12-07** — Owner (REQ-357): a page-by-page guide to the staff portal as built, [staff-portal-guide.md](staff-portal-guide.md), explains every page, figure, status and action, the rules behind them, the journeys across departments, the answers to the owner's review questions and the known gaps. It changes with the portal: a change to a staff page updates the guide in the same pull request. No client rule changed. Built in `d620cf78`.
 - **2026-12-05** — Owner, 5 Dec 2026 (REQ-355), finishing the phone work REQ-354 left open: every staff department reads on a phone as two-line rows with names that open the record, named buttons for up to two actions, the department named above each page title, and the Customer Service Inbox shows who wrote, the topic and two lines of the message. Presentation and wording only; no rule, money or access change. Built in `4e814277`, `6abe89e5`.
 - **2026-12-04** — Owner, 4 Dec 2026, after testing the preview on a phone (REQ-354, D185): enquiries move to the Inbox, Companies becomes a directory with "Needs an invite" first, the company page shows one status and named buttons and hides empty tabs before the first sign-in, every pop-up gets a Close (X) button, and phone type and spacing are tidied. Previously Companies held enquiries and a Login filter, the company page used a three-dots menu, and pop-ups closed only from Cancel or Escape. Built in `4ffc0114`.
 - **2026-12-03** — Client, via owner (REQ-346 round 3, D183): the Finance and Customer Service workspaces replace the Money page (REQ-257), the payment-run screens, the billing page, and the separate advertiser, enquiry, complaint and dispute pages. Previously Finance worked from five Money tabs built around payment runs, and Customer Service from four separate pages. Company logins are added from Companies; `/admin/advertisers/new` is removed. Built in `e7627c9e`.
@@ -1377,8 +1380,6 @@ list, completed check or zero balance.
 - **2026-10-01** — Phone-number matching in the existing driver search was separately approved (REQ-061).
 
 - **2026-10-02** — Core admin source Built in `39eb49c` (L2-1a expedited checkpoint); A-only build, 283 tests and source review passed. Full design acceptance and CI/D33 remain open; B source is delivered separately.
-
-W1B identifiers renumbered at merge on 2026-10-06: Compose REQ-108 → REQ-117, wording REQ-112 → REQ-116, D62 → D68, architecture v1.117 → v1.125. Master identifiers retain their meanings.
 
 Combined Wave 1 merge: payout architecture entry renumbered at merge from lane v1.125 to v1.126 because W1-B retains v1.125. Both original lane approvals remain historical; D67/D68 and request identifiers are unchanged.
 

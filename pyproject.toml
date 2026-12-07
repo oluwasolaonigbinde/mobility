@@ -69,7 +69,17 @@ line-length = 100
 target-version = "py312"
 
 [tool.ruff.lint]
-select = ["E", "F", "I", "UP", "B", "C90"]
+select = ["E", "F", "I", "UP", "B", "C90", "TID251"]
+
+# No WebSocket or server-sent events: the product polls (REQ-360, item 7h).
+[tool.ruff.lint.flake8-tidy-imports.banned-api]
+"fastapi.WebSocket".msg = "No WebSockets: use polling endpoints."
+"fastapi.WebSocketDisconnect".msg = "No WebSockets: use polling endpoints."
+"fastapi.websockets".msg = "No WebSockets: use polling endpoints."
+"starlette.websockets".msg = "No WebSockets: use polling endpoints."
+"starlette.endpoints.WebSocketEndpoint".msg = "No WebSockets: use polling endpoints."
+"websockets".msg = "No WebSockets: use polling endpoints."
+"sse_starlette".msg = "No server-sent events: use polling endpoints."
 
 [tool.ruff.lint.mccabe]
 max-complexity = 10

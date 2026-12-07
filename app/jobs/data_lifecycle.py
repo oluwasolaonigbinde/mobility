@@ -1,4 +1,4 @@
-"""Thin arq wrappers for the data-lifecycle service (§14.3.3).
+"""Thin arq wrappers for the data-lifecycle service (architecture.md section 10, rule 3).
 
 Logic lives in app/services/data_lifecycle.py; these functions only unpack
 worker context, call the service, and log/observe outcomes.
