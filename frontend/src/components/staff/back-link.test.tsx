@@ -89,6 +89,46 @@ it("shows the page this tab came from and goes back to its address", async () =>
   expect(JSON.parse(sessionStorage.getItem(KEY)!).back).toBe("e1");
 });
 
+it("opens the origin in a new tab on a modified click, and names an untitled origin by the list", async () => {
+  // The origin page had no title when it was recorded.
+  sessionStorage.setItem(
+    KEY,
+    JSON.stringify({
+      entries: [
+        { id: "e1", address: INVOICES, title: "", scroll: 0 },
+        {
+          id: "e2",
+          address: "/admin/campaigns/c1",
+          title: "Lagos launch",
+          scroll: 0,
+          origin: "e1",
+        },
+      ],
+      current: "e2",
+    }),
+  );
+  window.history.replaceState({ __staffTrail: "e2" }, "", "/admin/campaigns/c1");
+  render(page());
+  const link = await screen.findByRole("link", { name: "Campaigns" });
+  expect(link).toHaveAttribute("href", INVOICES);
+  // Ctrl, Cmd, Shift or Alt: the browser opens the address itself; this tab's trail is untouched.
+  for (const key of ["ctrlKey", "metaKey", "shiftKey", "altKey"]) {
+    link.addEventListener("click", (event) => event.preventDefault(), { once: true });
+    fireEvent.click(link, { [key]: true });
+  }
+  expect(nav.push).not.toHaveBeenCalled();
+  expect(JSON.parse(sessionStorage.getItem(KEY)!).back).toBeUndefined();
+  cleanup();
+
+  // A page with no fixed list of its own still says where the link leads: Back.
+  render(
+    <BackTrail storageKey={KEY}>
+      <BackLink />
+    </BackTrail>,
+  );
+  expect(await screen.findByRole("link", { name: "Back" })).toHaveAttribute("href", INVOICES);
+});
+
 it("starts a new trail for a pasted address and records it under this sign-in only", async () => {
   sessionStorage.setItem(`${TRAIL_PREFIX}u1:old-sign-in`, "{}");
   sessionStorage.setItem("unrelated", "kept");
