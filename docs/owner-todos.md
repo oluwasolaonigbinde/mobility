@@ -245,13 +245,8 @@ and remind the owner of the open ones at each update. Last updated 3 Dec 2026.
 
 ## Domain (REQ-033, REQ-043)
 
-- [ ] **Confirm the name.** Cardvert goes on the apex `terraxmedia.com`
-  (owner, 21 Nov), with `www` and `s3`, on Hetzner `23.88.42.94`.
-- [ ] **DNS access.** Whogohost login was blocked on 23 Nov (its codes were
-  refused). Log in yourself, or set the records by hand, or get the login code
-  to the agent. Keep the existing Zoho email records. Paused by the owner on
-  25 Nov.
-- After DNS: the agent sets up Hetzner's Caddy and env.
+- [x] Done 30 Nov 2026: terraxmedia.com serves the Hetzner preview. Both
+  requests were closed on 7 Dec 2026 (REQ-360).
 
 ## Before go-live (paid services and live money)
 

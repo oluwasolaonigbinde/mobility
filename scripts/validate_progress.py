@@ -12,6 +12,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_PROGRESS = ROOT / "docs" / "progress.md"
 DEFAULT_CONTRACTS = ROOT / "docs" / "delivery-contracts.md"
+DEFAULT_CONTRACTS_ARCHIVE = ROOT / "docs" / "archive" / "delivery-contracts-closed.md"
 ACTIVE_PACKAGE_STATUSES = {"NEXT", "IN PROGRESS", "REVIEW"}
 PACKAGE_STATUSES = ACTIVE_PACKAGE_STATUSES | {"QUEUED", "DONE", "BLOCKED"}
 CHECKLIST_STATUSES = {"TODO", "DONE"}
@@ -453,13 +454,49 @@ def _parse_item_prerequisites(
     return item_dependencies, external_dependencies
 
 
-def validate_text(text: str, contracts_text: str | None = None) -> list[str]:
+def _is_ordered_subsequence(subset: list[str], canonical: list[str]) -> bool:
+    remaining = iter(canonical)
+    return all(identifier in remaining for identifier in subset)
+
+
+def _check_split_membership(
+    kind: str,
+    canonical: list[str],
+    live_ids: list[str],
+    archive_ids: list[str],
+    open_ids: set[str],
+    errors: list[str],
+) -> None:
+    """Live + archive hold every canonical id exactly once, each file in order."""
+    combined = live_ids + archive_ids
+    if sorted(combined) != sorted(canonical) or len(combined) != len(set(combined)):
+        errors.append(
+            f"live and archived {kind} together must hold every progress id exactly once"
+        )
+    if not _is_ordered_subsequence(live_ids, canonical):
+        errors.append(f"live {kind} are out of progress order")
+    if not _is_ordered_subsequence(archive_ids, canonical):
+        errors.append(f"archived {kind} are out of progress order")
+    archived_open = [identifier for identifier in archive_ids if identifier in open_ids]
+    if archived_open:
+        errors.append(
+            f"archived {kind} must be DONE; still open: " + ", ".join(archived_open)
+        )
+
+
+def validate_text(
+    text: str, contracts_text: str | None = None, archive_text: str | None = None
+) -> list[str]:
     errors: list[str] = []
 
     if contracts_text is None:
         if not DEFAULT_CONTRACTS.is_file():
             return ["live delivery-contracts.md is missing"]
         contracts_text = DEFAULT_CONTRACTS.read_text(encoding="utf-8")
+    if archive_text is None:
+        if not DEFAULT_CONTRACTS_ARCHIVE.is_file():
+            return ["archived delivery-contracts-closed.md is missing"]
+        archive_text = DEFAULT_CONTRACTS_ARCHIVE.read_text(encoding="utf-8")
 
     text = _authoritative_view(text, errors)
     _check_unique_authority_markers(text, errors)
@@ -961,20 +998,63 @@ def validate_text(text: str, contracts_text: str | None = None) -> list[str]:
     except ValueError as exc:
         errors.append(f"live contracts: {exc}")
     else:
-        live_package_ids = re.findall(r"^### (PKG-\d{2}) —", live_packages, re.MULTILINE)
-        if live_package_ids != package_card_ids:
+        archive_text = _authoritative_view(archive_text, errors)
+        try:
+            archived_packages, _ = _section(
+                archive_text,
+                "## Closed package contracts",
+                "## Closed checklist item specifications",
+            )
+        except ValueError as exc:
+            errors.append(f"archived contracts: {exc}")
+            archived_packages = ""
+        marker = "## Closed checklist item specifications"
+        archived_specs = archive_text.split(marker, 1)[1] if marker in archive_text else ""
+        if not archived_specs:
+            errors.append(f"archived contracts heading {marker!r} is missing")
+
+        open_packages = {
+            package.package_id for package in packages if package.status != "DONE"
+        }
+        open_items = {item.item_id for item in items if item.status != "DONE"}
+        package_cards: list[tuple[str, str]] = []
+        id_lists: dict[str, list[str]] = {}
+        for label, body in (("live", live_packages), ("archived", archived_packages)):
+            ids = re.findall(r"^### (PKG-\d{2}) —", body, re.MULTILINE)
+            id_lists[label] = ids
+            bodies = re.split(r"^### PKG-\d{2} —.*$", body, flags=re.MULTILINE)[1:]
+            package_cards.extend(zip(ids, bodies, strict=False))
+        if sorted(id_lists["live"] + id_lists["archived"]) != sorted(package_card_ids):
             errors.append("live package contracts do not match progress package cards")
-        live_package_chunks = re.split(r"^### PKG-\d{2} —.*$", live_packages, flags=re.MULTILINE)[
-            1:
-        ]
-        for package_id, chunk in zip(live_package_ids, live_package_chunks, strict=False):
+        _check_split_membership(
+            "package contracts",
+            package_card_ids,
+            id_lists["live"],
+            id_lists["archived"],
+            open_packages,
+            errors,
+        )
+        for package_id, chunk in package_cards:
             if "- **Owns:**" not in chunk or len(chunk.strip()) < 100:
                 errors.append(f"live package contract {package_id} lacks detail")
-        live_spec_ids = re.findall(r"^#### ([A-Z0-9-]+) —", live_specs, re.MULTILINE)
-        if live_spec_ids != item_ids:
+
+        spec_cards: list[tuple[str, str]] = []
+        for label, body in (("live", live_specs), ("archived", archived_specs)):
+            ids = re.findall(r"^#### ([A-Z0-9-]+) —", body, re.MULTILINE)
+            id_lists[label] = ids
+            bodies = re.split(r"^#### [A-Z0-9-]+ —.*$", body, flags=re.MULTILINE)[1:]
+            spec_cards.extend(zip(ids, bodies, strict=False))
+        if sorted(id_lists["live"] + id_lists["archived"]) != sorted(item_ids):
             errors.append("live checklist specifications do not match progress checklist rows")
-        live_spec_chunks = re.split(r"^#### [A-Z0-9-]+ —.*$", live_specs, flags=re.MULTILINE)[1:]
-        for item_id, chunk in zip(live_spec_ids, live_spec_chunks, strict=False):
+        _check_split_membership(
+            "checklist specifications",
+            item_ids,
+            id_lists["live"],
+            id_lists["archived"],
+            open_items,
+            errors,
+        )
+        for item_id, chunk in spec_cards:
             for obligation in ("Scope / authority", "Acceptance", "Verify / review"):
                 match = re.search(
                     rf"^- \*\*{re.escape(obligation)}:\*\*\s*(.+)$",

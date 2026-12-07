@@ -222,16 +222,16 @@ def _authority_identifiers(document: str, identifiers: tuple[str, ...], external
 
 def _architecture_gate_names(architecture: str) -> tuple[str, ...]:
     match = re.search(
-        r"^### 35\.3 Live-use and dependent-action gates\s*$([\s\S]*?)^## 34\.",
+        r"^### Live-use gates\s*$([\s\S]*?)(?=^#{1,3} |\Z)",
         architecture,
         re.MULTILINE,
     )
     if match is None:
-        raise AuthorityError("architecture §35.3 gate table is missing")
+        raise AuthorityError("architecture live-use gate table is missing")
     names = tuple(re.findall(r"^\| \*\*(G-[A-Za-z0-9-]+)\*\* \|", match.group(1), re.MULTILINE))
     expected = tuple(gate.name for gate in GATES)
     if names != expected or len(names) != len(set(names)):
-        raise AuthorityError("architecture §35.3 gate identities/order contradict the evaluator")
+        raise AuthorityError("architecture live-use gate identities/order contradict the evaluator")
     return names
 
 
