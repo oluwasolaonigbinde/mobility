@@ -757,3 +757,95 @@ describe("Inbox list", () => {
     );
   });
 });
+
+describe("Inbox · Complaints with sparse records", () => {
+  const company = {
+    party: "advertiser",
+    party_name: "Marula Foods",
+    driver_profile_id: null,
+    advertiser_organization_id: "o1",
+    category: "billing_or_invoice",
+  };
+  const dd = (pane: ReturnType<typeof within>, label: string) =>
+    pane.getByText(label, { selector: "dt" }).nextElementSibling;
+
+  it("shows a dash for a driver with no phone and None for no current job", async () => {
+    replies["/complaints"] = () => list([summary()]);
+    replies["/complaints/{complaint_id}"] = () => detail();
+    replies["/drivers/{driver_profile_id}"] = () => ({
+      id: "d1",
+      stage: "on_a_job",
+      phone: null,
+      current_job: null,
+    });
+    await open({ open: A });
+    const pane = within(screen.getByRole("region", { name: "Ada Obi" }));
+    expect(dd(pane, "Phone")).toHaveTextContent("—");
+    expect(dd(pane, "Current job")).toHaveTextContent("None");
+  });
+
+  it("shows no facts when the driver's or company's record comes back empty", async () => {
+    replies["/complaints"] = () => list([summary()]);
+    replies["/complaints/{complaint_id}"] = () => detail();
+    replies["/drivers/{driver_profile_id}"] = () => null;
+    await open({ open: A });
+    const pane = within(screen.getByRole("region", { name: "Ada Obi" }));
+    expect(pane.queryByText("Stage", { selector: "dt" })).toBeNull();
+    expect(pane.getByText("I wasn't paid for Saturday.")).toBeVisible();
+
+    document.body.innerHTML = "";
+    replies["/complaints"] = () => list([summary(company)]);
+    replies["/complaints/{complaint_id}"] = () => detail(company);
+    replies["/advertiser-organizations/{organization_id}"] = () => null;
+    await open({ open: A });
+    const companyPane = within(screen.getByRole("region", { name: "Marula Foods" }));
+    expect(companyPane.queryByText("Status", { selector: "dt" })).toBeNull();
+  });
+
+  it("says a company owes nothing, and links a campaign with no label as About", async () => {
+    const about = { ...company, reference_type: "campaign", reference_id: "c1" };
+    replies["/complaints"] = () => list([summary(about)]);
+    replies["/complaints/{complaint_id}"] = () => detail(about);
+    replies["/advertiser-organizations/{organization_id}"] = () => ({
+      login: { status: "active", company_status: "active", email: "a@marula.ng" },
+      campaigns: { active: 0 },
+      owing: [],
+    });
+    await open({ open: A });
+    const pane = within(screen.getByRole("region", { name: "Marula Foods" }));
+    expect(dd(pane, "Owing")).toHaveTextContent("Nothing");
+    expect(pane.getByRole("link", { name: "About" })).toHaveAttribute(
+      "href",
+      "/admin/campaigns/c1",
+    );
+  });
+
+  it("names a writer with no record plainly, and its trip label without a link", async () => {
+    const orphan = {
+      ...company,
+      advertiser_organization_id: null,
+      reference_type: "trip",
+      reference_id: "t1",
+      reference_label: "Trip on 28 Nov",
+    };
+    replies["/complaints"] = () => list([summary(orphan)]);
+    replies["/complaints/{complaint_id}"] = () => detail(orphan);
+    await open({ open: A });
+    const pane = within(screen.getByRole("region", { name: "Marula Foods" }));
+    expect(pane.getByRole("heading", { name: "Marula Foods", level: 2 })).toBeVisible();
+    expect(pane.queryByRole("link", { name: "Marula Foods" })).toBeNull();
+    expect(pane.getByText("Trip on 28 Nov")).toBeVisible();
+    expect(pane.queryByRole("link", { name: "Trip on 28 Nov" })).toBeNull();
+    expect(pane.queryByText("Status", { selector: "dt" })).toBeNull();
+  });
+
+  it("pages a long conversation list", async () => {
+    replies["/complaints"] = () => list([summary()], 30);
+    replies["/complaints/{complaint_id}"] = () => detail();
+    await open();
+    expect(screen.getByRole("link", { name: /Next/ })).toHaveAttribute(
+      "href",
+      "/admin/customer-service?offset=25",
+    );
+  });
+});

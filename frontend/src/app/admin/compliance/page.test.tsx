@@ -14,6 +14,7 @@ vi.mock("@/lib/staff/counts", async (original) => ({
   readSourceCounts: async () => ({ people: 1, cars: 0, artwork: 0, photos: 0, trips: 1 }),
 }));
 
+import { shortDay } from "@/lib/staff/format";
 import ReviewsPage from "./page";
 
 const day = 86_400_000;
@@ -129,4 +130,53 @@ it("refuses staff outside Compliance", async () => {
   render(await ReviewsPage({ searchParams: Promise.resolve({}) }));
   expect(screen.getByRole("heading", { name: "This belongs to Compliance" })).toBeVisible();
   expect(mocks.read).not.toHaveBeenCalled();
+});
+
+it("says when each trip is due, how late it is, and nothing when it has no usable deadline", async () => {
+  const soon = new Date(Date.now() + 3 * day).toISOString();
+  const trip = rows.trips![0] as Record<string, unknown>;
+  mocks.read.mockImplementation(async () => ({
+    items: [
+      { ...trip, id: "f1", name: "Due soon", due: soon },
+      { ...trip, id: "f2", name: "One day late", due: ago(1.5) },
+      { ...trip, id: "f3", name: "Bad deadline", due: "not a date" },
+      { ...trip, id: "f4", name: "No deadline", due: undefined, at: "not a date" },
+    ],
+    total: 4,
+  }));
+  render(await ReviewsPage({ searchParams: Promise.resolve({ kind: "trips" }) }));
+  const cells = (name: string) => {
+    const row = screen.getByRole("link", { name }).closest("tr")!;
+    return within(row).getAllByRole("cell");
+  };
+  expect(cells("Due soon").at(-1)).toHaveTextContent(`Due ${shortDay(soon)}`);
+  expect(cells("One day late").at(-1)).toHaveTextContent(/^1 day late$/);
+  expect(cells("Bad deadline").at(-1)).toHaveTextContent(/^$/);
+  expect(cells("No deadline").at(-1)).toHaveTextContent(/^$/);
+  // A row whose waiting time cannot be read shows a dash, not a made-up figure.
+  expect(cells("No deadline").at(-2)).toHaveTextContent("—");
+});
+
+it("orders rows waiting since the same moment by id, and shows a type without details", async () => {
+  const at = ago(4);
+  mocks.read.mockImplementation(async (kind: string) =>
+    kind === "artwork"
+      ? {
+          items: [
+            { id: "b", kind, name: "Second", href: "/b", at, order: at },
+            { id: "a", kind, name: "First", href: "/a", at, order: at, what: "Logo" },
+          ],
+          total: 2,
+        }
+      : { items: [], total: 0 },
+  );
+  render(await ReviewsPage({ searchParams: Promise.resolve({}) }));
+  const body = screen.getAllByRole("row").slice(1);
+  expect(body[0]).toHaveTextContent("First");
+  expect(body[0]).toHaveTextContent("Logo");
+  expect(body[1]).toHaveTextContent("Second");
+  expect(body[1]!.querySelector(".staff-sub")).toBeNull();
+  cleanup();
+  render(await ReviewsPage({ searchParams: Promise.resolve({ kind: "artwork" }) }));
+  expect(screen.getByRole("columnheader", { name: "Artwork" })).toBeVisible();
 });
