@@ -270,6 +270,23 @@ describe("the Back trail", () => {
         }),
       ).entries.map((entry) => entry.id),
     ).toEqual(["b"]);
+    // Stored fields of the wrong kind are dropped, not trusted.
+    expect(parseTrail(JSON.stringify({ entries: "none", current: 7, back: {} }))).toEqual({
+      entries: [],
+      current: undefined,
+      back: undefined,
+    });
+  });
+
+  it("starts no Back for an entry the trail does not hold", () => {
+    const trail = parseTrail(
+      JSON.stringify({
+        entries: [{ id: "b", address: "/admin/drivers", title: "Drivers", scroll: 3 }],
+        current: "b",
+      }),
+    );
+    expect(startBack(trail, "gone")).toBe(trail);
+    expect(startBack(trail, "b").back).toBe("b");
   });
 
   it("names pages without the product name and tells pages apart by path", () => {
