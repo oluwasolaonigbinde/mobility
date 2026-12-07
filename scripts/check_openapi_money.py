@@ -2,9 +2,9 @@
 
 Walks every response schema, inline or referenced (through properties, $ref,
 items, additionalProperties and anyOf/oneOf/allOf), and fails when a monetary
-property allows ``type: number`` or ``type: integer``. Pagination and count
-fields are exempt by name: total, limit, offset, count, page, page_size,
-per_page, pages, ``*_count``, and ``<list>_total`` beside a ``<list>`` array.
+property allows ``type: number`` or ``type: integer``. Counts are exempt only
+by shape (see ``is_count``): ``total`` in a pagination page, ``*_count``,
+``<list>_total`` beside a ``<list>`` array, and a narrow explicit allowlist.
 Request bodies are not checked: an input may accept ``number | decimal string``.
 
 A property is monetary when one of its snake_case words is a money word
@@ -25,8 +25,9 @@ MONEY_WORDS = {
     "subtotal", "vat", "payout", "payouts", "rate", "rates",
 }
 NUMERIC = {"number", "integer"}
-# Pagination and count fields are integers by design, never money.
-COUNT_NAMES = {"total", "limit", "offset", "count", "page", "page_size", "per_page", "pages"}
+# Genuine counts named like money that have no pagination siblings, by
+# (schema, property). Keep this narrow; a money total is never listed here.
+COUNT_ALLOWLIST = {("AdminBadgeSummary", "total")}  # number of waiting work items
 SPEC_DEFAULT = Path("openapi.json")
 REF_PREFIX = "#/components/schemas/"
 
@@ -36,11 +37,25 @@ def is_money(name: str) -> bool:
     return bool(MONEY_WORDS & set(words))
 
 
-def is_count(name: str, siblings: dict) -> bool:
-    """total/limit/offset/count-style names, *_count, and <list>_total beside a <list> array."""
-    lowered = name.lower()
-    if lowered in COUNT_NAMES or lowered.endswith("_count"):
+def is_count(name: str, siblings: dict, schema_name: str) -> bool:
+    """Counts that share a money word, never money.
+
+    - ``*_count``;
+    - ``total`` only in a pagination page: beside an ``items`` array, or beside
+      both ``limit`` and ``offset``;
+    - ``<list>_total`` beside a ``<list>`` array;
+    - the explicit COUNT_ALLOWLIST.
+    """
+    if (schema_name, name) in COUNT_ALLOWLIST:
         return True
+    lowered = name.lower()
+    if lowered.endswith("_count"):
+        return True
+    if lowered == "total":
+        items = siblings.get("items")
+        return (isinstance(items, dict) and items.get("type") == "array") or (
+            "limit" in siblings and "offset" in siblings
+        )
     if lowered.endswith("_total"):
         listed = siblings.get(name[: -len("_total")])
         return isinstance(listed, dict) and listed.get("type") == "array"
@@ -108,7 +123,7 @@ def check(spec: dict) -> list[str]:
         properties = node.get("properties")
         if isinstance(properties, dict):
             for prop, schema in properties.items():
-                if is_money(prop) and not is_count(prop, properties):
+                if is_money(prop) and not is_count(prop, properties, label):
                     targets = [schema]
                     resolved = _resolve(schema, schemas)
                     if isinstance(resolved, dict) and isinstance(resolved.get("items"), dict):

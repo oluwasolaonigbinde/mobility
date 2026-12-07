@@ -454,6 +454,30 @@ def test_pagination_and_count_integers_pass() -> None:
     assert money_check.check(spec)
 
 
+@pytest.mark.parametrize("kind", ["number", "integer"])
+def test_money_total_outside_pagination_fails(kind: str) -> None:
+    """DriverEarningsTotalsRead.total is money: no pagination siblings, no exemption."""
+    spec = json.loads((ROOT / "openapi.json").read_text())
+    totals = spec["components"]["schemas"]["DriverEarningsTotalsRead"]["properties"]
+    totals["total"] = {"type": kind}
+    assert money_check.check(spec) == [
+        "DriverEarningsTotalsRead.total: response money field allows a JSON number or "
+        "integer; use a decimal string"
+    ]
+
+
+def test_total_is_a_count_only_in_a_page_or_on_the_allowlist() -> None:
+    assert money_check.check(_spec({"total": {"type": "integer"}}))  # bare total: money
+    page = {"total": {"type": "integer"}, "limit": {"type": "integer"},
+            "offset": {"type": "integer"}}
+    assert money_check.check(_spec(page)) == []
+    spec = _spec({"total": {"type": "integer"}})
+    spec["components"]["schemas"]["AdminBadgeSummary"] = spec["components"]["schemas"].pop("Out")
+    spec["components"]["schemas"]["Page"]["properties"]["items"]["items"] = {
+        "$ref": "#/components/schemas/AdminBadgeSummary"}
+    assert money_check.check(spec) == []
+
+
 def test_repository_snapshot_responses_pass() -> None:
     snapshot = ROOT / "docs" / "api" / "openapi.snapshot.json"
     assert money_check.check(json.loads(snapshot.read_text())) == []
