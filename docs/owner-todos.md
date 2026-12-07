@@ -209,8 +209,7 @@ and remind the owner of the open ones at each update. Last updated 7 Dec 2026.
     lists the cars.
   - **The Overview's driver stages open Drivers under Operations,** although
     Compliance now has Drivers in its menu too.
-  - **Funding to approve no longer says how the campaign pays** (In advance
-    or Company credit), and a row with no waiting date shows a blank Waiting.
+  - **Funding to approve:** a row with no waiting date shows a blank Waiting.
   - **Retry's reason and its refusal can name different causes:** the row
     says the trip is held, but if a trip becomes held after the page opened,
     Retry is refused with "This pay is being recalculated. Try again in a
