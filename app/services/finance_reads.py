@@ -309,13 +309,15 @@ async def invoice_row(session: AsyncSession, invoice: Invoice) -> dict[str, Any]
             .where(Campaign.id == invoice.campaign_id)
         )
     ).one()
+    # The amount after credit and debit notes: the one invoiced figure the
+    # campaign's Invoiced and "owed by advertisers" use (REQ-359 K6).
+    obligation = await effective_invoice_obligation(
+        session, commercial_terms_id=invoice.commercial_terms_id
+    )
     if invoice.status == InvoiceStatus.VOID.value:
         state, paid, outstanding = "void", ZERO, ZERO
     else:
         payment_status, paid = await invoice_payment_status(session, invoice)
-        obligation = await effective_invoice_obligation(
-            session, commercial_terms_id=invoice.commercial_terms_id
-        )
         outstanding = max(obligation - paid, ZERO)
         state = invoice_state(invoice.status, payment_status)
         if state == "cancelled":
@@ -331,6 +333,7 @@ async def invoice_row(session: AsyncSession, invoice: Invoice) -> dict[str, Any]
         "net_amount": invoice.net_amount,
         "vat_amount": invoice.tax_amount,
         "gross_amount": invoice.gross_amount,
+        "amount_after_notes": obligation,
         "issued_at": invoice.issued_at,
         "paid_amount": paid,
         "outstanding_amount": outstanding,
@@ -403,13 +406,16 @@ async def receipt_rows(
     month: str | None = None,
     organization_id: UUID | None = None,
     campaign_id: UUID | None = None,
+    receipt_id: UUID | None = None,
     search: str = "",
     limit: int = 25,
     offset: int = 0,
     now: datetime | None = None,
 ) -> dict[str, Any]:
     """Payments received, newest first. With `month`, exactly the Overview's
-    "received this month" rule for that Lagos month."""
+    "received this month" rule for that Lagos month; each row's `confirmed_at`
+    is the time that rule reads. `receipt_id` with `campaign_id` finds one
+    payment only if it is allocated to that campaign."""
     _page(limit, offset)
     query = select(PaymentReceipt, AdvertiserOrganization.name).join(
         AdvertiserOrganization, AdvertiserOrganization.id == PaymentReceipt.organization_id
@@ -421,6 +427,8 @@ async def receipt_rows(
         query = query.where(received_in_month_clause(*lagos_month_utc_range(today)))
     if organization_id is not None:
         query = query.where(PaymentReceipt.organization_id == organization_id)
+    if receipt_id is not None:
+        query = query.where(PaymentReceipt.id == receipt_id)
     if campaign_id is not None:
         query = query.where(
             select(ReceiptAllocation.id)
@@ -450,6 +458,12 @@ async def receipt_rows(
             .order_by(ReceiptLifecycleEvent.sequence_number.desc())
             .limit(1)
         )
+        confirmed_at = await session.scalar(
+            select(func.max(ReceiptLifecycleEvent.occurred_at)).where(
+                ReceiptLifecycleEvent.receipt_id == receipt.id,
+                ReceiptLifecycleEvent.status == "confirmed",
+            )
+        )
         not_received = (
             await session.scalar(
                 select(ReceiptNonReceipt.id).where(ReceiptNonReceipt.receipt_id == receipt.id)
@@ -471,6 +485,7 @@ async def receipt_rows(
             {
                 "id": receipt.id,
                 "observed_at": receipt.observed_at,
+                "confirmed_at": confirmed_at,
                 "organization_id": receipt.organization_id,
                 "organization_name": organization_name,
                 "campaigns": [{"id": row.id, "name": row.name} for row in campaigns],

@@ -211,6 +211,8 @@ class CampaignJobCountsRead(BaseModel):
     offered: int = Field(ge=0)
     accepted: int = Field(ge=0)
     active: int = Field(ge=0)
+    # Running jobs: Active on a campaign that is Active and not past its end (REQ-359 K3).
+    running: int = Field(ge=0)
 
 
 class AdminCampaignListItemRead(AdminCampaignRead):

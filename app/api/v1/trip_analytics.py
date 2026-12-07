@@ -11,6 +11,7 @@ from app.api.v1.dependencies import (
     SettingsDependency,
     staff,
 )
+from app.core import clock
 from app.core.staff_access import Capability
 from app.models.trip_analytics import (
     FraudFlag,
@@ -217,7 +218,11 @@ async def admin_list_fraud_flags(
     flag_id: UUID | None = None,
     unresolved_only: bool = False,
     group_by_trip: bool = False,
+    late: bool = False,
 ) -> FraudFlagListResponse:
+    """`late` keeps only open flags past the seven-day review (the Overview's
+    "past the 7-day review" rule); with `group_by_trip` its total equals that
+    count."""
     del current_user
     flags, total = await list_fraud_flags(
         session,
@@ -225,6 +230,7 @@ async def admin_list_fraud_flags(
         flag_id=flag_id,
         unresolved_only=unresolved_only,
         group_by_trip=group_by_trip,
+        late_at=clock.now() if late else None,
         limit=limit,
         offset=offset,
         flag_status=status,

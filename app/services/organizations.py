@@ -1,6 +1,6 @@
 from uuid import UUID
 
-from sqlalchemy import func, select
+from sqlalchemy import exists, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette import status
@@ -9,6 +9,7 @@ from app.core.config import Settings
 from app.core.errors import AppError
 from app.core.staff_access import Capability
 from app.db.integrity import integrity_constraint_name
+from app.models.campaign import Campaign
 from app.models.organization import (
     AdvertiserOrganization,
     AdvertiserOrganizationNotificationPreference,
@@ -46,25 +47,71 @@ ADMIN_PROFILE_FIELDS = ADVERTISER_PROFILE_FIELDS | frozenset(
 )
 
 
+COMPANY_SORTS = ("name", "newest", "active_campaigns")
+
+
 async def list_advertiser_organizations(
-    session: AsyncSession, *, q: str | None, limit: int, offset: int, login: str | None = None
+    session: AsyncSession,
+    *,
+    q: str | None,
+    limit: int,
+    offset: int,
+    login: str | None = None,
+    sort: str = "name",
 ) -> tuple[list[AdvertiserOrganization], int]:
-    """`login=needs_invite` is the `invites` source's own clause."""
+    """`login=needs_invite` is the `invites` source's own clause. `q` finds the
+    company or a contact (contact names and addresses, a login's name or
+    address). `sort` is one of `COMPANY_SORTS`; filters and sort apply before
+    paging (REQ-359 V)."""
+    from app.services.campaign_lifecycle import campaign_status_expression
     from app.services.company_reads import login_filter
     from app.services.operator_search import operator_search
 
     filters = []
     if q and q.strip():
-        filters.append(operator_search(q, AdvertiserOrganization.name))
+        login_match = exists().where(
+            OrganizationMembership.organization_id == AdvertiserOrganization.id,
+            OrganizationMembership.status.in_(("active", "invited")),
+            User.id == OrganizationMembership.user_id,
+            operator_search(q, User.full_name, User.email),
+        )
+        filters.append(
+            or_(
+                operator_search(
+                    q,
+                    AdvertiserOrganization.name,
+                    AdvertiserOrganization.operational_contact_name,
+                    AdvertiserOrganization.operational_contact_email,
+                    AdvertiserOrganization.billing_contact_name,
+                    AdvertiserOrganization.billing_email,
+                ),
+                login_match,
+            )
+        )
     if login is not None:
         filters.append(login_filter(login))
     total = await session.scalar(
         select(func.count()).select_from(AdvertiserOrganization).where(*filters)
     )
+    running = (
+        select(func.count())
+        .select_from(Campaign)
+        .where(
+            Campaign.organization_id == AdvertiserOrganization.id,
+            campaign_status_expression() == "active",
+        )
+        .correlate(AdvertiserOrganization)
+        .scalar_subquery()
+    )
+    order = {
+        "name": (AdvertiserOrganization.name,),
+        "newest": (AdvertiserOrganization.created_at.desc(),),
+        "active_campaigns": (running.desc(), AdvertiserOrganization.name),
+    }[sort]
     result = await session.scalars(
         select(AdvertiserOrganization)
         .where(*filters)
-        .order_by(AdvertiserOrganization.name, AdvertiserOrganization.id)
+        .order_by(*order, AdvertiserOrganization.id)
         .limit(limit)
         .offset(offset)
     )

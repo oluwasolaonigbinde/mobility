@@ -343,13 +343,15 @@ async def _current_account_ids(
     return accounts
 
 
-async def _retryable_trips(session: AsyncSession, entries: list[EarningsLedgerEntry]) -> set:
-    """The trips whose failed payment Retry would accept now: no active fraud
-    hold and a current successful assessment (Retry's own checks), read for
-    every entry at once."""
+async def _retry_checks(
+    session: AsyncSession, entries: list[EarningsLedgerEntry]
+) -> tuple[set, set]:
+    """Retry's own trip checks, read for every entry at once: the trips whose
+    failed payment Retry would accept now (no active fraud hold and a current
+    successful assessment), and the trips held by a fraud hold."""
     trip_ids = {entry.trip_session_id for entry in entries if entry.trip_session_id}
     if not trip_ids:
-        return set()
+        return set(), set()
     held = set(
         await session.scalars(
             select(FraudFlag.trip_session_id).where(
@@ -360,7 +362,8 @@ async def _retryable_trips(session: AsyncSession, entries: list[EarningsLedgerEn
     assessments = await load_current_assessments(
         session, trip_ids=trip_ids - held, settings=get_settings()
     )
-    return {trip_id for trip_id, assessment in assessments.items() if assessment.current}
+    retryable = {trip_id for trip_id, assessment in assessments.items() if assessment.current}
+    return retryable, held
 
 
 async def payout_line_rows(  # noqa: C901
@@ -443,7 +446,7 @@ async def payout_line_rows(  # noqa: C901
         session,
         [entry for line, entry, _, _, _ in rows if line.status == PayoutBatchLineStatus.FAILED],
     )
-    retryable = await _retryable_trips(session, waiting)
+    retryable, held = await _retry_checks(session, waiting)
     failed_ids = [line.id for line, _, _, _, _ in rows if line.status == "failed"]
     reasons: dict[UUID, str] = {}
     if failed_ids:
@@ -471,6 +474,18 @@ async def payout_line_rows(  # noqa: C901
             if destination is not None and entry.trip_session_id in retryable
             else None
         )
+        # Why Retry is not offered on a payment waiting for it (REQ-359 F), from
+        # the same checks: a hold first (it also makes the pay check stale), then
+        # the pay check, then the bank account.
+        retry_blocked_by = None
+        if line.id in retry_amounts and retry_amount is None:
+            retry_blocked_by = (
+                "trip_held"
+                if entry.trip_session_id in held
+                else "pay_rechecking"
+                if entry.trip_session_id not in retryable
+                else "no_checked_account"
+            )
         items.append(
             {
                 "id": line.id,
@@ -489,6 +504,7 @@ async def payout_line_rows(  # noqa: C901
                 "failure_reason": reasons.get(line.id) if failed else None,
                 "retry_destination": destination,
                 "retry_amount": retry_amount,
+                "retry_blocked_by": retry_blocked_by,
                 "check_available": line.status == PayoutBatchLineStatus.SUBMITTED.value
                 and line.provider_transfer_reference is not None,
             }

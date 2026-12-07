@@ -821,7 +821,10 @@ async def list_fraud_flags(
     flag_id: UUID | None = None,
     unresolved_only: bool = False,
     group_by_trip: bool = False,
+    late_at: datetime | None = None,
 ) -> tuple[list[FraudFlag], int]:
+    """`late_at` keeps open flags past the seven-day review at that time, the
+    Overview's "past the 7-day review" rule, before grouping and paging."""
     filters = [
         column == value
         for column, value in (
@@ -837,6 +840,10 @@ async def list_fraud_flags(
     ]
     if unresolved_only:
         filters.append(FraudFlag.status == "open")
+    if late_at is not None:
+        from app.services.work_sources import trip_review_late_clause
+
+        filters.append(trip_review_late_clause(late_at))
 
     statement = select(FraudFlag)
     count_statement = select(func.count()).select_from(FraudFlag)

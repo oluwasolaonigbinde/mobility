@@ -335,10 +335,14 @@ async def admin_list_campaign_assignments(
     q: Annotated[str | None, Query(max_length=120)] = None,
     oldest_first: bool = False,
     attention: Literal["jobs_to_start", "inactive_car", "car_approval_expired"] | None = None,
+    scope: Literal["running", "open_offers", "current"] | None = None,
 ) -> CampaignAssignmentListResponse:
     """`attention` totals equal their counts: `jobs_to_start` the Operations
     source (each row with its readiness), `inactive_car` and
-    `car_approval_expired` the Overview attention figures."""
+    `car_approval_expired` the Overview attention figures. `scope` totals
+    equal their figures too: `running` the cars on running jobs (one job per
+    car and campaign), `open_offers` "Offers waiting"; `current` is a campaign
+    record's Current cars (offered, accepted or active on an open campaign)."""
     user_id = current_user.id
     await expire_due_assignment_offers(session)
     await session.commit()
@@ -353,6 +357,7 @@ async def admin_list_campaign_assignments(
         driver_profile_id=driver_profile_id,
         vehicle_id=vehicle_id,
         q=q,
+        scope=scope,
     )
     items = [
         await assignment_response(

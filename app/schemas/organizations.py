@@ -58,7 +58,14 @@ class OutstandingInvoiceAmountRead(BaseModel):
 
 
 class CompanyLoginRead(BaseModel):
+    # The login's own state: the record's login actions read it.
     status: Literal["none", "invited", "expired", "active", "suspended"]
+    company_status: Literal["none", "invited", "expired", "active", "suspended", "disabled"] = (
+        Field(
+            description="The one status word staff see: the company's own state first "
+            "(suspended, disabled), then its login (REQ-359 V)"
+        )
+    )
     email: str | None
     invite_expires_at: datetime | None
 
@@ -66,6 +73,7 @@ class CompanyLoginRead(BaseModel):
 class AdminOrganizationListItemRead(AdvertiserOrganizationRead):
     login: CompanyLoginRead
     member_count: int = Field(ge=0)
+    # Running campaigns: Active, not paused, not past their end (REQ-359 V).
     live_campaign_count: int = Field(ge=0)
     # Unpaid balance of issued invoices per currency; empty when none are issued.
     outstanding: list[OutstandingInvoiceAmountRead]

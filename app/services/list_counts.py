@@ -57,9 +57,11 @@ async def campaign_matching_facts(session: AsyncSession, identities: list[UUID])
 
     Readiness reads existing rows only: approved artwork, a pay rule in effect,
     a financial authorization in effect (funded) and a recorded production
-    start. Offered jobs count only offers not yet expired."""
+    start. Offered jobs count only offers not yet expired; `running` counts
+    running jobs (REQ-359 K3: Active on an Active campaign not past its end)."""
     from app.models.billing import CampaignFinancialAuthorization, ProductionStart
     from app.models.payout import CampaignPayoutRuleRevision
+    from app.services.work_sources import running_job_clause
 
     now = func.now()
     jobs: dict[str, dict[UUID, int]] = {
@@ -79,6 +81,9 @@ async def campaign_matching_facts(session: AsyncSession, identities: list[UUID])
             )
             for job_status in ("accepted", "active")
         },
+        "running": await grouped_counts(
+            session, CampaignAssignment.campaign_id, identities, running_job_clause()
+        ),
     }
     artwork = await _present(
         session, CampaignCreative.campaign_id, identities, CampaignCreative.status == "approved"
@@ -116,7 +121,8 @@ async def organization_list_counts(session: AsyncSession, identities: list[UUID]
         session,
         Campaign.organization_id,
         identities,
-        campaign_status_expression().in_(["active", "paused"]),
+        # Running campaigns only (REQ-359 V): not paused, not past their end.
+        campaign_status_expression() == "active",
     )
     return {
         identity: {

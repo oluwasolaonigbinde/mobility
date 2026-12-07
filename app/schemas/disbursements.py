@@ -149,6 +149,12 @@ class PayoutLineRowRead(BaseModel):
         description="What Retry would send now (the trip's unpaid pay, capped at this "
         "payment); null when Retry is not available"
     )
+    retry_blocked_by: Literal["trip_held", "pay_rechecking", "no_checked_account"] | None = Field(
+        description="Why Retry is not offered on a payment waiting for it, from Retry's own "
+        "checks, the first that applies: a fraud hold on the trip, the trip's pay check not "
+        "current, no checked bank account; null when Retry is offered or the payment is not "
+        "waiting"
+    )
     check_available: bool
 
 

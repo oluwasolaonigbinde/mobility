@@ -24,7 +24,7 @@ from test_trip_analytics import add_pings
 
 from app.models.billing import PaymentReceipt, ReceiptLifecycleEvent
 from app.models.campaign import Campaign, CampaignStatus
-from app.models.campaign_assignment import CampaignAssignmentStatus
+from app.models.campaign_assignment import CampaignAssignment, CampaignAssignmentStatus
 from app.models.disbursement import PayoutBatchLine, PayoutLineReconciliationEvent
 from app.models.driver import DriverOnboardingStatus
 from app.models.driver_application import DriverApplication
@@ -338,6 +338,18 @@ def test_paid_to_drivers_counts_the_month_the_line_success_was_applied(db_sessio
             paid = staff_overview._paid_to_drivers_this_month
             assert await paid(session, NOW) == "10000.00"
             assert await paid(session, NOW - timedelta(hours=1)) == "2500.00"  # 30 Nov in Lagos
+            # REQ-359 K1: the figure equals Paid > This month summed across every page.
+            from app.services.payout_operations import payout_line_rows
+
+            pages = [
+                await payout_line_rows(
+                    session, state="paid", month="this", now=NOW, limit=1, offset=offset
+                )
+                for offset in (0, 1)
+            ]
+            assert [page["total"] for page in pages] == [1, 1]
+            listed = sum((item["amount"] for page in pages for item in page["items"]), Decimal("0"))
+            assert staff_overview._money(listed) == await paid(session, NOW)
 
     asyncio.run(exercise())
 
@@ -410,10 +422,27 @@ def test_owed_to_drivers_reads_bounded_groups_of_whole_trips(db_sessionmaker, mo
 
 def test_cars_that_drove_today_use_the_lagos_day(postgis_db_sessionmaker) -> None:
     """Real trips and pings: a car counts on the Lagos day it sent a ping, once
-    however many trips it drove."""
+    however many trips it drove. Both cars are on running jobs (REQ-359 K3)."""
     maker = postgis_db_sessionmaker
     car_a = build_graph(maker, f"drove-a-{uuid4().hex[:8]}")
     car_b = build_graph(maker, f"drove-b-{uuid4().hex[:8]}")
+
+    async def run_jobs() -> None:
+        async with maker() as session:
+            for car in (car_a, car_b):
+                await session.execute(
+                    update(Campaign)
+                    .where(Campaign.id == car.campaign.id)
+                    .values(status=CampaignStatus.ACTIVE)
+                )
+                await session.execute(
+                    update(CampaignAssignment)
+                    .where(CampaignAssignment.id == car.assignment.id)
+                    .values(status=CampaignAssignmentStatus.ACTIVE)
+                )
+            await session.commit()
+
+    asyncio.run(run_jobs())
     second_trip = create_test_trip_session(
         maker,
         assignment_id=car_a.assignment.id,

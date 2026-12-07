@@ -28,7 +28,14 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List advertiser companies */
+        /**
+         * List advertiser companies
+         * @description `q` finds a company by its name or a contact's name or address (the
+         *     contacts on its profile and its logins). `login` filters by the row's
+         *     `login.company_status` or `needs_invite` (the menu's "needs an invite"
+         *     count). `sort`: name A to Z, newest first, or most running campaigns
+         *     first.
+         */
         get: operations["admin_list_advertiser_organizations_api_v1_admin_advertiser_organizations_get"];
         put?: never;
         /** Create an advertiser organization */
@@ -187,7 +194,10 @@ export interface paths {
          * List campaign assignments
          * @description `attention` totals equal their counts: `jobs_to_start` the Operations
          *     source (each row with its readiness), `inactive_car` and
-         *     `car_approval_expired` the Overview attention figures.
+         *     `car_approval_expired` the Overview attention figures. `scope` totals
+         *     equal their figures too: `running` the cars on running jobs (one job per
+         *     car and campaign), `open_offers` "Offers waiting"; `current` is a campaign
+         *     record's Current cars (offered, accepted or active on an open campaign).
          */
         get: operations["admin_list_campaign_assignments_api_v1_admin_campaign_assignments_get"];
         put?: never;
@@ -1251,7 +1261,12 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List fraud and anomaly flags */
+        /**
+         * List fraud and anomaly flags
+         * @description `late` keeps only open flags past the seven-day review (the Overview's
+         *     "past the 7-day review" rule); with `group_by_trip` its total equals that
+         *     count.
+         */
         get: operations["admin_list_fraud_flags_api_v1_admin_fraud_flags_get"];
         put?: never;
         post?: never;
@@ -2091,7 +2106,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Admin List Receipts */
+        /**
+         * Admin List Receipts
+         * @description `receipt_id` with `campaign_id` reads one payment only when it is
+         *     allocated to that campaign (the Money tab's marked payment).
+         */
         get: operations["admin_list_receipts_api_v1_admin_receipts_get"];
         put?: never;
         post?: never;
@@ -7164,6 +7183,8 @@ export interface components {
             active: number;
             /** Offered */
             offered: number;
+            /** Running */
+            running: number;
         };
         /** CampaignListItemRead */
         CampaignListItemRead: {
@@ -7872,6 +7893,12 @@ export interface components {
         };
         /** CompanyLoginRead */
         CompanyLoginRead: {
+            /**
+             * Company Status
+             * @description The one status word staff see: the company's own state first (suspended, disabled), then its login (REQ-359 V)
+             * @enum {string}
+             */
+            company_status: "none" | "invited" | "expired" | "active" | "suspended" | "disabled";
             /** Email */
             email: string | null;
             /** Invite Expires At */
@@ -10223,6 +10250,11 @@ export interface components {
         /** InvoiceListRow */
         InvoiceListRow: {
             /**
+             * Amount After Notes
+             * @description The issued total after credit and debit notes (REQ-359 K6)
+             */
+            amount_after_notes: string;
+            /**
              * Campaign Id
              * Format: uuid
              */
@@ -11372,6 +11404,11 @@ export interface components {
              * @description What Retry would send now (the trip's unpaid pay, capped at this payment); null when Retry is not available
              */
             retry_amount: string | null;
+            /**
+             * Retry Blocked By
+             * @description Why Retry is not offered on a payment waiting for it, from Retry's own checks, the first that applies: a fraud hold on the trip, the trip's pay check not current, no checked bank account; null when Retry is offered or the payment is not waiting
+             */
+            retry_blocked_by: ("trip_held" | "pay_rechecking" | "no_checked_account") | null;
             /** Retry Destination */
             retry_destination: ("same" | "new") | null;
             /** Sent At */
@@ -11944,6 +11981,11 @@ export interface components {
             amount: string;
             /** Campaigns */
             campaigns: components["schemas"]["ReceiptCampaignRef"][];
+            /**
+             * Confirmed At
+             * @description When the payment was counted: the time the month filter reads (REQ-359 K7)
+             */
+            confirmed_at: string | null;
             /** Currency */
             currency: string;
             /**
@@ -13475,7 +13517,8 @@ export interface operations {
         parameters: {
             query?: {
                 q?: string | null;
-                login?: ("none" | "invited" | "expired" | "active" | "suspended" | "needs_invite") | null;
+                login?: ("none" | "invited" | "expired" | "active" | "suspended" | "disabled" | "needs_invite") | null;
+                sort?: "name" | "newest" | "active_campaigns";
                 limit?: number;
                 offset?: number;
             };
@@ -13849,6 +13892,7 @@ export interface operations {
                 q?: string | null;
                 oldest_first?: boolean;
                 attention?: ("jobs_to_start" | "inactive_car" | "car_approval_expired") | null;
+                scope?: ("running" | "open_offers" | "current") | null;
             };
             header?: never;
             path?: never;
@@ -16108,6 +16152,7 @@ export interface operations {
                 flag_id?: string | null;
                 unresolved_only?: boolean;
                 group_by_trip?: boolean;
+                late?: boolean;
             };
             header?: never;
             path?: never;
@@ -17760,6 +17805,7 @@ export interface operations {
                 month?: ("this" | "last") | null;
                 organization_id?: string | null;
                 campaign_id?: string | null;
+                receipt_id?: string | null;
                 q?: string;
                 limit?: number;
                 offset?: number;
