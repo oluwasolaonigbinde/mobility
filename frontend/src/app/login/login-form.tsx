@@ -5,6 +5,7 @@ import Link from "next/link";
 import { demoLoginAction, loginAction, type LoginState } from "./actions";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
+import { PasswordField } from "@/components/ui/password-field";
 import type { DemoLoginRole } from "./demo-role";
 
 const initialState: LoginState = {};
@@ -51,10 +52,9 @@ export function LoginForm({
         required
         error={state.fieldErrors?.email}
       />
-      <Field
+      <PasswordField
         label="Password"
         name="password"
-        type="password"
         autoComplete="current-password"
         placeholder="••••••••••••"
         required
