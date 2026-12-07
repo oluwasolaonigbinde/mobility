@@ -1264,8 +1264,8 @@ sees no switcher. Any staff member may open an existing record page to read
 it; an action they don't own is refused with "This belongs to <department>".
 Overview figures come from stored data with stated definitions (active
 campaigns, cars that drove today, cash received and paid this month, owed by
-advertisers, owed to drivers, waiting work by department, items needing
-attention, campaign and driver pipelines); a figure that can't be read shows
+advertisers, earned but not yet paid to drivers, waiting work by department,
+items needing attention, campaign and driver pipelines); a figure that can't be read shows
 "Unavailable", never 0. There are no targets except the seven-day
 suspicious-trip review (D117), and cash received and paid are never shown as a
 difference or as profit. Every stage keeps the 2 December design conditions:
@@ -1274,19 +1274,21 @@ stages in any progress display, and cross-department flows tested end to end.
 The staff look follows that approved design, amending D126.
 
 **Compliance and Operations workspaces (client, via owner, 2 December 2026,
-REQ-346 round 2, D182):** Compliance has one menu item, Reviews: one queue of
-driver, car, artwork, installation and trip reviews. A review shows the
+REQ-346 round 2, D182; menus as amended by D188, REQ-359):** Compliance has
+Reviews, one queue of driver, car, artwork, installation and trip reviews, plus
+Drivers and Cars, the pages it already works in. A review shows the
 evidence beside the decision, with one Approve; "Ask for changes" sends the
 item back with the reason, and a final rejection is a separate, rarer action.
-One Show opens the evidence files and logs each read. Operations has Today,
+One Show opens the evidence files and logs each read. Operations has Dashboard,
 Campaigns, Drivers and Cars. Driver stages are Applied, Approved, Available,
 On a job, Suspended and Not approved. The driver and campaign pages are shared
 by every department, each showing the viewer's own main action. A count is a
 link only where a list shows exactly that set.
 
 **Finance and Customer Service workspaces (client, via owner, 3 December
-2026, REQ-346 round 3, D183):** Finance has Dashboard, Advertiser payments
-(Quotations, Invoices, Received, Refunds) and Driver payouts (To pay, Paid,
+2026, REQ-346 round 3, D183; Funding tab D188, REQ-359):** Finance has
+Dashboard, Advertiser payments (Quotations, Invoices, Funding, Received,
+Refunds) and Driver payouts (To pay, Paid,
 Problems, Corrections, Bank checks, with the automatic switch in the header).
 Customer Service has Inbox (Complaints, Trip disputes, Driver contact,
 Enquiries) and Companies. Staff screens say Companies, not Advertisers
@@ -1296,14 +1298,16 @@ unchanged. The Money page's five tabs, payment runs, the draft invoice step and
 the separate enquiry, complaint and advertiser pages are removed.
 
 **Companies and the company page (owner, 4 December 2026, after testing the
-preview on a phone; D185, REQ-354):** Companies is a plain directory with one
-search field and no tabs or login filter. Companies with no login and no
-invite they can still use are listed first under "Needs an invite", each with
-its own Send invite (or Send invite again) button. On a phone each company is
-one tappable row. The company page shows one status in words (Active,
-Suspended, Invited, not signed in yet, Invite expired, or No login yet), the
-invite's valid-until date once, and named buttons (Edit details, and the invite
-button only when none is valid) instead of the three-dots menu; More remains
+preview on a phone; D185, REQ-354; list and status words D188, REQ-359):**
+Companies is one table with a search (company, contact or login), a Status
+filter (Needs an invite and each status word) and a sort (name, newest, most
+active campaigns); for staff who manage companies, a company with no login and
+no usable invite has its own Send invite (or Send invite again, only once the
+invite has expired) button in its row. On a phone each company is one tappable row. The list and the company page
+show one status word, the company's own state first: Suspended, Disabled, then
+its login's (Active, Invite sent, Invite expired, Invite needed). The company
+page shows the invite's valid-until date once and named buttons (Edit details,
+and the invite button only when none is valid) instead of the three-dots menu; More remains
 only where a page has three or more other actions. Until its login has ever
 worked, and while it has no campaign, money owed or conversation, a company
 page shows only its details and invite: Campaigns, Money, Messages and
@@ -1317,6 +1321,18 @@ had two tabs (Companies, Enquiries) and a Login filter, company logins waiting
 for an invite showed under an "Invite expired" filter, and the company page
 showed Overview, Campaigns, Money, Messages and Activity for every company,
 with its actions under a three-dots menu.
+
+**Figures, menus and lists (owner, 7 December 2026; REQ-359, D188):** Each
+kind of waiting work belongs to one menu item; a menu number is the sum of its
+kinds and a department number the sum of its menu items. Cars on jobs and cars
+that drove today count only jobs on a campaign running now (Active, not paused,
+not past its end date); offers waiting leave out ended and cancelled campaigns;
+a company's active campaigns are its running ones; a trip flag open seven days
+is late (D117) and Reviews can show only late trips. A figure opens the records
+it counts where one list shows exactly that set, and stays plain where none
+does. Failed driver payments are not retried automatically: a returned
+transfer waits for a person's Retry and a refused one is not sent again
+(D183, D184); automating it is an open question (REQ-363).
 
 **What a record offers, and going back (owner, 7 December 2026; REQ-358, D187):** A record's state decides which actions and choices staff are offered, and the server refuses the same cases: a pay correction only for a campaign with calculated trip pay, on a past or current day with such a trip; Offer a job only lists campaigns and artwork an offer can be made with, and no offer is accepted on a campaign paused by its budget; Move to To pay only while automatic payouts are paused; Approve funding on prepaid terms only once a confirmed payment is counted; Add car and Restore car not for a driver who applied; Reject change also while a change waits for funding; staff logins appear in search and the user list only for Super Admin; one invoice status everywhere, with a Cancelled filter that matches it; and a job on a paused campaign reads "Campaign paused". Every record, review and form page has one Back link to the page the person came from in that tab, as they left it; the trail lives only in the browser tab and is cleared at sign-out, and with none Back opens a page the person may open. The header shows the Nigeria date and time, every item of a menu has an icon or none does, the Overview's departments show their waiting kinds without a total or age, Administration's number opens System, and the words named in the review are made consistent (Approved, Mark followed up, Problem confirmed, Suspicious trip, Last change, Super Admin).
 
@@ -1351,6 +1367,7 @@ campaign-area gap. A data-read failure must never appear as a confirmed empty
 list, completed check or zero balance.
 
 **History:**
+- **2026-12-07** — Owner (REQ-359, D188), second staff portal review, targeted improvements: one numbers rule for menus and departments and one running-job rule for cars on jobs; most figures open the records they count; Operations' Today becomes Dashboard with a To do table; Compliance gains Drivers and Cars; Advertiser payments gains a Funding tab and Received becomes a plain list; Driver payouts' Problems is one page that says why Retry is not offered; Companies becomes one table with a status word, a Status filter and a sort; Reviews gains a Late filter for trips; the invoice list and System alerts become tables; "owed to drivers" reads "earned, not yet paid". Previously Compliance had only Reviews, funding work sat under Invoices, Companies listed "Needs an invite" above a plain directory with the words "Invited, not signed in yet" and "No login yet", and a department's number on the Overview could differ from its menu's numbers (Customer Service counted invites the Inbox's number left out). Automatic retry of failed payments is not built (REQ-363). Built in `15e750b4`, `0b49715c`.
 - **2026-12-07** — Owner (REQ-358, D187), second staff portal review, definite fixes: actions and pickers are offered only for records they can apply to, with the server enforcing the same rule; Back returns to the page the person came from; the header shows date and time, Sign out has an icon, the Overview's departments lose Waiting and Oldest, Administration's number opens System, and misleading or repeated words are renamed. Previously pickers listed records the server refused (or greyed them with wrong words), some buttons were offered where the server always refused, every Back link went to one fixed list, and an offer on a campaign paused by its budget was accepted. Built in `af24a55e`, `c0eb8e68`.
 - **2026-12-07** — Owner (REQ-357): a page-by-page guide to the staff portal as built, [staff-portal-guide.md](staff-portal-guide.md), explains every page, figure, status and action, the rules behind them, the journeys across departments, the answers to the owner's review questions and the known gaps. It changes with the portal: a change to a staff page updates the guide in the same pull request. No client rule changed. Built in `d620cf78`.
 - **2026-12-05** — Owner, 5 Dec 2026 (REQ-355), finishing the phone work REQ-354 left open: every staff department reads on a phone as two-line rows with names that open the record, named buttons for up to two actions, the department named above each page title, and the Customer Service Inbox shows who wrote, the topic and two lines of the message. Presentation and wording only; no rule, money or access change. Built in `4e814277`, `6abe89e5`.

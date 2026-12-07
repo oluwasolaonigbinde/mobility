@@ -174,17 +174,20 @@ and remind the owner of the open ones at each update. Last updated 7 Dec 2026.
   Recommended: one transfer per driver each time, with the trips listed in
   Cardvert. It changes how failed payments, retries and corrections are
   tracked, so it is a job of its own. Nothing is built until you say.
+- [ ] **Retry failed driver payments automatically? (REQ-363, 7 Dec
+  2026.)** Today a person presses Retry for a transfer the bank returned, and
+  a transfer the provider refuses is never sent again without a person. The
+  bank's reason is kept only as the provider's own words, so Cardvert cannot
+  yet tell a passing fault from a wrong account number. Proposal: first sort
+  real failure reasons into a reviewed list ("try again", "fix the account",
+  "unknown"), then allow one automatic retry, only for "try again" and only to
+  the same checked account. Recommended: not yet. Nothing is built until you
+  say.
 - [ ] **REQ-355 seen but not changed (5 Dec 2026).** Each needs a data or
   rule decision, not a screen fix.
-  - **Overview vs menu count:** the Overview lists Customer Service's
-    "Needs an invite" with its other waiting kinds (8 in all on the preview);
-    the menu badge counts the Inbox only (4).
   - **A car shown Active with no approval date** (GWA-592-TV in the demo
     data).
-  - **Tab counts that differ from the rows shown:** Driver payouts
-    "Problems 3" opens on one failed payment; Advertiser payments
-    "Received 3" lists every receipt.
-  - **Same campaign twice on Operations Today** when it has both a change
+  - **Same campaign twice on the Operations Dashboard's To do** when it has both a change
     request and a cancellation request; the row says "Cancellation asked"
     while the filter says "Cancellation requests".
   - **No action on some rows:** applied drivers, quotations, refunds,
@@ -192,11 +195,26 @@ and remind the owner of the open ones at each update. Last updated 7 Dec 2026.
     list.
   - **Wording left alone because the meaning was not certain:** "Jobs to
     start", "Production", "Moved from automatic", "New bank account",
-    "Paused by budget", "Funding to approve", "Needs you", "Recalculate a
-    trip".
+    "Paused by budget", "Funding to approve", "Recalculate a trip".
   - **System page mixes** health alerts with the trip recalculation tool.
   - **One dialog test is unsteady in CI** (`action-dialog-fields.test.tsx`,
     Escape while saving); it failed once and passed on the next run.
+
+- [ ] **REQ-359 gaps found and left (7 Dec 2026).** None blocks; decide
+  whether any is worth doing.
+  - **Cars on jobs reads 0 on paused and approved campaigns.** Jobs are never
+    closed when a campaign pauses or ends, so "cars on jobs" now counts only
+    jobs on a running campaign: the Paused and Approved tabs and a paused
+    campaign's record show 0, while the record's Cars tab (Current) still
+    lists the cars.
+  - **The Overview's driver stages open Drivers under Operations,** although
+    Compliance now has Drivers in its menu too.
+  - **Funding to approve no longer says how the campaign pays** (In advance
+    or Company credit), and a row with no waiting date shows a blank Waiting.
+  - **Retry's reason and its refusal can name different causes:** the row
+    says the trip is held, but if a trip becomes held after the page opened,
+    Retry is refused with "This pay is being recalculated. Try again in a
+    minute.", because the server checks the pay before the hold.
 
 - [ ] **REQ-358 gaps found and left (7 Dec 2026).** None blocks; decide
   whether any is worth doing.
@@ -265,9 +283,8 @@ and remind the owner of the open ones at each update. Last updated 7 Dec 2026.
     automated tests only; no payment provider could be switched on for the
     local walk-through. The real-transfer proof stays with "Live Paystack
     keys" below.
-  - **Overview kinds:** "other payout problems" and "still sending" show in
-    Finance's Problems tab but have no line on the Overview, and a campaign
-    paused for budget is counted on the Overview but in no menu count.
+  - **Overview kinds:** payments "Still sending" after an hour show in
+    Finance's Problems tab but have no line on the Overview or in any count.
   - **Correcting a payment the provider has no record of** can cancel a
     payment that was attempted; rare, and Finance sees it under Problems.
   - **Advertiser and driver forms** still show raw validation wording in a

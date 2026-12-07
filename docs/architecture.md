@@ -438,6 +438,9 @@ feature is missing, add a row.
   history decides, not the campaign's present status or dates.
 - **Release (Q22).** Clean trips release on schedule; flagged trips wait for
   review (seven-day SLA, D18). Only dismissal of a fraud flag removes a hold.
+  A flag still open seven days after detection is late
+  (`trip_review_late_clause`), the one rule for the Overview's late count and
+  the `fraud-flags?late=true` filter (D188).
   Paid rows are immutable; later corrections create currency-scoped debt
   (RM11).
 - **Overpayment recovery (D146).** Actual overpaid cash is recovered from
@@ -542,6 +545,13 @@ feature is missing, add a row.
   are SQL clauses in `app/services/offer_eligibility.py`, used by the offer
   write and by the `assignable` campaign and `offerable` artwork lists (D187).
   A paused campaign is its own job-start blocker (`CAMPAIGN_PAUSED`).
+- Shared job clauses in `work_sources.py` (D188): `running_job_clause()` (an
+  Active job on a campaign that is Active, not paused and not past its end)
+  counts cars on jobs and cars that drove today;
+  `open_offer_clause()` (offered, unexpired, campaign neither ended nor
+  cancelled) and `current_job_or_offer_clause()` back the assignment list
+  scopes `running`, `open_offers` and `current`, so a figure and its list
+  cannot differ.
 - The activity-floor sweep (Q20) runs in the worker; its value is configured,
   not invented.
 
@@ -777,6 +787,14 @@ Native allowlist (one row per method + path):
   record's list if the person's workspaces hold it, otherwise their home.
 - **Work queue.** `app/services/work_sources.py` is the one registry of work
   sources and their counts; every count has a server list filter behind it.
+  Each source belongs to one menu item (`departmentSources` in
+  `workspaces.ts`): a menu number is the sum of its sources and a department's
+  number on the Overview and the switcher the sum of its menu items (D188).
+  A figure links to its records only where one list shows exactly that set.
+- **Company status (D188).** `company_status_expression()` gives staff one
+  word per company, the company's own state first (suspended, disabled), then
+  `company_login_expression()`; lists, the `login` filter and the invite
+  button read it, and the company row carries it as `login.company_status`.
 - **Phones.** Under 640px staff lists are two-line rows
   (`DataTable stack="rows"`); up to two secondary record actions are named
   buttons and more go under More (`lib/staff/named-actions.tsx`); dialogs have
