@@ -142,16 +142,20 @@ export async function Invoices({
   const toIssue = query.show === "to-issue";
   const offerToIssue = toIssue || toIssueCount !== 0;
   const state = toIssue ? undefined : oneOf(["owing", "paid", "cancelled"] as const, query.state);
+  // Owed by advertisers counts naira only, so its link lists naira invoices only.
+  const currency = toIssue ? undefined : oneOf(["NGN"] as const, query.currency);
   const q = toIssue ? undefined : searchOf(query.q);
   const offset = offsetOf(query.offset);
-  const base = { tab: "invoices", show: toIssue ? "to-issue" : undefined, state, q };
+  const base = { tab: "invoices", show: toIssue ? "to-issue" : undefined, state, currency, q };
   const href = (next: number) => paymentsHref({ ...base, offset: next });
   const api = createApiClient(await getSessionToken());
   const [invoices, due] = await Promise.all([
     toIssue
       ? undefined
       : api
-          .GET("/api/v1/admin/invoices", { params: { query: { state, q, limit: PAGE, offset } } })
+          .GET("/api/v1/admin/invoices", {
+            params: { query: { state, currency, q, limit: PAGE, offset } },
+          })
           .then(({ data }) => data)
           .catch(adminValueFailure),
     toIssue
@@ -200,10 +204,31 @@ export async function Invoices({
                     { value: "cancelled", label: "Cancelled" },
                   ],
                 },
+                // Offered only while set, so the person sees the list is naira only and can undo it.
+                ...(currency
+                  ? [
+                      {
+                        name: "currency",
+                        label: "Currency",
+                        value: currency,
+                        options: [
+                          { value: "NGN", label: "Naira only" },
+                          { value: "", label: "All" },
+                        ],
+                      },
+                    ]
+                  : []),
               ]),
         ]}
-        clearHref={toIssue || state || q ? paymentsHref({ tab: "invoices" }) : undefined}
+        clearHref={
+          toIssue || state || currency || q ? paymentsHref({ tab: "invoices" }) : undefined
+        }
       />
+      {currency ? (
+        <p className="staff-note mb-4">
+          Naira invoices only: the ones Owed by advertisers adds up.
+        </p>
+      ) : null}
       {due && due.issuing_available === false ? (
         <p className="staff-note staff-surface mb-4">Terrax&apos;s invoice details are missing.</p>
       ) : null}

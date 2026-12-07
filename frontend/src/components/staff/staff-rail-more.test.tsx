@@ -239,6 +239,24 @@ describe("one numbers rule (REQ-359 N)", () => {
     const menu = within(rail.getByRole("navigation", { name: "Staff menu" }));
     expect(numberOf(menu.getByRole("link", { name: /^Inbox/ }))).toBe(3);
     expect(numberOf(menu.getByRole("link", { name: /^Companies/ }))).toBe(3);
+    // While companies need an invite, Companies opens exactly those companies.
+    expect(menu.getByRole("link", { name: /^Companies/ })).toHaveAttribute(
+      "href",
+      "/admin/companies?login=needs_invite",
+    );
+    cleanup();
+
+    // With none waiting, Companies opens the whole list.
+    const none = await frame({
+      departments: ["customer_service"],
+      workspaceIds: ["customer_service"],
+      counts: Promise.resolve({ complaints: 2, invites: 0 }),
+    });
+    expect(
+      within(none.getByRole("navigation", { name: "Staff menu" })).getByRole("link", {
+        name: /^Companies/,
+      }),
+    ).toHaveAttribute("href", "/admin/companies");
   });
 
   it("opens a shared page in the workspace its link names", async () => {

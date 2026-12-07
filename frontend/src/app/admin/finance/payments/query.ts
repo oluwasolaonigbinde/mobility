@@ -25,6 +25,8 @@ export type PaymentQuery = {
   q?: string;
   show?: string;
   state?: string;
+  /** Invoices: `NGN` lists naira invoices only, as Owed by advertisers counts them. */
+  currency?: string;
   month?: string;
   offset?: string;
 };

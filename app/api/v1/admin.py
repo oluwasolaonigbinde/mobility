@@ -61,6 +61,7 @@ from app.services.driver_onboarding import (
     application_person_payee_view,
 )
 from app.services.organizations import (
+    CompanySort,
     get_company_profile,
     list_advertiser_organizations,
     list_organization_members,
@@ -186,7 +187,7 @@ async def admin_list_advertiser_organizations(
         | None,
         Query(),
     ] = None,
-    sort: Annotated[Literal["name", "newest", "active_campaigns"], Query()] = "name",
+    sort: Annotated[CompanySort, Query()] = "name",
     limit: Annotated[int, Query(ge=1, le=100)] = 25,
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> AdminOrganizationListResponse:

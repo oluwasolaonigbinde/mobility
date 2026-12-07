@@ -67,7 +67,9 @@ const RETRY_REFUSALS: Record<string, string> = {
   PAYOUT_ENTRY_INELIGIBLE: "Nothing is left to pay on this trip.",
   PAYOUT_LINE_NOT_FOUND: STALE,
   PAYOUT_LINE_STATE_INVALID: STALE,
-  PAYOUT_REPLACEMENT_CONFLICT: "This payment was already sent again.",
+  // The failed payment's pay is no longer waiting to be paid (another attempt may have
+  // succeeded); the server sends nothing.
+  PAYOUT_REPLACEMENT_CONFLICT: "This pay is no longer available for retry. Refresh the list.",
   ADMIN_CAPABILITY_REQUIRED: "Your login can't pay drivers.",
 };
 
@@ -237,7 +239,8 @@ export async function checkNowAction(form: FormData): Promise<ActionResult> {
     return {
       error: refusal(error, {
         PAYOUT_PROVIDER_LINE_NOT_FOUND: "This payment hasn't been sent yet.",
-        PAYOUT_LINE_NOT_SUBMITTED: "This payment hasn't been sent yet.",
+        // It may or may not have reached the bank; only its check is unavailable.
+        PAYOUT_LINE_NOT_SUBMITTED: "This payment can't be checked with the bank yet.",
         PAYOUT_LINE_STATE_INVALID: STALE,
         DISBURSEMENT_PROVIDER_UNAVAILABLE: "Payments aren't connected, so the bank can't be asked.",
         DISBURSEMENT_POLL_FAILED: "The bank didn't answer. Try again later.",

@@ -125,7 +125,7 @@ function Summary({ summary }: { summary: OverviewSummary }) {
           {
             label: "Owed by advertisers",
             value: money(figures.owed_by_advertisers),
-            href: "/admin/finance/payments?tab=invoices&state=owing",
+            href: "/admin/finance/payments?tab=invoices&state=owing&currency=NGN",
           },
           {
             // No list holds exactly this total, so it opens nothing.

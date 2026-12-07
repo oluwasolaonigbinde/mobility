@@ -16468,6 +16468,7 @@ export interface operations {
                 state?: ("owing" | "paid" | "cancelled") | null;
                 organization_id?: string | null;
                 campaign_id?: string | null;
+                currency?: string | null;
                 q?: string;
                 limit?: number;
                 offset?: number;

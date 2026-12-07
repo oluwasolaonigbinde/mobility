@@ -173,6 +173,29 @@ describe("Advertiser payments", () => {
     });
   });
 
+  it("lists naira invoices only when opened from Owed by advertisers, and says so", async () => {
+    await open({ tab: "invoices", state: "owing", currency: "NGN" });
+    expect(mocks.get).toHaveBeenCalledWith("/api/v1/admin/invoices", {
+      params: { query: { state: "owing", currency: "NGN", limit: 25, offset: 0 } },
+    });
+    expect(screen.getByRole("combobox", { name: "Currency" })).toHaveValue("NGN");
+    expect(
+      screen.getByText("Naira invoices only: the ones Owed by advertisers adds up."),
+    ).toBeVisible();
+    expect(screen.getByRole("link", { name: "Clear" })).toHaveAttribute(
+      "href",
+      "/admin/finance/payments?tab=invoices",
+    );
+    cleanup();
+    // Without it, every currency is listed and the filter is not offered.
+    await open({ tab: "invoices", state: "owing", currency: "USD" });
+    expect(mocks.get).toHaveBeenLastCalledWith("/api/v1/admin/invoices", {
+      params: { query: { state: "owing", limit: 25, offset: 0 } },
+    });
+    expect(screen.queryByRole("combobox", { name: "Currency" })).toBeNull();
+    expect(screen.queryByText(/Naira invoices only/)).toBeNull();
+  });
+
   it("searches with nothing found", async () => {
     await open({ tab: "invoices", q: "Zed" });
     expect(screen.getByText('No match for "Zed".')).toBeVisible();

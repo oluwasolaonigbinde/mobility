@@ -24,7 +24,7 @@ const PAGE = 25;
 const returnedWords = (line: PayoutLine) => line.failure_reason ?? "The bank returned it";
 
 /** Why Retry is not offered on a failed payment, from the server's own Retry checks. */
-export const NO_RETRY_WORDS: Record<NonNullable<PayoutLine["retry_blocked_by"]>, string> = {
+const NO_RETRY_WORDS: Record<NonNullable<PayoutLine["retry_blocked_by"]>, string> = {
   trip_held: "Trip is held",
   pay_rechecking: "Pay is being rechecked",
   no_checked_account: "No checked bank account",

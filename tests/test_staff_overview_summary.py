@@ -311,10 +311,15 @@ def test_paid_to_drivers_counts_the_month_the_line_success_was_applied(db_sessio
             _, november_credit = await seed_debt(
                 session, graph, funding=funding, cash="2500.00", deduction="0"
             )
+            _, second_december_credit = await seed_debt(
+                session, graph, funding=funding, cash="1500.00", deduction="0"
+            )
             minute = timedelta(minutes=1)
             for credit, event_created_at, applied_at in (
                 # Event written just before Lagos midnight, success applied after it.
                 (december_credit, LAGOS_DECEMBER_START - minute, LAGOS_DECEMBER_START),
+                # A second December payment, so Paid > This month has two pages of rows.
+                (second_december_credit, LAGOS_DECEMBER_START, LAGOS_DECEMBER_START + minute),
                 # The reverse: applied in November, event row stamped in December.
                 (november_credit, LAGOS_DECEMBER_START, LAGOS_DECEMBER_START - minute),
             ):
@@ -336,7 +341,7 @@ def test_paid_to_drivers_counts_the_month_the_line_success_was_applied(db_sessio
                 )
             await session.flush()
             paid = staff_overview._paid_to_drivers_this_month
-            assert await paid(session, NOW) == "10000.00"
+            assert await paid(session, NOW) == "11500.00"
             assert await paid(session, NOW - timedelta(hours=1)) == "2500.00"  # 30 Nov in Lagos
             # REQ-359 K1: the figure equals Paid > This month summed across every page.
             from app.services.payout_operations import payout_line_rows
@@ -345,11 +350,14 @@ def test_paid_to_drivers_counts_the_month_the_line_success_was_applied(db_sessio
                 await payout_line_rows(
                     session, state="paid", month="this", now=NOW, limit=1, offset=offset
                 )
-                for offset in (0, 1)
+                for offset in (0, 1, 2)
             ]
-            assert [page["total"] for page in pages] == [1, 1]
-            listed = sum((item["amount"] for page in pages for item in page["items"]), Decimal("0"))
-            assert staff_overview._money(listed) == await paid(session, NOW)
+            assert [page["total"] for page in pages] == [2, 2, 2]
+            assert [len(page["items"]) for page in pages] == [1, 1, 0]
+            items = [item for page in pages for item in page["items"]]
+            assert {item["amount"] for item in items} == {Decimal("10000.00"), Decimal("1500.00")}
+            listed = sum((item["amount"] for item in items), Decimal("0"))
+            assert staff_overview._money(listed) == await paid(session, NOW) == "11500.00"
 
     asyncio.run(exercise())
 

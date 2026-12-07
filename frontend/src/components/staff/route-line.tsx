@@ -28,6 +28,8 @@ export function RouteLine({
     <ol className="staff-route" aria-label={label} data-wrap={wrap ? "" : undefined}>
       {stops.map((stop) => {
         const state = stop.state ?? "later";
+        // A count that cannot be read opens nothing, like an unreadable figure; zero still links.
+        const href = stop.count === null ? undefined : stop.href;
         const body = (
           <>
             <span className="staff-stop-road">
@@ -51,15 +53,15 @@ export function RouteLine({
             ) : null}
             <span className="staff-stop-name">
               {stop.name}
-              {stop.href ? <PortalIcon name="arrow" /> : null}
+              {href ? <PortalIcon name="arrow" /> : null}
             </span>
             {stop.note ? <span className="staff-stop-note">{stop.note}</span> : null}
           </>
         );
         return (
           <li key={stop.name} aria-current={state === "current" ? "step" : undefined}>
-            {stop.href ? (
-              <Link href={stop.href} className="staff-stop" data-state={state}>
+            {href ? (
+              <Link href={href} className="staff-stop" data-state={state}>
                 {body}
               </Link>
             ) : (

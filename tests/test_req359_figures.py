@@ -345,9 +345,11 @@ def test_invoice_amount_after_notes_owed_across_pages_and_payment_by_id(
     db_client, db_sessionmaker, settings
 ):
     """K6: an invoice row carries its amount after a credit note and a debit
-    note beside the issued total; "owed by advertisers" equals the outstanding
-    sum across every page of Invoices > Owing. F: the Money tab reads a payment
-    by id only when it is allocated to that campaign, also one past its page."""
+    note beside the issued total; "owed by advertisers" (naira only) equals the
+    outstanding sum across every page of Invoices > Owing in naira, which leaves
+    out an owing dollar invoice. F: the Money tab reads a payment by id only when
+    it is allocated to that campaign, also one past its page; a payment allocated
+    to another campaign is found there and not here."""
     from sqlalchemy import select
     from test_commercial_terms import _commercial_fixture
     from test_receipt_allocations import _accepted_terms
@@ -361,9 +363,40 @@ def test_invoice_amount_after_notes_owed_across_pages_and_payment_by_id(
     from app.services.billing.settlements import record_invoice_correction
 
     admin, owner, organization, campaign = _commercial_fixture(db_sessionmaker)
+    second, dollars = (
+        create_test_campaign(
+            db_sessionmaker,
+            organization_id=organization.id,
+            created_by_user_id=admin.id,
+            name=name,
+        )
+        for name in ("Second Campaign", "Dollar Campaign")
+    )
 
     async def setup():
         async with db_sessionmaker() as session:
+            second_terms = await _accepted_terms(
+                session,
+                campaign=second,
+                admin=admin,
+                owner=owner,
+                reference="REQ359-SECOND",
+                amount="100.00",
+                issued=True,
+            )
+            await _accepted_terms(
+                session,
+                campaign=dollars,
+                admin=admin,
+                owner=owner,
+                reference="REQ359-DOLLARS",
+                amount="70.00",
+                issued=True,
+            )
+            # An owing invoice in another currency: the naira figure leaves it out.
+            await session.execute(
+                update(Invoice).where(Invoice.campaign_id == dollars.id).values(currency="USD")
+            )
             terms = await _accepted_terms(
                 session,
                 campaign=campaign,
@@ -390,7 +423,7 @@ def test_invoice_amount_after_notes_owed_across_pages_and_payment_by_id(
                     reason="Agreed change",
                 )
             receipts = []
-            for index, (amount, allocate) in enumerate(
+            for index, (amount, here) in enumerate(
                 (("20.00", True), ("15.00", True), ("5.00", False))
             ):
                 receipt = await record_payment_receipt(
@@ -406,21 +439,21 @@ def test_invoice_amount_after_notes_owed_across_pages_and_payment_by_id(
                     evidence_reference=f"REQ359-PAY-{index}-evidence",
                     observed_at=datetime.now(UTC) - timedelta(days=3 - index),
                 )
-                if allocate:
-                    await confirm_payment_receipt(
-                        session,
-                        receipt_id=receipt.id,
-                        actor_user_id=admin.id,
-                        expected_amount=amount,
-                        expected_currency="NGN",
-                    )
-                    await allocate_payment_receipt(
-                        session,
-                        receipt_id=receipt.id,
-                        commercial_terms_id=terms.id,
-                        actor_user_id=admin.id,
-                        amount=amount,
-                    )
+                await confirm_payment_receipt(
+                    session,
+                    receipt_id=receipt.id,
+                    actor_user_id=admin.id,
+                    expected_amount=amount,
+                    expected_currency="NGN",
+                )
+                # The last payment goes to the second campaign, not this one.
+                await allocate_payment_receipt(
+                    session,
+                    receipt_id=receipt.id,
+                    commercial_terms_id=terms.id if here else second_terms.id,
+                    actor_user_id=admin.id,
+                    amount=amount,
+                )
                 receipts.append(receipt.id)
             await session.commit()
             return receipts
@@ -433,16 +466,25 @@ def test_invoice_amount_after_notes_owed_across_pages_and_payment_by_id(
     assert (row["gross_amount"], row["amount_after_notes"]) == ("100.00", "80.00")
     assert (row["paid_amount"], row["outstanding_amount"]) == ("35.00", "45.00")
 
+    path = "/api/v1/admin/invoices"
+    every_currency = _get(db_client, headers, path, state="owing")
+    assert every_currency["total"] == 3
+    assert {item["currency"] for item in every_currency["items"]} == {"NGN", "USD"}
     pages = [
-        _get(db_client, headers, "/api/v1/admin/invoices", state="owing", limit=1, offset=at)
-        for at in (0, 1)
+        _get(db_client, headers, path, state="owing", currency="NGN", limit=1, offset=at)
+        for at in (0, 1, 2)
     ]
-    owed = sum(
-        (Decimal(item["outstanding_amount"]) for page in pages for item in page["items"]),
-        Decimal("0"),
-    )
+    assert [page["total"] for page in pages] == [2, 2, 2]
+    assert [len(page["items"]) for page in pages] == [1, 1, 0]
+    rows = [item for page in pages for item in page["items"]]
+    assert {item["campaign_id"] for item in rows} == {str(campaign.id), str(second.id)}
+    assert {item["currency"] for item in rows} == {"NGN"}
+    owed = sum((Decimal(item["outstanding_amount"]) for item in rows), Decimal("0"))
     figures = _get(db_client, headers, "/api/v1/admin/finance-summary")["figures"]
-    assert Decimal(figures["owed_by_advertisers"]) == owed == Decimal("45.00")
+    # 45.00 owing here and 95.00 on the second campaign; the dollar invoice is not counted.
+    assert Decimal(figures["owed_by_advertisers"]) == owed == Decimal("140.00")
+    refused = db_client.get(path, headers=headers, params={"currency": "naira"})
+    assert refused.status_code == 422
 
     path, campaign_id = "/api/v1/admin/receipts", str(campaign.id)
     first_page = _get(db_client, headers, path, campaign_id=campaign_id, limit=1)
@@ -453,6 +495,8 @@ def test_invoice_amount_after_notes_owed_across_pages_and_payment_by_id(
     assert older["items"][0]["confirmed_at"] is not None
     other = _get(db_client, headers, path, campaign_id=campaign_id, receipt_id=str(receipts[2]))
     assert other["total"] == 0 and other["items"] == []
+    theirs = _get(db_client, headers, path, campaign_id=str(second.id), receipt_id=str(receipts[2]))
+    assert [item["id"] for item in theirs["items"]] == [str(receipts[2])]
 
 
 def test_changes_waiting_for_a_decision_are_counted_apart_from_funding(db_client, db_sessionmaker):

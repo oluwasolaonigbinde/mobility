@@ -172,7 +172,7 @@ it("shows an open trip's facts, held pay and all three decisions to a trip check
   // REQ-359 C: the pop-up promises no payment and no time.
   const clear = screen.getByRole("dialog", { name: "Clear this trip?" });
   expect(clear).toHaveTextContent(
-    "This flag is cleared. The trip's pay is released once no flag on the trip is open or confirmed and its checks are up to date. Pay from a flagged trip is never sent automatically: Finance handles any pay that is due, by hand.",
+    "This flag is cleared. The trip's pay is released once no flag on the trip is open or confirmed and its checks are up to date. Pay from a flagged trip is never sent automatically: Finance handles any pay that is due, by hand. A release time already set for a pay correction on this trip still applies.",
   );
   expect(clear).not.toHaveTextContent("next payout");
   fireEvent.click(screen.getByRole("button", { name: "Cancel" }));

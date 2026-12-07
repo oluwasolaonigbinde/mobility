@@ -1,3 +1,4 @@
+from typing import Literal
 from uuid import UUID
 
 from sqlalchemy import exists, func, or_, select
@@ -47,7 +48,8 @@ ADMIN_PROFILE_FIELDS = ADVERTISER_PROFILE_FIELDS | frozenset(
 )
 
 
-COMPANY_SORTS = ("name", "newest", "active_campaigns")
+# The Companies list's sorts, written once: the route's allow-list too.
+CompanySort = Literal["name", "newest", "active_campaigns"]
 
 
 async def list_advertiser_organizations(
@@ -57,12 +59,11 @@ async def list_advertiser_organizations(
     limit: int,
     offset: int,
     login: str | None = None,
-    sort: str = "name",
+    sort: CompanySort = "name",
 ) -> tuple[list[AdvertiserOrganization], int]:
     """`login=needs_invite` is the `invites` source's own clause. `q` finds the
     company or a contact (contact names and addresses, a login's name or
-    address). `sort` is one of `COMPANY_SORTS`; filters and sort apply before
-    paging (REQ-359 V)."""
+    address). Filters and sort apply before paging (REQ-359 V)."""
     from app.services.campaign_lifecycle import campaign_status_expression
     from app.services.company_reads import login_filter
     from app.services.operator_search import operator_search

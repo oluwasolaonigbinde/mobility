@@ -89,7 +89,9 @@ describe("Overview", () => {
     expect(opens("Active campaigns")).toBe("/admin/campaigns?tab=active");
     expect(opens("Received this month")).toBe("/admin/finance/payments?tab=received&month=this");
     expect(opens("Paid to drivers this month")).toBe("/admin/finance/payouts?tab=paid&month=this");
-    expect(opens("Owed by advertisers")).toBe("/admin/finance/payments?tab=invoices&state=owing");
+    expect(opens("Owed by advertisers")).toBe(
+      "/admin/finance/payments?tab=invoices&state=owing&currency=NGN",
+    );
     // No list holds exactly these: plain, with no link look at all.
     expect(opens("Cars that drove today")).toBeUndefined();
     expect(opens("Earned, not yet paid")).toBeUndefined();
@@ -234,11 +236,33 @@ describe("Overview", () => {
       data: summary({ pipelines: { campaigns: null, drivers: null } }),
     });
     render(await OverviewPage());
+    const unreadDrivers = within(screen.getAllByRole("list", { name: "Drivers by stage" })[1]!);
+    expect(unreadDrivers.getAllByText("Unavailable")).toHaveLength(4);
+    // A stop that cannot be read opens nothing and carries no arrow.
+    const unreadCampaigns = within(screen.getAllByRole("list", { name: "Campaigns by stage" })[1]!);
+    expect(unreadCampaigns.getAllByText("Unavailable")).toHaveLength(5);
+    expect(unreadDrivers.queryAllByRole("link")).toHaveLength(0);
+    expect(unreadCampaigns.queryAllByRole("link")).toHaveLength(0);
     expect(
-      within(screen.getAllByRole("list", { name: "Drivers by stage" })[1]!).getAllByText(
-        "Unavailable",
-      ),
-    ).toHaveLength(4);
+      screen.getAllByRole("list", { name: "Drivers by stage" })[1]!.querySelector("svg"),
+    ).toBeNull();
+  });
+
+  it("keeps a pipeline stop at zero a link", async () => {
+    mocks.get.mockResolvedValue({
+      data: summary({
+        pipelines: {
+          campaigns: { in_review: 0, approved: 0, active: 0, paused: 0, ended: 0 },
+          drivers: { applied: 0, approved: 0, available: 0, on_a_job: 0 },
+        },
+      }),
+    });
+    render(await OverviewPage());
+    const drivers = screen.getByRole("list", { name: "Drivers by stage" });
+    expect(within(drivers).getByRole("link", { name: /0\s*Applied/ })).toHaveAttribute(
+      "href",
+      "/admin/drivers",
+    );
   });
 
   it("shows the whole summary as unavailable when it cannot be read", async () => {

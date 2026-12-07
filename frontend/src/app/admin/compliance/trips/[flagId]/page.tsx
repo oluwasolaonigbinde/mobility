@@ -28,9 +28,9 @@ import { backFallback } from "@/lib/staff/back-trail";
 
 export const metadata: Metadata = { title: "Trip review" };
 
-/** The Clear pop-up's words (REQ-359 C, second amendments). */
+/** The Clear pop-up's words (REQ-359 C, second amendments; a correction keeps its release time). */
 const CLEAR_WORDS =
-  "This flag is cleared. The trip's pay is released once no flag on the trip is open or confirmed and its checks are up to date. Pay from a flagged trip is never sent automatically: Finance handles any pay that is due, by hand.";
+  "This flag is cleared. The trip's pay is released once no flag on the trip is open or confirmed and its checks are up to date. Pay from a flagged trip is never sent automatically: Finance handles any pay that is due, by hand. A release time already set for a pay correction on this trip still applies.";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const STATUS: Record<string, { label: string; tone: "green" | "red" }> = {

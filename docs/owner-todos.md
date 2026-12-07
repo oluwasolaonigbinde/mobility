@@ -175,8 +175,10 @@ and remind the owner of the open ones at each update. Last updated 7 Dec 2026.
   Cardvert. It changes how failed payments, retries and corrections are
   tracked, so it is a job of its own. Nothing is built until you say.
 - [ ] **Retry failed driver payments automatically? (REQ-364, 7 Dec
-  2026.)** Today a person presses Retry for a transfer the bank returned, and
-  a transfer the provider refuses is never sent again without a person. The
+  2026.)** Today a person presses Retry for a transfer the bank returned. A
+  transfer the provider refuses is itself never sent again, one whose outcome
+  is unknown is checked under its original reference, and any pay still due
+  goes out only as a new payment made by a person. The
   bank's reason is kept only as the provider's own words, so Cardvert cannot
   yet tell a passing fault from a wrong account number. Proposal: first sort
   real failure reasons into a reviewed list ("try again", "fix the account",

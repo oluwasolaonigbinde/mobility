@@ -129,7 +129,7 @@ const OPERATIONS_SOURCES = [
   "tracking_alerts",
   "cancellation_requests",
 ] as const;
-export const DRIVER_PAYOUT_SOURCES = [
+const DRIVER_PAYOUT_SOURCES = [
   "to_pay",
   "failed_payments",
   "payment_alerts",
@@ -138,7 +138,7 @@ export const DRIVER_PAYOUT_SOURCES = [
 ] as const;
 /** Advertiser payments' Funding tab: the three kinds of funding work. */
 export const FUNDING_SOURCES = ["to_fund", "budget_paused", "changes_funding"] as const;
-export const ADVERTISER_PAYMENT_SOURCES = [
+const ADVERTISER_PAYMENT_SOURCES = [
   "quotes",
   "to_invoice",
   ...FUNDING_SOURCES,
@@ -232,7 +232,14 @@ export const WORKSPACES: readonly Workspace[] = [
     sources: [...INBOX_SOURCES, ...COMPANY_SOURCES],
     items: [
       { label: "Inbox", href: "/admin/customer-service", icon: "inbox", sources: INBOX_SOURCES },
-      { label: "Companies", href: "/admin/companies", icon: "companies", sources: COMPANY_SOURCES },
+      {
+        label: "Companies",
+        href: "/admin/companies",
+        icon: "companies",
+        sources: COMPANY_SOURCES,
+        // While companies need an invite, the number opens exactly those companies.
+        countHref: WORK_SOURCES.invites!.href,
+      },
     ],
     records: ["/admin/drivers", "/admin/campaigns", "/admin/cars", "/admin/compliance/trips"],
   },

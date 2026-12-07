@@ -96,7 +96,7 @@ export default async function FinanceDashboard({
           {
             label: "Owed by advertisers",
             value: money(figures?.owed_by_advertisers),
-            href: "/admin/finance/payments?tab=invoices&state=owing",
+            href: "/admin/finance/payments?tab=invoices&state=owing&currency=NGN",
             note: "Issued invoices not yet paid.",
           },
           {

@@ -265,8 +265,10 @@ export function RailContent({
               </div>
             ))
           : current?.items.map((item) => (
-              <Link
+              <EntryLink
                 key={item.href}
+                counts={counts}
+                item={item}
                 href={item.href}
                 className="staff-menu-item"
                 aria-current={itemIsCurrent(item, pathname) ? "page" : undefined}
@@ -274,7 +276,7 @@ export function RailContent({
                 <StaffIcon name={item.icon} />
                 <span className="staff-menu-label">{item.label}</span>
                 <MenuCount counts={counts} sources={item.sources ?? []} />
-              </Link>
+              </EntryLink>
             ))}
       </nav>
 

@@ -347,14 +347,16 @@ async def invoice_rows(
     state: str | None = None,
     organization_id: UUID | None = None,
     campaign_id: UUID | None = None,
+    currency: str | None = None,
     search: str = "",
     limit: int = 25,
     offset: int = 0,
 ) -> dict[str, Any]:
     """Issued and void invoices, newest first. `state=owing` includes part paid;
-    its outstanding total equals the Overview's "owed by advertisers". The filter
-    works on each row's state before paging; `cancelled` also holds void ones,
-    which staff see as Cancelled too."""
+    with `currency=NGN` its outstanding total equals the Overview's "owed by
+    advertisers", which counts naira only. Both filters work before paging (the
+    state on each row's state); `cancelled` also holds void ones, which staff see
+    as Cancelled too."""
     _page(limit, offset)
     query = (
         select(Invoice)
@@ -366,6 +368,8 @@ async def invoice_rows(
         query = query.where(Invoice.organization_id == organization_id)
     if campaign_id is not None:
         query = query.where(Invoice.campaign_id == campaign_id)
+    if currency is not None:
+        query = query.where(Invoice.currency == currency)
     if search.strip():
         term = f"%{_escaped(search)}%"
         query = query.where(

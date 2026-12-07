@@ -69,7 +69,7 @@ describe("Finance Dashboard", () => {
     );
     expect(cash.getByRole("link", { name: /₦500,000.00/ })).toHaveAttribute(
       "href",
-      "/admin/finance/payments?tab=invoices&state=owing",
+      "/admin/finance/payments?tab=invoices&state=owing&currency=NGN",
     );
     expect(cash.getByRole("link", { name: /₦300,000.00/ })).toHaveAttribute(
       "href",
