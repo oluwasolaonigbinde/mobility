@@ -50,6 +50,8 @@ export interface WorkspaceItem {
   sources?: readonly string[];
   /** Only this exact path marks the item current. */
   exact?: boolean;
+  /** Where the item opens while its count shows, when that is another page. */
+  countHref?: string;
 }
 
 export interface Workspace {
@@ -245,6 +247,8 @@ export const WORKSPACES: readonly Workspace[] = [
         href: "/admin/administration",
         icon: "administration",
         sources: ["system_alerts"],
+        // The number counts system alerts: it opens the System tab, which lists them.
+        countHref: "/admin/administration/system",
       },
     ],
   },

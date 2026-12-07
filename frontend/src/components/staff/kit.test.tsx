@@ -282,7 +282,7 @@ describe("RecordHeader", () => {
         <p>Route</p>
       </RecordHeader>,
     );
-    expect(screen.queryByRole("navigation", { name: "Breadcrumb" })).toBeNull();
+    expect(screen.queryByRole("navigation", { name: "Back" })).toBeNull();
     expect(screen.getByRole("heading", { level: 2, name: "Hauwa Sani" })).toBeVisible();
     expect(screen.getByText("Active")).toHaveAttribute("data-tone", "green");
     expect(screen.getByText("Route")).toBeVisible();

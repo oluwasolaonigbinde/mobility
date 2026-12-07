@@ -8,7 +8,6 @@ const mocks = vi.hoisted(() => ({
   get: vi.fn(),
   campaign: vi.fn(),
   commercial: vi.fn(),
-  terms: vi.fn(),
   notFound: vi.fn(),
   readiness: { ready: true } as Record<string, unknown>,
 }));
@@ -17,6 +16,7 @@ vi.mock("@/lib/auth/session", () => ({ getSessionToken: async () => "token" }));
 vi.mock("@/lib/staff/access", () => ({
   requireStaff: async () => ({
     me: { user: { id: "staff" } },
+    departments: ["super_admin"],
     can: (cap: string) => mocks.caps.includes(cap),
   }),
 }));
@@ -29,7 +29,7 @@ vi.mock("../../entity-reads", () => ({
   readCampaign: mocks.campaign,
   readCampaignCommercial: mocks.commercial,
 }));
-vi.mock("../pay-terms-read", () => ({ readPayTerms: mocks.terms, readPayoutRules: vi.fn() }));
+vi.mock("../pay-terms-read", () => ({ readPayoutRules: vi.fn() }));
 vi.mock("../actions", () => ({
   cancelCampaignAction: vi.fn(),
   decideCampaignAction: vi.fn(),
@@ -74,6 +74,7 @@ const campaign = {
   budget_amount: "500000.00",
   currency: "NGN",
   pause: null,
+  offerable: true,
 };
 const job = {
   id: "job-1",
@@ -101,7 +102,6 @@ function setup({
   mocks.caps = caps;
   mocks.campaign.mockResolvedValue({ data: { ...campaign, status } });
   mocks.commercial.mockResolvedValue({ data: commercial });
-  mocks.terms.mockResolvedValue({ ready: true });
   mocks.get.mockImplementation(async (path: string) => {
     if (path.endsWith("/campaign-assignments")) return { data: { items: [job], total: 1 } };
     if (path.endsWith("/readiness")) return { data: mocks.readiness };
@@ -165,7 +165,7 @@ it("offers Compliance the approval with Ask for changes named beside it", async 
   expect(screen.getByRole("heading", { name: "PalmPay Wuse" })).toBeVisible();
   // Said once, by the progress line; the breadcrumb names only the list.
   expect(screen.getAllByText("In review", { exact: true })).toHaveLength(1);
-  expect(screen.getByRole("navigation", { name: "Breadcrumb" })).toHaveTextContent(/^Campaigns$/);
+  expect(screen.getByRole("navigation", { name: "Back" })).toHaveTextContent(/^Campaigns$/);
   expect(screen.getByRole("list", { name: "Campaign progress" })).toHaveTextContent(
     "In reviewApprovedActiveEnded",
   );
@@ -285,6 +285,26 @@ it("lists the campaign's cars with job actions, trip reviews and photo reviews",
   expect(screen.getByRole("columnheader", { name: "Trips under review" })).toBeVisible();
 });
 
+it("shows a campaign past its end date as Ended and offers none of the refused actions", async () => {
+  setup({
+    status: "finished",
+    caps: ["assignments.manage", "campaigns.cancel", "campaigns.operate", "budget.resume"],
+  });
+  const normal = mocks.get.getMockImplementation()!;
+  mocks.get.mockImplementation(async (path: string, options: unknown) =>
+    path.endsWith("/campaign-assignments")
+      ? { data: { items: [{ ...job, status: "finished" }], total: 1 } }
+      : normal(path, options),
+  );
+  await page({ tab: "cars" });
+  expect(screen.getAllByText("Ended").length).toBeGreaterThan(0);
+  for (const name of ["Cancel campaign", "Restart", "More actions", "Find cars"])
+    expect(screen.queryByRole("button", { name })).toBeNull();
+  const row = screen.getAllByRole("row")[1]!;
+  expect(within(row).getByText("Ended")).toBeVisible();
+  expect(within(row).queryByRole("button", { name: /Withdraw|Cancel job|Start job/ })).toBeNull();
+});
+
 it("leaves out the trips column when no car has a trip under review", async () => {
   setup({ caps: ["assignments.manage"] });
   const normal = mocks.get.getMockImplementation()!;
@@ -336,6 +356,29 @@ it("filters Find cars by city and offers each candidate a job", async () => {
   expect(screen.getByRole("textbox", { name: "City" })).toHaveValue("Lagos");
   expect(screen.getByText("KJA-1 · Toyota · Corolla")).toBeVisible();
   expect(screen.getByRole("button", { name: "Offer" })).toBeVisible();
+});
+
+it("offers Find cars only when the server's offer rule allows an offer on the campaign", async () => {
+  // Allowed: approved, pay terms, usable artwork, target area (the server's answer).
+  setup({ caps: ["assignments.manage"] });
+  await page({ tab: "cars", find: "1" });
+  expect(screen.getByRole("link", { name: "Find cars" })).toBeVisible();
+  expect(screen.getByRole("search", { name: "Find cars" })).toBeVisible();
+  cleanup();
+  mocks.get.mockClear();
+
+  // Excluded: approved with complete pay terms but no usable artwork, so the offer write
+  // and the driver's "Offer a job" list refuse it. No Find cars, and its panel stays shut.
+  setup({ caps: ["assignments.manage"] });
+  mocks.campaign.mockResolvedValue({ data: { ...campaign, offerable: false } });
+  await page({ tab: "cars", find: "1" });
+  expect(screen.queryByRole("link", { name: "Find cars" })).toBeNull();
+  expect(screen.queryByRole("search", { name: "Find cars" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Offer" })).toBeNull();
+  expect(mocks.get).not.toHaveBeenCalledWith(
+    "/api/v1/admin/campaign-assignments/recommendations",
+    expect.anything(),
+  );
 });
 
 it("does not open matching for staff who cannot offer jobs", async () => {

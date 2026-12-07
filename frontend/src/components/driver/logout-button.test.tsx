@@ -1,10 +1,15 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/auth/actions", () => ({ signOutAction: vi.fn() }));
 
 import { signOutAction } from "@/lib/auth/actions";
-import { DriverLogoutButton, handleSessionLogoutMessage, runSignOutFlow } from "./logout-button";
+import {
+  DriverLogoutButton,
+  handleSessionLogoutMessage,
+  runSignOutFlow,
+  SessionLogoutButton,
+} from "./logout-button";
 
 class FakeBroadcastChannel {
   static instances: FakeBroadcastChannel[] = [];
@@ -122,5 +127,28 @@ describe("multi-tab logout", () => {
     expect(
       await screen.findByText("Sign-out on every device could not be confirmed. Please try again."),
     ).toHaveAttribute("role", "alert");
+  });
+
+  it("tells its page once a sign-out succeeded, and not when it failed", async () => {
+    const onSignedOut = vi.fn();
+    // Already signed out at the server (no global revocation to confirm): still signed out here.
+    vi.mocked(signOutAction).mockResolvedValue({
+      globalRevocationConfirmed: false,
+      globalRevocationFailed: false,
+    });
+    const { unmount } = render(<SessionLogoutButton label="Sign out" onSignedOut={onSignedOut} />);
+    fireEvent.submit(screen.getByRole("button", { name: "Sign out" }).closest("form")!);
+    await waitFor(() => expect(onSignedOut).toHaveBeenCalledTimes(1));
+    unmount();
+
+    onSignedOut.mockClear();
+    vi.mocked(signOutAction).mockResolvedValue({
+      globalRevocationConfirmed: false,
+      globalRevocationFailed: true,
+    });
+    render(<SessionLogoutButton label="Sign out" onSignedOut={onSignedOut} />);
+    fireEvent.submit(screen.getByRole("button", { name: "Sign out" }).closest("form")!);
+    expect(await screen.findByRole("alert")).toBeVisible();
+    expect(onSignedOut).not.toHaveBeenCalled();
   });
 });

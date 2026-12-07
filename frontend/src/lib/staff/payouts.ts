@@ -117,12 +117,13 @@ export function payPlan(rows: readonly PayRow[]) {
         : paymentCount === 1
           ? "Sent as 1 payment."
           : `Sent as ${paymentCount} separate payments.`,
-    // The reason a person approves it (D40b): said once, only when it applies.
+    // The reason a person approves it (D40b): one short warning, only when it applies; the
+    // row already says "New bank account", so this does not explain it again.
     newAccount: !fresh
       ? undefined
       : count === 1
-        ? "This goes to a new bank account for the first time."
-        : `${fresh} ${fresh === 1 ? "goes" : "go"} to a new bank account for the first time.`,
+        ? "First payment to a new bank account."
+        : `First payment to a new bank account for ${fresh} of ${count} drivers.`,
     summary: `${count} ${count === 1 ? "driver" : "drivers"} · ${money(total)}`,
   };
 }

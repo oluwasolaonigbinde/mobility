@@ -7,7 +7,6 @@ const mocks = vi.hoisted(() => ({
   get: vi.fn(),
   campaign: vi.fn(),
   commercial: vi.fn(),
-  terms: vi.fn(),
   notFound: vi.fn(),
   readiness: { ready: true } as Record<string, unknown>,
 }));
@@ -16,6 +15,7 @@ vi.mock("@/lib/auth/session", () => ({ getSessionToken: async () => "token" }));
 vi.mock("@/lib/staff/access", () => ({
   requireStaff: async () => ({
     me: { user: { id: "staff" } },
+    departments: ["super_admin"],
     can: (cap: string) => mocks.caps.includes(cap),
   }),
 }));
@@ -28,7 +28,7 @@ vi.mock("../../entity-reads", () => ({
   readCampaign: mocks.campaign,
   readCampaignCommercial: mocks.commercial,
 }));
-vi.mock("../pay-terms-read", () => ({ readPayTerms: mocks.terms, readPayoutRules: vi.fn() }));
+vi.mock("../pay-terms-read", () => ({ readPayoutRules: vi.fn() }));
 vi.mock("../actions", () => ({
   cancelCampaignAction: vi.fn(),
   decideCampaignAction: vi.fn(),
@@ -73,6 +73,7 @@ const base = {
   budget_amount: "500000.00",
   currency: "NGN",
   pause: null,
+  offerable: true,
 };
 const routes: Record<string, unknown> = {};
 
@@ -89,7 +90,6 @@ function setup(
   mocks.campaign.mockResolvedValue({ data: { ...base, ...campaign } });
   if (commercial instanceof Error) mocks.commercial.mockRejectedValue(commercial);
   else mocks.commercial.mockResolvedValue({ data: commercial });
-  mocks.terms.mockResolvedValue({ ready: true });
   for (const key of Object.keys(routes)) delete routes[key];
   mocks.get.mockImplementation(async (path: string) => {
     const value = routes[path];
@@ -344,9 +344,14 @@ it("says changes are unavailable or none, and retries a change waiting for fundi
   await page({ tab: "changes" });
   expect(screen.getAllByRole("region", { name: "Change request" })).toHaveLength(1);
   expect(screen.getByText("Waiting for funding")).toBeVisible();
-  expect(screen.queryByRole("button", { name: "Reject change" })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Retry approved change" }));
   expect(screen.getByRole("textbox", { name: "Reason" })).toHaveValue("Top-up paid");
+  cleanup();
+  // The server takes a rejection while the change waits for funding: offered, with its own reason.
+  await page({ tab: "changes" });
+  fireEvent.click(screen.getByRole("button", { name: "Reject change" }));
+  expect(screen.getByRole("dialog", { name: "Reject change?" })).toBeInTheDocument();
+  expect(screen.getByRole("textbox", { name: "Reason" })).toHaveValue("");
 });
 
 it("shows changes without decisions to staff who cannot operate campaigns", async () => {

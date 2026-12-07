@@ -67,6 +67,16 @@ it.each([
   expect(mocks.get.mock.calls[0]?.[1].params.query).toMatchObject(filter);
 });
 
+it.each(["suspended", "not_approved"])(
+  "names the %s date for what it is: the profile's last change",
+  async (tab) => {
+    render(await page({ tab }));
+    expect(screen.getByRole("columnheader", { name: "Last change" })).toBeVisible();
+    expect(screen.queryByRole("columnheader", { name: "Since" })).toBeNull();
+    expect(screen.getByText("Last change", { selector: "span" })).toHaveClass("sm:hidden");
+  },
+);
+
 it("shows which campaign and car each driver is on, and since when", async () => {
   const job = {
     assignment_id: "a1",

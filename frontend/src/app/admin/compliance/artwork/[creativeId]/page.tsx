@@ -14,6 +14,7 @@ import { complianceAccess } from "../../access";
 import { decideArtworkAction } from "../../actions";
 import { AutoReview } from "../../auto-evidence";
 import { queuePlace } from "../../queue";
+import { backFallback } from "@/lib/staff/back-trail";
 
 export const metadata: Metadata = { title: "Artwork review" };
 
@@ -69,7 +70,7 @@ export default async function ArtworkReviewPage({
   return (
     <>
       <RecordHeader
-        back={{ label: "Reviews", href: "/admin/compliance?kind=artwork" }}
+        back={backFallback("artwork_review", access.departments)}
         aside={
           place.index && place.total ? (
             <QueuePosition

@@ -198,6 +198,13 @@ class AdminCampaignRead(CampaignRead):
     organization: AdminCampaignOrganizationSummary
 
 
+class AdminCampaignRecordRead(AdminCampaignRead):
+    """`GET /admin/campaigns/{id}`: the campaign record, with whether a job offer can be
+    made on it now by the offer write's own campaign rule (`offerable_campaign_clause`)."""
+
+    offerable: bool
+
+
 class CampaignReadinessRead(BaseModel):
     """What matching and starting jobs need, from existing rows."""
 

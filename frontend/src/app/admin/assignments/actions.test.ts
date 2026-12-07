@@ -174,17 +174,14 @@ describe("cancelJobAction and startJobAction", () => {
 describe("campaignArtworkAction", () => {
   beforeEach(() => vi.resetAllMocks());
 
-  it("offers only approved, clean artwork", async () => {
+  it("asks the server for only the artwork an offer can carry", async () => {
     mocks.get.mockResolvedValue({
-      data: {
-        items: [
-          { id: "a", name: "Front", status: "approved", scan_status: "clean" },
-          { id: "b", name: "Side", status: "pending_review", scan_status: "clean" },
-          { id: "c", name: "Back", status: "approved", scan_status: "pending" },
-        ],
-      },
+      data: { items: [{ id: "a", name: "Front", status: "approved", scan_status: "clean" }] },
     });
     expect(await campaignArtworkAction(id)).toEqual({ items: [{ id: "a", name: "Front" }] });
+    expect(mocks.get).toHaveBeenCalledWith("/api/v1/admin/campaigns/{campaign_id}/creatives", {
+      params: { path: { campaign_id: id }, query: { offerable: true, limit: 100 } },
+    });
   });
 
   it("returns nothing for an invalid campaign", async () => {

@@ -21,7 +21,8 @@ const REFUSALS: Record<string, string> = {
   CREDIT_AUTHORITY_EXPIRED: "The company's credit has expired. Ask Finance to renew it.",
   WAIVER_NOT_APPLICABLE: STALE,
   VALID_EXPEDITED_WAIVER_REQUIRED: STALE,
-  BUDGET_RESUME_NOT_AUTHORIZED: "Record a payment or a bigger budget first.",
+  BUDGET_RESUME_NOT_AUTHORIZED:
+    "Restart needs a new payment or a bigger budget since the pause, enough to cover what's booked.",
   BUDGET_RESUME_ALREADY_RECORDED: STALE,
   BUDGET_PAUSE_AUTHORITY_MISSING: STALE,
   CAMPAIGN_NOT_BUDGET_PAUSED: STALE,

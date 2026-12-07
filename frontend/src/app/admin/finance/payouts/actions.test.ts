@@ -303,6 +303,11 @@ describe("unsent payments and the automatic switch", () => {
     expect(await moveUnsentAction(form({ reason: "" }))).toEqual({
       error: "Give a reason of at least 3 characters.",
     });
+    // Restarted between the page and the click: the server moved nothing and says why.
+    mocks.post.mockRejectedValueOnce(refused("PAYOUT_AUTOMATIC_RELEASE_REQUIRES_PAUSE"));
+    expect(await moveUnsentAction(form({ reason: "Provider down" }))).toEqual({
+      error: "Automatic payouts were restarted, so nothing was moved. Pause them first.",
+    });
   });
 
   it.each([
@@ -345,6 +350,18 @@ describe("corrections", () => {
     [{ reason: "x" }, "Give a reason of at least 3 characters."],
   ])("asks for each typed field (%o)", async (over, error) => {
     const values = { campaign_id: ID, lagos_day: "2026-11-28", reason: "Rate was wrong", ...over };
+    expect(await newCorrectionAction(form(values))).toEqual({ error });
+  });
+
+  it.each([
+    ["CORRECTION_DAY_IN_FUTURE", "That day hasn't come yet. Choose today or an earlier day."],
+    [
+      "CORRECTION_DAY_HAS_NO_TRIPS",
+      "This campaign has no trip pay on that day, so there is nothing to correct.",
+    ],
+  ])("says why a day cannot be corrected (%s)", async (code, error) => {
+    mocks.post.mockRejectedValue(refused(code));
+    const values = { campaign_id: ID, lagos_day: "2026-11-28", reason: "Rate was wrong" };
     expect(await newCorrectionAction(form(values))).toEqual({ error });
   });
 

@@ -39,7 +39,7 @@ export async function Enquiries({ query, canManage }: { query: InboxQuery; canMa
       <TableToolbar
         label="Find enquiries"
         q={q ?? ""}
-        searchLabel="Company"
+        searchLabel="Company, contact or email"
         hidden={{ tab: "enquiries" }}
         filters={[
           {

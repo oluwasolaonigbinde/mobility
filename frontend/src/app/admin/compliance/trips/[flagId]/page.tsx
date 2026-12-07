@@ -24,6 +24,7 @@ import { decideTripAction, recordSpotCheckAction } from "../../actions";
 import { queuePlace } from "../../queue";
 import { readTripContext } from "../reads";
 import { RecordedRouteMap } from "../route-map";
+import { backFallback } from "@/lib/staff/back-trail";
 
 export const metadata: Metadata = { title: "Trip review" };
 
@@ -50,6 +51,8 @@ export default async function TripReviewPage({ params }: { params: Promise<{ fla
   if (flag === undefined) return <Unavailable retryHref={retry} />;
   if (flag === null) notFound();
   const canRoute = access.can("routes.view");
+  // The queue (its place and arrows) is Compliance's; Customer Service opens one trip.
+  const inQueue = access.workspaces.some((workspace) => workspace.id === "compliance");
   const [context, route, disputes, checks, place] = await Promise.all([
     readTripContext(api, flag.trip_session_id, {
       driver_profile_id: flag.driver_profile_id,
@@ -81,7 +84,7 @@ export default async function TripReviewPage({ params }: { params: Promise<{ fla
       })
       .then(({ data }) => data?.items)
       .catch(adminValueFailure),
-    queuePlace("trips", flagId),
+    inQueue ? queuePlace("trips", flagId) : undefined,
   ]);
   const matched =
     flag.flag_type === "route_replay"
@@ -105,9 +108,9 @@ export default async function TripReviewPage({ params }: { params: Promise<{ fla
   return (
     <>
       <RecordHeader
-        back={{ label: "Reviews", href: "/admin/compliance?kind=trips" }}
+        back={backFallback("trips_review", access.departments)}
         aside={
-          place.index && place.total ? (
+          place?.index && place.total ? (
             <QueuePosition
               index={place.index}
               total={place.total}
@@ -120,7 +123,7 @@ export default async function TripReviewPage({ params }: { params: Promise<{ fla
         titleHref={`/admin/drivers/${flag.driver_profile_id}`}
         status={
           <>
-            <Chip tone={open ? "gold" : undefined}>Trip</Chip>
+            <Chip tone={open ? "gold" : undefined}>Suspicious trip</Chip>
             {status ? <Chip tone={status.tone}>{status.label}</Chip> : null}
           </>
         }
@@ -312,7 +315,7 @@ export default async function TripReviewPage({ params }: { params: Promise<{ fla
             confirmLabel="Clear trip"
             action={decideTripAction}
             hidden={{ flag_id: flagId, intent: "clear" }}
-            next={place.after}
+            next={place?.after}
           >
             <DialogField label="Decision note">
               <textarea name="note" required maxLength={2000} />
@@ -327,7 +330,7 @@ export default async function TripReviewPage({ params }: { params: Promise<{ fla
             confirmLabel="Confirm problem"
             action={decideTripAction}
             hidden={{ flag_id: flagId, intent: "confirm" }}
-            next={place.after}
+            next={place?.after}
           >
             <DialogField label="Decision note">
               <textarea name="note" required maxLength={2000} />

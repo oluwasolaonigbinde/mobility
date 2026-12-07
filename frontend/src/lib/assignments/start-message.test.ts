@@ -16,3 +16,8 @@ it("words why a job waiting to start has not started, falling back to the server
     }),
   ).toBe("Job no longer accepted");
 });
+
+it("says a paused campaign is paused, and keeps not started for one still to start", () => {
+  expect(jobBlocker({ blocker_code: "CAMPAIGN_PAUSED" })).toBe("Campaign paused");
+  expect(jobBlocker({ blocker_code: "CAMPAIGN_NOT_STARTED" })).toBe("Campaign not started");
+});

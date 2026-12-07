@@ -48,10 +48,11 @@ import {
   startProductionAction,
 } from "../actions";
 import { ArtworkImage } from "../../compliance/auto-evidence";
-import { readPayoutRules, readPayTerms } from "../pay-terms-read";
+import { readPayoutRules } from "../pay-terms-read";
 import { MoneyTab } from "./money/money-tab";
+import { backFallback } from "@/lib/staff/back-trail";
 
-type Campaign = components["schemas"]["AdminCampaignRead"];
+type Campaign = components["schemas"]["AdminCampaignRecordRead"];
 type Job = components["schemas"]["CampaignAssignmentRead"];
 type Api = ReturnType<typeof createApiClient>;
 
@@ -137,13 +138,10 @@ export default async function CampaignPage({
   const here = tab === "overview" ? root : `${root}?tab=${tab}`;
   const api = createApiClient(await getSessionToken());
 
-  // These need only the campaign's id, so they start alongside the campaign read.
-  const early = Promise.all([
-    readCampaignCommercial(campaignId)
-      .then(({ data }) => data)
-      .catch(adminValueFailure),
-    readPayTerms(campaignId),
-  ]);
+  // This needs only the campaign's id, so it starts alongside the campaign read.
+  const early = readCampaignCommercial(campaignId)
+    .then(({ data }) => data)
+    .catch(adminValueFailure);
   const campaign = await readCampaign(campaignId)
     .then(({ data }) => data)
     .catch((error: unknown) => {
@@ -152,7 +150,7 @@ export default async function CampaignPage({
     });
   if (!campaign) return <Unavailable retryHref={here} />;
 
-  const [[commercial, terms], request] = await Promise.all([
+  const [commercial, request] = await Promise.all([
     early,
     query.request && UUID.test(query.request)
       ? readCancellationRequest(api, query.request, campaignId)
@@ -161,12 +159,11 @@ export default async function CampaignPage({
         ? findCancellationRequest(api, campaignId)
         : undefined,
   ]);
-  const now = new Date();
-  const ended = campaign.end_at ? Date.parse(campaign.end_at) < now.getTime() : false;
   const { primary, more } = campaignActions((cap) => access.can(cap), {
     status: campaign.status,
     productionReady: Boolean(commercial?.production_can_start),
-    canMatch: Boolean(terms?.ready) && !ended,
+    // The server's own offer rule (the one the offer write and "Offer a job" use).
+    canMatch: campaign.offerable,
     restartAllowed:
       campaign.pause?.kind === "budget" && Boolean(commercial?.budget_check?.resume_allowed),
     cancellable: isCancellableCampaign(campaign.status),
@@ -303,7 +300,7 @@ export default async function CampaignPage({
   return (
     <>
       <RecordHeader
-        back={{ label: "Campaigns", href: "/admin/campaigns" }}
+        back={backFallback("campaign", access.departments)}
         title={campaign.name}
         // The progress line already shows where it is; the chip is for states off that line.
         status={stops ? undefined : <Chip tone={status.tone}>{status.label}</Chip>}
@@ -955,7 +952,7 @@ async function ChangesTab({
                   name="reason"
                   required
                   maxLength={1000}
-                  defaultValue={funding ? (change.review_reason ?? "") : ""}
+                  defaultValue={funding && intent === "approve" ? (change.review_reason ?? "") : ""}
                 />
               </DialogField>
             </ActionDialog>
@@ -969,7 +966,8 @@ async function ChangesTab({
               <CampaignChangeSummary change={change} currency={campaign.currency} />
               {canDecide ? (
                 <div className="flex flex-wrap justify-end gap-2 px-4 pb-4 sm:px-6">
-                  {funding ? null : decide("reject", "Reject change")}
+                  {/* The server takes a rejection while the change waits for funding too. */}
+                  {decide("reject", "Reject change")}
                   {decide("approve", funding ? "Retry approved change" : "Approve change")}
                 </div>
               ) : null}

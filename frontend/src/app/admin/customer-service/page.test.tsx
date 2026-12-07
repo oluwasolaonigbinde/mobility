@@ -451,6 +451,7 @@ describe("Inbox · Trip disputes", () => {
           replied_at: "2026-12-01T09:00:00Z",
         }),
         dispute({ id: "x2", flag_status: null, trip_started_at: null, campaign_name: null }),
+        dispute({ id: "x3", flag_status: "confirmed" }),
       ]);
     await open({ tab: "disputes", status: "replied" });
     expect(queryOf("/fraud-disputes")).toMatchObject({ status: "replied", oldest_first: false });
@@ -458,6 +459,8 @@ describe("Inbox · Trip disputes", () => {
     expect(rows[0]).toHaveTextContent("Cleared");
     expect(rows[0]).toHaveTextContent("Tue 1 Dec");
     expect(rows[1]).toHaveTextContent("—");
+    // The trip review's own words for the outcome.
+    expect(rows[2]).toHaveTextContent("Problem confirmed");
   });
 
   it("says when none wait, and when they can't be read", async () => {
@@ -586,6 +589,8 @@ describe("Inbox · Enquiries", () => {
       limit: 25,
       offset: 0,
     });
+    // The search box says everything it searches.
+    expect(screen.getByRole("searchbox", { name: "Company, contact or email" })).toBeVisible();
     const row = screen.getByRole("row", { name: /Lagoon Fitness/ });
     expect(row).toHaveTextContent("Ada Obi");
     expect(row).toHaveTextContent("5 hours");

@@ -1,12 +1,12 @@
 import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { act } from "react";
+import { act, type ReactNode } from "react";
 import { renderToString } from "react-dom/server";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 const nav = vi.hoisted(() => ({ pathname: "/admin" }));
 vi.mock("next/navigation", () => ({ usePathname: () => nav.pathname }));
 vi.mock("@/components/driver/logout-button", () => ({
-  SessionLogoutButton: ({ label }: { label: string }) => <button type="button">{label}</button>,
+  SessionLogoutButton: ({ label }: { label: ReactNode }) => <button type="button">{label}</button>,
 }));
 vi.mock("@/components/auth/change-password-form", () => ({
   ChangePasswordForm: () => <p>Password form</p>,
@@ -74,6 +74,22 @@ describe("staff rail", () => {
     expect(menu.getByLabelText("3 waiting")).toBeVisible();
     expect(screen.getByRole("link", { name: "Skip to content" })).toHaveAttribute("href", "#main");
     expect(rail.queryByRole("button", { name: /Workspace:/ })).toBeNull();
+  });
+
+  it("opens System from the Administration number, which counts system alerts", async () => {
+    const rail = await frame({ counts: Promise.resolve({ system_alerts: 2 }) });
+    const menu = within(rail.getByRole("navigation", { name: "Staff menu" }));
+    expect(menu.getByRole("link", { name: /Administration/ })).toHaveAttribute(
+      "href",
+      "/admin/administration/system",
+    );
+    cleanup();
+    const quiet = await frame({ counts: Promise.resolve({ system_alerts: 0 }) });
+    expect(
+      within(quiet.getByRole("navigation", { name: "Staff menu" })).getByRole("link", {
+        name: /Administration/,
+      }),
+    ).toHaveAttribute("href", "/admin/administration");
   });
 
   it("shows one department's menu without a switcher", async () => {
@@ -260,6 +276,9 @@ describe("staff frame", () => {
     expect(account).toHaveTextContent("Super Admin");
     await user.click(account);
     expect(rail.getByRole("menuitem", { name: "Sign out" })).toBeVisible();
+    // Every item in the account menu has its icon, or the menu would mix.
+    for (const name of ["Sign out", "Change password"])
+      expect(rail.getByRole("menuitem", { name }).querySelector("svg")).not.toBeNull();
     await user.click(rail.getByRole("menuitem", { name: "Change password" }));
     const dialog = screen.getByRole("dialog", { name: "Change password" });
     expect(within(dialog).getByText("Password form")).toBeVisible();

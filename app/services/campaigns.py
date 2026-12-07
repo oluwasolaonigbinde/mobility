@@ -638,17 +638,25 @@ async def list_admin_campaigns(
     oldest_first: bool = False,
     pause: str | None = None,
     assignable: bool = False,
+    correctable: bool = False,
     starts_or_ends_within_days: int | None = None,
 ) -> tuple[list[tuple[Campaign, AdvertiserOrganization]], int]:
     filters = []
+    if correctable:
+        # The campaigns a pay correction can be raised for (REQ-358, D187).
+        from app.services.payout_corrections import correctable_trip_exists
+
+        filters.append(correctable_trip_exists(Campaign.id))
     if pause is not None:
         # Every pause is a budget pause (REQ-346 round 2): Finance's restart.
         from app.services.work_sources import budget_paused_clause
 
         filters.append(budget_paused_clause())
     if assignable:
-        # The statuses `ensure_campaign_assignable` admits, not yet ended.
-        filters.append(campaign_status_expression().in_(("approved", "active", "paused")))
+        # The campaigns a job can be offered on: the offer write's own rule (REQ-358 A6).
+        from app.services.offer_eligibility import offerable_campaign_clause
+
+        filters.append(offerable_campaign_clause())
     if starts_or_ends_within_days is not None:
         window_end = func.now() + timedelta(days=starts_or_ends_within_days)
         filters.append(campaign_status_expression().in_(("approved", "active", "paused")))

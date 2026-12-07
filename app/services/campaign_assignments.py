@@ -35,7 +35,6 @@ from app.models.campaign_assignment import (
 from app.models.campaign_zone import CampaignZone, CampaignZoneType
 from app.models.driver import DriverOnboardingStatus, DriverProfile
 from app.models.payout import AssignmentRuleBinding, CampaignPayoutRuleRevision
-from app.models.stored_file import FilePurpose, FileScanStatus
 from app.models.trip_analytics import TripAnalytics, TripAnalyticsStatus
 from app.models.user import User, UserRole, UserStatus
 from app.models.vehicle import Vehicle, VehicleStatus, VehicleType
@@ -59,6 +58,7 @@ from app.services.campaign_lifecycle import assignment_status_expression, assign
 from app.services.campaigns import comparable_campaign_datetime
 from app.services.drivers import get_driver_profile_by_user_id
 from app.services.installation_evidence import ensure_current_approved_installation_evidence
+from app.services.offer_eligibility import creative_offerable, ensure_campaign_offerable
 from app.services.payout_eligibility import (
     ELIGIBILITY_DEFAULTS,
     STATIONARY_POLICY_D39,
@@ -320,20 +320,6 @@ async def flush_translating_exclusivity_conflict(session: AsyncSession) -> None:
         raise AppError(code, message, status_code=status.HTTP_409_CONFLICT) from exc
 
 
-def ensure_campaign_assignable(campaign: Campaign, now: datetime) -> None:
-    if campaign.status not in {
-        CampaignStatus.APPROVED.value,
-        CampaignStatus.ACTIVE.value,
-        CampaignStatus.PAUSED.value,
-    }:
-        raise AppError(
-            "CAMPAIGN_NOT_ASSIGNABLE",
-            "Campaign is not assignable",
-            status_code=status.HTTP_400_BAD_REQUEST,
-        )
-    ensure_not_expired(campaign, now, code="CAMPAIGN_EXPIRED")
-
-
 def ensure_campaign_acceptable(campaign: Campaign, now: datetime) -> None:
     if campaign.status in {CampaignStatus.CANCELLED.value}:
         raise AppError(
@@ -447,6 +433,15 @@ async def activation_production_start(
 
 
 def ensure_campaign_activatable(campaign: Campaign, now: datetime) -> None:
+    if campaign.status == CampaignStatus.PAUSED.value:
+        # Its own blocker, so a job on a running but paused campaign never reads
+        # "not started" (REQ-358 A10). An ended campaign is still reported as ended.
+        ensure_not_expired(campaign, now, code="CAMPAIGN_EXPIRED")
+        raise AppError(
+            "CAMPAIGN_PAUSED",
+            "Campaign is paused",
+            status_code=status.HTTP_400_BAD_REQUEST,
+        )
     if campaign.status not in {CampaignStatus.APPROVED.value, CampaignStatus.ACTIVE.value}:
         raise AppError(
             "CAMPAIGN_NOT_ACTIVE",
@@ -593,13 +588,10 @@ async def create_campaign_assignment(
             "Vehicle was not found",
             status_code=status.HTTP_404_NOT_FOUND,
         )
-    ensure_campaign_assignable(campaign, now)
-    if campaign.start_at is None or campaign.end_at is None:
-        raise AppError(
-            "COMPLETE_CAMPAIGN_WINDOW_REQUIRED",
-            "A campaign start and end are required before offering an assignment",
-            status_code=status.HTTP_409_CONFLICT,
-        )
+    # Status, dates, budget pause, pay terms, target area and usable artwork: the same
+    # rule the Offer a job campaign list filters on (REQ-358 A6).
+    await ensure_campaign_offerable(session, campaign_id=campaign.id, now=now)
+    assert campaign.end_at is not None  # The offer rule above requires both dates.
     expires_at = as_aware_utc(payload.expires_at)
     if expires_at <= now or expires_at > as_aware_utc(campaign.end_at):
         raise AppError(
@@ -949,6 +941,7 @@ ACTIVATION_BLOCKER_MESSAGES = {
     "INVALID_ASSIGNMENT_TRANSITION": "The driver has not accepted this job, so it cannot start.",
     "ASSIGNMENT_ALREADY_ACTIVE": "This job has already started.",
     "CAMPAIGN_NOT_ACTIVE": "The campaign is not approved or running, so the job cannot start.",
+    "CAMPAIGN_PAUSED": "The campaign is paused, so the job cannot start.",
     "CAMPAIGN_NOT_STARTED": "The campaign has not started yet. The job starts once it does.",
     "CAMPAIGN_EXPIRED": "The campaign has ended.",
     "CAMPAIGN_REVIEW_APPROVAL_REQUIRED": "The campaign has not been approved yet.",
@@ -1493,17 +1486,8 @@ async def build_offer_terms(
             "A currently approved campaign creative must be selected for an offer",
             status_code=status.HTTP_409_CONFLICT,
         )
-    stored_file = creative.stored_file
-    if (
-        creative.stored_file_id is None
-        or stored_file is None
-        or stored_file.organization_id != campaign.organization_id
-        or stored_file.purpose != FilePurpose.CREATIVE.value
-        or stored_file.scan_status != FileScanStatus.CLEAN.value
-        or stored_file.checksum_sha256 != creative.checksum
-        or stored_file.content_type != creative.mime_type
-        or stored_file.actual_content_type != creative.mime_type
-    ):
+    # The artwork list's own rule (REQ-358 A6): approved and bound to its clean file.
+    if not await creative_offerable(session, creative.id):
         raise AppError(
             "MANAGED_CLEAN_CREATIVE_REQUIRED",
             "An approved creative must remain bound to its clean managed file before offering",

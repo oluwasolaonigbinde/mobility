@@ -4,13 +4,16 @@ import { adminValueFailure } from "@/lib/api/admin-read";
 import { requireRole } from "@/lib/auth/current-user";
 import { createApiClient } from "@/lib/api/client";
 import { getSessionToken } from "@/lib/auth/session";
+import { accessFor } from "@/lib/staff/access";
 
 export type SearchHit = { name: string; detail?: string; href: string };
 export type SearchGroup = { name: string; items: SearchHit[]; unavailable?: boolean };
 export async function searchAdmin(q: string): Promise<SearchGroup[]> {
-  await requireRole("admin");
+  const me = await requireRole("admin");
   q = q.trim();
   if (q.length < 2 || q.length > 120) return [];
+  // A staff member's page is Super Admin's alone, and the server lists staff only to them.
+  const seesStaff = accessFor(me).can("staff.manage");
   const api = createApiClient(await getSessionToken());
   const query = { q, limit: 5, offset: 0 };
   const reads = await Promise.allSettled([
@@ -18,7 +21,9 @@ export async function searchAdmin(q: string): Promise<SearchGroup[]> {
     api.GET("/api/v1/admin/vehicles", { params: { query } }),
     api.GET("/api/v1/admin/campaigns", { params: { query } }),
     api.GET("/api/v1/admin/advertiser-organizations", { params: { query } }),
-    api.GET("/api/v1/admin/users", { params: { query: { ...query, role: "admin" } } }),
+    seesStaff
+      ? api.GET("/api/v1/admin/users", { params: { query: { ...query, role: "admin" } } })
+      : Promise.resolve({ data: undefined }),
   ]);
   const [drivers, cars, campaigns, companies, staff] = reads;
   for (const read of reads) {
@@ -76,17 +81,21 @@ export async function searchAdmin(q: string): Promise<SearchGroup[]> {
           : [],
       unavailable: unavailable(companies),
     },
-    {
-      name: "Staff",
-      items:
-        staff.status === "fulfilled"
-          ? (staff.value.data?.items ?? []).map((s) => ({
-              name: s.full_name,
-              detail: s.email,
-              href: `/admin/administration/staff/${s.id}`,
-            }))
-          : [],
-      unavailable: unavailable(staff),
-    },
+    ...(seesStaff
+      ? [
+          {
+            name: "Staff",
+            items:
+              staff.status === "fulfilled"
+                ? (staff.value.data?.items ?? []).map((s) => ({
+                    name: s.full_name,
+                    detail: s.email,
+                    href: `/admin/administration/staff/${s.id}`,
+                  }))
+                : [],
+            unavailable: unavailable(staff),
+          },
+        ]
+      : []),
   ];
 }

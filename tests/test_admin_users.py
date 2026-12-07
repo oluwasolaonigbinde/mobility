@@ -821,3 +821,39 @@ def test_staff_cannot_change_their_own_login_status_or_role(db_client, db_sessio
     assert response.status_code == 409
     assert response.json()["error"]["code"] == "SELF_LOGIN_CHANGE_FORBIDDEN"
     assert db_client.get("/api/v1/admin/users", headers=headers).status_code == 200
+
+
+def test_staff_logins_are_listed_only_to_a_caller_who_manages_staff(
+    db_client, db_sessionmaker
+) -> None:
+    """REQ-358 A8: a staff member's page is Super Admin's alone, so the list,
+    its totals and search show staff logins to nobody else."""
+    super_admin = create_test_user(db_sessionmaker, email="owner@example.com", password=PASSWORD)
+    finance = create_test_user(
+        db_sessionmaker,
+        email="finance@example.com",
+        password=PASSWORD,
+        staff_departments=["finance"],
+    )
+    driver = create_test_user(
+        db_sessionmaker, email="ada@example.com", password=PASSWORD, role=UserRole.DRIVER
+    )
+    queries = [{}, {"role": "admin"}, {"department": "finance"}, {"q": "example"}]
+
+    owner_headers = auth_headers(db_client, super_admin.email, PASSWORD)
+    for params in queries:
+        response = db_client.get("/api/v1/admin/users", headers=owner_headers, params=params)
+        assert response.status_code == http_status.HTTP_200_OK
+        assert str(finance.id) in {item["id"] for item in response.json()["items"]}, params
+
+    finance_headers = auth_headers(db_client, finance.email, PASSWORD)
+    for params in queries:
+        response = db_client.get("/api/v1/admin/users", headers=finance_headers, params=params)
+        assert response.status_code == http_status.HTTP_200_OK
+        body = response.json()
+        assert all(item["role"] != "admin" for item in body["items"]), params
+        assert body["total"] == len(body["items"]), params
+    # Other logins are still listed to them.
+    everyone = db_client.get("/api/v1/admin/users", headers=finance_headers).json()
+    assert [item["id"] for item in everyone["items"]] == [str(driver.id)]
+    assert everyone["total"] == 1

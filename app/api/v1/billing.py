@@ -140,7 +140,13 @@ from app.services.billing.settlements import (
     record_invoice_correction,
     record_refund_settlement,
 )
-from app.services.finance_reads import invoice_row, invoice_rows, money_queue_rows, receipt_rows
+from app.services.finance_reads import (
+    invoice_row,
+    invoice_rows,
+    invoice_state,
+    money_queue_rows,
+    receipt_rows,
+)
 from app.services.organizations import (
     get_advertiser_organization_for_user,
     get_company_profile,
@@ -178,6 +184,7 @@ async def _invoice_read(
             "effective_obligation_amount": await adjusted_invoice_obligation(session, invoice.id),
             "funded_amount": funded_amount,
             "payment_status": payment_status,
+            "state": invoice_state(invoice.status, payment_status),
             "corrections": [
                 InvoiceCorrectionRead.model_validate(correction) for correction in corrections
             ],
@@ -699,7 +706,7 @@ async def admin_issue_campaign_invoice(
 async def admin_list_invoices(
     _user: Annotated[User, staff(Capability.STAFF_READ)],
     session: SessionDependency,
-    state: Annotated[Literal["owing", "paid", "void"] | None, Query()] = None,
+    state: Annotated[Literal["owing", "paid", "cancelled"] | None, Query()] = None,
     organization_id: Annotated[UUID | None, Query()] = None,
     campaign_id: Annotated[UUID | None, Query()] = None,
     q: Annotated[str, Query(max_length=200)] = "",

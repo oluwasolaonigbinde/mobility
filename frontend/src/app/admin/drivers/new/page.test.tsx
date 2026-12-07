@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@/lib/staff/access", () => ({
   requireStaff: async () => ({
     can: (cap: string) => mocks.caps.includes(cap),
+    departments: ["operations"],
     workspaces: [{ id: "finance", home: "/admin/finance", label: "Finance" }],
   }),
 }));
@@ -37,7 +38,7 @@ it("is one short form: name, email, phone and city, with no password and no tabs
   expect(screen.queryByLabelText(/password/i)).toBeNull();
   expect(screen.queryByLabelText("Licence number")).toBeNull();
   expect(screen.queryByRole("link", { name: "Has a login" })).toBeNull();
-  expect(screen.getByRole("navigation", { name: "Breadcrumb" })).toHaveTextContent(/^Drivers$/);
+  expect(screen.getByRole("navigation", { name: "Back" })).toHaveTextContent(/^Drivers$/);
 });
 
 it("lands on the new driver with a short confirmation", async () => {

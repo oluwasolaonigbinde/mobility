@@ -3,6 +3,7 @@ import { beforeEach, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   caps: [] as string[],
+  departments: ["compliance"],
   routes: {} as Record<string, unknown>,
   place: {} as Record<string, unknown>,
   refusal: undefined as unknown,
@@ -20,7 +21,11 @@ vi.mock("@/lib/api/client", () => ({
 vi.mock("@/lib/auth/session", () => ({ getSessionToken: async () => "token" }));
 vi.mock("./access", () => ({
   complianceAccess: async () => ({
-    access: { can: (cap: string) => mocks.caps.includes(cap) },
+    access: {
+      can: (cap: string) => mocks.caps.includes(cap),
+      departments: mocks.departments,
+      workspaces: mocks.departments.map((id: string) => ({ id })),
+    },
     refusal: mocks.refusal,
   }),
 }));

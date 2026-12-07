@@ -25,6 +25,7 @@ from app.schemas.campaigns import (
     AdminCampaignOrganizationSummary,
     AdminCampaignPauseRead,
     AdminCampaignRead,
+    AdminCampaignRecordRead,
     AdminCreativeReviewItem,
     AdminCreativeReviewListResponse,
     AdvertiserCampaignRead,
@@ -647,10 +648,12 @@ async def admin_list_campaigns_endpoint(
     oldest_first: bool = False,
     pause: Literal["budget"] | None = None,
     assignable: bool = False,
+    correctable: bool = False,
     starts_or_ends_within_days: Annotated[int | None, Query(ge=1, le=31)] = None,
 ) -> AdminCampaignListResponse:
     """`pause=budget` is Finance's budget pauses; `assignable` the campaigns a
-    job can be offered on; `starts_or_ends_within_days` approved, active or
+    job can be offered on; `correctable` the campaigns with a calculated trip a
+    pay correction can reprice; `starts_or_ends_within_days` approved, active or
     paused campaigns whose start or end falls within that many days from now."""
     del current_user
     campaigns, total = await list_admin_campaigns(
@@ -658,6 +661,7 @@ async def admin_list_campaigns_endpoint(
         oldest_first=oldest_first,
         pause=pause,
         assignable=assignable,
+        correctable=correctable,
         starts_or_ends_within_days=starts_or_ends_within_days,
         limit=limit,
         offset=offset,
@@ -692,7 +696,9 @@ async def admin_list_campaign_creatives(
     session: SessionDependency,
     limit: Annotated[int, Query(ge=1, le=100)] = 25,
     offset: Annotated[int, Query(ge=0)] = 0,
+    offerable: bool = False,
 ) -> CreativeListResponse:
+    """`offerable` is the artwork a job offer can carry, by the offer write's rule."""
     if await get_admin_campaign(session, campaign_id) is None:
         raise AppError(
             "CAMPAIGN_NOT_FOUND",
@@ -700,6 +706,10 @@ async def admin_list_campaign_creatives(
             status_code=status.HTTP_404_NOT_FOUND,
         )
     query = select(CampaignCreative).where(CampaignCreative.campaign_id == campaign_id)
+    if offerable:
+        from app.services.offer_eligibility import usable_creative_clause
+
+        query = query.where(usable_creative_clause())
     total = int(await session.scalar(select(func.count()).select_from(query.subquery())) or 0)
     rows = await session.scalars(
         query.order_by(CampaignCreative.created_at.desc(), CampaignCreative.id)
@@ -845,14 +855,14 @@ async def admin_list_campaign_review_history(
 
 @router.get(
     "/admin/campaigns/{campaign_id}",
-    response_model=AdminCampaignRead,
+    response_model=AdminCampaignRecordRead,
     summary="Get a campaign across organizations",
 )
 async def admin_get_campaign_endpoint(
     campaign_id: UUID,
     current_user: Annotated[User, staff(Capability.STAFF_READ)],
     session: SessionDependency,
-) -> AdminCampaignRead:
+) -> AdminCampaignRecordRead:
     del current_user
     row = await get_admin_campaign(session, campaign_id)
     if row is None:
@@ -862,7 +872,16 @@ async def admin_get_campaign_endpoint(
             status_code=status.HTTP_404_NOT_FOUND,
         )
     campaign, organization = row
-    result = admin_campaign_response(campaign, organization)
+    from app.services.offer_eligibility import offerable_campaign_clause
+
+    # Find cars follows the rule the offer write and the "Offer a job" list use (A6).
+    offerable = await session.scalar(
+        select(offerable_campaign_clause()).where(Campaign.id == campaign.id)
+    )
+    result = AdminCampaignRecordRead(
+        **admin_campaign_response(campaign, organization).model_dump(),
+        offerable=bool(offerable),
+    )
     if campaign.status == "paused":
         from app.services.campaign_pause import pause_info
 

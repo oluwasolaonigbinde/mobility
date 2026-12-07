@@ -148,6 +148,20 @@ describe("Advertiser payments", () => {
     );
   });
 
+  it("asks the server for the Cancelled invoices, void ones included, under one filter", async () => {
+    await open({ tab: "invoices", state: "cancelled" });
+    expect(mocks.get).toHaveBeenCalledWith("/api/v1/admin/invoices", {
+      params: { query: { state: "cancelled", limit: 25, offset: 0 } },
+    });
+    expect(screen.getByRole("combobox", { name: "Status" })).toHaveValue("cancelled");
+    cleanup();
+    // The old address for it is no longer a filter.
+    await open({ tab: "invoices", state: "void" });
+    expect(mocks.get).toHaveBeenCalledWith("/api/v1/admin/invoices", {
+      params: { query: { limit: 25, offset: 0 } },
+    });
+  });
+
   it("searches with nothing found", async () => {
     await open({ tab: "invoices", q: "Zed" });
     expect(screen.getByText('No match for "Zed".')).toBeVisible();

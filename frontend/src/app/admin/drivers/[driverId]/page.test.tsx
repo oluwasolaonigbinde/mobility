@@ -12,7 +12,10 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@/lib/api/client", () => ({ createApiClient: () => ({ GET: mocks.get }) }));
 vi.mock("@/lib/auth/session", () => ({ getSessionToken: async () => "token" }));
 vi.mock("@/lib/staff/access", () => ({
-  requireStaff: async () => ({ can: (cap: string) => mocks.caps.includes(cap) }),
+  requireStaff: async () => ({
+    departments: ["super_admin"],
+    can: (cap: string) => mocks.caps.includes(cap),
+  }),
 }));
 vi.mock("next/navigation", async (original) => ({
   ...(await original<typeof import("next/navigation")>()),
@@ -104,7 +107,7 @@ it("shows the stage, details and current job, with another offer under More", as
   // The stage is said once, by the progress line; the breadcrumb names only the list.
   expect(screen.getAllByText("On a job")).toHaveLength(1);
   expect(screen.getByRole("list", { name: "Driver progress" })).toHaveTextContent("On a job");
-  expect(screen.getByRole("navigation", { name: "Breadcrumb" })).toHaveTextContent(/^Drivers$/);
+  expect(screen.getByRole("navigation", { name: "Back" })).toHaveTextContent(/^Drivers$/);
   const job = within(screen.getByRole("region", { name: "Current job" }));
   // A slim label column, so the campaign name keeps its width.
   expect(screen.getByRole("region", { name: "Current job" }).querySelector("dl")).toHaveClass(

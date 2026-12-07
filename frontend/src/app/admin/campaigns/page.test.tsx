@@ -70,6 +70,11 @@ it("opens on Active, drawing how far each campaign has run", async () => {
   });
   render(await page());
   expect(screen.getByRole("link", { name: "Active" })).toHaveAttribute("aria-current", "page");
+  // The stage between approval and start has one name: Approved, as the status chip says.
+  expect(screen.getByRole("link", { name: /^Approved/ })).toHaveAttribute(
+    "href",
+    "/admin/campaigns?tab=ready",
+  );
   expect(get).toHaveBeenCalledWith("/api/v1/admin/campaigns", {
     params: { query: { status: "active", q: undefined, limit: 25, offset: 0 } },
   });

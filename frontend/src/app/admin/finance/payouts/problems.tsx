@@ -67,14 +67,17 @@ const reasonField = (label: string, name: string) => (
 export async function Problems({
   query,
   counts,
-  unsent,
+  automatic,
   can,
 }: {
   query: PayoutQuery;
   /** The tab counts, read once by the page: they pick the opening view. */
   counts: ReturnType<typeof readSourceCounts>;
-  /** Read with the page's header, so it is not read twice. */
-  unsent: Promise<number | undefined> | number | undefined;
+  /** The automatic switch, read with the page's header so it is not read twice. */
+  automatic:
+    | Promise<{ paused: boolean; unsent_count: number } | undefined>
+    | { paused: boolean; unsent_count: number }
+    | undefined;
   can: { retry: boolean; check: boolean; followUp: boolean };
 }) {
   const chosen = oneOf(
@@ -122,7 +125,8 @@ export async function Problems({
       {line.driver_name}
     </Link>
   );
-  const unsentCount = countFigure(await unsent) ?? 0;
+  const switchState = await automatic;
+  const unsentCount = countFigure(switchState?.unsent_count) ?? 0;
 
   const failedRow = (line: PayoutLine): ProblemRow => ({
     key: `failed:${line.id}`,
@@ -227,7 +231,10 @@ export async function Problems({
             {unsentCount} {unsentCount === 1 ? "payment wasn't" : "payments weren't"} sent by the
             automatic run.
           </span>
-          {can.followUp ? (
+          {!can.followUp ? null : !switchState?.paused ? (
+            // The server moves them only while automatic payouts are paused.
+            <span className="staff-sub">Pause automatic payouts to move them to To pay.</span>
+          ) : (
             <ActionDialog
               label="Move to To pay"
               variant="secondary"
@@ -238,7 +245,7 @@ export async function Problems({
             >
               {reasonField("Reason", "reason")}
             </ActionDialog>
-          ) : null}
+          )}
         </p>
       ) : null}
       <TableToolbar

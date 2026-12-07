@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { PortalIcon } from "@/components/brand/portal-icon";
 import { departmentPhrase, type Department } from "@/lib/staff/workspaces";
+import { RefusalMark } from "./back-trail-recorder";
 
 /** Shown instead of a page the signed-in person's departments do not cover. */
 export function BelongsTo({
@@ -17,6 +18,8 @@ export function BelongsTo({
         <PortalIcon name="shield" className="size-6" />
       </span>
       <h2 id="belongs-to">This belongs to {departmentPhrase(departments)}</h2>
+      {/* Back never returns anyone to this page. */}
+      <RefusalMark />
       {home ? (
         <Link href={home.href} className="staff-link">
           Go to {home.label}

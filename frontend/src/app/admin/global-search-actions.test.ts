@@ -4,9 +4,12 @@ vi.mock("@/lib/api/client", () => ({ createApiClient: () => ({ GET: mocks.get })
 vi.mock("@/lib/auth/session", () => ({ getSessionToken: async () => "staff-token" }));
 vi.mock("@/lib/auth/current-user", () => ({ requireRole: mocks.guard }));
 import { searchAdmin } from "./global-search-actions";
+const asStaff = (...capabilities: string[]) =>
+  mocks.guard.mockResolvedValue({ staff: { departments: [], capabilities } });
 beforeEach(() => {
   mocks.get.mockReset();
   mocks.guard.mockReset();
+  asStaff("staff.manage");
 });
 it.each(["", "a", "x".repeat(121)])(
   "requires staff and avoids reads for invalid query %s",
@@ -49,6 +52,13 @@ it("groups named destinations, caps groups and uses server-filtered staff", asyn
   expect(mocks.get).toHaveBeenCalledWith("/api/v1/admin/users", {
     params: { query: { q: "Ada", limit: 5, offset: 0, role: "admin" } },
   });
+});
+it("neither reads nor shows staff for a login that cannot open a staff member", async () => {
+  asStaff("staff.read", "payouts.prepare");
+  mocks.get.mockResolvedValue({ data: { items: [], total: 0 } });
+  const groups = await searchAdmin("Ada");
+  expect(groups.map((g) => g.name)).toEqual(["Drivers", "Cars", "Campaigns", "Companies"]);
+  expect(mocks.get).not.toHaveBeenCalledWith("/api/v1/admin/users", expect.anything());
 });
 it("preserves successful groups and marks a failed read unavailable", async () => {
   mocks.get.mockImplementation(async (path: string) => {

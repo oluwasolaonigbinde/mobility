@@ -2,20 +2,6 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { PortalIcon } from "@/components/brand/portal-icon";
 
-export interface Crumb {
-  label: string;
-  href: string;
-}
-
-/** "‹ Reviews": the list this record belongs to. The title below already names the record. */
-export function Crumbs({ parent }: { parent: Crumb }) {
-  return (
-    <nav aria-label="Breadcrumb" className="staff-crumbs">
-      <Link href={parent.href}>{parent.label}</Link>
-    </nav>
-  );
-}
-
 /** "2 of 5" with previous and next links through the same queue. */
 export function QueuePosition({
   index,

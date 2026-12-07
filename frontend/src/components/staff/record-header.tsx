@@ -1,8 +1,9 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { Crumbs, type Crumb } from "./review-layout";
+import type { BackTarget } from "@/lib/staff/back-trail";
+import { BackLink } from "./back-link";
 
-/** Parent link, title, status, one primary action, the route line and the record's tabs. */
+/** Back link, title, status, one primary action, the route line and the record's tabs. */
 export function RecordHeader({
   title,
   status,
@@ -23,8 +24,8 @@ export function RecordHeader({
   children?: ReactNode;
   /** h2 when the page already has its h1 (inside Administration). */
   heading?: "h1" | "h2";
-  /** The list this record belongs to ("‹ Campaigns"). */
-  back?: Crumb;
+  /** Back's fixed page when the tab has no earlier page (`backFallback`). */
+  back?: BackTarget;
   /** Makes the title a link to the record it names (the driver on a review). */
   titleHref?: string;
   /** One plain line under the title (the company of a campaign). */
@@ -37,7 +38,7 @@ export function RecordHeader({
     <header className={tabs ? "mb-2" : "mb-8"}>
       {back || aside ? (
         <div className="staff-record-top">
-          {back ? <Crumbs parent={back} /> : <span />}
+          {back ? <BackLink fallback={back} /> : <span />}
           {aside}
         </div>
       ) : null}

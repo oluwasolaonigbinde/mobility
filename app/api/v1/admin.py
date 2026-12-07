@@ -12,7 +12,7 @@ from app.api.v1.dependencies import (
 )
 from app.core.errors import AppError
 from app.core.rate_limit import login_client_ip
-from app.core.staff_access import Capability, StaffDepartment
+from app.core.staff_access import Capability, StaffDepartment, holds
 from app.models.driver_application import DriverApplication
 from app.models.kyc import VehicleReviewReason
 from app.models.user import User, UserRole, UserStatus
@@ -344,7 +344,8 @@ async def admin_list_users(
     q: Annotated[str | None, Query(max_length=120)] = None,
     department: StaffDepartment | None = None,
 ) -> UserListResponse:
-    del current_user
+    """Staff logins are listed, and counted, only for a caller who manages staff
+    (REQ-358 A8): a staff member's page is Super Admin's alone."""
     users, total = await list_users(
         session,
         limit=limit,
@@ -353,6 +354,7 @@ async def admin_list_users(
         user_status=status,
         q=q,
         department=department,
+        include_staff=holds(current_user.staff_departments, Capability.STAFF_MANAGE),
     )
     return UserListResponse(
         items=[AdminUserRead.model_validate(user) for user in users],

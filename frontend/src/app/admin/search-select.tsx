@@ -1,14 +1,12 @@
 "use client";
 import { useRef, useState, useTransition } from "react";
 import { searchOperatorOptions, type SelectionKind, type SelectionOption } from "./queue-options";
-import { useArtworkPreview } from "./use-artwork-preview";
 
 export function SearchSelect({
   kind,
   name,
   label,
   parentId,
-  value,
   initial,
   onSelect,
 }: {
@@ -16,7 +14,6 @@ export function SearchSelect({
   name: string;
   label: string;
   parentId?: string;
-  value?: string;
   /** A choice already made (for example from the address bar); it can still change. */
   initial?: SelectionOption;
   onSelect?: (id: string) => void;
@@ -30,12 +27,6 @@ export function SearchSelect({
   }>();
   const [offset, setOffset] = useState(0);
   const [pending, start] = useTransition();
-  const {
-    preview,
-    loading: previewLoading,
-    open: openPreview,
-    clear: clearPreview,
-  } = useArtworkPreview();
   const request = useRef(0);
   function search(nextOffset: number) {
     const id = ++request.current;
@@ -50,52 +41,20 @@ export function SearchSelect({
   return (
     <fieldset className="border-edge min-w-0 rounded-lg border p-3">
       <legend className="text-muted px-1 text-sm">{label}</legend>
-      <input type="hidden" name={name} value={value ?? selected?.id ?? ""} />
+      <input type="hidden" name={name} value={selected?.id ?? ""} />
       {selected ? (
         <p className="text-green mb-2 text-sm">
           Selected: {selected.label} · {selected.detail}
         </p>
       ) : null}
-      {selected?.fileId ? (
-        <button
-          type="button"
-          className="text-cyan mb-2 text-sm underline"
-          disabled={previewLoading}
-          onClick={() => openPreview(selected.fileId!)}
-        >
-          {previewLoading ? "Opening artwork…" : "Preview selected artwork"}
-        </button>
-      ) : null}
-      {preview?.url && preview.isPdf ? (
-        <a
-          href={preview.url}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="text-cyan mb-2 block text-sm underline"
-        >
-          Open PDF artwork
-        </a>
-      ) : preview?.url ? (
-        /* eslint-disable-next-line @next/next/no-img-element -- private blob: artwork cannot use the image optimizer */
-        <img
-          src={preview.url}
-          alt="Selected campaign artwork"
-          width={320}
-          height={240}
-          className="max-w-full rounded object-contain"
-        />
-      ) : null}
-      {preview?.error ? <p role="alert">{preview.error}</p> : null}
       <div className="flex flex-wrap gap-2">
-        {kind !== "creative" ? (
-          <input
-            aria-label={`Search ${label}`}
-            maxLength={120}
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            className="border-edge bg-raised min-w-0 flex-1 rounded border p-2"
-          />
-        ) : null}
+        <input
+          aria-label={`Search ${label}`}
+          maxLength={120}
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          className="border-edge bg-raised min-w-0 flex-1 rounded border p-2"
+        />
         <button
           type="button"
           disabled={pending}
@@ -123,7 +82,6 @@ export function SearchSelect({
                   disabled={!!option.unavailable}
                   onClick={() => {
                     setSelected(option);
-                    clearPreview();
                     onSelect?.(option.id);
                   }}
                   className="border-edge w-full rounded border p-2 text-left disabled:opacity-60"

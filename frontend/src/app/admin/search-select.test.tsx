@@ -3,16 +3,9 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SearchSelect } from "./search-select";
 const search = vi.hoisted(() => vi.fn());
-const preview = vi.hoisted(() => vi.fn());
-vi.mock("./queue-options", () => ({
-  searchOperatorOptions: search,
-  previewOperatorArtwork: preview,
-}));
-const CAMPAIGN = "11111111-1111-4111-8111-111111111111";
-const FILE = "33333333-3333-4333-8333-333333333333";
+vi.mock("./queue-options", () => ({ searchOperatorOptions: search }));
 beforeEach(() => {
   search.mockReset();
-  preview.mockReset();
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -131,64 +124,5 @@ describe("SearchSelect behaviour", () => {
     );
     expect(screen.getByText(/Selected: Ada Obi · ada@example.com · Abuja/)).toBeVisible();
     expect(container.querySelector('input[name="driver_profile_id"]')).toHaveValue("driver-1");
-  });
-
-  it("uses a controlled value for creatives without a free-text search", async () => {
-    const { container } = render(
-      <SearchSelect
-        kind="creative"
-        name="creative_id"
-        label="Artwork"
-        parentId={CAMPAIGN}
-        value="controlled-id"
-      />,
-    );
-    expect(screen.queryByRole("textbox")).toBeNull();
-    expect(container.querySelector('input[name="creative_id"]')).toHaveValue("controlled-id");
-  });
-
-  it("previews selected artwork on request and removes the temporary link after a minute", async () => {
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-    search.mockResolvedValue({
-      total: 1,
-      items: [{ id: "creative-1", label: "Rear art", detail: "approved", fileId: FILE }],
-    });
-    preview.mockResolvedValue({ url: "https://files.example.test/art.png" });
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async () => new Response("png", { headers: { "content-type": "image/png" } })),
-    );
-    const revokeObjectURL = vi.fn();
-    Object.assign(URL, { createObjectURL: () => "blob:http://localhost/rear", revokeObjectURL });
-    render(<SearchSelect kind="creative" name="creative_id" label="Artwork" parentId={CAMPAIGN} />);
-    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Find artwork" })));
-    await act(async () => fireEvent.click(screen.getByRole("button", { name: /Rear art/ })));
-    expect(preview).not.toHaveBeenCalled();
-    await act(async () =>
-      fireEvent.click(screen.getByRole("button", { name: "Preview selected artwork" })),
-    );
-    expect(preview).toHaveBeenCalledWith(FILE);
-    expect(screen.getByRole("img", { name: "Selected campaign artwork" })).toHaveAttribute(
-      "src",
-      "blob:http://localhost/rear",
-    );
-    act(() => vi.advanceTimersByTime(60_000));
-    expect(screen.queryByRole("img", { name: "Selected campaign artwork" })).toBeNull();
-    expect(revokeObjectURL).toHaveBeenCalledWith("blob:http://localhost/rear");
-  });
-
-  it("explains an unavailable artwork preview", async () => {
-    const user = userEvent.setup();
-    search.mockResolvedValue({
-      total: 1,
-      items: [{ id: "creative-1", label: "Rear art", detail: "approved", fileId: FILE }],
-    });
-    preview.mockResolvedValue({ error: "Artwork preview is unavailable." });
-    render(<SearchSelect kind="creative" name="creative_id" label="Artwork" parentId={CAMPAIGN} />);
-    await user.click(screen.getByRole("button", { name: "Find artwork" }));
-    await user.click(await screen.findByRole("button", { name: /Rear art/ }));
-    await clickWhenEnabled(user, "Preview selected artwork");
-    expect(await screen.findByRole("alert")).toHaveTextContent("Artwork preview is unavailable.");
-    expect(screen.queryByRole("img")).toBeNull();
   });
 });

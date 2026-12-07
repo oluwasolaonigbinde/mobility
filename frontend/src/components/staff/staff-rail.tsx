@@ -10,6 +10,7 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
+  type ComponentProps,
   type ReactNode,
 } from "react";
 import { PortalIcon } from "@/components/brand/portal-icon";
@@ -24,7 +25,9 @@ import {
   type Department,
   type Workspace,
   type WorkspaceId,
+  type WorkspaceItem,
 } from "@/lib/staff/workspaces";
+import { endTrails } from "./back-trail-recorder";
 import { StaffIcon } from "./staff-icon";
 import { MenuButton } from "./menu-button";
 
@@ -96,6 +99,30 @@ function Count({ counts, sources }: { counts: Promise<SourceCounts>; sources: re
   ) : null;
 }
 
+type EntryLinkProps = ComponentProps<typeof Link> & {
+  href: string;
+  counts: Promise<SourceCounts>;
+  item?: WorkspaceItem;
+};
+
+/**
+ * A menu link that opens its count's own page while the count shows (Administration's number
+ * counts system alerts, so it opens System); otherwise, and until counts arrive, its home.
+ */
+function EntryLink({ counts, item, ...props }: EntryLinkProps) {
+  if (!item?.countHref) return <Link {...props} />;
+  return (
+    <Suspense fallback={<Link {...props} />}>
+      <CountedLink counts={counts} item={item} {...props} />
+    </Suspense>
+  );
+}
+
+function CountedLink({ counts, item, href, ...props }: EntryLinkProps & { item: WorkspaceItem }) {
+  const value = sumSources(use(counts), item.sources ?? []);
+  return <Link {...props} href={value && item.countHref ? item.countHref : href} />;
+}
+
 function MenuCount(props: { counts: Promise<SourceCounts>; sources: readonly string[] }) {
   if (!props.sources.length) return null;
   return (
@@ -133,8 +160,9 @@ export function RailContent({
   const current = useCurrentWorkspace(offered, remembered);
   const topLevel = !current || TOP_LEVEL.includes(current.id) || offered.length === 0;
   const multiple = offered.length > 1;
-  const destination = (workspace: Workspace) =>
-    workspace.items.find((item) => item.href === workspace.home)?.sources ?? workspace.sources;
+  const homeItem = (workspace: Workspace) =>
+    workspace.items.find((item) => item.href === workspace.home);
+  const destination = (workspace: Workspace) => homeItem(workspace)?.sources ?? workspace.sources;
 
   return (
     <div className="staff-rail-inner">
@@ -171,8 +199,10 @@ export function RailContent({
             >
               {(close) =>
                 offered.map((workspace) => (
-                  <Link
+                  <EntryLink
                     key={workspace.id}
+                    counts={counts}
+                    item={homeItem(workspace)}
                     role="menuitem"
                     tabIndex={-1}
                     href={workspace.home}
@@ -185,7 +215,7 @@ export function RailContent({
                     <Suspense fallback={null}>
                       <OptionCount counts={counts} sources={destination(workspace)} />
                     </Suspense>
-                  </Link>
+                  </EntryLink>
                 ))
               }
             </MenuButton>
@@ -208,7 +238,9 @@ export function RailContent({
                 (workspace.id === "administration" || offered[index - 1]?.id === "overview") ? (
                   <div className="staff-menu-rule" role="presentation" />
                 ) : null}
-                <Link
+                <EntryLink
+                  counts={counts}
+                  item={homeItem(workspace)}
                   href={workspace.home}
                   className="staff-menu-item"
                   aria-current={
@@ -221,7 +253,7 @@ export function RailContent({
                   <StaffIcon name={workspace.icon} />
                   <span className="staff-menu-label">{workspace.label}</span>
                   <MenuCount counts={counts} sources={destination(workspace)} />
-                </Link>
+                </EntryLink>
               </div>
             ))
           : current?.items.map((item) => (
@@ -298,7 +330,16 @@ function AccountSignOut() {
   }, []);
   return (
     <div ref={ref} className="contents">
-      <SessionLogoutButton label="Sign out" />
+      <SessionLogoutButton
+        label={
+          <>
+            <PortalIcon name="signout" className="size-[18px]" />
+            Sign out
+          </>
+        }
+        // Signing out forgets this tab's Back trail and records no more of it.
+        onSignedOut={endTrails}
+      />
     </div>
   );
 }

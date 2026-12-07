@@ -16,7 +16,7 @@ type Dispute = components["schemas"]["AdminFraudDisputeRead"];
 const PAGE = 25;
 const REVIEW: Record<string, { label: string; tone?: ChipTone }> = {
   open: { label: "For review", tone: "gold" },
-  confirmed: { label: "Confirmed", tone: "red" },
+  confirmed: { label: "Problem confirmed", tone: "red" },
   dismissed: { label: "Cleared", tone: "green" },
 };
 

@@ -3,6 +3,7 @@ import { beforeEach, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   caps: [] as string[],
+  departments: ["compliance"],
   routes: {} as Record<string, unknown>,
   contexts: {} as Record<string, unknown>,
   place: {} as Record<string, unknown>,
@@ -21,7 +22,11 @@ vi.mock("@/lib/api/client", () => ({
 vi.mock("@/lib/auth/session", () => ({ getSessionToken: async () => "token" }));
 vi.mock("./access", () => ({
   complianceAccess: async () => ({
-    access: { can: (cap: string) => mocks.caps.includes(cap) },
+    access: {
+      can: (cap: string) => mocks.caps.includes(cap),
+      departments: mocks.departments,
+      workspaces: mocks.departments.map((id: string) => ({ id })),
+    },
     refusal: mocks.refusal,
   }),
 }));
@@ -68,6 +73,7 @@ const flag = (over: Record<string, unknown> = {}) => ({
 
 function setup(caps: string[], over: Record<string, unknown> = {}) {
   mocks.caps = caps;
+  mocks.departments = ["compliance"];
   mocks.refusal = undefined;
   mocks.place = {};
   mocks.contexts = {};
@@ -280,4 +286,17 @@ it("shows a dispute without a Reply to staff who cannot reply", async () => {
   await page();
   expect(screen.getByText("I was stuck")).toBeVisible();
   expect(screen.queryByRole("button", { name: "Reply" })).toBeNull();
+});
+
+it("shows Customer Service one trip, without the Compliance queue's place, arrows or Reviews link", async () => {
+  setup(["disputes.reply"]);
+  mocks.departments = ["customer_service"];
+  mocks.place = { index: 2, total: 5, previous: "/p", next: "/n", after: "/n" };
+  await page();
+  expect(screen.getByRole("heading", { level: 1 })).toBeVisible();
+  expect(screen.queryByText(/2 of 5/)).toBeNull();
+  expect(screen.queryByRole("link", { name: "Next in queue" })).toBeNull();
+  // Back falls back to their own Inbox, never to Compliance's Reviews.
+  expect(screen.getByRole("navigation", { name: "Back" })).toHaveTextContent(/^Inbox$/);
+  expect(screen.getByText("Suspicious trip")).toBeVisible();
 });

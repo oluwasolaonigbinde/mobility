@@ -20,7 +20,7 @@ import { NONE } from "@/lib/staff/none";
 import { readQuietTrips } from "@/lib/staff/trips";
 import { startJobAction } from "../assignments/actions";
 import { JobCancelDialog } from "../assignments/job-cancel-dialog";
-import { resolveTrackingAlertAction } from "../alert-actions";
+import { followUpAlertAction } from "../alert-actions";
 import { trackingAlert } from "../work-queue";
 
 export const metadata: Metadata = { title: "Cars" };
@@ -310,11 +310,11 @@ async function Tracking({
   const resolve = (alertId: string) =>
     canResolve ? (
       <ActionDialog
-        label="Resolve"
+        label="Mark followed up"
         variant="secondary"
-        title="Resolve this alert?"
-        confirmLabel="Resolve"
-        action={resolveTrackingAlertAction}
+        title="Mark followed up"
+        confirmLabel="Mark followed up"
+        action={followUpAlertAction}
         hidden={{ alert_id: alertId }}
       >
         <DialogField label="What did you do about it?">

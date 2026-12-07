@@ -220,7 +220,9 @@ describe("To pay", () => {
     expect(dialog.queryByText(/Ada Obi/)).toBeNull();
     // Emeka's two pay entries and Bola's one: said before the person confirms (REQ-356).
     expect(dialog.getByText("Sent as 3 separate payments.")).toBeVisible();
-    expect(dialog.getByText("1 goes to a new bank account for the first time.")).toBeVisible();
+    expect(
+      dialog.getByText("First payment to a new bank account for 1 of 2 drivers."),
+    ).toBeVisible();
     // No typed reason on Pay.
     expect(dialog.queryByRole("textbox")).toBeNull();
     fireEvent.click(bar.getByRole("button", { name: "Clear" }));
@@ -251,7 +253,7 @@ describe("To pay", () => {
     );
     expect(
       within(screen.getByRole("dialog")).getByText(
-        "2 go to a new bank account for the first time.",
+        "First payment to a new bank account for 2 of 2 drivers.",
       ),
     ).toBeVisible();
   });
@@ -358,7 +360,7 @@ describe("To pay", () => {
         name: "Pay Emeka Nwankwo ₦10,000.00?",
       }),
     ).toBeVisible();
-    expect(screen.getByText("This goes to a new bank account for the first time.")).toBeVisible();
+    expect(screen.getByText("First payment to a new bank account.")).toBeVisible();
   });
 
   it("shows no choosing or Pay without both payout capabilities", async () => {
@@ -497,7 +499,7 @@ describe("Problems", () => {
       ],
       total: 1,
     });
-    replies["/automatic/status"] = () => ({ ...status, unsent_count: 3 });
+    replies["/automatic/status"] = () => ({ ...status, paused: true, unsent_count: 3 });
   });
 
   /** The query each list was read with, by the end of its path. */
@@ -524,6 +526,14 @@ describe("Problems", () => {
     expect(screen.getByText("3 payments weren't sent by the automatic run.")).toBeVisible();
     expect(screen.getByRole("button", { name: "Move to To pay" })).toBeVisible();
     expect(screen.queryByText(/paystack|batch|intent/i)).toBeNull();
+  });
+
+  it("offers Move to To pay only while automatic payouts are paused", async () => {
+    replies["/automatic/status"] = () => ({ ...status, paused: false, unsent_count: 3 });
+    await open({ tab: "problems" });
+    expect(screen.getByText("3 payments weren't sent by the automatic run.")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Move to To pay" })).toBeNull();
+    expect(screen.getByText("Pause automatic payouts to move them to To pay.")).toBeVisible();
   });
 
   it("shows other problems and still sending as their own views", async () => {

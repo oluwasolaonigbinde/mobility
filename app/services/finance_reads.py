@@ -285,7 +285,17 @@ async def _uncovered_cash(session: AsyncSession, terms_ids: list[UUID]) -> dict[
     return {terms_id: Decimal(total or 0) for terms_id, total in rows.tuples()}
 
 
-INVOICE_STATES = ("owing", "part_paid", "paid", "cancelled", "void")
+def invoice_state(invoice_status: str, payment_status: str) -> str:
+    """An invoice's one staff state (REQ-358 A9): the Invoices list's rows and filter
+    and the campaign Money tab's chip all take it from here."""
+    if invoice_status == InvoiceStatus.VOID.value:
+        return "void"
+    return {
+        "paid": "paid",
+        "partially_paid": "part_paid",
+        "unpaid": "owing",
+        "cancelled": "cancelled",
+    }[payment_status]
 
 
 async def invoice_row(session: AsyncSession, invoice: Invoice) -> dict[str, Any]:
@@ -304,12 +314,7 @@ async def invoice_row(session: AsyncSession, invoice: Invoice) -> dict[str, Any]
             session, commercial_terms_id=invoice.commercial_terms_id
         )
         outstanding = max(obligation - paid, ZERO)
-        state = {
-            "paid": "paid",
-            "partially_paid": "part_paid",
-            "unpaid": "owing",
-            "cancelled": "cancelled",
-        }[payment_status]
+        state = invoice_state(invoice.status, payment_status)
         if state == "cancelled":
             outstanding = ZERO
     return {
@@ -341,7 +346,9 @@ async def invoice_rows(
     offset: int = 0,
 ) -> dict[str, Any]:
     """Issued and void invoices, newest first. `state=owing` includes part paid;
-    its outstanding total equals the Overview's "owed by advertisers"."""
+    its outstanding total equals the Overview's "owed by advertisers". The filter
+    works on each row's state before paging; `cancelled` also holds void ones,
+    which staff see as Cancelled too."""
     _page(limit, offset)
     query = (
         select(Invoice)
@@ -368,7 +375,9 @@ async def invoice_rows(
         invoices = (await session.scalars(query.limit(limit).offset(offset))).all()
         items = [await invoice_row(session, invoice) for invoice in invoices]
         return {"items": items, "total": total, "limit": limit, "offset": offset}
-    wanted = {"owing": {"owing", "part_paid"}}.get(state, {state})
+    wanted = {"owing": {"owing", "part_paid"}, "cancelled": {"cancelled", "void"}}.get(
+        state, {state}
+    )
     rows = [await invoice_row(session, invoice) for invoice in await session.scalars(query)]
     rows = [row for row in rows if row["state"] in wanted]
     return {

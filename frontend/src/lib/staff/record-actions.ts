@@ -31,6 +31,11 @@ export interface DriverState {
   setupLinkOpen: boolean;
   /** A phone check is waiting to be recorded. */
   phoneCheckOpen: boolean;
+  /**
+   * The driver came through an application: their cars become active only through the car
+   * document review, so the server refuses an added or restored active car.
+   */
+  applied: boolean;
 }
 
 const MAIN: DriverAction[] = ["review", "check_bank", "resend_link", "offer_job", "restore"];
@@ -53,7 +58,7 @@ export function driverActions(can: Can, state: DriverState) {
       state.loginStatus === "active" &&
       can("assignments.manage"),
     edit: !rejected && can("drivers.manage"),
-    add_car: !rejected && can("drivers.manage"),
+    add_car: !rejected && !state.applied && can("drivers.manage"),
     suspend: state.onboardingStatus === "active" && can("drivers.status"),
     restore: state.onboardingStatus === "suspended" && can("drivers.status"),
     phone_check: state.phoneCheckOpen && can("driver_contact.manage"),
@@ -80,7 +85,7 @@ export interface CampaignState {
   status: string;
   /** The server says starting production would succeed now. */
   productionReady: boolean;
-  /** Pay terms are in effect and the end date has not passed. */
+  /** Pay terms are in effect (an ended campaign is already "finished", so not matched). */
   canMatch: boolean;
   /** A budget pause the server says can be lifted. */
   restartAllowed: boolean;
@@ -136,6 +141,11 @@ export interface MoneyState {
   balanceDue: boolean;
   /** Finance's funding approval is what waits (none yet, new money, or a change). */
   fundingWaiting: boolean;
+  /**
+   * An approval could be recorded: company credit terms, or prepaid terms with a confirmed,
+   * unreversed payment counted under them (the server refuses prepaid approval without one).
+   */
+  fundingUsable: boolean;
   /** A cancelled credit campaign whose settlement is not recorded yet. */
   creditSettlementDue: boolean;
   /** A cancelled campaign with a counted payment that still has refund due. */
@@ -170,7 +180,7 @@ export function moneyActions(can: Can, state: MoneyState) {
     // Never while money is owed back: a cancelled campaign then waits for its refund.
     record_payment:
       state.invoiced && state.balanceDue && !state.refundDue && can("receipts.manage"),
-    approve_funding: accepted && open && can("funding.approve"),
+    approve_funding: accepted && open && state.fundingUsable && can("funding.approve"),
     credit_settlement: state.creditSettlementDue && can("settlements.record"),
     // One act: marks the payment as returned (receipts) and records the refund (settlements).
     record_refund: state.refundDue && can("receipts.manage") && can("settlements.record"),
