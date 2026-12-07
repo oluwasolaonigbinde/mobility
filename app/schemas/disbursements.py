@@ -84,6 +84,10 @@ class PayableDriverRead(BaseModel):
     driver_name: str
     ledger_entry_ids: list[UUID]
     amount: Money = Field(description="Net amount Pay sends for these entries")
+    payment_count: int = Field(
+        description="Payments Pay sends for these entries: one for each entry with "
+        "cash left after money owed back"
+    )
     currency: str
     day_count: int
     oldest_at: datetime
@@ -117,6 +121,7 @@ class PayoutPay(BaseModel):
 
 class PayoutPaidRead(BaseModel):
     line_count: int
+    driver_count: int = Field(description="Distinct drivers the payments go to")
     total_amount: Money
     currency: str
     queued: bool

@@ -40,6 +40,7 @@ const pay = (over: Record<string, string> = {}) =>
     ledger_entry_ids: JSON.stringify([E1, E2]),
     expected_total: "30000.00",
     currency: "NGN",
+    chosen_drivers: "2",
     ...over,
   });
 
@@ -53,7 +54,13 @@ beforeEach(() => {
 describe("payAction", () => {
   it("sends exactly what the person confirmed and says Paying, never Paid", async () => {
     mocks.post.mockResolvedValue({
-      data: { line_count: 3, total_amount: "30000.00", currency: "NGN", queued: true },
+      data: {
+        line_count: 86,
+        driver_count: 2,
+        total_amount: "30000.00",
+        currency: "NGN",
+        queued: true,
+      },
     });
     const result = await payAction(pay());
     expect(mocks.post).toHaveBeenCalledWith("/api/v1/admin/payout-batches/pay", {
@@ -64,7 +71,8 @@ describe("payAction", () => {
         currency: "NGN",
       },
     });
-    expect(result.done).toBe("Paying 3 payments · ₦30,000.00");
+    // Drivers first; the payment count is its own figure, never read as drivers (REQ-356).
+    expect(result.done).toBe("Paying 2 drivers · ₦30,000.00 · 86 separate payments");
     expect(result.done).not.toMatch(/paid/i);
     expect(result.link).toEqual({
       href: "/admin/finance/payouts?tab=paid&status=sending",
@@ -73,9 +81,40 @@ describe("payAction", () => {
     expect(mocks.revalidate).toHaveBeenCalledWith("/admin/finance/payouts");
   });
 
+  it.each([
+    [{ line_count: 2, driver_count: 2 }, "2", "Paying 2 drivers · ₦30,000.00"],
+    [{ line_count: 1, driver_count: 1 }, "1", "Paying 1 driver · ₦30,000.00"],
+    [
+      { line_count: 43, driver_count: 1 },
+      "1",
+      "Paying 1 driver · ₦30,000.00 · 43 separate payments",
+    ],
+    [
+      { line_count: 1, driver_count: 1 },
+      "2",
+      "Paying 1 of 2 drivers · ₦30,000.00. The rest went against money owed back.",
+    ],
+    [
+      { line_count: 3, driver_count: 2 },
+      "3",
+      "Paying 2 of 3 drivers · ₦30,000.00 · 3 separate payments. The rest went against money owed back.",
+    ],
+  ])("counts drivers paid and payments apart (%o, %s chosen)", async (counts, chosen, words) => {
+    mocks.post.mockResolvedValue({
+      data: { ...counts, total_amount: "30000.00", currency: "NGN", queued: true },
+    });
+    expect((await payAction(pay({ chosen_drivers: chosen }))).done).toBe(words);
+  });
+
   it("says nothing needed sending when money owed back covered it", async () => {
     mocks.post.mockResolvedValue({
-      data: { line_count: 1, total_amount: "0.00", currency: "NGN", queued: false },
+      data: {
+        line_count: 0,
+        driver_count: 0,
+        total_amount: "0.00",
+        currency: "NGN",
+        queued: false,
+      },
     });
     expect((await payAction(pay())).done).toMatch(/^Nothing needed sending/);
   });
@@ -87,6 +126,7 @@ describe("payAction", () => {
     [{ ledger_entry_ids: JSON.stringify([E1, E1]) }],
     [{ expected_total: "abc" }],
     [{ currency: "USD" }],
+    [{ chosen_drivers: "0" }],
   ])("calls a tampered dialog a stale page (%o)", async (over) => {
     expect(await payAction(pay(over))).toEqual({ error: STALE });
     expect(mocks.post).not.toHaveBeenCalled();

@@ -102,6 +102,7 @@ async def admin_retry_failed_payout_line(
     await session.commit()
     return PayoutPaidRead(
         line_count=len(lines),
+        driver_count=1,
         total_amount=batch.total_amount,
         currency=batch.currency,
         queued=True,

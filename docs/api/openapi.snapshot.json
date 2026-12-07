@@ -17776,6 +17776,11 @@
             "title": "Oldest At",
             "type": "string"
           },
+          "payment_count": {
+            "description": "Payments Pay sends for these entries: one for each entry with cash left after money owed back",
+            "title": "Payment Count",
+            "type": "integer"
+          },
           "reason": {
             "anyOf": [
               {
@@ -17807,6 +17812,7 @@
           "driver_name",
           "ledger_entry_ids",
           "amount",
+          "payment_count",
           "currency",
           "day_count",
           "oldest_at",
@@ -18750,6 +18756,11 @@
             "title": "Currency",
             "type": "string"
           },
+          "driver_count": {
+            "description": "Distinct drivers the payments go to",
+            "title": "Driver Count",
+            "type": "integer"
+          },
           "line_count": {
             "title": "Line Count",
             "type": "integer"
@@ -18765,6 +18776,7 @@
         },
         "required": [
           "line_count",
+          "driver_count",
           "total_amount",
           "currency",
           "queued"

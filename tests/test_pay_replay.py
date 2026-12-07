@@ -5,7 +5,7 @@ itself (partial and full) replays without a second draft or audit."""
 
 import asyncio
 from decimal import Decimal
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from conftest import auth_headers
@@ -26,6 +26,7 @@ from app.models.disbursement import (
     PayoutRecoveryOffset,
     PayoutSubmissionIntent,
 )
+from app.models.payout import EarningsLedgerEntry
 from app.services.disbursements import pay_driver_entries, process_payout_submission_intent
 
 PAY = "/api/v1/admin/payout-batches/pay"
@@ -150,7 +151,7 @@ def test_recovery_through_pay_replays_without_a_second_draft_or_audit(
     first = asyncio.run(pay())
     assert first["queued"] is queued
     assert first["total_amount"] == Decimal(expected)
-    assert first["line_count"] == (1 if queued else 0)
+    assert first["line_count"] == first["driver_count"] == (1 if queued else 0)
     before = asyncio.run(state())
     # One batch holds the earlier paid trip; Pay adds one only when it queues.
     assert before[0] == (2 if queued else 1)
@@ -161,3 +162,107 @@ def test_recovery_through_pay_replays_without_a_second_draft_or_audit(
         asyncio.run(pay(total="1.00"))
     assert conflict.value.code == "PAYOUT_DRAFT_RETRY_CONFLICT"
     assert adapter.calls == []
+
+
+@pytest.mark.parametrize(
+    "with_single,paid_counts,total",
+    [(True, (3, 2), "170.00"), (False, (2, 1), "100.00")],
+    ids=["three-chosen-two-paid", "two-chosen-one-paid"],
+)
+def test_pay_counts_drivers_paid_and_payments_apart(
+    db_client, db_sessionmaker, with_single, paid_counts, total
+):
+    """REQ-356: one driver has two pay entries, one has one, and one driver's
+    pay goes whole against money owed back. The To pay rows say how many
+    payments each sends. Choosing all three, Pay answers three payments to two
+    drivers; choosing only the two-entry driver and the one who owes, two
+    payments to one driver. An exact replay answers the same."""
+    graphs = [
+        build_graph(db_sessionmaker, f"pay-count-{index}-{uuid4().hex[:8]}") for index in range(3)
+    ]
+    two, one, owing = graphs
+
+    async def seed():
+        async with db_sessionmaker() as session:
+            first = await _seed_authority(session, two, amount="60.00")
+            second = EarningsLedgerEntry(
+                **{
+                    column.name: getattr(first, column.name)
+                    for column in EarningsLedgerEntry.__table__.columns
+                    if column.name not in {"id", "amount", "created_at", "updated_at"}
+                },
+                amount=Decimal("40.00"),
+            )
+            session.add(second)
+            single = await _seed_authority(session, one, amount="70.00")
+            absorbed, _ = await seed_debt(session, owing, payable="40.00")
+            await session.commit()
+            return {
+                two.profile.id: [first.id, second.id],
+                one.profile.id: [single.id],
+                owing.profile.id: [absorbed.id],
+            }
+
+    entries = asyncio.run(seed())
+    db_client.app.dependency_overrides[get_disbursement_adapter] = lambda: FakeDisbursementAdapter()
+    headers = auth_headers(db_client, two.admin.email)
+    listed = db_client.get("/api/v1/admin/payout-batches/eligible?manual=false", headers=headers)
+    assert listed.status_code == 200, listed.text
+    rows = {
+        row["driver_profile_id"]: row
+        for row in listed.json()["items"]
+        if row["driver_profile_id"] in {str(driver_id) for driver_id in entries}
+    }
+    assert {
+        driver_id: (
+            sorted(rows[str(driver_id)]["ledger_entry_ids"]),
+            rows[str(driver_id)]["amount"],
+            rows[str(driver_id)]["payment_count"],
+        )
+        for driver_id in entries
+    } == {
+        two.profile.id: (
+            sorted(str(entry_id) for entry_id in entries[two.profile.id]),
+            "100.00",
+            2,
+        ),
+        one.profile.id: ([str(entries[one.profile.id][0])], "70.00", 1),
+        owing.profile.id: ([str(entries[owing.profile.id][0])], "0.00", 0),
+    }
+
+    chosen = [two, owing, *([one] if with_single else [])]
+    body = {
+        "request_id": str(uuid4()),
+        "ledger_entry_ids": [
+            str(entry_id) for graph in chosen for entry_id in entries[graph.profile.id]
+        ],
+        "expected_total": total,
+        "currency": "NGN",
+    }
+    paid = db_client.post(PAY, headers=headers, json=body)
+    assert paid.status_code == 200, paid.text
+    assert paid.json() == {
+        "line_count": paid_counts[0],
+        "driver_count": paid_counts[1],
+        "total_amount": total,
+        "currency": "NGN",
+        "queued": True,
+    }
+    replay = db_client.post(PAY, headers=headers, json=body)
+    assert replay.status_code == 200 and replay.json() == paid.json()
+
+    async def stored():
+        async with db_sessionmaker() as session:
+            return set(
+                await session.scalars(
+                    select(PayoutBatchLine.ledger_entry_id).where(
+                        PayoutBatchLine.batch_id == UUID(body["request_id"])
+                    )
+                )
+            )
+
+    # Exactly the chosen entries that had cash left became payments, and no other.
+    assert asyncio.run(stored()) == {
+        *entries[two.profile.id],
+        *(entries[one.profile.id] if with_single else []),
+    }

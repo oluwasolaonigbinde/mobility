@@ -981,6 +981,7 @@ def _pay(client, staff, entry_id: UUID, amount: str) -> dict:
     assert paid.status_code == 200, paid.text
     assert paid.json() == {
         "line_count": 1,
+        "driver_count": 1,
         "total_amount": amount,
         "currency": "NGN",
         "queued": True,
