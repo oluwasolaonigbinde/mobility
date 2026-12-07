@@ -174,7 +174,7 @@ and remind the owner of the open ones at each update. Last updated 7 Dec 2026.
   Recommended: one transfer per driver each time, with the trips listed in
   Cardvert. It changes how failed payments, retries and corrections are
   tracked, so it is a job of its own. Nothing is built until you say.
-- [ ] **Retry failed driver payments automatically? (REQ-363, 7 Dec
+- [ ] **Retry failed driver payments automatically? (REQ-364, 7 Dec
   2026.)** Today a person presses Retry for a transfer the bank returned, and
   a transfer the provider refuses is never sent again without a person. The
   bank's reason is kept only as the provider's own words, so Cardvert cannot
