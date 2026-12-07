@@ -157,6 +157,7 @@ small labels use sans, and past jobs do not repeat their dated status. Demo
 work days use realistic qualifying mileage and separate next-day payments.
 
 **History:**
+- **2026-12-07** — Client, relayed by the owner (REQ-363): the sign-in page's password field has an eye button that shows or hides what is typed. Built in `dfc1d046`.
 - **2026-12-04** — Owner, 4 Dec 2026, after testing the preview on a phone (REQ-354, D185): enquiries are read and handled in the Inbox's Enquiries tab, and an advertiser invite lasts 7 days. Previously enquiries sat under Companies and an invite lasted 24 hours. Invites already sent keep their original deadline. Built in `4ffc0114`.
 - **2026-11-04** - REQ-288/289/292/293: the cross-area preview wording and short-name work is Built in `fc041a64`, `e8f22841`, `57d3f94e`, `0ee15135`, `ca5bdbac`, `61d116ce` and `e08561d1` (driver, advertiser, staff money, reviews/jobs, sign-in/application/errors, exports/mail and receipt follow-up respectively). Stored records and historical issued artifacts retain their prior content.
 - **2026-10-24** — Owner, after the REQ-209 clean audit: an advertiser's first login comes from a staff-sent invite, including companies made with Add company (D130, REQ-232). Previously enquiry conversion needed an existing owner login, which an empty system did not have, and Add company set a temporary password that staff passed on. Saved enquiries now also appear in the Work queue (REQ-231).
