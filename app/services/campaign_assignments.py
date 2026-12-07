@@ -591,6 +591,7 @@ async def create_campaign_assignment(
     # Status, dates, budget pause, pay terms, target area and usable artwork: the same
     # rule the Offer a job campaign list filters on (REQ-358 A6).
     await ensure_campaign_offerable(session, campaign_id=campaign.id, now=now)
+    assert campaign.end_at is not None  # The offer rule above requires both dates.
     expires_at = as_aware_utc(payload.expires_at)
     if expires_at <= now or expires_at > as_aware_utc(campaign.end_at):
         raise AppError(
