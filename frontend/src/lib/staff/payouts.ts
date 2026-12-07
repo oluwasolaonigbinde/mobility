@@ -95,6 +95,8 @@ export function payPlan(rows: readonly PayRow[]) {
     .slice(0, 5)
     .map((person) => `${person.name} ${money(sumMoney(person.amounts) ?? "0")}`);
   if (people.length > 5) lines.push(`and ${people.length - 5} more`);
+  // A driver's row is one payment per pay entry with cash left after money owed back.
+  const paymentCount = rows.reduce((sum, row) => sum + row.payment_count, 0);
   return {
     total,
     currency,
@@ -107,6 +109,14 @@ export function payPlan(rows: readonly PayRow[]) {
         ? `Pay ${people[0]!.name} ${money(total)}?`
         : `Pay ${money(total)} to ${count} drivers?`,
     lines: count === 1 ? [] : lines,
+    // Said only when it isn't simply one payment for each driver.
+    payments: rows.every((row) => row.payment_count === 1)
+      ? undefined
+      : paymentCount === 0
+        ? "No payment will be sent: this pay goes against money owed back."
+        : paymentCount === 1
+          ? "Sent as 1 payment."
+          : `Sent as ${paymentCount} separate payments.`,
     // The reason a person approves it (D40b): said once, only when it applies.
     newAccount: !fresh
       ? undefined

@@ -15,6 +15,7 @@ const row = (over: Partial<PayRow> = {}): PayRow => ({
   driver_name: "Emeka Nwankwo",
   ledger_entry_ids: ["e1"],
   amount: "10000.00",
+  payment_count: 1,
   currency: "NGN",
   day_count: 1,
   oldest_at: "2026-11-23T08:00:00Z",
@@ -62,6 +63,26 @@ describe("payPlan", () => {
     expect(plan.newAccount).toBeUndefined();
     expect(plan.summary).toBe("1 driver · ₦10,500.00");
     expect(plan.tooMany).toBe(false);
+  });
+
+  it("states the payments only when it isn't one for each driver", () => {
+    const two = (over: Partial<PayRow>[]) =>
+      payPlan(over.map((item, index) => row({ driver_profile_id: `d${index}`, ...item }))).payments;
+    expect(two([{}, {}])).toBeUndefined();
+    expect(two([{ payment_count: 43 }, { payment_count: 43 }])).toBe(
+      "Sent as 86 separate payments.",
+    );
+    // Money owed back took one driver's pay: fewer payments than drivers.
+    expect(two([{ payment_count: 1 }, { payment_count: 0, amount: "0.00" }])).toBe(
+      "Sent as 1 payment.",
+    );
+    // Two payments for two drivers, but not one each.
+    expect(two([{ payment_count: 2 }, { payment_count: 0, amount: "0.00" }])).toBe(
+      "Sent as 2 separate payments.",
+    );
+    expect(two([{ payment_count: 0, amount: "0.00" }])).toBe(
+      "No payment will be sent: this pay goes against money owed back.",
+    );
   });
 
   it("counts entries, not drivers, against the limit of one Pay", () => {
