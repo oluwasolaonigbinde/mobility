@@ -1337,8 +1337,8 @@ number that cannot be read opens nothing. An invoice's total in the list is
 its amount after credit and debit notes. Failed driver payments are not
 retried automatically: a returned transfer waits for a person's Retry; a
 refused transfer is itself never sent again, an unknown outcome is checked
-under its original reference, and pay still due goes out only as a new
-payment made by a person (D183, D184); automating it is an open question
+under its original reference, and pay still eligible can be sent as a new
+payment (D183, D184); automating it is an open question
 (REQ-364).
 
 **What a record offers, and going back (owner, 7 December 2026; REQ-358, D187):** A record's state decides which actions and choices staff are offered, and the server refuses the same cases: a pay correction only for a campaign with calculated trip pay, on a past or current day with such a trip; Offer a job only lists campaigns and artwork an offer can be made with, and no offer is accepted on a campaign paused by its budget; Move to To pay only while automatic payouts are paused; Approve funding on prepaid terms only once a confirmed payment is counted; Add car and Restore car not for a driver who applied; Reject change also while a change waits for funding; staff logins appear in search and the user list only for Super Admin; one invoice status everywhere, with a Cancelled filter that matches it; and a job on a paused campaign reads "Campaign paused". Every record, review and form page has one Back link to the page the person came from in that tab, as they left it; the trail lives only in the browser tab and is cleared at sign-out, and with none Back opens a page the person may open. The header shows the Nigeria date and time, every item of a menu has an icon or none does, the Overview's departments show their waiting kinds without a total or age, Administration's number opens System, and the words named in the review are made consistent (Approved, Mark followed up, Problem confirmed, Suspicious trip, Last change, Super Admin).

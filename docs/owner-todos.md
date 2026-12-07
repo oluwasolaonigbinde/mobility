@@ -177,8 +177,8 @@ and remind the owner of the open ones at each update. Last updated 7 Dec 2026.
 - [ ] **Retry failed driver payments automatically? (REQ-364, 7 Dec
   2026.)** Today a person presses Retry for a transfer the bank returned. A
   transfer the provider refuses is itself never sent again, one whose outcome
-  is unknown is checked under its original reference, and any pay still due
-  goes out only as a new payment made by a person. The
+  is unknown is checked under its original reference, and any pay still
+  eligible can be sent as a new payment. The
   bank's reason is kept only as the provider's own words, so Cardvert cannot
   yet tell a passing fault from a wrong account number. Proposal: first sort
   real failure reasons into a reviewed list ("try again", "fix the account",

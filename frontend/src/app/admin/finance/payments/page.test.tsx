@@ -187,6 +187,13 @@ describe("Advertiser payments", () => {
       "/admin/finance/payments?tab=invoices",
     );
     cleanup();
+    // With another status or a search the list is no longer the figure's invoices.
+    await open({ tab: "invoices", state: "paid", currency: "NGN" });
+    expect(screen.getByText("Naira invoices only.")).toBeVisible();
+    cleanup();
+    await open({ tab: "invoices", state: "owing", currency: "NGN", q: "Marula" });
+    expect(screen.getByText("Naira invoices only.")).toBeVisible();
+    cleanup();
     // Without it, every currency is listed and the filter is not offered.
     await open({ tab: "invoices", state: "owing", currency: "USD" });
     expect(mocks.get).toHaveBeenLastCalledWith("/api/v1/admin/invoices", {

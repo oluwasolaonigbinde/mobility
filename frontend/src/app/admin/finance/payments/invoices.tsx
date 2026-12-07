@@ -226,7 +226,9 @@ export async function Invoices({
       />
       {currency ? (
         <p className="staff-note mb-4">
-          Naira invoices only: the ones Owed by advertisers adds up.
+          {state === "owing" && !q
+            ? "Naira invoices only: the ones Owed by advertisers adds up."
+            : "Naira invoices only."}
         </p>
       ) : null}
       {due && due.issuing_available === false ? (
