@@ -194,3 +194,77 @@ it("forgets the trail at sign-out, here and in another tab, and writes nothing a
   window.dispatchEvent(new Event("pagehide"));
   expect(sessionStorage.getItem(KEY)).toBeNull();
 });
+
+it("tells apart two visits to the same address after a jump between them", async () => {
+  // Invoices → campaign Cars (e2) → driver Jobs (e3) → the same campaign Cars again (e4).
+  const CARS = "/admin/campaigns/c1?tab=cars";
+  const JOBS = "/admin/drivers/d1?tab=jobs";
+  sessionStorage.setItem(
+    KEY,
+    JSON.stringify({
+      entries: [
+        { id: "e1", address: INVOICES, title: "Advertiser payments", scroll: 900 },
+        { id: "e2", address: CARS, title: "Lagos launch", scroll: 300, origin: "e1" },
+        { id: "e3", address: JOBS, title: "Emeka Nwankwo", scroll: 0, origin: "e2" },
+        { id: "e4", address: CARS, title: "Lagos launch", scroll: 0, origin: "e3" },
+      ],
+      current: "e4",
+    }),
+  );
+  window.history.replaceState({ __staffTrail: "e2" }, "", CARS);
+  window.history.pushState({ __staffTrail: "e3" }, "", JOBS);
+  window.history.pushState({ __staffTrail: "e4" }, "", CARS);
+  nav.search = "tab=cars";
+  render(page());
+  expect(await screen.findByRole("link", { name: "Emeka Nwankwo" })).toHaveAttribute("href", JOBS);
+
+  // The browser's history menu jumps straight to the first Cars visit: same address, so the
+  // router shows no change, but it is the other entry and Back is its origin.
+  const popped = new Promise((resolve) =>
+    window.addEventListener("popstate", resolve, { once: true }),
+  );
+  window.history.go(-2);
+  await act(async () => {
+    await popped;
+  });
+  expect((window.history.state as Record<string, unknown>).__staffTrail).toBe("e2");
+  expect(stored().current).toBe("e2");
+  expect(screen.getByRole("link", { name: "Advertiser payments" })).toHaveAttribute(
+    "href",
+    INVOICES,
+  );
+
+  // A scroll save lands on that entry, under its own id; the later visit is untouched.
+  Object.defineProperty(window, "scrollY", { value: 480, configurable: true });
+  window.dispatchEvent(new Event("pagehide"));
+  Object.defineProperty(window, "scrollY", { value: 0, configurable: true });
+  expect((window.history.state as Record<string, unknown>).__staffTrail).toBe("e2");
+  const after = stored();
+  expect(after.entries.find((entry: { id: string }) => entry.id === "e2").scroll).toBe(480);
+  expect(after.entries.find((entry: { id: string }) => entry.id === "e4").scroll).toBe(0);
+});
+
+it("never writes its id onto a history entry that carries another one", async () => {
+  window.history.replaceState({ __staffTrail: "e2" }, "", "/admin/campaigns/c1");
+  sessionStorage.setItem(
+    KEY,
+    JSON.stringify({
+      entries: [
+        { id: "e1", address: "/admin/campaigns/c1", title: "Lagos", scroll: 0 },
+        { id: "e2", address: "/admin/campaigns/c1", title: "Lagos", scroll: 0 },
+      ],
+      current: "e2",
+    }),
+  );
+  render(page());
+  await act(async () => {});
+  expect(stored().current).toBe("e2");
+  // The entry now carries another visit's id with no event telling the recorder (a missed
+  // traversal): neither a scroll save nor a link click writes over it.
+  window.history.replaceState({ __staffTrail: "e1" }, "", "/admin/campaigns/c1");
+  Object.defineProperty(window, "scrollY", { value: 200, configurable: true });
+  window.dispatchEvent(new Event("pagehide"));
+  Object.defineProperty(window, "scrollY", { value: 0, configurable: true });
+  expect((window.history.state as Record<string, unknown>).__staffTrail).toBe("e1");
+  expect(stored().entries.map((entry: { scroll: number }) => entry.scroll)).toEqual([0, 0]);
+});

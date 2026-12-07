@@ -114,9 +114,13 @@ const historyId = (): string | undefined => {
   return typeof value === "string" ? value : undefined;
 };
 
-/** Writes the id into the current history entry, keeping the router's state as it is. */
+/**
+ * Writes the id into the current history entry, keeping the router's state as it is. Only an
+ * entry with no id yet (new, or one the router rewrote) takes it: an entry that carries
+ * another id is another visit, and is never given this one.
+ */
 function stamp(id: string) {
-  if (historyId() === id) return;
+  if (historyId() !== undefined) return;
   window.history.replaceState({ ...(window.history.state ?? {}), [HISTORY_KEY]: id }, "");
 }
 
@@ -217,8 +221,43 @@ function Recorder({
   const search = useSearchParams()?.toString() ?? "";
   const address = search ? `${pathname}?${search}` : pathname;
   const loaded = useRef(false);
-  const popped = useRef(false);
   const current = useRef<{ id: string; address: string }>(undefined);
+
+  /**
+   * The person is on the history entry the browser shows now: takes it from its own id, or
+   * gives it one. `traverse` is browser Back or Forward (or a jump from its history menu).
+   */
+  const arrive = useCallback(
+    (page: string, traverse: boolean) => {
+      // The browser's own address, as typed or linked: the hooks' query is re-encoded.
+      const at = here();
+      const before = read(storageKey);
+      const title = pageTitle(document.title);
+      const known = historyId();
+      let trail: Trail;
+      let id: string;
+      let restore: number | undefined;
+      if (known) {
+        id = known;
+        trail = arriveKnown(before, known, at, title);
+      } else {
+        const arrival: Arrival = !loaded.current
+          ? { how: "load", referrer: sameSiteReferrer() }
+          : traverse
+            ? { how: "traverse" }
+            : { how: "navigate" };
+        ({ trail, id, restore } = arriveNew(before, arrival, { id: newId(), address: at, title }));
+        stamp(id);
+      }
+      loaded.current = true;
+      current.current = { id, address: at };
+      write(storageKey, trail);
+      onArrive({ page, origin: originOf(trail) });
+      if (restore) restoreScroll(restore);
+      return { at, id };
+    },
+    [storageKey, onArrive],
+  );
 
   // This sign-in's trail is the one recorded; another sign-in's in this tab is removed unread.
   useEffect(() => {
@@ -227,14 +266,18 @@ function Recorder({
   }, [storageKey]);
 
   useEffect(() => {
+    // Every Back, Forward or history-menu jump is another entry, even at the same address
+    // (where the router shows no change and the arrival below does not run): take it now.
     const onPop = () => {
-      popped.current = true;
+      arrive(window.location.pathname, true);
     };
     // Saves where the person is on the page they are on, and keeps its id in its entry
-    // (the router drops other state when it rewrites an entry).
+    // (the router drops other state when it rewrites an entry). Never on an entry that
+    // carries another id: that is another visit, not the one recorded as current.
     const save = () => {
       const now = current.current;
-      if (!now || here() !== now.address) return;
+      const there = historyId();
+      if (!now || here() !== now.address || (there !== undefined && there !== now.id)) return;
       stamp(now.id);
       write(
         storageKey,
@@ -266,42 +309,19 @@ function Recorder({
       window.removeEventListener("pagehide", save);
       document.removeEventListener("click", onClick, true);
     };
-  }, [storageKey]);
+  }, [storageKey, arrive]);
 
+  // A new address. After Back or Forward the entry was already taken on `popstate` and
+  // carries its id, so this only repeats it, now with the page the router shows.
   useEffect(() => {
-    // The browser's own address, as typed or linked: the hooks' query is re-encoded.
-    const at = here();
-    const before = read(storageKey);
-    const title = pageTitle(document.title);
-    const known = historyId();
-    let trail: Trail;
-    let id: string;
-    let restore: number | undefined;
-    if (known) {
-      id = known;
-      trail = arriveKnown(before, known, at, title);
-    } else {
-      const arrival: Arrival = !loaded.current
-        ? { how: "load", referrer: sameSiteReferrer() }
-        : popped.current
-          ? { how: "traverse" }
-          : { how: "navigate" };
-      ({ trail, id, restore } = arriveNew(before, arrival, { id: newId(), address: at, title }));
-      stamp(id);
-    }
-    loaded.current = true;
-    popped.current = false;
-    current.current = { id, address: at };
-    write(storageKey, trail);
-    onArrive({ page: pathname, origin: originOf(trail) });
-    if (restore) restoreScroll(restore);
+    const { at, id } = arrive(pathname, false);
     // The new page's title may arrive after it renders; this is the name Back will show.
     const later = window.setTimeout(() => {
-      if (here() === at)
+      if (here() === at && current.current?.id === id)
         write(storageKey, updateCurrent(read(storageKey), { title: pageTitle(document.title) }));
     }, 600);
     return () => window.clearTimeout(later);
-  }, [address, pathname, storageKey, onArrive]);
+  }, [address, pathname, storageKey, arrive]);
 
   return null;
 }

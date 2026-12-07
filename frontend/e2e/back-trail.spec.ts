@@ -147,6 +147,28 @@ test("filtered Invoices → campaign Money → Cars → driver Jobs → same cam
 
   await expect(backLink(page)).toHaveText("Emeka Nwankwo");
   await expect(backLink(page)).toHaveAttribute("href", jobs);
+  const historyId = () =>
+    page.evaluate(() => (history.state as Record<string, unknown> | null)?.__staffTrail);
+  const second = await historyId();
+
+  // A jump from the browser's history menu straight to the first Cars visit: the same
+  // address, but the other entry, so Back is that visit's own origin.
+  await page.evaluate(() => history.go(-2));
+  await expect(backLink(page)).toHaveText("Advertiser payments");
+  await expect(backLink(page)).toHaveAttribute("href", start);
+  expect(here(page)).toBe(cars);
+  const first = await historyId();
+  expect(first).toBeTruthy();
+  expect(first).not.toBe(second);
+  // A scroll save there keeps each entry's own id.
+  await page.evaluate(() => window.scrollBy(0, 40));
+  await page.waitForTimeout(400);
+  expect(await historyId()).toBe(first);
+  await page.evaluate(() => history.go(2));
+  await expect(backLink(page)).toHaveText("Emeka Nwankwo");
+  await expect(backLink(page)).toHaveAttribute("href", jobs);
+  expect(await historyId()).toBe(second);
+
   await backLink(page).click();
   await page.waitForURL((url) => url.pathname + url.search === jobs);
 
