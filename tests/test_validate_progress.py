@@ -183,6 +183,16 @@ def _errors(text: str) -> list[str]:
     return VALIDATOR.validate_text(text)
 
 
+def _queue_errors(text: str) -> list[str]:
+    """Errors for a synthetic historical queue state.
+
+    The real contract files archive today's DONE cards, so a replayed earlier
+    state (an item reopened to TODO) also reports that its card sits in the
+    archive. That placement rule has its own tests below.
+    """
+    return [error for error in _errors(text) if not error.startswith("archived ")]
+
+
 def _paused_at_final_gate() -> str:
     """Create the canonical no-runnable-work pause at W4-03B."""
     text = _progress()
@@ -463,7 +473,7 @@ def test_next_package_after_completed_package_is_allowed() -> None:
             line = line.replace("| TODO |", "| DONE |", 1)
         lines.append(line)
     text = "\n".join(lines) + "\n"
-    assert _errors(text) == []
+    assert _queue_errors(text) == []
 
 
 def test_live_use_gate_does_not_block_provider_neutral_item() -> None:
@@ -792,7 +802,7 @@ def test_review_valid_only_when_all_items_done_or_runnable() -> None:
         "| 1 | **PKG-01 — foundations and empirical risk proof** | **IN PROGRESS** |",
         "| 1 | **PKG-01 — foundations and empirical risk proof** | REVIEW |",
     )
-    assert _errors(reviewing) == []
+    assert _queue_errors(reviewing) == []
     # Direction 2: REVIEW with every owned item DONE (consolidated closure
     # review) is valid even though nothing is runnable.
     lines = []
@@ -806,7 +816,7 @@ def test_review_valid_only_when_all_items_done_or_runnable() -> None:
                 "| — |", "| owner-recorded evidence |", 1
             )
         lines.append(line)
-    assert _errors("\n".join(lines) + "\n") == []
+    assert _queue_errors("\n".join(lines) + "\n") == []
 
 
 def test_later_unlocked_work_stays_queued_behind_active_frontier() -> None:
@@ -814,7 +824,7 @@ def test_later_unlocked_work_stays_queued_behind_active_frontier() -> None:
         "| 10 | **MNY-08A — current fraud assessments** | PKG-02 | TODO |",
         "| 10 | **MNY-08A — current fraud assessments** | PKG-02 | DONE |",
     )
-    assert _errors(text) == []
+    assert _queue_errors(text) == []
 
 
 def test_rejects_nonqueued_package_after_active_frontier() -> None:
@@ -1000,6 +1010,56 @@ def test_live_contract_reference_matches_package_and_checklist_ids() -> None:
     contracts = _contracts().replace("#### W2-01C —", "#### W2-XXC —", 1)
     errors = VALIDATOR.validate_text(_progress(), contracts)
     assert any("live checklist specifications do not match" in error for error in errors)
+
+
+def _archive() -> str:
+    return (ROOT / "docs" / "archive" / "delivery-contracts-closed.md").read_text()
+
+
+def test_split_contracts_hold_every_card_and_spec_once() -> None:
+    assert VALIDATOR.validate_text(_progress(), _contracts(), _archive()) == []
+
+    missing = re.sub(r"#### MNY-06A —.*?(?=^#### )", "", _archive(), count=1, flags=re.S | re.M)
+    errors = VALIDATOR.validate_text(_progress(), _contracts(), missing)
+    assert any("exactly once" in error for error in errors)
+
+    spec = re.search(r"^#### MNY-06A —.*?(?=^#### )", _archive(), re.S | re.M)
+    assert spec
+    duplicated = _contracts().replace("## Coverage proof", spec.group(0) + "## Coverage proof", 1)
+    errors = VALIDATOR.validate_text(_progress(), duplicated, _archive())
+    assert any("exactly once" in error for error in errors)
+
+    missing_card = re.sub(
+        r"### PKG-04 —.*?(?=^### PKG-)", "", _archive(), count=1, flags=re.S | re.M
+    )
+    errors = VALIDATOR.validate_text(_progress(), _contracts(), missing_card)
+    assert any("package contracts together" in error for error in errors)
+
+
+def test_split_contracts_keep_progress_order_in_each_file() -> None:
+    archive = _archive()
+    first = re.search(r"^#### R14-A —.*?(?=^#### )", archive, re.S | re.M)
+    second = re.search(r"^#### R14-B —.*?(?=^#### )", archive, re.S | re.M)
+    assert first and second
+    swapped = (
+        archive[: first.start()]
+        + second.group(0)
+        + first.group(0)
+        + archive[second.end() :]
+    )
+    errors = VALIDATOR.validate_text(_progress(), _contracts(), swapped)
+    assert "archived checklist specifications are out of progress order" in errors
+
+
+def test_open_items_must_stay_in_the_live_contracts() -> None:
+    reopened = _progress().replace(
+        "| 1 | **R14-A — production-PWA direction and protocol ADR** | PKG-01 | DONE |",
+        "| 1 | **R14-A — production-PWA direction and protocol ADR** | PKG-01 | TODO |",
+        1,
+    )
+    assert reopened != _progress()
+    errors = VALIDATOR.validate_text(reopened, _contracts(), _archive())
+    assert "archived checklist specifications must be DONE; still open: R14-A" in errors
 
 
 def test_live_contract_reference_keeps_substantive_acceptance() -> None:

@@ -29,5 +29,3 @@ bundled into the frontend image and needs a rebuild to change.
 [cardvert-map.cron](cardvert-map.cron) the monthly rebuild; the
 [runbook](../../docs/runbook.md) has the steps. Residency is REQ-032's legal
 decision, never a template default.
-
-W1B identifiers renumbered at merge on 2026-10-06: Compose REQ-108 → REQ-117, wording REQ-112 → REQ-116, D62 → D68, architecture v1.117 → v1.125. Master identifiers retain their meanings.

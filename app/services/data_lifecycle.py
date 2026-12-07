@@ -1,9 +1,9 @@
 """Data lifecycle for location_pings: partition premake, coverage, retention.
 
-All logic lives here per architecture §14.3.3 — the arq jobs in
+All logic lives here per architecture.md section 10, rule 3 — the arq jobs in
 app/jobs/data_lifecycle.py are thin wrappers, and the partition-coverage
 health endpoint reuses the same coverage query. Every entry point accepts
-an injectable ``now`` (defaulting to the database clock) per §14.3.5 so the
+an injectable ``now`` (defaulting to the database clock) per rule 5 so the
 frozen-clock tests can drive month boundaries deterministically.
 
 Partition bounds are UTC month boundaries. Bounds are always read from
