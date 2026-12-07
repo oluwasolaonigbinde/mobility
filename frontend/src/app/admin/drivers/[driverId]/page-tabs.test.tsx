@@ -457,7 +457,7 @@ it("shows trips with pay, and links a flagged trip to its review for trip checke
   };
   await page({ tab: "trips" });
   const table = within(screen.getByRole("table", { name: "Trips" }));
-  expect(table.getByRole("link", { name: "Confirmed" })).toHaveAttribute(
+  expect(table.getByRole("link", { name: "Problem confirmed" })).toHaveAttribute(
     "href",
     "/admin/compliance/trips/f1",
   );

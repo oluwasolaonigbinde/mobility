@@ -213,8 +213,6 @@ and remind the owner of the open ones at each update. Last updated 7 Dec 2026.
     be decided, although your 2 Dec rule (D182) says they should not be.
     Adding that check also needs a rule for the pay those flags hold, which
     would otherwise never be decided.
-  - **One word left over:** the driver page's Trips tab says "Confirmed" where
-    the trip review and Trip disputes now say "Problem confirmed".
 
 - [ ] **REQ-354 follow-ups (4 Dec 2026).** None blocks; decide whether any
   is worth doing.

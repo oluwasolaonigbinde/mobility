@@ -1156,7 +1156,7 @@ Every job of the driver, 25 a page, in a table **Jobs**: **Campaign** (opens the
 
 #### Trips tab
 
-Two figures in a band titled **Pay**: **To pay** (the driver's pay that can go into the next payment run) and **Paid** (paid out so far); both are defined under Finance. Then a table **Trips**, newest first, 25 a page: **Date** (the trip's start day), **Campaign** (opens the campaign record), **Pay** (the trip's final pay), **Review** (the trip check, if any: **For review**, **Confirmed** (see the gaps), **Cleared**; Compliance and Customer Service can click it to open the trip review, explained under Compliance), and for Finance **Actions** with **Deduct**.
+Two figures in a band titled **Pay**: **To pay** (the driver's pay that can go into the next payment run) and **Paid** (paid out so far); both are defined under Finance. Then a table **Trips**, newest first, 25 a page: **Date** (the trip's start day), **Campaign** (opens the campaign record), **Pay** (the trip's final pay), **Review** (the trip check, if any: **For review**, **Problem confirmed**, **Cleared**; Compliance and Customer Service can click it to open the trip review, explained under Compliance), and for Finance **Actions** with **Deduct**.
 
 **Deduct** pop-up ("Deduct from this trip"):
 
@@ -2705,7 +2705,6 @@ These are checked problems in the portal's logic or figures as built on the guid
 - **The Review photos link can be missing.** The campaign Cars tab checks only the first 100 waiting photo sets across all campaigns.
 - **Cars > Tracking's number and list differ.** The tab counts open alerts while the table lists trips.
 - **On a job ignores a turned-off login.** A driver with an approved profile can still show in the **On a job** stage and tab after their login is turned off, while their accepted or active job is on a campaign that has neither ended nor been cancelled.
-- **One trip outcome, two words.** The driver record's Trips tab says **Confirmed** where the trip review and Trip disputes say **Problem confirmed**.
 - **Campaign search promises the company.** The Campaigns search box reads **Campaign or company**, but it searches campaign names only.
 
 ### Compliance
