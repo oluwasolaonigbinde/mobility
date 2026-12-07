@@ -170,15 +170,18 @@ def _pay_total(
     entries: list[EarningsLedgerEntry],
     trip_positions: dict[tuple[UUID, str], TripMoneyPosition],
     recovery: dict,
-) -> Decimal:
+) -> tuple[Decimal, int]:
     """What Pay sends for exactly these entries, in Pay's own order
     (`reserve_payout_batch`): by id, each entry takes what its trip still has
     unpaid after the earlier selected entries on that trip, then any recovery
     offset is taken from it as `allocate_payout_recovery` takes it from the
-    driver's trip positions (`driver_recovery_positions`)."""
+    driver's trip positions (`driver_recovery_positions`). Returns the total
+    and the number of payments: an entry with nothing left after recovery is
+    settled without one."""
     remaining: dict[tuple[UUID, str], Decimal] = {}
     debts = {scope: position.debt for scope, position in recovery.items()}
     total = Decimal("0.00")
+    payments = 0
     for entry in sorted(entries, key=lambda value: value.id):
         assert entry.trip_session_id is not None  # Payable entries have trips.
         scope = (entry.trip_session_id, entry.currency)
@@ -195,7 +198,8 @@ def _pay_total(
             debts[(trip_id, currency)] = debt - part
             left -= part
         total += left
-    return total
+        payments += left > 0
+    return total, payments
 
 
 async def payable_driver_rows(session: AsyncSession, *, manual: bool | None = True) -> list[dict]:
@@ -224,16 +228,18 @@ async def payable_driver_rows(session: AsyncSession, *, manual: bool | None = Tr
         # then what Pay computes for exactly those entries.
         items = items[:PAY_ENTRY_LIMIT]
         reasons = {item.reason for item in items}
+        amount, payment_count = _pay_total(
+            [item.entry for item in items],
+            trip_positions,
+            recovery[(driver_profile_id, currency)],
+        )
         rows.append(
             {
                 "driver_profile_id": driver_profile_id,
                 "driver_name": items[0].driver_name,
                 "ledger_entry_ids": sorted((item.entry.id for item in items), key=str),
-                "amount": _pay_total(
-                    [item.entry for item in items],
-                    trip_positions,
-                    recovery[(driver_profile_id, currency)],
-                ),
+                "amount": amount,
+                "payment_count": payment_count,
                 "currency": currency,
                 "day_count": len({lagos_day_for(item.entry.occurred_at) for item in items}),
                 "oldest_at": min(item.entry.occurred_at for item in items),

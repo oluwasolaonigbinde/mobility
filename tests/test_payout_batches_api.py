@@ -62,6 +62,7 @@ def test_pay_api_queues_one_step_and_fails_closed_without_a_provider(
     assert paid.json() == replayed.json()
     assert paid.json() == {
         "line_count": 1,
+        "driver_count": 1,
         "total_amount": "100.00",
         "currency": "NGN",
         "queued": True,
