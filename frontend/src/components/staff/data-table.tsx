@@ -38,8 +38,8 @@ const nothing = (value: ReactNode) => value === null || value === undefined || v
 
 /**
  * A real table. Under 640 px each row stacks as label and value pairs, as one line, or as
- * two lines (name and amount, then the other facts and the action). An action column no
- * row uses is left out.
+ * two lines (name and amount, then the other facts and the action). Action columns come
+ * last; one no row uses is left out.
  */
 export function DataTable<Row>({
   caption,
@@ -61,9 +61,14 @@ export function DataTable<Row>({
   marked?: (row: Row) => boolean;
 }) {
   if (!rows.length) return <>{empty}</>;
-  const used = columns.filter(
+  const shown = columns.filter(
     (column) => !isAction(column) || rows.some((row) => !nothing(column.cell(row))),
   );
+  // The action always comes last, whatever order the page lists its columns in.
+  const used = [
+    ...shown.filter((column) => !isAction(column)),
+    ...shown.filter((column) => isAction(column)),
+  ];
   return (
     <table className="staff-table" data-stack={stack}>
       <caption className="sr-only">{caption}</caption>
@@ -190,9 +195,10 @@ export function TableToolbar({
           </label>
         </>
       ) : null}
-      {autoApply && !clearHref ? null : (
+      {autoApply && q === undefined && !clearHref ? null : (
         <div className="staff-toolbar-actions">
-          {autoApply ? null : (
+          {/* Dropdowns apply at once; a typed search still needs its button (or Enter). */}
+          {autoApply && q === undefined ? null : (
             <button type="submit" className="staff-btn staff-btn-secondary">
               Search
             </button>

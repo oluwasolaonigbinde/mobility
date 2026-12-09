@@ -91,7 +91,7 @@ it("links pay corrections, complaints and contact tasks to their records", async
     {
       name: "Bayo Ade",
       reason: "Driver contact task",
-      href: "/admin/customer-service?tab=contact&task=t1",
+      href: "/admin/customer-service?type=contact",
     },
   ]);
 });

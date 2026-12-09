@@ -421,6 +421,16 @@ describe("Paid", () => {
     expect(table.getByText("Hauwa Sani")).toBeVisible();
     expect(table.getByText("Automatic")).toBeVisible();
     expect(table.getAllByText("Marula Kitchens")).toHaveLength(2);
+    // Status sits just before the amount.
+    expect(table.getAllByRole("columnheader").map((th) => th.textContent)).toEqual([
+      "Driver",
+      "For",
+      "Paid",
+      "By",
+      "Status",
+      "Amount",
+    ]);
+    expect(table.getAllByText("Paid", { selector: ".staff-chip" })).toHaveLength(2);
   });
 
   it("shows what a sending payment still lacks in plain words", async () => {
@@ -439,6 +449,7 @@ describe("Paid", () => {
     });
     await open({ tab: "paid", status: "sending" });
     const row = screen.getByRole("row", { name: /Emeka Nwankwo/ });
+    expect(within(row).getByText("Sending")).toHaveClass("staff-chip");
     expect(row).toHaveTextContent("Trip pay");
     expect(row).toHaveTextContent("Not yet");
     expect(row).toHaveTextContent("—");
@@ -862,7 +873,50 @@ describe("Corrections", () => {
       params: { query: expect.objectContaining({ status: "executed", oldest_first: false }) },
     });
     expect(screen.getByRole("columnheader", { name: "Applied" })).toBeVisible();
+    expect(screen.getByText("Applied", { selector: ".staff-chip" })).toBeVisible();
     expect(screen.queryByRole("button", { name: "Apply" })).toBeNull();
+  });
+
+  it("lists every correction under All, with Apply last and only on those still to apply", async () => {
+    replies["/correction-orders"] = () => ({
+      items: [
+        order(),
+        order({ id: "o2", status: "executed", executed_at: "2026-11-30T08:00:00Z" }),
+        order({ id: "o3", status: "stale" }),
+      ],
+      total: 3,
+    });
+    await open({ tab: "corrections", status: "all" });
+    expect(mocks.get).toHaveBeenCalledWith("/api/v1/admin/payouts/correction-orders", {
+      params: { query: expect.objectContaining({ status: undefined, oldest_first: false }) },
+    });
+    expect(
+      within(screen.getByRole("combobox", { name: "Status" }))
+        .getAllByRole("option")
+        .map((option) => [option.getAttribute("value"), option.textContent]),
+    ).toEqual([
+      ["", "To apply"],
+      ["applied", "Applied"],
+      ["stale", "Out of date"],
+      ["all", "All"],
+    ]);
+    const table = within(screen.getByRole("table"));
+    expect(table.getAllByRole("columnheader").map((th) => th.textContent)).toEqual([
+      "Campaign",
+      "Day",
+      "Change",
+      "Reason",
+      "Status",
+      "Created",
+      "Action",
+    ]);
+    const [draft, applied, stale] = table.getAllByRole("row").slice(1);
+    expect(within(draft!).getByText("To apply")).toHaveClass("staff-chip");
+    expect(within(draft!).getByRole("button", { name: "Apply" })).toBeVisible();
+    expect(within(applied!).getByText("Applied")).toHaveClass("staff-chip");
+    expect(within(applied!).queryByRole("button", { name: "Apply" })).toBeNull();
+    expect(within(stale!).getByText("Out of date")).toHaveClass("staff-chip");
+    expect(within(stale!).queryByRole("button", { name: "Apply" })).toBeNull();
   });
 
   it("shows no correction actions without the capability, and plain empties", async () => {
@@ -873,6 +927,9 @@ describe("Corrections", () => {
     document.body.innerHTML = "";
     await open({ tab: "corrections", status: "stale" });
     expect(screen.getByText("No corrections out of date.")).toBeVisible();
+    document.body.innerHTML = "";
+    await open({ tab: "corrections", status: "all" });
+    expect(screen.getByText("No corrections.")).toBeVisible();
     document.body.innerHTML = "";
     replies["/correction-orders"] = () => new Error("down");
     await open({ tab: "corrections" });

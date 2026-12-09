@@ -653,7 +653,7 @@ async function CarsTab({
       ? [
           {
             key: "actions",
-            header: "Actions",
+            header: "Action",
             align: "end" as const,
             cell: (job: Job) => {
               const photo = photoFor.get(job.id);

@@ -182,6 +182,65 @@ def test_admin_contact_queue_names_each_task_driver(db_client, db_sessionmaker, 
     assert len(name_lookups) == 1  # one lookup for the page, not one per task
 
 
+def test_admin_contact_queue_searches_the_driver_name(db_client, db_sessionmaker, settings) -> None:
+    create_test_user(db_sessionmaker, email="contact-search-admin@example.com")
+    drivers = [
+        create_test_user(
+            db_sessionmaker,
+            email=f"contact-search-{index}@example.com",
+            full_name=name,
+            role=UserRole.DRIVER,
+        )
+        for index, name in enumerate(("Ada 50%_Obi", "Bola Ade"))
+    ]
+    profiles = [
+        create_test_driver_profile(db_sessionmaker, user_id=driver.id) for driver in drivers
+    ]
+
+    async def seed() -> None:
+        async with db_sessionmaker() as session:
+            for index, (driver, profile) in enumerate(zip(drivers, profiles, strict=True)):
+                phone = await set_driver_phone(
+                    session, user_id=driver.id, phone=f"+23480312345{index}0", settings=settings
+                )
+                phone.verified_at = datetime.now(UTC)
+                await session.flush()
+                await grant_whatsapp_consent(
+                    session,
+                    user_id=driver.id,
+                    purpose="campaign_assignment_offer",
+                    notice_version="synthetic-notice-v1",
+                )
+                assert await create_manual_driver_contact_task(
+                    session,
+                    driver_profile_id=profile.id,
+                    event_key=f"synthetic:search:{index}",
+                    purpose="campaign_assignment_offer",
+                )
+            await session.commit()
+
+    asyncio.run(seed())
+    headers = auth_headers(db_client, "contact-search-admin@example.com", "long-secure-password")
+
+    def listed(**params):
+        body = db_client.get(
+            "/api/v1/admin/manual-driver-contact-tasks", headers=headers, params=params
+        ).json()
+        return body["total"], {item["driver_profile_id"] for item in body["items"]}
+
+    everyone = {str(profile.id) for profile in profiles}
+    assert listed() == (2, everyone)
+    assert listed(open_only="true") == (2, everyone)
+    assert listed(q="  bola ") == (1, {str(profiles[1].id)})
+    assert listed(q="ADE", open_only="true") == (1, {str(profiles[1].id)})
+    # LIKE wildcards are literal.
+    assert listed(q="50%_") == (1, {str(profiles[0].id)})
+    assert listed(q="nobody") == (0, set())
+    # The Customer Service contacts count still counts every open task.
+    badges = db_client.get("/api/v1/admin/badge-summary", headers=headers).json()
+    assert badges["source_counts"]["contacts"] == 2
+
+
 @pytest.mark.parametrize("withdraw_first", [False, True])
 def test_postgres_contact_completion_serializes_with_consent_withdrawal(
     postgis_db_sessionmaker, settings, withdraw_first

@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { ActionDialog, DialogField } from "@/components/staff/action-dialog";
+import { Chip, type ChipTone } from "@/components/staff/chips";
 import { DataTable, TableToolbar } from "@/components/staff/data-table";
 import { Empty, Unavailable } from "@/components/staff/states";
 import { Pagination } from "@/components/ui/pagination";
@@ -22,7 +23,13 @@ const STATUSES = [
   { value: "", status: "draft", label: "To apply" },
   { value: "applied", status: "executed", label: "Applied" },
   { value: "stale", status: "stale", label: "Out of date" },
+  { value: "all", status: undefined, label: "All" },
 ] as const;
+const STATUS_CHIP: Record<Order["status"], { label: string; tone?: ChipTone }> = {
+  draft: { label: "To apply", tone: "gold" },
+  executed: { label: "Applied", tone: "green" },
+  stale: { label: "Out of date", tone: "red" },
+};
 
 /** The day's pay change in one line: "+₦1,200.00 for 2 drivers". */
 export function changeLine(order: Pick<Order, "projected_delta">): string | undefined {
@@ -67,6 +74,8 @@ export async function Corrections({
     .then(({ data }) => data)
     .catch(adminValueFailure);
   const toApply = filter.status === "draft";
+  // Apply is offered on corrections still to apply: the To apply list, or such rows in All.
+  const canApply = canCorrect && (toApply || filter.value === "all");
   const base = { tab: "corrections", status: filter.value || undefined };
   return (
     <>
@@ -109,13 +118,16 @@ export async function Corrections({
             caption={`Corrections: ${filter.label}`}
             rows={page.items}
             rowKey={(order) => order.id}
+            stack="rows"
             empty={
               <Empty>
                 {toApply
                   ? "No corrections to apply."
                   : filter.status === "executed"
                     ? "No corrections applied."
-                    : "No corrections out of date."}
+                    : filter.status === "stale"
+                      ? "No corrections out of date."
+                      : "No corrections."}
               </Empty>
             }
             columns={[
@@ -136,6 +148,7 @@ export async function Corrections({
                 header: "Day",
                 cell: (order) => (
                   <span className="staff-num">
+                    <span className="sm:hidden">Day </span>
                     {shortDay(`${order.lagos_day}T12:00:00+01:00`) ?? order.lagos_day}
                   </span>
                 ),
@@ -151,41 +164,56 @@ export async function Corrections({
                 cell: (order) => <span className="staff-clip">{order.reason}</span>,
               },
               {
+                key: "status",
+                header: "Status",
+                phone: "amount",
+                cell: (order) => (
+                  <Chip tone={STATUS_CHIP[order.status].tone}>
+                    {STATUS_CHIP[order.status].label}
+                  </Chip>
+                ),
+              },
+              {
                 key: "when",
                 header: filter.status === "executed" ? "Applied" : "Created",
                 cell: (order) => (
                   <span className="staff-num">
+                    <span className="sm:hidden">
+                      {filter.status === "executed" ? "Applied " : "Created "}
+                    </span>
                     {shortDay(filter.status === "executed" ? order.executed_at : order.created_at)}
                   </span>
                 ),
               },
-              ...(toApply && canCorrect
+              ...(canApply
                 ? [
                     {
                       key: "apply",
                       header: "Action",
                       align: "end" as const,
-                      cell: (order: Order) => (
-                        <ActionDialog
-                          label="Apply"
-                          variant="secondary"
-                          className="staff-btn staff-btn-secondary staff-btn-small"
-                          title="Apply this correction?"
-                          description={changeLine(order)}
-                          confirmLabel="Apply"
-                          action={applyCorrectionAction}
-                          hidden={{ order_id: order.id }}
-                        >
-                          <DialogField label="Reason">
-                            <textarea name="reason" required minLength={3} maxLength={500} />
-                          </DialogField>
-                          {addsPay(order) ? (
-                            <DialogField label="Extra pay can be paid from">
-                              <input name="release_at" type="datetime-local" required />
+                      phone: "action" as const,
+                      cell: (order: Order) =>
+                        order.status !== "draft" ? null : (
+                          <ActionDialog
+                            label="Apply"
+                            variant="secondary"
+                            className="staff-btn staff-btn-secondary staff-btn-small"
+                            title="Apply this correction?"
+                            description={changeLine(order)}
+                            confirmLabel="Apply"
+                            action={applyCorrectionAction}
+                            hidden={{ order_id: order.id }}
+                          >
+                            <DialogField label="Reason">
+                              <textarea name="reason" required minLength={3} maxLength={500} />
                             </DialogField>
-                          ) : null}
-                        </ActionDialog>
-                      ),
+                            {addsPay(order) ? (
+                              <DialogField label="Extra pay can be paid from">
+                                <input name="release_at" type="datetime-local" required />
+                              </DialogField>
+                            ) : null}
+                          </ActionDialog>
+                        ),
                     },
                   ]
                 : []),

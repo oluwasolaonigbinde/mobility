@@ -161,13 +161,92 @@ const page = async (query: Record<string, string> = {}) =>
     )) as React.ReactElement,
   );
 
-it("counts each problem tab from its own list", async () => {
+it("counts the tabs that list work, and offers no tab for a car status", async () => {
   await page();
   const tabs = within(screen.getByRole("navigation", { name: "Cars" }));
+  expect(tabs.getAllByRole("link").map((link) => link.textContent?.replace(/\d+$/, ""))).toEqual([
+    "Cars",
+    "Tracking",
+    "Jobs to start",
+    "Offers",
+  ]);
+  expect(tabs.getByRole("link", { name: /^Cars/ })).toHaveAttribute("href", "/admin/cars");
   expect(tabs.getByRole("link", { name: /Tracking/ })).toHaveTextContent("1");
   expect(tabs.getByRole("link", { name: /Jobs to start/ })).toHaveTextContent("2");
-  expect(tabs.getByRole("link", { name: /Inactive 7 days/ })).toHaveTextContent("3");
-  expect(tabs.getByRole("link", { name: /Approval expired/ })).toHaveTextContent("1");
+});
+
+it("lists the eight Status choices, with the job counts unfiltered by the search", async () => {
+  await page({ q: "KJA", status: "expired" });
+  const select = screen.getByRole("combobox", { name: "Status" });
+  expect(
+    within(select)
+      .getAllByRole("option")
+      .map((option) => [option.getAttribute("value"), option.textContent]),
+  ).toEqual([
+    ["", "All"],
+    ["active", "Active"],
+    ["pending", "Waiting for approval"],
+    ["suspended", "Suspended"],
+    ["inactive", "Retired"],
+    ["expiring", "Approval ends in 14 days"],
+    ["expired", "Approval expired (1)"],
+    ["inactive_7_days", "Inactive 7 days (3)"],
+  ]);
+  expect(select).toHaveValue("expired");
+  // The counts are read without the search; the list with it.
+  expect(mocks.get).toHaveBeenCalledWith("/api/v1/admin/campaign-assignments", {
+    params: { query: { attention: "car_approval_expired", limit: 1, offset: 0 } },
+  });
+  expect(mocks.get).toHaveBeenCalledWith("/api/v1/admin/campaign-assignments", {
+    params: { query: { attention: "car_approval_expired", q: "KJA", limit: 25, offset: 0 } },
+  });
+  expect(mocks.get).toHaveBeenCalledWith("/api/v1/admin/campaign-assignments", {
+    params: { query: { attention: "inactive_car", limit: 1, offset: 0 } },
+  });
+  expect(mocks.get).not.toHaveBeenCalledWith("/api/v1/admin/vehicles", expect.anything());
+  expect(screen.getByRole("searchbox", { name: "Plate, driver or campaign" })).toHaveValue("KJA");
+});
+
+it("lists cars whose approval ends in 14 days in the same columns", async () => {
+  await page({ status: "expiring", q: "KJA" });
+  expect(mocks.get).toHaveBeenCalledWith("/api/v1/admin/vehicles", {
+    params: { query: { q: "KJA", approval_ends_within_days: 14, limit: 25, offset: 0 } },
+  });
+  const table = within(screen.getByRole("table", { name: "Cars" }));
+  expect(table.getAllByRole("columnheader").map((cell) => cell.textContent)).toEqual([
+    "Car",
+    "Driver",
+    "Campaign",
+    "Status",
+    "Approved until",
+  ]);
+  const row = table.getAllByRole("row")[1]!;
+  expect(row).toHaveTextContent("Active");
+  expect(row).toHaveTextContent("Approved until 1 Jan 2027");
+  expect(screen.getByRole("searchbox", { name: "Plate, make or model" })).toHaveValue("KJA");
+});
+
+it("keeps a workspace-named link on the chosen list", async () => {
+  await page({ status: "expired", in: "compliance" });
+  expect(screen.getByRole("combobox", { name: "Status" })).toHaveValue("expired");
+  expect(screen.getByRole("region", { name: "Approval expired" })).toBeVisible();
+});
+
+it("treats the removed tab ids as the car list", async () => {
+  for (const tab of ["inactive", "expired", "all"]) {
+    cleanup();
+    mocks.get.mockClear();
+    await page({ tab });
+    expect(mocks.get).toHaveBeenCalledWith("/api/v1/admin/vehicles", {
+      params: { query: { q: undefined, status: undefined, limit: 25, offset: 0 } },
+    });
+    expect(screen.getByRole("region", { name: "All cars" })).toBeVisible();
+    expect(
+      within(screen.getByRole("navigation", { name: "Cars" })).getByRole("link", {
+        name: /^Cars/,
+      }),
+    ).toHaveAttribute("aria-current", "page");
+  }
 });
 
 it("searches all cars and opens each car on its driver's Cars tab", async () => {
@@ -188,26 +267,45 @@ it("searches all cars and opens each car on its driver's Cars tab", async () => 
   expect(screen.getByText("Since Fri 20 Nov")).toBeVisible();
 });
 
-it("lists inactive cars with a Cancel job action", async () => {
-  await page({ tab: "inactive" });
-  const row = screen.getAllByRole("row")[1]!;
-  expect(row).toHaveTextContent("KJA-123");
-  expect(row).toHaveTextContent("Not driven since the job started");
-  expect(within(row).getByRole("button", { name: "Cancel job" })).toBeVisible();
+it("lists inactive cars in the shared columns with a Cancel job action last", async () => {
+  await page({ status: "inactive_7_days" });
+  const table = within(screen.getByRole("table", { name: "Cars" }));
+  expect(table.getAllByRole("columnheader").map((cell) => cell.textContent)).toEqual([
+    "Car",
+    "Driver",
+    "Campaign",
+    "Status",
+    "Approved until",
+    "Action",
+  ]);
+  const cells = within(table.getAllByRole("row")[1]!).getAllByRole("cell");
+  expect(cells[0]).toHaveTextContent("KJA-123");
+  expect(within(cells[1]!).getByRole("link", { name: "Ada Obi" })).toHaveAttribute(
+    "href",
+    "/admin/drivers/d1",
+  );
+  expect(within(cells[2]!).getByRole("link", { name: "Wuse Blitz" })).toHaveAttribute(
+    "href",
+    "/admin/campaigns/c1?tab=cars",
+  );
+  expect(cells[3]).toHaveTextContent("Inactive 7 daysNot driven since the job started");
+  expect(cells[4]).toHaveTextContent("—");
+  expect(within(cells[5]!).getByRole("button", { name: "Cancel job" })).toBeVisible();
 });
 
 it("says when each car's approval expired, not when its job started", async () => {
-  await page({ tab: "expired" });
-  const table = within(screen.getByRole("table", { name: "Cars whose approval expired" }));
-  expect(table.getByRole("columnheader", { name: "Expired on" })).toBeVisible();
-  expect(table.getByText("30 Nov 2026")).toBeVisible();
-  expect(table.queryByRole("columnheader", { name: "On the job since" })).toBeNull();
+  await page({ status: "expired" });
+  const row = within(screen.getByRole("table", { name: "Cars" })).getAllByRole("row")[1]!;
+  expect(row).toHaveTextContent("Approval expired");
+  expect(row).toHaveTextContent("Approved until 30 Nov 2026");
+  expect(within(row).getByRole("button", { name: "Cancel job" })).toBeVisible();
 });
 
-it("hides Cancel job from staff who cannot manage jobs", async () => {
+it("hides Cancel job and the Action column from staff who cannot manage jobs", async () => {
   mocks.caps = [];
-  await page({ tab: "inactive" });
+  await page({ status: "inactive_7_days" });
   expect(screen.queryByRole("button", { name: "Cancel job" })).toBeNull();
+  expect(screen.queryByRole("columnheader", { name: "Action" })).toBeNull();
 });
 
 it("names a tracking alert by the live count and lists the trips behind it", async () => {

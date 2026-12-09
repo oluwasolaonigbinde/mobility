@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Chip, type ChipTone } from "@/components/staff/chips";
 import { DataTable, TableToolbar } from "@/components/staff/data-table";
 import { Empty, Unavailable } from "@/components/staff/states";
 import { Pagination } from "@/components/ui/pagination";
@@ -13,6 +14,11 @@ import { offsetOf, oneOf, searchOf } from "@/lib/staff/query";
 import { payoutsHref, type PayoutQuery } from "./query";
 
 const PAGE = 25;
+const STATUS_CHIP: Record<PayoutLine["status"], { label: string; tone?: ChipTone }> = {
+  paid: { label: "Paid", tone: "green" },
+  sending: { label: "Sending", tone: "gold" },
+  failed: { label: "Failed", tone: "red" },
+};
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Payments the bank confirmed (by month), or the ones still on their way. */
@@ -45,6 +51,7 @@ export async function Paid({ query }: { query: PayoutQuery }) {
         label="Find payments"
         q={q ?? ""}
         searchLabel="Driver"
+        autoApply
         hidden={{ tab: "paid", ...(driver ? { driver } : {}) }}
         filters={[
           {
@@ -144,6 +151,13 @@ export async function Paid({ query }: { query: PayoutQuery }) {
                   ) : (
                     NONE
                   ),
+              },
+              {
+                key: "status",
+                header: "Status",
+                cell: (row) => (
+                  <Chip tone={STATUS_CHIP[row.status].tone}>{STATUS_CHIP[row.status].label}</Chip>
+                ),
               },
               {
                 key: "amount",

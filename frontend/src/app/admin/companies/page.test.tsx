@@ -141,7 +141,7 @@ describe("Companies", () => {
       "Status",
       "Active campaigns",
       "Owing",
-      "Actions",
+      "Action",
     ]);
     const first = directory.getByRole("row", { name: /Marula Foods/ });
     expect(within(first).getByRole("link", { name: "Marula Foods" })).toHaveAttribute(
@@ -297,7 +297,7 @@ describe("Companies", () => {
     await open();
     expect(screen.getByRole("row", { name: /Marula Foods/ })).toHaveTextContent("Invite needed");
     expect(screen.queryByRole("button", { name: /Send invite/ })).toBeNull();
-    expect(screen.queryByRole("columnheader", { name: "Actions" })).toBeNull();
+    expect(screen.queryByRole("columnheader", { name: "Action" })).toBeNull();
   });
 
   it("adds a company from the header", async () => {

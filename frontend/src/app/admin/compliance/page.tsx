@@ -1,9 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { DataTable } from "@/components/staff/data-table";
+import { DataTable, TableToolbar } from "@/components/staff/data-table";
 import { Empty, Unavailable } from "@/components/staff/states";
 import { Pagination } from "@/components/ui/pagination";
-import { FilterChips, ViewTabs } from "@/components/ui/tabs";
 import { readSourceCounts, sourceCount } from "@/lib/staff/counts";
 import { shortDay, waitingFor } from "@/lib/staff/format";
 import { NONE } from "@/lib/staff/none";
@@ -29,6 +28,10 @@ const KIND_WORD: Record<ReviewKind, string> = {
   installations: "Installation",
   trips: "Suspicious trip",
 };
+
+/** A Type choice with its waiting count, when the count is known. */
+const counted = (label: string, count: number | undefined) =>
+  count === undefined ? label : `${label} (${count})`;
 
 /** Every queue merged oldest first: each is read far enough to fill this page exactly. */
 async function readAll(offset: number): Promise<ReviewPage | undefined> {
@@ -100,36 +103,46 @@ export default async function ReviewsPage({
       <header className="staff-head">
         <h1>Reviews</h1>
       </header>
-      <ViewTabs
-        fit
-        label="Reviews"
-        items={[
+      <TableToolbar
+        label="Filter reviews"
+        autoApply
+        filters={[
           {
-            href: href({}),
-            label: "All",
-            active: !kind,
-            count: sumSources(
-              counts,
-              REVIEW_KINDS.map((item) => item.source),
-            ),
+            name: "kind",
+            label: "Type",
+            value: kind ?? "",
+            options: [
+              {
+                value: "",
+                label: counted(
+                  "All",
+                  sumSources(
+                    counts,
+                    REVIEW_KINDS.map((item) => item.source),
+                  ),
+                ),
+              },
+              ...REVIEW_KINDS.map((item) => ({
+                value: item.id,
+                label: counted(item.label, sourceCount(counts, item.source)),
+              })),
+            ],
           },
-          ...REVIEW_KINDS.map((item) => ({
-            href: href({ kind: item.id }),
-            label: item.label,
-            active: kind === item.id,
-            count: sourceCount(counts, item.source),
-          })),
+          ...(kind === "trips"
+            ? [
+                {
+                  name: "late",
+                  label: "Due",
+                  value: late ? "1" : "",
+                  options: [
+                    { value: "", label: "All" },
+                    { value: "1", label: "Late" },
+                  ],
+                },
+              ]
+            : []),
         ]}
       />
-      {kind === "trips" ? (
-        <FilterChips
-          label="Which trips"
-          items={[
-            { href: href({ kind }), label: "All", active: !late },
-            { href: href({ kind, late: true }), label: "Late", active: late },
-          ]}
-        />
-      ) : null}
       <section className="staff-surface" aria-label={selected?.label ?? "All reviews"}>
         {!rows ? (
           <Unavailable retryHref={href({ kind, offset, late })} />
@@ -143,26 +156,15 @@ export default async function ReviewsPage({
             columns={[
               {
                 key: "name",
-                header: kind === "artwork" ? "Artwork" : "Name",
+                header: "Name",
                 cell: (row) => (
                   <Link href={row.href} className="staff-row-link">
                     {row.name}
                   </Link>
                 ),
               },
-              {
-                key: "what",
-                header: kind ? "Details" : "Type",
-                cell: (row) =>
-                  kind ? (
-                    row.what
-                  ) : (
-                    <>
-                      {KIND_WORD[row.kind]}
-                      {row.what ? <span className="staff-sub">{row.what}</span> : null}
-                    </>
-                  ),
-              },
+              { key: "type", header: "Type", cell: (row) => KIND_WORD[row.kind] },
+              { key: "details", header: "Details", cell: (row) => row.what || NONE },
               {
                 key: "waiting",
                 header: "Waiting",

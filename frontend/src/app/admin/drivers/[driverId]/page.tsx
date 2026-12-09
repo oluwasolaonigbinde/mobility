@@ -25,7 +25,7 @@ import { documentKinds, documentLabel, reasonWords } from "@/lib/staff/documents
 import { moneyFigure, shortDay } from "@/lib/staff/format";
 import { NONE } from "@/lib/staff/none";
 import { oneOf } from "@/lib/staff/query";
-import { DRIVER_STAGE_WORDS, driverStops } from "@/lib/staff/driver-stages";
+import { DRIVER_STAGE_TONES, DRIVER_STAGE_WORDS, driverStops } from "@/lib/staff/driver-stages";
 import { NamedActions } from "@/lib/staff/named-actions";
 import { driverActions, type DriverAction } from "@/lib/staff/record-actions";
 import { readDriver } from "../../entity-reads";
@@ -55,13 +55,6 @@ const TABS = [
 ] as const;
 type Tab = (typeof TABS)[number]["id"];
 
-const STAGE_TONE: Partial<Record<Driver["stage"], ChipTone>> = {
-  applied: "gold",
-  available: "green",
-  on_a_job: "green",
-  suspended: "red",
-  not_approved: "red",
-};
 const REVIEW: Record<string, { label: string; tone?: ChipTone }> = {
   not_submitted: { label: "Not sent" },
   pending_review: { label: "For review", tone: "gold" },
@@ -383,7 +376,7 @@ export default async function DriverPage({
         // The progress line shows the stage; the chip only for a state off that line.
         status={
           onRoute && driver.stage !== "other" ? undefined : (
-            <Chip tone={STAGE_TONE[stage]}>{DRIVER_STAGE_WORDS[stage]}</Chip>
+            <Chip tone={DRIVER_STAGE_TONES[stage]}>{DRIVER_STAGE_WORDS[stage]}</Chip>
           )
         }
         sub={[driver.service_city, driver.phone].filter(Boolean).join(" · ") || undefined}
@@ -799,7 +792,7 @@ async function CarsTab({
                 ? [
                     {
                       key: "actions",
-                      header: "Actions",
+                      header: "Action",
                       align: "end" as const,
                       cell: (car: Car) => {
                         const items = carMenu(car);
@@ -882,7 +875,7 @@ async function JobsTab({
             ? [
                 {
                   key: "actions",
-                  header: "Actions",
+                  header: "Action",
                   align: "end" as const,
                   cell: (job: Job) =>
                     ["offered", "accepted", "active"].includes(job.status) ? (
@@ -1003,7 +996,7 @@ async function TripsTab({
               ? [
                   {
                     key: "actions",
-                    header: "Actions",
+                    header: "Action",
                     cell: (trip: Trip) =>
                       trip.ledger_entry && DEDUCTIBLE.has(trip.ledger_entry.status) ? (
                         <DeductDialog trip={trip} entry={trip.ledger_entry} />

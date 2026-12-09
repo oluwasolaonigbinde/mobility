@@ -1,3 +1,4 @@
+import type { ChipTone } from "@/components/staff/chips";
 import type { Stop } from "@/components/staff/route-line";
 import type { components } from "@/lib/api/schema";
 
@@ -12,6 +13,15 @@ export const DRIVER_STAGE_WORDS: Record<Stage, string> = {
   suspended: "Suspended",
   not_approved: "Not approved",
   other: "Not available",
+};
+
+/** The tone of a driver's stage chip, the same on the drivers list and the driver page. */
+export const DRIVER_STAGE_TONES: Partial<Record<Stage, ChipTone>> = {
+  applied: "gold",
+  available: "green",
+  on_a_job: "green",
+  suspended: "red",
+  not_approved: "red",
 };
 
 /** The driver stages the client approved, shown the same on every page. */

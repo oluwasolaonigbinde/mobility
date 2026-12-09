@@ -6,12 +6,12 @@
   },
   "critical": {
     "backend": {
-      "branch_covered": 7092,
-      "branch_percent": 85.7765,
-      "branch_total": 8268,
-      "line_covered": 32877,
-      "line_percent": 95.2818,
-      "line_total": 34505,
+      "branch_covered": 7100,
+      "branch_percent": 85.7902,
+      "branch_total": 8276,
+      "line_covered": 32896,
+      "line_percent": 95.2844,
+      "line_total": 34524,
       "paths": [
         "app/__init__.py",
         "app/adapters/banks.py",
@@ -332,12 +332,12 @@
       ]
     },
     "frontend": {
-      "branch_covered": 10687,
-      "branch_percent": 88.2858,
-      "branch_total": 12105,
-      "line_covered": 10278,
-      "line_percent": 93.7432,
-      "line_total": 10964,
+      "branch_covered": 10770,
+      "branch_percent": 88.3004,
+      "branch_total": 12197,
+      "line_covered": 10388,
+      "line_percent": 93.8053,
+      "line_total": 11074,
       "paths": [
         "frontend/src/app/.well-known/assetlinks.json/route.ts",
         "frontend/src/app/admin/administration/access.ts",
@@ -397,14 +397,15 @@
         "frontend/src/app/admin/compliance/trips/reads.ts",
         "frontend/src/app/admin/compliance/trips/route-map.tsx",
         "frontend/src/app/admin/customer-service/actions.ts",
-        "frontend/src/app/admin/customer-service/complaints.tsx",
         "frontend/src/app/admin/customer-service/composer.tsx",
         "frontend/src/app/admin/customer-service/contact.tsx",
-        "frontend/src/app/admin/customer-service/disputes.tsx",
+        "frontend/src/app/admin/customer-service/conversation.tsx",
         "frontend/src/app/admin/customer-service/enquiries.tsx",
         "frontend/src/app/admin/customer-service/loading.tsx",
         "frontend/src/app/admin/customer-service/page.tsx",
         "frontend/src/app/admin/customer-service/query.ts",
+        "frontend/src/app/admin/customer-service/sources.ts",
+        "frontend/src/app/admin/customer-service/table.tsx",
         "frontend/src/app/admin/drivers/[driverId]/bank-check-fields.tsx",
         "frontend/src/app/admin/drivers/[driverId]/loading.tsx",
         "frontend/src/app/admin/drivers/[driverId]/page.tsx",
@@ -834,27 +835,32 @@
       ]
     }
   },
-  "eligible_inventory_sha256": "f310a1f31679ae3c9d33dabf60cab2fddae23b9c7b6b269a114e490836baf4d7",
+  "eligible_inventory_sha256": "cb1f53243a97f31e42662294fa6c467986661f9595a6c4b2080ba43f124c3057",
   "global": {
-    "branch_covered": 17779,
-    "branch_percent": 87.2675,
-    "branch_total": 20373,
-    "line_covered": 43155,
-    "line_percent": 94.9108,
-    "line_total": 45469
+    "branch_covered": 17870,
+    "branch_percent": 87.2857,
+    "branch_total": 20473,
+    "line_covered": 43284,
+    "line_percent": 94.9252,
+    "line_total": 45598
   },
   "policy_sha256": "a9c855e61beb9ace90dcb0372073ee743405ba1a1736725acfe502a1cc36ce99",
   "refresh": {
     "inventory_changes": {
       "added": [
-        "frontend/src/app/admin/administration/staff/[userId]/temporary-password.tsx"
+        "frontend/src/app/admin/customer-service/conversation.tsx",
+        "frontend/src/app/admin/customer-service/sources.ts",
+        "frontend/src/app/admin/customer-service/table.tsx"
       ],
-      "removed": []
+      "removed": [
+        "frontend/src/app/admin/customer-service/complaints.tsx",
+        "frontend/src/app/admin/customer-service/disputes.tsx"
+      ]
     },
-    "previous_baseline_sha256": "e5cf1bb340f0adaeffdf53e936d046906f04a70b61fa5a670b11698cd55cae7b",
-    "reason": "REQ-365 adds the staff temporary-password pop-up"
+    "previous_baseline_sha256": "d59430a1b8f29161dfc6ac52943f2dd23158c200f495eaee0a55bcf9e0bc780e",
+    "reason": "REQ-368: staff list pages rebuilt as plain tables (new and removed Inbox source files)"
   },
-  "source_parent_sha": "7ba236446878bab9b4c2c91a04492e57388be8fb",
-  "source_sha256": "a999f7246d1ac2c1228f9ca99a6d13323d5aaf047f2edc3e4ebdd56dbc2df97d",
+  "source_parent_sha": "c6295374ec4dee2e31f813312a66b8fe11e6efaf",
+  "source_sha256": "8d80b6a2128a3a58a8f73f1ff8b49d2700da95f52bc5614211681e8fc8b834a5",
   "version": 3
 }

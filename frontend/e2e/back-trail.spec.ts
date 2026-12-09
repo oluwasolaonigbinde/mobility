@@ -15,7 +15,7 @@ async function loginAsAdmin(page: Page) {
 }
 
 const backLink = (page: Page) => page.getByRole("navigation", { name: "Back" }).getByRole("link");
-const DRIVERS = "/admin/drivers?tab=on_a_job&q=Emeka";
+const DRIVERS = "/admin/drivers?status=on_a_job&q=Emeka";
 const CAMPAIGN = "Marula Kitchens — Abuja Lunch Routes";
 const INVOICES = "/admin/finance/payments?tab=invoices";
 

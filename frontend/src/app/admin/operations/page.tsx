@@ -103,8 +103,8 @@ export default async function OperationsDashboard({
     all && !failed.length ? all.reduce((sum, read) => sum + read.read!.total, 0) : undefined;
   // Not in the list or its counts: each opens its own tab on Cars.
   const carsToCheck = [
-    { href: "/admin/cars?tab=inactive", label: "Inactive 7 days", count: inactive },
-    { href: "/admin/cars?tab=expired", label: "Approval expired", count: expired },
+    { href: "/admin/cars?status=inactive_7_days", label: "Inactive 7 days", count: inactive },
+    { href: "/admin/cars?status=expired", label: "Approval expired", count: expired },
   ].filter((item): item is typeof item & { count: number } => Boolean(item.count));
   const now = new Date();
   const href = (source?: string, next = 0) => {
@@ -133,7 +133,7 @@ export default async function OperationsDashboard({
             {
               label: "Active campaigns",
               value: countFigure(summary?.active_campaigns),
-              href: "/admin/campaigns?tab=active",
+              href: "/admin/campaigns?status=active",
             },
             {
               label: "Cars that drove today",
@@ -143,7 +143,7 @@ export default async function OperationsDashboard({
             {
               label: "Drivers available",
               value: countFigure(summary?.drivers_available),
-              href: "/admin/drivers?tab=available",
+              href: "/admin/drivers?status=available",
             },
             {
               label: "Offers waiting",

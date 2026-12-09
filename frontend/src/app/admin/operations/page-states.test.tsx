@@ -116,7 +116,7 @@ it("merges the lists oldest first, breaking a tie by record, with each row's wai
   const band = within(screen.getByRole("region", { name: "Now" }));
   expect(band.getByRole("link", { name: "2" })).toHaveAttribute(
     "href",
-    "/admin/drivers?tab=available",
+    "/admin/drivers?status=available",
   );
   expect(band.queryByText(/running jobs/)).toBeNull();
   // Approval expired is shown alone when no car is inactive.

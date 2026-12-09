@@ -432,3 +432,40 @@ def test_disputed_route_replay_flag_cannot_be_removed_or_rewritten(
     assert removed is False
     assert changed is False
     assert evidence == original_evidence
+
+
+def test_admin_dispute_list_searches_the_driver_name(db_client, db_sessionmaker) -> None:
+    from app.models.user import User
+
+    disputes = {}
+    for tag, name in (("search-ada", "Ada 50%_Obi"), ("search-bola", "Bola Ade")):
+        graph, flag = seed_hold(db_sessionmaker, tag)
+
+        async def rename_and_dispute(graph=graph, flag=flag, name=name):
+            async with db_sessionmaker() as session:
+                await session.execute(
+                    update(User).where(User.id == graph.driver.id).values(full_name=name)
+                )
+                await session.commit()
+
+        asyncio.run(rename_and_dispute())
+        created = db_client.post(
+            f"/api/v1/driver/fraud-holds/{flag.id}/disputes",
+            headers=auth_headers(db_client, graph.driver.email, PASSWORD),
+            json={"message": "Please review."},
+        )
+        assert created.status_code == 200, created.text
+        disputes[tag] = created.json()["id"]
+    headers = auth_headers(db_client, "admin-search-ada@example.com", PASSWORD)
+
+    def listed(**params):
+        body = db_client.get("/api/v1/admin/fraud-disputes", headers=headers, params=params).json()
+        return body["total"], {row["id"] for row in body["items"]}
+
+    assert listed() == (2, set(disputes.values()))
+    assert listed(q="  bola ") == (1, {disputes["search-bola"]})
+    assert listed(q="ADE") == (1, {disputes["search-bola"]})
+    # LIKE wildcards are literal.
+    assert listed(q="50%_") == (1, {disputes["search-ada"]})
+    assert listed(q="%") == (1, {disputes["search-ada"]})
+    assert listed(q="nobody") == (0, set())

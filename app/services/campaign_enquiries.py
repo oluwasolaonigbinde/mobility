@@ -43,7 +43,9 @@ async def save_campaign_enquiry(session: AsyncSession, enquiry: CampaignEnquiryC
     )
 
 
-async def staff_enquiries(session, *, actor_user_id, status, q, limit, offset):
+async def staff_enquiries(
+    session, *, actor_user_id, status, q, limit, offset, oldest_first: bool = False
+):
     await require_active_admin(session, actor_user_id, capability=Capability.STAFF_READ)
     from app.services.work_sources import enquiry_waiting_clause
 
@@ -72,7 +74,10 @@ async def staff_enquiries(session, *, actor_user_id, status, q, limit, offset):
     rows = await session.scalars(
         select(CampaignEnquiry)
         .where(*filters)
-        .order_by(CampaignEnquiry.created_at.desc(), CampaignEnquiry.id.desc())
+        .order_by(
+            CampaignEnquiry.created_at.asc() if oldest_first else CampaignEnquiry.created_at.desc(),
+            CampaignEnquiry.id.desc(),
+        )
         .limit(limit)
         .offset(offset)
     )

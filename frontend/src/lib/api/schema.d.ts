@@ -1227,7 +1227,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Admin Get Fraud Disputes */
+        /**
+         * Admin Get Fraud Disputes
+         * @description `q` matches the driver's name.
+         */
         get: operations["admin_get_fraud_disputes_api_v1_admin_fraud_disputes_get"];
         put?: never;
         post?: never;
@@ -1490,7 +1493,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Admin Contact Tasks */
+        /**
+         * Admin Contact Tasks
+         * @description `q` matches the driver's name.
+         */
         get: operations["admin_contact_tasks_api_v1_admin_manual_driver_contact_tasks_get"];
         put?: never;
         post?: never;
@@ -2371,7 +2377,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List vehicles */
+        /**
+         * List vehicles
+         * @description `approval_ends_within_days` active cars whose approval ends within that
+         *     many days from now, soonest first.
+         */
         get: operations["admin_list_vehicles_api_v1_admin_vehicles_get"];
         put?: never;
         post?: never;
@@ -14443,6 +14453,7 @@ export interface operations {
                 q?: string | null;
                 limit?: number;
                 offset?: number;
+                oldest_first?: boolean;
             };
             header?: never;
             path?: never;
@@ -16155,6 +16166,7 @@ export interface operations {
                 limit?: number;
                 offset?: number;
                 oldest_first?: boolean;
+                q?: string | null;
             };
             header?: never;
             path?: never;
@@ -16689,6 +16701,7 @@ export interface operations {
                 driver_profile_id?: string | null;
                 oldest_first?: boolean;
                 open_only?: boolean;
+                q?: string | null;
             };
             header?: never;
             path?: never;
@@ -18475,6 +18488,7 @@ export interface operations {
                 driver_profile_id?: string | null;
                 q?: string | null;
                 oldest_first?: boolean;
+                approval_ends_within_days?: number | null;
             };
             header?: never;
             path?: never;

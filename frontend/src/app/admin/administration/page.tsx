@@ -13,20 +13,27 @@ import { administrationAccess } from "./access";
 
 export const metadata: Metadata = { title: "Staff" };
 const PAGE = 25;
+const STATUSES = [
+  { value: "active", label: "Active" },
+  { value: "invited", label: "Invited" },
+  { value: "suspended", label: "Suspended" },
+  { value: "disabled", label: "Disabled" },
+] as const;
 
 export default async function StaffPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; department?: string; offset?: string }>;
+  searchParams: Promise<{ q?: string; department?: string; status?: string; offset?: string }>;
 }) {
   if (!(await administrationAccess("staff.manage"))) return null;
   const p = await searchParams;
   const q = p.q?.trim() || undefined;
   const department = isDepartment(p.department) ? p.department : undefined;
+  const status = STATUSES.find((item) => item.value === p.status)?.value;
   const offset = Math.max(0, Math.floor(Number(p.offset) || 0));
   const data = await createApiClient(await getSessionToken())
     .GET("/api/v1/admin/users", {
-      params: { query: { role: "admin", q, department, limit: PAGE, offset } },
+      params: { query: { role: "admin", q, department, status, limit: PAGE, offset } },
     })
     .then(({ data }) => data)
     .catch(adminValueFailure);
@@ -34,10 +41,11 @@ export default async function StaffPage({
     const query = new URLSearchParams();
     if (q) query.set("q", q);
     if (department) query.set("department", department);
+    if (status) query.set("status", status);
     if (next) query.set("offset", String(next));
     return query.size ? `/admin/administration?${query}` : "/admin/administration";
   };
-  const filtered = Boolean(q || department);
+  const filtered = Boolean(q || department || status);
   return (
     <section aria-label="Staff">
       <div className="flex flex-wrap items-end justify-between gap-x-4">
@@ -45,6 +53,7 @@ export default async function StaffPage({
           label="Find staff"
           q={q ?? ""}
           searchLabel="Name or email"
+          autoApply
           filters={[
             {
               name: "department",
@@ -54,6 +63,12 @@ export default async function StaffPage({
                 { value: "", label: "All departments" },
                 ...DEPARTMENTS.map((value) => ({ value, label: DEPARTMENT_LABELS[value] })),
               ],
+            },
+            {
+              name: "status",
+              label: "Status",
+              value: status,
+              options: [{ value: "", label: "All" }, ...STATUSES],
             },
           ]}
           clearHref={filtered ? "/admin/administration" : undefined}
