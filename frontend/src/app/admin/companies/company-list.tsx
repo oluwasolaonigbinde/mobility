@@ -173,7 +173,7 @@ export async function CompanyList({
                 ? [
                     {
                       key: "actions",
-                      header: "Actions",
+                      header: "Action",
                       align: "end" as const,
                       // Send invite while none was sent, Send invite again once it ran out;
                       // nothing while an invite can still be used.

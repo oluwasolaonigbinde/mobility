@@ -25995,6 +25995,16 @@
               "title": "Offset",
               "type": "integer"
             }
+          },
+          {
+            "in": "query",
+            "name": "oldest_first",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Oldest First",
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -29444,6 +29454,7 @@
     },
     "/api/v1/admin/fraud-disputes": {
       "get": {
+        "description": "`q` matches the driver's name.",
         "operationId": "admin_get_fraud_disputes_api_v1_admin_fraud_disputes_get",
         "parameters": [
           {
@@ -29513,6 +29524,23 @@
               "default": false,
               "title": "Oldest First",
               "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 120,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Q"
             }
           }
         ],
@@ -30804,6 +30832,7 @@
     },
     "/api/v1/admin/manual-driver-contact-tasks": {
       "get": {
+        "description": "`q` matches the driver's name.",
         "operationId": "admin_contact_tasks_api_v1_admin_manual_driver_contact_tasks_get",
         "parameters": [
           {
@@ -30874,6 +30903,23 @@
               "default": false,
               "title": "Open Only",
               "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 120,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Q"
             }
           }
         ],
@@ -34309,6 +34355,7 @@
     },
     "/api/v1/admin/vehicles": {
       "get": {
+        "description": "`approval_ends_within_days` active cars whose approval ends within that\nmany days from now, soonest first.",
         "operationId": "admin_list_vehicles_api_v1_admin_vehicles_get",
         "parameters": [
           {
@@ -34426,6 +34473,24 @@
               "default": false,
               "title": "Oldest First",
               "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "approval_ends_within_days",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 31,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Approval Ends Within Days"
             }
           }
         ],

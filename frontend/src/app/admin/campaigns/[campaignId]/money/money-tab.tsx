@@ -1036,7 +1036,7 @@ function paymentColumns({
     },
     {
       key: "actions",
-      header: "Actions",
+      header: "Action",
       align: "end",
       cell: (row) => (
         <MoreMenu

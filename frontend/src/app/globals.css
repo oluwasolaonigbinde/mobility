@@ -1663,6 +1663,12 @@ a.staff-stop:hover .staff-stop-name {
     align-items: flex-end;
   }
 }
+/* Wide screens: a row's action stays on one line, so the last column never breaks a button. */
+@media (min-width: 640px) {
+  .staff-table[data-stack="rows"] td[data-part="action"] > * {
+    white-space: nowrap;
+  }
+}
 @media (max-width: 639px) {
   .staff-table[data-stack] thead {
     position: absolute;
@@ -2973,92 +2979,19 @@ a.staff-tile-body {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   }
 }
-/* Customer Service Inbox: the list beside the open conversation (≥1024 px). Below that,
-   the list alone, or the chosen conversation alone with a way back. */
-.staff-inbox {
-  display: grid;
-  gap: 16px;
-  align-items: start;
-}
-.staff-inbox[data-open="chosen"] > .staff-inbox-list,
-.staff-inbox[data-open="first"] > .staff-inbox-pane {
-  display: none;
-}
-@media (min-width: 1024px) {
-  .staff-inbox[data-open="chosen"],
-  .staff-inbox[data-open="first"] {
-    grid-template-columns: 380px minmax(0, 1fr);
-  }
-  .staff-inbox[data-open] > .staff-inbox-list,
-  .staff-inbox[data-open] > .staff-inbox-pane {
-    display: block;
-  }
-  .staff-inbox-back {
-    display: none !important;
-  }
-}
-.staff-row.staff-inbox-row {
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: baseline;
-  gap: 2px 12px;
-  padding: 12px 16px;
-}
-/* Every conversation looks the same: name and who they are, the age at the right, then the
-   topic and two lines of the latest message. One waiting on a reply has a heavier name. */
-.staff-inbox-who {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 8px;
-  min-width: 0;
-}
-.staff-inbox-row .staff-row-title {
-  font-weight: 500;
-  overflow-wrap: anywhere;
-}
-.staff-inbox-row .staff-row-title[data-strong] {
-  font-weight: 700;
-}
-.staff-inbox-tag {
-  font-size: 0.75rem;
-  font-weight: 500;
-  color: var(--color-muted);
-  border: 1px solid var(--color-edge);
-  border-radius: 99px;
-  padding: 0 8px;
-  line-height: 1.5;
-}
-.staff-inbox-row .staff-row-wait {
-  grid-row: 1;
-  grid-column: 2;
-  white-space: nowrap;
-}
-.staff-inbox-topic,
-.staff-inbox-preview {
-  grid-column: 1 / -1;
-  min-width: 0;
-  font-size: 0.875rem;
-}
-.staff-inbox-topic {
-  font-weight: 500;
-  color: var(--color-ink);
-}
+/* Customer Service Inbox: a complaint's latest message under its topic, two lines at most. */
 .staff-inbox-preview {
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
   overflow-wrap: anywhere;
+  max-width: 32rem;
+  font-size: 0.8125rem;
   color: var(--color-muted);
   line-height: 1.45;
 }
-/* The open conversation is marked only where it shows beside the list. */
-@media (min-width: 1024px) {
-  .staff-inbox-row[aria-current] {
-    background: var(--staff-tint);
-    box-shadow: inset 3px 0 0 var(--color-amber);
-  }
-}
+/* An open conversation, alone at every width, with a way back to the table. */
 .staff-inbox-pane {
   min-width: 0;
   padding: 16px;

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import type { ReactNode } from "react";
 import { ActionDialog, DialogField } from "@/components/staff/action-dialog";
 import { Chip, type ChipTone } from "@/components/staff/chips";
 import { DataTable, TableToolbar } from "@/components/staff/data-table";
@@ -26,15 +27,14 @@ import { trackingAlert } from "../work-queue";
 export const metadata: Metadata = { title: "Cars" };
 
 type Job = components["schemas"]["CampaignAssignmentRead"];
+type Car = components["schemas"]["AdminVehicleListResponse"]["items"][number];
 
 const PAGE = 25;
 const TABS = [
-  { id: "all", label: "All" },
+  { id: "cars", label: "Cars" },
   { id: "tracking", label: "Tracking" },
   { id: "start", label: "Jobs to start" },
   { id: "offers", label: "Offers" },
-  { id: "inactive", label: "Inactive 7 days" },
-  { id: "expired", label: "Approval expired" },
 ] as const;
 const STATUS: Record<string, { label: string; tone?: ChipTone }> = {
   active: { label: "Active", tone: "green" },
@@ -42,6 +42,25 @@ const STATUS: Record<string, { label: string; tone?: ChipTone }> = {
   suspended: { label: "Suspended", tone: "red" },
   inactive: { label: "Retired" },
 };
+/** The Status choices that are not a car status: one approval window and two job conditions. */
+const EXPIRING = { value: "expiring", label: "Approval ends in 14 days", days: 14 } as const;
+const JOB_LISTS = {
+  expired: {
+    label: "Approval expired",
+    attention: "car_approval_expired",
+    tone: "red",
+    empty: "No expired approvals.",
+  },
+  inactive_7_days: {
+    label: "Inactive 7 days",
+    attention: "inactive_car",
+    tone: "gold",
+    empty: "Every car on a job is driving.",
+  },
+} as const;
+type JobList = keyof typeof JOB_LISTS;
+const isJobList = (value: string | undefined): value is JobList =>
+  value === "expired" || value === "inactive_7_days";
 
 export default async function CarsPage({
   searchParams,
@@ -53,17 +72,18 @@ export default async function CarsPage({
   const tab = TABS.find((item) => item.id === params.tab) ?? TABS[0];
   const offset = Math.max(0, Math.floor(Number(params.offset) || 0));
   const api = createApiClient(await getSessionToken());
-  const attention = (
-    kind: "jobs_to_start" | "inactive_car" | "car_approval_expired",
-    limit: number,
-    from = 0,
-  ) =>
-    api
-      .GET("/api/v1/admin/campaign-assignments", {
-        params: { query: { attention: kind, limit, offset: from } },
-      })
-      .then(({ data }) => data)
-      .catch(adminValueFailure);
+  const start = api
+    .GET("/api/v1/admin/campaign-assignments", {
+      params: {
+        query: {
+          attention: "jobs_to_start",
+          limit: tab.id === "start" ? PAGE : 1,
+          offset: tab.id === "start" ? offset : 0,
+        },
+      },
+    })
+    .then(({ data }) => data)
+    .catch(adminValueFailure);
   // Offers not yet answered and not expired, on a campaign neither ended nor cancelled: the
   // same rule as the Operations figure "Offers waiting", so the two always match.
   const offers = api
@@ -78,22 +98,16 @@ export default async function CarsPage({
     })
     .then(({ data }) => data)
     .catch(adminValueFailure);
-  const [counts, start, inactive, expired, open] = await Promise.all([
-    readSourceCounts(),
-    attention("jobs_to_start", tab.id === "start" ? PAGE : 1, tab.id === "start" ? offset : 0),
-    attention("inactive_car", tab.id === "inactive" ? PAGE : 1, tab.id === "inactive" ? offset : 0),
-    attention(
-      "car_approval_expired",
-      tab.id === "expired" ? PAGE : 1,
-      tab.id === "expired" ? offset : 0,
-    ),
-    offers,
-  ]);
+  const [counts, jobs, open] = await Promise.all([readSourceCounts(), start, offers]);
   const href = (id: string, extra: Record<string, string> = {}) => {
-    const query = new URLSearchParams(id === "all" ? extra : { tab: id, ...extra });
+    const query = new URLSearchParams(id === "cars" ? extra : { tab: id, ...extra });
     return query.size ? `/admin/cars?${query}` : "/admin/cars";
   };
   const canCancel = access.can("assignments.manage");
+  const status =
+    STATUS[params.status ?? ""] || params.status === EXPIRING.value || isJobList(params.status)
+      ? params.status
+      : undefined;
 
   return (
     <>
@@ -111,22 +125,19 @@ export default async function CarsPage({
             item.id === "tracking"
               ? sourceCount(counts, "tracking_alerts")
               : item.id === "start"
-                ? countFigure(start?.total)
+                ? countFigure(jobs?.total)
                 : item.id === "offers"
                   ? countFigure(open?.total)
-                  : item.id === "inactive"
-                    ? countFigure(inactive?.total)
-                    : item.id === "expired"
-                      ? countFigure(expired?.total)
-                      : undefined,
+                  : undefined,
         }))}
       />
-      {tab.id === "all" ? (
-        <AllCars
+      {tab.id === "cars" ? (
+        <CarList
           api={api}
           q={params.q?.trim().slice(0, 120) || undefined}
-          status={STATUS[params.status ?? ""] ? params.status : undefined}
+          status={status}
           offset={offset}
+          canCancel={canCancel}
         />
       ) : tab.id === "tracking" ? (
         <Tracking
@@ -143,52 +154,180 @@ export default async function CarsPage({
           hrefFor={(next) => href("offers", next ? { offset: String(next) } : {})}
           canWithdraw={canCancel}
         />
-      ) : tab.id === "start" ? (
+      ) : (
         <JobsToStart
-          page={start}
+          page={jobs}
           offset={offset}
           retry={href("start", offset ? { offset: String(offset) } : {})}
           hrefFor={(next) => href("start", next ? { offset: String(next) } : {})}
           canStart={canCancel}
-        />
-      ) : (
-        <JobsWithProblem
-          page={tab.id === "inactive" ? inactive : expired}
-          kind={tab.id}
-          offset={offset}
-          retry={href(tab.id, offset ? { offset: String(offset) } : {})}
-          hrefFor={(next) => href(tab.id, next ? { offset: String(next) } : {})}
-          canCancel={canCancel}
         />
       )}
     </>
   );
 }
 
-async function AllCars({
+/** One row of the Cars table, whether it comes from the car list or a job list. */
+interface CarRow {
+  id: string;
+  car: ReactNode;
+  driver: ReactNode;
+  campaign: ReactNode;
+  status: ReactNode;
+  until: ReactNode;
+  action: ReactNode;
+}
+
+function approvedUntil(at: string | null | undefined) {
+  return at ? (
+    <span className="staff-num">
+      <span className="sm:hidden">Approved until </span>
+      {formatDate(at)}
+    </span>
+  ) : (
+    NONE
+  );
+}
+
+function carRow(car: Car): CarRow {
+  const look = STATUS[car.status] ?? { label: "Unknown" };
+  const job = car.current_job;
+  return {
+    id: car.id,
+    car: (
+      <>
+        <Link
+          href={`/admin/drivers/${car.driver_profile_id}?tab=cars`}
+          className="staff-row-link font-medium whitespace-nowrap"
+        >
+          {car.plate_number}
+        </Link>
+        <span className="staff-sub">
+          {[car.make, car.model, car.color].filter(Boolean).join(" · ")}
+        </span>
+      </>
+    ),
+    driver: car.driver_profile.full_name ?? NONE,
+    campaign: job ? (
+      <>
+        <Link href={`/admin/campaigns/${job.campaign_id}?tab=cars`} className="staff-link">
+          {job.campaign_name}
+        </Link>
+        <span className="staff-sub">
+          {job.started_at ? `Since ${shortDay(job.started_at)}` : "Not started"}
+        </span>
+      </>
+    ) : (
+      "No campaign"
+    ),
+    status: <Chip tone={look.tone}>{look.label}</Chip>,
+    until: approvedUntil(car.approval_valid_until),
+    action: null,
+  };
+}
+
+function jobRow(job: Job, list: JobList, canCancel: boolean, now: Date): CarRow {
+  const look = JOB_LISTS[list];
+  const flag = job.activity_flags?.find((item) => item.status === "open");
+  const drove = flag?.last_verified_activity_at;
+  return {
+    id: job.id,
+    car: <span className="font-medium whitespace-nowrap">{job.vehicle?.plate_number ?? NONE}</span>,
+    driver: (
+      <Link href={`/admin/drivers/${job.driver_profile_id}`} className="staff-row-link">
+        {job.driver_profile?.full_name ?? "Driver"}
+      </Link>
+    ),
+    campaign: (
+      <Link href={`/admin/campaigns/${job.campaign_id}?tab=cars`} className="staff-link">
+        {job.campaign?.name ?? "Campaign"}
+      </Link>
+    ),
+    status: (
+      <>
+        <Chip tone={look.tone}>{look.label}</Chip>
+        {list === "inactive_7_days" ? (
+          <span className="staff-sub">
+            {drove
+              ? `Last drove ${waitingFor(drove, now)} ago`
+              : "Not driven since the job started"}
+          </span>
+        ) : null}
+      </>
+    ),
+    until: list === "expired" ? approvedUntil(job.car_approval_valid_until) : NONE,
+    action: canCancel ? (
+      <JobCancelDialog
+        job={{
+          id: job.id,
+          status: job.status,
+          driver: job.driver_profile?.full_name,
+          plate: job.vehicle?.plate_number,
+          campaign: job.campaign?.name,
+        }}
+      />
+    ) : null,
+  };
+}
+
+async function CarList({
   api,
   q,
   status,
   offset,
+  canCancel,
 }: {
   api: ReturnType<typeof createApiClient>;
   q?: string;
   status?: string;
   offset: number;
+  canCancel: boolean;
 }) {
-  const page = await api
-    .GET("/api/v1/admin/vehicles", {
-      params: {
-        query: {
-          q,
-          status: status as components["schemas"]["VehicleStatus"] | undefined,
-          limit: PAGE,
-          offset,
-        },
-      },
-    })
-    .then(({ data }) => data)
-    .catch(adminValueFailure);
+  const list = isJobList(status) ? status : undefined;
+  const jobsRead = (kind: JobList, limit: number, from: number, search?: string) =>
+    api
+      .GET("/api/v1/admin/campaign-assignments", {
+        params: { query: { attention: JOB_LISTS[kind].attention, q: search, limit, offset: from } },
+      })
+      .then(({ data }) => data)
+      .catch(adminValueFailure);
+  const listed = list ? jobsRead(list, PAGE, offset, q) : undefined;
+  // The two job counts in the Status labels count every such job, whatever the search.
+  const count = (kind: JobList) => (list === kind && !q ? listed! : jobsRead(kind, 1, 0));
+  const cars = list
+    ? undefined
+    : api
+        .GET("/api/v1/admin/vehicles", {
+          params: {
+            query: {
+              q,
+              ...(status === EXPIRING.value
+                ? { approval_ends_within_days: EXPIRING.days }
+                : { status: status as components["schemas"]["VehicleStatus"] | undefined }),
+              limit: PAGE,
+              offset,
+            },
+          },
+        })
+        .then(({ data }) => data)
+        .catch(adminValueFailure);
+  const [expired, inactive, jobs, vehicles] = await Promise.all([
+    count("expired"),
+    count("inactive_7_days"),
+    listed,
+    cars,
+  ]);
+  const totals: Record<JobList, number | undefined> = {
+    expired: countFigure(expired?.total),
+    inactive_7_days: countFigure(inactive?.total),
+  };
+  const now = new Date();
+  const page: { rows: CarRow[]; total: number } | undefined = list
+    ? jobs && {
+        rows: jobs.items.map((job) => jobRow(job, list, canCancel, now)),
+        total: jobs.total,
+      }
+    : vehicles && { rows: vehicles.items.map(carRow), total: vehicles.total };
   const query = (next: number) => {
     const search = new URLSearchParams();
     if (q) search.set("q", q);
@@ -196,102 +335,60 @@ async function AllCars({
     if (next) search.set("offset", String(next));
     return search.size ? `/admin/cars?${search}` : "/admin/cars";
   };
+  const options = [
+    { value: "", label: "All" },
+    ...Object.entries(STATUS).map(([value, look]) => ({ value, label: look.label })),
+    { value: EXPIRING.value, label: EXPIRING.label },
+    ...(Object.keys(JOB_LISTS) as JobList[]).map((value) => ({
+      value,
+      label: totals[value]
+        ? `${JOB_LISTS[value].label} (${totals[value]})`
+        : JOB_LISTS[value].label,
+    })),
+  ];
+  const chosen = options.find((option) => option.value === (status ?? ""));
+  const empty = q
+    ? "No cars match."
+    : list
+      ? JOB_LISTS[list].empty
+      : status === EXPIRING.value
+        ? "No approvals end in the next 14 days."
+        : status
+          ? "No cars match."
+          : "No cars yet.";
   return (
     <>
       <TableToolbar
         label="Search cars"
         q={q ?? ""}
-        searchLabel="Plate or driver"
+        searchLabel={list ? "Plate, driver or campaign" : "Plate, make or model"}
         autoApply
-        filters={[
-          {
-            name: "status",
-            label: "Status",
-            value: status,
-            options: [
-              { value: "", label: "All" },
-              ...Object.entries(STATUS).map(([value, look]) => ({ value, label: look.label })),
-            ],
-          },
-        ]}
+        filters={[{ name: "status", label: "Status", value: status, options }]}
         clearHref={q || status ? "/admin/cars" : undefined}
       />
-      <section className="staff-surface" aria-label="All cars">
+      <section
+        className="staff-surface"
+        aria-label={
+          status ? (list ? JOB_LISTS[list].label : (chosen?.label ?? "Cars")) : "All cars"
+        }
+      >
         {!page ? (
           <Unavailable retryHref={query(offset)} />
         ) : (
           <>
             <DataTable
               caption="Cars"
-              rows={page.items}
-              rowKey={(car) => car.id}
+              rows={page.rows}
+              rowKey={(row) => row.id}
               stack="rows"
-              empty={<Empty>{q || status ? "No cars match." : "No cars yet."}</Empty>}
+              empty={<Empty>{empty}</Empty>}
               columns={[
-                {
-                  key: "car",
-                  header: "Car",
-                  cell: (car) => (
-                    <>
-                      <Link
-                        href={`/admin/drivers/${car.driver_profile_id}?tab=cars`}
-                        className="staff-row-link font-medium"
-                      >
-                        {car.plate_number}
-                      </Link>
-                      <span className="staff-sub">
-                        {[car.make, car.model, car.color].filter(Boolean).join(" · ")}
-                      </span>
-                    </>
-                  ),
-                },
-                {
-                  key: "driver",
-                  header: "Driver",
-                  cell: (car) => car.driver_profile.full_name ?? NONE,
-                },
-                {
-                  key: "campaign",
-                  header: "Campaign",
-                  cell: ({ current_job: job }) =>
-                    job ? (
-                      <>
-                        <Link
-                          href={`/admin/campaigns/${job.campaign_id}?tab=cars`}
-                          className="staff-link"
-                        >
-                          {job.campaign_name}
-                        </Link>
-                        <span className="staff-sub">
-                          {job.started_at ? `Since ${shortDay(job.started_at)}` : "Not started"}
-                        </span>
-                      </>
-                    ) : (
-                      "No campaign"
-                    ),
-                },
-                {
-                  key: "status",
-                  header: "Status",
-                  phone: "amount",
-                  cell: (car) => {
-                    const look = STATUS[car.status] ?? { label: "Unknown" };
-                    return <Chip tone={look.tone}>{look.label}</Chip>;
-                  },
-                },
-                {
-                  key: "until",
-                  header: "Approved until",
-                  cell: (car) =>
-                    car.approval_valid_until ? (
-                      <span className="staff-num">
-                        <span className="sm:hidden">Approved until </span>
-                        {formatDate(car.approval_valid_until)}
-                      </span>
-                    ) : (
-                      NONE
-                    ),
-                },
+                { key: "car", header: "Car", cell: (row) => row.car },
+                { key: "driver", header: "Driver", cell: (row) => row.driver },
+                { key: "campaign", header: "Campaign", cell: (row) => row.campaign },
+                { key: "status", header: "Status", phone: "amount", cell: (row) => row.status },
+                { key: "until", header: "Approved until", cell: (row) => row.until },
+                { key: "action", header: "Action", align: "end", cell: (row) => row.action },
               ]}
             />
             <div className="px-4 pb-4 sm:px-6">
@@ -534,7 +631,7 @@ function Offers({
             ? [
                 {
                   key: "actions",
-                  header: "Actions",
+                  header: "Action",
                   align: "end" as const,
                   // The campaign's Cars tab offers the same Withdraw offer.
                   cell: (job: Job) => (
@@ -628,7 +725,7 @@ function JobsToStart({
             ? [
                 {
                   key: "actions",
-                  header: "Actions",
+                  header: "Action",
                   align: "end" as const,
                   cell: (job: Job) =>
                     job.readiness?.ready ? (
@@ -641,126 +738,6 @@ function JobsToStart({
                         hidden={{ assignment_id: job.id }}
                       />
                     ) : null,
-                },
-              ]
-            : []),
-        ]}
-      />
-      <div className="px-4 pb-4 sm:px-6">
-        <Pagination total={page.total} limit={PAGE} offset={offset} hrefFor={hrefFor} />
-      </div>
-    </section>
-  );
-}
-
-function JobsWithProblem({
-  page,
-  kind,
-  offset,
-  retry,
-  hrefFor,
-  canCancel,
-}: {
-  page: { items: Job[]; total: number } | undefined;
-  kind: "inactive" | "expired";
-  offset: number;
-  retry: string;
-  hrefFor: (offset: number) => string;
-  canCancel: boolean;
-}) {
-  if (!page) return <Unavailable retryHref={retry} />;
-  const now = new Date();
-  const lastDrove = (job: Job) => {
-    const flag = job.activity_flags?.find((item) => item.status === "open");
-    const at = flag?.last_verified_activity_at;
-    return at ? `${waitingFor(at, now)} ago` : "Not driven since the job started";
-  };
-  return (
-    <section
-      className="staff-surface"
-      aria-label={kind === "inactive" ? "Inactive 7 days" : "Approval expired"}
-    >
-      <DataTable
-        caption={kind === "inactive" ? "Cars inactive for 7 days" : "Cars whose approval expired"}
-        rows={page.items}
-        rowKey={(job) => job.id}
-        stack="rows"
-        empty={
-          <Empty>
-            {kind === "inactive" ? "Every car on a job is driving." : "No expired approvals."}
-          </Empty>
-        }
-        columns={[
-          {
-            key: "car",
-            header: "Car",
-            cell: (job) => <span className="font-medium">{job.vehicle?.plate_number ?? "—"}</span>,
-          },
-          {
-            key: "driver",
-            header: "Driver",
-            cell: (job) => (
-              <Link href={`/admin/drivers/${job.driver_profile_id}`} className="staff-row-link">
-                {job.driver_profile?.full_name ?? "Driver"}
-              </Link>
-            ),
-          },
-          {
-            key: "campaign",
-            header: "Campaign",
-            cell: (job) => (
-              <Link href={`/admin/campaigns/${job.campaign_id}?tab=cars`} className="staff-link">
-                {job.campaign?.name ?? "Campaign"}
-              </Link>
-            ),
-          },
-          ...(kind === "inactive"
-            ? [
-                {
-                  key: "last",
-                  header: "Last drove",
-                  cell: (job: Job) => {
-                    const last = lastDrove(job);
-                    return last.endsWith(" ago") ? (
-                      <>
-                        <span className="sm:hidden">Last drove </span>
-                        {last}
-                      </>
-                    ) : (
-                      last
-                    );
-                  },
-                },
-              ]
-            : [
-                {
-                  key: "expired",
-                  header: "Expired on",
-                  cell: (job: Job) => (
-                    <>
-                      <span className="sm:hidden">Expired on </span>
-                      {formatDate(job.car_approval_valid_until)}
-                    </>
-                  ),
-                },
-              ]),
-          ...(canCancel
-            ? [
-                {
-                  key: "actions",
-                  header: "Actions",
-                  align: "end" as const,
-                  cell: (job: Job) => (
-                    <JobCancelDialog
-                      job={{
-                        id: job.id,
-                        status: job.status,
-                        driver: job.driver_profile?.full_name,
-                        plate: job.vehicle?.plate_number,
-                        campaign: job.campaign?.name,
-                      }}
-                    />
-                  ),
                 },
               ]
             : []),

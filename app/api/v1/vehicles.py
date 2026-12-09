@@ -168,7 +168,10 @@ async def admin_list_vehicles(
     driver_profile_id: UUID | None = None,
     q: Annotated[str | None, Query(max_length=120)] = None,
     oldest_first: bool = False,
+    approval_ends_within_days: Annotated[int | None, Query(ge=1, le=31)] = None,
 ) -> AdminVehicleListResponse:
+    """`approval_ends_within_days` active cars whose approval ends within that
+    many days from now, soonest first."""
     del current_user
     vehicles, total = await list_admin_vehicles(
         session,
@@ -180,6 +183,7 @@ async def admin_list_vehicles(
         plate_country_code=plate_country_code,
         driver_profile_id=driver_profile_id,
         q=q,
+        approval_ends_within_days=approval_ends_within_days,
     )
     ids = [vehicle.id for vehicle, _d, _u in vehicles]
     ends = await vehicle_approval_ends(session, ids)

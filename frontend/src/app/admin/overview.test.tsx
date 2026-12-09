@@ -86,7 +86,7 @@ describe("Overview", () => {
     const tile = (label: string) => within(band).getByText(label).parentElement!;
     const opens = (label: string) => within(tile(label)).queryByRole("link")?.getAttribute("href");
     // Each opens the list that reads the same rule as the figure (server tests compare them).
-    expect(opens("Active campaigns")).toBe("/admin/campaigns?tab=active");
+    expect(opens("Active campaigns")).toBe("/admin/campaigns?status=active");
     expect(opens("Received this month")).toBe("/admin/finance/payments?tab=received&month=this");
     expect(opens("Paid to drivers this month")).toBe("/admin/finance/payouts?tab=paid&month=this");
     expect(opens("Owed by advertisers")).toBe(
@@ -182,7 +182,7 @@ describe("Overview", () => {
     // Cars is shared by two departments: the link names the one whose menu lists it.
     expect(list.getByRole("link", { name: /inactive for 7 days/ })).toHaveAttribute(
       "href",
-      "/admin/cars?tab=inactive&in=operations",
+      "/admin/cars?status=inactive_7_days&in=operations",
     );
     expect(list.getByText("Compliance · since Sat 21 Nov")).toBeVisible();
     expect(list.getByText("1 car inactive for 7 days")).toBeVisible();
@@ -203,7 +203,15 @@ describe("Overview", () => {
     const campaigns = screen.getByRole("list", { name: "Campaigns by stage" });
     expect(within(campaigns).getByRole("link", { name: /14\s*Active/ })).toHaveAttribute(
       "href",
-      "/admin/campaigns?tab=active",
+      "/admin/campaigns?status=active",
+    );
+    expect(within(campaigns).getByRole("link", { name: /2\s*Approved/ })).toHaveAttribute(
+      "href",
+      "/admin/campaigns?status=approved",
+    );
+    expect(within(campaigns).getByRole("link", { name: /1\s*Paused/ })).toHaveAttribute(
+      "href",
+      "/admin/campaigns?status=paused",
     );
     expect(
       within(campaigns)
@@ -219,17 +227,17 @@ describe("Overview", () => {
     const drivers = screen.getByRole("list", { name: "Drivers by stage" });
     expect(within(drivers).getByRole("link", { name: /9\s*Applied/ })).toHaveAttribute(
       "href",
-      "/admin/drivers",
+      "/admin/drivers?status=applied",
     );
     expect(
       within(drivers)
         .getAllByRole("link")
         .map((link) => link.getAttribute("href")),
     ).toEqual([
-      "/admin/drivers",
-      "/admin/drivers?tab=approved",
-      "/admin/drivers?tab=available",
-      "/admin/drivers?tab=on_a_job",
+      "/admin/drivers?status=applied",
+      "/admin/drivers?status=approved",
+      "/admin/drivers?status=available",
+      "/admin/drivers?status=on_a_job",
     ]);
 
     mocks.get.mockResolvedValue({
@@ -261,7 +269,7 @@ describe("Overview", () => {
     const drivers = screen.getByRole("list", { name: "Drivers by stage" });
     expect(within(drivers).getByRole("link", { name: /0\s*Applied/ })).toHaveAttribute(
       "href",
-      "/admin/drivers",
+      "/admin/drivers?status=applied",
     );
   });
 

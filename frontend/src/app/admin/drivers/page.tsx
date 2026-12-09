@@ -1,24 +1,27 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ActionDialog } from "@/components/staff/action-dialog";
+import { Chip } from "@/components/staff/chips";
 import { DataTable, TableToolbar, type Column } from "@/components/staff/data-table";
 import { Empty, Unavailable } from "@/components/staff/states";
 import { Pagination } from "@/components/ui/pagination";
-import { ViewTabs } from "@/components/ui/tabs";
 import { adminValueFailure } from "@/lib/api/admin-read";
 import { createApiClient } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
 import { getSessionToken } from "@/lib/auth/session";
 import { requireStaff } from "@/lib/staff/access";
 import { shortDay } from "@/lib/staff/format";
+import { DRIVER_STAGE_TONES, DRIVER_STAGE_WORDS } from "@/lib/staff/driver-stages";
 import { NONE } from "@/lib/staff/none";
+import { hrefWith, offsetOf, searchOf } from "@/lib/staff/query";
 import { resendSetupLinkAction } from "./actions";
 
 export const metadata: Metadata = { title: "Drivers" };
 
 type Driver = components["schemas"]["AdminDriverProfileRead"];
 const PAGE = 25;
-const TABS = [
+/** The Status choices and what each asks the API for; All asks for neither filter. */
+const STATUSES = [
   { id: "applied", label: "Applied", query: { stage: "applied" } },
   { id: "approved", label: "Approved", query: { stage: "approved" } },
   { id: "available", label: "Available", query: { stage: "available" } },
@@ -30,151 +33,123 @@ const TABS = [
 /** No setup link has been issued yet (approval's own send was skipped or failed). */
 const neverSent = (driver: Driver) => (driver.account_setup?.state ?? "none") === "none";
 
+/** An approved driver's login, while it is not yet set up. */
 function login(driver: Driver) {
   const setup = driver.account_setup;
-  if (driver.login_status === "active") return "Active";
+  if (driver.login_status === "active") return null;
   if (setup?.state === "sent") return `Link sent ${shortDay(setup.sent_at) ?? ""}`.trim();
   if (setup?.state === "expired") return "Link expired";
   return "Not set up";
 }
 
+/** What the status chip alone does not say. */
+function statusNote(driver: Driver) {
+  // A login suspended or refused while its application is still open keeps the stage "Applied".
+  if (driver.onboarding_status === "suspended" && driver.stage !== "suspended") return "Suspended";
+  if (driver.onboarding_status === "rejected" && driver.stage !== "not_approved")
+    return "Not approved";
+  if (driver.stage === "applied") {
+    const day = shortDay(driver.created_at);
+    return day ? `Since ${day}` : null;
+  }
+  if (driver.stage === "approved") return login(driver);
+  return null;
+}
+
 export default async function DriversPage({
   searchParams,
 }: {
-  searchParams: Promise<{ tab?: string; q?: string; offset?: string }>;
+  searchParams: Promise<{ status?: string; q?: string; offset?: string }>;
 }) {
   const access = await requireStaff();
   const params = await searchParams;
-  const tab = TABS.find((item) => item.id === params.tab) ?? TABS[0];
-  const offset = Math.max(0, Math.floor(Number(params.offset) || 0));
-  const q = params.q?.trim().slice(0, 120) || undefined;
+  const status = STATUSES.find((item) => item.id === params.status);
+  const offset = offsetOf(params.offset);
+  const q = searchOf(params.q);
   const api = createApiClient(await getSessionToken());
   const page = await api
     .GET("/api/v1/admin/drivers", {
-      params: { query: { ...tab.query, q, limit: PAGE, offset } },
+      params: { query: { ...status?.query, q, limit: PAGE, offset } },
     })
     .then(({ data }) => data)
     .catch(adminValueFailure);
-  const href = (next: { tab?: string; offset?: number }) => {
-    const query = new URLSearchParams();
-    const id = next.tab ?? tab.id;
-    if (id !== "applied") query.set("tab", id);
-    if (q && !next.tab) query.set("q", q);
-    if (next.offset) query.set("offset", String(next.offset));
-    return query.size ? `/admin/drivers?${query}` : "/admin/drivers";
-  };
+  const href = (next: { offset?: number }) =>
+    hrefWith("/admin/drivers", { status: status?.id, q, offset: next.offset });
   const canResend = access.can("drivers.manage");
 
-  const driver: Column<Driver> = {
-    key: "driver",
-    header: "Driver",
-    cell: (row) => (
-      <Link href={`/admin/drivers/${row.id}`} className="staff-row-link font-medium">
-        {row.full_name}
-      </Link>
-    ),
-  };
-  const phone: Column<Driver> = { key: "phone", header: "Phone", cell: (row) => row.phone ?? NONE };
-  const city: Column<Driver> = {
-    key: "city",
-    header: "City",
-    cell: (row) => row.service_city ?? NONE,
-  };
-  // On a phone row the date keeps a word, "Since Sat 30 May": not the tab's own name again.
-  const since = (
-    header: string,
-    at: (row: Driver) => string | null | undefined,
-    word = "Since",
-  ) => ({
-    key: "since",
-    header,
-    cell: (row: Driver) => {
-      const day = shortDay(at(row));
-      return day ? (
-        <span className="staff-num">
-          <span className="sm:hidden">{word} </span>
-          {day}
-        </span>
-      ) : (
-        NONE
-      );
+  const columns: Column<Driver>[] = [
+    {
+      key: "driver",
+      header: "Driver",
+      cell: (row) => (
+        <Link href={`/admin/drivers/${row.id}`} className="staff-row-link font-medium">
+          {row.full_name}
+        </Link>
+      ),
     },
-  });
-  const columns: Column<Driver>[] =
-    tab.id === "applied"
-      ? [driver, phone, city, since("Applied", (row) => row.created_at)]
-      : tab.id === "approved"
-        ? [
-            driver,
-            phone,
-            { key: "login", header: "Login", cell: login },
-            ...(canResend
-              ? [
-                  {
-                    key: "actions",
-                    header: "Actions",
-                    align: "end" as const,
-                    cell: (row: Driver) =>
-                      row.application_id &&
-                      row.login_status === "invited" &&
-                      row.account_setup?.state !== "used" ? (
-                        <ActionDialog
-                          label={neverSent(row) ? "Send link" : "Resend link"}
-                          variant="link"
-                          title={`Send ${neverSent(row) ? "a" : "a new"} setup link to ${row.full_name}?`}
-                          description={row.email}
-                          confirmLabel="Send link"
-                          action={resendSetupLinkAction}
-                          hidden={{
-                            application_id: row.application_id,
-                            client_request_id: crypto.randomUUID(),
-                            name: row.full_name,
-                          }}
-                        />
-                      ) : null,
-                  },
-                ]
-              : []),
-          ]
-        : tab.id === "on_a_job"
-          ? [
-              driver,
-              {
-                key: "campaign",
-                header: "Campaign",
-                cell: ({ current_job: job }) =>
-                  job ? (
-                    <Link
-                      href={`/admin/campaigns/${job.campaign_id}?tab=cars`}
-                      className="staff-link"
-                    >
-                      {job.campaign_name}
-                    </Link>
-                  ) : (
-                    NONE
-                  ),
-              },
-              { key: "car", header: "Car", cell: (row) => row.current_job?.plate ?? NONE },
-              {
-                key: "since",
-                header: "Since",
-                cell: ({ current_job: job }) =>
-                  job && !job.started_at ? (
-                    "Not started"
-                  ) : job?.started_at ? (
-                    <span className="staff-num">
-                      <span className="sm:hidden">Since </span>
-                      {shortDay(job.started_at)}
-                    </span>
-                  ) : (
-                    NONE
-                  ),
-              },
-            ]
-          : tab.id === "available"
-            ? [driver, phone, city]
-            : // The profile's last change, not the day of the suspension or refusal.
-              [driver, phone, since("Last change", (row) => row.updated_at, "Last change")];
+    { key: "phone", header: "Phone", cell: (row) => row.phone ?? NONE },
+    { key: "city", header: "City", cell: (row) => row.service_city ?? NONE },
+    {
+      key: "status",
+      header: "Status",
+      phone: "amount",
+      cell: (row) => {
+        const note = statusNote(row);
+        return (
+          <span className="grid justify-items-start gap-1 max-sm:justify-items-end">
+            <Chip tone={DRIVER_STAGE_TONES[row.stage]}>{DRIVER_STAGE_WORDS[row.stage]}</Chip>
+            {note ? <span className="staff-sub">{note}</span> : null}
+          </span>
+        );
+      },
+    },
+    {
+      key: "campaign",
+      header: "Campaign",
+      cell: ({ current_job: job }) =>
+        job ? (
+          <span className="grid">
+            <Link href={`/admin/campaigns/${job.campaign_id}?tab=cars`} className="staff-link">
+              {job.campaign_name}
+            </Link>
+            <span className="staff-sub">
+              {job.plate} · {job.started_at ? `Since ${shortDay(job.started_at)}` : "Not started"}
+            </span>
+          </span>
+        ) : (
+          NONE
+        ),
+    },
+    ...(canResend
+      ? [
+          {
+            key: "action",
+            header: "Action",
+            align: "end" as const,
+            // Only an approved driver is waiting for a setup link.
+            cell: (row: Driver) =>
+              row.stage === "approved" &&
+              row.application_id &&
+              row.login_status === "invited" &&
+              row.account_setup?.state !== "used" ? (
+                <ActionDialog
+                  label={neverSent(row) ? "Send link" : "Resend link"}
+                  variant="link"
+                  title={`Send ${neverSent(row) ? "a" : "a new"} setup link to ${row.full_name}?`}
+                  description={row.email}
+                  confirmLabel="Send link"
+                  action={resendSetupLinkAction}
+                  hidden={{
+                    application_id: row.application_id,
+                    client_request_id: crypto.randomUUID(),
+                    name: row.full_name,
+                  }}
+                />
+              ) : null,
+          },
+        ]
+      : []),
+  ];
 
   return (
     <>
@@ -186,34 +161,36 @@ export default async function DriversPage({
           </Link>
         ) : null}
       </header>
-      <ViewTabs
-        fit
-        label="Driver stage"
-        items={TABS.map((item) => ({
-          href: href({ tab: item.id }),
-          label: item.label,
-          active: item.id === tab.id,
-        }))}
-      />
       <TableToolbar
-        label="Search drivers"
+        label="Find drivers"
         q={q ?? ""}
         searchLabel="Name, phone or email"
-        hidden={tab.id === "applied" ? {} : { tab: tab.id }}
-        clearHref={q ? href({ tab: tab.id }) : undefined}
+        autoApply
+        filters={[
+          {
+            name: "status",
+            label: "Status",
+            value: status?.id ?? "",
+            options: [
+              { value: "", label: "All" },
+              ...STATUSES.map((item) => ({ value: item.id, label: item.label })),
+            ],
+          },
+        ]}
+        clearHref={q || status ? "/admin/drivers" : undefined}
       />
-      <section className="staff-surface" aria-label={tab.label}>
+      <section className="staff-surface" aria-label="Drivers">
         {!page ? (
           <Unavailable retryHref={href({ offset })} />
         ) : (
           <>
             <DataTable
-              caption={`${tab.label} drivers`}
+              caption={status ? `${status.label} drivers` : "Drivers"}
               columns={columns}
               rows={page.items}
               rowKey={(row) => row.id}
               stack="rows"
-              empty={<Empty>{q ? "No drivers match." : "No drivers here."}</Empty>}
+              empty={<Empty>{q || status ? "No drivers match." : "No drivers yet."}</Empty>}
             />
             <div className="px-4 pb-4 sm:px-6">
               <Pagination

@@ -50,7 +50,7 @@ describe("work sources", () => {
     expect(result!.total).toBe(12);
     expect(await result!.items[0]!.describe()).toMatchObject({
       name: "Acme",
-      href: "/admin/customer-service?tab=enquiries",
+      href: "/admin/customer-service?type=enquiries",
     });
     expect(queryFor("/campaign-enquiries")).toMatchObject({ status: "new", limit: 1, offset: 0 });
   });
@@ -261,7 +261,7 @@ describe("work sources", () => {
     expect(await (await read("disputes"))!.items[0]!.describe()).toEqual({
       name: "Ada",
       reason: "Disputes a trip review",
-      href: "/admin/customer-service?tab=disputes&dispute=dispute",
+      href: "/admin/customer-service?type=disputes",
     });
   });
 

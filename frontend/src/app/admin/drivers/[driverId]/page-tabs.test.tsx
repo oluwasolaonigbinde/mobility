@@ -363,7 +363,7 @@ it("shows cars without actions to staff who cannot manage them, and a failed rea
     total: 1,
   };
   await page({ tab: "cars" });
-  expect(screen.queryByRole("columnheader", { name: "Actions" })).toBeNull();
+  expect(screen.queryByRole("columnheader", { name: "Action" })).toBeNull();
   expect(screen.queryByRole("button", { name: "Add car" })).toBeNull();
 
   document.body.innerHTML = "";
@@ -416,7 +416,7 @@ it("says there are no jobs, and that a failed jobs read is unavailable", async (
   setup();
   await page({ tab: "jobs" });
   expect(screen.getByText("No jobs yet.")).toBeVisible();
-  expect(screen.queryByRole("columnheader", { name: "Actions" })).toBeNull();
+  expect(screen.queryByRole("columnheader", { name: "Action" })).toBeNull();
 
   document.body.innerHTML = "";
   mocks.routes["/api/v1/admin/campaign-assignments"] = new Error("offline");
@@ -465,7 +465,7 @@ it("shows trips with pay, and links a flagged trip to its review for trip checke
   expect(within(rows[1]!).getAllByText("—")).toHaveLength(3);
   expect(screen.getByRole("region", { name: "Pay" })).toHaveTextContent(/To pay.*3,000/);
   // Deducting is Finance's: a trip checker sees no action column.
-  expect(table.queryByRole("columnheader", { name: "Actions" })).toBeNull();
+  expect(table.queryByRole("columnheader", { name: "Action" })).toBeNull();
 });
 
 it("shows a flag's state without a link to others, and says when flags cannot be read", async () => {

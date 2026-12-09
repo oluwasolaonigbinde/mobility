@@ -114,6 +114,8 @@ This guide explains Cardvert's staff portal page by page: what each page is for,
 
 Words in **bold** are the exact words on the screen.
 
+**How lists work.** The lists of records are plain tables that follow one rule. A record's status is a column, and a **Status** dropdown above the table narrows the list to one status (its first choice, usually **All**, shows every status). Tabs separate different kinds of record, never the statuses of one kind. When a row has a button, it sits in the last column, headed **Action**; a list where no row has a button leaves that column out. A dropdown applies as soon as a choice is made. A typed search applies with **Search** or the Enter key.
+
 **How complete a page is.** Three labels are used:
 
 - **Complete**: the page and the rules behind it work end to end.
@@ -428,7 +430,7 @@ address, Back on that page is the fixed page below rather than a guess.
 **When there is no earlier page.** A page opened from a pasted address, a bookmark or a new tab,
 or seen without JavaScript, has no earlier page. Back then leads to a fixed page the person may
 open: the record's own list when one of their workspaces holds it (**Campaigns**, **Drivers**,
-**Companies**, **Reviews** on that kind's tab, or **Staff** for a staff member and Add staff),
+**Companies**, **Reviews** with **Type** set to that kind, or **Staff** for a staff member and Add staff),
 otherwise the home of their first workspace (Finance's **Dashboard**, Customer Service's
 **Inbox**, Operations' **Dashboard**, Compliance's **Reviews**). Back never leads to a "This belongs
 to …" page.
@@ -584,8 +586,8 @@ Each journey below follows one piece of work from start to finish, in the order 
 
 Active users of an active company get campaign notices in the app and by email if the company allows notice emails. Where a step below says "in the app and by email" for the company's users, the email depends on that setting.
 
-1. **Advertiser.** A business fills in the enquiry form on the public website. It arrives in Customer Service's **Inbox**, **Enquiries** tab, under **New**, and adds one to the number beside Inbox. Nobody is sent a notice.
-2. **Customer Service, Inbox > Enquiries.** Presses **Add as company** and confirms the login email. The company is created with an invited login, and the 7-day login invite is emailed at once ("Your Cardvert login invite"). The enquiry moves to **Added**. A company created without an enquiry is added the same way with **Add company** on **Companies**.
+1. **Advertiser.** A business fills in the enquiry form on the public website. It arrives in Customer Service's **Inbox**, under Type **Enquiries** and Status **New**, and adds one to the number beside Inbox. Nobody is sent a notice.
+2. **Customer Service, Inbox (Type Enquiries).** Presses **Add as company** and confirms the login email. The company is created with an invited login, and the 7-day login invite is emailed at once ("Your Cardvert login invite"). The enquiry moves to **Added**. A company created without an enquiry is added the same way with **Add company** on **Companies**.
 3. **Advertiser.** Opens the invite link and chooses a password. The login becomes active, the company record's chip changes to **Active** and the company leaves **Needs an invite**. If the link lapses first and the company has no other usable link, it returns to Needs an invite and Customer Service presses **Send invite again**.
 4. **Advertiser.** Writes the campaign on their own site (status **Draft**) and asks for a quotation with "Request custom quotation". The request appears on Finance's **Advertiser payments**, **Quotations** tab and in the Dashboard's **Money in** list. Staff get no notice.
 5. **Advertiser.** Submits the campaign for review. It becomes **In review** and appears on the Operations **Dashboard** under **To do** as **Campaigns to decide**, on Campaigns > **To decide**, and in the number beside Dashboard. Staff get no notice.
@@ -594,7 +596,7 @@ Active users of an active company get campaign notices in the app and by email i
 8. **Operations, campaign record.** Presses **Approve** (or **Ask for changes** with a note, which sends it back as **Changes asked** until the advertiser resubmits). The campaign becomes **Approved**, shown on the Campaigns tab **Approved**. The company's users get "Campaign approved" in the app and by email. The review and the money steps can happen in either order.
 9. **Advertiser or Finance: payment.** The advertiser pays online, and Cardvert confirms the payment when it processes the payment provider's confirmation **(automatic)**, applying only the part the invoice can take; or pays by bank transfer and Finance presses **Record payment** on the Money tab. A recorded transfer that matches what is owed is applied in full; one that does not match is saved without counting towards the campaign. When money is applied, **Received** rises and **Owing** falls, and the company's users get "Funding confirmed" in the app and by email if enabled. An open prepaid campaign then appears on Advertiser payments > **Funding** > **Funding to approve** while it has an applied payment the current funding approval does not cover.
 10. **Finance, Money tab: company credit instead of cash.** For a company trusted to pay later, Finance presses **Approve funding** with a credit amount, a due date and terms. Production can then start before any payment, until the due date.
-11. **Advertiser, then Compliance.** The advertiser uploads artwork and sends it for review. It appears on Compliance's **Reviews**, **Artwork** tab. Compliance opens it, presses **Approve** on the **Artwork review** page, and the company's users get "Artwork approved" (in the app, and by email if the company allows notice emails). Operations can now offer jobs with it. **Ask for changes** sends it back with the reason until the advertiser sends it again.
+11. **Advertiser, then Compliance.** The advertiser uploads artwork and sends it for review. It appears on Compliance's **Reviews**, under Type **Artwork**. Compliance opens it, presses **Approve** on the **Artwork review** page, and the company's users get "Artwork approved" (in the app, and by email if the company allows notice emails). Operations can now offer jobs with it. **Ask for changes** sends it back with the reason until the advertiser sends it again.
 12. **Finance, Money tab.** Presses **Approve funding**, entering the **Driver pay limit** (never more than the cash counted, or the approved credit). For a campaign paying in advance the button is offered only once a confirmed payment, not reversed, is counted under the current accepted terms. The campaign leaves Funding to approve. Nobody is told. Finance also presses **Set pay terms** to publish the day rate and miles for a full day, which Operations needs before it can offer jobs.
 13. **Operations, campaign record.** Presses **Start production** once it is offered: funding approved, and for cash the full amount received and 24 hours passed since (unless the advertiser waived the wait), or for credit the due date not passed. Production is recorded as started. The advertiser can no longer change the artwork. Nobody is told.
 14. **Operations, campaign record > Cars tab.** Presses **Find cars**, picks a driver and car from **Drivers and cars to offer**, and presses **Offer**, choosing the artwork and an expiry time. The driver gets "New job offer" in the app and by email, and Customer Service may get a driver contact task. Offers can be sent before production starts; the job cannot start until it has. (The job's own story is the third journey.)
@@ -603,7 +605,7 @@ Active users of an active company get campaign notices in the app and by email i
 17. **Advertiser, then Operations: a change.** The advertiser asks to change the dates or the budget. The request appears on the Operations Dashboard's To do list as **Change requests** and on the campaign's **Changes** tab. Operations presses **Approve change** or **Reject change**. An approved change that needs more driver pay limit than the campaign has becomes **Waiting for funding** and appears on Advertiser payments > Funding under **Changes waiting for funding** and in Finance's Dashboard list; when Finance next approves funding, Cardvert checks waiting changes oldest first **(automatic)**: it rejects one whose original details are no longer valid, applies those that still fit, and stops at the first valid change that still needs more funding. The advertiser sees the result on their campaign page; no notice is sent.
 18. **System: pause by budget.** The budget check runs every 5 minutes **(automatic)**. Once booked charges exceed the accepted price, if there is one, it uses the band it finds: a warning at 80% or 95% of budget, or a pause. It can skip a warning if charges jump straight to a higher band or to a pause. When what is booked passes both the budget and the accepted price, the campaign is **Paused**: no job can start and drivers cannot start trips on it. Active staff with a department get the resulting notice ("Campaign budget warning", "Campaign budget nearly used" or "Campaign paused") in the portal. Active users of an active company get it in the app, and by email if the company allows notice emails. A paused campaign appears on Advertiser payments > Funding under **Paused by budget** and in Finance's Dashboard list.
 19. **Finance, campaign record.** After a payment is recorded or the budget is raised, Finance presses **Restart** with a reason. If neither has changed since the pause, or what changed still does not cover what is booked, the server refuses it: "Restart needs a new payment or a bigger budget since the pause, enough to cover what's booked." Otherwise the campaign returns to the status it had before the pause, and the company's users get "Campaign resumed" in the app and by email. There is no Pause button for staff.
-20. **System: end.** When the end date passes, the campaign shows as **Ended** everywhere (and **Finished** on Campaigns > Ended) **(automatic)**. Nothing is written to the record and nobody is told. No new offer, job start or cancellation is accepted, and the campaign record offers none of them. Its jobs show as **Ended** on the campaign's Cars tab and on each driver record's Jobs tab, with no Withdraw offer or Cancel job.
+20. **System: end.** When the end date passes, the campaign shows as **Ended** everywhere (and **Finished** in the Status column on Campaigns) **(automatic)**. Nothing is written to the record and nobody is told. No new offer, job start or cancellation is accepted, and the campaign record offers none of them. Its jobs show as **Ended** on the campaign's Cars tab and on each driver record's Jobs tab, with no Withdraw offer or Cancel job.
 21. **Finance, Money tab > Close-out.** The Close-out section appears: **Driver pay not yet paid**, each driver's earned, paid and not yet paid, and any refunds recorded. Remaining driver pay is paid out in the normal way. There is no separate "close" action: the close-out is a summary, and the campaign simply stays Ended.
 
 **The cancellation branch.**
@@ -617,22 +619,22 @@ Active users of an active company get campaign notices in the app and by email i
 
 1. **Driver, or Operations.** The driver applies on the website; or Operations fills in **Add driver** (name, email, phone, city) and presses **Add driver**. Either way the driver has a pending application at the **Applied** stage and is emailed "Continue your Terrax Media driver application", a link valid for 24 hours.
 2. **Driver.** Through Apply, sends their identity (driving licence, driver photo, NIN) and bank details first. The car's documents come later, after step 4.
-3. **Finance, Driver payouts > Bank checks.** The driver appears under **Bank details waiting for a check**. Finance sends a small test transfer at the bank, outside Cardvert, presses **Check bank details**, presses **Show**, enters the **Test-transfer reference** and presses **Mark as checked**. Nobody is told. The driver now appears on Compliance's **Reviews**, **Drivers** tab; until this check they do not.
+3. **Finance, Driver payouts > Bank checks.** The driver appears under **Bank details waiting for a check**. Finance sends a small test transfer at the bank, outside Cardvert, presses **Check bank details**, presses **Show**, enters the **Test-transfer reference** and presses **Mark as checked**. Nobody is told. The driver now appears on Compliance's **Reviews**, under Type **Drivers**; until this check they do not.
 4. **Compliance, Driver review.** Presses **Show** (every document, the full NIN and the bank details load together and hide again after 60 seconds), then **Approve**. The driver gets "Your ID and bank details are approved" in the app and by email. **Ask for changes** sends it back with reasons ("Your details need changes"); **Reject applicant** ends the application for good, with no message to the driver.
-5. **Driver, then Compliance, Car review.** Once Finance has checked the account and Compliance has approved the identity and bank submission, the driver can send the car's registration, insurance and photo, which enter Reviews > **Cars**. Compliance presses **Show**, types both expiry dates and presses **Approve**. The car becomes **Active** until the earliest expiry date, and the driver gets "Your car is approved" in the app and by email.
+5. **Driver, then Compliance, Car review.** Once Finance has checked the account and Compliance has approved the identity and bank submission, the driver can send the car's registration, insurance and photo, which enter Reviews under Type **Cars**. Compliance presses **Show**, types both expiry dates and presses **Approve**. The car becomes **Active** until the earliest expiry date, and the driver gets "Your car is approved" in the app and by email.
 6. **System: approval and set-up.** When both the identity and a car are approved, the driver becomes **Approved** **(automatic)**. A new applicant's application closes as approved and the email to choose a password is sent at once (it works once, for 24 hours). If the link lapses, Operations presses **Resend setup link** on the driver record.
-7. **Driver.** Sets a password. The driver moves to **Available**: counted in **Drivers available** on the Operations Dashboard and listed on Drivers > **Available**. Nobody is told.
-8. **Operations.** Offers a job, from the campaign's Cars tab (**Find cars**, **Offer**) or the driver record (**Offer a job**). The driver gets "New job offer" in the app and by email. If the driver has a verified phone and current WhatsApp consent for contact about offers on that number, Customer Service gets a **Job offer** task on the Inbox's **Driver contact** tab.
+7. **Driver.** Sets a password. The driver moves to **Available**: counted in **Drivers available** on the Operations Dashboard and listed on Drivers with **Status** **Available**. Nobody is told.
+8. **Operations.** Offers a job, from the campaign's Cars tab (**Find cars**, **Offer**) or the driver record (**Offer a job**). The driver gets "New job offer" in the app and by email. If the driver has a verified phone and current WhatsApp consent for contact about offers on that number, Customer Service gets a **Job offer** task in the Inbox, under Type **Driver contact**.
 9. **Driver.** Accepts in the app and gets "Job accepted" ("Send installation photos."). The driver moves to **On a job**. Staff are not told.
 10. **Driver, then Compliance.** The driver sends five installation photos. Compliance approves them on the **Installation review** page. The job starts at once if everything is ready; otherwise it stays Accepted and starts by itself within about 5 minutes once it is **(automatic)**. It is listed on the Operations Dashboard's To do list as **Jobs to start** once its campaign's start date has arrived, and stays there if the photos expire or another start check fails, as long as the campaign remains open. The driver is not sent a notice; their Jobs page shows the job's state.
 11. **Driver.** Starts and ends trips in the app. A location point today on a trip of a running job (an Active job on a campaign that is Active, not paused and not past its end date) counts the car in **Cars that drove today** on the Overview and the Operations Dashboard.
-12. **System: trip checks.** When a trip is processed its pay is worked out and the automatic checks run **(automatic)**. Each check that fires raises a flag, holds the trip's pay and tells the driver "Trip pay on hold" in the app. The trip appears on Reviews > **Trips** with a review date 7 days ahead. After 7 days the flag is marked escalated, without telling anyone, and the trip counts in the Overview's "suspicious trips past the 7-day review".
+12. **System: trip checks.** When a trip is processed its pay is worked out and the automatic checks run **(automatic)**. Each check that fires raises a flag, holds the trip's pay and tells the driver "Trip pay on hold" in the app. The trip appears on Reviews under Type **Trips** with a review date 7 days ahead. After 7 days the flag is marked escalated, without telling anyone, and the trip counts in the Overview's "suspicious trips past the 7-day review".
 13. **Compliance, Trip review.** Presses **Clear trip** or **Confirm problem** with a decision note; the driver gets "Trip check finished". Clearing the last open flag removes the hold if no flag is confirmed. The next check can release pay once the trip's checks are up to date and any release time has arrived. A confirmed flag keeps the trip's pay held. **Record in-person check** with a failed result raises a new flag on the same trip.
 14. **System: pay released.** Pay on a clean trip is released once its checks are up to date and any release time has arrived **(automatic)**. Ordinary trip pay can become ready before midnight; the automatic bank payment follows its own schedule. The driver gets "Pay ready" in the app. Customer Service gets a **Pay released** task if the driver has a verified phone and current WhatsApp consent for contact about pay on that number.
 15. **System: automatic payout.** The worker checks every five minutes. When automatic payouts are on and ready, it can queue eligible clean day rate pay once per Nigeria calendar day, normally at the first check after midnight, for drivers whose checked bank account has been paid before **(automatic)**. The sending process then submits those transfers to the bank. It takes any money the driver owes back first. The driver gets no notice; their Earnings page shows a day as "Paid" with a date once all its trip pay is settled. Once the bank confirms a transfer, it shows on Driver payouts > **Paid** and counts in **Paid to drivers this month**.
 16. **Finance, Driver payouts > To pay.** Pay Finance can send but the automatic run will not waits here with its **Why**: for example **New bank account** (always for a driver's first payment), **Trip was flagged**, **Open trip dispute**, **Pay was corrected**, **Over the daily limit**. Finance ticks drivers, presses **Pay**, reads the pop-up and confirms. The transfers go to the bank within minutes. The driver gets no notice.
 17. **System, then Finance: failure and retry.** A transfer the bank returns appears on Driver payouts > **Problems** > **Failed payments**, in the Overview's **Needs attention** and at the top of the Dashboard's Money out while pay is left to retry and no replacement still stands. Cardvert never retries it automatically: a returned transfer is retried only by a person. Finance staff with payment permission can press **Retry** when the driver's current bank account is checked, the trip has no active hold and its pay check is current. Retry queues one transfer to that account for up to the lower of the returned amount and the trip pay still available to send. When Retry is not offered on a payment waiting for it, the row says why: **Trip is held**, **Pay is being rechecked**, or **No checked bank account** (a link to the driver, whose new bank details Finance must check first). A transfer the provider refused outright is a different case: it is not sent again (see the money-out journey).
-18. **Driver, then Customer Service: dispute.** The driver disputes a held trip from Earnings in the app. It appears on the Inbox's **Trip disputes** tab, and while it waits none of that driver's pay is sent by the automatic run (it shows in To pay as **Open trip dispute**). Customer Service opens the trip review and presses **Reply**; the driver gets "Reply about your trip". The reply is final and does not change the flag or the hold; only Compliance's decision does.
+18. **Driver, then Customer Service: dispute.** The driver disputes a held trip from Earnings in the app. It appears in the Inbox, under Type **Trip disputes**, and while it waits none of that driver's pay is sent by the automatic run (it shows in To pay as **Open trip dispute**). Customer Service opens the trip review and presses **Reply**; the driver gets "Reply about your trip". The reply is final and does not change the flag or the hold; only Compliance's decision does.
 
 ### A job: one car on one campaign
 
@@ -704,14 +706,14 @@ opens nothing. Each figure that opens a list opens one whose rows are exactly wh
 
 | Figure | What it counts, exactly | Opens when clicked |
 |---|---|---|
-| **Active campaigns** | Campaigns stored as Active whose end date has not passed, or that have no end date. Campaigns approved but not started, paused campaigns and campaigns past their end date are not counted. The same rule as on the Operations Dashboard. | Campaigns > **Active**, which lists the same campaigns. |
+| **Active campaigns** | Campaigns stored as Active whose end date has not passed, or that have no end date. Campaigns approved but not started, paused campaigns and campaigns past their end date are not counted. The same rule as on the Operations Dashboard. | Campaigns with **Status** **Active**, which lists the same campaigns. |
 | **Cars that drove today** | Different cars that sent at least one location point recorded today, midnight to midnight Nigeria time, on a trip of a running job. A running job is an Active job on a campaign that is Active, not paused and not past its end date. | Nothing: no list of the cars that drove today exists. |
 | "of N cars on running jobs" (under it) | Different cars on running jobs now, by the same rule. A car on a paused or ended campaign is in neither number, so the big number is a share of N and never larger. | Nothing: it is a note, not a figure. |
 | **Received this month** | Advertiser payments in naira (bank transfers recorded by Finance and online payments alike) confirmed this calendar month, Nigeria time, and never reversed. A payment is counted in the month it was confirmed, not the month the money arrived. It counts the whole payment, even any part that could not be applied to a campaign; a campaign's own Received figure counts only the money applied to that campaign. | Advertiser payments > **Received** with **This month** chosen, which uses the same rule. A row confirmed on a different day than the money arrived says "Recorded <day>". |
 | **Paid to drivers this month** | Driver payments in naira that the bank confirmed as paid this calendar month, Nigeria time, and that are still counted as paid; automatic and Finance payments alike. A payment the bank confirmed twice counts once. | Driver payouts > **Paid** with This month chosen, which uses the same rule. |
 | **Owed by advertisers** | The unpaid balances of issued naira invoices, added up. For each invoice: its amount after credit and debit notes, less the payments still applied to it, never below zero. Invoices on cancelled campaigns that take no further payment are left out. Part-paid invoices count their remainder. | Advertiser payments > **Invoices** filtered to **Owing** and to naira (**Currency**: **Naira only**), owing and part-paid naira invoices, whose outstanding amounts add up to the figure. An invoice in another currency is in neither. |
 | **Earned, not yet paid** | Unsettled trip earnings in naira: pay that has yet to be released, plus released pay still waiting (for the next run or in To pay), sending or returned by the bank. Confirmed payments and pay used to settle a driver's debts reduce the figure. It is not overdue pay: most of it is waiting for its normal release and payment. | Nothing: no list holds exactly this total. To pay nets money owed back and limits the entries in a row, so it cannot equal a share of it. |
-| "₦X on hold" (under it) | The part of Earned, not yet paid on trips with an open or confirmed suspicious-trip flag. Shown only when above zero. | Nothing. Reviews > Trips lists the open flags. |
+| "₦X on hold" (under it) | The part of Earned, not yet paid on trips with an open or confirmed suspicious-trip flag. Shown only when above zero. | Nothing. Reviews with **Type** **Trips** lists the open flags. |
 
 Why advertisers can owe money when campaigns are paid for before they run: Cardvert tries to issue the
 invoice when the advertiser accepts the quotation, before they pay. Once it is issued, its unpaid part
@@ -746,11 +748,11 @@ suspicious trip can still count after its campaign ends or is cancelled. Every k
 | | **Jobs to start** | An accepted job on an open campaign whose start date has come, with an approved set of installation photos, current or expired | the photos were approved | Cars > Jobs to start |
 | | **Tracking alerts** | An open "trips not reporting" alert | the alert | Operations Dashboard, To do: Tracking alerts |
 | | **Cancellation requests** | An unresolved request to cancel a campaign that can still be cancelled (approved, active or paused, not past its end, not cancelled) | the request | Operations Dashboard, To do: Cancellation requests |
-| Compliance | **Drivers to review** | A driver whose latest identity and bank details wait for review and whose bank account Finance has checked (driver not rejected) | the details were sent | Reviews, drivers |
-| | **Cars to review** | A car waiting for approval whose latest documents wait for review (driver not rejected) | the documents were sent | Reviews, cars |
-| | **Artwork to review** | Artwork waiting for review on an open campaign | the artwork was added | Reviews, artwork |
-| | **Installations to review** | Installation photos waiting for review on an accepted or started job of an open campaign | the photos were sent | Reviews, installations |
-| | **Suspicious trips** | A trip with an open suspicious-trip flag, of any age (counted once per trip) | the flag was raised | Reviews, trips |
+| Compliance | **Drivers to review** | A driver whose latest identity and bank details wait for review and whose bank account Finance has checked (driver not rejected) | the details were sent | Reviews, Type Drivers |
+| | **Cars to review** | A car waiting for approval whose latest documents wait for review (driver not rejected) | the documents were sent | Reviews, Type Cars |
+| | **Artwork to review** | Artwork waiting for review on an open campaign | the artwork was added | Reviews, Type Artwork |
+| | **Installations to review** | Installation photos waiting for review on an accepted or started job of an open campaign | the photos were sent | Reviews, Type Installations |
+| | **Suspicious trips** | A trip with an open suspicious-trip flag, of any age (counted once per trip) | the flag was raised | Reviews, Type Trips |
 | Finance | **Bank checks** | A driver whose latest details wait for review and whose bank account has no payout check yet | the details were sent | Driver payouts > Bank checks |
 | | **Quotations to send** | A quotation request with no quotation yet | the request | Advertiser payments > Quotations |
 | | **To pay** | A driver with pay the automatic run will not send | the oldest such pay | Driver payouts > To pay |
@@ -762,10 +764,10 @@ suspicious trip can still count after its campaign ends or is cancelled. Every k
 | | **Invoices to issue** | Accepted terms on a campaign not cancelled or rejected, with no issued or void invoice | acceptance | Advertiser payments > Invoices, to issue |
 | | **Funding to approve** | Prepaid money received that the funding in effect does not cover, or company credit terms with no credit in effect, on an open campaign | the first uncovered payment, or acceptance | Advertiser payments > Funding, Funding to approve |
 | | **Refunds due** | A cancellation with a cash refund or credit settlement still due | the cancellation | Advertiser payments > Refunds |
-| Customer Service | **Complaints** | An open complaint that is not a live cancellation request | the complaint | Inbox |
-| | **Trip disputes** | An open driver dispute about a trip | the dispute | Inbox, disputes |
-| | **Driver contact** | An open driver contact task | the task | Inbox, contact |
-| | **New enquiries** | A campaign enquiry neither closed nor turned into a company | the enquiry | Inbox, enquiries |
+| Customer Service | **Complaints** | An open complaint that is not a live cancellation request | the complaint | Inbox, Type Complaints |
+| | **Trip disputes** | An open driver dispute about a trip | the dispute | Inbox, Type Trip disputes |
+| | **Driver contact** | An open driver contact task | the task | Inbox, Type Driver contact |
+| | **New enquiries** | A campaign enquiry neither closed nor turned into a company | the enquiry | Inbox, Type Enquiries |
 | | **Needs an invite** | An active company with no active login and no usable invite link (none sent, or expired) | the last link's expiry, or when the company was added | Companies, filtered to **Needs an invite** |
 
 Each list is explained in its department's part. Each department's kinds add up to its number
@@ -778,10 +780,10 @@ count is above zero; when all are zero it says **Nothing needs attention.**)
 
 | Line on screen | Counts, exactly | Under it | Opens | Leaves when |
 |---|---|---|---|---|
-| "N suspicious trips past the 7-day review" (red) | Different trips with an open suspicious-trip flag raised 7 or more days ago | "Compliance · since" the oldest flag's day | Reviews > Trips with the **Late** filter, which lists exactly these trips | the flag is decided, or the trip is recalculated (see System) |
+| "N suspicious trips past the 7-day review" (red) | Different trips with an open suspicious-trip flag raised 7 or more days ago | "Compliance · since" the oldest flag's day | Reviews with **Type** **Trips** and **Due** **Late**, which lists exactly these trips | the flag is decided, or the trip is recalculated (see System) |
 | "N failed payments" (red) | The same failed payments as Finance's Failed payments | "Finance · since" the oldest failure's day | Driver payouts > Problems | the payment is retried, or its trip has no unpaid pay left |
-| "N car approvals expired on an active job" | Started jobs on open campaigns whose car's latest approval has passed its end date | "Compliance · since" the earliest expiry | Cars > **Approval expired**, with Compliance's menu | the car's approval is renewed, or the job or campaign ends |
-| "N cars inactive for 7 days" | Started jobs on open campaigns with an open inactivity flag (raised after 7 days without verified trips) | "Operations · since" the oldest flag | Cars > **Inactive 7 days**, with Operations' menu | the car drives again and the flag closes, or the job or campaign ends |
+| "N car approvals expired on an active job" | Started jobs on open campaigns whose car's latest approval has passed its end date | "Compliance · since" the earliest expiry | Cars with **Status** **Approval expired**, with Compliance's menu | the car's approval is renewed, or the job or campaign ends |
+| "N cars inactive for 7 days" | Started jobs on open campaigns with an open inactivity flag (raised after 7 days without verified trips) | "Operations · since" the oldest flag | Cars with **Status** **Inactive 7 days**, with Operations' menu | the car drives again and the flag closes, or the job or campaign ends |
 | "N system health alerts" | Open system health alerts that belong to Super Admin | "Super Admin · since" the oldest alert | Administration > System | each alert is marked followed up |
 
 The only age threshold is the 7-day review of suspicious trips; the inactivity line relies on the
@@ -794,19 +796,18 @@ alert and a month-old expiry look alike. On the preview: 1 suspicious trip past 
 | Pipeline | Stage | What it counts | Opens |
 |---|---|---|---|
 | Campaigns | **In review** | Campaigns in review | the Operations Dashboard's To do list filtered to **Campaigns to decide**, which holds only campaigns in review (Campaigns > To decide also holds changes and cancellations, so it would not match) |
-| | **Approved** | Campaigns approved, not started, not past their end date | Campaigns > **Approved** |
-| | **Active** | Campaigns stored as Active, not past their end date (the same as the Active campaigns figure) | Campaigns > Active |
-| | **Paused** | Paused campaigns not past their end date | Campaigns > Paused |
-| | **Ended** | Approved, active or paused campaigns whose end date has passed | Nothing: Campaigns > Ended also lists cancelled campaigns, so no list matches it |
-| Drivers | **Applied** | A pending application, or a driver added by staff with no application yet | Drivers (first tab, Applied) |
-| | **Approved** | An approved driver who has not yet set up their sign-in | Drivers > Approved |
-| | **Available** | An approved driver with an active sign-in and no current job | Drivers > Available |
-| | **On a job** | A driver with an approved profile and an accepted or active job on a campaign that has neither ended nor been cancelled. A paused campaign still counts, and the stage can still show if the driver's login is turned off | Drivers > On a job |
+| | **Approved** | Campaigns approved, not started, not past their end date | Campaigns with **Status** **Approved** |
+| | **Active** | Campaigns stored as Active, not past their end date (the same as the Active campaigns figure) | Campaigns with Status Active |
+| | **Paused** | Paused campaigns not past their end date | Campaigns with Status Paused |
+| | **Ended** | Approved, active or paused campaigns whose end date has passed | Nothing, although Campaigns with Status **Finished** lists the same campaigns |
+| Drivers | **Applied** | A pending application, or a driver added by staff with no application yet | Drivers with Status **Applied** |
+| | **Approved** | An approved driver who has not yet set up their sign-in | Drivers with Status Approved |
+| | **Available** | An approved driver with an active sign-in and no current job | Drivers with Status Available |
+| | **On a job** | A driver with an approved profile and an accepted or active job on a campaign that has neither ended nor been cancelled. A paused campaign still counts, and the stage can still show if the driver's login is turned off | Drivers with Status On a job |
 
 A stage that opens a list shows an underline and an arrow beside its name, like a linked figure.
-Draft, rejected and cancelled campaigns are in no campaign stage, so Ended is smaller than the
-Campaigns > Ended tab, which also lists cancelled campaigns. Each driver is in exactly one stage;
-suspended and not-approved drivers are in none. Each driver stage equals its list's total. On the
+Draft, rejected and cancelled campaigns are in no campaign stage. Each driver is in exactly one
+stage; suspended and not-approved drivers are in none. Each driver stage equals its list's total. On the
 preview: campaigns 2, 3, 3, 1, 5; drivers 4, 0, 0, 19.
 
 **Statuses.** None of its own; the page reads other records.
@@ -844,7 +845,7 @@ Words used throughout this part:
 Who can open these pages:
 
 - The **Dashboard** opens only for Operations and Super Admin. Anyone else sees the "This belongs to Operations" page.
-- **Campaigns**, **Drivers**, **Cars** and the campaign and driver records open for every staff department. Operations has all three in its menu; Compliance has **Drivers** and **Cars** in its own menu (Cars opening on **Approval expired**). Finance and Customer Service reach them through links from their own work and keep their own menu while they are there. What each person can press depends on their department; the tables below say which. Super Admin can do everything.
+- **Campaigns**, **Drivers**, **Cars** and the campaign and driver records open for every staff department. Operations has all three in its menu; Compliance has **Drivers** and **Cars** in its own menu (Cars opening with **Status** set to **Approval expired**). Finance and Customer Service reach them through links from their own work and keep their own menu while they are there. What each person can press depends on their department; the tables below say which. Super Admin can do everything.
 - **Add driver** opens only for Operations and Super Admin.
 
 ---
@@ -860,11 +861,11 @@ These four tables are the reference for every status word in this part. "Who is 
 | **Draft** | The advertiser is still writing the campaign. | The advertiser creates it on their site. (An enquiry is not a campaign: Customer Service turns an enquiry into a company, and the company's user then writes the draft.) | Advertiser | Nobody. |
 | **In review** | Sent to Terrax for a decision. | The advertiser submits it, or resubmits after changes were asked. | Advertiser | No notice to staff. It appears on the Operations Dashboard's To do list as **Campaigns to decide**, on Campaigns > **To decide**, and in the number beside Dashboard in the menu. |
 | **Changes asked** | Operations sent it back with a note. | Operations presses **Ask for changes**. | Person (Operations) | Every active user of the company: in-app "Campaign needs changes" and an email "Campaign needs changes" (the email only if the company allows notice emails). The note itself is read on the advertiser's campaign page. |
-| **Approved** (also the name of its Campaigns tab) | Accepted by Terrax. Money, production and cars are being arranged. | Operations presses **Approve**. | Person (Operations) | Every active user of an active company: in-app "Campaign approved", and the same by email if the company allows notice emails. |
+| **Approved** | Accepted by Terrax. Money, production and cars are being arranged. | Operations presses **Approve**. | Person (Operations) | Every active user of an active company: in-app "Campaign approved", and the same by email if the company allows notice emails. |
 | **Active** | At least one car has started work on it. | The first job on the campaign starts: Operations presses **Start job**, or Compliance approves the installation photos, or the automatic start (every 5 minutes) starts a ready job. | System, triggered by the first job start | Nobody. |
 | **Paused** | Stopped because booked charges went over the budget and over the accepted price. | The budget check (every 5 minutes) pauses an approved or active campaign by itself. There is no Pause button for staff. | System | Company users: in-app "Campaign paused", and by email if the company allows notice emails. Active staff with a department: in-app "Campaign paused". Before that, the five-minute check sends the warning for the band it finds, at 80% ("Campaign budget warning") or 95% ("Campaign budget nearly used") of budget, once charges are above the accepted price if there is one; a jump straight to a higher band or to a pause can skip a warning. |
 | back to **Approved** or **Active** | Restarted after a pause. | Finance presses **Restart** once a payment or a bigger budget lets the budget check allow it. The campaign returns to the status it had before the pause. If no new payment or budget has been recorded since the pause, the server refuses it with "Restart needs a new payment or a bigger budget since the pause, enough to cover what's booked." | Person (Finance) | Company users: in-app "Campaign resumed", and by email if the company allows notice emails. Staff are not told. |
-| **Ended** (the record's progress line), **Finished** (the Status column on Campaigns > Ended) | The end date has passed. | An approved, active or paused campaign is shown as ended as soon as its end date passes. Nothing is written to the record; every page works it out from the date. | System, by date | Nobody. |
+| **Ended** (the record's progress line), **Finished** (the Status column and Status choice on Campaigns) | The end date has passed. | An approved, active or paused campaign is shown as ended as soon as its end date passes. Nothing is written to the record; every page works it out from the date. | System, by date | Nobody. |
 | **Cancelled** | Stopped for good. | Operations presses **Cancel campaign**. | Person (Operations) | Company users: in-app "Campaign cancelled", and by email if the company allows notice emails. Every open cancellation request for the campaign is closed, with "The campaign has been cancelled." added wherever the conversation has room; active users of the company get **Request resolved** in the app, and by email if the company allows notice emails. Drivers whose jobs are cancelled are not told. |
 
 While a campaign is paused, no job can start and drivers cannot start trips on it, and while it is paused by its budget no job can be offered on it. After the end date, no offer, job start, job cancellation or campaign cancellation is accepted, and none is offered on the campaign record or the driver record.
@@ -873,7 +874,7 @@ While a campaign is paused, no job can start and drivers cannot start trips on i
 
 | Status on screen | What it means | What moves it here | Person or system | Who is told |
 |---|---|---|---|---|
-| **Offered** | Operations offered the job; the driver has not answered. The offer fixes the artwork, the pay terms and an expiry time. | Operations presses **Offer** (campaign Cars tab, Find cars) or **Offer a job** (driver record). | Person (Operations) | The driver: in-app "New job offer" ("You have a new job offer. Open Jobs to accept or decline.") and the same by email. When the driver has a verified phone and current WhatsApp consent for contact about offers on that number, Customer Service also gets a driver contact task on its Contact tab. |
+| **Offered** | Operations offered the job; the driver has not answered. The offer fixes the artwork, the pay terms and an expiry time. | Operations presses **Offer** (campaign Cars tab, Find cars) or **Offer a job** (driver record). | Person (Operations) | The driver: in-app "New job offer" ("You have a new job offer. Open Jobs to accept or decline.") and the same by email. When the driver has a verified phone and current WhatsApp consent for contact about offers on that number, Customer Service also gets a driver contact task in the Inbox (Type **Driver contact**). |
 | **Accepted** | The driver said yes. Next the wrap is fitted and the driver sends installation photos from the app; Compliance reviews them (explained under Compliance). | The driver accepts in the app. | Driver | The driver: in-app "Job accepted" ("Send installation photos."). Staff are not told. |
 | **Declined** | The driver said no. Final. | The driver declines in the app. | Driver | Nobody. The driver's offer notice now reads "Job offer declined". |
 | **Expired** | The offer passed its expiry time unanswered. Final. | Once the expiry time arrives, the offer disappears from the job lists. The five-minute check records it as Expired, and an attempt to act on an overdue offer can record its expiry sooner. | System | Nobody. The driver's offer notice now reads "Job offer expired. There is nothing to do." |
@@ -927,9 +928,9 @@ The driver record shows a progress line with five steps: **Applied**, **Bank che
 
 | Figure | What it counts, exactly | Opens when clicked |
 |---|---|---|
-| **Active campaigns** | Campaigns whose stored status is Active and whose end date has not passed (or that have no end date). Approved campaigns not yet driving and paused campaigns are not counted. | Campaigns > **Active**. That list uses the same rule, so it shows the same campaigns. |
+| **Active campaigns** | Campaigns whose stored status is Active and whose end date has not passed (or that have no end date). Approved campaigns not yet driving and paused campaigns are not counted. | Campaigns with **Status** **Active**. That list uses the same rule, so it shows the same campaigns. |
 | **Cars that drove today**, with the note "of N cars on running jobs" | The big number: different cars that sent at least one location point today (midnight to midnight Nigeria time) on a trip of a running job. The note: different cars on running jobs now. A running job is an Active job on a campaign that is Active, not paused and not past its end date. Both use that one rule, so the first number is a share of the second and never larger. | Nothing: no list of the cars that drove today exists. |
-| **Drivers available** | Drivers at the **Available** stage: approved, login set up, no current job. | Drivers > **Available**. Same rule. |
+| **Drivers available** | Drivers at the **Available** stage: approved, login set up, no current job. | Drivers with **Status** **Available**. Same rule. |
 | **Offers waiting** | Job offers still Offered whose expiry time has not passed (or that have no expiry), on campaigns neither ended nor cancelled. An offer that has not expired on an ended campaign is not counted. | Cars > **Offers**, which lists exactly these offers. |
 
 A figure that cannot be read shows **Unavailable** and opens nothing. A linked figure opens its list even at zero, and looks like a link as on the Overview (underlined amount, arrow, the whole tile clickable).
@@ -952,14 +953,14 @@ Waiting reads "Under an hour", then "5 hours", then "12 days": it is the age of 
 
 *Next 7 days.* Campaigns that are approved, active or paused (and not ended) whose start or end falls between now and seven days from now. Each campaign shows on the day it **Starts** (green chip) or **Ends**, grouped by day in Nigeria time. A campaign about to start shows "N cars booked": its jobs stored as Accepted. A campaign about to end shows "N cars": its cars on running jobs (a paused campaign therefore shows 0). Up to 100 campaigns are read. Campaigns still In review are not shown. Each name opens the campaign record. The empty message is "No campaigns start or end this week."
 
-*Cars to check.* Shown only when there is something. **Inactive 7 days**, "N cars": running jobs (Active, campaign not cancelled or ended) with an open 7 day inactivity flag. **Approval expired**, "N cars": running jobs whose car's approval end date has passed. Each row opens the matching Cars tab, which lists the same jobs. These counts are not part of To do or the menu number.
+*Cars to check.* Shown only when there is something. **Inactive 7 days**, "N cars": running jobs (Active, campaign not cancelled or ended) with an open 7 day inactivity flag. **Approval expired**, "N cars": running jobs whose car's approval end date has passed. Each row opens Cars with the matching **Status** choice, which lists the same jobs. These counts are not part of To do or the menu number.
 
 **Statuses.** None of its own; see the life cycles.
 
 **Actions.** None on this page. Every action is taken on the record a row opens.
 
 **Automatic and by hand.** All figures and lists are worked out when the page opens. Rows leave the list when the work is done elsewhere, or by themselves: a ready job is started by the automatic start within about 5 minutes; a change or cancellation request leaves when its campaign ends or is cancelled. Staff get no notice when a campaign is submitted or a change is requested; the Dashboard's To do list and the menu number are where these appear. Two kinds of work do send Operations an in-app notice: a cancellation request ("Cancellation request: An advertiser asked to cancel a campaign.", opening the campaign) and a new tracking alert (see Cars > Tracking).
-**Links to other pages.** Campaign records (Overview, Changes, Cars), Cars > Tracking, Offers, Inactive 7 days and Approval expired, Campaigns > Active, Drivers > Available.
+**Links to other pages.** Campaign records (Overview, Changes, Cars), Cars > Tracking and Offers, Cars with Status Inactive 7 days or Approval expired, Campaigns with Status Active, Drivers with Status Available.
 **How complete it is.** Complete. On the preview the counts come from seeded demonstration data.
 **Behind the screen.** Page `frontend/src/app/admin/operations/page.tsx`; row sources `frontend/src/app/admin/work-queue.ts` (`sources`, `readOldestAcross`, `trackingAlert`); chip names `frontend/src/lib/staff/workspaces.ts`. Figures `GET /api/v1/admin/operations-summary` (`operations_summary`, `_active_campaigns`, `_cars_drove_today`, `_cars_on_jobs`, `_offers_waiting` in `app/services/staff_overview.py`, with `running_job_clause` and `open_offer_clause` in `app/services/work_sources.py`); counts `GET /api/v1/admin/badge-summary` (`app/services/work_sources.py`: `changes_waiting_clause`, `cancellation_request_clause`, `jobs_to_start_clause`, `inactive_car_clause`, `car_approval_expired_clause`); Next 7 days `GET /api/v1/admin/campaigns?starts_or_ends_within_days=7` (`app/services/campaigns.py`; `job_counts.accepted` and `job_counts.running` from `campaign_matching_facts` in `app/services/list_counts.py`).
 
@@ -968,7 +969,7 @@ Waiting reads "Under an hour", then "5 hours", then "12 days": it is the age of 
 ### Campaigns
 
 *Menu: Operations > Campaigns; address: /admin/campaigns.*
-**What it is for.** Every campaign of every company, by stage, plus the merged list of campaign decisions Operations has to make.
+**What it is for.** Every campaign of every company, whatever its status, plus the merged list of campaign decisions Operations has to make.
 **Who uses it.** Every staff department can read it. The **To decide** tab shows only for people who can approve campaigns or decide changes (Operations and Super Admin).
 
 **Figures.** None. The **To decide** tab carries a count.
@@ -977,22 +978,33 @@ Waiting reads "Under an hour", then "5 hours", then "12 days": it is the age of 
 
 | Tab | Shows | Columns | Order |
 |---|---|---|---|
-| **Active** (default) | Campaigns stored as Active and not past their end date (the same rule as the Dashboard's figure). | **Campaign** (with the company under it when the name does not already contain it), **Progress** ("Day 34 of 91" with a bar), **Dates**, **Cars on jobs** (the campaign's running jobs, the rule of the Overview's "cars on running jobs"; on a phone "N cars on jobs"). | Newest created first. |
+| **Campaigns** (default) | Every campaign, in every status. Search box **Campaign or company**; despite its label it searches campaign names only. Filter **Status** (below). The table caption names the chosen status, for example "Active campaigns". | **Campaign** (with the company under it when the name does not already contain it), **Dates** (on a phone "Runs" and the dates), **Status** (**In review** in gold, **Active** in green, **Cancelled** and **Not approved** in red, the others plain), **Progress** ("Day 34 of 91" with a bar, for active and paused campaigns; a dash for the others), **Cars on jobs** (the campaign's running jobs, the rule of the Overview's "cars on running jobs"; on a phone "N cars on jobs"). | Newest created first; 25 a page. |
 | **To decide** | Campaigns In review, change requests waiting for a decision and cancellation requests, in one list. The count is the sum of the Dashboard's three chips Campaigns to decide, Change requests and Cancellation requests. Table caption "Campaigns to decide". | Campaign, **Request** (**Approval** in gold, **Change**, **Cancellation** in red), **Dates** (a Cancellation row shows a dash), **Waiting** (age, as on the Dashboard). | Oldest first; 25 a page. |
-| **Approved** | Campaigns stored as Approved and not past their end date. | Campaign, Dates, Cars on jobs (0 here, because no job runs on a campaign until it is Active). | Newest created first. |
-| **Paused** | Campaigns stored as Paused and not past their end date. | Campaign, Dates, Cars on jobs (always 0 here, because a paused campaign has no running jobs; its cars show on the record's Cars tab). | Newest created first. |
-| **Ended** | Campaigns whose end date passed while approved, active or paused, plus cancelled campaigns. | Campaign, Dates, **Status** (**Finished**, or **Cancelled** in red). | Newest created first. |
 
-Each tab except To decide has a search box, **Campaign or company**; despite its label it searches campaign names only. A row opens the campaign record; a **Change** row opens its Changes tab; a **Cancellation** row opens the record with the request shown. Campaigns that are Draft or Changes asked have no tab: they are reached from the company record (Customer Service). In review campaigns appear only on To decide. Empty messages: "No campaigns here.", "No campaigns match." (search) and "Nothing to decide."
+The **Status** choices, in the order a campaign moves through them:
 
-**Statuses.** As in the campaign life cycle. The Ended tab says **Finished** where the campaign record's progress line says **Ended**.
+| Choice | Lists |
+|---|---|
+| **All** (default) | Every campaign, drafts and campaigns sent back included. |
+| **Draft** | Campaigns the advertiser is still writing. |
+| **In review** | Campaigns sent to Terrax for a decision (also on To decide). |
+| **Approved** | Campaigns stored as Approved and not past their end date. **Cars on jobs** is 0 here, because no job runs on a campaign until it is Active. |
+| **Active** | Campaigns stored as Active and not past their end date (the same rule as the Dashboard's figure). |
+| **Paused** | Campaigns stored as Paused and not past their end date. **Cars on jobs** is always 0 here, because a paused campaign has no running jobs; its cars show on the record's Cars tab. |
+| **Finished** | Campaigns whose end date passed while approved, active or paused. |
+| **Cancelled** | Cancelled campaigns. |
+| **Not approved** | Campaigns Operations sent back with **Ask for changes** (the campaign record calls them **Changes asked**). |
+
+A row opens the campaign record; a **Change** row opens its Changes tab; a **Cancellation** row opens the record with the request shown. Empty messages: "No campaigns yet.", "No campaigns match." (a search or a status chosen) and "Nothing to decide."
+
+**Statuses.** As in the campaign life cycle. The Status column says **Finished** where the campaign record's progress line says **Ended**, and **Not approved** where the record says **Changes asked**.
 
 **Actions.** None on the list.
 
-**Automatic and by hand.** Campaigns move between tabs by themselves when their end date passes, when the budget check pauses them and when their first job starts.
+**Automatic and by hand.** A campaign's status changes by itself when its end date passes, when the budget check pauses it and when its first job starts.
 **Links to other pages.** The campaign record.
 **How complete it is.** Complete.
-**Behind the screen.** `frontend/src/app/admin/campaigns/page.tsx` (`ToDecide`, `ByStatus`, `readEnded`); `GET /api/v1/admin/campaigns` and `GET /api/v1/admin/campaigns/pending-review` (`app/api/v1/campaigns.py`, list in `app/services/campaigns.py`); change requests `GET /api/v1/admin/campaign-change-requests/pending?status=pending_admin`; cancellation requests `GET /api/v1/admin/complaints?queue=with_operations`; job counts `campaign_matching_facts` in `app/services/list_counts.py`.
+**Behind the screen.** `frontend/src/app/admin/campaigns/page.tsx` (`ToDecide`, `ByStatus`); `GET /api/v1/admin/campaigns` and `GET /api/v1/admin/campaigns/pending-review` (`app/api/v1/campaigns.py`, list in `app/services/campaigns.py`); change requests `GET /api/v1/admin/campaign-change-requests/pending?status=pending_admin`; cancellation requests `GET /api/v1/admin/complaints?queue=with_operations`; job counts `campaign_matching_facts` in `app/services/list_counts.py`.
 
 ---
 
@@ -1045,7 +1057,7 @@ A table **Cars on this campaign**, 25 a page, with a **Which cars** filter: **Cu
 | **Car** | The plate. |
 | **Job** | The job's status chip (**Offered**, **Accepted**, **Active**, **Declined**, **Expired**, **Cancelled**, **Ended**), plus a red **Inactive 7 days** chip when the job has an open inactivity flag. |
 | **Trips under review** | Shown only when a car on the page has a trip under review. The number of open trip checks on this job; when there is exactly one, Compliance and Customer Service can click it to open the trip review (explained under Compliance). |
-| **Actions** | The buttons below. |
+| **Action** | The buttons below. |
 
 | Action | Offered to | When it is offered | What happens | Messages | Undo |
 |---|---|---|---|---|---|
@@ -1102,28 +1114,40 @@ The campaign's history of staff and system actions, newest first, 25 a page.
 ### Drivers
 
 *Menu: Operations > Drivers, and Compliance > Drivers; address: /admin/drivers.*
-**What it is for.** Every driver, by stage, and the way in to add a driver.
+**What it is for.** Every driver, with their stage, and the way in to add a driver.
 **Who uses it.** All staff can read it. **Add driver** and **Send link** show for Operations.
 
-**Lists and tabs** (tabs titled for screen readers "Driver stage"; no counts on the tabs)
+**Lists and tabs.** One table of every driver, whatever the stage. Search box **Name, phone or email** (it also matches the city) (with **Search**) and filter **Status**, which applies at once; they work together. **Clear** appears when either is set. The table caption names the chosen status, for example "Available drivers".
 
-| Tab | Shows | Columns |
-|---|---|---|
-| **Applied** (default) | Drivers with a pending application, or added by staff with no application yet. | **Driver**, **Phone**, **City**, **Applied** (the date the driver's profile was made). |
-| **Approved** | Approved drivers whose login is not set up yet. | Driver, Phone, **Login** ("Link sent date", "Link expired" or "Not set up"), **Actions**. |
-| **Available** | Approved, login set up, no current job. | Driver, Phone, City. |
-| **On a job** | Drivers with an approved profile and an accepted or active job on a campaign that has neither ended nor been cancelled. A paused campaign still counts, and a driver whose login is turned off can still be listed. | Driver, **Campaign** (opens the campaign's Cars tab), **Car**, **Since** (the job's start date, or "Not started" for an accepted job). |
-| **Suspended** | Driver status Suspended. | Driver, Phone, **Last change** (the date the driver's profile was last changed, which is not necessarily the suspension date; on a phone row "Last change" and the date). |
-| **Not approved** | Driver status Not approved. | Driver, Phone, **Last change** (as on Suspended). |
+| Status choice | Lists |
+|---|---|
+| **All** (default) | Every driver, including drivers at the **Not available** stage. |
+| **Applied** | Drivers with a pending application, or added by staff with no application yet. |
+| **Approved** | Approved drivers whose login is not set up yet. |
+| **Available** | Approved, login set up, no current job. |
+| **On a job** | Drivers with an approved profile and an accepted or active job on a campaign that has neither ended nor been cancelled. A paused campaign still counts, and a driver whose login is turned off can still be listed. |
+| **Suspended** | Drivers whose status is Suspended. |
+| **Not approved** | Drivers whose status is Not approved. |
 
-Search: **Name, phone or email** (it also matches the city), within the selected tab. Order: newest added first, 25 a page. A name opens the driver record. Drivers at the **Not available** stage appear in no tab. Empty messages: "No drivers here." and "No drivers match."
+**Suspended** and **Not approved** choose by the driver's status, the others by the stage, so a driver whose login was suspended or turned down while the application is still open is listed under both Applied and Suspended (or Not approved).
+
+| Column | What it shows |
+|---|---|
+| **Driver** | The name; opens the driver record. |
+| **Phone** | The phone number, or a dash. |
+| **City** | The service city, or a dash. |
+| **Status** | The stage as a chip (**Applied** in gold, **Available** and **On a job** in green, **Suspended** and **Not approved** in red, the others plain), with a second line where the chip does not say everything: "Suspended" or "Not approved" when the driver's status says so but the stage does not (an application still open); "Since <day>" (the day the driver's profile was made) for Applied; and for Approved the login: "Link sent <day>", "Link expired" or "Not set up". |
+| **Campaign** | The driver's current job: the campaign (opens the campaign's Cars tab), with the plate and "Since <day>" (the job's start) or "Not started" (an accepted job) under it. A dash with no current job. |
+| **Action** | **Send link** or **Resend link**, for Operations (below). Left out when no row on the page offers it. |
+
+Order: newest added first, 25 a page. Empty messages: "No drivers yet." and "No drivers match." (a search or a status chosen).
 
 **Actions**
 
 | Action | Offered to | When it is offered | What happens | Messages | Undo |
 |---|---|---|---|---|---|
 | **Add driver** | Operations | Always. | Opens Add driver. | | |
-| **Send link** / **Resend link** ("Send a setup link to [driver]?" or "Send a new setup link to [driver]?", showing the email; confirm **Send link**) | Operations | Approved tab, for a driver with an application whose login is not set up and whose link has not been used. It reads Send link when no link was ever sent (for example email was not working at approval). | Emails a new set-up link (works once, for 24 hours); any earlier link stops working. | "Setup link sent to [driver]". | Send again. |
+| **Send link** / **Resend link** ("Send a setup link to [driver]?" or "Send a new setup link to [driver]?", showing the email; confirm **Send link**) | Operations | On an Approved driver with an application whose login is not set up and whose link has not been used. It reads Send link when no link was ever sent (for example email was not working at approval). | Emails a new set-up link (works once, for 24 hours); any earlier link stops working. | "Setup link sent to [driver]". | Send again. |
 
 **Links to other pages.** Driver record; campaign Cars tab.
 **How complete it is.** Complete.
@@ -1167,7 +1191,7 @@ An **Identity** panel with the review chip (**Not sent**, **For review**, **Appr
 
 #### Cars tab
 
-A table **Cars**: **Plate**, **Car** (make, model, year, colour), **Status** (**Active**, **Waiting for approval**, **Suspended**, **Retired**), **Approved until**, and for Operations **Actions**. An **Add car** button sits above the table when Add car is offered in the header.
+A table **Cars**: **Plate**, **Car** (make, model, year, colour), **Status** (**Active**, **Waiting for approval**, **Suspended**, **Retired**), **Approved until**, and for Operations **Action**. An **Add car** button sits above the table when Add car is offered in the header.
 
 | Action (pop-up) | Offered to | When offered | What happens | Messages | Undo |
 |---|---|---|---|---|---|
@@ -1179,11 +1203,11 @@ When a car has two actions they show as two small buttons (with the plate in the
 
 #### Jobs tab
 
-Every job of the driver, 25 a page, in a table **Jobs**: **Campaign** (opens the campaign's Cars tab), **Car**, **Status** (**Offered**, **Accepted**, **Active**, **Declined**, **Expired**, **Cancelled**, and **Ended** for an offered, accepted or running job whose campaign's end date has passed), **Offered**, **Started**, **Ended** (the date the job was left or cancelled), and for Operations **Actions**: **Withdraw offer** on Offered jobs and **Cancel job** on Accepted and Active jobs, exactly as on the campaign Cars tab. An Ended job has no actions.
+Every job of the driver, 25 a page, in a table **Jobs**: **Campaign** (opens the campaign's Cars tab), **Car**, **Status** (**Offered**, **Accepted**, **Active**, **Declined**, **Expired**, **Cancelled**, and **Ended** for an offered, accepted or running job whose campaign's end date has passed), **Offered**, **Started**, **Ended** (the date the job was left or cancelled), and for Operations **Action**: **Withdraw offer** on Offered jobs and **Cancel job** on Accepted and Active jobs, exactly as on the campaign Cars tab. An Ended job has no actions.
 
 #### Trips tab
 
-Two figures in a band titled **Pay**: **To pay** (the driver's pay that can go into the next payment run) and **Paid** (paid out so far); both are defined under Finance. Then a table **Trips**, newest first, 25 a page: **Date** (the trip's start day), **Campaign** (opens the campaign record), **Pay** (the trip's final pay), **Review** (the trip check, if any: **For review**, **Problem confirmed**, **Cleared**; Compliance and Customer Service can click it to open the trip review, explained under Compliance), and for Finance **Actions** with **Deduct**.
+Two figures in a band titled **Pay**: **To pay** (the driver's pay that can go into the next payment run) and **Paid** (paid out so far); both are defined under Finance. Then a table **Trips**, newest first, 25 a page: **Date** (the trip's start day), **Campaign** (opens the campaign record), **Pay** (the trip's final pay), **Review** (the trip check, if any: **For review**, **Problem confirmed**, **Cleared**; Compliance and Customer Service can click it to open the trip review, explained under Compliance), and for Finance **Action** with **Deduct**.
 
 **Deduct** pop-up ("Deduct from this trip"):
 
@@ -1228,24 +1252,44 @@ The driver's history of staff and system actions, newest first, 25 a page.
 
 ### Cars
 
-*Menu: Operations > Cars, and Compliance > Cars (which opens on **Approval expired**); address: /admin/cars.*
+*Menu: Operations > Cars, and Compliance > Cars (which opens with **Status** set to **Approval expired**); address: /admin/cars.*
 **What it is for.** Every car, and the job problems Operations watches: tracking alerts, jobs that have not started, offers not yet answered, cars not driving, and expired car approvals.
 **Who uses it.** All staff can read it. Operations marks tracking alerts followed up and starts and cancels jobs. There is no page for one car: a plate opens its driver's Cars tab.
 
-**Lists and tabs** (a count shows on every tab except All, and only when above 0)
+**Lists and tabs** (a count shows on every tab except Cars, and only when above 0)
 
 | Tab | A row is | Columns | The count means |
 |---|---|---|---|
-| **All** (default) | A car. Search **Plate or driver**; filter **Status**: **All**, **Active**, **Waiting for approval**, **Suspended**, **Retired**. | **Car** (plate, then make, model and colour; opens the driver's Cars tab), **Driver**, **Campaign** (the car's current job, accepted or running, on an open campaign, with "Since date" or "Not started"; or "No campaign"), **Status**, **Approved until**. | No count. |
+| **Cars** (default) | A car, or, under the two job choices of **Status**, a running job (below). | **Car**, **Driver**, **Campaign**, **Status**, **Approved until**, **Action** (below). | No count. |
 | **Tracking** | First, any other open Operations alert as a panel; then the panel **Trips not reporting**, with the open "trips have not ended properly" alert and its **Mark followed up** button when there is one. The table lists trips still running with no location for 30 minutes, or ended but not closed after the grace period, whether or not an alert is open. | **Driver** (opens the driver's Trips tab), **Car**, **Campaign**, **Started**, **Last location** ("2 hours ago", or "None"). | Open Operations tracking alerts (usually 0 or 1), not the number of trips. |
-| **Jobs to start** | A job in the Dashboard's Jobs to start. | **Campaign** (opens its Cars tab), **Driver**, **Car**, **Photos approved**, **Waiting on** (green **Ready to start**, or the blocker), **Actions** (**Start job** when ready). | The same count as the Dashboard's chip. |
-| **Offers** (table "Offers waiting for an answer") | An offer not yet answered: Offered, its expiry time not passed (or none), on a campaign neither ended nor cancelled, across all campaigns. | **Driver** (opens the driver's Jobs tab), **Car** (plate), **Campaign** (opens its Cars tab), **Sent**, **Expires**, **Actions** (**Withdraw offer**, for staff who can manage jobs, as on the campaign's Cars tab). 25 a page. | The same rule as the Dashboard's **Offers waiting**, so the two always match. |
-| **Inactive 7 days** (table "Cars inactive for 7 days") | A running job with an open 7 day inactivity flag. | Car, Driver (opens the driver record), Campaign, **Last drove** ("41 days ago", or "Not driven since the job started"), **Actions** (**Cancel job**). | The same as the Dashboard's Cars to check row. |
-| **Approval expired** (table "Cars whose approval expired") | A running job whose car's approval end date has passed. | Car, Driver, Campaign, **Expired on**, **Actions** (**Cancel job**). | The same. |
+| **Jobs to start** | A job in the Dashboard's Jobs to start. | **Campaign** (opens its Cars tab), **Driver**, **Car**, **Photos approved**, **Waiting on** (green **Ready to start**, or the blocker), **Action** (**Start job** when ready). | The same count as the Dashboard's chip. |
+| **Offers** (table "Offers waiting for an answer") | An offer not yet answered: Offered, its expiry time not passed (or none), on a campaign neither ended nor cancelled, across all campaigns. | **Driver** (opens the driver's Jobs tab), **Car** (plate), **Campaign** (opens its Cars tab), **Sent**, **Expires**, **Action** (**Withdraw offer**, for staff who can manage jobs, as on the campaign's Cars tab). 25 a page. | The same rule as the Dashboard's **Offers waiting**, so the two always match. |
+
+**The Cars tab.** A search box (with **Search**) and the filter **Status**, which applies at once, work together; **Clear** appears when either is set. The search box reads **Plate, make or model** on a list of cars, and **Plate, driver or campaign** under the two job choices.
+
+| Status choice | Lists | Order |
+|---|---|---|
+| **All** (default) | Every car. | Newest added first. |
+| **Active**, **Suspended**, **Retired** | Cars in that status. | Newest added first. |
+| **Waiting for approval** | Cars ready for Compliance to review: the same cars as Reviews with Type **Cars**. A car still waiting on its driver or its documents shows the chip under **All** but is not listed here. | Most recently sent for review first. |
+| **Approval ends in 14 days** | Active cars whose approval ends after now and within the next 14 days. | Soonest end first. |
+| **Approval expired** | Running jobs whose car's approval end date has passed. The choice shows their number in brackets when above 0, for example "Approval expired (2)". | |
+| **Inactive 7 days** | Running jobs with an open 7 day inactivity flag. The choice shows their number in the same way. | |
+
+The numbers on the two job choices count every such job, whatever the search, and are the same counts as the Dashboard's Cars to check rows. All lists page 25 at a time.
+
+| Column | On a car row | On a job row (Approval expired, Inactive 7 days) |
+|---|---|---|
+| **Car** | The plate (opens the driver's Cars tab), with make, model and colour under it. | The plate. |
+| **Driver** | The driver's name. | The driver's name; opens the driver record. |
+| **Campaign** | The car's current job, accepted or running, on an open campaign (opens the campaign's Cars tab), with "Since <day>" or "Not started" under it; or "No campaign". | The job's campaign; opens its Cars tab. |
+| **Status** | The car's status chip: **Active** (green), **Waiting for approval** (gold), **Suspended** (red), **Retired**. | **Approval expired** (red), or **Inactive 7 days** (gold) with "Last drove 41 days ago" or "Not driven since the job started" under it. |
+| **Approved until** | The car's approval end date (on a phone "Approved until" and the date), or a dash. | Under Approval expired, the car's approval end date that has passed; under Inactive 7 days, a dash. |
+| **Action** | Nothing (the column is left out on a list of cars). | **Cancel job**, for staff who can manage jobs. |
 
 The Tracking tab carries two measures, and a note on it says which is which: "The number on this tab counts open tracking alerts. The table lists every trip not reporting its location now, whether or not an alert names it."
 
-Empty messages: "No cars yet." / "No cars match.", "Every trip is reporting its location.", "No jobs waiting to start.", "No offers waiting for an answer.", "Every car on a job is driving.", "No expired approvals."
+Empty messages: "No cars yet.", "No cars match." (a search, or a car status chosen), "No approvals end in the next 14 days.", "No expired approvals.", "Every car on a job is driving.", "Every trip is reporting its location.", "No jobs waiting to start.", "No offers waiting for an answer."
 
 **Statuses.** Car statuses as in the car life cycle. Tracking alert wording: Operations owns only "N trips have not ended properly" ("No location for 30 minutes, or not closed after ending"). The two GPS alerts, "GPS check is not working" ("It could not read location updates, so GPS health is unknown") and "N location updates refused" ("A quarter or more of updates in 15 minutes"), belong to Super Admin and are explained under Administration > System; they do not appear on this tab.
 
@@ -1256,7 +1300,7 @@ Empty messages: "No cars yet." / "No cars match.", "Every trip is reporting its 
 | **Mark followed up** (pop-up "Mark followed up") | Operations | On each open Operations tracking alert. | **What did you do about it?** (required, 3 to 500 characters). Closes the alert with the note, as Mark followed up does for Finance's and Super Admin's alerts. The tracking check runs every 5 minutes but raises at most one such alert per calendar day (UTC), so after it is marked followed up no new alert appears until the next day even if trips are still not reporting; the trips stay in the table either way. | "Marked followed up". | No. |
 | **Start job** | Operations | Jobs to start, when ready. | As on the campaign Cars tab. | "Job started". | Cancel job. |
 | **Withdraw offer** ("Withdraw this offer?") | Operations | Every row on Offers. | **Reason** (required). As on the campaign Cars tab: the offer becomes Cancelled and leaves the tab and the Offers waiting figure. | "Offer withdrawn". | No; send a new offer. |
-| **Cancel job** ("Cancel this job?") | Operations | Every row on Inactive 7 days and Approval expired. | **Reason** (required). As on the campaign Cars tab. | "Job cancelled". | No. |
+| **Cancel job** ("Cancel this job?") | Operations | Every row under the Status choices Inactive 7 days and Approval expired. | **Reason** (required). As on the campaign Cars tab. | "Job cancelled". | No. |
 
 **Automatic and by hand.**
 - *Tracking alert:* raised by the tracking check (every 5 minutes) when any trip is not reporting. Operations staff get an in-app notice, opening the Operations Dashboard, whose words are the generic payout alert text "Automatic payout needs attention" (see the gaps).
@@ -1265,11 +1309,11 @@ Empty messages: "No cars yet." / "No cars match.", "Every trip is reporting its 
 - *Jobs to start:* the automatic start (every 5 minutes) starts ready jobs; the rest stay listed with their blocker.
 **Links to other pages.** Driver records (Cars, Trips tabs), campaign records (Cars tab).
 **How complete it is.** Complete.
-**Behind the screen.** `frontend/src/app/admin/cars/page.tsx` (`AllCars`, `Tracking`, `JobsToStart`, `Offers`, `JobsWithProblem`); `GET /api/v1/admin/vehicles`; `GET /api/v1/admin/campaign-assignments?attention=jobs_to_start|inactive_car|car_approval_expired` and `?scope=open_offers` (clauses in `app/services/work_sources.py`, `open_offer_clause` for Offers); trips not reporting `stale_trip_clause`, `list_trips_not_reporting` in `app/services/business_health.py`; alerts `raise_alert` in `app/services/automatic_payouts.py`, owner `alert_department` in `app/core/staff_access.py`; resolve `POST /api/v1/admin/payouts/automatic/alerts/{id}/resolve` (`followUpAlertAction` in `frontend/src/app/admin/alert-actions.ts`); inactivity `app/services/assignment_activity.py`.
+**Behind the screen.** `frontend/src/app/admin/cars/page.tsx` (`CarList`, `carRow`, `jobRow`, `Tracking`, `JobsToStart`, `Offers`); `GET /api/v1/admin/vehicles` (with `approval_ends_within_days=14` for Approval ends in 14 days, `list_admin_vehicles` in `app/services/vehicles.py`); `GET /api/v1/admin/campaign-assignments?attention=jobs_to_start|inactive_car|car_approval_expired` and `?scope=open_offers` (clauses in `app/services/work_sources.py`, `open_offer_clause` for Offers); trips not reporting `stale_trip_clause`, `list_trips_not_reporting` in `app/services/business_health.py`; alerts `raise_alert` in `app/services/automatic_payouts.py`, owner `alert_department` in `app/core/staff_access.py`; resolve `POST /api/v1/admin/payouts/automatic/alerts/{id}/resolve` (`followUpAlertAction` in `frontend/src/app/admin/alert-actions.ts`); inactivity `app/services/assignment_activity.py`.
 
 ## 7. Compliance
 
-Compliance decides whether the people, cars, artwork and installations on Cardvert are genuine and acceptable, and whether trips the system thinks look wrong should be paid. All of that work waits in one list, **Reviews**. The Compliance menu has three items: **Reviews**, **Drivers** (the driver list Operations also uses, where Compliance suspends and restores drivers) and **Cars** (the car list, opening on **Approval expired**, the expired car approvals Compliance follows). Drivers and Cars add no page and no permission: they are the shared pages explained under Operations. Only Reviews carries a number, the total of everything waiting there, and that is also Compliance's number on the Super Admin's list and in the switcher.
+Compliance decides whether the people, cars, artwork and installations on Cardvert are genuine and acceptable, and whether trips the system thinks look wrong should be paid. All of that work waits in one list, **Reviews**. The Compliance menu has three items: **Reviews**, **Drivers** (the driver list Operations also uses, where Compliance suspends and restores drivers) and **Cars** (the car list, opening with **Status** set to **Approval expired**, the expired car approvals Compliance follows). Drivers and Cars add no page and no permission: they are the shared pages explained under Operations. Only Reviews carries a number, the total of everything waiting there, and that is also Compliance's number on the Super Admin's list and in the switcher.
 
 A review record is always one stage of one thing, never a whole driver or a whole campaign:
 
@@ -1295,36 +1339,37 @@ Words used in this part:
 **What it is for.** The one list of everything waiting for a Compliance decision, oldest first, so nothing is missed. Each row opens its review page, where the decision is made.
 **Who uses it.** Compliance and Super Admin. Anyone else who opens the address sees the page "This belongs to Compliance". (Customer Service can open the trip review pages only, to answer disputes; see Trip review.)
 
-**Figures** (the number on each tab; a tab with nothing waiting shows no number)
+**Figures** (the number in brackets after each **Type** choice, for example "Trips (6)"; it is left out when the counts could not be read)
 
-| Figure | What it counts, exactly | Opens when clicked |
+| Figure | What it counts, exactly | Opens when chosen |
 |---|---|---|
-| **All** | The sum of the five counts below. The same number sits beside **Reviews** in the menu. | The All tab |
-| **Drivers** | Drivers not finally rejected whose newest identity and bank submission is waiting for a decision and whose bank account Finance has already checked. | The Drivers tab |
-| **Cars** | Cars waiting for approval whose newest document submission is waiting for a decision, for drivers not finally rejected. | The Cars tab |
-| **Artwork** | Artwork files waiting for review on campaigns that are neither cancelled nor ended. | The Artwork tab |
-| **Installations** | Installation photo sets waiting for review on jobs that are accepted or running, on campaigns that are neither cancelled nor ended. | The Installations tab |
-| **Trips** | Trips (not flags) with at least one open flag. A trip with two open flags counts once. | The Trips tab |
+| **All** | The sum of the five counts below. The same number sits beside **Reviews** in the menu. | Every kind |
+| **Drivers** | Drivers not finally rejected whose newest identity and bank submission is waiting for a decision and whose bank account Finance has already checked. | Drivers only |
+| **Cars** | Cars waiting for approval whose newest document submission is waiting for a decision, for drivers not finally rejected. | Cars only |
+| **Artwork** | Artwork files waiting for review on campaigns that are neither cancelled nor ended. | Artwork only |
+| **Installations** | Installation photo sets waiting for review on jobs that are accepted or running, on campaigns that are neither cancelled nor ended. | Installations only |
+| **Trips** | Trips (not flags) with at least one open flag. A trip with two open flags counts once. | Trips only |
 
-Each tab's list is read with the same rule as its count, so the number and the list agree. On the preview on 7 Dec the tabs read All 11, Drivers (none), Cars 1, Artwork 2, Installations 2, Trips 6.
+Each kind's list is read with the same rule as its count, so the number and the list agree. On the preview on 7 Dec the counts read All 11, Drivers 0, Cars 1, Artwork 2, Installations 2, Trips 6.
 
 **Lists and tabs**
 
-- Tabs: **All** (the default), **Drivers**, **Cars**, **Artwork**, **Installations**, **Trips**. They are views of one list. There is no search. The Trips tab alone has a filter, **Which trips**: **All** or **Late**. Late keeps only trips with an open flag raised 7 or more days ago, chosen by the server before paging, so its total equals the Overview's "suspicious trips past the 7-day review", which opens it. Empty under Late: "No trip is past its review."
+- One table, with no tabs and no search. The filter **Type** (**All**, the default, **Drivers**, **Cars**, **Artwork**, **Installations**, **Trips**) applies at once. With **Trips** chosen a second filter appears, **Due**: **All** or **Late**. Late keeps only trips with an open flag raised 7 or more days ago, chosen by the server before paging, so its total equals the Overview's "suspicious trips past the 7-day review", which opens it. Empty under Late: "No trip is past its review."
 - A row is one review record. All rows are oldest first, 25 a page, with page controls. On **All** the five kinds are merged into one list by the time each started waiting.
-- The list is headed "Everything waiting" on All, or "<Kind> waiting for review" on one kind. With nothing waiting it reads "Nothing waiting."
+- The table is captioned "Everything waiting" on All, or "<Kind> waiting for review" on one kind. With nothing waiting it reads "Nothing waiting."
 - Columns:
-  - **Name**: the driver's name for drivers, cars, installations and trips; the artwork's name for artwork ("Artwork" when it has none), so every kind names its subject first (on the Artwork tab the column is headed **Artwork**). Clicking it opens the review page.
-  - **Type** on All, **Details** on one kind. On All it shows the kind (**Driver**, **Car**, **Artwork**, **Installation**, **Suspicious trip**) with the detail under it. The detail is "Application" or "Renewal" for a driver; plate, make and model for a car; the campaign, and the company when the campaign name does not already contain it, for artwork; the campaign for an installation; the campaign and "Trip <day>" for a trip.
+  - **Name**: the driver's name for drivers, cars, installations and trips; the artwork's name for artwork ("Artwork" when it has none), so every kind names its subject first. Clicking it opens the review page.
+  - **Type**: the kind (**Driver**, **Car**, **Artwork**, **Installation**, **Suspicious trip**), on every choice.
+  - **Details**: "Application" or "Renewal" for a driver; plate, make and model for a car; the campaign, and the company when the campaign name does not already contain it, for artwork; the campaign for an installation; the campaign and "Trip <day>" for a trip.
   - **Waiting**: how long it has waited, for example "3 days". It counts from the driver's or car's newest submission, the artwork's first upload, the photos being sent, or the trip's oldest open flag being raised.
-  - **Due** (Trips only; the other kinds have no due date, so All and the other tabs have no Due column): the review date, 7 days after the flag was raised (for example "Fri 11 Dec"), or once that date has passed "N days late" in red, counted in whole days and never less than 1. On the preview one trip read "23 days late".
+  - **Due** (with Type **Trips** only; the other kinds have no due date, so no other choice has a Due column): the review date, 7 days after the flag was raised (for example "Fri 11 Dec"), or once that date has passed "N days late" in red, counted in whole days and never less than 1. On the preview one trip read "23 days late".
 - On a phone each row stacks and the cells read "Waiting 53 days" and "Due Fri 11 Dec".
 
 **Statuses.** None on this page. A row leaves the list when it is decided, when the driver or advertiser withdraws or replaces it, or (artwork and installations only) when its campaign is cancelled or ends, or its job is cancelled.
 
 **Actions.** None on the list.
 
-**Automatic and by hand.** The lists fill by themselves as drivers, advertisers and the trip checks send work in. Every decision is a person's. The only automatic step after a row arrives is the trip escalation: 7 days after a flag is raised, the every 5 minutes schedule marks it escalated in the record's history. Nobody is told and nothing on this page changes except the red "late" and the trip's place under the Late filter.
+**Automatic and by hand.** The lists fill by themselves as drivers, advertisers and the trip checks send work in. Every decision is a person's. The only automatic step after a row arrives is the trip escalation: 7 days after a flag is raised, the every 5 minutes schedule marks it escalated in the record's history. Nobody is told and nothing on this page changes except the red "late" and the trip's place under **Due** **Late**.
 **Links to other pages.** Each row opens its review page below.
 **How complete it is.** Complete. On the preview the records are seeded demonstration data.
 **Behind the screen.** Page `frontend/src/app/admin/compliance/page.tsx`; lists `readReviews` in `frontend/src/app/admin/compliance/queue.ts`, which call `GET /api/v1/admin/drivers?review=person`, `GET /api/v1/admin/vehicles?status=pending&oldest_first=true`, `GET /api/v1/admin/creatives/pending-review`, `GET /api/v1/admin/installation-evidence/pending` and `GET /api/v1/admin/fraud-flags?unresolved_only=true&group_by_trip=true&oldest_first=true` (with `late=true` for the Late filter, `trip_review_late_clause` in `app/services/work_sources.py`, the Overview's rule). Counts from the work sources `people`, `cars`, `artwork`, `photos`, `trips` in `app/services/work_sources.py` (`person_review_ready_clause`, `car_review_ready_clause`, `artwork_waiting_clause`, `photos_waiting_clause`). Escalation `escalate_fraud_flag_if_due` in `app/services/earnings_release.py`, run by `sweep_earnings_release_reviews` in `app/jobs/worker.py`.
@@ -1333,7 +1378,7 @@ Each tab's list is read with the same rule as its count, so the number and the l
 
 ### The parts every review page shares
 
-- **Top line.** The Back link returns to the page the person came from, as they left it (see [Going back from a record](#going-back-from-a-record)); opened directly, it is "‹ **Reviews**" on that kind's tab for Compliance and Super Admin, and "‹ **Inbox**" for Customer Service on a trip review. Beside it, for Compliance and Super Admin, the place in that kind's list, for example "2 of 5", with arrows to the previous and next record of the same kind. Customer Service on a trip review sees no place and no arrows.
+- **Top line.** The Back link returns to the page the person came from, as they left it (see [Going back from a record](#going-back-from-a-record)); opened directly, it is "‹ **Reviews**" with **Type** set to that kind for Compliance and Super Admin, and "‹ **Inbox**" for Customer Service on a trip review. Beside it, for Compliance and Super Admin, the place in that kind's list, for example "2 of 5", with arrows to the previous and next record of the same kind. Customer Service on a trip review sees no place and no arrows.
 - **Title.** The driver's name (driver, installation and trip reviews), the car's plate, or the artwork's name. On installation and trip reviews the name links to the driver record. Beside it a gold chip names the kind, with "Waiting 3 days"; "Renewal ·" or "Version 2 ·" is added where it applies. The trip review shows the chip without the waiting time.
 - **Two columns.** The evidence on the left, the facts to compare and the decision on the right. On a phone they stack.
 - **Decision bar** at the bottom, kept in view, with one status line saying what is still needed (for example "Show the documents to decide.") and the buttons.
@@ -1398,7 +1443,7 @@ Each tab's list is read with the same rule as its count, so the number and the l
 There is no final rejection of a car.
 
 **Statuses.** The gold **Car** chip; "Renewal ·" is added whenever the car's documents have been sent more than once.
-**Automatic and by hand.** Every 5 minutes the system ends each car approval whose end date has passed: the car goes back to waiting for approval and, if it was the driver's only approved car, the driver is no longer approved. Nobody is told. The driver must send new documents, which come back here. A running job on such a car shows on Operations > Cars > **Approval expired**, where only Operations can act.
+**Automatic and by hand.** Every 5 minutes the system ends each car approval whose end date has passed: the car goes back to waiting for approval and, if it was the driver's only approved car, the driver is no longer approved. Nobody is told. The driver must send new documents, which come back here. A running job on such a car shows on Cars with **Status** **Approval expired**, where only Operations can act.
 **Links to other pages.** The driver's name opens the driver record. "Open driver" in the empty state opens the driver record's Cars tab.
 **How complete it is.** Complete.
 **Behind the screen.** Page `frontend/src/app/admin/compliance/cars/[vehicleId]/page.tsx`; action `decideCarAction` in `frontend/src/app/admin/compliance/actions.ts`; route `POST /api/v1/admin/drivers/{driver_profile_id}/vehicles/{vehicle_id}/submissions/{submission_id}/decision` (`review_application_vehicle`, `approval_valid_until` in `app/services/vehicle_onboarding.py`); expiry `expire_due_vehicle_approvals`, run by `sweep_vehicle_approval_expiries` in `app/jobs/vehicle_approvals.py`.
@@ -1496,7 +1541,7 @@ The server refuses a decision when the campaign is cancelled or ended, or the jo
 **What a second flag on the same trip means.** Each flag is a separate reason and needs its own decision. Reviews counts and lists the trip once and opens its oldest open flag. While another flag on the trip is open, the review page says so before the decision, with a gold chip "1 more flag on this trip" (or "N more flags on this trip") and "It shows in Reviews once this one is decided." ("They show…" for several). It counts the trip's other open flags: the flag being reviewed is left out while it is open. When that flag is decided the trip stays in Reviews, now opening the next open flag. The trip's pay stays held while any of its flags is open or confirmed: clearing one flag releases nothing while another is still open, and confirming any one flag keeps the pay held whatever is decided on the others.
 
 **Cancelled and ended campaigns.** A flagged trip on a cancelled or ended campaign stays in
-Reviews > Trips and is decided here in the same way: its pay is held until it is.
+Reviews (Type **Trips**) and is decided here in the same way: its pay is held until it is.
 
 **What each decision does to the driver's pay, in short.** Open: held. Cleared on the last open flag, with none confirmed: released once the trip's checks are up to date and any release time has arrived, then paid by Finance by hand. Confirmed: held for good. While a driver has any unanswered dispute, none of that driver's pay (on any trip) is sent by the automatic run; it shows in Finance's To pay with the reason "Open trip dispute" until Customer Service replies.
 
@@ -1514,7 +1559,7 @@ The campaign record and the driver record are explained in the Operations part; 
 - **Driver record.** Compliance reads every tab. It can press **Review** (opens the driver or car review when one is waiting), **Suspend driver** (approved drivers) and **Restore driver** (suspended drivers). On the Trips tab the **Review** column opens each flagged trip's review, open or decided. Everything else is Operations' or Finance's.
 - **Campaign record.** Compliance reads every tab. On the Artwork tab, artwork waiting for review has a **Review** button; on the Cars tab, **Review photos** and a single trip under review link to their review pages. It cannot download reports or take any campaign action.
 - **Drivers list.** Read only; a name opens the driver record, where Compliance suspends and restores.
-- **Cars list.** Read only. Compliance's menu opens it on **Approval expired**; it has no decision button there (renewing an approval is a car review).
+- **Cars list.** Read only. Compliance's menu opens it with **Status** set to **Approval expired**; it has no decision button there (renewing an approval is a car review).
 - **Company record.** Read only. Its Back link returns to the page Compliance came from, or, opened directly, to Reviews (Companies is not Compliance's page).
 
 ---
@@ -1762,8 +1807,8 @@ Example: choosing Ifeanyi Nwosu (₦2,816.24) and Kemi Balogun (₦749.55) on th
 
 *Address: ?tab=paid.*
 **What it is for.** Payments the bank confirmed, and payments on their way.
-- Filters: **Status** (**Paid** or **Sending**), **Month** (**All**, **This month**, **Last month**; Paid only, by the day the bank's confirmation was recorded), search box **Driver**. The toolbar is labelled **Find payments**. A driver can also arrive in the address.
-- Table **Payments the bank confirmed** (Paid) or **Payments on their way** (Sending). A row is one transfer. Columns: **Driver** (opens the driver's Payments tab), **For** (campaign and trip day), **Paid** (the day the bank confirmed) or **Sent** (the day the payment was approved; "Not yet" if not approved), **By** ("Automatic" or the person who paid), **Amount**. Paid: newest confirmation first.
+- Filters: **Status** (**Paid** or **Sending**), **Month** (**All**, **This month**, **Last month**; Paid only, by the day the bank's confirmation was recorded), search box **Driver** (with **Search**); the dropdowns apply at once. The toolbar is labelled **Find payments**. A driver can also arrive in the address.
+- Table **Payments the bank confirmed** (Paid) or **Payments on their way** (Sending). A row is one transfer. Columns: **Driver** (opens the driver's Payments tab), **For** (campaign and trip day), **Paid** (the day the bank confirmed) or **Sent** (the day the payment was approved; "Not yet" if not approved), **By** ("Automatic" or the person who paid), **Status** (chip **Paid** in green or **Sending** in gold), **Amount**. Paid: newest confirmation first.
 - Empty: "No payments.", "No payments in this month." or "No match for …".
 
 #### Problems tab
@@ -1804,15 +1849,15 @@ Action: **Mark followed up**. Empty: "No other problems." Each new alert also se
 
 *Address: ?tab=corrections.*
 **What it is for.** Correcting a campaign day's driver pay after the facts behind it changed (trip data fixed, a late upload, a trip review outcome, a pay mistake).
-- Filter **Status** (applies at once; toolbar labelled **Corrections**): **To apply** (default, oldest first), **Applied**, **Out of date** (newest first). Button **New correction** on the right.
-- Table **Corrections: To apply** (or Applied, Out of date). A row is one correction for one campaign day. Columns: **Campaign** (opens the campaign record), **Day**, **Change** ("+₦1,200.00 for 2 drivers": the net change across the affected trips, so the drivers' own amounts can differ; a dash when nothing changes), **Reason**, **Created** (or **Applied** on the Applied view), **Action** (**Apply**, To apply only). Empty: "No corrections to apply.", "No corrections applied." or "No corrections out of date."
+- Filter **Status** (applies at once; toolbar labelled **Corrections**): **To apply** (default, oldest first), **Applied**, **Out of date**, **All** (these three newest first). Button **New correction** on the right.
+- Table **Corrections: To apply** (or Applied, Out of date, All). A row is one correction for one campaign day. Columns: **Campaign** (opens the campaign record), **Day**, **Change** ("+₦1,200.00 for 2 drivers": the net change across the affected trips, so the drivers' own amounts can differ; a dash when nothing changes), **Reason**, **Status** (chip **To apply** in gold, **Applied** in green, **Out of date** in red), **Created** (or **Applied** on the Applied view), **Action** (**Apply**, on To apply rows only, under To apply or All). Empty: "No corrections to apply.", "No corrections applied.", "No corrections out of date." or "No corrections."
 
 **Statuses** (a correction): **To apply** (worked out, no money changed); **Applied** (pay differences written); **Out of date** (pay for that day changed after it was worked out, so it was not applied).
 
 | Action | Who can | When it is offered | What happens | Can it be undone |
 |---|---|---|---|---|
 | **New correction** | Finance (pay corrections) | Always | Pop-up "New correction": **Campaign** (a search picker), **Day**, **Reason**; button **Work it out**. The picker lists only campaigns that have pay a correction could change: at least one finished trip with its pay worked out. It does not matter whether the campaign is now running, paused, ended or cancelled, or whether its dates were edited since; a campaign that never had a paid trip (in review, approved but not started, cancelled before any work) is not listed. Each choice shows the campaign's status. The server refuses a day that has not come yet ("That day hasn't come yet. Choose today or an earlier day.") and a day with no worked-out trip for that campaign ("This campaign has no trip pay on that day, so there is nothing to correct."); a trip that ran past midnight counts on both days. Works out that day's pay again for every driver whose finished trips touch it, using the trips and rules as they stand now, and saves the result as To apply. Changes no money. Message "Correction ready to apply". | It can be left unapplied. |
-| **Apply** | Finance (pay corrections) | To apply rows | Pop-up "Apply this correction?" showing the change line, a required **Reason** and, when any driver gains pay, **Extra pay can be paid from** (date and time). Works the day out again. If anything changed since, it marks the correction Out of date and says "Pay for that day changed since this was worked out. Create it again." Otherwise it records each trip's own change once. Extra pay waits until the chosen time and the usual trip checks allow release, and can then be paid like any other pay (it shows in To pay as "Pay was corrected"). A reduction lowers the trip's earnings. If cash already paid plus pay already used to settle the driver's debts, less any recovery already collected for the trip, exceeds the revised earnings, the remaining excess can be taken from later pay. Message "Correction applied". If the correction was applied or removed meanwhile: "This changed since you opened it. Reload the page." Applying sends no notice to the driver. Releasing extra pay can create the trip's **Pay ready** notice if one has yet to be sent. Their Earnings page shows the new figures. | No. A new correction can change it again. |
+| **Apply** | Finance (pay corrections) | To apply rows, under the To apply or All choice | Pop-up "Apply this correction?" showing the change line, a required **Reason** and, when any driver gains pay, **Extra pay can be paid from** (date and time). Works the day out again. If anything changed since, it marks the correction Out of date and says "Pay for that day changed since this was worked out. Create it again." Otherwise it records each trip's own change once. Extra pay waits until the chosen time and the usual trip checks allow release, and can then be paid like any other pay (it shows in To pay as "Pay was corrected"). A reduction lowers the trip's earnings. If cash already paid plus pay already used to settle the driver's debts, less any recovery already collected for the trip, exceeds the revised earnings, the remaining excess can be taken from later pay. Message "Correction applied". If the correction was applied or removed meanwhile: "This changed since you opened it. Reload the page." Applying sends no notice to the driver. Releasing extra pay can create the trip's **Pay ready** notice if one has yet to be sent. Their Earnings page shows the new figures. | No. A new correction can change it again. |
 
 #### Bank checks tab
 
@@ -1864,7 +1909,7 @@ A dash means not yet (no quotation, no invoice, no funding approval). On the pre
 
 - **Quotation**, chip **Requested**, **Sent** or **Accepted**. Shows the **Advertiser's note**, each line (campaign service, and printing and fitting when quoted), **VAT 7.5%** (the quoted rate), **Total**, **Payment** ("Pay before production" or "Company credit"). With nothing yet: "The advertiser asked for a quotation." or "No quotation asked for." Button **Write quotation** or **Revise quotation**.
 - **Invoice**, chip **Owing**, **Part paid**, **Paid** or **Cancelled**. **Number** and **Issued** date, and a table **Credit and debit notes** (**Date**, **Kind**, **Reason**, **Amount**) when there are any. Buttons **Open invoice**, **Issue invoice**, and a More menu (**More invoice actions**) with **Add credit note** and **Add debit note**. Empty: "No invoice yet." or "Terrax's invoice details are missing."
-- **Payments**: table with **Date**, **How**, **Status**, **Amount**, **Actions** (a More menu per payment, **More actions for the <day> payment**, with **Reverse** or **Not received**). Button **Record payment**. Empty: "No payments."
+- **Payments**: table with **Date**, **How**, **Status**, **Amount**, **Action** (a More menu per payment, **More actions for the <day> payment**, with **Reverse** or **Not received**). Button **Record payment**. Empty: "No payments."
 - **Funding** (only with accepted terms): **Funding** "Paid in advance" or "Company credit", and **Credit due** for credit; or "No funding approved yet." When a change waits: "A change needs ₦X more driver pay limit. See change" (opens the Changes tab). Buttons **Approve funding** and **Record credit payment**.
 - **Pay terms**: "₦10,000.00 a day for 70 miles." (the pay in effect now) and a table **Pay history** (**From**, **Day rate**, **Miles**, **Reason**). Empty: "No pay terms yet." Button **Set pay terms** or **Change pay terms**.
 
@@ -1943,51 +1988,59 @@ On the preview, the cancelled Lugbe Lunch Collection campaign shows **Record ref
 
 ## 9. Customer Service
 
-Customer Service answers drivers and companies who write in, replies to drivers who dispute a held trip, phones drivers who asked to be contacted on WhatsApp, turns website enquiries into company accounts, and makes sure every company can sign in. Its menu has two items: **Inbox**, whose number is the total of its four tabs, and **Companies**, whose number is the companies that need an invite. The department's number (on the Super Admin's list and in the switcher) is the two together.
+Customer Service answers drivers and companies who write in, replies to drivers who dispute a held trip, phones drivers who asked to be contacted on WhatsApp, turns website enquiries into company accounts, and makes sure every company can sign in. Its menu has two items: **Inbox**, whose number is the total of its four kinds of work, and **Companies**, whose number is the companies that need an invite. The department's number (on the Super Admin's list and in the switcher) is the two together.
 
 ---
 
 ### Inbox
 
 *Menu: Customer Service > Inbox; address: /admin/customer-service.*
-**What it is for.** Every conversation and contact task waiting for Customer Service, in four tabs.
+**What it is for.** Every conversation, trip dispute, driver contact task and website enquiry waiting for Customer Service, in one table.
 **Who uses it.** Customer Service acts; Super Admin too. Anyone else who opens the address sees "This belongs to Customer Service".
 
-**Figures** (the number on each tab; none is shown when it is zero)
+**Figures** (the number in brackets after each **Type** choice, for example "Complaints (2)"; it is left out when the counts could not be read)
 
-| Figure | What it counts, exactly | Opens when clicked |
+| Figure | What it counts, exactly | Opens when chosen |
 |---|---|---|
-| **Complaints** | Conversations whose last message came from the driver or company, leaving out cancellation requests that Operations holds. | Complaints tab, Needs a reply |
-| **Trip disputes** | Driver disputes with no reply yet. | Trip disputes tab, Waiting |
-| **Driver contact** | Contact tasks still open and still needed (a job offer's call only while the offer is open), for drivers whose WhatsApp consent is current on a verified phone. | Driver contact tab, Open |
-| **Enquiries** | Website enquiries not yet added as a company and not closed. | Enquiries tab, New |
-| Number beside **Inbox** in the menu | The sum of the four. | Inbox |
+| **Complaints** | Conversations whose last message came from the driver or company, leaving out cancellation requests that Operations holds. | Complaints, Status Needs a reply |
+| **Trip disputes** | Driver disputes with no reply yet. | Trip disputes, Status Waiting |
+| **Driver contact** | Contact tasks still open and still needed (a job offer's call only while the offer is open), for drivers whose WhatsApp consent is current on a verified phone. | Driver contact, Status Open |
+| **Enquiries** | Website enquiries not yet added as a company and not closed. | Enquiries, Status New |
+| **All**, and the number beside **Inbox** in the menu | The sum of the four. | All |
 
-On the preview on 7 Dec the tabs read Complaints 2, Trip disputes (none), Driver contact 1, Enquiries 1.
+On the preview on 7 Dec the counts read Complaints 2, Trip disputes 0, Driver contact 1, Enquiries 1.
 
-#### Complaints tab
+**The table.** One table holds every kind of work, in the same columns: **From**, **Type**, **Topic**, **Status**, **Waiting** (or **Updated**) and **Action**. The kinds below say what each column shows for that kind.
 
-*Address: /admin/customer-service.*
+- **Toolbar** (screen-reader name "Find in the Inbox"; every dropdown applies at once). A search box with **Search**, whose label says what it matches: **Name, company or email** on All, then one per Type, given below. **Type**: **All** (the default), **Complaints**, **Trip disputes**, **Driver contact**, **Enquiries**. Once a Type is chosen, its own **Status** filter appears (and, for Complaints, **From** and **Topic**); All has none. A filter that does not belong to the chosen Type falls back to that Type's default. **Clear** appears when anything beyond the Type's defaults is set, and returns to them.
+- **All** lists what is waiting: complaints that need a reply, trip disputes waiting, open driver contact tasks and new enquiries, merged into one list oldest first by the time each started waiting (a conversation's latest message, otherwise when it came in). If any of the four cannot be read, the table says it could not load rather than show part of the list. Empty: "Nothing waiting."
+- **Waiting** is how long the row has waited (on a phone "Waiting 3 days"). On a choice that lists finished work (Complaints Resolved, Trip disputes Replied, Driver contact All, Enquiries Added or Closed) the column is headed **Updated** instead and shows the day the row was finished, or for a row still open the day it came in.
+- 25 a page, with page controls. A search with nothing found says "No match for …".
+- Opened from a driver's or company's record, the table lists that driver's or company's conversations only, with **Complaints** as the only Type; Clear removes the limit.
+
+#### Complaints
+
 **What a conversation is.** A message thread started by a driver (from the driver app) or a company user (from the advertiser site), on a topic, sometimes about a campaign, a trip or a payment. A **Cancellation request** is a conversation a company starts when it asks Terrax to cancel a campaign; Operations decides it while the campaign can still be cancelled.
 
-**Toolbar** (screen-reader name "Find conversations").
+**Filters** (with Type **Complaints**).
 
-- Search box "Driver or company name", with **Search**.
+- Search box "Driver or company name".
 - **Status**: **Needs a reply** (default), **With Operations**, **Waiting on them**, **Resolved**.
 - **From**: **All**, **Drivers**, **Companies**.
 - **Topic**: **All**, **Pay**, **Trips**, **Campaign or job**, **Cancellation request**, **Billing**, **Account**, **Other**. Drivers can raise Pay, Trips, Campaign or job, Account and Other; companies Campaign or job, Billing, Account and Other; Cancellation request comes from a company's cancellation request.
-- On a phone, From and Topic sit under a "More" control. **Clear** appears when anything is filtered.
-- Opened from a driver's or company's record, the list is limited to that driver or company without showing a filter; Clear removes the limit.
+- On a phone, From and Topic sit under a "Filters" control.
 
-**List** (screen-reader name "Conversations"). A row is one conversation: the name (heavier when it needs a reply), a tag **Driver** or **Company**, how long since the last message (or "With Operations"), the topic and the first two lines of the latest message. Order: oldest last message first; Resolved newest first. 25 a page. Empty messages: "No conversations need a reply.", "No cancellation requests with Operations.", "No conversations waiting on them.", "No resolved conversations.", or "No match for …".
+**A complaint row.** **From**: the name (opens the driver or company record), with **Driver** or **Company** under it. **Topic**: the topic, with the start of the latest message under it. **Status**: a chip, **Needs a reply**, **Waiting on them**, **Resolved** (green) or **With Operations** (gold). **Action**: **Reply** on a conversation that needs a reply, for staff who handle complaints, otherwise **Open**; both open the conversation. Order: oldest last message first; Resolved newest first. Empty messages: "No conversations need a reply.", "No cancellation requests with Operations.", "No conversations waiting on them.", "No resolved conversations.", or "No match for …".
 
-**Conversation pane.** On a wide screen the first conversation opens beside the list; on a phone the list shows first and a row opens the conversation alone, with "‹ Inbox" to go back. The pane shows:
+**The conversation.** A conversation opens on its own, at every width, with a back link "‹ Inbox" that returns to the table as it was left (the same Type, filters, search and page). It shows:
 
 - the name (links to the driver or company record), a status chip, the topic, and a link to what it is about (a campaign, or the driver's Trips or Payments tab);
 - for a driver: **Stage**, **Phone** (masked), **Current job** (a link, or "None"); for a company: **Status** (the Companies list's word in one line, for example "Invite sent until Sat 5 Dec"), **Active campaigns** (running campaigns, as on the Companies list), **Owing** (or "Nothing");
 - every message (screen-reader name "Messages") with its author and time;
 - for a request Operations holds, the note "Operations cancels this campaign.";
 - the **Reply** box (up to 2,000 characters) with **Send** and **Send and resolve**.
+
+A conversation that no longer exists says "This conversation no longer exists."
 
 **Statuses**
 
@@ -2005,45 +2058,42 @@ Nothing closes a conversation automatically. A conversation holds at most 100 me
 | Action | Who can | When it is offered | What happens | Can it be undone |
 |---|---|---|---|---|
 | **Send** | Customer Service | Any conversation. | Adds the reply. **Send** moves an ordinary conversation to **Waiting on them**. A cancellation request still held by Operations stays **With Operations** after Customer Service replies. A driver is told in the app ("Reply to your message"). Each active user of a company is told in the app, and by email ("Terrax Media replied to your message") if the company allows notice emails. They read it on their Help page. Message: "Reply sent". | No. |
-| **Send and resolve** | Customer Service | Not on a request With Operations. | Sends the reply and resolves in one step, then opens the next conversation. The driver or company is told "Request resolved" (email "Your request is resolved" for companies, by their setting). Message: "Reply sent · resolved". | Reopen. |
-| **More > Resolve** (pop-up "Resolve without replying?") | Customer Service | Needs a reply or Waiting on them, not With Operations. | Resolves it without a message; the driver or company is told "Request resolved". Message: "Resolved". | Reopen. |
+| **Send and resolve** | Customer Service | Not on a request With Operations. | Sends the reply and resolves in one step, then opens the next complaint of the table it was opened from (from All, the next complaint that needs a reply), or returns to that table when there is none. The driver or company is told "Request resolved" (email "Your request is resolved" for companies, by their setting). Message: "Reply sent · resolved". | Reopen. |
+| **More > Resolve** (pop-up "Resolve without replying?") | Customer Service | Needs a reply or Waiting on them, not With Operations. | Resolves it without a message and moves on as Send and resolve does; the driver or company is told "Request resolved". Message: "Resolved". | Reopen. |
 | **More > Reopen** (pop-up "Reopen this conversation?") | Customer Service | Resolved. | Back to Needs a reply. Nobody is told. Message: "Reopened". | Resolve. |
 
 Refusals: "Operations decides this cancellation request. You can reply, but not resolve it." and "This conversation is full. Resolve it instead."
 
 **Who else is told.** When a driver or company writes, Customer Service staff get an in-app notice "Message waiting" (Super Admin when Customer Service has nobody). For a request Operations holds, Operations staff get it instead.
 
-#### Trip disputes tab
+#### Trip disputes
 
-*Address: ?tab=disputes.*
 **What a dispute is.** A driver's written objection to a trip whose pay is held (its flag open or confirmed), sent from Earnings in the driver app. One per flag.
 
-**Toolbar** (screen-reader name "Filter disputes"): **Status**, **Waiting** (default) or **Replied**; it applies at once.
-**List** (headed "Trip disputes"). A row is one dispute. Columns: **Driver** (opens the trip review, where the reply is written), **Trip** (day · campaign), **Review** (chip **For review**, **Problem confirmed** or **Cleared**, the same words as the trip review, with the reason under it), **Pay held** (the amount, or a dash), **Waiting** (or **Replied** with the date). Waiting is oldest first, Replied newest first, 25 a page. Empty: "No disputes waiting." or "No replied disputes."
-**Actions.** None on this tab. **Reply** is on the trip review (see Trip review above). Customer Service can reply before Compliance decides; the reply is final.
+**Filters** (with Type **Trip disputes**): search box "Driver name"; **Status**, **Waiting** (default) or **Replied**.
+**A dispute row.** **From**: the driver (opens the driver record), with **Driver** under it. **Topic**: "Trip <day> · campaign", with the pay held ("₦X held") under it when there is any. **Status**: **Waiting**, or **Replied** (green), with the trip review's word under it (**For review**, **Problem confirmed** or **Cleared**, the same words as the trip review) and the reason. **Action**: **Review**, which opens the trip review, where the reply is written. Waiting is oldest first, Replied newest first. Empty: "No disputes waiting." or "No replied disputes."
+**Actions.** **Reply** is on the trip review (see Trip review above). Customer Service can reply before Compliance decides; the reply is final.
 **Effect beyond the page.** While a driver has any dispute waiting, none of that driver's pay is sent by the automatic run; it shows in Finance's To pay as "Open trip dispute". The reply ends that, unless another reason holds the pay.
 
-#### Driver contact tab
+#### Driver contact
 
-*Address: ?tab=contact.*
 **What a task is.** A reminder to contact a driver by hand. The system creates one when Operations offers the driver a job, or when a trip's pay is released to the driver, but only for drivers whose latest phone is verified and whose current WhatsApp consent covers that phone and that purpose.
 
-**Toolbar** (screen-reader name "Filter driver contact"): **Status**, **Open** (default) or **All**; it applies at once.
-**List** (headed "Drivers to contact"). Columns: **Driver** (opens the driver record), **Why** (**Job offer**, **Pay released** or **Other**), **Phone** (masked), **Waiting** on Open, or **Status** on All ("Open", or "Reached · date", "No answer · date", "Couldn't reach · date"), and **Actions**. Open is oldest first, All newest first, 25 a page. Empty: "No drivers to contact." or "No contact tasks."
+**Filters** (with Type **Driver contact**): search box "Driver name"; **Status**, **Open** (default) or **All**.
+**A task row.** **From**: the driver (opens the driver record), with **Driver** under it. **Topic**: why (**Job offer**, **Pay released** or **Other**; on a phone "Why:" before it), with the masked phone under it. **Status**: **Open**, or the outcome recorded: **Reached** (green), **No answer** or **Couldn't reach**. **Action**: **Record outcome** on an open task. Open is oldest first, All newest first. Empty: "No drivers to contact." or "No contact tasks."
 
 | Action | Who can | When it is offered | What happens | Can it be undone |
 |---|---|---|---|---|
 | **Record outcome** (pop-up "Contact <driver>": **What happened** **Reached**, **No answer** or **Couldn't reach**; required **Note**; button **Save**) | Customer Service | An open task. | The task closes with that outcome, whichever it is. Nobody is told. Message: "Outcome saved". Refused when the driver's consent or phone has changed since ("This driver can no longer be contacted on that number, so there is nothing to record.") or someone else recorded it first ("Someone already recorded this contact."). | No. |
 
-**Automatic and by hand.** Once the offer is answered, withdrawn or expires, its contact task drops out of **Open**. It can still show as **Open** on **All** while the driver's phone and consent remain current and no outcome has been recorded. A change to the phone or consent hides an unfinished task from both views. Completed tasks stay in **All**. Every other exit is by a person.
+**Automatic and by hand.** Once the offer is answered, withdrawn or expires, its contact task drops out of **Open**. It can still show as **Open** under **All** while the driver's phone and consent remain current and no outcome has been recorded. A change to the phone or consent hides an unfinished task from both choices. Completed tasks stay in **All**. Every other exit is by a person.
 
-#### Enquiries tab
+#### Enquiries
 
-*Address: ?tab=enquiries.*
 **What an enquiry is.** A message from the public website's enquiry form: company, contact name, email, phone and what they want.
 
-**Toolbar** (screen-reader name "Find enquiries"): a search box labelled **Company, contact or email** (it matches the company, the contact's name or the email), **Status** **New** (default), **Added** or **Closed**, **Search**, and **Clear** when filtered.
-**List** (headed "Enquiries"). Columns: **Enquiry** (the company name, linked to the company record once added, and the first line of the message with **Read all**, which opens the whole message with the email and phone), **Contact**, **Waiting** on New or **Received** (the date it arrived) on the others, and **Actions** on New. Newest first in every status, 25 a page. Empty: "No new enquiries.", "No enquiries added yet.", "No closed enquiries."
+**Filters** (with Type **Enquiries**): a search box labelled **Company, contact or email** (it matches the company, the contact's name or the email); **Status**, **New** (default), **Added** or **Closed**.
+**An enquiry row.** **From**: the company name (linked to the company record once added), with the contact's name under it. **Topic**: the first line of the message with **Read all**, which opens the whole message with the email and phone. **Status**: **New**, **Added** (green) or **Closed**. **Action**: **Add as company** and **Close enquiry**, on New enquiries only. New is oldest first, Added and Closed newest first. Empty: "No new enquiries.", "No enquiries added yet.", "No closed enquiries."
 
 | Action | Who can | When it is offered | What happens | Can it be undone |
 |---|---|---|---|---|
@@ -2052,7 +2102,7 @@ Refusals: "Operations decides this cancellation request. You can reply, but not 
 
 **Automatic and by hand (Inbox).** Conversations, disputes, contact tasks and enquiries arrive by themselves. Every exit is by a person, except job-offer contact tasks and cancellation requests whose campaign changes.
 **How complete it is.** Complete. Messages to companies by email and invites need email to be connected.
-**Behind the screen.** Page `frontend/src/app/admin/customer-service/page.tsx` with `complaints.tsx`, `composer.tsx`, `disputes.tsx`, `contact.tsx`, `enquiries.tsx`, `query.ts`, actions `actions.ts` there and in `frontend/src/app/admin/companies/actions.ts`. Routes `GET /api/v1/admin/complaints`, reply and status change (`reply_as_staff`, `update_as_staff`, `_queue_filters` in `app/services/complaints.py`; `cancellation_request_clause` in `app/services/work_sources.py`); `GET /api/v1/admin/fraud-disputes` (`app/services/fraud_disputes.py`); `GET /api/v1/admin/manual-driver-contact-tasks` and its completion (`list_manual_driver_contact_tasks`, `contact_task_still_needed`, `complete_manual_driver_contact_task` in `app/services/contacts.py`); `GET /api/v1/admin/campaign-enquiries`, `POST …/{enquiry_id}/create-advertiser` and `POST …/{enquiry_id}/close` (`convert_enquiry`, `close_enquiry` in `app/services/campaign_enquiries.py`).
+**Behind the screen.** Page `frontend/src/app/admin/customer-service/page.tsx` with `table.tsx` (`InboxTable`), `sources.ts` (`readView`, `mergeOldestFirst`), `conversation.tsx` (`OpenConversation`), `composer.tsx`, `contact.tsx`, `enquiries.tsx`, `query.ts` (`inboxView`), actions `actions.ts` there and in `frontend/src/app/admin/companies/actions.ts`. Routes `GET /api/v1/admin/complaints`, reply and status change (`reply_as_staff`, `update_as_staff`, `_queue_filters` in `app/services/complaints.py`; `cancellation_request_clause` in `app/services/work_sources.py`); `GET /api/v1/admin/fraud-disputes` (`app/services/fraud_disputes.py`); `GET /api/v1/admin/manual-driver-contact-tasks` and its completion (`list_manual_driver_contact_tasks`, `contact_task_still_needed`, `complete_manual_driver_contact_task` in `app/services/contacts.py`); `GET /api/v1/admin/campaign-enquiries`, `POST …/{enquiry_id}/create-advertiser` and `POST …/{enquiry_id}/close` (`convert_enquiry`, `close_enquiry` in `app/services/campaign_enquiries.py`).
 
 ---
 
@@ -2079,7 +2129,7 @@ Refusals: "Operations decides this cancellation request. You can reply, but not 
   - **Status**: one status word as a chip (below); a sent invite shows the day it ends beneath, for example "Until Sat 5 Dec".
   - **Active campaigns**: the company's running campaigns: Active, not paused and not past their end date.
   - **Owing**: the unpaid part of the company's issued invoices; ₦0.00 when nothing is owed. Defined in the Finance part.
-  - **Actions** (for staff who may manage companies): **Send invite** on an Invite needed row, **Send invite again** on an Invite expired row, nothing while an invite can still be used or the company has a login.
+  - **Action** (for staff who may manage companies): **Send invite** on an Invite needed row, **Send invite again** on an Invite expired row, nothing while an invite can still be used or the company has a login.
 - On a phone each row is two lines, with the status at the right.
 - Empty: "No companies.", "No company needs an invite.", "No companies with this status." or "No match for …".
 
@@ -2171,7 +2221,7 @@ Who did what to this company and when, newest first, 25 a page.
 
 The campaign record and the driver record are explained in the Operations part; the Cars list too. The trip review is explained in the Compliance part above. None of these is in the Customer Service menu.
 
-- **Trip review.** Customer Service reads everything except the route map and writes the dispute **Reply**. It has no decision buttons, and no place in the Reviews queue or arrows. Its Back link returns to the page Customer Service came from (usually the Inbox's Trip disputes tab), or, opened directly, to the Inbox.
+- **Trip review.** Customer Service reads everything except the route map and writes the dispute **Reply**. It has no decision buttons, and no place in the Reviews queue or arrows. Its Back link returns to the page Customer Service came from (usually the Inbox, with Type Trip disputes), or, opened directly, to the Inbox.
 - **Driver record.** Customer Service reads every tab. **Open complaints** links to the Inbox limited to that driver; **Record phone check** is offered while a phone check the driver asked for is waiting; the Trips tab's **Review** column opens trip reviews. Everything else is read only.
 - **Campaign record.** Customer Service reads every tab, can download reports (**CSV** and **PDF** on the Results tab) and can open a single trip under review from the Cars tab. It takes no campaign action.
 - **Cars list.** Read only.
@@ -2205,7 +2255,8 @@ automatic accounts are hidden), newest first, 25 a page.
 | **Status** | Active, Invited, Suspended or Disabled |
 
 Filters: **Name or email** (with **Search**) and **Department** (**All departments**, or one
-department; choosing Super Admin shows only Super Admins). **Clear** appears when a filter is set.
+department; choosing Super Admin shows only Super Admins) and **Status** (**All**, **Active**,
+**Invited**, **Suspended**, **Disabled**); the dropdowns apply at once. **Clear** appears when a filter is set.
 An empty list says "No staff match." or "No staff logins yet."
 
 **Statuses**
@@ -2515,7 +2566,7 @@ These are the questions from the owner's review of 7 December 2026, in his order
 ### Overview figures
 
 **What exactly qualifies a campaign as Active?**
-A campaign is counted in **Active campaigns** when its status is Active and its end date has not passed. A campaign becomes Active when its first car starts work on it. Approved campaigns with no car working yet, paused campaigns and campaigns past their end date are not counted. The Operations Dashboard uses the same rule, and the figure opens Campaigns > **Active**, which lists exactly the same campaigns.
+A campaign is counted in **Active campaigns** when its status is Active and its end date has not passed. A campaign becomes Active when its first car starts work on it. Approved campaigns with no car working yet, paused campaigns and campaigns past their end date are not counted. The Operations Dashboard uses the same rule, and the figure opens Campaigns with **Status** **Active**, which lists exactly the same campaigns.
 
 **"Cars that drove today: 2 of 19 on jobs": is that two cars out of 19 expected to drive? Why jobs, when the figure is about cars? Are these unique cars, assignments or scheduled journeys?**
 Both numbers count different cars, not jobs or journeys, and both now use one rule, a running job: an Active job on a campaign that is Active, not paused and not past its end date. The figure reads, for example, "2 of 12 cars on running jobs". The second number is the different cars on running jobs, the cars expected to drive for pay. The first is the different cars that sent at least one location point today, midnight to midnight Nigeria time, on a trip of a running job, so it is a share of the second and never larger. It speaks of jobs because a job (one car placed on one campaign) is what makes a car expected to drive. On the preview on 7 Dec, before this rule, the note read "of 19 on jobs" while only 3 campaigns were active, because it counted every job stored as Active, including jobs on paused and ended campaigns, and a car could be in the first number without being in the second. The same rule now gives the campaign record's **Cars on jobs**, the campaign list's Cars on jobs column and the ending campaigns in Next 7 days. Neither number opens a list: no list of the cars that drove today exists.
@@ -2573,18 +2624,18 @@ The date line belongs to the frame around every staff page: a clock symbol, then
 
 **Which figures can be clicked today, and do the destinations match?**
 One rule now holds everywhere: a figure opens a list only when the list's rows are exactly what the figure counts, and every linked figure looks the same without hovering (an underlined amount with an arrow, the whole tile clickable, a focus ring from the keyboard). A figure that cannot be read opens nothing. Every figure in the portal:
-- **Overview figures:** **Active campaigns** opens Campaigns > Active; **Received this month** opens Received with This month; **Paid to drivers this month** opens Paid with This month; **Owed by advertisers** opens Invoices filtered to Owing and to naira (the outstanding amounts add up to the figure; an invoice in another currency is in neither, and the list says it is naira only). **Cars that drove today** stays plain because no list of those cars exists, and its note "of N cars on running jobs" is a note. **Earned, not yet paid** stays plain because no list holds exactly that total, and its "₦X on hold" note is a part of it.
-- **Overview lists:** every department name and waiting count opens its list; all five Needs attention lines open theirs (the late suspicious trips open Reviews > Trips with the **Late** filter, the expired approvals open Cars under Compliance's menu, the inactive cars Cars under Operations'). Eight pipeline stages open their lists, with an arrow, also at zero (a stage that cannot be read opens nothing and has no arrow); **In review** opens the Operations Dashboard's To do list filtered to Campaigns to decide (campaigns in review only). **Ended** stays plain because Campaigns > Ended also lists cancelled campaigns.
-- **Operations Dashboard:** **Active campaigns** opens Campaigns > Active, **Drivers available** opens Drivers > Available and **Offers waiting** opens Cars > **Offers**, each with the same rule as the figure, also at zero. **Cars that drove today** stays plain, as on the Overview.
+- **Overview figures:** **Active campaigns** opens Campaigns with Status Active; **Received this month** opens Received with This month; **Paid to drivers this month** opens Paid with This month; **Owed by advertisers** opens Invoices filtered to Owing and to naira (the outstanding amounts add up to the figure; an invoice in another currency is in neither, and the list says it is naira only). **Cars that drove today** stays plain because no list of those cars exists, and its note "of N cars on running jobs" is a note. **Earned, not yet paid** stays plain because no list holds exactly that total, and its "₦X on hold" note is a part of it.
+- **Overview lists:** every department name and waiting count opens its list; all five Needs attention lines open theirs (the late suspicious trips open Reviews with Type **Trips** and Due **Late**, the expired approvals open Cars under Compliance's menu, the inactive cars Cars under Operations'). Eight pipeline stages open lists, with an arrow, also at zero (a stage that cannot be read opens nothing and has no arrow); **In review** opens the Operations Dashboard's To do list filtered to Campaigns to decide (campaigns in review only), and the drivers' **Applied** opens Drivers with Status **Applied**. **Ended** stays plain, although Campaigns with Status **Finished** lists the same campaigns.
+- **Operations Dashboard:** **Active campaigns** opens Campaigns with Status Active, **Drivers available** opens Drivers with Status Available and **Offers waiting** opens Cars > **Offers**, each with the same rule as the figure, also at zero. **Cars that drove today** stays plain, as on the Overview.
 - **Finance Dashboard:** **Received this month**, **Owed by advertisers** and **Paid to drivers this month** open the same lists as on the Overview. **Earned, not yet paid** stays plain, as on the Overview.
 - Figures on records stay plain: the campaign Money tab's **Campaign money** band (Quoted, Invoiced, Received, Owing, Driver pay limit) describes that one campaign and its sections sit right under it; the company record's **Owing** has its invoices in the table beneath; the driver record's **Pay** band (To pay, Paid) has the driver's trips and Payments tab beside it.
-- **Tab and menu numbers:** each tab number is the waiting work in that tab and equals its list: Compliance's Reviews tabs (and Late under Trips), the Inbox tabs, To pay, Corrections, Bank checks, Quotations, Funding (its three kinds together) and Refunds. **Invoices** counts invoices to issue and opens on that view while above zero. Driver payouts' **Problems** shows both its lists on one page, so its number equals their totals. Cars > **Tracking** counts open tracking alerts while its table lists every trip not reporting, and the tab says so. Each menu number is the sum of its kinds, and each department's number the sum of its menu items. The Administration number counts system alerts and opens the System tab while above zero; the Companies number opens Companies filtered to Needs an invite while above zero.
-- Of the owner's examples: Active campaigns, Available drivers and Offers waiting link and match; pending reviews are the Reviews tabs; failed payouts open Problems from the Dashboard and Needs attention.
+- **Tab and menu numbers:** each tab number, and each number beside a Type choice, is the waiting work there and equals its list: Reviews' Type choices (and, under Trips, Due Late equals the Overview's late count), the Inbox's Type choices, To pay, Corrections, Bank checks, Quotations, Funding (its three kinds together) and Refunds. **Invoices** counts invoices to issue and opens on that view while above zero. Driver payouts' **Problems** shows both its lists on one page, so its number equals their totals. Cars > **Tracking** counts open tracking alerts while its table lists every trip not reporting, and the tab says so. Each menu number is the sum of its kinds, and each department's number the sum of its menu items. The Administration number counts system alerts and opens the System tab while above zero; the Companies number opens Companies filtered to Needs an invite while above zero.
+- Of the owner's examples: Active campaigns, Available drivers and Offers waiting link and match; pending reviews are Reviews' Type choices; failed payouts open Problems from the Dashboard and Needs attention.
 
 ### Departmental KPI relevance
 
 **What figures does each department see today?**
-The Overview has six (Active campaigns, Cars that drove today, Received this month, Paid to drivers this month, Owed by advertisers, Earned, not yet paid). The Operations Dashboard has four, under **Now** (Active campaigns, Cars that drove today, Drivers available, Offers waiting). The Finance Dashboard has four (Received this month, Owed by advertisers, Paid to drivers this month, Earned, not yet paid). Compliance and Customer Service have no figure band; their numbers are the counts on their tabs. No figure was added for any department; whether these are the right ones for each department is covered in the recommendations.
+The Overview has six (Active campaigns, Cars that drove today, Received this month, Paid to drivers this month, Owed by advertisers, Earned, not yet paid). The Operations Dashboard has four, under **Now** (Active campaigns, Cars that drove today, Drivers available, Offers waiting). The Finance Dashboard has four (Received this month, Owed by advertisers, Paid to drivers this month, Earned, not yet paid). Compliance and Customer Service have no figure band; their numbers are the counts beside their Type choices. No figure was added for any department; whether these are the right ones for each department is covered in the recommendations.
 
 ### Operations: Dashboard
 
@@ -2600,7 +2651,7 @@ The Dashboard's To do list holds tasks, not campaigns, and its **Kind** column s
 ### Departmental structure and navigation
 
 **How is each department organised today?**
-Operations has four menu items (**Dashboard**, **Campaigns**, **Drivers**, **Cars**), with the campaign and driver records and Add driver opened from them. Compliance has three (**Reviews**, with tabs for each kind; **Drivers**, where it suspends and restores; **Cars**, opening on Approval expired), the last two being the pages Operations also uses. Finance has three (**Dashboard**, **Advertiser payments** with five tabs, among them **Funding**, the one home of its funding work; **Driver payouts** with five tabs). Customer Service has two (**Inbox** with four tabs, **Companies**). Administration is one page with three tabs (**Staff**, **Activity**, **System**). Shared records (campaign, driver, company) open for every department, which keeps its own menu while there; a link to a page two departments share can name the department whose menu it opens in. Each kind of waiting work belongs to one menu item, so the numbers add up the same way in every department. How these should be grouped further is covered in the recommendations.
+Operations has four menu items (**Dashboard**, **Campaigns**, **Drivers**, **Cars**), with the campaign and driver records and Add driver opened from them. Compliance has three (**Reviews**, with a Type choice for each kind; **Drivers**, where it suspends and restores; **Cars**, opening on the Status choice Approval expired), the last two being the pages Operations also uses. Finance has three (**Dashboard**, **Advertiser payments** with five tabs, among them **Funding**, the one home of its funding work; **Driver payouts** with five tabs). Customer Service has two (**Inbox**, one table with a Type choice for each of its four kinds of work, and **Companies**). Administration is one page with three tabs (**Staff**, **Activity**, **System**). Shared records (campaign, driver, company) open for every department, which keeps its own menu while there; a link to a page two departments share can name the department whose menu it opens in. Each kind of waiting work belongs to one menu item, so the numbers add up the same way in every department. How these should be grouped further is covered in the recommendations.
 
 ### Compliance
 
@@ -2611,16 +2662,16 @@ Five decisions: a driver's identity with their bank details (new applications an
 Each review record is one stage of one thing. A **Driver** record is one identity and bank submission, marked **Application** for a new applicant or **Renewal** for a driver approved before. A **Car** record is one car's newest documents. An **Artwork** record is one artwork file on an open campaign. An **Installation** record is one set of five photos for one job. A **Suspicious trip** record is one trip with at least one open flag; each flag on it is decided separately.
 
 **What does All Drivers represent?**
-Nothing by that name exists in the portal: no page, tab, filter or label is called "All drivers", and a Compliance login on the preview on 7 December, at desktop and phone width, showed only Reviews (its menu now also has Drivers and Cars). The nearest real things are Reviews > **Drivers** (driver submissions waiting for a Compliance decision) and Operations > **Drivers**, whose tabs are Applied, Approved, Available, On a job, Suspended and Not approved.
+Nothing by that name exists in the portal: no page, tab, filter or label is called "All drivers", and a Compliance login on the preview on 7 December, at desktop and phone width, showed only Reviews (its menu now also has Drivers and Cars). The nearest real things are Reviews with Type **Drivers** (driver submissions waiting for a Compliance decision) and Operations > **Drivers**, whose Status choices are All, Applied, Approved, Available, On a job, Suspended and Not approved.
 
 **What does Cars at Work represent?**
-Nothing by that name exists either. The nearest real things are Reviews > **Cars** (car documents waiting for a decision), Operations > **Cars** > **All**, Compliance > **Cars** (opening on Approval expired), and the Overview figure "Cars that drove today … of N cars on running jobs", whose second number is the cars on running jobs.
+Nothing by that name exists either. The nearest real things are Reviews with Type **Cars** (car documents waiting for a decision), Operations > **Cars** (the Cars tab, Status **All**), Compliance > **Cars** (opening on the Status choice Approval expired), and the Overview figure "Cars that drove today … of N cars on running jobs", whose second number is the cars on running jobs.
 
 **What does each review record mean, and what happens after each decision?**
 Approving a driver's identity tells the driver in the app and by email; if a car is also approved, the driver becomes approved, and a new applicant gets the account set-up email at once, after which Operations can offer jobs. Approving a car makes it active until its earliest document expiry, tells the driver, and approves the driver if the identity is approved. Approving artwork tells the company and lets Operations offer jobs with it. Approving installation photos lets the job start at once, or later from Operations' Jobs to start. Clearing a trip tells the driver and, if nothing else holds it, lets its pay be released once the trip's checks are up to date and any release time has arrived; Finance then pays it by hand from To pay. Confirming a problem tells the driver and keeps the pay held for good. Asking for changes sends the item back with the reason, and it returns to Reviews when resubmitted. Rejecting an applicant ends the application; the driver is not told.
 
 **Which compliance workflows exist today?**
-The five review pages reached from Reviews (driver, car, artwork, installation, trip), the in-person check inside a trip review, **Suspend driver** and **Restore driver** on the driver record (reached from Compliance's own Drivers item), and following expired car approvals on Cars > Approval expired (its own Cars item). Around them the system does some things by itself: the trip checks raise flags and hold pay; car approvals end at their expiry date; a recorded licence expiry ends the identity approval when it passes; artwork and photos on a cancelled or ended campaign drop out and cannot be decided; and a flag is marked escalated after 7 days, without telling anyone.
+The five review pages reached from Reviews (driver, car, artwork, installation, trip), the in-person check inside a trip review, **Suspend driver** and **Restore driver** on the driver record (reached from Compliance's own Drivers item), and following expired car approvals on Cars with Status Approval expired (its own Cars item). Around them the system does some things by itself: the trip checks raise flags and hold pay; car approvals end at their expiry date; a recorded licence expiry ends the identity approval when it passes; artwork and photos on a cancelled or ended campaign drop out and cannot be decided; and a flag is marked escalated after 7 days, without telling anyone.
 
 **Has anything been removed, hidden or consolidated?**
 Yes, on 2 December, in the second round of the redesign. Before it, Compliance's menu had Waiting, Drivers, Campaigns and Trip checks; applicants were decided on a separate applicant page; artwork and installation photos were approved inside the campaign record; and Trip checks had two tabs, Suspicious trips (which could also show decided flags) and In-person checks. All of it was merged into Reviews and the five review pages. Two things were removed rather than moved: the list of decided flags (a decided trip is now found only from the driver record's Trips tab) and the list of in-person checks (now seen only inside each trip review). The Drivers and Campaigns items left the Compliance menu then; on 7 December (REQ-359) **Drivers** and **Cars** came back to it as links to the shared pages Compliance already works in, with no new page or permission. Campaigns is reached by links.
@@ -2716,10 +2767,10 @@ Sign out now has an icon too, and every menu follows one rule: within a menu eit
 ### Customer Service
 
 **What does each part of the Inbox do?**
-Four tabs, each with its waiting count. **Complaints**: conversations from drivers and companies, with search, **Status** (Needs a reply, With Operations, Waiting on them, Resolved), **From** and **Topic** filters, the conversation beside the list, **Send**, **Send and resolve**, and Resolve or Reopen under More. **Trip disputes**: drivers' objections to held trips; replies are written on the trip review. **Driver contact**: reminders to phone drivers who agreed to WhatsApp contact, closed with **Record outcome**. **Enquiries**: website enquiries, with **Add as company** and **Close enquiry**. For daily work the counts, the default views (Needs a reply, Waiting, Open, New) and the actions are what matter; the rest is for looking things up. Some controls repeat what a row already shows: From repeats the Driver or Company tag, and With Operations is both a status and a row label. Simplification is covered in the recommendations.
+One table, with a **Type** choice for each of four kinds of work, each with its waiting count, and **All**, which merges everything waiting. **Complaints**: conversations from drivers and companies, with search, **Status** (Needs a reply, With Operations, Waiting on them, Resolved), **From** and **Topic** filters, the conversation on its own page with a way back to the table, **Send**, **Send and resolve**, and Resolve or Reopen under More. **Trip disputes**: drivers' objections to held trips; replies are written on the trip review. **Driver contact**: reminders to phone drivers who agreed to WhatsApp contact, closed with **Record outcome**. **Enquiries**: website enquiries, with **Add as company** and **Close enquiry**. For daily work the counts, the default views (Needs a reply, Waiting, Open, New) and the actions are what matter; the rest is for looking things up. Some controls repeat what a row already shows: From repeats the Driver or Company line under each name. Simplification is covered in the recommendations.
 
 **What is each kind of Inbox item, and when does it leave?**
-A complaint is a conversation started by a driver or a company user; it needs a reply while the last word is theirs and leaves when staff reply or resolve it. A cancellation request is a company asking to cancel a campaign; Operations decides it. A trip dispute is a driver's objection to a held trip, one per flag; it leaves when Customer Service replies. A driver contact task is a reminder made when a job is offered or pay is released; it leaves Open when an outcome is recorded, or by itself when the job offer is answered, withdrawn or expires (it can still show as Open on All until an outcome is recorded); a change to the phone or consent hides an unfinished task from both views. An enquiry leaves when it is added as a company or closed.
+A complaint is a conversation started by a driver or a company user; it needs a reply while the last word is theirs and leaves when staff reply or resolve it. A cancellation request is a company asking to cancel a campaign; Operations decides it. A trip dispute is a driver's objection to a held trip, one per flag; it leaves when Customer Service replies. A driver contact task is a reminder made when a job is offered or pay is released; it leaves Open when an outcome is recorded, or by itself when the job offer is answered, withdrawn or expires (it can still show as Open on All until an outcome is recorded); a change to the phone or consent hides an unfinished task from both choices. An enquiry leaves when it is added as a company or closed.
 
 **What states can a company and its invite be in, and which actions does each allow?**
 One status word now, the same on the Companies list, the company record and the Customer Service pane. The company's own state comes first: **Suspended** (the company, or its login; Super Admin can restore it; no invite) and **Disabled**. Then the login: **Active** (a login works; Super Admin can suspend the company or the login; no invite is offered); **Invite sent**, with the day it ends (an unused invite under 7 days old; no invite is offered, as D185 decided); **Invite expired** (every invite ran out; **Send invite again**); **Invite needed** (never invited; **Send invite**). Customer Service can edit details in every state. The owner's suggested labels map onto these: Invitation Required is Invite needed, Invitation Sent is Invite sent, Invitation Expired is Invite expired; the Companies menu number counts Invite needed and Invite expired together (**Needs an invite**).
@@ -2734,14 +2785,14 @@ These are checked problems in the portal's logic or figures as built on the guid
 ### Across the portal
 
 - **Links to pages the reader cannot open.** On the company record, the Messages tab's Topic links lead to Customer Service pages that Finance, Operations and Compliance cannot open.
-- **Jobs are never closed when a campaign pauses or ends.** The figures now count only running jobs (an Active job on a campaign that is Active, not paused and not past its end date), but the jobs themselves stay stored as Active. So the driver pipeline and Drivers > On a job still count drivers on paused campaigns, and **Cars on jobs** reads 0 on every campaign on Campaigns > Approved and Paused and on a paused campaign's record, although a paused campaign's cars are still booked (its Cars tab lists them under Current).
+- **Jobs are never closed when a campaign pauses or ends.** The figures now count only running jobs (an Active job on a campaign that is Active, not paused and not past its end date), but the jobs themselves stay stored as Active. So the driver pipeline and Drivers with Status On a job still count drivers on paused campaigns, and **Cars on jobs** reads 0 on every Approved and Paused campaign on Campaigns and on a paused campaign's record, although a paused campaign's cars are still booked (its Cars tab lists them under Current).
 - **Every alert is worded as a payout problem.** The in-app notice for a new tracking alert (to Operations) and for a Super Admin system check says "Cardvert found a problem with automatic driver payouts. Open Automatic payouts to follow it up.", although neither is about payouts; Activity records system alerts as "Payment needs attention" and "Payment problem resolved".
 - **Refusals with no reason.** The third step of Recalculate a trip is offered where the server refuses, and the screen shows only a general message such as "That didn't work. Please try again." although trying again gives the same result. Finance's actions and Re-run report now give the server's reason in plain words for every refusal the screen can reach; a reason the screen does not know still shows the general message.
 
 ### Overview and Administration
 
 - **Health alerts never close themselves.** An alert stays open after its problem clears, and a lasting problem opens a new alert every day.
-- **The campaign pipeline's Ended differs from the Ended tab.** The pipeline leaves out cancelled campaigns; Campaigns > Ended includes them, so the Ended stage opens nothing.
+- **The campaign pipeline's Ended opens nothing.** It counts the same campaigns as Campaigns with Status **Finished**, but the stage has no link.
 - **The driver pipeline's links name no workspace.** Drivers now sits in both the Operations and the Compliance menu; the Overview's driver stages always open it under Operations' menu (the first that lists it), even for a Super Admin following Compliance's work.
 - **Recalculate cannot change pay.** Pay is worked out once; the third step shows the existing pay unchanged or is refused with a general message, after the first two steps have already been saved.
 - **Recalculate restarts the 7-day review clock.** Recalculate can give an open, undisputed flag from the route checks a new date if the same check still finds a problem. The trip can then drop out of the Overview's late count and Compliance's "days late" without being decided, if no other overdue flag remains.

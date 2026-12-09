@@ -240,9 +240,12 @@ async def admin_contact_tasks(
     driver_profile_id: UUID | None = None,
     oldest_first: bool = False,
     open_only: bool = False,
+    q: Annotated[str | None, Query(max_length=120)] = None,
 ) -> ManualContactTaskListRead:
+    """`q` matches the driver's name."""
     rows, total = await list_manual_driver_contact_tasks(
         session,
+        q=q,
         open_only=open_only,
         oldest_first=oldest_first,
         limit=limit,

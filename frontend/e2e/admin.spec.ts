@@ -293,7 +293,7 @@ test("the driver page suspends the driver or one car only after a confirmation",
   page,
 }) => {
   await loginAsAdmin(page);
-  await page.goto("/admin/drivers?tab=on_a_job&q=Emeka");
+  await page.goto("/admin/drivers?status=on_a_job&q=Emeka");
   await page.getByRole("link", { name: "Emeka Nwankwo" }).click();
   await expect(page.getByRole("heading", { name: "Emeka Nwankwo" })).toBeVisible();
   await page.getByRole("main").getByRole("button", { name: "More actions" }).click();
@@ -344,9 +344,8 @@ test("Compliance's trip queue opens a trip review with its decisions", async ({ 
   await loginAsAdmin(page);
   await page.goto("/admin/compliance?kind=trips");
   await expect(page.getByRole("heading", { name: "Reviews", exact: true })).toBeVisible();
-  await expect(
-    page.getByRole("navigation", { name: "Reviews" }).getByRole("link", { name: /Trips/ }),
-  ).toHaveAttribute("aria-current", "page");
+  // One table: the Type dropdown says which reviews it lists.
+  await expect(page.getByRole("main").getByRole("combobox", { name: "Type" })).toHaveValue("trips");
   await page.locator('main a[href^="/admin/compliance/trips/"]').first().click();
   await expect(page.getByRole("heading", { name: "Why it was flagged" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Clear trip" })).toBeVisible();

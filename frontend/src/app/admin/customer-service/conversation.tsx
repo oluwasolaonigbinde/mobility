@@ -3,10 +3,8 @@ import type { ReactNode } from "react";
 import { PortalIcon } from "@/components/brand/portal-icon";
 import { MoreMenu, type MoreItem } from "@/components/staff/action-dialog";
 import { Chip } from "@/components/staff/chips";
-import { TableToolbar } from "@/components/staff/data-table";
 import { Facts } from "@/components/staff/review-layout";
 import { Empty, Unavailable } from "@/components/staff/states";
-import { Pagination } from "@/components/ui/pagination";
 import { adminValueFailure } from "@/lib/api/admin-read";
 import { createApiClient, type ApiClient } from "@/lib/api/client";
 import { ApiError } from "@/lib/api/errors";
@@ -16,202 +14,77 @@ import { STAFF_STATUS, STAFF_TOPIC, formatWat } from "@/lib/complaints/labels";
 import { formatMoney } from "@/lib/format";
 import { companyStatusText } from "@/lib/staff/companies";
 import { DRIVER_STAGE_WORDS } from "@/lib/staff/driver-stages";
-import { maskPhone, waitingFor } from "@/lib/staff/format";
-import { offsetOf, oneOf, searchOf } from "@/lib/staff/query";
+import { maskPhone } from "@/lib/staff/format";
 import { setConversationStatusAction } from "./actions";
 import { Composer } from "./composer";
-import { COMPLAINT_QUEUES, inboxHref, type ComplaintQueue, type InboxQuery } from "./query";
+import { viewHref, type InboxView } from "./query";
+import { complaintsQuery, type Summary } from "./sources";
 
-type Summary = components["schemas"]["StaffComplaintSummaryRead"];
 type Detail = components["schemas"]["StaffComplaintDetailRead"];
-type Category = components["schemas"]["ComplaintCategory"];
-
-const PAGE = 25;
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const uuid = (value: string | undefined) => (value && UUID.test(value) ? value : undefined);
-const TOPICS = Object.keys(STAFF_TOPIC) as Category[];
-
-const EMPTY: Record<ComplaintQueue, string> = {
-  needs_reply: "No conversations need a reply.",
-  with_operations: "No cancellation requests with Operations.",
-  waiting: "No conversations waiting on them.",
-  resolved: "No resolved conversations.",
-};
 
 /**
- * Complaints: the list beside the open conversation. Wide screens open the oldest
- * waiting one at once; narrow screens show the list, then the conversation alone.
+ * One conversation, alone at every width, with a way back to the table it was opened from.
+ * After Send and resolve it goes to the next complaint of that list (for All, the next one
+ * needing a reply), or back to the table after the last.
  */
-export async function Complaints({ query, can }: { query: InboxQuery; can: { handle: boolean } }) {
-  const queue =
-    oneOf(
-      COMPLAINT_QUEUES.map((item) => item.value),
-      query.queue,
-    ) ?? "needs_reply";
-  const party = oneOf(["driver", "advertiser"] as const, query.from);
-  const topic = oneOf(TOPICS, query.topic);
-  const q = searchOf(query.q);
-  const user = uuid(query.user);
-  const company = uuid(query.company);
-  const offset = offsetOf(query.offset);
-  const filters: InboxQuery = { queue, from: party, topic, q, user, company };
+export async function OpenConversation({
+  id,
+  view,
+  can,
+}: {
+  id: string;
+  view: InboxView;
+  can: { handle: boolean };
+}) {
   const api = createApiClient(await getSessionToken());
-
-  const list = await api
-    .GET("/api/v1/admin/complaints", {
-      params: {
-        query: {
-          queue,
-          party,
-          category: topic,
-          q,
-          user_id: user,
-          organization_id: company,
-          oldest_first: queue !== "resolved",
-          limit: PAGE,
-          offset,
-        },
-      },
-    })
-    .then(({ data }) => data)
-    .catch(adminValueFailure);
-
-  const explicit = uuid(query.open);
-  const openId = explicit ?? list?.items[0]?.id;
-  const conversation = openId ? await readConversation(api, openId) : undefined;
-  const filtered = Boolean(party || topic || q || user || company || queue !== "needs_reply");
-  const here = (changes: InboxQuery) =>
-    inboxHref({ ...filters, offset: String(offset), ...changes });
-
-  // After Send and resolve: the next one in this list, or the list itself.
-  const rows = list?.items ?? [];
-  const index = rows.findIndex((row) => row.id === openId);
-  const following = rows[index + 1] ?? rows[index - 1];
-  const next = following ? here({ open: following.id }) : here({ open: undefined });
-
+  const [read, following] = await Promise.all([
+    readConversation(api, id),
+    readFollowing(api, view, id),
+  ]);
+  const back = viewHref(view);
   return (
-    <>
-      <TableToolbar
-        label="Find conversations"
-        q={q ?? ""}
-        placeholder="Driver or company name"
-        hidden={{ ...(user ? { user } : {}), ...(company ? { company } : {}) }}
-        filters={[
-          {
-            name: "queue",
-            label: "Status",
-            value: queue === "needs_reply" ? "" : queue,
-            options: COMPLAINT_QUEUES.map((item) => ({
-              value: item.value === "needs_reply" ? "" : item.value,
-              label: item.label,
-            })),
-          },
-          {
-            name: "from",
-            label: "From",
-            phone: "more",
-            value: party ?? "",
-            options: [
-              { value: "", label: "All" },
-              { value: "driver", label: "Drivers" },
-              { value: "advertiser", label: "Companies" },
-            ],
-          },
-          {
-            name: "topic",
-            label: "Topic",
-            phone: "more",
-            value: topic ?? "",
-            options: [
-              { value: "", label: "All" },
-              ...TOPICS.map((value) => ({ value, label: STAFF_TOPIC[value] })),
-            ],
-          },
-        ]}
-        clearHref={filtered ? inboxHref({}) : undefined}
-      />
-      <div
-        className="staff-inbox"
-        data-open={explicit ? "chosen" : conversation ? "first" : "none"}
-      >
-        <section className="staff-inbox-list staff-surface" aria-label="Conversations">
-          {!list ? (
-            <Unavailable retryHref={here({})} />
-          ) : !rows.length ? (
-            <Empty>{q ? `No match for "${q}".` : EMPTY[queue]}</Empty>
-          ) : (
-            <ul className="staff-list">
-              {rows.map((row) => (
-                <ConversationRow
-                  key={row.id}
-                  row={row}
-                  href={here({ open: row.id })}
-                  current={row.id === openId}
-                />
-              ))}
-            </ul>
-          )}
-          {list && list.total > PAGE ? (
-            <div className="px-4 pb-4">
-              <Pagination
-                total={list.total}
-                limit={PAGE}
-                offset={offset}
-                hrefFor={(value) => inboxHref({ ...filters, offset: String(value) })}
-              />
-            </div>
-          ) : null}
-        </section>
-        {openId ? (
-          <Conversation
-            read={conversation!}
-            back={here({ open: undefined })}
-            retry={here({ open: openId })}
-            next={next}
-            can={can}
-          />
-        ) : null}
-      </div>
-    </>
+    <Conversation
+      read={read}
+      back={back}
+      retry={viewHref(view, { open: id })}
+      next={following ? viewHref(view, { open: following.id }) : back}
+      can={can}
+    />
   );
 }
 
+/** The API's largest page. */
+const WINDOW = 100;
+
 /**
- * One conversation: who wrote (driver or company), how long ago, the topic, and two lines of
- * the latest message. Every row looks the same; one waiting on a reply has a heavier name
- * and says so to screen readers.
+ * The complaint after the open one in the list it was opened from (for All, the complaints
+ * needing a reply), read on in that list's own order until it is found. The first of the list
+ * when the open one is not in it; none when the open one is the last, or the list can't be read.
  */
-function ConversationRow({ row, href, current }: { row: Summary; href: string; current: boolean }) {
-  const waiting = row.status === "open" && !row.with_operations;
-  return (
-    <li>
-      <Link
-        href={href}
-        className="staff-row staff-inbox-row"
-        aria-current={current ? "true" : undefined}
-      >
-        <span className="staff-inbox-who">
-          <span className="staff-row-title" data-strong={waiting ? "" : undefined}>
-            {row.party_name}
-          </span>
-          <span className="staff-inbox-tag">{row.party === "driver" ? "Driver" : "Company"}</span>
-          {waiting ? <span className="sr-only">Needs a reply</span> : null}
-        </span>
-        <span className="staff-row-wait">
-          {row.with_operations ? (
-            "With Operations"
-          ) : (
-            <>
-              <PortalIcon name="clock" />
-              {waitingFor(row.last_message_at)}
-            </>
-          )}
-        </span>
-        <span className="staff-inbox-topic">{STAFF_TOPIC[row.category]}</span>
-        {row.preview ? <span className="staff-inbox-preview">{row.preview}</span> : null}
-      </Link>
-    </li>
-  );
+async function readFollowing(
+  api: ApiClient,
+  view: InboxView,
+  id: string,
+): Promise<Summary | undefined> {
+  if (view.type !== "complaints" && view.type !== "all") return undefined;
+  const rows: Summary[] = [];
+  let index = -1;
+  let total: number;
+  try {
+    do {
+      const { data } = await api.GET("/api/v1/admin/complaints", {
+        params: { query: { ...complaintsQuery(view), limit: WINDOW, offset: rows.length } },
+      });
+      if (!data) return undefined;
+      total = data.items.length ? data.total : rows.length;
+      rows.push(...data.items);
+      index = rows.findIndex((row) => row.id === id);
+    } while (rows.length < total && (index < 0 || index === rows.length - 1));
+  } catch (error) {
+    adminValueFailure(error);
+    return undefined;
+  }
+  return index < 0 ? rows[0] : rows[index + 1];
 }
 
 type Read =

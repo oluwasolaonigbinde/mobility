@@ -249,7 +249,7 @@ it("counts several trips under review without a link, and marks a car inactive 7
   expect(within(rows[1]!).getByRole("link", { name: "Driver" })).toBeVisible();
   expect(rows[1]).toHaveTextContent("—");
   // Without job or photo rights there is no Actions column.
-  expect(screen.queryByRole("columnheader", { name: "Actions" })).toBeNull();
+  expect(screen.queryByRole("columnheader", { name: "Action" })).toBeNull();
 });
 
 it("says trips under review are unavailable when the flags cannot be read", async () => {

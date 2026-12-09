@@ -117,11 +117,14 @@ async def admin_get_fraud_disputes(
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
     offset: Annotated[int, Query(ge=0)] = 0,
     oldest_first: bool = False,
+    q: Annotated[str | None, Query(max_length=120)] = None,
 ) -> AdminFraudDisputeList:
+    """`q` matches the driver's name."""
     del current_user
     items, total = await list_admin_disputes(
         session,
         oldest_first=oldest_first,
+        q=q,
         flag_ids=flag_id,
         dispute_status=status.value if status is not None else None,
         limit=limit,

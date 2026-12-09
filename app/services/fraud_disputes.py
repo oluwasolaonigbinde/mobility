@@ -244,8 +244,21 @@ async def list_admin_disputes(
     limit: int,
     offset: int,
     oldest_first: bool = False,
+    q: str | None = None,
 ) -> tuple[list[FraudDispute], int]:
     filters = []
+    if q and q.strip():
+        # The driver's name as the list reports it.
+        from app.models.user import User
+        from app.services.operator_search import operator_search
+
+        filters.append(
+            FraudDispute.driver_profile_id.in_(
+                select(DriverProfile.id)
+                .join(User, DriverProfile.user_id == User.id)
+                .where(operator_search(q, User.full_name))
+            )
+        )
     if flag_ids:
         filters.append(FraudDispute.fraud_flag_id.in_(flag_ids))
     if dispute_status:

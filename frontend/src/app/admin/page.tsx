@@ -56,13 +56,13 @@ const ATTENTION: Record<
     owner: "compliance",
     icon: "document",
     // Cars is shared with Operations: the link names Compliance, whose menu lists it.
-    href: "/admin/cars?tab=expired&in=compliance",
+    href: "/admin/cars?status=expired&in=compliance",
   },
   inactive_cars: {
     text: (n) => `${plural(n, "car", "cars")} inactive for 7 days`,
     owner: "operations",
     icon: "car",
-    href: "/admin/cars?tab=inactive&in=operations",
+    href: "/admin/cars?status=inactive_7_days&in=operations",
   },
   system_health_alerts: {
     text: (n) => plural(n, "system health alert", "system health alerts"),
@@ -104,7 +104,7 @@ function Summary({ summary }: { summary: OverviewSummary }) {
           {
             label: "Active campaigns",
             value: countFigure(figures.active_campaigns),
-            href: "/admin/campaigns?tab=active",
+            href: "/admin/campaigns?status=active",
           },
           {
             label: "Cars that drove today",
@@ -218,17 +218,17 @@ function Summary({ summary }: { summary: OverviewSummary }) {
                 {
                   name: "Approved",
                   count: pipelineCount(campaigns?.approved),
-                  href: "/admin/campaigns?tab=ready",
+                  href: "/admin/campaigns?status=approved",
                 },
                 {
                   name: "Active",
                   count: pipelineCount(campaigns?.active),
-                  href: "/admin/campaigns?tab=active",
+                  href: "/admin/campaigns?status=active",
                 },
                 {
                   name: "Paused",
                   count: pipelineCount(campaigns?.paused),
-                  href: "/admin/campaigns?tab=paused",
+                  href: "/admin/campaigns?status=paused",
                 },
                 { name: "Ended", count: pipelineCount(campaigns?.ended) },
               ]}
@@ -242,22 +242,22 @@ function Summary({ summary }: { summary: OverviewSummary }) {
                 {
                   name: "Applied",
                   count: pipelineCount(drivers?.applied),
-                  href: "/admin/drivers",
+                  href: "/admin/drivers?status=applied",
                 },
                 {
                   name: "Approved",
                   count: pipelineCount(drivers?.approved),
-                  href: "/admin/drivers?tab=approved",
+                  href: "/admin/drivers?status=approved",
                 },
                 {
                   name: "Available",
                   count: pipelineCount(drivers?.available),
-                  href: "/admin/drivers?tab=available",
+                  href: "/admin/drivers?status=available",
                 },
                 {
                   name: "On a job",
                   count: pipelineCount(drivers?.on_a_job),
-                  href: "/admin/drivers?tab=on_a_job",
+                  href: "/admin/drivers?status=on_a_job",
                 },
               ]}
             />

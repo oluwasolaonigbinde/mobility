@@ -88,7 +88,7 @@ it("names the page Dashboard and its figures Now, linking each count with an exa
   expect(screen.getByRole("heading", { level: 2, name: "Now" })).toBeVisible();
   const band = within(screen.getByRole("region", { name: "Now" }));
   const active = band.getByRole("link", { name: "4" });
-  expect(active).toHaveAttribute("href", "/admin/campaigns?tab=active");
+  expect(active).toHaveAttribute("href", "/admin/campaigns?status=active");
   // A linked figure keeps the figure's own type, underlined with the arrow, on the whole tile.
   expect(active).not.toHaveClass("staff-link");
   expect(active.closest("dd")).toHaveClass("staff-figure-value");
@@ -98,7 +98,7 @@ it("names the page Dashboard and its figures Now, linking each count with an exa
   expect(band.getByRole("link", { name: "2" })).toHaveAttribute("href", "/admin/cars?tab=offers");
   expect(band.getByRole("link", { name: "0" })).toHaveAttribute(
     "href",
-    "/admin/drivers?tab=available",
+    "/admin/drivers?status=available",
   );
   // Cars that drove today has no list of its own: plain.
   expect(band.getAllByRole("link")).toHaveLength(3);
@@ -117,7 +117,7 @@ it("lists what needs Operations with a filter per list, and car problems apart f
   expect(chips.getAllByRole("link")).toHaveLength(3);
   const cars = within(screen.getByRole("region", { name: "Cars to check" }));
   const inactive = cars.getByRole("link", { name: /Inactive 7 days/ });
-  expect(inactive).toHaveAttribute("href", "/admin/cars?tab=inactive");
+  expect(inactive).toHaveAttribute("href", "/admin/cars?status=inactive_7_days");
   expect(inactive).toHaveTextContent("3 cars");
   expect(cars.queryByRole("link", { name: /Approval expired/ })).toBeNull();
   expect(screen.getByRole("link", { name: /Wuse Blitz/ })).toHaveAttribute(

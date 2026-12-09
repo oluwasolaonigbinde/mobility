@@ -190,21 +190,21 @@ and remind the owner of the open ones at each update. Last updated 7 Dec 2026.
   - **Finance Dashboard:** replace the two mixed lists (Money out, Money in)
     with one table of waiting work by kind: count, oldest, link. Keep the four
     figures. Small. Yours: hide kinds at zero, or show them greyed.
-  - **Customer Service Inbox:** tidy Complaints only. Status always visible,
-    search, and From and Topic behind one Filter button. Small. Anything
-    bigger waits for the client's reply-time target and topic list.
   - **Overview, "Money coming up":** refunds to make, driver pay waiting for
     a person, company credit falling due in 30 days. Small to medium.
   - **Campaign Money tab:** a one-line money summary at the top, finished
     sections folded, and the driver pay table on running campaigns too. Small
     to medium.
-  - **Compliance:** a Cars filter "Expiring in 14 days". Small.
   - **Not recommended:** charts on staff home pages, a full Finance or Inbox
     redesign, a separate invoice page, a manual campaign pause (unless the
     client names a real case).
   - **Decided 8 Dec 2026:** the staff password action is built as REQ-365
     (Set temporary password); trip flags on ended campaigns stay decidable
     (REQ-366); closing drivers' jobs when a campaign ends needs nothing more.
+  - **Decided 9 Dec 2026:** the Inbox and the Cars "Approval ends in 14 days"
+    choice are built as REQ-368 (staff lists as plain tables). The Finance
+    Dashboard, "Money coming up" and Campaign Money tab items are still yours
+    to choose.
   - **Left from REQ-365:** an Invited staff login still has no action (new
     staff are never Invited; it can only come from older data or the API).
 - [ ] **REQ-355 seen but not changed (5 Dec 2026).** Each needs a data or

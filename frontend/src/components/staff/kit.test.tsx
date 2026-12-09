@@ -144,6 +144,60 @@ describe("DataTable", () => {
     expect(due!.firstElementChild).toBeEmptyDOMElement();
   });
 
+  it("puts every action column last, in the header and in each row", () => {
+    render(
+      <DataTable
+        caption="Payouts"
+        stack="rows"
+        columns={[
+          { key: "action", header: "Action", cell: (row: { id: string }) => `Open ${row.id}` },
+          { key: "pay", header: "Pay", phone: "action", cell: () => "Pay" },
+          { key: "name", header: "Name", cell: (row: { id: string }) => row.id },
+          { key: "amount", header: "Amount", cell: () => "₦5,000" },
+        ]}
+        rows={[{ id: "A" }, { id: "B" }]}
+        rowKey={(row) => row.id}
+        empty="None"
+      />,
+    );
+    const table = screen.getByRole("table", { name: "Payouts" });
+    expect(
+      within(table)
+        .getAllByRole("columnheader")
+        .map((th) => th.textContent),
+    ).toEqual(["Name", "Amount", "Action", "Pay"]);
+    const firstRow = within(table).getAllByRole("row")[1]!;
+    const cells = within(firstRow).getAllByRole("cell");
+    expect(cells.map((td) => td.textContent)).toEqual(["A", "₦5,000", "Open A", "Pay"]);
+    expect(cells.map((td) => td.getAttribute("data-part"))).toEqual([
+      "lead",
+      "amount",
+      "action",
+      "action",
+    ]);
+  });
+
+  it("leaves out an action column that no row fills", () => {
+    render(
+      <DataTable
+        caption="Staff"
+        columns={[
+          { key: "actions", header: "Action", cell: () => null },
+          { key: "name", header: "Name", cell: (row: { name: string }) => row.name },
+          { key: "role", header: "Role", cell: () => "Finance" },
+        ]}
+        rows={[{ name: "Efe" }]}
+        rowKey={(row) => row.name}
+        empty="None"
+      />,
+    );
+    expect(screen.getAllByRole("columnheader").map((th) => th.textContent)).toEqual([
+      "Name",
+      "Role",
+    ]);
+    expect(screen.getAllByRole("cell")).toHaveLength(2);
+  });
+
   it("shows the empty state instead of an empty table", () => {
     render(
       <DataTable
@@ -225,6 +279,37 @@ describe("TableToolbar", () => {
     );
     expect(screen.queryByRole("button", { name: "Search" })).toBeNull();
     fireEvent.change(screen.getByLabelText("Department"), { target: { value: "finance" } });
+    expect(submit).toHaveBeenCalledTimes(1);
+    submit.mockRestore();
+  });
+
+  it("leaves a typed search to its button while dropdowns still apply at once", () => {
+    const submit = vi
+      .spyOn(HTMLFormElement.prototype, "requestSubmit")
+      .mockImplementation(() => undefined);
+    render(
+      <TableToolbar
+        label="Find drivers"
+        autoApply
+        q=""
+        searchLabel="Name"
+        filters={[
+          {
+            name: "status",
+            label: "Status",
+            options: [
+              { value: "", label: "All" },
+              { value: "applied", label: "Applied" },
+            ],
+          },
+        ]}
+      />,
+    );
+    // Applying each keystroke would reload the page and drop the letters typed after it.
+    fireEvent.change(screen.getByRole("searchbox", { name: "Name" }), { target: { value: "e" } });
+    expect(submit).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Search" })).toHaveAttribute("type", "submit");
+    fireEvent.change(screen.getByLabelText("Status"), { target: { value: "applied" } });
     expect(submit).toHaveBeenCalledTimes(1);
     submit.mockRestore();
   });

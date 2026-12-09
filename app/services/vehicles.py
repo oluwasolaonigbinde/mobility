@@ -1,4 +1,5 @@
-from datetime import datetime
+from datetime import datetime, timedelta
+from typing import Any
 from uuid import UUID
 
 from sqlalchemy import func, select
@@ -157,8 +158,18 @@ async def list_admin_vehicles(
     driver_profile_id: UUID | None,
     q: str | None = None,
     oldest_first: bool = False,
+    approval_ends_within_days: int | None = None,
 ) -> tuple[list[tuple[Vehicle, DriverProfile, User]], int]:
     filters = []
+    approval_end = None
+    if approval_ends_within_days is not None:
+        # Active cars whose approval runs out within that many days from now.
+        from app.services.work_sources import vehicle_approval_end
+
+        approval_end = vehicle_approval_end(Vehicle.id)
+        filters.append(Vehicle.status == "active")
+        filters.append(approval_end > func.now())
+        filters.append(approval_end <= func.now() + timedelta(days=approval_ends_within_days))
     if q and q.strip():
         from app.services.operator_search import operator_search
 
@@ -191,6 +202,18 @@ async def list_admin_vehicles(
         count_statement = count_statement.where(filter_expression)
 
     total = await session.scalar(count_statement)
+    result = await session.execute(
+        statement.order_by(*_admin_vehicle_order(vehicle_status, oldest_first, approval_end))
+        .limit(limit)
+        .offset(offset)
+    )
+    return [(row[0], row[1], row[2]) for row in result.all()], int(total or 0)
+
+
+def _admin_vehicle_order(vehicle_status: str | None, oldest_first: bool, approval_end: Any):
+    if approval_end is not None:
+        # Cars whose approval is running out: soonest end first.
+        return approval_end.asc(), Vehicle.id
     if vehicle_status == "pending":
         # Compliance's cars order by how long each has waited.
         from app.services.work_sources import car_waiting_since
@@ -198,12 +221,7 @@ async def list_admin_vehicles(
         order_key = car_waiting_since()
     else:
         order_key = Vehicle.created_at
-    result = await session.execute(
-        statement.order_by(order_key.asc() if oldest_first else order_key.desc(), Vehicle.id)
-        .limit(limit)
-        .offset(offset)
-    )
-    return [(row[0], row[1], row[2]) for row in result.all()], int(total or 0)
+    return (order_key.asc() if oldest_first else order_key.desc()), Vehicle.id
 
 
 async def vehicle_waiting_since(

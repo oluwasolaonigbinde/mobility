@@ -1,9 +1,10 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "@/lib/api/errors";
 
 const mocks = vi.hoisted(() => ({
   get: vi.fn(),
+  reply: vi.fn(),
   departments: ["customer_service"] as string[],
   capabilities: [] as string[],
   counts: {} as Record<string, number> | undefined,
@@ -27,7 +28,7 @@ vi.mock("next/navigation", async (original) => ({
   useSearchParams: () => new URLSearchParams(),
 }));
 vi.mock("./actions", () => ({
-  replyAction: vi.fn(),
+  replyAction: mocks.reply,
   setConversationStatusAction: vi.fn(),
   recordContactAction: vi.fn(),
 }));
@@ -38,12 +39,20 @@ vi.mock("../companies/actions", () => ({
 
 import { resolveServerTree } from "@/test/server-tree";
 import InboxPage from "./page";
-import { contactPurpose, inboxHref } from "./query";
+import { contactPurpose, inboxHref, inboxView } from "./query";
+import { compareTimes, mergeOldestFirst, type InboxRow } from "./sources";
 
-type Reply = (query: Record<string, unknown>) => unknown;
+type Query = Record<string, unknown> & { limit?: number; offset?: number };
+type Reply = (query: Query) => unknown;
 let replies: Record<string, Reply>;
 const list = (items: unknown[], total = items.length) => ({ items, total, limit: 25, offset: 0 });
+/** A list the mock pages as the API would. */
+const paged =
+  (items: unknown[]): Reply =>
+  ({ limit = 25, offset = 0 }) =>
+    list(items.slice(offset, offset + limit), items.length);
 const hoursAgo = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString();
+const INBOX = "/admin/customer-service";
 
 const A = "11111111-1111-4111-8111-111111111111";
 const B = "22222222-2222-4222-8222-222222222222";
@@ -60,6 +69,7 @@ const summary = (over: Record<string, unknown> = {}) => ({
   campaign_id: null,
   created_at: hoursAgo(30),
   last_message_at: hoursAgo(26),
+  preview: null,
   raised_by_name: "Ada Obi",
   raised_by_user_id: "u1",
   reference_id: null,
@@ -93,10 +103,53 @@ const detail = (over: Record<string, unknown> = {}) => ({
   ],
   ...over,
 });
+const dispute = (over: Record<string, unknown> = {}) => ({
+  id: "x1",
+  fraud_flag_id: "f1",
+  driver_name: "Bola Ade",
+  driver_profile_id: "d2",
+  created_at: hoursAgo(5),
+  trip_started_at: "2026-11-28T09:00:00Z",
+  campaign_name: "Marula Kitchens",
+  flag_status: "open",
+  flag_reason_label: "Route needs review",
+  held_amount: "8000.00",
+  message: "I drove the route.",
+  replied_at: null,
+  status: "open",
+  ...over,
+});
+const task = (over: Record<string, unknown> = {}) => ({
+  id: "k1",
+  driver_profile_id: "d3",
+  driver_name: "Chidi Eze",
+  purpose: "earnings_release",
+  masked_phone: "+234 *** *** 0000",
+  status: "open",
+  created_at: hoursAgo(3),
+  completed_at: null,
+  completion_outcome: null,
+  ...over,
+});
+const LONG = "Ten cars around Lekki for a month.\nStart in January.\n" + "x".repeat(400);
+const enquiry = (over: Record<string, unknown> = {}) => ({
+  id: "e1",
+  company: "Lagoon Fitness",
+  contact_name: "Dayo Bello",
+  email: "dayo@lagoon.ng",
+  phone: "+2348030000000",
+  brief: LONG,
+  created_at: hoursAgo(50),
+  status: "new",
+  organization_id: null,
+  converted_at: null,
+  closed_at: null,
+  ...over,
+});
 
 beforeEach(() => {
   mocks.departments = ["customer_service"];
-  mocks.capabilities = ["complaints.handle", "driver_contact.manage"];
+  mocks.capabilities = ["complaints.handle", "driver_contact.manage", "advertisers.manage"];
   mocks.counts = { complaints: 2, disputes: 1, contacts: 4 };
   vi.spyOn(console, "warn").mockImplementation(() => {});
   replies = {
@@ -107,6 +160,7 @@ beforeEach(() => {
       current_job: { campaign_id: "c9", campaign_name: "Marula Kitchens" },
     }),
   };
+  mocks.reply.mockReset();
   mocks.get.mockReset();
   mocks.get.mockImplementation(
     (
@@ -122,60 +176,626 @@ beforeEach(() => {
 });
 
 async function open(params: Record<string, string> = {}) {
+  document.body.innerHTML = "";
+  mocks.get.mockClear();
   render(
     <>{await resolveServerTree(await InboxPage({ searchParams: Promise.resolve(params) }))}</>,
   );
 }
-const queryOf = (end: string) =>
-  mocks.get.mock.calls.find(([path]) => (path as string).endsWith(end))?.[1]?.params?.query;
+const queriesOf = (end: string) =>
+  mocks.get.mock.calls
+    .filter(([path]) => (path as string).endsWith(end))
+    .map(([, options]) => options?.params?.query);
+const queryOf = (end: string) => queriesOf(end)[0];
+const bodyRows = () => screen.getAllByRole("row").slice(1);
+const headers = () => screen.getAllByRole("columnheader").map((cell) => cell.textContent);
+const firstCells = () => bodyRows().map((row) => within(row).getAllByRole("cell")[0]!.textContent);
+const options = (name: string) =>
+  within(screen.getByRole("combobox", { name }))
+    .getAllByRole("option")
+    .map((option) => option.textContent);
 
-describe("Inbox · Complaints", () => {
-  it("lists conversations needing a reply, oldest first, and opens the oldest at once", async () => {
+describe("Inbox · All", () => {
+  it("merges everything waiting from the four sources, oldest first, in one table", async () => {
     replies["/complaints"] = () =>
-      list([
-        summary(),
-        summary({ id: B, party_name: "Bola Ade", category: "campaign_cancellation" }),
-      ]);
-    replies["/complaints/{complaint_id}"] = () => detail();
+      list([summary({ preview: "My Tuesday trip ended near Garki" })], 20);
+    replies["/fraud-disputes"] = () => list([dispute()], 3);
+    replies["/manual-driver-contact-tasks"] = () => list([task()], 3);
+    replies["/campaign-enquiries"] = () => list([enquiry()], 3);
     await open();
+
     expect(screen.getByRole("heading", { level: 1, name: "Inbox" })).toBeVisible();
-    expect(screen.getByRole("link", { name: /Complaints/ })).toHaveTextContent("2");
-    expect(screen.getByRole("link", { name: /Driver contact/ })).toHaveTextContent("4");
+    expect(screen.queryByRole("navigation", { name: "Inbox" })).toBeNull();
     expect(queryOf("/complaints")).toEqual({
       queue: "needs_reply",
-      party: undefined,
-      category: undefined,
       q: undefined,
-      user_id: undefined,
-      organization_id: undefined,
       oldest_first: true,
       limit: 25,
       offset: 0,
     });
-    const rows = within(screen.getByRole("region", { name: "Conversations" })).getAllByRole("link");
-    expect(rows[0]).toHaveAttribute("aria-current", "true");
-    expect(rows[0]).toHaveAttribute("href", `/admin/customer-service?open=${A}`);
-    expect(rows[0]).toHaveTextContent("Pay");
-    expect(rows[0]).toHaveTextContent("1 day");
-    expect(rows[1]).toHaveTextContent("Cancellation request");
-    expect(
-      screen.getByRole("heading", { name: "Ada Obi", level: 2 }).closest(".staff-inbox"),
-    ).toHaveAttribute("data-open", "first");
-  });
+    expect(queryOf("/fraud-disputes")).toEqual({
+      status: "open",
+      q: undefined,
+      oldest_first: true,
+      limit: 25,
+      offset: 0,
+    });
+    expect(queryOf("/manual-driver-contact-tasks")).toEqual({
+      open_only: true,
+      history: false,
+      q: undefined,
+      oldest_first: true,
+      limit: 25,
+      offset: 0,
+    });
+    expect(queryOf("/campaign-enquiries")).toEqual({
+      status: "new",
+      q: undefined,
+      oldest_first: true,
+      limit: 25,
+      offset: 0,
+    });
 
-  it("opens a pay conversation's payment on the driver's Payments tab", async () => {
-    replies["/complaints"] = () => list([summary()]);
-    replies["/complaints/{complaint_id}"] = () =>
-      detail({ reference_type: "payout", reference_id: "l1", reference_label: "Pay for 28 Nov" });
-    await open({ open: A });
-    expect(screen.getByRole("link", { name: "Pay for 28 Nov" })).toHaveAttribute(
+    expect(options("Type")).toEqual([
+      "All (7)",
+      "Complaints (2)",
+      "Trip disputes (1)",
+      "Driver contact (4)",
+      "Enquiries",
+    ]);
+    expect(screen.queryByRole("combobox", { name: "Status" })).toBeNull();
+    expect(headers()).toEqual(["From", "Type", "Topic", "Status", "Waiting", "Action"]);
+    // Oldest first: the enquiry (50 h), the complaint (26 h), the dispute (5 h), the call (3 h).
+    expect(firstCells()).toEqual([
+      "Lagoon FitnessDayo Bello",
+      "Ada ObiDriver",
+      "Bola AdeDriver",
+      "Chidi EzeDriver",
+    ]);
+    const [enquiryRow, complaintRow, disputeRow, contactRow] = bodyRows() as HTMLElement[];
+
+    expect(within(complaintRow!).getByRole("link", { name: "Ada Obi" })).toHaveAttribute(
       "href",
-      "/admin/drivers/d1?tab=payments",
+      "/admin/drivers/d1",
+    );
+    expect(complaintRow).toHaveTextContent("Complaint");
+    expect(complaintRow).toHaveTextContent("PayMy Tuesday trip ended near Garki");
+    expect(complaintRow).toHaveTextContent("Needs a reply");
+    // A phone row has no column names, so the time carries its word.
+    expect(complaintRow).toHaveTextContent("Waiting 1 day");
+    expect(within(complaintRow!).getByRole("link", { name: "Reply" })).toHaveAttribute(
+      "href",
+      `${INBOX}?open=${A}`,
+    );
+
+    expect(within(disputeRow!).getByRole("link", { name: "Bola Ade" })).toHaveAttribute(
+      "href",
+      "/admin/drivers/d2",
+    );
+    expect(disputeRow).toHaveTextContent("Trip dispute");
+    expect(disputeRow).toHaveTextContent("Trip Sat 28 Nov · Marula Kitchens");
+    expect(disputeRow).toHaveTextContent("₦8,000.00 held");
+    expect(disputeRow).toHaveTextContent("WaitingFor review · Route needs review");
+    expect(disputeRow).toHaveTextContent("Waiting 5 hours");
+    expect(within(disputeRow!).getByRole("link", { name: "Review" })).toHaveAttribute(
+      "href",
+      "/admin/compliance/trips/f1",
+    );
+
+    expect(contactRow).toHaveTextContent("Driver contact");
+    expect(contactRow).toHaveTextContent("Why: Pay released+234 *** *** 0000");
+    expect(contactRow).toHaveTextContent("Open");
+    expect(contactRow).toHaveTextContent("Waiting 3 hours");
+    expect(within(contactRow!).getByRole("button", { name: "Record outcome" })).toBeVisible();
+
+    expect(enquiryRow).toHaveTextContent("Enquiry");
+    expect(within(enquiryRow!).getByText("Dayo Bello")).toHaveAttribute("data-feedback-private");
+    const details = enquiryRow!.querySelector("details")!;
+    expect(details).toHaveAttribute("data-feedback-private");
+    expect(details.querySelector(".staff-disclosure-text")!.textContent).toBe(LONG);
+    fireEvent.click(within(enquiryRow!).getByText("Read all"));
+    expect(within(details).getByText("dayo@lagoon.ng · +2348030000000")).toBeVisible();
+    expect(enquiryRow).toHaveTextContent("New");
+    expect(enquiryRow).toHaveTextContent("Waiting 2 days");
+    expect(within(enquiryRow!).getByRole("button", { name: "Add as company" })).toBeVisible();
+    expect(within(enquiryRow!).getByRole("button", { name: "Close enquiry" })).toBeVisible();
+
+    expect(bodyRows()[0]!.closest("table")).toHaveAttribute("data-stack", "rows");
+    // Total = 20 + 3 + 3 + 3, so there is a second page.
+    expect(screen.getByRole("link", { name: /Next/ })).toHaveAttribute(
+      "href",
+      `${INBOX}?offset=25`,
     );
   });
 
-  it("shows the conversation with who wrote, a few facts and the thread", async () => {
+  it("keeps each source's order and settles equal times by source across a page boundary", async () => {
+    const at = "2026-12-01T09:00:00.000000Z";
+    const complaints = Array.from({ length: 13 }, (_, i) =>
+      summary({ id: `c${i}`, party_name: `Complaint ${i}`, last_message_at: at }),
+    );
+    const disputes = Array.from({ length: 13 }, (_, i) =>
+      dispute({ id: `x${i}`, driver_name: `Dispute ${i}`, created_at: at }),
+    );
+    replies["/complaints"] = paged(complaints);
+    replies["/fraud-disputes"] = paged(disputes);
+    await open();
+    expect(firstCells()).toEqual([
+      ...complaints.map((row) => `${row.party_name}Driver`),
+      ...disputes.slice(0, 12).map((row) => `${row.driver_name}Driver`),
+    ]);
+    await open({ offset: "25" });
+    expect(queryOf("/fraud-disputes")).toMatchObject({ limit: 50, offset: 0 });
+    expect(firstCells()).toEqual(["Dispute 12Driver"]);
+    expect(screen.getByRole("link", { name: /Prev/ })).toHaveAttribute("href", INBOX);
+  });
+
+  it("orders by the full time, microseconds included", async () => {
+    replies["/complaints"] = () =>
+      list([summary({ last_message_at: "2026-12-01T09:00:00.123456Z" })]);
+    replies["/fraud-disputes"] = () =>
+      list([dispute({ created_at: "2026-12-01T09:00:00.123455+00:00" })]);
+    await open();
+    expect(firstCells()).toEqual(["Bola AdeDriver", "Ada ObiDriver"]);
+  });
+
+  it("reads a source in two API pages when the page needs more than 100 of its rows", async () => {
+    const complaints = Array.from({ length: 130 }, (_, i) =>
+      summary({ id: `c${i}`, party_name: `Person ${i}`, last_message_at: hoursAgo(500 - i) }),
+    );
+    replies["/complaints"] = paged(complaints);
+    replies["/fraud-disputes"] = paged([dispute({ created_at: hoursAgo(1) })]);
+    await open({ offset: "100" });
+    expect(queriesOf("/complaints").map((query) => [query.limit, query.offset])).toEqual([
+      [100, 0],
+      [100, 100],
+    ]);
+    expect(firstCells()).toEqual(
+      complaints.slice(100, 125).map((row) => `${row.party_name}Driver`),
+    );
+    expect(screen.getByRole("link", { name: /Next/ })).toHaveAttribute(
+      "href",
+      `${INBOX}?offset=125`,
+    );
+  });
+
+  it("shows the could-not-load state, never part of the list, when one source fails", async () => {
     replies["/complaints"] = () => list([summary()]);
+    replies["/fraud-disputes"] = () => new Error("down");
+    await open({ offset: "25" });
+    expect(screen.queryByRole("table")).toBeNull();
+    expect(screen.getByRole("link", { name: /Try again/ })).toHaveAttribute(
+      "href",
+      `${INBOX}?offset=25`,
+    );
+  });
+
+  it("searches all four sources, and says when nothing matches or nothing waits", async () => {
+    await open({ q: "Ada" });
+    for (const end of [
+      "/complaints",
+      "/fraud-disputes",
+      "/manual-driver-contact-tasks",
+      "/campaign-enquiries",
+    ])
+      expect(queryOf(end)).toMatchObject({ q: "Ada" });
+    expect(screen.getByRole("searchbox", { name: "Name, company or email" })).toHaveValue("Ada");
+    expect(screen.getByText('No match for "Ada".')).toBeVisible();
+    expect(screen.getByRole("link", { name: "Clear" })).toHaveAttribute("href", INBOX);
+    await open();
+    expect(screen.getByText("Nothing waiting.")).toBeVisible();
+    expect(screen.queryByRole("link", { name: "Clear" })).toBeNull();
+  });
+
+  it("belongs to Customer Service", async () => {
+    mocks.departments = ["finance"];
+    await open();
+    expect(screen.getByText(/belongs to Customer Service/)).toBeVisible();
+  });
+});
+
+describe("Inbox · merge", () => {
+  const at = (iso: string, id: string): InboxRow =>
+    ({ kind: "dispute", row: dispute({ id, created_at: iso }) }) as InboxRow;
+
+  it("compares full times, microseconds and offsets included", () => {
+    expect(compareTimes("2026-12-01T09:00:00.123455Z", "2026-12-01T09:00:00.123456Z")).toBe(-1);
+    expect(compareTimes("2026-12-01T10:00:00+01:00", "2026-12-01T09:00:00Z")).toBe(0);
+    expect(compareTimes("2026-12-01T09:00:01Z", "2026-12-01T09:00:00.999999Z")).toBe(1);
+  });
+
+  it("never reorders a source: it takes the earliest head each time", () => {
+    const merged = mergeOldestFirst(
+      [
+        [at("2026-12-03T00:00:00Z", "a1"), at("2026-12-01T00:00:00Z", "a2")],
+        [at("2026-12-02T00:00:00Z", "b1")],
+      ],
+      10,
+    );
+    expect(merged.map((item) => item.row.id)).toEqual(["b1", "a1", "a2"]);
+  });
+});
+
+describe("Inbox · Types", () => {
+  const ENDS = [
+    "/complaints",
+    "/fraud-disputes",
+    "/manual-driver-contact-tasks",
+    "/campaign-enquiries",
+  ];
+
+  it.each([
+    [
+      { type: "complaints" },
+      "/complaints",
+      {
+        queue: "needs_reply",
+        party: undefined,
+        category: undefined,
+        q: undefined,
+        user_id: undefined,
+        organization_id: undefined,
+        oldest_first: true,
+        limit: 25,
+        offset: 0,
+      },
+    ],
+    [
+      {
+        type: "complaints",
+        queue: "resolved",
+        from: "advertiser",
+        topic: "billing_or_invoice",
+        q: "Ma",
+        offset: "25",
+      },
+      "/complaints",
+      {
+        queue: "resolved",
+        party: "advertiser",
+        category: "billing_or_invoice",
+        q: "Ma",
+        user_id: undefined,
+        organization_id: undefined,
+        oldest_first: false,
+        limit: 25,
+        offset: 25,
+      },
+    ],
+    [
+      { type: "disputes" },
+      "/fraud-disputes",
+      { status: "open", q: undefined, oldest_first: true, limit: 25, offset: 0 },
+    ],
+    [
+      { type: "disputes", status: "replied", q: "Bola" },
+      "/fraud-disputes",
+      { status: "replied", q: "Bola", oldest_first: false, limit: 25, offset: 0 },
+    ],
+    [
+      { type: "contact" },
+      "/manual-driver-contact-tasks",
+      {
+        open_only: true,
+        history: false,
+        q: undefined,
+        oldest_first: true,
+        limit: 25,
+        offset: 0,
+      },
+    ],
+    [
+      { type: "contact", status: "all", q: "Chidi" },
+      "/manual-driver-contact-tasks",
+      { history: false, q: "Chidi", limit: 25, offset: 0 },
+    ],
+    [
+      { type: "enquiries" },
+      "/campaign-enquiries",
+      { status: "new", q: undefined, oldest_first: true, limit: 25, offset: 0 },
+    ],
+    [
+      { type: "enquiries", status: "closed", offset: "50" },
+      "/campaign-enquiries",
+      { status: "closed", q: undefined, oldest_first: false, limit: 25, offset: 50 },
+    ],
+  ])("%o reads only its own list", async (params, end, query) => {
+    await open(params);
+    expect(queriesOf(end)).toEqual([query]);
+    for (const other of ENDS.filter((item) => item !== end)) expect(queriesOf(other)).toEqual([]);
+  });
+
+  it.each([
+    [{ type: "enquiries", status: "replied" }, "/campaign-enquiries", { status: "new" }],
+    [{ type: "disputes", status: "all" }, "/fraud-disputes", { status: "open" }],
+    [{ type: "contact", status: "closed" }, "/manual-driver-contact-tasks", { open_only: true }],
+    [
+      { type: "complaints", queue: "everything", from: "nobody", topic: "x", user: "not-an-id" },
+      "/complaints",
+      { queue: "needs_reply", party: undefined, category: undefined, user_id: undefined },
+    ],
+    [{ type: "nonsense", status: "replied" }, "/fraud-disputes", { status: "open" }],
+  ])("%o falls back to the Type's default", async (params, end, query) => {
+    await open(params);
+    expect(queryOf(end)).toMatchObject(query);
+    expect(screen.queryByRole("link", { name: "Clear" })).toBeNull();
+  });
+
+  it.each([
+    ["complaints", ["Needs a reply", "With Operations", "Waiting on them", "Resolved"]],
+    ["disputes", ["Waiting", "Replied"]],
+    ["contact", ["Open", "All"]],
+    ["enquiries", ["New", "Added", "Closed"]],
+  ])("%s offers its own statuses", async (type, statuses) => {
+    await open({ type });
+    expect(screen.getByRole("combobox", { name: "Type" })).toHaveValue(type);
+    expect(options("Status")).toEqual(statuses);
+  });
+
+  it("keeps From and Topic behind Filters on a phone, open when one is set", async () => {
+    await open({ type: "complaints" });
+    const toggle = screen.getByRole("button", { name: "Filters" });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(
+      screen.getByRole("combobox", { name: "Status" }).closest(".staff-toolbar-more"),
+    ).toBeNull();
+    expect(
+      screen.getByRole("combobox", { name: "From" }).closest(".staff-toolbar-more"),
+    ).not.toBeNull();
+    await open({ type: "complaints", topic: "billing_or_invoice" });
+    expect(screen.getByRole("button", { name: "Filters" })).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
+  });
+
+  it("says Updated, with dates, on lists of finished work", async () => {
+    replies["/manual-driver-contact-tasks"] = () =>
+      list([
+        task({
+          status: "completed",
+          completed_at: "2026-12-01T09:00:00Z",
+          completion_outcome: "attempted",
+        }),
+        task({
+          id: "k2",
+          purpose: "campaign_assignment_offer",
+          created_at: "2026-11-28T09:00:00Z",
+        }),
+      ]);
+    await open({ type: "contact", status: "all" });
+    expect(headers()).toContain("Updated");
+    expect(headers()).not.toContain("Waiting");
+    const [done, waiting] = bodyRows();
+    expect(done).toHaveTextContent("No answer");
+    expect(done).toHaveTextContent("Updated Tue 1 Dec");
+    expect(within(done!).queryByRole("button")).toBeNull();
+    expect(waiting).toHaveTextContent("Why: Job offer");
+    expect(waiting).toHaveTextContent("Open");
+    expect(waiting).toHaveTextContent("Updated Sat 28 Nov");
+
+    replies["/fraud-disputes"] = () =>
+      list([
+        dispute({
+          status: "replied",
+          flag_status: "dismissed",
+          held_amount: null,
+          replied_at: "2026-12-01T09:00:00Z",
+        }),
+        dispute({ id: "x2", flag_status: null, trip_started_at: null, campaign_name: null }),
+      ]);
+    await open({ type: "disputes", status: "replied" });
+    const [replied, bare] = bodyRows();
+    expect(replied).toHaveTextContent("RepliedCleared");
+    expect(replied).toHaveTextContent("Updated Tue 1 Dec");
+    expect(replied).not.toHaveTextContent("held");
+    expect(bare).toHaveTextContent("Trip");
+
+    replies["/complaints"] = () =>
+      list([summary({ status: "resolved", resolved_at: "2026-11-30T09:00:00Z" })]);
+    await open({ type: "complaints", queue: "resolved" });
+    expect(bodyRows()[0]).toHaveTextContent("Resolved");
+    expect(bodyRows()[0]).toHaveTextContent("Updated Mon 30 Nov");
+    expect(within(bodyRows()[0]!).getByRole("link", { name: "Open" })).toBeVisible();
+  });
+
+  it.each([
+    [{ type: "complaints" }, "No conversations need a reply."],
+    [{ type: "complaints", queue: "with_operations" }, "No cancellation requests with Operations."],
+    [{ type: "complaints", queue: "waiting" }, "No conversations waiting on them."],
+    [{ type: "complaints", queue: "resolved" }, "No resolved conversations."],
+    [{ type: "disputes" }, "No disputes waiting."],
+    [{ type: "disputes", status: "replied" }, "No replied disputes."],
+    [{ type: "contact" }, "No drivers to contact."],
+    [{ type: "contact", status: "all" }, "No contact tasks."],
+    [{ type: "enquiries" }, "No new enquiries."],
+    [{ type: "enquiries", status: "added" }, "No enquiries added yet."],
+    [{ type: "enquiries", status: "closed" }, "No closed enquiries."],
+    [{ type: "enquiries", q: "Zed" }, 'No match for "Zed".'],
+  ])("%o says when it has none", async (params, words) => {
+    await open(params);
+    expect(screen.getByText(words)).toBeVisible();
+  });
+
+  it("retries, pages and clears within the Type", async () => {
+    replies["/campaign-enquiries"] = () => new Error("down");
+    await open({ type: "enquiries", status: "closed" });
+    expect(screen.getByRole("link", { name: /Try again/ })).toHaveAttribute(
+      "href",
+      `${INBOX}?type=enquiries&status=closed`,
+    );
+    expect(screen.getByRole("link", { name: "Clear" })).toHaveAttribute(
+      "href",
+      `${INBOX}?type=enquiries`,
+    );
+    replies["/fraud-disputes"] = () => list([dispute()], 30);
+    await open({ type: "disputes", status: "replied" });
+    expect(screen.getByRole("link", { name: /Next/ })).toHaveAttribute(
+      "href",
+      `${INBOX}?type=disputes&status=replied&offset=25`,
+    );
+  });
+});
+
+describe("Inbox · row actions", () => {
+  it("offers Reply only on a conversation that needs one, to a login that can reply", async () => {
+    replies["/complaints"] = () =>
+      list([
+        summary(),
+        summary({ id: B, status: "answered", party_name: "Bola Ade" }),
+        summary({
+          id: C,
+          party: "advertiser",
+          party_name: "Lagoon Fitness",
+          driver_profile_id: null,
+          advertiser_organization_id: "o2",
+          category: "campaign_cancellation",
+          with_operations: true,
+        }),
+      ]);
+    await open({ type: "complaints", queue: "waiting", q: "a", offset: "25" });
+    const [first, second, third] = bodyRows();
+    expect(within(first!).getByRole("link", { name: "Reply" })).toHaveAttribute(
+      "href",
+      `${INBOX}?type=complaints&queue=waiting&q=a&offset=25&open=${A}`,
+    );
+    expect(second).toHaveTextContent("Waiting on them");
+    expect(within(second!).getByRole("link", { name: "Open" })).toBeVisible();
+    expect(third).toHaveTextContent("Lagoon FitnessCompany");
+    expect(within(third!).getByRole("link", { name: "Lagoon Fitness" })).toHaveAttribute(
+      "href",
+      "/admin/companies/o2",
+    );
+    expect(third).toHaveTextContent("Cancellation request");
+    expect(third).toHaveTextContent("With Operations");
+    expect(within(third!).getByRole("link", { name: "Open" })).toBeVisible();
+
+    mocks.capabilities = [];
+    await open({ type: "complaints" });
+    expect(screen.queryByRole("link", { name: "Reply" })).toBeNull();
+    expect(screen.getAllByRole("link", { name: "Open" })).toHaveLength(3);
+  });
+
+  it("records outcomes only on open tasks, and only with the right", async () => {
+    replies["/manual-driver-contact-tasks"] = () =>
+      list([task(), task({ id: "k2", status: "completed", completed_at: hoursAgo(1) })]);
+    await open({ type: "contact", status: "all" });
+    const [waiting, done] = bodyRows();
+    fireEvent.click(within(waiting!).getByRole("button", { name: "Record outcome" }));
+    const dialog = within(screen.getByRole("dialog", { name: "Contact Chidi Eze" }));
+    expect(dialog.getByRole("radio", { name: "No answer" })).toBeVisible();
+    expect(dialog.getByRole("textbox", { name: "Note" })).toBeVisible();
+    expect(within(done!).queryByRole("button")).toBeNull();
+    expect(headers().at(-1)).toBe("Action");
+
+    mocks.capabilities = [];
+    await open({ type: "contact", status: "all" });
+    expect(screen.queryByRole("button", { name: "Record outcome" })).toBeNull();
+    // No row has an action, so the column is left out.
+    expect(headers()).toEqual(["From", "Type", "Topic", "Status", "Updated"]);
+  });
+
+  it("adds or closes only new enquiries, and only with the right", async () => {
+    replies["/campaign-enquiries"] = () => list([enquiry()]);
+    await open({ type: "enquiries" });
+    const row = bodyRows()[0]!;
+    expect(within(row).queryByRole("button", { name: /More actions/ })).toBeNull();
+    fireEvent.click(within(row).getByRole("button", { name: "Add as company" }));
+    const add = within(screen.getByRole("dialog", { name: "Add Lagoon Fitness as a company" }));
+    expect(add.getByText(/in the same step, sends the login invite to this email/)).toBeVisible();
+    expect(add.getByRole("textbox", { name: "Login email" })).toHaveValue("dayo@lagoon.ng");
+    fireEvent.click(within(row).getByRole("button", { name: "Close enquiry" }));
+    expect(
+      within(
+        screen.getByRole("dialog", { name: "Close the enquiry from Lagoon Fitness?" }),
+      ).getByRole("textbox", { name: "Reason" }),
+    ).toBeVisible();
+
+    replies["/campaign-enquiries"] = () =>
+      list([
+        enquiry({
+          status: "added",
+          organization_id: "o9",
+          converted_at: "2026-11-28T09:00:00Z",
+        }),
+      ]);
+    await open({ type: "enquiries", status: "added" });
+    const added = bodyRows()[0]!;
+    expect(within(added).getByRole("link", { name: "Lagoon Fitness" })).toHaveAttribute(
+      "href",
+      "/admin/companies/o9",
+    );
+    expect(added).toHaveTextContent("Added");
+    expect(added).toHaveTextContent("Updated Sat 28 Nov");
+    expect(within(added).queryByRole("button", { name: "Add as company" })).toBeNull();
+
+    mocks.capabilities = [];
+    replies["/campaign-enquiries"] = () => list([enquiry()]);
+    await open({ type: "enquiries" });
+    expect(screen.queryByRole("button", { name: "Add as company" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Close enquiry" })).toBeNull();
+  });
+});
+
+describe("Inbox · records and links", () => {
+  it("lists one driver's or one company's conversations, whatever Type says", async () => {
+    await open({ user: A, type: "disputes", status: "replied" });
+    expect(queriesOf("/complaints")).toEqual([
+      expect.objectContaining({ queue: "needs_reply", user_id: A, organization_id: undefined }),
+    ]);
+    expect(queriesOf("/fraud-disputes")).toEqual([]);
+    expect(options("Type")).toEqual(["Complaints"]);
+    expect(screen.getByText("No conversations need a reply.")).toBeVisible();
+    expect(screen.getByRole("link", { name: "Clear" })).toHaveAttribute(
+      "href",
+      `${INBOX}?type=complaints`,
+    );
+    const form = screen.getByRole("search", { name: "Find in the Inbox" });
+    expect(form.querySelector('input[type="hidden"][name="user"]')).toHaveValue(A);
+
+    await open({ company: B });
+    expect(queryOf("/complaints")).toMatchObject({ organization_id: B, user_id: undefined });
+    expect(screen.getByRole("combobox", { name: "Type" })).toHaveValue("complaints");
+  });
+
+  it("reads the address rules", () => {
+    expect(inboxView({ type: "disputes", user: A })).toMatchObject({ type: "complaints", user: A });
+    expect(inboxView({ type: "contact", status: "replied" })).toMatchObject({ all: false });
+    expect(inboxView({ tab: "disputes" } as never)).toEqual({
+      type: "all",
+      q: undefined,
+      offset: 0,
+    });
+    expect(contactPurpose("campaign_assignment_offer")).toBe("Job offer");
+    expect(contactPurpose("something_new")).toBe("Other");
+    expect(inboxHref({ queue: "needs_reply", offset: "0" })).toBe(INBOX);
+    expect(inboxHref({ type: "disputes", offset: "0" })).toBe(`${INBOX}?type=disputes`);
+  });
+});
+
+describe("Inbox · conversation", () => {
+  it("opens alone, whatever Type is chosen, with a way back to that table", async () => {
+    replies["/complaints/{complaint_id}"] = () => detail();
+    await open({ type: "enquiries", status: "closed", open: A });
+    expect(screen.queryByRole("table")).toBeNull();
+    expect(screen.queryByRole("search")).toBeNull();
+    expect(queriesOf("/campaign-enquiries")).toEqual([]);
+    const pane = within(screen.getByRole("region", { name: "Ada Obi" }));
+    expect(pane.getByRole("link", { name: /Inbox/ })).toHaveAttribute(
+      "href",
+      `${INBOX}?type=enquiries&status=closed`,
+    );
+  });
+
+  it("goes back to the filtered page it was opened from", async () => {
+    replies["/complaints/{complaint_id}"] = () => detail();
+    await open({ type: "complaints", queue: "waiting", q: "Ada", offset: "25", open: A });
+    expect(screen.getByRole("link", { name: /Inbox/ })).toHaveAttribute(
+      "href",
+      `${INBOX}?type=complaints&queue=waiting&q=Ada&offset=25`,
+    );
+  });
+
+  it("shows who wrote, a few facts and the thread", async () => {
     replies["/complaints/{complaint_id}"] = () =>
       detail({ reference_type: "trip", reference_id: "t1", reference_label: "Trip on 28 Nov" });
     await open({ open: A });
@@ -203,50 +823,101 @@ describe("Inbox · Complaints", () => {
     expect(messages[1]).toHaveAttribute("data-side", "staff");
     expect(pane.getByRole("button", { name: "Send" })).toBeVisible();
     expect(pane.getByRole("button", { name: "Send and resolve" })).toBeVisible();
-    expect(pane.getByRole("link", { name: /Inbox/ })).toHaveAttribute(
+    expect(pane.getByRole("link", { name: /Inbox/ })).toHaveAttribute("href", INBOX);
+  });
+
+  it("opens a pay conversation's payment on the driver's Payments tab", async () => {
+    replies["/complaints/{complaint_id}"] = () =>
+      detail({ reference_type: "payout", reference_id: "l1", reference_label: "Pay for 28 Nov" });
+    await open({ open: A });
+    expect(screen.getByRole("link", { name: "Pay for 28 Nov" })).toHaveAttribute(
       "href",
-      "/admin/customer-service",
-    );
-    expect(screen.getByRole("region", { name: "Ada Obi" }).closest(".staff-inbox")).toHaveAttribute(
-      "data-open",
-      "chosen",
+      "/admin/drivers/d1?tab=payments",
     );
   });
 
-  it("resolves without a reply from More, then opens the next one", async () => {
+  async function sendAndResolve() {
+    mocks.reply.mockResolvedValue({ done: "Reply sent · resolved" });
+    fireEvent.change(screen.getByRole("textbox", { name: "Reply" }), {
+      target: { value: "Paid now." },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Send and resolve" }));
+    await waitFor(() => expect(mocks.reply).toHaveBeenCalled());
+    return (mocks.reply.mock.calls.at(-1)![0] as FormData).get("next");
+  }
+
+  it("Send and resolve goes to the next complaint of the list it came from", async () => {
     replies["/complaints"] = () => list([summary(), summary({ id: B, party_name: "Bola Ade" })]);
     replies["/complaints/{complaint_id}"] = () => detail();
-    await open();
+    await open({ type: "complaints", queue: "waiting", open: A });
+    expect(queryOf("/complaints")).toMatchObject({ queue: "waiting", limit: 100, offset: 0 });
+    expect(await sendAndResolve()).toBe(`${INBOX}?type=complaints&queue=waiting&open=${B}`);
+  });
+
+  it("from All, Send and resolve goes to the next complaint needing a reply", async () => {
+    replies["/complaints"] = () => list([summary(), summary({ id: C, party_name: "Chidi Eze" })]);
+    replies["/complaints/{complaint_id}"] = () => detail();
+    await open({ offset: "25", open: A });
+    expect(queryOf("/complaints")).toEqual({
+      queue: "needs_reply",
+      q: undefined,
+      oldest_first: true,
+      limit: 100,
+      offset: 0,
+    });
+    expect(await sendAndResolve()).toBe(`${INBOX}?offset=25&open=${C}`);
+  });
+
+  it("finds the next complaint beyond the first read of the list", async () => {
+    // The open complaint is the last of the first 100; the one after it is in the next read.
+    const before = Array.from({ length: 99 }, (_, index) =>
+      summary({ id: `99999999-9999-4999-8999-${String(index).padStart(12, "0")}` }),
+    );
+    replies["/complaints"] = paged([...before, summary(), summary({ id: C })]);
+    replies["/complaints/{complaint_id}"] = () => detail();
+    await open({ open: A });
+    expect(queriesOf("/complaints").map((query) => query.offset)).toEqual([0, 100]);
+    expect(await sendAndResolve()).toBe(`${INBOX}?open=${C}`);
+  });
+
+  it("never goes back to an earlier complaint after the last of the list", async () => {
+    replies["/complaints"] = () => list([summary({ id: B }), summary()]);
+    replies["/complaints/{complaint_id}"] = () => detail();
+    await open({ open: A });
+    expect(await sendAndResolve()).toBe(INBOX);
+  });
+
+  it("goes back to the table when no complaint follows", async () => {
+    replies["/complaints"] = () => list([summary()]);
+    replies["/complaints/{complaint_id}"] = () => detail();
+    await open({ type: "complaints", open: A });
+    expect(await sendAndResolve()).toBe(`${INBOX}?type=complaints`);
+
+    await open({ type: "disputes", status: "replied", open: A });
+    expect(queriesOf("/complaints")).toEqual([]);
+    expect(await sendAndResolve()).toBe(`${INBOX}?type=disputes&status=replied`);
+  });
+
+  it("resolves without a reply from More", async () => {
+    replies["/complaints/{complaint_id}"] = () => detail();
+    await open({ open: A });
     fireEvent.click(screen.getByRole("button", { name: "More actions" }));
     fireEvent.click(screen.getByRole("menuitem", { name: "Resolve" }));
     expect(screen.getByRole("dialog", { name: "Resolve without replying?" })).toBeVisible();
   });
 
   it("names a company's status, live campaigns and what it owes", async () => {
-    replies["/complaints"] = () =>
-      list([
-        summary({
-          party: "advertiser",
-          party_name: "Marula Foods",
-          driver_profile_id: null,
-          advertiser_organization_id: "o1",
-          category: "billing_or_invoice",
-          reference_type: "campaign",
-          reference_id: "c1",
-          reference_label: "Marula Kitchens",
-        }),
-      ]);
-    replies["/complaints/{complaint_id}"] = () =>
-      detail({
-        party: "advertiser",
-        party_name: "Marula Foods",
-        driver_profile_id: null,
-        advertiser_organization_id: "o1",
-        category: "billing_or_invoice",
-        reference_type: "campaign",
-        reference_id: "c1",
-        reference_label: "Marula Kitchens",
-      });
+    const company = {
+      party: "advertiser",
+      party_name: "Marula Foods",
+      driver_profile_id: null,
+      advertiser_organization_id: "o1",
+      category: "billing_or_invoice",
+      reference_type: "campaign",
+      reference_id: "c1",
+      reference_label: "Marula Kitchens",
+    };
+    replies["/complaints/{complaint_id}"] = () => detail(company);
     replies["/advertiser-organizations/{organization_id}"] = () => ({
       login: {
         status: "invited",
@@ -257,7 +928,7 @@ describe("Inbox · Complaints", () => {
       campaigns: { active: 2 },
       owing: [{ currency: "NGN", amount: "150000.00" }],
     });
-    await open();
+    await open({ open: A });
     const pane = within(screen.getByRole("region", { name: "Marula Foods" }));
     expect(pane.getByRole("link", { name: "Marula Foods" })).toHaveAttribute(
       "href",
@@ -276,22 +947,18 @@ describe("Inbox · Complaints", () => {
   });
 
   it("marks a cancellation request With Operations: reply only, no resolve", async () => {
-    const request = {
-      id: C,
-      party: "advertiser",
-      party_name: "Lagoon Fitness",
-      driver_profile_id: null,
-      advertiser_organization_id: "o2",
-      category: "campaign_cancellation",
-      with_operations: true,
-      campaign_id: "c2",
-    };
-    replies["/complaints"] = () => list([summary(request)]);
-    replies["/complaints/{complaint_id}"] = () => detail(request);
-    await open({ queue: "with_operations" });
-    expect(queryOf("/complaints")).toMatchObject({ queue: "with_operations" });
-    const row = within(screen.getByRole("region", { name: "Conversations" })).getByRole("link");
-    expect(row).toHaveTextContent("With Operations");
+    replies["/complaints/{complaint_id}"] = () =>
+      detail({
+        id: C,
+        party: "advertiser",
+        party_name: "Lagoon Fitness",
+        driver_profile_id: null,
+        advertiser_organization_id: "o2",
+        category: "campaign_cancellation",
+        with_operations: true,
+        campaign_id: "c2",
+      });
+    await open({ type: "complaints", queue: "with_operations", open: C });
     const pane = within(screen.getByRole("region", { name: "Lagoon Fitness" }));
     expect(pane.getByText("With Operations")).toBeVisible();
     expect(pane.getByText("Operations cancels this campaign.")).toBeVisible();
@@ -301,10 +968,9 @@ describe("Inbox · Complaints", () => {
     expect(pane.queryByRole("button", { name: "More actions" })).toBeNull();
   });
 
-  it("offers Reopen on a resolved conversation, newest first", async () => {
-    replies["/complaints"] = () => list([summary({ status: "resolved" })]);
+  it("offers Reopen on a resolved conversation", async () => {
     replies["/complaints/{complaint_id}"] = () => detail({ status: "resolved" });
-    await open({ queue: "resolved" });
+    await open({ type: "complaints", queue: "resolved", open: A });
     expect(queryOf("/complaints")).toMatchObject({ queue: "resolved", oldest_first: false });
     expect(screen.getByText("Resolved", { selector: ".staff-chip" })).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "More actions" }));
@@ -313,70 +979,11 @@ describe("Inbox · Complaints", () => {
 
   it("shows a login that can't handle complaints the thread but no reply box", async () => {
     mocks.capabilities = [];
-    replies["/complaints"] = () => list([summary()]);
     replies["/complaints/{complaint_id}"] = () => detail();
-    await open();
+    await open({ open: A });
     expect(screen.getByText("Looking into it.")).toBeVisible();
     expect(screen.queryByRole("button", { name: "Send" })).toBeNull();
     expect(screen.queryByRole("button", { name: "More actions" })).toBeNull();
-  });
-
-  it("filters by status, sender, topic, name, person and company", async () => {
-    await open({
-      queue: "waiting",
-      from: "advertiser",
-      topic: "pay_or_payout",
-      q: "Ada",
-      user: A,
-      company: B,
-      offset: "25",
-    });
-    expect(queryOf("/complaints")).toEqual({
-      queue: "waiting",
-      party: "advertiser",
-      category: "pay_or_payout",
-      q: "Ada",
-      user_id: A,
-      organization_id: B,
-      oldest_first: true,
-      limit: 25,
-      offset: 25,
-    });
-    expect(screen.getByText('No match for "Ada".')).toBeVisible();
-    expect(screen.getByRole("link", { name: "Clear" })).toHaveAttribute(
-      "href",
-      "/admin/customer-service",
-    );
-  });
-
-  it("ignores filters it doesn't know", async () => {
-    await open({ queue: "everything", from: "nobody", topic: "x", user: "not-an-id" });
-    expect(queryOf("/complaints")).toMatchObject({
-      queue: "needs_reply",
-      party: undefined,
-      category: undefined,
-      user_id: undefined,
-    });
-    expect(screen.getByText("No conversations need a reply.")).toBeVisible();
-    expect(screen.queryByRole("link", { name: "Clear" })).toBeNull();
-  });
-
-  it.each([
-    ["with_operations", "No cancellation requests with Operations."],
-    ["waiting", "No conversations waiting on them."],
-    ["resolved", "No resolved conversations."],
-  ])("says when %s is empty", async (queue, words) => {
-    await open({ queue });
-    expect(screen.getByText(words)).toBeVisible();
-  });
-
-  it("says when the list can't be read", async () => {
-    replies["/complaints"] = () => new Error("down");
-    await open({ queue: "waiting" });
-    expect(screen.getByRole("link", { name: /Try again/ })).toHaveAttribute(
-      "href",
-      "/admin/customer-service?queue=waiting",
-    );
   });
 
   it("says a conversation no longer exists, or can't be read", async () => {
@@ -385,392 +992,39 @@ describe("Inbox · Complaints", () => {
     await open({ open: A });
     expect(screen.getByText("This conversation no longer exists.")).toBeVisible();
     replies["/complaints/{complaint_id}"] = () => new Error("down");
-    await open({ open: B });
-    expect(screen.getAllByRole("link", { name: /Try again/ }).at(-1)).toHaveAttribute(
+    await open({ type: "complaints", open: B });
+    expect(screen.getByRole("link", { name: /Try again/ })).toHaveAttribute(
       "href",
-      `/admin/customer-service?open=${B}`,
+      `${INBOX}?type=complaints&open=${B}`,
+    );
+    expect(screen.getByRole("link", { name: /Inbox/ })).toHaveAttribute(
+      "href",
+      `${INBOX}?type=complaints`,
     );
   });
 
-  it("leaves out the facts when the person's record can't be read", async () => {
-    replies["/complaints"] = () => list([summary()]);
+  it("leaves out the facts when the person's record can't be read or is empty", async () => {
     replies["/complaints/{complaint_id}"] = () => detail();
     replies["/drivers/{driver_profile_id}"] = () => new Error("down");
-    await open();
+    await open({ open: A });
     expect(screen.getByText("I wasn't paid for Saturday.")).toBeVisible();
     expect(screen.queryByText("Stage")).toBeNull();
-  });
 
-  it("belongs to Customer Service", async () => {
-    mocks.departments = ["finance"];
-    await open();
-    expect(screen.getByText(/belongs to Customer Service/)).toBeVisible();
+    const company = {
+      party: "advertiser",
+      party_name: "Marula Foods",
+      driver_profile_id: null,
+      advertiser_organization_id: "o1",
+      category: "billing_or_invoice",
+    };
+    replies["/complaints/{complaint_id}"] = () => detail(company);
+    replies["/advertiser-organizations/{organization_id}"] = () => null;
+    await open({ open: A });
+    const pane = within(screen.getByRole("region", { name: "Marula Foods" }));
+    expect(pane.queryByText("Status", { selector: "dt" })).toBeNull();
   });
-});
-
-describe("Inbox · Trip disputes", () => {
-  const dispute = (over: Record<string, unknown> = {}) => ({
-    id: "x1",
-    fraud_flag_id: "f1",
-    driver_name: "Ada Obi",
-    driver_profile_id: "d1",
-    created_at: hoursAgo(5),
-    trip_started_at: "2026-11-28T09:00:00Z",
-    campaign_name: "Marula Kitchens",
-    flag_status: "open",
-    flag_reason_label: "Route needs review",
-    held_amount: "8000.00",
-    message: "I drove the route.",
-    replied_at: null,
-    status: "open",
-    ...over,
-  });
-
-  it("lists disputes waiting, each to its trip review", async () => {
-    replies["/fraud-disputes"] = () => list([dispute()]);
-    await open({ tab: "disputes" });
-    expect(queryOf("/fraud-disputes")).toEqual({
-      status: "open",
-      oldest_first: true,
-      limit: 25,
-      offset: 0,
-    });
-    const row = screen.getByRole("row", { name: /Ada Obi/ });
-    expect(within(row).getByRole("link", { name: "Ada Obi" })).toHaveAttribute(
-      "href",
-      "/admin/compliance/trips/f1",
-    );
-    expect(row).toHaveTextContent("Sat 28 Nov · Marula Kitchens");
-    expect(row).toHaveTextContent("For review");
-    expect(row).toHaveTextContent("Route needs review");
-    // A phone row has no column names, so each value carries its word.
-    expect(row).toHaveTextContent("Held ₦8,000.00");
-    expect(row).toHaveTextContent("Waiting 5 hours");
-    expect(row.closest("table")).toHaveAttribute("data-stack", "rows");
-  });
-
-  it("lists replied disputes with their outcome and reply day", async () => {
-    replies["/fraud-disputes"] = () =>
-      list([
-        dispute({
-          flag_status: "dismissed",
-          held_amount: null,
-          replied_at: "2026-12-01T09:00:00Z",
-        }),
-        dispute({ id: "x2", flag_status: null, trip_started_at: null, campaign_name: null }),
-        dispute({ id: "x3", flag_status: "confirmed" }),
-      ]);
-    await open({ tab: "disputes", status: "replied" });
-    expect(queryOf("/fraud-disputes")).toMatchObject({ status: "replied", oldest_first: false });
-    const rows = screen.getAllByRole("row").slice(1);
-    expect(rows[0]).toHaveTextContent("Cleared");
-    expect(rows[0]).toHaveTextContent("Tue 1 Dec");
-    expect(rows[1]).toHaveTextContent("—");
-    // The trip review's own words for the outcome.
-    expect(rows[2]).toHaveTextContent("Problem confirmed");
-  });
-
-  it("says when none wait, and when they can't be read", async () => {
-    await open({ tab: "disputes" });
-    expect(screen.getByText("No disputes waiting.")).toBeVisible();
-    replies["/fraud-disputes"] = () => new Error("down");
-    await open({ tab: "disputes", status: "replied" });
-    expect(screen.getByRole("link", { name: /Try again/ })).toHaveAttribute(
-      "href",
-      "/admin/customer-service?tab=disputes&status=replied",
-    );
-  });
-});
-
-describe("Inbox · Driver contact", () => {
-  const task = (over: Record<string, unknown> = {}) => ({
-    id: "k1",
-    driver_profile_id: "d1",
-    driver_name: "Ada Obi",
-    purpose: "earnings_release",
-    masked_phone: "+234 *** *** 0000",
-    status: "open",
-    created_at: hoursAgo(3),
-    completed_at: null,
-    completion_outcome: null,
-    ...over,
-  });
-
-  it("lists drivers to call, oldest first, with Record outcome", async () => {
-    replies["/manual-driver-contact-tasks"] = () => list([task()]);
-    await open({ tab: "contact" });
-    expect(queryOf("/manual-driver-contact-tasks")).toEqual({
-      open_only: true,
-      history: false,
-      oldest_first: true,
-      limit: 25,
-      offset: 0,
-    });
-    const row = screen.getByRole("row", { name: /Ada Obi/ });
-    expect(row).toHaveTextContent("Why: Pay released");
-    expect(row).toHaveTextContent("+234 *** *** 0000");
-    expect(row.closest("table")).toHaveAttribute("data-stack", "rows");
-    expect(row).toHaveTextContent("3 hours");
-    fireEvent.click(within(row).getByRole("button", { name: "Record outcome" }));
-    const dialog = within(screen.getByRole("dialog", { name: "Contact Ada Obi" }));
-    expect(dialog.getByRole("radio", { name: "No answer" })).toBeVisible();
-    expect(dialog.getByRole("textbox", { name: "Note" })).toBeVisible();
-  });
-
-  it("shows every task with what happened, and no action to a login without the right", async () => {
-    mocks.capabilities = [];
-    replies["/manual-driver-contact-tasks"] = () =>
-      list([
-        task({
-          status: "completed",
-          completed_at: "2026-12-01T09:00:00Z",
-          completion_outcome: "attempted",
-        }),
-        task({ id: "k2", purpose: "campaign_assignment_offer" }),
-      ]);
-    await open({ tab: "contact", status: "all" });
-    expect(queryOf("/manual-driver-contact-tasks")).toEqual({
-      history: false,
-      limit: 25,
-      offset: 0,
-    });
-    const rows = screen.getAllByRole("row").slice(1);
-    expect(rows[0]).toHaveTextContent("No answer · Tue 1 Dec");
-    expect(rows[1]).toHaveTextContent("Job offer");
-    expect(rows[1]).toHaveTextContent("Open");
-    expect(screen.queryByRole("button", { name: "Record outcome" })).toBeNull();
-  });
-
-  it("says when nobody needs a call, and when the list can't be read", async () => {
-    await open({ tab: "contact" });
-    expect(screen.getByText("No drivers to contact.")).toBeVisible();
-    replies["/manual-driver-contact-tasks"] = () => new Error("down");
-    await open({ tab: "contact" });
-    expect(screen.getByRole("link", { name: /Try again/ })).toHaveAttribute(
-      "href",
-      "/admin/customer-service?tab=contact",
-    );
-  });
-});
-
-describe("Inbox · Enquiries", () => {
-  const LONG = "Ten cars around Lekki for a month.\nStart in January.\n" + "x".repeat(400);
-  const enquiry = (over: Record<string, unknown> = {}) => ({
-    id: "e1",
-    company: "Lagoon Fitness",
-    contact_name: "Ada Obi",
-    email: "ada@lagoon.ng",
-    phone: "+2348030000000",
-    brief: LONG,
-    created_at: hoursAgo(5),
-    status: "new",
-    organization_id: null,
-    converted_at: null,
-    closed_at: null,
-    ...over,
-  });
-  beforeEach(() => {
-    mocks.capabilities = ["advertisers.manage"];
-    mocks.counts = { complaints: 2, enquiries: 3 };
-  });
-
-  it("is the Inbox's fourth tab, with its waiting count", async () => {
-    await open({ tab: "enquiries" });
-    const tabs = within(screen.getByRole("navigation", { name: "Inbox" })).getAllByRole("link");
-    expect(tabs.map((tab) => tab.textContent)).toEqual([
-      "Complaints2",
-      "Trip disputes",
-      "Driver contact",
-      "Enquiries3",
-    ]);
-    expect(tabs[3]).toHaveAttribute("href", "/admin/customer-service?tab=enquiries");
-    expect(tabs[3]).toHaveAttribute("aria-current", "page");
-  });
-
-  it("shows each enquiry in full, with how to reach them, without acting", async () => {
-    replies["/campaign-enquiries"] = () => list([enquiry()]);
-    await open({ tab: "enquiries" });
-    expect(queryOf("/campaign-enquiries")).toEqual({
-      status: "new",
-      q: undefined,
-      limit: 25,
-      offset: 0,
-    });
-    // The search box says everything it searches.
-    expect(screen.getByRole("searchbox", { name: "Company, contact or email" })).toBeVisible();
-    const row = screen.getByRole("row", { name: /Lagoon Fitness/ });
-    expect(row).toHaveTextContent("Ada Obi");
-    expect(row).toHaveTextContent("5 hours");
-    // The whole message is there, line breaks kept, behind one tap.
-    const details = row.querySelector("details")!;
-    expect(details.querySelector(".staff-disclosure-text")!.textContent).toBe(LONG);
-    expect(details).toHaveAttribute("data-feedback-private");
-    expect(within(row).getByText("Read all")).toBeInTheDocument();
-    fireEvent.click(within(row).getByText("Read all"));
-    expect(details.open).toBe(true);
-    expect(within(details).getByText("ada@lagoon.ng · +2348030000000")).toBeVisible();
-  });
-
-  it("has two named actions: Add as company and Close enquiry", async () => {
-    replies["/campaign-enquiries"] = () => list([enquiry()]);
-    await open({ tab: "enquiries" });
-    const row = screen.getByRole("row", { name: /Lagoon Fitness/ });
-    expect(within(row).queryByRole("button", { name: /More actions/ })).toBeNull();
-    fireEvent.click(within(row).getByRole("button", { name: "Add as company" }));
-    const add = within(screen.getByRole("dialog", { name: "Add Lagoon Fitness as a company" }));
-    expect(add.getByText(/in the same step, sends the login invite to this email/)).toBeVisible();
-    expect(add.getByRole("textbox", { name: "Login email" })).toHaveValue("ada@lagoon.ng");
-    fireEvent.click(within(row).getByRole("button", { name: "Close enquiry" }));
-    expect(
-      within(
-        screen.getByRole("dialog", { name: "Close the enquiry from Lagoon Fitness?" }),
-      ).getByRole("textbox", { name: "Reason" }),
-    ).toBeVisible();
-  });
-
-  it("links added enquiries to their company, with no actions", async () => {
-    replies["/campaign-enquiries"] = () =>
-      list([
-        enquiry({ status: "added", organization_id: "o9", created_at: "2026-11-28T09:00:00Z" }),
-      ]);
-    await open({ tab: "enquiries", status: "added" });
-    expect(queryOf("/campaign-enquiries")).toMatchObject({ status: "added" });
-    const row = screen.getByRole("row", { name: /Lagoon Fitness/ });
-    expect(within(row).getByRole("link", { name: "Lagoon Fitness" })).toHaveAttribute(
-      "href",
-      "/admin/companies/o9",
-    );
-    expect(row).toHaveTextContent("Sat 28 Nov");
-    expect(within(row).queryByRole("button")).toBeNull();
-  });
-
-  it("offers no actions to a login that can't add companies", async () => {
-    mocks.capabilities = [];
-    replies["/campaign-enquiries"] = () => list([enquiry()]);
-    await open({ tab: "enquiries" });
-    expect(screen.queryByRole("button", { name: "Add as company" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Close enquiry" })).toBeNull();
-  });
-
-  it.each([
-    [{}, "No new enquiries."],
-    [{ status: "added" }, "No enquiries added yet."],
-    [{ status: "closed" }, "No closed enquiries."],
-    [{ q: "Zed" }, 'No match for "Zed".'],
-  ])("says when %o has none", async (params, words) => {
-    await open({ tab: "enquiries", ...params });
-    expect(screen.getByText(words)).toBeVisible();
-  });
-
-  it("says when enquiries can't be read, and pages and clears within the tab", async () => {
-    replies["/campaign-enquiries"] = () => new Error("down");
-    await open({ tab: "enquiries", status: "closed" });
-    expect(screen.getByRole("link", { name: /Try again/ })).toHaveAttribute(
-      "href",
-      "/admin/customer-service?tab=enquiries&status=closed",
-    );
-    expect(screen.getByRole("link", { name: "Clear" })).toHaveAttribute(
-      "href",
-      "/admin/customer-service?tab=enquiries",
-    );
-  });
-});
-
-describe("Inbox words", () => {
-  it("names each contact purpose and leaves defaults out of the address", () => {
-    expect(contactPurpose("campaign_assignment_offer")).toBe("Job offer");
-    expect(contactPurpose("something_new")).toBe("Other");
-    expect(inboxHref({ tab: "complaints", queue: "needs_reply" })).toBe("/admin/customer-service");
-    expect(inboxHref({ tab: "disputes", offset: "0" })).toBe(
-      "/admin/customer-service?tab=disputes",
-    );
-  });
-});
-
-describe("Inbox list", () => {
-  it("draws every conversation alike: who wrote, its age, the topic and the message", async () => {
-    replies["/complaints"] = () =>
-      list([
-        summary({ preview: "My Tuesday trip ended near Garki and I was not paid for it" }),
-        summary({
-          id: B,
-          party: "advertiser",
-          party_name: "Marula Kitchens",
-          driver_profile_id: null,
-          advertiser_organization_id: "o1",
-          category: "billing_or_invoice",
-          status: "answered",
-          preview: "Could you send the invoice",
-        }),
-      ]);
-    await open({ q: "Ma" });
-    const search = screen.getByRole("searchbox", { name: "Search" });
-    expect(search).toHaveAttribute("placeholder", "Driver or company name");
-    expect(search).toHaveValue("Ma");
-    expect(screen.getByRole("link", { name: "Clear" })).toHaveAttribute(
-      "href",
-      "/admin/customer-service",
-    );
-    const rows = within(screen.getByRole("region", { name: "Conversations" })).getAllByRole("link");
-    expect(rows.map((row) => row.className)).toEqual([rows[0]!.className, rows[0]!.className]);
-    expect(rows[0]).toHaveTextContent(/^Ada ObiDriverNeeds a reply.*1 dayPayMy Tuesday trip/);
-    expect(rows[0]!.querySelector(".staff-inbox-preview")).toHaveTextContent(
-      "My Tuesday trip ended near Garki and I was not paid for it",
-    );
-    expect(within(rows[0]!).getByText("Needs a reply")).toHaveClass("sr-only");
-    expect(rows[1]).toHaveTextContent(/^Marula KitchensCompany.*BillingCould you send/);
-    expect(within(rows[1]!).queryByText("Needs a reply")).toBeNull();
-    // The open one says so; going back to the list is a plain link.
-    expect(rows[0]).toHaveAttribute("aria-current", "true");
-    expect(rows[1]).not.toHaveAttribute("aria-current");
-  });
-
-  it("shows each conversation's latest message, so two on one topic differ", async () => {
-    replies["/complaints"] = () =>
-      list([
-        summary({ id: "k1", party_name: "Marula Kitchens", preview: "Invoice 19 is wrong" }),
-        summary({ id: "k2", party_name: "Marula Kitchens", preview: "Please resend the receipt" }),
-      ]);
-    await open();
-    const rows = within(screen.getByRole("region", { name: "Conversations" })).getAllByRole("link");
-    expect(rows[0]).toHaveTextContent("Invoice 19 is wrong");
-    expect(rows[1]).toHaveTextContent("Please resend the receipt");
-  });
-
-  it("keeps From and Topic behind Filters on a phone, open when one is set", async () => {
-    await open();
-    const toggle = screen.getByRole("button", { name: "Filters" });
-    expect(toggle).toHaveAttribute("aria-expanded", "false");
-    expect(
-      screen.getByRole("combobox", { name: "Status" }).closest(".staff-toolbar-more"),
-    ).toBeNull();
-    expect(
-      screen.getByRole("combobox", { name: "From" }).closest(".staff-toolbar-more"),
-    ).not.toBeNull();
-    fireEvent.click(toggle);
-    expect(toggle).toHaveAttribute("aria-expanded", "true");
-    document.body.innerHTML = "";
-    await open({ topic: "billing_or_invoice" });
-    expect(screen.getByRole("button", { name: "Filters" })).toHaveAttribute(
-      "aria-expanded",
-      "true",
-    );
-  });
-});
-
-describe("Inbox · Complaints with sparse records", () => {
-  const company = {
-    party: "advertiser",
-    party_name: "Marula Foods",
-    driver_profile_id: null,
-    advertiser_organization_id: "o1",
-    category: "billing_or_invoice",
-  };
-  const dd = (pane: ReturnType<typeof within>, label: string) =>
-    pane.getByText(label, { selector: "dt" }).nextElementSibling;
 
   it("shows a dash for a driver with no phone and None for no current job", async () => {
-    replies["/complaints"] = () => list([summary()]);
     replies["/complaints/{complaint_id}"] = () => detail();
     replies["/drivers/{driver_profile_id}"] = () => ({
       id: "d1",
@@ -780,55 +1034,23 @@ describe("Inbox · Complaints with sparse records", () => {
     });
     await open({ open: A });
     const pane = within(screen.getByRole("region", { name: "Ada Obi" }));
-    expect(dd(pane, "Phone")).toHaveTextContent("—");
-    expect(dd(pane, "Current job")).toHaveTextContent("None");
-  });
-
-  it("shows no facts when the driver's or company's record comes back empty", async () => {
-    replies["/complaints"] = () => list([summary()]);
-    replies["/complaints/{complaint_id}"] = () => detail();
-    replies["/drivers/{driver_profile_id}"] = () => null;
-    await open({ open: A });
-    const pane = within(screen.getByRole("region", { name: "Ada Obi" }));
-    expect(pane.queryByText("Stage", { selector: "dt" })).toBeNull();
-    expect(pane.getByText("I wasn't paid for Saturday.")).toBeVisible();
-
-    document.body.innerHTML = "";
-    replies["/complaints"] = () => list([summary(company)]);
-    replies["/complaints/{complaint_id}"] = () => detail(company);
-    replies["/advertiser-organizations/{organization_id}"] = () => null;
-    await open({ open: A });
-    const companyPane = within(screen.getByRole("region", { name: "Marula Foods" }));
-    expect(companyPane.queryByText("Status", { selector: "dt" })).toBeNull();
-  });
-
-  it("says a company owes nothing, and links a campaign with no label as About", async () => {
-    const about = { ...company, reference_type: "campaign", reference_id: "c1" };
-    replies["/complaints"] = () => list([summary(about)]);
-    replies["/complaints/{complaint_id}"] = () => detail(about);
-    replies["/advertiser-organizations/{organization_id}"] = () => ({
-      login: { status: "active", company_status: "active", email: "a@marula.ng" },
-      campaigns: { active: 0 },
-      owing: [],
-    });
-    await open({ open: A });
-    const pane = within(screen.getByRole("region", { name: "Marula Foods" }));
-    expect(dd(pane, "Owing")).toHaveTextContent("Nothing");
-    expect(pane.getByRole("link", { name: "About" })).toHaveAttribute(
-      "href",
-      "/admin/campaigns/c1",
+    expect(pane.getByText("Phone", { selector: "dt" }).nextElementSibling).toHaveTextContent("—");
+    expect(pane.getByText("Current job", { selector: "dt" }).nextElementSibling).toHaveTextContent(
+      "None",
     );
   });
 
-  it("names a writer with no record plainly, and its trip label without a link", async () => {
+  it("names a writer with no record plainly, and links a campaign with no label as About", async () => {
     const orphan = {
-      ...company,
+      party: "advertiser",
+      party_name: "Marula Foods",
+      driver_profile_id: null,
       advertiser_organization_id: null,
+      category: "billing_or_invoice",
       reference_type: "trip",
       reference_id: "t1",
       reference_label: "Trip on 28 Nov",
     };
-    replies["/complaints"] = () => list([summary(orphan)]);
     replies["/complaints/{complaint_id}"] = () => detail(orphan);
     await open({ open: A });
     const pane = within(screen.getByRole("region", { name: "Marula Foods" }));
@@ -836,16 +1058,28 @@ describe("Inbox · Complaints with sparse records", () => {
     expect(pane.queryByRole("link", { name: "Marula Foods" })).toBeNull();
     expect(pane.getByText("Trip on 28 Nov")).toBeVisible();
     expect(pane.queryByRole("link", { name: "Trip on 28 Nov" })).toBeNull();
-    expect(pane.queryByText("Status", { selector: "dt" })).toBeNull();
-  });
 
-  it("pages a long conversation list", async () => {
-    replies["/complaints"] = () => list([summary()], 30);
-    replies["/complaints/{complaint_id}"] = () => detail();
-    await open();
-    expect(screen.getByRole("link", { name: /Next/ })).toHaveAttribute(
+    replies["/complaints/{complaint_id}"] = () =>
+      detail({
+        ...orphan,
+        advertiser_organization_id: "o1",
+        reference_type: "campaign",
+        reference_id: "c1",
+        reference_label: null,
+      });
+    replies["/advertiser-organizations/{organization_id}"] = () => ({
+      login: { status: "active", company_status: "active", email: "a@marula.ng" },
+      campaigns: { active: 0 },
+      owing: [],
+    });
+    await open({ open: A });
+    const about = within(screen.getByRole("region", { name: "Marula Foods" }));
+    expect(about.getByText("Owing", { selector: "dt" }).nextElementSibling).toHaveTextContent(
+      "Nothing",
+    );
+    expect(about.getByRole("link", { name: "About" })).toHaveAttribute(
       "href",
-      "/admin/customer-service?offset=25",
+      "/admin/campaigns/c1",
     );
   });
 });

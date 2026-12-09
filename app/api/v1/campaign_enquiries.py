@@ -98,9 +98,16 @@ async def list_staff_enquiries(
     q: str | None = Query(default=None, max_length=128),
     limit: int = Query(default=50, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
+    oldest_first: bool = False,
 ) -> StaffCampaignEnquiryList:
     items, total = await staff_enquiries(
-        session, actor_user_id=user.id, status=status, q=q, limit=limit, offset=offset
+        session,
+        actor_user_id=user.id,
+        status=status,
+        q=q,
+        limit=limit,
+        offset=offset,
+        oldest_first=oldest_first,
     )
     return StaffCampaignEnquiryList(items=items, total=total, limit=limit, offset=offset)
 

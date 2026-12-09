@@ -67,7 +67,10 @@ describe("workspace menus", () => {
     );
     // The invite count opens Companies filtered to exactly those rows.
     expect(WORK_SOURCES.invites!.href).toBe("/admin/companies?login=needs_invite");
-    expect(WORK_SOURCES.enquiries!.href).toBe("/admin/customer-service?tab=enquiries");
+    expect(WORK_SOURCES.enquiries!.href).toBe("/admin/customer-service?type=enquiries");
+    expect(WORK_SOURCES.complaints!.href).toBe("/admin/customer-service?type=complaints");
+    expect(WORK_SOURCES.disputes!.href).toBe("/admin/customer-service?type=disputes");
+    expect(WORK_SOURCES.contacts!.href).toBe("/admin/customer-service?type=contact");
   });
 
   it("puts each kind on exactly one menu item, so a department's number is its items' sum", () => {
@@ -95,7 +98,7 @@ describe("workspace menus", () => {
     expect(workspaceById("compliance").items.map((item) => [item.label, item.href])).toEqual([
       ["Reviews", "/admin/compliance"],
       ["Drivers", "/admin/drivers"],
-      ["Cars", "/admin/cars?tab=expired"],
+      ["Cars", "/admin/cars?status=expired"],
     ]);
     // A driver or car page opened from Compliance keeps Compliance's menu.
     const all = workspacesFor(["super_admin"]);

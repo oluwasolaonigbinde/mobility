@@ -15,6 +15,7 @@ import { campaignDay, campaignDayProgress } from "@/lib/campaigns/day-progress";
 import { readSourceCounts } from "@/lib/staff/counts";
 import { companyLine, shortDay, waitingFor } from "@/lib/staff/format";
 import { NONE } from "@/lib/staff/none";
+import { hrefWith, offsetOf, oneOf, searchOf } from "@/lib/staff/query";
 import { readFirst } from "@/lib/staff/read-first";
 import { sumSources } from "@/lib/staff/workspaces";
 
@@ -24,15 +25,23 @@ type Campaign = components["schemas"]["AdminCampaignListItemRead"];
 type Status = components["schemas"]["CampaignStatus"] | "finished";
 
 const PAGE = 25;
-const TABS = [
-  { id: "active", label: "Active", status: "active" },
-  { id: "decide", label: "To decide" },
-  { id: "ready", label: "Approved", status: "approved" },
-  { id: "paused", label: "Paused", status: "paused" },
-  { id: "ended", label: "Ended", status: "finished" },
-] as const;
-/** Ended lists finished and cancelled campaigns together, newest first like each read. */
-const ENDED: Status[] = ["finished", "cancelled"];
+/** The Status choices, in the order a campaign moves through them; each is shown in staff words. */
+const STATUSES: Status[] = [
+  "draft",
+  "pending_review",
+  "approved",
+  "active",
+  "paused",
+  "finished",
+  "cancelled",
+  "rejected",
+];
+const STATUS_TONE: Partial<Record<Status, ChipTone>> = {
+  pending_review: "gold",
+  active: "green",
+  cancelled: "red",
+  rejected: "red",
+};
 
 interface DecideRow {
   key: string;
@@ -59,22 +68,18 @@ function dates(start?: string | null, end?: string | null) {
 export default async function CampaignsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ tab?: string; q?: string; offset?: string }>;
+  searchParams: Promise<{ tab?: string; status?: string; q?: string; offset?: string }>;
 }) {
   const access = await requireStaff();
   const params = await searchParams;
   // To decide is Operations' work: a login that can decide neither campaigns nor changes
   // reads the lists without it.
   const decides = access.can("campaigns.review") || access.can("campaigns.operate");
-  const tabs = TABS.filter((item) => decides || item.id !== "decide");
-  const tab = tabs.find((item) => item.id === params.tab) ?? TABS[0];
-  const offset = Math.max(0, Math.floor(Number(params.offset) || 0));
-  const q = params.q?.trim().slice(0, 120) || undefined;
+  const deciding = decides && params.tab === "decide";
+  const status = oneOf(STATUSES, params.status);
+  const offset = offsetOf(params.offset);
+  const q = searchOf(params.q);
   const api = createApiClient(await getSessionToken());
-  const href = (id: string, extra: Record<string, string> = {}) => {
-    const query = new URLSearchParams(id === TABS[0].id ? extra : { tab: id, ...extra });
-    return query.size ? `/admin/campaigns?${query}` : "/admin/campaigns";
-  };
   const counts = await readSourceCounts();
 
   return (
@@ -85,32 +90,33 @@ export default async function CampaignsPage({
       <ViewTabs
         fit
         label="Campaigns"
-        items={tabs.map((item) => ({
-          href: href(item.id),
-          label: item.label,
-          active: item.id === tab.id,
-          count:
-            item.id === "decide"
-              ? sumSources(counts, ["campaigns", "changes", "cancellation_requests"])
-              : undefined,
-        }))}
+        items={[
+          { href: "/admin/campaigns", label: "Campaigns", active: !deciding },
+          ...(decides
+            ? [
+                {
+                  href: "/admin/campaigns?tab=decide",
+                  label: "To decide",
+                  active: deciding,
+                  count: sumSources(counts, ["campaigns", "changes", "cancellation_requests"]),
+                },
+              ]
+            : []),
+        ]}
       />
-      {tab.id === "decide" ? (
+      {deciding ? (
         <ToDecide
           api={api}
           offset={offset}
-          hrefFor={(next) => href("decide", next ? { offset: String(next) } : {})}
+          hrefFor={(next) => hrefWith("/admin/campaigns", { tab: "decide", offset: next })}
         />
       ) : (
         <ByStatus
           api={api}
-          tab={tab}
+          status={status}
           q={q}
           offset={offset}
-          clearHref={href(tab.id)}
-          hrefFor={(next) =>
-            href(tab.id, { ...(q ? { q } : {}), ...(next ? { offset: String(next) } : {}) })
-          }
+          hrefFor={(next) => hrefWith("/admin/campaigns", { status, q, offset: next })}
         />
       )}
     </>
@@ -119,7 +125,9 @@ export default async function CampaignsPage({
 
 /** The campaign's road so far: "Day 31 of 91" over the stretch already driven. */
 function Progress({ campaign, now }: { campaign: Campaign; now: Date }) {
-  const day = campaignDay(campaign.start_at, campaign.end_at, campaign.status, now);
+  // Only a running campaign has a road to show; a finished or cancelled one gets the dash.
+  const running = campaign.status === "active" || campaign.status === "paused";
+  const day = running && campaignDay(campaign.start_at, campaign.end_at, campaign.status, now);
   if (!day) return NONE;
   const { elapsed, duration } = campaignDayProgress(campaign.start_at!, campaign.end_at!, now)!;
   return (
@@ -269,26 +277,23 @@ async function ToDecide({
 
 async function ByStatus({
   api,
-  tab,
+  status,
   q,
   offset,
-  clearHref,
   hrefFor,
 }: {
   api: ReturnType<typeof createApiClient>;
-  clearHref: string;
-  tab: Exclude<(typeof TABS)[number], { id: "decide" }>;
+  status?: Status;
   q?: string;
   offset: number;
   hrefFor: (offset: number) => string;
 }) {
-  const read = (status: Status, limit: number, from: number) =>
-    api
-      .GET("/api/v1/admin/campaigns", { params: { query: { status, q, limit, offset: from } } })
-      .then(({ data }) => data)
-      .catch(adminValueFailure);
-  const page =
-    tab.id === "ended" ? await readEnded(read, offset) : await read(tab.status, PAGE, offset);
+  const page = await api
+    .GET("/api/v1/admin/campaigns", {
+      params: { query: { status, q, limit: PAGE, offset } },
+    })
+    .then(({ data }) => data)
+    .catch(adminValueFailure);
   const now = new Date();
   const columns: Column<Campaign>[] = [
     {
@@ -306,73 +311,79 @@ async function ByStatus({
         );
       },
     },
-    ...(tab.id === "active"
-      ? [
-          {
-            key: "progress",
-            header: "Progress",
-            cell: (campaign: Campaign) => <Progress campaign={campaign} now={now} />,
-          },
-        ]
-      : []),
     {
       key: "dates",
       header: "Dates",
+      cell: (campaign) =>
+        campaign.start_at && campaign.end_at ? (
+          <span className="staff-num">
+            <span className="sm:hidden">Runs </span>
+            {dates(campaign.start_at, campaign.end_at)}
+          </span>
+        ) : (
+          NONE
+        ),
+    },
+    {
+      key: "status",
+      header: "Status",
+      phone: "amount",
       cell: (campaign) => (
-        <span className="staff-num">{dates(campaign.start_at, campaign.end_at)}</span>
+        <Chip tone={STATUS_TONE[campaign.status]}>{adminStatus(campaign.status)}</Chip>
       ),
     },
-    ...(tab.id === "ended"
-      ? [
-          {
-            key: "status",
-            header: "Status",
-            cell: (campaign: Campaign) =>
-              campaign.status === "cancelled" ? (
-                <Chip tone="red">{adminStatus(campaign.status)}</Chip>
-              ) : (
-                <Chip>{adminStatus(campaign.status)}</Chip>
-              ),
-          },
-        ]
-      : [
-          {
-            key: "cars",
-            // Cars on running jobs: the rule the record's "Cars on jobs" and the Overview use.
-            header: "Cars on jobs",
-            align: "end" as const,
-            cell: (campaign: Campaign) => (
-              <span className="staff-num">
-                {campaign.job_counts.running}{" "}
-                <span className="sm:hidden">
-                  {campaign.job_counts.running === 1 ? "car on a job" : "cars on jobs"}
-                </span>
-              </span>
-            ),
-          },
-        ]),
+    {
+      key: "progress",
+      header: "Progress",
+      cell: (campaign) => <Progress campaign={campaign} now={now} />,
+    },
+    {
+      key: "cars",
+      // Cars on running jobs: the rule the record's "Cars on jobs" and the Overview use.
+      header: "Cars on jobs",
+      align: "end",
+      cell: (campaign) => (
+        <span className="staff-num">
+          {campaign.job_counts.running}{" "}
+          <span className="sm:hidden">
+            {campaign.job_counts.running === 1 ? "car on a job" : "cars on jobs"}
+          </span>
+        </span>
+      ),
+    },
   ];
   return (
     <>
       <TableToolbar
-        label="Search campaigns"
+        label="Find campaigns"
         q={q ?? ""}
         searchLabel="Campaign or company"
-        hidden={tab.id === TABS[0].id ? {} : { tab: tab.id }}
-        clearHref={q ? clearHref : undefined}
+        autoApply
+        filters={[
+          {
+            name: "status",
+            label: "Status",
+            value: status ?? "",
+            options: [
+              { value: "", label: "All" },
+              ...STATUSES.map((value) => ({ value, label: adminStatus(value) })),
+            ],
+          },
+        ]}
+        clearHref={q || status ? "/admin/campaigns" : undefined}
       />
-      <section className="staff-surface" aria-label={tab.label}>
+      <section className="staff-surface" aria-label="Campaigns">
         {!page ? (
           <Unavailable retryHref={hrefFor(offset)} />
         ) : (
           <>
             <DataTable
-              caption={`${tab.label} campaigns`}
+              caption={status ? `${adminStatus(status)} campaigns` : "Campaigns"}
               columns={columns}
               rows={page.items}
               rowKey={(campaign) => campaign.id}
               stack="rows"
-              empty={<Empty>{q ? "No campaigns match." : "No campaigns here."}</Empty>}
+              empty={<Empty>{q || status ? "No campaigns match." : "No campaigns yet."}</Empty>}
             />
             <div className="px-4 pb-4 sm:px-6">
               <Pagination total={page.total} limit={PAGE} offset={offset} hrefFor={hrefFor} />
@@ -382,28 +393,4 @@ async function ByStatus({
       </section>
     </>
   );
-}
-
-/** Finished and cancelled together, in the server's own order (newest first), paged as one. */
-async function readEnded(
-  read: (
-    status: Status,
-    limit: number,
-    from: number,
-  ) => Promise<{ items: Campaign[]; total: number } | undefined>,
-  offset: number,
-) {
-  const lists = await Promise.all(
-    ENDED.map((status) => readFirst((limit, from) => read(status, limit, from), offset + PAGE)),
-  );
-  if (lists.some((list) => !list)) return undefined;
-  const items = lists
-    .flatMap((list) => list!.items)
-    .sort(
-      (a, b) => Date.parse(b.created_at) - Date.parse(a.created_at) || a.id.localeCompare(b.id),
-    );
-  return {
-    items: items.slice(offset, offset + PAGE),
-    total: lists.reduce((sum, list) => sum + list!.total, 0),
-  };
 }

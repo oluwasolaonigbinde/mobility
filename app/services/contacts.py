@@ -717,6 +717,7 @@ async def list_manual_driver_contact_tasks(
     driver_profile_id: UUID | None = None,
     oldest_first: bool = False,
     open_only: bool = False,
+    q: str | None = None,
 ) -> tuple[list[tuple[ManualDriverContactTask, DriverPhoneVersion]], int]:
     newer_phone = aliased(DriverPhoneVersion)
     has_newer_phone = (
@@ -758,6 +759,17 @@ async def list_manual_driver_contact_tasks(
         )
     if not history:
         base = base.where(visible)
+    if q and q.strip():
+        # The driver's name as the list reports it.
+        from app.services.operator_search import operator_search
+
+        base = base.where(
+            ManualDriverContactTask.driver_profile_id.in_(
+                select(DriverProfile.id)
+                .join(User, DriverProfile.user_id == User.id)
+                .where(operator_search(q, User.full_name))
+            )
+        )
     total = int(await session.scalar(select(func.count()).select_from(base.subquery())) or 0)
     rows = list(
         (

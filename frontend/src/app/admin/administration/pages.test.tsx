@@ -154,6 +154,7 @@ describe("Staff list", () => {
       role: "admin",
       q: "Hauwa",
       department: "finance",
+      status: undefined,
       limit: 25,
       offset: 25,
     });
@@ -173,6 +174,35 @@ describe("Staff list", () => {
       "/admin/administration?q=Hauwa&department=finance",
     );
     expect(screen.getByRole("link", { name: "Clear" })).toBeVisible();
+  });
+
+  it("filters staff by status, keeping it in paging", async () => {
+    mocks.get.mockResolvedValue({ data: { items: [member()], total: 30 } });
+    render(await StaffPage(props({ status: "suspended" })));
+    expect(queryOf("/api/v1/admin/users")).toMatchObject({ role: "admin", status: "suspended" });
+    expect(
+      within(screen.getByRole("combobox", { name: "Status" }))
+        .getAllByRole("option")
+        .map((option) => [option.getAttribute("value"), option.textContent]),
+    ).toEqual([
+      ["", "All"],
+      ["active", "Active"],
+      ["invited", "Invited"],
+      ["suspended", "Suspended"],
+      ["disabled", "Disabled"],
+    ]);
+    expect(screen.getByRole("combobox", { name: "Status" })).toHaveValue("suspended");
+    expect(screen.getByRole("link", { name: /Next/ })).toHaveAttribute(
+      "href",
+      "/admin/administration?status=suspended&offset=25",
+    );
+    expect(screen.getByRole("link", { name: "Clear" })).toBeVisible();
+  });
+
+  it("ignores an unknown status", async () => {
+    mocks.get.mockResolvedValue({ data: { items: [], total: 0 } });
+    render(await StaffPage(props({ status: "boss" })));
+    expect(queryOf("/api/v1/admin/users")).toMatchObject({ status: undefined });
   });
 
   it("ignores an unknown department and shows a failed read as unavailable", async () => {

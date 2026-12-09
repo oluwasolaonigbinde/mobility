@@ -60,7 +60,7 @@ test("named search narrows the driver and car lists", async ({ page }) => {
   await loginAsAdmin(page);
   const main = page.locator("#main");
 
-  await page.goto("/admin/drivers?tab=on_a_job");
+  await page.goto("/admin/drivers?status=on_a_job");
   await search(page, "Name, phone or email", "Tunde");
   await expect(main.getByRole("link", { name: "Tunde Adebayo" })).toBeVisible();
   await expect(main.getByText("Chinedu Okafor")).toHaveCount(0);
@@ -77,7 +77,7 @@ test("named search narrows the driver and car lists", async ({ page }) => {
   await expectNoHorizontalOverflow(page);
 
   await page.goto("/admin/cars");
-  await search(page, "Plate or driver", "ABJ-603-MR");
+  await search(page, "Plate, make or model", "ABJ-603-MR");
   await expect(main.getByRole("link", { name: "ABJ-603-MR" })).toBeVisible();
   // Another seeded Abuja plate: a shared "ABJ" prefix must not match.
   await expect(main.getByText("ABJ-763-RS")).toHaveCount(0);
@@ -86,7 +86,7 @@ test("named search narrows the driver and car lists", async ({ page }) => {
 
 test("a running job offers no second start", async ({ page }) => {
   await loginAsAdmin(page);
-  await page.goto("/admin/drivers?tab=on_a_job&q=Tunde");
+  await page.goto("/admin/drivers?status=on_a_job&q=Tunde");
   await page.getByRole("link", { name: "Tunde Adebayo" }).click();
   await page
     .getByRole("navigation", { name: "Driver" })
@@ -109,9 +109,9 @@ test("review and contact queues show recorded work and useful empty searches", a
   // D114 applies eligible late uploads automatically; staff review only pay-changing flags.
   await page.goto("/admin/compliance?kind=trips");
   await expect(page.locator('main a[href^="/admin/compliance/trips/"]').first()).toBeVisible();
-  await page.goto("/admin/customer-service?tab=contact");
+  await page.goto("/admin/customer-service?type=contact");
   await expect(page.getByRole("button", { name: "Record outcome" }).first()).toBeVisible();
-  await page.goto("/admin/drivers?tab=on_a_job&q=NoSuchPerson");
+  await page.goto("/admin/drivers?status=on_a_job&q=NoSuchPerson");
   await expect(page.getByText("No drivers match.")).toBeVisible();
   await expectNoHorizontalOverflow(page);
 });
@@ -125,7 +125,9 @@ test("an approved driver with no setup link can be sent one from the Approved li
   const applicant = prepareApprovedApplicant();
   await loginAsAdmin(page);
 
-  await page.goto(`/admin/drivers?tab=approved&q=${encodeURIComponent(applicant.applicantName)}`);
+  await page.goto(
+    `/admin/drivers?status=approved&q=${encodeURIComponent(applicant.applicantName)}`,
+  );
   const row = page.getByRole("row").filter({ hasText: applicant.applicantName });
   await expect(row).toContainText(/Not set up|Link sent|Link expired/);
   await row.getByRole("button", { name: /^(Send|Resend) link$/ }).click();
@@ -137,7 +139,7 @@ test("an approved driver with no setup link can be sent one from the Approved li
   await expect(page.getByRole("status")).toContainText(
     `Setup link sent to ${applicant.applicantName}`,
   );
-  await expect(page).toHaveURL(/\/admin\/drivers\?tab=approved/);
+  await expect(page).toHaveURL(/\/admin\/drivers\?status=approved/);
   await expect(row).toContainText("Link sent");
   await expect(row.getByRole("button", { name: "Resend link" })).toBeVisible();
 });
@@ -156,7 +158,7 @@ test("To pay lists one row per driver with why it waits, and close-out shows onc
   // No payment runs: paying is one confirmed step.
   await expect(page.getByText(/payment run/i)).toHaveCount(0);
   await expectNoHorizontalOverflow(page);
-  await page.goto("/admin/campaigns?tab=active&q=Lunch");
+  await page.goto("/admin/campaigns?status=active&q=Lunch");
   await page.getByRole("link", { name: "Marula Kitchens — Abuja Lunch Routes" }).click();
   await page
     .getByRole("navigation", { name: "Campaign" })
@@ -168,7 +170,7 @@ test("To pay lists one row per driver with why it waits, and close-out shows onc
   await expect(page.getByRole("region", { name: "Close-out" })).toHaveCount(0);
 
   // A cancelled campaign closes out on its Money tab: what is refunded and each driver's pay.
-  await page.goto("/admin/campaigns?tab=ended&q=Lugbe");
+  await page.goto("/admin/campaigns?status=cancelled&q=Lugbe");
   await page.getByRole("link", { name: "Marula Kitchens — Lugbe Lunch Collection" }).click();
   await page
     .getByRole("navigation", { name: "Campaign" })

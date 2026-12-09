@@ -530,3 +530,153 @@ def test_staff_car_filters_keep_owner_and_country_scopes_independent(db_client, 
         body = response.json()
         assert body["total"] == len(expected)
         assert {row["id"] for row in body["items"]} == expected
+
+
+async def _approve_car_until(session, car, driver_user, staff, valid_until):
+    """An approved evidence submission for the car whose approval ends at `valid_until`."""
+    from app.models.kyc import VehicleEvidenceReviewDecision, VehicleEvidenceSubmission
+
+    submission = VehicleEvidenceSubmission(
+        vehicle_id=car.id,
+        version=1,
+        client_request_id=uuid4(),
+        status="approved",
+        snapshot_trusted=True,
+        plate_number_snapshot=car.plate_number,
+        plate_number_normalized_snapshot=car.plate_number_normalized,
+        plate_country_code_snapshot=car.plate_country_code,
+        vehicle_type_snapshot=car.vehicle_type,
+        make_snapshot=car.make,
+        model_snapshot=car.model,
+        year_snapshot=car.year,
+        color_snapshot=car.color,
+        created_by_user_id=driver_user.id,
+    )
+    session.add(submission)
+    await session.flush()
+    session.add(
+        VehicleEvidenceReviewDecision(
+            submission_id=submission.id,
+            sequence=1,
+            client_request_id=uuid4(),
+            request_fingerprint=uuid4().hex * 2,
+            decision="approved",
+            reason_code="complete_current_evidence",
+            owner_match_confirmed=True,
+            vehicle_identity_confirmed=True,
+            roadworthy_confirmed=True,
+            pilot_car_confirmed=True,
+            documents_readable_confirmed=True,
+            valid_until=valid_until,
+            decided_by_user_id=staff.id,
+        )
+    )
+    await session.flush()
+
+
+def test_staff_car_list_approval_ending_window(db_client, db_sessionmaker):
+    from datetime import UTC, datetime, timedelta
+
+    admin = create_test_user(db_sessionmaker, email="ending-staff@example.test", password=PASSWORD)
+    user, profile = create_driver_with_profile(db_sessionmaker, "ending-driver@example.test")
+    now = datetime.now(UTC)
+    cars = {}
+    for label, plate, days, car_status in [
+        ("past", "ABJ-201-KM", -1, VehicleStatus.ACTIVE),
+        ("later", "ABJ-202-KM", 6, VehicleStatus.ACTIVE),
+        ("soon", "ABJ-203-KM", 2, VehicleStatus.ACTIVE),
+        ("beyond", "ABJ-204-KM", 7.05, VehicleStatus.ACTIVE),
+        ("inactive", "ABJ-205-KM", 3, VehicleStatus.INACTIVE),
+        ("no_approval", "ABJ-206-KM", None, VehicleStatus.ACTIVE),
+    ]:
+        car = create_test_vehicle(
+            db_sessionmaker,
+            driver_profile_id=profile.id,
+            plate_number=plate,
+            vehicle_status=car_status,
+        )
+        cars[label] = str(car.id)
+        if days is None:
+            continue
+
+        async def approve(car=car, days=days):
+            async with db_sessionmaker() as session:
+                await _approve_car_until(session, car, user, admin, now + timedelta(days=days))
+                await session.commit()
+
+        asyncio.run(approve())
+    headers = auth_headers(db_client, "ending-staff@example.test", PASSWORD)
+
+    response = db_client.get(
+        "/api/v1/admin/vehicles", headers=headers, params={"approval_ends_within_days": 7}
+    )
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["total"] == 2
+    assert [row["id"] for row in body["items"]] == [cars["soon"], cars["later"]]
+    assert all(row["approval_valid_until"] for row in body["items"])
+
+    combined = db_client.get(
+        "/api/v1/admin/vehicles",
+        headers=headers,
+        params={"approval_ends_within_days": 7, "q": "202"},
+    ).json()
+    assert combined["total"] == 1 and [row["id"] for row in combined["items"]] == [cars["later"]]
+
+    assert db_client.get("/api/v1/admin/vehicles", headers=headers).json()["total"] == 6
+    for bad in (0, 32):
+        rejected = db_client.get(
+            "/api/v1/admin/vehicles", headers=headers, params={"approval_ends_within_days": bad}
+        )
+        assert rejected.status_code == 422
+
+
+def test_staff_car_list_approval_ending_window_exact_bounds(db_sessionmaker):
+    """The window is (now, now + N days]: read in one transaction, so `now()` is one instant."""
+    from datetime import timedelta
+
+    from sqlalchemy import func, select
+
+    from app.services.vehicles import list_admin_vehicles
+
+    admin = create_test_user(db_sessionmaker, email="bounds-staff@example.test", password=PASSWORD)
+    user, profile = create_driver_with_profile(db_sessionmaker, "bounds-driver@example.test")
+    tick = timedelta(microseconds=1)
+    ends = {
+        "at_now": timedelta(0),
+        "just_after_now": tick,
+        "at_limit": timedelta(days=7),
+        "just_past_limit": timedelta(days=7) + tick,
+    }
+    cars = {
+        label: create_test_vehicle(
+            db_sessionmaker,
+            driver_profile_id=profile.id,
+            plate_number=f"ABJ-30{index}-KM",
+            vehicle_status=VehicleStatus.ACTIVE,
+        )
+        for index, label in enumerate(ends)
+    }
+
+    async def read():
+        async with db_sessionmaker() as session:
+            now = await session.scalar(select(func.now()))
+            for label, car in cars.items():
+                await _approve_car_until(session, car, user, admin, now + ends[label])
+            rows, total = await list_admin_vehicles(
+                session,
+                limit=50,
+                offset=0,
+                vehicle_status=None,
+                vehicle_type=None,
+                plate_country_code=None,
+                driver_profile_id=None,
+                approval_ends_within_days=7,
+            )
+            listed = [row[0].id for row in rows]
+            await session.rollback()
+            return listed, total
+
+    listed, total = asyncio.run(read())
+    assert total == 2
+    assert listed == [cars["just_after_now"].id, cars["at_limit"].id]

@@ -261,7 +261,7 @@ describe("one numbers rule (REQ-359 N)", () => {
 
   it("opens a shared page in the workspace its link names", async () => {
     nav.pathname = "/admin/cars";
-    nav.search = "tab=expired&in=compliance";
+    nav.search = "status=expired&in=compliance";
     const rail = await frame({ remembered: "operations" });
     const menu = within(rail.getByRole("navigation", { name: "Staff menu" }));
     expect(menu.getByRole("link", { name: /^Reviews/ })).toBeVisible();

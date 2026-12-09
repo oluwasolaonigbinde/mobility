@@ -231,11 +231,17 @@ it("says when no jobs wait to start, and when every car on a job is driving", as
   await page({ tab: "start" });
   expect(screen.getByText("No jobs waiting to start.")).toBeVisible();
   document.body.innerHTML = "";
-  await page({ tab: "inactive" });
+  await page({ status: "inactive_7_days" });
   expect(screen.getByText("Every car on a job is driving.")).toBeVisible();
   document.body.innerHTML = "";
-  await page({ tab: "expired", offset: "25" });
+  await page({ status: "expired", offset: "25" });
   expect(screen.getByText("No expired approvals.")).toBeVisible();
+  document.body.innerHTML = "";
+  await page({ status: "expiring" });
+  expect(screen.getByText("No approvals end in the next 14 days.")).toBeVisible();
+  document.body.innerHTML = "";
+  await page({ status: "expired", q: "KJA" });
+  expect(screen.getByText("No cars match.")).toBeVisible();
 });
 
 it("says how long ago an inactive car last drove", async () => {
@@ -260,13 +266,11 @@ it("says how long ago an inactive car last drove", async () => {
     ],
     total: 1,
   };
-  await page({ tab: "inactive" });
-  const row = within(screen.getByRole("table", { name: "Cars inactive for 7 days" })).getAllByRole(
-    "row",
-  )[1]!;
-  expect(row).toHaveTextContent(/9 days ago/);
+  await page({ status: "inactive_7_days" });
+  const row = within(screen.getByRole("table", { name: "Cars" })).getAllByRole("row")[1]!;
+  expect(row).toHaveTextContent(/Last drove 9 days ago/);
   expect(within(row).getByRole("link", { name: "Driver" })).toBeVisible();
-  expect(screen.queryByRole("columnheader", { name: "Actions" })).toBeNull();
+  expect(screen.queryByRole("columnheader", { name: "Action" })).toBeNull();
 });
 
 it("lists an offer whose driver, car and campaign are missing with plain stand-ins", async () => {
@@ -311,16 +315,16 @@ it("keeps the page it was on when a failed jobs list is retried", async () => {
     "/admin/cars?tab=start&offset=25",
   );
   document.body.innerHTML = "";
-  await page({ tab: "inactive", offset: "25" });
+  await page({ status: "inactive_7_days", offset: "25" });
   expect(screen.getByRole("link", { name: /Try again/ })).toHaveAttribute(
     "href",
-    "/admin/cars?tab=inactive&offset=25",
+    "/admin/cars?status=inactive_7_days&offset=25",
   );
   document.body.innerHTML = "";
-  await page({ tab: "expired" });
+  await page({ status: "expired", q: "KJA" });
   expect(screen.getByRole("link", { name: /Try again/ })).toHaveAttribute(
     "href",
-    "/admin/cars?tab=expired",
+    "/admin/cars?q=KJA&status=expired",
   );
 });
 
@@ -411,17 +415,15 @@ it("lists an inactive car whose campaign is missing under a plain Campaign link"
     ],
     total: 1,
   };
-  await page({ tab: "inactive" });
-  const row = within(screen.getByRole("table", { name: "Cars inactive for 7 days" })).getAllByRole(
-    "row",
-  )[1]!;
+  await page({ status: "inactive_7_days" });
+  const row = within(screen.getByRole("table", { name: "Cars" })).getAllByRole("row")[1]!;
   expect(within(row).getByRole("link", { name: "Campaign" })).toHaveAttribute(
     "href",
     "/admin/campaigns/c1?tab=cars",
   );
 });
 
-it("pages jobs to start and inactive cars, and asks to start a job with no driver name plainly", async () => {
+it("pages jobs to start and inactive cars with the search kept, and asks to start a job with no driver name plainly", async () => {
   setup(["assignments.manage"]);
   mocks.routes["/api/v1/admin/campaign-assignments"] = {
     items: [
@@ -452,13 +454,13 @@ it("pages jobs to start and inactive cars, and asks to start a job with no drive
   fireEvent.click(screen.getByRole("button", { name: "Start job" }));
   expect(screen.getByRole("dialog", { name: "Start this's job?" })).toBeVisible();
   document.body.innerHTML = "";
-  await page({ tab: "inactive", offset: "25" });
+  await page({ status: "inactive_7_days", q: "KJA", offset: "25" });
   expect(screen.getByRole("link", { name: /Next/ })).toHaveAttribute(
     "href",
-    "/admin/cars?tab=inactive&offset=50",
+    "/admin/cars?q=KJA&status=inactive_7_days&offset=50",
   );
   expect(screen.getByRole("link", { name: /Prev/ })).toHaveAttribute(
     "href",
-    "/admin/cars?tab=inactive",
+    "/admin/cars?q=KJA&status=inactive_7_days",
   );
 });

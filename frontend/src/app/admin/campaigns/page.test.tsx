@@ -53,7 +53,7 @@ beforeEach(() => {
   });
 });
 
-it("opens on Active, drawing how far each campaign has run", async () => {
+it("opens on all campaigns in one table, drawing how far each running one has run", async () => {
   const day = 86_400_000;
   get.mockResolvedValue({
     data: {
@@ -64,24 +64,61 @@ it("opens on Active, drawing how far each campaign has run", async () => {
           start_at: new Date(Date.now() - 30 * day).toISOString(),
           end_at: new Date(Date.now() + 60 * day).toISOString(),
         },
+        {
+          ...campaign,
+          id: "c9",
+          name: "PalmPay — Draft",
+          status: "draft",
+          start_at: null,
+          end_at: null,
+        },
       ],
-      total: 1,
+      total: 2,
     },
   });
   render(await page());
-  expect(screen.getByRole("link", { name: "Active" })).toHaveAttribute("aria-current", "page");
-  // The stage between approval and start has one name: Approved, as the status chip says.
-  expect(screen.getByRole("link", { name: /^Approved/ })).toHaveAttribute(
-    "href",
-    "/admin/campaigns?tab=ready",
-  );
+  const tabs = within(screen.getByRole("navigation", { name: "Campaigns" }));
+  expect(tabs.getAllByRole("link").map((link) => link.textContent)).toEqual([
+    "Campaigns",
+    expect.stringMatching(/^To decide/),
+  ]);
+  expect(tabs.getByRole("link", { name: "Campaigns" })).toHaveAttribute("aria-current", "page");
   expect(get).toHaveBeenCalledWith("/api/v1/admin/campaigns", {
-    params: { query: { status: "active", q: undefined, limit: 25, offset: 0 } },
+    params: { query: { status: undefined, q: undefined, limit: 25, offset: 0 } },
   });
-  const progress = screen.getByText("Day 31 of 91").parentElement!;
+  expect(screen.getAllByRole("columnheader").map((th) => th.textContent)).toEqual([
+    "Campaign",
+    "Dates",
+    "Status",
+    "Progress",
+    "Cars on jobs",
+  ]);
+  const [running, draft] = screen.getAllByRole("row").slice(1);
+  const progress = within(running!).getByText("Day 31 of 91").parentElement!;
   expect(progress.querySelector("[style]")).toHaveStyle({ width: `${(31 / 91) * 100}%` });
+  expect(within(running!).getByText("Active")).toHaveClass("staff-chip");
+  expect(within(draft!).getByText("Draft")).toHaveClass("staff-chip");
   // The name already says whose campaign it is.
   expect(screen.queryByText("PalmPay")).toBeNull();
+});
+
+it("offers every status in staff words, the same words as the chips", async () => {
+  render(await page());
+  expect(
+    within(screen.getByRole("combobox", { name: "Status" }))
+      .getAllByRole("option")
+      .map((option) => [option.getAttribute("value"), option.textContent]),
+  ).toEqual([
+    ["", "All"],
+    ["draft", "Draft"],
+    ["pending_review", "In review"],
+    ["approved", "Approved"],
+    ["active", "Active"],
+    ["paused", "Paused"],
+    ["finished", "Finished"],
+    ["cancelled", "Cancelled"],
+    ["rejected", "Not approved"],
+  ]);
 });
 
 it("lists approvals and changes to decide, longest waiting first, with the count on the tab", async () => {
@@ -125,69 +162,53 @@ it("pages To decide past the API's largest page", async () => {
   );
 });
 
-it.each([
-  ["ready", "approved"],
-  ["active", "active"],
-  ["paused", "paused"],
-])("reads the %s tab by status and keeps the search in paging", async (tab, status) => {
-  render(await page({ tab, q: " Wuse ", offset: "25" }));
-  expect(get).toHaveBeenCalledWith("/api/v1/admin/campaigns", {
-    params: { query: { status, q: "Wuse", limit: 25, offset: 25 } },
-  });
+it.each(["approved", "active", "paused", "finished", "cancelled", "pending_review"])(
+  "reads the %s status and keeps it and the search in paging",
+  async (status) => {
+    render(await page({ status, q: " Wuse ", offset: "25" }));
+    expect(get).toHaveBeenCalledExactlyOnceWith("/api/v1/admin/campaigns", {
+      params: { query: { status, q: "Wuse", limit: 25, offset: 25 } },
+    });
+    expect(screen.getByRole("combobox", { name: "Status" })).toHaveValue(status);
+    expect(screen.getByRole("link", { name: /Next/ })).toHaveAttribute(
+      "href",
+      `/admin/campaigns?status=${status}&q=Wuse&offset=50`,
+    );
+  },
+);
+
+it("lists finished and cancelled campaigns apart, each with its own total", async () => {
+  get.mockImplementation(async (_path: string, options) =>
+    options.params.query.status === "cancelled"
+      ? {
+          data: {
+            items: [{ ...campaign, id: "x1", name: "Stopped Run", status: "cancelled" }],
+            total: 30,
+          },
+        }
+      : { data: { items: [], total: 0 } },
+  );
+  render(await page({ status: "cancelled" }));
+  expect(get).toHaveBeenCalledTimes(1);
+  expect(within(screen.getAllByRole("row")[1]!).getByText("Cancelled")).toHaveClass("staff-chip");
   expect(screen.getByRole("link", { name: /Next/ })).toHaveAttribute(
     "href",
-    `/admin/campaigns?${tab === "active" ? "" : `tab=${tab}&`}q=Wuse&offset=50`,
+    "/admin/campaigns?status=cancelled&offset=25",
   );
-  expect(screen.getByRole("columnheader", { name: "Cars on jobs" })).toBeVisible();
 });
 
-it("lists finished and cancelled campaigns under Ended, newest first, with their status", async () => {
-  get.mockImplementation(async (path: string, options) => {
-    const { status } = options.params.query;
-    if (status === "finished")
-      return {
-        data: {
-          items: [{ ...campaign, id: "f1", name: "Old Run", status: "finished" }],
-          total: 1,
-        },
-      };
-    if (status === "cancelled")
-      return {
-        data: {
-          items: [
-            {
-              ...campaign,
-              id: "x1",
-              name: "Stopped Run",
-              status: "cancelled",
-              created_at: "2026-08-25T00:00:00Z",
-            },
-          ],
-          total: 1,
-        },
-      };
-    return { data: { items: [], total: 0 } };
+it("ignores the old tab names and an unknown status", async () => {
+  render(await page({ tab: "ended", status: "ended" }));
+  expect(get).toHaveBeenCalledWith("/api/v1/admin/campaigns", {
+    params: { query: { status: undefined, q: undefined, limit: 25, offset: 0 } },
   });
-  render(await page({ tab: "ended", q: "Run" }));
-  for (const status of ["finished", "cancelled"])
-    expect(get).toHaveBeenCalledWith("/api/v1/admin/campaigns", {
-      params: { query: { status, q: "Run", limit: 25, offset: 0 } },
-    });
-  const rows = screen.getAllByRole("row").slice(1);
-  expect(rows.map((row) => row.textContent)).toEqual([
-    expect.stringContaining("Stopped Run"),
-    expect.stringContaining("Old Run"),
-  ]);
-  expect(within(rows[0]!).getByText("Cancelled")).toBeVisible();
-  expect(within(rows[1]!).getByText("Finished")).toBeVisible();
-  expect(screen.queryByRole("columnheader", { name: "Cars on jobs" })).toBeNull();
 });
 
 it("leaves To decide out for a login that decides neither campaigns nor changes", async () => {
   caps.list = [];
   render(await page({ tab: "decide" }));
   expect(screen.queryByRole("link", { name: /To decide/ })).toBeNull();
-  expect(screen.getByRole("link", { name: "Active" })).toHaveAttribute("aria-current", "page");
+  expect(screen.getByRole("link", { name: "Campaigns" })).toHaveAttribute("aria-current", "page");
   expect(get).not.toHaveBeenCalledWith(
     "/api/v1/admin/campaign-change-requests/pending",
     expect.anything(),
@@ -212,7 +233,7 @@ it("waits from the submitted time, not from when the draft was started", async (
 });
 
 it("shows cars on running jobs without wrapping the count, named on a phone row", async () => {
-  render(await page({ tab: "active" }));
+  render(await page({ status: "active" }));
   // The running-job rule (4 jobs stored Active, 3 on a running campaign): the record's count.
   const cell = screen.getByRole("cell", { name: "3 cars on jobs" });
   expect(cell.querySelector("span")).toHaveClass("staff-num");
@@ -221,9 +242,20 @@ it("shows cars on running jobs without wrapping the count, named on a phone row"
 
 it("says a failed read is unavailable, never an empty list", async () => {
   get.mockRejectedValue(new Error("offline"));
-  render(await page({ tab: "paused" }));
-  expect(screen.queryByText("No campaigns here.")).toBeNull();
+  render(await page({ status: "paused" }));
+  expect(screen.queryByText("No campaigns match.")).toBeNull();
   expect(screen.getByText("Unavailable")).toBeVisible();
+});
+
+it("names the dates on a phone row and tells an empty filter apart from none at all", async () => {
+  render(await page({ status: "active" }));
+  expect(screen.getByText("Runs", { selector: "span" })).toHaveClass("sm:hidden");
+
+  get.mockResolvedValue({ data: { items: [], total: 0 } });
+  render(await page({ status: "paused" }));
+  expect(screen.getByText("No campaigns match.")).toBeVisible();
+  render(await page());
+  expect(screen.getByText("No campaigns yet.")).toBeVisible();
 });
 
 it("lists cancellation requests in To decide, opening the campaign with the request", async () => {

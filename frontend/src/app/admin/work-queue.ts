@@ -144,7 +144,7 @@ export const sources: Source[] = [
         "Received",
         r.company,
         `New enquiry from ${r.contact_name}`,
-        "/admin/customer-service?tab=enquiries",
+        `${INBOX}?type=enquiries`,
       ),
   ),
   source(
@@ -334,7 +334,7 @@ export const sources: Source[] = [
         "Requested",
         present(r.driver_name),
         "Driver contact task",
-        `${INBOX}?tab=contact&task=${r.id}`,
+        `${INBOX}?type=contact`,
       ),
   ),
   source(
@@ -350,7 +350,7 @@ export const sources: Source[] = [
         "Submitted",
         present(r.driver_name),
         "Disputes a trip review",
-        `${INBOX}?tab=disputes&dispute=${r.id}`,
+        `${INBOX}?type=disputes`,
       ),
   ),
   source(
