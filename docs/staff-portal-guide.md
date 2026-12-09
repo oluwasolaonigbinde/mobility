@@ -458,20 +458,22 @@ Activity.
 **First sign-in.** A login made with Add staff carries a temporary password. The first sign-in
 goes straight to **Change password**: "Replace the temporary password before continuing." The
 person enters the temporary password as **Current password** and chooses a new one of at least
-12 characters. No staff page, and no staff action, works until this is done. The page also has
+12 characters. The normal staff pages and actions are blocked until this is done. The page also has
 **Sign out**. After the change the person lands on their home page.
 
 **Forgotten password.** The sign-in page has **Forgot password?**. A staff login that is Active
 can ask for a reset link by email ("If the account can be recovered, reset instructions will be
 sent."). The link works once, for 30 minutes. Setting the new password signs the person out on
 every device. If email is not connected the page says "Password reset isn't available right now.
-Please contact Terrax Media." A Super Admin cannot reset a staff member's password or issue a new
-temporary one from Administration.
+Please contact Terrax Media." A Super Admin can set a new temporary password for another staff
+member from that person's page in Administration (**Set temporary password**); the person then
+goes through the first sign-in step above again.
 
 **Behind the screen.** `frontend/src/app/login/actions.ts` (`signIn`),
 `frontend/src/lib/auth/current-user.ts` (`requireRole`, forced change),
-`frontend/src/app/change-password/page.tsx`; `app/api/v1/dependencies.py` (only the
-change-password route works while a change is required); `app/services/account_recovery.py`
+`frontend/src/app/change-password/page.tsx`; `app/api/v1/dependencies.py` (while a
+change is required the API answers only change password, the login's own details, session
+refresh and sign-out); `app/services/account_recovery.py`
 (reset eligibility and 30-minute link); limits in `app/core/config.py`
 (`login_rate_limit_account_*`, `password_min_length`).
 
@@ -1493,6 +1495,9 @@ The server refuses a decision when the campaign is cancelled or ended, or the jo
 
 **What a second flag on the same trip means.** Each flag is a separate reason and needs its own decision. Reviews counts and lists the trip once and opens its oldest open flag. While another flag on the trip is open, the review page says so before the decision, with a gold chip "1 more flag on this trip" (or "N more flags on this trip") and "It shows in Reviews once this one is decided." ("They show…" for several). It counts the trip's other open flags: the flag being reviewed is left out while it is open. When that flag is decided the trip stays in Reviews, now opening the next open flag. The trip's pay stays held while any of its flags is open or confirmed: clearing one flag releases nothing while another is still open, and confirming any one flag keeps the pay held whatever is decided on the others.
 
+**Cancelled and ended campaigns.** A flagged trip on a cancelled or ended campaign stays in
+Reviews > Trips and is decided here in the same way: its pay is held until it is.
+
 **What each decision does to the driver's pay, in short.** Open: held. Cleared on the last open flag, with none confirmed: released once the trip's checks are up to date and any release time has arrived, then paid by Finance by hand. Confirmed: held for good. While a driver has any unanswered dispute, none of that driver's pay (on any trip) is sent by the automatic run; it shows in Finance's To pay with the reason "Open trip dispute" until Customer Service replies.
 
 **Automatic and by hand.** Flags are raised by the automatic checks or by a failed in-person check. Seven days after a flag is raised it is marked escalated in its history (nobody is told), and the Overview's attention list counts the trip among "suspicious trips past the 7-day review". Every decision is a person's.
@@ -2210,7 +2215,7 @@ An empty list says "No staff match." or "No staff logins yet."
 | **Active** | Can sign in | Add staff; Restore | Suspend |
 | **Suspended** | Cannot sign in; signed out everywhere | Suspend | Restore |
 | **Disabled** | Cannot sign in (set outside this screen, for example in seeded data) | not from this screen | Restore |
-| **Invited** | An older staff login that was invited rather than created; cannot sign in | not from this screen (new staff are created Active) | none on this screen: the page shows "Invite sent" and no button |
+| **Invited** | A staff login that was invited rather than created; cannot sign in. Add staff never makes one, but older data and the API still can | not from this screen (new staff are created Active) | none on this screen: the page shows "Invite sent" with no status button and no Set temporary password; the department ticks can still show |
 
 **Actions**
 
@@ -2232,7 +2237,8 @@ what they did recently.
 **Who uses it.** Super Admin.
 
 The page shows the Back link, the person's name with a status chip; on the left **Departments** and **Recent
-activity**; on the right **Login** with **Email**, **Phone** (or "Not given") and the status
+activity**; on the right **Login** with **Email**, **Phone** (or "Not given"),
+**Set temporary password** and the status
 button.
 
 **Lists.** **Recent activity**: the last 10 things this person did (not things done to their
@@ -2245,28 +2251,34 @@ the full Activity list.
 |---|---|---|---|---|
 | **Save departments** | Super Admin | Not on your own login, and not on the only active Super Admin. The ticks show the current departments; the button works once they change and at least one is ticked. Ticking Super Admin greys out the others. | Pop-up **Change …'s departments?** shows old and new ("Operations → Finance, Customer Service") and "They are signed out everywhere and sign in again with the new access." It asks **Your password** (the Super Admin's own). **Change departments** saves; **Keep as it is** closes. The person is signed out on every device; at their next sign-in their menus, counts, notices and permissions follow the new departments, and they no longer see notices of departments they lost. A message confirms "…'s departments changed." Recorded in Activity as "Sign-in account updated". The person is not emailed. | Yes, change them back |
 | **Suspend** | Super Admin | Active logins, not your own, not the only active Super Admin | Pop-up **Suspend …?** "This account will lose access immediately." **Confirm suspension**, or **Keep account active**. No password is asked. The status becomes Suspended, the person is signed out on every device and cannot sign in or reset their password. New notices for their department go to its other active members, or to Super Admins if none are left. Recorded in Activity as "Sign-in account updated". The person is not emailed. | Yes, Restore |
+| **Set temporary password** | Super Admin | Active staff logins, not your own | Pop-up **Set a temporary password for …?** "They are signed out everywhere and must choose their own password at the next sign-in. Give them this password yourself." It asks **Temporary password** (at least 12 characters, shown as typed) and **Your password** (the Super Admin's own). **Set password** saves; **Cancel** closes. The person's old password stops working, they are signed out on every device, and reset links already emailed to them stop working. At the next sign-in with the temporary password they go straight to **Change password**, and the normal staff pages and actions are blocked until they choose their own. A staff member whose email works can still use **Forgot password?** instead. A message confirms "Temporary password set for …". Recorded in Activity as "Temporary password set", under the Super Admin who did it. The person is not emailed: the Super Admin tells them the password. | Not as such; set another, or the person changes it |
 | **Restore** | Super Admin | Suspended or Disabled logins, not your own, not the only active Super Admin | Opens, in place, **Your current password** with **Confirm reactivation** and **Cancel**. The status becomes Active and the person signs in again with their existing password. Recorded in Activity as "Sign-in account updated". | Yes, Suspend |
 
 Messages these actions can show: "Enter your password." (or "Enter your current password."),
 "That password isn't right.", "Too many password attempts. Try again in a few minutes.", "You
 can't change your own login.", and "Someone else must stay Super Admin first." when the change
-would leave no active Super Admin.
+would leave no active Super Admin. Set temporary password can also show "Use a password of at
+least 12 characters.", "That is the password they have now. Choose a different one." and "This
+login isn't active. Restore it first."
 
 Instead of the department ticks the page shows "You can't change your own departments." on your
 own login, and "Another Super Admin must exist before this one can change." on the only active
-Super Admin; neither shows a status button.
+Super Admin; neither shows a status button. Your own login also has no Set temporary password
+(use **Change password**).
 
-Not offered here: resetting a password or issuing a new temporary one, editing name, email or
-phone, activating an Invited login, or removing a login.
+Not offered here: sending a reset link by email, editing name, email or phone, activating an
+Invited login, or removing a login. Set temporary password is not offered on a Suspended,
+Disabled or Invited login.
 
-**How complete it is.** Complete for departments and status; no password reset or profile
+**How complete it is.** Complete for departments, status and a temporary password; no profile
 editing.
 **Behind the screen.** `frontend/src/app/admin/administration/staff/[userId]/page.tsx`,
 `departments-form.tsx`, `frontend/src/app/admin/users/user-status-menu.tsx`,
-`frontend/src/app/admin/users/actions.ts` (`updateStaffDepartmentsAction`,
-`updateUserStatusAction`); `GET` and `PATCH /api/v1/admin/users/{user_id}`;
+`temporary-password.tsx`, `frontend/src/app/admin/users/actions.ts` (`updateStaffDepartmentsAction`,
+`updateUserStatusAction`, `setTemporaryPasswordAction`); `GET` and `PATCH /api/v1/admin/users/{user_id}`,
+`POST /api/v1/admin/users/{user_id}/temporary-password`;
 `app/services/users.py` (`update_user`: password check, sign-out everywhere, last Super Admin
-guard; `staff_change_permissions`).
+guard; `staff_change_permissions`; `set_temporary_password`, `can_set_temporary_password`).
 
 ### Add staff  (tab: Staff; address: /admin/administration/staff/new)
 
@@ -2733,9 +2745,8 @@ These are checked problems in the portal's logic or figures as built on the guid
 - **The driver pipeline's links name no workspace.** Drivers now sits in both the Operations and the Compliance menu; the Overview's driver stages always open it under Operations' menu (the first that lists it), even for a Super Admin following Compliance's work.
 - **Recalculate cannot change pay.** Pay is worked out once; the third step shows the existing pay unchanged or is refused with a general message, after the first two steps have already been saved.
 - **Recalculate restarts the 7-day review clock.** Recalculate can give an open, undisputed flag from the route checks a new date if the same check still finds a problem. The trip can then drop out of the Overview's late count and Compliance's "days late" without being decided, if no other overdue flag remains.
-- **An Invited staff login is stuck.** It cannot sign in, the page offers no action, new staff are never sent an invite, and a password reset does not activate it.
+- **An Invited staff login is stuck.** It cannot sign in. Its page offers no way to activate it and no Set temporary password, though the department ticks can still show. Add staff never makes one, but older data and the API still can, and a password reset does not activate it.
 - **Suspending staff needs no password; restoring does.** Suspend ends a person's access at once with only a confirmation, while Restore and department changes require the Super Admin's password.
-- **No staff password reset by a Super Admin.** A staff member who forgets their password depends on the email reset link, which does not work when email is not connected.
 - **Activity cannot answer most questions.** The filter offers 15 of about 200 kinds of entry, rows do not name or link the record acted on, and nothing shows who changed a given staff login.
 
 ### Operations
@@ -2758,7 +2769,6 @@ These are checked problems in the portal's logic or figures as built on the guid
 
 - **Two flags on one trip.** Reviews lists the trip once and opens only its oldest open flag; a second flag, including one from a failed in-person check, can be opened only after the first is decided. The review page now says how many more flags wait, but does not link to them.
 - **Confirmed trips hold pay for ever.** There is no way to release, reverse or close the held pay, and no rule says what becomes of it.
-- **Trip flags ignore closed campaigns.** Artwork and photos on a cancelled or ended campaign leave the queue and cannot be decided, but trip flags on such campaigns are still counted, listed and decided.
 - **Installation approval can lapse before the start date.** It lasts 7 days and a job cannot start once it lapses, so photos approved more than 7 days before the campaign starts must be sent again. Nobody is told.
 - **Escalation tells nobody.** Seven days after a flag is raised it is marked escalated in its history only.
 - **No expiry warnings.** Nothing warns of documents or car approvals about to expire, and a recorded licence expiry is not acted on by a scheduled check as car approvals are.

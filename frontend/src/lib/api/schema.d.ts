@@ -2347,6 +2347,23 @@ export interface paths {
         patch: operations["admin_update_user_api_v1_admin_users__user_id__patch"];
         trace?: never;
     };
+    "/api/v1/admin/users/{user_id}/temporary-password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Set a temporary password on a staff login */
+        post: operations["admin_set_temporary_password_api_v1_admin_users__user_id__temporary_password_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/vehicles": {
         parameters: {
             query?: never;
@@ -5540,6 +5557,8 @@ export interface components {
             can_change_departments: boolean;
             /** Can Change Status */
             can_change_status: boolean;
+            /** Can Set Temporary Password */
+            can_set_temporary_password: boolean;
             /** Email */
             email: string;
             /** Full Name */
@@ -12657,6 +12676,16 @@ export interface components {
             /** Subject User Id */
             subject_user_id: string | null;
         };
+        /**
+         * TemporaryPasswordSet
+         * @description A Super Admin's replacement password for another staff login (REQ-365).
+         */
+        TemporaryPasswordSet: {
+            /** Current Password */
+            current_password: string;
+            /** Password */
+            password: string;
+        };
         /** TripAnalyticsRead */
         TripAnalyticsRead: {
             /** Active Tracking Seconds */
@@ -18377,6 +18406,41 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["UserUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminUserRead"];
+                };
+            };
+            /** @description Request validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    admin_set_temporary_password_api_v1_admin_users__user_id__temporary_password_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TemporaryPasswordSet"];
             };
         };
         responses: {

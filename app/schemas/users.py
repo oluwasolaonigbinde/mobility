@@ -49,6 +49,15 @@ class UserUpdate(BaseModel):
     )
 
 
+class TemporaryPasswordSet(BaseModel):
+    """A Super Admin's replacement password for another staff login (REQ-365)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    password: str = Field(min_length=1, json_schema_extra={"writeOnly": True})
+    current_password: str = Field(min_length=1, json_schema_extra={"writeOnly": True})
+
+
 class UserRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -71,6 +80,8 @@ class AdminUserDetailRead(AdminUserRead):
     # False for the caller's own login and for the last active Super Admin.
     can_change_departments: bool
     can_change_status: bool
+    # An active staff login other than the caller's own (REQ-365).
+    can_set_temporary_password: bool
 
 
 class MeStaffAccess(BaseModel):

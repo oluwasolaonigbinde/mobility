@@ -202,11 +202,11 @@ and remind the owner of the open ones at each update. Last updated 7 Dec 2026.
   - **Not recommended:** charts on staff home pages, a full Finance or Inbox
     redesign, a separate invoice page, a manual campaign pause (unless the
     client names a real case).
-  - **Also yours to decide:** close drivers' jobs when a campaign ends (a
-    Finished state that frees the money set aside; needs a money review); a
-    Super Admin action to send a staff member a password reset or invite
-    (security); keep trip flags on ended campaigns decidable and correct the
-    2 Dec rule to say so (records only).
+  - **Decided 8 Dec 2026:** the staff password action is built as REQ-365
+    (Set temporary password); trip flags on ended campaigns stay decidable
+    (REQ-366); closing drivers' jobs when a campaign ends needs nothing more.
+  - **Left from REQ-365:** an Invited staff login still has no action (new
+    staff are never Invited; it can only come from older data or the API).
 - [ ] **REQ-355 seen but not changed (5 Dec 2026).** Each needs a data or
   rule decision, not a screen fix.
   - **A car shown Active with no approval date** (GWA-592-TV in the demo
@@ -257,10 +257,6 @@ and remind the owner of the open ones at each update. Last updated 7 Dec 2026.
     refuses it.
   - **A driver with no application can be given an Active car with no
     approval** through Add car.
-  - **Trip flags on cancelled or ended campaigns** are still queued and can
-    be decided, although your 2 Dec rule (D182) says they should not be.
-    Adding that check also needs a rule for the pay those flags hold, which
-    would otherwise never be decided.
   - **The pay correction form's campaign list says "Finished"** where the
     Campaigns list and the record say "Ended".
   - **Ended jobs show a dash in the Ended date column** on a driver's Jobs

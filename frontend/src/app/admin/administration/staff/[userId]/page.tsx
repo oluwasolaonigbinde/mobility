@@ -15,6 +15,7 @@ import { isDepartment } from "@/lib/staff/workspaces";
 import { UserStatusMenu } from "../../../users/user-status-menu";
 import { administrationAccess } from "../../access";
 import { DepartmentsForm } from "./departments-form";
+import { TemporaryPassword } from "./temporary-password";
 
 export const metadata: Metadata = { title: "Staff member" };
 
@@ -121,6 +122,11 @@ export default async function StaffMemberPage({ params }: { params: Promise<{ us
             <dt>Phone</dt>
             <dd>{member.phone ?? "Not given"}</dd>
           </dl>
+          {member.can_set_temporary_password ? (
+            <div className="border-edge border-t px-4 py-4 sm:px-6">
+              <TemporaryPassword userId={member.id} name={member.full_name} />
+            </div>
+          ) : null}
           {member.can_change_status ? (
             <div className="border-edge border-t px-4 py-4 sm:px-6">
               <UserStatusMenu

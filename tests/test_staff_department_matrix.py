@@ -173,7 +173,7 @@ def test_staff_route_table_matches_the_app_exactly() -> None:
     assert set(staff_routes) == set(STAFF_ROUTE_CAPABILITIES)
     for key, route in staff_routes.items():
         assert route.capabilities == STAFF_ROUTE_CAPABILITIES[key], key
-    assert len(staff_routes) == 146
+    assert len(staff_routes) == 147
     assert len(MIXED_ROUTES) == 7
 
 
@@ -218,7 +218,7 @@ def test_super_admin_is_never_refused_on_any_staff_route(
     client, maker = postgis_db_client, postgis_db_sessionmaker
     headers = _staff(maker, client, "matrix-super-admin", ["super_admin"])
     routes = [r for r in authorization_inventory() if r.principal is Principal.ADMIN]
-    assert len(routes) == len(STAFF_ROUTE_CAPABILITIES) == 146
+    assert len(routes) == len(STAFF_ROUTE_CAPABILITIES) == 147
     for route in routes:
         response = _send(client, route, headers)
         code = response.json().get("error", {}).get("code") if response.status_code >= 400 else ""

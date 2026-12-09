@@ -173,3 +173,49 @@ export async function updateStaffDepartmentsAction(
   revalidatePath("/admin/administration", "layout");
   return {};
 }
+
+const temporaryPasswordSchema = z.object({
+  userId: z.string().uuid(),
+  password: z.string().min(12),
+  current_password: z.string().min(1),
+});
+
+const temporaryPasswordMessages = {
+  ...staffMessages,
+  PASSWORD_TOO_SHORT: "Use a password of at least 12 characters.",
+  PASSWORD_REUSE: "That is the password they have now. Choose a different one.",
+  USER_NOT_ACTIVE: "This login isn't active. Restore it first.",
+};
+
+/** Replace another staff member's password: password step-up; their sessions end (server). */
+export async function setTemporaryPasswordAction(
+  input: z.input<typeof temporaryPasswordSchema>,
+): Promise<AdminActionState> {
+  const parsed = temporaryPasswordSchema.safeParse(input);
+  if (!parsed.success)
+    return {
+      error:
+        (input.password?.length ?? 0) < 12
+          ? temporaryPasswordMessages.PASSWORD_TOO_SHORT
+          : "Enter your password to confirm.",
+    };
+  try {
+    await createApiClient(await getSessionToken()).POST(
+      "/api/v1/admin/users/{user_id}/temporary-password",
+      {
+        params: { path: { user_id: parsed.data.userId } },
+        body: {
+          password: parsed.data.password,
+          current_password: parsed.data.current_password,
+        },
+      },
+    );
+  } catch (error) {
+    unstable_rethrow(error);
+    if (error instanceof ApiError)
+      return { error: publicActionError(error, temporaryPasswordMessages) };
+    return { error: "Could not reach the server." };
+  }
+  revalidatePath("/admin/administration", "layout");
+  return {};
+}

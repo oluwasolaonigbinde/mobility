@@ -16,7 +16,12 @@ vi.mock("@/lib/api/client", () => ({
   createApiClient: () => ({ POST: mocks.post, PATCH: mocks.patch, GET: mocks.get }),
 }));
 import { ApiError } from "@/lib/api/errors";
-import { createUserAction, updateStaffDepartmentsAction, updateUserStatusAction } from "./actions";
+import {
+  createUserAction,
+  setTemporaryPasswordAction,
+  updateStaffDepartmentsAction,
+  updateUserStatusAction,
+} from "./actions";
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -155,5 +160,43 @@ describe("changing a staff login's departments", () => {
         current_password: "pw",
       }),
     ).toEqual({ error: "Could not reach the server." });
+  });
+});
+
+describe("setTemporaryPasswordAction", () => {
+  const userId = "00000000-0000-4000-8000-00000000000b";
+  const input = { userId, password: "temporary-pass-1", current_password: "proof" };
+
+  it("sends the temporary password with the acting password", async () => {
+    expect(await setTemporaryPasswordAction(input)).toEqual({});
+    expect(mocks.post).toHaveBeenCalledWith("/api/v1/admin/users/{user_id}/temporary-password", {
+      params: { path: { user_id: userId } },
+      body: { password: "temporary-pass-1", current_password: "proof" },
+    });
+  });
+
+  it("refuses a short password or a missing proof without calling the server", async () => {
+    expect(await setTemporaryPasswordAction({ ...input, password: "short" })).toEqual({
+      error: "Use a password of at least 12 characters.",
+    });
+    expect(await setTemporaryPasswordAction({ ...input, current_password: "" })).toEqual({
+      error: "Enter your password to confirm.",
+    });
+    expect(mocks.post).not.toHaveBeenCalled();
+  });
+
+  it("puts the server's refusals in plain words", async () => {
+    for (const [code, status, message] of [
+      ["INVALID_CREDENTIALS", 401, "That password isn't right."],
+      ["PASSWORD_REUSE", 400, "That is the password they have now. Choose a different one."],
+      ["USER_NOT_ACTIVE", 409, "This login isn't active. Restore it first."],
+    ] as const) {
+      mocks.post.mockRejectedValueOnce(new ApiError(status, { code, message: "server words" }));
+      expect(await setTemporaryPasswordAction(input)).toEqual({ error: message });
+    }
+    mocks.post.mockRejectedValueOnce(new Error("offline"));
+    expect(await setTemporaryPasswordAction(input)).toEqual({
+      error: "Could not reach the server.",
+    });
   });
 });

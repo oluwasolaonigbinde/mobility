@@ -146,6 +146,58 @@ test("a staff member's departments change only with the right password", async (
   await expect(superAdmin).not.toBeChecked();
 });
 
+test("a temporary password set by a Super Admin must be replaced at the next sign-in", async ({
+  page,
+}, testInfo) => {
+  // Each browser project owns a different login so their changes cannot race.
+  const [name, email] =
+    testInfo.project.name === "mobile-chrome"
+      ? ["Olumide Fashola", "olumide.fashola@terraxmedia.com"]
+      : ["Chiamaka Obi", "chiamaka.obi@terraxmedia.com"];
+  // A retry must not re-enter the password an earlier attempt already set.
+  const temporary = `Temporary-${testInfo.retry}-${Date.now()}`;
+  await loginAsAdmin(page);
+  await page.goto("/admin/administration");
+  await page.waitForLoadState("networkidle");
+  await page.getByRole("table", { name: "Staff logins" }).getByRole("link", { name }).click();
+  await page.waitForURL(/\/admin\/administration\/staff\/[0-9a-f-]{36}$/);
+  const dialog = page.getByRole("alertdialog", { name: `Set a temporary password for ${name}?` });
+  // A click before the page is interactive opens nothing; press again until it asks.
+  await expect(async () => {
+    if (!(await dialog.isVisible()))
+      await page.getByRole("button", { name: "Set temporary password" }).click();
+    await expect(dialog).toBeVisible({ timeout: 2_000 });
+  }).toPass();
+  await expect(dialog).toContainText("signed out everywhere");
+  await expect(dialog.getByRole("button", { name: "Close" })).toBeVisible();
+
+  await dialog.getByLabel("Temporary password").fill("short");
+  await dialog.getByRole("button", { name: "Set password" }).click();
+  await expect(dialog.getByText("Use a password of at least 12 characters.")).toBeVisible();
+  await dialog.getByLabel("Temporary password").fill(temporary);
+  await dialog.getByLabel("Your password").fill("not-my-password");
+  await dialog.getByRole("button", { name: "Set password" }).click();
+  await expect(dialog.getByText("That password isn't right.")).toBeVisible();
+  await expect(dialog.getByLabel("Temporary password")).toHaveValue(temporary);
+  await dialog.getByLabel("Your password").fill("DemoAdmin12345!");
+  await dialog.getByRole("button", { name: "Set password" }).click();
+  await expect(
+    page.getByRole("status").getByText(`Temporary password set for ${name}.`),
+  ).toBeVisible();
+  await expect(dialog).not.toBeVisible();
+
+  // The staff member signs in with it and can only choose their own password.
+  await page.context().clearCookies();
+  await page.goto("/login");
+  await page.getByLabel("Email").fill(email);
+  await page.getByLabel("Password").fill(temporary);
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await page.waitForURL("**/change-password");
+  await expect(page.getByText("Replace the temporary password before continuing.")).toBeVisible();
+  await page.goto("/admin");
+  await page.waitForURL("**/change-password");
+});
+
 test("suspending a staff login asks first and can be kept active", async ({ page }) => {
   await loginAsAdmin(page);
   await page.goto("/admin/administration");

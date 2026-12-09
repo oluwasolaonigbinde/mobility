@@ -24,7 +24,7 @@ from app.models.contact import PasswordResetToken
 from app.models.disbursement import CARDVERT_AUTOMATIC_PAYOUT_ACTOR_ID
 from app.models.driver_application import DriverAccountSetupToken, DriverApplication
 from app.models.user import User, UserRole, UserStatus
-from app.schemas.users import UserCreate, UserUpdate
+from app.schemas.users import TemporaryPasswordSet, UserCreate, UserUpdate
 from app.services.operator_search import operator_search
 from app.services.report_authorization import REPORT_ACTOR_ID
 
@@ -231,6 +231,73 @@ async def create_user(
             "A user with this email already exists",
             status_code=status.HTTP_409_CONFLICT,
         ) from exc
+    return user
+
+
+def can_set_temporary_password(target: User, *, actor_user_id: UUID) -> bool:
+    return (
+        target.role == UserRole.ADMIN
+        and target.status == UserStatus.ACTIVE
+        and target.id != actor_user_id
+        and target.id not in AUTOMATIC_ACCOUNT_IDS
+    )
+
+
+async def set_temporary_password(
+    session: AsyncSession,
+    user_id: UUID,
+    payload: TemporaryPasswordSet,
+    settings: Settings,
+    *,
+    actor_user_id: UUID,
+    actor_session_version: int,
+    rate_limiter: LoginRateLimiter | None = None,
+    client_ip: str | None = None,
+) -> User:
+    """REQ-365: a Super Admin replaces another active staff member's password.
+
+    The staff member is signed out everywhere and must choose their own
+    password at the next sign-in, exactly as after `create_user`."""
+    locked = await _lock_users(session, {user_id, actor_user_id})
+    actor = _require_admin_actor(locked.get(actor_user_id), actor_session_version)
+    _require_actor_capabilities(actor, Capability.STAFF_MANAGE)
+    user = locked.get(user_id)
+    if user is None or user.id in AUTOMATIC_ACCOUNT_IDS:
+        raise AppError("USER_NOT_FOUND", "User not found", status_code=status.HTTP_404_NOT_FOUND)
+    if user.id == actor.id:
+        raise AppError(
+            "SELF_LOGIN_CHANGE_FORBIDDEN",
+            "Change your own password from Change password",
+            status_code=status.HTTP_409_CONFLICT,
+        )
+    if user.role != UserRole.ADMIN:
+        raise AppError(
+            "STAFF_LOGIN_REQUIRED",
+            "A temporary password can be set only on a staff login",
+            status_code=status.HTTP_409_CONFLICT,
+        )
+    if user.status != UserStatus.ACTIVE:
+        raise AppError(
+            "USER_NOT_ACTIVE",
+            "A temporary password can be set only on an active login",
+            status_code=status.HTTP_409_CONFLICT,
+        )
+    await _reauthenticate_admin(
+        actor, payload.current_password, rate_limiter=rate_limiter, client_ip=client_ip
+    )
+    validate_password_length(payload.password, settings)
+    if await verify_password_async(payload.password, user.password_hash):
+        # Re-entering the password already in use would leave it working.
+        raise AppError(
+            "PASSWORD_REUSE",
+            "New password must be different from the current password",
+            status_code=status.HTTP_400_BAD_REQUEST,
+        )
+    user.password_hash = await hash_password_async(payload.password)
+    user.must_change_password = True
+    # Ends every session and every reset link issued before this moment.
+    user.session_version += 1
+    await session.flush()
     return user
 
 

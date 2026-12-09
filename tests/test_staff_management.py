@@ -7,8 +7,10 @@ from sqlalchemy import select
 
 from app.core.errors import AppError
 from app.core.rate_limit import NoopLoginRateLimiter
+from app.models.audit import AuditEvent
 from app.models.user import User, UserRole, UserStatus
 from app.schemas.users import UserUpdate
+from app.services.account_recovery import request_password_reset, synthetic_password_reset_token
 from app.services.report_authorization import REPORT_ACTOR_ID
 from app.services.users import update_user
 
@@ -137,11 +139,22 @@ def test_user_detail_says_what_the_caller_may_change(db_client, db_sessionmaker)
         response = db_client.get(f"/api/v1/admin/users/{user_id}", headers=headers)
         assert response.status_code == 200, response.text
         body = response.json()
-        return body["can_change_departments"], body["can_change_status"]
+        return (
+            body["can_change_departments"],
+            body["can_change_status"],
+            body["can_set_temporary_password"],
+        )
 
-    assert flags(owner.id) == (False, False)
-    assert flags(colleague.id) == (True, True)
-    assert flags(driver.id) == (False, True)
+    assert flags(owner.id) == (False, False, False)
+    assert flags(colleague.id) == (True, True, True)
+    assert flags(driver.id) == (False, True, False)
+    suspended = create_test_user(
+        db_sessionmaker,
+        email="suspended@example.com",
+        staff_departments=["finance"],
+        user_status=UserStatus.SUSPENDED,
+    )
+    assert flags(suspended.id) == (True, True, False)
 
     async def add_report_account() -> None:
         async with db_sessionmaker() as session:
@@ -238,3 +251,222 @@ def test_two_super_admins_removing_each_other_leaves_one(postgis_db_sessionmaker
             ]
 
     asyncio.run(scenario())
+
+
+TEMPORARY = "temporary-password-1"
+CHOSEN = "their-own-new-password"
+SET_ACTION = "admin.user.temporary_password_set"
+
+
+def _set_temporary(client, headers, user_id, body=None):
+    return client.post(
+        f"/api/v1/admin/users/{user_id}/temporary-password",
+        headers=headers,
+        json=body or {"password": TEMPORARY, "current_password": PASSWORD},
+    )
+
+
+def _login(client, email, password):
+    return client.post("/api/v1/auth/login", json={"email": email, "password": password})
+
+
+def _reset_link(maker, settings, user) -> str:
+    """A real password-reset link, issued for the login's current sessions."""
+
+    async def issue() -> str:
+        async with maker() as session:
+            stored = await session.get(User, user.id)
+            reset = await request_password_reset(
+                session, email=stored.email, client_ip="203.0.113.10", settings=settings
+            )
+            assert reset is not None
+            await session.commit()
+            return synthetic_password_reset_token(
+                reset, stored, settings, synthetic_test_authority=True
+            )
+
+    return asyncio.run(issue())
+
+
+def _password_state(maker, email):
+    user = fetch_user_by_email(maker, email)
+    return user.password_hash, user.session_version, user.must_change_password, user.status
+
+
+def _all_events(maker, action):
+    async def fetch():
+        async with maker() as session:
+            rows = await session.scalars(select(AuditEvent).where(AuditEvent.action == action))
+            return list(rows)
+
+    return asyncio.run(fetch())
+
+
+def test_super_admin_sets_a_temporary_password_and_the_staff_member_must_replace_it(
+    db_client, db_sessionmaker, settings
+) -> None:
+    owner = create_test_user(db_sessionmaker, email="owner@example.com", password=PASSWORD)
+    colleague = create_test_user(
+        db_sessionmaker,
+        email="ops@example.com",
+        password=PASSWORD,
+        staff_departments=["operations"],
+    )
+    headers = auth_headers(db_client, owner.email, PASSWORD)
+    old_headers = auth_headers(db_client, colleague.email, PASSWORD)
+    bystander = create_test_user(
+        db_sessionmaker, email="cs@example.com", staff_departments=["customer_service"]
+    )
+    link = _reset_link(db_sessionmaker, settings, colleague)
+    bystander_link = _reset_link(db_sessionmaker, settings, bystander)
+
+    done = _set_temporary(db_client, headers, colleague.id)
+
+    assert done.status_code == 200, done.text
+    assert done.json()["must_change_password"] is True
+    assert TEMPORARY not in done.text
+    # Every earlier session, refresh through it, and reset link stops working.
+    assert db_client.get("/api/v1/me", headers=old_headers).status_code == 401
+    assert db_client.post("/api/v1/auth/refresh", headers=old_headers).status_code == 401
+    stale_link = db_client.post(
+        "/api/v1/auth/password-reset/complete", json={"token": link, "new_password": CHOSEN}
+    )
+    assert stale_link.status_code == 400
+    assert stale_link.json()["error"]["code"] == "PASSWORD_RESET_INVALID"
+    # The same kind of link still works for a login nobody touched.
+    untouched = db_client.post(
+        "/api/v1/auth/password-reset/complete",
+        json={"token": bystander_link, "new_password": CHOSEN},
+    )
+    assert untouched.status_code == 200, untouched.text
+    assert _login(db_client, colleague.email, PASSWORD).status_code == 401
+
+    # The temporary password signs in, but only to choose a new one.
+    login = _login(db_client, colleague.email, TEMPORARY)
+    assert login.status_code == 200, login.text
+    assert login.json()["user"]["must_change_password"] is True
+    temporary_headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
+    blocked = db_client.get("/api/v1/admin/users", headers=temporary_headers)
+    assert blocked.status_code == 403
+    assert blocked.json()["error"]["code"] == "PASSWORD_CHANGE_REQUIRED"
+    changed = db_client.post(
+        "/api/v1/auth/change-password",
+        json={"current_password": TEMPORARY, "new_password": CHOSEN},
+        headers=temporary_headers,
+    )
+    assert changed.status_code == 200, changed.text
+    assert changed.json()["user"]["must_change_password"] is False
+    chosen_headers = {"Authorization": f"Bearer {changed.json()['access_token']}"}
+    assert db_client.get("/api/v1/admin/users", headers=chosen_headers).status_code == 200
+
+    [event] = _all_events(db_sessionmaker, SET_ACTION)
+    assert event.actor_user_id == owner.id
+    assert (event.entity_type, event.entity_id) == ("user", str(colleague.id))
+    assert event.event_metadata == {"sessions_revoked": True}
+    listed = db_client.get(
+        "/api/v1/admin/audit-events", headers=headers, params={"actor_user_id": str(owner.id)}
+    )
+    assert SET_ACTION in [item["action"] for item in listed.json()["items"]]
+    assert TEMPORARY not in listed.text
+
+
+def test_temporary_password_is_refused_without_changing_the_login(
+    db_client, db_sessionmaker
+) -> None:
+    owner = create_test_user(db_sessionmaker, email="owner@example.com", password=PASSWORD)
+    colleague = create_test_user(
+        db_sessionmaker,
+        email="ops@example.com",
+        password=PASSWORD,
+        staff_departments=["operations"],
+    )
+    suspended = create_test_user(
+        db_sessionmaker,
+        email="suspended@example.com",
+        staff_departments=["finance"],
+        user_status=UserStatus.SUSPENDED,
+    )
+    invited = create_test_user(
+        db_sessionmaker,
+        email="invited@example.com",
+        staff_departments=["finance"],
+        user_status=UserStatus.INVITED,
+    )
+    driver = create_test_user(db_sessionmaker, email="driver@example.com", role=UserRole.DRIVER)
+    headers = auth_headers(db_client, owner.email, PASSWORD)
+    colleague_headers = auth_headers(db_client, colleague.email, PASSWORD)
+    emails = [u.email for u in (owner, colleague, suspended, invited, driver)]
+    before = {email: _password_state(db_sessionmaker, email) for email in emails}
+
+    def refused(response, status_code, code):
+        assert response.status_code == status_code, response.text
+        assert response.json()["error"]["code"] == code
+
+    # Not a Super Admin.
+    refused(_set_temporary(db_client, colleague_headers, owner.id), 403, "FORBIDDEN_DEPARTMENT")
+    # The caller's own login, another role, and logins that are not active.
+    refused(_set_temporary(db_client, headers, owner.id), 409, "SELF_LOGIN_CHANGE_FORBIDDEN")
+    refused(_set_temporary(db_client, headers, driver.id), 409, "STAFF_LOGIN_REQUIRED")
+    refused(_set_temporary(db_client, headers, suspended.id), 409, "USER_NOT_ACTIVE")
+    refused(_set_temporary(db_client, headers, invited.id), 409, "USER_NOT_ACTIVE")
+    refused(
+        _set_temporary(db_client, headers, "3f2b8c1e-5d47-4a9b-8e21-7c6d5b4a3f10"),
+        404,
+        "USER_NOT_FOUND",
+    )
+    # The caller's own password is wrong or missing.
+    refused(
+        _set_temporary(
+            db_client, headers, colleague.id, {"password": TEMPORARY, "current_password": "wrong"}
+        ),
+        401,
+        "INVALID_CREDENTIALS",
+    )
+    assert (
+        _set_temporary(db_client, headers, colleague.id, {"password": TEMPORARY}).status_code == 422
+    )
+    # Too short, or the password the login already has.
+    refused(
+        _set_temporary(
+            db_client, headers, colleague.id, {"password": "short", "current_password": PASSWORD}
+        ),
+        400,
+        "PASSWORD_TOO_SHORT",
+    )
+    refused(
+        _set_temporary(
+            db_client, headers, colleague.id, {"password": PASSWORD, "current_password": PASSWORD}
+        ),
+        400,
+        "PASSWORD_REUSE",
+    )
+
+    assert {email: _password_state(db_sessionmaker, email) for email in emails} == before
+    assert _all_events(db_sessionmaker, SET_ACTION) == []
+    assert db_client.get("/api/v1/me", headers=colleague_headers).status_code == 200
+
+
+def test_automatic_account_gets_no_temporary_password(db_client, db_sessionmaker) -> None:
+    owner = create_test_user(db_sessionmaker, email="owner@example.com", password=PASSWORD)
+    headers = auth_headers(db_client, owner.email, PASSWORD)
+
+    async def add_report_account() -> None:
+        async with db_sessionmaker() as session:
+            session.add(
+                User(
+                    id=REPORT_ACTOR_ID,
+                    email="reports@cardvert.invalid",
+                    password_hash="unused",
+                    full_name="Cardvert (reports)",
+                    role=UserRole.ADMIN,
+                    status=UserStatus.ACTIVE,
+                )
+            )
+            await session.commit()
+
+    asyncio.run(add_report_account())
+    response = _set_temporary(db_client, headers, REPORT_ACTOR_ID)
+    assert response.status_code == 404
+    assert (
+        fetch_user_by_email(db_sessionmaker, "reports@cardvert.invalid").password_hash == "unused"
+    )
