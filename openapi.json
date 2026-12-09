@@ -2838,6 +2838,10 @@
             "title": "Can Change Status",
             "type": "boolean"
           },
+          "can_set_temporary_password": {
+            "title": "Can Set Temporary Password",
+            "type": "boolean"
+          },
           "email": {
             "title": "Email",
             "type": "string"
@@ -2890,7 +2894,8 @@
           "must_change_password",
           "staff_departments",
           "can_change_departments",
-          "can_change_status"
+          "can_change_status",
+          "can_set_temporary_password"
         ],
         "title": "AdminUserDetailRead",
         "type": "object"
@@ -21711,6 +21716,30 @@
         "title": "StoredFileRead",
         "type": "object"
       },
+      "TemporaryPasswordSet": {
+        "additionalProperties": false,
+        "description": "A Super Admin's replacement password for another staff login (REQ-365).",
+        "properties": {
+          "current_password": {
+            "minLength": 1,
+            "title": "Current Password",
+            "type": "string",
+            "writeOnly": true
+          },
+          "password": {
+            "minLength": 1,
+            "title": "Password",
+            "type": "string",
+            "writeOnly": true
+          }
+        },
+        "required": [
+          "password",
+          "current_password"
+        ],
+        "title": "TemporaryPasswordSet",
+        "type": "object"
+      },
       "TripAnalyticsRead": {
         "properties": {
           "active_tracking_seconds": {
@@ -34215,6 +34244,64 @@
           }
         ],
         "summary": "Update a user",
+        "tags": [
+          "Admin Users"
+        ]
+      }
+    },
+    "/api/v1/admin/users/{user_id}/temporary-password": {
+      "post": {
+        "operationId": "admin_set_temporary_password_api_v1_admin_users__user_id__temporary_password_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "User Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TemporaryPasswordSet"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminUserRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request validation failed"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Set a temporary password on a staff login",
         "tags": [
           "Admin Users"
         ]

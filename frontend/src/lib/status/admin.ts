@@ -251,6 +251,7 @@ const otherActions: Record<string, string> = {
   "admin.phone_verification.recorded": "Phone check recorded",
   "admin.trip_analytics.recomputed": "Trip checks recalculated",
   "admin.user.created": "Sign-in account added",
+  "admin.user.temporary_password_set": "Temporary password set",
   "admin.user.updated": "Sign-in account updated",
   "admin.vehicle.created": "Car added",
   "admin.vehicle.updated": "Car updated",

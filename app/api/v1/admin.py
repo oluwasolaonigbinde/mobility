@@ -43,6 +43,7 @@ from app.schemas.organizations import (
 from app.schemas.users import (
     AdminUserDetailRead,
     AdminUserRead,
+    TemporaryPasswordSet,
     UserCreate,
     UserListResponse,
     UserRead,
@@ -68,9 +69,11 @@ from app.services.organizations import (
 )
 from app.services.users import (
     AUTOMATIC_ACCOUNT_IDS,
+    can_set_temporary_password,
     create_user,
     get_user_by_id,
     list_users,
+    set_temporary_password,
     staff_change_permissions,
     update_user,
 )
@@ -388,7 +391,44 @@ async def admin_get_user(
         **AdminUserRead.model_validate(user).model_dump(),
         can_change_departments=can_change_departments,
         can_change_status=can_change_status,
+        can_set_temporary_password=can_set_temporary_password(user, actor_user_id=current_user.id),
     )
+
+
+@router.post(
+    "/users/{user_id}/temporary-password",
+    response_model=AdminUserRead,
+    summary="Set a temporary password on a staff login",
+)
+async def admin_set_temporary_password(
+    user_id: UUID,
+    payload: TemporaryPasswordSet,
+    current_user: Annotated[User, staff(Capability.STAFF_MANAGE)],
+    session: SessionDependency,
+    settings: SettingsDependency,
+    request: Request,
+    rate_limiter: RateLimiterDependency,
+) -> AdminUserRead:
+    user = await set_temporary_password(
+        session,
+        user_id,
+        payload,
+        settings,
+        actor_user_id=current_user.id,
+        actor_session_version=request.state.authenticated_session_version,
+        rate_limiter=rate_limiter,
+        client_ip=login_client_ip(request, settings),
+    )
+    await create_audit_event(
+        session,
+        actor_user_id=current_user.id,
+        action="admin.user.temporary_password_set",
+        entity_type="user",
+        entity_id=str(user.id),
+        metadata={"sessions_revoked": True},
+    )
+    await session.commit()
+    return AdminUserRead.model_validate(user)
 
 
 @router.get(

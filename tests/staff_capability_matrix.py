@@ -216,6 +216,8 @@ STAFF_ROUTE_CAPABILITIES: dict[tuple[str, str], frozenset[str]] = {
     # New in stage 1
     ("GET", P + "/overview-summary"): frozenset({"overview.read"}),
     ("GET", P + "/users/{user_id}"): frozenset({"staff.manage"}),
+    # REQ-365
+    ("POST", P + "/users/{user_id}/temporary-password"): frozenset({"staff.manage"}),
     # New in round 2
     ("GET", P + "/operations-summary"): frozenset({"staff.read"}),
     ("GET", P + "/activity"): frozenset({"staff.read"}),

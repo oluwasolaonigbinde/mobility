@@ -88,6 +88,10 @@ AUDITED = {
     ("POST", "/api/v1/auth/register-driver"): "auth.driver_application.created",
     ("POST", "/api/v1/admin/users"): "admin.user.created",
     ("PATCH", "/api/v1/admin/users/{user_id}"): "admin.user.updated",
+    (
+        "POST",
+        "/api/v1/admin/users/{user_id}/temporary-password",
+    ): "admin.user.temporary_password_set",
     ("POST", "/api/v1/admin/advertiser-organizations"): ("admin.advertiser_organization.created"),
     ("POST", "/api/v1/admin/drivers"): "admin.driver_application.created",
     ("PATCH", "/api/v1/admin/drivers/{driver_profile_id}"): "admin.driver_profile.updated",
