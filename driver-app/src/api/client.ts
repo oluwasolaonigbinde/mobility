@@ -72,7 +72,10 @@ export function createApiClient({ baseUrl, getToken, fetch }: ApiClientOptions):
       return request;
     },
     async onResponse({ request, response, schemaPath }) {
-      if (response.ok) return response;
+      // Return nothing to keep the reply as it is. On the phone `fetch` is `expo/fetch`,
+      // whose replies are not instances of the global `Response`, and openapi-fetch
+      // throws on any returned value that is not.
+      if (response.ok) return undefined;
       const body: unknown = await response
         .clone()
         .json()

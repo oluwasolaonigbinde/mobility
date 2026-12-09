@@ -126,6 +126,57 @@ describe("API client", () => {
     expect(guardedBy(undefined)).toEqual([]);
   });
 
+  describe("with replies that are not the global Response, as from expo/fetch", () => {
+    /** Like expo/fetch's FetchResponse: the Response API, but another class. */
+    class ForeignResponse {
+      constructor(private readonly inner: Response) {}
+      get ok() {
+        return this.inner.ok;
+      }
+      get status() {
+        return this.inner.status;
+      }
+      get headers() {
+        return this.inner.headers;
+      }
+      text() {
+        return this.inner.text();
+      }
+      json() {
+        return this.inner.json();
+      }
+      clone() {
+        return new ForeignResponse(this.inner.clone());
+      }
+    }
+    const foreign = (status: number, body: unknown) => {
+      const reply = new ForeignResponse(json(status, body));
+      expect(reply).not.toBeInstanceOf(Response);
+      return reply as unknown as Response;
+    };
+
+    it("reads a successful reply", async () => {
+      const { fetch } = fakeFetch(() => foreign(200, { id: TRIP_ID }));
+      const api = createApiClient({ baseUrl: BASE, getToken: () => TOKEN, fetch });
+      const { data } = await api.GET("/api/v1/driver/trips/{trip_id}", {
+        params: { path: { trip_id: TRIP_ID } },
+      });
+      expect(data).toEqual({ id: TRIP_ID });
+    });
+
+    it("still turns a refusal into an ApiError", async () => {
+      const { fetch } = fakeFetch(() =>
+        foreign(401, { error: { code: "INVALID_CREDENTIALS", message: "No." } }),
+      );
+      const api = createApiClient({ baseUrl: BASE, getToken: () => null, fetch });
+      const failure = await api
+        .POST("/api/v1/auth/login", { body: { email: "a@example.com", password: "x" } })
+        .catch((error: unknown) => error);
+      expect(failure).toBeInstanceOf(ApiError);
+      expect(failure).toMatchObject({ status: 401, code: "INVALID_CREDENTIALS" });
+    });
+  });
+
   it("refuses a non-https base URL", () => {
     expect(() => createApiClient({ baseUrl: "http://cardvert.example" })).toThrow(/https/);
     expect(() => createApiClient({ baseUrl: "https://user:pw@cardvert.example" })).toThrow(/https/);
