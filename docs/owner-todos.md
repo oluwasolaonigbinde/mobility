@@ -369,6 +369,7 @@ and remind the owner of the open ones at each update. Last updated 7 Dec 2026.
 - 2 Dec 2026: OpenFreeMap map live on terraxmedia.com (REQ-344).
 - 2 Dec 2026: permanent signing key decided: Expo holds it in the client's account (REQ-348, D179).
 - 2 Dec 2026: PM test link for the real app: https://github.com/oluwasolaonigbinde/mobility/releases/tag/driver-app-pm-test-1 (REQ-348).
+- 9 Dec 2026: sign-in fixed in both test apps; new Android link: https://github.com/oluwasolaonigbinde/mobility/releases/tag/driver-app-pm-test-2 (REQ-367).
 - 2 Dec 2026: self-hosted Nigeria map live on terraxmedia.com (REQ-349, D180).
 - 2 Dec 2026: Contabo preview retired; terraxmedia.com is the only preview (REQ-351).
 - 2 Dec 2026: iPhone testers can try the app in Expo Go; instructions: https://github.com/oluwasolaonigbinde/mobility/releases/tag/driver-app-iphone-preview-1 (REQ-350).

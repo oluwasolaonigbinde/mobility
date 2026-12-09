@@ -6,12 +6,12 @@
   },
   "critical": {
     "backend": {
-      "branch_covered": 7080,
-      "branch_percent": 85.735,
-      "branch_total": 8258,
-      "line_covered": 32838,
-      "line_percent": 95.2654,
-      "line_total": 34470,
+      "branch_covered": 7092,
+      "branch_percent": 85.7765,
+      "branch_total": 8268,
+      "line_covered": 32877,
+      "line_percent": 95.2818,
+      "line_total": 34505,
       "paths": [
         "app/__init__.py",
         "app/adapters/banks.py",
@@ -332,12 +332,12 @@
       ]
     },
     "frontend": {
-      "branch_covered": 10671,
-      "branch_percent": 88.2849,
-      "branch_total": 12087,
-      "line_covered": 10233,
-      "line_percent": 93.7174,
-      "line_total": 10919,
+      "branch_covered": 10687,
+      "branch_percent": 88.2858,
+      "branch_total": 12105,
+      "line_covered": 10278,
+      "line_percent": 93.7432,
+      "line_total": 10964,
       "paths": [
         "frontend/src/app/.well-known/assetlinks.json/route.ts",
         "frontend/src/app/admin/administration/access.ts",
@@ -346,6 +346,7 @@
         "frontend/src/app/admin/administration/page.tsx",
         "frontend/src/app/admin/administration/staff/[userId]/departments-form.tsx",
         "frontend/src/app/admin/administration/staff/[userId]/page.tsx",
+        "frontend/src/app/admin/administration/staff/[userId]/temporary-password.tsx",
         "frontend/src/app/admin/administration/staff/new/page.tsx",
         "frontend/src/app/admin/administration/system/page.tsx",
         "frontend/src/app/admin/administration/tabs.tsx",
@@ -833,28 +834,27 @@
       ]
     }
   },
-  "eligible_inventory_sha256": "26f430333fa4587496d31fbf91d922b5e447488b461815121a62ee9d1baaeab8",
+  "eligible_inventory_sha256": "f310a1f31679ae3c9d33dabf60cab2fddae23b9c7b6b269a114e490836baf4d7",
   "global": {
-    "branch_covered": 17751,
-    "branch_percent": 87.2499,
-    "branch_total": 20345,
-    "line_covered": 43071,
-    "line_percent": 94.893,
-    "line_total": 45389
+    "branch_covered": 17779,
+    "branch_percent": 87.2675,
+    "branch_total": 20373,
+    "line_covered": 43155,
+    "line_percent": 94.9108,
+    "line_total": 45469
   },
   "policy_sha256": "a9c855e61beb9ace90dcb0372073ee743405ba1a1736725acfe502a1cc36ce99",
   "refresh": {
     "inventory_changes": {
       "added": [
-        "frontend/src/app/admin/finance/ledger.tsx",
-        "frontend/src/app/admin/finance/payments/funding.tsx"
+        "frontend/src/app/admin/administration/staff/[userId]/temporary-password.tsx"
       ],
       "removed": []
     },
-    "previous_baseline_sha256": "fc6589753a57ae905a3275270c92ed1a6ee0d10b70e4a8585ab81c2243909315",
-    "reason": "REQ-359 adds the Advertiser payments Funding tab and the shared finance ledger list"
+    "previous_baseline_sha256": "e5cf1bb340f0adaeffdf53e936d046906f04a70b61fa5a670b11698cd55cae7b",
+    "reason": "REQ-365 adds the staff temporary-password pop-up"
   },
-  "source_parent_sha": "fa5212c47630ed663da91e31dc35704891cedb1c",
-  "source_sha256": "bed8b8dac36392e811144b135011aeccbd622fa8f22e2dc7379bc824e0513dd1",
+  "source_parent_sha": "7ba236446878bab9b4c2c91a04492e57388be8fb",
+  "source_sha256": "a999f7246d1ac2c1228f9ca99a6d13323d5aaf047f2edc3e4ebdd56dbc2df97d",
   "version": 3
 }
