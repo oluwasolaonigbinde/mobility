@@ -258,7 +258,7 @@ describe("live trip", () => {
     setEngine(live({ capture: "needs_resume", ...patch }));
     await tracker();
     expect(screen.getByText(line)).toBeTruthy();
-    await fireEvent.press(screen.getByRole("link", { name: "Phone check →" }));
+    await fireEvent.press(screen.getByRole("link", { name: "Phone settings check →" }));
     expect(await screen.findByText("route:PhoneCheck")).toBeTruthy();
   });
 

@@ -12,7 +12,10 @@ export const DRIVER_STAGE_WORDS: Record<Stage, string> = {
   on_a_job: "On a job",
   suspended: "Suspended",
   not_approved: "Not approved",
-  other: "Not available",
+  // The server's "other": an approved driver who can't work now, because their login is
+  // suspended or disabled, or their documents or car are no longer currently approved
+  // (a car's approval ended, documents being renewed). Pages give the reason when they know it.
+  other: "Can't take jobs",
 };
 
 /** The tone of a driver's stage chip, the same on the drivers list and the driver page. */

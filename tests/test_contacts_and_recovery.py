@@ -241,6 +241,74 @@ def test_admin_contact_queue_searches_the_driver_name(db_client, db_sessionmaker
     assert badges["source_counts"]["contacts"] == 2
 
 
+def test_admin_contact_queue_lists_only_finished_tasks_newest_finished_first(
+    db_client, db_sessionmaker, settings
+) -> None:
+    admin = create_test_user(db_sessionmaker, email="contact-done-admin@example.com")
+    drivers = [
+        create_test_user(
+            db_sessionmaker,
+            email=f"contact-done-{index}@example.com",
+            full_name=name,
+            role=UserRole.DRIVER,
+        )
+        for index, name in enumerate(("Ada Done", "Bola Done", "Chidi Open"))
+    ]
+    profiles = [
+        create_test_driver_profile(db_sessionmaker, user_id=driver.id) for driver in drivers
+    ]
+    finished = datetime.now(UTC) - timedelta(days=3)
+
+    async def seed() -> None:
+        async with db_sessionmaker() as session:
+            tasks = []
+            for index, (driver, profile) in enumerate(zip(drivers, profiles, strict=True)):
+                phone = await set_driver_phone(
+                    session, user_id=driver.id, phone=f"+23480312346{index}0", settings=settings
+                )
+                phone.verified_at = datetime.now(UTC)
+                await session.flush()
+                await grant_whatsapp_consent(
+                    session,
+                    user_id=driver.id,
+                    purpose="campaign_assignment_offer",
+                    notice_version="synthetic-notice-v1",
+                )
+                task = await create_manual_driver_contact_task(
+                    session,
+                    driver_profile_id=profile.id,
+                    event_key=f"synthetic:done:{index}",
+                    purpose="campaign_assignment_offer",
+                )
+                assert task
+                tasks.append(task)
+            # Ada's task was created first but finished last: the list follows the finish.
+            for task, days in ((tasks[0], 2), (tasks[1], 1)):
+                task.status = "completed"
+                task.completed_by_user_id = admin.id
+                task.completed_at = finished + timedelta(days=days)
+                task.completion_outcome = "reached"
+                task.completion_note = "Spoke to the driver."
+            await session.commit()
+
+    asyncio.run(seed())
+    headers = auth_headers(db_client, "contact-done-admin@example.com", "long-secure-password")
+
+    def listed(**params):
+        body = db_client.get(
+            "/api/v1/admin/manual-driver-contact-tasks", headers=headers, params=params
+        ).json()
+        return body["total"], [item["driver_profile_id"] for item in body["items"]]
+
+    done = [str(profiles[0].id), str(profiles[1].id)]
+    assert listed(completed_only="true") == (2, done)
+    # Paged on the server, in the same order.
+    assert listed(completed_only="true", limit=1, offset=1) == (2, [done[1]])
+    assert listed(completed_only="true", q="bola") == (1, [done[1]])
+    # The default list still holds every task, open and finished.
+    assert listed()[0] == 3
+
+
 @pytest.mark.parametrize("withdraw_first", [False, True])
 def test_postgres_contact_completion_serializes_with_consent_withdrawal(
     postgis_db_sessionmaker, settings, withdraw_first

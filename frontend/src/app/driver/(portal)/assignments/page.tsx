@@ -68,7 +68,10 @@ function JobCard({
           <p className="text-muted mt-1 text-sm">{jobDatesLine(a)}</p>
           <p className="text-muted mt-0.5 text-sm">Car {a.vehicle?.plate_number ?? "—"}</p>
         </div>
-        <StatusChip tone={statusMeta[a.status].tone}>{statusMeta[a.status].label}</StatusChip>
+        {/* Every card under Offers is an offer; the heading already says so. */}
+        {a.status !== "offered" ? (
+          <StatusChip tone={statusMeta[a.status].tone}>{statusMeta[a.status].label}</StatusChip>
+        ) : null}
       </div>
       <JobTerms a={a} />
       <JobVisual
@@ -85,7 +88,7 @@ function JobCard({
       />
       {readyToDrive ? (
         <Link href="/driver" className="brand-action mt-4 w-full">
-          Go to Home →
+          Go to the Home tab →
         </Link>
       ) : null}
       {a.status === "active" ? (

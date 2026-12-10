@@ -1,5 +1,15 @@
 import { expect, it } from "vitest";
-import { DRIVER_STAGES, driverStops } from "./driver-stages";
+import {
+  DRIVER_STAGES,
+  DRIVER_STAGE_TONES,
+  DRIVER_STAGE_WORDS,
+  driverStops,
+} from "./driver-stages";
+
+it("calls an approved driver who can't work now Can't take jobs, in a neutral tone", () => {
+  expect(DRIVER_STAGE_WORDS.other).toBe("Can't take jobs");
+  expect(DRIVER_STAGE_TONES.other).toBeUndefined();
+});
 
 it("names the stages the client approved", () => {
   expect(DRIVER_STAGES).toEqual(["Applied", "Bank check", "Approved", "Available", "On a job"]);

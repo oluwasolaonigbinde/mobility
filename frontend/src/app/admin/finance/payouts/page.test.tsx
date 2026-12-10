@@ -122,14 +122,14 @@ describe("header and tabs", () => {
     expect(tabs.getByRole("link", { name: /Paid/ })).toHaveTextContent(/^Paid$/);
   });
 
-  it("offers Restart while paused, and no switch without its capability", async () => {
+  it("offers Resume while paused, and no switch without its capability", async () => {
     replies["/automatic/status"] = () => ({ ...status, paused: true });
     await open();
-    expect(screen.getByRole("button", { name: "Restart" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Resume" })).toBeVisible();
     mocks.capabilities = ["payouts.prepare"];
     document.body.innerHTML = "";
     await open();
-    expect(screen.queryByRole("button", { name: /Pause|Restart/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Pause|Resume/ })).toBeNull();
   });
 
   it("never invents a count or a switch it could not read", async () => {
@@ -421,16 +421,16 @@ describe("Paid", () => {
     expect(table.getByText("Hauwa Sani")).toBeVisible();
     expect(table.getByText("Automatic")).toBeVisible();
     expect(table.getAllByText("Marula Kitchens")).toHaveLength(2);
-    // Status sits just before the amount.
+    // Every row in the list is paid: the Show switch says so, no Status column repeats it.
     expect(table.getAllByRole("columnheader").map((th) => th.textContent)).toEqual([
       "Driver",
       "For",
       "Paid",
       "By",
-      "Status",
       "Amount",
     ]);
-    expect(table.getAllByText("Paid", { selector: ".staff-chip" })).toHaveLength(2);
+    expect(table.queryAllByText("Paid", { selector: ".staff-chip" })).toHaveLength(0);
+    expect(screen.getByRole("combobox", { name: "Show" })).toHaveValue("");
   });
 
   it("shows what a sending payment still lacks in plain words", async () => {
@@ -449,7 +449,7 @@ describe("Paid", () => {
     });
     await open({ tab: "paid", status: "sending" });
     const row = screen.getByRole("row", { name: /Emeka Nwankwo/ });
-    expect(within(row).getByText("Sending")).toHaveClass("staff-chip");
+    expect(screen.getByRole("combobox", { name: "Show" })).toHaveValue("sending");
     expect(row).toHaveTextContent("Trip pay");
     expect(row).toHaveTextContent("Not yet");
     expect(row).toHaveTextContent("—");
@@ -542,7 +542,22 @@ describe("Problems", () => {
     expect(failed.getAllByText("The bank returned it")).toHaveLength(2);
     expect(failed.getAllByRole("button", { name: "Retry" })).toHaveLength(1);
     expect(failed.queryByText("Paid twice")).toBeNull();
+    // Each list dates its rows by its own event; an alert may name a run, not a driver.
+    expect(failed.getAllByRole("columnheader").map((th) => th.textContent)).toEqual([
+      "Driver",
+      "What happened",
+      "Failed on",
+      "Amount",
+      "Action",
+    ]);
     const other = within(screen.getByRole("table", { name: "Other problems" }));
+    expect(other.getAllByRole("columnheader").map((th) => th.textContent)).toEqual([
+      "Driver or run",
+      "What happened",
+      "Raised",
+      "Amount",
+      "Action",
+    ]);
     expect(other.getByText("Paid twice")).toBeVisible();
     expect(other.getByRole("button", { name: "Mark followed up" })).toBeVisible();
     expect(reads("/payout-lines")).toEqual([{ state: "failed", limit: 25, offset: 0 }]);
@@ -895,7 +910,7 @@ describe("Corrections", () => {
         .getAllByRole("option")
         .map((option) => [option.getAttribute("value"), option.textContent]),
     ).toEqual([
-      ["", "To apply"],
+      ["", "Not applied yet"],
       ["applied", "Applied"],
       ["stale", "Out of date"],
       ["all", "All"],
@@ -911,7 +926,7 @@ describe("Corrections", () => {
       "Action",
     ]);
     const [draft, applied, stale] = table.getAllByRole("row").slice(1);
-    expect(within(draft!).getByText("To apply")).toHaveClass("staff-chip");
+    expect(within(draft!).getByText("Not applied yet")).toHaveClass("staff-chip");
     expect(within(draft!).getByRole("button", { name: "Apply" })).toBeVisible();
     expect(within(applied!).getByText("Applied")).toHaveClass("staff-chip");
     expect(within(applied!).queryByRole("button", { name: "Apply" })).toBeNull();
@@ -923,7 +938,7 @@ describe("Corrections", () => {
     mocks.capabilities = [];
     await open({ tab: "corrections" });
     expect(screen.queryByRole("button", { name: "New correction" })).toBeNull();
-    expect(screen.getByText("No corrections to apply.")).toBeVisible();
+    expect(screen.getByText("No corrections waiting to be applied.")).toBeVisible();
     document.body.innerHTML = "";
     await open({ tab: "corrections", status: "stale" });
     expect(screen.getByText("No corrections out of date.")).toBeVisible();
@@ -958,9 +973,15 @@ describe("Bank checks", () => {
       "href",
       "/admin/drivers/d1",
     );
-    // Since when the bank details were sent: the start of the wait, not the application.
+    // The day the bank details were sent in: the start of the wait, not the application.
+    expect(screen.getAllByRole("columnheader").map((th) => th.textContent)).toEqual([
+      "Driver",
+      "Sent in",
+      "Action",
+    ]);
     const row = screen.getByRole("row", { name: /Emeka Nwankwo/ });
     expect(row).toHaveTextContent("Sun 22 Nov");
+    expect(row).not.toHaveTextContent(/\d+ days?\b/);
     expect(row).not.toHaveTextContent("Fri 20 Nov");
     expect(screen.queryByRole("columnheader", { name: "Applied" })).toBeNull();
     expect(

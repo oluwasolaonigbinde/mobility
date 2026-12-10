@@ -71,7 +71,7 @@ export interface CampaignReviewActionState {
 }
 
 const campaignActionErrors = {
-  CAMPAIGN_ARTWORK_LOCKED: "This campaign's artwork is locked. Ask Terrax to change it.",
+  CAMPAIGN_ARTWORK_LOCKED: "This campaign's artwork is locked. Ask Terrax Media to change it.",
   CAMPAIGN_CHANGE_NOOP: "Enter a change that differs from the current campaign.",
   CAMPAIGN_CHANGE_RETROACTIVE_DATE: "Choose a future campaign date.",
   INVALID_CAMPAIGN_WINDOW: "The campaign start must remain before its end.",
@@ -110,7 +110,7 @@ const campaignEditErrors = {
   CAMPAIGN_REVIEW_STATE_CONFLICT:
     "This campaign can no longer be edited. Open it again to see its current status.",
   ORGANIZATION_WRITE_FORBIDDEN:
-    "Your advertiser access is unavailable. Ask Terrax to check your account.",
+    "Your advertiser access is unavailable. Ask Terrax Media to check your account.",
   INVALID_CAMPAIGN_BUDGET: "The daily budget cannot exceed the total budget.",
   CAMPAIGN_BUDGET_BELOW_ACCEPTED_TOTAL:
     "The total budget can't be less than the quotation you accepted. Enter at least the accepted total.",

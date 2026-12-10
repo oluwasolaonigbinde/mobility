@@ -101,6 +101,13 @@ describe("Advertiser payments", () => {
     expect(mocks.get).toHaveBeenCalledWith("/api/v1/admin/quote-requests/open", {
       params: { query: { limit: 25, offset: 0, oldest_first: true } },
     });
+    // One day column for the request: no running duration beside it.
+    const table = screen.getByRole("table", { name: "Quotations to send" });
+    expect(
+      within(table)
+        .getAllByRole("columnheader")
+        .map((th) => th.textContent),
+    ).toEqual(["Campaign", "Company", "Requested"]);
   });
 
   it("says when there is nothing to send, and when it can't read", async () => {
@@ -402,7 +409,11 @@ describe("Advertiser payments", () => {
       "page",
     );
     const row = screen.getByRole("row", { name: /Marula Kitchens/ });
-    expect(row).toHaveTextContent("Funding to approve");
+    // The chip names the kind once; the row says only what follows it.
+    expect(within(row).getAllByRole("cell")[1]).toHaveTextContent(
+      /^Company credit · Marula Foods$/,
+    );
+    expect(row).not.toHaveTextContent("Funding to approve");
     expect(row).toHaveTextContent("₦300,000.00");
     expect(within(row).getByRole("link", { name: "Marula Kitchens" })).toHaveAttribute(
       "href",
@@ -413,7 +424,9 @@ describe("Advertiser payments", () => {
     });
     cleanup();
     await open({ tab: "funding", show: "budget-paused" });
-    expect(screen.getByRole("row", { name: /Ikeja Push/ })).toHaveTextContent("Paused by budget");
+    const paused = screen.getByRole("row", { name: /Ikeja Push/ });
+    expect(paused).toHaveTextContent("Zenith");
+    expect(paused).not.toHaveTextContent("Paused by budget");
     cleanup();
     await open({ tab: "funding", show: "changes-funding" });
     expect(screen.getByText("No change is waiting for funding.")).toBeVisible();

@@ -1,9 +1,9 @@
 import { expect, test, type Page } from "@playwright/test";
 
 /**
- * Customer Service's Inbox against the seeded stack: one table with a Type filter, a
- * conversation opened alone with its way back, a reply that keeps its words on a refusal,
- * and Driver contact.
+ * Customer Service's Inbox against the seeded stack: one table with Type and Status filters,
+ * a conversation opened alone with its way back, a reply that keeps its words on a refusal,
+ * an enquiry opened alone, and Driver contact. Every row's one action is View.
  */
 
 async function loginAsAdmin(page: Page) {
@@ -21,21 +21,28 @@ async function expectNoHorizontalOverflow(page: Page) {
   expect(overflow).toBeLessThanOrEqual(1);
 }
 
-test("the Inbox is one table with a Type filter, no tabs", async ({ page }) => {
+test("the Inbox is one table with Type and Status filters, no tabs", async ({ page }) => {
   await loginAsAdmin(page);
   await page.goto("/admin/customer-service");
   await expect(page.getByRole("heading", { level: 1, name: "Inbox" })).toBeVisible();
   await expect(page.getByRole("navigation", { name: "Inbox" })).toHaveCount(0);
   const type = page.getByRole("combobox", { name: "Type" });
-  for (const label of ["All", "Complaints", "Trip disputes", "Driver contact", "Enquiries"])
+  for (const label of ["All", "Messages", "Trip disputes", "Driver contact", "Enquiries"])
     await expect(type.locator("option", { hasText: new RegExp(`^${label}`) })).toHaveCount(1);
-  // Everything waiting has no Status choice: each row's Status column says which kind.
-  await expect(page.getByRole("combobox", { name: "Status" })).toHaveCount(0);
+  // The same three Status choices for every Type, All included.
+  const status = page.getByRole("combobox", { name: "Status" });
+  for (const label of ["Open", "Waiting", "Closed"])
+    await expect(status.locator("option", { hasText: label })).toHaveCount(1);
   await expectNoHorizontalOverflow(page);
 
   await type.selectOption("disputes");
   await page.waitForURL(/[?&]type=disputes/);
-  await expect(page.getByRole("combobox", { name: "Status" })).toBeVisible();
+  await expect(status).toHaveValue("");
+  await status.selectOption("closed");
+  await page.waitForURL(/[?&]status=closed/);
+  // A closed list dates each row by when it closed.
+  if (await page.locator("main table").isVisible())
+    await expect(page.locator("main table thead")).toContainText("Closed");
   await expectNoHorizontalOverflow(page);
 });
 
@@ -44,10 +51,10 @@ test("a conversation opens alone from its row and goes back to the same list", a
   await page.goto("/admin/customer-service?type=complaints");
   const action = page
     .locator("main table")
-    .getByRole("link", { name: /^(Reply|Open)$/ })
+    .getByRole("link", { name: /^View / })
     .first();
   if (!(await action.isVisible())) {
-    await expect(page.getByText(/No conversations need a reply/)).toBeVisible();
+    await expect(page.getByText("No open messages.")).toBeVisible();
     return;
   }
   const href = await action.getAttribute("href");
@@ -67,12 +74,15 @@ test("a conversation opens alone from its row and goes back to the same list", a
   await expect(page.getByRole("combobox", { name: "Type" })).toHaveValue("complaints");
 });
 
-test("a cancellation request is marked With Operations and cannot be resolved here", async ({
+test("a cancellation request is marked Waiting on Operations and cannot be resolved here", async ({
   page,
 }) => {
   await loginAsAdmin(page);
-  await page.goto("/admin/customer-service?type=complaints&queue=with_operations");
-  const open = page.locator("main table").getByRole("link", { name: "Open" }).first();
+  await page.goto("/admin/customer-service?type=complaints&status=waiting");
+  const open = page
+    .locator("main table tbody tr", { hasText: "on Operations" })
+    .getByRole("link", { name: /^View / })
+    .first();
   if (!(await open.isVisible())) return;
   await open.click();
   const pane = page.locator(".staff-inbox-pane");
@@ -82,13 +92,36 @@ test("a cancellation request is marked With Operations and cannot be resolved he
   await expect(pane.getByRole("link", { name: "Open campaign" })).toHaveCount(0);
 });
 
-test("Driver contact records an outcome with a note", async ({ page }) => {
+test("an enquiry opens alone from View with all it says", async ({ page }) => {
+  await loginAsAdmin(page);
+  await page.goto("/admin/customer-service?type=enquiries&status=closed");
+  const view = page
+    .locator("main table")
+    .getByRole("link", { name: /^View / })
+    .first();
+  if (!(await view.isVisible())) return;
+  await view.click();
+  await page.waitForURL(/[?&]enquiry=/);
+  await expect(page.locator("main table")).toHaveCount(0);
+  const pane = page.locator(".staff-inbox-pane");
+  await expect(pane.getByText("Email", { exact: true })).toBeVisible();
+  await expect(pane.locator(".staff-inbox-text")).toBeVisible();
+  await expectNoHorizontalOverflow(page);
+  await pane.getByRole("link", { name: "Inbox" }).click();
+  await page.waitForURL((url) => url.searchParams.get("status") === "closed");
+});
+
+test("Driver contact records an outcome with a note from View", async ({ page }) => {
   await loginAsAdmin(page);
   await page.goto("/admin/customer-service?type=contact");
-  const record = page.getByRole("button", { name: "Record outcome" }).first();
+  const record = page
+    .locator("main table")
+    .getByRole("button", { name: /^View / })
+    .first();
   if (!(await record.isVisible())) return;
   await record.click();
   const dialog = page.getByRole("dialog").filter({ hasText: "Contact" });
+  await expect(dialog.getByText("Phone", { exact: true })).toBeVisible();
   await expect(dialog.getByRole("radio", { name: "Reached" })).toBeVisible();
   await dialog.getByRole("button", { name: "Save" }).click();
   // Nothing chosen: refused in plain words, the dialog stays open.

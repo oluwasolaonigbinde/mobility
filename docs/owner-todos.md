@@ -205,6 +205,11 @@ and remind the owner of the open ones at each update. Last updated 7 Dec 2026.
     choice are built as REQ-368 (staff lists as plain tables). The Finance
     Dashboard, "Money coming up" and Campaign Money tab items are still yours
     to choose.
+  - **Decided 10 Dec 2026:** screens must read plainly to a first-time reader
+    (REQ-369): one set of Inbox words, Cars as cars only, new Jobs and Tracking
+    pages, one word per idea across the platform. Still yours to choose: merge
+    the advertiser Map and Areas tabs, put Help on the driver app tab bar, and
+    move "Recalculate a trip" from Administration to the driver's Trips tab.
   - **Left from REQ-365:** an Invited staff login still has no action (new
     staff are never Invited; it can only come from older data or the API).
 - [ ] **REQ-355 seen but not changed (5 Dec 2026).** Each needs a data or

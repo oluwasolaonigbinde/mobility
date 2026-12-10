@@ -47,8 +47,9 @@ export function presentEarningsPage(data: { days: EarningsDay[]; totals: Earning
 // --- Trip earnings page --------------------------------------------------------
 
 const holdStatus: Record<DriverFraudPublicStatus, { label: string; tone: ChipTone }> = {
-  assessment_pending: { label: "Being checked", tone: "amber" },
-  under_review: { label: "Under review", tone: "amber" },
+  // Both keep the trip's pay in the Earnings "On hold" total, so they say so.
+  assessment_pending: { label: "On hold – being checked", tone: "amber" },
+  under_review: { label: "On hold – under review", tone: "amber" },
   issue_confirmed: { label: "Problem found", tone: "coral" },
   review_cleared: { label: "Cleared", tone: "green" },
 };

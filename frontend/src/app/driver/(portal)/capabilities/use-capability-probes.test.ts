@@ -76,7 +76,7 @@ describe("useCapabilityProbes", () => {
     });
 
     expect(locationCalls).toBe(1);
-    expect(result.current.notice).toBe("Phone check finished.");
+    expect(result.current.notice).toBe("Phone settings check finished.");
     expect(result.current.snapshot).toMatchObject({
       indexedDb: "pass",
       durableQueue: "pass",

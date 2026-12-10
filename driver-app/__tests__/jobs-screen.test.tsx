@@ -295,7 +295,7 @@ describe("Jobs page (web page.test.tsx)", () => {
     expect(screen.queryByText("Full job terms")).toBeNull();
     expect(allText()).not.toMatch(/f{64}|r-1|z-1|MULTIPOLYGON|Technical reference/);
     expect(screen.getByText("A new job for you. Take a look and decide.")).toBeTruthy();
-    expect(screen.getByText("Offer")).toBeTruthy();
+    expect(screen.queryByText("Offer")).toBeNull();
   });
 
   it("does not display an unset offered rate as zero", async () => {
@@ -429,8 +429,8 @@ describe("Jobs page (web page.test.tsx)", () => {
       active: { assignment: job({ status: "active" }), photo_status: "ready" } as never,
     });
     await renderJobs();
-    expect(await screen.findByText("You’re ready to drive. Start your trip from Home.")).toBeTruthy();
-    await fireEvent.press(screen.getByRole("link", { name: "Go to Home →" }));
+    expect(await screen.findByText("You’re ready to drive. Start your trip on the Home tab.")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("link", { name: "Go to the Home tab →" }));
     expect(await screen.findByText("route:Portal/Home")).toBeTruthy();
   });
 

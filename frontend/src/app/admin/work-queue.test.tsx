@@ -104,7 +104,7 @@ describe("work sources", () => {
     expect(queryFor("/admin/complaints")).toMatchObject({ queue: "with_operations" });
     expect(await result!.items[0]!.describe()).toEqual({
       name: "Wuse lunch",
-      reason: "Cancellation asked · Marula Foods",
+      reason: "From Marula Foods",
       href: "/admin/campaigns/c1?request=m1",
     });
   });
@@ -112,7 +112,7 @@ describe("work sources", () => {
   it.each([
     ["to_invoice", null, "Invoice to issue"],
     ["to_fund", "credit", "Funding to approve · Company credit"],
-    ["to_fund", "prepaid", "Funding to approve · In advance"],
+    ["to_fund", "prepaid", "Funding to approve · Pay in advance"],
     ["refunds_due", "refund", "Refund due"],
     ["refunds_due", "credit_settlement", "Credit payment due"],
   ])("lists %s money rows by campaign", async (queue, kind, words) => {
@@ -161,7 +161,7 @@ describe("work sources", () => {
     get.mockClear();
     const tracking = await read("tracking_alerts");
     expect(queryFor("/automatic/alerts")).toMatchObject({ department: "operations" });
-    expect((await tracking!.items[0]!.describe()).href).toBe("/admin/cars?tab=tracking");
+    expect((await tracking!.items[0]!.describe()).href).toBe("/admin/tracking");
   });
 
   it("names each tracking check in staff words, with no link to a list", async () => {

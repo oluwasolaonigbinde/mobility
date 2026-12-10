@@ -42,12 +42,27 @@ export const STAFF_TOPIC: Record<ComplaintCategory, string> = {
   other: "Other",
 };
 
-/** Staff words for a conversation's state. */
-export const STAFF_STATUS: Record<ComplaintStatus, string> = {
-  open: "Needs a reply",
-  answered: "Waiting on them",
-  resolved: "Resolved",
-};
+/**
+ * Staff words for a conversation's state, the Inbox's three words: Open (Customer Service's
+ * to answer), Waiting (on the customer, or on Operations for a cancellation) or Closed.
+ */
+export function staffConversationStatus(conversation: {
+  status: ComplaintStatus;
+  with_operations?: boolean | null;
+}): { word: "Open" | "Waiting" | "Closed"; note?: string } {
+  if (conversation.status === "resolved") return { word: "Closed" };
+  if (conversation.with_operations) return { word: "Waiting", note: "on Operations" };
+  if (conversation.status === "answered") return { word: "Waiting", note: "on the customer" };
+  return { word: "Open" };
+}
+
+/** The same state as one phrase: "Waiting on the customer". */
+export function staffConversationLabel(
+  conversation: Parameters<typeof staffConversationStatus>[0],
+): string {
+  const { word, note } = staffConversationStatus(conversation);
+  return note ? `${word} ${note}` : word;
+}
 
 type Tone = "default" | "amber" | "cyan" | "green" | "coral";
 

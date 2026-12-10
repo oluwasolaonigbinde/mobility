@@ -10,6 +10,7 @@ import { financeAlertWords, payReason } from "@/lib/staff/payouts";
 export type QueueTask = {
   key: string;
   at: string;
+  /** What happened at `at`, shown before its day: "Requested 3 Dec", "Since 3 Dec". */
   event: string;
   /** The money the row is about, when it has one. */
   amount?: { value: string; currency: string };
@@ -47,6 +48,9 @@ function task(
     describe: async () => ({ name: present(name), reason, href }),
   };
 }
+/** "From company" when the name shown does not already say who asked; otherwise nothing. */
+const askedBy = (name: string, party: string) =>
+  name.toLowerCase().includes(party.toLowerCase()) ? "" : `From ${party}`;
 /** "What · company", leaving the company out when the campaign's own name already says it. */
 const forCompany = (what: string, name: string, company: string | null | undefined) => {
   const shown = present(company);
@@ -157,7 +161,7 @@ export const sources: Source[] = [
       task(
         `bank:${r.id}`,
         r.waiting_since,
-        "Waiting",
+        "Since",
         r.full_name,
         "Bank check",
         `${PAYOUTS}?tab=bank-checks`,
@@ -191,7 +195,8 @@ export const sources: Source[] = [
         r.submitted_at ?? r.created_at,
         "Submitted",
         r.name,
-        "Campaign to decide",
+        // The row's type (Approval) already says what it is; the name is all it adds.
+        "",
         `/admin/campaigns/${r.id}`,
       ),
   ),
@@ -208,7 +213,7 @@ export const sources: Source[] = [
       task(
         `to_pay:${r.id}`,
         r.oldest_at,
-        "Waiting",
+        "Since",
         r.driver_name,
         `To pay · ${payReason(r)}`,
         `${PAYOUTS}?tab=to-pay&q=${encodeURIComponent(r.driver_name)}`,
@@ -258,7 +263,7 @@ export const sources: Source[] = [
             "Raised",
             tracking.name,
             tracking.reason,
-            "/admin/cars?tab=tracking",
+            "/admin/tracking",
           );
         }
         return task(
@@ -317,7 +322,7 @@ export const sources: Source[] = [
         r.created_at,
         "Asked",
         present(r.reference_label ?? r.party_name),
-        `Cancellation asked · ${present(r.party_name)}`,
+        askedBy(present(r.reference_label ?? r.party_name), present(r.party_name)),
         `/admin/campaigns/${present(r.campaign_id)}?request=${r.id}`,
       ),
   ),
@@ -365,7 +370,8 @@ export const sources: Source[] = [
         r.created_at,
         "Requested",
         present(r.campaign_name),
-        "Change request",
+        // The row's type (Change) already says what it is.
+        "",
         `/admin/campaigns/${r.campaign_id}?tab=changes`,
       ),
   ),
@@ -443,7 +449,7 @@ export const sources: Source[] = [
               ? "Credit payment due"
               : queue === "to_fund"
                 ? // How the campaign pays decides what the approval is: credit, or money in hand.
-                  `${reason} · ${r.kind === "credit" ? "Company credit" : "In advance"}`
+                  `${reason} · ${r.kind === "credit" ? "Company credit" : "Pay in advance"}`
                 : reason,
             r.campaign_name,
             r.organization_name,

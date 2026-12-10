@@ -35,7 +35,7 @@ const offerErrors = {
   CAMPAIGN_NOT_ASSIGNABLE: "This campaign can't take job offers in its current status.",
   CAMPAIGN_EXPIRED: "This campaign has ended. You can no longer offer jobs for it.",
   CAMPAIGN_PAUSED_BY_BUDGET:
-    "This campaign is paused by its budget. Restart it before offering jobs.",
+    "This campaign is paused by its budget. Resume it before offering jobs.",
   COMPLETE_CAMPAIGN_WINDOW_REQUIRED: "Set the campaign’s start and end before offering jobs.",
   INVALID_OFFER_EXPIRY: "Choose an expiry in the future and within the campaign dates.",
   DRIVER_PROFILE_NOT_ACTIVE: "Choose a driver whose profile is active.",
@@ -87,6 +87,7 @@ function refreshJobs() {
   revalidatePath("/admin/campaigns", "layout");
   revalidatePath("/admin/drivers", "layout");
   revalidatePath("/admin/cars");
+  revalidatePath("/admin/jobs");
   revalidatePath("/admin/operations");
 }
 
@@ -132,7 +133,7 @@ const jobSchema = z.object({
   intent: z.enum(["withdraw", "cancel"]).optional(),
 });
 
-/** Withdraw an offer not yet accepted, or cancel an accepted or running job. */
+/** Withdraw an offer not yet accepted, or remove an accepted or running job's car from its campaign. */
 export async function cancelJobAction(form: FormData): Promise<ActionResult> {
   const parsed = jobSchema.safeParse(Object.fromEntries(form));
   if (!parsed.success || !parsed.data.reason) return { error: "Enter a reason." };
@@ -148,7 +149,7 @@ export async function cancelJobAction(form: FormData): Promise<ActionResult> {
     return { error: jobRefusal(error) };
   }
   refreshJobs();
-  return { done: parsed.data.intent === "withdraw" ? "Offer withdrawn" : "Job cancelled" };
+  return { done: parsed.data.intent === "withdraw" ? "Offer withdrawn" : "Removed from campaign" };
 }
 
 /** Start an accepted job whose photos are approved. */

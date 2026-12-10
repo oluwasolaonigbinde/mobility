@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { components } from "../src/lib/api/schema";
-import { adminStatus } from "../src/lib/status/admin";
+import { advertiserStatus } from "../src/lib/status/advertiser";
 import { cleanupIsolatedCampaign, createIsolatedActiveCampaign } from "./support/campaign-fixture";
 
 const ADVERTISER = {
@@ -64,12 +64,12 @@ test("advertiser preview and reasoned admin decision complete a mid-flight chang
     await page.getByPlaceholder("Explain why this change is needed").fill(reductionReason);
     await page.getByRole("button", { name: "Preview change" }).click();
     const reductionPreview = page.getByLabel("Change preview");
-    await expect(reductionPreview.getByText("Needs review")).toBeVisible();
+    await expect(reductionPreview.getByText("Will be reviewed")).toBeVisible();
     const clientRequestId = await reductionPreview
       .locator('input[name="client_request_id"]')
       .inputValue();
     await reductionPreview.getByRole("button", { name: "Confirm this change" }).click();
-    await expect(page.getByText(adminStatus("pending_admin"), { exact: true })).toBeVisible();
+    await expect(page.getByText(advertiserStatus("pending_admin"), { exact: true })).toBeVisible();
     const matchingRequests = (await readRequests()).filter(
       (request) => request.client_request_id === clientRequestId,
     );

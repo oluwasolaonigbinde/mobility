@@ -47,7 +47,7 @@ describe("workspace menus", () => {
   });
 
   it("sends each money count to the tab or filter that lists exactly it", () => {
-    expect(WORK_SOURCES.jobs_to_start!.href).toBe("/admin/cars?tab=start");
+    expect(WORK_SOURCES.jobs_to_start!.href).toBe("/admin/jobs?status=to_start");
     expect(WORK_SOURCES.to_pay!.href).toBe("/admin/finance/payouts?tab=to-pay");
     // Problems lists failed payments, then other problems, on one page.
     expect(WORK_SOURCES.failed_payments!.href).toBe("/admin/finance/payouts?tab=problems");
@@ -71,6 +71,14 @@ describe("workspace menus", () => {
     expect(WORK_SOURCES.complaints!.href).toBe("/admin/customer-service?type=complaints");
     expect(WORK_SOURCES.disputes!.href).toBe("/admin/customer-service?type=disputes");
     expect(WORK_SOURCES.contacts!.href).toBe("/admin/customer-service?type=contact");
+    // A tracking alert opens Tracking, the page that lists it.
+    expect(WORK_SOURCES.tracking_alerts!.href).toBe("/admin/tracking");
+  });
+
+  it("names each source in the words its list uses", () => {
+    expect(WORK_SOURCES.campaigns!.label).toBe("Campaigns to approve");
+    expect(WORK_SOURCES.jobs_to_start!.label).toBe("Jobs ready to start");
+    expect(WORK_SOURCES.complaints!.label).toBe("Messages");
   });
 
   it("puts each kind on exactly one menu item, so a department's number is its items' sum", () => {
@@ -92,9 +100,22 @@ describe("workspace menus", () => {
     ]);
   });
 
-  it("names the Operations home Dashboard and gives Compliance its three pages", () => {
+  it("gives Operations its six pages and Compliance its three", () => {
     const operations = workspaceById("operations").items;
-    expect(operations[0]).toMatchObject({ label: "Dashboard", href: "/admin/operations" });
+    expect(operations.map((item) => [item.label, item.href])).toEqual([
+      ["Dashboard", "/admin/operations"],
+      ["Campaigns", "/admin/campaigns"],
+      ["Drivers", "/admin/drivers"],
+      ["Cars", "/admin/cars"],
+      ["Jobs", "/admin/jobs"],
+      ["Tracking", "/admin/tracking"],
+    ]);
+    // Open tracking alerts count on Tracking, the page that lists them, not on the Dashboard too.
+    expect(operations.at(-1)!.sources).toEqual(["tracking_alerts"]);
+    expect(operations[0]!.sources).not.toContain("tracking_alerts");
+    expect(departmentSources(workspaceById("operations")).sort()).toEqual(
+      [...workspaceById("operations").sources].sort(),
+    );
     expect(workspaceById("compliance").items.map((item) => [item.label, item.href])).toEqual([
       ["Reviews", "/admin/compliance"],
       ["Drivers", "/admin/drivers"],

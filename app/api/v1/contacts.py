@@ -240,13 +240,16 @@ async def admin_contact_tasks(
     driver_profile_id: UUID | None = None,
     oldest_first: bool = False,
     open_only: bool = False,
+    completed_only: bool = False,
     q: Annotated[str | None, Query(max_length=120)] = None,
 ) -> ManualContactTaskListRead:
-    """`q` matches the driver's name."""
+    """`q` matches the driver's name. `completed_only` lists finished tasks only,
+    newest finished first."""
     rows, total = await list_manual_driver_contact_tasks(
         session,
         q=q,
         open_only=open_only,
+        completed_only=completed_only,
         oldest_first=oldest_first,
         limit=limit,
         offset=offset,

@@ -127,7 +127,7 @@ it("shows a waiting car with its documents, car and driver facts, and both decis
   expect(screen.queryByText(/Renewal/)).toBeNull();
   expect(fact("Car", "Make and model")).toHaveTextContent("Toyota Corolla");
   expect(fact("Car", "Colour")).toHaveTextContent("Silver");
-  expect(fact("Driver", "Identity")).toHaveTextContent("Waiting for review");
+  expect(fact("Driver", "Identity")).toHaveTextContent("In review");
   expect(fact("Driver", "City")).toHaveTextContent("Abuja");
   expect(screen.getByRole("link", { name: "Emeka Nwankwo" })).toHaveAttribute(
     "href",
@@ -207,8 +207,8 @@ it("shows an applicant Finance has checked with the application line and both de
   expect(fact("Person", "City")).toHaveTextContent("Abuja");
   expect(screen.getByRole("button", { name: "Ask for changes" })).toBeDisabled();
   fireEvent.click(screen.getByRole("button", { name: "More actions" }));
-  fireEvent.click(screen.getByRole("menuitem", { name: "Reject applicant" }));
-  expect(screen.getByRole("dialog", { name: "Reject Emeka Nwankwo?" })).toBeVisible();
+  fireEvent.click(screen.getByRole("menuitem", { name: "Don't approve" }));
+  expect(screen.getByRole("dialog", { name: "Don't approve Emeka Nwankwo?" })).toBeVisible();
 });
 
 it("marks a renewal, an agreement not recorded, and offers no rejection to others", async () => {

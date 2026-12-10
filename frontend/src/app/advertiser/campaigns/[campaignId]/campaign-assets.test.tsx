@@ -94,11 +94,11 @@ it("uses an honest PDF file tile and neutral preview without a renderer or error
 });
 it("uses the existing campaign-linked support request after production", async () => {
   const { container } = render(await CampaignAssets(props({ locked: true })));
-  expect(screen.getAllByText("Ask Terrax to change it")).toHaveLength(1);
+  expect(screen.getAllByText("Ask Terrax Media to change it")).toHaveLength(1);
   expect(document.body).toHaveTextContent(
-    "This campaign's artwork is locked. Ask Terrax to change it.",
+    "This campaign's artwork is locked. Ask Terrax Media to change it.",
   );
-  expect(screen.queryByRole("link", { name: "Ask Terrax to change it" })).toBeNull();
+  expect(screen.queryByRole("link", { name: "Ask Terrax Media to change it" })).toBeNull();
   expect(screen.queryByRole("link", { name: "Replace artwork" })).toBeNull();
   expect(container.querySelector("input[type='file']")).toBeNull();
   expect(container.querySelector("form input[name='reference']")).toHaveValue("campaign:campaign");
@@ -107,7 +107,7 @@ it("does not infer production state from a failed authority read", async () => {
   render(await CampaignAssets(props({ changeAvailable: false })));
   expect(screen.getByText(/Artwork changes couldn't be checked/)).toBeInTheDocument();
   expect(screen.queryByRole("link", { name: "Replace artwork" })).toBeNull();
-  expect(screen.queryByRole("link", { name: "Ask Terrax to change it" })).toBeNull();
+  expect(screen.queryByRole("link", { name: "Ask Terrax Media to change it" })).toBeNull();
 });
 it("preserves the actual rejection reason, or a truthful reason-read failure", async () => {
   render(
@@ -119,7 +119,7 @@ it("preserves the actual rejection reason, or a truthful reason-read failure", a
     ),
   );
   expect(screen.getAllByText("Use a higher resolution design.").length).toBeGreaterThan(0);
-  expect(screen.getAllByText("Rejected").length).toBeGreaterThan(0);
+  expect(screen.getAllByText("Changes requested").length).toBeGreaterThan(0);
 });
 it("gives every additional artwork its own private thumbnail and actual upload date", async () => {
   const second = {

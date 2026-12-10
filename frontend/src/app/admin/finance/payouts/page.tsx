@@ -89,11 +89,11 @@ async function PayoutsHead({
       </div>
       {status && canSwitch ? (
         <ActionDialog
-          label={status.paused ? "Restart" : "Pause"}
+          label={status.paused ? "Resume" : "Pause"}
           variant={status.paused ? "primary" : "danger"}
           tone={status.paused ? "primary" : "danger"}
-          title={status.paused ? "Restart automatic payouts?" : "Pause automatic payouts?"}
-          confirmLabel={status.paused ? "Restart" : "Pause"}
+          title={status.paused ? "Resume automatic payouts?" : "Pause automatic payouts?"}
+          confirmLabel={status.paused ? "Resume" : "Pause"}
           action={switchAutomaticAction}
           hidden={{ intent: status.paused ? "resume" : "pause" }}
         >

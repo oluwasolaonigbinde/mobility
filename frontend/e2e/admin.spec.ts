@@ -315,7 +315,9 @@ test("the driver page suspends the driver or one car only after a confirmation",
   await expect(car).toBeHidden();
 });
 
-test("a campaign's Cars tab lists the seeded job with a keyboard-safe cancel", async ({ page }) => {
+test("a campaign's Cars tab lists the seeded job with a keyboard-safe Remove from campaign", async ({
+  page,
+}) => {
   await loginAsAdmin(page);
   await openCampaign(page, "Marula Kitchens — Abuja Lunch Routes");
   await page
@@ -324,9 +326,9 @@ test("a campaign's Cars tab lists the seeded job with a keyboard-safe cancel", a
     .click();
   await page.waitForURL("**tab=cars*");
   const row = page.getByRole("main").getByRole("row").filter({ hasText: "Emeka Nwankwo" }).first();
-  const trigger = row.getByRole("button", { name: "Cancel job" });
+  const trigger = row.getByRole("button", { name: "Remove from campaign" });
   await trigger.click();
-  const confirmation = page.getByRole("dialog", { name: "Cancel this job?" });
+  const confirmation = page.getByRole("dialog", { name: "Remove this car from the campaign?" });
   await expect(confirmation).toContainText("Emeka Nwankwo");
   await expect(confirmation.getByRole("textbox", { name: "Reason" })).toBeVisible();
   for (let index = 0; index < 4; index += 1) {

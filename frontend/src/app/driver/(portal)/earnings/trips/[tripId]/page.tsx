@@ -34,7 +34,7 @@ export default async function DriverTripEarningsPage({
         <DriverDataUnavailable
           title={
             result.state === "holds_unavailable"
-              ? "Trip review status is unavailable"
+              ? "Trip check status is unavailable"
               : "Trip earnings are unavailable"
           }
           detail="We couldn't load this trip's pay. Try again shortly."

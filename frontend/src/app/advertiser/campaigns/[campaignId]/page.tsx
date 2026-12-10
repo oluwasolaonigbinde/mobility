@@ -69,8 +69,11 @@ export default async function CampaignDetailPage({
   const showPerformance = ["approved", "active", "paused", "finished", "cancelled"].includes(
     campaign.status,
   );
+  // A finished or cancelled campaign has no cars on the road: its results stay, the live
+  // "on the road now" view does not.
+  const live = showPerformance && !["finished", "cancelled"].includes(campaign.status);
   const cancellable = isCancellableCampaign(campaign.status);
-  const [visuals, commercial, history, changes, cancellations, live, performance] =
+  const [visuals, commercial, history, changes, cancellations, livePositions, performance] =
     await Promise.all([
       loadCampaignVisuals(api, campaignId),
       loadAdvertiserPageData(() =>
@@ -91,7 +94,7 @@ export default async function CampaignDetailPage({
       cancellable
         ? loadAdvertiserPageData(() => readCampaignCancellationRequests(api, campaignId))
         : null,
-      showPerformance ? loadLivePositions(api, campaignId) : null,
+      live ? loadLivePositions(api, campaignId) : null,
       showPerformance ? loadPerformance(api, campaignId, campaign) : null,
     ]);
   // A request already sent shows its status instead of a second form (REQ-194).
@@ -148,7 +151,9 @@ export default async function CampaignDetailPage({
     campaign.status === "active" ||
     (commercial.available && Boolean(commercial.data.production_start?.started_at));
   const positions =
-    live?.available && live.data.campaign_id === campaignId ? live.data.positions : null;
+    livePositions?.available && livePositions.data.campaign_id === campaignId
+      ? livePositions.data.positions
+      : null;
   const assets = await CampaignAssets({
     api,
     campaignId,
@@ -206,7 +211,7 @@ export default async function CampaignDetailPage({
     else next = { label: "View campaign details", href: `${base}?details=quotation#quotation` };
   }
   if (artworkLocked && next.href.startsWith("/advertiser/campaigns/new"))
-    next = { label: "Ask Terrax to change it", href: `${base}#artwork-change` };
+    next = { label: "Ask Terrax Media to change it", href: `${base}#artwork-change` };
   return (
     <div className="animate-rise">
       <section className="portal-hero mb-6" aria-label="Next step">
@@ -237,50 +242,55 @@ export default async function CampaignDetailPage({
         <div className="portal-hero-art" aria-hidden="true" />
       </section>
       {performance ? (
-        <div className="mb-6 grid gap-5 lg:grid-cols-2">
-          <Panel className="overflow-hidden">
-            <div className="border-edge flex items-center justify-between gap-3 border-b px-5 py-4">
-              <h2 className="font-semibold">On the road now</h2>
-              <a href={base} className="text-green text-sm font-semibold">
-                Refresh
-              </a>
-            </div>
-            <div className="h-64">
-              {areas.available ? (
-                <CampaignMap
-                  areas={areas.data.items.map(({ id, name, geometry, zone_type }) => ({
-                    id,
-                    name,
-                    geometry,
-                    zone_type,
-                  }))}
-                  positions={positions ?? []}
-                />
-              ) : (
-                <p className="text-muted p-5 text-sm">
-                  The campaign area couldn&apos;t be loaded.{" "}
-                  <Link href={base} className="underline">
-                    Try again
-                  </Link>
-                </p>
-              )}
-            </div>
-            <p className="text-muted px-5 py-4 text-sm">
-              {positions === null
-                ? "Car positions couldn't be loaded. Refresh to try again."
-                : positions.length === 0
-                  ? "No cars on the road right now"
-                  : `${positions.length} ${positions.length === 1 ? "car" : "cars"} on the road · as of about 15 minutes ago`}
-            </p>
-            <p className="text-muted px-5 pb-4 text-sm">
-              {areas.available ? areas.data.items.map((area) => area.name).join(" · ") : ""}{" "}
-              <Link href={`${base}/map`} className="text-green font-semibold">
-                See your campaign areas
-              </Link>
-            </p>
-          </Panel>
+        <div className={live ? "mb-6 grid gap-5 lg:grid-cols-2" : "mb-6 grid gap-5"}>
+          {live ? (
+            <Panel className="overflow-hidden">
+              <div className="border-edge flex items-center justify-between gap-3 border-b px-5 py-4">
+                <h2 className="font-semibold">On the road now</h2>
+                <a href={base} className="text-green text-sm font-semibold">
+                  Refresh
+                </a>
+              </div>
+              <div className="h-64">
+                {areas.available ? (
+                  <CampaignMap
+                    areas={areas.data.items.map(({ id, name, geometry, zone_type }) => ({
+                      id,
+                      name,
+                      geometry,
+                      zone_type,
+                    }))}
+                    positions={positions ?? []}
+                  />
+                ) : (
+                  <p className="text-muted p-5 text-sm">
+                    The campaign area couldn&apos;t be loaded.{" "}
+                    <Link href={base} className="underline">
+                      Try again
+                    </Link>
+                  </p>
+                )}
+              </div>
+              <p className="text-muted px-5 py-4 text-sm">
+                {positions === null
+                  ? "Car positions couldn't be loaded. Refresh to try again."
+                  : positions.length === 0
+                    ? "No cars on the road right now"
+                    : `${positions.length} ${positions.length === 1 ? "car" : "cars"} on the road · as of about 15 minutes ago`}
+              </p>
+              <p className="text-muted px-5 pb-4 text-sm">
+                {areas.available ? areas.data.items.map((area) => area.name).join(" · ") : ""}{" "}
+                <Link href={`${base}/map`} className="text-green font-semibold">
+                  See your campaign areas
+                </Link>
+              </p>
+            </Panel>
+          ) : null}
           <Panel>
-            <PerformanceCard {...performance} cars={positions?.length ?? null} />
+            <PerformanceCard
+              {...performance}
+              cars={live ? (positions?.length ?? null) : undefined}
+            />
           </Panel>
         </div>
       ) : null}

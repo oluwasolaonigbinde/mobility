@@ -159,17 +159,9 @@ async def list_admin_vehicles(
     q: str | None = None,
     oldest_first: bool = False,
     approval_ends_within_days: int | None = None,
+    approval_expired: bool = False,
 ) -> tuple[list[tuple[Vehicle, DriverProfile, User]], int]:
-    filters = []
-    approval_end = None
-    if approval_ends_within_days is not None:
-        # Active cars whose approval runs out within that many days from now.
-        from app.services.work_sources import vehicle_approval_end
-
-        approval_end = vehicle_approval_end(Vehicle.id)
-        filters.append(Vehicle.status == "active")
-        filters.append(approval_end > func.now())
-        filters.append(approval_end <= func.now() + timedelta(days=approval_ends_within_days))
+    filters, approval_end = _approval_filters(approval_ends_within_days, approval_expired)
     if q and q.strip():
         from app.services.operator_search import operator_search
 
@@ -210,9 +202,33 @@ async def list_admin_vehicles(
     return [(row[0], row[1], row[2]) for row in result.all()], int(total or 0)
 
 
+def _approval_filters(
+    approval_ends_within_days: int | None, approval_expired: bool
+) -> tuple[list[Any], Any]:
+    """Cars in use whose approval has already ended (`approval_expired`): active,
+    or back in review because the expiry check has run. Or active cars whose
+    approval runs out within that many days from now. And the approval end to
+    order by."""
+    if approval_ends_within_days is None and not approval_expired:
+        return [], None
+    from app.services.work_sources import vehicle_approval_end
+
+    approval_end = vehicle_approval_end(Vehicle.id)
+    if approval_expired:
+        return [
+            Vehicle.status.in_(("active", "pending")),
+            approval_end <= func.now(),
+        ], approval_end
+    return [
+        Vehicle.status == "active",
+        approval_end > func.now(),
+        approval_end <= func.now() + timedelta(days=approval_ends_within_days or 0),
+    ], approval_end
+
+
 def _admin_vehicle_order(vehicle_status: str | None, oldest_first: bool, approval_end: Any):
     if approval_end is not None:
-        # Cars whose approval is running out: soonest end first.
+        # Cars whose approval is running out or has run out: earliest end first.
         return approval_end.asc(), Vehicle.id
     if vehicle_status == "pending":
         # Compliance's cars order by how long each has waited.

@@ -8,7 +8,7 @@ export const INBOX = "/admin/customer-service";
 
 /** The Type choices: each kind of work Customer Service answers, with its menu count's source. */
 export const INBOX_TYPES = [
-  { id: "complaints", label: "Complaints", source: "complaints" },
+  { id: "complaints", label: "Messages", source: "complaints" },
   { id: "disputes", label: "Trip disputes", source: "disputes" },
   { id: "contact", label: "Driver contact", source: "contacts" },
   { id: "enquiries", label: "Enquiries", source: "enquiries" },
@@ -17,153 +17,115 @@ export type InboxType = (typeof INBOX_TYPES)[number]["id"];
 
 /** Everything the Inbox keeps in the address bar. */
 export type InboxQuery = {
-  /** complaints, disputes, contact or enquiries; none is All (everything waiting). */
+  /** complaints, disputes, contact or enquiries; none is All. */
   type?: string;
-  /** Complaints: needs_reply (default), with_operations, waiting, resolved. */
-  queue?: string;
+  /** waiting or closed; none is Open. The same three choices for every Type. */
+  status?: string;
   from?: string;
   topic?: string;
   q?: string;
   /** One person's or one company's conversations (from their record page). */
   user?: string;
   company?: string;
+  /** A conversation shown alone. */
   open?: string;
-  /** Trip disputes: replied; Driver contact: all; Enquiries: added or closed (new by default). */
-  status?: string;
+  /** A website enquiry shown alone. */
+  enquiry?: string;
   offset?: string;
 };
 
-export const COMPLAINT_QUEUES = [
-  { value: "needs_reply", label: "Needs a reply" },
-  { value: "with_operations", label: "With Operations" },
-  { value: "waiting", label: "Waiting on them" },
-  { value: "resolved", label: "Resolved" },
+/** The Status choices, the same for every Type: Open is the default and has no address value. */
+export const INBOX_STATUSES = [
+  { value: "open", label: "Open" },
+  { value: "waiting", label: "Waiting" },
+  { value: "closed", label: "Closed" },
 ] as const;
-export type ComplaintQueue = (typeof COMPLAINT_QUEUES)[number]["value"];
+export type InboxStatus = (typeof INBOX_STATUSES)[number]["value"];
 export const TOPICS = Object.keys(STAFF_TOPIC) as Category[];
-const ENQUIRY_STATUSES = ["new", "added", "closed"] as const;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const uuid = (value: string | undefined) => (value && UUID.test(value) ? value : undefined);
 
-/** What the table shows: the chosen Type with only the filters that belong to it. */
-export type InboxView = { q?: string; offset: number } & (
-  | { type: "all" }
+/** What the table shows: the chosen Type and Status, with the filters that belong to the Type. */
+export type InboxView = { q?: string; offset: number; status: InboxStatus } & (
+  | { type: "all" | "disputes" | "contact" | "enquiries" }
   | {
       type: "complaints";
-      queue: ComplaintQueue;
       from?: "driver" | "advertiser";
       topic?: Category;
       user?: string;
       company?: string;
     }
-  | { type: "disputes"; replied: boolean }
-  | { type: "contact"; all: boolean }
-  | { type: "enquiries"; status: (typeof ENQUIRY_STATUSES)[number] }
 );
 
 /**
- * The view an address asks for. A value that doesn't belong to the chosen Type falls back to
- * that Type's default; a person or company named by a record page always means Complaints.
+ * The view an address asks for. A value the Inbox doesn't know falls back to the default;
+ * a person or company named by a record page always means Messages.
  */
 export function inboxView(query: InboxQuery): InboxView {
   const q = searchOf(query.q);
   const offset = offsetOf(query.offset);
+  const status =
+    oneOf(
+      INBOX_STATUSES.map((item) => item.value),
+      query.status,
+    ) ?? "open";
   const user = uuid(query.user);
   const company = uuid(query.company);
   const type =
     user || company ? "complaints" : INBOX_TYPES.find((item) => item.id === query.type)?.id;
-  switch (type) {
-    case "complaints":
-      return {
-        type,
-        q,
-        offset,
-        queue:
-          oneOf(
-            COMPLAINT_QUEUES.map((item) => item.value),
-            query.queue,
-          ) ?? "needs_reply",
-        from: oneOf(["driver", "advertiser"] as const, query.from),
-        topic: oneOf(TOPICS, query.topic),
-        user,
-        company,
-      };
-    case "disputes":
-      return { type, q, offset, replied: query.status === "replied" };
-    case "contact":
-      return { type, q, offset, all: query.status === "all" };
-    case "enquiries":
-      return { type, q, offset, status: oneOf(ENQUIRY_STATUSES, query.status) ?? "new" };
-    default:
-      return { type: "all", q, offset };
-  }
+  if (type === "complaints")
+    return {
+      type,
+      status,
+      q,
+      offset,
+      from: oneOf(["driver", "advertiser"] as const, query.from),
+      topic: oneOf(TOPICS, query.topic),
+      user,
+      company,
+    };
+  return { type: type ?? "all", status, q, offset };
 }
 
 /** The address values of a view (defaults left out by `inboxHref`). */
 export function viewQuery(view: InboxView): InboxQuery {
-  const { q } = view;
+  const { q, status } = view;
   const offset = String(view.offset);
-  switch (view.type) {
-    case "complaints": {
-      const { queue, from, topic, user, company } = view;
-      return { type: "complaints", queue, from, topic, q, user, company, offset };
-    }
-    case "disputes":
-      return { type: "disputes", status: view.replied ? "replied" : undefined, q, offset };
-    case "contact":
-      return { type: "contact", status: view.all ? "all" : undefined, q, offset };
-    case "enquiries":
-      return {
-        type: "enquiries",
-        status: view.status === "new" ? undefined : view.status,
-        q,
-        offset,
-      };
-    default:
-      return { q, offset };
+  const type = view.type === "all" ? undefined : view.type;
+  if (view.type === "complaints") {
+    const { from, topic, user, company } = view;
+    return { type, status, from, topic, q, user, company, offset };
   }
+  return { type, status, q, offset };
 }
 
-/** The view's address, on another page or with a conversation open. */
-export function viewHref(view: InboxView, changes: { offset?: number; open?: string } = {}) {
+/** The view's address, on another page or with a conversation or enquiry open. */
+export function viewHref(
+  view: InboxView,
+  changes: { offset?: number; open?: string; enquiry?: string } = {},
+) {
   return inboxHref({
     ...viewQuery(view),
     offset: String(changes.offset ?? view.offset),
     open: changes.open,
+    enquiry: changes.enquiry,
   });
-}
-
-/** True when the view lists finished rows, so its time column says when each was updated. */
-export function listsFinished(view: InboxView): boolean {
-  return (
-    (view.type === "complaints" && view.queue === "resolved") ||
-    (view.type === "disputes" && view.replied) ||
-    (view.type === "contact" && view.all) ||
-    (view.type === "enquiries" && view.status !== "new")
-  );
 }
 
 /** True when anything beyond the Type's defaults narrows the view. */
 export function isFiltered(view: InboxView): boolean {
-  if (view.q) return true;
-  switch (view.type) {
-    case "complaints":
-      return Boolean(
-        view.from || view.topic || view.user || view.company || view.queue !== "needs_reply",
-      );
-    case "all":
-      return false;
-    default:
-      return listsFinished(view);
-  }
+  if (view.q || view.status !== "open") return true;
+  return (
+    view.type === "complaints" && Boolean(view.from || view.topic || view.user || view.company)
+  );
 }
 
-/** The Inbox URL with only the values given; the default queue and page are left out. */
+/** The Inbox URL with only the values given; the default status and page are left out. */
 export function inboxHref(values: InboxQuery): string {
   return hrefWith(INBOX, {
     ...values,
-    queue: values.queue === "needs_reply" ? undefined : values.queue,
+    status: values.status === "open" ? undefined : values.status,
     offset: values.offset === "0" ? undefined : values.offset,
   });
 }

@@ -42,18 +42,84 @@ function login(driver: Driver) {
   return "Not set up";
 }
 
-/** What the status chip alone does not say. */
-function statusNote(driver: Driver) {
-  // A login suspended or refused while its application is still open keeps the stage "Applied".
-  if (driver.onboarding_status === "suspended" && driver.stage !== "suspended") return "Suspended";
-  if (driver.onboarding_status === "rejected" && driver.stage !== "not_approved")
-    return "Not approved";
-  if (driver.stage === "applied") {
-    const day = shortDay(driver.created_at);
-    return day ? `Since ${day}` : null;
-  }
-  if (driver.stage === "approved") return login(driver);
+/**
+ * The stage the chip shows. A driver suspended or refused while their application is still
+ * open keeps the server stage "Applied": the stronger state is the chip, the stage the note.
+ */
+function shownStage(driver: Driver): Driver["stage"] {
+  if (driver.onboarding_status === "suspended") return "suspended";
+  if (driver.onboarding_status === "rejected") return "not_approved";
+  return driver.stage;
+}
+
+/** Where each applicant's application stands, from the review lists (D157: the same rules). */
+type Waiting = { person: Set<string>; bank: Set<string>; car: Set<string>; complete: boolean };
+
+/** An applicant: what their application waits for, or when they applied when that is unknown. */
+function appliedNote(driver: Driver, waiting: Waiting | undefined) {
+  if (waiting?.person.has(driver.id)) return "Ready for review";
+  if (waiting?.bank.has(driver.id)) return "Waiting for Finance's bank check";
+  if (waiting?.car.has(driver.id)) return "Car ready for review";
+  if (waiting?.complete) return "Waiting for the driver's documents";
+  const day = shortDay(driver.created_at);
+  return day ? `Since ${day}` : null;
+}
+
+/**
+ * Why an approved driver can't take jobs ("other"), when the row says: the login is off, or
+ * the driver's documents or car are not currently approved. Otherwise no reason is given.
+ */
+function otherNote(driver: Driver) {
+  if (driver.login_status === "suspended" || driver.login_status === "disabled")
+    return "Login turned off";
+  if (driver.onboarding_status === "pending") return "Documents or car not currently approved";
   return null;
+}
+
+/** What the status chip alone does not say. */
+function statusNote(driver: Driver, waiting: Waiting | undefined) {
+  if (shownStage(driver) !== driver.stage && driver.stage === "applied")
+    return "Application still open";
+  if (driver.stage === "applied") return appliedNote(driver, waiting);
+  if (driver.stage === "approved") return login(driver);
+  if (driver.stage === "other") return otherNote(driver);
+  return null;
+}
+
+/**
+ * Which applicants on the page are waiting for a review, and which for a bank check or a car
+ * review: three reads of the review lists, made only when the page shows an applicant. An
+ * applicant in none of them waits on the driver, said only when every list was read whole.
+ */
+async function readWaiting(
+  api: ReturnType<typeof createApiClient>,
+  q: string | undefined,
+): Promise<Waiting | undefined> {
+  const LIMIT = 100;
+  const drivers = (review: "person" | "bank_check") =>
+    api
+      .GET("/api/v1/admin/drivers", {
+        params: { query: { stage: "applied", review, q, limit: LIMIT, offset: 0 } },
+      })
+      .then(({ data }) => data)
+      .catch(adminValueFailure);
+  const [person, bank, cars] = await Promise.all([
+    drivers("person"),
+    drivers("bank_check"),
+    api
+      .GET("/api/v1/admin/vehicles", {
+        params: { query: { status: "pending", limit: LIMIT, offset: 0 } },
+      })
+      .then(({ data }) => data)
+      .catch(adminValueFailure),
+  ]);
+  if (!person || !bank || !cars) return undefined;
+  return {
+    person: new Set(person.items.map((item) => item.id)),
+    bank: new Set(bank.items.map((item) => item.id)),
+    car: new Set(cars.items.map((item) => item.driver_profile_id)),
+    complete: [person, bank, cars].every((list) => list.total <= list.items.length),
+  };
 }
 
 export default async function DriversPage({
@@ -73,6 +139,9 @@ export default async function DriversPage({
     })
     .then(({ data }) => data)
     .catch(adminValueFailure);
+  const waiting = page?.items.some((row) => shownStage(row) === "applied")
+    ? await readWaiting(api, q)
+    : undefined;
   const href = (next: { offset?: number }) =>
     hrefWith("/admin/drivers", { status: status?.id, q, offset: next.offset });
   const canResend = access.can("drivers.manage");
@@ -94,10 +163,12 @@ export default async function DriversPage({
       header: "Status",
       phone: "amount",
       cell: (row) => {
-        const note = statusNote(row);
+        const note = statusNote(row, waiting);
         return (
           <span className="grid justify-items-start gap-1 max-sm:justify-items-end">
-            <Chip tone={DRIVER_STAGE_TONES[row.stage]}>{DRIVER_STAGE_WORDS[row.stage]}</Chip>
+            <Chip tone={DRIVER_STAGE_TONES[shownStage(row)]}>
+              {DRIVER_STAGE_WORDS[shownStage(row)]}
+            </Chip>
             {note ? <span className="staff-sub">{note}</span> : null}
           </span>
         );

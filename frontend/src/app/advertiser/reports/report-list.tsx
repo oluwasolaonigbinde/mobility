@@ -6,7 +6,7 @@ import { Panel } from "@/components/ui/panel";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { formatDateRange } from "@/lib/format";
-import { adminStatus } from "@/lib/status/admin";
+import { advertiserReportKind } from "@/lib/status/advertiser";
 import type { components } from "@/lib/api/schema";
 
 type ReportList = components["schemas"]["CampaignReportList"];
@@ -201,12 +201,12 @@ export function Reports({
             />
           </div>
           <Button type="submit" disabled={locked || !campaigns.length}>
-            {busy ? "Checking…" : pending ? "Check request" : "Create report"}
+            {busy ? "Checking…" : pending ? "Check if it went through" : "Create report"}
           </Button>
           <p role="status" className="text-muted text-sm">
             {message ||
               (restored
-                ? "Check your last request before sending another. Check it before creating another report."
+                ? "Your last request may not have gone through. Check it before creating another report."
                 : "")}
           </p>
           <p className="text-muted max-w-3xl text-sm leading-relaxed">
@@ -242,7 +242,8 @@ export function Reports({
                   </h3>
                   <p className="text-muted text-sm">
                     {formatDateRange(report.start_date, report.end_date)} ·{" "}
-                    {adminStatus(report.kind, "report_kind")} · Version {report.version}
+                    {advertiserReportKind(report.kind)}
+                    {report.version > 1 ? ` · Updated version ${report.version}` : ""}
                   </p>
                   {report.status === "ready" ? (
                     <div className="flex flex-wrap gap-3">

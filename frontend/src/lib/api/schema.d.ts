@@ -1495,7 +1495,8 @@ export interface paths {
         };
         /**
          * Admin Contact Tasks
-         * @description `q` matches the driver's name.
+         * @description `q` matches the driver's name. `completed_only` lists finished tasks only,
+         *     newest finished first.
          */
         get: operations["admin_contact_tasks_api_v1_admin_manual_driver_contact_tasks_get"];
         put?: never;
@@ -2380,7 +2381,8 @@ export interface paths {
         /**
          * List vehicles
          * @description `approval_ends_within_days` active cars whose approval ends within that
-         *     many days from now, soonest first.
+         *     many days from now, soonest first. `approval_expired` active cars whose
+         *     approval has already ended, earliest end first. Use one or the other.
          */
         get: operations["admin_list_vehicles_api_v1_admin_vehicles_get"];
         put?: never;
@@ -16701,6 +16703,7 @@ export interface operations {
                 driver_profile_id?: string | null;
                 oldest_first?: boolean;
                 open_only?: boolean;
+                completed_only?: boolean;
                 q?: string | null;
             };
             header?: never;
@@ -18489,6 +18492,7 @@ export interface operations {
                 q?: string | null;
                 oldest_first?: boolean;
                 approval_ends_within_days?: number | null;
+                approval_expired?: boolean;
             };
             header?: never;
             path?: never;

@@ -337,7 +337,7 @@ export const PARITY_TRIP_TEXT = [
   // Open hold: dispute form.
   "Trip check",
   "Route pattern needs review",
-  "Under review",
+  "On hold – under review",
   "We are checking an unusual route pattern before releasing these earnings.",
   "Updates",
   "This trip was put on hold for a check.",
@@ -371,7 +371,7 @@ export const PARITY_TRIP_TEXT = [
   // Waiting for a reply.
   "Trip check",
   "Possible duplicate trip",
-  "Being checked",
+  "On hold – being checked",
   "We are checking whether this trip overlaps another.",
   "What you told Terrax Media",
   "Waiting for a reply",
@@ -449,7 +449,7 @@ export const PARITY_TRIP_HOLDS_UNAVAILABLE_TEXT = [
   "← Earnings",
   "Trip earnings",
   "Can't load this right now",
-  "Trip review status is unavailable",
+  "Trip check status is unavailable",
   "We couldn't load this trip's pay. Try again shortly.",
   "Reconnect and try again →",
 ];
@@ -501,14 +501,14 @@ export const PARITY_DISPUTE_TEXT = {
   submitted: "✓ Your dispute was submitted for staff review.",
   afterLostReply: [
     "Route pattern needs review",
-    "Under review",
+    "On hold – under review",
     "What you told Terrax Media",
     "Waiting for a reply",
     "My signal dropped near the bridge.",
   ],
   afterReply: [
     "Route pattern needs review",
-    "Under review",
+    "On hold – under review",
     "What you told Terrax Media",
     "Replied",
     "My signal dropped near the bridge.",

@@ -266,15 +266,20 @@ async def list_admin_disputes(
     total = int(
         await session.scalar(select(func.count()).select_from(FraudDispute).where(*filters)) or 0
     )
+    # Replied disputes by when each was replied to (the Inbox's Closed list);
+    # any other list by when it came in.
+    at = FraudDispute.created_at
+    order = at.asc() if oldest_first else at.desc()
+    if dispute_status == FraudDisputeStatus.REPLIED.value:
+        at = FraudDispute.replied_at
+        order = (at.asc() if oldest_first else at.desc()).nulls_last()
     items = list(
         (
             await session.scalars(
                 select(FraudDispute)
                 .where(*filters)
                 .order_by(
-                    FraudDispute.created_at.asc()
-                    if oldest_first
-                    else FraudDispute.created_at.desc(),
+                    order,
                     FraudDispute.id.desc(),
                 )
                 .limit(limit)

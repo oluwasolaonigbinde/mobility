@@ -23,7 +23,7 @@ import { createApiClient, type ApiClient } from "@/lib/api/client";
 import { ApiError } from "@/lib/api/errors";
 import type { components } from "@/lib/api/schema";
 import { getSessionToken } from "@/lib/auth/session";
-import { STAFF_STATUS, STAFF_TOPIC } from "@/lib/complaints/labels";
+import { STAFF_TOPIC, staffConversationLabel } from "@/lib/complaints/labels";
 import { formatMoney } from "@/lib/format";
 import { requireStaff } from "@/lib/staff/access";
 import { readActivity } from "@/lib/staff/activity";
@@ -274,7 +274,10 @@ function actionDialogs(
     suspend: {
       label: "Suspend company",
       title: `Suspend ${record.name}?`,
-      description: "Its login stops working until the company is restored.",
+      description:
+        // Exactly what suspension does: the company's pages refuse its people and its
+        // notifications stop. Their logins are untouched, so signing in still works.
+        "People at the company can't use its Cardvert pages, and Cardvert stops sending the company's notifications, until the company is restored. Their logins are not suspended.",
       confirmLabel: "Suspend",
       tone: "danger",
       variant: "secondary",
@@ -293,7 +296,7 @@ function actionDialogs(
           suspend_login: {
             label: "Suspend login",
             title: "Suspend this login?",
-            description: record.login.email ?? undefined,
+            description: `${record.login.email ?? "This person"} can't sign in until the login is restored. The company's own status doesn't change.`,
             confirmLabel: "Suspend",
             tone: "danger" as const,
             variant: "secondary" as const,
@@ -571,7 +574,7 @@ async function Messages({
               {
                 key: "status",
                 header: "Status",
-                cell: (row) => (row.with_operations ? "With Operations" : STAFF_STATUS[row.status]),
+                cell: (row) => staffConversationLabel(row),
               },
             ]}
           />

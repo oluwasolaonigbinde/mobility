@@ -20,8 +20,8 @@ export const metadata: Metadata = { title: "Dashboard" };
 const SHOWN = 10;
 const PAGE = 25;
 /** Problems first: a failed payment is the most urgent thing Finance has. */
-const MONEY_OUT = ["failed_payments", "payment_alerts", "to_pay", "bank_checks", "corrections"];
-const MONEY_IN = [
+const DRIVER_WORK = ["failed_payments", "payment_alerts", "to_pay", "bank_checks", "corrections"];
+const ADVERTISER_WORK = [
   "quotes",
   "to_invoice",
   "to_fund",
@@ -44,9 +44,10 @@ function monthStart(now = new Date()) {
 }
 
 /**
- * Finance's home: the four cash figures the Overview shows, then what waits, split into
- * money going out to drivers and money coming in from advertisers. `?source=` lists one
- * kind in full, so every count has a list that equals it.
+ * Finance's home: the four cash figures the Overview shows, then what waits, split as the
+ * menu splits it: driver payouts work and advertiser payments work (a refund is advertiser
+ * work though the money goes out). `?source=` lists one kind in full, so every count has a
+ * list that equals it.
  */
 export default async function FinanceDashboard({
   searchParams,
@@ -56,7 +57,7 @@ export default async function FinanceDashboard({
   const { refusal } = await workspaceAccess("finance");
   if (refusal) return refusal;
   const params = await searchParams;
-  const selected = [...MONEY_OUT, ...MONEY_IN].find((id) => id === params.source);
+  const selected = [...DRIVER_WORK, ...ADVERTISER_WORK].find((id) => id === params.source);
   const offset = offsetOf(params.offset);
   const api = createApiClient(await getSessionToken());
 
@@ -66,8 +67,8 @@ export default async function FinanceDashboard({
       .then(({ data }) => data?.figures)
       .catch(adminValueFailure),
     readSourceCounts(),
-    selected ? undefined : readOldestAcross(MONEY_OUT, SHOWN),
-    selected ? undefined : readOldestAcross(MONEY_IN, SHOWN),
+    selected ? undefined : readOldestAcross(DRIVER_WORK, SHOWN),
+    selected ? undefined : readOldestAcross(ADVERTISER_WORK, SHOWN),
     selected ? readQueueSource(selected, PAGE, offset) : undefined,
   ]);
 
@@ -119,20 +120,22 @@ export default async function FinanceDashboard({
       {selected ? (
         <OneSource id={selected} read={one} offset={offset} />
       ) : (
-        <div className="staff-cols staff-cols-even mt-8">
+        // One list above the other at every width: a four-column ledger needs the page's full
+        // width (at most 1120 px), so two side by side would cut the amounts or scroll sideways.
+        <div className="mt-8 grid grid-cols-1 gap-8">
           <WaitingList
-            id="money-out"
-            title="Money out"
+            id="driver-payouts"
+            title="Driver payouts"
             reads={out}
             counts={counts}
-            sources={MONEY_OUT}
+            sources={DRIVER_WORK}
           />
           <WaitingList
-            id="money-in"
-            title="Money in"
+            id="advertiser-payments"
+            title="Advertiser payments"
             reads={inward}
             counts={counts}
-            sources={MONEY_IN}
+            sources={ADVERTISER_WORK}
           />
         </div>
       )}
@@ -188,7 +191,6 @@ async function WaitingList({
   const more = totals.filter(
     (item) => (item.total ?? 0) > shown.filter((row) => row.source === item.source).length,
   );
-  const now = new Date();
   return (
     <section aria-labelledby={id}>
       <h2 id={id} className="staff-section-title">
@@ -219,20 +221,29 @@ async function WaitingList({
             rowKey={(row) => row.key}
             empty={null}
             stack="rows"
-            columns={ledger(now)}
+            columns={ledger}
           />
         )}
         {rows && more.length ? (
           <p className="staff-list-foot">
-            {/* One phrase with its links: "See all waiting: To pay (12)". */}
+            {/* "Showing 10 of 13. Full lists: To pay, all 10": the first count matches the
+                heading's, each link's count is its own list's. */}
             <span className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
-              <span>See all waiting:</span>
+              <span>
+                {total ? (
+                  <>
+                    Showing <span className="staff-num">{shown.length}</span> of{" "}
+                    <span className="staff-num">{total}</span>.{" "}
+                  </>
+                ) : null}
+                Full lists:
+              </span>
               {more.map((item) => (
                 <Link key={item.source} href={seeAllHref(item.source)} className="staff-link">
-                  {/* One piece of text: the link's flex gap would split "(12)". */}
+                  {/* One piece of text: the link's flex gap would split the count. */}
                   <span>
-                    {WORK_SOURCES[item.source]!.label} (
-                    <span className="staff-num">{item.total}</span>)
+                    {WORK_SOURCES[item.source]!.label}, all{" "}
+                    <span className="staff-num">{item.total}</span>
                   </span>
                 </Link>
               ))}
@@ -260,7 +271,6 @@ async function OneSource({
     rows = adminValueFailure(error);
   }
   const href = (next: number) => `/admin/finance?source=${id}${next ? `&offset=${next}` : ""}`;
-  const now = new Date();
   return (
     <section aria-labelledby="one-source" className="mt-8">
       <div className="staff-section-head">
@@ -281,7 +291,7 @@ async function OneSource({
             rowKey={(row) => row.key}
             empty={<Empty>Nothing waiting.</Empty>}
             stack="rows"
-            columns={ledger(now)}
+            columns={ledger}
           />
         )}
       </div>

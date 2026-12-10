@@ -82,6 +82,17 @@ test("named search narrows the driver and car lists", async ({ page }) => {
   // Another seeded Abuja plate: a shared "ABJ" prefix must not match.
   await expect(main.getByText("ABJ-763-RS")).toHaveCount(0);
   await expectNoHorizontalOverflow(page);
+
+  // Jobs: one car on one campaign, searched by driver.
+  await page.goto("/admin/jobs");
+  await search(page, "Driver, plate or campaign", "Tunde");
+  await expect(main.getByRole("link", { name: "Tunde Adebayo" })).toBeVisible();
+  await expect(main.getByText("Chinedu Okafor")).toHaveCount(0);
+  await expectNoHorizontalOverflow(page);
+
+  await page.goto("/admin/tracking");
+  await expect(main.getByRole("heading", { level: 1, name: "Tracking" })).toBeVisible();
+  await expectNoHorizontalOverflow(page);
 });
 
 test("a running job offers no second start", async ({ page }) => {
@@ -97,7 +108,7 @@ test("a running job offers no second start", async ({ page }) => {
   await page.getByRole("link", { name: "Aster Vale Foods — Garki Deliveries" }).click();
   await page.waitForURL("**tab=cars*");
   const row = page.getByRole("main").getByRole("row").filter({ hasText: "Tunde Adebayo" });
-  await expect(row.getByText("Active", { exact: true })).toBeVisible();
+  await expect(row.getByText("Running", { exact: true })).toBeVisible();
   await expect(row.getByRole("button", { name: "Start job" })).toHaveCount(0);
   await expectNoHorizontalOverflow(page);
 });
@@ -110,7 +121,7 @@ test("review and contact queues show recorded work and useful empty searches", a
   await page.goto("/admin/compliance?kind=trips");
   await expect(page.locator('main a[href^="/admin/compliance/trips/"]').first()).toBeVisible();
   await page.goto("/admin/customer-service?type=contact");
-  await expect(page.getByRole("button", { name: "Record outcome" }).first()).toBeVisible();
+  await expect(page.getByRole("button", { name: /^View / }).first()).toBeVisible();
   await page.goto("/admin/drivers?status=on_a_job&q=NoSuchPerson");
   await expect(page.getByText("No drivers match.")).toBeVisible();
   await expectNoHorizontalOverflow(page);

@@ -30,10 +30,11 @@ export const metadata: Metadata = { title: "Trip review" };
 
 /** The Clear pop-up's words (REQ-359 C, second amendments; a correction keeps its release time). */
 const CLEAR_WORDS =
-  "This flag is cleared. The trip's pay is released once no flag on the trip is open or confirmed and its checks are up to date. Pay from a flagged trip is never sent automatically: Finance handles any pay that is due, by hand. A release time already set for a pay correction on this trip still applies.";
+  "The trip's pay is released once no other review on this trip is open or confirmed as a problem, and its figures are up to date. Pay from a reviewed trip is never sent automatically: Finance pays it by hand. A release time already set for a pay correction on this trip still applies.";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const STATUS: Record<string, { label: string; tone: "green" | "red" }> = {
+const STATUS: Record<string, { label: string; tone: "gold" | "green" | "red" }> = {
+  open: { label: "In review", tone: "gold" },
   confirmed: { label: "Problem confirmed", tone: "red" },
   dismissed: { label: "Cleared", tone: "green" },
 };
@@ -129,7 +130,7 @@ export default async function TripReviewPage({ params }: { params: Promise<{ fla
         titleHref={`/admin/drivers/${flag.driver_profile_id}`}
         status={
           <>
-            <Chip tone={open ? "gold" : undefined}>Suspicious trip</Chip>
+            <Chip>Trip review</Chip>
             {status ? <Chip tone={status.tone}>{status.label}</Chip> : null}
           </>
         }
@@ -137,7 +138,7 @@ export default async function TripReviewPage({ params }: { params: Promise<{ fla
       {others ? (
         <p className="staff-request-note" role="note">
           <Chip tone="gold">
-            {others} more {others === 1 ? "flag" : "flags"} on this trip
+            {others} more {others === 1 ? "review" : "reviews"} on this trip
           </Chip>
           <span>
             {others === 1 ? "It shows" : "They show"} in Reviews once this one is decided.
@@ -227,7 +228,7 @@ export default async function TripReviewPage({ params }: { params: Promise<{ fla
                     ),
                   },
                   {
-                    label: "Pay held",
+                    label: "Pay on hold",
                     value: held ? <span className="staff-num">{held}</span> : "None",
                   },
                   ...(open
@@ -343,7 +344,7 @@ export default async function TripReviewPage({ params }: { params: Promise<{ fla
             variant="danger"
             tone="danger"
             title="Confirm problem?"
-            description={held ? `${held} stays held.` : undefined}
+            description={held ? `${held} stays on hold.` : undefined}
             confirmLabel="Confirm problem"
             action={decideTripAction}
             hidden={{ flag_id: flagId, intent: "confirm" }}

@@ -92,7 +92,7 @@ export function PhoneCheckScreen() {
         `${row.label}: ${answer(row)}`,
         ...(row.ok === false ? (row.details ?? []).map((detail) => `- ${detail}`) : []),
       ]);
-      await Clipboard.setStringAsync(["Cardvert phone check", ...summary].join("\n"));
+      await Clipboard.setStringAsync(["Cardvert phone settings check", ...summary].join("\n"));
       setCopyNotice("Copied. Paste it into your message to support.");
     } catch {
       setCopyNotice("Couldn't copy on this phone. Ask support how to send the check result.");
@@ -102,7 +102,7 @@ export function PhoneCheckScreen() {
   return (
     <Screen>
       <View>
-        <AppText variant="h1">Phone check</AppText>
+        <AppText variant="h1">Phone settings check</AppText>
         <AppText variant="muted" style={styles.intro}>
           {APP_COPY.phoneCheckIntro}
         </AppText>
@@ -114,7 +114,7 @@ export function PhoneCheckScreen() {
         onPress={() => void check()}
       />
 
-      <View accessibilityLabel="Phone check results" style={styles.rows}>
+      <View accessibilityLabel="Phone settings check results" style={styles.rows}>
         {(rows ?? phoneRows(UNCHECKED)).map((row) => (
           <View key={row.label} style={styles.row}>
             <View style={styles.rowHead}>

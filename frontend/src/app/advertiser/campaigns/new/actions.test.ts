@@ -107,7 +107,7 @@ describe("createCampaignAction", () => {
     );
 
     expect(state).toEqual({
-      error: "Your advertiser access is unavailable. Ask Terrax to check your account.",
+      error: "Your advertiser access is unavailable. Ask Terrax Media to check your account.",
     });
     expect(mocks.redirect).not.toHaveBeenCalled();
   });

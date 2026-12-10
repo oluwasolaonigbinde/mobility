@@ -30832,7 +30832,7 @@
     },
     "/api/v1/admin/manual-driver-contact-tasks": {
       "get": {
-        "description": "`q` matches the driver's name.",
+        "description": "`q` matches the driver's name. `completed_only` lists finished tasks only,\nnewest finished first.",
         "operationId": "admin_contact_tasks_api_v1_admin_manual_driver_contact_tasks_get",
         "parameters": [
           {
@@ -30902,6 +30902,16 @@
             "schema": {
               "default": false,
               "title": "Open Only",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "completed_only",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Completed Only",
               "type": "boolean"
             }
           },
@@ -34355,7 +34365,7 @@
     },
     "/api/v1/admin/vehicles": {
       "get": {
-        "description": "`approval_ends_within_days` active cars whose approval ends within that\nmany days from now, soonest first.",
+        "description": "`approval_ends_within_days` active cars whose approval ends within that\nmany days from now, soonest first. `approval_expired` active cars whose\napproval has already ended, earliest end first. Use one or the other.",
         "operationId": "admin_list_vehicles_api_v1_admin_vehicles_get",
         "parameters": [
           {
@@ -34491,6 +34501,16 @@
                 }
               ],
               "title": "Approval Ends Within Days"
+            }
+          },
+          {
+            "in": "query",
+            "name": "approval_expired",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Approval Expired",
+              "type": "boolean"
             }
           }
         ],

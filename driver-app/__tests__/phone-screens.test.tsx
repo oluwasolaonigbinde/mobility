@@ -47,7 +47,7 @@ describe("Phone check (web capabilities/phone-check.tsx, native checks)", () => 
   it("shows plain yes/no rows for the native checks and no probe codes", async () => {
     read.mockResolvedValue({ ...READY, preciseLocation: false, approximateOnly: true, batteryUnrestricted: null });
     await renderScreen(PhoneCheckScreen);
-    expect(screen.getByRole("header", { name: "Phone check" })).toBeTruthy();
+    expect(screen.getByRole("header", { name: "Phone settings check" })).toBeTruthy();
     await waitFor(() => expect(within(row("Location is allowed")).getByText("Yes")).toBeTruthy());
     expect(within(row(READINESS.preciseLocation.label)).getByText("No")).toBeTruthy();
     expect(screen.getByText(READINESS.preciseLocation.fix)).toBeTruthy();
@@ -138,7 +138,7 @@ describe("Phone check (web capabilities/phone-check.tsx, native checks)", () => 
     await screen.findByRole("button", { name: "Check again" });
     await fireEvent.press(screen.getByRole("button", { name: "Copy for support" }));
     const sent = copy.mock.calls[0]?.[0] as string;
-    expect(sent).toContain("Cardvert phone check");
+    expect(sent).toContain("Cardvert phone settings check");
     expect(sent).toContain("Notifications are allowed: No");
     expect(sent).toContain("Location is allowed: Yes");
     expect(sent).not.toMatch(/latitude|longitude|token/);

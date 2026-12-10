@@ -55,14 +55,14 @@ const ATTENTION: Record<
     text: (n) => `${plural(n, "car approval", "car approvals")} expired on an active job`,
     owner: "compliance",
     icon: "document",
-    // Cars is shared with Operations: the link names Compliance, whose menu lists it.
-    href: "/admin/cars?status=expired&in=compliance",
+    // It counts running jobs, so it opens the Jobs list that shows exactly those.
+    href: "/admin/jobs?status=car_approval_expired",
   },
   inactive_cars: {
-    text: (n) => `${plural(n, "car", "cars")} inactive for 7 days`,
+    text: (n) => `${plural(n, "car", "cars")} not driving for 7+ days`,
     owner: "operations",
     icon: "car",
-    href: "/admin/cars?status=inactive_7_days&in=operations",
+    href: "/admin/jobs?status=not_driving",
   },
   system_health_alerts: {
     text: (n) => plural(n, "system health alert", "system health alerts"),

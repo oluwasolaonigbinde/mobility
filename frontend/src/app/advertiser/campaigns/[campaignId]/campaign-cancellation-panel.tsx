@@ -56,7 +56,7 @@ export function CampaignCancellationPanel({
       <section aria-label="Cancellation request" className="mt-6" role="status">
         <p className="text-ink text-base">
           {sent ? "Request sent." : "Cancellation requested."} Your campaign continues until Terrax
-          confirms.
+          Media confirms.
         </p>
         <Link
           className="text-green mt-3 inline-block underline"
@@ -67,8 +67,10 @@ export function CampaignCancellationPanel({
       </section>
     );
   return (
-    <section aria-label="Ask Terrax to cancel" className="border-edge mt-6 border-t pt-6">
-      <h2 className="font-display text-xl font-semibold">Ask Terrax to cancel this campaign</h2>
+    <section aria-label="Ask Terrax Media to cancel" className="border-edge mt-6 border-t pt-6">
+      <h2 className="font-display text-xl font-semibold">
+        Ask Terrax Media to cancel this campaign
+      </h2>
       <p className="text-muted mt-3 text-sm">
         Tell Terrax Media why you’d like to stop {campaignName}.
       </p>
@@ -104,7 +106,7 @@ export function CampaignCancellationPanel({
           </p>
         ) : null}
         <button type="submit" disabled={pending} className="brand-action mt-4">
-          {pending ? "Sending…" : "Ask Terrax to cancel"}
+          {pending ? "Sending…" : "Ask Terrax Media to cancel"}
         </button>
       </form>
     </section>

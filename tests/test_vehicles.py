@@ -680,3 +680,121 @@ def test_staff_car_list_approval_ending_window_exact_bounds(db_sessionmaker):
     listed, total = asyncio.run(read())
     assert total == 2
     assert listed == [cars["just_after_now"].id, cars["at_limit"].id]
+
+
+def test_staff_car_list_approval_expired(db_client, db_sessionmaker):
+    from datetime import UTC, datetime, timedelta
+
+    admin = create_test_user(db_sessionmaker, email="expired-staff@example.test", password=PASSWORD)
+    user, profile = create_driver_with_profile(db_sessionmaker, "expired-driver@example.test")
+    now = datetime.now(UTC)
+    cars = {}
+    for label, plate, days, car_status in [
+        ("ended_long_ago", "ABJ-401-KM", -30, VehicleStatus.ACTIVE),
+        ("ended_yesterday", "ABJ-402-KM", -1, VehicleStatus.ACTIVE),
+        ("still_valid", "ABJ-403-KM", 5, VehicleStatus.ACTIVE),
+        ("retired", "ABJ-404-KM", -3, VehicleStatus.INACTIVE),
+        ("no_approval", "ABJ-405-KM", None, VehicleStatus.ACTIVE),
+        # The expiry check moves a car back to pending once its approval ends.
+        ("ended_and_back_in_review", "ABJ-406-KM", -2, VehicleStatus.PENDING),
+        ("suspended", "ABJ-407-KM", -4, VehicleStatus.SUSPENDED),
+    ]:
+        car = create_test_vehicle(
+            db_sessionmaker,
+            driver_profile_id=profile.id,
+            plate_number=plate,
+            vehicle_status=car_status,
+        )
+        cars[label] = str(car.id)
+        if days is None:
+            continue
+
+        async def approve(car=car, days=days):
+            async with db_sessionmaker() as session:
+                await _approve_car_until(session, car, user, admin, now + timedelta(days=days))
+                await session.commit()
+
+        asyncio.run(approve())
+    headers = auth_headers(db_client, "expired-staff@example.test", PASSWORD)
+
+    response = db_client.get(
+        "/api/v1/admin/vehicles", headers=headers, params={"approval_expired": True}
+    )
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["total"] == 3
+    assert [row["id"] for row in body["items"]] == [
+        cars["ended_long_ago"],
+        cars["ended_and_back_in_review"],
+        cars["ended_yesterday"],
+    ]
+    assert all(row["approval_valid_until"] for row in body["items"])
+
+    searched = db_client.get(
+        "/api/v1/admin/vehicles",
+        headers=headers,
+        params={"approval_expired": True, "q": "402"},
+    ).json()
+    assert searched["total"] == 1 and [row["id"] for row in searched["items"]] == [
+        cars["ended_yesterday"]
+    ]
+
+    both = db_client.get(
+        "/api/v1/admin/vehicles",
+        headers=headers,
+        params={"approval_expired": True, "approval_ends_within_days": 7},
+    )
+    assert both.status_code == 422
+    assert both.json()["error"]["code"] == "VALIDATION_ERROR"
+    window = db_client.get(
+        "/api/v1/admin/vehicles",
+        headers=headers,
+        params={"approval_expired": False, "approval_ends_within_days": 7},
+    ).json()
+    assert [row["id"] for row in window["items"]] == [cars["still_valid"]]
+
+
+def test_staff_car_list_approval_expired_exact_bound(db_sessionmaker):
+    """Expired is approval end <= now: read in one transaction, so `now()` is one instant."""
+    from datetime import timedelta
+
+    from sqlalchemy import func, select
+
+    from app.services.vehicles import list_admin_vehicles
+
+    admin = create_test_user(db_sessionmaker, email="xbound-staff@example.test", password=PASSWORD)
+    user, profile = create_driver_with_profile(db_sessionmaker, "xbound-driver@example.test")
+    tick = timedelta(microseconds=1)
+    ends = {"just_before_now": -tick, "at_now": timedelta(0), "just_after_now": tick}
+    cars = {
+        label: create_test_vehicle(
+            db_sessionmaker,
+            driver_profile_id=profile.id,
+            plate_number=f"ABJ-50{index}-KM",
+            vehicle_status=VehicleStatus.ACTIVE,
+        )
+        for index, label in enumerate(ends)
+    }
+
+    async def read():
+        async with db_sessionmaker() as session:
+            now = await session.scalar(select(func.now()))
+            for label, car in cars.items():
+                await _approve_car_until(session, car, user, admin, now + ends[label])
+            rows, total = await list_admin_vehicles(
+                session,
+                limit=50,
+                offset=0,
+                vehicle_status=None,
+                vehicle_type=None,
+                plate_country_code=None,
+                driver_profile_id=None,
+                approval_expired=True,
+            )
+            listed = [row[0].id for row in rows]
+            await session.rollback()
+            return listed, total
+
+    listed, total = asyncio.run(read())
+    assert total == 2
+    assert listed == [cars["just_before_now"].id, cars["at_now"].id]

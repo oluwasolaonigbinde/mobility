@@ -94,8 +94,11 @@ it("names the page Dashboard and its figures Now, linking each count with an exa
   expect(active.closest("dd")).toHaveClass("staff-figure-value");
   expect(active.closest(".staff-figure")).toHaveAttribute("data-link");
   expect(band.getByText("of 9 cars on running jobs")).toBeVisible();
-  // Offers waiting opens Cars > Offers, which reads the same rule; zero still opens its list.
-  expect(band.getByRole("link", { name: "2" })).toHaveAttribute("href", "/admin/cars?tab=offers");
+  // Offers waiting opens Jobs > Offer sent, which reads the same rule; zero still opens its list.
+  expect(band.getByRole("link", { name: "2" })).toHaveAttribute(
+    "href",
+    "/admin/jobs?status=offer_sent",
+  );
   expect(band.getByRole("link", { name: "0" })).toHaveAttribute(
     "href",
     "/admin/drivers?status=available",
@@ -105,21 +108,21 @@ it("names the page Dashboard and its figures Now, linking each count with an exa
   expect(band.getByText("7").closest(".staff-figure")).not.toHaveAttribute("data-link");
 });
 
-it("lists what needs Operations with a filter per list, and car problems apart from the count", async () => {
+it("lists what needs Operations with a filter per list, and job problems apart from the count", async () => {
   render(await TodayPage({ searchParams: Promise.resolve({}) }));
   const chips = within(screen.getByRole("navigation", { name: "To do" }));
   expect(chips.getByRole("link", { name: /All/ })).toHaveTextContent("3");
   expect(chips.queryByRole("link", { name: /Change requests/ })).toBeNull();
-  expect(chips.getByRole("link", { name: /Jobs to start/ })).toHaveAttribute(
+  expect(chips.getByRole("link", { name: /Jobs ready to start/ })).toHaveAttribute(
     "href",
     "/admin/operations?source=jobs_to_start",
   );
   expect(chips.getAllByRole("link")).toHaveLength(3);
-  const cars = within(screen.getByRole("region", { name: "Cars to check" }));
-  const inactive = cars.getByRole("link", { name: /Inactive 7 days/ });
-  expect(inactive).toHaveAttribute("href", "/admin/cars?status=inactive_7_days");
+  const cars = within(screen.getByRole("region", { name: "Jobs to check" }));
+  const inactive = cars.getByRole("link", { name: /Not driving for 7\+ days/ });
+  expect(inactive).toHaveAttribute("href", "/admin/jobs?status=not_driving");
   expect(inactive).toHaveTextContent("3 cars");
-  expect(cars.queryByRole("link", { name: /Approval expired/ })).toBeNull();
+  expect(cars.queryByRole("link", { name: /Car approval expired/ })).toBeNull();
   expect(screen.getByRole("link", { name: /Wuse Blitz/ })).toHaveAttribute(
     "href",
     "/admin/campaigns/c1",
@@ -134,8 +137,8 @@ it("groups the next 7 days by day", async () => {
     "href",
     "/admin/campaigns/c2",
   );
-  // A campaign about to start shows the cars booked for it.
-  expect(week.getByText("5 cars booked")).toBeVisible();
+  // A campaign about to start shows the cars accepted for it.
+  expect(week.getByText("5 cars accepted")).toBeVisible();
   expect(week.queryByText("Ends")).toBeNull();
 });
 
@@ -171,5 +174,7 @@ it("lists an advertiser's cancellation request as Operations' to decide, opening
     "href",
     "/admin/campaigns/c3?request=m1",
   );
-  expect(screen.getByText(/Cancellation asked · Lagoon Fitness/)).toBeVisible();
+  // The type says Cancellation; the line says only who asked.
+  expect(screen.getByText("From Lagoon Fitness")).toHaveClass("staff-sub");
+  expect(screen.queryByText(/Cancellation asked/)).toBeNull();
 });

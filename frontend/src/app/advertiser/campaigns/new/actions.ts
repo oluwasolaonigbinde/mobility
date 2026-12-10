@@ -14,7 +14,7 @@ import {
 } from "@/lib/campaigns/schema";
 
 const WRITE_ACCESS_MESSAGE =
-  "Your advertiser access is unavailable. Ask Terrax to check your account.";
+  "Your advertiser access is unavailable. Ask Terrax Media to check your account.";
 
 export interface CreateCampaignState {
   error?: string;
@@ -114,12 +114,13 @@ export async function createCampaignAction(
           CREATIVE_FILE_ALREADY_BOUND: "that file is already attached elsewhere",
           CREATIVE_FILE_NOT_CLEARED: "that file has not passed its security scan",
           CREATIVE_TYPE_MISMATCH: "that file does not match the selected creative type",
-          CAMPAIGN_ARTWORK_LOCKED: "This campaign's artwork is locked. Ask Terrax to change it.",
+          CAMPAIGN_ARTWORK_LOCKED:
+            "This campaign's artwork is locked. Ask Terrax Media to change it.",
         },
         "the attachment result is not yet confirmed",
       );
       return {
-        error: `Your draft is saved, but advert design ${index + 1} ("${creative.name}") couldn't be attached: ${reason}`,
+        error: `Your draft is saved, but artwork ${index + 1} ("${creative.name}") couldn't be attached: ${reason}`,
         createdCampaignId: campaignId,
       };
     }

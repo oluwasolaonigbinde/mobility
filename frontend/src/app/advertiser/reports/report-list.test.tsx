@@ -96,9 +96,9 @@ it("checks an uncertain response with the identical request instead of making a 
   show();
   await screen.findByText("No reports yet.");
   fireEvent.click(screen.getByRole("button", { name: "Create report" }));
-  await screen.findByRole("button", { name: "Check request" });
+  await screen.findByRole("button", { name: "Check if it went through" });
   expect(screen.getByLabelText("From")).toBeDisabled();
-  fireEvent.click(screen.getByRole("button", { name: "Check request" }));
+  fireEvent.click(screen.getByRole("button", { name: "Check if it went through" }));
   await screen.findByText(/Report requested/);
   expect(sent).toHaveLength(2);
   expect(sent[1]).toEqual(sent[0]);
@@ -136,8 +136,8 @@ it("offers both immutable downloads when ready and retains the old-issued identi
     "href",
     "/api/advertiser/reports/issued/download?format=pdf&legacy=true",
   );
-  expect(screen.getByText(/Version 1/)).toHaveTextContent(
-    "1 Oct 2026 → 7 Oct 2026 · Issued report · Version 1",
+  expect(screen.getByText(/Issued report/)).toHaveTextContent(
+    "1 Oct 2026 → 7 Oct 2026 · Issued report",
   );
 });
 
@@ -170,7 +170,7 @@ it("restores only this login and company's uncertain request after a reload", as
     return Response.json(empty);
   });
   show();
-  fireEvent.click(await screen.findByRole("button", { name: "Check request" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Check if it went through" }));
   await screen.findByText(/Report requested/);
   const post = fetchMock.mock.calls.find((call) => call[1]?.method === "POST");
   expect(JSON.parse(String(post?.[1]?.body))).toEqual(pending);

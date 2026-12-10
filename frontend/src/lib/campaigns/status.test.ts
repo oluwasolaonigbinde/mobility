@@ -6,7 +6,7 @@ describe("campaign review statuses", () => {
     expect(CAMPAIGN_STATUSES).toEqual(
       expect.arrayContaining(["draft", "pending_review", "approved", "rejected"]),
     );
-    expect(statusLabel.pending_review).toBe("Pending review");
+    expect(statusLabel.pending_review).toBe("In review");
     expect(statusLabel.approved).toBe("Approved");
     expect(statusLabel.rejected).toBe("Changes requested");
     expect(statusTone.pending_review).toBe("amber");

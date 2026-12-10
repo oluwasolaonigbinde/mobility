@@ -107,14 +107,14 @@ describe("restartCampaignAction", () => {
     );
     expect(await restartCampaignAction(form({ campaign_id: id, reason: "Paid" }))).toEqual({
       error:
-        "Restart needs a new payment or a bigger budget since the pause, enough to cover what's booked.",
+        "Resuming needs a new payment or a bigger budget since the pause, enough to cover what's booked.",
     });
   });
 
   it("lifts a budget pause with a reason", async () => {
     expect(
       await restartCampaignAction(form({ campaign_id: id, reason: " Funding topped up " })),
-    ).toEqual({ done: "Campaign restarted" });
+    ).toEqual({ done: "Campaign resumed" });
     expect(mocks.guard).toHaveBeenCalledWith("admin");
     expect(mocks.post).toHaveBeenCalledWith(
       "/api/v1/admin/campaigns/{campaign_id}/budget-policy-resume",

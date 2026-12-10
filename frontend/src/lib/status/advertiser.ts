@@ -1,5 +1,4 @@
 import type { components } from "@/lib/api/schema";
-import { adminStatus } from "./admin";
 
 export type CampaignStatus = components["schemas"]["AdvertiserCampaignRead"]["status"];
 
@@ -16,7 +15,7 @@ export const CAMPAIGN_STATUSES: readonly CampaignStatus[] = [
 
 export const statusLabel: Record<CampaignStatus, string> = {
   draft: "Draft",
-  pending_review: "Pending review",
+  pending_review: "In review",
   approved: "Approved",
   rejected: "Changes requested",
   active: "Running",
@@ -41,21 +40,31 @@ export function isCampaignStatus(value: string): value is CampaignStatus {
   return (CAMPAIGN_STATUSES as readonly string[]).includes(value);
 }
 
+/** Advertiser words for a campaign change request; staff words never reach this page. */
+const changeStatusLabel: Record<string, string> = {
+  pending_admin: "In review",
+  pending_funding: "Waiting for payment",
+  applied: "Applied",
+  // A refused change is final; the advertiser can ask for a new one.
+  rejected: "Not approved",
+};
+
 export function advertiserStatus(value: string): string {
-  if (value === "pending_admin" || value === "pending_funding") {
-    return adminStatus(value);
-  }
   return (
+    changeStatusLabel[value] ??
     statusLabel[value as CampaignStatus] ??
-    (
-      {
-        pending: "Waiting",
-        pending_review: "Pending review",
-        applied: "Applied",
-        rejected: "Not approved",
-        cancelled: "Cancelled",
-      } as Record<string, string>
-    )[value] ??
+    ({ pending: "Waiting" } as Record<string, string>)[value] ??
     "Status unavailable"
   );
+}
+
+const reportKindLabel: Record<string, string> = {
+  weekly: "Weekly report",
+  final: "Final report",
+  custom: "Custom report",
+  issued: "Issued report",
+};
+
+export function advertiserReportKind(kind: string): string {
+  return reportKindLabel[kind] ?? "Report";
 }

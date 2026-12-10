@@ -5,7 +5,7 @@ const STATUS: Record<string, { label: string; tone?: "green" | "gold" | "red" }>
   active: { label: "Active", tone: "green" },
   invited: { label: "Invited", tone: "gold" },
   suspended: { label: "Suspended", tone: "red" },
-  disabled: { label: "Disabled" },
+  disabled: { label: "Turned off" },
 };
 
 export type ChipTone = "green" | "gold" | "red";

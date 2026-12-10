@@ -57,13 +57,13 @@ type Tab = (typeof TABS)[number]["id"];
 
 const REVIEW: Record<string, { label: string; tone?: ChipTone }> = {
   not_submitted: { label: "Not sent" },
-  pending_review: { label: "For review", tone: "gold" },
+  pending_review: { label: "In review", tone: "gold" },
   approved: { label: "Approved", tone: "green" },
   rejected: { label: "Changes asked", tone: "red" },
   expired: { label: "Expired", tone: "red" },
 };
 const CAR: Record<string, { label: string; tone?: ChipTone }> = {
-  pending: { label: "Waiting for approval", tone: "gold" },
+  pending: { label: "In review", tone: "gold" },
   active: { label: "Active", tone: "green" },
   suspended: { label: "Suspended", tone: "red" },
   inactive: { label: "Retired" },
@@ -71,7 +71,7 @@ const CAR: Record<string, { label: string; tone?: ChipTone }> = {
 const JOB: Record<string, { label: string; tone?: ChipTone }> = {
   offered: { label: "Offered", tone: "gold" },
   accepted: { label: "Accepted", tone: "gold" },
-  active: { label: "Active", tone: "green" },
+  active: { label: "Running", tone: "green" },
   declined: { label: "Declined" },
   expired: { label: "Expired" },
   cancelled: { label: "Cancelled" },
@@ -80,7 +80,7 @@ const JOB: Record<string, { label: string; tone?: ChipTone }> = {
   finished: { label: "Ended" },
 };
 const FLAG: Record<string, { label: string; tone?: ChipTone }> = {
-  open: { label: "For review", tone: "gold" },
+  open: { label: "In review", tone: "gold" },
   confirmed: { label: "Problem confirmed", tone: "red" },
   dismissed: { label: "Cleared", tone: "green" },
 };
@@ -321,9 +321,9 @@ export default async function DriverPage({
       hidden: { driver_id: driverId, status: "active", name },
     },
     phone_check: {
-      label: "Record phone check",
-      title: "Record phone check",
-      confirmLabel: "Record",
+      label: "Verify phone number",
+      title: "Verify phone number",
+      confirmLabel: "Verify",
       action: phoneCheckAction,
       hidden: { driver_profile_id: driverId, challenge_id: phone?.id ?? "" },
       children: (
@@ -541,7 +541,8 @@ async function Overview({
     { label: "Licence number", value: driver.license_number },
     { label: "Login", value: login },
     {
-      label: "Open complaints",
+      // The Inbox calls them messages; the link still opens the person's Inbox list.
+      label: "Open messages",
       value:
         complaints === undefined ? (
           "Unavailable"
@@ -761,7 +762,9 @@ async function CarsTab({
               {
                 key: "plate",
                 header: "Plate",
-                cell: (car) => <span className="font-medium">{car.plate_number}</span>,
+                cell: (car) => (
+                  <span className="font-medium whitespace-nowrap">{car.plate_number}</span>
+                ),
               },
               {
                 key: "car",
@@ -862,8 +865,25 @@ async function JobsTab({
               </Link>
             ),
           },
-          { key: "car", header: "Car", cell: (job) => job.vehicle?.plate_number ?? "—" },
-          { key: "status", header: "Status", cell: (job) => look(JOB, job.status) },
+          {
+            key: "car",
+            header: "Car",
+            // A plate is read whole: never broken across lines.
+            cell: (job) => (
+              <span className="whitespace-nowrap">{job.vehicle?.plate_number ?? "—"}</span>
+            ),
+          },
+          {
+            key: "status",
+            header: "Status",
+            // A running job on a paused campaign isn't running: it says why (D187).
+            cell: (job) =>
+              job.status === "active" && job.campaign?.status === "paused" ? (
+                <Chip tone="gold">Campaign paused</Chip>
+              ) : (
+                look(JOB, job.status)
+              ),
+          },
           { key: "offered", header: "Offered", cell: (job) => shortDay(job.offered_at) ?? "—" },
           { key: "started", header: "Started", cell: (job) => shortDay(job.activated_at) ?? "—" },
           {
@@ -979,7 +999,7 @@ async function TripsTab({
             },
             {
               key: "review",
-              header: "Review",
+              header: "Trip check",
               cell: (trip) => {
                 const flag = flagFor.get(trip.trip_session_id);
                 if (!flag) return flags ? "—" : "Unavailable";
@@ -1054,8 +1074,9 @@ function DeductDialog({ trip, entry }: { trip: Trip; entry: LedgerEntry }) {
 }
 
 const PAYMENT_STATES = {
-  paid: { label: "Paid", date: "Paid", empty: "No payments yet." },
-  sending: { label: "Sending", date: "Sent", empty: "Nothing on its way." },
+  // Each empty list names the state chosen: "No payments yet" would deny pay still owed.
+  paid: { label: "Paid", date: "Paid", empty: "Nothing paid yet." },
+  sending: { label: "Sending", date: "Sent", empty: "Nothing being sent." },
   failed: { label: "Failed", date: "Failed", empty: "No failed payments." },
 } as const;
 
@@ -1088,8 +1109,9 @@ async function PaymentsTab({
         autoApply
         filters={[
           {
+            // A switch between three lists, each one state: there is no mixed list to show.
             name: "status",
-            label: "Status",
+            label: "Show",
             value: status ?? "",
             options: [
               { value: "", label: "Paid" },

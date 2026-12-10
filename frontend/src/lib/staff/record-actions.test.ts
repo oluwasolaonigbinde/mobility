@@ -201,7 +201,7 @@ describe("campaignActions", () => {
     expect(campaignActions(ops, { ...campaign, canMatch: false }).primary).toBeUndefined();
   });
 
-  it("gives Finance Restart on a budget pause the server allows", () => {
+  it("gives Finance Resume on a budget pause the server allows", () => {
     expect(
       campaignActions(holding("budget.resume"), {
         ...campaign,

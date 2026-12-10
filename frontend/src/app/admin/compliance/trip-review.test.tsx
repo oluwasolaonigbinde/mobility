@@ -125,22 +125,22 @@ it("says the review is unavailable when the flag cannot be read", async () => {
 it("counts the trip's other open flags, less the one being reviewed only while it is open", async () => {
   setup(["trip_checks.decide"], { problem_count: 3 });
   await page();
-  expect(screen.getByText("2 more flags on this trip")).toBeVisible();
+  expect(screen.getByText("2 more reviews on this trip")).toBeVisible();
   expect(screen.getByText(/They show in Reviews once this one is decided/)).toBeVisible();
   cleanup();
   setup(["trip_checks.decide"], { problem_count: 2 });
   await page();
-  expect(screen.getByText("1 more flag on this trip")).toBeVisible();
+  expect(screen.getByText("1 more review on this trip")).toBeVisible();
   expect(screen.getByText(/It shows in Reviews once this one is decided/)).toBeVisible();
   cleanup();
   // A decided flag is not among the open ones, so nothing is taken off.
   setup(["trip_checks.decide"], { status: "dismissed", problem_count: 1 });
   await page();
-  expect(screen.getByText("1 more flag on this trip")).toBeVisible();
+  expect(screen.getByText("1 more review on this trip")).toBeVisible();
   cleanup();
   setup(["trip_checks.decide"], { problem_count: 1 });
   await page();
-  expect(screen.queryByText(/more flags? on this trip/)).toBeNull();
+  expect(screen.queryByText(/more reviews? on this trip/)).toBeNull();
 });
 
 it("shows an open trip's facts, held pay and all three decisions to a trip checker", async () => {
@@ -161,7 +161,7 @@ it("shows an open trip's facts, held pay and all three decisions to a trip check
   await page();
   expect(screen.getByText("Map of 3 points")).toBeVisible();
   expect(fact("Car")).toHaveTextContent("KJA-9");
-  expect(fact("Pay held")).toHaveTextContent("₦4,500");
+  expect(fact("Pay on hold")).toHaveTextContent("₦4,500");
   expect(fact("Review by")).not.toHaveAttribute("data-late");
   expect(screen.getByRole("link", { name: "Wuse Weekend" })).toHaveAttribute(
     "href",
@@ -172,13 +172,13 @@ it("shows an open trip's facts, held pay and all three decisions to a trip check
   // REQ-359 C: the pop-up promises no payment and no time.
   const clear = screen.getByRole("dialog", { name: "Clear this trip?" });
   expect(clear).toHaveTextContent(
-    "This flag is cleared. The trip's pay is released once no flag on the trip is open or confirmed and its checks are up to date. Pay from a flagged trip is never sent automatically: Finance handles any pay that is due, by hand. A release time already set for a pay correction on this trip still applies.",
+    "The trip's pay is released once no other review on this trip is open or confirmed as a problem, and its figures are up to date. Pay from a reviewed trip is never sent automatically: Finance pays it by hand. A release time already set for a pay correction on this trip still applies.",
   );
   expect(clear).not.toHaveTextContent("next payout");
   fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
   fireEvent.click(screen.getByRole("button", { name: "Confirm problem" }));
   expect(screen.getByRole("dialog", { name: "Confirm problem?" })).toHaveTextContent(
-    "₦4,500.00 stays held.",
+    "₦4,500.00 stays on hold.",
   );
   fireEvent.click(screen.getAllByRole("button", { name: "Cancel" }).at(-1)!);
   fireEvent.click(screen.getByRole("button", { name: "More actions" }));
@@ -193,7 +193,7 @@ it("marks a late review, says no pay is held, and that the route did not load", 
     within(screen.getByRole("region", { name: "Route" })).getByRole("alert"),
   ).toHaveTextContent("Unavailable");
   expect(fact("Review by")!.querySelector("[data-late]")).not.toBeNull();
-  expect(fact("Pay held")).toHaveTextContent("None");
+  expect(fact("Pay on hold")).toHaveTextContent("None");
   // The flag's own facts stand in when the trip's context cannot be read.
   expect(fact("Car")).toHaveTextContent("KJA-1");
   expect(screen.getByRole("link", { name: "Wuse Lunch Rush" })).toBeVisible();
@@ -322,5 +322,5 @@ it("shows Customer Service one trip, without the Compliance queue's place, arrow
   expect(screen.queryByRole("link", { name: "Next in queue" })).toBeNull();
   // Back falls back to their own Inbox, never to Compliance's Reviews.
   expect(screen.getByRole("navigation", { name: "Back" })).toHaveTextContent(/^Inbox$/);
-  expect(screen.getByText("Suspicious trip")).toBeVisible();
+  expect(screen.getByText("Trip review", { selector: ".staff-chip" })).toBeVisible();
 });

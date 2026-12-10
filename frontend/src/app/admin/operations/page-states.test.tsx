@@ -1,6 +1,7 @@
 import { render, screen, within } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { ApiError } from "@/lib/api/errors";
+import { shortDay } from "@/lib/staff/format";
 
 type Route = { data: unknown } | Error;
 const mocks = vi.hoisted(() => ({
@@ -88,9 +89,9 @@ async function renderPage(searchParams: { source?: string; offset?: string } = {
   render(await TodayPage({ searchParams: Promise.resolve(searchParams) }));
 }
 
-it("merges the lists oldest first, breaking a tie by record, with each row's wait and link", async () => {
+it("merges the lists oldest first, breaking a tie by record, with each row's day and link", async () => {
   await renderPage();
-  // One table: Kind, Campaign or driver, What, Waiting.
+  // One table: Type, What (the campaign or driver, never the kind again), Date.
   const table = within(screen.getByRole("region", { name: "To do" })).getByRole("table", {
     name: "To do",
   });
@@ -98,18 +99,23 @@ it("merges the lists oldest first, breaking a tie by record, with each row's wai
     within(table)
       .getAllByRole("columnheader")
       .map((cell) => cell.textContent),
-  ).toEqual(["Kind", "Campaign or driver", "What", "Waiting"]);
+  ).toEqual(["Type", "What", "Date"]);
   const rows = within(table).getAllByRole("row").slice(1);
   expect(rows.map((row) => within(row).getByRole("link").getAttribute("href"))).toEqual([
     "/admin/campaigns/c1",
     "/admin/campaigns/c9?tab=changes",
     "/admin/campaigns/c2",
   ]);
-  expect(rows[1]).toHaveTextContent("Change requests");
+  expect(within(rows[1]!).getAllByRole("cell")[0]).toHaveTextContent(/^Change$/);
   expect(rows[1]).toHaveTextContent("Lekki Lights");
-  expect(rows[1]).toHaveTextContent("Requested");
-  expect(rows[1]).toHaveTextContent("1 day");
-  expect(rows[2]).toHaveTextContent("5 hours");
+  // The day the row's wait began, with its event: never a running duration.
+  expect(within(rows[1]!).getAllByRole("cell")[1]).toHaveTextContent(/^Lekki Lights$/);
+  expect(within(rows[0]!).getAllByRole("cell")[1]).toHaveTextContent(/^Wuse Blitz$/);
+  expect(within(rows[1]!).getAllByRole("cell")[2]).toHaveTextContent(
+    `Requested ${shortDay(ago(30))}`,
+  );
+  expect(within(rows[0]!).getAllByRole("cell")[0]).toHaveTextContent(/^Approval$/);
+  expect(rows[2]).not.toHaveTextContent(/\d+ (hours?|days?)\b/);
   // Every kind was read and nothing is cut off: no "oldest of" line.
   expect(screen.queryByText(/oldest of/)).toBeNull();
   // No "running jobs" note without a count.
@@ -119,10 +125,12 @@ it("merges the lists oldest first, breaking a tie by record, with each row's wai
     "/admin/drivers?status=available",
   );
   expect(band.queryByText(/running jobs/)).toBeNull();
-  // Approval expired is shown alone when no car is inactive.
-  const cars = within(screen.getByRole("region", { name: "Cars to check" }));
-  expect(cars.getByRole("link", { name: /Approval expired/ })).toHaveTextContent("1 car");
-  expect(cars.queryByRole("link", { name: /Inactive/ })).toBeNull();
+  // Car approval expired is shown alone when every car on a job is driving.
+  const cars = within(screen.getByRole("region", { name: "Jobs to check" }));
+  const expired = cars.getByRole("link", { name: /Car approval expired/ });
+  expect(expired).toHaveTextContent("1 car");
+  expect(expired).toHaveAttribute("href", "/admin/jobs?status=car_approval_expired");
+  expect(cars.queryByRole("link", { name: /Not driving/ })).toBeNull();
 });
 
 it("names each list that failed to load above the rows that did", async () => {
@@ -140,10 +148,10 @@ it("shows the whole list as unavailable when a row's details are incomplete", as
   await renderPage();
   const needs = within(screen.getByRole("region", { name: "To do" }));
   expect(needs.getByText("Unavailable")).toBeVisible();
-  expect(needs.queryByRole("link", { name: /Campaign to decide/ })).toBeNull();
+  expect(needs.queryByRole("link", { name: /Wuse|Ikeja/ })).toBeNull();
 });
 
-it("says there is nothing to do, keeps a chosen empty filter and hides cars to check at zero", async () => {
+it("says there is nothing to do, keeps a chosen empty filter and hides jobs to check at zero", async () => {
   mocks.counts = {
     campaigns: 0,
     changes: 0,
@@ -162,14 +170,14 @@ it("says there is nothing to do, keeps a chosen empty filter and hides cars to c
   const chips = within(screen.getByRole("navigation", { name: "To do" }));
   expect(chips.getAllByRole("link").map((link) => link.textContent)).toEqual([
     expect.stringContaining("All"),
-    expect.stringContaining("Jobs to start"),
+    expect.stringContaining("Jobs ready to start"),
   ]);
-  expect(chips.getByRole("link", { name: /Jobs to start/ })).toHaveAttribute(
+  expect(chips.getByRole("link", { name: /Jobs ready to start/ })).toHaveAttribute(
     "aria-current",
     "page",
   );
   expect(screen.getByText("Nothing to do.")).toBeVisible();
-  expect(screen.queryByRole("region", { name: "Cars to check" })).toBeNull();
+  expect(screen.queryByRole("region", { name: "Jobs to check" })).toBeNull();
 });
 
 it("says which rows All shows when more wait than one page, only when every kind was read", async () => {
@@ -236,7 +244,7 @@ it("shows failed figures, a failed week and failed car counts as unavailable", a
     "href",
     "/admin/operations",
   );
-  expect(screen.queryByRole("region", { name: "Cars to check" })).toBeNull();
+  expect(screen.queryByRole("region", { name: "Jobs to check" })).toBeNull();
 });
 
 it("groups starts and ends by day and leaves out dates outside the week", async () => {
@@ -289,9 +297,9 @@ it("groups starts and ends by day and leaves out dates outside the week", async 
   ).toEqual(["Abuja Ends", "Bida Starts"]);
   expect(later.getByText("Ends")).toBeVisible();
   expect(later.getByText("Starts")).toBeVisible();
-  // Ending: cars on running jobs; starting: the cars booked for it.
-  expect(later.getByText("1 car")).toBeVisible();
-  expect(later.getByText("0 cars booked")).toBeVisible();
+  // Ending: cars on running jobs; starting: the cars accepted for it.
+  expect(later.getByText("1 car running")).toBeVisible();
+  expect(later.getByText("0 cars accepted")).toBeVisible();
   expect(within(week).queryByText("Calabar Past")).toBeNull();
 });
 

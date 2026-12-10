@@ -32,7 +32,7 @@ describe("alert follow-up", () => {
       "/api/v1/admin/payouts/automatic/alerts/{alert_id}/resolve",
       { params: { path: { alert_id: ID } }, body: { note: "Called the bank" } },
     );
-    expect(mocks.revalidate).toHaveBeenCalledWith("/admin/cars");
+    expect(mocks.revalidate).toHaveBeenCalledWith("/admin/tracking");
     expect(mocks.revalidate).toHaveBeenCalledWith("/admin/administration/system");
   });
 

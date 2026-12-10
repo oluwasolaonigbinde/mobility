@@ -269,7 +269,7 @@ export function TripTracker({
                 </AppText>
               </View>
               <TextLink
-                title="Phone check →"
+                title="Phone settings check →"
                 onPress={() => navigation.navigate("PhoneCheck")}
                 textStyle={[styles.faint, styles.micro]}
               />

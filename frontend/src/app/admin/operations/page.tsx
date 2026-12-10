@@ -12,7 +12,7 @@ import { adminValueFailure } from "@/lib/api/admin-read";
 import { createApiClient } from "@/lib/api/client";
 import { getSessionToken } from "@/lib/auth/session";
 import { readSourceCounts, sourceCount } from "@/lib/staff/counts";
-import { countFigure, plural, runningCarsNote, shortDay, waitingFor } from "@/lib/staff/format";
+import { countFigure, plural, runningCarsNote, shortDay } from "@/lib/staff/format";
 import { sumSources, WORK_SOURCES } from "@/lib/staff/workspaces";
 import { readOldestAcross, readQueueSource, type QueueTask } from "../work-queue";
 
@@ -26,6 +26,14 @@ const SOURCES = [
   "jobs_to_start",
   "tracking_alerts",
 ] as const;
+/** Each row's type, in the words Campaigns > To decide uses for the same requests. */
+const TYPE: Record<string, string> = {
+  campaigns: "Approval",
+  changes: "Change",
+  cancellation_requests: "Cancellation",
+  jobs_to_start: "Job to start",
+  tracking_alerts: "Tracking alert",
+};
 const dayKey = new Intl.DateTimeFormat("en-CA", {
   timeZone: "Africa/Lagos",
   year: "numeric",
@@ -101,10 +109,14 @@ export default async function OperationsDashboard({
     .map((read) => WORK_SOURCES[read.id]!.label);
   const allTotal =
     all && !failed.length ? all.reduce((sum, read) => sum + read.read!.total, 0) : undefined;
-  // Not in the list or its counts: each opens its own tab on Cars.
+  // Not in the list or its counts: each opens its own filter on Jobs.
   const carsToCheck = [
-    { href: "/admin/cars?status=inactive_7_days", label: "Inactive 7 days", count: inactive },
-    { href: "/admin/cars?status=expired", label: "Approval expired", count: expired },
+    { href: "/admin/jobs?status=not_driving", label: "Not driving for 7+ days", count: inactive },
+    {
+      href: "/admin/jobs?status=car_approval_expired",
+      label: "Car approval expired",
+      count: expired,
+    },
   ].filter((item): item is typeof item & { count: number } => Boolean(item.count));
   const now = new Date();
   const href = (source?: string, next = 0) => {
@@ -148,8 +160,8 @@ export default async function OperationsDashboard({
             {
               label: "Offers waiting",
               value: countFigure(summary?.offers_waiting),
-              // Cars > Offers lists exactly these: one rule for the figure and the list.
-              href: "/admin/cars?tab=offers",
+              // Jobs > Offer sent lists exactly these: one rule for the figure and the list.
+              href: "/admin/jobs?status=offer_sent",
             },
           ]}
         />
@@ -192,26 +204,29 @@ export default async function OperationsDashboard({
                 stack="rows"
                 empty={<Empty>Nothing to do.</Empty>}
                 columns={[
-                  { key: "kind", header: "Kind", cell: (row) => WORK_SOURCES[row.source]!.label },
+                  { key: "kind", header: "Type", cell: (row) => TYPE[row.source] },
                   {
-                    key: "name",
-                    header: "Campaign or driver",
+                    // The type says what kind of work it is; What names the campaign or driver,
+                    // with a line only when it adds something (who asked, what a job waits on).
+                    key: "what",
+                    header: "What",
                     phone: "lead",
                     cell: (row) => (
-                      <Link href={row.href} className="staff-row-link font-medium">
-                        {row.name}
-                      </Link>
+                      <>
+                        <Link href={row.href} className="staff-row-link font-medium">
+                          {row.name}
+                        </Link>
+                        {row.reason ? <span className="staff-sub">{row.reason}</span> : null}
+                      </>
                     ),
                   },
-                  { key: "what", header: "What", cell: (row) => row.reason },
                   {
-                    key: "waiting",
-                    header: "Waiting",
+                    // Each kind starts waiting at its own event: the cell names it with its day.
+                    key: "date",
+                    header: "Date",
                     cell: (row) => (
                       <span className="staff-num">
-                        <span className="sr-only">{row.event} </span>
-                        <span className="sm:hidden">Waiting </span>
-                        {waitingFor(row.at, now)}
+                        {row.event} {shortDay(row.at)}
                       </span>
                     ),
                   },
@@ -245,9 +260,9 @@ export default async function OperationsDashboard({
             </div>
           </section>
           {carsToCheck.length ? (
-            <section aria-labelledby="cars-to-check">
-              <h2 id="cars-to-check" className="staff-section-title">
-                Cars to check
+            <section aria-labelledby="jobs-to-check">
+              <h2 id="jobs-to-check" className="staff-section-title">
+                Jobs to check
               </h2>
               <ul className="staff-surface staff-list">
                 {carsToCheck.map((item) => (
@@ -318,10 +333,10 @@ function NextWeek({
                   {campaign.name}
                 </Link>
                 <span className="staff-num text-muted">
-                  {/* Starting: the cars booked for it; ending: the cars on running jobs. */}
+                  {/* Starting: the cars accepted for it; ending: the cars on running jobs. */}
                   {kind === "Starts"
-                    ? `${plural(campaign.job_counts.accepted, "car", "cars")} booked`
-                    : plural(campaign.job_counts.running, "car", "cars")}
+                    ? `${plural(campaign.job_counts.accepted, "car", "cars")} accepted`
+                    : `${plural(campaign.job_counts.running, "car", "cars")} running`}
                 </span>
               </li>
             ))}

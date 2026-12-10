@@ -179,13 +179,13 @@ describe("Overview", () => {
       "href",
       "/admin/compliance?kind=trips&late=1",
     );
-    // Cars is shared by two departments: the link names the one whose menu lists it.
-    expect(list.getByRole("link", { name: /inactive for 7 days/ })).toHaveAttribute(
+    // Job figures open the matching filter on Jobs.
+    expect(list.getByRole("link", { name: /not driving for 7\+ days/ })).toHaveAttribute(
       "href",
-      "/admin/cars?status=inactive_7_days&in=operations",
+      "/admin/jobs?status=not_driving",
     );
     expect(list.getByText("Compliance · since Sat 21 Nov")).toBeVisible();
-    expect(list.getByText("1 car inactive for 7 days")).toBeVisible();
+    expect(list.getByText("1 car not driving for 7+ days")).toBeVisible();
     expect(list.getByText("Operations")).toBeVisible();
     // Named as the refusal page names the owner.
     expect(list.getByText("Super Admin")).toBeVisible();

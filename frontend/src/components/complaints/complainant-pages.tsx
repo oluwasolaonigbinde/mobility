@@ -95,11 +95,10 @@ export async function ComplaintHelpPage({
     <div className="animate-rise mx-auto flex max-w-3xl flex-col gap-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="font-display text-2xl font-semibold tracking-tight">Get help</h1>
+          <h1 className="font-display text-2xl font-semibold tracking-tight">Help</h1>
           {party !== "driver" ? (
             <p className="text-muted mt-1 text-sm">
-              Tell Terrax Media Customer Service about a problem. They reply here and you get a
-              notification.
+              Tell Terrax Media about a problem. They reply here and you get a notification.
             </p>
           ) : null}
         </div>
@@ -108,7 +107,7 @@ export async function ComplaintHelpPage({
             href="#new-complaint"
             className="bg-amber text-accent-ink hover:bg-amber-soft inline-flex h-11 items-center rounded-lg px-5 text-sm font-medium"
           >
-            Get help
+            Send a message
           </a>
         ) : null}
       </div>
@@ -265,7 +264,7 @@ export async function ComplaintConversationPage({
             party === "driver" ? followUpDriverComplaintAction : followUpAdvertiserComplaintAction
           }
           label="Add a message"
-          placeholder="Add anything Customer Service should know."
+          placeholder="Add anything Terrax Media should know."
           submitLabel="Send message"
         />
       </Panel>

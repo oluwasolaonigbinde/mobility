@@ -192,7 +192,8 @@ function JobCard({ a, view, reload }: { a: DriverAssignment; view: Ready; reload
             Car {a.vehicle?.plate_number ?? "—"}
           </AppText>
         </View>
-        <StatusChip tone={meta.tone} label={meta.label} />
+        {/* Every card under Offers is an offer; the heading already says so. */}
+        {a.status !== "offered" ? <StatusChip tone={meta.tone} label={meta.label} /> : null}
       </View>
       <JobTerms a={a} />
       <JobVisual
@@ -210,7 +211,7 @@ function JobCard({ a, view, reload }: { a: DriverAssignment; view: Ready; reload
       />
       {readyToDrive ? (
         <Button
-          title="Go to Home →"
+          title="Go to the Home tab →"
           size="large"
           accessibilityRole="link"
           style={styles.gap4}

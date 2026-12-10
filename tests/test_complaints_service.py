@@ -367,6 +367,65 @@ def test_reads_names_labels_and_filters(graph) -> None:
     assert error_code(sm, lambda s: _foreign_read(s, g, trip.id)) == "COMPLAINT_NOT_FOUND"
 
 
+def test_resolved_list_orders_by_resolution_and_open_list_is_unchanged(graph) -> None:
+    """The Inbox's Closed list asks for resolved complaints newest first and
+    merges them by when each was resolved; the open list stays oldest message first."""
+    from datetime import UTC, timedelta
+
+    from sqlalchemy import update
+
+    sm, g = graph
+    made = [run(sm, attempt(g.driver)).complaint.id for _ in range(5)]
+    base = datetime(2026, 9, 1, tzinfo=UTC)
+    # Three resolved: last messages in the reverse order of resolution, two
+    # resolved at the same instant; two open.
+    resolved = {made[0]: (1, 9), made[1]: (3, 2), made[2]: (3, 1)}
+    open_ = {made[3]: 5, made[4]: 4}
+
+    async def shape(session):
+        for complaint_id, (resolved_day, message_day) in resolved.items():
+            await session.execute(
+                update(Complaint)
+                .where(Complaint.id == complaint_id)
+                .values(
+                    status=ComplaintStatus.RESOLVED.value,
+                    resolved_at=base + timedelta(days=resolved_day),
+                    resolved_by_user_id=g.admin.id,
+                    last_message_at=base + timedelta(days=message_day),
+                )
+            )
+        for complaint_id, message_day in open_.items():
+            await session.execute(
+                update(Complaint)
+                .where(Complaint.id == complaint_id)
+                .values(last_message_at=base + timedelta(days=message_day))
+            )
+
+    run(sm, shape)
+
+    async def ids(session, **kw):
+        items, _ = await svc.list_staff_complaints(
+            session, complaint_status=None, party=None, limit=10, offset=0, **kw
+        )
+        return [item.id for item in items]
+
+    tied = sorted([made[1], made[2]], reverse=True)
+    assert run(sm, lambda s: ids(s, queue="resolved")) == [*tied, made[0]]
+    assert run(sm, lambda s: ids(s, queue="resolved", oldest_first=True)) == [made[0], *tied]
+    assert (
+        run(
+            sm,
+            lambda s: svc.list_staff_complaints(
+                s, complaint_status="resolved", party=None, limit=1, offset=2
+            ),
+        )[0][0].id
+        == made[0]
+    )
+    assert run(sm, lambda s: ids(s, queue="needs_reply", oldest_first=True)) == [made[4], made[3]]
+    # Unfiltered stays newest message first.
+    assert run(sm, lambda s: ids(s)) == [made[0], made[3], made[4], made[1], made[2]]
+
+
 async def _foreign_read(session, g, complaint_id):
     owner = await svc.driver_owner(session, g.other_driver)
     return await svc.get_owned_complaint(session, owner, complaint_id)

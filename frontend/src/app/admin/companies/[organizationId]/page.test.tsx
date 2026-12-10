@@ -168,7 +168,7 @@ describe("Company page", () => {
   it("offers Send invite when none was sent, to the contact's email", async () => {
     login("none", null);
     await open();
-    expect(screen.getByText("Invite needed", { selector: ".staff-chip" })).toBeVisible();
+    expect(screen.getByText("No invite sent", { selector: ".staff-chip" })).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Send invite" }));
     expect(
       within(screen.getByRole("dialog", { name: "Send invite" })).getByRole("textbox", {
@@ -253,10 +253,22 @@ describe("Company page", () => {
     // Two other actions: buttons, not a menu.
     expect(screen.queryByRole("button", { name: "More actions" })).toBeNull();
     expect(screen.getByRole("button", { name: "Edit details" })).toBeVisible();
-    expect(screen.getByRole("button", { name: "Suspend company" })).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Suspend company" }));
+    // Says exactly what suspension does: pages and notifications stop, logins don't.
+    expect(
+      within(screen.getByRole("dialog", { name: /^Suspend .*\?$/ })).getByText(
+        "People at the company can't use its Cardvert pages, and Cardvert stops sending the company's notifications, until the company is restored. Their logins are not suspended.",
+      ),
+    ).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     fireEvent.click(screen.getByRole("button", { name: "Suspend login" }));
     const dialog = within(screen.getByRole("dialog", { name: "Suspend this login?" }));
-    expect(dialog.getByText("a@marula.ng")).toBeVisible();
+    // Only that person stops signing in; the company's own status is left as it is.
+    expect(
+      dialog.getByText(
+        "a@marula.ng can't sign in until the login is restored. The company's own status doesn't change.",
+      ),
+    ).toBeVisible();
     fireEvent.click(dialog.getByRole("button", { name: "Suspend" }));
     await waitFor(() => expect(mocks.login).toHaveBeenCalled());
     expect(Object.fromEntries(mocks.login.mock.calls[0]![0])).toMatchObject({
@@ -407,8 +419,8 @@ describe("Company page", () => {
       "href",
       "/admin/customer-service?open=m1",
     );
-    expect(first).toHaveTextContent("With Operations");
-    expect(screen.getByRole("row", { name: /Billing/ })).toHaveTextContent("Resolved");
+    expect(first).toHaveTextContent("Waiting on Operations");
+    expect(screen.getByRole("row", { name: /Billing/ })).toHaveTextContent("Closed");
   });
 
   it("names the campaign each activity row is about", async () => {

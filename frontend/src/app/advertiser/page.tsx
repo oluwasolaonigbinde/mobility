@@ -187,7 +187,7 @@ export default async function AdvertiserOverviewPage() {
                     <div>
                       <CampaignArtwork name={campaign.name} fileId={campaign.preview_file_id} />
                       <span className="border-edge border-t bg-white px-3 py-2 text-sm font-semibold">
-                        Your advert
+                        Artwork
                       </span>
                     </div>
                     <div className="border-edge relative sm:border-l">

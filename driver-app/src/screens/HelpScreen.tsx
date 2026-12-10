@@ -66,9 +66,9 @@ export function HelpScreen() {
         <AppText role="alert">{result.data.conflictMessage}</AppText>
       ) : null}
       <View style={styles.heading}>
-        <AppText variant="h1">Get help</AppText>
+        <AppText variant="h1">Help</AppText>
         {active && result.state === "ready" && !missing ? (
-          <Button title="Get help" onPress={() => scroll.current?.scrollTo({ y: formY.current, animated: true })} />
+          <Button title="Send a message" onPress={() => scroll.current?.scrollTo({ y: formY.current, animated: true })} />
         ) : null}
       </View>
       {body}

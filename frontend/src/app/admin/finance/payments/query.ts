@@ -51,7 +51,7 @@ const RECEIPT_STATES: Record<string, { label: string; tone?: ChipTone }> = {
   received: { label: "Received", tone: "green" },
   reversed: { label: "Reversed", tone: "gold" },
   not_received: { label: "Not received", tone: "red" },
-  recorded: { label: "Not counted" },
+  recorded: { label: "Being checked" },
 };
 export function receiptState(state: string): { label: string; tone?: ChipTone } {
   return RECEIPT_STATES[state] ?? { label: "Other" };

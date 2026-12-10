@@ -51,7 +51,7 @@ export function TripEarningsScreen() {
       <Notice
         title={
           result.data.state === "holds_unavailable"
-            ? "Trip review status is unavailable"
+            ? "Trip check status is unavailable"
             : "Trip earnings are unavailable"
         }
         detail={PAY_UNAVAILABLE}

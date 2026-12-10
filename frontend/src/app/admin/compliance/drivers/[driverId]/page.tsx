@@ -156,9 +156,9 @@ export default async function DriverReviewPage({
               ? [
                   {
                     kind: "dialog",
-                    label: "Reject applicant",
-                    title: `Reject ${driver.full_name}?`,
-                    confirmLabel: "Reject",
+                    label: "Don't approve",
+                    title: `Don't approve ${driver.full_name}?`,
+                    confirmLabel: "Don't approve",
                     tone: "danger",
                     action: driverStatusAction,
                     hidden: { driver_id: driverId, status: "rejected", name: driver.full_name },

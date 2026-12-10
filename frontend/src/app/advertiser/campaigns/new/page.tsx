@@ -67,16 +67,18 @@ export default async function NewCampaignPage({
       <div className="mx-auto max-w-3xl">
         <PageHeader title={data.name} />
         <Panel className="p-6">
-          <h2 className="font-display text-xl font-semibold">Ask Terrax to change the artwork</h2>
+          <h2 className="font-display text-xl font-semibold">
+            Ask Terrax Media to change the artwork
+          </h2>
           <p className="text-muted mt-3">
-            This campaign&apos;s artwork is locked. Ask Terrax to change it. New artwork means
+            This campaign&apos;s artwork is locked. Ask Terrax Media to change it. New artwork means
             reprinting and refitting each car.
           </p>
           <Link
             href={`/advertiser/campaigns/${recoveryId}#artwork-change`}
             className="brand-action mt-5"
           >
-            Ask Terrax to change it →
+            Ask Terrax Media to change it →
           </Link>
         </Panel>
       </div>
@@ -129,9 +131,9 @@ export default async function NewCampaignPage({
         eyebrow={
           existingCampaign
             ? areasEditable
-              ? "Your draft is saved. Choose its areas and advert design."
-              : "Your campaign is saved. Add its advert design."
-            : "Start with the basics, then choose your areas and advert design"
+              ? "Your draft is saved. Choose its areas and artwork."
+              : "Your campaign is saved. Add its artwork."
+            : "Start with the basics, then choose your areas and artwork"
         }
       />
       <CampaignWizard

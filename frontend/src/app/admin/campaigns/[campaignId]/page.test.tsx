@@ -281,7 +281,7 @@ it("lists the campaign's cars with job actions, trip reviews and photo reviews",
     "/admin/compliance/installations/photo-1?job=job-1",
   );
   expect(within(row).getByRole("button", { name: "Start job" })).toBeVisible();
-  expect(within(row).getByRole("button", { name: "Cancel job" })).toBeVisible();
+  expect(within(row).getByRole("button", { name: "Remove from campaign" })).toBeVisible();
   expect(screen.getByRole("columnheader", { name: "Trips under review" })).toBeVisible();
 });
 
@@ -298,11 +298,13 @@ it("shows a campaign past its end date as Ended and offers none of the refused a
   );
   await page({ tab: "cars" });
   expect(screen.getAllByText("Ended").length).toBeGreaterThan(0);
-  for (const name of ["Cancel campaign", "Restart", "More actions", "Find cars"])
+  for (const name of ["Cancel campaign", "Resume", "More actions", "Find cars"])
     expect(screen.queryByRole("button", { name })).toBeNull();
   const row = screen.getAllByRole("row")[1]!;
   expect(within(row).getByText("Ended")).toBeVisible();
-  expect(within(row).queryByRole("button", { name: /Withdraw|Cancel job|Start job/ })).toBeNull();
+  expect(
+    within(row).queryByRole("button", { name: /Withdraw|Remove from campaign|Start job/ }),
+  ).toBeNull();
 });
 
 it("leaves out the trips column when no car has a trip under review", async () => {
@@ -441,7 +443,7 @@ it("shows each artwork itself on the Artwork tab", async () => {
   );
 });
 
-it("drops the For review chip and the Review link once the campaign is cancelled", async () => {
+it("drops the In review chip and the Review link once the campaign is cancelled", async () => {
   setup({ status: "cancelled", caps: ["artwork.review"] });
   const normal = mocks.get.getMockImplementation()!;
   const art = { name: "Door panel", stored_file_id: "file", scan_status: "clean" };
@@ -452,7 +454,7 @@ it("drops the For review chip and the Review link once the campaign is cancelled
   );
   await page({ tab: "artwork" });
   expect(screen.getByText("Door panel")).toBeVisible();
-  expect(screen.queryByText("For review")).toBeNull();
+  expect(screen.queryByText("In review")).toBeNull();
   expect(screen.queryByRole("link", { name: "Review" })).toBeNull();
 });
 

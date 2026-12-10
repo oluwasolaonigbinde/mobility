@@ -22,7 +22,7 @@ const REFUSALS: Record<string, string> = {
   WAIVER_NOT_APPLICABLE: STALE,
   VALID_EXPEDITED_WAIVER_REQUIRED: STALE,
   BUDGET_RESUME_NOT_AUTHORIZED:
-    "Restart needs a new payment or a bigger budget since the pause, enough to cover what's booked.",
+    "Resuming needs a new payment or a bigger budget since the pause, enough to cover what's booked.",
   BUDGET_RESUME_ALREADY_RECORDED: STALE,
   BUDGET_PAUSE_AUTHORITY_MISSING: STALE,
   CAMPAIGN_NOT_BUDGET_PAUSED: STALE,
@@ -138,7 +138,7 @@ export async function restartCampaignAction(form: FormData): Promise<ActionResul
   }
   refresh(parsed.data.campaign_id);
   revalidatePath("/admin/finance");
-  return { done: "Campaign restarted" };
+  return { done: "Campaign resumed" };
 }
 
 const cancelSchema = reasonSchema.extend({ client_request_id: uuid });

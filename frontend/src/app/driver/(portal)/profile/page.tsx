@@ -53,7 +53,7 @@ export default async function DriverProfilePage() {
         <h1 className="font-display text-2xl font-semibold tracking-tight">Profile</h1>
         <DriverDataUnavailable
           title="Current profile is unavailable"
-          detail="We couldn't load your profile. Try again shortly. Try again shortly."
+          detail="We couldn't load your profile. Try again shortly."
           retryHref="/driver/profile"
         />
         <DriverLogoutButton />

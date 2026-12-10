@@ -6,12 +6,12 @@
   },
   "critical": {
     "backend": {
-      "branch_covered": 7100,
-      "branch_percent": 85.7902,
-      "branch_total": 8276,
-      "line_covered": 32896,
-      "line_percent": 95.2844,
-      "line_total": 34524,
+      "branch_covered": 7113,
+      "branch_percent": 85.8229,
+      "branch_total": 8288,
+      "line_covered": 32917,
+      "line_percent": 95.2901,
+      "line_total": 34544,
       "paths": [
         "app/__init__.py",
         "app/adapters/banks.py",
@@ -332,12 +332,12 @@
       ]
     },
     "frontend": {
-      "branch_covered": 10770,
-      "branch_percent": 88.3004,
-      "branch_total": 12197,
-      "line_covered": 10388,
-      "line_percent": 93.8053,
-      "line_total": 11074,
+      "branch_covered": 10809,
+      "branch_percent": 88.3449,
+      "branch_total": 12235,
+      "line_covered": 10458,
+      "line_percent": 93.8695,
+      "line_total": 11141,
       "paths": [
         "frontend/src/app/.well-known/assetlinks.json/route.ts",
         "frontend/src/app/admin/administration/access.ts",
@@ -405,6 +405,7 @@
         "frontend/src/app/admin/customer-service/page.tsx",
         "frontend/src/app/admin/customer-service/query.ts",
         "frontend/src/app/admin/customer-service/sources.ts",
+        "frontend/src/app/admin/customer-service/status.tsx",
         "frontend/src/app/admin/customer-service/table.tsx",
         "frontend/src/app/admin/drivers/[driverId]/bank-check-fields.tsx",
         "frontend/src/app/admin/drivers/[driverId]/loading.tsx",
@@ -445,6 +446,8 @@
         "frontend/src/app/admin/fraud/evidence.ts",
         "frontend/src/app/admin/global-search-actions.ts",
         "frontend/src/app/admin/global-search.tsx",
+        "frontend/src/app/admin/jobs/loading.tsx",
+        "frontend/src/app/admin/jobs/page.tsx",
         "frontend/src/app/admin/layout.tsx",
         "frontend/src/app/admin/loading.tsx",
         "frontend/src/app/admin/operations/loading.tsx",
@@ -454,6 +457,8 @@
         "frontend/src/app/admin/queue-options.ts",
         "frontend/src/app/admin/reports/report-actions.tsx",
         "frontend/src/app/admin/search-select.tsx",
+        "frontend/src/app/admin/tracking/loading.tsx",
+        "frontend/src/app/admin/tracking/page.tsx",
         "frontend/src/app/admin/users/actions.ts",
         "frontend/src/app/admin/users/new/create-user-form.tsx",
         "frontend/src/app/admin/users/new/department-choice.tsx",
@@ -835,32 +840,31 @@
       ]
     }
   },
-  "eligible_inventory_sha256": "cb1f53243a97f31e42662294fa6c467986661f9595a6c4b2080ba43f124c3057",
+  "eligible_inventory_sha256": "7c1e331a34bff6d9719a11bed8dd530ec322134e79d09fb93f8a63230225997a",
   "global": {
-    "branch_covered": 17870,
-    "branch_percent": 87.2857,
-    "branch_total": 20473,
-    "line_covered": 43284,
-    "line_percent": 94.9252,
-    "line_total": 45598
+    "branch_covered": 17922,
+    "branch_percent": 87.3264,
+    "branch_total": 20523,
+    "line_covered": 43375,
+    "line_percent": 94.9436,
+    "line_total": 45685
   },
   "policy_sha256": "a9c855e61beb9ace90dcb0372073ee743405ba1a1736725acfe502a1cc36ce99",
   "refresh": {
     "inventory_changes": {
       "added": [
-        "frontend/src/app/admin/customer-service/conversation.tsx",
-        "frontend/src/app/admin/customer-service/sources.ts",
-        "frontend/src/app/admin/customer-service/table.tsx"
+        "frontend/src/app/admin/customer-service/status.tsx",
+        "frontend/src/app/admin/jobs/loading.tsx",
+        "frontend/src/app/admin/jobs/page.tsx",
+        "frontend/src/app/admin/tracking/loading.tsx",
+        "frontend/src/app/admin/tracking/page.tsx"
       ],
-      "removed": [
-        "frontend/src/app/admin/customer-service/complaints.tsx",
-        "frontend/src/app/admin/customer-service/disputes.tsx"
-      ]
+      "removed": []
     },
-    "previous_baseline_sha256": "d59430a1b8f29161dfc6ac52943f2dd23158c200f495eaee0a55bcf9e0bc780e",
-    "reason": "REQ-368: staff list pages rebuilt as plain tables (new and removed Inbox source files)"
+    "previous_baseline_sha256": "7229f32aef356a8c682b432f6e415cbcde6c92bcd28cd7d39152141c99404588",
+    "reason": "REQ-369: Jobs and Tracking pages added, Inbox and Cars pages restructured"
   },
-  "source_parent_sha": "c6295374ec4dee2e31f813312a66b8fe11e6efaf",
-  "source_sha256": "8d80b6a2128a3a58a8f73f1ff8b49d2700da95f52bc5614211681e8fc8b834a5",
+  "source_parent_sha": "9d3021714986602927779bf58603fd8fa66cba8f",
+  "source_sha256": "43d80604b5aebe20f345fec0b97ced7f0086f3245aa10ec221bf69c10f3bccec",
   "version": 3
 }

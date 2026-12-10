@@ -93,7 +93,7 @@ def test_alert_notices_go_to_the_department_that_owns_the_alert(
         assert feed.status_code == 200
         links[name] = [item["action_url"] for item in feed.json()["items"]]
     assert links == {
-        "operations": ["/admin/operations"],
+        "operations": ["/admin/tracking"],
         "finance": ["/admin/finance/payouts?tab=problems"],
     }
 

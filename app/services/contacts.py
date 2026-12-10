@@ -717,8 +717,11 @@ async def list_manual_driver_contact_tasks(
     driver_profile_id: UUID | None = None,
     oldest_first: bool = False,
     open_only: bool = False,
+    completed_only: bool = False,
     q: str | None = None,
 ) -> tuple[list[tuple[ManualDriverContactTask, DriverPhoneVersion]], int]:
+    """`completed_only` lists finished tasks only, newest finished first (the
+    Inbox's Closed list); `oldest_first` then does not apply."""
     newer_phone = aliased(DriverPhoneVersion)
     has_newer_phone = (
         select(newer_phone.id)
@@ -757,6 +760,8 @@ async def list_manual_driver_contact_tasks(
             ManualDriverContactTask.completed_at.is_(None),
             contact_task_still_needed(await database_clock(session)),
         )
+    if completed_only:
+        base = base.where(ManualDriverContactTask.status == ManualContactTaskStatus.COMPLETED.value)
     if not history:
         base = base.where(visible)
     if q and q.strip():
@@ -775,7 +780,9 @@ async def list_manual_driver_contact_tasks(
         (
             await session.execute(
                 base.order_by(
-                    ManualDriverContactTask.created_at.asc()
+                    ManualDriverContactTask.completed_at.desc()
+                    if completed_only
+                    else ManualDriverContactTask.created_at.asc()
                     if oldest_first
                     else ManualDriverContactTask.created_at.desc(),
                     ManualDriverContactTask.id.desc(),
