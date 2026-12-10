@@ -88,11 +88,13 @@ const FUNDING = `${PAYMENTS}?tab=funding`;
 /** Every work source the server counts, with the name staff see and the list it opens. */
 export const WORK_SOURCES: Record<string, WorkSource> = Object.fromEntries(
   [
-    source("campaigns", "Campaigns to decide", "/admin/operations?source=campaigns"),
+    // Approvals only: Campaigns > To decide also holds changes and cancellations.
+    source("campaigns", "Campaigns to approve", "/admin/operations?source=campaigns"),
     source("changes", "Change requests", "/admin/operations?source=changes"),
-    // Its exact list is the Jobs page's To start filter; Today's rows still merge it with the others.
-    source("jobs_to_start", "Jobs to start", "/admin/jobs?status=to_start"),
-    source("tracking_alerts", "Tracking alerts", "/admin/operations?source=tracking_alerts"),
+    // Its exact list is the Jobs page's Ready to start filter; the Dashboard still merges it.
+    source("jobs_to_start", "Jobs ready to start", "/admin/jobs?status=to_start"),
+    // Tracking lists every open tracking alert; its menu item counts them.
+    source("tracking_alerts", "Tracking alerts", "/admin/tracking"),
     source(
       "cancellation_requests",
       "Cancellation requests",
@@ -115,7 +117,8 @@ export const WORK_SOURCES: Record<string, WorkSource> = Object.fromEntries(
     source("refunds_due", "Refunds due", `${PAYMENTS}?tab=refunds`),
     source("budget_paused", "Paused by budget", `${FUNDING}&show=budget-paused`),
     source("changes_funding", "Changes waiting for funding", `${FUNDING}&show=changes-funding`),
-    source("complaints", "Complaints", "/admin/customer-service?type=complaints"),
+    // Conversations with drivers and companies: a question or request, not only a complaint.
+    source("complaints", "Messages", "/admin/customer-service?type=complaints"),
     source("disputes", "Trip disputes", "/admin/customer-service?type=disputes"),
     source("contacts", "Driver contact", "/admin/customer-service?type=contact"),
     source("enquiries", "New enquiries", "/admin/customer-service?type=enquiries"),

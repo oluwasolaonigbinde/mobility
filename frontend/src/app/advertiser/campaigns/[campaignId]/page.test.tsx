@@ -210,14 +210,30 @@ it("keeps map, refresh and performance off a draft campaign", async () => {
   expect(screen.queryByRole("link", { name: "Refresh" })).toBeNull();
   expect(screen.queryByRole("link", { name: "See your campaign areas" })).toBeNull();
 });
-it("keeps map and performance on a cancelled campaign that ran", async () => {
-  mocks.get.mockImplementation(async (path: string) =>
-    path === "/api/v1/advertiser/campaigns/{campaign_id}"
-      ? { data: { ...campaign, status: "cancelled" } }
-      : ready(path),
-  );
+it.each(["finished", "cancelled"])(
+  "keeps a %s campaign's results but shows no live on-the-road view",
+  async (status) => {
+    mocks.get.mockImplementation(async (path: string) =>
+      path === "/api/v1/advertiser/campaigns/{campaign_id}"
+        ? { data: { ...campaign, status } }
+        : ready(path),
+    );
+    render(await Page(input));
+    expect(screen.getByRole("region", { name: "Campaign performance" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "On the road now" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Refresh" })).toBeNull();
+    expect(screen.queryByText("No cars on the road right now")).toBeNull();
+    expect(screen.queryByText("Cars on the road")).toBeNull();
+    expect(mocks.get).not.toHaveBeenCalledWith(
+      expect.stringMatching(/live-positions$/),
+      expect.anything(),
+    );
+  },
+);
+it("shows the live on-the-road view while a campaign runs", async () => {
   render(await Page(input));
   expect(screen.getByRole("heading", { name: "On the road now" })).toBeInTheDocument();
+  expect(screen.getByText("Cars on the road")).toBeInTheDocument();
 });
 
 it.each([

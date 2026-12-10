@@ -91,7 +91,7 @@ async function renderPage(searchParams: { source?: string; offset?: string } = {
 
 it("merges the lists oldest first, breaking a tie by record, with each row's day and link", async () => {
   await renderPage();
-  // One table: Type, Campaign or driver, What, Date.
+  // One table: Type, What (the campaign or driver, never the kind again), Date.
   const table = within(screen.getByRole("region", { name: "To do" })).getByRole("table", {
     name: "To do",
   });
@@ -99,7 +99,7 @@ it("merges the lists oldest first, breaking a tie by record, with each row's day
     within(table)
       .getAllByRole("columnheader")
       .map((cell) => cell.textContent),
-  ).toEqual(["Type", "Campaign or driver", "What", "Date"]);
+  ).toEqual(["Type", "What", "Date"]);
   const rows = within(table).getAllByRole("row").slice(1);
   expect(rows.map((row) => within(row).getByRole("link").getAttribute("href"))).toEqual([
     "/admin/campaigns/c1",
@@ -109,7 +109,9 @@ it("merges the lists oldest first, breaking a tie by record, with each row's day
   expect(within(rows[1]!).getAllByRole("cell")[0]).toHaveTextContent(/^Change$/);
   expect(rows[1]).toHaveTextContent("Lekki Lights");
   // The day the row's wait began, with its event: never a running duration.
-  expect(within(rows[1]!).getAllByRole("cell")[3]).toHaveTextContent(
+  expect(within(rows[1]!).getAllByRole("cell")[1]).toHaveTextContent(/^Lekki Lights$/);
+  expect(within(rows[0]!).getAllByRole("cell")[1]).toHaveTextContent(/^Wuse Blitz$/);
+  expect(within(rows[1]!).getAllByRole("cell")[2]).toHaveTextContent(
     `Requested ${shortDay(ago(30))}`,
   );
   expect(within(rows[0]!).getAllByRole("cell")[0]).toHaveTextContent(/^Approval$/);
@@ -146,7 +148,7 @@ it("shows the whole list as unavailable when a row's details are incomplete", as
   await renderPage();
   const needs = within(screen.getByRole("region", { name: "To do" }));
   expect(needs.getByText("Unavailable")).toBeVisible();
-  expect(needs.queryByRole("link", { name: /Campaign to decide/ })).toBeNull();
+  expect(needs.queryByRole("link", { name: /Wuse|Ikeja/ })).toBeNull();
 });
 
 it("says there is nothing to do, keeps a chosen empty filter and hides jobs to check at zero", async () => {
@@ -168,9 +170,9 @@ it("says there is nothing to do, keeps a chosen empty filter and hides jobs to c
   const chips = within(screen.getByRole("navigation", { name: "To do" }));
   expect(chips.getAllByRole("link").map((link) => link.textContent)).toEqual([
     expect.stringContaining("All"),
-    expect.stringContaining("Jobs to start"),
+    expect.stringContaining("Jobs ready to start"),
   ]);
-  expect(chips.getByRole("link", { name: /Jobs to start/ })).toHaveAttribute(
+  expect(chips.getByRole("link", { name: /Jobs ready to start/ })).toHaveAttribute(
     "aria-current",
     "page",
   );

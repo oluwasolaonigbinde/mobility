@@ -206,16 +206,20 @@ export default async function OperationsDashboard({
                 columns={[
                   { key: "kind", header: "Type", cell: (row) => TYPE[row.source] },
                   {
-                    key: "name",
-                    header: "Campaign or driver",
+                    // The type says what kind of work it is; What names the campaign or driver,
+                    // with a line only when it adds something (who asked, what a job waits on).
+                    key: "what",
+                    header: "What",
                     phone: "lead",
                     cell: (row) => (
-                      <Link href={row.href} className="staff-row-link font-medium">
-                        {row.name}
-                      </Link>
+                      <>
+                        <Link href={row.href} className="staff-row-link font-medium">
+                          {row.name}
+                        </Link>
+                        {row.reason ? <span className="staff-sub">{row.reason}</span> : null}
+                      </>
                     ),
                   },
-                  { key: "what", header: "What", cell: (row) => row.reason },
                   {
                     // Each kind starts waiting at its own event: the cell names it with its day.
                     key: "date",

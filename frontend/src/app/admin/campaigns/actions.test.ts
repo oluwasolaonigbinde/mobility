@@ -114,7 +114,7 @@ describe("restartCampaignAction", () => {
   it("lifts a budget pause with a reason", async () => {
     expect(
       await restartCampaignAction(form({ campaign_id: id, reason: " Funding topped up " })),
-    ).toEqual({ done: "Campaign restarted" });
+    ).toEqual({ done: "Campaign resumed" });
     expect(mocks.guard).toHaveBeenCalledWith("admin");
     expect(mocks.post).toHaveBeenCalledWith(
       "/api/v1/admin/campaigns/{campaign_id}/budget-policy-resume",

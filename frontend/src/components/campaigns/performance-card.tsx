@@ -21,7 +21,8 @@ export function PerformanceCard({
 }: {
   estimatedViews: string | null;
   distance: string | null;
-  cars: number | null;
+  /** Cars on the road now; left out for a campaign that has ended, which has none live. */
+  cars?: number | null;
   days: PerformanceDay[] | null;
   viewChange: number | null;
   distanceChange: number | null;
@@ -83,11 +84,13 @@ export function PerformanceCard({
           </dd>
           <Trend value={distanceChange} />
         </div>
-        <div>
-          <dt className="text-muted text-sm">Cars on the road</dt>
-          <dd className="font-display text-2xl font-semibold">{formatCount(cars)}</dd>
-          <p className="text-muted text-xs">About 15 minutes ago</p>
-        </div>
+        {cars === undefined ? null : (
+          <div>
+            <dt className="text-muted text-sm">Cars on the road</dt>
+            <dd className="font-display text-2xl font-semibold">{formatCount(cars)}</dd>
+            <p className="text-muted text-xs">About 15 minutes ago</p>
+          </div>
+        )}
       </dl>
       <p className="text-muted mt-3 text-xs">An estimate, not a count of people</p>
       {unavailable && (

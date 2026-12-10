@@ -937,50 +937,10 @@ h2.staff-record-title {
     flex-basis: 100%;
   }
 }
-/* Five figures sit in one row of five once they fit. */
-@media (min-width: 1280px) {
-  .staff-figures[data-count="5"] {
-    grid-template-columns: repeat(5, minmax(0, 1fr));
-  }
-  .staff-figures[data-count="5"] .staff-figure {
-    border-top: 0;
-  }
-  .staff-figures[data-count="5"] .staff-figure:not(:first-child) {
-    border-left: 1px solid var(--color-edge);
-  }
-}
+/* Five figures never share one row: the page is at most 1120 px wide, so a fifth of it cannot
+   hold an eight-digit amount ("₦2,500,000.00"). They sit three, then two. */
 
 /* Tables */
-/* A tab or chip row with items out of sight fades on that side, so there is clearly more. The fade is
-   no wider than a tab's own padding, so a tab in view is never reduced to its count. */
-.staff-tabs[data-more="end"],
-.staff-chip-row[data-more="end"] {
-  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 16px), transparent);
-  mask-image: linear-gradient(to right, #000 calc(100% - 16px), transparent);
-}
-.staff-tabs[data-more="start"],
-.staff-chip-row[data-more="start"] {
-  -webkit-mask-image: linear-gradient(to left, #000 calc(100% - 16px), transparent);
-  mask-image: linear-gradient(to left, #000 calc(100% - 16px), transparent);
-}
-.staff-tabs[data-more="both"],
-.staff-chip-row[data-more="both"] {
-  -webkit-mask-image: linear-gradient(
-    to right,
-    transparent,
-    #000 16px,
-    #000 calc(100% - 16px),
-    transparent
-  );
-  mask-image: linear-gradient(
-    to right,
-    transparent,
-    #000 16px,
-    #000 calc(100% - 16px),
-    transparent
-  );
-}
-
 .staff-table {
   width: 100%;
   border-collapse: collapse;
@@ -2974,11 +2934,6 @@ a.staff-tile-body {
   color: var(--color-muted);
   font-variant-numeric: tabular-nums;
 }
-@media (min-width: 1280px) {
-  .staff-cols.staff-cols-even {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  }
-}
 /* Customer Service Inbox: a complaint's latest message under its topic, two lines at most. */
 .staff-inbox-preview {
   display: -webkit-box;
@@ -3245,7 +3200,14 @@ a.staff-tile-body {
   text-decoration: underline;
   text-decoration-color: rgb(37 111 26 / 0.35);
   text-underline-offset: 3px;
-  overflow-wrap: anywhere;
+  /* Breaks between words only (a word breaks only if it alone is wider than the row), so
+     the table never sizes the name column down to a letter. */
+  overflow-wrap: break-word;
+}
+@media (min-width: 640px) {
+  .staff-table a[data-row-link] {
+    min-width: 9rem;
+  }
 }
 .staff-invites {
   margin-bottom: 24px;
@@ -3366,15 +3328,8 @@ a.staff-tile-body {
     max-width: none;
   }
 
-  /* Filter chips stay on one line that scrolls sideways. */
-  .staff-content .staff-chip-row {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    margin-left: -16px;
-    margin-right: -16px;
-    padding: 0 16px 2px;
-    scrollbar-width: none;
-  }
+  /* Filter chips wrap onto more lines, each chip whole: a row cut at the screen's edge hid
+     chips and halved their labels. */
   .staff-content .staff-chip-row > * {
     flex: none;
     white-space: nowrap;

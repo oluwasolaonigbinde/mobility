@@ -469,3 +469,71 @@ def test_admin_dispute_list_searches_the_driver_name(db_client, db_sessionmaker)
     assert listed(q="50%_") == (1, {disputes["search-ada"]})
     assert listed(q="%") == (1, {disputes["search-ada"]})
     assert listed(q="nobody") == (0, set())
+
+
+def test_replied_list_orders_by_reply_time_and_open_list_is_unchanged(db_sessionmaker) -> None:
+    """The Inbox's Closed list asks for replied disputes newest first and merges
+    them by when each was replied to; the open list stays oldest first."""
+    from datetime import timedelta
+
+    from app.services.fraud_disputes import list_admin_disputes
+
+    made = []
+    for index in range(5):
+        graph, flag = seed_hold(db_sessionmaker, f"order-{index}")
+
+        async def dispute(graph=graph, flag=flag):
+            async with db_sessionmaker() as session:
+                result = await create_driver_dispute(
+                    session, flag_id=flag.id, user_id=graph.driver.id, message="Please review."
+                )
+                await session.commit()
+                return result.dispute.id, graph.driver.id
+
+        made.append(asyncio.run(dispute()))
+    ids = [dispute_id for dispute_id, _ in made]
+    # Three replied: created in the reverse order of reply, two replied at the
+    # same instant; two open.
+    replied = {0: (1, 9), 1: (3, 2), 2: (3, 1)}
+    created_open = {3: 5, 4: 4}
+
+    async def shape() -> None:
+        async with db_sessionmaker() as session:
+            for index, (replied_day, created_day) in replied.items():
+                await session.execute(
+                    update(FraudDispute)
+                    .where(FraudDispute.id == ids[index])
+                    .values(
+                        status="replied",
+                        replied_at=NOW + timedelta(days=replied_day),
+                        replied_by_user_id=made[index][1],
+                        reply_text="Reviewed.",
+                        created_at=NOW + timedelta(days=created_day),
+                    )
+                )
+            for index, created_day in created_open.items():
+                await session.execute(
+                    update(FraudDispute)
+                    .where(FraudDispute.id == ids[index])
+                    .values(created_at=NOW + timedelta(days=created_day))
+                )
+            await session.commit()
+
+    asyncio.run(shape())
+
+    def listed(**kw):
+        async def read():
+            async with db_sessionmaker() as session:
+                items, _ = await list_admin_disputes(
+                    session, flag_ids=None, limit=10, offset=0, **kw
+                )
+                return [item.id for item in items]
+
+        return asyncio.run(read())
+
+    tied = sorted([ids[1], ids[2]], reverse=True)
+    assert listed(dispute_status="replied") == [*tied, ids[0]]
+    assert listed(dispute_status="replied", oldest_first=True) == [ids[0], *tied]
+    assert listed(dispute_status="open", oldest_first=True) == [ids[4], ids[3]]
+    # Unfiltered stays newest created first.
+    assert listed(dispute_status=None) == [ids[0], ids[3], ids[4], ids[1], ids[2]]

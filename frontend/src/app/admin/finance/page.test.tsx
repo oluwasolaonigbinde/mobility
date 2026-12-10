@@ -98,7 +98,7 @@ describe("Finance Dashboard", () => {
     replies["/finance-summary"] = () => new Error("down");
   });
 
-  it("lists money out, problems first, then money in, each row to its exact place", async () => {
+  it("lists driver payouts work, problems first, then advertiser payments work, each row to its exact place", async () => {
     replies["/payout-lines"] = () =>
       page([
         {
@@ -145,7 +145,7 @@ describe("Finance Dashboard", () => {
           ])
         : page([]);
     await open();
-    const out = within(screen.getByRole("region", { name: /Money out/ }));
+    const out = within(screen.getByRole("region", { name: /Driver payouts/ }));
     // A ledger: Name · What · Date · Amount, with no icons.
     expect(out.getAllByRole("columnheader").map((header) => header.textContent)).toEqual([
       "Name",
@@ -180,7 +180,7 @@ describe("Finance Dashboard", () => {
       "/admin/finance/payouts?tab=to-pay&q=Emeka%20Nwankwo",
     );
     expect(out.queryByRole("img")).toBeNull();
-    const inward = within(screen.getByRole("region", { name: /Money in/ }));
+    const inward = within(screen.getByRole("region", { name: /Advertiser payments/ }));
     expect(inward.getByRole("link", { name: /Marula Kitchens/ })).toHaveAttribute(
       "href",
       "/admin/campaigns/c1?tab=money",
@@ -193,10 +193,12 @@ describe("Finance Dashboard", () => {
   it("says nothing waits, and when a kind can't be read", async () => {
     replies["/payout-lines"] = () => new Error("down");
     await open();
-    const out = within(screen.getByRole("region", { name: /Money out/ }));
+    const out = within(screen.getByRole("region", { name: /Driver payouts/ }));
     expect(out.getByText(/Couldn.t load Failed payments/)).toBeVisible();
     expect(
-      within(screen.getByRole("region", { name: /Money in/ })).getByText("Nothing waiting."),
+      within(screen.getByRole("region", { name: /Advertiser payments/ })).getByText(
+        "Nothing waiting.",
+      ),
     ).toBeVisible();
   });
 
@@ -212,10 +214,14 @@ describe("Finance Dashboard", () => {
         14,
       );
     await open();
-    const inward = within(screen.getByRole("region", { name: /Money in/ }));
-    expect(screen.getByRole("heading", { name: "Money in 14 waiting" })).toBeVisible();
+    const inward = within(screen.getByRole("region", { name: /Advertiser payments/ }));
+    expect(screen.getByRole("heading", { name: "Advertiser payments 14 waiting" })).toBeVisible();
     // Funding work's full list is Advertiser payments' Funding tab.
-    expect(inward.getByRole("link", { name: "Paused by budget (14)" })).toHaveAttribute(
+    // The foot says what each number counts: rows shown of the heading's count, then each list's own.
+    expect(
+      inward.getByText((_, node) => node?.textContent === "Showing 10 of 14. Full lists:"),
+    ).toBeVisible();
+    expect(inward.getByRole("link", { name: "Paused by budget, all 14" })).toHaveAttribute(
       "href",
       "/admin/finance/payments?tab=funding&show=budget-paused",
     );
@@ -238,7 +244,7 @@ describe("Finance Dashboard", () => {
           ])
         : page([]);
     await open();
-    const out = within(screen.getByRole("region", { name: /Money out/ }));
+    const out = within(screen.getByRole("region", { name: /Driver payouts/ }));
     expect(out.getByText("Payouts alert · couldn't be sent on Fri 4 Dec")).toBeVisible();
     expect(out.getByText("Driver payment · paid twice")).toBeVisible();
   });
@@ -273,8 +279,8 @@ describe("Finance Dashboard", () => {
         { id: "k2", created_at: day(31), campaign_name: "Ikeja" },
       ]);
     await open();
-    expect(screen.getByRole("heading", { name: "Money out 13 waiting" })).toBeVisible();
-    const out = within(screen.getByRole("region", { name: /Money out/ }));
+    expect(screen.getByRole("heading", { name: "Driver payouts 13 waiting" })).toBeVisible();
+    const out = within(screen.getByRole("region", { name: /Driver payouts/ }));
     expect(out.getAllByRole("row").slice(1)).toHaveLength(10);
     // Every kind with a row left out can be opened in full; the count is always reachable.
     const shown = (prefix: string) =>
@@ -317,7 +323,7 @@ describe("Finance Dashboard", () => {
     const row = screen.getByRole("row", { name: /Marula Kitchens/ });
     expect(row).toHaveTextContent("₦50,000.00");
     expect(row).toHaveTextContent(`Approved ${shortDay(day(2))}`);
-    expect(screen.queryByRole("region", { name: /Money out/ })).toBeNull();
+    expect(screen.queryByRole("region", { name: /Driver payouts/ })).toBeNull();
   });
 
   it("says when one kind can't be read", async () => {

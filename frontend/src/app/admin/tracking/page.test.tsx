@@ -83,9 +83,32 @@ it("is its own page: names a tracking alert by its live count and lists the trip
   expect(trips.getByText("None")).toBeVisible();
   expect(
     screen.getByText(
-      "The number on the Tracking menu item counts open tracking alerts. The table lists every trip not reporting its location now, whether or not an alert names it.",
+      "An alert stays open until someone marks it followed up. The trips table lists every trip not reporting its location now, whether or not an alert names it.",
     ),
   ).toBeVisible();
+  expect(screen.queryByText(/Showing the oldest/)).toBeNull();
+});
+
+it("reads up to 100 open alerts and says when there are more than it shows", async () => {
+  mocks.routes[ALERTS] = {
+    items: [
+      {
+        id: "a1",
+        kind: "tracking",
+        detail: { check: "gps_rejections" },
+        live_count: 12,
+        created_at: "2026-12-01T09:00:00Z",
+      },
+    ],
+    total: 140,
+  };
+  await page();
+  expect(mocks.get).toHaveBeenCalledWith(ALERTS, {
+    params: {
+      query: { alert_status: "open", department: "operations", oldest_first: true, limit: 100 },
+    },
+  });
+  expect(screen.getByText("Showing the oldest 1 of 140 alerts.")).toBeVisible();
 });
 
 it("keeps listing the trips not reporting after their alert is resolved", async () => {

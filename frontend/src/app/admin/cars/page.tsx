@@ -34,7 +34,7 @@ const CHOICES: { value: string; label: string; empty: string }[] = [
     label: "Approval ends in 14 days",
     empty: "No approvals end in the next 14 days.",
   },
-  { value: "expired", label: "Approval expired", empty: "No active car's approval has expired." },
+  { value: "expired", label: "Approval expired", empty: "No car's approval has expired." },
   { value: "suspended", label: "Suspended", empty: "No cars match." },
   { value: "inactive", label: "Retired", empty: "No cars match." },
 ];
@@ -63,6 +63,26 @@ export default async function CarsPage({
     })
     .then(({ data }) => data)
     .catch(adminValueFailure);
+  // The In review filter (and Reviews > Cars) lists only pending cars ready for review: the
+  // latest submission awaits review and the driver is not refused. The row does not carry that,
+  // so a page showing pending cars outside that filter reads the ready list once to match it.
+  const pendingShown = status !== "pending" && page?.items.some((car) => car.status === "pending");
+  const ready = pendingShown
+    ? await api
+        .GET("/api/v1/admin/vehicles", {
+          params: { query: { q, status: "pending", limit: 100, offset: 0 } },
+        })
+        .then(({ data }) => data)
+        .catch(adminValueFailure)
+    : undefined;
+  const readyIds = new Set(ready?.items.map((car) => car.id));
+  /** A pending car not ready for review waits for the driver's documents, said only when known. */
+  const waitsForDocuments = (car: Car) =>
+    status !== "pending" &&
+    car.status === "pending" &&
+    !!ready &&
+    ready.total <= ready.items.length &&
+    !readyIds.has(car.id);
   const query = (next: number) => {
     const search = new URLSearchParams();
     if (q) search.set("q", q);
@@ -153,14 +173,21 @@ export default async function CarsPage({
                   header: "Status",
                   phone: "amount",
                   cell: (car) => {
-                    // An active car whose approval has ended can't take or keep work: say so.
+                    // A car whose approval has ended can't take or keep work: say so. The
+                    // expiry check moves it back to pending, so both statuses count; new
+                    // documents already with Compliance read "In review" instead.
                     const ended =
-                      car.status === "active" &&
+                      (car.status === "active" || car.status === "pending") &&
                       car.approval_valid_until &&
                       Date.parse(car.approval_valid_until) <= now.getTime();
-                    const look = ended
-                      ? { label: "Approval expired", tone: "red" as const }
-                      : (STATUS[car.status] ?? { label: "Unknown" });
+                    const inReview =
+                      car.status === "pending" && (status === "pending" || readyIds.has(car.id));
+                    const look =
+                      ended && !inReview
+                        ? { label: "Approval expired", tone: "red" as const }
+                        : waitsForDocuments(car)
+                          ? { label: "Waiting for documents" }
+                          : (STATUS[car.status] ?? { label: "Unknown" });
                     return <Chip tone={look.tone}>{look.label}</Chip>;
                   },
                 },

@@ -78,7 +78,7 @@ const AUTOMATIC_REFUSALS: Record<string, string> = {
   PAYOUT_AUTOMATIC_ALREADY_PAUSED: STALE,
   PAYOUT_AUTOMATIC_NOT_PAUSED: STALE,
   PAYOUT_AUTOMATIC_RELEASE_REQUIRES_PAUSE:
-    "Automatic payouts were restarted, so nothing was moved. Pause them first.",
+    "Automatic payouts were resumed, so nothing was moved. Pause them first.",
 };
 
 const CORRECTION_REFUSALS: Record<string, string> = {
@@ -301,7 +301,7 @@ export async function switchAutomaticAction(form: FormData): Promise<ActionResul
     return { error: refusal(error, AUTOMATIC_REFUSALS) };
   }
   refresh();
-  return { done: intent === "pause" ? "Automatic payouts paused" : "Automatic payouts restarted" };
+  return { done: intent === "pause" ? "Automatic payouts paused" : "Automatic payouts resumed" };
 }
 
 // --- Corrections ------------------------------------------------------------------

@@ -18,6 +18,8 @@ import { trackingAlert } from "../work-queue";
 export const metadata: Metadata = { title: "Tracking" };
 
 const PAGE = 25;
+/** The most open alerts one read returns (the API's largest page). */
+const ALERTS = 100;
 
 export default async function TrackingPage({
   searchParams,
@@ -36,16 +38,22 @@ export default async function TrackingPage({
     api
       .GET("/api/v1/admin/payouts/automatic/alerts", {
         params: {
-          query: { alert_status: "open", department: "operations", oldest_first: true, limit: 25 },
+          query: {
+            alert_status: "open",
+            department: "operations",
+            oldest_first: true,
+            limit: ALERTS,
+          },
         },
       })
-      .then(({ data }) => data?.items)
+      .then(({ data }) => data)
       .catch(adminValueFailure),
     readQuietTrips(api, PAGE, offset).catch(adminValueFailure),
   ]);
   const now = new Date();
-  const quietAlert = alerts?.find((alert) => alert.list === "trips_not_reporting");
-  const others = (alerts ?? []).filter((alert) => alert !== quietAlert);
+  const shown = alerts?.items.length ?? 0;
+  const quietAlert = alerts?.items.find((alert) => alert.list === "trips_not_reporting");
+  const others = (alerts?.items ?? []).filter((alert) => alert !== quietAlert);
   const resolve = (alertId: string) =>
     canResolve ? (
       <ActionDialog
@@ -71,13 +79,17 @@ export default async function TrackingPage({
         <Unavailable retryHref={hrefFor(offset)} />
       ) : (
         <div className="grid gap-6">
-          {/* Two measures on one page: the menu's number and the table are not the same count. */}
+          {/* Two measures on one page: open alerts, and the trips quiet right now. */}
           <p className="staff-note staff-surface">
-            The number on the Tracking menu item counts open tracking alerts. The table lists every
-            trip not reporting its location now, whether or not an alert names it.
+            An alert stays open until someone marks it followed up. The trips table lists every trip
+            not reporting its location now, whether or not an alert names it.
           </p>
           {!alerts ? (
             <Unavailable retryHref={hrefFor(offset)}>Couldn&apos;t load alerts</Unavailable>
+          ) : alerts.total > shown ? (
+            <p className="staff-note staff-surface">
+              Showing the oldest {shown} of {alerts.total} alerts.
+            </p>
           ) : null}
           {others.map((alert) => {
             const words = trackingAlert(alert);

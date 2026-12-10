@@ -250,7 +250,7 @@ describe("Inbox · All", () => {
 
     expect(options("Type")).toEqual([
       "All (7)",
-      "Complaints (2)",
+      "Messages (2)",
       "Trip disputes (1)",
       "Driver contact (4)",
       "Enquiries",
@@ -270,7 +270,7 @@ describe("Inbox · All", () => {
       "href",
       "/admin/drivers/d1",
     );
-    expect(complaintRow).toHaveTextContent("Complaint");
+    expect(within(complaintRow!).getAllByRole("cell")[1]).toHaveTextContent(/^Message$/);
     expect(complaintRow).toHaveTextContent("PayMy Tuesday trip ended near Garki");
     // A phone row has no column names, so the day carries its word.
     expect(complaintRow).toHaveTextContent("Received Wed 25 Nov");
@@ -366,6 +366,14 @@ describe("Inbox · All", () => {
     for (const end of ["/fraud-disputes", "/manual-driver-contact-tasks", "/campaign-enquiries"])
       expect(queriesOf(end)).toEqual([]);
     expect(screen.getByRole("combobox", { name: "Status" })).toHaveValue("waiting");
+    // The Type counts are what is Open, so they are not shown beside Waiting.
+    expect(options("Type")).toEqual([
+      "All",
+      "Messages",
+      "Trip disputes",
+      "Driver contact",
+      "Enquiries",
+    ]);
     expect(headers()).toContain("Received");
     const [customer, operations] = bodyRows();
     expect(customer).toHaveTextContent("Bola Ade");
@@ -449,7 +457,8 @@ describe("Inbox · All", () => {
     expect(replied).toHaveTextContent("ClosedReplied");
     expect(replied).toHaveTextContent("Closed Wed 2 Dec");
     expect(called).toHaveTextContent("ClosedReached");
-    expect(within(called!).queryByRole("button")).toBeNull();
+    // A finished call's View is read only: nothing to record.
+    expect(within(called!).getByRole("button", { name: "View Chidi Eze" })).toBeVisible();
     expect(resolved).toHaveTextContent("Closed Mon 30 Nov");
     expect(within(resolved!).getByRole("link", { name: "View Ada Obi" })).toHaveAttribute(
       "href",
@@ -863,9 +872,15 @@ describe("Inbox · Types", () => {
     const [done] = bodyRows();
     expect(done).toHaveTextContent("ClosedNo answer");
     expect(done).toHaveTextContent("Closed Tue 1 Dec");
-    // A finished call has nothing more to show: no View, so no Action column.
-    expect(within(done!).queryByRole("button")).toBeNull();
-    expect(headers()).toEqual(["From", "Type", "About", "Closed", "Status"]);
+    // A finished call opens read only: who, why and what came of it, with nothing to save.
+    expect(headers()).toEqual(["From", "Type", "About", "Closed", "Status", "Action"]);
+    fireEvent.click(within(done!).getByRole("button", { name: "View Chidi Eze" }));
+    const facts = within(screen.getByRole("dialog"));
+    expect(facts.getByText("Why")).toBeVisible();
+    expect(facts.getByText("Outcome").nextElementSibling).toHaveTextContent("No answer");
+    expect(facts.getByText("Recorded").nextElementSibling).toHaveTextContent("Tue 1 Dec");
+    expect(facts.queryByRole("button", { name: "Save" })).toBeNull();
+    expect(facts.queryByRole("radio")).toBeNull();
 
     replies["/fraud-disputes"] = () =>
       list([
@@ -900,12 +915,12 @@ describe("Inbox · Types", () => {
   });
 
   it.each([
-    [{ type: "complaints" }, "No open complaints."],
+    [{ type: "complaints" }, "No open messages."],
     [
       { type: "complaints", status: "waiting" },
-      "No complaints waiting on Operations or the customer.",
+      "No messages waiting on Operations or the customer.",
     ],
-    [{ type: "complaints", status: "closed" }, "No closed complaints."],
+    [{ type: "complaints", status: "closed" }, "No closed messages."],
     [{ type: "disputes" }, "No open trip disputes."],
     [{ type: "disputes", status: "closed" }, "No closed trip disputes."],
     [{ type: "contact" }, "No drivers to contact."],
@@ -1125,9 +1140,9 @@ describe("Inbox · records and links", () => {
       expect.objectContaining({ queue: "needs_reply", user_id: A, organization_id: undefined }),
     ]);
     expect(queriesOf("/fraud-disputes")).toEqual([]);
-    expect(options("Type")).toEqual(["Complaints"]);
+    expect(options("Type")).toEqual(["Messages"]);
     expect(options("Status")).toEqual(["Open", "Waiting", "Closed"]);
-    expect(screen.getByText("No open complaints.")).toBeVisible();
+    expect(screen.getByText("No open messages.")).toBeVisible();
     expect(screen.getByRole("link", { name: "Clear" })).toHaveAttribute(
       "href",
       `${INBOX}?type=complaints`,

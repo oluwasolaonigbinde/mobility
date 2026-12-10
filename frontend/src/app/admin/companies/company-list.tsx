@@ -27,6 +27,20 @@ const companyLink = (row: Company) => (
   </Link>
 );
 
+/** An email may wrap before its "@" only, so it never pushes the company name narrow. */
+const email = (address: string) => {
+  const at = address.indexOf("@");
+  return at > 0 ? (
+    <>
+      {address.slice(0, at)}
+      <wbr />
+      {address.slice(at)}
+    </>
+  ) : (
+    address
+  );
+};
+
 /**
  * Every company in one table: its primary contact, its status word, its running campaigns,
  * what it owes, and the invite it waits for. The menu's "needs an invite" number opens this
@@ -115,9 +129,11 @@ export async function CompanyList({
                 cell: (row) =>
                   row.operational_contact_name || row.operational_contact_email ? (
                     <span className="grid">
-                      <span>{row.operational_contact_name ?? row.operational_contact_email}</span>
+                      <span>
+                        {row.operational_contact_name ?? email(row.operational_contact_email!)}
+                      </span>
                       {row.operational_contact_name && row.operational_contact_email ? (
-                        <span className="staff-sub">{row.operational_contact_email}</span>
+                        <span className="staff-sub">{email(row.operational_contact_email)}</span>
                       ) : null}
                     </span>
                   ) : (

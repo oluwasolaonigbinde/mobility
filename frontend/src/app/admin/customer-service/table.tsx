@@ -30,7 +30,9 @@ import { RowStatus } from "./status";
 export type InboxCan = { handle: boolean; record: boolean; manage: boolean };
 
 const TYPE_WORD: Record<InboxRow["kind"], string> = {
-  complaint: "Complaint",
+  // A conversation may be a question or a request as well as a complaint (the company record
+  // calls them Messages too); the address and API keep "complaints".
+  complaint: "Message",
   dispute: "Trip dispute",
   contact: "Driver contact",
   enquiry: "Enquiry",
@@ -46,9 +48,9 @@ const SEARCH_LABEL: Record<InboxView["type"], string> = {
 const EMPTY: Record<InboxView["type"], Record<InboxStatus, string>> = {
   all: { open: "Nothing open.", waiting: "Nothing waiting.", closed: "Nothing closed yet." },
   complaints: {
-    open: "No open complaints.",
-    waiting: "No complaints waiting on Operations or the customer.",
-    closed: "No closed complaints.",
+    open: "No open messages.",
+    waiting: "No messages waiting on Operations or the customer.",
+    closed: "No closed messages.",
   },
   disputes: {
     open: "No open trip disputes.",
@@ -75,7 +77,7 @@ const counted = (label: string, count: number | undefined) =>
 const emptyWords = (view: InboxView) =>
   view.q ? `No match for "${view.q}".` : EMPTY[view.type][view.status];
 
-/** The Status dropdown, the same for every Type; Complaints add From and Topic. */
+/** The Status dropdown, the same for every Type; Messages add From and Topic. */
 function filtersOf(view: InboxView): ToolbarFilter[] {
   const status: ToolbarFilter = {
     name: "status",
@@ -226,6 +228,8 @@ export async function InboxTable({ view, can }: { view: InboxView; can: InboxCan
   const dayWord = closed ? "Closed" : "Received";
   const scoped = view.type === "complaints" && Boolean(view.user || view.company);
   const selected = INBOX_TYPES.find((item) => item.id === view.type);
+  // The counts are what waits on Customer Service, so they are shown only beside Open.
+  const count = (value: number | undefined) => (view.status === "open" ? value : undefined);
 
   const day = (item: InboxRow): ReactNode => {
     const value = shortDay(closed ? closedOn(item) : waitingSince(item));
@@ -251,8 +255,10 @@ export async function InboxTable({ view, can }: { view: InboxView; can: InboxCan
       case "dispute":
         return viewLink(`/admin/compliance/trips/${item.row.fraud_flag_id}`, item);
       case "contact":
-        // A finished call has nothing more to show than its row.
-        return isOpenTask(item.row) ? <ContactView task={item.row} canRecord={can.record} /> : null;
+        // A finished call opens read only: who, why and what came of it.
+        return (
+          <ContactView task={item.row} canRecord={can.record} finished={!isOpenTask(item.row)} />
+        );
       case "enquiry":
         return viewLink(viewHref(view, { enquiry: item.row.id }), item);
     }
@@ -275,23 +281,25 @@ export async function InboxTable({ view, can }: { view: InboxView; can: InboxCan
             name: "type",
             label: "Type",
             value: view.type === "all" ? "" : view.type,
-            // One person's or company's conversations are complaints only; Clear leaves them.
+            // One person's or company's conversations are messages only; Clear leaves them.
             options: scoped
-              ? [{ value: "complaints", label: "Complaints" }]
+              ? [{ value: "complaints", label: "Messages" }]
               : [
                   {
                     value: "",
                     label: counted(
                       "All",
-                      sumSources(
-                        counts,
-                        INBOX_TYPES.map((item) => item.source),
+                      count(
+                        sumSources(
+                          counts,
+                          INBOX_TYPES.map((item) => item.source),
+                        ),
                       ),
                     ),
                   },
                   ...INBOX_TYPES.map((item) => ({
                     value: item.id,
-                    label: counted(item.label, sourceCount(counts, item.source)),
+                    label: counted(item.label, count(sourceCount(counts, item.source))),
                   })),
                 ],
           },

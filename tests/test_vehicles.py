@@ -695,6 +695,9 @@ def test_staff_car_list_approval_expired(db_client, db_sessionmaker):
         ("still_valid", "ABJ-403-KM", 5, VehicleStatus.ACTIVE),
         ("retired", "ABJ-404-KM", -3, VehicleStatus.INACTIVE),
         ("no_approval", "ABJ-405-KM", None, VehicleStatus.ACTIVE),
+        # The expiry check moves a car back to pending once its approval ends.
+        ("ended_and_back_in_review", "ABJ-406-KM", -2, VehicleStatus.PENDING),
+        ("suspended", "ABJ-407-KM", -4, VehicleStatus.SUSPENDED),
     ]:
         car = create_test_vehicle(
             db_sessionmaker,
@@ -719,8 +722,12 @@ def test_staff_car_list_approval_expired(db_client, db_sessionmaker):
     )
     assert response.status_code == 200, response.text
     body = response.json()
-    assert body["total"] == 2
-    assert [row["id"] for row in body["items"]] == [cars["ended_long_ago"], cars["ended_yesterday"]]
+    assert body["total"] == 3
+    assert [row["id"] for row in body["items"]] == [
+        cars["ended_long_ago"],
+        cars["ended_and_back_in_review"],
+        cars["ended_yesterday"],
+    ]
     assert all(row["approval_valid_until"] for row in body["items"])
 
     searched = db_client.get(

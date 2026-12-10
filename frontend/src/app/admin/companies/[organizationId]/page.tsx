@@ -275,7 +275,9 @@ function actionDialogs(
       label: "Suspend company",
       title: `Suspend ${record.name}?`,
       description:
-        "No one at the company can sign in, and Cardvert sends it no emails, until the company is restored.",
+        // Exactly what suspension does: the company's pages refuse its people and its
+        // notifications stop. Their logins are untouched, so signing in still works.
+        "People at the company can't use its Cardvert pages, and Cardvert stops sending the company's notifications, until the company is restored. Their logins are not suspended.",
       confirmLabel: "Suspend",
       tone: "danger",
       variant: "secondary",
@@ -294,7 +296,7 @@ function actionDialogs(
           suspend_login: {
             label: "Suspend login",
             title: "Suspend this login?",
-            description: `${record.login.email ?? "This person"} can't sign in until the login is restored. The company stays active.`,
+            description: `${record.login.email ?? "This person"} can't sign in until the login is restored. The company's own status doesn't change.`,
             confirmLabel: "Suspend",
             tone: "danger" as const,
             variant: "secondary" as const,

@@ -27,7 +27,7 @@ test("the Inbox is one table with Type and Status filters, no tabs", async ({ pa
   await expect(page.getByRole("heading", { level: 1, name: "Inbox" })).toBeVisible();
   await expect(page.getByRole("navigation", { name: "Inbox" })).toHaveCount(0);
   const type = page.getByRole("combobox", { name: "Type" });
-  for (const label of ["All", "Complaints", "Trip disputes", "Driver contact", "Enquiries"])
+  for (const label of ["All", "Messages", "Trip disputes", "Driver contact", "Enquiries"])
     await expect(type.locator("option", { hasText: new RegExp(`^${label}`) })).toHaveCount(1);
   // The same three Status choices for every Type, All included.
   const status = page.getByRole("combobox", { name: "Status" });
@@ -54,7 +54,7 @@ test("a conversation opens alone from its row and goes back to the same list", a
     .getByRole("link", { name: /^View / })
     .first();
   if (!(await action.isVisible())) {
-    await expect(page.getByText("No open complaints.")).toBeVisible();
+    await expect(page.getByText("No open messages.")).toBeVisible();
     return;
   }
   const href = await action.getAttribute("href");

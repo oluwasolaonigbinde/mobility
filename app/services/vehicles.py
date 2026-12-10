@@ -205,15 +205,20 @@ async def list_admin_vehicles(
 def _approval_filters(
     approval_ends_within_days: int | None, approval_expired: bool
 ) -> tuple[list[Any], Any]:
-    """Active cars whose approval has already ended (`approval_expired`), or
-    runs out within that many days from now; and the approval end to order by."""
+    """Cars in use whose approval has already ended (`approval_expired`): active,
+    or back in review because the expiry check has run. Or active cars whose
+    approval runs out within that many days from now. And the approval end to
+    order by."""
     if approval_ends_within_days is None and not approval_expired:
         return [], None
     from app.services.work_sources import vehicle_approval_end
 
     approval_end = vehicle_approval_end(Vehicle.id)
     if approval_expired:
-        return [Vehicle.status == "active", approval_end <= func.now()], approval_end
+        return [
+            Vehicle.status.in_(("active", "pending")),
+            approval_end <= func.now(),
+        ], approval_end
     return [
         Vehicle.status == "active",
         approval_end > func.now(),

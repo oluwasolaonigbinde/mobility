@@ -253,11 +253,21 @@ describe("Company page", () => {
     // Two other actions: buttons, not a menu.
     expect(screen.queryByRole("button", { name: "More actions" })).toBeNull();
     expect(screen.getByRole("button", { name: "Edit details" })).toBeVisible();
-    expect(screen.getByRole("button", { name: "Suspend company" })).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Suspend company" }));
+    // Says exactly what suspension does: pages and notifications stop, logins don't.
+    expect(
+      within(screen.getByRole("dialog", { name: /^Suspend .*\?$/ })).getByText(
+        "People at the company can't use its Cardvert pages, and Cardvert stops sending the company's notifications, until the company is restored. Their logins are not suspended.",
+      ),
+    ).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     fireEvent.click(screen.getByRole("button", { name: "Suspend login" }));
     const dialog = within(screen.getByRole("dialog", { name: "Suspend this login?" }));
+    // Only that person stops signing in; the company's own status is left as it is.
     expect(
-      dialog.getByText(/^a@marula.ng can't sign in until the login is restored/),
+      dialog.getByText(
+        "a@marula.ng can't sign in until the login is restored. The company's own status doesn't change.",
+      ),
     ).toBeVisible();
     fireEvent.click(dialog.getByRole("button", { name: "Suspend" }));
     await waitFor(() => expect(mocks.login).toHaveBeenCalled());

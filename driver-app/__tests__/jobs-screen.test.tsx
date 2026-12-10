@@ -429,8 +429,8 @@ describe("Jobs page (web page.test.tsx)", () => {
       active: { assignment: job({ status: "active" }), photo_status: "ready" } as never,
     });
     await renderJobs();
-    expect(await screen.findByText("You’re ready to drive. Start your trip from Home.")).toBeTruthy();
-    await fireEvent.press(screen.getByRole("link", { name: "Go to Home →" }));
+    expect(await screen.findByText("You’re ready to drive. Start your trip on the Home tab.")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("link", { name: "Go to the Home tab →" }));
     expect(await screen.findByText("route:Portal/Home")).toBeTruthy();
   });
 

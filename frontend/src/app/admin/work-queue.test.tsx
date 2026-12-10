@@ -104,7 +104,7 @@ describe("work sources", () => {
     expect(queryFor("/admin/complaints")).toMatchObject({ queue: "with_operations" });
     expect(await result!.items[0]!.describe()).toEqual({
       name: "Wuse lunch",
-      reason: "Cancellation asked · Marula Foods",
+      reason: "From Marula Foods",
       href: "/admin/campaigns/c1?request=m1",
     });
   });

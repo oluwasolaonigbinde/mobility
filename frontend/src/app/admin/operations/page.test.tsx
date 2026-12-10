@@ -113,7 +113,7 @@ it("lists what needs Operations with a filter per list, and job problems apart f
   const chips = within(screen.getByRole("navigation", { name: "To do" }));
   expect(chips.getByRole("link", { name: /All/ })).toHaveTextContent("3");
   expect(chips.queryByRole("link", { name: /Change requests/ })).toBeNull();
-  expect(chips.getByRole("link", { name: /Jobs to start/ })).toHaveAttribute(
+  expect(chips.getByRole("link", { name: /Jobs ready to start/ })).toHaveAttribute(
     "href",
     "/admin/operations?source=jobs_to_start",
   );
@@ -174,5 +174,7 @@ it("lists an advertiser's cancellation request as Operations' to decide, opening
     "href",
     "/admin/campaigns/c3?request=m1",
   );
-  expect(screen.getByText(/Cancellation asked · Lagoon Fitness/)).toBeVisible();
+  // The type says Cancellation; the line says only who asked.
+  expect(screen.getByText("From Lagoon Fitness")).toHaveClass("staff-sub");
+  expect(screen.queryByText(/Cancellation asked/)).toBeNull();
 });

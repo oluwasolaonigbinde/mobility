@@ -1372,7 +1372,7 @@ time think? A status states a fact and never repeats the button beside it. One
 idea has one word everywhere. A page holds only what its name says. A list
 shows the event's date, not a count of days. The Inbox uses Open, Waiting and
 Closed on every row, one Status dropdown for every type, the day received and
-one action, View. Cars is only the list of cars; an active car whose approval
+one action, View; conversations with drivers and companies are called Messages. Cars is only the list of cars; an active car whose approval
 has ended shows Approval expired. A job is one car on one campaign: offers,
 jobs to start, running jobs, cars not driving for seven days or more and jobs
 whose car approval expired are one Jobs page under Operations, and Tracking is

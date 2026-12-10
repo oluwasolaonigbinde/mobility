@@ -36,9 +36,9 @@ const LISTS = {
     counted: true,
   },
   to_start: {
-    label: "To start",
+    label: "Ready to start",
     query: { attention: "jobs_to_start" },
-    empty: "No jobs waiting to start.",
+    empty: "No jobs are ready to start.",
     counted: true,
   },
   running: { label: "Running", query: { scope: "running" }, empty: "No jobs running." },
@@ -80,10 +80,12 @@ function rowState(job: Job, list: List, readiness: Readiness | undefined, now: D
   const flag = job.activity_flags?.find(
     (item) => item.flag_type === "inactivity" && item.status === "open",
   );
+  // A job on a paused campaign says so first (D187), keeping its own second line.
+  const paused = job.status === "active" && job.campaign?.status === "paused";
   if (list === "not_driving" || (job.status === "active" && flag)) {
     const drove = waitingFor(flag?.last_verified_activity_at, now);
     return {
-      chip: "Not driving",
+      chip: paused ? "Campaign paused" : "Not driving",
       tone: "gold",
       line: drove ? `Last drove ${drove.toLowerCase()} ago` : "Not driven since the job started",
       action: "remove",
@@ -111,7 +113,10 @@ function rowState(job: Job, list: List, readiness: Readiness | undefined, now: D
   }
   if (job.status === "active") {
     const since = shortDay(job.activated_at);
-    return { chip: "Running", tone: "green", line: since ? `Since ${since}` : undefined };
+    const line = since ? `Since ${since}` : undefined;
+    return paused
+      ? { chip: "Campaign paused", tone: "gold", line }
+      : { chip: "Running", tone: "green", line };
   }
   return { chip: "Ended" };
 }
@@ -136,13 +141,13 @@ export default async function JobsPage({
       .then(({ data }) => data)
       .catch(adminValueFailure);
   const listed = read(LISTS[list].query, PAGE, offset, q);
-  // The counts in the Status labels count every such job, whatever the search.
+  // The counts in the Status labels count the jobs each choice would list, with the search.
   const counted = (Object.keys(LISTS) as List[]).filter(
     (id) => "counted" in LISTS[id] && LISTS[id].counted,
   );
   const [page, ...totals] = await Promise.all([
     listed,
-    ...counted.map((id) => (id === list && !q ? listed : read(LISTS[id].query, 1, 0))),
+    ...counted.map((id) => (id === list ? listed : read(LISTS[id].query, 1, 0, q))),
   ]);
   const count = new Map(counted.map((id, index) => [id, countFigure(totals[index]?.total)]));
 

@@ -71,11 +71,18 @@ async def staff_enquiries(
             )
         )
     total = await session.scalar(select(func.count()).select_from(CampaignEnquiry).where(*filters))
+    # Added or closed enquiries by when each was added or closed (the Inbox's
+    # Closed list); new ones by when they came in.
+    at = CampaignEnquiry.created_at
+    order = at.asc() if oldest_first else at.desc()
+    if status != "new":
+        finished = func.coalesce(CampaignEnquiry.converted_at, CampaignEnquiry.closed_at)
+        order = (finished.asc() if oldest_first else finished.desc()).nulls_last()
     rows = await session.scalars(
         select(CampaignEnquiry)
         .where(*filters)
         .order_by(
-            CampaignEnquiry.created_at.asc() if oldest_first else CampaignEnquiry.created_at.desc(),
+            order,
             CampaignEnquiry.id.desc(),
         )
         .limit(limit)

@@ -98,7 +98,7 @@ export function jobCardState({
     sentence = `Next, send ${policy.required_views.length} photos of the advert on your car.`;
   else if (a.status === "accepted")
     sentence = "Your photos are approved. Terrax Media will confirm when to start.";
-  else if (readyToDrive) sentence = "You’re ready to drive. Start your trip from Home.";
+  else if (readyToDrive) sentence = "You’re ready to drive. Start your trip on the Home tab.";
   return { sentence, readyToDrive };
 }
 

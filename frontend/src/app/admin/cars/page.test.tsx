@@ -110,7 +110,7 @@ it("reads the expired approvals as cars, from the car list", async () => {
 it("says when no active car's approval has expired", async () => {
   mocks.routes[VEHICLES] = { items: [], total: 0 };
   await page({ status: "expired" });
-  expect(screen.getByText("No active car's approval has expired.")).toBeVisible();
+  expect(screen.getByText("No car's approval has expired.")).toBeVisible();
 });
 
 it("lists cars whose approval ends in 14 days in the same columns", async () => {
@@ -187,6 +187,68 @@ it("shows each car's job: since when, not started yet, or a dash", async () => {
   expect(rows[1]).toHaveTextContent("In review");
   expect(within(rows[2]!).getByText("Unknown")).toBeVisible();
   expect(within(rows[2]!).queryByRole("link", { name: /Wuse|Garki/ })).toBeNull();
+});
+
+it("says Approval expired for a car the expiry check moved back to pending, unless its new documents are in review", async () => {
+  const past = "2020-01-01T00:00:00Z";
+  const lapsed = { ...car, id: "v1", status: "pending", approval_valid_until: past };
+  const resent = {
+    ...car,
+    id: "v2",
+    plate_number: "ABJ-714",
+    status: "pending",
+    approval_valid_until: past,
+  };
+  mocks.get.mockImplementation(
+    async (_path: string, options: { params: { query: Record<string, unknown> } }) =>
+      options.params.query.status === "pending"
+        ? { data: { items: [resent], total: 1 } }
+        : { data: { items: [lapsed, resent], total: 2 } },
+  );
+  await page({ status: "expired" });
+  const [first, second] = within(screen.getByRole("table", { name: "Cars" }))
+    .getAllByRole("row")
+    .slice(1);
+  expect(within(first!).getByText("Approval expired")).toHaveClass("staff-chip");
+  expect(within(second!).getByText("In review")).toHaveClass("staff-chip");
+});
+
+it("says In review only for a car the In review filter lists; another pending car waits for documents", async () => {
+  const ready = { ...car, id: "v1", status: "pending", current_job: null };
+  const notReady = {
+    ...car,
+    id: "v2",
+    plate_number: "ABJ-714",
+    status: "pending",
+    current_job: null,
+  };
+  mocks.get.mockImplementation(
+    async (_path: string, options: { params: { query: Record<string, unknown> } }) =>
+      options.params.query.status === "pending"
+        ? { data: { items: [ready], total: 1 } }
+        : { data: { items: [ready, notReady], total: 2 } },
+  );
+  await page({ q: "A" });
+  expect(mocks.get).toHaveBeenCalledWith(VEHICLES, {
+    params: { query: { q: "A", status: "pending", limit: 100, offset: 0 } },
+  });
+  const [first, second] = within(screen.getByRole("table", { name: "Cars" }))
+    .getAllByRole("row")
+    .slice(1);
+  expect(within(first!).getByText("In review")).toHaveClass("staff-chip");
+  expect(within(second!).getByText("Waiting for documents")).toHaveClass("staff-chip");
+  expect(second!.querySelector(".staff-chip")).not.toHaveAttribute("data-tone");
+
+  // Not knowing (the ready list failed), the chip keeps the car's status.
+  document.body.innerHTML = "";
+  mocks.get.mockImplementation(
+    async (_path: string, options: { params: { query: Record<string, unknown> } }) => {
+      if (options.params.query.status === "pending") throw new Error("offline");
+      return { data: { items: [notReady], total: 1 } };
+    },
+  );
+  await page();
+  expect(screen.getByText("In review", { selector: ".staff-chip" })).toBeVisible();
 });
 
 it("filters by status and search, and says when none match", async () => {

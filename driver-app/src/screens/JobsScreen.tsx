@@ -211,7 +211,7 @@ function JobCard({ a, view, reload }: { a: DriverAssignment; view: Ready; reload
       />
       {readyToDrive ? (
         <Button
-          title="Go to Home →"
+          title="Go to the Home tab →"
           size="large"
           accessibilityRole="link"
           style={styles.gap4}

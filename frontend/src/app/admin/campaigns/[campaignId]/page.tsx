@@ -616,16 +616,25 @@ async function CarsTab({
     {
       key: "status",
       header: "Job",
-      cell: (job) => (
-        <span className="flex flex-wrap gap-1.5">
-          {chip(JOB, job.status)}
-          {job.activity_flags?.some(
-            (flag) => flag.flag_type === "inactivity" && flag.status === "open",
-          ) ? (
-            <Chip tone="red">Not driving 7+ days</Chip>
-          ) : null}
-        </span>
-      ),
+      cell: (job) => {
+        const quiet = job.activity_flags?.some(
+          (flag) => flag.flag_type === "inactivity" && flag.status === "open",
+        );
+        // A running job on a paused campaign reads Campaign paused (D187), not Running.
+        if (job.status === "active" && campaign.status === "paused")
+          return (
+            <>
+              <Chip tone="gold">Campaign paused</Chip>
+              {quiet ? <span className="staff-sub">Not driving 7+ days</span> : null}
+            </>
+          );
+        return (
+          <span className="flex flex-wrap gap-1.5">
+            {chip(JOB, job.status)}
+            {quiet ? <Chip tone="red">Not driving 7+ days</Chip> : null}
+          </span>
+        );
+      },
     },
     // Only when some car on this page has a trip under review (or the count failed to load).
     ...(!flags || (page?.items ?? []).some((job) => flagsByJob.has(job.id))

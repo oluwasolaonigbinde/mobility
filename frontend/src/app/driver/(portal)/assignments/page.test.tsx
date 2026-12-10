@@ -212,6 +212,49 @@ describe("DriverAssignmentsPage history availability", () => {
     expect(screen.queryByText(/checks you're still ready/)).not.toBeInTheDocument();
     expect(screen.queryByText(/authority|PWA|independent admin/i)).not.toBeInTheDocument();
   });
+  it("sends a driver ready to drive to the Home tab, named as a tab, not a house", async () => {
+    const job = {
+      id: "00000000-0000-4000-8000-000000000020",
+      campaign_id: "00000000-0000-4000-8000-000000000021",
+      status: "active",
+      offered_at: "2026-09-01T09:00:00Z",
+      offer_terms: null,
+      campaign: { name: "Abuja live" },
+      vehicle: { plate_number: "ABC-125", vehicle_type: "sedan" },
+    };
+    mocks.get.mockImplementation(async (path?: string) => {
+      if (path === "/api/v1/driver/campaign-assignments/active")
+        return { data: { assignment: job, photo_status: "ready" } };
+      if (path === "/api/v1/driver/campaign-assignments") return { data: { items: [job] } };
+      if (path === "/api/v1/driver/installation-evidence/policy")
+        return { data: { required_views: ["front"], evidence_validity_hours: 168 } };
+      if (path === "/api/v1/driver/campaign-assignments/{assignment_id}/installation-evidence")
+        return {
+          data: {
+            items: [
+              {
+                id: "e1",
+                status: "approved",
+                approved_until: null,
+                submitted_at: "2026-09-02T09:00:00Z",
+                photos: [],
+              },
+            ],
+          },
+        };
+      throw new Error(`Unexpected request: ${path}`);
+    });
+
+    render(await DriverAssignmentsPage({}));
+
+    expect(
+      screen.getByText("You’re ready to drive. Start your trip on the Home tab."),
+    ).toBeVisible();
+    expect(screen.getByRole("link", { name: "Go to the Home tab →" })).toHaveAttribute(
+      "href",
+      "/driver",
+    );
+  });
   it("lists the accepted terms in words without the fingerprint or raw JSON (D38c)", async () => {
     mockJobs([
       {

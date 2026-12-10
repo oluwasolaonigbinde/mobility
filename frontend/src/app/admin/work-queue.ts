@@ -48,6 +48,9 @@ function task(
     describe: async () => ({ name: present(name), reason, href }),
   };
 }
+/** "From company" when the name shown does not already say who asked; otherwise nothing. */
+const askedBy = (name: string, party: string) =>
+  name.toLowerCase().includes(party.toLowerCase()) ? "" : `From ${party}`;
 /** "What · company", leaving the company out when the campaign's own name already says it. */
 const forCompany = (what: string, name: string, company: string | null | undefined) => {
   const shown = present(company);
@@ -192,7 +195,8 @@ export const sources: Source[] = [
         r.submitted_at ?? r.created_at,
         "Submitted",
         r.name,
-        "Campaign to decide",
+        // The row's type (Approval) already says what it is; the name is all it adds.
+        "",
         `/admin/campaigns/${r.id}`,
       ),
   ),
@@ -318,7 +322,7 @@ export const sources: Source[] = [
         r.created_at,
         "Asked",
         present(r.reference_label ?? r.party_name),
-        `Cancellation asked · ${present(r.party_name)}`,
+        askedBy(present(r.reference_label ?? r.party_name), present(r.party_name)),
         `/admin/campaigns/${present(r.campaign_id)}?request=${r.id}`,
       ),
   ),
@@ -366,7 +370,8 @@ export const sources: Source[] = [
         r.created_at,
         "Requested",
         present(r.campaign_name),
-        "Change request",
+        // The row's type (Change) already says what it is.
+        "",
         `/admin/campaigns/${r.campaign_id}?tab=changes`,
       ),
   ),

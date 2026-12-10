@@ -128,9 +128,9 @@ it("gives every row its status chip and says what the chip alone does not", asyn
   const [applied, suspendedApplicant, suspended, approved, available] = screen
     .getAllByRole("row")
     .slice(1);
-  // The date keeps its word on a phone row, where column names are hidden.
+  // Every read answers with these rows here, so the applicant is on the review list.
   expect(within(applied!).getByText("Applied", { selector: ".staff-chip" })).toBeVisible();
-  expect(within(applied!).getByText("Since Fri 20 Nov")).toHaveClass("staff-sub");
+  expect(within(applied!).getByText("Ready for review")).toHaveClass("staff-sub");
   // Suspended while the application is still open: the stronger state is the chip.
   expect(
     within(suspendedApplicant!).getByText("Suspended", { selector: ".staff-chip" }),
@@ -145,6 +145,82 @@ it("gives every row its status chip and says what the chip alone does not", asyn
   // A setup link is offered only to the approved driver still waiting for one.
   expect(screen.getAllByRole("button", { name: /link/ })).toHaveLength(1);
   expect(within(approved!).getByRole("button", { name: "Resend link" })).toBeVisible();
+});
+
+it("says what each applicant's application waits for, from the review lists", async () => {
+  const applicant = { ...driver, stage: "applied", login_status: "invited", account_setup: null };
+  mocks.get.mockImplementation(
+    async (path: string, options: { params: { query: Record<string, unknown> } }) => {
+      const { review } = options.params.query;
+      if (path === "/api/v1/admin/vehicles")
+        return { data: { items: [{ id: "v1", driver_profile_id: "d3" }], total: 1 } };
+      if (review === "person") return { data: { items: [{ id: "d1" }], total: 1 } };
+      if (review === "bank_check") return { data: { items: [{ id: "d2" }], total: 1 } };
+      return {
+        data: {
+          items: [
+            { ...applicant, id: "d1", full_name: "Ada Obi" },
+            { ...applicant, id: "d2", full_name: "Bo Eze" },
+            { ...applicant, id: "d3", full_name: "Chi Uba" },
+            { ...applicant, id: "d4", full_name: "Dayo Ade" },
+          ],
+          total: 4,
+        },
+      };
+    },
+  );
+  render(await page({ q: "a" }));
+  expect(mocks.get).toHaveBeenCalledWith("/api/v1/admin/drivers", {
+    params: { query: { stage: "applied", review: "person", q: "a", limit: 100, offset: 0 } },
+  });
+  expect(mocks.get).toHaveBeenCalledWith("/api/v1/admin/vehicles", {
+    params: { query: { status: "pending", limit: 100, offset: 0 } },
+  });
+  const [ready, bank, car, driverDocs] = screen.getAllByRole("row").slice(1);
+  expect(within(ready!).getByText("Ready for review")).toHaveClass("staff-sub");
+  expect(within(bank!).getByText("Waiting for Finance's bank check")).toBeVisible();
+  expect(within(car!).getByText("Car ready for review")).toBeVisible();
+  expect(within(driverDocs!).getByText("Waiting for the driver's documents")).toBeVisible();
+});
+
+it("keeps the applied date when the review lists can't say where an application stands", async () => {
+  const applicant = { ...driver, stage: "applied", login_status: "invited", account_setup: null };
+  mocks.get.mockImplementation(
+    async (path: string, options: { params: { query: Record<string, unknown> } }) => {
+      if (path === "/api/v1/admin/vehicles") return { data: { items: [], total: 140 } };
+      if (options.params.query.review) return { data: { items: [], total: 0 } };
+      return { data: { items: [applicant], total: 1 } };
+    },
+  );
+  render(await page({}));
+  expect(screen.getByText("Since Fri 20 Nov")).toHaveClass("staff-sub");
+  expect(screen.queryByText("Waiting for the driver's documents")).toBeNull();
+});
+
+it("says why an approved driver can't take jobs when the row tells", async () => {
+  mocks.get.mockResolvedValue({
+    data: {
+      items: [
+        { ...driver, id: "d1", stage: "other", login_status: "suspended" },
+        {
+          ...driver,
+          id: "d2",
+          stage: "other",
+          login_status: "active",
+          onboarding_status: "pending",
+        },
+        { ...driver, id: "d3", stage: "other", login_status: "active" },
+      ],
+      total: 3,
+    },
+  });
+  render(await page({}));
+  const [login, papers, unknown] = screen.getAllByRole("row").slice(1);
+  expect(within(login!).getByText("Can't take jobs")).toHaveClass("staff-chip");
+  expect(login!.querySelector(".staff-chip")).not.toHaveAttribute("data-tone", "red");
+  expect(within(login!).getByText("Login turned off")).toHaveClass("staff-sub");
+  expect(within(papers!).getByText("Documents or car not currently approved")).toBeVisible();
+  expect(unknown!.querySelector(".staff-sub")).toBeNull();
 });
 
 it("shows Not approved as the chip when the profile was refused but the stage says otherwise", async () => {

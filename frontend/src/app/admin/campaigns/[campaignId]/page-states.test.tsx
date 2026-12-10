@@ -252,6 +252,21 @@ it("counts several trips under review without a link, and marks a car not drivin
   expect(screen.queryByRole("columnheader", { name: "Action" })).toBeNull();
 });
 
+it("shows a running job on a paused campaign as Campaign paused, not Running or a red not-driving chip", async () => {
+  setup([], { status: "paused" });
+  routes["/api/v1/admin/campaign-assignments"] = {
+    items: [job({ activity_flags: [{ flag_type: "inactivity", status: "open" }] })],
+    total: 1,
+  };
+  await page({ tab: "cars" });
+  const [row] = within(screen.getByRole("table", { name: "Cars on this campaign" }))
+    .getAllByRole("row")
+    .slice(1);
+  expect(within(row!).getByText("Campaign paused", { selector: ".staff-chip" })).toBeVisible();
+  expect(within(row!).getByText("Not driving 7+ days", { selector: ".staff-sub" })).toBeVisible();
+  expect(within(row!).queryByText("Running")).toBeNull();
+});
+
 it("says trips under review are unavailable when the flags cannot be read", async () => {
   setup();
   routes["/api/v1/admin/campaign-assignments"] = { items: [job()], total: 1 };

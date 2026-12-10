@@ -14,7 +14,7 @@ export const oldestFirst = (a: Row, b: Row) =>
   Date.parse(a.at) - Date.parse(b.at) || a.key.localeCompare(b.key);
 
 /**
- * Money out mixes drivers' payments, payout alerts and bank checks: each row says which
+ * Driver payouts work mixes drivers' payments, payout alerts and bank checks: each row says which
  * kind it is. An automatic run's problem is dated, so it reads as past, not as automatic
  * payouts being off now.
  */
@@ -66,3 +66,31 @@ export const ledger: Column<Row>[] = [
       ),
   },
 ];
+
+/** How each funding kind's reason starts: its chip on the Funding tab already says it. */
+const FUNDING_LEAD: Record<string, string> = {
+  to_fund: "Funding to approve",
+  budget_paused: "Paused by budget",
+  changes_funding: "Change waiting for funding",
+};
+/** A funding row's reason after its kind: "Pay in advance", a company, or nothing. */
+const fundingDetail = (row: Row) => {
+  const lead = FUNDING_LEAD[row.source];
+  if (!lead || !row.reason.startsWith(lead)) return row.reason;
+  return row.reason.slice(lead.length).replace(/^ · /, "");
+};
+
+/**
+ * The Funding tab's ledger: the chosen chip names the kind, so each row says only what
+ * follows it ("Pay in advance"), and the column goes when no row has anything more to say.
+ */
+export function fundingLedger(rows: Row[]): Column<Row>[] {
+  const details = rows.some((row) => fundingDetail(row));
+  return ledger.flatMap((column) =>
+    column.key !== "what"
+      ? [column]
+      : details
+        ? [{ ...column, header: "Details", cell: (row: Row) => fundingDetail(row) || NONE }]
+        : [],
+  );
+}

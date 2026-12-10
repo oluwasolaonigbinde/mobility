@@ -138,7 +138,7 @@ export async function restartCampaignAction(form: FormData): Promise<ActionResul
   }
   refresh(parsed.data.campaign_id);
   revalidatePath("/admin/finance");
-  return { done: "Campaign restarted" };
+  return { done: "Campaign resumed" };
 }
 
 const cancelSchema = reasonSchema.extend({ client_request_id: uuid });

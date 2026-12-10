@@ -7,7 +7,7 @@ import { sourceCount, type readSourceCounts } from "@/lib/staff/counts";
 import { offsetOf, oneOf } from "@/lib/staff/query";
 import { WORK_SOURCES } from "@/lib/staff/workspaces";
 import { readQueueSource } from "../../work-queue";
-import { describe, ledger, type Row } from "../ledger";
+import { describe, fundingLedger, type Row } from "../ledger";
 import { FUNDING_VIEWS, paymentsHref, type PaymentQuery } from "./query";
 
 const PAGE = 25;
@@ -71,7 +71,7 @@ export async function Funding({
             rowKey={(row) => row.key}
             stack="rows"
             empty={<Empty>{EMPTY[view.value]}</Empty>}
-            columns={ledger}
+            columns={fundingLedger(rows)}
           />
         )}
       </section>

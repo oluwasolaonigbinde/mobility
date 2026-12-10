@@ -148,7 +148,7 @@ it("links open complaints for staff who handle them, and only counts them for ot
   mocks.routes["/api/v1/admin/complaints"] = { items: [], total: 2 };
   document.body.innerHTML = "";
   await page();
-  expect(detail("Open complaints")).toHaveTextContent("2");
+  expect(detail("Open messages")).toHaveTextContent("2");
   expect(screen.queryByRole("link", { name: "2" })).toBeNull();
 });
 
@@ -156,7 +156,7 @@ it("says complaints are unavailable when that read fails, and shows no job panel
   setup();
   mocks.routes["/api/v1/admin/complaints"] = new Error("offline");
   await page();
-  expect(detail("Open complaints")).toHaveTextContent("Unavailable");
+  expect(detail("Open messages")).toHaveTextContent("Unavailable");
   expect(screen.queryByRole("region", { name: "Current job" })).toBeNull();
 });
 
@@ -393,8 +393,22 @@ it("lists jobs with Withdraw or Remove only on open ones, for staff who manage j
       },
       // A running job on a campaign past its end date: the read says finished.
       { id: "j3", campaign_id: "c3", status: "finished", campaign: { name: "Old Run" } },
+      // A running job on a paused campaign says the campaign is paused, not Running (D187).
+      {
+        id: "j4",
+        campaign_id: "c4",
+        status: "active",
+        campaign: { name: "Held Run", status: "paused" },
+        vehicle: { plate_number: "GWA-824-CN" },
+      },
+      {
+        id: "j5",
+        campaign_id: "c5",
+        status: "active",
+        campaign: { name: "Live Run", status: "active" },
+      },
     ],
-    total: 3,
+    total: 5,
   };
   await page({ tab: "jobs" });
   const table = within(screen.getByRole("table", { name: "Jobs" }));
@@ -410,6 +424,11 @@ it("lists jobs with Withdraw or Remove only on open ones, for staff who manage j
   expect(within(rows[1]!).queryByRole("button")).toBeNull();
   expect(within(rows[2]!).getByText("Ended")).toBeVisible();
   expect(within(rows[2]!).queryByRole("button")).toBeNull();
+  expect(within(rows[3]!).getByText("Campaign paused")).toBeVisible();
+  expect(within(rows[3]!).queryByText("Running")).toBeNull();
+  // A plate never wraps.
+  expect(within(rows[3]!).getByText("GWA-824-CN")).toHaveClass("whitespace-nowrap");
+  expect(within(rows[4]!).getByText("Running")).toBeVisible();
 });
 
 it("says there are no jobs, and that a failed jobs read is unavailable", async () => {
@@ -597,41 +616,46 @@ it("lists the driver's payments for every staff login, by status", async () => {
 });
 
 it.each([
-  ["sending", "Sent", "Nothing on its way.", "Not yet", "sent_at"],
+  ["", "Paid", "Nothing paid yet.", "—", "paid_at"],
+  ["sending", "Sent", "Nothing being sent.", "Not yet", "sent_at"],
   ["failed", "Failed", "No failed payments.", "—", "failed_at"],
-] as const)("filters payments to %s", async (status, header, empty, missing, dated) => {
-  setup();
-  await page({ tab: "payments", status });
-  expect(mocks.get).toHaveBeenCalledWith("/api/v1/admin/payout-lines", {
-    params: { query: { state: status, driver_profile_id: id, limit: 25, offset: 0 } },
-  });
-  expect(screen.getByText(empty)).toBeVisible();
-  expect(screen.getByRole("combobox", { name: "Show" })).toHaveValue(status);
-  cleanup();
-  const row = {
-    campaign_name: "Wuse Blitz",
-    trip_day: null,
-    currency: "NGN",
-    automatic: false,
-    by_name: null,
-    paid_at: null,
-    sent_at: null,
-    failed_at: null,
-  };
-  mocks.routes["/api/v1/admin/payout-lines"] = {
-    items: [
-      { ...row, id: "l1", amount: null },
-      { ...row, id: "l2", amount: "700.00", [dated]: "2026-11-22T10:00:00Z" },
-    ],
-    total: 2,
-  };
-  await page({ tab: "payments", status });
-  const rows = within(screen.getByRole("table", { name: "Payments" })).getAllByRole("row");
-  expect(rows[0]).toHaveTextContent(header);
-  // No date yet, no named payer and no amount each read plainly, never blank.
-  expect(rows[1]).toHaveTextContent(new RegExp(`Wuse Blitz.*${missing}.*—.*—`));
-  expect(rows[2]).toHaveTextContent(/Sun 22 Nov.*₦700\.00/);
-});
+] as const)(
+  "filters payments to %s (none: paid)",
+  async (status, header, empty, missing, dated) => {
+    setup();
+    await page({ tab: "payments", status });
+    expect(mocks.get).toHaveBeenCalledWith("/api/v1/admin/payout-lines", {
+      params: { query: { state: status || "paid", driver_profile_id: id, limit: 25, offset: 0 } },
+    });
+    // The empty list names the state shown.
+    expect(screen.getByText(empty)).toBeVisible();
+    expect(screen.getByRole("combobox", { name: "Show" })).toHaveValue(status);
+    cleanup();
+    const row = {
+      campaign_name: "Wuse Blitz",
+      trip_day: null,
+      currency: "NGN",
+      automatic: false,
+      by_name: null,
+      paid_at: null,
+      sent_at: null,
+      failed_at: null,
+    };
+    mocks.routes["/api/v1/admin/payout-lines"] = {
+      items: [
+        { ...row, id: "l1", amount: null },
+        { ...row, id: "l2", amount: "700.00", [dated]: "2026-11-22T10:00:00Z" },
+      ],
+      total: 2,
+    };
+    await page({ tab: "payments", status });
+    const rows = within(screen.getByRole("table", { name: "Payments" })).getAllByRole("row");
+    expect(rows[0]).toHaveTextContent(header);
+    // No date yet, no named payer and no amount each read plainly, never blank.
+    expect(rows[1]).toHaveTextContent(new RegExp(`Wuse Blitz.*${missing}.*—.*—`));
+    expect(rows[2]).toHaveTextContent(/Sun 22 Nov.*₦700\.00/);
+  },
+);
 
 it("pages through a long payment list, keeping the status", async () => {
   setup();

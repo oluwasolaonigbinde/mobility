@@ -309,13 +309,13 @@ describe("unsent payments and the automatic switch", () => {
     // Restarted between the page and the click: the server moved nothing and says why.
     mocks.post.mockRejectedValueOnce(refused("PAYOUT_AUTOMATIC_RELEASE_REQUIRES_PAUSE"));
     expect(await moveUnsentAction(form({ reason: "Provider down" }))).toEqual({
-      error: "Automatic payouts were restarted, so nothing was moved. Pause them first.",
+      error: "Automatic payouts were resumed, so nothing was moved. Pause them first.",
     });
   });
 
   it.each([
     ["pause", "/api/v1/admin/payouts/automatic/pause", "Automatic payouts paused"],
-    ["resume", "/api/v1/admin/payouts/automatic/resume", "Automatic payouts restarted"],
+    ["resume", "/api/v1/admin/payouts/automatic/resume", "Automatic payouts resumed"],
   ])("switches automatic payouts (%s)", async (intent, path, done) => {
     mocks.post.mockResolvedValue({ data: {} });
     expect(await switchAutomaticAction(form({ intent, reason: "Month end" }))).toEqual({ done });

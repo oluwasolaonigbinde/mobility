@@ -1,6 +1,7 @@
 import { ActionDialog, DialogField } from "@/components/staff/action-dialog";
 import { InfoDialog } from "@/components/staff/info-dialog";
 import { Facts } from "@/components/staff/review-layout";
+import { shortDay } from "@/lib/staff/format";
 import { recordContactAction } from "./actions";
 import { contactPurpose } from "./query";
 import type { Task } from "./sources";
@@ -16,10 +17,19 @@ export const outcomeWords = (value: string | null) =>
   OUTCOMES.find((item) => item.value === value)?.label ?? "Done";
 
 /**
- * View on a driver still to be called: who, the masked number and why, then (with the
- * right to record) what happened. Without the right it is the same facts and Close.
+ * View on a driver contact: who, the masked number and why. Still to be called, it then asks
+ * (with the right to record) what happened; finished, it shows the recorded outcome and when,
+ * read only. Without the right, or once finished, it is the facts and Close.
  */
-export function ContactView({ task, canRecord }: { task: Task; canRecord: boolean }) {
+export function ContactView({
+  task,
+  canRecord,
+  finished = false,
+}: {
+  task: Task;
+  canRecord: boolean;
+  finished?: boolean;
+}) {
   const name = task.driver_name ?? "driver";
   const label = (
     <>
@@ -34,10 +44,16 @@ export function ContactView({ task, canRecord }: { task: Task; canRecord: boolea
         { label: "Driver", value: task.driver_name },
         { label: "Phone", value: <span className="staff-num">{task.masked_phone}</span> },
         { label: "Why", value: contactPurpose(task.purpose) },
+        ...(finished
+          ? [
+              { label: "Outcome", value: outcomeWords(task.completion_outcome) },
+              { label: "Recorded", value: shortDay(task.completed_at) },
+            ]
+          : []),
       ]}
     />
   );
-  if (!canRecord)
+  if (!canRecord || finished)
     return (
       <InfoDialog label={label} title={title} className="staff-btn staff-btn-secondary">
         {facts}

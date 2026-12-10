@@ -185,7 +185,7 @@ def notification_feed_response(
 
 ALERT_VIEW_BY_DEPARTMENT = {
     StaffDepartment.FINANCE.value: "/admin/finance/payouts?tab=problems",
-    StaffDepartment.OPERATIONS.value: "/admin/operations",
+    StaffDepartment.OPERATIONS.value: "/admin/tracking",
     StaffDepartment.SUPER_ADMIN.value: "/admin/administration/system",
 }
 

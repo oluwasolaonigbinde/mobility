@@ -88,7 +88,7 @@ function JobCard({
       />
       {readyToDrive ? (
         <Link href="/driver" className="brand-action mt-4 w-full">
-          Go to Home →
+          Go to the Home tab →
         </Link>
       ) : null}
       {a.status === "active" ? (

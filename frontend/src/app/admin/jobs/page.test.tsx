@@ -143,20 +143,24 @@ it("offers six Status choices, counting the four that today's figures count", as
   ).toEqual([
     ["", "All current"],
     ["offer_sent", "Offer sent (26)"],
-    ["to_start", "To start (2)"],
+    ["to_start", "Ready to start (2)"],
     ["running", "Running"],
     ["not_driving", "Not driving 7+ days (3)"],
     ["car_approval_expired", "Car approval expired (1)"],
   ]);
   expect(select).toHaveValue("not_driving");
-  // The counts are read without the search; the list with it.
-  expect(mocks.get).toHaveBeenCalledWith(LIST, {
-    params: { query: { attention: "inactive_car", limit: 1, offset: 0 } },
-  });
+  // The counts are read with the search, so a count never opens an empty list; the chosen
+  // list counts itself.
   expect(mocks.get).toHaveBeenCalledWith(LIST, {
     params: { query: { attention: "inactive_car", q: "KJA", limit: 25, offset: 0 } },
   });
+  expect(mocks.get).not.toHaveBeenCalledWith(LIST, {
+    params: { query: { attention: "inactive_car", q: "KJA", limit: 1, offset: 0 } },
+  });
   expect(mocks.get).toHaveBeenCalledWith(LIST, {
+    params: { query: { scope: "open_offers", q: "KJA", limit: 1, offset: 0 } },
+  });
+  expect(mocks.get).not.toHaveBeenCalledWith(LIST, {
     params: { query: { scope: "open_offers", limit: 1, offset: 0 } },
   });
 });
@@ -174,12 +178,29 @@ it.each([
   });
 });
 
-it("reuses the chosen list for its own count when there is no search", async () => {
+it("reuses the chosen list for its own count", async () => {
   await page({ status: "to_start" });
   expect(mocks.get).not.toHaveBeenCalledWith(LIST, {
     params: { query: { attention: "jobs_to_start", limit: 1, offset: 0 } },
   });
-  expect(screen.getByRole("option", { name: "To start (2)" })).toBeVisible();
+  expect(screen.getByRole("option", { name: "Ready to start (2)" })).toBeVisible();
+});
+
+it("shows a running job on a paused campaign as Campaign paused, keeping its second line", async () => {
+  const pausedCampaign = { id: "c1", name: "Cedar Bay", status: "paused" };
+  lists.running = {
+    items: [
+      { ...base, campaign: pausedCampaign },
+      { ...quiet, campaign: pausedCampaign },
+    ],
+    total: 2,
+  };
+  await page({ status: "running" });
+  const [running, notDriving] = rows();
+  expect(cells(running!)[3]).toHaveTextContent("Campaign pausedSince Fri 20 Nov");
+  expect(cells(notDriving!)[3]).toHaveTextContent("Campaign pausedLast drove 9 days ago");
+  expect(screen.queryByText("Running", { selector: ".staff-chip" })).toBeNull();
+  expect(screen.queryByText("Not driving", { selector: ".staff-chip" })).toBeNull();
 });
 
 it("shows an offer as Offer sent, when it expires, and Withdraw offer as the next step", async () => {
@@ -281,7 +302,7 @@ it("says each list's empty state, and No jobs match for a search", async () => {
   const empties: [string, string][] = [
     ["", "No current jobs."],
     ["offer_sent", "No offers waiting for an answer."],
-    ["to_start", "No jobs waiting to start."],
+    ["to_start", "No jobs are ready to start."],
     ["running", "No jobs running."],
     ["not_driving", "Every car on a running job is driving."],
     ["car_approval_expired", "No running job has a car whose approval expired."],
@@ -323,12 +344,12 @@ it("keeps the search and status when paging", async () => {
 it("says a failed jobs read is unavailable, never an empty list, and drops a failed count", async () => {
   lists.jobs_to_start = new Error("offline");
   await page({ status: "to_start", offset: "25" });
-  expect(screen.queryByText("No jobs waiting to start.")).toBeNull();
+  expect(screen.queryByText("No jobs are ready to start.")).toBeNull();
   expect(screen.getByRole("link", { name: /Try again/ })).toHaveAttribute(
     "href",
     "/admin/jobs?status=to_start&offset=25",
   );
-  expect(screen.getByRole("option", { name: "To start" })).toBeVisible();
+  expect(screen.getByRole("option", { name: "Ready to start" })).toBeVisible();
 });
 
 it("names a job whose driver, car and campaign are missing with plain stand-ins", async () => {

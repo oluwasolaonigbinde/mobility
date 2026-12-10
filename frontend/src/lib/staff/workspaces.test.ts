@@ -71,6 +71,14 @@ describe("workspace menus", () => {
     expect(WORK_SOURCES.complaints!.href).toBe("/admin/customer-service?type=complaints");
     expect(WORK_SOURCES.disputes!.href).toBe("/admin/customer-service?type=disputes");
     expect(WORK_SOURCES.contacts!.href).toBe("/admin/customer-service?type=contact");
+    // A tracking alert opens Tracking, the page that lists it.
+    expect(WORK_SOURCES.tracking_alerts!.href).toBe("/admin/tracking");
+  });
+
+  it("names each source in the words its list uses", () => {
+    expect(WORK_SOURCES.campaigns!.label).toBe("Campaigns to approve");
+    expect(WORK_SOURCES.jobs_to_start!.label).toBe("Jobs ready to start");
+    expect(WORK_SOURCES.complaints!.label).toBe("Messages");
   });
 
   it("puts each kind on exactly one menu item, so a department's number is its items' sum", () => {

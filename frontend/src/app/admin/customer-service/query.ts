@@ -8,7 +8,7 @@ export const INBOX = "/admin/customer-service";
 
 /** The Type choices: each kind of work Customer Service answers, with its menu count's source. */
 export const INBOX_TYPES = [
-  { id: "complaints", label: "Complaints", source: "complaints" },
+  { id: "complaints", label: "Messages", source: "complaints" },
   { id: "disputes", label: "Trip disputes", source: "disputes" },
   { id: "contact", label: "Driver contact", source: "contacts" },
   { id: "enquiries", label: "Enquiries", source: "enquiries" },
@@ -60,7 +60,7 @@ export type InboxView = { q?: string; offset: number; status: InboxStatus } & (
 
 /**
  * The view an address asks for. A value the Inbox doesn't know falls back to the default;
- * a person or company named by a record page always means Complaints.
+ * a person or company named by a record page always means Messages.
  */
 export function inboxView(query: InboxQuery): InboxView {
   const q = searchOf(query.q);

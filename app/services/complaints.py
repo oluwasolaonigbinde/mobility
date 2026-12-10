@@ -900,14 +900,19 @@ async def list_staff_complaints(
     total = int(
         await session.scalar(select(func.count()).select_from(Complaint).where(*filters)) or 0
     )
+    # A resolved list is ordered by when each was resolved (the Inbox's Closed
+    # list); any other by its latest message.
+    at = Complaint.last_message_at
+    order = at.asc() if oldest_first else at.desc()
+    if ComplaintStatus.RESOLVED.value in (complaint_status, queue):
+        at = Complaint.resolved_at
+        order = (at.asc() if oldest_first else at.desc()).nulls_last()
     items = list(
         await session.scalars(
             select(Complaint)
             .where(*filters)
             .order_by(
-                Complaint.last_message_at.asc()
-                if oldest_first
-                else Complaint.last_message_at.desc(),
+                order,
                 Complaint.id.desc(),
             )
             .limit(limit)

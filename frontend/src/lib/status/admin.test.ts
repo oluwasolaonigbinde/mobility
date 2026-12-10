@@ -41,9 +41,9 @@ it("uses context-specific staff words without leaking internal keys", () => {
   expect(adminStatus("manual")).toBe("Manual approval");
   expect(adminStatus("open", "contact")).toBe("Needs contact");
   expect(adminStatus("completed", "contact")).toBe("Completed");
-  expect(adminStatus("open", "complaint")).toBe("Needs a reply");
-  expect(adminStatus("answered", "complaint")).toBe("Waiting on them");
-  expect(adminStatus("resolved", "complaint")).toBe("Resolved");
+  expect(adminStatus("open", "complaint")).toBe("Open");
+  expect(adminStatus("answered", "complaint")).toBe("Waiting on the customer");
+  expect(adminStatus("resolved", "complaint")).toBe("Closed");
   expect(adminStatus("queued", "report")).toBe("Being prepared");
   expect(adminStatus("processing", "report")).toBe("Being prepared");
   expect(adminStatus("ready", "report")).toBe("Ready");
