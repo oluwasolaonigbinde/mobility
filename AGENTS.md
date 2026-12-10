@@ -18,7 +18,7 @@ The one repository-wide instruction file. The nearest nested `AGENTS.md` (such a
 ## Environments
 
 - **Production** (the client and PM test there): terraxmedia.com (the Hetzner preview), the driver app's Expo Go channel and its APK pre-releases. Deploys there follow the approvals below; test state there is created only through the app's own screens. Deploy facts are in `docs/account-access.md`.
-- **Phone-only behaviour:** driver-app changes that touch networking, storage or native modules are checked in Expo Go or on an Android device before they're reported as fixed (the laptop's T3 Device hub). If no device is available, say so before building and report the change as unchecked on a phone.
+- **Phone-only behaviour:** driver-app changes that touch networking, storage or native modules are checked in Expo Go or on an Android device before they're reported as fixed (the laptop's T3 Device hub).
 
 ## Owner and client work
 
