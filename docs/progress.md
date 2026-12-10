@@ -42,8 +42,9 @@ two dependency-ready, write-disjoint slices are the baseline; a larger current
 capacity is valid only when the exact active slice set and disjoint-work
 justification below are recorded before dispatch. Its displayed current
 checkpoint is a controller pointer, not a claim that only one slice is ready.
-A slice becomes `COMPLETE` only after its own plan review, diff review,
-and named domain checkpoint have accepted evidence. Money, privacy, security,
+A slice becomes `COMPLETE` only after its diff review and named domain
+checkpoint have accepted evidence, plus a plan review when the slice is High
+or Large (the `delivery` skill's tiers). Money, privacy, security,
 client-device, deployment and other high-risk checkpoints receive specialist
 review before integration; one consolidated independent package review closes
 the owner-facing cycle.
