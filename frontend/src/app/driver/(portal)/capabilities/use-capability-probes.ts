@@ -231,7 +231,7 @@ export function useCapabilityProbes() {
       for (const task of [queueTask, locksTask, wakeTask, sessionTask, locationTask]) {
         await task().catch(() => undefined);
       }
-      return "Phone check finished.";
+      return "Phone settings check finished.";
     });
 
   return {

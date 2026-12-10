@@ -41,7 +41,7 @@ function wrap(name = "wrap.png", content = "artwork") {
 }
 
 function chooseReplacement(file: File | undefined) {
-  fireEvent.change(screen.getByLabelText("Replace artwork"), {
+  fireEvent.change(screen.getByLabelText(/^(Replace artwork|Upload this artwork again)$/), {
     target: { files: file ? [file] : [] },
   });
 }
@@ -56,18 +56,15 @@ describe("CreativeStatusActions", () => {
 
   afterEach(() => vi.unstubAllGlobals());
 
-  it.each([
-    ["pending_review", "With Terrax Media for review"],
-    ["approved", "Approved by Terrax Media"],
-  ])("shows %s artwork as read-only review state", (status, copy) => {
-    renderActions(status);
-    expect(screen.getByText(copy)).toBeInTheDocument();
+  it("shows artwork in review as read-only", () => {
+    renderActions("pending_review");
+    expect(screen.getByText("Terrax Media is checking it")).toBeInTheDocument();
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
     expect(screen.queryByLabelText("Replace artwork")).not.toBeInTheDocument();
   });
 
-  it("offers no mutation for artwork outside draft or rejected review states", () => {
-    const { container } = renderActions("archived");
+  it.each(["approved", "archived"])("offers no mutation for %s artwork", (status) => {
+    const { container } = renderActions(status);
     expect(container).toBeEmptyDOMElement();
   });
 

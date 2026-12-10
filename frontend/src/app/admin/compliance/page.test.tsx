@@ -74,16 +74,16 @@ it("merges every queue oldest first, without the Due column only trips have", as
     "Name",
     "Type",
     "Details",
-    "Waiting",
+    "Received",
   ]);
   const body = screen.getAllByRole("row").slice(1);
   expect(within(body[0]!).getByRole("link", { name: "Bola Ade" })).toHaveAttribute(
     "href",
     "/admin/compliance/trips/f1",
   );
-  expect(body[0]).toHaveTextContent("Suspicious trip");
+  expect(within(body[0]!).getAllByRole("cell")[1]).toHaveTextContent(/^Trip$/);
   expect(screen.queryByRole("columnheader", { name: "Due" })).toBeNull();
-  expect(screen.queryByText("2 days late")).toBeNull();
+  expect(screen.queryByText("Late", { selector: ".staff-chip" })).toBeNull();
   expect(screen.queryByRole("combobox", { name: "Due" })).toBeNull();
   expect(within(body[1]!).getByRole("link", { name: "Ada Obi" })).toBeVisible();
 });
@@ -92,7 +92,7 @@ it("shows Trips with its Due column and a Late filter read on the server (REQ-35
   render(await ReviewsPage({ searchParams: Promise.resolve({ kind: "trips" }) }));
   expect(mocks.read).toHaveBeenCalledWith("trips", 25, 0, false);
   expect(screen.getByRole("columnheader", { name: "Due" })).toBeInTheDocument();
-  expect(screen.getByText("2 days late")).toBeVisible();
+  expect(screen.getByText("Late", { selector: ".staff-chip" })).toBeVisible();
   expect(screen.getByRole("combobox", { name: "Type" })).toHaveValue("trips");
   expect(options("Due")).toEqual([
     ["", "All"],
@@ -103,7 +103,7 @@ it("shows Trips with its Due column and a Late filter read on the server (REQ-35
     "Name",
     "Type",
     "Details",
-    "Waiting",
+    "Received",
     "Due",
   ]);
 });
@@ -154,13 +154,14 @@ it("refuses staff outside Compliance", async () => {
   expect(mocks.read).not.toHaveBeenCalled();
 });
 
-it("says when each trip is due, how late it is, and nothing when it has no usable deadline", async () => {
+it("says when each trip is due, marks it Late once passed, and nothing without a usable deadline", async () => {
   const soon = new Date(Date.now() + 3 * day).toISOString();
+  const passed = ago(1.5);
   const trip = rows.trips![0] as Record<string, unknown>;
   mocks.read.mockImplementation(async () => ({
     items: [
       { ...trip, id: "f1", name: "Due soon", due: soon },
-      { ...trip, id: "f2", name: "One day late", due: ago(1.5) },
+      { ...trip, id: "f2", name: "One day late", due: passed },
       { ...trip, id: "f3", name: "Bad deadline", due: "not a date" },
       { ...trip, id: "f4", name: "No deadline", due: undefined, at: "not a date" },
     ],
@@ -172,10 +173,11 @@ it("says when each trip is due, how late it is, and nothing when it has no usabl
     return within(row).getAllByRole("cell");
   };
   expect(cells("Due soon").at(-1)).toHaveTextContent(`Due ${shortDay(soon)}`);
-  expect(cells("One day late").at(-1)).toHaveTextContent(/^1 day late$/);
+  expect(within(cells("Due soon").at(-1)!).queryByText("Late")).toBeNull();
+  expect(cells("One day late").at(-1)).toHaveTextContent(`Due ${shortDay(passed)}Late`);
   expect(cells("Bad deadline").at(-1)).toHaveTextContent(/^$/);
   expect(cells("No deadline").at(-1)).toHaveTextContent(/^$/);
-  // A row whose waiting time cannot be read shows a dash, not a made-up figure.
+  // A row whose received day cannot be read shows a dash, not a made-up day.
   expect(cells("No deadline").at(-2)).toHaveTextContent("—");
 });
 

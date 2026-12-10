@@ -19,6 +19,7 @@ vi.mock("@/lib/staff/counts", async (original) => ({
   readSourceCounts: async () => mocks.counts,
 }));
 
+import { shortDay } from "@/lib/staff/format";
 import { resolveServerTree } from "@/test/server-tree";
 import FinanceDashboard from "./page";
 
@@ -145,11 +146,11 @@ describe("Finance Dashboard", () => {
         : page([]);
     await open();
     const out = within(screen.getByRole("region", { name: /Money out/ }));
-    // A ledger: Name · What · Waiting · Amount, with no icons.
+    // A ledger: Name · What · Date · Amount, with no icons.
     expect(out.getAllByRole("columnheader").map((header) => header.textContent)).toEqual([
       "Name",
       "What",
-      "Waiting",
+      "Date",
       "Amount",
     ]);
     const rows = out.getAllByRole("row").slice(1);
@@ -158,7 +159,12 @@ describe("Finance Dashboard", () => {
         .getAllByRole("cell")
         .map((cell) => cell.textContent);
     // Each row says its kind in words.
-    expect(cells(rows[0]!)).toEqual(["Bola Ade", "Driver payment failed", "1 day", "₦8,000.00"]);
+    expect(cells(rows[0]!)).toEqual([
+      "Bola Ade",
+      "Driver payment failed",
+      `Returned ${shortDay(day(1))}`,
+      "₦8,000.00",
+    ]);
     expect(within(rows[0]!).getByRole("link", { name: "Bola Ade" })).toHaveAttribute(
       "href",
       "/admin/finance/payouts?tab=problems",
@@ -166,7 +172,7 @@ describe("Finance Dashboard", () => {
     expect(cells(rows[1]!)).toEqual([
       "Emeka Nwankwo",
       "Driver payment to send · New bank account",
-      "5 days",
+      `Since ${shortDay(day(5))}`,
       "₦10,000.00",
     ]);
     expect(within(rows[1]!).getByRole("link", { name: "Emeka Nwankwo" })).toHaveAttribute(
@@ -310,7 +316,7 @@ describe("Finance Dashboard", () => {
     expect(screen.getByRole("link", { name: "Clear" })).toHaveAttribute("href", "/admin/finance");
     const row = screen.getByRole("row", { name: /Marula Kitchens/ });
     expect(row).toHaveTextContent("₦50,000.00");
-    expect(row).toHaveTextContent("2 days");
+    expect(row).toHaveTextContent(`Approved ${shortDay(day(2))}`);
     expect(screen.queryByRole("region", { name: /Money out/ })).toBeNull();
   });
 

@@ -12,7 +12,8 @@ export const DRIVER_STAGE_WORDS: Record<Stage, string> = {
   on_a_job: "On a job",
   suspended: "Suspended",
   not_approved: "Not approved",
-  other: "Not available",
+  // An approved driver whose login is suspended or disabled: the only way into "other".
+  other: "Login turned off",
 };
 
 /** The tone of a driver's stage chip, the same on the drivers list and the driver page. */
@@ -22,6 +23,7 @@ export const DRIVER_STAGE_TONES: Partial<Record<Stage, ChipTone>> = {
   on_a_job: "green",
   suspended: "red",
   not_approved: "red",
+  other: "red",
 };
 
 /** The driver stages the client approved, shown the same on every page. */

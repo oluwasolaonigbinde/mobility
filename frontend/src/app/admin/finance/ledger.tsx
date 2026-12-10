@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { Column } from "@/components/staff/data-table";
-import { moneyFigure, shortDay, waitingFor } from "@/lib/staff/format";
+import { moneyFigure, shortDay } from "@/lib/staff/format";
 import { NONE } from "@/lib/staff/none";
 import type { QueueTask } from "../work-queue";
 
@@ -32,8 +32,8 @@ function what(row: Row): string {
   return row.reason;
 }
 
-/** One ledger for every money list: who, what, how long it has waited, and the amount. */
-export const ledger = (now: Date): Column<Row>[] => [
+/** One ledger for every money list: who, what, since when, and the amount. */
+export const ledger: Column<Row>[] = [
   {
     key: "name",
     header: "Name",
@@ -45,9 +45,14 @@ export const ledger = (now: Date): Column<Row>[] => [
   },
   { key: "what", header: "What", cell: what },
   {
-    key: "waiting",
-    header: "Waiting",
-    cell: (row) => <span className="staff-num">{waitingFor(row.at, now)}</span>,
+    // Each kind starts waiting at its own event: the cell names it with its day.
+    key: "date",
+    header: "Date",
+    cell: (row) => (
+      <span className="staff-num">
+        {row.event} {shortDay(row.at)}
+      </span>
+    ),
   },
   {
     key: "amount",

@@ -35,7 +35,7 @@ interface Common {
   /** The queue item to open after deciding. */
   after: string;
   canDecide: boolean;
-  /** Secondary actions (Reject applicant). */
+  /** Secondary actions (Don't approve an applicant). */
   more?: MoreItem[];
 }
 

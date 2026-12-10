@@ -206,7 +206,7 @@ export default async function CampaignDetailPage({
     else next = { label: "View campaign details", href: `${base}?details=quotation#quotation` };
   }
   if (artworkLocked && next.href.startsWith("/advertiser/campaigns/new"))
-    next = { label: "Ask Terrax to change it", href: `${base}#artwork-change` };
+    next = { label: "Ask Terrax Media to change it", href: `${base}#artwork-change` };
   return (
     <div className="animate-rise">
       <section className="portal-hero mb-6" aria-label="Next step">

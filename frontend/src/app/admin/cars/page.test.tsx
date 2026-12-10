@@ -82,7 +82,7 @@ it("offers the seven Status choices", async () => {
   ).toEqual([
     ["", "All"],
     ["active", "Active"],
-    ["pending", "Waiting for approval"],
+    ["pending", "In review"],
     ["expiring", "Approval ends in 14 days"],
     ["expired", "Approval expired"],
     ["suspended", "Suspended"],
@@ -184,7 +184,7 @@ it("shows each car's job: since when, not started yet, or a dash", async () => {
     .slice(1);
   expect(rows[0]).toHaveTextContent(/Since \w{3} 20 Nov/);
   expect(rows[1]).toHaveTextContent("Not started");
-  expect(rows[1]).toHaveTextContent("Waiting for approval");
+  expect(rows[1]).toHaveTextContent("In review");
   expect(within(rows[2]!).getByText("Unknown")).toBeVisible();
   expect(within(rows[2]!).queryByRole("link", { name: /Wuse|Garki/ })).toBeNull();
 });

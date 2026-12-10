@@ -188,7 +188,6 @@ async function WaitingList({
   const more = totals.filter(
     (item) => (item.total ?? 0) > shown.filter((row) => row.source === item.source).length,
   );
-  const now = new Date();
   return (
     <section aria-labelledby={id}>
       <h2 id={id} className="staff-section-title">
@@ -219,7 +218,7 @@ async function WaitingList({
             rowKey={(row) => row.key}
             empty={null}
             stack="rows"
-            columns={ledger(now)}
+            columns={ledger}
           />
         )}
         {rows && more.length ? (
@@ -260,7 +259,6 @@ async function OneSource({
     rows = adminValueFailure(error);
   }
   const href = (next: number) => `/admin/finance?source=${id}${next ? `&offset=${next}` : ""}`;
-  const now = new Date();
   return (
     <section aria-labelledby="one-source" className="mt-8">
       <div className="staff-section-head">
@@ -281,7 +279,7 @@ async function OneSource({
             rowKey={(row) => row.key}
             empty={<Empty>Nothing waiting.</Empty>}
             stack="rows"
-            columns={ledger(now)}
+            columns={ledger}
           />
         )}
       </div>

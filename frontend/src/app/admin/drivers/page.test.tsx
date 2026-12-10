@@ -131,10 +131,12 @@ it("gives every row its status chip and says what the chip alone does not", asyn
   // The date keeps its word on a phone row, where column names are hidden.
   expect(within(applied!).getByText("Applied", { selector: ".staff-chip" })).toBeVisible();
   expect(within(applied!).getByText("Since Fri 20 Nov")).toHaveClass("staff-sub");
+  // Suspended while the application is still open: the stronger state is the chip.
   expect(
-    within(suspendedApplicant!).getByText("Applied", { selector: ".staff-chip" }),
+    within(suspendedApplicant!).getByText("Suspended", { selector: ".staff-chip" }),
   ).toBeVisible();
-  expect(within(suspendedApplicant!).getByText("Suspended")).toHaveClass("staff-sub");
+  expect(within(suspendedApplicant!).getByText("Application still open")).toHaveClass("staff-sub");
+  expect(within(suspendedApplicant!).queryByText("Applied")).toBeNull();
   expect(within(suspended!).getByText("Suspended")).toHaveClass("staff-chip");
   expect(within(suspended!).queryByText(/Applied/)).toBeNull();
   expect(within(approved!).getByText("Link expired")).toBeVisible();
@@ -145,7 +147,7 @@ it("gives every row its status chip and says what the chip alone does not", asyn
   expect(within(approved!).getByRole("button", { name: "Resend link" })).toBeVisible();
 });
 
-it("says Not approved beneath when the login was refused but the stage says otherwise", async () => {
+it("shows Not approved as the chip when the profile was refused but the stage says otherwise", async () => {
   mocks.get.mockResolvedValue({
     data: {
       items: [{ ...driver, stage: "applied", onboarding_status: "rejected" }],
@@ -153,7 +155,10 @@ it("says Not approved beneath when the login was refused but the stage says othe
     },
   });
   render(await page({ status: "not_approved" }));
-  expect(within(screen.getByRole("table")).getByText("Not approved")).toHaveClass("staff-sub");
+  expect(within(screen.getByRole("table")).getByText("Not approved")).toHaveClass("staff-chip");
+  expect(within(screen.getByRole("table")).getByText("Application still open")).toHaveClass(
+    "staff-sub",
+  );
 });
 
 it("shows which campaign and car each driver is on, and since when", async () => {

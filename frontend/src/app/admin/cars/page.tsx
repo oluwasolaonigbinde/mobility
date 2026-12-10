@@ -20,7 +20,7 @@ type Car = components["schemas"]["AdminVehicleListResponse"]["items"][number];
 const PAGE = 25;
 const STATUS: Record<string, { label: string; tone?: ChipTone }> = {
   active: { label: "Active", tone: "green" },
-  pending: { label: "Waiting for approval", tone: "gold" },
+  pending: { label: "In review", tone: "gold" },
   suspended: { label: "Suspended", tone: "red" },
   inactive: { label: "Retired" },
 };
@@ -28,7 +28,7 @@ const STATUS: Record<string, { label: string; tone?: ChipTone }> = {
 const CHOICES: { value: string; label: string; empty: string }[] = [
   { value: "", label: "All", empty: "No cars yet." },
   { value: "active", label: "Active", empty: "No cars match." },
-  { value: "pending", label: "Waiting for approval", empty: "No cars match." },
+  { value: "pending", label: "In review", empty: "No cars match." },
   {
     value: "expiring",
     label: "Approval ends in 14 days",

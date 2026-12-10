@@ -186,8 +186,8 @@ function PhoneVerificationForPhone({ savedPhone }: { savedPhone: string }) {
           </p>
           <p className="text-muted mt-2 text-sm">
             Send it from your saved number. This code expires at{" "}
-            {challengeExpiryTime(challenge.expires_at)} Nigeria time (WAT). Terrax will record your
-            message to verify your phone.
+            {challengeExpiryTime(challenge.expires_at)} Nigeria time (WAT). Terrax Media will record
+            your message to verify your phone.
           </p>
           <Button
             variant="ghost"

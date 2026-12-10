@@ -72,7 +72,7 @@ type Tab = (typeof TABS)[number]["id"];
 const JOB: Record<string, { label: string; tone?: ChipTone }> = {
   offered: { label: "Offered", tone: "gold" },
   accepted: { label: "Accepted", tone: "gold" },
-  active: { label: "Active", tone: "green" },
+  active: { label: "Running", tone: "green" },
   declined: { label: "Declined" },
   expired: { label: "Expired" },
   cancelled: { label: "Cancelled" },
@@ -80,7 +80,7 @@ const JOB: Record<string, { label: string; tone?: ChipTone }> = {
 };
 const ARTWORK: Record<string, { label: string; tone?: ChipTone }> = {
   draft: { label: "Draft" },
-  pending_review: { label: "For review", tone: "gold" },
+  pending_review: { label: "In review", tone: "gold" },
   approved: { label: "Approved", tone: "green" },
   rejected: { label: "Changes asked", tone: "red" },
   archived: { label: "Archived" },
@@ -220,9 +220,9 @@ export default async function CampaignPage({
       },
     },
     restart: {
-      label: "Restart",
-      title: "Restart this campaign?",
-      confirmLabel: "Restart",
+      label: "Resume",
+      title: "Resume this campaign?",
+      confirmLabel: "Resume",
       action: restartCampaignAction,
       hidden: { campaign_id: campaignId },
       children: (
@@ -731,7 +731,7 @@ async function CarsTab({
               columns={columns}
               stack="rows"
               empty={
-                <Empty>{all ? "No cars yet." : "No cars offered, booked or on the job."}</Empty>
+                <Empty>{all ? "No cars yet." : "No cars offered, accepted or running."}</Empty>
               }
             />
             <div className="px-4 pb-4 sm:px-6">
@@ -982,7 +982,7 @@ async function ChangesTab({
             <ActionDialog
               label={label}
               variant={intent === "approve" ? "primary" : "secondary"}
-              title={`${label}?`}
+              title={funding && intent === "approve" ? "Apply this change now?" : `${label}?`}
               confirmLabel={label}
               tone={intent === "reject" ? "danger" : "primary"}
               action={decideChangeAction}
@@ -1002,14 +1002,14 @@ async function ChangesTab({
             <Panel
               key={change.id}
               title="Change request"
-              action={<Chip tone="gold">{funding ? "Waiting for funding" : "For decision"}</Chip>}
+              action={funding ? <Chip tone="gold">Waiting for funding</Chip> : undefined}
             >
               <CampaignChangeSummary change={change} currency={campaign.currency} />
               {canDecide ? (
                 <div className="flex flex-wrap justify-end gap-2 px-4 pb-4 sm:px-6">
                   {/* The server takes a rejection while the change waits for funding too. */}
                   {decide("reject", "Reject change")}
-                  {decide("approve", funding ? "Retry approved change" : "Approve change")}
+                  {decide("approve", funding ? "Apply now funding is in" : "Approve change")}
                 </div>
               ) : null}
             </Panel>

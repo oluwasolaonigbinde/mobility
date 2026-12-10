@@ -180,7 +180,7 @@ describe("Companies", () => {
     ).toEqual([
       "All",
       "Needs an invite",
-      "Invite needed",
+      "No invite sent",
       "Invite sent",
       "Invite expired",
       "Active",
@@ -262,7 +262,7 @@ describe("Companies", () => {
       }),
     ).toHaveValue("old@wren.ng");
     const zed = directory.getByRole("row", { name: /Zed Paints/ });
-    expect(zed).toHaveTextContent("Invite needed");
+    expect(zed).toHaveTextContent("No invite sent");
     fireEvent.click(within(zed).getByRole("button", { name: "Send invite" }));
     expect(
       within(screen.getByRole("dialog", { name: "Send invite" })).getByRole("textbox", {
@@ -295,7 +295,7 @@ describe("Companies", () => {
         }),
       ]);
     await open();
-    expect(screen.getByRole("row", { name: /Marula Foods/ })).toHaveTextContent("Invite needed");
+    expect(screen.getByRole("row", { name: /Marula Foods/ })).toHaveTextContent("No invite sent");
     expect(screen.queryByRole("button", { name: /Send invite/ })).toBeNull();
     expect(screen.queryByRole("columnheader", { name: "Action" })).toBeNull();
   });

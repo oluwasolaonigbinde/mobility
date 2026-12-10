@@ -30832,7 +30832,7 @@
     },
     "/api/v1/admin/manual-driver-contact-tasks": {
       "get": {
-        "description": "`q` matches the driver's name.",
+        "description": "`q` matches the driver's name. `completed_only` lists finished tasks only,\nnewest finished first.",
         "operationId": "admin_contact_tasks_api_v1_admin_manual_driver_contact_tasks_get",
         "parameters": [
           {
@@ -30902,6 +30902,16 @@
             "schema": {
               "default": false,
               "title": "Open Only",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "completed_only",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Completed Only",
               "type": "boolean"
             }
           },

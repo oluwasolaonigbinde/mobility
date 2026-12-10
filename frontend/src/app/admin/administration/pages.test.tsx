@@ -189,7 +189,7 @@ describe("Staff list", () => {
       ["active", "Active"],
       ["invited", "Invited"],
       ["suspended", "Suspended"],
-      ["disabled", "Disabled"],
+      ["disabled", "Turned off"],
     ]);
     expect(screen.getByRole("combobox", { name: "Status" })).toHaveValue("suspended");
     expect(screen.getByRole("link", { name: /Next/ })).toHaveAttribute(

@@ -107,7 +107,7 @@ describe("restartCampaignAction", () => {
     );
     expect(await restartCampaignAction(form({ campaign_id: id, reason: "Paid" }))).toEqual({
       error:
-        "Restart needs a new payment or a bigger budget since the pause, enough to cover what's booked.",
+        "Resuming needs a new payment or a bigger budget since the pause, enough to cover what's booked.",
     });
   });
 

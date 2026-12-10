@@ -42,12 +42,20 @@ function login(driver: Driver) {
   return "Not set up";
 }
 
+/**
+ * The stage the chip shows. A driver suspended or refused while their application is still
+ * open keeps the server stage "Applied": the stronger state is the chip, the stage the note.
+ */
+function shownStage(driver: Driver): Driver["stage"] {
+  if (driver.onboarding_status === "suspended") return "suspended";
+  if (driver.onboarding_status === "rejected") return "not_approved";
+  return driver.stage;
+}
+
 /** What the status chip alone does not say. */
 function statusNote(driver: Driver) {
-  // A login suspended or refused while its application is still open keeps the stage "Applied".
-  if (driver.onboarding_status === "suspended" && driver.stage !== "suspended") return "Suspended";
-  if (driver.onboarding_status === "rejected" && driver.stage !== "not_approved")
-    return "Not approved";
+  if (shownStage(driver) !== driver.stage && driver.stage === "applied")
+    return "Application still open";
   if (driver.stage === "applied") {
     const day = shortDay(driver.created_at);
     return day ? `Since ${day}` : null;
@@ -97,7 +105,9 @@ export default async function DriversPage({
         const note = statusNote(row);
         return (
           <span className="grid justify-items-start gap-1 max-sm:justify-items-end">
-            <Chip tone={DRIVER_STAGE_TONES[row.stage]}>{DRIVER_STAGE_WORDS[row.stage]}</Chip>
+            <Chip tone={DRIVER_STAGE_TONES[shownStage(row)]}>
+              {DRIVER_STAGE_WORDS[shownStage(row)]}
+            </Chip>
             {note ? <span className="staff-sub">{note}</span> : null}
           </span>
         );

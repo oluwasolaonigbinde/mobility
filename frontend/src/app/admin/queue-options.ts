@@ -76,7 +76,7 @@ export async function searchOperatorOptions(input: {
       items: data.items.map((v) => ({
         id: v.id,
         label: v.plate_number,
-        detail: [v.make, v.model, adminStatus(v.status)].filter(Boolean).join(" · "),
+        detail: [v.make, v.model, adminStatus(v.status, "vehicle")].filter(Boolean).join(" · "),
         unavailable:
           v.status === "active" && v.vehicle_type === "car"
             ? undefined

@@ -5,7 +5,7 @@ import { Pagination } from "@/components/ui/pagination";
 import { adminValueFailure } from "@/lib/api/admin-read";
 import { createApiClient } from "@/lib/api/client";
 import { getSessionToken } from "@/lib/auth/session";
-import { companyLine, shortDay, waitingFor } from "@/lib/staff/format";
+import { companyLine, shortDay } from "@/lib/staff/format";
 import { offsetOf } from "@/lib/staff/query";
 import { paymentsHref, type PaymentQuery } from "./query";
 
@@ -21,7 +21,6 @@ export async function Quotations({ query }: { query: PaymentQuery }) {
     .then(({ data }) => data)
     .catch(adminValueFailure);
   const href = (next: number) => paymentsHref({ tab: "quotations", offset: next });
-  const now = new Date();
   return (
     <>
       <section className="staff-surface" aria-label="Quotations to send">
@@ -63,17 +62,6 @@ export async function Quotations({ query }: { query: PaymentQuery }) {
                   <span className="staff-num">
                     <span className="sm:hidden">Requested </span>
                     {shortDay(row.requested_at)}
-                  </span>
-                ),
-              },
-              {
-                key: "waiting",
-                header: "Waiting",
-                align: "end",
-                cell: (row) => (
-                  <span className="staff-num">
-                    <span className="sm:hidden">Waiting </span>
-                    {waitingFor(row.requested_at, now)}
                   </span>
                 ),
               },

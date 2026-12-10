@@ -12,7 +12,7 @@ import { adminValueFailure } from "@/lib/api/admin-read";
 import { createApiClient } from "@/lib/api/client";
 import { getSessionToken } from "@/lib/auth/session";
 import { readSourceCounts, sourceCount } from "@/lib/staff/counts";
-import { countFigure, plural, runningCarsNote, shortDay, waitingFor } from "@/lib/staff/format";
+import { countFigure, plural, runningCarsNote, shortDay } from "@/lib/staff/format";
 import { sumSources, WORK_SOURCES } from "@/lib/staff/workspaces";
 import { readOldestAcross, readQueueSource, type QueueTask } from "../work-queue";
 
@@ -26,6 +26,14 @@ const SOURCES = [
   "jobs_to_start",
   "tracking_alerts",
 ] as const;
+/** Each row's type, in the words Campaigns > To decide uses for the same requests. */
+const TYPE: Record<string, string> = {
+  campaigns: "Approval",
+  changes: "Change",
+  cancellation_requests: "Cancellation",
+  jobs_to_start: "Job to start",
+  tracking_alerts: "Tracking alert",
+};
 const dayKey = new Intl.DateTimeFormat("en-CA", {
   timeZone: "Africa/Lagos",
   year: "numeric",
@@ -196,7 +204,7 @@ export default async function OperationsDashboard({
                 stack="rows"
                 empty={<Empty>Nothing to do.</Empty>}
                 columns={[
-                  { key: "kind", header: "Kind", cell: (row) => WORK_SOURCES[row.source]!.label },
+                  { key: "kind", header: "Type", cell: (row) => TYPE[row.source] },
                   {
                     key: "name",
                     header: "Campaign or driver",
@@ -209,13 +217,12 @@ export default async function OperationsDashboard({
                   },
                   { key: "what", header: "What", cell: (row) => row.reason },
                   {
-                    key: "waiting",
-                    header: "Waiting",
+                    // Each kind starts waiting at its own event: the cell names it with its day.
+                    key: "date",
+                    header: "Date",
                     cell: (row) => (
                       <span className="staff-num">
-                        <span className="sr-only">{row.event} </span>
-                        <span className="sm:hidden">Waiting </span>
-                        {waitingFor(row.at, now)}
+                        {row.event} {shortDay(row.at)}
                       </span>
                     ),
                   },
@@ -322,10 +329,10 @@ function NextWeek({
                   {campaign.name}
                 </Link>
                 <span className="staff-num text-muted">
-                  {/* Starting: the cars booked for it; ending: the cars on running jobs. */}
+                  {/* Starting: the cars accepted for it; ending: the cars on running jobs. */}
                   {kind === "Starts"
-                    ? `${plural(campaign.job_counts.accepted, "car", "cars")} booked`
-                    : plural(campaign.job_counts.running, "car", "cars")}
+                    ? `${plural(campaign.job_counts.accepted, "car", "cars")} accepted`
+                    : `${plural(campaign.job_counts.running, "car", "cars")} running`}
                 </span>
               </li>
             ))}

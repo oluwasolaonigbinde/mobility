@@ -1,6 +1,7 @@
 import { render, screen, within } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { ApiError } from "@/lib/api/errors";
+import { shortDay } from "@/lib/staff/format";
 
 type Route = { data: unknown } | Error;
 const mocks = vi.hoisted(() => ({
@@ -88,9 +89,9 @@ async function renderPage(searchParams: { source?: string; offset?: string } = {
   render(await TodayPage({ searchParams: Promise.resolve(searchParams) }));
 }
 
-it("merges the lists oldest first, breaking a tie by record, with each row's wait and link", async () => {
+it("merges the lists oldest first, breaking a tie by record, with each row's day and link", async () => {
   await renderPage();
-  // One table: Kind, Campaign or driver, What, Waiting.
+  // One table: Type, Campaign or driver, What, Date.
   const table = within(screen.getByRole("region", { name: "To do" })).getByRole("table", {
     name: "To do",
   });
@@ -98,18 +99,21 @@ it("merges the lists oldest first, breaking a tie by record, with each row's wai
     within(table)
       .getAllByRole("columnheader")
       .map((cell) => cell.textContent),
-  ).toEqual(["Kind", "Campaign or driver", "What", "Waiting"]);
+  ).toEqual(["Type", "Campaign or driver", "What", "Date"]);
   const rows = within(table).getAllByRole("row").slice(1);
   expect(rows.map((row) => within(row).getByRole("link").getAttribute("href"))).toEqual([
     "/admin/campaigns/c1",
     "/admin/campaigns/c9?tab=changes",
     "/admin/campaigns/c2",
   ]);
-  expect(rows[1]).toHaveTextContent("Change requests");
+  expect(within(rows[1]!).getAllByRole("cell")[0]).toHaveTextContent(/^Change$/);
   expect(rows[1]).toHaveTextContent("Lekki Lights");
-  expect(rows[1]).toHaveTextContent("Requested");
-  expect(rows[1]).toHaveTextContent("1 day");
-  expect(rows[2]).toHaveTextContent("5 hours");
+  // The day the row's wait began, with its event: never a running duration.
+  expect(within(rows[1]!).getAllByRole("cell")[3]).toHaveTextContent(
+    `Requested ${shortDay(ago(30))}`,
+  );
+  expect(within(rows[0]!).getAllByRole("cell")[0]).toHaveTextContent(/^Approval$/);
+  expect(rows[2]).not.toHaveTextContent(/\d+ (hours?|days?)\b/);
   // Every kind was read and nothing is cut off: no "oldest of" line.
   expect(screen.queryByText(/oldest of/)).toBeNull();
   // No "running jobs" note without a count.
@@ -291,9 +295,9 @@ it("groups starts and ends by day and leaves out dates outside the week", async 
   ).toEqual(["Abuja Ends", "Bida Starts"]);
   expect(later.getByText("Ends")).toBeVisible();
   expect(later.getByText("Starts")).toBeVisible();
-  // Ending: cars on running jobs; starting: the cars booked for it.
-  expect(later.getByText("1 car")).toBeVisible();
-  expect(later.getByText("0 cars booked")).toBeVisible();
+  // Ending: cars on running jobs; starting: the cars accepted for it.
+  expect(later.getByText("1 car running")).toBeVisible();
+  expect(later.getByText("0 cars accepted")).toBeVisible();
   expect(within(week).queryByText("Calabar Past")).toBeNull();
 });
 

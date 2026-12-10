@@ -12,6 +12,7 @@ vi.mock("@/lib/staff/counts", () => ({
   readSourceCounts: async () => ({ campaigns: 1, changes: 1 }),
 }));
 
+import { shortDay } from "@/lib/staff/format";
 import { resolveServerTree } from "@/test/server-tree";
 import CampaignsPage from "./page";
 
@@ -115,9 +116,9 @@ it("offers every status in staff words, the same words as the chips", async () =
     ["approved", "Approved"],
     ["active", "Active"],
     ["paused", "Paused"],
-    ["finished", "Finished"],
+    ["finished", "Ended"],
     ["cancelled", "Cancelled"],
-    ["rejected", "Not approved"],
+    ["rejected", "Changes asked"],
   ]);
 });
 
@@ -215,21 +216,20 @@ it("leaves To decide out for a login that decides neither campaigns nor changes"
   );
 });
 
-it("waits from the submitted time, not from when the draft was started", async () => {
+it("dates a campaign from when it was submitted, not from when the draft was started", async () => {
+  const submitted = new Date(Date.now() - 3 * 86_400_000).toISOString();
   get.mockImplementation(async (path: string) =>
     path.endsWith("/pending-review")
       ? {
           data: {
-            items: [
-              { ...campaign, submitted_at: new Date(Date.now() - 3 * 86_400_000).toISOString() },
-            ],
+            items: [{ ...campaign, submitted_at: submitted }],
             total: 1,
           },
         }
       : { data: { items: [], total: 0 } },
   );
   render(await page({ tab: "decide" }));
-  expect(screen.getByText("3 days")).toBeVisible();
+  expect(screen.getAllByRole("row")[1]).toHaveTextContent(`Received ${shortDay(submitted)}`);
 });
 
 it("shows cars on running jobs without wrapping the count, named on a phone row", async () => {

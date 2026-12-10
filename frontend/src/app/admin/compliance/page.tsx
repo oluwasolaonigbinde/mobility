@@ -1,10 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { Chip } from "@/components/staff/chips";
 import { DataTable, TableToolbar } from "@/components/staff/data-table";
 import { Empty, Unavailable } from "@/components/staff/states";
 import { Pagination } from "@/components/ui/pagination";
 import { readSourceCounts, sourceCount } from "@/lib/staff/counts";
-import { shortDay, waitingFor } from "@/lib/staff/format";
+import { shortDay } from "@/lib/staff/format";
 import { NONE } from "@/lib/staff/none";
 import { readFirst } from "@/lib/staff/read-first";
 import { sumSources } from "@/lib/staff/workspaces";
@@ -26,7 +27,7 @@ const KIND_WORD: Record<ReviewKind, string> = {
   cars: "Car",
   artwork: "Artwork",
   installations: "Installation",
-  trips: "Suspicious trip",
+  trips: "Trip",
 };
 
 /** A Type choice with its waiting count, when the count is known. */
@@ -49,21 +50,19 @@ async function readAll(offset: number): Promise<ReviewPage | undefined> {
   return { items, total };
 }
 
+/** The due date, with a Late chip once it has passed. */
 function Due({ due, now }: { due?: string; now: Date }) {
   if (!due) return null;
   const at = Date.parse(due);
   if (!Number.isFinite(at)) return null;
-  if (at >= now.getTime())
-    return (
+  const late = at < now.getTime();
+  return (
+    <span className="inline-flex flex-wrap items-center gap-2">
       <span className="staff-num">
         <span className="sm:hidden">Due </span>
         {shortDay(due)}
       </span>
-    );
-  const days = Math.max(1, Math.floor((now.getTime() - at) / 86_400_000));
-  return (
-    <span className="staff-due staff-num" data-late>
-      {days} {days === 1 ? "day" : "days"} late
+      {late ? <Chip tone="red">Late</Chip> : null}
     </span>
   );
 }
@@ -166,14 +165,15 @@ export default async function ReviewsPage({
               { key: "type", header: "Type", cell: (row) => KIND_WORD[row.kind] },
               { key: "details", header: "Details", cell: (row) => row.what || NONE },
               {
-                key: "waiting",
-                header: "Waiting",
+                key: "received",
+                header: "Received",
                 cell: (row) => {
-                  const waiting = waitingFor(row.at, now);
-                  return waiting ? (
-                    <span className="staff-num text-muted">
-                      <span className="sm:hidden">Waiting </span>
-                      {waiting}
+                  const received = shortDay(row.at);
+                  return received ? (
+                    <span className="staff-num">
+                      {/* A phone row has no column names: the day says what it is. */}
+                      <span className="sm:hidden">Received </span>
+                      {received}
                     </span>
                   ) : (
                     NONE

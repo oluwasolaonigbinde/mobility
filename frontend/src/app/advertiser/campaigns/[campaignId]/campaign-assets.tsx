@@ -15,10 +15,9 @@ import { ArtworkWebsite } from "./artwork-website";
 type Creative = components["schemas"]["CreativeRead"];
 const labels: Record<string, string> = {
   approved: "Approved",
-  pending_review: "Waiting for approval",
-  rejected: "Rejected",
-  draft: "Waiting to be sent",
-  ready: "Upload this artwork again",
+  pending_review: "In review",
+  rejected: "Changes requested",
+  draft: "Draft",
   archived: "Archived",
 };
 
@@ -106,7 +105,7 @@ export async function CampaignAssets({
             <div className="grid gap-6 lg:grid-cols-2">
               <section>
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-                  <h2 className="font-semibold">Your advert</h2>
+                  <h2 className="font-semibold">Artwork</h2>
                   {canWrite && changeAvailable && !locked ? (
                     <a
                       href={`/advertiser/campaigns/new?campaignId=${campaignId}`}
@@ -159,13 +158,13 @@ export async function CampaignAssets({
                   </div>
                 ) : (
                   <p className="text-muted mt-3 text-sm">
-                    Upload your design to see it on the car.
+                    Upload your artwork to see it on the car.
                   </p>
                 )}
                 {current?.status === "rejected" ? (
                   <p className="text-coral mt-3 text-sm">
                     {reasons.get(current.id) ??
-                      "The rejection reason couldn't be loaded. Refresh to try again."}
+                      "The feedback couldn't be loaded. Refresh to try again."}
                   </p>
                 ) : null}
               </section>
@@ -174,7 +173,7 @@ export async function CampaignAssets({
                 <div className="border-edge h-48 overflow-hidden rounded-xl border">
                   <VanPreview
                     source={file ? `/api/advertiser/artwork/${file}` : null}
-                    label="Preview of your advert on a car"
+                    label="Preview of your artwork on a car"
                   />
                 </div>
                 <p className="text-muted mt-3 text-sm">
@@ -182,7 +181,7 @@ export async function CampaignAssets({
                     ? "Preview shows image files"
                     : current && !file
                       ? "Your artwork preview is not available yet."
-                      : "A preview of the design. Terrax Media checks the fit before printing."}
+                      : "A preview of the artwork. Terrax Media checks the fit before printing."}
                 </p>
                 {isPDF ? <p className="sr-only">PDF artwork</p> : null}
               </section>
@@ -198,11 +197,13 @@ export async function CampaignAssets({
             ) : null}
             {locked && canWrite ? (
               <details className="border-edge bg-raised mt-5 rounded-xl border p-4">
-                <summary className="cursor-pointer font-semibold">Ask Terrax to change it</summary>
+                <summary className="cursor-pointer font-semibold">
+                  Ask Terrax Media to change it
+                </summary>
                 <div id="artwork-change">
                   <p className="text-muted mt-3 mb-4 text-sm">
-                    This campaign&apos;s artwork is locked. Ask Terrax to change it. New artwork
-                    means reprinting and refitting each car.
+                    This campaign&apos;s artwork is locked. Ask Terrax Media to change it. New
+                    artwork means reprinting and refitting each car.
                   </p>
                   <RaiseComplaintForm
                     party="advertiser"

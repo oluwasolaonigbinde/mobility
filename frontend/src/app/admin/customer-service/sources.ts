@@ -99,7 +99,8 @@ function reads(api: ApiClient, view: InboxView): Read[] {
           params: {
             query:
               status === "closed"
-                ? { history: false, q, limit, offset }
+                ? // Finished tasks only, newest finished first, paged on the server.
+                  { completed_only: true, history: false, q, limit, offset }
                 : { open_only: true, history: false, q, oldest_first: true, limit, offset },
           },
         })
@@ -107,7 +108,7 @@ function reads(api: ApiClient, view: InboxView): Read[] {
           page(data?.items ?? [], data?.total, (row) => ({ kind: "contact", row })),
         )
         .catch(adminValueFailure);
-    sources.push(status === "closed" ? doneOnly(contacts) : contacts);
+    sources.push(contacts);
   }
 
   if (wants("enquiries") && status !== "waiting")
@@ -124,21 +125,6 @@ function reads(api: ApiClient, view: InboxView): Read[] {
       );
 
   return sources;
-}
-
-/**
- * The finished contact tasks. The API lists open and finished tasks together, newest first,
- * so the whole list is read once and the finished ones kept in its order.
- */
-function doneOnly(read: Read): Read {
-  let everything: Promise<InboxPage | undefined> | undefined;
-  return async (limit, offset) => {
-    everything ??= readFirst(read, Infinity);
-    const all = await everything;
-    if (!all) return undefined;
-    const done = all.items.filter((item) => item.kind === "contact" && !isOpenTask(item.row));
-    return { items: done.slice(offset, offset + limit), total: done.length };
-  };
 }
 
 /**

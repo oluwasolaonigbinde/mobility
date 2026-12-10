@@ -47,10 +47,11 @@ it("saves a draft before areas, then offers design and review without auto-submi
   expect(window.location.search).toBe(`?campaignId=${id}`);
   expect(screen.queryByLabelText("Campaign name *")).toBeNull();
   await user.click(screen.getByRole("button", { name: "Continue →" }));
-  expect(await screen.findByRole("button", { name: "+ Add advert design" })).toBeInTheDocument();
+  expect(await screen.findByRole("button", { name: "+ Add artwork" })).toBeInTheDocument();
   await user.click(screen.getByRole("button", { name: "Continue →" }));
   expect(screen.getByRole("heading", { name: "Review your draft" })).toBeInTheDocument();
-  expect(screen.getByText("Draft")).toBeVisible();
+  expect(screen.getByText("Dates")).toBeVisible();
+  expect(screen.queryByText("Draft")).toBeNull();
   expect(screen.getByText("3 Nov 2026 → 10 Nov 2026")).toBeVisible();
   expect(screen.queryByText(/Existing campaign/)).not.toBeInTheDocument();
   expect(mocks.create).toHaveBeenCalledTimes(1);
@@ -128,12 +129,12 @@ it("starts submitted artwork recovery at design and keeps saved areas read-only 
       areasEditable={false}
     />,
   );
-  expect(screen.getByRole("button", { name: "+ Add advert design" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "+ Add artwork" })).toBeInTheDocument();
   expect(mocks.areas).not.toHaveBeenCalled();
   await userEvent.click(screen.getByRole("button", { name: /Back/ }));
   expect(mocks.areas).toHaveBeenLastCalledWith(
     expect.objectContaining({ campaignId: id, editable: false }),
   );
   expect(screen.queryByText(/Your draft is saved. Draw/)).not.toBeInTheDocument();
-  expect(screen.getByText(/Contact Terrax if you need to change them/)).toBeInTheDocument();
+  expect(screen.getByText(/Contact Terrax Media if you need to change them/)).toBeInTheDocument();
 });

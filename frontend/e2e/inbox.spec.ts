@@ -74,7 +74,7 @@ test("a conversation opens alone from its row and goes back to the same list", a
   await expect(page.getByRole("combobox", { name: "Type" })).toHaveValue("complaints");
 });
 
-test("a cancellation request is marked With Operations and cannot be resolved here", async ({
+test("a cancellation request is marked Waiting on Operations and cannot be resolved here", async ({
   page,
 }) => {
   await loginAsAdmin(page);

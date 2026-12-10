@@ -117,7 +117,7 @@ const cells = (row: HTMLElement) => within(row).getAllByRole("cell");
 it("says what a job is and lists current jobs by default", async () => {
   await page();
   expect(screen.getByRole("heading", { level: 1, name: "Jobs" })).toBeVisible();
-  expect(screen.getByText("A job is one car booked on one campaign.")).toBeVisible();
+  expect(screen.getByText("A job is one car on one campaign.")).toBeVisible();
   expect(mocks.get).toHaveBeenCalledWith(LIST, {
     params: { query: { scope: "current", limit: 25, offset: 0 } },
   });

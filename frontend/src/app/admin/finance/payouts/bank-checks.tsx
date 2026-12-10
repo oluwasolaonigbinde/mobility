@@ -6,7 +6,7 @@ import { adminValueFailure } from "@/lib/api/admin-read";
 import { createApiClient } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
 import { getSessionToken } from "@/lib/auth/session";
-import { shortDay, waitingFor } from "@/lib/staff/format";
+import { shortDay } from "@/lib/staff/format";
 import { NONE } from "@/lib/staff/none";
 import { offsetOf } from "@/lib/staff/query";
 import { BankCheckButton } from "./bank-check-button";
@@ -24,7 +24,6 @@ export async function BankChecks({ query, canCheck }: { query: PayoutQuery; canC
     })
     .then(({ data }) => data)
     .catch(adminValueFailure);
-  const now = new Date();
   const href = (next: number) => payoutsHref({ tab: "bank-checks", offset: next });
   return (
     <>
@@ -49,25 +48,16 @@ export async function BankChecks({ query, canCheck }: { query: PayoutQuery; canC
                 ),
               },
               {
-                // When the bank details were sent, the same moment Waiting counts from: a
-                // phone row shows only how long it has waited.
-                key: "since",
-                header: "Since",
-                cell: (driver) => (
-                  <span className="staff-num max-sm:hidden">
-                    {shortDay(driver.waiting_since) ?? "—"}
-                  </span>
-                ),
-              },
-              {
-                key: "waiting",
-                header: "Waiting",
+                // When the bank details were sent in: oldest first, the order the list keeps.
+                key: "sent",
+                header: "Sent in",
                 cell: (driver) => {
-                  const waiting = waitingFor(driver.waiting_since, now);
-                  return waiting ? (
+                  const sent = shortDay(driver.waiting_since);
+                  return sent ? (
                     <span className="staff-num">
-                      <span className="sm:hidden">Waiting </span>
-                      {waiting}
+                      {/* A phone row has no column names: the day says what it is. */}
+                      <span className="sm:hidden">Sent in </span>
+                      {sent}
                     </span>
                   ) : (
                     NONE

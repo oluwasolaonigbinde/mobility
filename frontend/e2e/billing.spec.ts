@@ -62,7 +62,7 @@ test("admin can discover campaign commercial billing", async ({ page }) => {
   await adminCampaign(page, "Marula Kitchens — Abuja Lunch Routes");
   const quotation = page.getByRole("region", { name: "Quotation" });
   await expect(quotation.getByText("Accepted", { exact: true })).toBeVisible();
-  await expect(quotation.getByText("Pay before production", { exact: true })).toBeVisible();
+  await expect(quotation.getByText("Pay in advance", { exact: true })).toBeVisible();
 });
 
 test("admin company update persists and is visible to the advertiser", async ({ page }) => {

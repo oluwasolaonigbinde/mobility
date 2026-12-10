@@ -330,7 +330,7 @@ it("says there are no cars yet, and that a failed jobs read is unavailable", asy
   expect(screen.getByText("No cars yet.")).toBeVisible();
   cleanup();
   await page({ tab: "cars" });
-  expect(screen.getByText("No cars offered, booked or on the job.")).toBeVisible();
+  expect(screen.getByText("No cars offered, accepted or running.")).toBeVisible();
   cleanup();
   routes["/api/v1/admin/campaign-assignments"] = new Error("offline");
   await page({ tab: "cars" });
@@ -367,7 +367,9 @@ it("says the artwork is unavailable or empty, and shows its size and state", asy
   await page({ tab: "artwork" });
   expect(screen.getByText(/^1200 × 800 px · Updated/)).toBeVisible();
   // Waiting for review, but this login cannot review: the state, not a link.
-  expect(screen.getByText("For review")).toBeVisible();
+  expect(
+    within(screen.getByRole("list", { name: "Artwork" })).getByText("In review"),
+  ).toBeVisible();
   expect(screen.queryByRole("link", { name: "Review" })).toBeNull();
   expect(screen.queryByText("Artwork image")).toBeNull();
   expect(screen.getByText("Unknown")).toBeVisible();
@@ -393,7 +395,7 @@ it("says changes are unavailable or none, and retries a change waiting for fundi
   await page({ tab: "changes" });
   expect(screen.getAllByRole("region", { name: "Change request" })).toHaveLength(1);
   expect(screen.getByText("Waiting for funding")).toBeVisible();
-  fireEvent.click(screen.getByRole("button", { name: "Retry approved change" }));
+  fireEvent.click(screen.getByRole("button", { name: "Apply now funding is in" }));
   expect(screen.getByRole("textbox", { name: "Reason" })).toHaveValue("Top-up paid");
   cleanup();
   // The server takes a rejection while the change waits for funding: offered, with its own reason.
@@ -410,7 +412,8 @@ it("shows changes without decisions to staff who cannot operate campaigns", asyn
     total: 1,
   };
   await page({ tab: "changes" });
-  expect(screen.getByText("For decision")).toBeVisible();
+  expect(screen.getByRole("region", { name: "Change request" })).toBeVisible();
+  expect(screen.queryByText("For decision")).toBeNull();
   expect(screen.queryByRole("button", { name: "Approve change" })).toBeNull();
 });
 

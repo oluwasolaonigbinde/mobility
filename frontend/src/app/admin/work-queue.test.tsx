@@ -112,7 +112,7 @@ describe("work sources", () => {
   it.each([
     ["to_invoice", null, "Invoice to issue"],
     ["to_fund", "credit", "Funding to approve · Company credit"],
-    ["to_fund", "prepaid", "Funding to approve · In advance"],
+    ["to_fund", "prepaid", "Funding to approve · Pay in advance"],
     ["refunds_due", "refund", "Refund due"],
     ["refunds_due", "credit_settlement", "Credit payment due"],
   ])("lists %s money rows by campaign", async (queue, kind, words) => {

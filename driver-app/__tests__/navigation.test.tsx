@@ -210,7 +210,7 @@ describe("driver portal shell", () => {
     await renderApp();
     await fireEvent.press(screen.getByRole("link", { name: "Help" }));
     expect(await screen.findByText("You haven't sent any messages.")).toBeTruthy();
-    expect(screen.getAllByRole("header", { name: "Get help" }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole("header", { name: "Help" }).length).toBeGreaterThan(0);
     expect(screen.queryByRole("tab", { name: "Help" })).toBeNull();
     for (const label of ["Home", "Jobs", "Track", "Earnings", "Profile"])
       expect(screen.getByRole("tab", { name: label }).props.accessibilityState).toMatchObject({ selected: false });

@@ -136,7 +136,7 @@ export default async function CarReviewPage({
                 person?.status === "approved"
                   ? `Approved ${shortDay(person.decided_at) ?? ""}`.trim()
                   : person?.status === "pending_review"
-                    ? "Waiting for review"
+                    ? "In review"
                     : "Not approved",
             },
           ]}

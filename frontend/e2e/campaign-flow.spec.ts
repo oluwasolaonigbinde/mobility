@@ -383,7 +383,7 @@ test("a campaign goes from submission through approval to Operations' production
     await expect(page.locator('[aria-current="step"]')).toHaveText("2 Areas");
     // Area drawing has its own journey; the API target-area setup below remains explicit.
     await page.getByRole("button", { name: "Continue →" }).click();
-    await expect(page.getByRole("button", { name: "+ Add advert design" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "+ Add artwork" })).toBeVisible();
     await page.getByRole("button", { name: "Continue →" }).click();
 
     // Step 4 — review shows the saved draft without creating another campaign.
@@ -448,7 +448,7 @@ test("a campaign goes from submission through approval to Operations' production
     await openCampaignSection(page, "manage");
     await page.getByRole("button", { name: "Submit for review" }).click();
     await expect(
-      page.getByRole("region", { name: "Next step" }).getByText("Pending review", { exact: true }),
+      page.getByRole("region", { name: "Next step" }).getByText("In review", { exact: true }),
     ).toBeVisible();
     // D38(c): the submission fingerprint is no longer shown to advertisers.
     await expect(page.getByText(/Submission reference/)).not.toBeVisible();
@@ -494,7 +494,7 @@ test("a campaign goes from submission through approval to Operations' production
     ).toBeVisible();
     await openCampaignSection(page, "details");
     const updates = page.getByRole("heading", { name: "Campaign updates" }).locator("..");
-    await expect(updates.getByText(/^Pending review ·/)).toBeVisible();
+    await expect(updates.getByText(/^In review ·/)).toBeVisible();
     await expect(updates.getByText(/^Approved ·/)).toBeVisible();
     const approvedHistory = await readHistory();
     // Approval appends its decision and retains the exact prior submitted evidence.

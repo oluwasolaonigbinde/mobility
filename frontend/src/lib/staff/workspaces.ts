@@ -102,7 +102,7 @@ export const WORK_SOURCES: Record<string, WorkSource> = Object.fromEntries(
     source("cars", "Cars to review", "/admin/compliance?kind=cars"),
     source("artwork", "Artwork to review", "/admin/compliance?kind=artwork"),
     source("photos", "Installations to review", "/admin/compliance?kind=installations"),
-    source("trips", "Suspicious trips", "/admin/compliance?kind=trips"),
+    source("trips", "Trips to review", "/admin/compliance?kind=trips"),
     source("to_pay", "To pay", `${PAYOUTS}?tab=to-pay`),
     source("failed_payments", "Failed payments", `${PAYOUTS}?tab=problems`),
     // Problems lists both kinds on one page; Other problems is its second list.

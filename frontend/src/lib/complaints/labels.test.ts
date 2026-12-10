@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   CATEGORY_LABELS,
   PARTY_CATEGORIES,
-  STAFF_STATUS,
+  staffConversationLabel,
   STAFF_TOPIC,
   formatWat,
   referenceText,
@@ -29,7 +29,12 @@ describe("staff words", () => {
     for (const category of Object.keys(CATEGORY_LABELS) as (keyof typeof CATEGORY_LABELS)[])
       expect(STAFF_TOPIC[category]).toBeTruthy();
     expect(STAFF_TOPIC.pay_or_payout).toBe("Pay");
-    expect(STAFF_STATUS.resolved).toBe("Resolved");
+    expect(staffConversationLabel({ status: "resolved", with_operations: true })).toBe("Closed");
+    expect(staffConversationLabel({ status: "open", with_operations: true })).toBe(
+      "Waiting on Operations",
+    );
+    expect(staffConversationLabel({ status: "answered" })).toBe("Waiting on the customer");
+    expect(staffConversationLabel({ status: "open" })).toBe("Open");
   });
 });
 

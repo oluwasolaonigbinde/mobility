@@ -71,7 +71,7 @@ export async function Funding({
             rowKey={(row) => row.key}
             stack="rows"
             empty={<Empty>{EMPTY[view.value]}</Empty>}
-            columns={ledger(new Date())}
+            columns={ledger}
           />
         )}
       </section>

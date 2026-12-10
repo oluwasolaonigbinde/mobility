@@ -10,6 +10,7 @@ import { financeAlertWords, payReason } from "@/lib/staff/payouts";
 export type QueueTask = {
   key: string;
   at: string;
+  /** What happened at `at`, shown before its day: "Requested 3 Dec", "Since 3 Dec". */
   event: string;
   /** The money the row is about, when it has one. */
   amount?: { value: string; currency: string };
@@ -157,7 +158,7 @@ export const sources: Source[] = [
       task(
         `bank:${r.id}`,
         r.waiting_since,
-        "Waiting",
+        "Since",
         r.full_name,
         "Bank check",
         `${PAYOUTS}?tab=bank-checks`,
@@ -208,7 +209,7 @@ export const sources: Source[] = [
       task(
         `to_pay:${r.id}`,
         r.oldest_at,
-        "Waiting",
+        "Since",
         r.driver_name,
         `To pay · ${payReason(r)}`,
         `${PAYOUTS}?tab=to-pay&q=${encodeURIComponent(r.driver_name)}`,
@@ -443,7 +444,7 @@ export const sources: Source[] = [
               ? "Credit payment due"
               : queue === "to_fund"
                 ? // How the campaign pays decides what the approval is: credit, or money in hand.
-                  `${reason} · ${r.kind === "credit" ? "Company credit" : "In advance"}`
+                  `${reason} · ${r.kind === "credit" ? "Company credit" : "Pay in advance"}`
                 : reason,
             r.campaign_name,
             r.organization_name,

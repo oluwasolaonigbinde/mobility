@@ -80,7 +80,7 @@ test("R14-A harness probes capabilities without requesting location on load", as
   await loginAsDriver(page);
   // The Phone check remains plain even with the former support query parameter.
   await page.goto("/driver/capabilities");
-  await expect(page.getByRole("heading", { name: "Phone check" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Phone settings check" })).toBeVisible();
   await expect(page.getByText("LOCATION_UNPROBED")).toHaveCount(0);
   await expect(page.getByTestId("capability-report")).toHaveCount(0);
   // Location is never requested on load, only by the explicit "Check this phone" press.
@@ -98,7 +98,7 @@ test("R14-A harness probes capabilities without requesting location on load", as
   ).toBe(1);
   await expect(page.getByRole("button", { name: "Copy for support" })).toBeVisible();
   await page.goto("/driver/capabilities?view=support");
-  await expect(page.getByRole("heading", { name: "Phone check" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Phone settings check" })).toBeVisible();
   await expect(page.getByText("Production PWA capability probe")).toHaveCount(0);
   await expect(page.getByTestId("capability-report")).toHaveCount(0);
   expect(

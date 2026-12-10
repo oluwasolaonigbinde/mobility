@@ -55,7 +55,7 @@ type QueueRow = components["schemas"]["MoneyQueueRow"];
 const paymentState = (status: ReceiptRow["status"]): { label: string; tone?: ChipTone } =>
   status === "unapplied" ? { label: "Not applied", tone: "gold" } : receiptState(status);
 const PAYMENT_CLASS: Record<string, string> = {
-  standard_prepaid: "Pay before production",
+  standard_prepaid: "Pay in advance",
   approved_corporate_credit: "Company credit",
 };
 const SEES = "The advertiser sees this.";
@@ -633,7 +633,7 @@ export async function MoneyTab({
                   value:
                     authority.authority_type === "approved_credit"
                       ? "Company credit"
-                      : "Paid in advance",
+                      : "Pay in advance",
                 },
                 // The driver pay limit is in the band above.
                 ...(authority.authority_type === "approved_credit"
@@ -905,7 +905,7 @@ function QuotationDialog({
           required
           defaultValue={latest?.payment_class ?? "standard_prepaid"}
         >
-          <option value="standard_prepaid">Pay before production</option>
+          <option value="standard_prepaid">Pay in advance</option>
           <option value="approved_corporate_credit">Company credit</option>
         </select>
       </DialogField>
@@ -1203,7 +1203,8 @@ function CloseOut({
                     ...(cancellation.owed_back !== null && Number(cancellation.owed_back) > 0
                       ? [
                           {
-                            label: "Owed back",
+                            // Refunds paid on payments that never arrived: the advertiser repays them.
+                            label: "Owed back by the advertiser",
                             value: money(String(cancellation.owed_back), cancellation.currency),
                           },
                         ]

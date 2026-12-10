@@ -195,8 +195,8 @@ export function CampaignChangePanel({
               {preview.outcome === "apply_now"
                 ? "Can apply now"
                 : preview.outcome === "await_review"
-                  ? "Needs review"
-                  : "Needs funding"}
+                  ? "Will be reviewed"
+                  : "Will wait for payment"}
             </StatusChip>
           </div>
           <dl className="mt-4 grid gap-3 text-sm md:grid-cols-2">

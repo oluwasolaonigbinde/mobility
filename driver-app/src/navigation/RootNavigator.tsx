@@ -43,7 +43,7 @@ export function RootNavigator() {
   const portal = (
     <>
       <Stack.Screen name="Portal" component={DriverPortal} />
-      <Stack.Screen name="PhoneCheck" component={PhoneCheckScreen} options={{ ...pageOptions, title: "Phone check" }} />
+      <Stack.Screen name="PhoneCheck" component={PhoneCheckScreen} options={{ ...pageOptions, title: "Phone settings check" }} />
       <Stack.Screen
         name="TrackingSetup"
         component={TrackingSetupScreen}

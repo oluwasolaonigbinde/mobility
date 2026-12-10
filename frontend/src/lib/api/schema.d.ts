@@ -1495,7 +1495,8 @@ export interface paths {
         };
         /**
          * Admin Contact Tasks
-         * @description `q` matches the driver's name.
+         * @description `q` matches the driver's name. `completed_only` lists finished tasks only,
+         *     newest finished first.
          */
         get: operations["admin_contact_tasks_api_v1_admin_manual_driver_contact_tasks_get"];
         put?: never;
@@ -16702,6 +16703,7 @@ export interface operations {
                 driver_profile_id?: string | null;
                 oldest_first?: boolean;
                 open_only?: boolean;
+                completed_only?: boolean;
                 q?: string | null;
             };
             header?: never;

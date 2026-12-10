@@ -23,7 +23,7 @@ export function PhoneCheck() {
         const known = checked || (row.passive && passiveReady);
         return `${row.label}: ${known ? (row.ok ? "Yes" : "No") : "Not checked yet"}`;
       });
-      await navigator.clipboard.writeText(["Cardvert phone check", ...summary].join("\n"));
+      await navigator.clipboard.writeText(["Cardvert phone settings check", ...summary].join("\n"));
       setCopyNotice("Copied. Paste it into your message to support.");
     } catch {
       setCopyNotice("Couldn't copy on this phone. Ask support how to send the check result.");
@@ -33,7 +33,7 @@ export function PhoneCheck() {
   return (
     <div className="flex flex-col gap-4">
       <div>
-        <h1 className="text-2xl font-semibold">Phone check</h1>
+        <h1 className="text-2xl font-semibold">Phone settings check</h1>
         <p className="text-muted mt-2 text-sm leading-6">
           Checks that this phone can record your trips. Location is only asked for when you press
           the button.
@@ -49,7 +49,7 @@ export function PhoneCheck() {
         {busy ? "Checking…" : checked ? "Check again" : "Check this phone"}
       </Button>
 
-      <ul aria-label="Phone check results" className="flex flex-col gap-2">
+      <ul aria-label="Phone settings check results" className="flex flex-col gap-2">
         {readinessRows(snapshot).map((row) => {
           const known = checked || (row.passive && passiveReady);
           return (

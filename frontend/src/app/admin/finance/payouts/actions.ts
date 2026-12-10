@@ -318,7 +318,7 @@ const newCorrectionSchema = z.object({
     .max(500, "Keep the reason under 500 characters."),
 });
 
-/** Work out a correction for one campaign day; it waits in To apply with its change. */
+/** Work out a correction for one campaign day; it waits in Not applied yet with its change. */
 export async function newCorrectionAction(form: FormData): Promise<ActionResult> {
   const parsed = newCorrectionSchema.safeParse(Object.fromEntries(form));
   if (!parsed.success)

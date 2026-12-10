@@ -57,13 +57,13 @@ type Tab = (typeof TABS)[number]["id"];
 
 const REVIEW: Record<string, { label: string; tone?: ChipTone }> = {
   not_submitted: { label: "Not sent" },
-  pending_review: { label: "For review", tone: "gold" },
+  pending_review: { label: "In review", tone: "gold" },
   approved: { label: "Approved", tone: "green" },
   rejected: { label: "Changes asked", tone: "red" },
   expired: { label: "Expired", tone: "red" },
 };
 const CAR: Record<string, { label: string; tone?: ChipTone }> = {
-  pending: { label: "Waiting for approval", tone: "gold" },
+  pending: { label: "In review", tone: "gold" },
   active: { label: "Active", tone: "green" },
   suspended: { label: "Suspended", tone: "red" },
   inactive: { label: "Retired" },
@@ -71,7 +71,7 @@ const CAR: Record<string, { label: string; tone?: ChipTone }> = {
 const JOB: Record<string, { label: string; tone?: ChipTone }> = {
   offered: { label: "Offered", tone: "gold" },
   accepted: { label: "Accepted", tone: "gold" },
-  active: { label: "Active", tone: "green" },
+  active: { label: "Running", tone: "green" },
   declined: { label: "Declined" },
   expired: { label: "Expired" },
   cancelled: { label: "Cancelled" },
@@ -80,7 +80,7 @@ const JOB: Record<string, { label: string; tone?: ChipTone }> = {
   finished: { label: "Ended" },
 };
 const FLAG: Record<string, { label: string; tone?: ChipTone }> = {
-  open: { label: "For review", tone: "gold" },
+  open: { label: "In review", tone: "gold" },
   confirmed: { label: "Problem confirmed", tone: "red" },
   dismissed: { label: "Cleared", tone: "green" },
 };
@@ -321,9 +321,9 @@ export default async function DriverPage({
       hidden: { driver_id: driverId, status: "active", name },
     },
     phone_check: {
-      label: "Record phone check",
-      title: "Record phone check",
-      confirmLabel: "Record",
+      label: "Verify phone number",
+      title: "Verify phone number",
+      confirmLabel: "Verify",
       action: phoneCheckAction,
       hidden: { driver_profile_id: driverId, challenge_id: phone?.id ?? "" },
       children: (
@@ -979,7 +979,7 @@ async function TripsTab({
             },
             {
               key: "review",
-              header: "Review",
+              header: "Trip check",
               cell: (trip) => {
                 const flag = flagFor.get(trip.trip_session_id);
                 if (!flag) return flags ? "—" : "Unavailable";
@@ -1088,8 +1088,9 @@ async function PaymentsTab({
         autoApply
         filters={[
           {
+            // A switch between three lists, each one state: there is no mixed list to show.
             name: "status",
-            label: "Status",
+            label: "Show",
             value: status ?? "",
             options: [
               { value: "", label: "Paid" },

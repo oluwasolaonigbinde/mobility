@@ -298,7 +298,7 @@ it("shows a campaign past its end date as Ended and offers none of the refused a
   );
   await page({ tab: "cars" });
   expect(screen.getAllByText("Ended").length).toBeGreaterThan(0);
-  for (const name of ["Cancel campaign", "Restart", "More actions", "Find cars"])
+  for (const name of ["Cancel campaign", "Resume", "More actions", "Find cars"])
     expect(screen.queryByRole("button", { name })).toBeNull();
   const row = screen.getAllByRole("row")[1]!;
   expect(within(row).getByText("Ended")).toBeVisible();
@@ -443,7 +443,7 @@ it("shows each artwork itself on the Artwork tab", async () => {
   );
 });
 
-it("drops the For review chip and the Review link once the campaign is cancelled", async () => {
+it("drops the In review chip and the Review link once the campaign is cancelled", async () => {
   setup({ status: "cancelled", caps: ["artwork.review"] });
   const normal = mocks.get.getMockImplementation()!;
   const art = { name: "Door panel", stored_file_id: "file", scan_status: "clean" };
@@ -454,7 +454,7 @@ it("drops the For review chip and the Review link once the campaign is cancelled
   );
   await page({ tab: "artwork" });
   expect(screen.getByText("Door panel")).toBeVisible();
-  expect(screen.queryByText("For review")).toBeNull();
+  expect(screen.queryByText("In review")).toBeNull();
   expect(screen.queryByRole("link", { name: "Review" })).toBeNull();
 });
 

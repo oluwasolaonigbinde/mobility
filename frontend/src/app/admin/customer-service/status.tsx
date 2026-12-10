@@ -1,15 +1,16 @@
 import { Chip, type ChipTone } from "@/components/staff/chips";
+import { staffConversationStatus } from "@/lib/complaints/labels";
 import { outcomeWords } from "./contact";
 import { isOpenTask, type InboxRow } from "./sources";
 
 type Word = "Open" | "Waiting" | "Closed";
-const TONE: Record<Word, ChipTone | undefined> = {
+export const STATUS_TONE: Record<Word, ChipTone | undefined> = {
   Open: undefined,
   Waiting: "gold",
   Closed: "green",
 };
 const REVIEW: Record<string, string> = {
-  open: "For review",
+  open: "In review",
   confirmed: "Problem confirmed",
   dismissed: "Cleared",
 };
@@ -20,13 +21,8 @@ const REVIEW: Record<string, string> = {
  */
 export function rowStatus(item: InboxRow): { word: Word; note?: string } {
   switch (item.kind) {
-    case "complaint": {
-      const row = item.row;
-      if (row.status === "resolved") return { word: "Closed" };
-      if (row.with_operations) return { word: "Waiting", note: "on Operations" };
-      if (row.status === "answered") return { word: "Waiting", note: "on the customer" };
-      return { word: "Open" };
-    }
+    case "complaint":
+      return staffConversationStatus(item.row);
     case "dispute": {
       const row = item.row;
       if (row.status === "replied") return { word: "Closed", note: "Replied" };
@@ -49,7 +45,7 @@ export function RowStatus({ item }: { item: InboxRow }) {
   const { word, note } = rowStatus(item);
   return (
     <span className="grid justify-items-start gap-1">
-      <Chip tone={TONE[word]}>{word}</Chip>
+      <Chip tone={STATUS_TONE[word]}>{word}</Chip>
       {note ? <span className="staff-sub">{note}</span> : null}
     </span>
   );

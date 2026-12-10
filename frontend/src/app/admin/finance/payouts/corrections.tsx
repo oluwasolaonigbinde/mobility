@@ -20,13 +20,13 @@ type Order = components["schemas"]["PayoutCorrectionOrderRead"];
 
 const PAGE = 25;
 const STATUSES = [
-  { value: "", status: "draft", label: "To apply" },
+  { value: "", status: "draft", label: "Not applied yet" },
   { value: "applied", status: "executed", label: "Applied" },
   { value: "stale", status: "stale", label: "Out of date" },
   { value: "all", status: undefined, label: "All" },
 ] as const;
 const STATUS_CHIP: Record<Order["status"], { label: string; tone?: ChipTone }> = {
-  draft: { label: "To apply", tone: "gold" },
+  draft: { label: "Not applied yet", tone: "gold" },
   executed: { label: "Applied", tone: "green" },
   stale: { label: "Out of date", tone: "red" },
 };
@@ -74,7 +74,7 @@ export async function Corrections({
     .then(({ data }) => data)
     .catch(adminValueFailure);
   const toApply = filter.status === "draft";
-  // Apply is offered on corrections still to apply: the To apply list, or such rows in All.
+  // Apply is offered on corrections still to apply: the Not applied yet list, or such rows in All.
   const canApply = canCorrect && (toApply || filter.value === "all");
   const base = { tab: "corrections", status: filter.value || undefined };
   return (
@@ -97,7 +97,7 @@ export async function Corrections({
           <ActionDialog
             label="New correction"
             title="New correction"
-            confirmLabel="Work it out"
+            confirmLabel="Preview correction"
             action={newCorrectionAction}
           >
             <SearchSelect kind="campaign" name="campaign_id" label="Campaign" />
@@ -122,7 +122,7 @@ export async function Corrections({
             empty={
               <Empty>
                 {toApply
-                  ? "No corrections to apply."
+                  ? "No corrections waiting to be applied."
                   : filter.status === "executed"
                     ? "No corrections applied."
                     : filter.status === "stale"

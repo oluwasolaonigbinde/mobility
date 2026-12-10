@@ -137,8 +137,8 @@ it("groups the next 7 days by day", async () => {
     "href",
     "/admin/campaigns/c2",
   );
-  // A campaign about to start shows the cars booked for it.
-  expect(week.getByText("5 cars booked")).toBeVisible();
+  // A campaign about to start shows the cars accepted for it.
+  expect(week.getByText("5 cars accepted")).toBeVisible();
   expect(week.queryByText("Ends")).toBeNull();
 });
 

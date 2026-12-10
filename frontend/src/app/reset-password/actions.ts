@@ -61,10 +61,10 @@ async function completePasswordAction(
         {
           ...PASSWORD_RESET_COMPLETE_ERRORS,
           ADVERTISER_INVITE_INVALID:
-            "This invite link is invalid, expired, or already used. Ask Terrax for a new invite.",
+            "This invite link is invalid, expired, or already used. Ask Terrax Media for a new invite.",
         },
         invite
-          ? "The invite couldn't be completed. Ask Terrax for a new invite."
+          ? "The invite couldn't be completed. Ask Terrax Media for a new invite."
           : PASSWORD_RESET_COPY.resetFailed,
       ),
     };

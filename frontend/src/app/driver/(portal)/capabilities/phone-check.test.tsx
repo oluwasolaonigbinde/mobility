@@ -44,7 +44,7 @@ describe("driver Phone check (D38b)", () => {
   it("shows plain yes/no rows and no probe codes or raw report", async () => {
     const { rerender } = render(<PhoneCheck />);
 
-    expect(screen.getByRole("heading", { name: "Phone check" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Phone settings check" })).toBeInTheDocument();
     // Installation is observed passively; the others wait for the explicit press.
     expect(within(row("Cardvert is on your home screen")).getByText("No")).toBeInTheDocument();
     expect(within(row("Location is allowed")).getByText("Not checked yet")).toBeInTheDocument();
@@ -103,7 +103,7 @@ describe("driver Phone check (D38b)", () => {
 
   it("always shows the plain Phone check", () => {
     render(DriverCapabilityPage());
-    expect(screen.getByRole("heading", { name: "Phone check" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Phone settings check" })).toBeInTheDocument();
     expect(screen.queryByTestId("capability-location")).not.toBeInTheDocument();
   });
 });

@@ -13,7 +13,7 @@ import { requireStaff } from "@/lib/staff/access";
 import { adminStatus } from "@/lib/status/admin";
 import { campaignDay, campaignDayProgress } from "@/lib/campaigns/day-progress";
 import { readSourceCounts } from "@/lib/staff/counts";
-import { companyLine, shortDay, waitingFor } from "@/lib/staff/format";
+import { companyLine, shortDay } from "@/lib/staff/format";
 import { NONE } from "@/lib/staff/none";
 import { hrefWith, offsetOf, oneOf, searchOf } from "@/lib/staff/query";
 import { readFirst } from "@/lib/staff/read-first";
@@ -224,7 +224,6 @@ async function ToDecide({
     ),
   ].sort((a, b) => Date.parse(a.at) - Date.parse(b.at) || a.key.localeCompare(b.key));
   const total = campaigns.total + changes.total + cancellations.total;
-  const now = new Date();
   return (
     <section className="staff-surface" aria-label="To decide">
       <DataTable
@@ -248,7 +247,7 @@ async function ToDecide({
           },
           {
             key: "request",
-            header: "Request",
+            header: "Type",
             cell: (row) => <Chip tone={REQUEST_TONE[row.request]}>{row.request}</Chip>,
           },
           {
@@ -257,12 +256,13 @@ async function ToDecide({
             cell: (row) => <span className="staff-num">{dates(row.start, row.end)}</span>,
           },
           {
-            key: "waiting",
-            header: "Waiting",
+            key: "received",
+            header: "Received",
             cell: (row) => (
               <span className="staff-num">
-                <span className="sm:hidden">Waiting </span>
-                {waitingFor(row.at, now)}
+                {/* A phone row has no column names: the day says what it is. */}
+                <span className="sm:hidden">Received </span>
+                {shortDay(row.at)}
               </span>
             ),
           },
@@ -329,7 +329,7 @@ async function ByStatus({
       header: "Status",
       phone: "amount",
       cell: (campaign) => (
-        <Chip tone={STATUS_TONE[campaign.status]}>{adminStatus(campaign.status)}</Chip>
+        <Chip tone={STATUS_TONE[campaign.status]}>{adminStatus(campaign.status, "campaign")}</Chip>
       ),
     },
     {
@@ -366,7 +366,7 @@ async function ByStatus({
             value: status ?? "",
             options: [
               { value: "", label: "All" },
-              ...STATUSES.map((value) => ({ value, label: adminStatus(value) })),
+              ...STATUSES.map((value) => ({ value, label: adminStatus(value, "campaign") })),
             ],
           },
         ]}
@@ -378,7 +378,7 @@ async function ByStatus({
         ) : (
           <>
             <DataTable
-              caption={status ? `${adminStatus(status)} campaigns` : "Campaigns"}
+              caption={status ? `${adminStatus(status, "campaign")} campaigns` : "Campaigns"}
               columns={columns}
               rows={page.items}
               rowKey={(campaign) => campaign.id}

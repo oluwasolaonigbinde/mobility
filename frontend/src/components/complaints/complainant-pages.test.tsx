@@ -54,7 +54,7 @@ describe("complainant Help page", () => {
 
     render(await ComplaintHelpPage({ party: "driver" }));
 
-    expect(screen.getByRole("heading", { level: 1, name: "Get help" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: "Help" })).toBeInTheDocument();
     const row = screen.getByRole("link", { name: /Trips and tracking/ });
     expect(row).toHaveAttribute("href", `/driver/help/${ID}`);
     expect(within(row).getByText("Terrax Media replied")).toBeInTheDocument();

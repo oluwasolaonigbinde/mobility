@@ -10,7 +10,12 @@ import { createApiClient, type ApiClient } from "@/lib/api/client";
 import { ApiError } from "@/lib/api/errors";
 import type { components } from "@/lib/api/schema";
 import { getSessionToken } from "@/lib/auth/session";
-import { STAFF_STATUS, STAFF_TOPIC, formatWat } from "@/lib/complaints/labels";
+import {
+  STAFF_TOPIC,
+  formatWat,
+  staffConversationLabel,
+  staffConversationStatus,
+} from "@/lib/complaints/labels";
 import { formatMoney } from "@/lib/format";
 import { companyStatusText } from "@/lib/staff/companies";
 import { DRIVER_STAGE_WORDS } from "@/lib/staff/driver-stages";
@@ -19,6 +24,7 @@ import { setConversationStatusAction } from "./actions";
 import { Composer } from "./composer";
 import { viewHref, type InboxView } from "./query";
 import { combined, complaintReads, type Summary } from "./sources";
+import { STATUS_TONE } from "./status";
 
 type Detail = components["schemas"]["StaffComplaintDetailRead"];
 
@@ -256,8 +262,8 @@ function Conversation({
             )}
           </h2>
           <p className="staff-inbox-meta">
-            <Chip tone={detail.with_operations ? "gold" : resolved ? "green" : undefined}>
-              {detail.with_operations ? "With Operations" : STAFF_STATUS[detail.status]}
+            <Chip tone={STATUS_TONE[staffConversationStatus(detail).word]}>
+              {staffConversationLabel(detail)}
             </Chip>
             <span>{STAFF_TOPIC[detail.category]}</span>
             {about ? (

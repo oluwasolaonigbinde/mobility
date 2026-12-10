@@ -113,7 +113,7 @@ it.each(["approved", "paused"])(
     }));
     render(await Page({ searchParams: Promise.resolve({ campaignId: id }) }));
     expect(screen.queryByTestId("wizard")).toBeNull();
-    expect(screen.getByRole("link", { name: /Ask Terrax to change it/ })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: /Ask Terrax Media to change it/ })).toHaveAttribute(
       "href",
       `/advertiser/campaigns/${id}#artwork-change`,
     );
@@ -123,7 +123,7 @@ it("never opens the artwork wizard for a running campaign, even if commercial da
   mocks.get.mockResolvedValue({ data: { id, name: "Running campaign", status: "active" } });
   render(await Page({ searchParams: Promise.resolve({ campaignId: id }) }));
   expect(screen.queryByTestId("wizard")).toBeNull();
-  expect(screen.getByRole("link", { name: /Ask Terrax to change it/ })).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: /Ask Terrax Media to change it/ })).toBeInTheDocument();
   expect(mocks.get).toHaveBeenCalledTimes(1);
 });
 

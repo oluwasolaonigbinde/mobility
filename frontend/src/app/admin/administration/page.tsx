@@ -17,7 +17,7 @@ const STATUSES = [
   { value: "active", label: "Active" },
   { value: "invited", label: "Invited" },
   { value: "suspended", label: "Suspended" },
-  { value: "disabled", label: "Disabled" },
+  { value: "disabled", label: "Turned off" },
 ] as const;
 
 export default async function StaffPage({

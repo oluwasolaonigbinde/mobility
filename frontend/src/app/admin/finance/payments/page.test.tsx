@@ -101,6 +101,13 @@ describe("Advertiser payments", () => {
     expect(mocks.get).toHaveBeenCalledWith("/api/v1/admin/quote-requests/open", {
       params: { query: { limit: 25, offset: 0, oldest_first: true } },
     });
+    // One day column for the request: no running duration beside it.
+    const table = screen.getByRole("table", { name: "Quotations to send" });
+    expect(
+      within(table)
+        .getAllByRole("columnheader")
+        .map((th) => th.textContent),
+    ).toEqual(["Campaign", "Company", "Requested"]);
   });
 
   it("says when there is nothing to send, and when it can't read", async () => {

@@ -202,7 +202,7 @@ describe("Money tab: the next step", () => {
     await open({ commercialOver: { revisions: [quote] } });
     expect(section("Quotation").getByText("Sent")).toBeVisible();
     expect(section("Quotation").getByText("2 × ₦1,000,000.00")).toBeVisible();
-    expect(section("Quotation").getByText("Pay before production")).toBeVisible();
+    expect(section("Quotation").getByText("Pay in advance")).toBeVisible();
     const revise = screen.getByRole("button", { name: "Revise quotation" });
     expect(revise).toHaveClass("staff-btn-secondary");
     fireEvent.click(revise);
@@ -290,7 +290,7 @@ describe("Money tab: the next step", () => {
     fireEvent.click(approve);
     expect(screen.getByLabelText("Driver pay limit (₦)")).toHaveValue("150000.00");
     expect(screen.queryByLabelText("Credit amount (₦)")).toBeNull();
-    expect(section("Funding").getByText("Paid in advance")).toBeVisible();
+    expect(section("Funding").getByText("Pay in advance")).toBeVisible();
   });
 
   it("asks company credit for its amount and due day, and offers a top-up any time", async () => {
@@ -663,7 +663,7 @@ describe("Money tab: a cancelled campaign", () => {
     const closeOut = section("Close-out");
     expect(closeOut.getByText("Emeka Nwankwo")).toBeVisible();
     expect(closeOut.getByText("₦1,503.37")).toBeVisible();
-    expect(closeOut.getByText("Owed back")).toBeVisible();
+    expect(closeOut.getByText("Owed back by the advertiser")).toBeVisible();
     expect(closeOut.getByText("Showing 1 of 3 drivers.")).toBeVisible();
     expect(closeOut.getByText("REF-1")).toBeVisible();
     expect(screen.queryByRole("button", { name: "Change pay terms" })).toBeNull();
@@ -913,7 +913,7 @@ describe("Money tab: pay terms, pauses and other logins", () => {
     });
     // The driver pay limit is in the band, not said again under Funding.
     expect(section("Funding").queryByText("Driver pay limit")).toBeNull();
-    expect(section("Funding").getByText("Paid in advance")).toBeVisible();
+    expect(section("Funding").getByText("Pay in advance")).toBeVisible();
   });
 
   it("approves funding with what was received, and no 0.00 limit when none is set", async () => {

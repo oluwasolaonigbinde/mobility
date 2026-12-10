@@ -15,10 +15,10 @@ it("sends a reason and only then confirms that the campaign continues", async ()
   );
   expect(container).not.toHaveTextContent(/cancellation requested|complaint/i);
   await user.type(screen.getByRole("textbox"), " Our opening date changed. ");
-  await user.click(screen.getByRole("button", { name: "Ask Terrax to cancel" }));
+  await user.click(screen.getByRole("button", { name: "Ask Terrax Media to cancel" }));
   expect(submit).toHaveBeenCalledWith("campaign", "Our opening date changed.", expect.any(String));
   expect(await screen.findByRole("status")).toHaveTextContent(
-    "Request sent. Your campaign continues until Terrax confirms.",
+    "Request sent. Your campaign continues until Terrax Media confirms.",
   );
   expect(screen.getByRole("link", { name: "View cancellation request" })).toHaveAttribute(
     "href",
@@ -34,7 +34,7 @@ it("sends a reason and only then confirms that the campaign continues", async ()
     />,
   );
   expect(screen.getByRole("status")).toHaveTextContent(
-    "Request sent. Your campaign continues until Terrax confirms.",
+    "Request sent. Your campaign continues until Terrax Media confirms.",
   );
 });
 it("shows a request already sent instead of the form", () => {
@@ -46,7 +46,7 @@ it("shows a request already sent instead of the form", () => {
     />,
   );
   expect(screen.getByRole("status")).toHaveTextContent(
-    "Cancellation requested. Your campaign continues until Terrax confirms.",
+    "Cancellation requested. Your campaign continues until Terrax Media confirms.",
   );
   expect(screen.getByRole("link", { name: "View cancellation request" })).toHaveAttribute(
     "href",
@@ -73,13 +73,13 @@ it("keeps the same request ID on retry and never simulates success on failure", 
   const user = userEvent.setup();
   render(<CampaignCancellationPanel campaignId="campaign" campaignName="Campaign" />);
   await user.type(screen.getByRole("textbox"), "Reason");
-  await user.click(screen.getByRole("button", { name: "Ask Terrax to cancel" }));
+  await user.click(screen.getByRole("button", { name: "Ask Terrax Media to cancel" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("Request not confirmed");
   expect(screen.queryByRole("status")).toBeNull();
-  await user.click(screen.getByRole("button", { name: "Ask Terrax to cancel" }));
+  await user.click(screen.getByRole("button", { name: "Ask Terrax Media to cancel" }));
   expect(submit.mock.calls[1]![2]).toBe(submit.mock.calls[0]![2]);
   await user.type(screen.getByRole("textbox"), " changed");
-  await user.click(screen.getByRole("button", { name: "Ask Terrax to cancel" }));
+  await user.click(screen.getByRole("button", { name: "Ask Terrax Media to cancel" }));
   expect(submit.mock.calls[2]![2]).not.toBe(submit.mock.calls[0]![2]);
 });
 it("suppresses double submission while the request is pending", async () => {

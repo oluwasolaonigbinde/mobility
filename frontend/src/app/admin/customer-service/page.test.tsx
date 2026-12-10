@@ -287,7 +287,7 @@ describe("Inbox · All", () => {
     expect(disputeRow).toHaveTextContent("Trip dispute");
     expect(disputeRow).toHaveTextContent("Trip Sat 28 Nov · Marula Kitchens");
     expect(disputeRow).toHaveTextContent("₦8,000.00 held");
-    expect(disputeRow).toHaveTextContent("OpenFor review · Route needs review");
+    expect(disputeRow).toHaveTextContent("OpenIn review · Route needs review");
     expect(disputeRow).toHaveTextContent("Received Fri 27 Nov");
     expect(within(disputeRow!).getByRole("link", { name: "View Bola Ade" })).toHaveAttribute(
       "href",
@@ -390,7 +390,6 @@ describe("Inbox · All", () => {
       list([dispute({ status: "replied", replied_at: "2026-12-02T09:00:00Z" })]);
     replies["/manual-driver-contact-tasks"] = () =>
       list([
-        task({ id: "k9", driver_name: "Still Open" }),
         task({
           status: "completed",
           completed_at: "2026-12-01T09:00:00Z",
@@ -429,9 +428,9 @@ describe("Inbox · All", () => {
       limit: 25,
       offset: 0,
     });
-    // The API lists open and finished calls together: the whole list is read once.
+    // Only finished calls, newest finished first, paged by the server like the others.
     expect(queriesOf("/manual-driver-contact-tasks")).toEqual([
-      { history: false, q: undefined, limit: 100, offset: 0 },
+      { completed_only: true, history: false, q: undefined, limit: 25, offset: 0 },
     ]);
     expect(queriesOf("/campaign-enquiries")).toEqual([
       { status: "added", q: undefined, oldest_first: false, limit: 25, offset: 0 },
@@ -610,7 +609,7 @@ describe("Inbox · status words", () => {
     });
     expect(word({ kind: "dispute", row: dispute() })).toEqual({
       word: "Open",
-      note: "For review · Route needs review",
+      note: "In review · Route needs review",
     });
     expect(
       word({ kind: "dispute", row: dispute({ flag_status: null, flag_reason_label: null }) }),
@@ -729,7 +728,7 @@ describe("Inbox · Types", () => {
     [
       { type: "contact", status: "closed", q: "Chidi" },
       "/manual-driver-contact-tasks",
-      [{ history: false, q: "Chidi", limit: 100, offset: 0 }],
+      [{ completed_only: true, history: false, q: "Chidi", limit: 25, offset: 0 }],
     ],
     [
       { type: "enquiries" },
@@ -768,31 +767,23 @@ describe("Inbox · Types", () => {
     );
   });
 
-  it("keeps a closed source's order and pages the finished calls itself", async () => {
-    const tasks = Array.from({ length: 140 }, (_, i) =>
-      task(
-        i % 2
-          ? { id: `k${i}`, driver_name: `Open ${i}` }
-          : {
-              id: `k${i}`,
-              driver_name: `Done ${i}`,
-              status: "completed",
-              completed_at: hoursAgo(i),
-              completion_outcome: "reached",
-            },
-      ),
+  it("keeps a closed source's order and lets the server page the finished calls", async () => {
+    const tasks = Array.from({ length: 70 }, (_, i) =>
+      task({
+        id: `k${i}`,
+        driver_name: `Done ${i}`,
+        status: "completed",
+        completed_at: hoursAgo(i),
+        completion_outcome: "reached",
+      }),
     );
     replies["/manual-driver-contact-tasks"] = paged(tasks);
     await open({ type: "contact", status: "closed", offset: "25" });
-    expect(queriesOf("/manual-driver-contact-tasks").map((query) => query.offset)).toEqual([
-      0, 100,
+    // One read of just the page: no reading every task to find the finished ones.
+    expect(queriesOf("/manual-driver-contact-tasks")).toEqual([
+      { completed_only: true, history: false, q: undefined, limit: 25, offset: 25 },
     ]);
-    expect(firstCells()).toEqual(
-      tasks
-        .filter((_, i) => i % 2 === 0)
-        .slice(25, 50)
-        .map((row) => `${row.driver_name}Driver`),
-    );
+    expect(firstCells()).toEqual(tasks.slice(25, 50).map((row) => `${row.driver_name}Driver`));
     expect(screen.getByRole("link", { name: /Next/ })).toHaveAttribute(
       "href",
       `${INBOX}?type=contact&status=closed&offset=50`,
@@ -1208,7 +1199,7 @@ describe("Inbox · conversation", () => {
       "href",
       "/admin/drivers/d1",
     );
-    expect(pane.getByText("Needs a reply")).toBeVisible();
+    expect(pane.getByText("Open", { selector: ".staff-chip" })).toBeVisible();
     expect(pane.getByRole("link", { name: "Trip on 28 Nov" })).toHaveAttribute(
       "href",
       "/admin/drivers/d1?tab=trips",
@@ -1367,7 +1358,7 @@ describe("Inbox · conversation", () => {
     expect(pane.getByText("₦150,000.00")).toBeVisible();
   });
 
-  it("marks a cancellation request With Operations: reply only, no resolve", async () => {
+  it("marks a cancellation request Waiting on Operations: reply only, no resolve", async () => {
     replies["/complaints/{complaint_id}"] = () =>
       detail({
         id: C,
@@ -1381,7 +1372,7 @@ describe("Inbox · conversation", () => {
       });
     await open({ type: "complaints", status: "waiting", open: C });
     const pane = within(screen.getByRole("region", { name: "Lagoon Fitness" }));
-    expect(pane.getByText("With Operations")).toBeVisible();
+    expect(pane.getByText("Waiting on Operations")).toBeVisible();
     expect(pane.getByText("Operations cancels this campaign.")).toBeVisible();
     expect(pane.queryByRole("link", { name: "Open campaign" })).toBeNull();
     expect(pane.getByRole("button", { name: "Send" })).toBeVisible();
@@ -1393,7 +1384,7 @@ describe("Inbox · conversation", () => {
     replies["/complaints/{complaint_id}"] = () => detail({ status: "resolved" });
     await open({ type: "complaints", status: "closed", open: A });
     expect(queryOf("/complaints")).toMatchObject({ queue: "resolved", oldest_first: false });
-    expect(screen.getByText("Resolved", { selector: ".staff-chip" })).toBeVisible();
+    expect(screen.getByText("Closed", { selector: ".staff-chip" })).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "More actions" }));
     expect(screen.getByRole("menuitem", { name: "Reopen" })).toBeVisible();
   });

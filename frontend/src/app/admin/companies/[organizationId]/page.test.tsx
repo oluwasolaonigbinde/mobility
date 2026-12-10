@@ -168,7 +168,7 @@ describe("Company page", () => {
   it("offers Send invite when none was sent, to the contact's email", async () => {
     login("none", null);
     await open();
-    expect(screen.getByText("Invite needed", { selector: ".staff-chip" })).toBeVisible();
+    expect(screen.getByText("No invite sent", { selector: ".staff-chip" })).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Send invite" }));
     expect(
       within(screen.getByRole("dialog", { name: "Send invite" })).getByRole("textbox", {
@@ -256,7 +256,9 @@ describe("Company page", () => {
     expect(screen.getByRole("button", { name: "Suspend company" })).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Suspend login" }));
     const dialog = within(screen.getByRole("dialog", { name: "Suspend this login?" }));
-    expect(dialog.getByText("a@marula.ng")).toBeVisible();
+    expect(
+      dialog.getByText(/^a@marula.ng can't sign in until the login is restored/),
+    ).toBeVisible();
     fireEvent.click(dialog.getByRole("button", { name: "Suspend" }));
     await waitFor(() => expect(mocks.login).toHaveBeenCalled());
     expect(Object.fromEntries(mocks.login.mock.calls[0]![0])).toMatchObject({
@@ -407,8 +409,8 @@ describe("Company page", () => {
       "href",
       "/admin/customer-service?open=m1",
     );
-    expect(first).toHaveTextContent("With Operations");
-    expect(screen.getByRole("row", { name: /Billing/ })).toHaveTextContent("Resolved");
+    expect(first).toHaveTextContent("Waiting on Operations");
+    expect(screen.getByRole("row", { name: /Billing/ })).toHaveTextContent("Closed");
   });
 
   it("names the campaign each activity row is about", async () => {

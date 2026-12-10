@@ -222,8 +222,8 @@ it("asks for the code and sender when a phone check is open", async () => {
   await page();
   // The only action: a named button, no More menu.
   expect(screen.queryByRole("button", { name: "More actions" })).toBeNull();
-  fireEvent.click(screen.getByRole("button", { name: "Record phone check" }));
-  const dialog = within(screen.getByRole("dialog", { name: "Record phone check" }));
+  fireEvent.click(screen.getByRole("button", { name: "Verify phone number" }));
+  const dialog = within(screen.getByRole("dialog", { name: "Verify phone number" }));
   expect(dialog.getByRole("textbox", { name: "Code received" })).toBeRequired();
   expect(dialog.getByRole("textbox", { name: "Sent from" })).toBeRequired();
 });
@@ -291,7 +291,7 @@ it("shows each car's documents: approved until a day, or why changes were asked"
   const cars = within(screen.getByRole("region", { name: "Cars" }));
   expect(cars.getByText(/^Approved until/)).toBeVisible();
   expect(cars.getByText("Car")).toBeVisible();
-  expect(cars.getByText("For review")).toBeVisible();
+  expect(cars.getByText("In review")).toBeVisible();
   expect(cars.getByText("Kia Rio")).toBeVisible();
 });
 
@@ -315,7 +315,7 @@ it("offers Restore on a suspended or retired car and nothing on one waiting", as
   await page({ tab: "cars" });
   const table = within(screen.getByRole("table", { name: "Cars" }));
   expect(table.getByText("Retired")).toBeVisible();
-  expect(table.getByText("Waiting for approval")).toBeVisible();
+  expect(table.getByText("In review")).toBeVisible();
   expect(table.getByText("2019")).toBeVisible();
   expect(table.queryByRole("button", { name: /KJA-3/ })).toBeNull();
   expect(table.queryByRole("button", { name: /More actions/ })).toBeNull();
@@ -606,7 +606,7 @@ it.each([
     params: { query: { state: status, driver_profile_id: id, limit: 25, offset: 0 } },
   });
   expect(screen.getByText(empty)).toBeVisible();
-  expect(screen.getByRole("combobox", { name: "Status" })).toHaveValue(status);
+  expect(screen.getByRole("combobox", { name: "Show" })).toHaveValue(status);
   cleanup();
   const row = {
     campaign_name: "Wuse Blitz",

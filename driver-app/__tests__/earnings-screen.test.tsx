@@ -352,7 +352,7 @@ describe("Trip earnings (web trips/[tripId]/page.test.tsx)", () => {
       },
     });
     await openTrip();
-    expect(screen.getByRole("alert")).toHaveTextContent(/trip review status is unavailable/i);
+    expect(screen.getByRole("alert")).toHaveTextContent(/trip check status is unavailable/i);
     expect(screen.getByRole("alert")).toHaveTextContent(/couldn't load this trip's pay/i);
     expect(screen.queryByText("₦750.00")).toBeNull();
     expect(screen.queryByLabelText("Dispute message")).toBeNull();

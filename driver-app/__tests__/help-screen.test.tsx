@@ -83,7 +83,8 @@ describe("driver Help page", () => {
     answer({});
     await renderScreen(HelpTab);
     const row = await screen.findByRole("link", { name: /Trips and tracking/ });
-    expect(screen.getAllByRole("header", { name: "Get help" }).length).toBe(2);
+    expect(screen.getAllByRole("header", { name: "Help" }).length).toBe(1);
+    expect(screen.getAllByRole("header", { name: "Get help" }).length).toBe(1);
     expect(within(row).getByText("Terrax Media replied")).toBeTruthy();
     expect(within(row).getByText(/3 Sep 2026, 10:00 WAT/)).toBeTruthy();
     expect(screen.getByText("Terrax Media replied to one of your messages.")).toBeTruthy();
@@ -129,7 +130,8 @@ describe("driver Help page", () => {
     await renderScreen(HelpTab);
     expect(await screen.findByText(/once your driver profile is set up/)).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Send message" })).toBeNull();
-    expect(screen.getAllByRole("header", { name: "Get help" }).length).toBe(1);
+    expect(screen.getAllByRole("header", { name: "Help" }).length).toBe(1);
+    expect(screen.queryByRole("header", { name: "Get help" })).toBeNull();
   });
 
   it("shows nothing to read while signed out", async () => {

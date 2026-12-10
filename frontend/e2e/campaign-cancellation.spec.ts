@@ -52,9 +52,9 @@ test("advertiser cancellation request keeps running until staff confirms one cut
     await page.getByRole("table").getByRole("link", { name: campaignName }).click();
     await page.locator("#manage > summary").click();
 
-    const panel = page.getByRole("region", { name: "Ask Terrax to cancel", exact: true });
+    const panel = page.getByRole("region", { name: "Ask Terrax Media to cancel", exact: true });
     await expect(panel).toBeVisible();
-    const request = panel.getByRole("button", { name: "Ask Terrax to cancel", exact: true });
+    const request = panel.getByRole("button", { name: "Ask Terrax Media to cancel", exact: true });
     const reason = panel.getByLabel("Why would you like to cancel?", { exact: true });
     await request.click();
     expect(
@@ -67,7 +67,7 @@ test("advertiser cancellation request keeps running until staff confirms one cut
     await reason.fill("Synthetic isolated cancellation journey");
     await request.click();
     await expect(page.getByRole("status", { name: "Cancellation request" })).toContainText(
-      "Your campaign continues until Terrax confirms.",
+      "Your campaign continues until Terrax Media confirms.",
     );
     const conversationHref = await page
       .getByRole("link", { name: "View cancellation request" })
@@ -129,10 +129,10 @@ test("advertiser cancellation request keeps running until staff confirms one cut
     await expect(page.getByRole("button", { name: "Cancel campaign", exact: true })).toHaveCount(0);
     expect(cutoffCount()).toBe(1);
 
-    // Customer Service sees the conversation resolved in the Inbox.
+    // Customer Service sees the conversation closed in the Inbox.
     await page.goto(`/admin/customer-service?open=${complaintId}`);
     const pane = page.locator(".staff-inbox-pane");
-    await expect(pane.getByText("Resolved", { exact: true })).toBeVisible();
+    await expect(pane.getByText("Closed", { exact: true })).toBeVisible();
     await expect(pane.getByText("The campaign has been cancelled.")).toBeVisible();
 
     await login(page);
@@ -141,7 +141,7 @@ test("advertiser cancellation request keeps running until staff confirms one cut
       page.getByRole("region", { name: "Next step" }).getByText("Cancelled", { exact: true }),
     ).toBeVisible();
     await expect(
-      page.getByRole("region", { name: "Ask Terrax to cancel", exact: true }),
+      page.getByRole("region", { name: "Ask Terrax Media to cancel", exact: true }),
     ).toHaveCount(0);
   } finally {
     cleanupIsolatedCampaign(campaignId);

@@ -206,15 +206,11 @@ export function CommercialPanel({
             <h2 className="font-display text-xl font-semibold">Quotation and payments</h2>
             <p className="micro text-muted mt-1">Your quotation, payment and production status</p>
           </div>
-          <StatusChip tone={acceptedTerms ? "green" : latest ? "amber" : "default"}>
-            {acceptedTerms
-              ? "Accepted"
-              : latest
-                ? "Awaiting acceptance"
-                : commercial.quote_request
-                  ? "In review"
-                  : "Not requested"}
-          </StatusChip>
+          {acceptedTerms ? (
+            <StatusChip tone="green">Accepted</StatusChip>
+          ) : !latest && commercial.quote_request ? (
+            <StatusChip tone="default">Quotation requested</StatusChip>
+          ) : null}
         </div>
         {error ? <p className="text-coral mb-4 text-sm">{error}</p> : null}
         {[requestState, acceptState, waiverState].map((state, index) =>

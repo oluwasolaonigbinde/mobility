@@ -10,7 +10,7 @@ import { formatMoney } from "@/lib/format";
 import { alertDetail, type AutomaticAlert } from "@/lib/payouts/automatic";
 import { Pagination } from "@/components/ui/pagination";
 import { FilterChips } from "@/components/ui/tabs";
-import { countFigure, waitingFor } from "@/lib/staff/format";
+import { countFigure, shortDay } from "@/lib/staff/format";
 import { NONE } from "@/lib/staff/none";
 import { offsetOf } from "@/lib/staff/query";
 import { financeAlertWords, type PayoutLine } from "@/lib/staff/payouts";
@@ -45,6 +45,9 @@ const reasonField = (label: string, name: string) => (
     <textarea name={name} required minLength={3} maxLength={500} />
   </DialogField>
 );
+
+/** Each list names its own people column and the day its rows began: "Failed on 3 Dec". */
+type Words = { who: string; day: string };
 
 /**
  * Everything in driver pay that went wrong and is not cleared, on one page: failed payments
@@ -108,7 +111,6 @@ export async function Problems({
           .catch(adminValueFailure),
     sending ? lines("stuck", offsets.sending) : undefined,
   ]);
-  const now = new Date();
   const driver = (line: PayoutLine) => (
     <Link href={`/admin/drivers/${line.driver_profile_id}`} className="staff-row-link font-medium">
       {line.driver_name}
@@ -212,7 +214,7 @@ export async function Problems({
   const failedRows = failed ? (failed.items as PayoutLine[]).map(failedRow) : undefined;
   const alertRows = alerts ? (alerts.items as AutomaticAlert[]).map(alertRow) : undefined;
   const stuckRows = stuck ? (stuck.items as PayoutLine[]).map(sendingRow) : undefined;
-  const table = (caption: string, rows: ProblemRow[], empty: string) => (
+  const table = (caption: string, rows: ProblemRow[], empty: string, words: Words) => (
     <DataTable<ProblemRow>
       caption={caption}
       rows={rows}
@@ -220,17 +222,18 @@ export async function Problems({
       stack="rows"
       empty={<Empty>{empty}</Empty>}
       columns={[
-        { key: "who", header: "Driver", cell: (row) => row.who },
+        { key: "who", header: words.who, cell: (row) => row.who },
         { key: "what", header: "What happened", cell: (row) => row.what },
         {
-          key: "since",
-          header: "Waiting",
+          key: "day",
+          header: words.day,
           cell: (row) => {
-            const waiting = waitingFor(row.at, now);
-            return waiting ? (
+            const day = shortDay(row.at);
+            return day ? (
               <span className="staff-num">
-                <span className="sm:hidden">Waiting </span>
-                {waiting}
+                {/* A phone row has no column names: the day says what it is. */}
+                <span className="sm:hidden">{words.day} </span>
+                {day}
               </span>
             ) : (
               NONE
@@ -260,6 +263,7 @@ export async function Problems({
     empty: string,
     offset: number,
     pageHref: (next: number) => string,
+    words: Words,
   ) => (
     <section aria-labelledby={id} className="grid gap-3">
       <h2 id={id} className="staff-section-title">
@@ -272,7 +276,7 @@ export async function Problems({
         ) : null}
       </h2>
       <div className="staff-surface">
-        {!rows ? <Unavailable retryHref={pageHref(offset)} /> : table(title, rows, empty)}
+        {!rows ? <Unavailable retryHref={pageHref(offset)} /> : table(title, rows, empty, words)}
       </div>
       {page && rows ? (
         <Pagination total={page.total} limit={PAGE} offset={offset} hrefFor={pageHref} />
@@ -326,6 +330,7 @@ export async function Problems({
           "Nothing is stuck sending.",
           offsets.sending,
           sendingHref,
+          { who: "Driver", day: "Sent" },
         )
       ) : (
         <div className="grid gap-8">
@@ -337,6 +342,7 @@ export async function Problems({
             "No failed payments.",
             offsets.failed,
             (next) => href({ failed: next }),
+            { who: "Driver", day: "Failed on" },
           )}
           {list(
             "other-problems",
@@ -346,6 +352,8 @@ export async function Problems({
             "No other problems.",
             offsets.alerts,
             (next) => href({ alerts: next }),
+            // An alert about a whole run names no driver.
+            { who: "Driver or run", day: "Raised" },
           )}
         </div>
       )}

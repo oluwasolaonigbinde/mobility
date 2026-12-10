@@ -386,7 +386,7 @@ describe("chips", () => {
       </>,
     );
     expect(screen.getByText("Suspended")).toHaveAttribute("data-tone", "red");
-    expect(screen.getByText("Disabled")).not.toHaveAttribute("data-tone");
+    expect(screen.getByText("Turned off")).not.toHaveAttribute("data-tone");
     expect(screen.getByText("Unknown")).toBeVisible();
     expect(screen.getByText("Super Admin")).toHaveAttribute("data-tone", "green");
     expect(screen.getByText("Finance")).toBeVisible();

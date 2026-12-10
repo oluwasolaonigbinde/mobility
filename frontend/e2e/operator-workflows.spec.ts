@@ -83,7 +83,7 @@ test("named search narrows the driver and car lists", async ({ page }) => {
   await expect(main.getByText("ABJ-763-RS")).toHaveCount(0);
   await expectNoHorizontalOverflow(page);
 
-  // Jobs: one car booked on one campaign, searched by driver.
+  // Jobs: one car on one campaign, searched by driver.
   await page.goto("/admin/jobs");
   await search(page, "Driver, plate or campaign", "Tunde");
   await expect(main.getByRole("link", { name: "Tunde Adebayo" })).toBeVisible();
@@ -108,7 +108,7 @@ test("a running job offers no second start", async ({ page }) => {
   await page.getByRole("link", { name: "Aster Vale Foods — Garki Deliveries" }).click();
   await page.waitForURL("**tab=cars*");
   const row = page.getByRole("main").getByRole("row").filter({ hasText: "Tunde Adebayo" });
-  await expect(row.getByText("Active", { exact: true })).toBeVisible();
+  await expect(row.getByText("Running", { exact: true })).toBeVisible();
   await expect(row.getByRole("button", { name: "Start job" })).toHaveCount(0);
   await expectNoHorizontalOverflow(page);
 });

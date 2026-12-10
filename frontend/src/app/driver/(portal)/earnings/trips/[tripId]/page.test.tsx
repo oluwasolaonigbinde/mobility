@@ -208,7 +208,7 @@ describe("DriverTripEarningsPage", () => {
     );
 
     expect(screen.getByText("Route pattern needs review")).toBeInTheDocument();
-    expect(screen.getByText("Under review")).toBeInTheDocument();
+    expect(screen.getByText("On hold – under review")).toBeInTheDocument();
     expect(screen.getByText("Terrax Media replied to you.")).toBeInTheDocument();
     expect(screen.getByText("My signal dropped near the bridge.")).toBeInTheDocument();
     expect(screen.getByText("We checked the route and completed the review.")).toBeInTheDocument();
@@ -244,7 +244,7 @@ describe("DriverTripEarningsPage", () => {
       }),
     );
 
-    expect(screen.getByRole("alert")).toHaveTextContent(/trip review status is unavailable/i);
+    expect(screen.getByRole("alert")).toHaveTextContent(/trip check status is unavailable/i);
     expect(screen.getByRole("alert")).toHaveTextContent(/couldn't load this trip's pay/i);
     expect(screen.queryByText("₦750.00")).not.toBeInTheDocument();
     expect(screen.queryByLabelText("Dispute message")).not.toBeInTheDocument();

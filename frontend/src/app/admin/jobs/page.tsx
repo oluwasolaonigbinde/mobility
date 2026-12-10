@@ -205,7 +205,7 @@ export default async function JobsPage({
       <header className="staff-head">
         <div className="min-w-0">
           <h1>Jobs</h1>
-          <p className="staff-head-line">A job is one car booked on one campaign.</p>
+          <p className="staff-head-line">A job is one car on one campaign.</p>
         </div>
       </header>
       <TableToolbar

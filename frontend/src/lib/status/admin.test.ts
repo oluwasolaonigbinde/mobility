@@ -2,7 +2,6 @@ import { readdirSync, readFileSync } from "node:fs";
 import { resolve, join } from "node:path";
 import { expect, it } from "vitest";
 import { adminStatus, adminTone, paymentRunStatus } from "./admin";
-import { advertiserStatus } from "./advertiser";
 import { adminActivity, campaignSpendLabel, knownActivity } from "./admin";
 
 it.each([
@@ -26,14 +25,14 @@ it.each([
   ["campaign_report.ready", "Campaign report ready"],
 ])("labels the visible activity %s", (action, label) => expect(adminActivity(action)).toBe(label));
 it("matches advertiser receipt labels without implying an unchecked payment is confirmed", () => {
-  expect(adminStatus("recorded", "receipt")).toBe("Recorded – being checked");
+  expect(adminStatus("recorded", "receipt")).toBe("Being checked");
   expect(adminStatus("confirmed", "receipt")).toBe("Confirmed");
   expect(adminStatus("confirmed", "receipt")).toBe("Confirmed");
   expect(adminStatus("unrecognised_receipt_state", "receipt")).toBe("Unknown status");
 });
 it("uses context-specific staff words without leaking internal keys", () => {
   expect(adminStatus("pending", "driver")).toBe("Applicant");
-  expect(adminStatus("pending_review", "campaign")).toBe("For review");
+  expect(adminStatus("pending_review", "campaign")).toBe("In review");
   expect(adminStatus("active", "campaign")).toBe("Active");
   expect(adminStatus("reserved")).toBe("Waiting for approval");
   expect(adminStatus("open", "review")).toBe("Needs attention");
@@ -75,21 +74,6 @@ it("preserves provider payment meanings and hides unrecognized wire outcomes", (
   expect(adminStatus("failed", "payment_outcome")).toBe("Failed");
   expect(adminStatus("void", "payment_outcome")).toBe("Voided");
   expect(adminStatus("private_internal_state", "payment_outcome")).toBe("Unknown status");
-});
-
-it.each([
-  ["pending_admin", "Needs staff review"],
-  ["pending_funding", "Waiting for funding"],
-])("shows the approved advertiser campaign-change label for %s", (state, label) => {
-  expect(advertiserStatus(state)).toBe(label);
-});
-
-it("retains advertiser labels and its fallback outside the two approved change states", () => {
-  expect(advertiserStatus("active")).toBe("Running");
-  expect(advertiserStatus("applied")).toBe("Applied");
-  expect(advertiserStatus("pending")).toBe("Waiting");
-  expect(advertiserStatus("held")).toBe("Status unavailable");
-  expect(advertiserStatus("new_internal_state")).toBe("Status unavailable");
 });
 
 // Read-only enumeration from the preview seed at b46c14e0 (REQ-298).

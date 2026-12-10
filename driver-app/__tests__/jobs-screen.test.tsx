@@ -295,7 +295,7 @@ describe("Jobs page (web page.test.tsx)", () => {
     expect(screen.queryByText("Full job terms")).toBeNull();
     expect(allText()).not.toMatch(/f{64}|r-1|z-1|MULTIPOLYGON|Technical reference/);
     expect(screen.getByText("A new job for you. Take a look and decide.")).toBeTruthy();
-    expect(screen.getByText("Offer")).toBeTruthy();
+    expect(screen.queryByText("Offer")).toBeNull();
   });
 
   it("does not display an unset offered rate as zero", async () => {

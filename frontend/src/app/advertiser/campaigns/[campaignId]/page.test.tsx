@@ -113,7 +113,7 @@ it("keeps campaign visuals and safe controls when performance is unavailable", a
     return ready(path);
   });
   render(await Page(input));
-  expect(screen.getByRole("heading", { name: "Your advert" })).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "Artwork" })).toBeInTheDocument();
   expect(screen.getByRole("heading", { name: "On the road now" })).toBeInTheDocument();
   expect(screen.getByRole("link", { name: /See results/ })).toBeInTheDocument();
   expect(document.body).not.toHaveTextContent("Sensitive detail");
@@ -127,7 +127,7 @@ it("opens Manage to a cancellation request, never permanent cancellation", async
   const user = userEvent.setup();
   render(await Page(input));
   await user.click(screen.getByText("Manage"));
-  expect(screen.getByRole("button", { name: "Ask Terrax to cancel" })).toBeEnabled();
+  expect(screen.getByRole("button", { name: "Ask Terrax Media to cancel" })).toBeEnabled();
   expect(screen.getByRole("textbox", { name: "Why would you like to cancel?" })).toBeVisible();
   expect(mocks.get).toHaveBeenCalledWith("/api/v1/advertiser/complaints", {
     params: { query: { campaign_id: "one" } },
@@ -153,13 +153,15 @@ it.each(["open", "answered"])(
     render(await Page(input));
     await user.click(screen.getByText("Manage"));
     expect(
-      screen.getByText("Cancellation requested. Your campaign continues until Terrax confirms."),
+      screen.getByText(
+        "Cancellation requested. Your campaign continues until Terrax Media confirms.",
+      ),
     ).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "View cancellation request" })).toHaveAttribute(
       "href",
       "/advertiser/help/thread",
     );
-    expect(screen.queryByRole("button", { name: "Ask Terrax to cancel" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Ask Terrax Media to cancel" })).toBeNull();
   },
 );
 it("offers the form again once earlier requests are closed", async () => {
@@ -169,7 +171,7 @@ it("offers the form again once earlier requests are closed", async () => {
       : ready(path),
   );
   render(await Page(input));
-  expect(screen.getByRole("button", { name: "Ask Terrax to cancel" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Ask Terrax Media to cancel" })).toBeInTheDocument();
 });
 it("never offers a possibly duplicate request when the request list fails", async () => {
   mocks.get.mockImplementation(async (path: string) => {
@@ -181,7 +183,7 @@ it("never offers a possibly duplicate request when the request list fails", asyn
   expect(
     screen.getByRole("heading", { name: "Cancellation request unavailable" }),
   ).toBeInTheDocument();
-  expect(screen.queryByRole("button", { name: "Ask Terrax to cancel" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Ask Terrax Media to cancel" })).toBeNull();
   expect(document.body).not.toHaveTextContent("Private failure");
 });
 it.each(["draft", "finished", "cancelled"])(
@@ -194,7 +196,7 @@ it.each(["draft", "finished", "cancelled"])(
     );
     render(await Page(input));
     expect(mocks.get).not.toHaveBeenCalledWith("/api/v1/advertiser/complaints", expect.anything());
-    expect(screen.queryByRole("button", { name: "Ask Terrax to cancel" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Ask Terrax Media to cancel" })).toBeNull();
   },
 );
 it("keeps map, refresh and performance off a draft campaign", async () => {

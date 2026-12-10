@@ -921,59 +921,61 @@ export function TripTracker({
     let cancelled = false;
     queueMicrotask(() => {
       if (cancelled) return;
-      void acquireWriter().then(async (held) => {
-        if (!held || cancelled) return;
-        if (reconciledTripRef.current !== trip.id) {
-          const current = await getCurrentTripAction();
-          if (cancelled) return;
-          if (!current.trip) {
-            stopWatch();
-            setServerTripVerified(false);
-            patchRuntime({ activeTrip: false });
-            if (current.outcome === "failed") {
-              tripRef.current = null;
-              setTrip(null);
-              releaseWriter();
-            } else {
-              setError("Cardvert couldn't check your current trip. Close this tab to carry on.");
+      void acquireWriter()
+        .then(async (held) => {
+          if (!held || cancelled) return;
+          if (reconciledTripRef.current !== trip.id) {
+            const current = await getCurrentTripAction();
+            if (cancelled) return;
+            if (!current.trip) {
+              stopWatch();
+              setServerTripVerified(false);
+              patchRuntime({ activeTrip: false });
+              if (current.outcome === "failed") {
+                tripRef.current = null;
+                setTrip(null);
+                releaseWriter();
+              } else {
+                setError("Cardvert couldn't check your current trip. Close this tab to carry on.");
+              }
+              return;
             }
+            reconciledTripRef.current = current.trip.id;
+            protocolByTripRef.current.set(current.trip.id, current.trip.evidenceProtocolVersion);
+            tripRef.current = current.trip;
+            setServerTripVerified(true);
+            patchRuntime({ activeTrip: true });
+            if (current.trip.id !== trip.id) setTrip(current.trip);
+          }
+          const activeTripId = tripRef.current?.id ?? trip.id;
+          const queue = queueRef.current;
+          // A device with no record of this open trip (cleared site data,
+          // reinstalled app, new phone) adopts the server's receipts before it
+          // captures, so its batch numbers continue after them.
+          if (queue && !(await queue.hasTripRecord(activeTripId))) {
+            await syncServerEvidence(activeTripId).catch(() => false);
+            if (cancelled) return;
+            await refreshCounts(activeTripId).catch(() => undefined);
+          }
+          const meta = await queueRef.current?.meta(activeTripId);
+          if (meta?.endManifest) {
+            endPhaseRef.current = "submitted";
+            authorityUncertainRef.current = true;
+            pendingEndCompleteRef.current = meta.endManifest.complete;
+            setAuthorityUncertain(true);
+            stopWatch();
             return;
           }
-          reconciledTripRef.current = current.trip.id;
-          protocolByTripRef.current.set(current.trip.id, current.trip.evidenceProtocolVersion);
-          tripRef.current = current.trip;
-          setServerTripVerified(true);
-          patchRuntime({ activeTrip: true });
-          if (current.trip.id !== trip.id) setTrip(current.trip);
-        }
-        const activeTripId = tripRef.current?.id ?? trip.id;
-        const queue = queueRef.current;
-        // A device with no record of this open trip (cleared site data,
-        // reinstalled app, new phone) adopts the server's receipts before it
-        // captures, so its batch numbers continue after them.
-        if (queue && !(await queue.hasTripRecord(activeTripId))) {
-          await syncServerEvidence(activeTripId).catch(() => false);
-          if (cancelled) return;
-          await refreshCounts(activeTripId).catch(() => undefined);
-        }
-        const meta = await queueRef.current?.meta(activeTripId);
-        if (meta?.endManifest) {
-          endPhaseRef.current = "submitted";
-          authorityUncertainRef.current = true;
-          pendingEndCompleteRef.current = meta.endManifest.complete;
-          setAuthorityUncertain(true);
+          await drainLeftovers(tripRef.current?.id ?? null).catch(reportRecoveryFault);
+          const ready = await prepareCapture(false);
+          if (ready && !cancelled && tripRef.current) beginWatch(tripRef.current.id);
+        })
+        .catch(() => {
+          // Same outcome as a failed Start: no watch, and the driver is told
+          // to check the trip rather than left with an unhandled failure.
           stopWatch();
-          return;
-        }
-        await drainLeftovers(tripRef.current?.id ?? null).catch(reportRecoveryFault);
-        const ready = await prepareCapture(false);
-        if (ready && !cancelled && tripRef.current) beginWatch(tripRef.current.id);
-      }).catch(() => {
-        // Same outcome as a failed Start: no watch, and the driver is told
-        // to check the trip rather than left with an unhandled failure.
-        stopWatch();
-        if (!cancelled && mountedRef.current) setError(STATUS_UNCONFIRMED);
-      });
+          if (!cancelled && mountedRef.current) setError(STATUS_UNCONFIRMED);
+        });
     });
     return () => {
       cancelled = true;
@@ -1516,7 +1518,7 @@ export function TripTracker({
                   </p>
                 </div>
                 <Link href="/driver/capabilities" className="micro text-faint">
-                  Phone check →
+                  Phone settings check →
                 </Link>
               </div>
               {hasEvidenceIssue ? (
