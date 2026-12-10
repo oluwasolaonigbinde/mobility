@@ -3217,19 +3217,8 @@ a.staff-tile-body {
   padding-right: 32px;
 }
 
-/* An enquiry: its first line, opening to all of it with line breaks kept. */
-.staff-disclosure summary {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 2px 8px;
-  cursor: pointer;
-  list-style: none;
-}
-.staff-disclosure summary::-webkit-details-marker {
-  display: none;
-}
-.staff-disclosure-text {
+/* An enquiry in the Inbox table: the start of what they wrote, on one line. */
+.staff-inbox-oneline {
   display: -webkit-box;
   -webkit-line-clamp: 1;
   -webkit-box-orient: vertical;
@@ -3239,18 +3228,12 @@ a.staff-tile-body {
   overflow-wrap: anywhere;
   color: var(--color-muted);
 }
-.staff-disclosure[open] .staff-disclosure-text {
-  display: block;
+/* An opened enquiry: all of it, with its line breaks kept. */
+.staff-inbox-text {
+  margin: 16px 0;
+  max-width: 40rem;
   white-space: pre-line;
-  color: var(--color-ink);
-}
-.staff-disclosure-more {
-  font-size: 0.8125rem;
-  font-weight: 600;
-  color: var(--color-amber);
-}
-.staff-disclosure[open] .staff-disclosure-more {
-  display: none;
+  overflow-wrap: anywhere;
 }
 
 /* A company name opens its page: it looks like a link, and on a phone the whole row is. */

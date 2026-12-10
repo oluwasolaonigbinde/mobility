@@ -94,8 +94,11 @@ it("names the page Dashboard and its figures Now, linking each count with an exa
   expect(active.closest("dd")).toHaveClass("staff-figure-value");
   expect(active.closest(".staff-figure")).toHaveAttribute("data-link");
   expect(band.getByText("of 9 cars on running jobs")).toBeVisible();
-  // Offers waiting opens Cars > Offers, which reads the same rule; zero still opens its list.
-  expect(band.getByRole("link", { name: "2" })).toHaveAttribute("href", "/admin/cars?tab=offers");
+  // Offers waiting opens Jobs > Offer sent, which reads the same rule; zero still opens its list.
+  expect(band.getByRole("link", { name: "2" })).toHaveAttribute(
+    "href",
+    "/admin/jobs?status=offer_sent",
+  );
   expect(band.getByRole("link", { name: "0" })).toHaveAttribute(
     "href",
     "/admin/drivers?status=available",
@@ -105,7 +108,7 @@ it("names the page Dashboard and its figures Now, linking each count with an exa
   expect(band.getByText("7").closest(".staff-figure")).not.toHaveAttribute("data-link");
 });
 
-it("lists what needs Operations with a filter per list, and car problems apart from the count", async () => {
+it("lists what needs Operations with a filter per list, and job problems apart from the count", async () => {
   render(await TodayPage({ searchParams: Promise.resolve({}) }));
   const chips = within(screen.getByRole("navigation", { name: "To do" }));
   expect(chips.getByRole("link", { name: /All/ })).toHaveTextContent("3");
@@ -115,11 +118,11 @@ it("lists what needs Operations with a filter per list, and car problems apart f
     "/admin/operations?source=jobs_to_start",
   );
   expect(chips.getAllByRole("link")).toHaveLength(3);
-  const cars = within(screen.getByRole("region", { name: "Cars to check" }));
-  const inactive = cars.getByRole("link", { name: /Inactive 7 days/ });
-  expect(inactive).toHaveAttribute("href", "/admin/cars?status=inactive_7_days");
+  const cars = within(screen.getByRole("region", { name: "Jobs to check" }));
+  const inactive = cars.getByRole("link", { name: /Not driving for 7\+ days/ });
+  expect(inactive).toHaveAttribute("href", "/admin/jobs?status=not_driving");
   expect(inactive).toHaveTextContent("3 cars");
-  expect(cars.queryByRole("link", { name: /Approval expired/ })).toBeNull();
+  expect(cars.queryByRole("link", { name: /Car approval expired/ })).toBeNull();
   expect(screen.getByRole("link", { name: /Wuse Blitz/ })).toHaveAttribute(
     "href",
     "/admin/campaigns/c1",

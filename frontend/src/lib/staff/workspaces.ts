@@ -37,6 +37,8 @@ export type StaffIconName =
   | "companies"
   | "today"
   | "cars"
+  | "jobs"
+  | "tracking"
   | "reviews";
 
 export type WorkspaceId =
@@ -88,8 +90,8 @@ export const WORK_SOURCES: Record<string, WorkSource> = Object.fromEntries(
   [
     source("campaigns", "Campaigns to decide", "/admin/operations?source=campaigns"),
     source("changes", "Change requests", "/admin/operations?source=changes"),
-    // Its exact list is the Cars tab; Today's rows still merge it with the others.
-    source("jobs_to_start", "Jobs to start", "/admin/cars?tab=start"),
+    // Its exact list is the Jobs page's To start filter; Today's rows still merge it with the others.
+    source("jobs_to_start", "Jobs to start", "/admin/jobs?status=to_start"),
     source("tracking_alerts", "Tracking alerts", "/admin/operations?source=tracking_alerts"),
     source(
       "cancellation_requests",
@@ -173,11 +175,19 @@ export const WORKSPACES: readonly Workspace[] = [
         label: "Dashboard",
         href: "/admin/operations",
         icon: "today",
-        sources: OPERATIONS_SOURCES,
+        sources: OPERATIONS_SOURCES.filter((id) => id !== "tracking_alerts"),
       },
       { label: "Campaigns", href: "/admin/campaigns", icon: "campaigns" },
       { label: "Drivers", href: "/admin/drivers", icon: "drivers" },
       { label: "Cars", href: "/admin/cars", icon: "cars" },
+      { label: "Jobs", href: "/admin/jobs", icon: "jobs" },
+      // Open tracking alerts count here, on the page that lists them, not on the Dashboard.
+      {
+        label: "Tracking",
+        href: "/admin/tracking",
+        icon: "tracking",
+        sources: ["tracking_alerts"],
+      },
     ],
   },
   {
@@ -188,7 +198,7 @@ export const WORKSPACES: readonly Workspace[] = [
     departments: ["compliance"],
     owner: "compliance",
     sources: ["people", "cars", "artwork", "photos", "trips"],
-    // Drivers (suspend and restore) and Cars (Approval expired) are pages it already works in.
+    // Drivers (suspend and restore) and Cars (cars whose approval expired) are pages it already works in.
     items: [
       {
         label: "Reviews",

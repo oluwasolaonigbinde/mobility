@@ -169,10 +169,27 @@ async def admin_list_vehicles(
     q: Annotated[str | None, Query(max_length=120)] = None,
     oldest_first: bool = False,
     approval_ends_within_days: Annotated[int | None, Query(ge=1, le=31)] = None,
+    approval_expired: bool = False,
 ) -> AdminVehicleListResponse:
     """`approval_ends_within_days` active cars whose approval ends within that
-    many days from now, soonest first."""
+    many days from now, soonest first. `approval_expired` active cars whose
+    approval has already ended, earliest end first. Use one or the other."""
     del current_user
+    if approval_expired and approval_ends_within_days is not None:
+        # `status` here is the car status query parameter, not the HTTP status module.
+        raise AppError(
+            "VALIDATION_ERROR",
+            "Request validation failed",
+            status_code=422,
+            details={
+                "errors": [
+                    {
+                        "loc": ["query", "approval_expired"],
+                        "msg": "Use approval_expired or approval_ends_within_days, not both.",
+                    }
+                ]
+            },
+        )
     vehicles, total = await list_admin_vehicles(
         session,
         oldest_first=oldest_first,
@@ -184,6 +201,7 @@ async def admin_list_vehicles(
         driver_profile_id=driver_profile_id,
         q=q,
         approval_ends_within_days=approval_ends_within_days,
+        approval_expired=approval_expired,
     )
     ids = [vehicle.id for vehicle, _d, _u in vehicles]
     ends = await vehicle_approval_ends(session, ids)

@@ -161,7 +161,7 @@ describe("work sources", () => {
     get.mockClear();
     const tracking = await read("tracking_alerts");
     expect(queryFor("/automatic/alerts")).toMatchObject({ department: "operations" });
-    expect((await tracking!.items[0]!.describe()).href).toBe("/admin/cars?tab=tracking");
+    expect((await tracking!.items[0]!.describe()).href).toBe("/admin/tracking");
   });
 
   it("names each tracking check in staff words, with no link to a list", async () => {

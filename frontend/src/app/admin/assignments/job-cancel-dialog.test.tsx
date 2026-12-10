@@ -21,12 +21,13 @@ it("withdraws an offer that was not accepted, in its own words", () => {
   expect(dialog.getByRole("button", { name: "Withdraw offer" })).toBeVisible();
 });
 
-it("cancels an accepted or running job, titled about the job", () => {
-  render(<JobCancelDialog job={{ ...job, status: "accepted" }} />);
-  fireEvent.click(screen.getByRole("button", { name: "Cancel job" }));
+it("removes the car on an accepted or running job from its campaign, in those words", () => {
+  render(<JobCancelDialog job={{ ...job, status: "active" }} />);
+  fireEvent.click(screen.getByRole("button", { name: "Remove from campaign" }));
   const dialog = within(screen.getByRole("dialog"));
-  expect(dialog.getByRole("heading", { name: "Cancel this job?" })).toBeVisible();
-  expect(dialog.queryByText(/Cancel Wuse Blitz/)).toBeNull();
+  expect(dialog.getByRole("heading", { name: "Remove this car from the campaign?" })).toBeVisible();
+  expect(dialog.getByRole("button", { name: "Remove from campaign" })).toBeVisible();
+  expect(dialog.queryByText(/Cancel (this )?job/)).toBeNull();
 });
 
 it("names only what the page doesn't, and asks for an empty reason in its own words", async () => {

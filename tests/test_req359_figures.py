@@ -70,7 +70,7 @@ def test_running_jobs_and_open_offers_read_one_rule_for_figure_and_list(
 ):
     """K3, K4, T: a car on a paused or ended campaign is on no running job and
     its trip is not counted as driven today; the figure never exceeds the cars
-    on running jobs. Offers waiting equals Cars > Offers, which leaves out an
+    on running jobs. Offers waiting equals Jobs > Offer sent, which leaves out an
     unexpired offer on an ended campaign. A campaign record's Current cars
     leave out declined, expired and cancelled jobs and keep a paused one."""
     maker, client = postgis_db_sessionmaker, postgis_db_client

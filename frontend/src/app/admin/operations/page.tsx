@@ -101,10 +101,14 @@ export default async function OperationsDashboard({
     .map((read) => WORK_SOURCES[read.id]!.label);
   const allTotal =
     all && !failed.length ? all.reduce((sum, read) => sum + read.read!.total, 0) : undefined;
-  // Not in the list or its counts: each opens its own tab on Cars.
+  // Not in the list or its counts: each opens its own filter on Jobs.
   const carsToCheck = [
-    { href: "/admin/cars?status=inactive_7_days", label: "Inactive 7 days", count: inactive },
-    { href: "/admin/cars?status=expired", label: "Approval expired", count: expired },
+    { href: "/admin/jobs?status=not_driving", label: "Not driving for 7+ days", count: inactive },
+    {
+      href: "/admin/jobs?status=car_approval_expired",
+      label: "Car approval expired",
+      count: expired,
+    },
   ].filter((item): item is typeof item & { count: number } => Boolean(item.count));
   const now = new Date();
   const href = (source?: string, next = 0) => {
@@ -148,8 +152,8 @@ export default async function OperationsDashboard({
             {
               label: "Offers waiting",
               value: countFigure(summary?.offers_waiting),
-              // Cars > Offers lists exactly these: one rule for the figure and the list.
-              href: "/admin/cars?tab=offers",
+              // Jobs > Offer sent lists exactly these: one rule for the figure and the list.
+              href: "/admin/jobs?status=offer_sent",
             },
           ]}
         />
@@ -245,9 +249,9 @@ export default async function OperationsDashboard({
             </div>
           </section>
           {carsToCheck.length ? (
-            <section aria-labelledby="cars-to-check">
-              <h2 id="cars-to-check" className="staff-section-title">
-                Cars to check
+            <section aria-labelledby="jobs-to-check">
+              <h2 id="jobs-to-check" className="staff-section-title">
+                Jobs to check
               </h2>
               <ul className="staff-surface staff-list">
                 {carsToCheck.map((item) => (

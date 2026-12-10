@@ -224,7 +224,7 @@ const job = (over: Record<string, unknown> = {}) => ({
   ...over,
 });
 
-it("counts several trips under review without a link, and marks a car inactive 7 days", async () => {
+it("counts several trips under review without a link, and marks a car not driving 7+ days", async () => {
   setup(["trip_checks.decide"]);
   routes["/api/v1/admin/campaign-assignments"] = {
     items: [
@@ -243,7 +243,7 @@ it("counts several trips under review without a link, and marks a car inactive 7
   const rows = within(screen.getByRole("table", { name: "Cars on this campaign" }))
     .getAllByRole("row")
     .slice(1);
-  expect(within(rows[0]!).getByText("Inactive 7 days")).toBeVisible();
+  expect(within(rows[0]!).getByText("Not driving 7+ days")).toBeVisible();
   expect(within(rows[0]!).getByText("2")).toBeVisible();
   expect(within(rows[0]!).queryByRole("link", { name: "2" })).toBeNull();
   expect(within(rows[1]!).getByRole("link", { name: "Driver" })).toBeVisible();

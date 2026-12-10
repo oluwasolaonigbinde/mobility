@@ -18,14 +18,14 @@ import { maskPhone } from "@/lib/staff/format";
 import { setConversationStatusAction } from "./actions";
 import { Composer } from "./composer";
 import { viewHref, type InboxView } from "./query";
-import { complaintsQuery, type Summary } from "./sources";
+import { combined, complaintReads, type Summary } from "./sources";
 
 type Detail = components["schemas"]["StaffComplaintDetailRead"];
 
 /**
  * One conversation, alone at every width, with a way back to the table it was opened from.
- * After Send and resolve it goes to the next complaint of that list (for All, the next one
- * needing a reply), or back to the table after the last.
+ * After Send and resolve it goes to the next complaint of that list (for All, the next
+ * complaint of the same Status), or back to the table after the last.
  */
 export async function OpenConversation({
   id,
@@ -57,33 +57,29 @@ export async function OpenConversation({
 const WINDOW = 100;
 
 /**
- * The complaint after the open one in the list it was opened from (for All, the complaints
- * needing a reply), read on in that list's own order until it is found. The first of the list
- * when the open one is not in it; none when the open one is the last, or the list can't be read.
+ * The complaint after the open one in the list it was opened from (the complaints of that
+ * Type and Status; for All, the complaints of that Status), read on in that list's own order
+ * until it is found. The first of the list when the open one is not in it; none when the open
+ * one is the last, or the list can't be read.
  */
 async function readFollowing(
   api: ApiClient,
   view: InboxView,
   id: string,
 ): Promise<Summary | undefined> {
-  if (view.type !== "complaints" && view.type !== "all") return undefined;
+  const reads = complaintReads(api, view);
+  if (!reads.length) return undefined;
+  const read = combined(reads, view.status === "closed");
   const rows: Summary[] = [];
   let index = -1;
   let total: number;
-  try {
-    do {
-      const { data } = await api.GET("/api/v1/admin/complaints", {
-        params: { query: { ...complaintsQuery(view), limit: WINDOW, offset: rows.length } },
-      });
-      if (!data) return undefined;
-      total = data.items.length ? data.total : rows.length;
-      rows.push(...data.items);
-      index = rows.findIndex((row) => row.id === id);
-    } while (rows.length < total && (index < 0 || index === rows.length - 1));
-  } catch (error) {
-    adminValueFailure(error);
-    return undefined;
-  }
+  do {
+    const data = await read(WINDOW, rows.length);
+    if (!data) return undefined;
+    total = data.items.length ? data.total : rows.length;
+    for (const item of data.items) if (item.kind === "complaint") rows.push(item.row);
+    index = rows.findIndex((row) => row.id === id);
+  } while (rows.length < total && (index < 0 || index === rows.length - 1));
   return index < 0 ? rows[0] : rows[index + 1];
 }
 

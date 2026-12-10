@@ -17,6 +17,8 @@ const names: Record<StaffIconName, PortalIconName> = {
   companies: "building",
   today: "home",
   cars: "car",
+  jobs: "calendar",
+  tracking: "pin",
   reviews: "inbox",
 };
 

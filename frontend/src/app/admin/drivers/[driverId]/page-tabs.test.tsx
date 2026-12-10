@@ -372,7 +372,7 @@ it("shows cars without actions to staff who cannot manage them, and a failed rea
   expect(screen.getByRole("alert")).toHaveTextContent("Unavailable");
 });
 
-it("lists jobs with a cancel only on open ones, for staff who manage jobs", async () => {
+it("lists jobs with Withdraw or Remove only on open ones, for staff who manage jobs", async () => {
   setup(["assignments.manage"]);
   mocks.routes["/api/v1/admin/campaign-assignments"] = {
     items: [
@@ -405,7 +405,7 @@ it("lists jobs with a cancel only on open ones, for staff who manage jobs", asyn
   expect(table.getByRole("link", { name: "Campaign" })).toBeVisible();
   const rows = table.getAllByRole("row").slice(1);
   expect(within(rows[0]!).getByText("Offered")).toBeVisible();
-  expect(within(rows[0]!).getByRole("button", { name: /Withdraw|Cancel/ })).toBeVisible();
+  expect(within(rows[0]!).getByRole("button", { name: "Withdraw offer" })).toBeVisible();
   expect(within(rows[1]!).getByText("Cancelled")).toBeVisible();
   expect(within(rows[1]!).queryByRole("button")).toBeNull();
   expect(within(rows[2]!).getByText("Ended")).toBeVisible();

@@ -19,97 +19,166 @@ export type InboxPage = { items: InboxRow[]; total: number };
 
 export const PAGE = 25;
 
-type Read = (limit: number, offset: number) => Promise<InboxPage | undefined>;
+export type Read = (limit: number, offset: number) => Promise<InboxPage | undefined>;
 
 const page = <T>(items: T[], total: number | null | undefined, wrap: (row: T) => InboxRow) =>
   typeof total === "number" ? { items: items.map(wrap), total } : undefined;
 
-/** What the complaints list is asked for: the Complaints view's filters, or for All those needing a reply. */
-export function complaintsQuery(view: InboxView) {
-  return view.type === "complaints"
-    ? {
-        queue: view.queue,
-        party: view.from,
-        category: view.topic,
-        q: view.q,
-        user_id: view.user,
-        organization_id: view.company,
-        oldest_first: view.queue !== "resolved",
-      }
-    : { queue: "needs_reply" as const, q: view.q, oldest_first: true };
+/** A complaints queue the API keeps; the Inbox's Waiting is two of them. */
+type Queue = "needs_reply" | "with_operations" | "waiting" | "resolved";
+const QUEUES: Record<InboxView["status"], Queue[]> = {
+  open: ["needs_reply"],
+  waiting: ["with_operations", "waiting"],
+  closed: ["resolved"],
+};
+
+/** What the complaints list is asked for, once per queue the view's Status covers. */
+export function complaintsQueries(view: InboxView) {
+  const oldest_first = view.status !== "closed";
+  return QUEUES[view.status].map((queue) =>
+    view.type === "complaints"
+      ? {
+          queue,
+          party: view.from,
+          category: view.topic,
+          q: view.q,
+          user_id: view.user,
+          organization_id: view.company,
+          oldest_first,
+        }
+      : { queue, q: view.q, oldest_first },
+  );
 }
 
-/** Each source's read for a view; All reads every source's waiting rows, oldest first. */
-function reads(api: ApiClient, view: InboxView): Read[] {
-  const { q } = view;
-  const complaints = complaintsQuery(view);
-  const disputes =
-    view.type === "disputes" && view.replied
-      ? { status: "replied" as const, q, oldest_first: false }
-      : { status: "open" as const, q, oldest_first: true };
-  const contacts =
-    view.type === "contact" && view.all
-      ? { history: false, q }
-      : { open_only: true, history: false, q, oldest_first: true };
-  const status = view.type === "enquiries" ? view.status : "new";
-  const enquiries = { status, q, oldest_first: status === "new" };
+/** A task still waiting for someone to call the driver. */
+export const isOpenTask = (task: Task) => task.status === "open" && !task.completed_at;
 
-  const all: Record<"complaints" | "disputes" | "contact" | "enquiries", Read> = {
-    complaints: (limit, offset) =>
+/** The reads behind the complaints of a view (one per queue); none for the other Types. */
+export function complaintReads(api: ApiClient, view: InboxView): Read[] {
+  if (view.type !== "complaints" && view.type !== "all") return [];
+  return complaintsQueries(view).map(
+    (query) => (limit, offset) =>
       api
-        .GET("/api/v1/admin/complaints", { params: { query: { ...complaints, limit, offset } } })
+        .GET("/api/v1/admin/complaints", { params: { query: { ...query, limit, offset } } })
         .then(({ data }) =>
           page(data?.items ?? [], data?.total, (row) => ({ kind: "complaint", row })),
         )
         .catch(adminValueFailure),
-    disputes: (limit, offset) =>
+  );
+}
+
+/**
+ * Each source's reads for a view, in a fixed order that also settles equal times in a merged
+ * list. Open is what waits on Customer Service; Waiting is only complaints (with Operations,
+ * or waiting on the customer); Closed is what was finished.
+ */
+function reads(api: ApiClient, view: InboxView): Read[] {
+  const { q, status } = view;
+  const wants = (type: InboxView["type"]) => view.type === "all" || view.type === type;
+  const sources: Read[] = [...complaintReads(api, view)];
+
+  if (wants("disputes") && status !== "waiting") {
+    const query =
+      status === "closed"
+        ? { status: "replied" as const, q, oldest_first: false }
+        : { status: "open" as const, q, oldest_first: true };
+    sources.push((limit, offset) =>
       api
-        .GET("/api/v1/admin/fraud-disputes", { params: { query: { ...disputes, limit, offset } } })
+        .GET("/api/v1/admin/fraud-disputes", { params: { query: { ...query, limit, offset } } })
         .then(({ data }) =>
           page(data?.items ?? [], data?.total, (row) => ({ kind: "dispute", row })),
         )
         .catch(adminValueFailure),
-    contact: (limit, offset) =>
+    );
+  }
+
+  if (wants("contact") && status !== "waiting") {
+    const contacts: Read = (limit, offset) =>
       api
         .GET("/api/v1/admin/manual-driver-contact-tasks", {
-          params: { query: { ...contacts, limit, offset } },
+          params: {
+            query:
+              status === "closed"
+                ? { history: false, q, limit, offset }
+                : { open_only: true, history: false, q, oldest_first: true, limit, offset },
+          },
         })
         .then(({ data }) =>
           page(data?.items ?? [], data?.total, (row) => ({ kind: "contact", row })),
         )
-        .catch(adminValueFailure),
-    enquiries: (limit, offset) =>
-      api
-        .GET("/api/v1/admin/campaign-enquiries", {
-          params: { query: { ...enquiries, limit, offset } },
-        })
-        .then(({ data }) =>
-          page(data?.items ?? [], data?.total, (row) => ({ kind: "enquiry", row })),
-        )
-        .catch(adminValueFailure),
-  };
-  // Fixed order: it also settles equal waiting times in the merged list.
-  return view.type === "all"
-    ? [all.complaints, all.disputes, all.contact, all.enquiries]
-    : [all[view.type]];
+        .catch(adminValueFailure);
+    sources.push(status === "closed" ? doneOnly(contacts) : contacts);
+  }
+
+  if (wants("enquiries") && status !== "waiting")
+    for (const which of status === "closed" ? (["added", "closed"] as const) : (["new"] as const))
+      sources.push((limit, offset) =>
+        api
+          .GET("/api/v1/admin/campaign-enquiries", {
+            params: { query: { status: which, q, oldest_first: which === "new", limit, offset } },
+          })
+          .then(({ data }) =>
+            page(data?.items ?? [], data?.total, (row) => ({ kind: "enquiry", row })),
+          )
+          .catch(adminValueFailure),
+      );
+
+  return sources;
 }
 
 /**
- * One page of the view. All merges the four sources: each is read far enough to fill this page
- * exactly, and a source that can't be read fails the whole list rather than show part of it.
+ * The finished contact tasks. The API lists open and finished tasks together, newest first,
+ * so the whole list is read once and the finished ones kept in its order.
  */
-export async function readView(api: ApiClient, view: InboxView): Promise<InboxPage | undefined> {
-  const sources = reads(api, view);
-  if (view.type !== "all") return sources[0]!(PAGE, view.offset);
-  const lists = await Promise.all(sources.map((read) => readFirst(read, view.offset + PAGE)));
-  if (lists.some((list) => !list)) return undefined;
-  return {
-    total: lists.reduce((sum, list) => sum + list!.total, 0),
-    items: mergeOldestFirst(
-      lists.map((list) => list!.items),
-      view.offset + PAGE,
-    ).slice(view.offset),
+function doneOnly(read: Read): Read {
+  let everything: Promise<InboxPage | undefined> | undefined;
+  return async (limit, offset) => {
+    everything ??= readFirst(read, Infinity);
+    const all = await everything;
+    if (!all) return undefined;
+    const done = all.items.filter((item) => item.kind === "contact" && !isOpenTask(item.row));
+    return { items: done.slice(offset, offset + limit), total: done.length };
   };
+}
+
+/**
+ * Several reads as one: each is read far enough to fill the page exactly and the rows merged,
+ * oldest wait first (newest close first for Closed). A read that fails fails the whole list
+ * rather than show part of it.
+ */
+export function combined(sources: Read[], closed: boolean): Read {
+  if (sources.length === 1) return sources[0]!;
+  return async (limit, offset) => {
+    const lists = await Promise.all(sources.map((read) => readFirst(read, offset + limit)));
+    if (lists.some((list) => !list)) return undefined;
+    return {
+      total: lists.reduce((sum, list) => sum + list!.total, 0),
+      items: mergeRows(
+        lists.map((list) => list!.items),
+        offset + limit,
+        closed,
+      ).slice(offset),
+    };
+  };
+}
+
+/** One page of the view. */
+export function readView(api: ApiClient, view: InboxView): Promise<InboxPage | undefined> {
+  return combined(reads(api, view), view.status === "closed")(PAGE, view.offset);
+}
+
+/** When a finished row was finished: resolved, replied, called, added or closed. */
+export function closedOn(item: InboxRow): string | null {
+  switch (item.kind) {
+    case "complaint":
+      return item.row.resolved_at;
+    case "dispute":
+      return item.row.replied_at;
+    case "contact":
+      return item.row.completed_at;
+    case "enquiry":
+      return item.row.converted_at ?? item.row.closed_at;
+  }
 }
 
 /** When a row started waiting: a conversation's latest message, otherwise when it came in. */
@@ -134,12 +203,21 @@ export function compareTimes(a: string, b: string): number {
   return Math.sign(restA - restB);
 }
 
+/** True when row `a` comes before row `b`: the older wait, or for Closed the newer close. */
+function before(a: InboxRow, b: InboxRow, closed: boolean): boolean {
+  if (!closed) return compareTimes(waitingSince(a), waitingSince(b)) < 0;
+  const [atA, atB] = [closedOn(a), closedOn(b)];
+  // A row without a close time goes after those with one.
+  if (!atA) return false;
+  if (!atB) return true;
+  return compareTimes(atA, atB) > 0;
+}
+
 /**
- * The first `count` rows of several oldest-first lists as one oldest-first list. Each list keeps
- * its own order: the earliest head is taken each time, and an equal time goes to the list given
- * first.
+ * The first `count` rows of several lists as one list. Each list keeps its own order: the
+ * head that comes first is taken each time, and a tie goes to the list given first.
  */
-export function mergeOldestFirst(lists: InboxRow[][], count: number): InboxRow[] {
+export function mergeRows(lists: InboxRow[][], count: number, closed = false): InboxRow[] {
   const heads = lists.map(() => 0);
   const merged: InboxRow[] = [];
   while (merged.length < count) {
@@ -147,11 +225,7 @@ export function mergeOldestFirst(lists: InboxRow[][], count: number): InboxRow[]
     lists.forEach((list, index) => {
       const head = list[heads[index]!];
       if (!head) return;
-      if (
-        pick < 0 ||
-        compareTimes(waitingSince(head), waitingSince(lists[pick]![heads[pick]!]!)) < 0
-      )
-        pick = index;
+      if (pick < 0 || before(head, lists[pick]![heads[pick]!]!, closed)) pick = index;
     });
     if (pick < 0) break;
     merged.push(lists[pick]![heads[pick]!]!);

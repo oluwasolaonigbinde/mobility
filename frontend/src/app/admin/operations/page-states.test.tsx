@@ -119,10 +119,12 @@ it("merges the lists oldest first, breaking a tie by record, with each row's wai
     "/admin/drivers?status=available",
   );
   expect(band.queryByText(/running jobs/)).toBeNull();
-  // Approval expired is shown alone when no car is inactive.
-  const cars = within(screen.getByRole("region", { name: "Cars to check" }));
-  expect(cars.getByRole("link", { name: /Approval expired/ })).toHaveTextContent("1 car");
-  expect(cars.queryByRole("link", { name: /Inactive/ })).toBeNull();
+  // Car approval expired is shown alone when every car on a job is driving.
+  const cars = within(screen.getByRole("region", { name: "Jobs to check" }));
+  const expired = cars.getByRole("link", { name: /Car approval expired/ });
+  expect(expired).toHaveTextContent("1 car");
+  expect(expired).toHaveAttribute("href", "/admin/jobs?status=car_approval_expired");
+  expect(cars.queryByRole("link", { name: /Not driving/ })).toBeNull();
 });
 
 it("names each list that failed to load above the rows that did", async () => {
@@ -143,7 +145,7 @@ it("shows the whole list as unavailable when a row's details are incomplete", as
   expect(needs.queryByRole("link", { name: /Campaign to decide/ })).toBeNull();
 });
 
-it("says there is nothing to do, keeps a chosen empty filter and hides cars to check at zero", async () => {
+it("says there is nothing to do, keeps a chosen empty filter and hides jobs to check at zero", async () => {
   mocks.counts = {
     campaigns: 0,
     changes: 0,
@@ -169,7 +171,7 @@ it("says there is nothing to do, keeps a chosen empty filter and hides cars to c
     "page",
   );
   expect(screen.getByText("Nothing to do.")).toBeVisible();
-  expect(screen.queryByRole("region", { name: "Cars to check" })).toBeNull();
+  expect(screen.queryByRole("region", { name: "Jobs to check" })).toBeNull();
 });
 
 it("says which rows All shows when more wait than one page, only when every kind was read", async () => {
@@ -236,7 +238,7 @@ it("shows failed figures, a failed week and failed car counts as unavailable", a
     "href",
     "/admin/operations",
   );
-  expect(screen.queryByRole("region", { name: "Cars to check" })).toBeNull();
+  expect(screen.queryByRole("region", { name: "Jobs to check" })).toBeNull();
 });
 
 it("groups starts and ends by day and leaves out dates outside the week", async () => {

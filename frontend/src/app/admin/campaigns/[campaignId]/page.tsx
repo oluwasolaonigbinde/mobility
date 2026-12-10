@@ -622,7 +622,7 @@ async function CarsTab({
           {job.activity_flags?.some(
             (flag) => flag.flag_type === "inactivity" && flag.status === "open",
           ) ? (
-            <Chip tone="red">Inactive 7 days</Chip>
+            <Chip tone="red">Not driving 7+ days</Chip>
           ) : null}
         </span>
       ),

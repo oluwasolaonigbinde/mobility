@@ -258,7 +258,7 @@ export const sources: Source[] = [
             "Raised",
             tracking.name,
             tracking.reason,
-            "/admin/cars?tab=tracking",
+            "/admin/tracking",
           );
         }
         return task(

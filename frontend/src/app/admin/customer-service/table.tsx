@@ -1,32 +1,31 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { Chip, type ChipTone } from "@/components/staff/chips";
 import { DataTable, TableToolbar, type ToolbarFilter } from "@/components/staff/data-table";
 import { Empty, Unavailable } from "@/components/staff/states";
 import { Pagination } from "@/components/ui/pagination";
 import { createApiClient } from "@/lib/api/client";
 import { getSessionToken } from "@/lib/auth/session";
-import { STAFF_STATUS, STAFF_TOPIC } from "@/lib/complaints/labels";
+import { STAFF_TOPIC } from "@/lib/complaints/labels";
 import { readSourceCounts, sourceCount } from "@/lib/staff/counts";
-import { moneyFigure, shortDay, waitingFor } from "@/lib/staff/format";
+import { moneyFigure, shortDay } from "@/lib/staff/format";
 import { NONE } from "@/lib/staff/none";
 import { sumSources } from "@/lib/staff/workspaces";
-import { RecordOutcome, isOpenTask, outcomeWords } from "./contact";
-import { EnquiryActions, EnquiryText } from "./enquiries";
+import { ContactView } from "./contact";
+import { EnquiryLine } from "./enquiries";
 import {
-  COMPLAINT_QUEUES,
+  INBOX_STATUSES,
   INBOX_TYPES,
   TOPICS,
   contactPurpose,
   inboxHref,
   isFiltered,
-  listsFinished,
   viewHref,
   viewQuery,
-  type ComplaintQueue,
+  type InboxStatus,
   type InboxView,
 } from "./query";
-import { PAGE, readView, waitingSince, type InboxRow, type Summary } from "./sources";
+import { PAGE, closedOn, isOpenTask, readView, waitingSince, type InboxRow } from "./sources";
+import { RowStatus } from "./status";
 
 export type InboxCan = { handle: boolean; record: boolean; manage: boolean };
 
@@ -36,11 +35,6 @@ const TYPE_WORD: Record<InboxRow["kind"], string> = {
   contact: "Driver contact",
   enquiry: "Enquiry",
 };
-const REVIEW: Record<string, string> = {
-  open: "For review",
-  confirmed: "Problem confirmed",
-  dismissed: "Cleared",
-};
 const SEARCH_LABEL: Record<InboxView["type"], string> = {
   all: "Name, company or email",
   complaints: "Driver or company name",
@@ -48,11 +42,29 @@ const SEARCH_LABEL: Record<InboxView["type"], string> = {
   contact: "Driver name",
   enquiries: "Company, contact or email",
 };
-const COMPLAINTS_EMPTY: Record<ComplaintQueue, string> = {
-  needs_reply: "No conversations need a reply.",
-  with_operations: "No cancellation requests with Operations.",
-  waiting: "No conversations waiting on them.",
-  resolved: "No resolved conversations.",
+/** What each Type says when a Status has no rows (a Type with no Waiting just says so). */
+const EMPTY: Record<InboxView["type"], Record<InboxStatus, string>> = {
+  all: { open: "Nothing open.", waiting: "Nothing waiting.", closed: "Nothing closed yet." },
+  complaints: {
+    open: "No open complaints.",
+    waiting: "No complaints waiting on Operations or the customer.",
+    closed: "No closed complaints.",
+  },
+  disputes: {
+    open: "No open trip disputes.",
+    waiting: "No trip disputes waiting.",
+    closed: "No closed trip disputes.",
+  },
+  contact: {
+    open: "No drivers to contact.",
+    waiting: "No driver contacts waiting.",
+    closed: "No closed driver contacts.",
+  },
+  enquiries: {
+    open: "No open enquiries.",
+    waiting: "No enquiries waiting.",
+    closed: "No closed enquiries.",
+  },
 };
 
 /** A Type choice with its waiting count, when the count is known. */
@@ -60,122 +72,45 @@ const counted = (label: string, count: number | undefined) =>
   count === undefined ? label : `${label} (${count})`;
 
 /** What a view says when it has no rows. */
-function emptyWords(view: InboxView): string {
-  if (view.q) return `No match for "${view.q}".`;
-  switch (view.type) {
-    case "complaints":
-      return COMPLAINTS_EMPTY[view.queue];
-    case "disputes":
-      return view.replied ? "No replied disputes." : "No disputes waiting.";
-    case "contact":
-      return view.all ? "No contact tasks." : "No drivers to contact.";
-    case "enquiries":
-      return {
-        new: "No new enquiries.",
-        added: "No enquiries added yet.",
-        closed: "No closed enquiries.",
-      }[view.status];
-    default:
-      return "Nothing waiting.";
-  }
-}
+const emptyWords = (view: InboxView) =>
+  view.q ? `No match for "${view.q}".` : EMPTY[view.type][view.status];
 
-/** The Status dropdown of the chosen Type (and, for Complaints, From and Topic); none for All. */
-function statusFilters(view: InboxView): ToolbarFilter[] {
-  switch (view.type) {
-    case "complaints":
-      return [
-        {
-          name: "queue",
-          label: "Status",
-          value: view.queue === "needs_reply" ? "" : view.queue,
-          options: COMPLAINT_QUEUES.map((item) => ({
-            value: item.value === "needs_reply" ? "" : item.value,
-            label: item.label,
-          })),
-        },
-        {
-          name: "from",
-          label: "From",
-          phone: "more",
-          value: view.from ?? "",
-          options: [
-            { value: "", label: "All" },
-            { value: "driver", label: "Drivers" },
-            { value: "advertiser", label: "Companies" },
-          ],
-        },
-        {
-          name: "topic",
-          label: "Topic",
-          phone: "more",
-          value: view.topic ?? "",
-          options: [
-            { value: "", label: "All" },
-            ...TOPICS.map((value) => ({ value, label: STAFF_TOPIC[value] })),
-          ],
-        },
-      ];
-    case "disputes":
-      return [
-        {
-          name: "status",
-          label: "Status",
-          value: view.replied ? "replied" : "",
-          options: [
-            { value: "", label: "Waiting" },
-            { value: "replied", label: "Replied" },
-          ],
-        },
-      ];
-    case "contact":
-      return [
-        {
-          name: "status",
-          label: "Status",
-          value: view.all ? "all" : "",
-          options: [
-            { value: "", label: "Open" },
-            { value: "all", label: "All" },
-          ],
-        },
-      ];
-    case "enquiries":
-      return [
-        {
-          name: "status",
-          label: "Status",
-          value: view.status === "new" ? "" : view.status,
-          options: [
-            { value: "", label: "New" },
-            { value: "added", label: "Added" },
-            { value: "closed", label: "Closed" },
-          ],
-        },
-      ];
-    default:
-      return [];
-  }
-}
-
-/** A conversation is Customer Service's to answer: open and not with Operations. */
-const needsReply = (row: Summary) => row.status === "open" && !row.with_operations;
-
-/** The day a finished row finished; for a row still open, the day it came in. */
-function finishedOn(item: InboxRow): string | null | undefined {
-  switch (item.kind) {
-    case "complaint":
-      return item.row.resolved_at ?? item.row.last_message_at;
-    case "dispute":
-      return item.row.replied_at ?? item.row.created_at;
-    case "contact":
-      return item.row.completed_at ?? item.row.created_at;
-    case "enquiry":
-      return (
-        (item.row.status === "added" ? item.row.converted_at : item.row.closed_at) ??
-        item.row.created_at
-      );
-  }
+/** The Status dropdown, the same for every Type; Complaints add From and Topic. */
+function filtersOf(view: InboxView): ToolbarFilter[] {
+  const status: ToolbarFilter = {
+    name: "status",
+    label: "Status",
+    value: view.status === "open" ? "" : view.status,
+    options: INBOX_STATUSES.map((item) => ({
+      value: item.value === "open" ? "" : item.value,
+      label: item.label,
+    })),
+  };
+  if (view.type !== "complaints") return [status];
+  return [
+    status,
+    {
+      name: "from",
+      label: "From",
+      phone: "more",
+      value: view.from ?? "",
+      options: [
+        { value: "", label: "All" },
+        { value: "driver", label: "Drivers" },
+        { value: "advertiser", label: "Companies" },
+      ],
+    },
+    {
+      name: "topic",
+      label: "Topic",
+      phone: "more",
+      value: view.topic ?? "",
+      options: [
+        { value: "", label: "All" },
+        ...TOPICS.map((value) => ({ value, label: STAFF_TOPIC[value] })),
+      ],
+    },
+  ];
 }
 
 /** Who it is from, linked to their record when they have one, and what they are. */
@@ -226,8 +161,21 @@ function From({ item }: { item: InboxRow }) {
   }
 }
 
+/** Who a row is from, for the View button's full name. */
+function whoOf(item: InboxRow): string {
+  switch (item.kind) {
+    case "complaint":
+      return item.row.party_name;
+    case "dispute":
+    case "contact":
+      return item.row.driver_name ?? "Driver";
+    case "enquiry":
+      return item.row.company;
+  }
+}
+
 /** What it is about. */
-function Topic({ item }: { item: InboxRow }) {
+function About({ item }: { item: InboxRow }) {
   switch (item.kind) {
     case "complaint":
       return (
@@ -263,93 +211,50 @@ function Topic({ item }: { item: InboxRow }) {
         </div>
       );
     case "enquiry":
-      return <EnquiryText row={item.row} />;
+      return <EnquiryLine row={item.row} />;
   }
 }
 
-function Status({ item }: { item: InboxRow }) {
-  const chip = (label: string, tone?: ChipTone) => <Chip tone={tone}>{label}</Chip>;
-  switch (item.kind) {
-    case "complaint": {
-      const row = item.row;
-      if (row.with_operations) return chip("With Operations", "gold");
-      return chip(STAFF_STATUS[row.status], row.status === "resolved" ? "green" : undefined);
-    }
-    case "dispute": {
-      const row = item.row;
-      const review = row.flag_status ? REVIEW[row.flag_status] : undefined;
-      const note = [review, row.flag_reason_label].filter(Boolean).join(" · ");
-      return (
-        <span className="grid justify-items-start gap-1">
-          {row.status === "replied" ? chip("Replied", "green") : chip("Waiting")}
-          {note ? <span className="staff-sub">{note}</span> : null}
-        </span>
-      );
-    }
-    case "contact":
-      return isOpenTask(item.row)
-        ? chip("Open")
-        : chip(
-            outcomeWords(item.row.completion_outcome),
-            item.row.completion_outcome === "reached" ? "green" : undefined,
-          );
-    case "enquiry":
-      return item.row.status === "added"
-        ? chip("Added", "green")
-        : chip(item.row.status === "closed" ? "Closed" : "New");
-  }
-}
-
-/** The one Inbox table: every kind of work in the same columns, the action last. */
+/** The one Inbox table: every kind of work in the same columns, View last. */
 export async function InboxTable({ view, can }: { view: InboxView; can: InboxCan }) {
   const [counts, page] = await Promise.all([
     readSourceCounts(),
     readView(createApiClient(await getSessionToken()), view),
   ]);
-  const finished = listsFinished(view);
-  const timeWord = finished ? "Updated" : "Waiting";
-  const now = new Date();
+  const closed = view.status === "closed";
+  // Closed lists say when each row closed; the others when its current wait began.
+  const dayWord = closed ? "Closed" : "Received";
   const scoped = view.type === "complaints" && Boolean(view.user || view.company);
   const selected = INBOX_TYPES.find((item) => item.id === view.type);
 
-  const time = (item: InboxRow): ReactNode => {
-    const value = finished ? shortDay(finishedOn(item)) : waitingFor(waitingSince(item), now);
+  const day = (item: InboxRow): ReactNode => {
+    const value = shortDay(closed ? closedOn(item) : waitingSince(item));
     return value ? (
       <span className="staff-num">
-        {/* A phone row has no column names: the time says what it is. */}
-        <span className="sm:hidden">{timeWord} </span>
+        {/* A phone row has no column names: the day says what it is. */}
+        <span className="sm:hidden">{dayWord} </span>
         {value}
       </span>
     ) : (
       NONE
     );
   };
+  const viewLink = (href: string, item: InboxRow) => (
+    <Link href={href} className="staff-btn staff-btn-secondary">
+      View <span className="sr-only">{whoOf(item)}</span>
+    </Link>
+  );
   const action = (item: InboxRow): ReactNode => {
     switch (item.kind) {
-      case "complaint": {
-        const reply = can.handle && needsReply(item.row);
-        return (
-          <Link
-            href={viewHref(view, { open: item.row.id })}
-            className="staff-btn staff-btn-secondary"
-          >
-            {reply ? "Reply" : "Open"}
-          </Link>
-        );
-      }
+      case "complaint":
+        return viewLink(viewHref(view, { open: item.row.id }), item);
       case "dispute":
-        return (
-          <Link
-            href={`/admin/compliance/trips/${item.row.fraud_flag_id}`}
-            className="staff-btn staff-btn-secondary"
-          >
-            Review
-          </Link>
-        );
+        return viewLink(`/admin/compliance/trips/${item.row.fraud_flag_id}`, item);
       case "contact":
-        return can.record && isOpenTask(item.row) ? <RecordOutcome task={item.row} /> : null;
+        // A finished call has nothing more to show than its row.
+        return isOpenTask(item.row) ? <ContactView task={item.row} canRecord={can.record} /> : null;
       case "enquiry":
-        return can.manage && item.row.status === "new" ? <EnquiryActions row={item.row} /> : null;
+        return viewLink(viewHref(view, { enquiry: item.row.id }), item);
     }
   };
 
@@ -390,16 +295,16 @@ export async function InboxTable({ view, can }: { view: InboxView; can: InboxCan
                   })),
                 ],
           },
-          ...statusFilters(view),
+          ...filtersOf(view),
         ]}
         clearHref={isFiltered(view) ? inboxHref({ type: viewQuery(view).type }) : undefined}
       />
-      <section className="staff-surface" aria-label={selected?.label ?? "Everything waiting"}>
+      <section className="staff-surface" aria-label={selected?.label ?? "Everything"}>
         {!page ? (
           <Unavailable retryHref={viewHref(view)} />
         ) : (
           <DataTable<InboxRow>
-            caption={selected?.label ?? "Everything waiting on Customer Service"}
+            caption={selected?.label ?? "Everything for Customer Service"}
             rows={page.items}
             rowKey={(item) => `${item.kind}:${item.row.id}`}
             stack="rows"
@@ -407,9 +312,9 @@ export async function InboxTable({ view, can }: { view: InboxView; can: InboxCan
             columns={[
               { key: "from", header: "From", cell: (item) => <From item={item} /> },
               { key: "type", header: "Type", cell: (item) => TYPE_WORD[item.kind] },
-              { key: "topic", header: "Topic", cell: (item) => <Topic item={item} /> },
-              { key: "status", header: "Status", cell: (item) => <Status item={item} /> },
-              { key: "time", header: timeWord, align: "end", cell: time },
+              { key: "about", header: "About", cell: (item) => <About item={item} /> },
+              { key: "day", header: dayWord, cell: day },
+              { key: "status", header: "Status", cell: (item) => <RowStatus item={item} /> },
               { key: "action", header: "Action", align: "end", cell: action },
             ]}
           />

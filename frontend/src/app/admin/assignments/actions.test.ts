@@ -129,7 +129,7 @@ describe("cancelJobAction and startJobAction", () => {
     });
     expect(mocks.post).not.toHaveBeenCalled();
     expect(await cancelJobAction(form({ assignment_id: JOB, reason: " Car sold " }))).toEqual({
-      done: "Job cancelled",
+      done: "Removed from campaign",
     });
     expect(mocks.post).toHaveBeenCalledWith(
       "/api/v1/admin/campaign-assignments/{assignment_id}/cancel",
@@ -156,6 +156,7 @@ describe("cancelJobAction and startJobAction", () => {
       { params: { path: { assignment_id: JOB } }, body: {} },
     );
     expect(mocks.revalidatePath).toHaveBeenCalledWith("/admin/operations");
+    expect(mocks.revalidatePath).toHaveBeenCalledWith("/admin/jobs");
   });
 
   it.each([

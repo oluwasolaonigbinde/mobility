@@ -38,7 +38,7 @@ async function resolve(form: FormData): Promise<string | undefined> {
   }
   // An alert shows in Finance's Problems, Operations' Cars and Today, and Administration's System.
   revalidatePath("/admin/finance", "layout");
-  revalidatePath("/admin/cars");
+  revalidatePath("/admin/tracking");
   revalidatePath("/admin/operations");
   revalidatePath("/admin/administration/system");
   return undefined;

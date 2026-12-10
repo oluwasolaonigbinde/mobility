@@ -425,7 +425,7 @@ def running_job_clause() -> ColumnElement[bool]:
 def open_offer_clause() -> ColumnElement[bool]:
     """An offer waiting for the driver (CampaignAssignment rows): offered, not
     expired, on a campaign neither ended nor cancelled. The "Offers waiting"
-    figure and Cars > Offers both use it (REQ-359 K4)."""
+    figure and Jobs > Offer sent both use it (REQ-359 K4)."""
     return and_(
         CampaignAssignment.status == "offered",
         or_(CampaignAssignment.expires_at.is_(None), CampaignAssignment.expires_at > func.now()),

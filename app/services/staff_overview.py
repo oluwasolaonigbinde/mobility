@@ -307,7 +307,7 @@ async def _driver_pipeline(session: AsyncSession) -> dict[str, int]:
 
 
 async def _offers_waiting(session: AsyncSession) -> int:
-    """Offers waiting for the driver: the Cars > Offers list's rule (REQ-359 K4)."""
+    """Offers waiting for the driver: the Jobs > Offer sent list's rule (REQ-359 K4)."""
     return int(await session.scalar(select(func.count()).where(open_offer_clause())) or 0)
 
 

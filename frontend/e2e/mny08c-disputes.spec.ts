@@ -58,10 +58,10 @@ test("driver dispute and staff reply persist across the isolated cross-role flow
 
     await page.context().clearCookies();
     await login(page, "admin@demo.mobility.local", "DemoAdmin12345!", "admin");
-    // Customer Service finds the dispute in the Inbox and opens its trip review (Review).
+    // Customer Service finds the dispute in the Inbox and opens its trip review (View).
     await page.goto("/admin/customer-service?type=disputes");
     await page
-      .locator(`main a[href="/admin/compliance/trips/${seedHold.id}"]`, { hasText: "Review" })
+      .locator(`main a[href="/admin/compliance/trips/${seedHold.id}"]`, { hasText: "View" })
       .first()
       .click();
     await page.waitForURL(`**/admin/compliance/trips/${seedHold.id}`);

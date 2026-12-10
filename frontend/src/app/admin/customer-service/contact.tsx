@@ -1,5 +1,8 @@
 import { ActionDialog, DialogField } from "@/components/staff/action-dialog";
+import { InfoDialog } from "@/components/staff/info-dialog";
+import { Facts } from "@/components/staff/review-layout";
 import { recordContactAction } from "./actions";
+import { contactPurpose } from "./query";
 import type { Task } from "./sources";
 
 const OUTCOMES = [
@@ -12,16 +15,40 @@ const OUTCOMES = [
 export const outcomeWords = (value: string | null) =>
   OUTCOMES.find((item) => item.value === value)?.label ?? "Done";
 
-/** A task still waiting for someone to call the driver. */
-export const isOpenTask = (task: Task) => task.status === "open" && !task.completed_at;
-
-/** Record how a call to the driver went. */
-export function RecordOutcome({ task }: { task: Task }) {
+/**
+ * View on a driver still to be called: who, the masked number and why, then (with the
+ * right to record) what happened. Without the right it is the same facts and Close.
+ */
+export function ContactView({ task, canRecord }: { task: Task; canRecord: boolean }) {
+  const name = task.driver_name ?? "driver";
+  const label = (
+    <>
+      View <span className="sr-only">{name}</span>
+    </>
+  );
+  const title = `Contact ${name}`;
+  const facts = (
+    <Facts
+      narrow
+      items={[
+        { label: "Driver", value: task.driver_name },
+        { label: "Phone", value: <span className="staff-num">{task.masked_phone}</span> },
+        { label: "Why", value: contactPurpose(task.purpose) },
+      ]}
+    />
+  );
+  if (!canRecord)
+    return (
+      <InfoDialog label={label} title={title} className="staff-btn staff-btn-secondary">
+        {facts}
+      </InfoDialog>
+    );
   return (
     <ActionDialog
-      label="Record outcome"
+      label={label}
       variant="secondary"
-      title={`Contact ${task.driver_name ?? "driver"}`}
+      title={title}
+      description={facts}
       confirmLabel="Save"
       action={recordContactAction}
       hidden={{ task_id: task.id }}

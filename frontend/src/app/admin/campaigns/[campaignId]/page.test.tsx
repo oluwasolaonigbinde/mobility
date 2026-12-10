@@ -281,7 +281,7 @@ it("lists the campaign's cars with job actions, trip reviews and photo reviews",
     "/admin/compliance/installations/photo-1?job=job-1",
   );
   expect(within(row).getByRole("button", { name: "Start job" })).toBeVisible();
-  expect(within(row).getByRole("button", { name: "Cancel job" })).toBeVisible();
+  expect(within(row).getByRole("button", { name: "Remove from campaign" })).toBeVisible();
   expect(screen.getByRole("columnheader", { name: "Trips under review" })).toBeVisible();
 });
 
@@ -302,7 +302,9 @@ it("shows a campaign past its end date as Ended and offers none of the refused a
     expect(screen.queryByRole("button", { name })).toBeNull();
   const row = screen.getAllByRole("row")[1]!;
   expect(within(row).getByText("Ended")).toBeVisible();
-  expect(within(row).queryByRole("button", { name: /Withdraw|Cancel job|Start job/ })).toBeNull();
+  expect(
+    within(row).queryByRole("button", { name: /Withdraw|Remove from campaign|Start job/ }),
+  ).toBeNull();
 });
 
 it("leaves out the trips column when no car has a trip under review", async () => {
