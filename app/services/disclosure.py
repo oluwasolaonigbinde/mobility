@@ -35,7 +35,6 @@ DISCLOSURE_ROUTE_INVENTORY = frozenset(
     }
 )
 
-_PLACEHOLDERS = {"", "missing", "todo", "tbd", "placeholder", "n/a", "none"}
 _DEFAULT_WINDOW_START = datetime(2000, 1, 1, tzinfo=UTC)
 _DEFAULT_WINDOW_END = datetime(2100, 1, 1, tzinfo=UTC)
 
