@@ -112,3 +112,15 @@ it("treats a missing campaign as not found", async () => {
   mocks.get.mockRejectedValue(new ApiError(404, { code: "NOT_FOUND", message: "missing" }));
   await expect(page()).rejects.toThrow("not-found");
 });
+it("is not found when the campaign cannot be read, and passes other failures on", async () => {
+  mocks.get.mockRejectedValue(
+    new ApiError(404, { code: "NOT_FOUND", message: "Campaign was not found" }),
+  );
+  await expect(page()).rejects.toThrow("not-found");
+  mocks.get.mockRejectedValue(new Error("network"));
+  await expect(page()).rejects.toThrow("network");
+});
+it("is not found when the results belong to another campaign", async () => {
+  mocks.read.mockResolvedValue({ data: { ...report, campaign_id: "another" } });
+  await expect(page()).rejects.toThrow("not-found");
+});

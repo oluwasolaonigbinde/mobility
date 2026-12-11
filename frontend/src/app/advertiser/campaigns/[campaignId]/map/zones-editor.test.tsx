@@ -213,6 +213,21 @@ describe("ZonesEditor MapLibre compatibility", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Zone changed elsewhere");
     expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
   });
+  it("opens an area for editing and closes it again without saving", () => {
+    mapConstructor.mockImplementation(function () {
+      return fakeMap();
+    });
+    drawConstructor.mockImplementation(function () {
+      return fakeDraw();
+    });
+    render(<ZonesEditor editable campaignId={zone.campaign_id} zones={[zone]} />);
+    fireEvent.click(screen.getByRole("button", { name: /^Central Abuja/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    expect(screen.getByDisplayValue("Central Abuja")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByDisplayValue("Central Abuja")).toBeNull();
+    expect(screen.getByRole("button", { name: "Edit" })).toBeVisible();
+  });
   it("removes a confirmed deleted area from the local list", async () => {
     mapConstructor.mockImplementation(function () {
       return fakeMap();
