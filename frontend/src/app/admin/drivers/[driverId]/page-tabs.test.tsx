@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   get: vi.fn(),
   driver: vi.fn(),
   notFound: vi.fn(),
+  recalculate: vi.fn(),
 }));
 vi.mock("@/lib/api/client", () => ({ createApiClient: () => ({ GET: mocks.get }) }));
 vi.mock("@/lib/auth/session", () => ({ getSessionToken: async () => "token" }));
@@ -39,7 +40,10 @@ vi.mock("../actions", () => ({
   resendSetupLinkAction: vi.fn(),
 }));
 vi.mock("../phone-verification-actions", () => ({ phoneCheckAction: vi.fn() }));
-vi.mock("../../payouts/actions", () => ({ deductAction: vi.fn() }));
+vi.mock("../../payouts/actions", () => ({
+  deductAction: vi.fn(),
+  processTripAction: mocks.recalculate,
+}));
 
 import { ApiError } from "@/lib/api/errors";
 import { resolveServerTree } from "@/test/server-tree";
@@ -483,8 +487,9 @@ it("shows trips with pay, and links a flagged trip to its review for trip checke
   const rows = table.getAllByRole("row").slice(1);
   expect(within(rows[1]!).getAllByText("—")).toHaveLength(3);
   expect(screen.getByRole("region", { name: "Pay" })).toHaveTextContent(/To pay.*3,000/);
-  // Deducting is Finance's: a trip checker sees no action column.
+  // Deducting is Finance's and recalculating the system tools': a trip checker sees no action column.
   expect(table.queryByRole("columnheader", { name: "Action" })).toBeNull();
+  expect(table.queryByRole("button", { name: "Recalculate" })).toBeNull();
 });
 
 it("shows a flag's state without a link to others, and says when flags cannot be read", async () => {
@@ -572,6 +577,67 @@ it("lets a login with pay corrections deduct from a trip that still has pay", as
   expect(dialog.getByRole("textbox", { name: "Amount (₦)" })).toBeVisible();
   expect(dialog.getByLabelText(/Day/)).toHaveAttribute("type", "date");
   expect(dialog.getByRole("textbox", { name: "Reason" })).toBeVisible();
+});
+
+it("lets a login with the system tools recalculate any trip, with the same confirmation as before", async () => {
+  setup(["system.tools"]);
+  const trip = {
+    campaign_id: "c1",
+    campaign_name: "Wuse Blitz",
+    currency: "NGN",
+    final_payout: "1500.00",
+    trip_started_at: "2026-11-20T09:00:00Z",
+  };
+  mocks.routes["/api/v1/admin/payout-calculations"] = {
+    items: [
+      {
+        ...trip,
+        id: "p1",
+        trip_session_id: "t1",
+        ledger_entry: { id: "e1", status: "paid", amount: "1500.00", currency: "NGN" },
+      },
+      { ...trip, id: "p2", trip_session_id: "t2", ledger_entry: null },
+    ],
+    total: 2,
+  };
+  await page({ tab: "trips" });
+  const table = within(screen.getByRole("table", { name: "Trips" }));
+  expect(table.getByRole("columnheader", { name: "Action" })).toBeVisible();
+  const buttons = table.getAllByRole("button", { name: "Recalculate" });
+  expect(buttons).toHaveLength(2);
+  // Deducting stays with pay corrections.
+  expect(table.queryByRole("button", { name: "Deduct" })).toBeNull();
+  fireEvent.click(buttons[1]!);
+  const dialog = screen.getByRole("dialog", { name: "Recalculate this trip?" });
+  expect(dialog).toHaveTextContent(/Wuse Blitz/);
+  mocks.recalculate.mockResolvedValue({ error: "stop" });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Recalculate" }));
+  // The same action as before, for the row's trip.
+  await waitFor(() => expect(mocks.recalculate).toHaveBeenCalledTimes(1));
+  expect((mocks.recalculate.mock.calls[0]![0] as FormData).get("trip_id")).toBe("t2");
+});
+
+it("puts Recalculate and Deduct side by side for a login with both", async () => {
+  setup(["system.tools", "pay_corrections.manage"]);
+  mocks.routes["/api/v1/admin/payout-calculations"] = {
+    items: [
+      {
+        id: "p1",
+        trip_session_id: "t1",
+        campaign_id: "c1",
+        campaign_name: "Wuse Blitz",
+        currency: "NGN",
+        final_payout: "1500.00",
+        trip_started_at: "2026-11-20T09:00:00Z",
+        ledger_entry: { id: "e1", status: "paid", amount: "1500.00", currency: "NGN" },
+      },
+    ],
+    total: 1,
+  };
+  await page({ tab: "trips" });
+  const row = within(screen.getAllByRole("row")[1]!);
+  expect(row.getByRole("button", { name: "Recalculate" })).toBeVisible();
+  expect(row.getByRole("button", { name: "Deduct" })).toBeVisible();
 });
 
 it("lists the driver's payments for every staff login, by status", async () => {

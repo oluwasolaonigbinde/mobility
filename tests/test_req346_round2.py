@@ -807,6 +807,10 @@ def test_counts_lists_and_overview_agree_and_leave_out_work_waiting_elsewhere(
         "Cancelled", CampaignStatus.CANCELLED, now - timedelta(days=3), now + timedelta(days=9)
     )
 
+    on_hold = campaign(
+        "On hold", CampaignStatus.PAUSED, now - timedelta(days=3), now + timedelta(days=9)
+    )
+
     def driver(name, user_status=UserStatus.ACTIVE, car_status=VehicleStatus.ACTIVE):
         user = create_test_user(
             maker,
@@ -841,6 +845,9 @@ def test_counts_lists_and_overview_agree_and_leave_out_work_waiting_elsewhere(
     active = CampaignAssignmentStatus.ACTIVE
     working, working_car = driver("working")
     working_job = job(open_, working, working_car, active, activated_at=now - timedelta(days=2))
+    # A paused campaign lets no trip start, so its car is not "not driving" (REQ-374).
+    held, held_car = driver("held")
+    held_job = job(on_hold, held, held_car, active, activated_at=now - timedelta(days=2))
     stale, stale_car = driver("stale")  # only active job is on the ended campaign
     stale_job = job(ended, stale, stale_car, active, activated_at=now - timedelta(days=5))
     installing, installing_car = driver("installing")
@@ -893,6 +900,7 @@ def test_counts_lists_and_overview_agree_and_leave_out_work_waiting_elsewhere(
             *_vehicle_decision(waiting_car, by=admin.id, state="pending_review"),
             _inactivity_flag(working_job),
             _inactivity_flag(stale_job),
+            _inactivity_flag(held_job),
         ],
     )
     for camp in (open_, cancelled, ended):
@@ -991,6 +999,8 @@ def test_counts_lists_and_overview_agree_and_leave_out_work_waiting_elsewhere(
 
     async def pause() -> None:
         async with maker() as session:
+            # The earlier paused campaign has served its check; only this one is seeded.
+            (await session.get(Campaign, on_hold.id)).status = CampaignStatus.ACTIVE.value
             (await session.get(Campaign, paused.id)).budget_amount = 1000
             terms = await accepted_terms(session, campaign=paused, admin=admin, owner=owner)
             await fund(

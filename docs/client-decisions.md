@@ -89,9 +89,9 @@ image; show a real job area/Avoid map only from existing frozen geometry, withou
 a new endpoint. Use Cardvert's existing mark in the white admin shell. These are
 orchestrator refinements, not new client decisions. Unavailable and privacy-withheld
 figures must have distinct, plain explanations; cars say As of about 15 minutes
-ago, with D118's Nigeria-day chart and no advertiser UTC wording. On the Areas
-page, preserve D116's removal of bonus areas, use the title Areas and the plain
-intro: Draw the areas where you want your advert seen. Mark any places cars
+ago, with D118's Nigeria-day chart and no advertiser UTC wording. Where areas
+are drawn (the Map tab since REQ-372), preserve D116's removal of bonus areas
+and use the plain intro: Draw the areas where you want your advert seen. Mark any places cars
 should avoid. No extra-area legend or pill remains after integration.
 
 **23 October taste round 2 (orchestrator, D129):** Style advertiser and staff
@@ -149,8 +149,10 @@ and pay, while Profile contains personal details and lifetime totals.
 REQ-127/D65 supersedes the earlier driver presentation: Home has one next
 action, Jobs shows frozen rate/car/dates and actionable photos, Track owns
 the live trip, Earnings lists days with one evidence-based payment status,
-and Help alone explains daily pay. The header keeps the bell and Help;
-Sign out stays in Profile. Driver headings and labels use sentence case.
+and Help alone explains daily pay. The web header keeps the bell and Help;
+in the driver app the header keeps the wordmark and the bell, and Help is
+the last tab (Home, Jobs, Track, Earnings, Profile, Help). Sign out stays in
+Profile. Driver headings and labels use sentence case.
 D66/REQ-128–132 refines the review preview: the driver opens ready and idle,
 Home leads with the latest payment when today's earnings are zero, badges and
 small labels use sans, and past jobs do not repeat their dated status. Demo
@@ -1380,6 +1382,16 @@ its own Operations menu item. Staff remove a car from a campaign with Remove
 from campaign. The seven-day flag stays (Q20, D109) and reads Not driving 7+
 days. The shared words are listed in D192.
 
+**Owner's choices of 11 December 2026 (REQ-371 to REQ-374, D193, D194):** The
+Finance Dashboard keeps its four figures and shows one table, Waiting for
+Finance, with one line per kind of waiting work that opens that kind's list.
+The advertiser's Map and Areas tabs are one Map tab. Help is on the driver
+app's tab bar. Recalculate a trip is on the driver's Trips tab, not in
+Administration. A driver contact task shows the full phone number to staff
+who may record the call, while the task may still be called; everyone else
+sees the masked number. Cars on a paused campaign are not counted or listed
+as Not driving 7+ days.
+
 **What a record offers, and going back (owner, 7 December 2026; REQ-358, D187):** A record's state decides which actions and choices staff are offered, and the server refuses the same cases: a pay correction only for a campaign with calculated trip pay, on a past or current day with such a trip; Offer a job only lists campaigns and artwork an offer can be made with, and no offer is accepted on a campaign paused by its budget; Move to To pay only while automatic payouts are paused; Approve funding on prepaid terms only once a confirmed payment is counted; Add car and Restore car not for a driver who applied; Reject change also while a change waits for funding; staff logins appear in search and the user list only for Super Admin; one invoice status everywhere, with a Cancelled filter that matches it; and a job on a paused campaign reads "Campaign paused". Every record, review and form page has one Back link to the page the person came from in that tab, as they left it; the trail lives only in the browser tab and is cleared at sign-out, and with none Back opens a page the person may open. The header shows the Nigeria date and time, every item of a menu has an icon or none does, the Overview's departments show their waiting kinds without a total or age, Administration's number opens System, and the words named in the review are made consistent (Approved, Mark followed up, Problem confirmed, Suspicious trip, Last change, Super Admin).
 
 **Current rule:** The authoritative 1 October design governs named search,
@@ -1413,6 +1425,7 @@ campaign-area gap. A data-read failure must never appear as a confirmed empty
 list, completed check or zero balance.
 
 **History:**
+- **2026-12-11** — Owner (REQ-371 to REQ-374, D193, D194), choosing among the open recommendations: the Finance Dashboard's two mixed lists become one table by kind; the advertiser's Map and Areas tabs merge; Help joins the driver app's tab bar; Recalculate a trip moves to the driver's Trips tab; a driver contact task shows the full number to staff who may record the call (previously masked for everyone); cars on a paused campaign leave the Not driving count (previously counted).
 - **2026-12-10** — Owner (REQ-369, D192): screens must read plainly to a first-time reader. The Inbox uses Open, Waiting and Closed with one View action; Cars lists only cars; Jobs and Tracking become their own Operations pages; one word per idea across staff, advertiser and driver screens; lists show dates instead of days waiting. Previously the Inbox used different status and button words per type, and Cars held Tracking, Jobs to start and Offers as tabs. Built in `72eb43ac`, `d9dfe210` and `34d8f4f8`.
 - **2026-12-09** — Owner (REQ-368, D191): staff lists become plain tables. Status is a column and a Status dropdown; Reviews and the Inbox are each one table with a Type dropdown; the action column is last. Previously Drivers, Campaigns, Cars, Reviews and the Inbox split their lists across rows of tabs. Built in `b5fcd6f5`.
 - **2026-12-07** — Owner (REQ-359, D188), second staff portal review, targeted improvements: one numbers rule for menus and departments and one running-job rule for cars on jobs; most figures open the records they count (Owed by advertisers the owing invoices in naira, Companies' menu number the companies needing an invite); Operations' Today becomes Dashboard with a To do table; Compliance gains Drivers and Cars; Advertiser payments gains a Funding tab and Received becomes a plain list; Driver payouts' Problems is one page that says why Retry is not offered; Companies becomes one table with a status word, a Status filter and a sort; Reviews gains a Late filter for trips; the invoice list and System alerts become tables; "owed to drivers" reads "earned, not yet paid". Previously Compliance had only Reviews, funding work sat under Invoices, Companies listed "Needs an invite" above a plain directory with the words "Invited, not signed in yet" and "No login yet", and a department's number on the Overview could differ from its menu's numbers (Customer Service counted invites the Inbox's number left out). Automatic retry of failed payments is not built (REQ-364). Built in `15e750b4`, `0b49715c`, with review corrections in `48d63f3e`.

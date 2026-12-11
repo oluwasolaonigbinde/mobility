@@ -5,13 +5,18 @@ import { Icon, type IconName } from "../components/Icon";
 import { AppText } from "../components/Text";
 import { colors, fonts } from "../theme/tokens";
 
-/** The web driver's `components/driver/tab-bar.tsx`: same five tabs, icons and labels. */
+/**
+ * The web driver's `components/driver/tab-bar.tsx` (same tabs, icons and labels), plus Help
+ * last. Six tabs fit a 360-point-wide phone: the longest label, Earnings, is about 50
+ * points at 12 points in Inter Medium, inside a 60-point tab.
+ */
 export const TABS = [
   { name: "Home", label: "Home", icon: "home" },
   { name: "Jobs", label: "Jobs", icon: "megaphone" },
   { name: "Track", label: "Track", icon: "pin" },
   { name: "Earnings", label: "Earnings", icon: "wallet" },
   { name: "Profile", label: "Profile", icon: "user" },
+  { name: "Help", label: "Help", icon: "help" },
 ] as const satisfies readonly { name: string; label: string; icon: IconName }[];
 
 

@@ -20,7 +20,7 @@ import {
   CREATIVE_UPLOAD_PHASE_LABELS,
   type CreativeUploadPhase,
 } from "@/lib/files/creative-upload";
-import { ZonesEditor } from "../[campaignId]/zones/zones-editor";
+import { ZonesEditor } from "../[campaignId]/map/zones-editor";
 import type { components } from "@/lib/api/schema";
 
 /** Whole budgets read like the rest of the portal (₦1,500,000); kobo shows only when entered. */

@@ -9,6 +9,7 @@ const mapHandlers = vi.hoisted(() => new Map<string, () => void>());
 const deleteZoneAction = vi.hoisted(() => vi.fn());
 const drawHandlers = vi.hoisted(() => new Map<string, (id: string) => void>());
 const createZoneAction = vi.hoisted(() => vi.fn());
+const updateZoneAction = vi.hoisted(() => vi.fn());
 const activeStyle = vi.hoisted(() =>
   vi.fn((): string | object => "https://cardvert.example.com/map/style.json"),
 );
@@ -42,7 +43,7 @@ vi.mock("@/lib/map/config", () => ({
 }));
 vi.mock("./actions", () => ({
   createZoneAction,
-  updateZoneAction: vi.fn(),
+  updateZoneAction,
   deleteZoneAction,
 }));
 
@@ -212,6 +213,54 @@ describe("ZonesEditor MapLibre compatibility", () => {
     expect(deleteZoneAction).toHaveBeenCalledOnce();
     expect(await screen.findByRole("alert")).toHaveTextContent("Zone changed elsewhere");
     expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+  });
+  it("opens an area for editing and closes it again without saving", () => {
+    mapConstructor.mockImplementation(function () {
+      return fakeMap();
+    });
+    drawConstructor.mockImplementation(function () {
+      return fakeDraw();
+    });
+    render(<ZonesEditor editable campaignId={zone.campaign_id} zones={[zone]} />);
+    fireEvent.click(screen.getByRole("button", { name: /^Central Abuja/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    expect(screen.getByDisplayValue("Central Abuja")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByDisplayValue("Central Abuja")).toBeNull();
+    expect(screen.getByRole("button", { name: "Edit" })).toBeVisible();
+  });
+  it("saves a renamed area and shows the new name", async () => {
+    updateZoneAction.mockResolvedValue({ zone: { ...zone, name: "Wuse II" } });
+    mapConstructor.mockImplementation(function () {
+      return fakeMap();
+    });
+    drawConstructor.mockImplementation(function () {
+      return fakeDraw();
+    });
+    render(<ZonesEditor editable campaignId={zone.campaign_id} zones={[zone]} />);
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    fireEvent.change(screen.getByDisplayValue("Central Abuja"), { target: { value: " Wuse II " } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() =>
+      expect(updateZoneAction).toHaveBeenCalledWith(
+        expect.objectContaining({ campaignId: zone.campaign_id, zoneId: zone.id, name: "Wuse II" }),
+      ),
+    );
+    expect(await screen.findByRole("button", { name: /^Wuse II/ })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
+  });
+  it("keeps the edit open and says why when a rename is refused", async () => {
+    updateZoneAction.mockResolvedValue({ error: "Name already used" });
+    mapConstructor.mockImplementation(function () {
+      return fakeMap();
+    });
+    drawConstructor.mockImplementation(function () {
+      return fakeDraw();
+    });
+    render(<ZonesEditor editable campaignId={zone.campaign_id} zones={[zone]} />);
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Name already used");
   });
   it("removes a confirmed deleted area from the local list", async () => {
     mapConstructor.mockImplementation(function () {

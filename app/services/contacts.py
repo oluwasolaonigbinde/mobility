@@ -795,6 +795,78 @@ async def list_manual_driver_contact_tasks(
     return [(row[0], row[1]) for row in rows], total
 
 
+async def contact_task_call_numbers(
+    session: AsyncSession,
+    *,
+    tasks: list[ManualDriverContactTask],
+    settings: Settings,
+) -> dict[UUID, str]:
+    """The full number to call, per task, for staff who may record the call.
+
+    A task gets a number only while contact is still authorised: it is open
+    and still needed (an offer's call only while the offer is open), the driver's
+    login is active, its consent is not withdrawn, its phone version is verified and is the
+    driver's newest, and the driver's saved number is that same number. Every
+    other task keeps the mask only, on history reads too."""
+    open_ids = [
+        task.id
+        for task in tasks
+        if task.status == ManualContactTaskStatus.OPEN.value and task.completed_at is None
+    ]
+    if not open_ids:
+        return {}
+    newer_phone = aliased(DriverPhoneVersion)
+    rows = (
+        await session.execute(
+            select(ManualDriverContactTask.id, DriverPhoneVersion.phone_fingerprint, User.phone)
+            .join(
+                DriverPhoneVersion,
+                DriverPhoneVersion.id == ManualDriverContactTask.phone_version_id,
+            )
+            .join(DriverProfile, DriverProfile.id == ManualDriverContactTask.driver_profile_id)
+            .join(User, User.id == DriverProfile.user_id)
+            .where(
+                ManualDriverContactTask.id.in_(open_ids),
+                # The row as it is now, and the same checks recording the call makes.
+                ManualDriverContactTask.status == ManualContactTaskStatus.OPEN.value,
+                ManualDriverContactTask.completed_at.is_(None),
+                contact_task_still_needed(await database_clock(session)),
+                User.role == UserRole.DRIVER,
+                User.status == UserStatus.ACTIVE,
+                DriverPhoneVersion.verified_at.is_not(None),
+                ~select(newer_phone.id)
+                .where(
+                    newer_phone.driver_profile_id == ManualDriverContactTask.driver_profile_id,
+                    newer_phone.version > DriverPhoneVersion.version,
+                )
+                .correlate(ManualDriverContactTask, DriverPhoneVersion)
+                .exists(),
+                select(WhatsappConsent.id)
+                .where(
+                    WhatsappConsent.id == ManualDriverContactTask.consent_id,
+                    WhatsappConsent.driver_profile_id == ManualDriverContactTask.driver_profile_id,
+                    WhatsappConsent.phone_version_id == ManualDriverContactTask.phone_version_id,
+                    WhatsappConsent.purpose == ManualDriverContactTask.purpose,
+                    WhatsappConsent.withdrawn_at.is_(None),
+                )
+                .correlate(ManualDriverContactTask)
+                .exists(),
+            )
+        )
+    ).all()
+    numbers: dict[UUID, str] = {}
+    for task_id, fingerprint, saved in rows:
+        if not saved:
+            continue
+        try:
+            normalized = normalize_phone(saved)
+        except AppError:
+            continue
+        if phone_fingerprint(normalized, settings) == fingerprint:
+            numbers[task_id] = normalized
+    return numbers
+
+
 async def complete_manual_driver_contact_task(
     session: AsyncSession,
     *,

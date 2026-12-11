@@ -4,24 +4,24 @@ import { DataTable } from "@/components/staff/data-table";
 import { FiguresBand } from "@/components/staff/figures-band";
 import { Empty, Unavailable } from "@/components/staff/states";
 import { workspaceAccess } from "@/components/staff/workspace-access";
-import { Pagination } from "@/components/ui/pagination";
 import { adminValueFailure } from "@/lib/api/admin-read";
 import { createApiClient } from "@/lib/api/client";
 import { getSessionToken } from "@/lib/auth/session";
 import { readSourceCounts, sourceCount } from "@/lib/staff/counts";
-import { moneyFigure } from "@/lib/staff/format";
-import { offsetOf } from "@/lib/staff/query";
-import { FUNDING_SOURCES, WORK_SOURCES } from "@/lib/staff/workspaces";
-import { readOldestAcross, readQueueSource } from "../work-queue";
-import { describe, ledger, oldestFirst, type Row } from "./ledger";
+import { moneyFigure, shortDay } from "@/lib/staff/format";
+import { NONE } from "@/lib/staff/none";
+import { WORK_SOURCES } from "@/lib/staff/workspaces";
+import { readOldestAcross } from "../work-queue";
 
 export const metadata: Metadata = { title: "Dashboard" };
 
-const SHOWN = 10;
-const PAGE = 25;
-/** Problems first: a failed payment is the most urgent thing Finance has. */
-const DRIVER_WORK = ["failed_payments", "payment_alerts", "to_pay", "bank_checks", "corrections"];
-const ADVERTISER_WORK = [
+/** Problems first, then driver pay, then advertiser money: one line per kind of waiting work. */
+const KINDS = [
+  "failed_payments",
+  "payment_alerts",
+  "to_pay",
+  "bank_checks",
+  "corrections",
   "quotes",
   "to_invoice",
   "to_fund",
@@ -29,14 +29,8 @@ const ADVERTISER_WORK = [
   "budget_paused",
   "refunds_due",
 ];
-/** Problems list before everything else. */
-const PROBLEMS = new Set(["failed_payments", "payment_alerts"]);
 
-/** Funding work lives on Advertiser payments' Funding tab; every other kind lists here in full. */
-const seeAllHref = (source: string) =>
-  (FUNDING_SOURCES as readonly string[]).includes(source)
-    ? WORK_SOURCES[source]!.href
-    : `/admin/finance?source=${source}`;
+type Kind = { id: string; count: number | undefined; oldest: string | undefined };
 
 /** "1 Dec": the start of this month in Nigeria. */
 function monthStart(now = new Date()) {
@@ -44,33 +38,30 @@ function monthStart(now = new Date()) {
 }
 
 /**
- * Finance's home: the four cash figures the Overview shows, then what waits, split as the
- * menu splits it: driver payouts work and advertiser payments work (a refund is advertiser
- * work though the money goes out). `?source=` lists one kind in full, so every count has a
- * list that equals it.
+ * Finance's home: the four cash figures the Overview shows, then one line per kind of work
+ * waiting, with how many and the day the oldest began. Each line opens the tab that lists
+ * exactly that kind.
  */
-export default async function FinanceDashboard({
-  searchParams,
-}: {
-  searchParams: Promise<{ source?: string; offset?: string }>;
-}) {
+export default async function FinanceDashboard() {
   const { refusal } = await workspaceAccess("finance");
   if (refusal) return refusal;
-  const params = await searchParams;
-  const selected = [...DRIVER_WORK, ...ADVERTISER_WORK].find((id) => id === params.source);
-  const offset = offsetOf(params.offset);
   const api = createApiClient(await getSessionToken());
 
-  const [figures, counts, out, inward, one] = await Promise.all([
+  // Each kind's list comes oldest first, so its first row is the oldest and its total the count.
+  const [figures, counts, reads] = await Promise.all([
     api
       .GET("/api/v1/admin/finance-summary")
       .then(({ data }) => data?.figures)
       .catch(adminValueFailure),
     readSourceCounts(),
-    selected ? undefined : readOldestAcross(DRIVER_WORK, SHOWN),
-    selected ? undefined : readOldestAcross(ADVERTISER_WORK, SHOWN),
-    selected ? readQueueSource(selected, PAGE, offset) : undefined,
+    readOldestAcross(KINDS, 1),
   ]);
+  const kinds: Kind[] = reads.map(({ id, read }) => ({
+    id,
+    count: read?.total ?? sourceCount(counts, id),
+    oldest: read?.items[0]?.at,
+  }));
+  const failed = reads.filter((item) => !item.read).map((item) => WORK_SOURCES[item.id]!.label);
 
   const money = (value: string | null | undefined) => {
     const text = moneyFigure(value);
@@ -117,90 +108,18 @@ export default async function FinanceDashboard({
           },
         ]}
       />
-      {selected ? (
-        <OneSource id={selected} read={one} offset={offset} />
-      ) : (
-        // One list above the other at every width: a four-column ledger needs the page's full
-        // width (at most 1120 px), so two side by side would cut the amounts or scroll sideways.
-        <div className="mt-8 grid grid-cols-1 gap-8">
-          <WaitingList
-            id="driver-payouts"
-            title="Driver payouts"
-            reads={out}
-            counts={counts}
-            sources={DRIVER_WORK}
-          />
-          <WaitingList
-            id="advertiser-payments"
-            title="Advertiser payments"
-            reads={inward}
-            counts={counts}
-            sources={ADVERTISER_WORK}
-          />
-        </div>
-      )}
+      <WaitingForFinance kinds={kinds} failed={failed} />
     </>
   );
 }
 
-async function WaitingList({
-  id,
-  title,
-  reads,
-  counts,
-  sources,
-}: {
-  id: string;
-  title: string;
-  reads: Awaited<ReturnType<typeof readOldestAcross>> | undefined;
-  counts: Awaited<ReturnType<typeof readSourceCounts>>;
-  sources: string[];
-}) {
-  let rows: Row[] | undefined;
-  try {
-    rows = reads
-      ? (
-          await Promise.all(
-            reads.map((read) => (read.read ? describe(read.id, read.read.items) : [])),
-          )
-        )
-          .flat()
-          .sort((a, b) => {
-            // Problems before everything else, then oldest first.
-            const rank = (row: Row) => (PROBLEMS.has(row.source) ? 0 : 1);
-            return rank(a) - rank(b) || oldestFirst(a, b);
-          })
-      : undefined;
-  } catch (error) {
-    rows = adminValueFailure(error);
-  }
-  const failed = (reads ?? [])
-    .filter((read) => !read.read)
-    .map((read) => WORK_SOURCES[read.id]!.label);
-  const totals = sources.map((source) => ({
-    source,
-    total:
-      (reads ?? []).find((read) => read.id === source)?.read?.total ?? sourceCount(counts, source),
-  }));
-  const total = totals.every((item) => item.total !== undefined)
-    ? totals.reduce((sum, item) => sum + item.total!, 0)
-    : undefined;
-  // The list shows the first rows across every source, so a source can be cut even when
-  // all of its rows were read: offer its full list whenever fewer of its rows show than it counts.
-  const shown = rows?.slice(0, SHOWN) ?? [];
-  const more = totals.filter(
-    (item) => (item.total ?? 0) > shown.filter((row) => row.source === item.source).length,
-  );
+function WaitingForFinance({ kinds, failed }: { kinds: Kind[]; failed: string[] }) {
+  // A kind with nothing waiting is left out; one that can't be counted still shows.
+  const waiting = kinds.filter((kind) => kind.count !== 0);
   return (
-    <section aria-labelledby={id}>
-      <h2 id={id} className="staff-section-title">
-        {title}
-        {total ? (
-          <>
-            {" "}
-            <span className="staff-title-count">{total} waiting</span>
-          </>
-        ) : null}
+    <section aria-labelledby="waiting-for-finance" className="mt-8">
+      <h2 id="waiting-for-finance" className="staff-section-title">
+        Waiting for Finance
       </h2>
       <div className="staff-surface">
         {failed.length ? (
@@ -208,96 +127,37 @@ async function WaitingList({
             Couldn&apos;t load {failed.join(", ")}
           </Unavailable>
         ) : null}
-        {!rows ? (
-          <Unavailable retryHref="/admin/finance" />
-        ) : !rows.length ? (
-          failed.length ? null : (
-            <Empty>Nothing waiting.</Empty>
-          )
-        ) : (
-          <DataTable
-            caption={title}
-            rows={shown}
-            rowKey={(row) => row.key}
-            empty={null}
-            stack="rows"
-            columns={ledger}
-          />
-        )}
-        {rows && more.length ? (
-          <p className="staff-list-foot">
-            {/* "Showing 10 of 13. Full lists: To pay, all 10": the first count matches the
-                heading's, each link's count is its own list's. */}
-            <span className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
-              <span>
-                {total ? (
-                  <>
-                    Showing <span className="staff-num">{shown.length}</span> of{" "}
-                    <span className="staff-num">{total}</span>.{" "}
-                  </>
-                ) : null}
-                Full lists:
-              </span>
-              {more.map((item) => (
-                <Link key={item.source} href={seeAllHref(item.source)} className="staff-link">
-                  {/* One piece of text: the link's flex gap would split the count. */}
-                  <span>
-                    {WORK_SOURCES[item.source]!.label}, all{" "}
-                    <span className="staff-num">{item.total}</span>
-                  </span>
+        <DataTable
+          caption="Waiting for Finance"
+          rows={waiting}
+          rowKey={(kind) => kind.id}
+          empty={failed.length ? null : <Empty>Nothing waiting.</Empty>}
+          stack="compact"
+          columns={[
+            {
+              key: "kind",
+              header: "Kind",
+              cell: (kind) => (
+                <Link href={WORK_SOURCES[kind.id]!.href} className="staff-row-link font-medium">
+                  {WORK_SOURCES[kind.id]!.label}
                 </Link>
-              ))}
-            </span>
-          </p>
-        ) : null}
+              ),
+            },
+            {
+              key: "waiting",
+              header: "Waiting",
+              align: "end",
+              cell: (kind) =>
+                kind.count === undefined ? NONE : <span className="staff-num">{kind.count}</span>,
+            },
+            {
+              key: "oldest",
+              header: "Oldest",
+              cell: (kind) => <span className="staff-num">{shortDay(kind.oldest) ?? NONE}</span>,
+            },
+          ]}
+        />
       </div>
-    </section>
-  );
-}
-
-async function OneSource({
-  id,
-  read,
-  offset,
-}: {
-  id: string;
-  read: Awaited<ReturnType<typeof readQueueSource>>;
-  offset: number;
-}) {
-  let rows: Row[] | undefined;
-  try {
-    rows = read ? await describe(id, read.items) : undefined;
-  } catch (error) {
-    rows = adminValueFailure(error);
-  }
-  const href = (next: number) => `/admin/finance?source=${id}${next ? `&offset=${next}` : ""}`;
-  return (
-    <section aria-labelledby="one-source" className="mt-8">
-      <div className="staff-section-head">
-        <h2 id="one-source" className="staff-section-title">
-          {WORK_SOURCES[id]!.label}
-        </h2>
-        <Link href="/admin/finance" className="staff-link">
-          Clear
-        </Link>
-      </div>
-      <div className="staff-surface">
-        {!rows ? (
-          <Unavailable retryHref={href(offset)} />
-        ) : (
-          <DataTable
-            caption={WORK_SOURCES[id]!.label}
-            rows={rows}
-            rowKey={(row) => row.key}
-            empty={<Empty>Nothing waiting.</Empty>}
-            stack="rows"
-            columns={ledger}
-          />
-        )}
-      </div>
-      {rows && read ? (
-        <Pagination total={read.total} limit={PAGE} offset={offset} hrefFor={href} />
-      ) : null}
     </section>
   );
 }

@@ -1009,6 +1009,10 @@ describe("Inbox · View", () => {
     expect(dialog.getByText("Phone", { selector: "dt" }).nextElementSibling).toHaveTextContent(
       "+234 *** *** 0000",
     );
+    expect(dialog.getByText("Phone", { selector: "dt" }).nextElementSibling).not.toHaveAttribute(
+      "data-feedback-private",
+    );
+    expect(dialog.queryByRole("link", { name: /\+234/ })).toBeNull();
     expect(dialog.getByText("Why", { selector: "dt" }).nextElementSibling).toHaveTextContent(
       "Pay released",
     );
@@ -1025,6 +1029,20 @@ describe("Inbox · View", () => {
     expect(read.getByText("Pay released")).toBeVisible();
     expect(read.queryByRole("radio")).toBeNull();
     expect(read.queryByRole("button", { name: "Save" })).toBeNull();
+  });
+
+  it("shows the full number as a call link when the server sends it, kept out of feedback captures", async () => {
+    replies["/manual-driver-contact-tasks"] = () => list([task({ phone: "+2348030000000" })]);
+    await open({ type: "contact" });
+    fireEvent.click(within(bodyRows()[0]!).getByRole("button", { name: "View Chidi Eze" }));
+    const dialog = within(screen.getByRole("dialog", { name: "Contact Chidi Eze" }));
+    const cell = dialog.getByText("Phone", { selector: "dt" }).nextElementSibling!;
+    expect(cell).toHaveAttribute("data-feedback-private");
+    expect(within(cell as HTMLElement).getByRole("link", { name: "+2348030000000" })).toHaveAttribute(
+      "href",
+      "tel:+2348030000000",
+    );
+    expect(dialog.queryByText("+234 *** *** 0000")).toBeNull();
   });
 
   it("opens an enquiry with View, from the view it was in", async () => {

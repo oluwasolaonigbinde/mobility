@@ -38,15 +38,6 @@ vi.mock("../users/new/create-user-form", () => ({
   CreateUserForm: () => <p>Create staff form</p>,
 }));
 vi.mock("../alert-actions", () => ({ followUpAlertAction: vi.fn() }));
-vi.mock("../payouts/actions", () => ({ processTripAction: vi.fn() }));
-vi.mock("../search-select", () => ({
-  SearchSelect: ({ label, initial }: { label: string; initial?: { label: string } }) => (
-    <label>
-      {label}
-      {initial ? ` chosen: ${initial.label}` : ""}
-    </label>
-  ),
-}));
 
 import AdministrationLayout from "./layout";
 import StaffPage from "./page";
@@ -452,7 +443,7 @@ describe("System", () => {
           }
         : { data: { items: [], total: 0 } },
     );
-    render(await SystemPage(props({ alerts_offset: "50", offset: "25", driver_profile_id: "d1" })));
+    render(await SystemPage(props({ alerts_offset: "50" })));
     expect(queryOf("/api/v1/admin/payouts/automatic/alerts")).toMatchObject({
       limit: 50,
       offset: 50,
@@ -462,8 +453,6 @@ describe("System", () => {
     expect(pager.getByText("Page 2 of 3 · 120 total")).toBeVisible();
     const next = pager.getByRole("link", { name: /Next/ }).getAttribute("href")!;
     expect(next).toContain("alerts_offset=100");
-    expect(next).toContain("offset=25");
-    expect(next).toContain("driver_profile_id=d1");
   });
 
   it("says when there are no alerts and when they cannot be read", async () => {
@@ -474,38 +463,11 @@ describe("System", () => {
     expect(screen.getByRole("alert")).toBeVisible();
   });
 
-  it("finds a driver's trips, each with its own Recalculate", async () => {
-    const trip = {
-      id: "calc-1",
-      trip_session_id: "trip-1",
-      driver_profile_id: "driver-1",
-      campaign_name: "Wuse lunch",
-      trip_started_at: "2026-11-30T09:00:00Z",
-    };
-    mocks.get.mockImplementation(async (path: string) =>
-      path.endsWith("/payout-calculations")
-        ? { data: { items: [trip], total: 1 } }
-        : path.endsWith("/drivers/{driver_profile_id}")
-          ? {
-              data: {
-                id: "driver-1",
-                full_name: "Ada Obi",
-                email: "ada@example.com",
-                service_city: "Abuja",
-              },
-            }
-          : { data: { items: [], total: 0 } },
-    );
-    render(await SystemPage(props({ driver_profile_id: "driver-1" })));
-    // The chosen driver stays in the field, and each trip shows when it started.
-    expect(screen.getByText("Driver chosen: Ada Obi")).toBeVisible();
-    const row = screen.getByText("Wuse lunch").closest("li")!;
-    expect(row).toHaveTextContent(/10:00/);
-    expect(within(row).getByRole("button", { name: "Recalculate" })).toBeVisible();
-  });
-
-  it("explains an empty trip list", async () => {
-    render(await SystemPage(props({ driver_profile_id: "driver-1" })));
-    expect(screen.getByText("No calculated trips for this driver.")).toBeVisible();
+  it("holds only the system health alerts: trips are recalculated from the driver's Trips tab", async () => {
+    render(await SystemPage(props({})));
+    expect(screen.queryByText(/Recalculate/)).toBeNull();
+    expect(mocks.get.mock.calls.map(([path]) => path)).toEqual([
+      "/api/v1/admin/payouts/automatic/alerts",
+    ]);
   });
 });

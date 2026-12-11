@@ -346,7 +346,15 @@ def _job_running() -> ColumnElement[bool]:
 
 def inactive_car_clause() -> ColumnElement[bool]:
     """A running job (active, campaign open) with an open inactivity flag.
-    Flags on ended or cancelled jobs are neither counted nor listed."""
+    Flags on ended or cancelled jobs are neither counted nor listed. Nor are
+    jobs on a paused campaign: no trip can start there, so the car is not at
+    fault and a call to the driver changes nothing (REQ-374)."""
+    campaign_paused = (
+        select(Campaign.id)
+        .where(Campaign.id == CampaignAssignment.campaign_id, Campaign.status == "paused")
+        .correlate(CampaignAssignment)
+        .exists()
+    )
     flagged = (
         exists()
         .where(
@@ -355,7 +363,7 @@ def inactive_car_clause() -> ColumnElement[bool]:
         )
         .correlate_except(AssignmentActivityFlag)
     )
-    return and_(_job_running(), flagged)
+    return and_(_job_running(), flagged, ~campaign_paused)
 
 
 def inactive_car_since() -> Any:

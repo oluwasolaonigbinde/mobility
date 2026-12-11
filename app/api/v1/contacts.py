@@ -11,7 +11,7 @@ from app.api.v1.dependencies import (
     SettingsDependency,
     staff,
 )
-from app.core.staff_access import Capability
+from app.core.staff_access import Capability, holds
 from app.models.contact import DriverPhoneVersion, ManualDriverContactTask, WhatsappConsent
 from app.models.driver import DriverProfile
 from app.models.user import User
@@ -32,6 +32,7 @@ from app.schemas.contacts import (
 )
 from app.services.contacts import (
     complete_manual_driver_contact_task,
+    contact_task_call_numbers,
     current_driver_contact_state,
     current_phone_challenge,
     driver_phone_challenge_code,
@@ -76,8 +77,11 @@ def admin_challenge_read(challenge, phone: DriverPhoneVersion) -> AdminPhoneChal
     )
 
 
-def task_read(task: ManualDriverContactTask, phone: DriverPhoneVersion) -> ManualContactTaskRead:
+def task_read(
+    task: ManualDriverContactTask, phone: DriverPhoneVersion, call_number: str | None = None
+) -> ManualContactTaskRead:
     return ManualContactTaskRead(
+        phone=call_number,
         id=task.id,
         driver_profile_id=task.driver_profile_id,
         event_key=task.event_key,
@@ -232,8 +236,9 @@ async def driver_withdraw_whatsapp_consent(
 
 @router.get("/admin/manual-driver-contact-tasks", response_model=ManualContactTaskListRead)
 async def admin_contact_tasks(
-    _: Annotated[User, staff(Capability.STAFF_READ)],
+    user: Annotated[User, staff(Capability.STAFF_READ)],
     session: SessionDependency,
+    settings: SettingsDependency,
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
     offset: Annotated[int, Query(ge=0)] = 0,
     history: bool = False,
@@ -244,7 +249,8 @@ async def admin_contact_tasks(
     q: Annotated[str | None, Query(max_length=120)] = None,
 ) -> ManualContactTaskListRead:
     """`q` matches the driver's name. `completed_only` lists finished tasks only,
-    newest finished first."""
+    newest finished first. `phone` is the full number, only for staff who may
+    record the call and only while the task may still be called."""
     rows, total = await list_manual_driver_contact_tasks(
         session,
         q=q,
@@ -266,8 +272,17 @@ async def admin_contact_tasks(
             )
         ).all()
     }
+    numbers = (
+        await contact_task_call_numbers(
+            session, tasks=[task for task, _ in rows], settings=settings
+        )
+        if holds(user.staff_departments, Capability.DRIVER_CONTACT_MANAGE)
+        else {}
+    )
     items = [
-        task_read(task, phone).model_copy(update={"driver_name": names.get(task.driver_profile_id)})
+        task_read(task, phone, numbers.get(task.id)).model_copy(
+            update={"driver_name": names.get(task.driver_profile_id)}
+        )
         for task, phone in rows
     ]
     return ManualContactTaskListRead(

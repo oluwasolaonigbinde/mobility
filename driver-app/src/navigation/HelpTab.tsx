@@ -7,8 +7,8 @@ const Stack = createNativeStackNavigator<HelpStackParamList>();
 
 /**
  * The website's `/driver/help` and `/driver/help/{id}`: both inside the portal (its
- * header and tab bar stay; no tab is lit, as on the website, where Help is a header
- * link), with a conversation above the list so Back returns to it.
+ * header and tab bar stay, with Help lit), with a conversation above the list so Back
+ * returns to it.
  */
 export function HelpTab() {
   return (

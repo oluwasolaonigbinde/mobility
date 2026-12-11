@@ -569,7 +569,7 @@ Everyone in the table can read every record listed. "Acts" names who can change 
 | Driver contact: verify a phone number, record a contact's outcome | Customer Service | reads |
 | Staff logins: add, change departments, suspend, restore | Super Admin | cannot open |
 | Activity | Super Admin | cannot open |
-| System: follow up system health alerts, recalculate a trip; security tools (re-encrypt stored ID and bank details, ID and file retention, private file downloads for checks) | Super Admin | cannot open |
+| System: follow up system health alerts, recalculate a trip (from the driver's Trips tab); security tools (re-encrypt stored ID and bank details, ID and file retention, private file downloads for checks) | Super Admin | cannot open |
 
 Alerts are followed up by their owner: payment alerts and the "payments stuck" and "payouts
 paused" checks by Finance (in Driver payouts > Problems), "trips not reporting" by Operations
@@ -783,10 +783,10 @@ count is above zero; when all are zero it says **Nothing needs attention.**)
 
 | Line on screen | Counts, exactly | Under it | Opens | Leaves when |
 |---|---|---|---|---|
-| "N suspicious trips past the 7-day review" (red) | Different trips with an open suspicious-trip flag raised 7 or more days ago | "Compliance · since" the oldest flag's day | Reviews with **Type** **Trips** and **Due** **Late**, which lists exactly these trips | the flag is decided, or the trip is recalculated (see System) |
+| "N suspicious trips past the 7-day review" (red) | Different trips with an open suspicious-trip flag raised 7 or more days ago | "Compliance · since" the oldest flag's day | Reviews with **Type** **Trips** and **Due** **Late**, which lists exactly these trips | the flag is decided, or the trip is recalculated (driver record, Trips tab) |
 | "N failed payments" (red) | The same failed payments as Finance's Failed payments | "Finance · since" the oldest failure's day | Driver payouts > Problems | the payment is retried, or its trip has no unpaid pay left |
 | "N car approvals expired on an active job" | Started jobs on open campaigns whose car's latest approval has passed its end date | "Compliance · since" the earliest expiry | Jobs with **Status** **Car approval expired**, which lists exactly these jobs | the car's approval is renewed, or the job or campaign ends |
-| "N cars not driving for 7+ days" | Started jobs on open campaigns with an open inactivity flag (raised after 7 days without verified trips) | "Operations · since" the oldest flag | Jobs with **Status** **Not driving 7+ days**, which lists exactly these jobs | the car drives again and the flag closes, or the job or campaign ends |
+| "N cars not driving for 7+ days" | Started jobs on open campaigns that are not paused, with an open inactivity flag (raised after 7 days without verified trips) | "Operations · since" the oldest flag | Jobs with **Status** **Not driving 7+ days**, which lists exactly these jobs | the car drives again and the flag closes, or the job or campaign ends |
 | "N system health alerts" | Open system health alerts that belong to Super Admin | "Super Admin · since" the oldest alert | Administration > System | each alert is marked followed up |
 
 The only age threshold is the 7-day review of suspicious trips; the inactivity line relies on the
@@ -956,7 +956,7 @@ The day is the day the task started waiting, so an old task shows an old date. O
 
 *Next 7 days.* Campaigns that are approved, active or paused (and not ended) whose start or end falls between now and seven days from now. Each campaign shows on the day it **Starts** (green chip) or **Ends**, grouped by day in Nigeria time. A campaign about to start shows "N cars accepted": its jobs stored as Accepted. A campaign about to end shows "N cars running": its cars on running jobs (a paused campaign therefore shows 0). Up to 100 campaigns are read. Campaigns still In review are not shown. Each name opens the campaign record. The empty message is "No campaigns start or end this week."
 
-*Jobs to check.* Shown only when there is something. **Not driving for 7+ days**, "N cars": running jobs (Running, campaign not cancelled or ended) with an open 7 day inactivity flag. **Car approval expired**, "N cars": running jobs whose car's approval end date has passed. Each row opens Jobs with the matching **Status** choice (**Not driving 7+ days** or **Car approval expired**), which lists the same jobs. These counts are not part of To do or the menu number.
+*Jobs to check.* Shown only when there is something. **Not driving for 7+ days**, "N cars": running jobs (Running, campaign not cancelled, ended or paused) with an open 7 day inactivity flag. **Car approval expired**, "N cars": running jobs whose car's approval end date has passed. Each row opens Jobs with the matching **Status** choice (**Not driving 7+ days** or **Car approval expired**), which lists the same jobs. These counts are not part of To do or the menu number.
 
 **Statuses.** None of its own; see the life cycles.
 
@@ -1210,7 +1210,7 @@ Every job of the driver, 25 a page, in a table **Jobs**: **Campaign** (opens the
 
 #### Trips tab
 
-Two figures in a band titled **Pay**: **To pay** (the driver's pay that can go into the next payment run) and **Paid** (paid out so far); both are defined under Finance. Then a table **Trips**, newest first, 25 a page: **Date** (the trip's start day), **Campaign** (opens the campaign record), **Pay** (the trip's final pay), **Trip check** (the trip's review, if any: **In review**, **Problem confirmed**, **Cleared**; Compliance and Customer Service can click it to open the trip review, explained under Compliance), and for Finance **Action** with **Deduct**.
+Two figures in a band titled **Pay**: **To pay** (the driver's pay that can go into the next payment run) and **Paid** (paid out so far); both are defined under Finance. Then a table **Trips**, newest first, 25 a page: **Date** (the trip's start day), **Campaign** (opens the campaign record), **Pay** (the trip's final pay), **Trip check** (the trip's review, if any: **In review**, **Problem confirmed**, **Cleared**; Compliance and Customer Service can click it to open the trip review, explained under Compliance), and **Action**: **Deduct** for Finance, **Recalculate** for Super Admin (the system tools permission).
 
 **Deduct** pop-up ("Deduct from this trip"):
 
@@ -1219,6 +1219,15 @@ Two figures in a band titled **Pay**: **To pay** (the driver's pay that can go i
 - *What happens on confirm:* a deduction of that amount is recorded against the trip's pay, dated the chosen day. Any automatic payment for that trip not yet sent is cancelled. If cash already paid plus pay used to settle the driver's debts, less recovery already collected for the trip, exceeds the revised earnings, the remaining excess is money owed back and can be taken from later pay. The driver is not told.
 - *Messages:* "₦… deducted"; "This trip ran past midnight. Choose the day to deduct from."; "Choose a day the trip ran on."; "This trip's pay can no longer be changed."; "This deduction was already recorded with other details."
 - *Undo:* none in the portal.
+
+**Recalculate** pop-up ("Recalculate this trip?"):
+
+- *When it is offered:* to Super Admin, on every listed trip (each already has pay worked out).
+- *What it shows:* the trip's start and campaign; **Recalculate** confirms.
+- *What happens on confirm:* three steps in order. 1: rechecks the route (distance, areas, quality and the suspicious-trip checks); this can open a new suspicious-trip flag (the driver is told "Trip pay on hold"), remove an open undisputed flag from the route checks no longer found, and give an open, undisputed flag from the route checks a new date if the same check still finds a problem. 2: re-estimates the trip's views. 3: reads the trip's pay. Pay, once worked out, is never rewritten here: if the trip's location record and pay terms are unchanged, the existing pay is shown as it was; if they differ, the step is refused. To change a trip's pay, Finance uses **Deduct** or a correction order. The route and view steps are recorded in Activity.
+- *Messages:* on success what each step gave, for example "Trip recalculated: 12.4 miles · Estimated views: 3,200 · Trip pay: ₦7,143.00 · Status: Waiting" (**Waiting**: worked out, not yet released; **Ready for payout**: released, not yet paid; **Paid**: reached the driver). On a refusal "That didn't work. Please try again." with the steps already finished; those steps stay done.
+- *Undo:* none; it can be run again.
+- *Behind the screen:* `processTripAction` in `frontend/src/app/admin/payouts/actions.ts`; `POST /api/v1/admin/trips/{trip_id}/recompute-analytics` (`app/services/trip_analytics.py` `recompute_trip_analytics`, `replace_open_fraud_flags`), `estimate-impressions`, `calculate-payout` (`app/services/payouts/engine.py` `calculate_trip_payout`, write-once).
 
 #### Payments tab
 
@@ -1303,7 +1312,7 @@ There is no **Action** column. Empty messages: "No cars yet.", "No cars match." 
 | **Offer sent** (`offer_sent`) | Offers not yet answered: Offered, the expiry time not passed (or none), on a campaign neither ended nor cancelled. | The same rule as the Dashboard's **Offers waiting**, so without a search the two always match. |
 | **Ready to start** (`to_start`) | The jobs counted as **Jobs ready to start**: accepted, with an approved set of installation photos, on an open campaign whose start date has come (see the Dashboard). | Without a search, the same count as the Dashboard's **Jobs ready to start** chip. |
 | **Running** (`running`) | Running jobs: Running, on a campaign that is Active, not paused and not past its end date (the rule of "cars on running jobs"). | None. |
-| **Not driving 7+ days** (`not_driving`) | Running jobs with an open 7 day inactivity flag. | Without a search, the same count as the Dashboard's **Jobs to check** row. |
+| **Not driving 7+ days** (`not_driving`) | Running jobs with an open 7 day inactivity flag, except jobs on a paused campaign (no trip can start there). | Without a search, the same count as the Dashboard's **Jobs to check** row. |
 | **Car approval expired** (`car_approval_expired`) | Running jobs whose car's approval end date has passed. | Without a search, the same count as the Dashboard's **Jobs to check** row and the Overview's "car approvals expired on an active job". |
 
 | Column | What it shows |
@@ -1634,8 +1643,8 @@ The three Finance pages open only for a login that holds Finance or Super Admin.
 ### Finance Dashboard
 
 *Menu: Finance > Dashboard; address: /admin/finance.*
-**What it is for.** Finance's home page. Four cash figures at the top, then everything waiting for Finance in two lists, split as the menu splits it: **Driver payouts** work and **Advertiser payments** work (a refund is advertiser work, though the money goes out).
-**Who uses it.** Finance and Super Admin. It is read only: nothing is done on this page, and every row opens the page where the work is done.
+**What it is for.** Finance's home page. Four cash figures at the top, then one table, **Waiting for Finance**, with one line per kind of work waiting.
+**Who uses it.** Finance and Super Admin. It is read only: nothing is done on this page, and every line opens the tab where the work is done.
 
 **Figures** (the band is titled **Cash**; the same four figures, from the same rules, appear on the Super Admin Overview, and the same three open the same lists there; a linked figure looks like a link as on the Overview)
 
@@ -1646,40 +1655,25 @@ The three Finance pages open only for a login that holds Finance or Super Admin.
 | **Paid to drivers this month** | Driver payments in naira that the bank confirmed as paid, counted on the day that confirmation was recorded, from the 1st of this month, Nigeria time. Payments still being sent and payments the bank returned are not in it. Note: "Payments the bank confirmed since 1 Dec." On the preview: ₦33,378.31. | Driver payouts > **Paid**, **Month**: **This month**. |
 | **Earned, not yet paid** | Unsettled trip earnings in naira. It includes pay that has yet to be released (the trip check has not finished, or the trip is held) and released pay still waiting (in To pay or for the next automatic run), sending or returned by the bank. Confirmed payments and pay used to settle a driver's debts reduce the figure. Nothing in it is overdue by definition. When part of it sits on trips with an open or confirmed trip flag, the note reads "₦X of it on hold."; otherwise there is no note. On the preview on 7 Dec: ₦295,397.26, of which ₦1,964.07 on hold. | Nothing: no list holds exactly this total. To pay nets money owed back and limits the entries in a row, so it cannot equal a share of it. |
 
-**Lists and tabs**
+**Waiting for Finance**
 
-Two lists, **Driver payouts** and then **Advertiser payments**, one above the other at every screen width. Each heading carries "N waiting": the total of the counts of its kinds. Each list shows the 10 oldest rows across its kinds, problems first (failed payments and payment alerts go to the top of Driver payouts), then the oldest first. On the preview, Driver payouts reads "18 waiting" (12 to pay, 1 failed payment, 4 other problems, 1 bank check).
+One table with three columns: **Kind** (the kind's name, a link to the tab that lists exactly that kind), **Waiting** (how many) and **Oldest** (the day the oldest one started waiting). One line per kind with something waiting; a kind with nothing waiting is left out, and a kind whose count could not be read shows a dash. When a kind cannot be read, a notice says "Couldn't load" and names it. With nothing waiting: "Nothing waiting."
 
-Columns, the same in both lists:
-- **Name**: the driver, the campaign, or "Automatic payouts" or "Driver payments" for an alert that names no driver. The link opens the page where the work is done.
-- **What**: the kind of row in words (below).
-- **Date**: the event that started the wait, then its day, for example "Returned Thu 3 Dec", "Since Fri 4 Dec", "Requested Fri 4 Dec" or "Paused Mon 30 Nov".
-- **Amount**: the money concerned, or a dash.
+The kinds, in this order (problems first, then driver pay, then advertiser money; a refund is advertiser work, though the money goes out):
 
-Driver payouts, in this order of kinds:
-
-| Kind | What reads | What it is | Opens |
-|---|---|---|---|
-| Failed payments | "Driver payment failed" | A payment the bank returned, still waiting for Finance (see Problems). | Driver payouts > Problems |
-| Other problems | "Payouts alert · couldn't be sent on Fri 4 Dec" (an alert about payouts as a whole) or "Driver payment · couldn't be sent" (an alert about one driver) | An open Finance payment alert. | Problems > Other problems |
-| To pay | "Driver payment to send · New bank account" (the reason from To pay) | One driver's pay waiting for a person. | To pay, searched for that driver |
-| Bank checks | "Bank check" | A driver's new bank details waiting for Finance's check. | Driver payouts > Bank checks |
-| Pay corrections | "Correction to apply" | A worked out correction not yet applied. | Driver payouts > Corrections |
-
-Advertiser payments, in this order of kinds. Every row opens the campaign's Money tab.
-
-| Kind | What reads | What it is | Amount |
-|---|---|---|---|
-| Quotations to send | "Quotation to send" (followed by "· company" when the campaign name does not already start with the company) | An advertiser asked for a quotation and none has been sent. | A dash |
-| Invoices to issue | "Invoice to issue" | Accepted terms with no issued or void invoice, on a campaign that was neither cancelled nor rejected. Cardvert tries to issue the invoice when the advertiser accepts the quotation, so a row here usually means Terrax's invoice details were missing at that moment. An ended campaign can still have an invoice to issue. | The quoted total |
-| Funding to approve | "Funding to approve · Pay in advance" or "Funding to approve · Company credit" | On an open campaign that pays in advance: an applied payment that the funding approval in force does not yet cover. For company credit: no credit approval in force (never approved, or past its due date). | For a campaign that pays in advance, the payment not yet covered; for company credit, the quoted total |
-| Changes waiting for funding | "Change waiting for funding" | Operations approved a campaign change that needs a higher driver pay limit than the campaign has. | The extra driver pay limit the change needs |
-| Paused by budget | "Paused by budget" | The system paused the campaign because what is booked passed its budget. | A dash |
-| Refunds due | "Refund due" or "Credit payment due" | A cancelled campaign with money to return, or a cancelled company credit campaign whose settlement is not recorded. | The refund still due; a dash for credit |
-
-Under each list, when a kind has more rows than are shown, a line such as "Showing 10 of 13. Full lists: To pay, all 10": the first two numbers are the rows shown and the heading's count, then one link per kind that has rows not shown, each with that kind's own count. Each link opens that kind in full. The three funding kinds (Funding to approve, Paused by budget, Changes waiting for funding) open Advertiser payments > **Funding** on that kind, their home; every other kind opens on this page.
-
-**One kind in full** (address: /admin/finance?source=<kind>, for example `?source=to_pay`). The figures stay at the top; the two lists are replaced by one list titled with the kind's name with a **Clear** link back to the Dashboard. Same four columns, 25 rows a page. Empty: "Nothing waiting."
+| Kind | What it is | Opens |
+|---|---|---|
+| **Failed payments** | Payments the bank returned, still waiting for Finance. | Driver payouts > Problems |
+| **Other problems** | Open Finance payment alerts, about payouts as a whole or about one driver. | Problems > Other problems |
+| **To pay** | Drivers' pay waiting for a person. | Driver payouts > To pay |
+| **Bank checks** | Drivers' new bank details waiting for Finance's check. | Driver payouts > Bank checks |
+| **Pay corrections** | Worked out corrections not yet applied. | Driver payouts > Corrections |
+| **Quotations to send** | An advertiser asked for a quotation and none has been sent. | Advertiser payments > Quotations |
+| **Invoices to issue** | Accepted terms with no issued or void invoice, on a campaign that was neither cancelled nor rejected. Cardvert tries to issue the invoice when the advertiser accepts the quotation, so a line here usually means Terrax's invoice details were missing at that moment. An ended campaign can still have an invoice to issue. | Advertiser payments > Invoices, To issue |
+| **Funding to approve** | On an open campaign that pays in advance: an applied payment that the funding approval in force does not yet cover. For company credit: no credit approval in force (never approved, or past its due date). | Advertiser payments > Funding, on that kind |
+| **Changes waiting for funding** | Operations approved a campaign change that needs a higher driver pay limit than the campaign has. | Advertiser payments > Funding, on that kind |
+| **Paused by budget** | The system paused the campaign because what is booked passed its budget. | Advertiser payments > Funding, on that kind |
+| **Refunds due** | A cancelled campaign with money to return, or a cancelled company credit campaign whose settlement is not recorded. | Advertiser payments > Refunds |
 
 **Statuses.** None of its own.
 
@@ -1688,7 +1682,7 @@ Under each list, when a kind has more rows than are shown, a line such as "Showi
 **Automatic and by hand.** Everything here is worked out when the page opens. Nothing is scheduled from this page.
 **Links to other pages.** Advertiser payments, Driver payouts, the campaign Money tab. When Finance approves funding, Cardvert checks waiting changes oldest first. It rejects changes whose original details are no longer valid, applies those that still fit, and stops at the first valid change that still needs more funding. (See Approve funding.)
 **How complete it is.** Complete. The preview shows seeded demonstration data.
-**Behind the screen.** Figures: `GET /api/v1/admin/finance-summary` → `finance_summary` in `app/services/staff_overview.py` (`received_in_month_clause`, `_received_this_month`, `_owed_by_advertisers`, `_paid_to_drivers_this_month`, `_owed_to_drivers`). Counts: `GET /api/v1/admin/badge-summary` → `work_sources` in `app/services/work_sources.py`. Rows: `frontend/src/app/admin/work-queue.ts`; the shared columns `frontend/src/app/admin/finance/ledger.tsx`. Page: `frontend/src/app/admin/finance/page.tsx` (`seeAllHref`).
+**Behind the screen.** Figures: `GET /api/v1/admin/finance-summary` → `finance_summary` in `app/services/staff_overview.py` (`received_in_month_clause`, `_received_this_month`, `_owed_by_advertisers`, `_paid_to_drivers_this_month`, `_owed_to_drivers`). Counts: `GET /api/v1/admin/badge-summary` → `work_sources` in `app/services/work_sources.py`. Each kind's count and oldest day: `readOldestAcross` in `frontend/src/app/admin/work-queue.ts`. Page: `frontend/src/app/admin/finance/page.tsx` (`KINDS`, `WaitingForFinance`); kind names and links `WORK_SOURCES` in `frontend/src/lib/staff/workspaces.ts`.
 
 ---
 
@@ -2155,7 +2149,7 @@ Refusals: "Operations decides this cancellation request. You can reply, but not 
 
 | Action | Who can | When it is offered | What happens | Can it be undone |
 |---|---|---|---|---|
-| **View** (pop-up "Contact <driver>": **Driver**, **Phone** (masked) and **Why**; then **What happened** **Reached**, **No answer** or **Couldn't reach**, required **Note**, button **Save**) | Customer Service (a login without the right to record contacts sees the same facts with only **Close**) | An open task. A closed task's **View** opens read only: **Driver**, **Phone**, **Why**, **Outcome** and **Recorded** (the day), with **Close**. | **Save** closes the task with that outcome, whichever it is. Nobody is told. Message: "Outcome saved". Refused when the driver's consent or phone has changed since ("This driver can no longer be contacted on that number, so there is nothing to record.") or someone else recorded it first ("Someone already recorded this contact."). | No. |
+| **View** (pop-up "Contact <driver>": **Driver**, **Phone** and **Why**; staff who can record the call see the full number as a call link while the task can still be called, everyone else sees the masked number; then **What happened** **Reached**, **No answer** or **Couldn't reach**, required **Note**, button **Save**) | Customer Service (a login without the right to record contacts sees the same facts with only **Close**) | An open task. A closed task's **View** opens read only: **Driver**, **Phone**, **Why**, **Outcome** and **Recorded** (the day), with **Close**. | **Save** closes the task with that outcome, whichever it is. Nobody is told. Message: "Outcome saved". Refused when the driver's consent or phone has changed since ("This driver can no longer be contacted on that number, so there is nothing to record.") or someone else recorded it first ("Someone already recorded this contact."). | No. |
 
 **Automatic and by hand.** Once the offer is answered, withdrawn or expires, its contact task drops out of **Open**; with no outcome recorded it is not listed under **Closed** either. A change to the phone or consent hides an unfinished task from every choice. Tasks with an outcome stay under **Closed**. Every other exit is by a person.
 
@@ -2475,8 +2469,8 @@ in `frontend/src/lib/status/admin.ts` (`adminActivity`, `activityFilterOptions`,
 
 ### System  (tab: System; address: /admin/administration/system)
 
-**What it is for.** Two tools: the list of open system health alerts that belong to Super Admin,
-and a tool to recalculate one trip.
+**What it is for.** The list of open system health alerts that belong to Super Admin. (Recalculate
+a trip is on the driver record's Trips tab.)
 **Who uses it.** Super Admin. The tab's name shows how many alerts are open (hidden at zero),
 the same number as beside Administration in the menu, which opens this tab while it is above
 zero.
@@ -2484,8 +2478,7 @@ zero.
 #### System health alerts
 
 A table (caption "System health alerts") with one row per open Super Admin alert, newest first,
-50 a page, with page controls beyond 50; the alerts' pages move on their own, leaving the trip
-tool below where it was. Columns: **What** (what is wrong, with a count where there is one, and
+50 a page, with page controls beyond 50. Columns: **What** (what is wrong, with a count where there is one, and
 what to do, for example "Emails failed or are waiting too long (3). Check email delivery settings
 and failed emails.", with the kind **System check needs attention** beneath), **Since** (the day
 it opened, with how long it has been open beneath, for example "2 days"), and **Action**
@@ -2512,43 +2505,22 @@ Problems, and "trips not reporting" to Operations as Tracking alerts.
 An alert stays open until someone marks it followed up, even after the problem clears. If the
 problem is still there the next day, a new alert opens.
 
-#### Recalculate a trip
-
-Choose a **Driver** (type to search any driver), press **Show trips**: the driver's trips that
-already have pay worked out, newest first, 25 a page, each showing the campaign and the trip's
-start time, with **Recalculate**. With none: "No calculated trips for this driver."
-
 **Actions**
 
 | Action | Who can | When it is offered | What happens | Can it be undone |
 |---|---|---|---|---|
 | **Mark followed up** | Super Admin | Each open alert | Pop-up **Mark followed up** asks **What was done** (3 to 500 characters); **Mark followed up** confirms. The alert closes with the note and the person's name, and leaves this list, the Administration number and Needs attention. Recorded in Activity (as "Payment problem resolved"). Nobody else is told. If someone closed it first: "Someone already followed this up." | No |
-| **Recalculate** | Super Admin | Each listed trip | Pop-up **Recalculate this trip?** with the trip's start and campaign; **Recalculate** runs three steps in order. 1: rechecks the route (distance, areas, quality and the suspicious-trip checks); this can open a new suspicious-trip flag (the driver is told "Trip pay on hold"), remove an open undisputed flag from the route checks no longer found, and give an open, undisputed flag from the route checks a new date if the same check still finds a problem. 2: re-estimates the trip's views. 3: reads the trip's pay. Pay, once worked out, is never rewritten here: if the trip's location record and pay terms are unchanged, the existing pay is shown as it was; if they differ, the step is refused. On success it shows what each step gave, for example "Trip recalculated: 12.4 miles · Estimated views: 3,200 · Trip pay: ₦7,143.00 · Status: Waiting". On a refusal it shows "That didn't work. Please try again." with the steps already finished; those steps stay done. The route and view steps are recorded in Activity. | No; it can be run again |
 
-**Statuses** (the trip pay "Status" at the end of a successful Recalculate)
-
-| Status | Meaning | Moves in | Moves out |
-|---|---|---|---|
-| **Waiting** | The trip's pay is worked out but not yet released. | Pay is worked out for the trip. | Released once the trip check finishes and the trip is not on hold. |
-| **Ready for payout** | Released pay not yet paid to the driver. | Released by the system, or put back after the bank returned a payment. | Paid. |
-| **Paid** | The pay reached the driver. | A payment containing it succeeds. | Moves back to Ready for payout if the bank returns the payment. |
-
-**Automatic and by hand.** Health alerts are raised by the system; closing them is by hand. To
-change a trip's pay, Finance uses a deduction or a correction order (explained in Finance).
-**How complete it is.** Complete for alerts. The trip tool reruns the route and view checks but
-cannot change pay.
+**Automatic and by hand.** Health alerts are raised by the system; closing them is by hand.
+**How complete it is.** Complete.
 **Behind the screen.** `frontend/src/app/admin/administration/system/page.tsx`,
-`frontend/src/app/admin/alert-actions.ts` (`followUpAlertAction`),
-`frontend/src/app/admin/payouts/actions.ts` (`processTripAction`), labels in
+`frontend/src/app/admin/alert-actions.ts` (`followUpAlertAction`), labels in
 `frontend/src/lib/payouts/automatic.ts` (`alertDetail`, `alertLabel`);
 `GET /api/v1/admin/payouts/automatic/alerts?department=super_admin`,
 `POST /api/v1/admin/payouts/automatic/alerts/{alert_id}/resolve`
 (`app/services/automatic_payouts.py` `resolve_automatic_payout_alert`, `raise_alert`); checks in
 `app/services/business_health.py` (`health_counts`, `publish_health_alerts`), run by
-`app/jobs/business_health.py` every five minutes (`app/jobs/worker.py`); trip steps
-`POST /api/v1/admin/trips/{trip_id}/recompute-analytics` (`app/services/trip_analytics.py`
-`recompute_trip_analytics`, `replace_open_fraud_flags`), `estimate-impressions`,
-`calculate-payout` (`app/services/payouts/engine.py` `calculate_trip_payout`, write-once).
+`app/jobs/business_health.py` every five minutes (`app/jobs/worker.py`).
 
 ## 11. Money words explained
 
@@ -2755,7 +2727,7 @@ No list of decided trips or of in-person checks; no list of documents or car app
 ### Finance: dashboard and payouts
 
 **What happened to the earlier finance sections, including invoices?**
-Before the December redesign, staff money lived on one page, Money, with tabs Payment runs, Ready to pay, Automatic, Invoices and Corrections, plus a "Recalculate a trip" link. Now: Ready to pay became **To pay**, with one-step Pay. Automatic became the sentence at the top of Driver payouts with **Pause** and **Resume**, plus Problems > **Other problems**. Invoices became Advertiser payments > **Invoices** (Part paid now sits under Owing). Corrections became Driver payouts > **Corrections**. Recalculate a trip moved to Administration > **System**. Payment runs are no longer shown; single payments are listed under **Paid** and **Problems**. The old Refunds filter, which listed refunds already recorded, has no successor; recorded refunds now show only on each campaign's Close-out. New since then: the Dashboard, Quotations, Funding, Received, Refunds, Problems and Bank checks.
+Before the December redesign, staff money lived on one page, Money, with tabs Payment runs, Ready to pay, Automatic, Invoices and Corrections, plus a "Recalculate a trip" link. Now: Ready to pay became **To pay**, with one-step Pay. Automatic became the sentence at the top of Driver payouts with **Pause** and **Resume**, plus Problems > **Other problems**. Invoices became Advertiser payments > **Invoices** (Part paid now sits under Owing). Corrections became Driver payouts > **Corrections**. Recalculate a trip moved to the driver record's **Trips** tab. Payment runs are no longer shown; single payments are listed under **Paid** and **Problems**. The old Refunds filter, which listed refunds already recorded, has no successor; recorded refunds now show only on each campaign's Close-out. New since then: the Dashboard, Quotations, Funding, Received, Refunds, Problems and Bank checks.
 
 **What are To pay, Paid, Problems, Corrections and Bank checks?**
 **To pay** is pay a person must send, because the automatic run will not (each row says why). **Paid** is transfers the bank confirmed, and those on their way. **Problems** is failed payments and other payment alerts, as two lists on one page, and, under its own chip, transfers still sending after an hour. **Corrections** is reworking a campaign day's driver pay after the facts changed. **Bank checks** is new or changed driver bank details waiting for Finance's test transfer. Whether they should stay tabs is covered in the recommendations.

@@ -203,13 +203,15 @@ and remind the owner of the open ones at each update. Last updated 7 Dec 2026.
     (REQ-366); closing drivers' jobs when a campaign ends needs nothing more.
   - **Decided 9 Dec 2026:** the Inbox and the Cars "Approval ends in 14 days"
     choice are built as REQ-368 (staff lists as plain tables). The Finance
-    Dashboard, "Money coming up" and Campaign Money tab items are still yours
-    to choose.
+    Dashboard was built on 11 Dec 2026 (REQ-371); the Campaign Money tab
+    change is not built (the owner found the mock busy the same day);
+    "Money coming up" is still yours to choose.
   - **Decided 10 Dec 2026:** screens must read plainly to a first-time reader
     (REQ-369): one set of Inbox words, Cars as cars only, new Jobs and Tracking
-    pages, one word per idea across the platform. Still yours to choose: merge
-    the advertiser Map and Areas tabs, put Help on the driver app tab bar, and
-    move "Recalculate a trip" from Administration to the driver's Trips tab.
+    pages, one word per idea across the platform. The three moves left open
+    then (Map and Areas as one tab, Help on the driver app tab bar,
+    "Recalculate a trip" on the driver's Trips tab) were built on 11 Dec 2026
+    (REQ-372).
   - **Left from REQ-365:** an Invited staff login still has no action (new
     staff are never Invited; it can only come from older data or the API).
 - [ ] **REQ-355 seen but not changed (5 Dec 2026).** Each needs a data or
@@ -225,7 +227,6 @@ and remind the owner of the open ones at each update. Last updated 7 Dec 2026.
   - **Wording left alone because the meaning was not certain:** "Jobs to
     start", "Production", "Moved from automatic", "New bank account",
     "Paused by budget", "Funding to approve", "Recalculate a trip".
-  - **System page mixes** health alerts with the trip recalculation tool.
   - **One dialog test is unsteady in CI** (`action-dialog-fields.test.tsx`,
     Escape while saving); it failed once and passed on the next run.
 

@@ -16848,6 +16848,17 @@
             "title": "Masked Phone",
             "type": "string"
           },
+          "phone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone"
+          },
           "provider_delivery_confirmed": {
             "default": false,
             "title": "Provider Delivery Confirmed",
@@ -30832,7 +30843,7 @@
     },
     "/api/v1/admin/manual-driver-contact-tasks": {
       "get": {
-        "description": "`q` matches the driver's name. `completed_only` lists finished tasks only,\nnewest finished first.",
+        "description": "`q` matches the driver's name. `completed_only` lists finished tasks only,\nnewest finished first. `phone` is the full number, only for staff who may\nrecord the call and only while the task may still be called.",
         "operationId": "admin_contact_tasks_api_v1_admin_manual_driver_contact_tasks_get",
         "parameters": [
           {
