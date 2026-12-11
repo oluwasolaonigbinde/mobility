@@ -202,6 +202,8 @@ def test_contact_task_shows_the_full_number_only_to_staff_who_may_call(
         "completed",
         "suspended",
         "offer_gone",
+        "no_saved_number",
+        "bad_saved_number",
     )
     drivers = {
         case: create_test_user(
@@ -251,6 +253,9 @@ def test_contact_task_shows_the_full_number_only_to_staff_who_may_call(
                 settings=settings,
             )
             (await session.get(User, drivers["suspended"].id)).status = UserStatus.SUSPENDED
+            # A saved number that is missing or unreadable never fails the page.
+            (await session.get(User, drivers["no_saved_number"].id)).phone = None
+            (await session.get(User, drivers["bad_saved_number"].id)).phone = "not a number"
             await session.commit()
 
     asyncio.run(seed())
@@ -287,10 +292,14 @@ def test_contact_task_shows_the_full_number_only_to_staff_who_may_call(
         "completed": None,
         "suspended": None,
         "offer_gone": None,
+        "no_saved_number": None,
+        "bad_saved_number": None,
     }
     assert phones("call-cs@example.com", open_only="true") == {
         "callable": numbers["callable"],
         "suspended": None,
+        "no_saved_number": None,
+        "bad_saved_number": None,
     }
     # Staff who cannot record the call read the same tasks with the mask only.
     assert set(phones("call-finance@example.com", history="true").values()) == {None}
