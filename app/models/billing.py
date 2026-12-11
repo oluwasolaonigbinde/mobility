@@ -81,12 +81,6 @@ class FinancialAuthorityType(StrEnum):
     APPROVED_CREDIT = "approved_credit"
 
 
-class LiabilityReservationStatus(StrEnum):
-    PENDING_FUNDING = "pending_funding"
-    RESERVED = "reserved"
-    RELEASED = "released"
-
-
 class ProductionAuthorityBasis(StrEnum):
     STANDARD_WINDOW_ELAPSED = "standard_window_elapsed"
     ADVERTISER_EXPEDITED_WAIVER = "advertiser_expedited_waiver"
@@ -101,11 +95,6 @@ class InvoiceCorrectionType(StrEnum):
 class SettlementDisposition(StrEnum):
     REFUND_RECORDED = "refund_recorded"
     CREDIT_SETTLEMENT_RECORDED = "credit_settlement_recorded"
-
-
-class BudgetCampaignTransitionAction(StrEnum):
-    PAUSE = "pause"
-    RESUME = "resume"
 
 
 class CommercialQuoteRequest(Base):

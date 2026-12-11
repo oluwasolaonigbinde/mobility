@@ -4,7 +4,7 @@ import hashlib
 import logging
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import Decimal
 from typing import overload
 from uuid import UUID
 from zoneinfo import ZoneInfo
@@ -68,11 +68,6 @@ LEDGER_ENTRY_CONSTRAINTS = frozenset(
         "uq_earnings_ledger_entries_trip_payout_per_trip",
     }
 )
-
-
-def quantize_ngn_half_up(value: Decimal) -> Decimal:
-    """Quantize current daily-rate ledger amounts once to 2dp using HALF_UP."""
-    return value.quantize(DECIMAL_2, rounding=ROUND_HALF_UP)
 
 
 def lagos_day_for(moment: datetime) -> date:

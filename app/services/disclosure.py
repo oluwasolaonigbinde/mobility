@@ -51,11 +51,6 @@ class DisclosureQuery:
     filters: dict[str, Any]
 
 
-def _approved_reference(value: str) -> bool:
-    normalized = value.strip().lower()
-    return normalized not in _PLACEHOLDERS and not normalized.startswith("ext-")
-
-
 async def require_governed_advertiser_output(
     session: AsyncSession,
     *,

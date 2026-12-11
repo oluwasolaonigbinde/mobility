@@ -718,23 +718,6 @@ async def list_advertiser_campaign_changes(
     )
 
 
-async def list_pending_campaign_changes(session: AsyncSession) -> list[CampaignChangeRequest]:
-    return list(
-        await session.scalars(
-            select(CampaignChangeRequest)
-            .where(
-                CampaignChangeRequest.status.in_(
-                    {
-                        CampaignChangeStatus.PENDING_ADMIN.value,
-                        CampaignChangeStatus.PENDING_FUNDING.value,
-                    }
-                )
-            )
-            .order_by(CampaignChangeRequest.created_at, CampaignChangeRequest.id)
-        )
-    )
-
-
 async def resolve_campaign_change_snapshot(
     session: AsyncSession,
     *,

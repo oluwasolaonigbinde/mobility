@@ -210,29 +210,6 @@ async def ensure_assignment_payout_window_open(
         )
 
 
-async def get_driver_assignment_for_trip_start(
-    session: AsyncSession,
-    *,
-    user_id: UUID,
-    assignment_id: UUID,
-) -> tuple[DriverProfile, CampaignAssignment]:
-    driver_profile = await get_driver_profile_for_user(session, user_id)
-    result = await session.execute(
-        select(CampaignAssignment).where(
-            CampaignAssignment.id == assignment_id,
-            CampaignAssignment.driver_profile_id == driver_profile.id,
-        )
-    )
-    assignment = result.scalar_one_or_none()
-    if assignment is None:
-        raise AppError(
-            "CAMPAIGN_ASSIGNMENT_NOT_FOUND",
-            "Campaign assignment was not found",
-            status_code=status.HTTP_404_NOT_FOUND,
-        )
-    return driver_profile, assignment
-
-
 async def ensure_no_active_trip_for_driver_or_vehicle(
     session: AsyncSession,
     *,

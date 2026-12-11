@@ -1,6 +1,6 @@
 from collections import defaultdict
-from dataclasses import dataclass, replace
-from datetime import UTC, datetime
+from dataclasses import dataclass
+from datetime import datetime
 from decimal import Decimal
 from functools import cached_property
 from uuid import UUID
@@ -27,27 +27,6 @@ class ReportCohort:
 
     ledger: tuple[EarningsLedgerEntry, ...] | None = None
     terminal_period: bool = False
-
-    def terminal_only(self, end_at: datetime) -> "ReportCohort":
-        def aware(value):
-            return value.replace(tzinfo=UTC) if value.tzinfo is None else value
-
-        trips = tuple(
-            t
-            for t in self.trips
-            if t.status in {"ended", "sealed"}
-            and t.ended_at is not None
-            and aware(t.ended_at) < aware(end_at)
-        )
-        ids = {t.id for t in trips}
-        return replace(
-            self,
-            trips=trips,
-            analytics=tuple(r for r in self.analytics if r.trip_session_id in ids),
-            impressions=tuple(r for r in self.impressions if r.trip_session_id in ids),
-            payouts=tuple(r for r in self.payouts if r.trip_session_id in ids),
-            ledger=tuple(r for r in self.ledger or () if r.trip_session_id in ids),
-        )
 
     @cached_property
     def _ledger_by_trip(self) -> dict[UUID, tuple[EarningsLedgerEntry, ...]]:
