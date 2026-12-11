@@ -6,12 +6,12 @@
   },
   "critical": {
     "backend": {
-      "branch_covered": 7112,
-      "branch_percent": 85.9352,
-      "branch_total": 8276,
-      "line_covered": 32730,
-      "line_percent": 95.42,
-      "line_total": 34301,
+      "branch_covered": 7120,
+      "branch_percent": 85.9488,
+      "branch_total": 8284,
+      "line_covered": 32756,
+      "line_percent": 95.4345,
+      "line_total": 34323,
       "paths": [
         "app/__init__.py",
         "app/adapters/banks.py",
@@ -331,12 +331,12 @@
       ]
     },
     "frontend": {
-      "branch_covered": 10808,
-      "branch_percent": 88.7867,
-      "branch_total": 12173,
-      "line_covered": 10451,
-      "line_percent": 94.5706,
-      "line_total": 11051,
+      "branch_covered": 10785,
+      "branch_percent": 89.0881,
+      "branch_total": 12106,
+      "line_covered": 10441,
+      "line_percent": 94.8061,
+      "line_total": 11013,
       "paths": [
         "frontend/src/app/.well-known/assetlinks.json/route.ts",
         "frontend/src/app/admin/administration/access.ts",
@@ -484,15 +484,14 @@
         "frontend/src/app/advertiser/campaigns/[campaignId]/edit/campaign-edit-form.tsx",
         "frontend/src/app/advertiser/campaigns/[campaignId]/edit/page.tsx",
         "frontend/src/app/advertiser/campaigns/[campaignId]/layout.tsx",
+        "frontend/src/app/advertiser/campaigns/[campaignId]/map/actions.ts",
         "frontend/src/app/advertiser/campaigns/[campaignId]/map/page.tsx",
+        "frontend/src/app/advertiser/campaigns/[campaignId]/map/zones-editor.tsx",
         "frontend/src/app/advertiser/campaigns/[campaignId]/page.tsx",
         "frontend/src/app/advertiser/campaigns/[campaignId]/report/page.tsx",
         "frontend/src/app/advertiser/campaigns/[campaignId]/report/performance-areas.tsx",
         "frontend/src/app/advertiser/campaigns/[campaignId]/status-actions.tsx",
         "frontend/src/app/advertiser/campaigns/[campaignId]/website-actions.ts",
-        "frontend/src/app/advertiser/campaigns/[campaignId]/zones/actions.ts",
-        "frontend/src/app/advertiser/campaigns/[campaignId]/zones/page.tsx",
-        "frontend/src/app/advertiser/campaigns/[campaignId]/zones/zones-editor.tsx",
         "frontend/src/app/advertiser/campaigns/new/actions.ts",
         "frontend/src/app/advertiser/campaigns/new/page.tsx",
         "frontend/src/app/advertiser/campaigns/new/wizard.tsx",
@@ -836,30 +835,32 @@
       ]
     }
   },
-  "eligible_inventory_sha256": "41c3e8542dd6f93673cc50036f6207b34a2512ef392e8bb3ef80eaf47b21f14c",
+  "eligible_inventory_sha256": "1e61f7cee1c47664ae72df177cc84812112cc2e618d64c5f41347c6fb3fec64f",
   "global": {
-    "branch_covered": 17920,
-    "branch_percent": 87.6326,
-    "branch_total": 20449,
-    "line_covered": 43181,
-    "line_percent": 95.213,
-    "line_total": 45352
+    "branch_covered": 17905,
+    "branch_percent": 87.8127,
+    "branch_total": 20390,
+    "line_covered": 43197,
+    "line_percent": 95.2819,
+    "line_total": 45336
   },
   "policy_sha256": "a9c855e61beb9ace90dcb0372073ee743405ba1a1736725acfe502a1cc36ce99",
   "refresh": {
     "inventory_changes": {
-      "added": [],
+      "added": [
+        "frontend/src/app/advertiser/campaigns/[campaignId]/map/actions.ts",
+        "frontend/src/app/advertiser/campaigns/[campaignId]/map/zones-editor.tsx"
+      ],
       "removed": [
-        "app/schemas/exposure_scores.py",
-        "frontend/src/components/charts/timeseries.tsx",
-        "frontend/src/components/driver/campaign-journey-panel.tsx",
-        "frontend/src/lib/driver/earnings-presentation.ts"
+        "frontend/src/app/advertiser/campaigns/[campaignId]/zones/actions.ts",
+        "frontend/src/app/advertiser/campaigns/[campaignId]/zones/page.tsx",
+        "frontend/src/app/advertiser/campaigns/[campaignId]/zones/zones-editor.tsx"
       ]
     },
-    "previous_baseline_sha256": "0426e0a0052f2a0da2a38a7beacc82f6dbe6ce5b237b4ff708388c5452e8b192",
-    "reason": "REQ-375: dead code removed; source inventory changed"
+    "previous_baseline_sha256": "3d4109269081f01dc9b4abab3101147f88ef2f3423a7d027c9a57789c2f5a4a2",
+    "reason": "REQ-372: advertiser Areas page merged into Map; zones route removed"
   },
-  "source_parent_sha": "071d09a0f98923ff9772f87f631cc269755fb3ed",
-  "source_sha256": "b9571a658aa9593191e12a0683a0763c55dd47574ef0ca5586fc81552948806a",
+  "source_parent_sha": "9a925b945a3eb9d991dfe46e747eb83409e8630f",
+  "source_sha256": "ec2a27d616f3e1a9e9733ce48aa19de0012707749a6abbadac3bcccde959efc3",
   "version": 3
 }
