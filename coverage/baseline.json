@@ -6,12 +6,12 @@
   },
   "critical": {
     "backend": {
-      "branch_covered": 7113,
-      "branch_percent": 85.8229,
-      "branch_total": 8288,
-      "line_covered": 32917,
-      "line_percent": 95.2901,
-      "line_total": 34544,
+      "branch_covered": 7112,
+      "branch_percent": 85.9352,
+      "branch_total": 8276,
+      "line_covered": 32730,
+      "line_percent": 95.42,
+      "line_total": 34301,
       "paths": [
         "app/__init__.py",
         "app/adapters/banks.py",
@@ -185,7 +185,6 @@
         "app/schemas/drivers.py",
         "app/schemas/errors.py",
         "app/schemas/evidence_verification.py",
-        "app/schemas/exposure_scores.py",
         "app/schemas/fraud_disputes.py",
         "app/schemas/heatmaps.py",
         "app/schemas/impressions.py",
@@ -332,12 +331,12 @@
       ]
     },
     "frontend": {
-      "branch_covered": 10809,
-      "branch_percent": 88.3449,
-      "branch_total": 12235,
-      "line_covered": 10458,
-      "line_percent": 93.8695,
-      "line_total": 11141,
+      "branch_covered": 10808,
+      "branch_percent": 88.7867,
+      "branch_total": 12173,
+      "line_covered": 10451,
+      "line_percent": 94.5706,
+      "line_total": 11051,
       "paths": [
         "frontend/src/app/.well-known/assetlinks.json/route.ts",
         "frontend/src/app/admin/administration/access.ts",
@@ -627,13 +626,11 @@
         "frontend/src/components/campaigns/campaign-map.tsx",
         "frontend/src/components/campaigns/campaign-timeline.tsx",
         "frontend/src/components/campaigns/performance-card.tsx",
-        "frontend/src/components/charts/timeseries.tsx",
         "frontend/src/components/company/company-profile-form.tsx",
         "frontend/src/components/complaints/complainant-pages.tsx",
         "frontend/src/components/complaints/forms.tsx",
         "frontend/src/components/driver/application-bank-details.tsx",
         "frontend/src/components/driver/bank-picker.tsx",
-        "frontend/src/components/driver/campaign-journey-panel.tsx",
         "frontend/src/components/driver/data-unavailable.tsx",
         "frontend/src/components/driver/driver-agreement.tsx",
         "frontend/src/components/driver/fresh-authority.tsx",
@@ -778,7 +775,6 @@
         "frontend/src/lib/driver/document-renewals.ts",
         "frontend/src/lib/driver/driver-read.ts",
         "frontend/src/lib/driver/earnings-parity-fixtures.ts",
-        "frontend/src/lib/driver/earnings-presentation.ts",
         "frontend/src/lib/driver/earnings-views.ts",
         "frontend/src/lib/driver/frozen-job.ts",
         "frontend/src/lib/driver/load-campaign-journey.ts",
@@ -840,31 +836,30 @@
       ]
     }
   },
-  "eligible_inventory_sha256": "7c1e331a34bff6d9719a11bed8dd530ec322134e79d09fb93f8a63230225997a",
+  "eligible_inventory_sha256": "41c3e8542dd6f93673cc50036f6207b34a2512ef392e8bb3ef80eaf47b21f14c",
   "global": {
-    "branch_covered": 17922,
-    "branch_percent": 87.3264,
-    "branch_total": 20523,
-    "line_covered": 43375,
-    "line_percent": 94.9436,
-    "line_total": 45685
+    "branch_covered": 17920,
+    "branch_percent": 87.6326,
+    "branch_total": 20449,
+    "line_covered": 43181,
+    "line_percent": 95.213,
+    "line_total": 45352
   },
   "policy_sha256": "a9c855e61beb9ace90dcb0372073ee743405ba1a1736725acfe502a1cc36ce99",
   "refresh": {
     "inventory_changes": {
-      "added": [
-        "frontend/src/app/admin/customer-service/status.tsx",
-        "frontend/src/app/admin/jobs/loading.tsx",
-        "frontend/src/app/admin/jobs/page.tsx",
-        "frontend/src/app/admin/tracking/loading.tsx",
-        "frontend/src/app/admin/tracking/page.tsx"
-      ],
-      "removed": []
+      "added": [],
+      "removed": [
+        "app/schemas/exposure_scores.py",
+        "frontend/src/components/charts/timeseries.tsx",
+        "frontend/src/components/driver/campaign-journey-panel.tsx",
+        "frontend/src/lib/driver/earnings-presentation.ts"
+      ]
     },
-    "previous_baseline_sha256": "7229f32aef356a8c682b432f6e415cbcde6c92bcd28cd7d39152141c99404588",
-    "reason": "REQ-369: Jobs and Tracking pages added, Inbox and Cars pages restructured"
+    "previous_baseline_sha256": "0426e0a0052f2a0da2a38a7beacc82f6dbe6ce5b237b4ff708388c5452e8b192",
+    "reason": "REQ-375: dead code removed; source inventory changed"
   },
-  "source_parent_sha": "9d3021714986602927779bf58603fd8fa66cba8f",
-  "source_sha256": "43d80604b5aebe20f345fec0b97ced7f0086f3245aa10ec221bf69c10f3bccec",
+  "source_parent_sha": "071d09a0f98923ff9772f87f631cc269755fb3ed",
+  "source_sha256": "b9571a658aa9593191e12a0683a0763c55dd47574ef0ca5586fc81552948806a",
   "version": 3
 }

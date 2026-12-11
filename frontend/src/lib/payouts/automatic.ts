@@ -1,8 +1,6 @@
 import type { components } from "@/lib/api/schema";
 
-export type AutomaticStatus = components["schemas"]["AutomaticPayoutStatusRead"];
 export type AutomaticAlert = components["schemas"]["AutomaticPayoutAlertRead"];
-export type AutomaticReconciliation = components["schemas"]["AutomaticReconciliationRead"];
 
 const WAT = "Africa/Lagos";
 

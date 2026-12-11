@@ -119,52 +119,6 @@ class DayComputation:
     window_end_at: datetime | None
 
 
-async def _latest_recompute_breakdown(
-    session: AsyncSession,
-    trip_id: UUID,
-    *,
-    payout_calculation_id: UUID,
-    formula_version: str,
-) -> dict | None:
-    """The trip's latest non-voided recompute-day breakdown, if any.
-
-    A prior true-up supersedes the write-once calculation's stored per-day
-    allocation (the same chain day_consumed_payable_seconds reads): when day B
-    of a cross-midnight trip is recomputed after a day-A true-up, day A's
-    authoritative allocation comes from that entry, never from the stale
-    calculation row — otherwise the day-B run would silently revert day A's
-    correction."""
-    entries = await session.execute(
-        select(EarningsLedgerEntry)
-        .where(
-            EarningsLedgerEntry.trip_session_id == trip_id,
-            EarningsLedgerEntry.status != EarningsLedgerEntryStatus.VOIDED.value,
-            EarningsLedgerEntry.entry_type.in_(
-                (
-                    EarningsLedgerEntryType.ADJUSTMENT.value,
-                    EarningsLedgerEntryType.REVERSAL.value,
-                )
-            ),
-        )
-        .order_by(
-            EarningsLedgerEntry.occurred_at,
-            EarningsLedgerEntry.created_at,
-            EarningsLedgerEntry.id,
-        )
-    )
-    breakdown: dict | None = None
-    for entry in entries.scalars().all():
-        metadata = entry.ledger_metadata or {}
-        if (
-            metadata.get("recompute_day")
-            and metadata.get("payout_calculation_id") == str(payout_calculation_id)
-            and metadata.get("formula_version") == formula_version
-            and isinstance(metadata.get("breakdown"), dict)
-        ):
-            breakdown = metadata["breakdown"]
-    return breakdown
-
-
 def payout_day_unsupported_formula() -> AppError:
     return AppError(
         "PAYOUT_DAY_UNSUPPORTED_FORMULA",

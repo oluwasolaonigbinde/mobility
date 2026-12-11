@@ -1,3 +1,3 @@
 import "server-only";
 
-export { readComplaintApi, type ComplaintRead } from "./complaint-read";
+export { readComplaintApi } from "./complaint-read";

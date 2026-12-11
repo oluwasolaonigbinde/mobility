@@ -35,7 +35,6 @@ DISCLOSURE_ROUTE_INVENTORY = frozenset(
     }
 )
 
-_PLACEHOLDERS = {"", "missing", "todo", "tbd", "placeholder", "n/a", "none"}
 _DEFAULT_WINDOW_START = datetime(2000, 1, 1, tzinfo=UTC)
 _DEFAULT_WINDOW_END = datetime(2100, 1, 1, tzinfo=UTC)
 
@@ -49,11 +48,6 @@ class DisclosureQuery:
     start_at: datetime | None
     end_at: datetime | None
     filters: dict[str, Any]
-
-
-def _approved_reference(value: str) -> bool:
-    normalized = value.strip().lower()
-    return normalized not in _PLACEHOLDERS and not normalized.startswith("ext-")
 
 
 async def require_governed_advertiser_output(

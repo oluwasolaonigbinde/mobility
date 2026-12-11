@@ -29,11 +29,3 @@ def canonical_sha256(value):
             _json_value(value), sort_keys=True, separators=(",", ":"), ensure_ascii=True
         ).encode()
     ).hexdigest()
-
-
-def frozen_measurement_is_intact(run):
-    """Historical manifests stay checkable after the write workflow is retired."""
-    return all(
-        canonical_sha256(getattr(run, field)) == getattr(run, field + "_sha256")
-        for field in ("input_manifest", "result_manifest", "proof_manifest", "report_snapshot")
-    )

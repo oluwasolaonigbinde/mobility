@@ -1,6 +1,5 @@
 from datetime import datetime
 from decimal import Decimal
-from typing import Any
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -43,17 +42,4 @@ class CampaignCancellationRead(BaseModel):
     currency: str
     released_liability_amount: Decimal
     cancelled_assignment_count: int
-    created_at: datetime
-
-
-class CampaignCancellationSettlementRevisionRead(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
-    id: UUID
-    cancellation_id: UUID
-    campaign_id: UUID
-    revision_number: int
-    effective_from: datetime
-    snapshot: dict[str, Any]
-    snapshot_sha256: str
     created_at: datetime

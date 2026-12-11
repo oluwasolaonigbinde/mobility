@@ -44,11 +44,6 @@ export function activeMapStyle(): string | StyleSpecification {
   return process.env.NEXT_PUBLIC_MAP_STYLE_URL || LOCAL_SCHEMATIC_STYLE;
 }
 
-/** Compatibility for existing campaign-zone editing; the return may be an inline style. */
-export function activeMapStyleUrl(): string | StyleSpecification {
-  return activeMapStyle();
-}
-
 export function basemapMode(): "configured-provider" | "local" {
   return process.env.NEXT_PUBLIC_MAP_STYLE_URL ? "configured-provider" : "local";
 }

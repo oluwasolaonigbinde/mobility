@@ -58,11 +58,6 @@ class DriverMoneyBalanceRead(BaseModel):
 Money = Annotated[Decimal, PlainSerializer(str, return_type=str)]
 
 
-class CurrencyAmountRead(BaseModel):
-    currency: str
-    amount: Money
-
-
 TO_PAY_REASON_CODES = Literal[
     "automatic_paused",
     "new_bank_account",

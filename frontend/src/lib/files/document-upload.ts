@@ -300,5 +300,3 @@ export function createDocumentUploads<F>(randomUUID: () => string) {
     },
   };
 }
-
-export type DocumentUploads<F> = ReturnType<typeof createDocumentUploads<F>>;

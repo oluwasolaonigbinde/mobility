@@ -13,7 +13,6 @@ export const INBOX_TYPES = [
   { id: "contact", label: "Driver contact", source: "contacts" },
   { id: "enquiries", label: "Enquiries", source: "enquiries" },
 ] as const;
-export type InboxType = (typeof INBOX_TYPES)[number]["id"];
 
 /** Everything the Inbox keeps in the address bar. */
 export type InboxQuery = {

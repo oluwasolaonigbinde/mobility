@@ -33,5 +33,3 @@ export const dailyRateFormSchema = z.object({
     ),
   reason: z.string().trim().min(1, "A reason is required"),
 });
-
-export type DailyRateFormValues = z.infer<typeof dailyRateFormSchema>;
