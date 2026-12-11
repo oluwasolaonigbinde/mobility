@@ -79,3 +79,30 @@ it("keeps the authorised route in a confirmed delete", async () => {
     { params: { path: { campaign_id: campaignId, zone_id: zoneId } } },
   );
 });
+it("refuses an area with no name or a broken shape before calling the server", async () => {
+  const noName = await createZoneAction({ campaignId, name: " ", zoneType: "target", geometry });
+  expect(noName.error).toBeTruthy();
+  const broken = await createZoneAction({
+    campaignId,
+    name: "Wuse",
+    zoneType: "target",
+    geometry: { type: "Polygon", coordinates: [[[7.4, 9]]] } as ZoneGeometry,
+  });
+  expect(broken.error).toBeTruthy();
+  expect(mocks.post).not.toHaveBeenCalled();
+});
+it("returns the renamed area and refreshes the Map page", async () => {
+  expect(
+    await updateZoneAction({ campaignId, zoneId, name: "New name", zoneType: "exclusion" }),
+  ).toEqual({ zone });
+  expect(mocks.revalidate).toHaveBeenCalledWith(`/advertiser/campaigns/${campaignId}/map`);
+});
+it("reports a refused rename or delete as an error, not a success", async () => {
+  const refused = new ApiError(409, { code: "CONFLICT", message: "Changed elsewhere" });
+  mocks.patch.mockRejectedValue(refused);
+  mocks.remove.mockRejectedValue(refused);
+  const renamed = await updateZoneAction({ campaignId, zoneId, name: "New", zoneType: "target" });
+  expect(renamed.error).toBeTruthy();
+  expect((await deleteZoneAction({ campaignId, zoneId })).error).toBeTruthy();
+  expect((await deleteZoneAction({ campaignId, zoneId: "nope" })).error).toBeTruthy();
+});
