@@ -177,16 +177,6 @@ export function paymentRunStatus(run: { status: string; approved_at: string | nu
   if (run.status !== "reserved") return adminStatus(run.status, "payment_run");
   return run.approved_at ? "Approved — not sent yet" : "Waiting for approval";
 }
-const documents: Record<string, string> = {
-  driver_license: "driving licence",
-  driver_photo: "driver photo",
-  registration: "car registration",
-  insurance: "car insurance",
-  vehicle_photo: "car photo",
-};
-export function adminDocumentLabel(value: string): string {
-  return documents[value] ?? "document";
-}
 export function adminTone(value: string): "green" | "amber" | "coral" | "default" {
   if (["active", "approved", "available", "paid", "clean", "dismissed", "verified"].includes(value))
     return "green";

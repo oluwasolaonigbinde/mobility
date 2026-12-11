@@ -58,17 +58,6 @@ async def campaign_financial_cutoff(session: AsyncSession, campaign_id: UUID) ->
     return _aware(value) if value is not None else None
 
 
-async def effective_trip_end(
-    session: AsyncSession,
-    *,
-    campaign_id: UUID,
-    ended_at: datetime,
-) -> datetime:
-    cutoff = await campaign_financial_cutoff(session, campaign_id)
-    end = _aware(ended_at)
-    return min(end, cutoff) if cutoff is not None else end
-
-
 async def _cash_held_for_terms(
     session: AsyncSession, commercial_terms_id: UUID
 ) -> tuple[Decimal, list[ReceiptAllocation]]:

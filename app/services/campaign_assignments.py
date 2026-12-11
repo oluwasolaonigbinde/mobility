@@ -162,28 +162,6 @@ async def get_campaign(session: AsyncSession, campaign_id: UUID) -> Campaign:
     return campaign
 
 
-async def get_driver_profile(session: AsyncSession, driver_profile_id: UUID) -> DriverProfile:
-    driver_profile = await session.get(DriverProfile, driver_profile_id)
-    if driver_profile is None:
-        raise AppError(
-            "DRIVER_PROFILE_NOT_FOUND",
-            "Driver profile was not found",
-            status_code=status.HTTP_404_NOT_FOUND,
-        )
-    return driver_profile
-
-
-async def get_vehicle(session: AsyncSession, vehicle_id: UUID) -> Vehicle:
-    vehicle = await session.get(Vehicle, vehicle_id)
-    if vehicle is None:
-        raise AppError(
-            "VEHICLE_NOT_FOUND",
-            "Vehicle was not found",
-            status_code=status.HTTP_404_NOT_FOUND,
-        )
-    return vehicle
-
-
 async def ensure_no_duplicate_non_terminal_assignment(
     session: AsyncSession,
     *,

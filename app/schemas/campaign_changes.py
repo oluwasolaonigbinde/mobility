@@ -118,17 +118,3 @@ class CampaignChangeList(BaseModel):
     total: int | None = None
     limit: int | None = None
     offset: int | None = None
-
-
-class CampaignChangeRevisionRead(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
-    id: UUID
-    campaign_id: UUID
-    request_id: UUID
-    revision_number: int
-    effective_from: datetime
-    snapshot: dict[str, Any]
-    snapshot_sha256: str
-    applied_by_user_id: UUID
-    created_at: datetime

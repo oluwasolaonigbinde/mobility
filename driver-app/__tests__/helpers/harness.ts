@@ -6,7 +6,6 @@ import { DriverRuntime, type RuntimeAlert } from "../../src/runtime/runtime";
 import { BASE_URL, Clock, FakeBackend, MemorySecrets, SITE_URL, nodeRandom } from "./fake-backend";
 
 export const ASSIGNMENT_ID = "3f0c2b1e-8d4a-4c1f-9b7e-5a6d7c8e9f01";
-export const PASSWORD = "correct horse battery";
 
 export class FakeCapture implements CaptureControl {
   /**

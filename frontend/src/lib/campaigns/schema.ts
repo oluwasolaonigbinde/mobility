@@ -71,9 +71,6 @@ export const campaignWizardSchema = z.object({
   creatives: z.array(creativeSchema).max(10, "You can add up to 10 designs."),
 });
 
-export type CampaignBasicsInput = z.input<typeof campaignBasicsSchema>;
-export type CampaignBasics = z.output<typeof campaignBasicsSchema>;
-export type CreativeInput = z.input<typeof creativeSchema>;
 export type CampaignWizardInput = z.input<typeof campaignWizardSchema>;
 export type CampaignWizard = z.output<typeof campaignWizardSchema>;
 

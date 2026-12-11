@@ -10,7 +10,6 @@ from app.api.v1.dependencies import (
     SettingsDependency,
     staff,
 )
-from app.core.errors import AppError
 from app.core.staff_access import Capability
 from app.models.payout import (
     CampaignPayoutRule,
@@ -25,7 +24,6 @@ from app.models.payout import (
     PayoutCorrectionOrderStatus,
 )
 from app.models.user import User
-from app.schemas.campaigns import ensure_timezone_aware
 from app.schemas.disbursements import PayoutNegativeAdjustment
 from app.schemas.payouts import (
     AdminPayoutCalculationRead,
@@ -82,33 +80,6 @@ from app.services.payouts.rules import (
 )
 
 router = APIRouter(tags=["Payouts"])
-
-
-def ensure_timezone_aware_query(value: datetime | None, field_name: str) -> datetime | None:
-    try:
-        return ensure_timezone_aware(value)
-    except ValueError as exc:
-        raise AppError(
-            "VALIDATION_ERROR",
-            "Request validation failed",
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            details={"errors": [{"loc": ["query", field_name], "msg": str(exc)}]},
-        ) from exc
-
-
-def ensure_payout_date_range(
-    start_at: datetime | None,
-    end_at: datetime | None,
-) -> tuple[datetime | None, datetime | None]:
-    start_at = ensure_timezone_aware_query(start_at, "start_at")
-    end_at = ensure_timezone_aware_query(end_at, "end_at")
-    if start_at is not None and end_at is not None and start_at > end_at:
-        raise AppError(
-            "INVALID_DATE_RANGE",
-            "start_at must be before or equal to end_at",
-            status_code=status.HTTP_400_BAD_REQUEST,
-        )
-    return start_at, end_at
 
 
 def payout_rule_response(rule: CampaignPayoutRule) -> CampaignPayoutRuleRead:

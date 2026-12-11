@@ -3,19 +3,11 @@ from __future__ import annotations
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from typing import Any
 
-from sqlalchemy.ext.asyncio import AsyncSession
 from starlette import status
 
 from app.core.errors import AppError
 from app.models.exposure_score import ExposureScore
-from app.models.measurement import MeasurementRun
-from app.schemas.exposure_scores import (
-    AdvertiserExposureScoreRead,
-    AdvertiserExposureScoreResultRead,
-    ExposureScoreRead,
-    ExposureScoreResultRead,
-)
-from app.services.report_integrity import canonical_sha256, frozen_measurement_is_intact
+from app.services.report_integrity import canonical_sha256
 
 EXPOSURE_V1_FORMULA_VERSION = "exposure_v1"
 EXPOSURE_FORMULA_VERSION = EXPOSURE_V1_FORMULA_VERSION
@@ -172,42 +164,6 @@ def calculate_exposure_score_v1(
     }
 
 
-def build_exposure_score_input(run: MeasurementRun) -> dict[str, Any]:
-    try:
-        analytics = run.input_manifest["sources"]["trip_analytics"]
-        period = run.input_manifest["period"]
-        routes = sorted(
-            (
-                {
-                    "trip_analytics_id": item["id"],
-                    "trip_session_id": item["trip_session_id"],
-                    "status": item["status"],
-                    "source_formula_version": item["formula_version"],
-                    "distance_m": item["distance_m"],
-                    "active_tracking_seconds": item["active_tracking_seconds"],
-                    "quality_score": item["quality_score"],
-                }
-                for item in analytics
-            ),
-            key=lambda item: (item["trip_session_id"], item["trip_analytics_id"]),
-        )
-    except (KeyError, TypeError) as exc:
-        raise _invalid_input(
-            "The immutable measurement run lacks required exposure score inputs"
-        ) from exc
-    return {
-        "schema_version": "exposure-score-input-v1",
-        "organization_id": str(run.organization_id),
-        "campaign_id": str(run.campaign_id),
-        "measurement_run_id": str(run.id),
-        "measurement_input_sha256": run.input_manifest_sha256,
-        "measurement_result_sha256": run.result_manifest_sha256,
-        "measurement_proof_sha256": run.proof_manifest_sha256,
-        "period": period,
-        "routes": routes,
-    }
-
-
 def exposure_score_reproducible(score: ExposureScore) -> bool:
     if score.formula_version != EXPOSURE_V1_FORMULA_VERSION:
         return False
@@ -222,61 +178,3 @@ def exposure_score_reproducible(score: ExposureScore) -> bool:
     except AppError:
         return False
     return reproduced == score.result_snapshot
-
-
-async def exposure_score_is_stale(session: AsyncSession, score: ExposureScore) -> bool:
-    run = await session.get(MeasurementRun, score.measurement_run_id)
-    return (
-        run is None
-        or run.organization_id != score.organization_id
-        or run.campaign_id != score.campaign_id
-        or run.input_manifest_sha256 != score.measurement_input_sha256
-        or run.result_manifest_sha256 != score.measurement_result_sha256
-        or run.proof_manifest_sha256 != score.measurement_proof_sha256
-        or not frozen_measurement_is_intact(run)
-        or not exposure_score_reproducible(score)
-    )
-
-
-async def exposure_score_read(session: AsyncSession, score: ExposureScore) -> ExposureScoreRead:
-    stale = await exposure_score_is_stale(session, score)
-    return ExposureScoreRead(
-        id=score.id,
-        organization_id=score.organization_id,
-        campaign_id=score.campaign_id,
-        measurement_run_id=score.measurement_run_id,
-        issued_by_user_id=score.issued_by_user_id,
-        formula_version=score.formula_version,
-        formula_fingerprint=score.formula_fingerprint,
-        input_fingerprint=score.input_fingerprint,
-        result_fingerprint=score.result_fingerprint,
-        measurement_input_sha256=score.measurement_input_sha256,
-        measurement_result_sha256=score.measurement_result_sha256,
-        measurement_proof_sha256=score.measurement_proof_sha256,
-        result=score.result_snapshot,
-        reissue_of_score_id=score.reissue_of_score_id,
-        reproducible=exposure_score_reproducible(score),
-        stale=stale,
-        created_at=score.created_at,
-    )
-
-
-async def advertiser_exposure_score_read(
-    session: AsyncSession, score: ExposureScore
-) -> AdvertiserExposureScoreRead:
-    internal_result = ExposureScoreResultRead.model_validate(score.result_snapshot)
-    return AdvertiserExposureScoreRead(
-        formula_version=score.formula_version,
-        formula_fingerprint=score.formula_fingerprint,
-        input_fingerprint=score.input_fingerprint,
-        result_fingerprint=score.result_fingerprint,
-        measurement_input_sha256=score.measurement_input_sha256,
-        measurement_result_sha256=score.measurement_result_sha256,
-        measurement_proof_sha256=score.measurement_proof_sha256,
-        result=AdvertiserExposureScoreResultRead.model_validate(
-            internal_result.model_dump(exclude={"route_scores"})
-        ),
-        reproducible=exposure_score_reproducible(score),
-        stale=await exposure_score_is_stale(session, score),
-        created_at=score.created_at,
-    )

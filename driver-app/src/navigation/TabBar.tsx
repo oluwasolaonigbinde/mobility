@@ -19,7 +19,6 @@ export const TABS = [
   { name: "Help", label: "Help", icon: "help" },
 ] as const satisfies readonly { name: string; label: string; icon: IconName }[];
 
-export type TabName = (typeof TABS)[number]["name"];
 
 export function TabBar({ state, navigation }: BottomTabBarProps) {
   const insets = useSafeAreaInsets();

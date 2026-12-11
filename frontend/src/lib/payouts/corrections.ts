@@ -11,8 +11,6 @@ export const correctionOrderFormSchema = z.object({
   reason: z.string().trim(),
 });
 
-export type CorrectionOrderFormValues = z.infer<typeof correctionOrderFormSchema>;
-
 export interface ProjectedDeltaSummary {
   previousTotal: string;
   targetTotal: string;

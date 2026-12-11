@@ -34,7 +34,6 @@ import {
 import type { QueueStore, RecordKind, StoredRecord, StoreTable, StoreWrite } from "./store";
 
 export type { DeadLetter, EvidenceReceipt, QueuedBatch, QueuedPing };
-export type { EvidenceSampleResult } from "@web/lib/trips/ping-queue";
 
 /** Why this phone stopped recording a trip that is still open. */
 export type CaptureStop = "job_stopped" | "another_device" | "server_ended";

@@ -383,23 +383,6 @@ async def existing_payout_calculation(
     )
 
 
-async def existing_payout_calculation_for_trip_formula(
-    session: AsyncSession,
-    *,
-    trip_id: UUID,
-    formula_version: str,
-) -> PayoutCalculation | None:
-    return await session.scalar(
-        select(PayoutCalculation)
-        .where(
-            PayoutCalculation.trip_session_id == trip_id,
-            PayoutCalculation.formula_version == formula_version,
-        )
-        .order_by(PayoutCalculation.calculated_at.desc(), PayoutCalculation.id)
-        .limit(1)
-    )
-
-
 async def existing_payout_calculation_for_trip_any_formula(
     session: AsyncSession,
     *,
