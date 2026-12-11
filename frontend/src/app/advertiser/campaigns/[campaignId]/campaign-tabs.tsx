@@ -12,7 +12,6 @@ export function CampaignTabs({ campaignId }: { campaignId: string }) {
         ["", "Overview"],
         ["/report", "Results"],
         ["/map", "Map"],
-        ["/zones", "Areas"],
       ].map(([path, label]) => ({
         href: base + path,
         label,

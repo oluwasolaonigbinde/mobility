@@ -1496,7 +1496,8 @@ export interface paths {
         /**
          * Admin Contact Tasks
          * @description `q` matches the driver's name. `completed_only` lists finished tasks only,
-         *     newest finished first.
+         *     newest finished first. `phone` is the full number, only for staff who may
+         *     record the call and only while the task may still be called.
          */
         get: operations["admin_contact_tasks_api_v1_admin_manual_driver_contact_tasks_get"];
         put?: never;
@@ -10751,6 +10752,8 @@ export interface components {
             id: string;
             /** Masked Phone */
             masked_phone: string;
+            /** Phone */
+            phone?: string | null;
             /**
              * Provider Delivery Confirmed
              * @default false

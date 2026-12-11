@@ -1241,7 +1241,7 @@ async def ensure_portal_people(session, *, graph, settings):
                 )
             )
     await session.flush()
-    await _ensure_contact_work(session, graph=graph, staff=staff)
+    await _ensure_contact_work(session, graph=graph, staff=staff, settings=settings)
     return staff
 
 
@@ -1317,8 +1317,9 @@ async def business_owner(session, campaign_name):
     return organization, person
 
 
-async def _ensure_contact_work(session, *, graph, staff):
+async def _ensure_contact_work(session, *, graph, staff, settings):
     from app.models.contact import DriverPhoneVersion, ManualDriverContactTask, WhatsappConsent
+    from app.services.contacts import mask_phone, phone_fingerprint
 
     people = [graph.driver_profile, graph.rich.drivers[0].profile, graph.rich.drivers[1].profile]
     notes = (
@@ -1331,11 +1332,14 @@ async def _ensure_contact_work(session, *, graph, staff):
         if await session.get(ManualDriverContactTask, key):
             continue
         now = utc_now() - timedelta(days=3 - index)
+        # The driver's own number, as saving it in the app records it, so the
+        # open task can show staff the number to call (D193).
+        number = (await session.get(User, profile.user_id)).phone
         phone = DriverPhoneVersion(
             driver_profile_id=profile.id,
             version=1,
-            phone_fingerprint=hashlib.sha256(key.bytes).hexdigest(),
-            masked_phone="000••••0000",
+            phone_fingerprint=phone_fingerprint(number, settings),
+            masked_phone=mask_phone(number),
             recorded_by_user_id=profile.user_id,
             recorded_at=now,
             verified_at=now,

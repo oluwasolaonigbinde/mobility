@@ -37,10 +37,7 @@ export function DriverPortal() {
       screenOptions={({ navigation }: { navigation: NavigationProp<TabParamList> }) => ({
         header: () => (
           <>
-            <Header
-              onHome={() => navigation.navigate("Home")}
-              onHelp={() => navigation.navigate("Help", { screen: "HelpList" })}
-            />
+            <Header onHome={() => navigation.navigate("Home")} />
             {/* Signed out mid-trip: recording carries on, sending waits for sign-in. */}
             {status === "lapsed" ? <LapseBanner /> : null}
           </>
@@ -56,6 +53,10 @@ export function DriverPortal() {
             // The tab shows the daily list, as the website's Earnings link does.
             event.preventDefault();
             navigation.navigate("Earnings", { screen: "EarningsList" });
+          } else if (route.name === "Help") {
+            // The tab opens the Help page itself, not the last conversation.
+            event.preventDefault();
+            navigation.navigate("Help", { screen: "HelpList" });
           }
         },
       })}

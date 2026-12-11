@@ -108,6 +108,7 @@ class ManualContactTaskRead(BaseModel):
     purpose: str
     status: str
     masked_phone: str
+    phone: str | None = None
     created_at: datetime
     completed_by_user_id: UUID | None
     completed_at: datetime | None

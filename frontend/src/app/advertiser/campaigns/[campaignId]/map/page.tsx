@@ -1,15 +1,17 @@
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { createApiClient } from "@/lib/api/client";
 import { readCampaignPerformance } from "@/lib/api/audit-batch2";
+import { ApiError } from "@/lib/api/errors";
 import { getSessionToken } from "@/lib/auth/session";
 import { loadAdvertiserPageData } from "@/lib/advertiser/page-data";
 import { loadCampaignAreas } from "@/lib/advertiser/campaign-visuals";
-import { AreaGraphic } from "@/components/campaigns/area-graphic";
 import { DataUnavailable } from "@/components/ui/data-unavailable";
-import { Panel } from "@/components/ui/panel";
 import { PerformanceAreas } from "../report/performance-areas";
+import { ZonesEditor } from "./zones-editor";
 
-export const metadata = { title: "Campaign areas" };
+export const metadata: Metadata = { title: "Map" };
+
 export default async function CampaignMapPage({
   params,
 }: {
@@ -17,8 +19,18 @@ export default async function CampaignMapPage({
 }) {
   const { campaignId } = await params;
   const api = createApiClient(await getSessionToken());
+  let campaign;
+  try {
+    ({ data: campaign } = await api.GET("/api/v1/advertiser/campaigns/{campaign_id}", {
+      params: { path: { campaign_id: campaignId } },
+    }));
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) notFound();
+    throw error;
+  }
+  if (!campaign || campaign.id !== campaignId) notFound();
   const [areas, result] = await Promise.all([
-    loadCampaignAreas(api, campaignId),
+    loadCampaignAreas(api, campaignId, true),
     loadAdvertiserPageData(() => readCampaignPerformance(api, campaignId)),
   ]);
   if (
@@ -27,23 +39,25 @@ export default async function CampaignMapPage({
   )
     notFound();
   if (result.available && result.data.campaign_id !== campaignId) notFound();
+  const editable = ["draft", "rejected"].includes(campaign.status);
   return (
-    <div className="mx-auto max-w-5xl">
-      <h1 className="font-display text-3xl font-semibold">Your campaign areas</h1>
-      <p className="text-muted mt-3 text-sm">The areas chosen for your campaign.</p>
+    <div className="animate-rise">
+      <h1 className="font-display text-3xl font-semibold tracking-tight">Map</h1>
+      <p className="text-muted mt-3 mb-6 max-w-2xl text-sm">
+        {editable
+          ? "Draw the areas where you want your advert seen. Mark any places cars should avoid."
+          : "These are the areas for your advert and the places cars should avoid."}
+      </p>
       {areas.available ? (
-        areas.data.items.length ? (
-          <Panel className="mt-5 overflow-hidden">
-            <div className="h-72">
-              <AreaGraphic areas={areas.data.items} />
-            </div>
-          </Panel>
-        ) : (
-          <p className="text-muted mt-5 text-sm">No campaign areas have been chosen yet.</p>
-        )
+        <ZonesEditor
+          key={campaignId}
+          campaignId={campaignId}
+          zones={areas.data.items}
+          editable={editable}
+        />
       ) : (
         <DataUnavailable
-          title="Area picture unavailable"
+          title="Areas unavailable"
           reason={areas.reason}
           retryHref={`/advertiser/campaigns/${campaignId}/map`}
         />

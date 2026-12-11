@@ -7,8 +7,8 @@ import { cleanupIsolatedCampaign } from "./support/campaign-fixture";
  * Zones editor smoke against the seeded stack. Polygon *drawing* is
  * exercised in unit tests (geometry) and was verified manually — synthetic
  * pointer sequences into WebGL are too flaky for CI. Here we prove the
- * page renders real zone data on a live map and is reachable from the
- * campaign detail page.
+ * campaign's Map tab renders real zone data on a live map and is reachable
+ * from the campaign detail page.
  */
 
 async function loginAsAdvertiser(page: Page) {
@@ -35,11 +35,15 @@ test("campaign areas stay read-only when running and draft deletion requires con
   const sourceId = new URL(base).pathname.split("/").at(-1);
   await page.getByRole("link", { name: "See your campaign areas", exact: true }).click();
   await page.waitForURL(/\/map$/);
-  await page.goto(`${base}/zones`);
+  await expect(page.getByRole("link", { name: "Areas", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Map", exact: true })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
 
-  // Zone list from the backend
-  await expect(page.getByText("Central Business District")).toBeVisible();
-  await expect(page.getByText("Three Arms Zone")).toBeVisible();
+  // Zone list from the backend (the results table below may repeat a name)
+  await expect(page.getByRole("button", { name: /^Central Business District/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Three Arms Zone/ })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Areas · 2", exact: true })).toBeVisible();
 
   // The running campaign's real map is visible, with no editing controls.
@@ -92,7 +96,7 @@ test("campaign areas stay read-only when running and draft deletion requires con
     expect(draftId).toMatch(/^[0-9a-f-]{36}$/);
     await page.goto(`/advertiser/campaigns/${draftId}`);
     await page.getByRole("link", { name: "Choose your area", exact: true }).click();
-    await page.waitForURL(new RegExp(`/campaigns/${draftId}/zones$`));
+    await page.waitForURL(new RegExp(`/campaigns/${draftId}/map$`));
     await expect(page.getByRole("button", { name: "Draw area", exact: true })).toBeVisible();
     const copiedAreas: components["schemas"]["CampaignZoneRead"][] = [];
     for (const area of sourceAreas) {

@@ -100,12 +100,19 @@ describe("root routing by session status", () => {
 });
 
 describe("driver portal shell", () => {
-  it("shows the web tabs, header links and Home", async () => {
+  it("shows the tabs with Help last, the header and Home", async () => {
     await renderApp();
-    for (const label of ["Home", "Jobs", "Track", "Earnings", "Profile"])
-      expect(screen.getByRole("tab", { name: label })).toBeTruthy();
+    expect(screen.getAllByRole("tab").map((tab) => tab.props.accessibilityLabel)).toEqual([
+      "Home",
+      "Jobs",
+      "Track",
+      "Earnings",
+      "Profile",
+      "Help",
+    ]);
     expect(screen.getByRole("tab", { name: "Home" }).props.accessibilityState).toMatchObject({ selected: true });
-    expect(screen.getByRole("link", { name: "Help" })).toBeTruthy();
+    // Help is on the tab bar only; the header no longer repeats it.
+    expect(screen.queryByRole("link", { name: "Help" })).toBeNull();
     expect(screen.getByRole("button", { name: "Notifications" })).toBeTruthy();
     expect(screen.getByText("Cardvert")).toBeTruthy();
     expect(await screen.findByRole("header", { name: "Here’s your next step." })).toBeTruthy();
@@ -193,7 +200,7 @@ describe("driver portal shell", () => {
     expect(openURL).not.toHaveBeenCalled();
   });
 
-  it("opens the native Help page from the header, outside the tab bar, and the bell's panel", async () => {
+  it("opens the native Help page from its tab, and the bell's panel", async () => {
     api.GET.mockImplementation(async (path: string) =>
       path === "/api/v1/driver/complaints"
         ? { data: { items: [], total: 0 } }
@@ -208,10 +215,10 @@ describe("driver portal shell", () => {
                 : { data: { user: { id: "driver-1", full_name: "Ada Driver" } } },
     );
     await renderApp();
-    await fireEvent.press(screen.getByRole("link", { name: "Help" }));
+    await fireEvent.press(screen.getByRole("tab", { name: "Help" }));
     expect(await screen.findByText("You haven't sent any messages.")).toBeTruthy();
     expect(screen.getAllByRole("header", { name: "Help" }).length).toBeGreaterThan(0);
-    expect(screen.queryByRole("tab", { name: "Help" })).toBeNull();
+    expect(screen.getByRole("tab", { name: "Help" }).props.accessibilityState).toMatchObject({ selected: true });
     for (const label of ["Home", "Jobs", "Track", "Earnings", "Profile"])
       expect(screen.getByRole("tab", { name: label }).props.accessibilityState).toMatchObject({ selected: false });
     await fireEvent.press(screen.getAllByRole("button", { name: "Notifications" })[0]!);

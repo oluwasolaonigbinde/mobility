@@ -9,3 +9,18 @@ it("keeps invoices in Billing and the campaign Overview selected", () => {
   expect(screen.queryByRole("link", { name: "Reach these people again" })).toBeNull();
   expect(screen.getByRole("link", { name: "Overview" })).toHaveAttribute("aria-current", "page");
 });
+it("shows where the campaign runs on one Map tab", () => {
+  path.value = "/advertiser/campaigns/one/map";
+  render(<CampaignTabs campaignId="one" />);
+  expect(screen.getAllByRole("link").map((link) => link.textContent)).toEqual([
+    "Overview",
+    "Results",
+    "Map",
+  ]);
+  expect(screen.getByRole("link", { name: "Map" })).toHaveAttribute(
+    "href",
+    "/advertiser/campaigns/one/map",
+  );
+  expect(screen.getByRole("link", { name: "Map" })).toHaveAttribute("aria-current", "page");
+  expect(screen.queryByRole("link", { name: "Areas" })).toBeNull();
+});

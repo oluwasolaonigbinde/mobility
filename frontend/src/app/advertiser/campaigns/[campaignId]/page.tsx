@@ -179,7 +179,7 @@ export default async function CampaignDetailPage({
     if (editable && (!campaign.start_at || !campaign.end_at || !campaign.budget_amount))
       next = { label: "Add campaign details", href: `${base}/edit` };
     else if (editable && areas.available && areas.data.total === 0)
-      next = { label: "Choose your area", href: `${base}/zones` };
+      next = { label: "Choose your area", href: `${base}/map` };
     else if (!commercial.available || !artwork.available || (editable && !areas.available))
       next = { label: "Try again", href: base };
     else if (!creativeItems.length)

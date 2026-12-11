@@ -75,6 +75,12 @@ export function ZonesEditor({
   const [editingId, setEditingId] = useState<string | null>(null);
   const [confirmingZone, setConfirmingZone] = useState<Zone | null>(null);
   const deleteTriggerRef = useRef<HTMLButtonElement>(null);
+  // The name box sits under the map on a phone: bring it into view once the shape is closed.
+  const nameNewArea = useCallback((input: HTMLInputElement | null) => {
+    if (!input) return;
+    input.focus({ preventScroll: true });
+    input.scrollIntoView?.({ block: "center" });
+  }, []);
   const [error, setError] = useState<string | undefined>();
   const [saving, startTransition] = useTransition();
 
@@ -395,6 +401,7 @@ export function ZonesEditor({
               <h2 className="micro text-amber mb-3">New area</h2>
               <form action={saveNewZone} className="flex flex-col gap-3">
                 <input
+                  ref={nameNewArea}
                   name="name"
                   required
                   placeholder="Area name, e.g. Wuse II"

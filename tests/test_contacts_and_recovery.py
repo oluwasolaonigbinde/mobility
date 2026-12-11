@@ -31,6 +31,7 @@ from app.services.account_recovery import (
     synthetic_password_reset_token,
 )
 from app.services.contacts import (
+    OFFER_CONTACT_EVENT_PREFIX,
     complete_manual_driver_contact_task,
     create_manual_driver_contact_task,
     grant_whatsapp_consent,
@@ -180,6 +181,119 @@ def test_admin_contact_queue_names_each_task_driver(db_client, db_sessionmaker, 
     names = {item["driver_profile_id"]: item["driver_name"] for item in response.json()["items"]}
     assert names == {str(profiles[0].id): "Ada Driver", str(profiles[1].id): "Bola Driver"}
     assert len(name_lookups) == 1  # one lookup for the page, not one per task
+
+
+def test_contact_task_shows_the_full_number_only_to_staff_who_may_call(
+    db_client, db_sessionmaker, settings
+) -> None:
+    """REQ-373: the full number goes to staff who may record the call, and only
+    while the task may still be called; everyone else keeps the mask."""
+    password = "long-secure-password"
+    create_test_user(
+        db_sessionmaker, email="call-cs@example.com", staff_departments=["customer_service"]
+    )
+    create_test_user(
+        db_sessionmaker, email="call-finance@example.com", staff_departments=["finance"]
+    )
+    cases = (
+        "callable",
+        "consent_withdrawn",
+        "number_changed",
+        "completed",
+        "suspended",
+        "offer_gone",
+    )
+    drivers = {
+        case: create_test_user(
+            db_sessionmaker,
+            email=f"call-{case}@example.com",
+            full_name=f"Driver {case}",
+            role=UserRole.DRIVER,
+        )
+        for case in cases
+    }
+    profiles = {
+        case: create_test_driver_profile(db_sessionmaker, user_id=driver.id)
+        for case, driver in drivers.items()
+    }
+    numbers = {case: f"+23480355500{index}0" for index, case in enumerate(cases)}
+
+    async def seed() -> None:
+        async with db_sessionmaker() as session:
+            for case in cases:
+                phone = await set_driver_phone(
+                    session, user_id=drivers[case].id, phone=numbers[case], settings=settings
+                )
+                phone.verified_at = datetime.now(UTC)
+                await session.flush()
+                await grant_whatsapp_consent(
+                    session,
+                    user_id=drivers[case].id,
+                    purpose="campaign_assignment_offer",
+                    notice_version="synthetic-notice-v1",
+                )
+                assert await create_manual_driver_contact_task(
+                    session,
+                    driver_profile_id=profiles[case].id,
+                    # An offer's call is needed only while that offer is open; this one has none.
+                    event_key=(
+                        f"{OFFER_CONTACT_EVENT_PREFIX}{uuid4()}"
+                        if case == "offer_gone"
+                        else f"synthetic:call:{case}"
+                    ),
+                    purpose="campaign_assignment_offer",
+                )
+            await withdraw_whatsapp_consent(session, user_id=drivers["consent_withdrawn"].id)
+            await set_driver_phone(
+                session,
+                user_id=drivers["number_changed"].id,
+                phone="+2348039990000",
+                settings=settings,
+            )
+            (await session.get(User, drivers["suspended"].id)).status = UserStatus.SUSPENDED
+            await session.commit()
+
+    asyncio.run(seed())
+    path = "/api/v1/admin/manual-driver-contact-tasks"
+    by_profile = {str(profile.id): case for case, profile in profiles.items()}
+
+    def phones(email: str, **params) -> dict[str, str | None]:
+        response = db_client.get(
+            path, headers=auth_headers(db_client, email, password), params=params
+        )
+        assert response.status_code == 200
+        return {
+            by_profile[item["driver_profile_id"]]: item["phone"]
+            for item in response.json()["items"]
+        }
+
+    cs = auth_headers(db_client, "call-cs@example.com", password)
+    listed = db_client.get(path, headers=cs, params={"history": "true"}).json()["items"]
+    task_id = next(
+        item["id"] for item in listed if by_profile[item["driver_profile_id"]] == "completed"
+    )
+    done = db_client.post(
+        f"{path}/{task_id}/complete", headers=cs, json={"outcome": "reached", "note": "Spoke."}
+    )
+    assert done.status_code == 200
+    assert done.json()["phone"] is None
+    assert done.json()["masked_phone"]
+
+    # Every task, old ones included: only the one that may still be called has a number.
+    assert phones("call-cs@example.com", history="true") == {
+        "callable": numbers["callable"],
+        "consent_withdrawn": None,
+        "number_changed": None,
+        "completed": None,
+        "suspended": None,
+        "offer_gone": None,
+    }
+    assert phones("call-cs@example.com", open_only="true") == {
+        "callable": numbers["callable"],
+        "suspended": None,
+    }
+    # Staff who cannot record the call read the same tasks with the mask only.
+    assert set(phones("call-finance@example.com", history="true").values()) == {None}
 
 
 def test_admin_contact_queue_searches_the_driver_name(db_client, db_sessionmaker, settings) -> None:

@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({ create: vi.fn(), areas: vi.fn() }));
 vi.mock("./actions", () => ({ createCampaignAction: mocks.create }));
-vi.mock("../[campaignId]/zones/zones-editor", () => ({
+vi.mock("../[campaignId]/map/zones-editor", () => ({
   ZonesEditor: (props: { campaignId: string }) => {
     mocks.areas(props);
     return <p>Choose areas for {props.campaignId}</p>;

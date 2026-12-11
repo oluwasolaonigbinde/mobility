@@ -17,7 +17,7 @@ import { adminValueFailure } from "@/lib/api/admin-read";
 import { createApiClient } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
 import { ApiError } from "@/lib/api/errors";
-import { formatDate } from "@/lib/format";
+import { formatDate, formatDateTime } from "@/lib/format";
 import { getSessionToken } from "@/lib/auth/session";
 import { requireStaff } from "@/lib/staff/access";
 import { readActivity } from "@/lib/staff/activity";
@@ -29,7 +29,7 @@ import { DRIVER_STAGE_TONES, DRIVER_STAGE_WORDS, driverStops } from "@/lib/staff
 import { NamedActions } from "@/lib/staff/named-actions";
 import { driverActions, type DriverAction } from "@/lib/staff/record-actions";
 import { readDriver } from "../../entity-reads";
-import { deductAction } from "../../payouts/actions";
+import { deductAction, processTripAction } from "../../payouts/actions";
 import { offerJobAction } from "../../assignments/actions";
 import { JobCancelDialog } from "../../assignments/job-cancel-dialog";
 import { BankCheckFields } from "./bank-check-fields";
@@ -441,6 +441,7 @@ export default async function DriverPage({
           here={here}
           canReview={access.can("trip_checks.decide") || access.can("disputes.reply")}
           canDeduct={access.can("pay_corrections.manage")}
+          canRecalculate={access.can("system.tools")}
         />
       ) : tab === "payments" ? (
         <PaymentsTab
@@ -930,6 +931,7 @@ async function TripsTab({
   here,
   canReview,
   canDeduct,
+  canRecalculate,
 }: {
   api: Api;
   driverId: string;
@@ -937,6 +939,8 @@ async function TripsTab({
   here: string;
   canReview: boolean;
   canDeduct: boolean;
+  /** Every row here is a calculated trip, the ones Recalculate runs again. */
+  canRecalculate: boolean;
 }) {
   const [trips, flags] = await Promise.all([
     api
@@ -1012,15 +1016,25 @@ async function TripsTab({
                 );
               },
             },
-            ...(canDeduct
+            ...(canDeduct || canRecalculate
               ? [
                   {
                     key: "actions",
                     header: "Action",
-                    cell: (trip: Trip) =>
-                      trip.ledger_entry && DEDUCTIBLE.has(trip.ledger_entry.status) ? (
-                        <DeductDialog trip={trip} entry={trip.ledger_entry} />
-                      ) : null,
+                    cell: (trip: Trip) => {
+                      const deduct =
+                        canDeduct &&
+                        trip.ledger_entry &&
+                        DEDUCTIBLE.has(trip.ledger_entry.status) ? (
+                          <DeductDialog trip={trip} entry={trip.ledger_entry} />
+                        ) : null;
+                      return deduct || canRecalculate ? (
+                        <span className="flex flex-wrap justify-end gap-2">
+                          {canRecalculate ? <RecalculateDialog trip={trip} /> : null}
+                          {deduct}
+                        </span>
+                      ) : null;
+                    },
                   },
                 ]
               : []),
@@ -1043,6 +1057,20 @@ type PayoutLine = components["schemas"]["PayoutLineRowRead"];
 
 /** Trip pay that still exists to take money off (not voided or reversed). */
 const DEDUCTIBLE = new Set<LedgerEntry["status"]>(["pending", "available", "paid"]);
+
+function RecalculateDialog({ trip }: { trip: Trip }) {
+  return (
+    <ActionDialog
+      label="Recalculate"
+      variant="secondary"
+      title="Recalculate this trip?"
+      description={`${formatDateTime(trip.trip_started_at)} · ${trip.campaign_name}`}
+      confirmLabel="Recalculate"
+      action={processTripAction}
+      hidden={{ trip_id: trip.trip_session_id }}
+    />
+  );
+}
 
 function DeductDialog({ trip, entry }: { trip: Trip; entry: LedgerEntry }) {
   const day = shortDay(trip.trip_started_at);

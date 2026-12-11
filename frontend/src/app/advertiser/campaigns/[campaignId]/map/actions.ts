@@ -82,7 +82,7 @@ export async function createZoneAction(
       !z.uuid().safeParse(data.id).success
     )
       return toState(new Error("unconfirmed"));
-    revalidatePath(`/advertiser/campaigns/${parsed.data.campaignId}/zones`);
+    revalidatePath(`/advertiser/campaigns/${parsed.data.campaignId}/map`);
     revalidatePath("/advertiser/campaigns/new");
     return { zone: data };
   } catch (error) {
@@ -106,7 +106,7 @@ export async function updateZoneAction(
     });
     if (!data || data.id !== parsed.data.zoneId || data.campaign_id !== parsed.data.campaignId)
       return toState(new Error("unconfirmed"));
-    revalidatePath(`/advertiser/campaigns/${parsed.data.campaignId}/zones`);
+    revalidatePath(`/advertiser/campaigns/${parsed.data.campaignId}/map`);
     revalidatePath("/advertiser/campaigns/new");
     return { zone: data };
   } catch (error) {
@@ -131,7 +131,7 @@ export async function deleteZoneAction(
     unstable_rethrow(error);
     return toState(error);
   }
-  revalidatePath(`/advertiser/campaigns/${parsed.data.campaignId}/zones`);
+  revalidatePath(`/advertiser/campaigns/${parsed.data.campaignId}/map`);
   revalidatePath("/advertiser/campaigns/new");
   return {};
 }

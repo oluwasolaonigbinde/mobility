@@ -1302,7 +1302,7 @@ external prerequisite register. It is for reviewers; it adds no requirements.
 | Advertiser | Dashboard | `/advertiser` |
 | Advertiser | Campaign list and new campaign | `/advertiser/campaigns`, `/advertiser/campaigns/new` |
 | Advertiser | Campaign detail (preparation, terms, changes, artwork, cancellation) | `/advertiser/campaigns/{campaign}` |
-| Advertiser | Zones, report, coverage map | `/advertiser/campaigns/{campaign}/zones`, `/report`, `/map` |
+| Advertiser | Results, map with areas | `/advertiser/campaigns/{campaign}/report`, `/map` |
 | Advertiser | Account and company details, billing, planning sources | `/advertiser/account`, `/advertiser/billing`, `/advertiser/planning-sources` |
 | Driver | Home, assignments, track, earnings, trip detail, profile | `/driver`, `/driver/assignments`, `/driver/track`, `/driver/earnings`, `/driver/earnings/trips/{trip}`, `/driver/profile` |
 | Driver | Phone diagnostics | `/driver/capabilities` |

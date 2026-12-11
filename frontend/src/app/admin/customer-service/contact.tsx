@@ -42,7 +42,18 @@ export function ContactView({
       narrow
       items={[
         { label: "Driver", value: task.driver_name },
-        { label: "Phone", value: <span className="staff-num">{task.masked_phone}</span> },
+        {
+          label: "Phone",
+          // The full number, only for staff who may record the call (the server decides).
+          private: Boolean(task.phone),
+          value: task.phone ? (
+            <a className="staff-num staff-link" href={`tel:${task.phone}`}>
+              {task.phone}
+            </a>
+          ) : (
+            <span className="staff-num">{task.masked_phone}</span>
+          ),
+        },
         { label: "Why", value: contactPurpose(task.purpose) },
         ...(finished
           ? [
