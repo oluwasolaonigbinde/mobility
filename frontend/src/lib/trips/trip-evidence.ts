@@ -1,7 +1,6 @@
 const encoder = new TextEncoder();
 
 export const EVIDENCE_PROTOCOL_VERSION = 2 as const;
-export const PAYLOAD_HASH_VERSION = 2 as const;
 const BATCH_DOMAIN = encoder.encode("cardvert.trip-batch.v2\0");
 const MANIFEST_ENTRY_DOMAIN = encoder.encode("cardvert.trip-manifest-entry.v2\0");
 const MANIFEST_DOMAIN = encoder.encode("cardvert.trip-manifest.v2\0");

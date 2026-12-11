@@ -152,8 +152,6 @@ const ADVERTISER_PAYMENT_SOURCES = [
 const INBOX_SOURCES = ["complaints", "disputes", "contacts", "enquiries"] as const;
 const COMPANY_SOURCES = ["invites"] as const;
 
-const STAFF: readonly Department[] = ["operations", "compliance", "finance", "customer_service"];
-
 export const WORKSPACES: readonly Workspace[] = [
   {
     id: "overview",
@@ -276,8 +274,6 @@ export const WORKSPACES: readonly Workspace[] = [
     ],
   },
 ];
-
-export const STAFF_DEPARTMENTS = STAFF;
 
 export function isDepartment(value: unknown): value is Department {
   return typeof value === "string" && (DEPARTMENTS as readonly string[]).includes(value);

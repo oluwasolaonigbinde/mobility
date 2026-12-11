@@ -21,7 +21,6 @@ export const LOGIN_FILTERS = [
   "suspended",
   "disabled",
 ] as const;
-export type LoginFilter = (typeof LOGIN_FILTERS)[number];
 
 /** Sorts the server allows; name A to Z when none is chosen. */
 export const SORTS = [
@@ -29,7 +28,6 @@ export const SORTS = [
   { value: "newest", label: "Newest first" },
   { value: "active_campaigns", label: "Most active campaigns" },
 ] as const;
-export type CompanySort = (typeof SORTS)[number]["value"];
 
 export function companiesHref(values: CompaniesQuery): string {
   return hrefWith(COMPANIES, {
