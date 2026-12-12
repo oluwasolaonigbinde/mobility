@@ -188,17 +188,25 @@ def test_all_valid_batch_records_an_all_accepted_disposition(
     assert verify_batch_receipt(batch, settings)
 
 
-def test_all_invalid_batch_stays_a_deterministic_whole_batch_rejection(
+def test_all_invalid_batch_is_receipted_with_nothing_accepted(
     db_client, db_sessionmaker, settings
 ) -> None:
+    # D196: a batch that counts towards the End record always gets a receipt.
     _, _, _, _, _, assignment = create_trip_ready_graph(db_sessionmaker)
     trip_id = start_trip(db_client, assignment.id).json()["id"]
 
     response = post_pings(db_client, trip_id, "all-invalid", [far_future(0), far_future(1)])
 
-    assert response.status_code == http_status.HTTP_400_BAD_REQUEST
-    assert response.json()["error"]["code"] == "INVALID_RECORDED_AT"
-    assert fetch_batches(db_sessionmaker) == []
+    assert response.status_code == http_status.HTTP_200_OK
+    body = response.json()
+    assert (body["accepted_count"], body["rejected_count"]) == (0, 2)
+    assert [entry["rejection_code"] for entry in body["sample_results"]] == [
+        "INVALID_RECORDED_AT",
+        "INVALID_RECORDED_AT",
+    ]
+    batches = fetch_batches(db_sessionmaker)
+    assert len(batches) == 1 and batches[0].pings_accepted == 0
+    assert verify_batch_receipt(batches[0], settings)
     assert fetch_pings(db_sessionmaker) == []
 
 

@@ -234,9 +234,8 @@ def test_cancellation_and_ingestion_observe_lock_order(
             await wait_blocked(db_sessionmaker, pids[key])
             release.set()
             results = await asyncio.wait_for(asyncio.gather(first, second), 10)
-            assert results[1 if writer_first else 0] == (
-                "INVALID_ASSIGNMENT_AUTHORITY" if writer_first else 1
-            )
+            # D196: after the cutoff the batch is receipted with nothing accepted.
+            assert results[1 if writer_first else 0] == (0 if writer_first else 1)
         finally:
             release.set()
             pending = [task for task in (first, second) if task is not None and not task.done()]
