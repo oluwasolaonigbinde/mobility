@@ -288,6 +288,23 @@ def test_only_a_driver_who_is_still_applying_can_be_turned_down(db_client, db_se
         assert refused.json()["error"]["code"] == "DRIVER_REJECT_NOT_ALLOWED"
         assert status_of(driver) == status.value
 
+    # "Waiting" is never set by hand, so an approved or suspended driver
+    # cannot be walked back to waiting and then turned down (REQ-380).
+    for name, status in (
+        ("walk-active", DriverOnboardingStatus.ACTIVE),
+        ("walk-suspended", DriverOnboardingStatus.SUSPENDED),
+    ):
+        driver = profile(name, status, None)
+        back = client.patch(
+            f"/api/v1/admin/drivers/{driver.id}",
+            headers=headers,
+            json={"onboarding_status": "pending"},
+        )
+        assert back.status_code == 400, (name, back.text)
+        assert back.json()["error"]["code"] == "INVALID_ONBOARDING_STATUS"
+        assert reject(driver).status_code == 409
+        assert status_of(driver) == status.value
+
     for name, status, application in (
         ("staff-added", DriverOnboardingStatus.PENDING, None),
         ("pending", DriverOnboardingStatus.PENDING, "pending"),

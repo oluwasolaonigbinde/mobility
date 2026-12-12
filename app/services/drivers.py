@@ -324,10 +324,12 @@ def _check_status_transition(
                 status_code=status.HTTP_409_CONFLICT,
             )
         return True
-    if target == "pending" and application is not None:
+    if target == "pending":
+        # Never set by hand, applicant or not: otherwise an approved or
+        # suspended driver could be walked back to waiting and then turned down.
         raise AppError(
             "INVALID_ONBOARDING_STATUS",
-            "An applicant's status follows their documents and car",
+            "A driver's waiting status follows their documents and car",
             status_code=status.HTTP_400_BAD_REQUEST,
         )
     if target == "rejected":
