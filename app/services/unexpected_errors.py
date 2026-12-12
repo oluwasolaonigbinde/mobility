@@ -19,14 +19,23 @@ logger = logging.getLogger(__name__)
 _PROVIDER_ANSWERS = (PaystackError, DisbursementUnavailableError)
 # No payout provider is configured or it is switched off: a setting, not a fault.
 _PROVIDER_UNAVAILABLE = "DISBURSEMENT_PROVIDER_UNAVAILABLE"
-# Stored payout records disagree with what was frozen, or a payment has no
-# sending record it should have. Never a business refusal.
+# Stored records disagree with each other or with what the provider verified:
+# a frozen payout instruction, a payment's sending record, the ledger, a
+# receipt or a checkout. Never a business refusal.
 _INTEGRITY_FAILURES = frozenset(
     {
         "PAYOUT_INSTRUCTION_CHANGED",
         "PAYOUT_BATCH_CHANGED",
         "PAYOUT_SUBMISSION_INTENT_CONFLICT",
         "PAYOUT_SUBMISSION_INTENT_MISSING",
+        "PAYOUT_BATCH_AUTOMATIC_AUTHORITY_INVALID",
+        "PAYOUT_PROVIDER_EVIDENCE_MISMATCH",
+        "PAYOUT_PROVIDER_EVENT_REPLAY_CONFLICT",
+        "PAYOUT_LEDGER_FINALITY_CONFLICT",
+        "PAYOUT_PROVIDER_OUTCOME_INVALID",
+        "GATEWAY_CONFIRMATION_CONFLICT",
+        "PAYMENT_CHECKOUT_BINDING_MISMATCH",
+        "RECEIPT_IDENTITY_CONFLICT",
     }
 )
 

@@ -98,6 +98,31 @@ def test_only_lock_contention_provider_answers_and_business_refusals_are_expecte
     assert is_expected_outcome(error) is expected
 
 
+@pytest.mark.parametrize(
+    "code",
+    [
+        "PAYOUT_INSTRUCTION_CHANGED",
+        "PAYOUT_BATCH_CHANGED",
+        "PAYOUT_SUBMISSION_INTENT_CONFLICT",
+        "PAYOUT_SUBMISSION_INTENT_MISSING",
+        "PAYOUT_BATCH_AUTOMATIC_AUTHORITY_INVALID",
+        "PAYOUT_PROVIDER_EVIDENCE_MISMATCH",
+        "PAYOUT_PROVIDER_EVENT_REPLAY_CONFLICT",
+        "PAYOUT_LEDGER_FINALITY_CONFLICT",
+        "PAYOUT_PROVIDER_OUTCOME_INVALID",
+        "GATEWAY_CONFIRMATION_CONFLICT",
+        "PAYMENT_CHECKOUT_BINDING_MISMATCH",
+        "RECEIPT_IDENTITY_CONFLICT",
+    ],
+)
+def test_records_that_disagree_are_reported_everywhere(code) -> None:
+    error = _app_error(code, 422 if code == "PAYOUT_PROVIDER_OUTCOME_INVALID" else 409)
+
+    assert not unexpected_errors.is_expected_outcome(error)
+    # Even at a site that lists the code as one of its own refusals.
+    assert not unexpected_errors.is_expected_outcome(error, expected_codes=frozenset({code}))
+
+
 def test_a_site_that_keeps_only_the_class_name_expects_only_its_listed_codes() -> None:
     listed = frozenset({"PAYOUT_DESTINATION_INSTRUCTION_INVALID"})
     refused = _app_error("PAYOUT_DESTINATION_INSTRUCTION_INVALID", 409)
@@ -193,6 +218,11 @@ def _raising(error: Exception):
             True,
             "PAYOUT_SUBMISSION_INTENT_MISSING",
         ),
+        (
+            _app_error("PAYOUT_BATCH_AUTOMATIC_AUTHORITY_INVALID", 409),
+            True,
+            "PAYOUT_BATCH_AUTOMATIC_AUTHORITY_INVALID",
+        ),
         # The real refusal when no payout provider is switched on, every sweep.
         (_disabled_provider_error(), False, "DISBURSEMENT_PROVIDER_UNAVAILABLE"),
     ],
@@ -259,6 +289,17 @@ def test_intent_sweep_reports_the_failure_even_when_its_audit_row_cannot_be_writ
             _app_error("PAYOUT_PROVIDER_LINE_NOT_FOUND", 404),
             False,
             "PAYOUT_PROVIDER_LINE_NOT_FOUND",
+        ),
+        # The verified transfer disagrees with the frozen payment or the ledger.
+        (
+            _app_error("PAYOUT_PROVIDER_EVIDENCE_MISMATCH", 409),
+            True,
+            "PAYOUT_PROVIDER_EVIDENCE_MISMATCH",
+        ),
+        (
+            _app_error("PAYOUT_LEDGER_FINALITY_CONFLICT", 409),
+            True,
+            "PAYOUT_LEDGER_FINALITY_CONFLICT",
         ),
     ],
 )
@@ -359,6 +400,21 @@ def test_failure_reason_lookup_reports_only_unexpected_errors(captured, error, r
             False,
         ),
         (_app_error("PAYMENT_CAMPAIGN_NOT_FOUND", 404), "PAYMENT_CAMPAIGN_NOT_FOUND", False, True),
+        # A verified payment at odds with its checkout or receipt: reported, and
+        # the retry rule stays what it was (the checkout mismatch is permanent).
+        (
+            _app_error("PAYMENT_CHECKOUT_BINDING_MISMATCH", 409),
+            "PAYMENT_CHECKOUT_BINDING_MISMATCH",
+            True,
+            False,
+        ),
+        (
+            _app_error("GATEWAY_CONFIRMATION_CONFLICT", 409),
+            "GATEWAY_CONFIRMATION_CONFLICT",
+            True,
+            True,
+        ),
+        (_app_error("RECEIPT_IDENTITY_CONFLICT", 409), "RECEIPT_IDENTITY_CONFLICT", True, True),
     ],
 )
 def test_payment_event_job_records_the_failure_then_reports(

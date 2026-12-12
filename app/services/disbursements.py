@@ -1215,8 +1215,10 @@ async def claim_payout_submission_intent(  # noqa: C901
             if requester_ids != {CARDVERT_AUTOMATIC_PAYOUT_ACTOR_ID} or (
                 stub.created_by_user_id != CARDVERT_AUTOMATIC_PAYOUT_ACTOR_ID
             ):
+                # Written with the system actor when the payment is created, so
+                # this is a changed record, not a member of staff losing access.
                 raise _error(
-                    "PAYOUT_BATCH_AUTHORITY_CHANGED",
+                    "PAYOUT_BATCH_AUTOMATIC_AUTHORITY_INVALID",
                     "The automatic payout authority is not the Cardvert system actor",
                 )
             automatic_blocker = await automatic_submission_blocker(session)
