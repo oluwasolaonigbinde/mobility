@@ -6,6 +6,7 @@ from types import SimpleNamespace
 from uuid import UUID
 
 import pytest
+from asyncpg.exceptions import LockNotAvailableError
 from conftest import (
     auth_headers,
     create_test_campaign,
@@ -26,12 +27,15 @@ from conftest import (
 )
 from sqlalchemy import delete, func, select, update
 from sqlalchemy import event as sqlalchemy_event
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from starlette import status as http_status
 
 import app.services.campaign_assignments as assignments_service
+import app.services.unexpected_errors as unexpected_errors
 from app.api.v1 import campaign_assignments as assignments_api
 from app.core.errors import AppError
+from app.jobs import campaign_assignments as campaign_assignment_jobs
 from app.models.audit import AuditEvent
 from app.models.billing import (
     AcceptanceMethod,
@@ -68,6 +72,7 @@ from app.services.billing.quotes import (
     record_quotation_revision,
     request_custom_quote,
 )
+from app.services.payout_rule_serialization import campaign_terms_lock_key
 
 PASSWORD = "long-secure-password"
 PAST = datetime(2020, 1, 1, tzinfo=UTC)
@@ -1997,6 +2002,123 @@ def test_duplicate_expiry_sweeps_have_one_terminal_event_postgres(
     assert terminal_events[0].event_type == "expired"
     assert len(fetch_bindings_for_assignment(postgis_db_sessionmaker, assignment_id)) == 0
     assert len(fetch_reservations_for_assignment(postgis_db_sessionmaker, assignment_id)) == 0
+
+
+def _two_due_offers(maker, settings) -> list[tuple[UUID, UUID]]:
+    """(campaign id, offer id) for two due offers on two campaigns, in the
+    order the sweep visits them."""
+    offers = []
+    for tag in ("one", "two"):
+        admin, campaign, _, profile, vehicle = create_assignment_ready_graph(
+            maker,
+            campaign_status=CampaignStatus.ACTIVE,
+            start_at=PAST,
+            end_at=FUTURE,
+            admin_email=f"expiry-admin-{tag}@example.com",
+            advertiser_email=f"expiry-advertiser-{tag}@example.com",
+            driver_email=f"expiry-driver-{tag}@example.com",
+            plate_number=f"EXP-{tag.upper()}",
+        )
+        assignment_id = create_postgres_offer(maker, settings, admin, campaign, profile, vehicle)
+        set_offer_due(maker, assignment_id)
+        offers.append((campaign.id, assignment_id))
+    return sorted(offers)
+
+
+def _offer_statuses(maker, offers) -> list[str]:
+    async def read() -> list[str]:
+        async with maker() as session:
+            return [
+                (await session.get(CampaignAssignment, assignment_id)).status
+                for _, assignment_id in offers
+            ]
+
+    return asyncio.run(read())
+
+
+@pytest.mark.parametrize(
+    ("error", "counted", "reported"),
+    [
+        (RuntimeError("bug"), "failed", 1),
+        (DBAPIError("select 1", {}, LockNotAvailableError()), "busy", 0),
+    ],
+)
+def test_expiry_sweep_isolates_an_offer_that_fails(
+    postgis_db_sessionmaker, settings, monkeypatch, error, counted, reported
+) -> None:
+    """REQ-382: the first due offer failing does not stop the next one
+    expiring in the same run; it is counted, and reported unless it is lock
+    contention, and it stays offered with no expiry event."""
+    maker = postgis_db_sessionmaker
+    offers = _two_due_offers(maker, settings)
+    captured: list[Exception] = []
+    monkeypatch.setattr(unexpected_errors, "capture_exception", captured.append)
+    real_expire = assignments_service.expire_assignment_if_due
+
+    async def expire(session, assignment, *, now):
+        if assignment.id == offers[0][1]:
+            # A partial change is written before the failure; it must not survive.
+            assignment.status = CampaignAssignmentStatus.EXPIRED.value
+            assignment.expired_at = now
+            await session.flush()
+            raise error
+        return await real_expire(session, assignment, now=now)
+
+    monkeypatch.setattr(assignments_service, "expire_assignment_if_due", expire)
+    result = asyncio.run(
+        campaign_assignment_jobs.sweep_campaign_assignment_expiries(
+            {"sessionmaker": maker, "settings": settings}
+        )
+    )
+
+    assert result["duration_seconds"] >= 0
+    del result["duration_seconds"]
+    assert result == {"expired": 1, "busy": 0, "failed": 0, counted: 1}
+    assert _offer_statuses(maker, offers) == ["offered", "expired"]
+    assert [
+        event.assignment_id
+        for event in fetch_activation_events(maker)
+        if event.event_type == "expired"
+    ] == [offers[1][1]]
+    assert captured == [error] * reported
+
+
+def test_expiry_sweep_releases_each_campaign_lock_at_its_own_commit(
+    postgis_db_sessionmaker, settings, monkeypatch
+) -> None:
+    """REQ-382: while the second offer is being expired, the first offer is
+    already committed and its campaign's lock is free."""
+    maker = postgis_db_sessionmaker
+    offers = _two_due_offers(maker, settings)
+    real_expire = assignments_service.expire_assignment_if_due
+    first_campaign_free: list[bool] = []
+
+    async def expire(session, assignment, *, now):
+        if assignment.id == offers[1][1]:
+            async with maker() as other:
+                first_campaign_free.append(
+                    await other.scalar(
+                        select(
+                            func.pg_try_advisory_xact_lock(campaign_terms_lock_key(offers[0][0]))
+                        )
+                    )
+                )
+                first_status = await other.scalar(
+                    select(CampaignAssignment.status).where(CampaignAssignment.id == offers[0][1])
+                )
+            assert first_status == "expired"
+        return await real_expire(session, assignment, now=now)
+
+    monkeypatch.setattr(assignments_service, "expire_assignment_if_due", expire)
+    result = asyncio.run(
+        campaign_assignment_jobs.sweep_campaign_assignment_expiries(
+            {"sessionmaker": maker, "settings": settings}
+        )
+    )
+
+    assert first_campaign_free == [True]
+    assert (result["expired"], result["busy"], result["failed"]) == (2, 0, 0)
+    assert _offer_statuses(maker, offers) == ["expired", "expired"]
 
 
 def test_postgres_due_accept_decline_cancel_and_sweep_converge_to_one_expiry(

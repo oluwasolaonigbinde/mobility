@@ -1218,12 +1218,12 @@ async def expire_assignment_offer(
     return await expire_assignment_if_due(session, assignment, now=now)
 
 
-async def expire_due_assignment_offers(
+async def due_assignment_offer_ids(
     session: AsyncSession,
     *,
     limit: int = 100,
-) -> int:
-    """Idempotently sweep due offers in deterministic campaign/assignment order."""
+) -> list[UUID]:
+    """Due offers in deterministic campaign/assignment order."""
     now = await database_clock(session)
     ids = (
         (
@@ -1241,6 +1241,16 @@ async def expire_due_assignment_offers(
         .scalars()
         .all()
     )
+    return list(ids)
+
+
+async def expire_due_assignment_offers(
+    session: AsyncSession,
+    *,
+    limit: int = 100,
+) -> int:
+    """Idempotently sweep due offers in deterministic campaign/assignment order."""
+    ids = await due_assignment_offer_ids(session, limit=limit)
     expired = 0
     for assignment_id in ids:
         if await expire_assignment_offer(session, assignment_id):
