@@ -2,7 +2,7 @@ import { useNavigation } from "@react-navigation/native";
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { Button } from "../components/Button";
-import { Field } from "../components/Field";
+import { PasswordField } from "../components/PasswordField";
 import { Panel } from "../components/Panel";
 import { AppText } from "../components/Text";
 import { TextLink } from "../components/TextLink";
@@ -67,31 +67,28 @@ export function ChangePasswordScreen() {
             : "Choose a password you don’t use anywhere else."}
         </AppText>
         <View style={styles.form}>
-          <Field
+          <PasswordField
             label="Current password"
             value={currentPassword}
             onChangeText={setCurrentPassword}
-            secureTextEntry
             autoCapitalize="none"
             autoComplete="current-password"
             textContentType="password"
             error={fieldErrors.currentPassword}
           />
-          <Field
+          <PasswordField
             label="New password"
             value={newPassword}
             onChangeText={setNewPassword}
-            secureTextEntry
             autoCapitalize="none"
             autoComplete="new-password"
             textContentType="newPassword"
             error={fieldErrors.newPassword}
           />
-          <Field
+          <PasswordField
             label="Confirm new password"
             value={confirmPassword}
             onChangeText={setConfirmPassword}
-            secureTextEntry
             autoCapitalize="none"
             autoComplete="new-password"
             textContentType="newPassword"

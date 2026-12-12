@@ -1,7 +1,8 @@
 "use client";
 
-import { startTransition, useActionState, useEffect, useRef } from "react";
+import { startTransition, useActionState, useEffect, useId, useRef } from "react";
 import { DialogField } from "@/components/staff/action-dialog";
+import { PasswordInput } from "@/components/ui/password-field";
 import { createUserAction, type AdminActionState } from "../actions";
 import { DepartmentChoice } from "./department-choice";
 
@@ -11,6 +12,7 @@ const initialState: AdminActionState = {};
 export function CreateUserForm() {
   const [state, formAction, pending] = useActionState(createUserAction, initialState);
   const form = useRef<HTMLFormElement>(null);
+  const proofId = useId();
 
   // A refused attempt keeps everything typed except the acting password.
   useEffect(() => {
@@ -47,9 +49,18 @@ export function CreateUserForm() {
       </DialogField>
 
       <DepartmentChoice />
-      <DialogField label="Your current password">
-        <input name="current_password" type="password" required autoComplete="current-password" />
-      </DialogField>
+      {/* Not DialogField: its wrapping label would add the eye button's name to the field's. */}
+      <div className="staff-field">
+        <label htmlFor={proofId} className="staff-field-label">
+          Your current password
+        </label>
+        <PasswordInput
+          id={proofId}
+          name="current_password"
+          required
+          autoComplete="current-password"
+        />
+      </div>
 
       {state.error ? (
         <p role="alert" className="staff-dialog-error mt-0">
