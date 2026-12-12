@@ -24,6 +24,7 @@ from app.services.billing.queries import (
 )
 from app.services.campaign_lifecycle import ensure_campaign_not_finished
 from app.services.payout_rule_serialization import acquire_campaign_terms_lock, database_clock
+from app.services.unexpected_errors import report_unexpected
 
 logger = logging.getLogger(__name__)
 
@@ -283,6 +284,14 @@ async def sweep_campaign_budgets(session: AsyncSession) -> list[BudgetCheck]:
                 check = await enforce_campaign_budget(session, campaign_id=campaign_id)
             if check is not None:
                 checks.append(check)
-        except Exception:
-            logger.error("budget_campaign_check_failed", extra={"campaign_id": str(campaign_id)})
+        except Exception as exc:
+            # Warning, not error: the report below is the one Sentry event.
+            logger.warning(
+                "budget_campaign_check_failed",
+                extra={
+                    "campaign_id": str(campaign_id),
+                    "error_code": exc.code if isinstance(exc, AppError) else type(exc).__name__,
+                },
+            )
+            report_unexpected(exc)
     return checks
