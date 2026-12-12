@@ -7,6 +7,8 @@ from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from uuid import UUID, uuid4
 
+import pytest
+from asyncpg.exceptions import LockNotAvailableError
 from conftest import (
     auth_headers,
     create_test_campaign,
@@ -19,6 +21,7 @@ from conftest import (
     fetch_user_by_email,
 )
 from sqlalchemy import func, select, update
+from sqlalchemy.exc import DBAPIError
 from test_campaign_assignments import PASSWORD, assignment_payload, create_assignment_ready_graph
 from test_installation_evidence import evidence_payload
 from test_receipt_allocations import _accepted_terms
@@ -521,7 +524,7 @@ def test_jobs_start_automatically_once_and_a_blocked_start_leaves_nothing(
     assert listed() == 1
     # Not funded: the attempt is refused and rolls back fully.
     blocked = asyncio.run(start_ready_assignments(maker, settings=settings))
-    assert blocked == {"started": 0, "blocked": 1}
+    assert blocked == {"started": 0, "blocked": 1, "busy": 0, "failed": 0}
     assert asyncio.run(state()) == ("accepted", 0)
     assert listed() == 1
 
@@ -561,6 +564,8 @@ def test_jobs_start_automatically_once_and_a_blocked_start_leaves_nothing(
     assert asyncio.run(start_ready_assignments(maker, settings=settings)) == {
         "started": 0,
         "blocked": 0,
+        "busy": 0,
+        "failed": 0,
     }
     assert asyncio.run(state()) == ("active", 1)
     assert listed() == 0
@@ -642,6 +647,8 @@ def test_sweep_checks_the_login_and_the_latest_approved_photos_then_starts_once(
     assert asyncio.run(start_ready_assignments(maker, settings=settings)) == {
         "started": 0,
         "blocked": 1,
+        "busy": 0,
+        "failed": 0,
     }
     assert asyncio.run(state()) == ("accepted", 0, 0)
     assert _jobs_to_start(client, job.operations) == 1
@@ -650,11 +657,15 @@ def test_sweep_checks_the_login_and_the_latest_approved_photos_then_starts_once(
     assert asyncio.run(start_ready_assignments(maker, settings=settings)) == {
         "started": 1,
         "blocked": 0,
+        "busy": 0,
+        "failed": 0,
     }
     assert asyncio.run(state()) == ("active", 1, 1)
     assert asyncio.run(start_ready_assignments(maker, settings=settings)) == {
         "started": 0,
         "blocked": 0,
+        "busy": 0,
+        "failed": 0,
     }
     assert asyncio.run(state()) == ("active", 1, 1)
     assert _jobs_to_start(client, job.operations) == 0
@@ -678,11 +689,15 @@ def test_sweep_pages_past_blocked_jobs_within_its_bound(
     assert asyncio.run(start_ready_assignments(maker, settings=settings)) == {
         "started": 0,
         "blocked": 1,
+        "busy": 0,
+        "failed": 0,
     }
     monkeypatch.setattr(campaign_assignments, "_SWEEP_MAX_ATTEMPTS", 10)
     assert asyncio.run(start_ready_assignments(maker, settings=settings)) == {
         "started": 1,
         "blocked": 1,
+        "busy": 0,
+        "failed": 0,
     }
 
     async def statuses() -> list[str]:
@@ -693,6 +708,94 @@ def test_sweep_pages_past_blocked_jobs_within_its_bound(
             ]
 
     assert asyncio.run(statuses()) == ["accepted", "active"]
+
+
+def _two_ready_jobs(client, maker):
+    older = _approved_job(client, maker, tag="-old", plate="OLD-111")
+    newer = _approved_job(client, maker, tag="-new", plate="NEW-222")
+    for job in (older, newer):
+        _start_campaign_now(maker, job.campaign)
+        _fund(maker, campaign=job.campaign, admin=job.admin, owner=job.owner, now=job.now)
+    return older, newer
+
+
+def _job_statuses(maker, *jobs) -> list[str]:
+    async def read() -> list[str]:
+        async with maker() as session:
+            return [
+                (await session.get(CampaignAssignment, job.assignment_id)).status for job in jobs
+            ]
+
+    return asyncio.run(read())
+
+
+@pytest.mark.parametrize(
+    ("error", "counted", "reported"),
+    [
+        (RuntimeError("bug"), "failed", 1),
+        (DBAPIError("select 1", {}, LockNotAvailableError()), "busy", 0),
+    ],
+)
+def test_sweep_isolates_a_job_that_fails_unexpectedly(
+    db_client, db_sessionmaker, settings, monkeypatch, error, counted, reported
+) -> None:
+    """REQ-382: an older job that raises something other than a refusal does
+    not stop a newer ready job starting in the same run; it is counted, and
+    reported unless it is lock contention."""
+    from app.services import campaign_assignments, unexpected_errors
+
+    client, maker = db_client, db_sessionmaker
+    older, newer = _two_ready_jobs(client, maker)
+    captured: list[Exception] = []
+    monkeypatch.setattr(unexpected_errors, "capture_exception", captured.append)
+    real_start = campaign_assignments.start_ready_assignment
+
+    async def start(session, *, assignment_id, settings=None):
+        if assignment_id == older.assignment_id:
+            raise error
+        return await real_start(session, assignment_id=assignment_id, settings=settings)
+
+    monkeypatch.setattr(campaign_assignments, "start_ready_assignment", start)
+    expected = {"started": 1, "blocked": 0, "busy": 0, "failed": 0, counted: 1}
+    assert asyncio.run(start_ready_assignments(maker, settings=settings)) == expected
+    assert _job_statuses(maker, older, newer) == ["accepted", "active"]
+    assert captured == [error] * reported
+
+
+def test_sweep_isolates_a_job_whose_commit_fails(
+    db_client, db_sessionmaker, settings, monkeypatch
+) -> None:
+    """REQ-382: a start whose commit fails is rolled back, counted as failed
+    and not as started, and the next ready job still starts."""
+    from app.services import campaign_assignments, unexpected_errors
+
+    client, maker = db_client, db_sessionmaker
+    older, newer = _two_ready_jobs(client, maker)
+    captured: list[Exception] = []
+    monkeypatch.setattr(unexpected_errors, "capture_exception", captured.append)
+    real_start = campaign_assignments.start_ready_assignment
+    error = RuntimeError("commit failed")
+
+    async def start(session, *, assignment_id, settings=None):
+        result = await real_start(session, assignment_id=assignment_id, settings=settings)
+        if assignment_id == older.assignment_id:
+            assert result is not None
+
+            async def commit() -> None:
+                raise error
+
+            monkeypatch.setattr(session, "commit", commit)
+        return result
+
+    monkeypatch.setattr(campaign_assignments, "start_ready_assignment", start)
+    assert asyncio.run(start_ready_assignments(maker, settings=settings)) == {
+        "started": 1,
+        "blocked": 0,
+        "busy": 0,
+        "failed": 1,
+    }
+    assert _job_statuses(maker, older, newer) == ["accepted", "active"]
+    assert captured == [error]
 
 
 def _seed_rows(maker, rows) -> None:

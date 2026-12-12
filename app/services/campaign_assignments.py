@@ -14,9 +14,9 @@ from starlette import status
 
 from app.core import clock
 from app.core.config import Settings, get_settings
-from app.core.errors import AppError
+from app.core.errors import LOCK_NOT_AVAILABLE, AppError
 from app.core.staff_access import Capability
-from app.db.integrity import integrity_constraint_name
+from app.db.integrity import database_sqlstate, integrity_constraint_name
 from app.models.billing import CampaignLiabilityReservation, ProductionStart
 from app.models.campaign import (
     Campaign,
@@ -67,6 +67,7 @@ from app.services.payout_rule_serialization import (
     acquire_campaign_terms_lock,
     database_clock,
 )
+from app.services.unexpected_errors import report_unexpected
 from app.services.vehicle_onboarding import (
     acquire_work_eligibility_lock,
     ensure_current_driver_vehicle_eligibility,
@@ -2387,8 +2388,10 @@ async def start_ready_assignments(
     Each job runs in its own transaction, so a blocked job rolls back
     completely (no reservation, no audit) and stays listed with its blocker,
     and one job's failure never holds the others back. The walk pages past
-    blocked jobs in key order, up to a bounded number of attempts per run."""
-    started = blocked = attempts = 0
+    blocked jobs in key order, up to a bounded number of attempts per run.
+    A job counts as started only after its commit; an unexpected error is
+    reported and counted as failed, a lock held elsewhere as busy."""
+    started = blocked = busy = failed = attempts = 0
     after: tuple[Any, UUID] | None = None
     while attempts < _SWEEP_MAX_ATTEMPTS:
         async with sessionmaker() as session:
@@ -2404,14 +2407,23 @@ async def start_ready_assignments(
                     assignment = await start_ready_assignment(
                         session, assignment_id=key[1], settings=settings
                     )
-                except AppError:
+                    await session.commit()
+                except AppError as exc:
                     await session.rollback()
                     blocked += 1
+                    report_unexpected(exc)
+                    continue
+                except Exception as exc:
+                    await session.rollback()
+                    if database_sqlstate(exc) == LOCK_NOT_AVAILABLE:
+                        busy += 1
+                    else:
+                        failed += 1
+                    report_unexpected(exc)
                     continue
                 started += assignment is not None
-                await session.commit()
         after = page[-1]
-    return {"started": started, "blocked": blocked}
+    return {"started": started, "blocked": blocked, "busy": busy, "failed": failed}
 
 
 async def deactivate_driver_assignment(
