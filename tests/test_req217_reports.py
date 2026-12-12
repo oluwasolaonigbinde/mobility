@@ -715,7 +715,7 @@ def test_automatic_weekly_final_and_staff_rerun_share_one_report_object(
     asyncio.run(exercise())
 
 
-@pytest.mark.parametrize("fault", ["bug", "source_invalid", "lock_timeout", "artwork"])
+@pytest.mark.parametrize("fault", ["bug", "source_invalid", "lock_timeout", "artwork", "commit"])
 def test_one_failing_campaign_does_not_hold_up_the_next_scheduled_report(
     db_sessionmaker, report_storage, settings, monkeypatch, fault
 ):
@@ -748,11 +748,13 @@ def test_one_failing_campaign_does_not_hold_up_the_next_scheduled_report(
         "artwork": AppError(
             "REPORT_ARTWORK_UNAVAILABLE", "Artwork preview is too large", status_code=409
         ),
+        # The first campaign's report builds, then its commit is lost.
+        "commit": RuntimeError("commit lost"),
     }
     original = scheduling.load_cells
 
     async def load_cells(session, **kwargs):
-        if kwargs["campaign_id"] == first.id:
+        if fault != "commit" and kwargs["campaign_id"] == first.id:
             raise errors[fault]
         return await original(session, **kwargs)
 
@@ -775,6 +777,18 @@ def test_one_failing_campaign_does_not_hold_up_the_next_scheduled_report(
             )
             await session.commit()
         async with db_sessionmaker() as session:
+            if fault == "commit":
+                commit, commits = session.commit, 0
+
+                async def lose_the_first_campaign_commit():
+                    nonlocal commits
+                    commits += 1
+                    # 1 = the page of campaign ids, 2 = the first campaign.
+                    if commits == 2:
+                        raise errors[fault]
+                    await commit()
+
+                monkeypatch.setattr(session, "commit", lose_the_first_campaign_commit)
             created = await scheduling.discover_reports(
                 session, settings=settings, storage=report_storage, limit=10
             )
@@ -792,7 +806,7 @@ def test_one_failing_campaign_does_not_hold_up_the_next_scheduled_report(
             )
         audited = fault in {"source_invalid", "artwork"}
         assert failures == ([str(first.id)] if audited else [])
-        assert reported == ([errors[fault]] if fault in {"bug", "source_invalid"} else [])
+        assert reported == ([errors[fault]] if fault in {"bug", "source_invalid", "commit"} else [])
 
     asyncio.run(exercise())
 

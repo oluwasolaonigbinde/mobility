@@ -231,22 +231,34 @@ async def discover_reports(session, *, settings, storage, limit):
     created = 0
     for campaign_id in campaign_ids:
         try:
-            created += await _discover_campaign_report(
+            built = await _discover_campaign_report(
                 session, campaign_id=campaign_id, settings=settings, storage=storage
             )
+            # The report and the cursor move commit together. Duplicate reports
+            # are excluded by the campaign key and the known periods it guards,
+            # so a concurrent sweep only repeats a no-op.
+            await _advance_cursor(session, campaign_id)
+            created += built
         except Exception as exc:
-            # One campaign's fault must not hold up the campaigns after it.
+            # One campaign's fault, in its build or its commit, must not hold up
+            # the campaigns after it: drop its work and still move the walk on.
             await session.rollback()
             report_unexpected(exc)
-        # Duplicate reports are excluded by the campaign key and the known
-        # periods it guards, so a concurrent sweep only repeats a no-op.
-        await session.execute(
-            update(ReportScheduleCursor)
-            .where(ReportScheduleCursor.name == "campaigns")
-            .values(campaign_id=campaign_id)
-        )
-        await session.commit()
+            try:
+                await _advance_cursor(session, campaign_id)
+            except Exception as cursor_exc:
+                await session.rollback()
+                report_unexpected(cursor_exc)
     return created
+
+
+async def _advance_cursor(session, campaign_id) -> None:
+    await session.execute(
+        update(ReportScheduleCursor)
+        .where(ReportScheduleCursor.name == "campaigns")
+        .values(campaign_id=campaign_id)
+    )
+    await session.commit()
 
 
 async def sweep_scheduled_reports(ctx):
