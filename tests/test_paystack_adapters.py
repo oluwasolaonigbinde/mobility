@@ -587,6 +587,8 @@ def test_poll_matches_webhook_evidence_and_non_final_states_raise() -> None:
         ok(transfer(reference="cvp_ref", status="success", transfer_code="TRF_other")),
         ok(transfer(reference="cvp_ref", status="success", domain="live")),
         ok(transfer(reference="cvp_ref", status="success", amount=0)),
+        ok(transfer(reference="cvp_ref", status=["success"])),
+        ok(transfer(reference="cvp_ref", status={"a": 1})),
     ):
         poller, _ = transfers(RecordingTransport(response))
         with pytest.raises(ValueError):
