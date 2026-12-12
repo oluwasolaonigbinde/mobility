@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { fireEvent, render, screen } from "@testing-library/react-native";
 import { Button } from "../src/components/Button";
 import { Field } from "../src/components/Field";
@@ -37,6 +38,21 @@ describe("basic components", () => {
     expect(screen.getByLabelText("Password").props.secureTextEntry).toBe(false);
     await fireEvent.press(screen.getByRole("button", { name: "Hide password" }));
     expect(screen.getByLabelText("Password").props.secureTextEntry).toBe(true);
+  });
+
+  it("PasswordField keeps what was typed through show, edit and hide, with no autocorrect", async () => {
+    function Typed() {
+      const [value, setValue] = useState("");
+      return <PasswordField label="Password" value={value} onChangeText={setValue} />;
+    }
+    await render(<Typed />);
+    await fireEvent.changeText(screen.getByLabelText("Password"), "first-part");
+    await fireEvent.press(screen.getByRole("button", { name: "Show password" }));
+    await fireEvent.changeText(screen.getByLabelText("Password"), "first-part-and-more");
+    await fireEvent.press(screen.getByRole("button", { name: "Hide password" }));
+    const field = screen.getByLabelText("Password");
+    expect(field.props.value).toBe("first-part-and-more");
+    expect(field.props).toMatchObject({ secureTextEntry: true, autoCorrect: false, spellCheck: false });
   });
 
   it("PasswordField's eye button is off while the field can't be edited", async () => {

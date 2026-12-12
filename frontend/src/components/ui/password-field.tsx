@@ -10,8 +10,14 @@ export function PasswordInput({ className, disabled, ...props }: PasswordInputPr
   const [shown, setShown] = useState(false);
   return (
     <div className="relative">
+      {/* The marker keeps a shown password out of feedback screenshots (capture.ts); the rest
+          stops a shown password being corrected, capitalised or sent to a spell checker. */}
       <input
         type={shown ? "text" : "password"}
+        data-password-input
+        autoCapitalize="none"
+        autoCorrect="off"
+        spellCheck={false}
         disabled={disabled}
         // `!`: room for the eye button even under a form's own input padding (`.staff-field`).
         className={cx("pr-12!", className)}

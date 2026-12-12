@@ -5,12 +5,17 @@ import { Field, type FieldProps } from "./Field";
 import { Icon } from "./Icon";
 
 /** The website's `components/ui/password-field.tsx`: a `Field` whose eye button shows or hides what was typed. */
-export function PasswordField(props: Omit<FieldProps, "secureTextEntry" | "accessory">) {
+export function PasswordField(
+  props: Omit<FieldProps, "secureTextEntry" | "accessory" | "autoCorrect" | "spellCheck">,
+) {
   const [shown, setShown] = useState(false);
   return (
     <Field
       {...props}
       secureTextEntry={!shown}
+      // A shown password is plain text to the keyboard: no corrections or suggestions.
+      autoCorrect={false}
+      spellCheck={false}
       accessory={
         <Pressable
           accessibilityRole="button"

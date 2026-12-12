@@ -1,5 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
+import { scrubClone } from "@/components/feedback/capture";
 import { PasswordField, PasswordInput } from "./password-field";
 
 describe("PasswordField", () => {
@@ -40,5 +41,20 @@ describe("PasswordField", () => {
       </>,
     );
     expect(screen.getByLabelText("Your current password")).toHaveAttribute("type", "password");
+  });
+
+  it("keeps a shown password out of feedback screenshots and away from autocorrect", () => {
+    const { container } = render(<PasswordField label="New password" name="new_password" />);
+    const field = screen.getByLabelText("New password");
+    fireEvent.change(field, { target: { value: "my secret password" } });
+    fireEvent.click(screen.getByRole("button", { name: "Show password" }));
+    expect(field).toHaveAttribute("type", "text");
+    expect(field).toHaveAttribute("autocorrect", "off");
+    expect(field).toHaveAttribute("autocapitalize", "none");
+    expect(field).toHaveAttribute("spellcheck", "false");
+    const clone = container.cloneNode(true) as HTMLElement;
+    scrubClone(clone);
+    expect(clone.querySelector("input")?.value).toBe("");
+    expect(field).toHaveValue("my secret password");
   });
 });
