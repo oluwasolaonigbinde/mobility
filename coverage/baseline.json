@@ -334,9 +334,9 @@
       "branch_covered": 10785,
       "branch_percent": 89.0881,
       "branch_total": 12106,
-      "line_covered": 10441,
-      "line_percent": 94.8061,
-      "line_total": 11013,
+      "line_covered": 10444,
+      "line_percent": 94.8076,
+      "line_total": 11016,
       "paths": [
         "frontend/src/app/.well-known/assetlinks.json/route.ts",
         "frontend/src/app/admin/administration/access.ts",
@@ -692,6 +692,7 @@
         "frontend/src/components/ui/page-header.tsx",
         "frontend/src/components/ui/pagination.tsx",
         "frontend/src/components/ui/panel.tsx",
+        "frontend/src/components/ui/password-field.tsx",
         "frontend/src/components/ui/skeleton.tsx",
         "frontend/src/components/ui/status-chip.tsx",
         "frontend/src/components/ui/steps.tsx",
@@ -835,32 +836,27 @@
       ]
     }
   },
-  "eligible_inventory_sha256": "1e61f7cee1c47664ae72df177cc84812112cc2e618d64c5f41347c6fb3fec64f",
+  "eligible_inventory_sha256": "4146e625221007af227467b49084bece1c1cfddaf611800b0e1a833d525462eb",
   "global": {
     "branch_covered": 17905,
     "branch_percent": 87.8127,
     "branch_total": 20390,
-    "line_covered": 43197,
-    "line_percent": 95.2819,
-    "line_total": 45336
+    "line_covered": 43200,
+    "line_percent": 95.2822,
+    "line_total": 45339
   },
   "policy_sha256": "a9c855e61beb9ace90dcb0372073ee743405ba1a1736725acfe502a1cc36ce99",
   "refresh": {
     "inventory_changes": {
       "added": [
-        "frontend/src/app/advertiser/campaigns/[campaignId]/map/actions.ts",
-        "frontend/src/app/advertiser/campaigns/[campaignId]/map/zones-editor.tsx"
+        "frontend/src/components/ui/password-field.tsx"
       ],
-      "removed": [
-        "frontend/src/app/advertiser/campaigns/[campaignId]/zones/actions.ts",
-        "frontend/src/app/advertiser/campaigns/[campaignId]/zones/page.tsx",
-        "frontend/src/app/advertiser/campaigns/[campaignId]/zones/zones-editor.tsx"
-      ]
+      "removed": []
     },
-    "previous_baseline_sha256": "3d4109269081f01dc9b4abab3101147f88ef2f3423a7d027c9a57789c2f5a4a2",
-    "reason": "REQ-372: advertiser Areas page merged into Map; zones route removed"
+    "previous_baseline_sha256": "fccba65968fb7966c82255e93642b33539e3aba87d54cd6e1e0bce687000eed4",
+    "reason": "REQ-376: new shared password field (frontend/src/components/ui/password-field.tsx); figures from PR #93 CI run 48996829115 on b663fa33"
   },
-  "source_parent_sha": "9a925b945a3eb9d991dfe46e747eb83409e8630f",
-  "source_sha256": "ec2a27d616f3e1a9e9733ce48aa19de0012707749a6abbadac3bcccde959efc3",
+  "source_parent_sha": "f4840a838d12853293cb2cb166315b72659a1db0",
+  "source_sha256": "048d5fe2e2bc5233085431c22afbe88e433037d63c76d0579aeea601d1b257c3",
   "version": 3
 }
