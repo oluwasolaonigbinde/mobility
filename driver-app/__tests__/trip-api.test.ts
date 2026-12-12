@@ -174,6 +174,23 @@ describe("uploads", () => {
     await expect(api.sendPingBatch(batch)).resolves.toMatchObject({ acknowledged: true, duplicate: true });
   });
 
+  it("acknowledges a receipt with nothing accepted (D196)", async () => {
+    const refused = pings.map((ping, index) => ({
+      index,
+      sequence_number: ping.sequence_number,
+      status: "rejected",
+      rejection_code: "INVALID_ASSIGNMENT_AUTHORITY",
+    }));
+    const { api } = setup({
+      status: 200,
+      body: ack({ accepted_count: 0, rejected_count: 3, sample_results: refused }),
+    });
+    const reply = await api.sendPingBatch(batch);
+    expect(reply).toMatchObject({ acknowledged: true, acceptedCount: 0, duplicate: false });
+    if (!reply.acknowledged) throw new Error("expected an acknowledgement");
+    expect(reply.receipt).toMatchObject({ acceptedCount: 0, rejectedCount: 3 });
+  });
+
   it.each([
     ["another trip", ack({ trip_id: ASSIGNMENT })],
     ["accepted + rejected not equal to submitted", ack({ accepted_count: 2 })],
