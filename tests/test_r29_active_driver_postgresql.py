@@ -57,14 +57,14 @@ class _FailingFlushSession:
         self.rolled_back = True
 
 
-def test_named_driver_conflict_translates_to_stable_409() -> None:
-    session = _FailingFlushSession("uq_campaign_assignments_driver_active")
+def test_named_assignment_conflict_translates_to_stable_409() -> None:
+    session = _FailingFlushSession("uq_campaign_assignments_campaign_vehicle_non_terminal")
 
     with pytest.raises(AppError) as caught:
         asyncio.run(assignments_service.flush_translating_exclusivity_conflict(session))
 
     assert (caught.value.code, caught.value.status_code) == (
-        "ACTIVE_ASSIGNMENT_EXISTS_FOR_DRIVER",
+        "DUPLICATE_CAMPAIGN_VEHICLE_ASSIGNMENT",
         409,
     )
     assert session.rolled_back is True
