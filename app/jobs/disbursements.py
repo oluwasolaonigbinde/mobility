@@ -25,6 +25,7 @@ from app.services.disbursements import (
     record_payout_provider_event_failure,
 )
 from app.services.payout_operations import STUCK_AFTER
+from app.services.unexpected_errors import report_unexpected
 
 logger = logging.getLogger(__name__)
 
@@ -51,9 +52,7 @@ def _settings(ctx: dict[str, Any]) -> Settings:
     return ctx.get("settings") or get_settings()
 
 
-async def process_disbursement_intent_job(
-    ctx: dict[str, Any], intent_id: str
-) -> dict[str, str]:
+async def process_disbursement_intent_job(ctx: dict[str, Any], intent_id: str) -> dict[str, str]:
     parsed_intent_id = UUID(intent_id)
     outcome = await process_payout_submission_intent(
         ctx["sessionmaker"],
@@ -90,6 +89,7 @@ async def sweep_disbursement_intents(ctx: dict[str, Any]) -> dict[str, int]:
                     metadata={"error_code": error_code},
                 )
                 await session.commit()
+            report_unexpected(exc)
             failed += 1
     return {"selected": len(intent_ids), "processed": processed, "failed": failed}
 
@@ -103,15 +103,22 @@ async def process_payout_provider_event_job(
             attempt = await process_payout_provider_event(session, event_id=parsed_event_id)
             await session.commit()
         except Exception as exc:
-            await session.rollback()
-            error_code = exc.code if isinstance(exc, AppError) else type(exc).__name__
-            async with ctx["sessionmaker"]() as failure_session:
-                await record_payout_provider_event_failure(
-                    failure_session,
-                    event_id=parsed_event_id,
-                    error_code=error_code,
-                )
-                await failure_session.commit()
+            try:
+                await session.rollback()
+                error_code = exc.code if isinstance(exc, AppError) else type(exc).__name__
+                async with ctx["sessionmaker"]() as failure_session:
+                    await record_payout_provider_event_failure(
+                        failure_session,
+                        event_id=parsed_event_id,
+                        error_code=error_code,
+                    )
+                    await failure_session.commit()
+            except Exception as recovery_exc:
+                # The failure row could not be written: neither error may vanish.
+                report_unexpected(exc)
+                report_unexpected(recovery_exc)
+                raise
+            report_unexpected(exc)
             raise
     await _fill_failure_reason(ctx, event_id=parsed_event_id, attempt=attempt)
     return {
@@ -165,6 +172,7 @@ async def _fill_failure_reason(
             "Failure reason lookup wrote nothing",
             extra={"event_id": str(event_id), "error_code": type(exc).__name__},
         )
+        report_unexpected(exc)
 
 
 async def sweep_payout_provider_events(ctx: dict[str, Any]) -> dict[str, int]:
@@ -172,12 +180,9 @@ async def sweep_payout_provider_events(ctx: dict[str, Any]) -> dict[str, int]:
         bounded_failures = (
             select(func.count(PayoutProviderEventProcessingAttempt.id))
             .where(
-                PayoutProviderEventProcessingAttempt.provider_event_id
-                == PayoutProviderEvent.id,
+                PayoutProviderEventProcessingAttempt.provider_event_id == PayoutProviderEvent.id,
                 PayoutProviderEventProcessingAttempt.outcome == "failed",
-                PayoutProviderEventProcessingAttempt.error_code.in_(
-                    _BOUNDED_PAYOUT_EVENT_ERRORS
-                ),
+                PayoutProviderEventProcessingAttempt.error_code.in_(_BOUNDED_PAYOUT_EVENT_ERRORS),
             )
             .correlate(PayoutProviderEvent)
             .scalar_subquery()
@@ -254,4 +259,5 @@ async def sweep_stuck_payout_lines(ctx: dict[str, Any]) -> dict[str, int]:
                         "error_code": exc.code if isinstance(exc, AppError) else type(exc).__name__,
                     },
                 )
+                report_unexpected(exc)
     return {"selected": len(line_ids), "checked": checked, "unchanged": len(line_ids) - checked}
