@@ -267,6 +267,55 @@ def test_expired_publisher_cannot_finalize_and_retry_adopts_exact_keys(
     asyncio.run(exercise())
 
 
+@pytest.mark.parametrize("cause", ["bug", "storage_outage"])
+def test_publisher_reports_an_unexpected_failure_but_not_a_storage_outage(
+    db_client,
+    db_sessionmaker,
+    monkeypatch,
+    cause,
+):
+    import app.services.campaign_report_delivery as delivery
+    import app.services.unexpected_errors as unexpected_errors
+
+    owner, _, campaign = owner_graph(db_sessionmaker, f"publisher-{cause}")
+    response = db_client.post(
+        "/api/v1/advertiser/reports",
+        headers=auth_headers(db_client, owner.email, PASSWORD),
+        json={
+            "client_request_id": str(uuid4()),
+            "start_date": "2020-01-02",
+            "end_date": "2020-01-02",
+            "campaign_id": str(campaign.id),
+        },
+    )
+    assert response.status_code == 202, response.text
+    identity = UUID(response.json()["id"])
+    reported: list[Exception] = []
+    monkeypatch.setattr(unexpected_errors, "capture_exception", reported.append)
+
+    def render(_snapshot):
+        if cause == "bug":
+            raise RuntimeError("secret report text")
+        raise StorageUnavailable("synthetic outage")
+
+    monkeypatch.setattr(delivery, "render_campaign_csv", render)
+
+    async def exercise():
+        result = await publish_campaign_report(
+            db_sessionmaker, report_id=identity, storage=FakeStorageProvider()
+        )
+        async with db_sessionmaker() as session:
+            row = await session.get(CampaignReport, identity)
+        if cause == "bug":
+            assert result == "failed" and row.status == "failed"
+            assert [type(error) for error in reported] == [RuntimeError]
+        else:
+            assert result == "retry" and row.status == "queued"
+            assert reported == []
+
+    asyncio.run(exercise())
+
+
 @pytest.mark.parametrize("limit", ["count", "bytes", "pixels"])
 def test_report_artwork_work_is_bounded_before_more_decodes(
     db_client, db_sessionmaker, monkeypatch, limit
