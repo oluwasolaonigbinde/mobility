@@ -555,6 +555,23 @@ describe("driver trip BFF actions", () => {
     ["accepted", { accepted_count: 1, duplicate: false, evidence_scope: "manifest" }],
     ["duplicate", { accepted_count: 1, duplicate: true, evidence_scope: "manifest" }],
     [
+      "refused in full (D196)",
+      {
+        accepted_count: 0,
+        rejected_count: 1,
+        duplicate: false,
+        evidence_scope: "manifest",
+        sample_results: [
+          {
+            index: 0,
+            sequence_number: 0,
+            status: "rejected",
+            rejection_code: "INVALID_ASSIGNMENT_AUTHORITY",
+          },
+        ],
+      },
+    ],
+    [
       "dropped",
       {
         accepted_count: 0,

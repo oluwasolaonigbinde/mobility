@@ -640,11 +640,15 @@ TRIP_AUTO_END_REASON = "auto_ended_no_location"
 
 
 def _last_location_at():
-    # Last server receipt of any batch, else the start. received_at is stamped
-    # with utc_now(), so callers compare it with the same application clock.
+    # Last server receipt of a batch with an accepted point, else the start
+    # (D143, D196). received_at is stamped with utc_now(), so callers compare
+    # it with the same application clock.
     return func.coalesce(
         select(func.max(LocationPingBatch.received_at))
-        .where(LocationPingBatch.trip_session_id == TripSession.id)
+        .where(
+            LocationPingBatch.trip_session_id == TripSession.id,
+            LocationPingBatch.pings_accepted > 0,
+        )
         .correlate(TripSession)
         .scalar_subquery(),
         TripSession.started_at,
@@ -904,9 +908,8 @@ def classify_ping(  # noqa: C901
 ) -> PingRejection | None:
     """Adjudicate one sample, returning its rejection or None when ingestible.
 
-    The check order is fixed so a wholly invalid batch still reports exactly
-    the code and wording the all-or-nothing gate reported before partial
-    acknowledgement existed.
+    The check order is fixed so each sample, and a wholly invalid late batch
+    refused outright, report the same code and wording as before.
     """
     recorded_at = as_aware_utc(ping.recorded_at)
     if recorded_at > now + timedelta(seconds=settings.location_ping_future_skew_seconds):
@@ -1150,9 +1153,9 @@ async def ingest_location_ping_batch(  # noqa: C901
             )
 
     # OFF-005 partial acknowledgement: adjudicate every sample, then keep the
-    # valid ones. A wholly invalid batch is still refused outright, so an
-    # all-valid, all-invalid and replayed batch each stay deterministic; only
-    # a genuinely mixed v2 batch takes the partial path.
+    # valid ones. D196: a batch that counts towards the End record is stored
+    # and receipted even when no sample is accepted, or the trip could never
+    # seal. Only a wholly invalid late batch for a closed trip is refused.
     authority_lapses = await capture_authority_lapses(session, assignment)
     cancelled_at = await capture_cancellation_at(session, assignment)
     rejections = [
@@ -1174,7 +1177,7 @@ async def ingest_location_ping_batch(  # noqa: C901
         ping for ping, rejection in zip(payload.pings, rejections, strict=True) if rejection is None
     ]
     first_rejection = next((rejection for rejection in rejections if rejection is not None), None)
-    if first_rejection is not None and not accepted_pings and not dropped:
+    if first_rejection is not None and not accepted_pings and scope == "late":
         raise first_rejection.as_error()
 
     rejection_manifest = rejection_manifest_document(

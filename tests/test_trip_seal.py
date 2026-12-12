@@ -276,8 +276,10 @@ def test_post_end_recorded_at_bound_rejects_points_after_trip(
         headers=driver_headers(db_client),
         json=after_payload,
     )
-    assert rejected.status_code == http_status.HTTP_400_BAD_REQUEST
-    assert rejected.json()["error"]["code"] == "INVALID_RECORDED_AT"
+    # D196: the listed batch is receipted, but its point is never accepted.
+    assert rejected.status_code == http_status.HTTP_200_OK
+    assert rejected.json()["accepted_count"] == 0
+    assert rejected.json()["sample_results"][0]["rejection_code"] == "INVALID_RECORDED_AT"
 
     accepted = db_client.post(
         f"/api/v1/driver/trips/{trip_id}/pings",

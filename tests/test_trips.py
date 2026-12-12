@@ -861,7 +861,7 @@ def test_ping_schema_validation_rejects_invalid_batches(
     assert len(fetch_location_pings(db_sessionmaker)) == 0
 
 
-def test_ping_service_validation_and_all_or_nothing_behavior(
+def test_ping_service_validation_receipts_wholly_refused_batches(
     db_client, db_sessionmaker, monkeypatch
 ) -> None:
     from app.api.v1 import trips as trip_api
@@ -891,14 +891,18 @@ def test_ping_service_validation_and_all_or_nothing_behavior(
     ]
 
     for index, (payload, expected_code) in enumerate(cases):
+        # D196: each batch counts towards the End record, so each is stored
+        # under its own batch number with nothing accepted.
         payload["idempotency_key"] = f"invalid-{index}"
+        payload["batch_sequence"] = index
         response = db_client.post(
             f"/api/v1/driver/trips/{trip_id}/pings",
             headers=headers,
             json=payload,
         )
-        assert response.status_code == http_status.HTTP_400_BAD_REQUEST
-        assert response.json()["error"]["code"] == expected_code
+        assert response.status_code == http_status.HTTP_200_OK
+        assert response.json()["accepted_count"] == 0
+        assert response.json()["sample_results"][0]["rejection_code"] == expected_code
         assert recorded[-1] is True
         assert len(fetch_location_pings(db_sessionmaker)) == 0
 
