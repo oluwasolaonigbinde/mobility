@@ -9,9 +9,9 @@
       "branch_covered": 7120,
       "branch_percent": 85.9488,
       "branch_total": 8284,
-      "line_covered": 32756,
-      "line_percent": 95.4345,
-      "line_total": 34323,
+      "line_covered": 32757,
+      "line_percent": 95.4347,
+      "line_total": 34324,
       "paths": [
         "app/__init__.py",
         "app/adapters/banks.py",
@@ -841,9 +841,9 @@
     "branch_covered": 17905,
     "branch_percent": 87.8127,
     "branch_total": 20390,
-    "line_covered": 43200,
-    "line_percent": 95.2822,
-    "line_total": 45339
+    "line_covered": 43201,
+    "line_percent": 95.2823,
+    "line_total": 45340
   },
   "policy_sha256": "a9c855e61beb9ace90dcb0372073ee743405ba1a1736725acfe502a1cc36ce99",
   "refresh": {
@@ -854,9 +854,9 @@
       "removed": []
     },
     "previous_baseline_sha256": "fccba65968fb7966c82255e93642b33539e3aba87d54cd6e1e0bce687000eed4",
-    "reason": "REQ-376: new shared password field (frontend/src/components/ui/password-field.tsx); figures from PR #93 CI run 48996829115 on b663fa33"
+    "reason": "REQ-376: new shared password field (frontend/src/components/ui/password-field.tsx); figures from PR #93 CI run 49004081431 on a52cb53a (after merging REQ-378)"
   },
-  "source_parent_sha": "f4840a838d12853293cb2cb166315b72659a1db0",
-  "source_sha256": "048d5fe2e2bc5233085431c22afbe88e433037d63c76d0579aeea601d1b257c3",
+  "source_parent_sha": "9d6d267a46d1b983065387913f61a01d595f48fb",
+  "source_sha256": "1b61c73b4ba4501f06940248f7ac4a4fa4c105b2865d7b0b5378044be6e87cf0",
   "version": 3
 }
