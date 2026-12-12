@@ -29,6 +29,10 @@ from app.schemas.campaigns import (
     AdminCreativeReviewItem,
     AdminCreativeReviewListResponse,
     AdvertiserCampaignRead,
+    AdvertiserCampaignReviewEventListResponse,
+    AdvertiserCampaignReviewEventRead,
+    AdvertiserCreativeReviewEventListResponse,
+    AdvertiserCreativeReviewEventRead,
     CampaignCreate,
     CampaignListItemRead,
     CampaignListResponse,
@@ -343,7 +347,7 @@ async def advertiser_submit_campaign_for_review(
 
 @router.get(
     "/advertiser/campaigns/{campaign_id}/review-history",
-    response_model=CampaignReviewEventListResponse,
+    response_model=AdvertiserCampaignReviewEventListResponse,
     summary="List a campaign's review history",
 )
 async def advertiser_list_campaign_review_history(
@@ -352,7 +356,7 @@ async def advertiser_list_campaign_review_history(
     session: SessionDependency,
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
     offset: Annotated[int, Query(ge=0)] = 0,
-) -> CampaignReviewEventListResponse:
+) -> AdvertiserCampaignReviewEventListResponse:
     events, total = await list_advertiser_campaign_review_events(
         session,
         user_id=current_user.id,
@@ -360,8 +364,8 @@ async def advertiser_list_campaign_review_history(
         limit=limit,
         offset=offset,
     )
-    return CampaignReviewEventListResponse(
-        items=[campaign_review_event_response(event) for event in events],
+    return AdvertiserCampaignReviewEventListResponse(
+        items=[AdvertiserCampaignReviewEventRead.model_validate(event) for event in events],
         total=total,
         limit=limit,
         offset=offset,
@@ -505,7 +509,7 @@ async def advertiser_submit_creative_review(
 
 @router.get(
     "/advertiser/campaigns/{campaign_id}/creatives/{creative_id}/review-history",
-    response_model=CreativeReviewEventListResponse,
+    response_model=AdvertiserCreativeReviewEventListResponse,
     summary="List a managed creative's review history",
 )
 async def advertiser_creative_review_history(
@@ -515,7 +519,7 @@ async def advertiser_creative_review_history(
     session: SessionDependency,
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
     offset: Annotated[int, Query(ge=0)] = 0,
-) -> CreativeReviewEventListResponse:
+) -> AdvertiserCreativeReviewEventListResponse:
     events, total = await list_advertiser_creative_review_events(
         session,
         user_id=current_user.id,
@@ -524,8 +528,8 @@ async def advertiser_creative_review_history(
         limit=limit,
         offset=offset,
     )
-    return CreativeReviewEventListResponse(
-        items=[creative_review_event_response(event) for event in events],
+    return AdvertiserCreativeReviewEventListResponse(
+        items=[AdvertiserCreativeReviewEventRead.model_validate(event) for event in events],
         total=total,
         limit=limit,
         offset=offset,

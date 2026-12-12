@@ -80,6 +80,7 @@ class CampaignChangeDecision(BaseModel):
 
 
 class AdvertiserCampaignChangeRead(BaseModel):
+    # Advertisers see no staff user id (D198).
     campaign_name: str | None = None
     model_config = ConfigDict(from_attributes=True)
 
@@ -92,7 +93,6 @@ class AdvertiserCampaignChangeRead(BaseModel):
     classifications: list[str]
     status: str
     authorization_id: UUID | None
-    reviewed_by_user_id: UUID | None
     reviewed_at: datetime | None
     review_reason: str | None
     applied_at: datetime | None
@@ -100,6 +100,7 @@ class AdvertiserCampaignChangeRead(BaseModel):
 
 
 class CampaignChangeRead(AdvertiserCampaignChangeRead):
+    reviewed_by_user_id: UUID | None
     # The campaign's current dates (the pending list fills them; the proposed
     # ones are in `proposed_changes`).
     campaign_start_at: datetime | None = None

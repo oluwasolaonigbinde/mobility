@@ -319,6 +319,14 @@ def test_reduction_and_date_change_require_reasoned_admin_decision_and_stale_fai
     assert approved.json()["review_reason"] == (
         "Approved reduction with preserved accepted history"
     )
+    assert approved.json()["reviewed_by_user_id"] == str(admin.id)
+    # The advertiser's own list carries no staff user id (D198).
+    [listed] = db_client.get(
+        f"/api/v1/advertiser/campaigns/{campaign.id}/change-requests", headers=headers
+    ).json()["items"]
+    assert listed["review_reason"] == "Approved reduction with preserved accepted history"
+    assert "reviewed_by_user_id" not in listed
+    assert "reviewed_by_user_id" not in created.json()
 
     _, stale = _preview_and_confirm(
         db_client,

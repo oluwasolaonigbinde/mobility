@@ -40,6 +40,7 @@ from app.models.user import User
 from app.schemas.billing import (
     AdminCampaignCommercialRead,
     AdvertiserCampaignCommercialRead,
+    AdvertiserQuoteRequestRead,
     BillingHistoryEntry,
     BudgetCheckRead,
     BudgetResumeCreate,
@@ -364,7 +365,7 @@ async def admin_update_company(
 
 @router.post(
     "/advertiser/campaigns/{campaign_id}/quote-request",
-    response_model=QuoteRequestRead,
+    response_model=AdvertiserQuoteRequestRead,
     status_code=status.HTTP_201_CREATED,
 )
 async def advertiser_request_quote(
@@ -372,7 +373,7 @@ async def advertiser_request_quote(
     payload: QuoteRequestCreate,
     user: AdvertiserUserDependency,
     session: SessionDependency,
-) -> QuoteRequestRead:
+) -> AdvertiserQuoteRequestRead:
     result = await request_custom_quote(
         session,
         campaign_id=campaign_id,
@@ -381,7 +382,7 @@ async def advertiser_request_quote(
         request_details=payload.request_details,
     )
     await session.commit()
-    return QuoteRequestRead.model_validate(result)
+    return AdvertiserQuoteRequestRead.model_validate(result)
 
 
 @router.post(

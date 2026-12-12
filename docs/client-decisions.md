@@ -1182,9 +1182,11 @@ The API image defaults to two configurable workers (D45).
 - Staff-created drivers start active.
 - Password-reset and driver account-setup links carry their one-time token after `#`, like invite and application links.
 - Drivers' assignment screens receive no staff notes or staff IDs.
+- Advertisers' review history, change requests and quote requests carry no staff IDs (owner, 12 Dec 2026; D198 / REQ-380).
 - The anonymous application-status-by-reference page no longer exists.
 
 **History:**
+- **2026-12-12** — Owner (pre-production audit, D198 / REQ-380): advertiser responses no longer carry staff user ids. Previously an advertiser's campaign and artwork review history named the staff login that approved or rejected, its change requests named the staff reviewer, and a quote request recorded by staff named that staff login. No screen showed them.
 - **2026-11-13** — Owner, 13 Nov 2026 (D162–D163 / REQ-315–316, audit findings 4, 5, 8, 9, 10, N5, N9, N10). Previously only admins needed active status, so invited drivers with a password could work. Reset and account-setup tokens travelled in the query string. A public reference URL returned the masked NIN. Drivers received staff assignment notes and metadata. BFF path ids and error-banner text were passed through unchecked. Built in `a16ec79a` (REQ-315), `3de1959f` and `7363e7d0` (REQ-316).
 - **Before Lane 1 integration** — The global login-failure bucket could block all sign-ins, and password work ran on the request event loop.
 - **2026-10-01** — Owner requested integration of Lane 1's availability and password-work controls, preserving automatic-payout account protection (D45, REQ-054). Built in `bf2d92c`; CI repairs in `f172ab3` and `e498147`.
