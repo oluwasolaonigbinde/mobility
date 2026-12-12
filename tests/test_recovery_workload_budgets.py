@@ -104,7 +104,7 @@ def test_normal_report_scan_and_two_connection_maintenance(
     started = time.monotonic()
     assert asyncio.run(
         file_scanning.scan_pending_files({"settings": settings, "sessionmaker": db_sessionmaker})
-    ) == {"selected": 1, "clean": 1, "unsafe": 0, "failed": 0}
+    ) == {"selected": 1, "clean": 1, "unsafe": 0, "failed": 0, "busy": 0}
     timings["clean_scan_seconds"] = time.monotonic() - started
 
     started = time.monotonic()
