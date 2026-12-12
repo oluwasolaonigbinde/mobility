@@ -779,7 +779,14 @@ def test_admin_elevation_kills_old_bearer_refresh_and_reset_capabilities(
         password=PASSWORD,
         role=UserRole.ADMIN,
     )
-    target = _recoverable_user(postgis_db_sessionmaker)
+    # A recoverable login that owns no company and no driver record: those can't
+    # become staff logins (D199).
+    target = create_test_user(
+        postgis_db_sessionmaker,
+        email="aut006-target@example.com",
+        password=PASSWORD,
+        role=UserRole.DRIVER,
+    )
     reset_token = _issue_reset(postgis_db_sessionmaker, settings, target.id)
     login = postgis_db_client.post(
         "/api/v1/auth/login",

@@ -222,6 +222,8 @@ login, confirming with their own password; the person is signed out everywhere
 and must choose their own password at the next sign-in. It is not offered on
 the Super Admin's own login, on a login that is not active, or on a driver or
 advertiser login (D189, REQ-365).
+A company or driver login can't be turned into a staff login; staff logins
+are created as staff (owner, 12 Dec 2026; D199, REQ-380).
 
 The Finance and Customer Service demo logins hold those departments (D183);
 no demo login is Super Admin only because its workspace was not built. Every
@@ -230,6 +232,7 @@ payments received and the company record with its login email; only the
 owning department acts (D183).
 
 **History:**
+- **2026-12-12** — Owner (pre-production audit, D199 / REQ-380): the server refuses turning a login with a company link or a driver record into a staff login. Previously a direct API call by a Super Admin could do it, leaving the company link or driver record on a staff login; no screen offered it.
 - **2026-12-08** — Owner (REQ-365, D189): a Super Admin can set a temporary password on another active staff login. Previously a staff member who forgot their password had only the emailed reset link, which does not work while email is not connected, and nobody could reset it for them. Built in `0c8e3cb7`.
 - **2026-12-04** — Owner, 4 Dec 2026, after testing the preview on a phone (REQ-354, D185): staff can no longer send an invite while the one already sent is still valid. Previously "Send invite" stayed under More while an invite waited, and sending again replaced it. Built in `4ffc0114`.
 - **2026-12-03** — Client, via owner (REQ-346 round 3, D183): the Finance and Customer Service demo logins take their departments, and payment, invoice and company reads open to every department. Previously those two logins were Super Admin, and payment runs and invoices were read on Finance's own screens only. Built in `e7627c9e`.

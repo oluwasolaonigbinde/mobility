@@ -22,7 +22,9 @@ from app.core.staff_access import (
 from app.models.audit import AuditEvent
 from app.models.contact import PasswordResetToken
 from app.models.disbursement import CARDVERT_AUTOMATIC_PAYOUT_ACTOR_ID
+from app.models.driver import DriverProfile
 from app.models.driver_application import DriverAccountSetupToken, DriverApplication
+from app.models.organization import OrganizationMembership
 from app.models.user import User, UserRole, UserStatus
 from app.schemas.users import TemporaryPasswordSet, UserCreate, UserUpdate
 from app.services.operator_search import operator_search
@@ -403,6 +405,18 @@ async def _guard_advertiser_invite_transition(
         )
 
 
+async def _owns_company_or_driver_record(session: AsyncSession, user_id: UUID) -> bool:
+    """A company link (any status) or a driver record stays with its login."""
+    return bool(
+        await session.scalar(
+            select(
+                exists().where(OrganizationMembership.user_id == user_id)
+                | exists().where(DriverProfile.user_id == user_id)
+            )
+        )
+    )
+
+
 async def update_user(  # noqa: C901
     session: AsyncSession,
     user_id: UUID,
@@ -503,6 +517,14 @@ async def update_user(  # noqa: C901
             status_code=status.HTTP_409_CONFLICT,
         )
     await _guard_advertiser_invite_transition(session, user, update_values)
+    if enters_admin_role and await _owns_company_or_driver_record(session, user.id):
+        # D199: staff logins are created as staff; refused before any password check.
+        raise AppError(
+            "ROLE_CHANGE_NOT_ALLOWED",
+            "A company or driver login can't become a staff login. "
+            "Create a new staff login instead.",
+            status_code=status.HTTP_409_CONFLICT,
+        )
     if enters_admin_role or activates_admin or departments_changed:
         actor = _require_admin_actor(actor, actor_session_version)
         await _reauthenticate_admin(
