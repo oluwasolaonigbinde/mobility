@@ -800,10 +800,10 @@ async def admin_record_financial_authority(
             reason=payload.reason,
         )
     elif payload.authority_type == FinancialAuthorityType.APPROVED_CREDIT:
-        if not all((payload.credit_limit, payload.due_at, payload.approved_by_user_id)):
+        if not all((payload.credit_limit, payload.due_at)):
             raise AppError(
                 "CREDIT_APPROVAL_FIELDS_REQUIRED",
-                "Credit limit, due date and approver are required",
+                "Credit limit and due date are required",
                 status_code=status.HTTP_400_BAD_REQUEST,
             )
         authority = await record_approved_credit_authorization(
@@ -813,7 +813,6 @@ async def admin_record_financial_authority(
             credit_limit=payload.credit_limit,
             max_driver_liability=payload.max_driver_liability,
             due_at=payload.due_at,
-            approved_by_user_id=payload.approved_by_user_id,
             credit_terms=payload.credit_terms or {},
             reason=payload.reason,
         )

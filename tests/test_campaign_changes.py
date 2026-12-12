@@ -587,7 +587,6 @@ def test_funding_and_change_approval_serialize_without_overauthorization_pg(
                 credit_limit="10000.00",
                 max_driver_liability="10000.00",
                 due_at=datetime.now(UTC) + timedelta(days=30),
-                approved_by_user_id=admin.id,
                 credit_terms={"synthetic_test": True, "revision": 1},
                 reason="Initial synthetic authority",
             )
@@ -671,7 +670,6 @@ def test_funding_and_change_approval_serialize_without_overauthorization_pg(
                 credit_limit="20000.00",
                 max_driver_liability="20000.00",
                 due_at=datetime.now(UTC) + timedelta(days=30),
-                approved_by_user_id=admin.id,
                 credit_terms={"synthetic_test": True, "revision": 2},
                 reason="Fund the additional day",
             )

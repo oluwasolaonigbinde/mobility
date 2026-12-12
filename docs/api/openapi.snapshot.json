@@ -14284,18 +14284,6 @@
       "FinancialAuthorityCreate": {
         "additionalProperties": false,
         "properties": {
-          "approved_by_user_id": {
-            "anyOf": [
-              {
-                "format": "uuid",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Approved By User Id"
-          },
           "authority_type": {
             "$ref": "#/components/schemas/FinancialAuthorityType"
           },

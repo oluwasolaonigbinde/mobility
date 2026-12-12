@@ -364,15 +364,11 @@ async def record_approved_credit_authorization(
     credit_limit: Decimal | str,
     max_driver_liability: Decimal | str,
     due_at: datetime,
-    approved_by_user_id: UUID,
     credit_terms: dict,
     reason: str,
 ) -> CampaignFinancialAuthorization:
     await acquire_campaign_terms_lock(session, campaign_id)
-    for admin_user_id in sorted(
-        {actor_user_id, approved_by_user_id}, key=lambda user_id: user_id.int
-    ):
-        await require_active_admin(session, admin_user_id, capability=Capability.FUNDING_APPROVE)
+    await require_active_admin(session, actor_user_id, capability=Capability.FUNDING_APPROVE)
     terms = await _commercial_terms_for_campaign(session, campaign_id)
     if terms is None or terms.payment_class != PaymentClass.APPROVED_CORPORATE_CREDIT:
         raise AppError(
@@ -397,7 +393,7 @@ async def record_approved_credit_authorization(
         max_driver_liability=_money(max_driver_liability, "max_driver_liability"),
         reason=reason,
         credit_due_at=normalized_due_at,
-        credit_approved_by_user_id=approved_by_user_id,
+        credit_approved_by_user_id=actor_user_id,
         credit_terms=credit_terms,
     )
 

@@ -318,7 +318,6 @@ class FinancialAuthorityCreate(BaseModel):
     reason: str
     credit_limit: Decimal | None = None
     due_at: datetime | None = None
-    approved_by_user_id: UUID | None = None
     credit_terms: dict[str, Any] | None = None
 
 

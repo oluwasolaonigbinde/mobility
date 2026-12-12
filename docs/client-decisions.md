@@ -316,9 +316,12 @@ support/dispute email, [REQ-027](requests.md), [REQ-035](requests.md).
 admin approves it per campaign with an amount and a due date; there is no
 company-wide cap. Drivers are paid for work they have done even if the company
 never pays, so Terrax carries that loss, and the campaign takes no new work
-once the due date passes unpaid. One admin may record and approve credit.
+once the due date passes unpaid. One admin may record and approve credit, and
+the person recorded as approving it is always the admin who records it
+(owner, 12 Dec 2026; D197 / REQ-380).
 
 **History:**
+- **2026-12-12** — Owner (pre-production audit, D197 / REQ-380): the approver of company credit is always the signed-in admin who records it. Previously a direct API call could name any other admin with the right to approve funding as the approver; the website always sent the signed-in person.
 - **2026-12-03** — Client, via owner (REQ-346 round 3, D183): recording a transfer takes one amount with a part-payment mark, and recording funding applies the waiting changes. Previously Finance typed the amount received and the expected amount separately, and after funding someone in Operations had to apply each waiting change by hand. Built in `e7627c9e`.
 - **2026-11-17** — Owner kept corporate credit and answered the parked COM-008 questions, confirming the built behaviour (D166 / REQ-328). Previously the credit limit, driver liability and approver separation were open.
 - **2026-11-17** — Client, relayed by the owner (D165 / REQ-327): Terrax's account is Moniepoint 8246017023, Terrax Media Company Ltd. Previously Paystack was to settle to OPay (client answers item 7). Built in `5798e79b`.

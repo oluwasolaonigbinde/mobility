@@ -1145,7 +1145,6 @@ def test_credit_authority_and_contract_settlement_refusals_preserve_terms(db_ses
                 credit_limit="100",
                 max_driver_liability="50",
                 due_at=datetime.now(UTC) + timedelta(days=30),
-                approved_by_user_id=admin.id,
                 credit_terms={"net_days": 30},
                 reason="approved",
             )

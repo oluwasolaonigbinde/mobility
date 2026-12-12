@@ -205,7 +205,6 @@ def create_trip_ready_graph(
                 credit_limit="1000000.00",
                 max_driver_liability="1000000.00",
                 due_at=datetime(2100, 1, 1, tzinfo=UTC),
-                approved_by_user_id=admin.id,
                 credit_terms={"test_only": True},
                 reason="synthetic trip test authority",
             )

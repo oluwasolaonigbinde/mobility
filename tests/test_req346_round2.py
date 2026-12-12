@@ -381,7 +381,6 @@ def _fund(maker, *, campaign, admin, owner, now) -> None:
                 credit_limit="1000000.00",
                 max_driver_liability="1000000.00",
                 due_at=now + timedelta(days=3),
-                approved_by_user_id=admin.id,
                 credit_terms={"synthetic": True},
                 reason="Round 2 sweep",
             )
