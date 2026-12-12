@@ -88,6 +88,7 @@ from app.services.payout_balances import (
 )
 from app.services.payout_rule_serialization import database_clock
 from app.services.route_replay import route_replay_config_fingerprint
+from app.services.unexpected_errors import report_unexpected
 
 DISBURSEMENT_CLAIM_LEASE = timedelta(minutes=2)
 FINAL_DISBURSEMENT_GATE_VERSION = "payout_final_authorization_v1"
@@ -1214,8 +1215,10 @@ async def claim_payout_submission_intent(  # noqa: C901
             if requester_ids != {CARDVERT_AUTOMATIC_PAYOUT_ACTOR_ID} or (
                 stub.created_by_user_id != CARDVERT_AUTOMATIC_PAYOUT_ACTOR_ID
             ):
+                # Written with the system actor when the payment is created, so
+                # this is a changed record, not a member of staff losing access.
                 raise _error(
-                    "PAYOUT_BATCH_AUTHORITY_CHANGED",
+                    "PAYOUT_BATCH_AUTOMATIC_AUTHORITY_INVALID",
                     "The automatic payout authority is not the Cardvert system actor",
                 )
             automatic_blocker = await automatic_submission_blocker(session)
@@ -1766,6 +1769,8 @@ async def process_payout_submission_intent(
                 if refused
                 else None,
             )
+            # Only the class name is kept above, so anything else is reported in full.
+            report_unexpected(exc, expected_codes=_REFUSING_DESTINATION_ERRORS)
     else:
         try:
             lookup = await adapter.lookup_line(
@@ -1791,6 +1796,7 @@ async def process_payout_submission_intent(
                 outcome=PayoutSubmissionObservationOutcome.UNKNOWN,
                 error_code=type(exc).__name__.lower(),
             )
+            report_unexpected(exc, expected_codes=frozenset())
     return await _resolve_payout_submission_claim(
         sessionmaker,
         claim=claim,

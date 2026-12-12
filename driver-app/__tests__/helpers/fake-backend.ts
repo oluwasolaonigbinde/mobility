@@ -80,8 +80,11 @@ export interface FakeTrip {
   adjudicated: boolean;
   graceExpired: boolean;
   payCalculated: boolean;
-  /** False once the job is deactivated: uploads to the active trip are refused. */
-  jobActive: boolean;
+  /**
+   * When the job was cancelled or left, else null. Uploads to the active trip are then
+   * refused, and points recorded at or after it are not accepted.
+   */
+  jobStoppedAtMs: number | null;
 }
 
 export interface Call {
@@ -184,7 +187,7 @@ export class FakeBackend {
       adjudicated: false,
       graceExpired: false,
       payCalculated: false,
-      jobActive: true,
+      jobStoppedAtMs: null,
     };
     this.trips.set(trip.id, trip);
     return trip;
@@ -488,7 +491,7 @@ export class FakeBackend {
   }
 
   private async ingest(trip: FakeTrip, body: Record<string, unknown>, raw: string): Promise<Response> {
-    if (trip.status === "active" && !trip.jobActive)
+    if (trip.status === "active" && trip.jobStoppedAtMs !== null)
       return failure(400, "CAMPAIGN_ASSIGNMENT_NOT_ACTIVE");
     const pings = body.pings as EvidencePing[];
     const key = String(body.idempotency_key);
@@ -532,13 +535,16 @@ export class FakeBackend {
       if (at > this.clock.now() + 300_000 || at < trip.startedAtMs - 900_000)
         return "INVALID_RECORDED_AT";
       if (trip.endedAtMs !== null && at > trip.endedAtMs + 300_000) return "INVALID_RECORDED_AT";
+      if (trip.jobStoppedAtMs !== null && at >= trip.jobStoppedAtMs) return "INVALID_ASSIGNMENT_AUTHORITY";
       if (ping.accuracy_m !== null && ping.accuracy_m > 10_000) return "INVALID_ACCURACY";
       if (ping.speed_mps !== null && ping.speed_mps > 120) return "INVALID_SPEED";
       return null;
     });
     const accepted = codes.filter((code) => code === null).length;
     const firstRejection = codes.find((code) => code !== null);
-    if (firstRejection && accepted === 0 && !dropped) return failure(400, firstRejection);
+    // D196: only a late batch for a closed trip is refused outright when nothing is
+    // accepted; a batch that counts towards the End record always gets a receipt.
+    if (firstRejection && accepted === 0 && scope === "late") return failure(400, firstRejection);
     const batch: FakeBatch = {
       id: randomUUID(),
       key,

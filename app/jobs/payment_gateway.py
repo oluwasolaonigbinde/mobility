@@ -12,6 +12,7 @@ from app.services.billing.gateway import (
     process_payment_gateway_event,
     record_payment_gateway_failure,
 )
+from app.services.unexpected_errors import report_unexpected
 
 logger = logging.getLogger(__name__)
 
@@ -25,15 +26,22 @@ async def process_payment_gateway_event_job(
             attempt = await process_payment_gateway_event(session, event_id=parsed_event_id)
             await session.commit()
         except Exception as exc:
-            await session.rollback()
-            error_code = exc.code if isinstance(exc, AppError) else type(exc).__name__
-            async with ctx["sessionmaker"]() as failure_session:
-                attempt = await record_payment_gateway_failure(
-                    failure_session,
-                    event_id=parsed_event_id,
-                    error_code=error_code,
-                )
-                await failure_session.commit()
+            try:
+                await session.rollback()
+                error_code = exc.code if isinstance(exc, AppError) else type(exc).__name__
+                async with ctx["sessionmaker"]() as failure_session:
+                    attempt = await record_payment_gateway_failure(
+                        failure_session,
+                        event_id=parsed_event_id,
+                        error_code=error_code,
+                    )
+                    await failure_session.commit()
+            except Exception as recovery_exc:
+                # The failure row could not be written: neither error may vanish.
+                report_unexpected(exc)
+                report_unexpected(recovery_exc)
+                raise
+            report_unexpected(exc)
             if (
                 attempt.outcome == "failed"
                 and attempt.error_code not in PERMANENT_PAYMENT_ERROR_CODES

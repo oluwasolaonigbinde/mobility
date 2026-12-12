@@ -6,12 +6,12 @@
   },
   "critical": {
     "backend": {
-      "branch_covered": 7120,
-      "branch_percent": 85.9488,
-      "branch_total": 8284,
-      "line_covered": 32756,
-      "line_percent": 95.4345,
-      "line_total": 34323,
+      "branch_covered": 7135,
+      "branch_percent": 85.9846,
+      "branch_total": 8298,
+      "line_covered": 32818,
+      "line_percent": 95.4622,
+      "line_total": 34378,
       "paths": [
         "app/__init__.py",
         "app/adapters/banks.py",
@@ -324,6 +324,7 @@
         "app/services/trip_evidence.py",
         "app/services/trip_processing.py",
         "app/services/trips.py",
+        "app/services/unexpected_errors.py",
         "app/services/users.py",
         "app/services/vehicle_onboarding.py",
         "app/services/vehicles.py",
@@ -835,32 +836,27 @@
       ]
     }
   },
-  "eligible_inventory_sha256": "1e61f7cee1c47664ae72df177cc84812112cc2e618d64c5f41347c6fb3fec64f",
+  "eligible_inventory_sha256": "2ffa6c9b3aae9cc639323b75465d04eec0607ee524e5858c70964a826b646cf2",
   "global": {
-    "branch_covered": 17905,
-    "branch_percent": 87.8127,
-    "branch_total": 20390,
-    "line_covered": 43197,
-    "line_percent": 95.2819,
-    "line_total": 45336
+    "branch_covered": 17920,
+    "branch_percent": 87.8259,
+    "branch_total": 20404,
+    "line_covered": 43259,
+    "line_percent": 95.303,
+    "line_total": 45391
   },
   "policy_sha256": "a9c855e61beb9ace90dcb0372073ee743405ba1a1736725acfe502a1cc36ce99",
   "refresh": {
     "inventory_changes": {
       "added": [
-        "frontend/src/app/advertiser/campaigns/[campaignId]/map/actions.ts",
-        "frontend/src/app/advertiser/campaigns/[campaignId]/map/zones-editor.tsx"
+        "app/services/unexpected_errors.py"
       ],
-      "removed": [
-        "frontend/src/app/advertiser/campaigns/[campaignId]/zones/actions.ts",
-        "frontend/src/app/advertiser/campaigns/[campaignId]/zones/page.tsx",
-        "frontend/src/app/advertiser/campaigns/[campaignId]/zones/zones-editor.tsx"
-      ]
+      "removed": []
     },
-    "previous_baseline_sha256": "3d4109269081f01dc9b4abab3101147f88ef2f3423a7d027c9a57789c2f5a4a2",
-    "reason": "REQ-372: advertiser Areas page merged into Map; zones route removed"
+    "previous_baseline_sha256": "fccba65968fb7966c82255e93642b33539e3aba87d54cd6e1e0bce687000eed4",
+    "reason": "REQ-377 adds app/services/unexpected_errors.py (error reporting for the payout, payment and budget jobs)"
   },
-  "source_parent_sha": "9a925b945a3eb9d991dfe46e747eb83409e8630f",
-  "source_sha256": "ec2a27d616f3e1a9e9733ce48aa19de0012707749a6abbadac3bcccde959efc3",
+  "source_parent_sha": "57bd053fb5792d48b9ca0594e1669e7827a924f7",
+  "source_sha256": "1248a2a9affb2163dae8d24955553c4dd8754198297c7eb7790bcc999e1445b6",
   "version": 3
 }

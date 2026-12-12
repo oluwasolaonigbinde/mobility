@@ -731,6 +731,9 @@ async def seal_due_trips(
 ) -> list[UUID]:
     """Mark expired recovery windows without sealing or creating money."""
     processing_now = now or await database_now(session)
+    # The signed adjudication receipt carries whole milliseconds, and the
+    # database clock has microseconds: store exactly the value that is signed.
+    processing_now = processing_now.replace(microsecond=(processing_now.microsecond // 1000) * 1000)
     cutoff = processing_now - timedelta(seconds=settings.trip_seal_grace_seconds)
     result = await session.execute(
         select(TripSession)

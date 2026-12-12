@@ -405,10 +405,12 @@ describe("queue and upload rules", () => {
     expect(pingCalls(device)).toHaveLength(2); // the settled batch was never resent
   });
 
-  it("keeps a batch queued and stops recording when the job was deactivated", async () => {
+  it("keeps a batch queued and stops recording when the job is stopped, then seals at End", async () => {
     const device = createDevice();
     const { runtime, trip } = await startedTrip(device);
-    trip.jobActive = false;
+    await drive(device, runtime, 3);
+    expect(trip.batches[0]).toMatchObject({ accepted: 3, rejected: 0 });
+    trip.jobStoppedAtMs = device.clock.now();
     await drive(device, runtime, 3);
     expect(engineOf(runtime).getState()).toMatchObject({
       error: copy.JOB_STOPPED,
@@ -421,10 +423,49 @@ describe("queue and upload rules", () => {
     // Points that still arrive are not recorded: a new point needs an active job.
     await drive(device, runtime, 3);
     expect(engineOf(runtime).getState().bufferedCount).toBe(3);
-    // End commits the manifest, the same batch is then accepted, and the trip seals.
+    // End commits the manifest. The kept batch, recorded after the stop, then gets a
+    // receipt with nothing accepted (D196), never a dead letter, and the trip seals.
     await endTrip(runtime);
     expect(trip.status).toBe("sealed");
-    expect(trip.batches).toHaveLength(1);
+    expect(manifestBatches(trip).map((batch) => [batch.accepted, batch.rejected])).toEqual([
+      [3, 0],
+      [0, 3],
+    ]);
+    expect(engineOf(runtime).getState().trip).toBeNull();
+    expect(engineOf(runtime).getState().notices.map((notice) => notice.text)).toEqual([
+      "Earlier location updates need checking: 3 not accepted, 0 waiting for review. The job was no longer active.",
+    ]);
+  });
+
+  it("seals with nothing accepted when every point came after the job stopped", async () => {
+    const device = createDevice();
+    const { runtime, trip } = await startedTrip(device);
+    trip.jobStoppedAtMs = device.clock.now();
+    await drive(device, runtime, 3);
+    expect(engineOf(runtime).getState()).toMatchObject({ captureStop: "job_stopped", bufferedCount: 3, deadLetterCount: 0 });
+    await endTrip(runtime);
+    expect(trip.status).toBe("sealed");
+    expect(manifestBatches(trip).map((batch) => [batch.accepted, batch.rejected])).toEqual([[0, 3]]);
+    expect(engineOf(runtime).getState().trip).toBeNull();
+  });
+
+  it("settles a batch whose every point is refused, not as a dead letter, and still seals at End", async () => {
+    const device = createDevice();
+    const { runtime, trip } = await startedTrip(device);
+    await drive(device, runtime, 3, { speed: 500 });
+    expect(trip.batches[0]).toMatchObject({ accepted: 0, rejected: 3, scope: "manifest" });
+    expect(engineOf(runtime).getState()).toMatchObject({
+      capture: "running",
+      syncedCount: 0,
+      bufferedCount: 0,
+      deadLetterCount: 0,
+      rejectedSampleCount: 3,
+      rejectionCodes: ["INVALID_SPEED"],
+    });
+    await drive(device, runtime, 3);
+    await endTrip(runtime);
+    expect(trip.status).toBe("sealed");
+    expect(manifestBatches(trip).map((batch) => batch.accepted)).toEqual([0, 3]);
     expect(engineOf(runtime).getState().trip).toBeNull();
   });
 

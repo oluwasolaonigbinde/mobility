@@ -25,6 +25,7 @@ from app.services.disbursements import (
     record_payout_provider_event_failure,
 )
 from app.services.payout_operations import STUCK_AFTER
+from app.services.unexpected_errors import report_unexpected
 
 logger = logging.getLogger(__name__)
 
@@ -80,16 +81,20 @@ async def sweep_disbursement_intents(ctx: dict[str, Any]) -> dict[str, int]:
                 "Payout submission processing failed",
                 extra={"intent_id": str(intent_id), "error_code": error_code},
             )
-            async with ctx["sessionmaker"]() as session:
-                await create_audit_event(
-                    session,
-                    actor_user_id=None,
-                    action="worker.payout_submission.failed",
-                    entity_type="payout_submission_intent",
-                    entity_id=str(intent_id),
-                    metadata={"error_code": error_code},
-                )
-                await session.commit()
+            try:
+                async with ctx["sessionmaker"]() as session:
+                    await create_audit_event(
+                        session,
+                        actor_user_id=None,
+                        action="worker.payout_submission.failed",
+                        entity_type="payout_submission_intent",
+                        entity_id=str(intent_id),
+                        metadata={"error_code": error_code},
+                    )
+                    await session.commit()
+            finally:
+                # Reported even when the audit row cannot be written.
+                report_unexpected(exc)
             failed += 1
     return {"selected": len(intent_ids), "processed": processed, "failed": failed}
 
@@ -103,15 +108,22 @@ async def process_payout_provider_event_job(
             attempt = await process_payout_provider_event(session, event_id=parsed_event_id)
             await session.commit()
         except Exception as exc:
-            await session.rollback()
-            error_code = exc.code if isinstance(exc, AppError) else type(exc).__name__
-            async with ctx["sessionmaker"]() as failure_session:
-                await record_payout_provider_event_failure(
-                    failure_session,
-                    event_id=parsed_event_id,
-                    error_code=error_code,
-                )
-                await failure_session.commit()
+            try:
+                await session.rollback()
+                error_code = exc.code if isinstance(exc, AppError) else type(exc).__name__
+                async with ctx["sessionmaker"]() as failure_session:
+                    await record_payout_provider_event_failure(
+                        failure_session,
+                        event_id=parsed_event_id,
+                        error_code=error_code,
+                    )
+                    await failure_session.commit()
+            except Exception as recovery_exc:
+                # The failure row could not be written: neither error may vanish.
+                report_unexpected(exc)
+                report_unexpected(recovery_exc)
+                raise
+            report_unexpected(exc)
             raise
     await _fill_failure_reason(ctx, event_id=parsed_event_id, attempt=attempt)
     return {
@@ -165,6 +177,7 @@ async def _fill_failure_reason(
             "Failure reason lookup wrote nothing",
             extra={"event_id": str(event_id), "error_code": type(exc).__name__},
         )
+        report_unexpected(exc)
 
 
 async def sweep_payout_provider_events(ctx: dict[str, Any]) -> dict[str, int]:
@@ -254,4 +267,5 @@ async def sweep_stuck_payout_lines(ctx: dict[str, Any]) -> dict[str, int]:
                         "error_code": exc.code if isinstance(exc, AppError) else type(exc).__name__,
                     },
                 )
+                report_unexpected(exc)
     return {"selected": len(line_ids), "checked": checked, "unchanged": len(line_ids) - checked}

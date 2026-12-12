@@ -13,6 +13,7 @@ from test_trip_seal import (
 )
 from test_trips import create_trip_ready_graph, driver_headers, start_trip
 
+import app.jobs.trip_processing as trip_jobs
 from app.core.errors import AppError
 from app.models.audit import AuditEvent
 from app.models.campaign_assignment import (
@@ -335,6 +336,69 @@ def test_server_grace_sweep_signs_final_incomplete_adjudication_without_client_r
     assert replay.json()["duplicate"] is True
     assert replay.json()["receipt_signature"] == adjudicated.evidence_adjudication_receipt_signature
     assert asyncio.run(sweep()) == []
+
+
+def _ended_trip_with_an_undelivered_batch(db_client, db_sessionmaker) -> str:
+    _, _, _, _, _, assignment = create_trip_ready_graph(db_sessionmaker)
+    trip_id = start_trip(db_client, assignment.id).json()["id"]
+    undelivered = batch_descriptor(make_batch_payload("never-delivered", batch_sequence=0))
+    end_with_manifest(db_client, trip_id, [undelivered], complete=False)
+    return trip_id
+
+
+def _assert_adjudicated_incomplete(db_sessionmaker, settings, trip_id: str) -> None:
+    adjudicated = fetch_trip(db_sessionmaker, trip_id)
+    assert adjudicated.status == "ended"
+    assert adjudicated.evidence_adjudication_outcome == "incomplete_grace_expired"
+    # Read back from the database, the stored time is the one that was signed.
+    assert adjudicated.evidence_adjudicated_at is not None
+    assert adjudicated.evidence_adjudicated_at.microsecond % 1000 == 0
+    assert adjudicated.grace_expired_at == adjudicated.evidence_adjudicated_at
+    assert verify_adjudication_receipt(adjudicated, settings)
+    assert audit_actions(db_sessionmaker).count("trip.evidence_adjudicated_incomplete") == 1
+
+
+def test_grace_sweep_signs_with_a_clock_that_carries_microseconds(
+    db_client, db_sessionmaker, settings
+) -> None:
+    """REQ-378: the sweep's clock is the database's, which has microseconds."""
+    trip_id = _ended_trip_with_an_undelivered_batch(db_client, db_sessionmaker)
+    ended_at = fetch_trip(db_sessionmaker, trip_id).ended_at
+    assert ended_at is not None
+    sweep_at = ended_at.replace(tzinfo=UTC) + timedelta(
+        seconds=settings.trip_seal_grace_seconds + 1, microseconds=123_457
+    )
+
+    async def sweep() -> list[UUID]:
+        async with db_sessionmaker() as session:
+            result = await seal_due_trips(session, settings=settings, now=sweep_at)
+            await session.commit()
+            return result
+
+    assert asyncio.run(sweep()) == [UUID(str(trip_id))]
+    _assert_adjudicated_incomplete(db_sessionmaker, settings, trip_id)
+    stored = fetch_trip(db_sessionmaker, trip_id).evidence_adjudicated_at
+    assert stored is not None
+    assert stored.replace(tzinfo=UTC) == sweep_at.replace(
+        microsecond=(sweep_at.microsecond // 1000) * 1000
+    )
+
+
+def test_the_scheduled_job_adjudicates_on_the_database_clock(
+    db_client, db_sessionmaker, settings, monkeypatch
+) -> None:
+    """REQ-378: the five-minute job passes no time of its own."""
+    trip_id = _ended_trip_with_an_undelivered_batch(db_client, db_sessionmaker)
+    # The freshly ended trip is due at once; nothing signed depends on the grace.
+    monkeypatch.setattr(type(settings), "trip_seal_grace_seconds", 0)
+    monkeypatch.setattr(trip_jobs, "build_trip_enqueuer", lambda _settings: None)
+
+    result = asyncio.run(
+        trip_jobs.seal_ended_trips_job({"settings": settings, "sessionmaker": db_sessionmaker})
+    )
+
+    assert result["marked"] == 1
+    _assert_adjudicated_incomplete(db_sessionmaker, settings, trip_id)
 
 
 def test_expired_grace_produces_a_signed_final_adjudication_without_money(

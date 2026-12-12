@@ -7,6 +7,7 @@ import pytest
 from sqlalchemy import func, select, update
 
 import app.jobs.disbursements as disbursement_jobs
+import app.services.unexpected_errors as unexpected_errors
 from app.adapters.disbursement import (
     FakeDisbursementAdapter,
     ProviderLookup,
@@ -266,6 +267,8 @@ def test_failed_oldest_prefix_does_not_starve_later_authorized_work(
 ) -> None:
     # In-process migration fileConfig disables previously imported worker loggers.
     monkeypatch.setattr(disbursement_jobs.logger, "disabled", False)
+    reported: list[Exception] = []
+    monkeypatch.setattr(unexpected_errors, "capture_exception", reported.append)
     sessionmaker = request.getfixturevalue(fixture_name)
     denied_graph = build_graph(sessionmaker, f"denied-prefix-{uuid4().hex[:8]}")
     ready_graph = build_graph(sessionmaker, f"ready-tail-{uuid4().hex[:8]}")
@@ -357,10 +360,14 @@ def test_failed_oldest_prefix_does_not_starve_later_authorized_work(
         assert first == {"selected": 100, "processed": 100, "failed": 0}
         assert second == {"selected": 1, "processed": 1, "failed": 0}
         assert logged == 0
+        assert reported == []
     else:
         assert first == {"selected": 100, "processed": 0, "failed": 100}
         assert second == {"selected": 100, "processed": 1, "failed": 99}
         assert logged == 199
+        # REQ-377: each unexpected failure is also reported in full, once.
+        assert len(reported) == 199
+        assert all(type(exc) is RuntimeError for exc in reported)
     assert len(adapter.calls) == 1
     assert "private-provider-response" not in caplog.text
 

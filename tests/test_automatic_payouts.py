@@ -1366,6 +1366,32 @@ def test_final_gate_refuses_when_a_flag_appears_after_batching(
     assert fake.calls == []
 
 
+def test_an_automatic_payment_requested_by_a_person_is_a_changed_record(
+    postgis_db_sessionmaker, settings
+) -> None:
+    """REQ-377: its own code, so it is reported and not read as staff losing access."""
+    db = postgis_db_sessionmaker
+    graph = clean_graph(db, settings, "auto-requester")
+    install_automatic(db)
+    fake = FakeDisbursementAdapter()
+    run(db, settings, adapter=fake)
+    (intent,) = fetch(db, PayoutSubmissionIntent)
+    execute(
+        db,
+        update(PayoutSubmissionIntent)
+        .where(PayoutSubmissionIntent.id == intent.id)
+        .values(requested_by_user_id=graph.admin.id),
+    )
+    with pytest.raises(AppError) as refused:
+        asyncio.run(
+            process_payout_submission_intent(
+                db, intent_id=intent.id, adapter=fake, settings=settings
+            )
+        )
+    assert refused.value.code == "PAYOUT_BATCH_AUTOMATIC_AUTHORITY_INVALID"
+    assert fake.calls == []
+
+
 # --- alerts ---------------------------------------------------------------------------------
 
 
