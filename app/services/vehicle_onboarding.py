@@ -2,6 +2,7 @@ import hashlib
 import json
 from dataclasses import dataclass
 from datetime import UTC, datetime, time, timedelta
+from typing import Any
 from uuid import UUID, uuid4
 from zoneinfo import ZoneInfo
 
@@ -12,9 +13,9 @@ from sqlalchemy.orm import aliased
 from starlette import status
 
 from app.core.config import Settings
-from app.core.errors import AppError
+from app.core.errors import LOCK_NOT_AVAILABLE, AppError
 from app.core.staff_access import Capability
-from app.db.integrity import integrity_constraint_name
+from app.db.integrity import database_sqlstate, integrity_constraint_name
 from app.models.audit import AuditEvent
 from app.models.driver import DriverOnboardingStatus, DriverProfile
 from app.models.driver_application import DriverApplication, DriverApplicationStatus
@@ -42,6 +43,7 @@ from app.services.driver_applications import (
 )
 from app.services.kyc import _require_files, require_submission_payload
 from app.services.payout_rule_serialization import database_clock
+from app.services.unexpected_errors import report_unexpected
 from app.services.vehicles import ensure_unique_plate, normalize_plate_number
 
 
@@ -964,13 +966,40 @@ async def review_application_vehicle(  # noqa: C901
     return VehicleStageView(vehicle, submission, decision, documents)
 
 
-async def expire_due_vehicle_approvals(session: AsyncSession, *, limit: int = 100) -> int:
+async def expire_due_vehicle_approvals(sessionmaker: Any, *, limit: int = 100) -> dict[str, int]:
+    """Expire due car approvals, each in its own transaction.
+
+    An approval that fails or waits on a lock is rolled back whole, counted
+    and reported, and the next run tries it again; the others still expire.
+    An approval counts as expired only after its commit."""
+    expired = busy = failed = 0
+    async with sessionmaker() as session:
+        approval_ids = await _due_vehicle_approval_ids(session, limit=limit)
+    for approval_id in approval_ids:
+        async with sessionmaker() as session:
+            try:
+                changed = await _expire_vehicle_approval(session, approval_id)
+                await session.commit()
+            except Exception as exc:
+                await session.rollback()
+                if database_sqlstate(exc) == LOCK_NOT_AVAILABLE:
+                    busy += 1
+                else:
+                    failed += 1
+                report_unexpected(exc)
+                continue
+            expired += changed
+    return {"expired": expired, "busy": busy, "failed": failed}
+
+
+async def _due_vehicle_approval_ids(session: AsyncSession, *, limit: int) -> list[UUID]:
+    """Approved decisions past their date with no later decision, oldest first."""
     now = await database_clock(session)
     later = aliased(VehicleEvidenceReviewDecision)
-    rows = list(
+    return list(
         (
             await session.scalars(
-                select(VehicleEvidenceReviewDecision)
+                select(VehicleEvidenceReviewDecision.id)
                 .where(
                     VehicleEvidenceReviewDecision.decision == KycSubmissionStatus.APPROVED.value,
                     VehicleEvidenceReviewDecision.valid_until <= now,
@@ -989,89 +1018,93 @@ async def expire_due_vehicle_approvals(session: AsyncSession, *, limit: int = 10
             )
         ).all()
     )
-    expired = 0
-    for approved in rows:
-        submission = await session.get(VehicleEvidenceSubmission, approved.submission_id)
-        if submission is None:
-            continue
-        vehicle = await session.get(Vehicle, submission.vehicle_id)
-        if vehicle is None:
-            continue
-        profile = await session.get(DriverProfile, vehicle.driver_profile_id)
-        if profile is None:
-            continue
-        await acquire_work_eligibility_lock(
-            session, driver_profile_id=profile.id, vehicle_id=vehicle.id
-        )
-        submission = await session.scalar(
-            select(VehicleEvidenceSubmission)
-            .where(VehicleEvidenceSubmission.id == submission.id)
-            .with_for_update()
-        )
-        latest = await _latest_decision(session, approved.submission_id, lock=True)
-        if (
-            submission is None
-            or submission.status != KycSubmissionStatus.APPROVED.value
-            or latest is None
-            or latest.id != approved.id
-            or latest.valid_until is None
-            or _aware_utc(latest.valid_until) > _aware_utc(now)
-        ):
-            continue
-        application_id = await session.scalar(
-            select(DriverApplication.id).where(DriverApplication.driver_profile_id == profile.id)
-        )
-        # As in the manual review: a driver without an application is decided
-        # on their profile.
-        authority_id = application_id or profile.id
-        from app.services.document_reviews import document_outcomes
 
-        request_id = uuid4()
-        payload = VehicleReviewDecisionCreate(
-            client_request_id=request_id,
-            decision=KycSubmissionStatus.EXPIRED,
-            reason_code=VehicleReviewReason.EXPIRED_EVIDENCE,
-        )
-        fingerprint = _decision_fingerprint(
-            application_id=authority_id,
+
+async def _expire_vehicle_approval(session: AsyncSession, approval_id: UUID) -> bool:
+    """Expire one due approval if it is still the latest decision on its
+    submission. The caller commits."""
+    now = await database_clock(session)
+    approved = await session.get(VehicleEvidenceReviewDecision, approval_id)
+    if approved is None:
+        return False
+    submission = await session.get(VehicleEvidenceSubmission, approved.submission_id)
+    if submission is None:
+        return False
+    vehicle = await session.get(Vehicle, submission.vehicle_id)
+    if vehicle is None:
+        return False
+    profile = await session.get(DriverProfile, vehicle.driver_profile_id)
+    if profile is None:
+        return False
+    await acquire_work_eligibility_lock(
+        session, driver_profile_id=profile.id, vehicle_id=vehicle.id
+    )
+    submission = await session.scalar(
+        select(VehicleEvidenceSubmission)
+        .where(VehicleEvidenceSubmission.id == submission.id)
+        .with_for_update()
+    )
+    latest = await _latest_decision(session, approved.submission_id, lock=True)
+    if (
+        submission is None
+        or submission.status != KycSubmissionStatus.APPROVED.value
+        or latest is None
+        or latest.id != approved.id
+        or latest.valid_until is None
+        or _aware_utc(latest.valid_until) > _aware_utc(now)
+    ):
+        return False
+    application_id = await session.scalar(
+        select(DriverApplication.id).where(DriverApplication.driver_profile_id == profile.id)
+    )
+    # As in the manual review: a driver without an application is decided
+    # on their profile.
+    authority_id = application_id or profile.id
+    from app.services.document_reviews import document_outcomes
+
+    request_id = uuid4()
+    payload = VehicleReviewDecisionCreate(
+        client_request_id=request_id,
+        decision=KycSubmissionStatus.EXPIRED,
+        reason_code=VehicleReviewReason.EXPIRED_EVIDENCE,
+    )
+    fingerprint = _decision_fingerprint(
+        application_id=authority_id,
+        submission_id=submission.id,
+        payload=payload,
+    )
+    session.add(
+        VehicleEvidenceReviewDecision(
             submission_id=submission.id,
-            payload=payload,
+            sequence=approved.sequence + 1,
+            client_request_id=request_id,
+            request_fingerprint=fingerprint,
+            decision=KycSubmissionStatus.EXPIRED.value,
+            reason_code=VehicleReviewReason.EXPIRED_EVIDENCE.value,
+            owner_match_confirmed=False,
+            vehicle_identity_confirmed=False,
+            roadworthy_confirmed=False,
+            pilot_car_confirmed=False,
+            documents_readable_confirmed=False,
+            valid_until=approved.valid_until,
+            document_reviews=document_outcomes(approved, await _documents(session, submission.id)),
+            decided_by_user_id=None,
         )
-        session.add(
-            VehicleEvidenceReviewDecision(
-                submission_id=submission.id,
-                sequence=approved.sequence + 1,
-                client_request_id=request_id,
-                request_fingerprint=fingerprint,
-                decision=KycSubmissionStatus.EXPIRED.value,
-                reason_code=VehicleReviewReason.EXPIRED_EVIDENCE.value,
-                owner_match_confirmed=False,
-                vehicle_identity_confirmed=False,
-                roadworthy_confirmed=False,
-                pilot_car_confirmed=False,
-                documents_readable_confirmed=False,
-                valid_until=approved.valid_until,
-                document_reviews=document_outcomes(
-                    approved, await _documents(session, submission.id)
-                ),
-                decided_by_user_id=None,
-            )
-        )
-        submission.status = KycSubmissionStatus.EXPIRED.value
-        await reconcile_driver_work_eligibility(session, driver_profile_id=profile.id, now=now)
-        await create_audit_event(
-            session,
-            actor_user_id=None,
-            action="system.driver_vehicle.expired",
-            entity_type="vehicle_evidence_submission",
-            entity_id=str(submission.id),
-            metadata={
-                "application_id": str(application_id) if application_id else None,
-                "driver_profile_id": str(profile.id),
-                "vehicle_id": str(vehicle.id),
-                "version": submission.version,
-                "sequence": latest.sequence + 1,
-            },
-        )
-        expired += 1
-    return expired
+    )
+    submission.status = KycSubmissionStatus.EXPIRED.value
+    await reconcile_driver_work_eligibility(session, driver_profile_id=profile.id, now=now)
+    await create_audit_event(
+        session,
+        actor_user_id=None,
+        action="system.driver_vehicle.expired",
+        entity_type="vehicle_evidence_submission",
+        entity_id=str(submission.id),
+        metadata={
+            "application_id": str(application_id) if application_id else None,
+            "driver_profile_id": str(profile.id),
+            "vehicle_id": str(vehicle.id),
+            "version": submission.version,
+            "sequence": latest.sequence + 1,
+        },
+    )
+    return True
