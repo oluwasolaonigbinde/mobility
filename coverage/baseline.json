@@ -6,12 +6,12 @@
   },
   "critical": {
     "backend": {
-      "branch_covered": 7120,
-      "branch_percent": 85.9488,
-      "branch_total": 8284,
-      "line_covered": 32757,
-      "line_percent": 95.4347,
-      "line_total": 34324,
+      "branch_covered": 7135,
+      "branch_percent": 85.9846,
+      "branch_total": 8298,
+      "line_covered": 32818,
+      "line_percent": 95.4622,
+      "line_total": 34378,
       "paths": [
         "app/__init__.py",
         "app/adapters/banks.py",
@@ -324,6 +324,7 @@
         "app/services/trip_evidence.py",
         "app/services/trip_processing.py",
         "app/services/trips.py",
+        "app/services/unexpected_errors.py",
         "app/services/users.py",
         "app/services/vehicle_onboarding.py",
         "app/services/vehicles.py",
@@ -334,9 +335,9 @@
       "branch_covered": 10785,
       "branch_percent": 89.0881,
       "branch_total": 12106,
-      "line_covered": 10444,
-      "line_percent": 94.8076,
-      "line_total": 11016,
+      "line_covered": 10441,
+      "line_percent": 94.8061,
+      "line_total": 11013,
       "paths": [
         "frontend/src/app/.well-known/assetlinks.json/route.ts",
         "frontend/src/app/admin/administration/access.ts",
@@ -692,7 +693,6 @@
         "frontend/src/components/ui/page-header.tsx",
         "frontend/src/components/ui/pagination.tsx",
         "frontend/src/components/ui/panel.tsx",
-        "frontend/src/components/ui/password-field.tsx",
         "frontend/src/components/ui/skeleton.tsx",
         "frontend/src/components/ui/status-chip.tsx",
         "frontend/src/components/ui/steps.tsx",
@@ -836,27 +836,27 @@
       ]
     }
   },
-  "eligible_inventory_sha256": "4146e625221007af227467b49084bece1c1cfddaf611800b0e1a833d525462eb",
+  "eligible_inventory_sha256": "2ffa6c9b3aae9cc639323b75465d04eec0607ee524e5858c70964a826b646cf2",
   "global": {
-    "branch_covered": 17905,
-    "branch_percent": 87.8127,
-    "branch_total": 20390,
-    "line_covered": 43201,
-    "line_percent": 95.2823,
-    "line_total": 45340
+    "branch_covered": 17920,
+    "branch_percent": 87.8259,
+    "branch_total": 20404,
+    "line_covered": 43259,
+    "line_percent": 95.303,
+    "line_total": 45391
   },
   "policy_sha256": "a9c855e61beb9ace90dcb0372073ee743405ba1a1736725acfe502a1cc36ce99",
   "refresh": {
     "inventory_changes": {
       "added": [
-        "frontend/src/components/ui/password-field.tsx"
+        "app/services/unexpected_errors.py"
       ],
       "removed": []
     },
     "previous_baseline_sha256": "fccba65968fb7966c82255e93642b33539e3aba87d54cd6e1e0bce687000eed4",
-    "reason": "REQ-376: new shared password field (frontend/src/components/ui/password-field.tsx); figures from PR #93 CI run 49004081431 on a52cb53a (after merging REQ-378)"
+    "reason": "REQ-377 adds app/services/unexpected_errors.py (error reporting for the payout, payment and budget jobs)"
   },
-  "source_parent_sha": "9d6d267a46d1b983065387913f61a01d595f48fb",
-  "source_sha256": "1b61c73b4ba4501f06940248f7ac4a4fa4c105b2865d7b0b5378044be6e87cf0",
+  "source_parent_sha": "57bd053fb5792d48b9ca0594e1669e7827a924f7",
+  "source_sha256": "1248a2a9affb2163dae8d24955553c4dd8754198297c7eb7790bcc999e1445b6",
   "version": 3
 }
