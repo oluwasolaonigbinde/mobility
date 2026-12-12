@@ -235,6 +235,70 @@ def test_suspend_only_an_approved_driver_and_restore_only_a_suspended_one(
     )
 
 
+def test_only_a_driver_who_is_still_applying_can_be_turned_down(db_client, db_sessionmaker) -> None:
+    """D5 (REQ-380, D187): "rejected" is set only on a driver in the applied
+    stage, the one the screen offers "Don't approve" for."""
+    client, maker = db_client, db_sessionmaker
+    headers = _login(client, maker, ["compliance"])
+
+    def profile(name: str, status: DriverOnboardingStatus, application: str | None):
+        user = create_test_user(maker, email=f"r2-reject-{name}@example.com", role=UserRole.DRIVER)
+        created = create_test_driver_profile(maker, user_id=user.id, onboarding_status=status)
+        if application is not None:
+
+            async def apply() -> None:
+                async with maker() as session:
+                    session.add(
+                        DriverApplication(
+                            user_id=user.id,
+                            driver_profile_id=created.id,
+                            status=application,
+                            status_reference_sha256=name[0] * 64,
+                            email=user.email,
+                            full_name="Reject Applicant",
+                            service_city="Abuja",
+                            country_code="NG",
+                        )
+                    )
+                    await session.commit()
+
+            asyncio.run(apply())
+        return created
+
+    def reject(driver):
+        return client.patch(
+            f"/api/v1/admin/drivers/{driver.id}",
+            headers=headers,
+            json={"onboarding_status": "rejected"},
+        )
+
+    def status_of(driver) -> str:
+        return client.get(f"/api/v1/admin/drivers/{driver.id}", headers=headers).json()[
+            "onboarding_status"
+        ]
+
+    for name, status, application in (
+        ("active", DriverOnboardingStatus.ACTIVE, None),
+        ("suspended", DriverOnboardingStatus.SUSPENDED, None),
+        ("approved", DriverOnboardingStatus.PENDING, "approved"),
+    ):
+        driver = profile(name, status, application)
+        refused = reject(driver)
+        assert refused.status_code == 409, (name, refused.text)
+        assert refused.json()["error"]["code"] == "DRIVER_REJECT_NOT_ALLOWED"
+        assert status_of(driver) == status.value
+
+    for name, status, application in (
+        ("staff-added", DriverOnboardingStatus.PENDING, None),
+        ("pending", DriverOnboardingStatus.PENDING, "pending"),
+        ("suspended-applicant", DriverOnboardingStatus.SUSPENDED, "pending"),
+    ):
+        driver = profile(name, status, application)
+        turned_down = reject(driver)
+        assert turned_down.status_code == 200, (name, turned_down.text)
+        assert status_of(driver) == "rejected"
+
+
 def test_restore_rechecks_eligibility_or_returns_an_applicant_to_review(
     db_client, db_sessionmaker
 ) -> None:
