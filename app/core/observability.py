@@ -612,6 +612,9 @@ _SAFE_DIAGNOSTIC_FIELDS = frozenset(
         "attempt_number",
     }
 )
+# Record ids on job log lines. Only a UUID is written, so a name or phone
+# number put in one of these fields by mistake never reaches the log.
+_UUID_LOG_FIELDS = frozenset({"campaign_id", "intent_id", "line_id", "notification_id"})
 _SCAN_LOG_PATH = re.compile(r"/(?:q|api/v1/qr)/")
 _LOG_URL = re.compile(r"https?://[^\s<>\"']+")
 _job_id: ContextVar[str | None] = ContextVar("observability_job_id", default=None)
@@ -674,6 +677,17 @@ def _safe_log_value(value, depth=0):
     if isinstance(value, (tuple, list)):
         return tuple(_safe_log_value(item, depth + 1) for item in value[:64])
     return _REDACTED
+
+
+def _uuid_log_value(value) -> str | None:
+    if isinstance(value, UUID):
+        return str(value)
+    if isinstance(value, str) and len(value) == 36:
+        try:
+            return str(UUID(value))
+        except ValueError:
+            return None
+    return None
 
 
 def _has_scan_log_value(value) -> bool:
@@ -744,6 +758,9 @@ class JsonLogFormatter(logging.Formatter):
         for name in _SAFE_DIAGNOSTIC_FIELDS:
             if name in record.__dict__:
                 payload[name] = _safe_log_value(scrub_observability_value(record.__dict__[name]))
+        for name in _UUID_LOG_FIELDS:
+            if (record_id := _uuid_log_value(record.__dict__.get(name))) is not None:
+                payload[name] = record_id
         if record.exc_info and record.exc_info[1] is not None:
             payload["exception"] = exception_diagnostic(record.exc_info[1])
         return json.dumps(payload, sort_keys=True, separators=(",", ":"))
