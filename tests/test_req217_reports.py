@@ -715,6 +715,88 @@ def test_automatic_weekly_final_and_staff_rerun_share_one_report_object(
     asyncio.run(exercise())
 
 
+@pytest.mark.parametrize("fault", ["bug", "source_invalid", "lock_timeout", "artwork"])
+def test_one_failing_campaign_does_not_hold_up_the_next_scheduled_report(
+    db_sessionmaker, report_storage, settings, monkeypatch, fault
+):
+    from asyncpg.exceptions import LockNotAvailableError
+    from sqlalchemy.exc import DBAPIError
+
+    import app.services.report_scheduling as scheduling
+    import app.services.unexpected_errors as unexpected_errors
+    from app.core.errors import AppError
+    from app.models.audit import AuditEvent
+    from app.models.report_schedule import ReportScheduleCursor
+    from app.models.user import User, UserStatus
+    from app.services.report_authorization import (
+        REPORT_ACTOR_EMAIL,
+        REPORT_ACTOR_ID,
+        REPORT_ACTOR_NAME,
+        REPORT_ACTOR_PASSWORD,
+    )
+
+    first, second = sorted(
+        (owner_graph(db_sessionmaker, f"{fault}-{n}")[2] for n in (1, 2)),
+        key=lambda campaign: campaign.id,
+    )
+    errors = {
+        "bug": RuntimeError("secret campaign figures"),
+        "source_invalid": AppError(
+            "REPORT_SOURCE_INVALID", "Report source could not be verified", status_code=409
+        ),
+        "lock_timeout": DBAPIError("select", {}, LockNotAvailableError()),
+        "artwork": AppError(
+            "REPORT_ARTWORK_UNAVAILABLE", "Artwork preview is too large", status_code=409
+        ),
+    }
+    original = scheduling.load_cells
+
+    async def load_cells(session, **kwargs):
+        if kwargs["campaign_id"] == first.id:
+            raise errors[fault]
+        return await original(session, **kwargs)
+
+    monkeypatch.setattr(scheduling, "load_cells", load_cells)
+    reported: list[Exception] = []
+    monkeypatch.setattr(unexpected_errors, "capture_exception", reported.append)
+
+    async def exercise():
+        async with db_sessionmaker() as session:
+            session.add(
+                User(
+                    id=REPORT_ACTOR_ID,
+                    email=REPORT_ACTOR_EMAIL,
+                    full_name=REPORT_ACTOR_NAME,
+                    password_hash=REPORT_ACTOR_PASSWORD,
+                    role=UserRole.ADMIN,
+                    staff_departments=["super_admin"],
+                    status=UserStatus.DISABLED,
+                )
+            )
+            await session.commit()
+        async with db_sessionmaker() as session:
+            created = await scheduling.discover_reports(
+                session, settings=settings, storage=report_storage, limit=10
+            )
+        assert created == 1
+        async with db_sessionmaker() as session:
+            reports = list(await session.scalars(select(CampaignReport)))
+            assert [report.campaign_id for report in reports] == [second.id]
+            assert await session.scalar(select(ReportScheduleCursor.campaign_id)) == second.id
+            failures = list(
+                await session.scalars(
+                    select(AuditEvent.entity_id).where(
+                        AuditEvent.action == "campaign_report.preparation_failed"
+                    )
+                )
+            )
+        audited = fault in {"source_invalid", "artwork"}
+        assert failures == ([str(first.id)] if audited else [])
+        assert reported == ([errors[fault]] if fault in {"bug", "source_invalid"} else [])
+
+    asyncio.run(exercise())
+
+
 def test_report_download_filename_is_readable_and_hostile_names_are_safe():
     from types import SimpleNamespace
 
