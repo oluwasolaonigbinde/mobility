@@ -159,6 +159,7 @@ small labels use sans, and past jobs do not repeat their dated status. Demo
 work days use realistic qualifying mileage and separate next-day payments.
 
 **History:**
+- **2026-12-12** — Owner (REQ-376, D197): every password field on the website and in the driver app has the same eye button: sign in, reset password, account setup, change password, and the staff pop-ups that ask for your own password. A shown password stays out of feedback screenshots. Previously only the website's sign-in page had it.
 - **2026-12-07** — Client, relayed by the owner (REQ-363): the sign-in page's password field has an eye button that shows or hides what is typed. Built in `dfc1d046`.
 - **2026-12-04** — Owner, 4 Dec 2026, after testing the preview on a phone (REQ-354, D185): enquiries are read and handled in the Inbox's Enquiries tab, and an advertiser invite lasts 7 days. Previously enquiries sat under Companies and an invite lasted 24 hours. Invites already sent keep their original deadline. Built in `4ffc0114`.
 - **2026-11-04** - REQ-288/289/292/293: the cross-area preview wording and short-name work is Built in `fc041a64`, `e8f22841`, `57d3f94e`, `0ee15135`, `ca5bdbac`, `61d116ce` and `e08561d1` (driver, advertiser, staff money, reviews/jobs, sign-in/application/errors, exports/mail and receipt follow-up respectively). Stored records and historical issued artifacts retain their prior content.

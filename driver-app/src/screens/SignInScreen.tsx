@@ -3,6 +3,7 @@ import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { Button } from "../components/Button";
 import { Field } from "../components/Field";
+import { PasswordField } from "../components/PasswordField";
 import { Message } from "../components/Message";
 import { Panel } from "../components/Panel";
 import { AppText } from "../components/Text";
@@ -107,11 +108,10 @@ export function SignInScreen() {
             placeholder="you@company.com"
             error={fieldErrors.email}
           />
-          <Field
+          <PasswordField
             label="Password"
             value={password}
             onChangeText={setPassword}
-            secureTextEntry
             autoCapitalize="none"
             autoComplete="current-password"
             textContentType="password"

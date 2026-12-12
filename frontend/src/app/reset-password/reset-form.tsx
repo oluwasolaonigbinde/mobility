@@ -3,7 +3,7 @@
 import { useActionState } from "react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
-import { Field } from "@/components/ui/field";
+import { PasswordField } from "@/components/ui/password-field";
 import {
   completeAdvertiserInviteAction,
   completePasswordResetAction,
@@ -20,17 +20,15 @@ export function PasswordResetForm({ token, invite = false }: { token: string; in
   return (
     <form action={action} className="flex flex-col gap-5" noValidate>
       <input type="hidden" name="token" value={token} />
-      <Field
+      <PasswordField
         label="New password"
         name="new_password"
-        type="password"
         autoComplete="new-password"
         required
       />
-      <Field
+      <PasswordField
         label="Confirm new password"
         name="confirm_password"
-        type="password"
         autoComplete="new-password"
         required
       />
