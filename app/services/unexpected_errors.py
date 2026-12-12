@@ -19,8 +19,16 @@ logger = logging.getLogger(__name__)
 _PROVIDER_ANSWERS = (PaystackError, DisbursementUnavailableError)
 # No payout provider is configured or it is switched off: a setting, not a fault.
 _PROVIDER_UNAVAILABLE = "DISBURSEMENT_PROVIDER_UNAVAILABLE"
-# Stored payout instructions no longer match what was frozen. Never a business refusal.
-_INTEGRITY_FAILURES = frozenset({"PAYOUT_INSTRUCTION_CHANGED", "PAYOUT_BATCH_CHANGED"})
+# Stored payout records disagree with what was frozen, or a payment has no
+# sending record it should have. Never a business refusal.
+_INTEGRITY_FAILURES = frozenset(
+    {
+        "PAYOUT_INSTRUCTION_CHANGED",
+        "PAYOUT_BATCH_CHANGED",
+        "PAYOUT_SUBMISSION_INTENT_CONFLICT",
+        "PAYOUT_SUBMISSION_INTENT_MISSING",
+    }
+)
 
 
 def is_expected_outcome(exc: Exception, *, expected_codes: frozenset[str] | None = None) -> bool:

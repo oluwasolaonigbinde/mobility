@@ -81,6 +81,8 @@ def captured(monkeypatch) -> list[Exception]:
         (_app_error("PAYOUT_AUTOMATIC_ACTOR_INVALID", 503), False),
         (_app_error("PAYOUT_INSTRUCTION_CHANGED", 409), False),
         (_app_error("PAYOUT_BATCH_CHANGED", 409), False),
+        (_app_error("PAYOUT_SUBMISSION_INTENT_CONFLICT", 409), False),
+        (_app_error("PAYOUT_SUBMISSION_INTENT_MISSING", 409), False),
         (_app_error("DISBURSEMENT_PROVIDER_UNAVAILABLE", 503), True),
         (_app_error("DISBURSEMENT_POLL_FAILED", 502, PaystackOutcomeUnknownError("x")), True),
         (_app_error("DISBURSEMENT_POLL_FAILED", 502, ValueError("adapter bug")), False),
@@ -180,6 +182,17 @@ def _raising(error: Exception):
         # Stored instructions no longer match what was frozen: a 409, but never routine.
         (_app_error("PAYOUT_INSTRUCTION_CHANGED", 409), True, "PAYOUT_INSTRUCTION_CHANGED"),
         (_app_error("PAYOUT_BATCH_CHANGED", 409), True, "PAYOUT_BATCH_CHANGED"),
+        # A payment's sending record disagrees with its frozen line, or is missing.
+        (
+            _app_error("PAYOUT_SUBMISSION_INTENT_CONFLICT", 409),
+            True,
+            "PAYOUT_SUBMISSION_INTENT_CONFLICT",
+        ),
+        (
+            _app_error("PAYOUT_SUBMISSION_INTENT_MISSING", 409),
+            True,
+            "PAYOUT_SUBMISSION_INTENT_MISSING",
+        ),
         # The real refusal when no payout provider is switched on, every sweep.
         (_disabled_provider_error(), False, "DISBURSEMENT_PROVIDER_UNAVAILABLE"),
     ],
@@ -211,6 +224,31 @@ def test_intent_sweep_reports_after_the_audit_row_and_keeps_counting(
     assert [item["metadata"] for item in audits] == [{"error_code": code}] * 2
     assert maker.commits == 2
     assert captured == ([error, error] if reported else [])
+
+
+def test_intent_sweep_reports_the_failure_even_when_its_audit_row_cannot_be_written(
+    monkeypatch, captured
+) -> None:
+    error = RuntimeError(SECRET)
+    audit_error = RuntimeError("audit unavailable")
+
+    async def due(_session, *, settings):
+        return [uuid4()]
+
+    monkeypatch.setattr(disbursement_jobs, "find_due_payout_submission_intent_ids", due)
+    monkeypatch.setattr(disbursement_jobs, "process_payout_submission_intent", _raising(error))
+    monkeypatch.setattr(disbursement_jobs, "create_audit_event", _raising(audit_error))
+
+    with pytest.raises(RuntimeError) as raised:
+        asyncio.run(
+            disbursement_jobs.sweep_disbursement_intents(
+                {"sessionmaker": FakeSessionmaker(), "settings": SimpleNamespace()}
+            )
+        )
+
+    # The audit failure escapes as before; the payout failure is not lost with it.
+    assert raised.value is audit_error
+    assert captured == [error]
 
 
 @pytest.mark.parametrize(
