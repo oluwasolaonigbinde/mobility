@@ -7,6 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator
 
 from app.models.kyc import KycReviewReason, KycSubmissionStatus, VehicleReviewReason
 from app.models.vehicle import VehicleType
+from app.schemas.campaigns import ensure_timezone_aware
 from app.schemas.stored_files import FileUploadCreate, PresignedPostRead
 
 
@@ -240,6 +241,12 @@ class VehicleReviewDecisionCreate(BaseModel):
     pilot_car_confirmed: bool = False
     documents_readable_confirmed: bool = False
     valid_until: datetime | None = None
+
+    @field_validator("valid_until")
+    @classmethod
+    def validate_valid_until(cls, value: datetime | None) -> datetime | None:
+        # A staff end date with no zone is ambiguous, so it is refused, not assumed UTC.
+        return ensure_timezone_aware(value)
 
     @field_validator("decision")
     @classmethod
