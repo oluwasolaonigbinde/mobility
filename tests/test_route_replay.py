@@ -22,7 +22,7 @@ from app.models.trip import TripSessionStatus
 from app.models.trip_analytics import FraudFlag, FraudFlagStatus, FraudFlagType
 from app.models.user import User, UserRole
 from app.models.vehicle import VehicleStatus
-from app.services import route_replay
+from app.services import route_replay, unexpected_errors
 from app.services.fraud_holds import FraudScopeBusy, fraud_hold_counts, resolve_fraud_flag
 
 BASE_TIME = datetime(2026, 8, 1, 8, 0, tzinfo=UTC)
@@ -629,6 +629,8 @@ def test_evaluation_failure_is_sanitized_and_persisted(
     def fail(*args, **kwargs):
         raise RuntimeError("secret coordinate 6.5000,3.3000")
 
+    reported: list[Exception] = []
+    monkeypatch.setattr(unexpected_errors, "capture_exception", reported.append)
     monkeypatch.setattr(route_replay, "canonical_route_fingerprints", fail)
     result = run_detection(
         db_sessionmaker,
@@ -644,6 +646,7 @@ def test_evaluation_failure_is_sanitized_and_persisted(
     assert result.signature.payload_fingerprint is None
     assert result.signature.normalized_fingerprint is None
     assert "secret" not in str(result.signature.__dict__)
+    assert [type(error) for error in reported] == [RuntimeError]
 
 
 def test_distinct_route_preserves_current_open_replay_flag(

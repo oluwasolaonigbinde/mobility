@@ -30,6 +30,7 @@ from app.services.fraud_holds import (
 from app.services.notifications import create_fraud_hold_raised_notice
 from app.services.provenance import stable_source_fingerprint
 from app.services.trip_analytics import analytics_output_fingerprint
+from app.services.unexpected_errors import report_unexpected
 
 SIGNATURE_ROW_CONSTRAINTS = frozenset({"uq_route_replay_signatures_trip_session_id"})
 NONTERMINAL_FLAG_CONSTRAINTS = frozenset({"uq_fraud_flags_trip_nonterminal_flag_type"})
@@ -510,8 +511,8 @@ async def detect_route_replay(
             )
             status = RouteReplayStatus.COMPUTED.value
             error_code = None
-    except Exception:
-        pass
+    except Exception as exc:
+        report_unexpected(exc)
 
     # Cross-trip reconciliation can raise or update another trip's replay
     # flag. Own trip first (re-entrant inside trip processing), then the
