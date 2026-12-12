@@ -15,6 +15,7 @@ const STALE = "This changed since you opened it. Reload the page.";
 const REFUSALS: Record<string, string> = {
   DRIVER_SUSPEND_NOT_ALLOWED: "Only an approved driver can be suspended.",
   DRIVER_RESTORE_NOT_ALLOWED: "Only a suspended driver can be restored.",
+  DRIVER_REJECT_NOT_ALLOWED: "Only a driver who is still applying can be turned down.",
   DRIVER_WORK_ELIGIBILITY_INCOMPLETE:
     "Can't restore yet: their documents or car are missing or not approved.",
   DRIVER_ACCOUNT_SETUP_NOT_READY: "The application isn't approved yet.",
