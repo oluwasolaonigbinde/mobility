@@ -2,6 +2,8 @@ import ipaddress
 import json
 import logging
 import re
+from collections.abc import Iterator
+from contextlib import contextmanager
 from contextvars import ContextVar
 from datetime import UTC, datetime
 from uuid import UUID
@@ -618,6 +620,10 @@ _UUID_LOG_FIELDS = frozenset({"campaign_id", "intent_id", "line_id", "notificati
 _SCAN_LOG_PATH = re.compile(r"/(?:q|api/v1/qr)/")
 _LOG_URL = re.compile(r"https?://[^\s<>\"']+")
 _job_id: ContextVar[str | None] = ContextVar("observability_job_id", default=None)
+# A list, not an int, so tasks a job starts add to the job's own count.
+_reported_errors: ContextVar[list[int] | None] = ContextVar(
+    "observability_reported_errors", default=None
+)
 
 
 async def begin_job_logging(ctx: dict) -> None:
@@ -945,9 +951,22 @@ def init_error_tracking(settings: Settings) -> None:
     )
 
 
+@contextmanager
+def count_reported_errors() -> Iterator[list[int]]:
+    """Count `capture_exception` calls made inside the block, child tasks included."""
+    count = [0]
+    token = _reported_errors.set(count)
+    try:
+        yield count
+    finally:
+        _reported_errors.reset(token)
+
+
 def capture_exception(exc: Exception, *, request_id: str | None = None) -> None:
     if is_scan_request() or getattr(exc, "_cardvert_scan_request", False):
         return
+    if (count := _reported_errors.get()) is not None:
+        count[0] += 1
     logging.getLogger(__name__).error(
         "event=exception",
         exc_info=(type(exc), exc, exc.__traceback__),
