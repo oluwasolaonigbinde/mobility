@@ -6,6 +6,7 @@ from sqlalchemy import select
 
 from app.adapters.payments import PaymentGatewayAdapter, PaymentGatewayUnavailableError
 from app.adapters.payments.paystack import (
+    PaystackNotFinalError,
     PaystackNotFoundError,
     PaystackOutcomeUnknownError,
     build_payment_gateway_adapter,
@@ -621,7 +622,7 @@ async def advertiser_verify_payment_checkout(
                 "Online payment is not configured",
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             ) from exc
-        except PaystackNotFoundError as exc:
+        except (PaystackNotFoundError, PaystackNotFinalError) as exc:
             raise AppError(
                 "PAYMENT_NOT_FINAL",
                 "Paystack has not confirmed this payment yet",
