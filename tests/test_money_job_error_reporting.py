@@ -17,10 +17,11 @@ import app.jobs.disbursements as disbursement_jobs
 import app.jobs.payment_gateway as payment_jobs
 import app.services.billing.budget as budget
 import app.services.unexpected_errors as unexpected_errors
-from app.adapters.disbursement import FakeDisbursementAdapter
+from app.adapters.disbursement import DisabledDisbursementAdapter, FakeDisbursementAdapter
 from app.adapters.disbursement.provider import DisbursementUnavailableError
 from app.adapters.payments.paystack import PaystackOutcomeUnknownError, PaystackRejectedError
 from app.core.errors import AppError
+from app.core.observability import exception_diagnostic
 from app.models.disbursement import (
     PayoutBatch,
     PayoutBatchLine,
@@ -28,7 +29,11 @@ from app.models.disbursement import (
     PayoutProviderEvent,
     PayoutSubmissionObservation,
 )
-from app.services.disbursements import PROVIDER_REFUSED, process_payout_submission_intent
+from app.services.disbursements import (
+    PROVIDER_REFUSED,
+    _submission_capabilities,
+    process_payout_submission_intent,
+)
 from app.services.unexpected_errors import is_expected_outcome, report_unexpected
 from tests.test_disbursement_worker import _prepare_batch
 from tests.test_mny03a_earnings_release import build_graph
@@ -41,6 +46,14 @@ def _app_error(code: str, status_code: int = 409, cause: Exception | None = None
     error = AppError(code, "Refused", status_code=status_code)
     error.__cause__ = cause
     return error
+
+
+def _disabled_provider_error() -> AppError:
+    try:
+        _submission_capabilities(DisabledDisbursementAdapter())
+    except AppError as error:
+        return error
+    raise AssertionError("the disabled adapter must be refused")
 
 
 @pytest.fixture
@@ -66,6 +79,9 @@ def captured(monkeypatch) -> list[Exception]:
         (DisbursementUnavailableError("not configured"), True),
         (_app_error("PAYOUT_BATCH_AUTHORITY_CHANGED", 409), True),
         (_app_error("PAYOUT_AUTOMATIC_ACTOR_INVALID", 503), False),
+        (_app_error("PAYOUT_INSTRUCTION_CHANGED", 409), False),
+        (_app_error("PAYOUT_BATCH_CHANGED", 409), False),
+        (_app_error("DISBURSEMENT_PROVIDER_UNAVAILABLE", 503), True),
         (_app_error("DISBURSEMENT_POLL_FAILED", 502, PaystackOutcomeUnknownError("x")), True),
         (_app_error("DISBURSEMENT_POLL_FAILED", 502, ValueError("adapter bug")), False),
         (
@@ -161,6 +177,11 @@ def _raising(error: Exception):
             "PAYOUT_BATCH_AUTHORITY_CHANGED",
         ),
         (DBAPIError("select 1", {}, LockNotAvailableError()), False, "DBAPIError"),
+        # Stored instructions no longer match what was frozen: a 409, but never routine.
+        (_app_error("PAYOUT_INSTRUCTION_CHANGED", 409), True, "PAYOUT_INSTRUCTION_CHANGED"),
+        (_app_error("PAYOUT_BATCH_CHANGED", 409), True, "PAYOUT_BATCH_CHANGED"),
+        # The real refusal when no payout provider is switched on, every sweep.
+        (_disabled_provider_error(), False, "DISBURSEMENT_PROVIDER_UNAVAILABLE"),
     ],
 )
 def test_intent_sweep_reports_after_the_audit_row_and_keeps_counting(
@@ -564,12 +585,9 @@ def test_hourly_stuck_check_reports_adapter_bugs_but_not_a_payment_still_sending
     result, status = asyncio.run(exercise())
     assert result == {"selected": 1, "checked": 0, "unchanged": 1}
     assert status == "submitted"
-    if not reported:
-        assert captured == []
-    elif isinstance(error, ValueError):
-        # The poll wrapper turns it into DISBURSEMENT_POLL_FAILED; the cause decides.
-        (wrapped,) = captured
-        assert isinstance(wrapped, AppError) and wrapped.code == "DISBURSEMENT_POLL_FAILED"
-        assert wrapped.__cause__ is error
-    else:
-        assert captured == [error]
+    assert captured == ([error] if reported else [])
+    if reported:
+        # A ValueError reaches the job wrapped as DISBURSEMENT_POLL_FAILED; the
+        # report is the adapter's own error, so the log keeps the adapter frame.
+        frames = exception_diagnostic(captured[0])["frames"]
+        assert any(frame["function"] == "poll_line" for frame in frames)

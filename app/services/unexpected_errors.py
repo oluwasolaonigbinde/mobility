@@ -17,6 +17,10 @@ from app.db.integrity import database_sqlstate
 logger = logging.getLogger(__name__)
 
 _PROVIDER_ANSWERS = (PaystackError, DisbursementUnavailableError)
+# No payout provider is configured or it is switched off: a setting, not a fault.
+_PROVIDER_UNAVAILABLE = "DISBURSEMENT_PROVIDER_UNAVAILABLE"
+# Stored payout instructions no longer match what was frozen. Never a business refusal.
+_INTEGRITY_FAILURES = frozenset({"PAYOUT_INSTRUCTION_CHANGED", "PAYOUT_BATCH_CHANGED"})
 
 
 def is_expected_outcome(exc: Exception, *, expected_codes: frozenset[str] | None = None) -> bool:
@@ -31,17 +35,24 @@ def is_expected_outcome(exc: Exception, *, expected_codes: frozenset[str] | None
         return True
     if not isinstance(exc, AppError):
         return False
-    if isinstance(exc.__cause__, _PROVIDER_ANSWERS):
+    if isinstance(exc.__cause__, _PROVIDER_ANSWERS) or exc.code == _PROVIDER_UNAVAILABLE:
         return True
+    if exc.code in _INTEGRITY_FAILURES:
+        return False
     if expected_codes is not None:
         return exc.code in expected_codes
     return exc.status_code < 500
 
 
 def report_unexpected(exc: Exception, *, expected_codes: frozenset[str] | None = None) -> None:
-    """Never raises: reporting must not change what the job does next."""
+    """Never raises: reporting must not change what the job does next.
+
+    An `AppError` that wraps another error is reported as that error, so the
+    stack trace reaches the code that failed and not only the wrapper.
+    """
     try:
         if not is_expected_outcome(exc, expected_codes=expected_codes):
-            capture_exception(exc)
+            cause = exc.__cause__ if isinstance(exc, AppError) else None
+            capture_exception(cause if isinstance(cause, Exception) else exc)
     except Exception:
         logger.warning("event=error_report_unavailable")
