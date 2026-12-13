@@ -48,6 +48,11 @@ it("renders every contact field with the saved values and a save action", () => 
   expect(screen.getByLabelText("Billing email")).toHaveValue("billing@example.com");
   expect(screen.getByLabelText("Industry")).toHaveValue("");
   expect(screen.getByLabelText("Country code")).toHaveAttribute("maxlength", "2");
+  expect(screen.getByLabelText("Country code")).toHaveAttribute("pattern", "[A-Za-z]{2}");
+  expect(screen.getByLabelText("Country code")).toHaveAttribute(
+    "title",
+    "Two letters, for example NG",
+  );
   expect(screen.getByRole("button", { name: "Save company profile" })).toBeInTheDocument();
 });
 

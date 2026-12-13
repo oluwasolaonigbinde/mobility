@@ -76,6 +76,8 @@ export function CompanyProfileForm({
             name="address_country_code"
             label="Country code"
             maxLength={2}
+            pattern="[A-Za-z]{2}"
+            title="Two letters, for example NG"
             defaultValue={company.address_country_code ?? ""}
           />
           {readOnly ? null : (

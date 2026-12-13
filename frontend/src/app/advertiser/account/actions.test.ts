@@ -60,3 +60,16 @@ it("redirects with a fixed error code for a refusal, a busy backend or a transpo
   );
   expect(mocks.revalidatePath).not.toHaveBeenCalled();
 });
+
+it("says which details to check when the company details are refused", async () => {
+  mocks.patch.mockRejectedValue(
+    new ApiError(400, {
+      code: "INVALID_COMPANY_PROFILE",
+      message: "address_country_code must be a two-letter country code",
+    }),
+  );
+  await expect(updateCompanyAction(form())).rejects.toThrow(
+    "REDIRECT /advertiser/account?error=invalid",
+  );
+  expect(mocks.revalidatePath).not.toHaveBeenCalled();
+});
