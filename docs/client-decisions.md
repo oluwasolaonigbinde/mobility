@@ -502,8 +502,10 @@ a linked request receives a fixed reply atomically and is not auto-resolved.
 - If a refund was already sent from a payment that is later found not to have
   arrived, the advertiser is shown as owing that refund back. Staff recover it
   outside Cardvert.
-- After a cancellation where the advertiser is owed a refund or nothing was
-  paid, Cardvert refuses further payments on that campaign. A late online payment
+- After a cancellation where the advertiser is owed a refund, or where
+  nothing is held and production never started, the invoice closes with
+  nothing owed and Cardvert refuses further payments on that campaign
+  (owner, 13 Dec 2026; D206 / REQ-389). A late online payment
   is kept unassigned and shown to staff, who return it outside Cardvert and then
   mark it returned. After a cancellation once work had
   started, or on corporate credit, the advertiser can still see and pay any
@@ -522,6 +524,7 @@ C1). Money an advertiser paid on a prepaid campaign that is cancelled before it 
 records a refund from the campaign's Money tab in one step.
 
 **History:**
+- **2026-12-13** — Owner (D206 / REQ-389): the invoice of a prepaid campaign cancelled with nothing held and production never started closes with nothing owed, including when every payment was reversed first. Previously it stayed owing and payable whenever a quotation had been accepted.
 - **2026-12-03** — Client, via owner (REQ-346 round 3, D183): Operations decides a cancellation request, with Keep running as the second answer, and cancelling answers every open request. Previously the request sat in Customer Service's inbox, staff cancelled from the request thread with one linked request that was not closed, refunds still due appeared in no list, and a part payment on a campaign never paid in full was recorded as not refundable on cancellation, which left it in no list. Built in `e7627c9e`.
 - **2026-11-15** — Owner, 15 Nov 2026 (D164 / REQ-325): reversals now record whether the money is being returned or never arrived. Previously every reversal looked the same, so a bounce after a cancellation still left the frozen refund due and staff could record a refund of money never received. Cancelled campaigns could also take new payments. Built in `6299ef5f`, with review fixes in `ab68f4a0`, `c2b3693a` and `ed719ef3`.
 - **2026-11-03** — Plain-language preview instruction replaces the version-1 earlier-start consent with `advertiser-expedited-v2` and a new exact-wording hash (D153, REQ-288). The previous wording requested expedited production and described refund eligibility ending when it actually starts. The trigger remains actual production start; no migration or existing receipt rewrite.
