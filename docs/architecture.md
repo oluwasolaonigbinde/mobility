@@ -153,7 +153,7 @@ Every endpoint obeys all of these.
    replay returns the recorded batch. Apply the same pattern to any new
    retry-prone write.
 8. **Versioned computation.** Analytics, views, fraud and pay stamp a
-   `formula_version` (`route_analytics_v1`, `impressions_v1`,
+   `formula_version` (`route_analytics_v1`, `impressions_v2`,
    `fraud_assessment_v1`, `exposure_v1`, `payout_v4`). Changing a formula
    bumps its version; frozen history is never rescored.
 9. **Audit trail.** By default every mutation writes `audit_events` through

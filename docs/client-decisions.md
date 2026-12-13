@@ -969,9 +969,13 @@ Built locally in `f85ffbb8`; final integrated delivery review and merge remain p
 
 Areas sum complete Monday-Sunday weeks fully inside the range, labelled Full weeks only. All seven days must be closed; trips from released days are partitioned by exact touched-area set including touched none, and each nonempty partition needs three distinct cars. Retention gaps withhold per week. Area figures are trips and estimated views only. No cross-output reservation state. Whole-day windows only; scheduling/re-runs wait for closure and final/cancelled windows end after the terminal Lagos day. Dots use five-minute clock buckets and three-decimal coordinates after clipping, retaining delay, freshness and park-hide.
 
+**Owner, 13 Dec 2026 - D213 / REQ-390:** Estimated views use the Nigeria-time hour of the trip's start for the night factor (formula `impressions_v2`). Trips already estimated are estimated again under the new version; issued report files keep their numbers. Pay does not use estimated views.
+
 **History - 10 Nov 2026:** Supersedes D105/D107 threshold-only composition, amends D118 partial-today/cars and D124/D138/D145 dot precision. Threshold stays three. This is D56 technical differencing restoration only, conditional on verification; legal gates stay open. No frozen released cells. Old issued bytes retain numbers; queued reports at renderer upgrade may fail. Built in `9dc5c857`.
 
 **History - 13 Dec 2026:** Owner (pre-production audit, D211 / REQ-390): only an open fraud flag hides a day; a confirmed flag leaves just that trip out of the figures, and a weekly or final report checks its days are ready under the same lock that freezes its figures. Previously any open or confirmed flag hid the day for ever, which also stopped every later weekly and final report of that campaign.
+
+**History - 13 Dec 2026:** Owner (pre-production audit, D213 / REQ-390): the night factor of estimated views takes the trip's start hour in Nigeria time. Previously it took the UTC hour (`impressions_v1`), so a trip starting 05:00 to 05:59 Nigeria time counted as night and one starting 21:00 to 21:59 as evening.
 
 **20 October pilot additions (D121–124 / REQ-222–225):** Campaign assets show
 the current thumbnail, upload date, approval status and rejection reason,

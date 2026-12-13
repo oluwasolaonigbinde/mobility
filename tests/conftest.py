@@ -940,7 +940,7 @@ def create_test_impression_estimate(
     driver_profile_id: UUID,
     vehicle_id: UUID,
     traffic_density_profile_id: UUID | None = None,
-    formula_version: str = "impressions_v1",
+    formula_version: str = Settings.impression_formula_version,
     status: str = "estimated",
     estimated_impressions=0,
     estimated_at=None,

@@ -52,7 +52,7 @@ def test_settings_defaults_load() -> None:
     assert settings.route_replay_min_valid_pings == 10
     assert settings.route_replay_min_distance_m == 250.0
     assert settings.route_replay_max_evidence_matches == 10
-    assert settings.impression_formula_version == "impressions_v1"
+    assert settings.impression_formula_version == "impressions_v2"
     assert settings.impression_default_traffic_density_per_km == 120.0
     assert settings.impression_default_dwell_impressions_per_minute == 3.0
     assert settings.impression_high_fraud_multiplier == 0.25
@@ -327,7 +327,7 @@ ANALYTICS_FIXED_DEFAULTS = {
     "heatmap_min_trips_per_cell": 1,
     "impression_default_dwell_impressions_per_minute": 3.0,
     "impression_default_traffic_density_per_km": 120.0,
-    "impression_formula_version": "impressions_v1",
+    "impression_formula_version": "impressions_v2",
     "impression_high_fraud_multiplier": 0.25,
     "impression_insufficient_data_confidence": 0.1,
     "impression_low_fraud_multiplier": 0.9,

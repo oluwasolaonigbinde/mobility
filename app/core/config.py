@@ -280,7 +280,7 @@ class Settings(BaseSettings):
     route_replay_min_distance_m: ClassVar[float] = 250.0
     route_replay_max_evidence_matches: ClassVar[int] = 10
     fraud_assessment_formula_version: ClassVar[str] = "fraud_assessment_v1"
-    impression_formula_version: ClassVar[str] = "impressions_v1"
+    impression_formula_version: ClassVar[str] = "impressions_v2"
     impression_default_traffic_density_per_km: ClassVar[float] = 120.0
     impression_default_dwell_impressions_per_minute: ClassVar[float] = 3.0
     impression_high_fraud_multiplier: ClassVar[float] = 0.25
