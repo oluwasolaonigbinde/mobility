@@ -20,6 +20,9 @@ const icons = {
     circle: { cx: 12, cy: 12, r: 9 },
   },
   bell: { paths: ["M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9", "M10 21h4"], strokeWidth: 1.75 },
+  // The website's password eye button (components/ui/password-field.tsx).
+  eye: { paths: ["M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"], circle: { cx: 12, cy: 12, r: 3 } },
+  eyeOff: { paths: ["M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z", "M4 4l16 16"], circle: { cx: 12, cy: 12, r: 3 } },
 } as const satisfies Record<
   string,
   { paths: readonly string[]; circle?: { cx: number; cy: number; r: number }; strokeWidth?: number }
