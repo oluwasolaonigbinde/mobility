@@ -12,10 +12,13 @@ export function scrubClone(root: ParentNode): void {
   root.querySelectorAll<HTMLElement>(PRIVATE_SELECTOR).forEach((node) => {
     node.style.setProperty("visibility", "hidden", "important");
   });
-  root.querySelectorAll<HTMLInputElement>('input[type="password"]').forEach((input) => {
-    input.value = "";
-    input.setAttribute("value", "");
-  });
+  // A password the eye button is showing is `type="text"`; its marker still finds it.
+  root
+    .querySelectorAll<HTMLInputElement>('input[type="password"], input[data-password-input]')
+    .forEach((input) => {
+      input.value = "";
+      input.setAttribute("value", "");
+    });
 }
 
 /**

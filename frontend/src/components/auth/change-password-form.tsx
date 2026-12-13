@@ -3,7 +3,7 @@
 import { useActionState } from "react";
 import { changePasswordAction, type ChangePasswordState } from "@/lib/auth/change-password-action";
 import { Button } from "@/components/ui/button";
-import { Field } from "@/components/ui/field";
+import { PasswordField } from "@/components/ui/password-field";
 
 const initialState: ChangePasswordState = {};
 
@@ -11,26 +11,23 @@ export function ChangePasswordForm() {
   const [state, action, pending] = useActionState(changePasswordAction, initialState);
   return (
     <form action={action} className="flex flex-col gap-5" noValidate>
-      <Field
+      <PasswordField
         label="Current password"
         name="currentPassword"
-        type="password"
         autoComplete="current-password"
         required
         error={state.fieldErrors?.currentPassword}
       />
-      <Field
+      <PasswordField
         label="New password"
         name="newPassword"
-        type="password"
         autoComplete="new-password"
         required
         error={state.fieldErrors?.newPassword}
       />
-      <Field
+      <PasswordField
         label="Confirm new password"
         name="confirmPassword"
-        type="password"
         autoComplete="new-password"
         required
         error={state.fieldErrors?.confirmPassword}

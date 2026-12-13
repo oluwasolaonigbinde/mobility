@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useActionState } from "react";
 import { Button } from "@/components/ui/button";
-import { Field } from "@/components/ui/field";
+import { PasswordField } from "@/components/ui/password-field";
 import { completeDriverAccountSetupAction, type DriverAccountSetupState } from "./actions";
 
 const initialState: DriverAccountSetupState = {};
@@ -14,19 +14,17 @@ export function DriverAccountSetupForm({ token }: { token: string }) {
   return (
     <form action={action} className="flex flex-col gap-5" noValidate>
       {!state.done ? <input type="hidden" name="token" value={token} /> : null}
-      <Field
+      <PasswordField
         label="New password"
         name="new_password"
-        type="password"
         autoComplete="new-password"
         minLength={12}
         required
         disabled={Boolean(state.done)}
       />
-      <Field
+      <PasswordField
         label="Confirm new password"
         name="confirm_password"
-        type="password"
         autoComplete="new-password"
         minLength={12}
         required

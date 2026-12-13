@@ -3,7 +3,7 @@
 import { useRef, useState, useTransition } from "react";
 import { updateUserStatusAction } from "./actions";
 import type { components } from "@/lib/api/schema";
-import { Field } from "@/components/ui/field";
+import { PasswordField } from "@/components/ui/password-field";
 import { ConfirmationDialog } from "@/components/ui/confirmation-dialog";
 
 type UserStatus = components["schemas"]["UserStatus"];
@@ -92,10 +92,9 @@ export function UserStatusMenu({
           }}
           className="flex flex-col gap-2"
         >
-          <Field
+          <PasswordField
             label="Your current password"
             name="current_password"
-            type="password"
             required
             autoComplete="current-password"
             disabled={pending}

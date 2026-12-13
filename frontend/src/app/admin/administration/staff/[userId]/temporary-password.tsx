@@ -5,6 +5,7 @@ import { useRef, useState, useTransition } from "react";
 import { useToast } from "@/components/staff/toast";
 import { ConfirmationDialog } from "@/components/ui/confirmation-dialog";
 import { Field } from "@/components/ui/field";
+import { PasswordField } from "@/components/ui/password-field";
 import { setTemporaryPasswordAction } from "../../../users/actions";
 
 /** A Super Admin replaces another staff member's password (REQ-365). */
@@ -85,10 +86,9 @@ export function TemporaryPassword({ userId, name }: { userId: string; name: stri
           value={temporary}
           onChange={(event) => setTemporary(event.target.value)}
         />
-        <Field
+        <PasswordField
           label="Your password"
           name="current_password"
-          type="password"
           autoComplete="current-password"
           required
           value={password}
