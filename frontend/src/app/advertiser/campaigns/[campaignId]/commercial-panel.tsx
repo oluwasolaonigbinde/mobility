@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { startTransition, useActionState } from "react";
 import Link from "next/link";
 import { formatDate, formatMoney } from "@/lib/format";
 import type { components } from "@/lib/api/schema";
@@ -225,7 +225,15 @@ export function CommercialPanel({
           ) : null,
         )}
         {canRequestQuotation && !commercial.quote_request && !requestState.done ? (
-          <form action={requestAction} className="flex flex-col gap-3 sm:flex-row">
+          <form
+            className="flex flex-col gap-3 sm:flex-row"
+            onSubmit={(event) => {
+              // Submitting by hand stops React emptying the notes when the request is refused.
+              event.preventDefault();
+              const data = new FormData(event.currentTarget);
+              startTransition(() => requestAction(data));
+            }}
+          >
             <input type="hidden" name="campaign_id" value={campaignId} />
             <input
               name="notes"

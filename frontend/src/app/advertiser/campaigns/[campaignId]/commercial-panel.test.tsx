@@ -151,6 +151,21 @@ describe("CommercialPanel copy", () => {
     expect(submitted?.get("notes")).toBe("Four vehicle placement");
   });
 
+  it("keeps the typed notes when the quotation request is refused", async () => {
+    const user = userEvent.setup();
+    vi.mocked(requestQuoteAction).mockResolvedValueOnce({
+      error: "We couldn't send your request. Try again.",
+    });
+    render(<CommercialPanel campaignId={CAMPAIGN_ID} commercial={commercial()} />);
+    const notes = screen.getByLabelText("Quotation notes");
+    await user.type(notes, "Six vehicles from March");
+    await user.click(screen.getByRole("button", { name: "Request custom quotation" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "We couldn't send your request. Try again.",
+    );
+    expect(notes).toHaveValue("Six vehicles from March");
+  });
+
   it("tells the advertiser what happens after a quotation request", () => {
     render(
       <CommercialPanel

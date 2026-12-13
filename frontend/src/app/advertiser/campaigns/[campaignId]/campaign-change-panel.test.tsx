@@ -218,3 +218,30 @@ it("uses a plain campaign-change section name", () => {
   expect(screen.getByLabelText("Campaign changes")).toBeInTheDocument();
   expect(screen.queryByLabelText(/Governed/)).toBeNull();
 });
+
+it("keeps every typed value when the preview is refused", async () => {
+  mocks.preview.mockReset();
+  mocks.preview.mockResolvedValueOnce({ error: "Choose a future campaign date." });
+  const user = userEvent.setup();
+  render(
+    <CampaignChangePanel
+      campaignId={CAMPAIGN_ID}
+      clientRequestId={FIRST_REQUEST_ID}
+      currency="NGN"
+      requests={[]}
+    />,
+  );
+  await user.type(screen.getByLabelText("Total budget"), "250000");
+  await user.type(screen.getByLabelText("Daily budget"), "5000");
+  await user.type(screen.getByLabelText("New end, Nigeria time (WAT)"), "2020-01-01T10:00");
+  await user.type(screen.getByLabelText("Reason"), "Extend into the new year");
+  await user.click(screen.getByRole("button", { name: "Preview change" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("Choose a future campaign date.");
+  expect(screen.getByLabelText("Total budget")).toHaveValue("250000");
+  expect(screen.getByLabelText("Daily budget")).toHaveValue("5000");
+  expect(screen.getByLabelText("New end, Nigeria time (WAT)")).toHaveValue("2020-01-01T10:00");
+  expect(screen.getByLabelText("Reason")).toHaveValue("Extend into the new year");
+  const sent = mocks.preview.mock.calls[0]![1] as FormData;
+  expect(sent.get("budget_amount")).toBe("250000");
+  expect(sent.get("reason")).toBe("Extend into the new year");
+});
