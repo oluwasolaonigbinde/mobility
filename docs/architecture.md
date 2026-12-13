@@ -214,14 +214,14 @@ Next.js server.
   bad claims are 401 `INVALID_TOKEN`. No refresh tokens, no per-device
   sessions.
 - **Revocation.** `sv` (session version) is checked on every request.
-  Password change or reset, every real status change, global logout and
-  admin elevation rotate it in the same locked transaction.
+  Password change or reset, every real status change, a department change
+  and global logout rotate it in the same locked transaction.
 - **Accounts.** Roles are exactly `admin`, `advertiser`, `driver`. Every role
   must be ACTIVE to sign in or use a session (D162). Staff create advertiser
-  and staff logins; drivers enter through the public application. A login with
-  a company link or a driver record can't be changed to `admin` (409
-  `ROLE_CHANGE_NOT_ALLOWED`, D200). Admin-created
-  users must change their password first (403 `PASSWORD_CHANGE_REQUIRED`).
+  and staff logins; drivers enter through the public application. A login's
+  role is fixed at creation; the user-edit call has no role field (D218).
+  Admin-created users must change their password first (403
+  `PASSWORD_CHANGE_REQUIRED`).
   Passwords: argon2, minimum 12 characters, hashed off the event loop.
 - **Login limits (D45).** Redis per-account 5 per 15 minutes and per-IP 150
   per 5 minutes; global 250 per 5 minutes alerts only. Fail closed with 503
@@ -234,7 +234,7 @@ Next.js server.
   with `Annotated[User, staff(Capability.X)]`; a caller without one gets 403
   `FORBIDDEN_DEPARTMENT`. `tests/staff_capability_matrix.py` must list every
   staff route. Services recheck the exact capability on the locked actor row.
-  Nobody changes their own role, status or departments (D171); the last
+  Nobody changes their own status or departments (D171); the last
   active Super Admin cannot be removed (409 `LAST_SUPER_ADMIN`). `GET /me`
   carries `staff: {departments, capabilities}`; the frontend uses it only to
   choose menus. Staff logins are listed and counted by `GET /admin/users` (and

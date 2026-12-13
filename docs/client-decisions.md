@@ -195,7 +195,7 @@ the department that owns them (to Super Admin when that department has no
 active member); budget warnings go to all staff.
 A department change needs the Super Admin's password and signs the person out
 everywhere. The last active Super Admin can't be removed or suspended
-(D181). A staff member can't suspend, disable or change the role or departments
+(D181). A staff member can't suspend, disable or change the departments
 of their own login; another Super Admin must do it (D171, D181).
 The Compliance and Operations demo logins hold those departments; the other
 demo logins stay Super Admin until their workspaces are built (D182). The two
@@ -223,8 +223,9 @@ login, confirming with their own password; the person is signed out everywhere
 and must choose their own password at the next sign-in. It is not offered on
 the Super Admin's own login, on a login that is not active, or on a driver or
 advertiser login (D189, REQ-365).
-A company or driver login can't be turned into a staff login; staff logins
-are created as staff (owner, 12 Dec 2026; D200, REQ-380).
+A login's role is set when it is created and can't be changed. A person who
+needs a different kind of access gets a new login, with a different email
+address (owner, 13 Dec 2026; D218, REQ-392).
 
 The Finance and Customer Service demo logins hold those departments (D183);
 no demo login is Super Admin only because its workspace was not built. Every
@@ -233,6 +234,7 @@ payments received and the company record with its login email; only the
 owning department acts (D183).
 
 **History:**
+- **2026-12-13** — Owner (answers to the pre-production audit decision list, D218 / REQ-392): a login's role can't be changed at all; the user-edit call has no role field. Previously only a company or driver login was refused (D200), so a direct API call by a Super Admin could still turn a login with neither into a staff login; no screen offered it.
 - **2026-12-12** — Owner (pre-production audit, D200 / REQ-380): the server refuses turning a login with a company link or a driver record into a staff login. Previously a direct API call by a Super Admin could do it, leaving the company link or driver record on a staff login; no screen offered it. Built in `a498d5cc`.
 - **2026-12-08** — Owner (REQ-365, D189): a Super Admin can set a temporary password on another active staff login. Previously a staff member who forgot their password had only the emailed reset link, which does not work while email is not connected, and nobody could reset it for them. Built in `0c8e3cb7`.
 - **2026-12-04** — Owner, 4 Dec 2026, after testing the preview on a phone (REQ-354, D185): staff can no longer send an invite while the one already sent is still valid. Previously "Send invite" stayed under More while an invite waited, and sending again replaced it. Built in `4ffc0114`.

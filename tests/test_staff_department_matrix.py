@@ -287,9 +287,8 @@ def test_mixed_m2_update_user_by_target_and_field(
     _assert_department_refusal(
         patch(compliance, driver, {"full_name": "X", "status": "suspended"}), "com both"
     )
-    # Any change to a staff login, or to a role, is Super Admin's.
+    # Any change to a staff login is Super Admin's.
     _assert_department_refusal(patch(operations, colleague, {"full_name": "X"}), "staff name")
-    _assert_department_refusal(patch(operations, driver, {"role": "admin"}), "role")
     # An advertiser's name is Customer Service's; its status Super Admin's.
     _assert_department_refusal(patch(operations, advertiser, {"full_name": "X"}), "adv name")
     _assert_department_refusal(patch(service, advertiser, {"status": "suspended"}), "adv status")
