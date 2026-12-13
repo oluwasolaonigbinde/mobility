@@ -269,29 +269,29 @@ def test_cron_error_count_belongs_to_one_invocation(monkeypatch):
 
 
 def test_overlapping_cron_runs_keep_separate_error_counts(monkeypatch):
-    checkins: list[tuple[str, str]] = []
-
-    def capture(**values):
-        checkins.append((values["monitor_slug"], values["status"]))
-        return "synthetic-check-in"
-
-    monkeypatch.setattr(monitoring, "capture_checkin", capture)
-
     async def run():
-        both_running = asyncio.Event()
-        reported = asyncio.Event()
+        checkins: list[tuple[str, str]] = []
+        both_running, reported, quiet_checked_in = (asyncio.Event() for _ in range(3))
+
+        def capture(**values):
+            checkins.append((values["monitor_slug"], values["status"]))
+            if checkins[-1][0] == "cardvert-quiet-job" and checkins[-1][1] != "in_progress":
+                quiet_checked_in.set()
+            return "synthetic-check-in"
+
+        monkeypatch.setattr(monitoring, "capture_checkin", capture)
 
         async def reports_job(ctx):
             await both_running.wait()
             capture_exception(RuntimeError("synthetic caught failure"))
             reported.set()
+            # Stay open, with the error counted, until the other run checks in.
+            await quiet_checked_in.wait()
             return "reports"
 
         async def quiet_job(ctx):
             both_running.set()
-            # Still open while the other run reports and checks in.
             await reported.wait()
-            await asyncio.sleep(0)
             return "quiet"
 
         # arq starts every job in its own task.
@@ -300,13 +300,12 @@ def test_overlapping_cron_runs_keep_separate_error_counts(monkeypatch):
             asyncio.create_task(monitoring.monitored_cron(quiet_job, minute={0}).coroutine({})),
         )
         assert results == ["reports", "quiet"]
+        return checkins
 
-    asyncio.run(run())
-    assert sorted(checkins) == [
-        ("cardvert-quiet-job", "in_progress"),
+    # The quiet run checks in while the other run's count is still live.
+    assert asyncio.run(run())[2:] == [
         ("cardvert-quiet-job", "ok"),
         ("cardvert-reports-job", "error"),
-        ("cardvert-reports-job", "in_progress"),
     ]
 
 

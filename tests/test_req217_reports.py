@@ -715,7 +715,9 @@ def test_automatic_weekly_final_and_staff_rerun_share_one_report_object(
     asyncio.run(exercise())
 
 
-@pytest.mark.parametrize("fault", ["bug", "source_invalid", "lock_timeout", "artwork", "commit"])
+@pytest.mark.parametrize(
+    "fault", ["bug", "source_invalid", "lock_timeout", "artwork", "commit", "last_commit"]
+)
 def test_one_failing_campaign_does_not_hold_up_the_next_scheduled_report(
     db_sessionmaker, report_storage, settings, monkeypatch, fault
 ):
@@ -748,13 +750,19 @@ def test_one_failing_campaign_does_not_hold_up_the_next_scheduled_report(
         "artwork": AppError(
             "REPORT_ARTWORK_UNAVAILABLE", "Artwork preview is too large", status_code=409
         ),
-        # The first campaign's report builds, then its commit is lost.
+        # A campaign's report builds, then its commit is lost: the first
+        # campaign's, or the last one's (the walk must still move past it, or
+        # it would never wrap round to the earlier campaigns).
         "commit": RuntimeError("commit lost"),
+        "last_commit": RuntimeError("commit lost"),
     }
+    # Commit 1 is the page of campaign ids, 2 the first campaign, 3 the second.
+    lost_commit = {"commit": 2, "last_commit": 3}.get(fault)
+    built = first if fault == "last_commit" else second
     original = scheduling.load_cells
 
     async def load_cells(session, **kwargs):
-        if fault != "commit" and kwargs["campaign_id"] == first.id:
+        if lost_commit is None and kwargs["campaign_id"] == first.id:
             raise errors[fault]
         return await original(session, **kwargs)
 
@@ -777,25 +785,24 @@ def test_one_failing_campaign_does_not_hold_up_the_next_scheduled_report(
             )
             await session.commit()
         async with db_sessionmaker() as session:
-            if fault == "commit":
+            if lost_commit is not None:
                 commit, commits = session.commit, 0
 
-                async def lose_the_first_campaign_commit():
+                async def lose_one_commit():
                     nonlocal commits
                     commits += 1
-                    # 1 = the page of campaign ids, 2 = the first campaign.
-                    if commits == 2:
+                    if commits == lost_commit:
                         raise errors[fault]
                     await commit()
 
-                monkeypatch.setattr(session, "commit", lose_the_first_campaign_commit)
+                monkeypatch.setattr(session, "commit", lose_one_commit)
             created = await scheduling.discover_reports(
                 session, settings=settings, storage=report_storage, limit=10
             )
         assert created == 1
         async with db_sessionmaker() as session:
             reports = list(await session.scalars(select(CampaignReport)))
-            assert [report.campaign_id for report in reports] == [second.id]
+            assert [report.campaign_id for report in reports] == [built.id]
             assert await session.scalar(select(ReportScheduleCursor.campaign_id)) == second.id
             failures = list(
                 await session.scalars(
@@ -806,7 +813,8 @@ def test_one_failing_campaign_does_not_hold_up_the_next_scheduled_report(
             )
         audited = fault in {"source_invalid", "artwork"}
         assert failures == ([str(first.id)] if audited else [])
-        assert reported == ([errors[fault]] if fault in {"bug", "source_invalid", "commit"} else [])
+        loud = {"bug", "source_invalid", "commit", "last_commit"}
+        assert reported == ([errors[fault]] if fault in loud else [])
 
     asyncio.run(exercise())
 
