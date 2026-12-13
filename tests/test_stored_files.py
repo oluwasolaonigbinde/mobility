@@ -2,17 +2,21 @@ import asyncio
 import hashlib
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import pytest
 from conftest import (
     auth_headers,
+    create_test_campaign,
+    create_test_campaign_creative,
     create_test_driver_profile,
     create_test_organization,
     create_test_user,
 )
 from sqlalchemy import func, select
 
+import app.services.stored_object_deletions as stored_object_deletions
+import app.services.unexpected_errors as unexpected_errors
 from app.adapters.storage import (
     ObjectMetadata,
     PresignedGet,
@@ -23,7 +27,9 @@ from app.adapters.storage import (
     StorageUnavailable,
 )
 from app.api.v1.dependencies import get_storage_provider
+from app.jobs import file_lifecycle as file_lifecycle_jobs
 from app.models.audit import AuditEvent
+from app.models.campaign import CreativeStatus
 from app.models.organization import MembershipRole
 from app.models.stored_file import FileUploadIntent, StoredFile, StoredObjectDeletion
 from app.models.user import UserRole
@@ -952,6 +958,231 @@ def test_duplicate_workers_serialize_one_object_and_resume_provider_receipt(
             assert second is not None and second.state == "completed"
 
     asyncio.run(scenario())
+
+
+class RefusesKeys(FakeStorageProvider):
+    """Storage that is unavailable for some objects only."""
+
+    def __init__(self, *refused: str) -> None:
+        super().__init__()
+        self.refused = set(refused)
+
+    async def delete(self, object_key: str) -> None:
+        if object_key in self.refused:
+            raise StorageUnavailable("storage is unavailable")
+        await super().delete(object_key)
+
+
+def _queue_deletion(
+    maker, storage, name: str, *, stored_file_id=None, provider_deleted: bool = False
+) -> tuple[UUID, str]:
+    """One queued deletion (id, object key); optionally with the provider's
+    deletion receipt already recorded."""
+    storage_key = f"managed/synthetic/{name}"
+    storage.objects[storage_key] = ObjectMetadata(
+        object_key=storage_key,
+        size_bytes=68,
+        content_type="image/png",
+        checksum_sha256="c" * 64,
+    )
+
+    async def create() -> UUID:
+        async with maker() as session:
+            intent = await ensure_stored_object_deletion(
+                session,
+                storage_key=storage_key,
+                object_checksum_sha256="c" * 64,
+                reason=f"synthetic_{name}",
+                owner_type="synthetic_test",
+                owner_id=uuid4(),
+                organization_id=UUID("4fe55530-3d29-4d68-971e-42d66e34eb91"),
+                subject_user_id=None,
+                stored_file_id=stored_file_id,
+            )
+            await session.commit()
+            if provider_deleted:
+                await delete_stored_object(session, intent=intent, storage=storage)
+                assert intent.state == "provider_deleted"
+            return intent.id
+
+    return asyncio.run(create()), storage_key
+
+
+def _deletion_rows(maker, *ids: UUID) -> list[StoredObjectDeletion]:
+    async def read() -> list[StoredObjectDeletion]:
+        async with maker() as session:
+            rows = [await session.get(StoredObjectDeletion, row_id) for row_id in ids]
+            assert all(row is not None for row in rows)
+            return rows
+
+    return asyncio.run(read())
+
+
+def _run_deletion_job(monkeypatch, maker, settings, storage) -> dict[str, int]:
+    monkeypatch.setattr(file_lifecycle_jobs, "build_storage_provider", lambda _settings: storage)
+    return asyncio.run(
+        file_lifecycle_jobs.recover_stored_object_deletions(
+            {"settings": settings, "sessionmaker": maker}
+        )
+    )
+
+
+@pytest.fixture
+def reported_errors(monkeypatch) -> list[Exception]:
+    reported: list[Exception] = []
+    monkeypatch.setattr(unexpected_errors, "capture_exception", reported.append)
+    return reported
+
+
+def test_deletion_queue_continues_past_files_the_provider_refuses(
+    postgis_db_sessionmaker, settings, monkeypatch, reported_errors
+) -> None:
+    """REQ-382: files the provider will not delete no longer end the run. Each
+    is tried once per run and stays queued, the file behind them is deleted,
+    and the outage is reported once per run, not once per file."""
+    maker = postgis_db_sessionmaker
+    storage = RefusesKeys("managed/synthetic/refused-a", "managed/synthetic/refused-b")
+    refused_a, _ = _queue_deletion(maker, storage, "refused-a")
+    refused_b, _ = _queue_deletion(maker, storage, "refused-b")
+    deletable, deletable_key = _queue_deletion(maker, storage, "deletable")
+
+    result = _run_deletion_job(monkeypatch, maker, settings, storage)
+
+    assert result == {"completed": 1, "failed": 2}
+    assert storage.deleted == [deletable_key]
+    stuck_a, stuck_b, done = _deletion_rows(maker, refused_a, refused_b, deletable)
+    assert done.state == "completed"
+    for stuck in (stuck_a, stuck_b):
+        assert (stuck.state, stuck.attempts) == ("pending", 1)
+        assert stuck.last_error_code == "storage_unavailable"
+        assert stuck.provider_deleted_at is None
+    assert [getattr(error, "code", None) for error in reported_errors] == [
+        "FILE_STORAGE_UNAVAILABLE"
+    ]
+
+    again = _run_deletion_job(monkeypatch, maker, settings, storage)
+
+    assert again == {"completed": 0, "failed": 2}
+    assert [row.attempts for row in _deletion_rows(maker, refused_a, refused_b)] == [2, 2]
+    assert len(reported_errors) == 2
+
+
+def test_deletion_queue_reaches_rows_behind_one_that_cannot_be_finalised(
+    postgis_db_sessionmaker, settings, monkeypatch, reported_errors
+) -> None:
+    """REQ-382: a provider-deleted row whose file is still needed by another
+    record is looked at once per run, so the row behind it is finished."""
+    maker = postgis_db_sessionmaker
+    storage = FakeStorageProvider()
+    advertiser, organization = advertiser_with_org(maker, "still-referenced@example.com")
+    campaign = create_test_campaign(
+        maker, organization_id=organization.id, created_by_user_id=advertiser.id
+    )
+    creative = create_test_campaign_creative(
+        maker, campaign_id=campaign.id, creative_status=CreativeStatus.APPROVED
+    )
+    assert creative.stored_file_id is not None
+    stuck, _ = _queue_deletion(
+        maker,
+        storage,
+        "still-referenced",
+        stored_file_id=creative.stored_file_id,
+        provider_deleted=True,
+    )
+    behind, _ = _queue_deletion(maker, storage, "behind", provider_deleted=True)
+
+    result = _run_deletion_job(
+        monkeypatch, maker, settings.model_copy(update={"worker_sweep_batch_size": 2}), storage
+    )
+
+    assert result["completed"] == 1
+    assert result == {"completed": 1, "failed": 0}
+    waiting, finished = _deletion_rows(maker, stuck, behind)
+    assert (waiting.state, finished.state) == ("provider_deleted", "completed")
+    assert reported_errors == []
+
+    async def file_kept() -> bool:
+        async with maker() as session:
+            return await session.get(StoredFile, creative.stored_file_id) is not None
+
+    assert asyncio.run(file_kept())
+
+
+def test_deletion_queue_keeps_the_provider_receipt_when_finalisation_fails(
+    postgis_db_sessionmaker, settings, monkeypatch, reported_errors
+) -> None:
+    """REQ-382: when finalisation fails after the provider's deletion receipt
+    was committed, the receipt is kept and the partial finalisation undone;
+    the next row is still processed, and the next run finishes the row without
+    asking the provider again."""
+    maker = postgis_db_sessionmaker
+    storage = FakeStorageProvider()
+    first, first_key = _queue_deletion(maker, storage, "finalise-fails")
+    second, _ = _queue_deletion(maker, storage, "after-it")
+    real_finalize = stored_object_deletions.finalize_stored_object_deletion
+    error = RuntimeError("finalisation failed")
+    faults = [error]
+
+    async def finalize(session, *, intent, actor_user_id=None):
+        if intent.id == first and faults:
+            intent.state = "completed"
+            intent.completed_at = datetime.now(UTC)
+            await session.flush()
+            raise faults.pop()
+        return await real_finalize(session, intent=intent, actor_user_id=actor_user_id)
+
+    monkeypatch.setattr(stored_object_deletions, "finalize_stored_object_deletion", finalize)
+
+    result = _run_deletion_job(monkeypatch, maker, settings, storage)
+
+    assert result == {"completed": 1, "failed": 1}
+    assert reported_errors == [error]
+    kept, done = _deletion_rows(maker, first, second)
+    assert done.state == "completed"
+    assert (kept.state, kept.attempts) == ("provider_deleted", 1)
+    assert kept.provider_deleted_at is not None and kept.completed_at is None
+
+    again = _run_deletion_job(monkeypatch, maker, settings, storage)
+
+    assert again == {"completed": 1, "failed": 0}
+    (finished,) = _deletion_rows(maker, first)
+    assert (finished.state, finished.attempts) == ("completed", 1)
+    assert finished.provider_deleted_at == kept.provider_deleted_at
+    assert storage.deleted.count(first_key) == 1
+    assert reported_errors == [error]
+
+
+def test_deletion_queue_skips_a_row_another_worker_completed(
+    postgis_db_sessionmaker, settings, monkeypatch, reported_errors
+) -> None:
+    """REQ-382: after the receipt commit the row is read again under its lock;
+    if another worker completed it meanwhile it is left exactly as it is and
+    is not counted here."""
+    maker = postgis_db_sessionmaker
+    storage = FakeStorageProvider()
+    row_id, _ = _queue_deletion(maker, storage, "completed-elsewhere")
+    real_delete = stored_object_deletions.delete_stored_object
+    completed_elsewhere_at = datetime(2026, 1, 1, tzinfo=UTC)
+
+    async def delete(session, *, intent, storage):
+        await real_delete(session, intent=intent, storage=storage)
+        async with maker() as other:
+            row = await other.get(StoredObjectDeletion, row_id, with_for_update=True)
+            assert row is not None and row.state == "provider_deleted"
+            row.state = "completed"
+            row.completed_at = completed_elsewhere_at
+            await other.commit()
+
+    monkeypatch.setattr(stored_object_deletions, "delete_stored_object", delete)
+
+    result = _run_deletion_job(monkeypatch, maker, settings, storage)
+
+    assert result["completed"] == 0
+    assert result == {"completed": 0, "failed": 0}
+    (row,) = _deletion_rows(maker, row_id)
+    assert row.state == "completed"
+    assert row.completed_at == completed_elsewhere_at
+    assert reported_errors == []
 
 
 def test_storage_outage_creates_no_intent(db_client, db_sessionmaker, storage) -> None:
