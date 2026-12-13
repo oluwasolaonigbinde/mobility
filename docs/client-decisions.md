@@ -856,7 +856,7 @@ per-driver locks replace the system-wide fraud lock. An in-flight dispute reply
 defers the driver's automatic payment to a later run; held pay never becomes
 payable merely because a lock is busy. Built in `b62452ca` on master.
 
-**Current rule:** D114 retains only pay-changing flags (speed/stationary/gap/replay/exclusion/failed spot), open to confirmed/dismissed. Never auto-release flagged pay. Uploads that arrive after their own trip is closed (sealed or finally judged) apply before day pay calculation, otherwise audit/drop; an upload a trip's open End record is still waiting for is never dropped this way (D201); corrections remain explicit. D117 fixes seven-day target. Owner-approved 20 October 2026, REQ-210–218; implemented locally. See the REQ-210 verification receipt; full CI and merge remain pending.
+**Current rule:** D114 retains only pay-changing flags (speed/stationary/gap/replay/exclusion/failed spot), open to confirmed/dismissed. A speed flag is raised only from location points with reported accuracy of 75 m or better (D214). Never auto-release flagged pay. Uploads that arrive after their own trip is closed (sealed or finally judged) apply before day pay calculation, otherwise audit/drop; an upload a trip's open End record is still waiting for is never dropped this way (D201); corrections remain explicit. D117 fixes seven-day target. Owner-approved 20 October 2026, REQ-210–218; implemented locally. See the REQ-210 verification receipt; full CI and merge remain pending.
 
 **Flags after a campaign closes (owner, 8 December 2026; REQ-366, D190):** A
 trip flag on a cancelled or ended campaign stays in Compliance's review queue
@@ -871,6 +871,7 @@ seven-day review target and are never released automatically; unresolved cases
 escalate after day seven (Q22).
 
 **History:**
+- **2026-12-13** — Owner (pre-production audit, D214 / REQ-390): a speed flag counts only segments whose two points report 75 m accuracy or better, the limit pay already uses. Previously any two points implying more than 198 km/h raised it, whatever their accuracy, so one coarse fix (a tunnel, an indoor start) held the trip's pay.
 - **2026-12-08** — Owner (REQ-366, D190): trip flags on cancelled or ended campaigns stay queued and decidable. The 2 Dec rule (D182(k)) said they were not queued and a decision on them was refused; that was never built for trip flags and would have left their held pay undecided. Records only, nothing built.
 - **2026-11-03** — Delivery accepted on master. Built in `b62452ca`; full CI passed on `1a6d563f`. See the [acceptance evidence](../issues/testing/req271-ci-acceptance-2026-11-03.md).
 - **2026-10-20** — D117 supersedes operator provisioning and signed email receipts, using the client support number and fixed existing security values; REQ-216. The previous rule required a named approved operator and approval reference for live phone verification.

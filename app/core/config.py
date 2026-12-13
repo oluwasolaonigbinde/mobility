@@ -265,6 +265,8 @@ class Settings(BaseSettings):
     route_analytics_moving_speed_mps: ClassVar[float] = 1.0
     route_analytics_stationary_speed_mps: ClassVar[float] = 0.5
     route_analytics_impossible_speed_mps: ClassVar[float] = 55.0
+    # D214: a speed flag counts only segments whose two points report this accuracy or better.
+    route_analytics_speed_flag_max_accuracy_m: ClassVar[float] = 75.0
     route_analytics_max_ping_gap_seconds: ClassVar[int] = 900
     route_analytics_poor_accuracy_threshold_m: ClassVar[float] = 100.0
     route_analytics_poor_accuracy_ratio_threshold: ClassVar[float] = 0.5

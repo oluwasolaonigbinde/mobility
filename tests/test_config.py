@@ -343,6 +343,7 @@ ANALYTICS_FIXED_DEFAULTS = {
     "route_analytics_moving_speed_mps": 1.0,
     "route_analytics_poor_accuracy_ratio_threshold": 0.5,
     "route_analytics_poor_accuracy_threshold_m": 100.0,
+    "route_analytics_speed_flag_max_accuracy_m": 75.0,
     "route_analytics_stationary_ratio_threshold": 0.8,
     "route_analytics_stationary_speed_mps": 0.5,
     "route_replay_coordinate_precision": 5,
