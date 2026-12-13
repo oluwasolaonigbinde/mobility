@@ -99,15 +99,15 @@ def test_trusted_client_ip_uses_the_exact_frontend_and_edge_peers() -> None:
         services["api"]["environment"]["LOGIN_RATE_LIMIT_TRUSTED_PROXY_CIDRS"]
         == "10.255.254.10/32,10.255.254.20/32"
     )
-    # Registration believes only the edge (REQ-343 stage 5); the frontend stays
-    # untrusted, so website applicants keep its shared bucket.
+    # Registration believes the frontend and the edge (D177, D216): each website
+    # or app applicant is limited by their own address.
     assert (
         services["api"]["environment"]["DRIVER_REGISTRATION_RATE_LIMIT_TRUST_CLIENT_IP_HEADER"]
         == "true"
     )
     assert (
         services["api"]["environment"]["DRIVER_REGISTRATION_RATE_LIMIT_TRUSTED_PROXY_CIDRS"]
-        == "10.255.254.20/32"
+        == "10.255.254.10/32,10.255.254.20/32"
     )
     # Every other service on the private network keeps a dynamic address.
     assert all(

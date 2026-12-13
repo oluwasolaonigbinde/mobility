@@ -8,14 +8,25 @@ const mocks = vi.hoisted(() => ({
   client: vi.fn(),
   get: vi.fn(),
   post: vi.fn(),
+  relayed: vi.fn(),
 }));
 vi.mock("@/lib/auth/session", () => ({ getSessionToken: mocks.session }));
-vi.mock("@/lib/api/client", () => ({ createApiClient: mocks.client }));
+vi.mock("@/lib/api/client", () => ({
+  createApiClient: mocks.client,
+  createRelayedApiClient: mocks.relayed,
+}));
+vi.mock("next/headers", () => ({
+  headers: vi.fn(async () => new Headers({ "x-client-ip": "203.0.113.9" })),
+}));
+vi.mock("@/lib/env", () => ({
+  env: () => ({ LOGIN_RATE_LIMIT_RELAY_CLIENT_IP_HEADER: true }),
+}));
 
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.session.mockResolvedValue(undefined);
   mocks.client.mockReturnValue({ GET: mocks.get, POST: mocks.post });
+  mocks.relayed.mockReturnValue({ GET: mocks.get, POST: mocks.post });
 });
 
 it("makes the shared catalog public and uncacheable", async () => {
@@ -48,6 +59,9 @@ it.each(["resolved", "unavailable"])(
         body: JSON.stringify(payload),
       }),
     );
+    // The edge's visitor address is passed on: the bank check shares the
+    // per-visitor sign-up limit.
+    expect(mocks.relayed).toHaveBeenCalledWith(undefined, "203.0.113.9");
     expect(mocks.post).toHaveBeenCalledWith("/api/v1/auth/driver-onboarding/account-name", {
       body: payload,
     });

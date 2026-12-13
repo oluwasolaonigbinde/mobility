@@ -227,6 +227,11 @@ Next.js server.
   per 5 minutes; global 250 per 5 minutes alerts only. Fail closed with 503
   when Redis is down. `X-Client-IP` is believed only from the frontend
   (`10.255.254.10/32`) and the edge (`10.255.254.20/32`).
+- **Driver sign-up limits (D216).** Applications, link requests and bank
+  checks: Redis per visitor address 10 per hour and per email (or application)
+  3 per hour, failing closed. The website relays the edge's `X-Client-IP` and
+  the API believes it from the same two peers
+  (`DRIVER_REGISTRATION_RATE_LIMIT_TRUSTED_PROXY_CIDRS`).
 - **Staff departments (D181).** A staff login (role `admin`) holds departments
   in `users.staff_departments`: `super_admin`, `operations`, `compliance`,
   `finance`, `customer_service`. `app/core/staff_access.py` is the one table
@@ -641,8 +646,8 @@ contract (D15, D16, D25, D142, D143).
     403 `DRIVER_APP_ONLY` (after the password is proven, no session), and
     `get_current_user` refuses a non-driver bearer on every route.
   - **Trusted addresses.** The edge is `10.255.254.20`. Registration limits
-    trust `X-Client-IP` only from the edge
-    (`DRIVER_REGISTRATION_RATE_LIMIT_TRUSTED_PROXY_CIDRS=10.255.254.20/32`);
+    trust `X-Client-IP` from the website and the edge
+    (`DRIVER_REGISTRATION_RATE_LIMIT_TRUSTED_PROXY_CIDRS=10.255.254.10/32,10.255.254.20/32`, D216);
     `scripts/release_contract.py` requires exactly these values.
   - **Sessions.** The ordinary login and refresh (60-minute tokens, 12-hour
     cap). The token lives only in Android Keystore-backed storage; one

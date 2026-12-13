@@ -1188,8 +1188,10 @@ The API image defaults to two configurable workers (D45).
 - Drivers' assignment screens receive no staff notes or staff IDs.
 - Advertisers' review history, change requests and quote requests carry no staff IDs (owner, 12 Dec 2026; D199 / REQ-380).
 - The anonymous application-status-by-reference page no longer exists.
+- Website driver applications are limited per visitor (owner, 13 Dec 2026; D216 / REQ-391).
 
 **History:**
+- **2026-12-13** — Owner (pre-production audit, D216 / REQ-391): the ten-an-hour limit on website driver applications, link requests and bank checks counts each visitor's address. Previously every website visitor shared one count, so ten form posts an hour from anyone closed website sign-up for everyone. The three-an-hour limit per email and the sign-in limits are unchanged.
 - **2026-12-13** — Owner (pre-production audit, D162 / REQ-385): drivers' installation-photo history now follows D162. Previously a photo set that staff submitted for a driver showed the driver the staff user id, the staff device id and the set's notes data; drivers now receive none of these, and staff reads are unchanged. No screen showed them. Built in `9ee5a4ec`.
 - **2026-12-12** — Owner (pre-production audit, D199 / REQ-380): advertiser responses no longer carry staff user ids. Previously an advertiser's campaign and artwork review history named the staff login that approved or rejected, its change requests named the staff reviewer, and a quote request recorded by staff named that staff login. No screen showed them. Built in `56c0d491`.
 - **2026-11-13** — Owner, 13 Nov 2026 (D162–D163 / REQ-315–316, audit findings 4, 5, 8, 9, 10, N5, N9, N10). Previously only admins needed active status, so invited drivers with a password could work. Reset and account-setup tokens travelled in the query string. A public reference URL returned the masked NIN. Drivers received staff assignment notes and metadata. BFF path ids and error-banner text were passed through unchecked. Built in `a16ec79a` (REQ-315), `3de1959f` and `7363e7d0` (REQ-316).
