@@ -32,6 +32,7 @@ from app.models.organization import (
 from app.models.user import User, UserRole, UserStatus
 from app.services.audit import create_audit_event
 from app.services.email_templates import render_email_template
+from app.services.unexpected_errors import report_unexpected
 
 
 def public_action_url(settings: Settings, path: str) -> str:
@@ -523,6 +524,9 @@ logger = logging.getLogger(__name__)
 async def record_unexpected_email_failure(
     sessionmaker: async_sessionmaker[AsyncSession], *, notification_id: UUID, error: Exception
 ) -> None:
+    # Reported first so the report survives a failed audit write. Provider
+    # outages arrive as EmailSendError, handled before this point.
+    report_unexpected(error, expected_codes=frozenset())
     error_code = type(error).__name__
     logger.warning(
         "Email delivery item failed",

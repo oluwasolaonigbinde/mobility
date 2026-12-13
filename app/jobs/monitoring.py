@@ -7,6 +7,8 @@ from typing import Any
 from arq.cron import cron
 from sentry_sdk.crons import capture_checkin
 
+from app.core.observability import count_reported_errors
+
 logger = logging.getLogger(__name__)
 
 
@@ -43,12 +45,15 @@ def monitored_cron(coroutine: Any, **options: Any) -> Any:
                 "max_runtime": 60,
             },
         )
-        try:
-            result = await coroutine(ctx)
-        except BaseException:
-            _checkin(monitor_slug=slug, check_in_id=check_in_id, status="error")
-            raise
-        _checkin(monitor_slug=slug, check_in_id=check_in_id, status="ok")
+        with count_reported_errors() as reported:
+            try:
+                result = await coroutine(ctx)
+            except BaseException:
+                _checkin(monitor_slug=slug, check_in_id=check_in_id, status="error")
+                raise
+        # A run that caught and reported an unexpected error did not go well.
+        status = "error" if reported[0] else "ok"
+        _checkin(monitor_slug=slug, check_in_id=check_in_id, status=status)
         return result
 
     return cron(monitored, **options)

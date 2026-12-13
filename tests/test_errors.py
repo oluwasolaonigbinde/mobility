@@ -10,6 +10,7 @@ from app.core.config import Settings
 from app.core.errors import AppError
 from app.core.observability import (
     JsonLogFormatter,
+    SafeTextLogFormatter,
     redact_log_message,
     scrub_observability_value,
 )
@@ -369,6 +370,33 @@ def test_observability_scrubs_nested_and_free_form_person_contact_pii() -> None:
     assert "campaign-123" in formatted["message"]
     assert "sha256:email-abc123" in formatted["message"]
     assert "sha256:abc123" in formatted["message"]
+
+
+@pytest.mark.parametrize("formatter_class", [JsonLogFormatter, SafeTextLogFormatter])
+def test_job_log_keeps_record_ids_only_when_they_are_uuids(formatter_class) -> None:
+    ids = {
+        "campaign_id": "3f2b8c1e-6a4d-4e2f-9b7a-1c2d3e4f5a6b",
+        "intent_id": "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d",
+        "line_id": "11111111-2222-4333-8444-555555555555",
+        "notification_id": "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee",
+    }
+    formatter = formatter_class(service="worker", release_revision="revision-123")
+
+    def formatted(**extra) -> str:
+        record = logging.LogRecord("app.jobs", logging.WARNING, __file__, 1, "failed", (), None)
+        record.__dict__.update(extra)
+        return formatter.format(record)
+
+    kept = formatted(**ids, driver_name="Ada Lovelace")
+    for value in ids.values():
+        assert value in kept
+    assert "driver_name" not in kept and "Ada Lovelace" not in kept
+
+    # A value that is not a UUID is left out, whatever it holds.
+    for value in ("Ada Lovelace", "+234-801-234-5678", "ada@example.test", 42, None):
+        dropped = formatted(**dict.fromkeys(ids, value))
+        assert not any(name in dropped for name in ids)
+        assert not isinstance(value, str) or value not in dropped
 
 
 def test_r13_correction_handles_adversarial_contexts_and_unquoted_values() -> None:

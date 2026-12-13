@@ -598,6 +598,12 @@ def test_poll_matches_webhook_evidence_and_non_final_states_raise() -> None:
         poller, _ = transfers(RecordingTransport(response))
         with pytest.raises(ValueError):
             asyncio.run(poller.poll_line(provider_transfer_reference="TRF_synthetic0001"))
+    # A status that is not text is an unknown outcome (a quiet provider answer).
+    for status in (["success"], {"a": 1}):
+        response = ok({**transfer(reference="cvp_ref"), "status": status})
+        poller, _ = transfers(RecordingTransport(response))
+        with pytest.raises(PaystackOutcomeUnknownError):
+            asyncio.run(poller.poll_line(provider_transfer_reference="TRF_synthetic0001"))
 
 
 def test_failed_transfer_keeps_the_bank_reason_outside_the_fingerprint() -> None:

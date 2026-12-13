@@ -19,6 +19,7 @@ from app.services.campaign_reports import _request_lock, create_report
 from app.services.disclosure import _canonical_hash, after_day, load_cells, midnight
 from app.services.payout_rule_serialization import acquire_campaign_terms_lock, database_clock
 from app.services.report_authorization import REPORT_ACTOR_ID, require_report_operator
+from app.services.unexpected_errors import report_unexpected
 
 WEEK = timedelta(days=7)
 ELIGIBLE = ("active", "paused", "cancelled")
@@ -154,19 +155,19 @@ async def _discover_campaign_report(session, *, campaign_id, settings, storage) 
     due = next_due_window(aware(campaign.start_at), end, now, known)
     if not due:
         return 0
-    _, days = await load_cells(
-        session,
-        campaign_id=campaign.id,
-        start=midnight(campaign.start_at),
-        end=due[0],
-        settings=settings,
-        now=now,
-    )
-    if any(d.status == "not_ready" for d in days):
-        return 0
     request_id = uuid4()
     try:
         async with session.begin_nested():
+            _, days = await load_cells(
+                session,
+                campaign_id=campaign.id,
+                start=midnight(campaign.start_at),
+                end=due[0],
+                settings=settings,
+                now=now,
+            )
+            if any(d.status == "not_ready" for d in days):
+                return 0
             await create_report(
                 session,
                 actor_user_id=REPORT_ACTOR_ID,
@@ -181,6 +182,13 @@ async def _discover_campaign_report(session, *, campaign_id, settings, storage) 
                 now=now,
             )
     except (AppError, StorageError) as error:
+        if isinstance(error, AppError):
+            # Figures that disagree with their trip are a fault; other refusals
+            # below 500 (artwork, size) and storage outages are only audited.
+            report_unexpected(
+                error,
+                expected_codes=frozenset() if error.code == "REPORT_SOURCE_INVALID" else None,
+            )
         await create_audit_event(
             session,
             actor_user_id=REPORT_ACTOR_ID,
@@ -222,18 +230,35 @@ async def discover_reports(session, *, settings, storage, limit):
     await session.commit()
     created = 0
     for campaign_id in campaign_ids:
-        created += await _discover_campaign_report(
-            session, campaign_id=campaign_id, settings=settings, storage=storage
-        )
-        # Duplicate reports are excluded by the campaign key and the known
-        # periods it guards, so a concurrent sweep only repeats a no-op.
-        await session.execute(
-            update(ReportScheduleCursor)
-            .where(ReportScheduleCursor.name == "campaigns")
-            .values(campaign_id=campaign_id)
-        )
-        await session.commit()
+        try:
+            built = await _discover_campaign_report(
+                session, campaign_id=campaign_id, settings=settings, storage=storage
+            )
+            # The report and the cursor move commit together. Duplicate reports
+            # are excluded by the campaign key and the known periods it guards,
+            # so a concurrent sweep only repeats a no-op.
+            await _advance_cursor(session, campaign_id)
+            created += built
+        except Exception as exc:
+            # One campaign's fault, in its build or its commit, must not hold up
+            # the campaigns after it: drop its work and still move the walk on.
+            await session.rollback()
+            report_unexpected(exc)
+            try:
+                await _advance_cursor(session, campaign_id)
+            except Exception as cursor_exc:
+                await session.rollback()
+                report_unexpected(cursor_exc)
     return created
+
+
+async def _advance_cursor(session, campaign_id) -> None:
+    await session.execute(
+        update(ReportScheduleCursor)
+        .where(ReportScheduleCursor.name == "campaigns")
+        .values(campaign_id=campaign_id)
+    )
+    await session.commit()
 
 
 async def sweep_scheduled_reports(ctx):
