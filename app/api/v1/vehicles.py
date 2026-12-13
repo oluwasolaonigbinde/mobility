@@ -4,7 +4,12 @@ from uuid import UUID
 
 from fastapi import APIRouter, Query, status
 
-from app.api.v1.dependencies import DriverUserDependency, SessionDependency, staff
+from app.api.v1.dependencies import (
+    DriverUserDependency,
+    SessionDependency,
+    SettingsDependency,
+    staff,
+)
 from app.core.errors import AppError
 from app.core.staff_access import Capability
 from app.models.campaign_assignment import CampaignAssignment
@@ -261,14 +266,16 @@ async def admin_update_vehicle(
     payload: VehicleUpdate,
     current_user: Annotated[User, staff(Capability.DRIVERS_MANAGE)],
     session: SessionDependency,
+    settings: SettingsDependency,
 ) -> AdminVehicleRead:
-    # REQ-346 U11: recheck the capability under a lock in this transaction.
-    await require_active_admin(session, current_user.id, capability=Capability.DRIVERS_MANAGE)
+    # REQ-346 U11: update_vehicle rechecks the capability under a lock, after
+    # locking the staff and driver logins in id order (D219).
     vehicle, driver_profile, user, changed_fields = await update_vehicle(
         session,
         vehicle_id,
         payload,
         actor_user_id=current_user.id,
+        settings=settings,
     )
     await create_audit_event(
         session,

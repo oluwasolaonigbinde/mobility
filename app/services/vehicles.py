@@ -7,6 +7,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette import status
 
+from app.core.config import Settings
 from app.core.errors import AppError
 from app.models.driver import DriverProfile
 from app.models.driver_application import DriverApplication, DriverApplicationStatus
@@ -318,22 +319,35 @@ async def get_driver_vehicle(
 
 
 async def _lock_vehicle_with_driver(
-    session: AsyncSession, vehicle_id: UUID
+    session: AsyncSession, vehicle_id: UUID, *, actor_user_id: UUID
 ) -> tuple[Vehicle, DriverProfile, User, DriverApplication | None]:
-    """Read only ids, then take the locks in the driver status-change order
-    (application, eligibility lock, profile, car) and load the current rows, so
-    a change never acts on a car or driver read before a concurrent change."""
+    """Read only ids, then lock as a document review does: the staff and driver
+    logins in id order (rechecking the staff member's permission), the
+    application, the eligibility lock, the profile and the car; then load the
+    current rows, so a change never acts on a car or driver read before a
+    concurrent change, and a restore that sends a setup link cannot deadlock
+    with a review."""
+    from app.core.staff_access import Capability
+    from app.services.admin_authorization import require_active_admin
+    from app.services.users import _lock_users
     from app.services.vehicle_onboarding import acquire_work_eligibility_lock
 
-    driver_profile_id = await session.scalar(
-        select(Vehicle.driver_profile_id).where(Vehicle.id == vehicle_id)
-    )
-    if driver_profile_id is None:
+    ids = (
+        await session.execute(
+            select(Vehicle.driver_profile_id, DriverProfile.user_id)
+            .join(DriverProfile, Vehicle.driver_profile_id == DriverProfile.id)
+            .where(Vehicle.id == vehicle_id)
+        )
+    ).one_or_none()
+    if ids is None:
         raise AppError(
             "VEHICLE_NOT_FOUND",
             "Vehicle was not found",
             status_code=status.HTTP_404_NOT_FOUND,
         )
+    driver_profile_id, driver_user_id = ids
+    await _lock_users(session, {actor_user_id, driver_user_id})
+    await require_active_admin(session, actor_user_id, capability=Capability.DRIVERS_MANAGE)
     application = await session.scalar(
         select(DriverApplication)
         .where(DriverApplication.driver_profile_id == driver_profile_id)
@@ -369,6 +383,7 @@ async def _restore_vehicle(
     application: DriverApplication | None,
     *,
     actor_user_id: UUID,
+    settings: Settings,
 ) -> None:
     """D219: a suspended or retired car returns to waiting, then the one
     eligibility rule decides Active or Waiting for documents. A car already
@@ -398,6 +413,7 @@ async def _restore_vehicle(
             actor_user_id=actor_user_id,
             source_entity_type="vehicle",
             source_entity_id=vehicle.id,
+            settings=settings,
         )
     else:
         await reconcile_driver_work_eligibility(
@@ -411,9 +427,10 @@ async def update_vehicle(
     payload: VehicleUpdate,
     *,
     actor_user_id: UUID,
+    settings: Settings,
 ) -> tuple[Vehicle, DriverProfile, User, list[str]]:
     vehicle, driver_profile, user, application = await _lock_vehicle_with_driver(
-        session, vehicle_id
+        session, vehicle_id, actor_user_id=actor_user_id
     )
     update_values = payload.model_dump(exclude_unset=True)
     changed_fields = list(update_values)
@@ -468,6 +485,8 @@ async def update_vehicle(
             status_code=status.HTTP_409_CONFLICT,
         ) from exc
     if restore:
-        await _restore_vehicle(session, vehicle, application, actor_user_id=actor_user_id)
+        await _restore_vehicle(
+            session, vehicle, application, actor_user_id=actor_user_id, settings=settings
+        )
     await session.refresh(vehicle)
     return vehicle, driver_profile, user, changed_fields

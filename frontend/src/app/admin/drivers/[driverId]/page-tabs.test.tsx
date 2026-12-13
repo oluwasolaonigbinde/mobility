@@ -308,18 +308,28 @@ it("says the documents are unavailable when they cannot be read", async () => {
 
 it("offers Restore on a suspended or retired car and nothing on one waiting", async () => {
   setup(["drivers.manage"]);
+  mocks.routes["/api/v1/admin/drivers/{driver_profile_id}/documents"] = {
+    person_payee: { status: "approved" },
+    vehicles: [{ vehicle_id: "v3", submission_id: "s3", status: "pending_review" }],
+  };
   mocks.routes["/api/v1/admin/vehicles"] = {
     items: [
       { id: "v1", plate_number: "KJA-1", status: "suspended" },
       { id: "v2", plate_number: "KJA-2", status: "inactive", year: 2019 },
       { id: "v3", plate_number: "KJA-3", status: "pending" },
+      { id: "v4", plate_number: "KJA-4", status: "pending" },
     ],
-    total: 3,
+    total: 4,
   };
   await page({ tab: "cars" });
   const table = within(screen.getByRole("table", { name: "Cars" }));
   expect(table.getByText("Retired")).toBeVisible();
-  expect(table.getByText("In review")).toBeVisible();
+  // Waiting with documents sent reads "In review"; waiting with none, as after a Restore.
+  expect(within(table.getByText("KJA-3").closest("tr")!).getByText("In review")).toBeVisible();
+  expect(
+    within(table.getByText("KJA-4").closest("tr")!).getByText("Waiting for documents"),
+  ).toBeVisible();
+  expect(table.queryByRole("button", { name: /KJA-4/ })).toBeNull();
   expect(table.getByText("2019")).toBeVisible();
   expect(table.queryByRole("button", { name: /KJA-3/ })).toBeNull();
   expect(table.queryByRole("button", { name: /More actions/ })).toBeNull();

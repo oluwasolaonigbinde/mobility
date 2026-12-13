@@ -1123,6 +1123,7 @@ def test_postgres_car_restore_cannot_overwrite_a_concurrent_driver_suspension(
                         vehicle_id,
                         VehicleUpdate(status="active"),
                         actor_user_id=admin.id,
+                        settings=settings,
                     )
                     await session.commit()
                     return vehicle.status
@@ -1138,6 +1139,106 @@ def test_postgres_car_restore_cannot_overwrite_a_concurrent_driver_suspension(
         "pending",
         "suspended",
     )
+
+
+def test_postgres_restore_completing_an_application_locks_logins_first_and_sends_setup(
+    postgis_db_client, postgis_db_sessionmaker, settings
+) -> None:
+    """REQ-392 (D219): a restore that gives a pending application its last
+    approval approves it and sends the setup link (email on). It locks the staff
+    and applicant logins before the application, as a document review does, so
+    a review holding the applicant's login never deadlocks with it."""
+    from sqlalchemy import text
+
+    from app.models.driver_application import DriverAccountSetupToken
+    from app.models.notification import Notification
+    from app.schemas.vehicles import VehicleUpdate
+    from app.services.users import _lock_users
+    from app.services.vehicles import update_vehicle
+
+    client, maker = postgis_db_client, postgis_db_sessionmaker
+    token, application, admin = _approved_applicant(client, maker, settings, suffix="restore-app")
+    files = _seed_vehicle_files(maker, application=application, suffix="restore-app")
+    submitted = client.post(
+        "/api/v1/auth/driver-onboarding/vehicle", json=_vehicle_payload(token, files)
+    ).json()
+    vehicle_id = UUID(submitted["vehicle_id"])
+
+    async def set_person_status(value: str) -> None:
+        async with maker() as session:
+            person = await session.scalar(
+                select(DriverKycSubmission)
+                .where(DriverKycSubmission.driver_profile_id == application.driver_profile_id)
+                .order_by(DriverKycSubmission.version.desc())
+            )
+            person.status = value
+            await session.commit()
+
+    # The person's approval lapses before the car is approved, so the car's
+    # approval leaves the application pending; staff then suspend the car, and
+    # the person is approved again. (Stands in for expiry and a renewal review.)
+    asyncio.run(set_person_status("expired"))
+    _approve_vehicle(
+        client, maker, application=application, admin=admin, submitted=submitted, files=files
+    )
+    headers = auth_headers(client, admin.email, PASSWORD)
+    suspended = client.patch(
+        f"/api/v1/admin/vehicles/{vehicle_id}", headers=headers, json={"status": "suspended"}
+    )
+    assert suspended.status_code == 200, suspended.text
+    asyncio.run(set_person_status("approved"))
+
+    async def state() -> tuple[str, str, int, int]:
+        async with maker() as session:
+            loaded = await session.get(DriverApplication, application.id)
+            user = await session.get(User, application.user_id)
+            tokens = await session.scalar(
+                select(func.count(DriverAccountSetupToken.id)).where(
+                    DriverAccountSetupToken.application_id == application.id
+                )
+            )
+            notices = await session.scalar(
+                select(func.count(Notification.id)).where(
+                    Notification.recipient_user_id == application.user_id,
+                    Notification.type_key == "driver_account_setup_requested",
+                )
+            )
+            return loaded.status, user.status, int(tokens or 0), int(notices or 0)
+
+    assert asyncio.run(state()) == ("pending", "invited", 0, 0)
+
+    async def scenario() -> None:
+        async with maker() as review:
+            # A document review holds the applicant's login, then wants the application.
+            await _lock_users(review, {application.user_id})
+
+            async def restore() -> str:
+                async with maker() as session:
+                    await session.execute(text("SET LOCAL lock_timeout = '5s'"))
+                    vehicle, _, _, _ = await update_vehicle(
+                        session,
+                        vehicle_id,
+                        VehicleUpdate(status="active"),
+                        actor_user_id=admin.id,
+                        settings=settings,
+                    )
+                    await session.commit()
+                    return vehicle.status
+
+            contender = asyncio.create_task(restore())
+            await asyncio.sleep(0.3)
+            assert not contender.done()
+            # The restore must not already hold the application.
+            await review.execute(
+                select(DriverApplication.id)
+                .where(DriverApplication.id == application.id)
+                .with_for_update(nowait=True)
+            )
+            await review.commit()
+            assert await asyncio.wait_for(contender, timeout=10) == "active"
+
+    asyncio.run(scenario())
+    assert asyncio.run(state()) == ("approved", "invited", 1, 1)
 
 
 def test_vehicle_submission_and_decision_exact_retries_converge_changed_retries_conflict(
