@@ -14,7 +14,6 @@ from app.models.driver import DriverProfile
 from app.models.kyc import (
     DriverKycDocument,
     DriverKycSubmission,
-    KycSubmissionStatus,
     VehicleEvidenceDocument,
     VehicleEvidenceSubmission,
 )
@@ -22,21 +21,18 @@ from app.models.stored_file import StoredFile, StoredObjectDeletion
 from app.models.vehicle import Vehicle
 from app.services.admin_authorization import require_active_admin
 from app.services.audit import create_audit_event
-from app.services.data_lifecycle import subtract_calendar_months
 from app.services.stored_object_deletions import (
     _file_is_referenced,
     delete_stored_object,
     ensure_stored_object_deletion,
     finalize_stored_object_deletion,
+    kyc_retention_cutoff,
+    kyc_retention_due,
+    kyc_retention_start,
 )
 from app.services.vehicle_onboarding import acquire_work_eligibility_lock
 
-FILE_KYC_RETENTION_MONTHS = 6
 FILE_KYC_RETENTION_LOCK = 0x46494C454B5943
-TERMINAL_RETENTION_STATUSES = {
-    KycSubmissionStatus.REJECTED.value,
-    KycSubmissionStatus.EXPIRED.value,
-}
 REASON_PATTERN = re.compile(r"^[a-z][a-z0-9_]{2,63}$")
 
 
@@ -97,11 +93,10 @@ async def _candidate_ids(
             await session.scalars(
                 select(DriverKycSubmission.id)
                 .where(
-                    DriverKycSubmission.status.in_(TERMINAL_RETENTION_STATUSES),
-                    DriverKycSubmission.created_at < cutoff,
+                    kyc_retention_due(DriverKycSubmission, cutoff),
                     DriverKycSubmission.purged_at.is_(None),
                 )
-                .order_by(DriverKycSubmission.created_at, DriverKycSubmission.id)
+                .order_by(kyc_retention_start(DriverKycSubmission), DriverKycSubmission.id)
                 .limit(limit)
             )
         ).all()
@@ -114,12 +109,11 @@ async def _candidate_ids(
                 await session.scalars(
                     select(VehicleEvidenceSubmission.id)
                     .where(
-                        VehicleEvidenceSubmission.status.in_(TERMINAL_RETENTION_STATUSES),
-                        VehicleEvidenceSubmission.created_at < cutoff,
+                        kyc_retention_due(VehicleEvidenceSubmission, cutoff),
                         VehicleEvidenceSubmission.purged_at.is_(None),
                     )
                     .order_by(
-                        VehicleEvidenceSubmission.created_at,
+                        kyc_retention_start(VehicleEvidenceSubmission),
                         VehicleEvidenceSubmission.id,
                     )
                     .limit(remaining)
@@ -207,8 +201,7 @@ async def _purge_driver_submission(
         select(DriverKycSubmission)
         .where(
             DriverKycSubmission.id == submission_id,
-            DriverKycSubmission.status.in_(TERMINAL_RETENTION_STATUSES),
-            DriverKycSubmission.created_at < cutoff,
+            kyc_retention_due(DriverKycSubmission, cutoff),
             DriverKycSubmission.purged_at.is_(None),
         )
         .with_for_update()
@@ -314,8 +307,7 @@ async def _purge_vehicle_submission(
         select(VehicleEvidenceSubmission)
         .where(
             VehicleEvidenceSubmission.id == submission_id,
-            VehicleEvidenceSubmission.status.in_(TERMINAL_RETENTION_STATUSES),
-            VehicleEvidenceSubmission.created_at < cutoff,
+            kyc_retention_due(VehicleEvidenceSubmission, cutoff),
             VehicleEvidenceSubmission.purged_at.is_(None),
         )
         .with_for_update()
@@ -413,7 +405,7 @@ async def purge_terminal_file_kyc(  # noqa: C901
     if actor_user_id is not None:
         await require_active_admin(session, actor_user_id, capability=Capability.SYSTEM_TOOLS)
     now = now or datetime.now(UTC)
-    cutoff = subtract_calendar_months(now, FILE_KYC_RETENTION_MONTHS)
+    cutoff = kyc_retention_cutoff(now)
     driver_ids, vehicle_ids = await _candidate_ids(session, cutoff=cutoff, limit=limit)
     eligible = len(driver_ids) + len(vehicle_ids)
     if dry_run:

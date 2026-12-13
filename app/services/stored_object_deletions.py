@@ -19,9 +19,11 @@ from app.models.campaign import CampaignCreative
 from app.models.installation_evidence import InstallationEvidencePhoto
 from app.models.kyc import (
     DriverKycDocument,
+    DriverKycReviewDecision,
     DriverKycSubmission,
     KycSubmissionStatus,
     VehicleEvidenceDocument,
+    VehicleEvidenceReviewDecision,
     VehicleEvidenceSubmission,
 )
 from app.models.report_issuance import ReportArtifact
@@ -33,6 +35,7 @@ from app.models.stored_file import (
     UploadIntentStatus,
 )
 from app.services.audit import create_audit_event
+from app.services.data_lifecycle import subtract_calendar_months
 from app.services.unexpected_errors import report_unexpected
 
 logger = logging.getLogger(__name__)
@@ -41,6 +44,51 @@ _TERMINAL_KYC_STATUSES = {
     KycSubmissionStatus.REJECTED.value,
     KycSubmissionStatus.EXPIRED.value,
 }
+FILE_KYC_RETENTION_MONTHS = 6
+
+KycSubmissionModel = type[DriverKycSubmission] | type[VehicleEvidenceSubmission]
+
+
+def kyc_retention_cutoff(now: datetime) -> datetime:
+    return subtract_calendar_months(now, FILE_KYC_RETENTION_MONTHS)
+
+
+def kyc_retention_start(model: KycSubmissionModel):
+    """When a rejected or expired submission stopped being in use (D215): a
+    person submission's one decision; for a car, its latest decision, and for
+    an expiry the approval's own end date when that came first. No decision:
+    NULL, so the submission is kept."""
+    if model is DriverKycSubmission:
+        return (
+            select(DriverKycReviewDecision.created_at)
+            .where(DriverKycReviewDecision.submission_id == DriverKycSubmission.id)
+            .scalar_subquery()
+        )
+    decision = VehicleEvidenceReviewDecision
+    return (
+        select(
+            case(
+                (
+                    decision.decision == KycSubmissionStatus.EXPIRED.value,
+                    func.least(decision.valid_until, decision.created_at),
+                ),
+                else_=decision.created_at,
+            )
+        )
+        .where(decision.submission_id == VehicleEvidenceSubmission.id)
+        .order_by(decision.sequence.desc())
+        .limit(1)
+        .scalar_subquery()
+    )
+
+
+def kyc_retention_due(model: KycSubmissionModel, cutoff: datetime):
+    """The submission is rejected or expired and has been for the full
+    retention period."""
+    return and_(
+        model.status.in_(_TERMINAL_KYC_STATUSES),
+        kyc_retention_start(model) < cutoff,
+    )
 
 
 def _fingerprint(document: dict[str, str]) -> str:
@@ -126,16 +174,23 @@ async def delete_stored_object(
         "driver_kyc_submission": DriverKycSubmission,
         "vehicle_evidence_submission": VehicleEvidenceSubmission,
     }.get(intent.owner_type)
+    # Checked again here, on the clock as it is now, for every KYC object:
+    # a request already queued is held to the same six months (D215).
     if (
         owner_model is not None
         and await session.scalar(
-            select(owner_model.purged_at).where(owner_model.id == intent.owner_id)
+            select(owner_model.id).where(
+                owner_model.id == intent.owner_id,
+                owner_model.purged_at.is_not(None),
+                kyc_retention_due(owner_model, kyc_retention_cutoff(datetime.now(UTC))),
+            )
         )
         is None
     ):
         raise AppError(
             "KYC_RETENTION_AUTHORITY_REQUIRED",
-            "KYC payload retirement must commit before object deletion",
+            "KYC payload retirement must commit, and the retention period must end, "
+            "before object deletion",
             status_code=status.HTTP_409_CONFLICT,
         )
     retired_agreement = intent.owner_type == "retired_driver_agreement"
@@ -418,6 +473,9 @@ async def process_stored_object_deletions(
 ) -> int:
     """Work through the deletion queue, one row per transaction.
 
+    A KYC row waits until its submission's six-month retention period has
+    ended (D215).
+
     A row is looked at once per run at most. A row that fails is rolled back
     to its last commit (a provider deletion receipt already recorded is kept),
     added to `failed_ids` when the caller passes a list, and tried again by
@@ -427,6 +485,7 @@ async def process_stored_object_deletions(
     completed = 0
     seen: set[UUID] = set()
     reported: set[str] = set()
+    cutoff = kyc_retention_cutoff(datetime.now(UTC))
     for _ in range(limit):
         async with sessionmaker() as session:
             intent = await session.scalar(
@@ -449,6 +508,7 @@ async def process_stored_object_deletions(
                             .where(
                                 DriverKycSubmission.id == StoredObjectDeletion.owner_id,
                                 DriverKycSubmission.purged_at.is_not(None),
+                                kyc_retention_due(DriverKycSubmission, cutoff),
                             )
                             .exists(),
                         ),
@@ -458,6 +518,7 @@ async def process_stored_object_deletions(
                             .where(
                                 VehicleEvidenceSubmission.id == StoredObjectDeletion.owner_id,
                                 VehicleEvidenceSubmission.purged_at.is_not(None),
+                                kyc_retention_due(VehicleEvidenceSubmission, cutoff),
                             )
                             .exists(),
                         ),

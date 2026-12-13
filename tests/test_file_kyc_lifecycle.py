@@ -3,7 +3,12 @@ from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 import pytest
-from conftest import auth_headers, create_test_campaign, create_test_organization
+from conftest import (
+    auth_headers,
+    create_test_campaign,
+    create_test_organization,
+    create_test_vehicle,
+)
 from sqlalchemy import func, select
 from sqlalchemy.exc import DBAPIError
 from test_kyc import NIN, PASSWORD, _seed_driver_authority
@@ -16,7 +21,14 @@ from app.core.config import get_settings
 from app.core.errors import AppError
 from app.models.audit import AuditEvent
 from app.models.campaign import CampaignCreative
-from app.models.kyc import DriverKycDocument, DriverKycSubmission, KycSubmissionStatus
+from app.models.kyc import (
+    DriverKycDocument,
+    DriverKycReviewDecision,
+    DriverKycSubmission,
+    KycSubmissionStatus,
+    VehicleEvidenceReviewDecision,
+    VehicleEvidenceSubmission,
+)
 from app.models.stored_file import FileUploadIntent, StoredFile, StoredObjectDeletion
 from app.schemas.driver_onboarding import PersonPayeeRenewalCreate, PersonPayeeReviewDecisionCreate
 from app.services.driver_onboarding import (
@@ -24,7 +36,7 @@ from app.services.driver_onboarding import (
     submit_application_person_payee,
 )
 from app.services.file_kyc_lifecycle import purge_terminal_file_kyc
-from app.services.kyc import submit_driver_kyc
+from app.services.kyc import submit_driver_kyc, submit_vehicle_evidence
 from app.services.stored_object_deletions import process_stored_object_deletions
 
 
@@ -36,7 +48,11 @@ async def _create_terminal_submission(
     files,
     now,
     settings,
+    decided_by,
+    decided_at=None,
 ) -> DriverKycSubmission:
+    """A person submission rejected at `decided_at` (default 200 days before
+    `now`); the retention clock runs from that decision (D215)."""
     view = await submit_driver_kyc(
         session,
         actor_user_id=driver_id,
@@ -50,7 +66,20 @@ async def _create_terminal_submission(
         agreement_accepted=True,
     )
     view.submission.status = KycSubmissionStatus.REJECTED
-    view.submission.created_at = now - timedelta(days=200)
+    session.add(
+        DriverKycReviewDecision(
+            submission_id=view.submission.id,
+            client_request_id=uuid4(),
+            request_fingerprint="a" * 64,
+            decision="rejected",
+            reason_code="missing_evidence",
+            identity_match_confirmed=False,
+            bank_account_match_confirmed=False,
+            documents_readable_confirmed=False,
+            decided_by_user_id=decided_by,
+            created_at=decided_at or now - timedelta(days=200),
+        )
+    )
     await session.flush()
     return view.submission
 
@@ -58,33 +87,32 @@ async def _create_terminal_submission(
 def test_fixed_six_calendar_month_cutoff_preserves_time_and_month_end(
     db_sessionmaker, settings
 ) -> None:
+    """Rejected at 28 Feb 10:15: the cutoff for 31 Aug 10:15 is exactly that
+    moment (not 3 March), and 30 Aug clamps to the same 28 Feb cutoff."""
     admin, driver, _, bank_id, files = _seed_driver_authority(
         db_sessionmaker, suffix="retention-calendar-boundary"
     )
-    now = datetime(2026, 8, 31, 10, 15, tzinfo=UTC)
+    rejected_at = datetime(2026, 2, 28, 10, 15, tzinfo=UTC)
 
     async def exercise():
         async with db_sessionmaker() as session:
-            submission = await _create_terminal_submission(
+            await _create_terminal_submission(
                 session,
                 driver_id=driver.id,
                 bank_id=bank_id,
                 files=files,
-                now=now,
+                now=rejected_at,
                 settings=settings,
+                decided_by=admin.id,
+                decided_at=rejected_at,
             )
-            submission_id = submission.id
             await session.commit()
         eligible = []
-        for created_at in (
-            datetime(2026, 2, 28, 10, 14, 59, 999999, tzinfo=UTC),
-            datetime(2026, 2, 28, 10, 15, tzinfo=UTC),
-            datetime(2026, 3, 1, 10, 15, tzinfo=UTC),
+        for now in (
+            datetime(2026, 8, 31, 10, 15, 0, 1, tzinfo=UTC),
+            datetime(2026, 8, 31, 10, 15, tzinfo=UTC),
+            datetime(2026, 8, 30, 10, 15, tzinfo=UTC),
         ):
-            async with db_sessionmaker() as session:
-                submission = await session.get(DriverKycSubmission, submission_id)
-                submission.created_at = created_at
-                await session.commit()
             async with db_sessionmaker() as session:
                 result = await purge_terminal_file_kyc(
                     session,
@@ -120,6 +148,7 @@ def test_file_kyc_retention_is_dry_run_first_audited_and_removes_terminal_object
                 files=files,
                 now=now,
                 settings=settings,
+                decided_by=admin.id,
             )
             await session.commit()
             submission_id = submission.id
@@ -173,6 +202,10 @@ def test_shared_files_survive_old_rejected_version(
     db_sessionmaker,
     settings,
 ) -> None:
+    """Version 1 uploaded 200 days ago and rejected today; version 2 reuses its
+    files and is approved. Today nothing is eligible (the clock runs from the
+    rejection, D215). Six months later version 1 is purged and the shared files
+    and version 2 stay."""
     admin, driver, profile, bank_id, files = _seed_driver_authority(
         db_sessionmaker, suffix="retention-shared"
     )
@@ -231,30 +264,67 @@ def test_shared_files_survive_old_rejected_version(
             assert current.document_file_ids == {
                 name: files[name] for name in ("driver_license", "driver_photo")
             }
-            assert previous.created_at == now - timedelta(days=200)
+            current.submission.status = KycSubmissionStatus.APPROVED
+            session.add(
+                DriverKycReviewDecision(
+                    submission_id=current.submission.id,
+                    client_request_id=uuid4(),
+                    request_fingerprint="b" * 64,
+                    decision="approved",
+                    reason_code="complete_current_evidence",
+                    identity_match_confirmed=True,
+                    bank_account_match_confirmed=True,
+                    documents_readable_confirmed=True,
+                    decided_by_user_id=admin.id,
+                )
+            )
+            previous_id, current_id = previous.id, current.submission.id
             await session.commit()
+        runs = []
+        for moment in (now, now + timedelta(days=190)):
+            async with db_sessionmaker() as session:
+                runs.append(
+                    await purge_terminal_file_kyc(
+                        session,
+                        storage=storage,
+                        limit=10,
+                        dry_run=False,
+                        actor_user_id=admin.id,
+                        reason="synthetic_shared_file_retention",
+                        now=moment,
+                    )
+                )
+                await session.commit()
         async with db_sessionmaker() as session:
-            executed = await purge_terminal_file_kyc(
-                session,
-                storage=storage,
-                limit=10,
-                dry_run=False,
-                actor_user_id=admin.id,
-                reason="synthetic_shared_file_retention",
-                now=now,
-            )
-            await session.commit()
             remaining_files = int(await session.scalar(select(func.count(StoredFile.id))) or 0)
-            remaining_submissions = int(
-                await session.scalar(select(func.count(DriverKycSubmission.id))) or 0
+            purged = await session.get(DriverKycSubmission, previous_id)
+            approved = await session.get(DriverKycSubmission, current_id)
+            approved_documents = int(
+                await session.scalar(
+                    select(func.count(DriverKycDocument.id)).where(
+                        DriverKycDocument.submission_id == current_id
+                    )
+                )
+                or 0
             )
-        return executed, remaining_files, remaining_submissions
+            return (
+                runs,
+                remaining_files,
+                purged.purged_at is not None,
+                (approved.status, approved.purged_at, approved.encrypted_nin is not None),
+                approved_documents,
+            )
 
-    executed, remaining_files, remaining_submissions = asyncio.run(exercise())
-    assert executed.purged_submissions == 1
-    assert executed.purged_files == 0
+    runs, remaining_files, previous_purged, approved, approved_documents = asyncio.run(exercise())
+    assert [(run.eligible_submissions, run.purged_submissions) for run in runs] == [
+        (0, 0),
+        (1, 1),
+    ]
+    assert runs[1].purged_files == 0
+    assert previous_purged is True
+    assert approved == ("approved", None, True)
+    assert approved_documents == 2
     assert remaining_files == 5
-    assert remaining_submissions == 2
     assert storage.deleted == []
 
 
@@ -275,6 +345,7 @@ def test_storage_outage_preserves_retired_identity_and_durable_cleanup(db_sessio
                 files=files,
                 now=now,
                 settings=settings,
+                decided_by=admin.id,
             )
             await session.commit()
         async with db_sessionmaker() as session:
@@ -321,6 +392,7 @@ def test_mid_batch_storage_outage_is_idempotently_recoverable(db_sessionmaker, s
                 files=files,
                 now=now,
                 settings=settings,
+                decided_by=admin.id,
             )
             await session.commit()
 
@@ -393,6 +465,7 @@ def test_kill_after_external_delete_recovers_from_durable_intent(
                 files=files,
                 now=now,
                 settings=settings,
+                decided_by=admin.id,
             )
             await session.commit()
 
@@ -545,6 +618,7 @@ def test_postgres_retention_lock_prevents_concurrent_double_purge(
                 files=files,
                 now=now,
                 settings=settings,
+                decided_by=admin.id,
             )
             await seed_session.commit()
 
@@ -625,6 +699,7 @@ def test_postgres_deletion_intent_fences_concurrent_new_file_reference(
                 files=files,
                 now=now,
                 settings=settings,
+                decided_by=admin.id,
             )
             creative = CampaignCreative(
                 campaign_id=campaign.id,
@@ -707,6 +782,7 @@ def test_postgres_deletion_waits_for_prior_reference_then_skips_that_file(
                 files=files,
                 now=now,
                 settings=settings,
+                decided_by=admin.id,
             )
             creative = CampaignCreative(
                 campaign_id=campaign.id,
@@ -778,6 +854,7 @@ def test_kyc_retirement_keeps_deletion_pending_when_provider_versions_remain(
                 files=files,
                 now=now,
                 settings=settings,
+                decided_by=admin.id,
             )
             identity = submission.id
             await session.commit()
@@ -810,3 +887,240 @@ def test_kyc_retirement_keeps_deletion_pending_when_provider_versions_remain(
         )
 
     asyncio.run(exercise())
+
+
+async def _lapsed_car_submission(
+    session, *, admin_id, driver_id, vehicle_id, files, settings, now, approval_ended
+):
+    """A car uploaded and approved twelve months ago whose approval ended at
+    `approval_ended`; the expiry sweep wrote its `expired` decision today."""
+    view = await submit_vehicle_evidence(
+        session,
+        actor_user_id=driver_id,
+        vehicle_id=vehicle_id,
+        client_request_id=uuid4(),
+        document_file_ids={
+            key: files[key] for key in ("registration", "insurance", "vehicle_photo")
+        },
+        settings=settings,
+    )
+    submission = view.submission
+    submission.created_at = now - timedelta(days=365)
+    submission.status = KycSubmissionStatus.EXPIRED
+    for sequence, decision in ((1, "approved"), (2, "expired")):
+        approved = decision == "approved"
+        session.add(
+            VehicleEvidenceReviewDecision(
+                submission_id=submission.id,
+                sequence=sequence,
+                client_request_id=uuid4(),
+                request_fingerprint=f"{sequence}" * 64,
+                decision=decision,
+                reason_code="complete_current_evidence" if approved else "expired_evidence",
+                owner_match_confirmed=approved,
+                vehicle_identity_confirmed=approved,
+                roadworthy_confirmed=approved,
+                pilot_car_confirmed=approved,
+                documents_readable_confirmed=approved,
+                valid_until=approval_ended,
+                decided_by_user_id=admin_id if approved else None,
+                **({"created_at": now - timedelta(days=365)} if approved else {}),
+            )
+        )
+        await session.flush()
+    return submission.id
+
+
+def test_car_retention_runs_from_the_approval_end_not_upload_or_the_late_sweep(
+    db_sessionmaker, settings
+) -> None:
+    """D215: a car's clock starts when its approval really ended. Ended
+    yesterday: kept, though uploaded a year ago. Ended seven months ago but
+    only swept today: purged."""
+    now = datetime.now(UTC)
+    ended = {"yesterday": now - timedelta(days=1), "seven-months": now - timedelta(days=213)}
+    seeded = {}
+    for label in ended:
+        admin, driver, profile, _, files = _seed_driver_authority(
+            db_sessionmaker, suffix=f"retention-car-{label}"
+        )
+        vehicle = create_test_vehicle(
+            db_sessionmaker,
+            driver_profile_id=profile.id,
+            plate_number="LAP-001" if label == "yesterday" else "LAP-007",
+        )
+        seeded[label] = admin, driver, vehicle, files
+
+    async def exercise():
+        submissions = {}
+        for label, approval_ended in ended.items():
+            admin, driver, vehicle, files = seeded[label]
+            async with db_sessionmaker() as session:
+                submissions[label] = await _lapsed_car_submission(
+                    session,
+                    admin_id=admin.id,
+                    driver_id=driver.id,
+                    vehicle_id=vehicle.id,
+                    files=files,
+                    settings=settings,
+                    now=now,
+                    approval_ended=approval_ended,
+                )
+                await session.commit()
+        results = []
+        for dry_run in (True, False):
+            async with db_sessionmaker() as session:
+                results.append(
+                    await purge_terminal_file_kyc(
+                        session,
+                        storage=FakeStorageProvider(),
+                        limit=10,
+                        dry_run=dry_run,
+                        actor_user_id=admin.id,
+                        reason="synthetic_car_retention",
+                        now=now,
+                    )
+                )
+                await session.commit()
+        async with db_sessionmaker() as session:
+            purged = {
+                label: (await session.get(VehicleEvidenceSubmission, identity)).purged_at
+                is not None
+                for label, identity in submissions.items()
+            }
+        return results, purged
+
+    (planned, executed), purged = asyncio.run(exercise())
+    assert planned.eligible_submissions == 1
+    assert (executed.purged_submissions, executed.purged_files) == (1, 3)
+    assert purged == {"yesterday": False, "seven-months": True}
+
+
+def test_approved_person_with_an_old_expired_licence_is_never_purged(
+    db_sessionmaker, settings
+) -> None:
+    """An approved submission stays out of the purge even when its licence's
+    recorded expiry date passed eight months ago (S-1 changes only the clock of
+    rejected or expired submissions)."""
+    admin, driver, _, bank_id, files = _seed_driver_authority(
+        db_sessionmaker, suffix="retention-approved-expired-licence"
+    )
+    now = datetime.now(UTC)
+
+    async def exercise():
+        async with db_sessionmaker() as session:
+            view = await submit_driver_kyc(
+                session,
+                actor_user_id=driver.id,
+                client_request_id=uuid4(),
+                nin=NIN,
+                bank_account_version_id=bank_id,
+                document_file_ids={
+                    name: files[name] for name in ("driver_license", "driver_photo")
+                },
+                crypto=EnvelopeCryptoProvider(keys={1: bytes(range(32))}, active_key_version=1),
+                settings=settings,
+                agreement_version="1",
+                agreement_accepted=True,
+            )
+            view.submission.created_at = now - timedelta(days=400)
+            view.submission.status = KycSubmissionStatus.APPROVED
+            licence_expired = (now - timedelta(days=245)).date().isoformat()
+            session.add(
+                DriverKycReviewDecision(
+                    submission_id=view.submission.id,
+                    client_request_id=uuid4(),
+                    request_fingerprint="c" * 64,
+                    decision="approved",
+                    reason_code="complete_current_evidence",
+                    identity_match_confirmed=True,
+                    bank_account_match_confirmed=True,
+                    documents_readable_confirmed=True,
+                    decided_by_user_id=admin.id,
+                    document_reviews={
+                        "driver_license": {"status": "accepted", "expires_on": licence_expired}
+                    },
+                    created_at=now - timedelta(days=400),
+                )
+            )
+            identity = view.submission.id
+            await session.commit()
+        async with db_sessionmaker() as session:
+            result = await purge_terminal_file_kyc(
+                session,
+                storage=FakeStorageProvider(),
+                limit=10,
+                dry_run=False,
+                actor_user_id=admin.id,
+                reason="synthetic_approved_retention",
+                now=now,
+            )
+            await session.commit()
+            kept = await session.get(DriverKycSubmission, identity)
+            documents = int(
+                await session.scalar(
+                    select(func.count(DriverKycDocument.id)).where(
+                        DriverKycDocument.submission_id == identity
+                    )
+                )
+                or 0
+            )
+            return result.eligible_submissions, kept.purged_at, documents
+
+    assert asyncio.run(exercise()) == (0, None, 2)
+
+
+def test_recovery_never_deletes_a_queued_identity_file_before_its_six_months(
+    db_sessionmaker, settings
+) -> None:
+    """A deletion request committed for a person submission uploaded 200 days
+    ago but rejected yesterday (as the old upload clock allowed) is not sent to
+    storage by the inline purge or by the recovery job: the six-month check
+    from the rejection runs again immediately before every KYC object delete."""
+    admin, driver, _, bank_id, files = _seed_driver_authority(
+        db_sessionmaker, suffix="retention-queued-early"
+    )
+    storage = FakeStorageProvider()
+    now = datetime.now(UTC)
+
+    async def exercise():
+        async with db_sessionmaker() as session:
+            submission = await _create_terminal_submission(
+                session,
+                driver_id=driver.id,
+                bank_id=bank_id,
+                files=files,
+                now=now,
+                settings=settings,
+                decided_by=admin.id,
+                decided_at=now - timedelta(days=1),
+            )
+            submission.created_at = now - timedelta(days=200)
+            await session.commit()
+        # A run whose clock is wrong commits the deletion requests; storage is
+        # contacted only after the commit, and the real-time check refuses it.
+        async with db_sessionmaker() as session:
+            with pytest.raises(AppError) as refused:
+                await purge_terminal_file_kyc(
+                    session,
+                    storage=storage,
+                    limit=10,
+                    dry_run=False,
+                    actor_user_id=admin.id,
+                    reason="synthetic_early_queue",
+                    now=now + timedelta(days=190),
+                )
+            assert refused.value.code == "KYC_RETENTION_AUTHORITY_REQUIRED"
+            await session.rollback()
+        failed: list = []
+        completed = await process_stored_object_deletions(
+            db_sessionmaker, storage=storage, limit=10, failed_ids=failed
+        )
+        async with db_sessionmaker() as session:
+            states = sorted(await session.scalars(select(StoredObjectDeletion.state)))
+        return completed, failed, states
+
+    completed, failed, states = asyncio.run(exercise())
+    assert storage.deleted == []
+    assert (completed, failed) == (0, [])
+    assert states == ["pending", "pending"]

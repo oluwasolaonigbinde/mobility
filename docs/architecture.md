@@ -513,8 +513,9 @@ feature is missing, add a row.
 - **Reads.** Purpose-scoped, authorized and audited; artwork and photo previews
   load through the app, not from the storage origin.
 - **KYC.** Identity and bank identifiers are encrypted through the crypto port
-  (D17). Terminal KYC files are kept six calendar months, then deleted with
-  evidence (D119).
+  (D17). Terminal KYC files are kept six calendar months from the rejection
+  or the approval's real end, then deleted with evidence (D119, D215); the
+  deletion worker checks that period again before each KYC object.
 - New creatives bind one tenant-owned, purpose-matched clean stored file; a
   legacy `asset_url` cannot authorize an offer or activation.
 

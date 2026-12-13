@@ -779,8 +779,10 @@ POST /api/v1/admin/operations/file-kyc-retention
 {"dry_run":true,"reason":"approved_retention_review_reference"}
 ```
 
-Only rejected or expired submissions older than the six-calendar-month cutoff are
-eligible. Pending and approved submissions remain untouched. The worker uses
+Only rejected or expired submissions whose rejection, or whose approval's own end
+date, is older than the six-calendar-month cutoff are eligible (D215); upload time
+does not count. The deletion worker checks the same cutoff again before deleting
+each KYC object, so a receipt queued too early waits. Pending and approved submissions remain untouched. The worker uses
 the same boundary once daily; without the setting it records
 `policy_configured=false` and deletes nothing. Execution commits payload clearing,
 document detachment, redacted audit authority and object-deletion receipts before
