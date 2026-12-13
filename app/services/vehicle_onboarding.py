@@ -3,13 +3,28 @@ import json
 from dataclasses import dataclass
 from datetime import UTC, datetime, time, timedelta
 from typing import Any
+from typing import cast as cast_type
 from uuid import UUID, uuid4
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import func, select, text
+from sqlalchemy import (
+    Date,
+    DateTime,
+    and_,
+    case,
+    cast,
+    exists,
+    func,
+    literal,
+    null,
+    or_,
+    select,
+    text,
+)
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
+from sqlalchemy.sql.elements import ColumnElement
 from starlette import status
 
 from app.core.config import Settings
@@ -36,6 +51,8 @@ from app.schemas.driver_onboarding import (
     ApplicantVehicleSubmissionCreate,
     VehicleReviewDecisionCreate,
 )
+from app.schemas.drivers import DriverWorkBlock
+from app.schemas.vehicles import VehicleWorkBlock
 from app.services.audit import create_audit_event
 from app.services.driver_applications import (
     application_from_access_token,
@@ -148,7 +165,11 @@ def _snapshot_matches(vehicle: Vehicle, submission: VehicleEvidenceSubmission) -
 
 
 async def _current_person_payee_approved(
-    session: AsyncSession, *, driver_profile_id: UUID, lock: bool
+    session: AsyncSession,
+    *,
+    driver_profile_id: UUID,
+    lock: bool,
+    now: datetime | None = None,
 ) -> bool:
     query = (
         select(DriverKycSubmission)
@@ -176,7 +197,9 @@ async def _current_person_payee_approved(
     from app.services.document_reviews import document_outcomes
 
     current_documents = document_outcomes(
-        decision, decision.document_reviews if decision else {}, await database_clock(session)
+        decision,
+        decision.document_reviews if decision else {},
+        now or await database_clock(session),
     )
     return (
         decision is not None
@@ -206,7 +229,11 @@ async def _vehicle_approved(
 async def reconcile_driver_work_eligibility(
     session: AsyncSession, *, driver_profile_id: UUID, now: datetime | None = None
 ) -> bool:
-    """Project current applicant approvals into the existing work-gate statuses."""
+    """Project current car approvals into car statuses and return whether the
+    driver's approvals are current: ID and bank details, and an approved active
+    car. It never changes the driver's standing (D221): reconcile_application_approval
+    alone makes a driver Active for the first time, and nothing makes an approved
+    driver Waiting again."""
 
     await acquire_work_eligibility_lock(session, driver_profile_id=driver_profile_id)
     profile = await session.scalar(
@@ -216,7 +243,7 @@ async def reconcile_driver_work_eligibility(
         raise RuntimeError("Driver profile authority disappeared")
     now = now or await database_clock(session)
     person_approved = await _current_person_payee_approved(
-        session, driver_profile_id=profile.id, lock=True
+        session, driver_profile_id=profile.id, lock=True, now=now
     )
     vehicles = list(
         (
@@ -236,35 +263,36 @@ async def reconcile_driver_work_eligibility(
         has_active_vehicle = has_active_vehicle or (
             approved and vehicle.status == VehicleStatus.ACTIVE.value
         )
-    eligible = person_approved and has_active_vehicle
-    if profile.onboarding_status not in {
-        DriverOnboardingStatus.SUSPENDED.value,
-        DriverOnboardingStatus.REJECTED.value,
-    }:
-        profile.onboarding_status = (
-            DriverOnboardingStatus.ACTIVE.value
-            if eligible
-            else DriverOnboardingStatus.PENDING.value
-        )
     await session.flush()
-    return eligible and profile.onboarding_status == DriverOnboardingStatus.ACTIVE.value
+    return person_approved and has_active_vehicle
 
 
 async def reconcile_application_approval(
     session: AsyncSession,
     *,
-    application: DriverApplication,
+    application: DriverApplication | None,
+    driver_profile_id: UUID,
     actor_user_id: UUID,
     source_entity_type: str,
     source_entity_id: UUID,
     settings: Settings | None = None,
 ) -> None:
-    """Converge a locked application using current approvals, including exact
-    retries. The decision that approves it also sends the account setup link,
-    once (a retry finds the application already approved and sends nothing)."""
-    if await reconcile_driver_work_eligibility(
-        session, driver_profile_id=application.driver_profile_id
-    ) and await terminalize_driver_application(
+    """The one writer of a driver's first Active (D221). Every review, restore or
+    hand activation that can complete the approvals calls it. When they are
+    current and the driver is Waiting: a pending application is approved, the
+    driver becomes Active and the account setup link is sent, together; a driver
+    with no application (demo seeds) becomes Active. Otherwise nothing changes,
+    so an exact retry converges and sends nothing."""
+    if not await reconcile_driver_work_eligibility(session, driver_profile_id=driver_profile_id):
+        return
+    profile = await session.get(DriverProfile, driver_profile_id)
+    if profile is None or profile.onboarding_status != DriverOnboardingStatus.PENDING.value:
+        return
+    if application is None:
+        profile.onboarding_status = DriverOnboardingStatus.ACTIVE.value
+        await session.flush()
+        return
+    if not await terminalize_driver_application(
         session,
         application=application,
         terminal_status=DriverApplicationStatus.APPROVED,
@@ -272,15 +300,36 @@ async def reconcile_application_approval(
         source_entity_type=source_entity_type,
         source_entity_id=source_entity_id,
     ):
-        from app.core.config import get_settings
-        from app.services.driver_account_setup import send_account_setup_on_approval
+        return
+    profile.onboarding_status = DriverOnboardingStatus.ACTIVE.value
+    await session.flush()
+    from app.core.config import get_settings
+    from app.services.driver_account_setup import send_account_setup_on_approval
 
-        await send_account_setup_on_approval(
-            session,
-            application=application,
-            reviewer_user_id=actor_user_id,
-            settings=settings or get_settings(),
+    await send_account_setup_on_approval(
+        session,
+        application=application,
+        reviewer_user_id=actor_user_id,
+        settings=settings or get_settings(),
+    )
+
+
+async def has_review_record(session: AsyncSession, *, driver_profile_id: UUID) -> bool:
+    """A driver enters document review with an application or a first ID
+    submission. Only demo seed drivers have neither: they work on their standing
+    and an active car alone. The SQL form is review_record_clause."""
+    if await session.scalar(
+        select(DriverApplication.id).where(DriverApplication.driver_profile_id == driver_profile_id)
+    ):
+        return True
+    return (
+        await session.scalar(
+            select(DriverKycSubmission.id)
+            .where(DriverKycSubmission.driver_profile_id == driver_profile_id)
+            .limit(1)
         )
+        is not None
+    )
 
 
 async def ensure_current_driver_vehicle_eligibility(
@@ -293,18 +342,10 @@ async def ensure_current_driver_vehicle_eligibility(
 ) -> None:
     """Enforce current approvals once a driver has entered document review."""
 
-    application_id = await session.scalar(
-        select(DriverApplication.id).where(DriverApplication.driver_profile_id == driver_profile.id)
-    )
-    has_documents = await session.scalar(
-        select(DriverKycSubmission.id)
-        .where(DriverKycSubmission.driver_profile_id == driver_profile.id)
-        .limit(1)
-    )
-    if application_id is None and has_documents is None:
+    if not await has_review_record(session, driver_profile_id=driver_profile.id):
         return
     if not await _current_person_payee_approved(
-        session, driver_profile_id=driver_profile.id, lock=lock
+        session, driver_profile_id=driver_profile.id, lock=lock, now=now
     ):
         raise _error(
             "DRIVER_PERSON_PAYEE_NOT_APPROVED",
@@ -318,6 +359,265 @@ async def ensure_current_driver_vehicle_eligibility(
             "A current approved active owned car is required for work",
             status.HTTP_409_CONFLICT,
         )
+
+
+# D221: "approvals current" is decided here once, in two forms. The Python form
+# is the work gate above (person, then car); the SQL form below backs every
+# list, count, filter and picker, and a parity test holds them together. A
+# driver's standing (Waiting, Active, Suspended, Not approved) is separate:
+# can take jobs = Active, approvals current and an active login.
+
+# A driver with no usable car gets the first that applies to any of their cars.
+CAR_WORK_BLOCKS: tuple[VehicleWorkBlock, ...] = (
+    "car_in_review",
+    "car_approval_expired",
+    "car_rejected",
+    "no_approved_car",
+)
+
+
+def _sql_now(now: datetime | None) -> Any:
+    return func.now() if now is None else literal(now, DateTime(timezone=True))
+
+
+def review_record_clause(driver_profile_id: Any) -> ColumnElement[bool]:
+    """SQL form of has_review_record for the driver whose id is the column given."""
+    return or_(
+        exists().where(DriverApplication.driver_profile_id == driver_profile_id),
+        exists().where(DriverKycSubmission.driver_profile_id == driver_profile_id),
+    )
+
+
+def person_approval_current_clause(
+    driver_profile_id: Any, now: datetime | None = None
+) -> ColumnElement[bool]:
+    """SQL form of _current_person_payee_approved: the latest ID submission is
+    approved with an approved decision, its bank account has a payout check, and
+    no accepted document has passed its date in Lagos."""
+    latest = aliased(DriverKycSubmission)
+    reviews = func.json_each(DriverKycReviewDecision.document_reviews).table_valued("key", "value")
+    outcome = reviews.c.value.op("->>")("status")
+    expires_on = cast(reviews.c.value.op("->>")("expires_on"), Date)
+    today = func.date(func.timezone("Africa/Lagos", _sql_now(now)))
+    expired_document = (
+        select(literal(1))
+        .select_from(reviews)
+        .where(or_(outcome == "expired", and_(outcome == "accepted", expires_on < today)))
+        .exists()
+    )
+    return exists(
+        select(literal(1))
+        .select_from(DriverKycSubmission)
+        .join(
+            DriverKycReviewDecision,
+            and_(
+                DriverKycReviewDecision.submission_id == DriverKycSubmission.id,
+                DriverKycReviewDecision.decision == KycSubmissionStatus.APPROVED.value,
+            ),
+        )
+        .join(
+            PayeeBankAccountPayoutVerification,
+            PayeeBankAccountPayoutVerification.bank_account_version_id
+            == DriverKycSubmission.bank_account_version_id,
+        )
+        .where(
+            DriverKycSubmission.driver_profile_id == driver_profile_id,
+            DriverKycSubmission.status == KycSubmissionStatus.APPROVED.value,
+            DriverKycSubmission.version
+            == select(func.max(latest.version))
+            .where(latest.driver_profile_id == driver_profile_id)
+            .scalar_subquery(),
+            ~expired_document,
+        )
+    )
+
+
+def _latest_vehicle_submission() -> Any:
+    latest = aliased(VehicleEvidenceSubmission)
+    return select(func.max(latest.version)).where(latest.vehicle_id == Vehicle.id).scalar_subquery()
+
+
+def _latest_vehicle_decision(submission: Any) -> Any:
+    latest = aliased(VehicleEvidenceReviewDecision)
+    return (
+        select(func.max(latest.sequence))
+        .where(latest.submission_id == submission.id)
+        .scalar_subquery()
+    )
+
+
+def car_approval_current_clause(now: datetime | None = None) -> ColumnElement[bool]:
+    """SQL form of _vehicle_approved, per Vehicle row: the latest submission is
+    approved and trusted, its snapshot equals the car's details (null-safe), and
+    its latest decision is an approval that has not ended."""
+    submission = VehicleEvidenceSubmission
+    decision = VehicleEvidenceReviewDecision
+    snapshot = (
+        (submission.plate_number_snapshot, Vehicle.plate_number),
+        (submission.plate_number_normalized_snapshot, Vehicle.plate_number_normalized),
+        (submission.plate_country_code_snapshot, Vehicle.plate_country_code),
+        (submission.vehicle_type_snapshot, Vehicle.vehicle_type),
+        (submission.make_snapshot, Vehicle.make),
+        (submission.model_snapshot, Vehicle.model),
+        (submission.year_snapshot, Vehicle.year),
+        (submission.color_snapshot, Vehicle.color),
+    )
+    return and_(
+        Vehicle.vehicle_type == VehicleType.CAR.value,
+        exists(
+            select(literal(1))
+            .select_from(submission)
+            .join(decision, decision.submission_id == submission.id)
+            .where(
+                submission.vehicle_id == Vehicle.id,
+                submission.version == _latest_vehicle_submission(),
+                submission.status == KycSubmissionStatus.APPROVED.value,
+                submission.snapshot_trusted.is_(True),
+                *(left.is_not_distinct_from(right) for left, right in snapshot),
+                decision.sequence == _latest_vehicle_decision(submission),
+                decision.decision == KycSubmissionStatus.APPROVED.value,
+                decision.valid_until > _sql_now(now),
+            )
+        ),
+    )
+
+
+def car_work_ready_clause(now: datetime | None = None) -> ColumnElement[bool]:
+    """A car can be used for work (Vehicle rows): it is Active and its approval
+    is current, or its driver has no review record (demo seeds)."""
+    return and_(
+        Vehicle.status == VehicleStatus.ACTIVE.value,
+        or_(car_approval_current_clause(now), ~review_record_clause(Vehicle.driver_profile_id)),
+    )
+
+
+def car_work_block_expression(now: datetime | None = None) -> Any:
+    """Why a car cannot be used for work, or null when it can (Vehicle rows)."""
+    submission = VehicleEvidenceSubmission
+    decision = VehicleEvidenceReviewDecision
+    latest_status = (
+        select(submission.status)
+        .where(
+            submission.vehicle_id == Vehicle.id, submission.version == _latest_vehicle_submission()
+        )
+        .scalar_subquery()
+    )
+    approval_ended = exists(
+        select(literal(1))
+        .select_from(submission)
+        .join(decision, decision.submission_id == submission.id)
+        .where(
+            submission.vehicle_id == Vehicle.id,
+            submission.version == _latest_vehicle_submission(),
+            decision.sequence == _latest_vehicle_decision(submission),
+            or_(
+                decision.decision == KycSubmissionStatus.EXPIRED.value,
+                and_(
+                    decision.decision == KycSubmissionStatus.APPROVED.value,
+                    decision.valid_until <= _sql_now(now),
+                ),
+            ),
+        )
+    )
+    return case(
+        (car_work_ready_clause(now), null()),
+        (latest_status == KycSubmissionStatus.PENDING_REVIEW.value, "car_in_review"),
+        (approval_ended, "car_approval_expired"),
+        (latest_status == KycSubmissionStatus.REJECTED.value, "car_rejected"),
+        else_="no_approved_car",
+    )
+
+
+def driver_approvals_current_clause(now: datetime | None = None) -> ColumnElement[bool]:
+    """SQL form of the work gate's approvals, per DriverProfile row: the person
+    approval is current (or there is no review record) and a car is ready."""
+    return and_(
+        or_(
+            ~review_record_clause(DriverProfile.id),
+            person_approval_current_clause(DriverProfile.id, now),
+        ),
+        exists(
+            select(literal(1))
+            .select_from(Vehicle)
+            .where(Vehicle.driver_profile_id == DriverProfile.id, car_work_ready_clause(now))
+        ),
+    )
+
+
+async def vehicle_work_blocks(
+    session: AsyncSession, vehicle_ids: list[UUID]
+) -> dict[UUID, VehicleWorkBlock | None]:
+    """Each car's work blocker (null when it can be used for work)."""
+    if not vehicle_ids:
+        return {}
+    rows = await session.execute(
+        select(Vehicle.id, car_work_block_expression()).where(Vehicle.id.in_(vehicle_ids))
+    )
+    return {vehicle_id: cast_type(VehicleWorkBlock | None, block) for vehicle_id, block in rows}
+
+
+async def _person_work_block(
+    session: AsyncSession, *, driver_profile_id: UUID, now: datetime
+) -> DriverWorkBlock:
+    from app.services.document_reviews import document_outcomes
+
+    submission = await session.scalar(
+        select(DriverKycSubmission)
+        .where(DriverKycSubmission.driver_profile_id == driver_profile_id)
+        .order_by(DriverKycSubmission.version.desc())
+        .limit(1)
+    )
+    if submission is None:
+        return "documents_not_approved"
+    if submission.status == KycSubmissionStatus.PENDING_REVIEW.value:
+        return "documents_in_review"
+    if submission.status == KycSubmissionStatus.REJECTED.value:
+        return "documents_rejected"
+    decision = await session.scalar(
+        select(DriverKycReviewDecision).where(
+            DriverKycReviewDecision.submission_id == submission.id
+        )
+    )
+    outcomes = document_outcomes(decision, decision.document_reviews if decision else {}, now)
+    expired = {kind for kind, item in outcomes.items() if item["status"] == "expired"}
+    if expired or submission.status == KycSubmissionStatus.EXPIRED.value:
+        return "licence_expired" if "driver_license" in expired else "documents_expired"
+    return "documents_not_approved"
+
+
+async def driver_work_blocks(
+    session: AsyncSession, *, driver_profile_id: UUID, now: datetime | None = None
+) -> list[DriverWorkBlock]:
+    """Why the driver's approvals are not current, whatever their standing: at
+    most one person code and one car code; empty when they are current. The
+    yes or no comes from the work gate's own checks; only the wording is
+    classified."""
+    now = now or await database_clock(session)
+    exempt = not await has_review_record(session, driver_profile_id=driver_profile_id)
+    blocks: list[DriverWorkBlock] = []
+    if not exempt and not await _current_person_payee_approved(
+        session, driver_profile_id=driver_profile_id, lock=False, now=now
+    ):
+        blocks.append(
+            await _person_work_block(session, driver_profile_id=driver_profile_id, now=now)
+        )
+    cars = (
+        await session.execute(
+            select(Vehicle, car_work_block_expression(now))
+            .where(Vehicle.driver_profile_id == driver_profile_id)
+            .order_by(Vehicle.id)
+        )
+    ).all()
+    for vehicle, _block in cars:
+        if vehicle.status == VehicleStatus.ACTIVE.value and (
+            exempt or (await _vehicle_approved(session, vehicle=vehicle, now=now, lock=False))[0]
+        ):
+            return blocks
+    codes = {block for _vehicle, block in cars}
+    blocks.append(
+        next(code for code in CAR_WORK_BLOCKS if code in codes or code == "no_approved_car")
+    )
+    return blocks
 
 
 def _submission_facts(
@@ -759,7 +1059,7 @@ async def review_application_vehicle(  # noqa: C901
     payload: VehicleReviewDecisionCreate,
     settings: Settings,
 ) -> VehicleStageView:
-    from app.services.driver_onboarding import _lock_review_users, _reconcile_review_eligibility
+    from app.services.driver_onboarding import _lock_review_users
 
     await _lock_review_users(
         session,
@@ -826,7 +1126,7 @@ async def review_application_vehicle(  # noqa: C901
         fingerprint=fingerprint,
     )
     if retry_view is not None:
-        await _reconcile_review_eligibility(
+        await reconcile_application_approval(
             session,
             application=application,
             driver_profile_id=profile.id,
@@ -939,7 +1239,7 @@ async def review_application_vehicle(  # noqa: C901
         decision=payload.decision,
         settings=settings,
     )
-    await _reconcile_review_eligibility(
+    await reconcile_application_approval(
         session,
         application=application,
         driver_profile_id=profile.id,

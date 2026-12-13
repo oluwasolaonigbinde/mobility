@@ -2384,6 +2384,7 @@ export interface paths {
          * @description `approval_ends_within_days` active cars whose approval ends within that
          *     many days from now, soonest first. `approval_expired` active cars whose
          *     approval has already ended, earliest end first. Use one or the other.
+         *     `work_ready=true` cars that can be used for work now (D221).
          */
         get: operations["admin_list_vehicles_api_v1_admin_vehicles_get"];
         put?: never;
@@ -4881,7 +4882,7 @@ export interface components {
              * Stage
              * @enum {string}
              */
-            stage: "applied" | "approved" | "available" | "on_a_job" | "suspended" | "not_approved" | "other";
+            stage: "applied" | "approved" | "available" | "on_a_job" | "needs_renewal" | "suspended" | "not_approved" | "other";
             /**
              * Updated At
              * Format: date-time
@@ -4894,6 +4895,8 @@ export interface components {
             user_id: string;
             /** Waiting Since */
             waiting_since?: string | null;
+            /** Work Blocks */
+            work_blocks: ("documents_in_review" | "documents_rejected" | "licence_expired" | "documents_expired" | "documents_not_approved" | "car_in_review" | "car_approval_expired" | "car_rejected" | "no_approved_car")[];
         };
         /** AdminEvidenceVerificationList */
         AdminEvidenceVerificationList: {
@@ -5670,6 +5673,10 @@ export interface components {
             vehicle_type: components["schemas"]["VehicleType"];
             /** Waiting Since */
             waiting_since?: string | null;
+            /** Work Block */
+            work_block: ("car_in_review" | "car_approval_expired" | "car_rejected" | "no_approved_car") | null;
+            /** Work Ready */
+            work_ready: boolean;
             /** Year */
             year: number | null;
         };
@@ -9401,6 +9408,8 @@ export interface components {
              * Format: uuid
              */
             user_id: string;
+            /** Work Blocks */
+            work_blocks: ("documents_in_review" | "documents_rejected" | "licence_expired" | "documents_expired" | "documents_not_approved" | "car_in_review" | "car_approval_expired" | "car_rejected" | "no_approved_car")[];
         };
         /** DriverProfileSelfUpdate */
         DriverProfileSelfUpdate: {
@@ -13405,6 +13414,10 @@ export interface components {
              */
             updated_at: string;
             vehicle_type: components["schemas"]["VehicleType"];
+            /** Work Block */
+            work_block: ("car_in_review" | "car_approval_expired" | "car_rejected" | "no_approved_car") | null;
+            /** Work Ready */
+            work_ready: boolean;
             /** Year */
             year: number | null;
         };
@@ -15790,7 +15803,7 @@ export interface operations {
                 country_code?: string | null;
                 service_city?: string | null;
                 q?: string | null;
-                stage?: ("applied" | "approved" | "available" | "on_a_job") | null;
+                stage?: ("applied" | "approved" | "available" | "on_a_job" | "needs_renewal") | null;
                 review?: ("person" | "bank_check") | null;
             };
             header?: never;
@@ -18595,6 +18608,7 @@ export interface operations {
                 oldest_first?: boolean;
                 approval_ends_within_days?: number | null;
                 approval_expired?: boolean;
+                work_ready?: boolean | null;
             };
             header?: never;
             path?: never;

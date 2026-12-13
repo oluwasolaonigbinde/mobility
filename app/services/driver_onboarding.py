@@ -48,6 +48,7 @@ from app.services.payees import (
     read_applicant_verified_bank_account,
     verification_reference_hash,
 )
+from app.services.vehicle_onboarding import reconcile_application_approval
 
 
 @dataclass(frozen=True, slots=True)
@@ -271,15 +272,6 @@ async def submit_application_person_payee(
         .order_by(DriverKycSubmission.version.desc())
         .limit(1)
     )
-    if current is not None and current.status not in {
-        KycSubmissionStatus.REJECTED,
-        KycSubmissionStatus.EXPIRED,
-    }:
-        raise _error(
-            "PERSON_PAYEE_RESUBMISSION_NOT_ALLOWED",
-            "Only rejected or expired evidence can be resubmitted",
-            status.HTTP_409_CONFLICT,
-        )
     if current is not None:
         from app.services.document_reviews import document_outcomes
         from app.services.payout_rule_serialization import database_clock
@@ -291,6 +283,20 @@ async def submit_application_person_payee(
             )
         )
         outcomes = document_outcomes(decision, previous_documents, await database_clock(session))
+        # An approved document that has since passed its date sends the
+        # applicant back to Details (D221), so its replacement is accepted.
+        lapsed = current.status == KycSubmissionStatus.APPROVED and any(
+            item["status"] == "expired" for item in outcomes.values()
+        )
+        if not lapsed and current.status not in {
+            KycSubmissionStatus.REJECTED,
+            KycSubmissionStatus.EXPIRED,
+        }:
+            raise _error(
+                "PERSON_PAYEE_RESUBMISSION_NOT_ALLOWED",
+                "Only rejected or expired evidence can be resubmitted",
+                status.HTTP_409_CONFLICT,
+            )
         documents = _renewal_person_documents(current, payload, previous_documents, outcomes)
     payee, _ = await create_applicant_payee(
         session,
@@ -727,7 +733,7 @@ async def review_application_person_payee(
                 "The decision retry does not match the original request",
                 status.HTTP_409_CONFLICT,
             )
-        await _reconcile_review_eligibility(
+        await reconcile_application_approval(
             session,
             application=application,
             driver_profile_id=profile.id,
@@ -838,7 +844,7 @@ async def review_application_person_payee(
             "documents_readable_confirmed": payload.documents_readable_confirmed,
         },
     )
-    await _reconcile_review_eligibility(
+    await reconcile_application_approval(
         session,
         application=application,
         driver_profile_id=profile.id,
@@ -867,31 +873,3 @@ async def application_person_payee_view(
     session: AsyncSession, *, application: DriverApplication
 ) -> PersonPayeeView:
     return await _view_for_profile(session, profile_id=application.driver_profile_id)
-
-
-async def _reconcile_review_eligibility(
-    session: AsyncSession,
-    *,
-    application: DriverApplication | None,
-    driver_profile_id: UUID,
-    actor_user_id: UUID,
-    source_entity_type: str,
-    source_entity_id: UUID,
-    settings: Settings,
-) -> None:
-    from app.services.vehicle_onboarding import (
-        reconcile_application_approval,
-        reconcile_driver_work_eligibility,
-    )
-
-    if application:
-        await reconcile_application_approval(
-            session,
-            application=application,
-            actor_user_id=actor_user_id,
-            source_entity_type=source_entity_type,
-            source_entity_id=source_entity_id,
-            settings=settings,
-        )
-    else:
-        await reconcile_driver_work_eligibility(session, driver_profile_id=driver_profile_id)

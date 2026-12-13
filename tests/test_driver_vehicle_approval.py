@@ -997,7 +997,8 @@ def test_vehicle_eligibility_opens_and_expiry_closes_assignment_and_trip(
                     ),
                     settings=settings,
                 )
-            assert raised.value.code == "DRIVER_PROFILE_NOT_ACTIVE"
+            # D221: the driver stays Active; the car that lapsed is refused.
+            assert raised.value.code == "VEHICLE_NOT_ACTIVE"
 
     asyncio.run(start())
 
@@ -1078,7 +1079,8 @@ def test_staff_restore_a_suspended_or_retired_car_by_the_eligibility_rule(
     waiting = db_client.patch(path, headers=headers, json={"status": "active"})
     assert waiting.status_code == 200, waiting.text
     assert waiting.json()["status"] == "pending"
-    assert _car_and_driver_status(db_sessionmaker, vehicle_id) == ("pending", "pending")
+    # D221: the driver stays Active; only the car waits for documents.
+    assert _car_and_driver_status(db_sessionmaker, vehicle_id) == ("pending", "active")
     # A car that is waiting becomes active only through document review.
     refused = db_client.patch(path, headers=headers, json={"status": "active"})
     assert refused.status_code == 409

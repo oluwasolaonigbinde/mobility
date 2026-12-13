@@ -22,6 +22,7 @@ from app.schemas.drivers import (
     DriverProfileListResponse,
     DriverProfileRead,
     DriverProfileSelfUpdate,
+    DriverWorkBlock,
 )
 from app.services.admin_authorization import require_active_admin
 from app.services.audit import create_audit_event
@@ -33,11 +34,22 @@ from app.services.drivers import (
     update_current_driver_profile,
     update_driver_profile,
 )
+from app.services.vehicle_onboarding import driver_work_blocks
 
 router = APIRouter(tags=["Drivers"])
 
 
-def driver_profile_response(profile: DriverProfile, user: User) -> DriverProfileRead:
+async def own_driver_profile_response(
+    session: AsyncSession, profile: DriverProfile, user: User
+) -> DriverProfileRead:
+    return driver_profile_response(
+        profile, user, work_blocks=await driver_work_blocks(session, driver_profile_id=profile.id)
+    )
+
+
+def driver_profile_response(
+    profile: DriverProfile, user: User, *, work_blocks: list[DriverWorkBlock] | None = None
+) -> DriverProfileRead:
     return DriverProfileRead(
         id=profile.id,
         user_id=profile.user_id,
@@ -50,17 +62,22 @@ def driver_profile_response(profile: DriverProfile, user: User) -> DriverProfile
         country_code=profile.country_code,
         created_at=profile.created_at,
         updated_at=profile.updated_at,
+        work_blocks=work_blocks or [],
     )
 
 
 async def admin_driver_profile_responses(
     session: AsyncSession,
     rows: list[tuple[DriverProfile, User, datetime | None]],
+    *,
+    single: bool = False,
 ) -> list[AdminDriverProfileRead]:
-    context = await driver_row_context(session, [profile.id for profile, _user, _since in rows])
+    context = await driver_row_context(
+        session, [profile.id for profile, _user, _since in rows], single=single
+    )
     return [
         AdminDriverProfileRead(
-            **driver_profile_response(profile, user).model_dump(),
+            **driver_profile_response(profile, user).model_dump(exclude={"work_blocks"}),
             metadata=profile.profile_metadata,
             login_status=UserStatus(user.status),
             waiting_since=waiting_since,
@@ -73,7 +90,7 @@ async def admin_driver_profile_responses(
 async def admin_driver_profile_response(
     session: AsyncSession, profile: DriverProfile, user: User
 ) -> AdminDriverProfileRead:
-    return (await admin_driver_profile_responses(session, [(profile, user, None)]))[0]
+    return (await admin_driver_profile_responses(session, [(profile, user, None)], single=True))[0]
 
 
 @router.get(
@@ -89,7 +106,7 @@ async def get_current_driver_profile(
         session,
         current_user.id,
     )
-    return driver_profile_response(profile, user)
+    return await own_driver_profile_response(session, profile, user)
 
 
 @router.patch(
@@ -112,7 +129,7 @@ async def patch_current_driver_profile(
         metadata={"changed_fields": list(payload.model_dump(exclude_unset=True))},
     )
     await session.commit()
-    return driver_profile_response(profile, user)
+    return await own_driver_profile_response(session, profile, user)
 
 
 @router.post(
@@ -177,7 +194,7 @@ async def admin_list_driver_profiles(
     country_code: Annotated[str | None, Query(min_length=2, max_length=2)] = None,
     service_city: str | None = None,
     q: Annotated[str | None, Query(max_length=120)] = None,
-    stage: Literal["applied", "approved", "available", "on_a_job"] | None = None,
+    stage: Literal["applied", "approved", "available", "on_a_job", "needs_renewal"] | None = None,
     review: Literal["person", "bank_check"] | None = None,
 ) -> DriverProfileListResponse:
     """`stage` totals equal the Overview driver pipeline; `review=person` is

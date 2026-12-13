@@ -227,6 +227,8 @@ def test_renewal_seed_is_scanned_fictional_and_idempotent(
                 select(User).where(User.email == "damilola.akinwale@demo.mobility.local")
             )
             assert driver.status == "active" and driver.phone == "+2340000000114"
+            # D221: an approved driver needing renewal stays Active.
+            assert (await session.scalar(select(DriverProfile))).onboarding_status == "active"
             assert (await session.scalar(select(DriverKycSubmission))).status == "rejected"
             assert (await session.scalar(select(VehicleEvidenceSubmission))).status == "expired"
             for stored in await session.scalars(select(StoredFile)):

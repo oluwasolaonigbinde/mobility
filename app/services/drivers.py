@@ -136,13 +136,16 @@ async def list_driver_profiles(
 
 
 async def driver_row_context(
-    session: AsyncSession, profile_ids: list[UUID]
+    session: AsyncSession, profile_ids: list[UUID], *, single: bool = False
 ) -> dict[UUID, dict[str, Any]]:
-    """Stage, current job, application and account setup state for a page of
-    drivers. The setup state never includes the link itself."""
+    """Stage, current job, work blocks, application and account setup state for
+    a page of drivers. The setup state never includes the link itself. Work
+    blocks are read for every standing on a single record, and on a page only
+    for drivers who need renewal."""
     from app.models.campaign_assignment import CampaignAssignment
     from app.models.driver_application import DriverAccountSetupToken
     from app.services.payout_rule_serialization import database_clock
+    from app.services.vehicle_onboarding import driver_work_blocks
     from app.services.work_sources import current_jobs, driver_stage_expression
 
     if not profile_ids:
@@ -198,9 +201,15 @@ async def driver_row_context(
                     "sent_at": token.created_at,
                     "expires_at": token.expires_at,
                 }
+        stage = stages.get(profile_id, "other")
         context[profile_id] = {
-            "stage": stages.get(profile_id, "other"),
-            "current_job": (jobs.get(profile_id) if stages.get(profile_id) == "on_a_job" else None),
+            "stage": stage,
+            "current_job": jobs.get(profile_id),
+            "work_blocks": (
+                await driver_work_blocks(session, driver_profile_id=profile_id, now=now)
+                if single or stage == "needs_renewal"
+                else []
+            ),
             "application_id": application_id,
             "account_setup": setup,
         }
@@ -298,10 +307,10 @@ async def _lock_for_status_change(
 def _check_status_transition(
     profile: DriverProfile, application: DriverApplication | None, target: str
 ) -> bool:
-    """Refuse transitions nothing leaves (REQ-346 round 2, R3). Returns True for
-    a change to active, which only the eligibility check may make: a restore of
-    a suspended driver (application or not), or a staff-added driver with no
-    application who is waiting on documents."""
+    """Refuse transitions nothing leaves (REQ-346 round 2, R3; D221). Returns
+    True for a change to active: a restore of a suspended driver (whose
+    application was approved, or who has none), or a driver with no application
+    who is waiting on documents."""
     if target == "suspended" and profile.onboarding_status != "active":
         raise AppError(
             "DRIVER_SUSPEND_NOT_ALLOWED",
@@ -315,12 +324,12 @@ def _check_status_transition(
         else:
             allowed = (
                 current == "suspended"
-                and application.status != DriverApplicationStatus.REJECTED.value
+                and application.status == DriverApplicationStatus.APPROVED.value
             )
         if not allowed:
             raise AppError(
                 "DRIVER_RESTORE_NOT_ALLOWED",
-                "Only a suspended driver whose application was not rejected can be restored",
+                "Only a suspended approved driver can be restored",
                 status_code=status.HTTP_409_CONFLICT,
             )
         return True
@@ -356,31 +365,25 @@ async def _restore_applicant(
     *,
     actor_user_id: UUID,
 ) -> None:
-    """A change to active re-runs eligibility. A suspended applicant whose
-    application is still pending returns to pending review (approved only if
-    their documents and car already qualify). Any other driver, with an
-    approved application or none, becomes active only with current approvals;
-    otherwise the change is refused and the status stays as it was."""
-    from app.services.vehicle_onboarding import (
-        reconcile_application_approval,
-        reconcile_driver_work_eligibility,
-    )
+    """D221: a restored driver is Active again, whatever their documents; the
+    work gates refuse jobs until the approvals are current. A waiting driver
+    with no application becomes Active only through the one rule for a first
+    approval, and is refused while their approvals are not current."""
+    from app.services.vehicle_onboarding import reconcile_application_approval
 
-    previous = profile.onboarding_status
-    profile.onboarding_status = "pending"
-    await session.flush()
-    if application is not None and application.status == DriverApplicationStatus.PENDING.value:
-        await reconcile_application_approval(
-            session,
-            application=application,
-            actor_user_id=actor_user_id,
-            source_entity_type="driver_profile",
-            source_entity_id=profile.id,
-        )
-        return
-    if not await reconcile_driver_work_eligibility(session, driver_profile_id=profile.id):
-        profile.onboarding_status = previous
+    if profile.onboarding_status == "suspended":
+        profile.onboarding_status = "active"
         await session.flush()
+        return
+    await reconcile_application_approval(
+        session,
+        application=application,
+        driver_profile_id=profile.id,
+        actor_user_id=actor_user_id,
+        source_entity_type="driver_profile",
+        source_entity_id=profile.id,
+    )
+    if profile.onboarding_status != "active":
         raise AppError(
             "DRIVER_WORK_ELIGIBILITY_INCOMPLETE",
             "This driver's documents or car are not currently approved",

@@ -1,5 +1,5 @@
 from datetime import date, datetime
-from typing import Any
+from typing import Any, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -103,6 +103,12 @@ class VehicleUpdate(BaseModel):
         return validate_vehicle_year(value)
 
 
+# D221: why a car cannot be used for work; null when it can.
+VehicleWorkBlock = Literal[
+    "car_in_review", "car_approval_expired", "car_rejected", "no_approved_car"
+]
+
+
 class VehicleRead(BaseModel):
     id: UUID
     driver_profile_id: UUID
@@ -117,6 +123,9 @@ class VehicleRead(BaseModel):
     status: VehicleStatus
     created_at: datetime
     updated_at: datetime
+    # D221: Active with a current approval (or a demo car with no review record).
+    work_ready: bool
+    work_block: VehicleWorkBlock | None
 
 
 class VehicleListResponse(BaseModel):

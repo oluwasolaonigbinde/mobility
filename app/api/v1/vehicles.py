@@ -25,9 +25,11 @@ from app.schemas.vehicles import (
     VehicleListResponse,
     VehicleRead,
     VehicleUpdate,
+    VehicleWorkBlock,
 )
 from app.services.admin_authorization import require_active_admin
 from app.services.audit import create_audit_event
+from app.services.vehicle_onboarding import vehicle_work_blocks
 from app.services.vehicles import (
     create_vehicle_for_driver_user,
     get_driver_vehicle,
@@ -43,7 +45,7 @@ from app.services.work_sources import current_jobs
 router = APIRouter(tags=["Vehicles"])
 
 
-def vehicle_response(vehicle: Vehicle) -> VehicleRead:
+def vehicle_response(vehicle: Vehicle, work_block: VehicleWorkBlock | None) -> VehicleRead:
     return VehicleRead(
         id=vehicle.id,
         driver_profile_id=vehicle.driver_profile_id,
@@ -58,6 +60,8 @@ def vehicle_response(vehicle: Vehicle) -> VehicleRead:
         status=vehicle.status,
         created_at=vehicle.created_at,
         updated_at=vehicle.updated_at,
+        work_ready=work_block is None,
+        work_block=work_block,
     )
 
 
@@ -65,6 +69,7 @@ def admin_vehicle_response(
     vehicle: Vehicle,
     driver_profile: DriverProfile,
     user: User,
+    work_block: VehicleWorkBlock | None,
     approval_valid_until: datetime | None = None,
     waiting_since: datetime | None = None,
     current_job: dict[str, Any] | None = None,
@@ -73,7 +78,7 @@ def admin_vehicle_response(
         current_job=VehicleCurrentJobRead(**current_job) if current_job else None,
         approval_valid_until=approval_valid_until,
         waiting_since=waiting_since,
-        **vehicle_response(vehicle).model_dump(),
+        **vehicle_response(vehicle, work_block).model_dump(),
         metadata=vehicle.vehicle_metadata,
         driver_profile=VehicleDriverSummary(
             id=driver_profile.id,
@@ -104,8 +109,9 @@ async def driver_list_vehicles(
         offset=offset,
         vehicle_status=status,
     )
+    blocks = await vehicle_work_blocks(session, [vehicle.id for vehicle in vehicles])
     return VehicleListResponse(
-        items=[vehicle_response(vehicle) for vehicle in vehicles],
+        items=[vehicle_response(vehicle, blocks[vehicle.id]) for vehicle in vehicles],
         total=total,
         limit=limit,
         offset=offset,
@@ -123,7 +129,8 @@ async def driver_get_vehicle(
     session: SessionDependency,
 ) -> VehicleRead:
     vehicle = await get_driver_vehicle(session, user_id=current_user.id, vehicle_id=vehicle_id)
-    return vehicle_response(vehicle)
+    blocks = await vehicle_work_blocks(session, [vehicle.id])
+    return vehicle_response(vehicle, blocks[vehicle.id])
 
 
 @router.post(
@@ -154,7 +161,8 @@ async def admin_create_vehicle(
         },
     )
     await session.commit()
-    return admin_vehicle_response(vehicle, driver_profile, user)
+    blocks = await vehicle_work_blocks(session, [vehicle.id])
+    return admin_vehicle_response(vehicle, driver_profile, user, blocks[vehicle.id])
 
 
 @router.get(
@@ -175,10 +183,12 @@ async def admin_list_vehicles(
     oldest_first: bool = False,
     approval_ends_within_days: Annotated[int | None, Query(ge=1, le=31)] = None,
     approval_expired: bool = False,
+    work_ready: bool | None = None,
 ) -> AdminVehicleListResponse:
     """`approval_ends_within_days` active cars whose approval ends within that
     many days from now, soonest first. `approval_expired` active cars whose
-    approval has already ended, earliest end first. Use one or the other."""
+    approval has already ended, earliest end first. Use one or the other.
+    `work_ready=true` cars that can be used for work now (D221)."""
     del current_user
     if approval_expired and approval_ends_within_days is not None:
         # `status` here is the car status query parameter, not the HTTP status module.
@@ -207,8 +217,10 @@ async def admin_list_vehicles(
         q=q,
         approval_ends_within_days=approval_ends_within_days,
         approval_expired=approval_expired,
+        work_ready=work_ready,
     )
     ids = [vehicle.id for vehicle, _d, _u in vehicles]
+    blocks = await vehicle_work_blocks(session, ids)
     ends = await vehicle_approval_ends(session, ids)
     waiting = await vehicle_waiting_since(session, ids) if status == "pending" else {}
     jobs = await current_jobs(session, CampaignAssignment.vehicle_id, ids)
@@ -218,6 +230,7 @@ async def admin_list_vehicles(
                 vehicle,
                 driver_profile,
                 user,
+                blocks[vehicle.id],
                 ends[vehicle.id],
                 waiting.get(vehicle.id),
                 jobs.get(vehicle.id),
@@ -251,8 +264,14 @@ async def admin_get_vehicle(
     vehicle, driver_profile, user = row
     ends = await vehicle_approval_ends(session, [vehicle.id])
     jobs = await current_jobs(session, CampaignAssignment.vehicle_id, [vehicle.id])
+    blocks = await vehicle_work_blocks(session, [vehicle.id])
     return admin_vehicle_response(
-        vehicle, driver_profile, user, ends[vehicle.id], current_job=jobs.get(vehicle.id)
+        vehicle,
+        driver_profile,
+        user,
+        blocks[vehicle.id],
+        ends[vehicle.id],
+        current_job=jobs.get(vehicle.id),
     )
 
 
@@ -286,4 +305,5 @@ async def admin_update_vehicle(
         metadata={"changed_fields": changed_fields},
     )
     await session.commit()
-    return admin_vehicle_response(vehicle, driver_profile, user)
+    blocks = await vehicle_work_blocks(session, [vehicle.id])
+    return admin_vehicle_response(vehicle, driver_profile, user, blocks[vehicle.id])

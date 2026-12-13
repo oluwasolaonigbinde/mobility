@@ -225,17 +225,13 @@ def test_suspend_only_an_approved_driver_and_restore_only_a_suspended_one(
     suspended = patch(active, "suspended")
     assert suspended.status_code == 200, suspended.text
     assert suspended.json()["stage"] == "suspended"
-    # No application and no documents: restore is refused and the driver stays
-    # suspended (walk fault 2), as for an approved application.
+    # D221: a restore returns the driver to Active whatever their documents;
+    # with no usable car they need renewal and the work gates refuse jobs.
     restored = patch(active, "active")
-    assert restored.status_code == 409, restored.text
-    assert restored.json()["error"]["code"] == "DRIVER_WORK_ELIGIBILITY_INCOMPLETE"
-    assert (
-        client.get(f"/api/v1/admin/drivers/{active.id}", headers=headers).json()[
-            "onboarding_status"
-        ]
-        == "suspended"
-    )
+    assert restored.status_code == 200, restored.text
+    assert restored.json()["onboarding_status"] == "active"
+    assert restored.json()["stage"] == "needs_renewal"
+    assert restored.json()["work_blocks"] == ["no_approved_car"]
 
 
 def test_only_a_driver_who_is_still_applying_can_be_turned_down(db_client, db_sessionmaker) -> None:
@@ -319,12 +315,12 @@ def test_only_a_driver_who_is_still_applying_can_be_turned_down(db_client, db_se
         assert status_of(driver) == "rejected"
 
 
-def test_restore_rechecks_eligibility_or_returns_an_applicant_to_review(
+def test_restore_returns_an_approved_driver_to_active_and_refuses_an_applicant(
     db_client, db_sessionmaker
 ) -> None:
-    """Review F6: an approved suspended driver goes back only if eligible
-    (otherwise refused and still suspended); a suspended applicant whose
-    application is pending returns to pending review."""
+    """D221 (was review F6): a suspended approved driver is restored to Active
+    whatever their documents; a suspended profile whose application is still
+    pending (not reachable through the app) cannot be restored."""
     client, maker = db_client, db_sessionmaker
     headers = _login(client, maker, ["compliance"])
     profiles = {}
@@ -372,15 +368,15 @@ def test_restore_rechecks_eligibility_or_returns_an_applicant_to_review(
             )
             return row.onboarding_status, application
 
-    refused = restore(profiles["approved"])
-    assert refused.status_code == 409, refused.text
-    assert refused.json()["error"]["code"] == "DRIVER_WORK_ELIGIBILITY_INCOMPLETE"
-    assert asyncio.run(stored(profiles["approved"])) == ("suspended", "approved")
+    restored = restore(profiles["approved"])
+    assert restored.status_code == 200, restored.text
+    assert restored.json()["work_blocks"] == ["documents_not_approved", "no_approved_car"]
+    assert asyncio.run(stored(profiles["approved"])) == ("active", "approved")
 
-    returned = restore(profiles["pending"])
-    assert returned.status_code == 200, returned.text
-    assert returned.json()["onboarding_status"] == "pending"
-    assert asyncio.run(stored(profiles["pending"])) == ("pending", "pending")
+    refused = restore(profiles["pending"])
+    assert refused.status_code == 409, refused.text
+    assert refused.json()["error"]["code"] == "DRIVER_RESTORE_NOT_ALLOWED"
+    assert asyncio.run(stored(profiles["pending"])) == ("suspended", "pending")
 
 
 def test_activity_drops_values_outside_the_real_lists(db_client, db_sessionmaker) -> None:

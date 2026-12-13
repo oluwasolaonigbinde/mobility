@@ -357,7 +357,7 @@ feature is missing, add a row.
 | Analytics, views, exposure | `services/trip_analytics.py`, `services/impressions.py`, `services/exposure_scores.py` | rescoring frozen formula versions |
 | Fraud assessment, holds, disputes | `services/fraud_assessments.py`, `services/fraud_holds.py`, `services/fraud_disputes.py`, `services/route_replay.py` | a second hold predicate |
 | Offers, assignments, activity | `services/campaign_assignments.py`, `services/assignment_activity.py`, `jobs/campaign_assignments.py`, `jobs/assignment_activity.py` | UI-only constraint checks |
-| Driver application, KYC, cars | `services/driver_applications.py`, `services/driver_onboarding.py`, `services/vehicle_onboarding.py`, `services/kyc.py`, `services/bank_capture.py`, `services/document_reviews.py` | work authority before approval |
+| Driver application, KYC, cars | `services/driver_applications.py`, `services/driver_onboarding.py`, `services/vehicle_onboarding.py`, `services/kyc.py`, `services/bank_capture.py`, `services/document_reviews.py` | work authority before approval; a second rule for "can take jobs"; writing a driver back to Waiting |
 | Files and scanning | `services/stored_files.py`, `services/file_kyc_lifecycle.py`, `adapters/storage/`, `adapters/scanner/`, `jobs/file_scanning.py`, `jobs/file_lifecycle.py` | container files, DB blobs |
 | Installation evidence | `services/installation_evidence.py`, `services/evidence_verification.py` | mutable approved evidence |
 | Notifications and email | `services/notifications.py`, `services/email_delivery.py`, `services/email_templates.py`, `adapters/messaging/`, `jobs/email_delivery.py` | inline provider calls |
@@ -555,6 +555,15 @@ feature is missing, add a row.
   cancelled) and `current_job_or_offer_clause()` back the assignment list
   scopes `running`, `open_offers` and `current`, so a figure and its list
   cannot differ.
+- Driver standing and readiness are separate (D221). The standing (Waiting,
+  Active, Suspended, Not approved) is written to Active for the first time
+  only by `reconcile_application_approval`, and never back to Waiting.
+  "Approvals current" lives once in `vehicle_onboarding.py`: the work gate in
+  Python, and `person_approval_current_clause()` and `car_work_ready_clause()`
+  in SQL, kept equal by a parity test. The job picker, the driver stage and
+  its `needs_renewal` filter, the Overview, the staff car list's `work_ready`
+  filter and the reads' `work_blocks` / `work_ready` use them; no screen
+  decides readiness from a stored submission or car status.
 - The activity-floor sweep (Q20) runs in the worker; its value is configured,
   not invented.
 
@@ -607,6 +616,11 @@ feature is missing, add a row.
 
 **Shared contract.** Both driver clients use the same trip, evidence and seal
 contract (D15, D16, D25, D142, D143).
+
+**Readiness on Home and Track (D221).** The shared journey loader takes the
+identity step from the profile's `work_blocks` and the car step from the car
+read's `work_ready` / `work_block` (the job's car when there is one), never
+from stored submission statuses; an open trip can always be ended.
 
 - **Trip lifecycle.** `active → ended → sealed`; only sealed trips start
   money. Protocol-v2 trips seal only on exact reconcile of the immutable,
