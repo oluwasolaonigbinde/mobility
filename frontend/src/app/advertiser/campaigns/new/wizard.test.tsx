@@ -138,3 +138,39 @@ it("starts submitted artwork recovery at design and keeps saved areas read-only 
   expect(screen.queryByText(/Your draft is saved. Draw/)).not.toBeInTheDocument();
   expect(screen.getByText(/Contact Terrax Media if you need to change them/)).toBeInTheDocument();
 });
+
+it("unlocks the details after a definite refusal so the next save carries the edit", async () => {
+  mocks.create.mockResolvedValueOnce({
+    error: "The daily budget cannot exceed the total budget.",
+  });
+  const user = userEvent.setup();
+  render(<CampaignWizard currency="NGN" />);
+  const name = screen.getByLabelText("Campaign name *");
+  await user.type(name, "First try");
+  await user.click(screen.getByRole("button", { name: "Continue →" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "The daily budget cannot exceed the total budget.",
+  );
+  await waitFor(() => expect(name).toBeEnabled());
+  expect(window.location.search).toBe("");
+  await user.clear(name);
+  await user.type(name, "Second try");
+  await user.click(screen.getByRole("button", { name: "Continue →" }));
+  expect(await screen.findByText(`Choose areas for ${id}`)).toBeInTheDocument();
+  expect(mocks.create).toHaveBeenCalledTimes(2);
+  expect(mocks.create.mock.calls[1]![0].basics.name).toBe("Second try");
+});
+
+it("says a daily budget above the total is wrong before saving anything", async () => {
+  const user = userEvent.setup();
+  render(<CampaignWizard currency="NGN" />);
+  await user.type(screen.getByLabelText("Campaign name *"), "Too much per day");
+  await user.type(screen.getByLabelText("Total budget (NGN)"), "100000");
+  await user.type(screen.getByLabelText("Daily budget (NGN)"), "200000");
+  await user.click(screen.getByRole("button", { name: "Continue →" }));
+  expect(
+    await screen.findByText("The daily budget cannot exceed the total budget."),
+  ).toBeInTheDocument();
+  expect(mocks.create).not.toHaveBeenCalled();
+  expect(screen.getByLabelText("Daily budget (NGN)")).toBeEnabled();
+});

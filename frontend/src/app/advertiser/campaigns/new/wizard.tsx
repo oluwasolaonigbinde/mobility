@@ -127,6 +127,12 @@ export function CampaignWizard({
             true,
           );
           setResult(state);
+          // A definite refusal created nothing: let the advertiser fix the details and save again.
+          if (state.error && !state.campaignRequestId) {
+            draftBasics.current = null;
+            setBasicsLocked(false);
+            window.history.replaceState(null, "", "/advertiser/campaigns/new");
+          }
           if (state.createdCampaignId && !state.error) {
             setCampaignId(state.createdCampaignId);
             window.history.replaceState(
