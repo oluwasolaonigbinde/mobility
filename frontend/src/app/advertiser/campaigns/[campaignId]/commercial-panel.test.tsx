@@ -124,6 +124,27 @@ describe("CommercialPanel copy", () => {
     },
   );
 
+  it.each(["cancelled", "finished"])(
+    "closes an unanswered quotation request on a %s campaign",
+    (status) => {
+      render(
+        <CommercialPanel
+          campaignId={CAMPAIGN_ID}
+          campaignStatus={status}
+          commercial={commercial({
+            quote_request: {
+              id: "00000000-0000-4000-8000-000000000003",
+            } as Commercial["quote_request"],
+          })}
+        />,
+      );
+      expect(
+        screen.getByText("This campaign is closed, so this quotation request is closed too."),
+      ).toBeInTheDocument();
+      expect(document.body).not.toHaveTextContent(/will prepare a quotation/);
+    },
+  );
+
   it.each(["approved", "active", "paused"])(
     "offers the quotation request on an open %s campaign",
     (status) => {

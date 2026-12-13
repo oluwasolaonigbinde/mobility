@@ -40,7 +40,7 @@ from app.services.billing.queries import (
     cancellation_refuses_payment,
     effective_invoice_obligation,
 )
-from app.services.payout_rule_serialization import database_clock
+from app.services.payout_rule_serialization import acquire_campaign_terms_lock, database_clock
 
 
 async def record_invoice_issuer_profile(
@@ -519,7 +519,9 @@ async def issue_campaign_invoice(
     """Issue the campaign's invoice in one step (REQ-346 round 3): the fallback
     for the campaigns in `to_invoice`, whose automatic issue on acceptance could
     not run; a draft left by an earlier failure is reused, and a repeat after
-    issuing returns the issued invoice."""
+    issuing returns the issued invoice. It takes the campaign's terms lock first,
+    as acceptance and cancellation do, so a cancellation is never overtaken."""
+    await acquire_campaign_terms_lock(session, campaign_id)
     await require_active_admin(session, actor_user_id, capability=Capability.INVOICES_MANAGE)
     if await session.scalar(select(Campaign.id).where(Campaign.id == campaign_id)) is None:
         raise AppError("CAMPAIGN_NOT_FOUND", "Campaign was not found", status_code=404)

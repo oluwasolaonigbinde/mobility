@@ -287,8 +287,9 @@ export function CommercialPanel({
           </>
         ) : !latest && commercial.quote_request && !requestState.done ? (
           <p className="text-muted text-sm">
-            Your request has been received. Our team will prepare a quotation for you to review
-            here.
+            {open || beforeApproval[campaignStatus]
+              ? "Your request has been received. Our team will prepare a quotation for you to review here."
+              : "This campaign is closed, so this quotation request is closed too."}
           </p>
         ) : null}
         {acceptedTerms ? (

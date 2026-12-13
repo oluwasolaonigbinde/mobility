@@ -115,9 +115,19 @@ async def request_custom_quote(
     source: QuoteRequestSource,
     request_details: dict,
 ) -> CommercialQuoteRequest:
+    # Same lock order as cancellation, recording and acceptance: the terms key,
+    # then the campaign row, held through the write.
+    await acquire_campaign_terms_lock(session, campaign_id)
     if source != QuoteRequestSource.IN_PLATFORM:
         await require_active_admin(session, actor_user_id, capability=Capability.QUOTES_MANAGE)
-    campaign = await _campaign(session, campaign_id)
+    campaign = await session.scalar(
+        select(Campaign)
+        .where(Campaign.id == campaign_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    if campaign is None:
+        raise AppError("CAMPAIGN_NOT_FOUND", "Campaign was not found", status_code=404)
     if source == QuoteRequestSource.IN_PLATFORM:
         organization, _ = await get_required_advertiser_context(
             session, actor_user_id, require_write=True
@@ -329,12 +339,6 @@ async def accept_quotation_revision(  # noqa: C901
         )
     ).scalar_one()
     campaign = await _campaign(session, revision.campaign_id, lock=True)
-    if campaign.currency != revision.currency:
-        raise AppError(
-            "QUOTATION_CURRENCY_MISMATCH",
-            "Quotation currency must match the campaign currency at acceptance",
-            status_code=status.HTTP_409_CONFLICT,
-        )
     quote_request = await session.get(CommercialQuoteRequest, revision.quote_request_id)
     expected_source = (
         QuoteRequestSource.IN_PLATFORM

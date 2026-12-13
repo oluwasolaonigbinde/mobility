@@ -387,7 +387,8 @@ feature is missing, add a row.
   `standard_prepaid` or `approved_corporate_credit`). Requesting, recording
   and accepting a quotation need an approved, active or paused campaign that
   has not finished (`campaign_lifecycle.ensure_campaign_open_for_quotation`,
-  the same rule in `quotes.open_quote_request_clause`, D220); since approval is
+  the same rule in `quotes.open_quote_request_clause`, D220), under the
+  campaign's terms lock that cancellation also takes; since approval is
   one-way, no draft, review or rejected campaign holds terms or invoices. Corporate credit is a
   per-campaign amount and due date with no company cap (D166); it stops
   covering new work after its due date unless the invoice is paid in full

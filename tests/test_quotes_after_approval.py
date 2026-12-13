@@ -430,3 +430,106 @@ def test_the_approval_email_names_the_next_step():
     assert email.text_body.startswith(
         "Your campaign has been approved. Sign in to request your quotation."
     )
+
+
+async def _cancel_held_open(maker, campaign_id):
+    """A cancellation in progress: the campaign's terms lock and row lock are held
+    and the campaign reads cancelled, not yet committed."""
+    from app.services.payout_rule_serialization import acquire_campaign_terms_lock
+
+    session = maker()
+    await acquire_campaign_terms_lock(session, campaign_id)
+    row = (
+        await session.execute(select(Campaign).where(Campaign.id == campaign_id).with_for_update())
+    ).scalar_one()
+    row.status = CampaignStatus.CANCELLED.value
+    await session.flush()
+    return session
+
+
+def test_a_quotation_request_waits_for_a_cancellation_in_progress(postgis_db_sessionmaker):
+    """Review fix: the request locks the campaign like cancellation does, so a
+    cancellation committing during the request leaves no request behind."""
+    maker = postgis_db_sessionmaker
+    admin, owner, organization = _people(maker, "request-race")
+    campaign = _campaign(maker, admin, organization, CampaignStatus.APPROVED)
+
+    async def race():
+        cancelling = await _cancel_held_open(maker, campaign.id)
+
+        async def request():
+            async with maker() as session:
+                try:
+                    await request_custom_quote(
+                        session,
+                        campaign_id=campaign.id,
+                        actor_user_id=owner.id,
+                        source=QuoteRequestSource.IN_PLATFORM,
+                        request_details={},
+                    )
+                    await session.commit()
+                    return "requested"
+                except AppError as exc:
+                    return exc.code
+
+        task = asyncio.create_task(request())
+        await asyncio.sleep(1)
+        waited = not task.done()
+        await cancelling.commit()
+        await cancelling.close()
+        return waited, await task
+
+    assert asyncio.run(race()) == (True, NOT_OPEN)
+    assert _counts(maker, campaign.id) == (0, 0, 0, 0)
+
+
+def test_finance_invoice_issue_waits_for_a_cancellation_in_progress(
+    postgis_db_sessionmaker, settings
+):
+    """Review fix: Finance's one-step Issue takes the campaign's terms lock first,
+    so it issues nothing on a campaign whose cancellation commits meanwhile."""
+    from test_receipt_allocations import _accepted_terms
+
+    from app.services.billing.invoices import issue_campaign_invoice
+
+    maker = postgis_db_sessionmaker
+    admin, owner, organization = _people(maker, "issue-race")
+    campaign = _campaign(maker, admin, organization, CampaignStatus.APPROVED)
+
+    async def accepted():
+        async with maker() as session:
+            await _accepted_terms(
+                session, campaign=campaign, admin=admin, owner=owner, reference="D220-ISSUE"
+            )
+            await _issuer(
+                session, admin, IssuerVerificationStatus.SYNTHETIC, "D220-ISSUE-RACE", settings
+            )
+            await session.commit()
+
+    asyncio.run(accepted())
+    settings.invoice_issuer_external_input_reference = "D220-ISSUE-RACE"
+    assert _counts(maker, campaign.id)[3] == 0
+
+    async def race():
+        cancelling = await _cancel_held_open(maker, campaign.id)
+
+        async def issue():
+            async with maker() as session:
+                try:
+                    await issue_campaign_invoice(
+                        session, campaign_id=campaign.id, actor_user_id=admin.id, settings=settings
+                    )
+                    await session.commit()
+                    return "issued"
+                except AppError as exc:
+                    return exc.code
+
+        task = asyncio.create_task(issue())
+        await asyncio.sleep(1)
+        waited = not task.done()
+        await cancelling.commit()
+        await cancelling.close()
+        return waited, await task
+
+    assert asyncio.run(race()) == (True, "INVOICE_NOT_DUE")
+    assert _counts(maker, campaign.id)[3] == 0
