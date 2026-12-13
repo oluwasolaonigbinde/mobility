@@ -5,13 +5,17 @@ import logging
 from datetime import timedelta
 from uuid import UUID
 
+import pytest
+from asyncpg.exceptions import LockNotAvailableError
 from sqlalchemy import select, update
+from sqlalchemy.exc import DBAPIError
 from starlette import status as http_status
 from test_req259_fresh_device_trip import post_batch
 from test_trip_seal import driver_headers, make_batch_payload
 from test_trips import create_trip_ready_graph, start_trip
 
 import app.jobs.trip_processing as jobs
+import app.services.unexpected_errors as unexpected_errors
 from app.models.audit import AuditEvent
 from app.models.trip import (
     LocationPingBatch,
@@ -112,6 +116,71 @@ def test_trip_with_no_location_for_two_hours_is_sealed_on_held_batches(
     # Nothing left to do on the next sweep.
     again, _ = run_sweep(db_sessionmaker, settings, monkeypatch)
     assert again["sealed"] == 0 and again["enqueued"] == 0
+
+
+def test_auto_end_still_runs_when_marking_fails(
+    db_client, db_sessionmaker, settings, monkeypatch
+) -> None:
+    """REQ-382: a failed marking step no longer keeps an abandoned trip
+    running; the trip is ended in the same run and the job still ends in
+    error."""
+    _, _, _, _, _, assignment = create_trip_ready_graph(db_sessionmaker)
+    trip_id = start_trip(db_client, assignment.id).json()["id"]
+
+    async def broken_marking(session, **_kwargs):
+        raise RuntimeError("marking failed")
+
+    monkeypatch.setattr(jobs, "seal_due_trips", broken_marking)
+    enqueuer = RecordingEnqueuer()
+    monkeypatch.setattr(jobs, "build_trip_enqueuer", lambda _settings: enqueuer)
+    future = utc_now() + PAST_THRESHOLD
+    monkeypatch.setattr(jobs, "utc_now", lambda: future)
+
+    with pytest.raises(RuntimeError, match="marking failed"):
+        asyncio.run(
+            jobs.seal_ended_trips_job({"settings": settings, "sessionmaker": db_sessionmaker})
+        )
+
+    assert enqueuer.trip_ids == [UUID(trip_id)]
+    trip, _, _, audits = load(db_sessionmaker, trip_id)
+    assert trip.status == TripSessionStatus.SEALED.value
+    assert trip.seal_reason == TripSealReason.AUTO_ENDED.value
+    assert "trip.auto_ended" in audits
+
+
+@pytest.mark.parametrize(
+    ("error", "reported"),
+    [
+        (DBAPIError("select 1", {}, LockNotAvailableError()), 0),
+        (DBAPIError("select 1", {}, RuntimeError("connection lost")), 1),
+    ],
+)
+def test_auto_end_keeps_a_lock_timeout_quiet_and_reports_other_errors(
+    db_client, db_sessionmaker, settings, monkeypatch, caplog, error, reported
+) -> None:
+    """REQ-382: a trip whose locks are held elsewhere is left for the next run
+    without an error report or error log; any other failure is still reported."""
+    _, _, _, _, _, assignment = create_trip_ready_graph(db_sessionmaker)
+    trip_id = start_trip(db_client, assignment.id).json()["id"]
+    captured: list[Exception] = []
+    monkeypatch.setattr(jobs, "capture_exception", captured.append)
+    monkeypatch.setattr(unexpected_errors, "capture_exception", captured.append)
+
+    async def failing_auto_end(session, **_kwargs):
+        raise error
+
+    monkeypatch.setattr(jobs, "auto_end_inactive_trip", failing_auto_end)
+    monkeypatch.setattr(logging.getLogger("app.jobs.trip_processing"), "disabled", False)
+    with caplog.at_level(logging.INFO, logger="app.jobs.trip_processing"):
+        result, enqueuer = run_sweep(db_sessionmaker, settings, monkeypatch)
+
+    assert (result["sealed"], result["enqueued"]) == (0, 0)
+    assert enqueuer.trip_ids == []
+    assert captured == [error] * reported
+    error_logs = [record for record in caplog.records if record.levelno >= logging.ERROR]
+    assert len(error_logs) == reported
+    trip, _, _, _ = load(db_sessionmaker, trip_id)
+    assert trip.status == TripSessionStatus.ACTIVE.value
 
 
 def test_trip_with_no_batches_seals_an_empty_manifest(

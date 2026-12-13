@@ -1,3 +1,4 @@
+import logging
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
@@ -57,6 +58,9 @@ from app.services.trip_evidence import (
     verify_manifest_receipt,
 )
 from app.services.trips import trip_not_found
+from app.services.unexpected_errors import report_unexpected
+
+logger = logging.getLogger(__name__)
 
 WORKER_METADATA = {"source": "worker"}
 AUDIT_ACTION_TRIP_PROCESSING = "worker.trip_processing.completed"
@@ -728,8 +732,15 @@ async def seal_due_trips(
     settings: Settings,
     now: datetime | None = None,
     limit: int | None = None,
+    failed_ids: list[UUID] | None = None,
 ) -> list[UUID]:
-    """Mark expired recovery windows without sealing or creating money."""
+    """Mark expired recovery windows without sealing or creating money.
+
+    Each trip is marked inside its own savepoint, so its timestamp, markers,
+    signature and audit rows are saved together or not at all. A trip whose
+    marking fails is left as it was, reported, added to `failed_ids` when the
+    caller passes a list, and picked up again by the next run; the trips after
+    it are still marked."""
     processing_now = now or await database_now(session)
     # The signed adjudication receipt carries whole milliseconds, and the
     # database clock has microseconds: store exactly the value that is signed.
@@ -749,32 +760,47 @@ async def seal_due_trips(
     )
     marked_ids: list[UUID] = []
     for trip in result.scalars().all():
-        trip.grace_expired_at = processing_now
-        await create_audit_event(
-            session,
-            actor_user_id=None,
-            action="trip.evidence_grace_expired",
-            entity_type="trip_session",
-            entity_id=str(trip.id),
-            metadata={"evidence_protocol_version": trip.evidence_protocol_version},
-        )
-        if trip.evidence_manifest_root_sha256 is not None and (
-            not (await manifest_completeness(session, trip, settings)).complete
-        ):
-            trip.evidence_adjudicated_at = processing_now
-            trip.evidence_adjudication_outcome = "incomplete_grace_expired"
-            sign_adjudication_receipt(trip, settings)
-            await create_audit_event(
-                session,
-                actor_user_id=None,
-                action="trip.evidence_adjudicated_incomplete",
-                entity_type="trip_session",
-                entity_id=str(trip.id),
-                metadata={
-                    "outcome": trip.evidence_adjudication_outcome,
-                    "manifest_root_sha256": trip.evidence_manifest_root_sha256,
-                    "evidence_protocol_version": trip.evidence_protocol_version,
-                },
+        trip_id = trip.id
+        try:
+            async with session.begin_nested():
+                trip.grace_expired_at = processing_now
+                await create_audit_event(
+                    session,
+                    actor_user_id=None,
+                    action="trip.evidence_grace_expired",
+                    entity_type="trip_session",
+                    entity_id=str(trip.id),
+                    metadata={"evidence_protocol_version": trip.evidence_protocol_version},
+                )
+                if trip.evidence_manifest_root_sha256 is not None and (
+                    not (await manifest_completeness(session, trip, settings)).complete
+                ):
+                    trip.evidence_adjudicated_at = processing_now
+                    trip.evidence_adjudication_outcome = "incomplete_grace_expired"
+                    sign_adjudication_receipt(trip, settings)
+                    await create_audit_event(
+                        session,
+                        actor_user_id=None,
+                        action="trip.evidence_adjudicated_incomplete",
+                        entity_type="trip_session",
+                        entity_id=str(trip.id),
+                        metadata={
+                            "outcome": trip.evidence_adjudication_outcome,
+                            "manifest_root_sha256": trip.evidence_manifest_root_sha256,
+                            "evidence_protocol_version": trip.evidence_protocol_version,
+                        },
+                    )
+        except Exception as exc:
+            # The savepoint has undone this trip's changes. Its object is
+            # stale from here on and is not read again.
+            logger.warning(
+                "job=seal_ended_trips trip_id=%s outcome=mark_error error_class=%s",
+                trip_id,
+                type(exc).__name__,
             )
-        marked_ids.append(trip.id)
+            report_unexpected(exc)
+            if failed_ids is not None:
+                failed_ids.append(trip_id)
+            continue
+        marked_ids.append(trip_id)
     return marked_ids
