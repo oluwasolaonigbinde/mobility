@@ -699,11 +699,19 @@ shows its confirmation. Built in `8c95d630` on master.
 A trip with no location for a fixed two hours ends automatically, keeps the
 miles received and pays only on received evidence (D143 / REQ-264; owner:
 "yes end after 2 hours with no gps"). Built in `5df44b39` on master.
+When a driver ends a trip and every location upload listed at End has reached
+the server, the server finishes the trip itself once the 10-minute closing
+window has passed, even if the app's final message never arrives. The server
+checks on its first five-minute sweep after the window, so an upload that
+arrives before that check still counts. A trip with
+an upload still missing at that point is not paid, as before (owner, 13 Dec
+2026; D202 / REQ-387).
 For daily-rate work, **each stop of up to
 5 minutes** (traffic, checkpoints, fuel) counts as driving, and a longer
 continuous stop adds no distance (D39b, D43d).
 
 **History:**
+- **2026-12-13** — Owner: the server finishes an ended trip whose listed uploads have all arrived once the 10-minute closing window has passed, without waiting for the app's final message; trips already waiting in that state are finished by the next sweep (REQ-387, D202). Previously only the app's final message could close such a trip, and if it never came the trip stayed open and unpaid.
 - **2026-12-12** — A second trip on the same day keeps the uploads that arrive after End: the "too late, pay already worked out" rule applies only to data that arrives after its own trip is closed (REQ-383, D201). Built in `b8b49d1c`.
 - **2026-12-12** — An upload refused in full no longer blocks a trip from closing (REQ-379, D196). Built in `82609556`.
 - **2026-12-02** — Owner: the real Android app is signed with one permanent key held by Expo in the client's account, with copies in GitHub secrets for builds (D179 / REQ-348). The PM tests the real app from a public download link. Previously the signing key was an open owner decision. Built in `668cf0ae`.
@@ -794,6 +802,27 @@ checked with the bank every hour, with no one pressing a button. When the
 bank gives a reason for a failed payment, Finance sees it on Failed payments.
 A bank transfer from a company for more than the amount owing is still
 refused; Finance returns the extra from the bank and no credit is kept.
+A payment Paystack reports as abandoned, blocked or rejected is a failed
+payment: Finance sees it on Failed payments with Retry, with Paystack's reason
+or "Paystack did not send it (abandoned)" (and likewise blocked or rejected).
+A payment waiting for a one-time code at Paystack stays "sending" until
+Paystack gives a final answer. Condition: before live payouts are switched on,
+the owner confirms in Paystack test mode that these three statuses are final
+(owner, 13 December 2026; D203, REQ-388).
+
+**Queued payments (owner, 13 December 2026; REQ-388):** when one payment in a
+Pay is stopped by a review flag and no send was ever attempted for it, only
+that payment goes back to To pay; the other payments are sent (D204). When a
+driver's bank account is replaced before a queued payment was ever sent, that
+payment goes back to To pay and the next Pay uses the new account; a new
+account the driver submitted waits for staff to check it first (D205). A
+payment already handed to the bank, or whose send had an unclear answer, is
+never changed or cancelled: it keeps the account it was paid to and waits for
+the bank's answer as before. The cut-off for a new bank account is the moment the
+system claims the payment to send it, just before it calls the bank; an account
+replaced after that claim does not change that payment. A Retry that is
+cancelled this way puts the original payment back on Failed payments, where
+Finance retries it again.
 
 **Paying by hand (client, via owner, 3 December 2026; D183, REQ-346 round
 3):** Finance pays drivers in one step from the To pay list, which holds pay
@@ -834,6 +863,9 @@ dashboard and statements show fees. Accepted work and the short-day calculation
 remain unchanged. Requested hardening: [REQ-036](requests.md), [REQ-040](requests.md).
 
 **History:**
+- **2026-12-13** — Owner (D205, REQ-388): a queued payment never sent goes back to To pay when the driver's bank account is replaced, and the next Pay uses the new account. Previously a late payment went to the old account.
+- **2026-12-13** — Owner (D204, REQ-388): a payment stopped by a review flag, never sent, goes back to To pay and the rest of its Pay is still sent. Previously one flagged payment held back every unsent payment of the same Pay.
+- **2026-12-13** — Owner (D203, REQ-388): a payment Paystack reports as abandoned, blocked or rejected is a failed payment with Retry, on condition the owner confirms in test mode that these statuses are final. Previously such a payment showed as sending for ever with the pay reserved.
 - **2026-12-07** — Owner (REQ-356): Pay states what it sends. The pop-up says how many separate payments go out when that is not one per driver, and the result names the drivers paid, the total and the separate payments. Previously the result counted payments as if they were drivers' pay ("86 payments" for two drivers); only the chosen drivers were ever paid. One payment is still sent for each pay entry with cash left after money owed back; whether to send one per driver is asked in [REQ-361](requests.md). Built in `fa21fedc`.
 - **2026-12-04** — Owner (D184, REQ-353): a payment the bank refuses stops instead of being re-sent every five minutes; unconfirmed payments are checked every hour; the bank's reason for a failure is stored and shown; overpayments stay refused with no credit. Before: a refused payment was retried without end, unconfirmed payments were checked only when Finance pressed "Check now", and Finance saw only "The bank returned it". Built in `c1d21c80`.
 - **2026-12-03** — Client, via owner (REQ-346 round 3, D183): one-step Pay and Retry replace payment runs on staff screens. Previously one admin prepared, reserved, approved and sent a payment run in four actions, each with a typed reason (D112), and a returned payment could be sent again only to a different bank account. Built in `e7627c9e`.

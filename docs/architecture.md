@@ -458,9 +458,15 @@ feature is missing, add a row.
   Each pay entry with cash left after recovery is its own line and bank
   transfer, so the eligible rows report `payment_count` and the Pay/Retry
   answer reports `driver_count` beside `line_count` (REQ-356).
+  The last check before a send covers that payment's money rules only; a
+  line with no send attempt whose trip is held (any flag, for an automatic
+  run) is cancelled back to To pay at send time (D204), and so is one whose
+  account version is no longer the payee's newest, read under the payee lock
+  after the ledger lock (D205).
 - **Refused and unconfirmed payments (D184).** A refusal is not resent; it ends
   after the provider confirms no transfer exists. An hourly job checks
-  payments still sending. Failure reasons are stored.
+  payments still sending. Failure reasons are stored. Paystack `abandoned`,
+  `blocked` and `rejected` count as failed; `otp` and `pending` do not (D203).
 - **Automatic payouts (D39(c), D40, D111).** A disabled system actor prepares
   and approves runs on a fixed daily cadence under a Pause control. A run
   stops if its preparer or approver loses Finance before it is sent. It takes
@@ -611,8 +617,9 @@ feature is missing, add a row.
 contract (D15, D16, D25, D142, D143).
 
 - **Trip lifecycle.** `active → ended → sealed`; only sealed trips start
-  money. Protocol-v2 trips seal only on exact reconcile of the immutable,
-  ordered content manifest and signed receipts. An upload that counts
+  money. Protocol-v2 trips seal only on the exact check of the immutable,
+  ordered content manifest and signed receipts, run when the app reconciles
+  or by the server when the closing window ends (D202). An upload that counts
   towards the End record (scope `manifest`) always gets a signed receipt,
   including when no point is accepted, so a refused upload never blocks the
   seal (D196). The server auto-ends a trip two hours after the last batch
