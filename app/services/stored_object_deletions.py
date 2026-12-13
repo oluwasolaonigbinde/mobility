@@ -4,8 +4,9 @@ import logging
 from datetime import UTC, datetime
 from uuid import UUID
 
-from sqlalchemy import and_, case, delete, func, or_, select
+from sqlalchemy import and_, case, delete, func, literal_column, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+from sqlalchemy.orm import aliased
 from starlette import status
 
 from app.adapters.storage import (
@@ -35,7 +36,6 @@ from app.models.stored_file import (
     UploadIntentStatus,
 )
 from app.services.audit import create_audit_event
-from app.services.data_lifecycle import subtract_calendar_months
 from app.services.unexpected_errors import report_unexpected
 
 logger = logging.getLogger(__name__)
@@ -49,19 +49,25 @@ FILE_KYC_RETENTION_MONTHS = 6
 KycSubmissionModel = type[DriverKycSubmission] | type[VehicleEvidenceSubmission]
 
 
-def kyc_retention_cutoff(now: datetime) -> datetime:
-    return subtract_calendar_months(now, FILE_KYC_RETENTION_MONTHS)
-
-
 def kyc_retention_start(model: KycSubmissionModel):
-    """When a rejected or expired submission stopped being in use (D215): a
-    person submission's one decision; for a car, its latest decision, and for
-    an expiry the approval's own end date when that came first. No decision:
-    NULL, so the submission is kept."""
+    """When a rejected or expired submission stopped being in use (D215).
+
+    A person submission: its review decision, or for a version an identity key
+    rotation copied (no decision of its own), the latest decision on an earlier
+    version of the same NIN record. A car: its latest decision; when that
+    expires an earlier approval, the approval's own end date if that came
+    first. No decision: NULL, so the submission is kept."""
     if model is DriverKycSubmission:
+        decided = aliased(DriverKycSubmission)
         return (
             select(DriverKycReviewDecision.created_at)
-            .where(DriverKycReviewDecision.submission_id == DriverKycSubmission.id)
+            .join(decided, decided.id == DriverKycReviewDecision.submission_id)
+            .where(
+                decided.nin_record_id == DriverKycSubmission.nin_record_id,
+                decided.version <= DriverKycSubmission.version,
+            )
+            .order_by(decided.version.desc())
+            .limit(1)
             .scalar_subquery()
         )
     decision = VehicleEvidenceReviewDecision
@@ -69,7 +75,10 @@ def kyc_retention_start(model: KycSubmissionModel):
         select(
             case(
                 (
-                    decision.decision == KycSubmissionStatus.EXPIRED.value,
+                    and_(
+                        decision.decision == KycSubmissionStatus.EXPIRED.value,
+                        decision.sequence > 1,
+                    ),
                     func.least(decision.valid_until, decision.created_at),
                 ),
                 else_=decision.created_at,
@@ -82,13 +91,13 @@ def kyc_retention_start(model: KycSubmissionModel):
     )
 
 
-def kyc_retention_due(model: KycSubmissionModel, cutoff: datetime):
-    """The submission is rejected or expired and has been for the full
-    retention period."""
-    return and_(
-        model.status.in_(_TERMINAL_KYC_STATUSES),
-        kyc_retention_start(model) < cutoff,
-    )
+def kyc_retention_due(model: KycSubmissionModel, now: datetime):
+    """The submission is rejected or expired, and `now` is at least six
+    calendar months (UTC, month-end clamped) after it stopped being in use."""
+    utc = literal_column("'UTC'")
+    period = literal_column(f"interval '{FILE_KYC_RETENTION_MONTHS} months'")
+    ends = func.timezone(utc, func.timezone(utc, kyc_retention_start(model)) + period)
+    return and_(model.status.in_(_TERMINAL_KYC_STATUSES), ends <= now)
 
 
 def _fingerprint(document: dict[str, str]) -> str:
@@ -182,7 +191,7 @@ async def delete_stored_object(
             select(owner_model.id).where(
                 owner_model.id == intent.owner_id,
                 owner_model.purged_at.is_not(None),
-                kyc_retention_due(owner_model, kyc_retention_cutoff(datetime.now(UTC))),
+                kyc_retention_due(owner_model, datetime.now(UTC)),
             )
         )
         is None
@@ -486,7 +495,7 @@ async def process_stored_object_deletions(
     completed = 0
     seen: set[UUID] = set()
     reported: set[str] = set()
-    cutoff = kyc_retention_cutoff(datetime.now(UTC))
+    now = datetime.now(UTC)
     for _ in range(limit):
         async with sessionmaker() as session:
             intent = await session.scalar(
@@ -509,7 +518,7 @@ async def process_stored_object_deletions(
                             .where(
                                 DriverKycSubmission.id == StoredObjectDeletion.owner_id,
                                 DriverKycSubmission.purged_at.is_not(None),
-                                kyc_retention_due(DriverKycSubmission, cutoff),
+                                kyc_retention_due(DriverKycSubmission, now),
                             )
                             .exists(),
                         ),
@@ -519,7 +528,7 @@ async def process_stored_object_deletions(
                             .where(
                                 VehicleEvidenceSubmission.id == StoredObjectDeletion.owner_id,
                                 VehicleEvidenceSubmission.purged_at.is_not(None),
-                                kyc_retention_due(VehicleEvidenceSubmission, cutoff),
+                                kyc_retention_due(VehicleEvidenceSubmission, now),
                             )
                             .exists(),
                         ),

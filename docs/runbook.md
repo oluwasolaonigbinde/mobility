@@ -769,22 +769,25 @@ Production storage, malware scanner and key-custody selections remain external
 deployment inputs. The local MinIO, ClamAV and keyring adapters prove the
 provider-neutral contracts; they are not production-provider approval.
 
-KYC file retention is fixed at six calendar months (D119 / REQ-218, client
-item 17, owner confirmed 20 October). The purge job runs without a retention
-setting. An active admin can run the dry-run and reconcile its eligible count
-before manual execution:
+KYC file retention is fixed at six calendar months in code (D119 / REQ-218,
+client item 17, owner confirmed 20 October); there is no setting to configure.
+The worker runs the purge once daily. An active admin can run the dry-run and
+reconcile its eligible count before manual execution:
 
 ```text
 POST /api/v1/admin/operations/file-kyc-retention
 {"dry_run":true,"reason":"approved_retention_review_reference"}
 ```
 
-Only rejected or expired submissions whose rejection, or whose approval's own end
-date, is older than the six-calendar-month cutoff are eligible (D215); upload time
-does not count. The deletion worker checks the same cutoff again before deleting
-each KYC object, so a receipt queued too early waits. Pending and approved submissions remain untouched. The worker uses
-the same boundary once daily; without the setting it records
-`policy_configured=false` and deletes nothing. Execution commits payload clearing,
+A rejected or expired submission becomes eligible six calendar months (same
+time of day, month-end clamped) after it stopped being in use (D215); upload
+time does not count. That moment is the review decision that rejected it; for a
+car approval ended by the scheduled expiry sweep, the approval's own end date;
+for a car approval a staff expiry decision ended early, that decision; and for a
+version created by an identity key rotation, the original version's decision.
+The deletion worker checks the same deadline again before deleting each KYC
+object, so a receipt queued too early waits. Pending and approved submissions
+remain untouched. Execution commits payload clearing,
 document detachment, redacted audit authority and object-deletion receipts before
 calling storage. Immutable review decisions and their minimal submission identities
 remain. Shared files referenced by KYC, vehicle, campaign, installation, display

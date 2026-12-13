@@ -26,7 +26,6 @@ from app.services.stored_object_deletions import (
     delete_stored_object,
     ensure_stored_object_deletion,
     finalize_stored_object_deletion,
-    kyc_retention_cutoff,
     kyc_retention_due,
     kyc_retention_start,
 )
@@ -86,14 +85,14 @@ async def _release_retention_lock(connection: AsyncConnection | None) -> None:
 
 
 async def _candidate_ids(
-    session: AsyncSession, *, cutoff: datetime, limit: int
+    session: AsyncSession, *, now: datetime, limit: int
 ) -> tuple[list[UUID], list[UUID]]:
     driver_ids = list(
         (
             await session.scalars(
                 select(DriverKycSubmission.id)
                 .where(
-                    kyc_retention_due(DriverKycSubmission, cutoff),
+                    kyc_retention_due(DriverKycSubmission, now),
                     DriverKycSubmission.purged_at.is_(None),
                 )
                 .order_by(kyc_retention_start(DriverKycSubmission), DriverKycSubmission.id)
@@ -109,7 +108,7 @@ async def _candidate_ids(
                 await session.scalars(
                     select(VehicleEvidenceSubmission.id)
                     .where(
-                        kyc_retention_due(VehicleEvidenceSubmission, cutoff),
+                        kyc_retention_due(VehicleEvidenceSubmission, now),
                         VehicleEvidenceSubmission.purged_at.is_(None),
                     )
                     .order_by(
@@ -183,7 +182,7 @@ async def _purge_driver_submission(
     session: AsyncSession,
     *,
     submission_id: UUID,
-    cutoff: datetime,
+    now: datetime,
     storage: StorageProvider,
     actor_user_id: UUID | None,
     reason: str,
@@ -201,7 +200,7 @@ async def _purge_driver_submission(
         select(DriverKycSubmission)
         .where(
             DriverKycSubmission.id == submission_id,
-            kyc_retention_due(DriverKycSubmission, cutoff),
+            kyc_retention_due(DriverKycSubmission, now),
             DriverKycSubmission.purged_at.is_(None),
         )
         .with_for_update()
@@ -239,7 +238,7 @@ async def _purge_driver_submission(
         entity_id=str(submission.id),
         metadata={
             "reason": reason,
-            "cutoff": cutoff.isoformat(),
+            "checked_at": now.isoformat(),
             "detached_documents": len(documents),
             "object_deletions": len(deletions),
         },
@@ -283,7 +282,7 @@ async def _purge_vehicle_submission(
     session: AsyncSession,
     *,
     submission_id: UUID,
-    cutoff: datetime,
+    now: datetime,
     storage: StorageProvider,
     actor_user_id: UUID | None,
     reason: str,
@@ -307,7 +306,7 @@ async def _purge_vehicle_submission(
         select(VehicleEvidenceSubmission)
         .where(
             VehicleEvidenceSubmission.id == submission_id,
-            kyc_retention_due(VehicleEvidenceSubmission, cutoff),
+            kyc_retention_due(VehicleEvidenceSubmission, now),
             VehicleEvidenceSubmission.purged_at.is_(None),
         )
         .with_for_update()
@@ -345,7 +344,7 @@ async def _purge_vehicle_submission(
         entity_id=str(submission.id),
         metadata={
             "reason": reason,
-            "cutoff": cutoff.isoformat(),
+            "checked_at": now.isoformat(),
             "detached_documents": len(documents),
             "object_deletions": len(deletions),
         },
@@ -405,8 +404,7 @@ async def purge_terminal_file_kyc(  # noqa: C901
     if actor_user_id is not None:
         await require_active_admin(session, actor_user_id, capability=Capability.SYSTEM_TOOLS)
     now = now or datetime.now(UTC)
-    cutoff = kyc_retention_cutoff(now)
-    driver_ids, vehicle_ids = await _candidate_ids(session, cutoff=cutoff, limit=limit)
+    driver_ids, vehicle_ids = await _candidate_ids(session, now=now, limit=limit)
     eligible = len(driver_ids) + len(vehicle_ids)
     if dry_run:
         result = FileKycPurgeResult(True, True, False, eligible, 0, 0)
@@ -422,7 +420,7 @@ async def purge_terminal_file_kyc(  # noqa: C901
             submissions, files = await _purge_driver_submission(
                 session,
                 submission_id=submission_id,
-                cutoff=cutoff,
+                now=now,
                 storage=storage,
                 actor_user_id=actor_user_id,
                 reason=reason,
@@ -433,7 +431,7 @@ async def purge_terminal_file_kyc(  # noqa: C901
             submissions, files = await _purge_vehicle_submission(
                 session,
                 submission_id=submission_id,
-                cutoff=cutoff,
+                now=now,
                 storage=storage,
                 actor_user_id=actor_user_id,
                 reason=reason,
