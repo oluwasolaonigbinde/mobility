@@ -279,6 +279,8 @@ def test_deletion_the_recovery_job_already_advanced_is_not_sent_to_storage_again
                 await recovery.commit()
 
             await delete_stored_object(inline, intent=deletion, storage=storage)
+            # The no-op path must not keep the row locked for the next file.
+            assert not inline.in_transaction()
 
         async with db_sessionmaker() as check:
             row = await check.get(StoredObjectDeletion, deletion.id)

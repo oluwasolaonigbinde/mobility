@@ -118,6 +118,9 @@ async def delete_stored_object(
         StoredObjectDeletionState.PROVIDER_DELETED.value,
         StoredObjectDeletionState.COMPLETED.value,
     }:
+        # Nothing to do: release the row lock before the caller moves to the
+        # next file, so it cannot wait on the recovery job while holding it.
+        await session.commit()
         return
     owner_model = {
         "driver_kyc_submission": DriverKycSubmission,
