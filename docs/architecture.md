@@ -153,7 +153,7 @@ Every endpoint obeys all of these.
    replay returns the recorded batch. Apply the same pattern to any new
    retry-prone write.
 8. **Versioned computation.** Analytics, views, fraud and pay stamp a
-   `formula_version` (`route_analytics_v1`, `impressions_v1`,
+   `formula_version` (`route_analytics_v1`, `impressions_v2`,
    `fraud_assessment_v1`, `exposure_v1`, `payout_v4`). Changing a formula
    bumps its version; frozen history is never rescored.
 9. **Audit trail.** By default every mutation writes `audit_events` through
@@ -491,7 +491,7 @@ feature is missing, add a row.
 
 - **Hold and review (D5, RM8).** Every sealed trip converges on one current
   versioned assessment (`pending | clean | flagged | error`). Flags move
-  `open → acknowledged → confirmed | dismissed`; one shared `hold_active`
+  `open → confirmed | dismissed`; one shared `hold_active`
   predicate governs every money consumer. Route-replay regrouping never
   removes an unresolved hold. Drivers see sanitized reasons and can dispute.
 - **Copied routes (RM9 software part).** MNY-09A detects identical and
@@ -575,8 +575,10 @@ feature is missing, add a row.
   records the output.
 - **Released days (D160).** Figures come only from closed Africa/Lagos days
   with zero or at least three distinct cars; area figures use complete weeks
-  with three cars per touched-area partition. Missing authority stays
-  unavailable. No driver identity, raw route or precise location reaches an
+  with three cars per touched-area partition. Only an open fraud flag keeps
+  its day closed; a trip with a confirmed flag is left out of every advertiser
+  figure (D211). Weekly and final reports check readiness after the snapshot
+  lock. Missing authority stays unavailable. No driver identity, raw route or precise location reaches an
   advertiser.
 - **Live dots (D138/D145/D160).** Anonymous delayed positions (at least 15
   minutes old), inside the target area and outside exclusions, latest per car,

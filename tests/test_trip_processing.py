@@ -1686,6 +1686,40 @@ def test_due_work_reselects_changed_replay_detector_version(
     assert asyncio.run(inspect()) == (1, "route_replay_v2")
 
 
+def test_due_work_re_estimates_old_formula_views_and_keeps_pay(db_sessionmaker, settings) -> None:
+    """REQ-390 R-3 (D213): an impressions_v1 trip gets an impressions_v2 row; pay is reused."""
+    graph = build_graph(db_sessionmaker, "due-impressions-v2")
+    create_test_daily_payout_authority(
+        db_sessionmaker,
+        campaign_id=graph.campaign.id,
+        created_by_user_id=graph.admin.id,
+    )
+    seed_analytics(db_sessionmaker, graph)
+    old_settings = settings.model_copy(update={"impression_formula_version": "impressions_v1"})
+    run_pipeline(db_sessionmaker, graph.trip.id, old_settings)
+    assert find_due(db_sessionmaker, old_settings) == []
+
+    async def inspect() -> tuple[dict, list]:
+        async with db_sessionmaker() as session:
+            estimates = {
+                row.formula_version: (row.id, row.estimated_impressions, row.estimate_metadata)
+                for row in await session.scalars(select(ImpressionEstimate))
+            }
+            payouts = list(await session.scalars(select(PayoutCalculation.id)))
+            return estimates, payouts
+
+    before, payouts_before = asyncio.run(inspect())
+    assert settings.impression_formula_version == "impressions_v2"
+    assert find_due(db_sessionmaker, settings) == [graph.trip.id]
+
+    run_pipeline(db_sessionmaker, graph.trip.id, settings)
+    assert find_due(db_sessionmaker, settings) == []
+    after, payouts_after = asyncio.run(inspect())
+    assert after["impressions_v1"] == before["impressions_v1"]
+    assert after["impressions_v2"][2]["time_zone"] == "Africa/Lagos"
+    assert payouts_after == payouts_before and len(payouts_after) == 1
+
+
 def test_due_work_reselects_changed_replay_tolerance(
     db_sessionmaker,
     settings,

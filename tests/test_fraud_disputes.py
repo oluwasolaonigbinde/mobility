@@ -217,6 +217,8 @@ def test_disputed_base_flag_identity_and_evidence_survive_detector_reconciliatio
                 excessive_gap_count=0,
                 max_ping_gap_seconds=0,
                 impossible_speed_count=0,
+                flagged_speed_count=0,
+                flagged_max_speed_mps=None,
                 ignored_segment_count=0,
                 segment_count=0,
                 future_ping_count=0,

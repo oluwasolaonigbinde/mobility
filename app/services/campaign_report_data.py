@@ -26,9 +26,12 @@ from app.services.heatmaps import report_area_trip_cell_counts
 LAGOS = ZoneInfo("Africa/Lagos")
 ZERO = Decimal("0.00")
 # Technical work limits for private preview decoding, not campaign policy.
+# Artwork past a size limit is listed without its picture (D212); only the count fails.
 MAX_REPORT_ARTWORK = 64
 MAX_ARTWORK_SOURCE_BYTES = 4 * MAX_ARTIFACT_BYTES
 MAX_ARTWORK_PIXELS = 40_000_000
+MAX_PREVIEW_SOURCE_BYTES = 20 * 1024 * 1024
+MAX_PREVIEW_PIXELS = 20_000_000
 
 
 def report_too_large():
@@ -37,8 +40,12 @@ def report_too_large():
     )
 
 
+def _snapshot_bytes(value):
+    return len(json.dumps(value, ensure_ascii=True).encode())
+
+
 def check_snapshot_size(value, *, prior_bytes=0):
-    size = len(json.dumps(value, ensure_ascii=True).encode())
+    size = _snapshot_bytes(value)
     if prior_bytes + size > MAX_ARTIFACT_BYTES:
         raise report_too_large()
     return size
@@ -66,16 +73,19 @@ def _creative_query(campaign_ids):
 
 async def preflight_artwork(session, campaigns):
     rows = (
-        await session.execute(
+        await session.scalars(
             _creative_query([campaign.id for campaign in campaigns])
-            .with_only_columns(CampaignCreative.id, StoredFile.size_bytes)
-            .join(StoredFile, StoredFile.id == CampaignCreative.stored_file_id)
+            .with_only_columns(CampaignCreative.id)
             .limit(MAX_REPORT_ARTWORK + 1)
         )
     ).all()
-    if len(rows) > MAX_REPORT_ARTWORK or sum(size for _, size in rows) > MAX_ARTWORK_SOURCE_BYTES:
+    if len(rows) > MAX_REPORT_ARTWORK:
         raise report_too_large()
-    return {"pixels": MAX_ARTWORK_PIXELS, "snapshot_bytes": 0}
+    return {
+        "source_bytes": MAX_ARTWORK_SOURCE_BYTES,
+        "pixels": MAX_ARTWORK_PIXELS,
+        "snapshot_bytes": 0,
+    }
 
 
 def aware(value):
@@ -145,26 +155,35 @@ async def _preview(session, *, creative, organization_id, storage, budget, publi
         return result
     if mime not in {"image/png", "image/jpeg", "image/webp"}:
         return None
+    if file.size_bytes > min(MAX_PREVIEW_SOURCE_BYTES, budget["source_bytes"]):
+        return result  # Too large to show: listed by name and link, never downloaded.
+    budget["source_bytes"] -= file.size_bytes
+    result["preview_base64"] = _encode_preview(await _verified_bytes(storage, file), budget)
+    return result
+
+
+async def _verified_bytes(storage, file):
+    import hashlib
+
     data = bytearray()
     async for chunk in storage.stream(file.storage_key):
         data.extend(chunk)
-        if len(data) > 20 * 1024 * 1024:
-            raise AppError(
-                "REPORT_ARTWORK_UNAVAILABLE", "Artwork preview is too large", status_code=409
-            )
-    import hashlib
-
+        if len(data) > file.size_bytes:
+            break
     if len(data) != file.size_bytes or hashlib.sha256(data).hexdigest() != file.checksum_sha256:
         raise AppError(
             "REPORT_ARTWORK_UNAVAILABLE", "Artwork preview could not be verified", status_code=409
         )
+    return data
+
+
+def _encode_preview(data, budget):
+    """A JPEG preview, or None when the picture is too large to show (D212)."""
     try:
         with Image.open(io.BytesIO(data)) as image:
-            if image.width * image.height > 20_000_000:
-                raise ValueError("Artwork dimensions exceed the preview boundary")
             pixels = image.width * image.height
-            if pixels > budget["pixels"]:
-                raise report_too_large()
+            if pixels > min(MAX_PREVIEW_PIXELS, budget["pixels"]):
+                return None
             budget["pixels"] -= pixels
             image = image.convert("RGB")
             image.thumbnail((660, 405))
@@ -172,12 +191,13 @@ async def _preview(session, *, creative, organization_id, storage, budget, publi
             canvas.paste(image, ((660 - image.width) // 2, (405 - image.height) // 2))
             output = io.BytesIO()
             canvas.save(output, format="JPEG", quality=80)
-    except (ValueError, OSError, UnidentifiedImageError, Image.DecompressionBombError):
+    except Image.DecompressionBombError:
+        return None
+    except (ValueError, OSError, UnidentifiedImageError):
         raise AppError(
             "REPORT_ARTWORK_UNAVAILABLE", "Artwork preview could not be prepared", status_code=409
         ) from None
-    result["preview_base64"] = base64.b64encode(output.getvalue()).decode()
-    return result
+    return base64.b64encode(output.getvalue()).decode()
 
 
 async def _creatives(session, *, campaign, storage, budget, public_origin):
@@ -202,6 +222,9 @@ async def _creatives(session, *, campaign, storage, budget, public_origin):
         )
         if preview:
             result.append(preview)
+            room = MAX_ARTIFACT_BYTES - budget["snapshot_bytes"]
+            if preview["preview_base64"] and _snapshot_bytes(result) > room:
+                preview["preview_base64"] = None  # Keep the entry; leave its picture out.
             check_snapshot_size(result, prior_bytes=budget["snapshot_bytes"])
     return result
 

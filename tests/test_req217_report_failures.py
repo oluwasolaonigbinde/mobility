@@ -316,7 +316,7 @@ def test_publisher_reports_an_unexpected_failure_but_not_a_storage_outage(
     asyncio.run(exercise())
 
 
-@pytest.mark.parametrize("limit", ["count", "bytes", "pixels"])
+@pytest.mark.parametrize("limit", ["count", "bytes", "pixels", "snapshot"])
 def test_report_artwork_work_is_bounded_before_more_decodes(
     db_client, db_sessionmaker, monkeypatch, limit
 ):
@@ -400,6 +400,9 @@ def test_report_artwork_work_is_bounded_before_more_decodes(
         monkeypatch.setattr("app.services.campaign_report_data.MAX_ARTWORK_SOURCE_BYTES", len(data))
     if limit == "pixels":
         monkeypatch.setattr("app.services.campaign_report_data.MAX_ARTWORK_PIXELS", 150)
+    if limit == "snapshot":
+        # Room for one encoded picture (about 7 KB) but not two.
+        monkeypatch.setattr("app.services.campaign_report_data.MAX_ARTIFACT_BYTES", 12_000)
     response = db_client.post(
         "/api/v1/advertiser/reports",
         headers=auth_headers(db_client, owner.email, PASSWORD),
@@ -410,15 +413,87 @@ def test_report_artwork_work_is_bounded_before_more_decodes(
             "end_date": "2020-01-02",
         },
     )
-    assert response.status_code == 422, response.text
-    assert response.json()["error"]["code"] == "REPORT_TOO_LARGE"
-    assert storage.reads == (2 if limit == "pixels" else 0)
+    if limit == "count":
+        assert response.status_code == 422, response.text
+        assert response.json()["error"]["code"] == "REPORT_TOO_LARGE"
+        assert storage.reads == 0
 
-    async def no_partial_report():
+        async def no_partial_report():
+            async with db_sessionmaker() as session:
+                assert not list(await session.scalars(select(CampaignReport)))
+
+        asyncio.run(no_partial_report())
+        return
+    # REQ-390 R-2 (D212): the report is made; artwork past a budget has no picture.
+    assert response.status_code == 202, response.text
+    # The source-byte budget stops the second download; the others must decode it.
+    assert storage.reads == (1 if limit == "bytes" else 2)
+
+    async def pictures():
         async with db_sessionmaker() as session:
-            assert not list(await session.scalars(select(CampaignReport)))
+            report = await session.scalar(select(CampaignReport))
+            creatives = report.snapshot["campaigns"][0]["creatives"]
+            assert len(creatives) == 2
+            assert all(item["preview_path"] for item in creatives)
+            return [bool(item["preview_base64"]) for item in creatives]
 
-    asyncio.run(no_partial_report())
+    assert asyncio.run(pictures()) == [True, False]
+
+
+@pytest.mark.parametrize("too_large", ["file_size", "dimensions"])
+def test_oversized_artwork_is_listed_without_a_picture(db_client, db_sessionmaker, too_large):
+    """REQ-390 R-2 (D212): one artwork over 20 MB or 20 megapixels does not stop the report."""
+    owner, _, campaign = owner_graph(db_sessionmaker, f"artwork-oversized-{too_large}")
+    image = io.BytesIO()
+    size = (6000, 4000) if too_large == "dimensions" else (10, 10)
+    Image.new("L", size, 200).save(image, format="PNG")
+    data = image.getvalue()
+    checksum = hashlib.sha256(data).hexdigest()
+    creative = create_test_campaign_creative(
+        db_sessionmaker,
+        campaign_id=campaign.id,
+        creative_status=CreativeStatus.APPROVED,
+        checksum=checksum,
+    )
+
+    class CountReads(FakeStorageProvider):
+        reads = 0
+
+        async def stream(self, key):
+            self.reads += 1
+            yield data
+
+    storage = CountReads()
+    db_client.app.dependency_overrides[get_storage_provider] = lambda: storage
+
+    async def seed():
+        async with db_sessionmaker() as session:
+            file = await session.get(StoredFile, creative.stored_file_id)
+            file.size_bytes = 21 * 1024 * 1024 if too_large == "file_size" else len(data)
+            await session.commit()
+
+    asyncio.run(seed())
+    response = db_client.post(
+        "/api/v1/advertiser/reports",
+        headers=auth_headers(db_client, owner.email, PASSWORD),
+        json={
+            "client_request_id": str(uuid4()),
+            "campaign_id": str(campaign.id),
+            "start_date": "2020-01-02",
+            "end_date": "2020-01-02",
+        },
+    )
+    assert response.status_code == 202, response.text
+    assert storage.reads == (0 if too_large == "file_size" else 1)
+
+    async def entry():
+        async with db_sessionmaker() as session:
+            report = await session.scalar(select(CampaignReport))
+            return report.snapshot["campaigns"][0]["creatives"]
+
+    (item,) = asyncio.run(entry())
+    assert item["preview_base64"] is None and item["preview_path"]
+    assert item["content_type"] == "image/png"
 
 
 @pytest.mark.parametrize("origin", ["", "https://cardvert.example.test"])

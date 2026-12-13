@@ -2,6 +2,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from decimal import Decimal
 from uuid import UUID
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -69,6 +70,9 @@ class FixedEstimateFactors:
 FIXED_ESTIMATE_FACTORS = FixedEstimateFactors()
 
 
+LAGOS = ZoneInfo("Africa/Lagos")
+
+
 def utc_now() -> datetime:
     return datetime.now(UTC)
 
@@ -96,7 +100,9 @@ def time_bucket_and_weight(
     source_time = analytics.started_at or analytics.first_ping_at
     if source_time is None:
         return "night", profile.night_weight
-    hour = source_time.astimezone(UTC).hour if source_time.tzinfo is not None else source_time.hour
+    # D213: the hour of the trip's start in Nigeria time (stored times are UTC).
+    aware = source_time if source_time.tzinfo is not None else source_time.replace(tzinfo=UTC)
+    hour = aware.astimezone(LAGOS).hour
     if 5 <= hour <= 10:
         return "morning", profile.morning_weight
     if 11 <= hour <= 15:
@@ -341,7 +347,7 @@ def estimate_values(
                 "source_analytics_id": str(analytics.id),
                 "traffic_density_profile": profile_metadata(profile),
                 "time_bucket": time_bucket,
-                "time_zone": "UTC",
+                "time_zone": "Africa/Lagos",
                 "time_of_day_weight": str(time_weight),
                 "road_category_method": "profile_default_weight_no_road_classification_v1",
                 "fraud_flag_counts": counts,
@@ -379,7 +385,7 @@ def estimate_values(
                 "source_analytics_id": str(analytics.id),
                 "traffic_density_profile": profile_metadata(profile),
                 "time_bucket": time_bucket,
-                "time_zone": "UTC",
+                "time_zone": "Africa/Lagos",
                 "time_of_day_weight": str(time_weight),
                 "road_category_method": "profile_default_weight_no_road_classification_v1",
                 "fraud_flag_counts": counts,
@@ -456,7 +462,7 @@ def estimate_values(
             "source_analytics_id": str(analytics.id),
             "traffic_density_profile": profile_metadata(profile),
             "time_bucket": time_bucket,
-            "time_zone": "UTC",
+            "time_zone": "Africa/Lagos",
             "time_of_day_weight": str(time_weight),
             "road_category_method": "profile_default_weight_no_road_classification_v1",
             "fraud_flag_counts": counts,
