@@ -585,3 +585,32 @@ def test_the_committed_claim_is_the_cut_off_for_a_replacement(
         assert state[:3] == ("resolved", "submitted", True)
         [(_, [instruction])] = adapter.calls
         assert instruction.instruction["bank_account_version_id"] == str(frozen)
+
+
+def test_a_cancelled_retry_keeps_the_money_in_the_failed_balance() -> None:
+    """A Retry cancelled before sending leaves the original failure counted as
+    failed, not as money free to pay again from To pay."""
+    from decimal import Decimal
+    from types import SimpleNamespace
+
+    from app.services.payout_balances import trip_cash_position
+
+    original, retry = uuid4(), uuid4()
+    entry = SimpleNamespace(status="available", entry_type="earning", amount=Decimal("100.00"))
+    failed = SimpleNamespace(
+        id=original,
+        status="failed",
+        amount=Decimal("100.00"),
+        reservation_active=False,
+        predecessor_line_id=None,
+    )
+    cancelled = SimpleNamespace(
+        id=retry,
+        status="void",
+        amount=Decimal("100.00"),
+        reservation_active=False,
+        predecessor_line_id=original,
+    )
+    position = trip_cash_position([entry], [(failed, None), (cancelled, None)])
+    assert position.terminal_failed == Decimal("100.00")
+    assert position.released_available == Decimal("0.00")

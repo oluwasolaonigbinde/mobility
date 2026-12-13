@@ -810,7 +810,11 @@ payment goes back to To pay and the next Pay uses the new account; a new
 account the driver submitted waits for staff to check it first (D205). A
 payment already handed to the bank, or whose send had an unclear answer, is
 never changed or cancelled: it keeps the account it was paid to and waits for
-the bank's answer as before.
+the bank's answer as before. The cut-off for a new bank account is the moment the
+system claims the payment to send it, just before it calls the bank; an account
+replaced after that claim does not change that payment. A Retry that is
+cancelled this way puts the original payment back on Failed payments, where
+Finance retries it again.
 
 **Paying by hand (client, via owner, 3 December 2026; D183, REQ-346 round
 3):** Finance pays drivers in one step from the To pay list, which holds pay
