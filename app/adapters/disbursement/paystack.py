@@ -46,7 +46,14 @@ _STATUS_EVENTS = {
     "success": "transfer.success",
     "failed": "transfer.failed",
     "reversed": "transfer.reversed",
+    # Paystack never sent these (REQ-388, D203): its own failure, under the same
+    # event id a transfer.failed webhook would carry. `otp` and `pending` stay
+    # not final. The owner confirms in test mode that all three are final.
+    "abandoned": "transfer.failed",
+    "blocked": "transfer.failed",
+    "rejected": "transfer.failed",
 }
+_UNSENT_STATUSES = frozenset({"abandoned", "blocked", "rejected"})
 
 
 @dataclass(frozen=True, slots=True)
@@ -271,10 +278,15 @@ class PaystackDisbursementAdapter:
             provider_event_type=event,
             # Paystack's Fetch and Verify Transfer responses carry `gateway_response`
             # (a nullable string); `reason` is our own narration, never the bank's.
-            failure_reason=provider_text(data.get("gateway_response"))
-            if outcome == "failed"
-            else None,
+            failure_reason=_failure_reason(data) if outcome == "failed" else None,
         )
+
+
+def _failure_reason(data: dict[str, Any]) -> str | None:
+    reason = provider_text(data.get("gateway_response"))
+    if reason is None and data["status"] in _UNSENT_STATUSES:
+        return f"Paystack did not send it ({data['status']})"
+    return reason
 
 
 def build_disbursement_adapter(

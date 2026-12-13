@@ -460,7 +460,8 @@ feature is missing, add a row.
   answer reports `driver_count` beside `line_count` (REQ-356).
 - **Refused and unconfirmed payments (D184).** A refusal is not resent; it ends
   after the provider confirms no transfer exists. An hourly job checks
-  payments still sending. Failure reasons are stored.
+  payments still sending. Failure reasons are stored. Paystack `abandoned`,
+  `blocked` and `rejected` count as failed; `otp` and `pending` do not (D203).
 - **Automatic payouts (D39(c), D40, D111).** A disabled system actor prepares
   and approves runs on a fixed daily cadence under a Pause control. A run
   stops if its preparer or approver loses Finance before it is sent. It takes

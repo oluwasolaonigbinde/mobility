@@ -794,6 +794,13 @@ checked with the bank every hour, with no one pressing a button. When the
 bank gives a reason for a failed payment, Finance sees it on Failed payments.
 A bank transfer from a company for more than the amount owing is still
 refused; Finance returns the extra from the bank and no credit is kept.
+A payment Paystack reports as abandoned, blocked or rejected is a failed
+payment: Finance sees it on Failed payments with Retry, with Paystack's reason
+or "Paystack did not send it (abandoned)" (and likewise blocked or rejected).
+A payment waiting for a one-time code at Paystack stays "sending" until
+Paystack gives a final answer. Condition: before live payouts are switched on,
+the owner confirms in Paystack test mode that these three statuses are final
+(owner, 13 December 2026; D203, REQ-388).
 
 **Paying by hand (client, via owner, 3 December 2026; D183, REQ-346 round
 3):** Finance pays drivers in one step from the To pay list, which holds pay
@@ -834,6 +841,7 @@ dashboard and statements show fees. Accepted work and the short-day calculation
 remain unchanged. Requested hardening: [REQ-036](requests.md), [REQ-040](requests.md).
 
 **History:**
+- **2026-12-13** — Owner (D203, REQ-388): a payment Paystack reports as abandoned, blocked or rejected is a failed payment with Retry, on condition the owner confirms in test mode that these statuses are final. Previously such a payment showed as sending for ever with the pay reserved.
 - **2026-12-07** — Owner (REQ-356): Pay states what it sends. The pop-up says how many separate payments go out when that is not one per driver, and the result names the drivers paid, the total and the separate payments. Previously the result counted payments as if they were drivers' pay ("86 payments" for two drivers); only the chosen drivers were ever paid. One payment is still sent for each pay entry with cash left after money owed back; whether to send one per driver is asked in [REQ-361](requests.md). Built in `fa21fedc`.
 - **2026-12-04** — Owner (D184, REQ-353): a payment the bank refuses stops instead of being re-sent every five minutes; unconfirmed payments are checked every hour; the bank's reason for a failure is stored and shown; overpayments stay refused with no credit. Before: a refused payment was retried without end, unconfirmed payments were checked only when Finance pressed "Check now", and Finance saw only "The bank returned it". Built in `c1d21c80`.
 - **2026-12-03** — Client, via owner (REQ-346 round 3, D183): one-step Pay and Retry replace payment runs on staff screens. Previously one admin prepared, reserved, approved and sent a payment run in four actions, each with a typed reason (D112), and a returned payment could be sent again only to a different bank account. Built in `e7627c9e`.
