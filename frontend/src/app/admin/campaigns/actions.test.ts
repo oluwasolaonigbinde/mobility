@@ -204,6 +204,15 @@ describe("decideChangeAction", () => {
     );
   });
 
+  it("says an approval came too late for the requested dates", async () => {
+    mocks.post.mockRejectedValueOnce(
+      new ApiError(400, { code: "CAMPAIGN_CHANGE_RETROACTIVE_DATE", message: "x" }),
+    );
+    expect(await decideChangeAction(change("approve"))).toEqual({
+      error: "The requested dates have passed. Reject this request.",
+    });
+  });
+
   it("rejects a change", async () => {
     expect(await decideChangeAction(change("reject"))).toEqual({ done: "Change rejected" });
     expect(mocks.post.mock.calls[0]?.[0]).toBe(

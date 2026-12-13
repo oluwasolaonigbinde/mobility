@@ -38,7 +38,7 @@ test("advertiser preview and reasoned admin decision complete a mid-flight chang
       { headers: { Authorization: `Bearer ${session!.value}` } },
     );
     expect(response.ok(), "the advertiser must read its own campaign change requests").toBe(true);
-    return (await response.json()).items as components["schemas"]["CampaignChangeRead"][];
+    return (await response.json()).items as components["schemas"]["AdvertiserCampaignChangeRead"][];
   };
 
   try {
@@ -111,8 +111,9 @@ test("advertiser preview and reasoned admin decision complete a mid-flight chang
       status: "applied",
       review_reason: decisionReason,
     });
-    expect(persistedRequest.reviewed_by_user_id).toBeTruthy();
-    expect(persistedRequest.reviewed_by_user_id).not.toBe(request.requested_by_user_id);
+    expect(persistedRequest.reviewed_at).toBeTruthy();
+    // The advertiser sees that staff decided, never which staff login did (D199).
+    expect(persistedRequest).not.toHaveProperty("reviewed_by_user_id");
   } finally {
     cleanupIsolatedCampaign(campaignId);
   }

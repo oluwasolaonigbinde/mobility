@@ -3,8 +3,7 @@ from __future__ import annotations
 import asyncio
 import inspect
 from collections.abc import Awaitable, Callable
-from datetime import UTC, datetime, timedelta
-from uuid import UUID, uuid4
+from uuid import UUID
 
 import pytest
 from sqlalchemy import func, select
@@ -13,7 +12,6 @@ from app.core.errors import AppError
 from app.core.staff_access import Capability
 from app.models.user import User, UserRole, UserStatus
 from app.services.admin_authorization import require_active_admin
-from app.services.billing import authority as billing_authority
 from tests.test_r08_admin_authorization import (
     MIGRATED_CALL_SITES,
     _module,
@@ -91,7 +89,6 @@ async def _invoke_call_site(session, call_site: str, *, actor_user_id: UUID, set
             function,
             parameter.name,
             denied_user_id=actor_user_id,
-            active_admin_id=actor_user_id,
             settings=settings,
         )
     await function(session, **kwargs)
@@ -333,82 +330,3 @@ def test_every_migrated_call_site_has_bounded_disable_write_serialization(
 
     assert len(CALL_SITE_IDS) == 42
     asyncio.run(asyncio.wait_for(scenario(), timeout=120))
-
-
-def test_approved_credit_locks_equal_and_swapped_admins_sorted_unique(
-    postgis_db_sessionmaker, monkeypatch
-) -> None:
-    async def scenario() -> None:
-        async with postgis_db_sessionmaker() as session:
-            first = User(
-                id=UUID(int=100),
-                email="r08-credit-first@example.com",
-                password_hash="unused",
-                full_name="First Billing Admin",
-                role=UserRole.ADMIN,
-                staff_departments=["super_admin"],
-                status=UserStatus.ACTIVE,
-            )
-            second = User(
-                id=UUID(int=200),
-                email="r08-credit-second@example.com",
-                password_hash="unused",
-                full_name="Second Billing Admin",
-                role=UserRole.ADMIN,
-                staff_departments=["super_admin"],
-                status=UserStatus.ACTIVE,
-            )
-            session.add_all((first, second))
-            await session.commit()
-
-        calls: dict[str, list[UUID]] = {}
-        real_authority = require_active_admin
-
-        async def tracked_authority(session, actor_user_id: UUID, **kwargs) -> None:
-            task = asyncio.current_task()
-            assert task is not None
-            calls.setdefault(task.get_name(), []).append(actor_user_id)
-            await real_authority(session, actor_user_id, **kwargs)
-
-        monkeypatch.setattr(billing_authority, "require_active_admin", tracked_authority)
-
-        async def attempt(name: str, actor_user_id: UUID, approver_user_id: UUID) -> str:
-            task = asyncio.current_task()
-            assert task is not None
-            task.set_name(name)
-            async with postgis_db_sessionmaker() as session:
-                with pytest.raises(AppError) as caught:
-                    async with session.begin():
-                        await billing_authority.record_approved_credit_authorization(
-                            session,
-                            campaign_id=uuid4(),
-                            actor_user_id=actor_user_id,
-                            credit_limit="100.00",
-                            max_driver_liability="100.00",
-                            due_at=datetime.now(UTC) + timedelta(days=1),
-                            approved_by_user_id=approver_user_id,
-                            credit_terms={"synthetic": True},
-                            reason="R08 lock-order evidence",
-                        )
-                assert caught.value.code == "APPROVED_CREDIT_TERMS_REQUIRED"
-                return caught.value.code
-
-        results = await asyncio.wait_for(
-            asyncio.gather(
-                attempt("forward", first.id, second.id),
-                attempt("reverse", second.id, first.id),
-            ),
-            timeout=2,
-        )
-        assert results == [
-            "APPROVED_CREDIT_TERMS_REQUIRED",
-            "APPROVED_CREDIT_TERMS_REQUIRED",
-        ]
-        expected = [first.id, second.id]
-        assert calls["forward"] == expected
-        assert calls["reverse"] == expected
-
-        assert await asyncio.wait_for(attempt("equal", first.id, first.id), timeout=2)
-        assert calls["equal"] == [first.id]
-
-    asyncio.run(scenario())

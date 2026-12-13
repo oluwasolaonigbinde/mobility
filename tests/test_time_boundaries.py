@@ -188,6 +188,32 @@ def test_session_absolute_lifetime_cap_is_exact_through_the_api(
     assert capped.json()["error"]["code"] == "SESSION_EXPIRED"
 
 
+def test_session_refresh_cap_uses_the_app_clock(
+    db_client, db_sessionmaker, settings: Settings
+) -> None:
+    """12c: refresh decides the lifetime cap on the same clock as each request."""
+    user = create_test_user(db_sessionmaker, email="clock-refresh-cap@example.com")
+    cap_at = T0 + timedelta(minutes=settings.session_absolute_lifetime_minutes)
+    with clock.use_clock(fixed(T0)):
+        token, _ = create_access_token(
+            user.id,
+            settings,
+            session_version=user.session_version,
+            auth_time=T0,
+            expires_at=cap_at + timedelta(hours=1),
+        )
+    headers = {"Authorization": f"Bearer {token}"}
+
+    with clock.use_clock(fixed(cap_at - MICROSECOND)):
+        refreshed = db_client.post("/api/v1/auth/refresh", headers=headers)
+    assert refreshed.status_code == http_status.HTTP_200_OK, refreshed.text
+
+    with clock.use_clock(fixed(cap_at)):
+        capped = db_client.post("/api/v1/auth/refresh", headers=headers)
+    assert capped.status_code == http_status.HTTP_401_UNAUTHORIZED
+    assert capped.json()["error"]["code"] == "SESSION_EXPIRED"
+
+
 # --- Lagos civil day --------------------------------------------------------
 
 

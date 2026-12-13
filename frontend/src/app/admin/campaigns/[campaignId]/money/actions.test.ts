@@ -4,9 +4,6 @@ import { ApiError } from "@/lib/api/errors";
 const mocks = vi.hoisted(() => ({ post: vi.fn(), revalidate: vi.fn() }));
 vi.mock("@/lib/api/client", () => ({ createApiClient: () => ({ POST: mocks.post }) }));
 vi.mock("@/lib/auth/session", () => ({ getSessionToken: async () => "token" }));
-vi.mock("@/lib/auth/current-user", () => ({
-  requireRole: async () => ({ user: { id: "staff-1" } }),
-}));
 vi.mock("next/cache", () => ({ revalidatePath: mocks.revalidate }));
 
 import {
@@ -490,7 +487,6 @@ describe("approveFundingAction", () => {
       reason: "Paid in full",
       credit_limit: "500000",
       due_at: "2027-01-31T22:59:00.000Z",
-      approved_by_user_id: "staff-1",
       credit_terms: { notes: "30 days" },
     });
     expect(await approveFundingAction(credit({ credit_limit: "" }))).toEqual({

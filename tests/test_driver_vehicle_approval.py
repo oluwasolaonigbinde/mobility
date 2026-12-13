@@ -11,6 +11,7 @@ from conftest import (
     create_test_organization,
     create_test_user,
 )
+from pydantic import ValidationError
 from sqlalchemy import event, func, select
 from sqlalchemy.exc import DBAPIError
 from test_driver_person_payee_onboarding import (
@@ -1046,6 +1047,14 @@ def test_vehicle_submission_and_decision_exact_retries_converge_changed_retries_
         application.driver_profile_id, submitted["vehicle_id"], submitted["submission_id"]
     )
     headers = auth_headers(db_client, admin.email, PASSWORD)
+    # D11: an end date without a timezone is refused, not a server error.
+    naive = db_client.post(
+        path,
+        headers=headers,
+        json={**decision, "client_request_id": str(uuid4()), "valid_until": "2099-01-01T00:00:00"},
+    )
+    assert naive.status_code == 422, naive.text
+    assert naive.json()["error"]["code"] == "VALIDATION_ERROR"
     approved = db_client.post(path, headers=headers, json=decision)
     replay = db_client.post(path, headers=headers, json=decision)
     assert approved.status_code == replay.status_code == 200
@@ -1056,6 +1065,20 @@ def test_vehicle_submission_and_decision_exact_retries_converge_changed_retries_
     )
     assert conflict.status_code == 409
     assert conflict.json()["error"]["code"] == "VEHICLE_DECISION_RETRY_CONFLICT"
+
+
+def test_vehicle_review_valid_until_needs_a_timezone() -> None:
+    decision = {
+        "client_request_id": uuid4(),
+        "decision": "approved",
+        "reason_code": "complete_current_evidence",
+    }
+    with pytest.raises(ValidationError):
+        VehicleReviewDecisionCreate(**decision, valid_until=datetime(2099, 1, 1))
+    lagos = datetime.fromisoformat("2099-01-01T01:00:00+01:00")
+    assert VehicleReviewDecisionCreate(**decision, valid_until=lagos).valid_until == datetime(
+        2099, 1, 1, tzinfo=UTC
+    )
 
 
 @pytest.mark.parametrize("run_worker", [False, True])

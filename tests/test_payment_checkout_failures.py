@@ -11,6 +11,7 @@ import pytest
 
 from app.adapters.payments import CheckoutSession, PaymentGatewayUnavailableError
 from app.adapters.payments.paystack import (
+    PaystackNotFinalError,
     PaystackNotFoundError,
     PaystackOutcomeUnknownError,
     PaystackRejectedError,
@@ -472,6 +473,7 @@ class Enqueuer:
     [
         (PaymentGatewayUnavailableError("disabled"), "PAYMENT_PROVIDER_NOT_CONFIGURED"),
         (PaystackNotFoundError("not final"), "PAYMENT_NOT_FINAL"),
+        (PaystackNotFinalError("abandoned"), "PAYMENT_NOT_FINAL"),
         (PaystackOutcomeUnknownError("unknown"), "PAYMENT_VERIFICATION_UNAVAILABLE"),
         (ValueError("malformed"), "PAYMENT_VERIFICATION_FAILED"),
     ],
