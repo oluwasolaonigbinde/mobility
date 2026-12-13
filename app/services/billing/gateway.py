@@ -4,7 +4,7 @@ from copy import deepcopy
 from decimal import Decimal
 from uuid import UUID
 
-from sqlalchemy import and_, func, or_, select
+from sqlalchemy import and_, exists, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette import status
@@ -57,6 +57,35 @@ def payment_attempt_is_terminal():
         and_(
             PaymentGatewayProcessingAttempt.outcome == "failed",
             PaymentGatewayProcessingAttempt.error_code.in_(PERMANENT_PAYMENT_ERROR_CODES),
+        ),
+    )
+
+
+# D209: an event that has failed this many times without a final result stops.
+PAYMENT_EVENT_MAX_ATTEMPTS = 20
+
+
+def payment_event_failed_attempts():
+    """The event's failed attempts (correlated to PaymentGatewayEvent)."""
+    return (
+        select(func.count(PaymentGatewayProcessingAttempt.id))
+        .where(
+            PaymentGatewayProcessingAttempt.gateway_event_id == PaymentGatewayEvent.id,
+            PaymentGatewayProcessingAttempt.outcome == "failed",
+        )
+        .correlate(PaymentGatewayEvent)
+        .scalar_subquery()
+    )
+
+
+def payment_event_is_stopped():
+    """D209: 20 failed attempts and no final one. Left out of the sweep and of
+    redelivery; resumed only by `python -m app.operations.payment_events retry`."""
+    return and_(
+        payment_event_failed_attempts() >= PAYMENT_EVENT_MAX_ATTEMPTS,
+        ~exists().where(
+            PaymentGatewayProcessingAttempt.gateway_event_id == PaymentGatewayEvent.id,
+            payment_attempt_is_terminal(),
         ),
     )
 

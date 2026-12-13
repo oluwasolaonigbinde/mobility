@@ -7,8 +7,11 @@ from sqlalchemy import exists, select
 from app.core.errors import AppError
 from app.models.billing import PaymentGatewayEvent, PaymentGatewayProcessingAttempt
 from app.services.billing.gateway import (
+    PAYMENT_EVENT_MAX_ATTEMPTS,
     PERMANENT_PAYMENT_ERROR_CODES,
     payment_attempt_is_terminal,
+    payment_event_failed_attempts,
+    payment_event_is_stopped,
     process_payment_gateway_event,
     record_payment_gateway_failure,
 )
@@ -22,8 +25,22 @@ async def process_payment_gateway_event_job(
 ) -> dict[str, str | int]:
     parsed_event_id = UUID(event_id)
     async with ctx["sessionmaker"]() as session:
+        stopped_after = await session.scalar(
+            select(payment_event_failed_attempts())
+            .select_from(PaymentGatewayEvent)
+            .where(PaymentGatewayEvent.id == parsed_event_id, payment_event_is_stopped())
+        )
+    if stopped_after is not None:
+        # D209: a redelivery or queued retry of a stopped event adds no attempt.
+        return {"event_id": event_id, "outcome": "stopped", "attempt_number": stopped_after}
+    return await apply_payment_event_once(ctx, parsed_event_id)
+
+
+async def apply_payment_event_once(ctx: dict[str, Any], event_id: UUID) -> dict[str, str | int]:
+    """One processing attempt; a failure is recorded as an attempt row."""
+    async with ctx["sessionmaker"]() as session:
         try:
-            attempt = await process_payment_gateway_event(session, event_id=parsed_event_id)
+            attempt = await process_payment_gateway_event(session, event_id=event_id)
             await session.commit()
         except Exception as exc:
             try:
@@ -32,7 +49,7 @@ async def process_payment_gateway_event_job(
                 async with ctx["sessionmaker"]() as failure_session:
                     attempt = await record_payment_gateway_failure(
                         failure_session,
-                        event_id=parsed_event_id,
+                        event_id=event_id,
                         error_code=error_code,
                     )
                     await failure_session.commit()
@@ -42,26 +59,33 @@ async def process_payment_gateway_event_job(
                 report_unexpected(recovery_exc)
                 raise
             report_unexpected(exc)
-            if (
-                attempt.outcome == "failed"
-                and attempt.error_code not in PERMANENT_PAYMENT_ERROR_CODES
-            ):
-                raise
-            if attempt.outcome == "failed":
+            if attempt.outcome == "failed" and attempt.error_code in PERMANENT_PAYMENT_ERROR_CODES:
                 logger.error(
                     "event=payment_gateway_terminal event_id=%s reason=%s",
-                    parsed_event_id,
+                    event_id,
                     attempt.error_code,
                 )
+            elif attempt.outcome == "failed":
+                if attempt.attempt_number < PAYMENT_EVENT_MAX_ATTEMPTS:
+                    raise
+                if attempt.attempt_number == PAYMENT_EVENT_MAX_ATTEMPTS:
+                    logger.error(
+                        "event=payment_gateway_stopped event_id=%s attempts=%s reason=%s",
+                        event_id,
+                        attempt.attempt_number,
+                        attempt.error_code,
+                    )
     return {
-        "event_id": str(parsed_event_id),
+        "event_id": str(event_id),
         "outcome": attempt.outcome,
         "attempt_number": attempt.attempt_number,
     }
 
 
 async def sweep_payment_gateway_events(ctx: dict[str, Any]) -> dict[str, int]:
-    """Recover committed events after request-path enqueue failure or worker retry."""
+    """Recover committed events after request-path enqueue failure or worker retry.
+
+    Stopped events (D209) are left out, so they can never fill the window."""
     async with ctx["sessionmaker"]() as session:
         event_ids = list(
             await session.scalars(
@@ -70,7 +94,8 @@ async def sweep_payment_gateway_events(ctx: dict[str, Any]) -> dict[str, int]:
                     ~exists().where(
                         PaymentGatewayProcessingAttempt.gateway_event_id == PaymentGatewayEvent.id,
                         payment_attempt_is_terminal(),
-                    )
+                    ),
+                    ~payment_event_is_stopped(),
                 )
                 .order_by(PaymentGatewayEvent.received_at, PaymentGatewayEvent.id)
                 .limit(100)

@@ -27,12 +27,14 @@ from app.models.trip import LocationPingBatch, TripSession
 from app.models.user import User
 from app.models.vehicle import Vehicle
 from app.services.automatic_payouts import _key, raise_alert
+from app.services.billing.gateway import payment_event_is_stopped
 from app.services.data_lifecycle import check_partition_coverage
 
 CHECKS = frozenset(
     {
         "stuck_payouts",
         "unprocessed_webhooks",
+        "stopped_payment_events",
         "paused_payouts",
         "gps_rejections",
         "gps_telemetry_unavailable",
@@ -230,6 +232,10 @@ async def health_counts(
     counts = {
         "stuck_payouts": await stuck_payouts(session, now),
         "unprocessed_webhooks": await unprocessed_webhooks(session, now),
+        # D209: payment events that stopped after 20 failed tries.
+        "stopped_payment_events": await _count(
+            session, select(PaymentGatewayEvent.id).where(payment_event_is_stopped())
+        ),
         "paused_payouts": await _count(
             session,
             select(PayoutAutomaticControl.id).where(

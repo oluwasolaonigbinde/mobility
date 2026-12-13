@@ -337,7 +337,7 @@ app/
 ├── adapters/       vendor code: payments, disbursement, messaging, storage,
 │                   scanner, crypto, banks.py
 ├── jobs/           arq task wrappers + worker.py schedule
-├── operations/     operator CLIs (create_staff, readiness, recovery, storage)
+├── operations/     operator CLIs (create_staff, payment_events, readiness, recovery, storage)
 └── seeds/          demo seed CLI
 ```
 
@@ -418,7 +418,11 @@ feature is missing, add a row.
   (`checkout.close_abandoned_checkout`, D208).
 - **Webhooks.** `/api/v1/webhooks/{provider}`: verify signature → insert into
   the owning event table, unique on the provider event id (duplicate is a
-  200 no-op) → enqueue → 200. Processing happens in the worker.
+  200 no-op) → enqueue → 200. Processing happens in the worker. A payment
+  event with 20 failed attempts and no final one is stopped
+  (`gateway.payment_event_is_stopped`, D209): left out of the sweep and
+  redelivery, raised as the Finance health alert `stopped_payment_events`, and
+  resumed only by `operations/payment_events.py retry`.
 - **Budget.** Spend inputs are confirmed unreversed allocations (or the
   production obligation after start); driver cost is not spend. Thresholds,
   pause and resume are recorded append-only. Warnings and the pause apply only
