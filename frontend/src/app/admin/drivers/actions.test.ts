@@ -23,6 +23,11 @@ it.each([
     "DRIVER_WORK_ELIGIBILITY_INCOMPLETE",
     "Can't restore yet: their documents or car are missing or not approved.",
   ],
+  [
+    "rejected",
+    "DRIVER_REJECT_NOT_ALLOWED",
+    "Only a driver who is still applying can be turned down.",
+  ],
 ])("refuses %s with %s in plain words", async (status, code, error) => {
   mocks.patch.mockRejectedValueOnce(new ApiError(409, { code, message: "Internal detail" }));
   const form = new FormData();

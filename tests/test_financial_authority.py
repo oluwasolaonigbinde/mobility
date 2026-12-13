@@ -1,9 +1,10 @@
 import asyncio
 from datetime import UTC, datetime, timedelta
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from conftest import (
+    auth_headers,
     create_test_campaign,
     create_test_campaign_assignment,
     create_test_driver_profile,
@@ -22,6 +23,7 @@ from app.core.errors import AppError
 from app.models.audit import AuditEvent
 from app.models.billing import (
     AcceptanceMethod,
+    CampaignFinancialAuthorization,
     CampaignLiabilityReservation,
     ExpeditedProductionWaiver,
     PaymentClass,
@@ -539,7 +541,6 @@ def test_approved_credit_snapshots_limit_due_date_approver_and_terms(db_sessionm
                 credit_limit="500.00",
                 max_driver_liability="300.00",
                 due_at=due_at,
-                approved_by_user_id=admin.id,
                 credit_terms={"net_days": 30, "approval_reference": "SYNTHETIC-CREDIT"},
                 reason="record approved corporate credit",
             )
@@ -555,6 +556,75 @@ def test_approved_credit_snapshots_limit_due_date_approver_and_terms(db_sessionm
             await session.commit()
 
     asyncio.run(scenario())
+
+
+def test_credit_approver_is_always_the_signed_in_person(db_client, db_sessionmaker) -> None:
+    admin, owner, _, campaign = _fixture(db_sessionmaker, "credit-actor")
+    colleague = create_test_user(
+        db_sessionmaker, email="authority-colleague-credit-actor@example.com"
+    )
+
+    async def accept_credit_terms() -> None:
+        async with db_sessionmaker() as session:
+            request = await request_custom_quote(
+                session,
+                campaign_id=campaign.id,
+                actor_user_id=owner.id,
+                source=QuoteRequestSource.IN_PLATFORM,
+                request_details={"credit_requested": True},
+            )
+            revision = await record_quotation_revision(
+                session,
+                quote_request_id=request.id,
+                actor_user_id=admin.id,
+                quote_reference="AUTH-CREDIT-ACTOR",
+                currency="NGN",
+                line_items=[
+                    {"code": "MEDIA", "description": "Media", "kind": "media", "amount": "500.00"}
+                ],
+                production_scope={"vehicle_count": 1},
+                payment_class=PaymentClass.APPROVED_CORPORATE_CREDIT,
+                payment_terms={"net_days": 30},
+                tax_rate="0",
+            )
+            await accept_quotation_revision(
+                session,
+                quotation_revision_id=revision.id,
+                actor_user_id=owner.id,
+                acceptance_method=AcceptanceMethod.IN_PLATFORM,
+            )
+            await session.commit()
+
+    asyncio.run(accept_credit_terms())
+    headers = auth_headers(db_client, admin.email)
+    body = {
+        "authority_type": "approved_credit",
+        "credit_limit": "500.00",
+        "max_driver_liability": "300.00",
+        "due_at": (datetime.now(UTC) + timedelta(days=30)).isoformat(),
+        "credit_terms": {"net_days": 30},
+        "reason": "record approved corporate credit",
+    }
+    url = f"/api/v1/admin/campaigns/{campaign.id}/financial-authority"
+
+    named = db_client.post(
+        url, headers=headers, json={**body, "approved_by_user_id": str(colleague.id)}
+    )
+    assert named.status_code == 422
+    assert named.json()["error"]["code"] == "VALIDATION_ERROR"
+
+    recorded = db_client.post(url, headers=headers, json=body)
+    assert recorded.status_code == 200, recorded.text
+
+    async def stored_approver():
+        async with db_sessionmaker() as session:
+            return await session.scalar(
+                select(CampaignFinancialAuthorization.credit_approved_by_user_id).where(
+                    CampaignFinancialAuthorization.id == UUID(recorded.json()["id"])
+                )
+            )
+
+    assert asyncio.run(stored_approver()) == admin.id
 
 
 def test_new_work_revalidates_reversed_cash_and_expired_credit(
@@ -647,7 +717,6 @@ def test_new_work_revalidates_reversed_cash_and_expired_credit(
                 credit_limit="100.00",
                 max_driver_liability="80.00",
                 due_at=due_at,
-                approved_by_user_id=credit_admin.id,
                 credit_terms={"approval_reference": "EXPIRING"},
                 reason="short synthetic credit",
             )

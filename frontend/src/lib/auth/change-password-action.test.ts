@@ -3,6 +3,7 @@ import { ApiError } from "@/lib/api/errors";
 
 const mocks = vi.hoisted(() => ({
   post: vi.fn(),
+  client: vi.fn(),
   setSessionCookie: vi.fn(),
   redirect: vi.fn((path: string) => {
     throw new Error(`redirect:${path}`);
@@ -13,7 +14,13 @@ vi.mock("next/navigation", async (importOriginal) => ({
   ...(await importOriginal<typeof import("next/navigation")>()),
   redirect: mocks.redirect,
 }));
-vi.mock("@/lib/api/client", () => ({ createApiClient: () => ({ POST: mocks.post }) }));
+vi.mock("next/headers", () => ({
+  headers: async () => new Headers({ "x-client-ip": "203.0.113.9" }),
+}));
+vi.mock("@/lib/env", () => ({
+  env: () => ({ LOGIN_RATE_LIMIT_RELAY_CLIENT_IP_HEADER: true }),
+}));
+vi.mock("@/lib/api/client", () => ({ createRelayedApiClient: mocks.client }));
 vi.mock("@/lib/auth/session", () => ({
   getSessionToken: vi.fn(async () => "bearer"),
   setSessionCookie: mocks.setSessionCookie,
@@ -32,7 +39,10 @@ function form(currentPassword: string, newPassword: string, confirmPassword: str
 const GOOD = "a long new password";
 
 describe("changePasswordAction", () => {
-  beforeEach(() => vi.clearAllMocks());
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.client.mockReturnValue({ POST: mocks.post });
+  });
 
   it("shows the field rules before any request", async () => {
     await expect(changePasswordAction({}, form("", "short", ""))).resolves.toEqual({
@@ -59,6 +69,8 @@ describe("changePasswordAction", () => {
     await expect(changePasswordAction({}, form("old", GOOD, GOOD))).rejects.toThrow(
       "redirect:/driver",
     );
+    // The visitor's address goes with the attempt, so failures count against them alone.
+    expect(mocks.client).toHaveBeenCalledWith("bearer", "203.0.113.9");
     expect(mocks.post).toHaveBeenCalledWith("/api/v1/auth/change-password", {
       body: { current_password: "old", new_password: GOOD },
     });

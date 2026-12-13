@@ -29,6 +29,7 @@ const REFUSALS: Record<string, string> = {
   CAMPAIGN_FINANCIAL_CUTOFF: "This campaign can no longer start production.",
   CAMPAIGN_CHANGE_STALE: STALE,
   CAMPAIGN_CHANGE_DECISION_CONFLICT: STALE,
+  CAMPAIGN_CHANGE_RETROACTIVE_DATE: "The requested dates have passed. Reject this request.",
   CAMPAIGN_CANCELLED: "This campaign was cancelled.",
   CAMPAIGN_FINISHED: "This campaign has ended.",
   INVALID_CAMPAIGN_WINDOW: "The new dates don't fit this campaign.",

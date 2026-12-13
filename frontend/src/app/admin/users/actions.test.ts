@@ -4,6 +4,7 @@ const mocks = vi.hoisted(() => ({
   post: vi.fn(),
   patch: vi.fn(),
   get: vi.fn(),
+  client: vi.fn(),
   redirect: vi.fn(),
 }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
@@ -12,9 +13,13 @@ vi.mock("next/navigation", async (importOriginal) => ({
   redirect: mocks.redirect,
 }));
 vi.mock("@/lib/auth/session", () => ({ getSessionToken: vi.fn(async () => "token") }));
-vi.mock("@/lib/api/client", () => ({
-  createApiClient: () => ({ POST: mocks.post, PATCH: mocks.patch, GET: mocks.get }),
+vi.mock("next/headers", () => ({
+  headers: async () => new Headers({ "x-client-ip": "203.0.113.9" }),
 }));
+vi.mock("@/lib/env", () => ({
+  env: () => ({ LOGIN_RATE_LIMIT_RELAY_CLIENT_IP_HEADER: true }),
+}));
+vi.mock("@/lib/api/client", () => ({ createRelayedApiClient: mocks.client }));
 import { ApiError } from "@/lib/api/errors";
 import {
   createUserAction,
@@ -25,6 +30,7 @@ import {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.client.mockReturnValue({ POST: mocks.post, PATCH: mocks.patch, GET: mocks.get });
   mocks.post.mockResolvedValue({ data: { id: "new-user" } });
   mocks.patch.mockResolvedValue({});
 });
@@ -42,6 +48,41 @@ function form(role = "admin", proof?: string, departments = ["finance"]) {
   for (const department of departments) data.append("staff_departments", department);
   return data;
 }
+
+// Each password step-up sends the visitor's address, so failures count against them alone.
+it.each([
+  ["creating a staff login", () => createUserAction({}, form("admin", "proof"))],
+  [
+    "changing a login's status",
+    () =>
+      updateUserStatusAction({
+        userId: "00000000-0000-4000-8000-00000000000a",
+        status: "active",
+        current_password: "proof",
+      }),
+  ],
+  [
+    "changing departments",
+    () =>
+      updateStaffDepartmentsAction({
+        userId: "00000000-0000-4000-8000-00000000000a",
+        departments: ["finance"],
+        current_password: "proof",
+      }),
+  ],
+  [
+    "setting a temporary password",
+    () =>
+      setTemporaryPasswordAction({
+        userId: "00000000-0000-4000-8000-00000000000a",
+        password: "temporary-pass-1",
+        current_password: "proof",
+      }),
+  ],
+])("sends the visitor's address when %s", async (_name, act) => {
+  await act();
+  expect(mocks.client).toHaveBeenCalledWith("token", "203.0.113.9");
+});
 
 it("requires the acting administrator's password before creating an administrator", async () => {
   expect(await createUserAction({}, form())).toEqual({

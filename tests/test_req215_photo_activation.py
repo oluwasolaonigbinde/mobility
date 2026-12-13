@@ -98,7 +98,6 @@ def test_photo_approval_starts_only_fully_authorized_work(
                 credit_limit="1000000.00",
                 max_driver_liability="1000000.00",
                 due_at=now + timedelta(days=3),
-                approved_by_user_id=admin.id,
                 credit_terms={"synthetic": True},
                 reason="Photo activation regression",
             )

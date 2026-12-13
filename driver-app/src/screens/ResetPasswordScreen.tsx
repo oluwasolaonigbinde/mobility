@@ -3,6 +3,7 @@ import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { Button } from "../components/Button";
 import { Field } from "../components/Field";
+import { PasswordField } from "../components/PasswordField";
 import { Message } from "../components/Message";
 import { Panel } from "../components/Panel";
 import { AppText } from "../components/Text";
@@ -71,20 +72,18 @@ export function ResetPasswordScreen() {
     body = (
       <View style={styles.form}>
         {!state.error ? <Message tone="plain" text={APP_COPY.linkAccepted} /> : null}
-        <Field
+        <PasswordField
           label="New password"
           value={newPassword}
           onChangeText={setNewPassword}
-          secureTextEntry
           autoCapitalize="none"
           autoComplete="new-password"
           textContentType="newPassword"
         />
-        <Field
+        <PasswordField
           label="Confirm new password"
           value={confirmPassword}
           onChangeText={setConfirmPassword}
-          secureTextEntry
           autoCapitalize="none"
           autoComplete="new-password"
           textContentType="newPassword"

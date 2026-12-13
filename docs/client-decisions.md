@@ -159,6 +159,7 @@ small labels use sans, and past jobs do not repeat their dated status. Demo
 work days use realistic qualifying mileage and separate next-day payments.
 
 **History:**
+- **2026-12-12** — Owner (REQ-376, D197): every password field on the website and in the driver app has the same eye button: sign in, reset password, account setup, change password, and the staff pop-ups that ask for your own password. A shown password stays out of feedback screenshots. Previously only the website's sign-in page had it.
 - **2026-12-07** — Client, relayed by the owner (REQ-363): the sign-in page's password field has an eye button that shows or hides what is typed. Built in `dfc1d046`.
 - **2026-12-04** — Owner, 4 Dec 2026, after testing the preview on a phone (REQ-354, D185): enquiries are read and handled in the Inbox's Enquiries tab, and an advertiser invite lasts 7 days. Previously enquiries sat under Companies and an invite lasted 24 hours. Invites already sent keep their original deadline. Built in `4ffc0114`.
 - **2026-11-04** - REQ-288/289/292/293: the cross-area preview wording and short-name work is Built in `fc041a64`, `e8f22841`, `57d3f94e`, `0ee15135`, `ca5bdbac`, `61d116ce` and `e08561d1` (driver, advertiser, staff money, reviews/jobs, sign-in/application/errors, exports/mail and receipt follow-up respectively). Stored records and historical issued artifacts retain their prior content.
@@ -222,6 +223,8 @@ login, confirming with their own password; the person is signed out everywhere
 and must choose their own password at the next sign-in. It is not offered on
 the Super Admin's own login, on a login that is not active, or on a driver or
 advertiser login (D189, REQ-365).
+A company or driver login can't be turned into a staff login; staff logins
+are created as staff (owner, 12 Dec 2026; D200, REQ-380).
 
 The Finance and Customer Service demo logins hold those departments (D183);
 no demo login is Super Admin only because its workspace was not built. Every
@@ -230,6 +233,7 @@ payments received and the company record with its login email; only the
 owning department acts (D183).
 
 **History:**
+- **2026-12-12** — Owner (pre-production audit, D200 / REQ-380): the server refuses turning a login with a company link or a driver record into a staff login. Previously a direct API call by a Super Admin could do it, leaving the company link or driver record on a staff login; no screen offered it. Built in `a498d5cc`.
 - **2026-12-08** — Owner (REQ-365, D189): a Super Admin can set a temporary password on another active staff login. Previously a staff member who forgot their password had only the emailed reset link, which does not work while email is not connected, and nobody could reset it for them. Built in `0c8e3cb7`.
 - **2026-12-04** — Owner, 4 Dec 2026, after testing the preview on a phone (REQ-354, D185): staff can no longer send an invite while the one already sent is still valid. Previously "Send invite" stayed under More while an invite waited, and sending again replaced it. Built in `4ffc0114`.
 - **2026-12-03** — Client, via owner (REQ-346 round 3, D183): the Finance and Customer Service demo logins take their departments, and payment, invoice and company reads open to every department. Previously those two logins were Super Admin, and payment runs and invoices were read on Finance's own screens only. Built in `e7627c9e`.
@@ -316,9 +320,12 @@ support/dispute email, [REQ-027](requests.md), [REQ-035](requests.md).
 admin approves it per campaign with an amount and a due date; there is no
 company-wide cap. Drivers are paid for work they have done even if the company
 never pays, so Terrax carries that loss, and the campaign takes no new work
-once the due date passes unpaid. One admin may record and approve credit.
+once the due date passes unpaid. One admin may record and approve credit, and
+the person recorded as approving it is always the admin who records it
+(owner, 12 Dec 2026; D198 / REQ-380).
 
 **History:**
+- **2026-12-12** — Owner (pre-production audit, D198 / REQ-380): the approver of company credit is always the signed-in admin who records it. Previously a direct API call could name any other admin with the right to approve funding as the approver; the website always sent the signed-in person. Built in `b9776d1e`.
 - **2026-12-03** — Client, via owner (REQ-346 round 3, D183): recording a transfer takes one amount with a part-payment mark, and recording funding applies the waiting changes. Previously Finance typed the amount received and the expected amount separately, and after funding someone in Operations had to apply each waiting change by hand. Built in `e7627c9e`.
 - **2026-11-17** — Owner kept corporate credit and answered the parked COM-008 questions, confirming the built behaviour (D166 / REQ-328). Previously the credit limit, driver liability and approver separation were open.
 - **2026-11-17** — Client, relayed by the owner (D165 / REQ-327): Terrax's account is Moniepoint 8246017023, Terrax Media Company Ltd. Previously Paystack was to settle to OPay (client answers item 7). Built in `5798e79b`.
@@ -697,7 +704,8 @@ For daily-rate work, **each stop of up to
 continuous stop adds no distance (D39b, D43d).
 
 **History:**
-- **2026-12-12** — An upload refused in full no longer blocks a trip from closing (REQ-379, D196).
+- **2026-12-12** — A second trip on the same day keeps the uploads that arrive after End: the "too late, pay already worked out" rule applies only to data that arrives after its own trip is closed (REQ-383, D201). Built in `b8b49d1c`.
+- **2026-12-12** — An upload refused in full no longer blocks a trip from closing (REQ-379, D196). Built in `82609556`.
 - **2026-12-02** — Owner: the real Android app is signed with one permanent key held by Expo in the client's account, with copies in GitHub secrets for builds (D179 / REQ-348). The PM tests the real app from a public download link. Previously the signing key was an open owner decision. Built in `668cf0ae`.
 - **2026-11-29** — Owner: in the Android app a trip belongs to the phone that started it; another device signed in as the same driver sees it running elsewhere and sends no points or End. No takeover and no per-trip token; the server's existing rules decide what counts, and the web `/driver` device-change continuation (D142) is unchanged (D177 / REQ-343). Stage 1 (tracking core) built in `ab32ff1c`, merged as `dca8cad4`; stage 2 (jobs, installation photos) built in `051eb3ab`, merged as `adae9329`; stage 3 (earnings, trip breakdown, holds, disputes) built in `2d72ef50`, merged as `2a045c1c`; stage 4 (help, notifications, profile, document renewals, phone verification) built in `320cfbb0`, merged as `ebca78a5`; stage 5 (apply, onboarding, account setup) built in `4a6f237d`, merged as `1e19439c`. Built in `4a6f237d` (all five stages merged; REQ-343 done).
 - **2026-11-27** — Client, via owner: the driver app becomes its own standalone Android app, needed now for the pilot, with screen-off tracking (D177 / REQ-343). Previously the pilot used the screen-on installable web app and native background tracking was to come after the pilot (Q10, D3).
@@ -848,7 +856,7 @@ per-driver locks replace the system-wide fraud lock. An in-flight dispute reply
 defers the driver's automatic payment to a later run; held pay never becomes
 payable merely because a lock is busy. Built in `b62452ca` on master.
 
-**Current rule:** D114 retains only pay-changing flags (speed/stationary/gap/replay/exclusion/failed spot), open to confirmed/dismissed. Never auto-release flagged pay. Late uploads apply before day pay calculation, otherwise audit/drop; corrections remain explicit. D117 fixes seven-day target. Owner-approved 20 October 2026, REQ-210–218; implemented locally. See the REQ-210 verification receipt; full CI and merge remain pending.
+**Current rule:** D114 retains only pay-changing flags (speed/stationary/gap/replay/exclusion/failed spot), open to confirmed/dismissed. Never auto-release flagged pay. Uploads that arrive after their own trip is closed (sealed or finally judged) apply before day pay calculation, otherwise audit/drop; an upload a trip's open End record is still waiting for is never dropped this way (D201); corrections remain explicit. D117 fixes seven-day target. Owner-approved 20 October 2026, REQ-210–218; implemented locally. See the REQ-210 verification receipt; full CI and merge remain pending.
 
 **Flags after a campaign closes (owner, 8 December 2026; REQ-366, D190):** A
 trip flag on a cancelled or ended campaign stays in Compliance's review queue
@@ -1177,9 +1185,11 @@ The API image defaults to two configurable workers (D45).
 - Staff-created drivers start active.
 - Password-reset and driver account-setup links carry their one-time token after `#`, like invite and application links.
 - Drivers' assignment screens receive no staff notes or staff IDs.
+- Advertisers' review history, change requests and quote requests carry no staff IDs (owner, 12 Dec 2026; D199 / REQ-380).
 - The anonymous application-status-by-reference page no longer exists.
 
 **History:**
+- **2026-12-12** — Owner (pre-production audit, D199 / REQ-380): advertiser responses no longer carry staff user ids. Previously an advertiser's campaign and artwork review history named the staff login that approved or rejected, its change requests named the staff reviewer, and a quote request recorded by staff named that staff login. No screen showed them. Built in `56c0d491`.
 - **2026-11-13** — Owner, 13 Nov 2026 (D162–D163 / REQ-315–316, audit findings 4, 5, 8, 9, 10, N5, N9, N10). Previously only admins needed active status, so invited drivers with a password could work. Reset and account-setup tokens travelled in the query string. A public reference URL returned the masked NIN. Drivers received staff assignment notes and metadata. BFF path ids and error-banner text were passed through unchecked. Built in `a16ec79a` (REQ-315), `3de1959f` and `7363e7d0` (REQ-316).
 - **Before Lane 1 integration** — The global login-failure bucket could block all sign-ins, and password work ran on the request event loop.
 - **2026-10-01** — Owner requested integration of Lane 1's availability and password-work controls, preserving automatic-payout account protection (D45, REQ-054). Built in `bf2d92c`; CI repairs in `f172ab3` and `e498147`.

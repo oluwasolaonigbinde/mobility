@@ -75,17 +75,9 @@ from app.services.vehicle_onboarding import (
 # FND-07 (RM7): a lost race on any assignment-exclusivity index returns the
 # same stable 409 code as the pre-check that guards it, never a 500.
 ASSIGNMENT_CONFLICT_ENVELOPES = {
-    "uq_campaign_assignments_driver_active": (
-        "ACTIVE_ASSIGNMENT_EXISTS_FOR_DRIVER",
-        "Another assignment is already active for this driver",
-    ),
     "uq_campaign_assignments_campaign_vehicle_non_terminal": (
         "DUPLICATE_CAMPAIGN_VEHICLE_ASSIGNMENT",
         "A non-terminal assignment already exists for this campaign and vehicle",
-    ),
-    "uq_campaign_assignments_vehicle_active": (
-        "ACTIVE_ASSIGNMENT_EXISTS_FOR_VEHICLE",
-        "Another assignment is already active for this vehicle",
     ),
 }
 

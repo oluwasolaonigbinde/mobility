@@ -69,14 +69,18 @@ class QuoteRequestCreate(BaseModel):
     request_details: dict[str, Any] = Field(default_factory=dict)
 
 
-class QuoteRequestRead(ORMRead):
+class AdvertiserQuoteRequestRead(ORMRead):
+    # Advertisers see no staff user id (D199): staff can record the request.
     id: UUID
     campaign_id: UUID
     organization_id: UUID
     source: str
     request_details: dict[str, Any]
-    requested_by_user_id: UUID
     requested_at: datetime
+
+
+class QuoteRequestRead(AdvertiserQuoteRequestRead):
+    requested_by_user_id: UUID
 
 
 class OpenQuoteRequestRead(BaseModel):
@@ -318,7 +322,6 @@ class FinancialAuthorityCreate(BaseModel):
     reason: str
     credit_limit: Decimal | None = None
     due_at: datetime | None = None
-    approved_by_user_id: UUID | None = None
     credit_terms: dict[str, Any] | None = None
 
 
@@ -626,4 +629,5 @@ class PaystackWebhookReceipt(BaseModel):
 
 
 class AdvertiserCampaignCommercialRead(CampaignCommercialRead):
+    quote_request: AdvertiserQuoteRequestRead | None
     financial_authority: AdvertiserFinancialAuthorityRead | None

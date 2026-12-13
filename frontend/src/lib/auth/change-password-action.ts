@@ -1,12 +1,15 @@
 "use server";
 
 import { publicActionError } from "@/lib/api/public-action-error";
+import { headers } from "next/headers";
 import { redirect, unstable_rethrow } from "next/navigation";
-import { createApiClient } from "@/lib/api/client";
+import { createRelayedApiClient } from "@/lib/api/client";
 import { ApiError } from "@/lib/api/errors";
 import { roleHome } from "@/lib/auth/current-user";
+import { loginClientIpHeader } from "@/lib/auth/client-ip";
 import { CHANGE_PASSWORD_COPY, changePasswordSchema } from "@/lib/auth/password-rules";
 import { getSessionToken, setSessionCookie } from "@/lib/auth/session";
+import { env } from "@/lib/env";
 
 export interface ChangePasswordState {
   error?: string;
@@ -34,7 +37,8 @@ export async function changePasswordAction(
   }
 
   try {
-    const api = createApiClient(await getSessionToken());
+    const ip = loginClientIpHeader(await headers(), env().LOGIN_RATE_LIMIT_RELAY_CLIENT_IP_HEADER);
+    const api = createRelayedApiClient(await getSessionToken(), ip);
     const { data } = await api.POST("/api/v1/auth/change-password", {
       body: {
         current_password: parsed.data.currentPassword,

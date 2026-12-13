@@ -65,6 +65,10 @@ class PaystackOutcomeUnknownError(PaystackError):
     """Timeout, transport failure, 5xx, 429 or a non-final status: reconcile later."""
 
 
+class PaystackNotFinalError(PaystackOutcomeUnknownError):
+    """Paystack holds the transaction but it is not finished."""
+
+
 class PaystackNotFoundError(PaystackError):
     """Paystack answered 404 for the requested object."""
 
@@ -350,6 +354,8 @@ class PaystackPaymentGatewayAdapter:
         )
         if not isinstance(data, dict) or data.get("reference") != transaction_id:
             raise PaystackOutcomeUnknownError("Paystack verification response is malformed")
+        if data.get("status") in {"pending", "abandoned", "ongoing"}:
+            raise PaystackNotFinalError("Paystack transaction is not final")
         if data.get("status") not in {"success", "failed"}:
             raise PaystackOutcomeUnknownError("Paystack transaction is not final")
         try:

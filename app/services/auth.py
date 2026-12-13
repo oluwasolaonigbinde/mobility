@@ -29,6 +29,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette import status
 
+from app.core import clock
 from app.core.config import Settings
 from app.core.errors import AppError
 from app.core.security import (
@@ -124,7 +125,7 @@ async def refresh_user_session(
         settings=settings,
     )
     auth_time = datetime.fromtimestamp(claims.authenticated_at, UTC)
-    now = datetime.now(UTC)
+    now = clock.now()
     cap_at = auth_time + timedelta(minutes=settings.session_absolute_lifetime_minutes)
     expires_at = min(now + timedelta(minutes=settings.access_token_expire_minutes), cap_at)
     if expires_at <= now:

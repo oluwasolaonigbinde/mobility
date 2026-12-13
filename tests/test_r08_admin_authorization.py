@@ -207,16 +207,6 @@ def test_named_admin_branches_authorize_before_protected_domain_access() -> None
             round3[name], protected
         ), name
 
-    credit_function = functions["record_approved_credit_authorization"]
-    lock_loop = next(node for node in credit_function.body if isinstance(node, ast.For))
-    assert isinstance(lock_loop.iter, ast.Call)
-    assert isinstance(lock_loop.iter.func, ast.Name)
-    assert lock_loop.iter.func.id == "sorted"
-    assert isinstance(lock_loop.iter.args[0], ast.Set)
-    assert {
-        element.id for element in lock_loop.iter.args[0].elts if isinstance(element, ast.Name)
-    } == {"actor_user_id", "approved_by_user_id"}
-
 
 def test_canonical_authority_owns_the_locked_forbidden_role_envelope() -> None:
     tree = _service_tree("admin_authorization")
@@ -242,15 +232,12 @@ def _required_argument(
     name: str,
     *,
     denied_user_id: UUID,
-    active_admin_id: UUID,
     settings,
 ):
     if name == "session":
         raise AssertionError("session is supplied separately")
     if name in {"actor_user_id", "admin_user_id", "user_id"}:
         return denied_user_id
-    if name == "approved_by_user_id":
-        return active_admin_id
     if name == "settings":
         return settings
     if name == "adapter":
@@ -292,7 +279,6 @@ async def _invoke_denied_site(
     function_name: str,
     *,
     denied_user_id: UUID,
-    active_admin_id: UUID,
     settings,
 ) -> None:
     function = getattr(_module(service_name), function_name)
@@ -309,7 +295,6 @@ async def _invoke_denied_site(
             function,
             parameter.name,
             denied_user_id=denied_user_id,
-            active_admin_id=active_admin_id,
             settings=settings,
         )
     with pytest.raises(AppError) as caught:
@@ -380,18 +365,8 @@ def test_each_migrated_entry_point_denies_without_mutation(db_sessionmaker, sett
                             service_name,
                             function_name,
                             denied_user_id=denied_user_id,
-                            active_admin_id=active_admin.id,
                             settings=settings,
                         )
-
-                await _invoke_denied_site(
-                    session,
-                    "billing.authority",
-                    "record_approved_credit_authorization",
-                    denied_user_id=active_admin.id,
-                    active_admin_id=denied_user_id,
-                    settings=settings,
-                )
             assert await _table_counts(session) == before
             assert not session.new
             assert not session.deleted

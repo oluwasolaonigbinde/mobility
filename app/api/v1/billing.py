@@ -6,6 +6,7 @@ from sqlalchemy import select
 
 from app.adapters.payments import PaymentGatewayAdapter, PaymentGatewayUnavailableError
 from app.adapters.payments.paystack import (
+    PaystackNotFinalError,
     PaystackNotFoundError,
     PaystackOutcomeUnknownError,
     build_payment_gateway_adapter,
@@ -40,6 +41,7 @@ from app.models.user import User
 from app.schemas.billing import (
     AdminCampaignCommercialRead,
     AdvertiserCampaignCommercialRead,
+    AdvertiserQuoteRequestRead,
     BillingHistoryEntry,
     BudgetCheckRead,
     BudgetResumeCreate,
@@ -364,7 +366,7 @@ async def admin_update_company(
 
 @router.post(
     "/advertiser/campaigns/{campaign_id}/quote-request",
-    response_model=QuoteRequestRead,
+    response_model=AdvertiserQuoteRequestRead,
     status_code=status.HTTP_201_CREATED,
 )
 async def advertiser_request_quote(
@@ -372,7 +374,7 @@ async def advertiser_request_quote(
     payload: QuoteRequestCreate,
     user: AdvertiserUserDependency,
     session: SessionDependency,
-) -> QuoteRequestRead:
+) -> AdvertiserQuoteRequestRead:
     result = await request_custom_quote(
         session,
         campaign_id=campaign_id,
@@ -381,7 +383,7 @@ async def advertiser_request_quote(
         request_details=payload.request_details,
     )
     await session.commit()
-    return QuoteRequestRead.model_validate(result)
+    return AdvertiserQuoteRequestRead.model_validate(result)
 
 
 @router.post(
@@ -620,7 +622,7 @@ async def advertiser_verify_payment_checkout(
                 "Online payment is not configured",
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             ) from exc
-        except PaystackNotFoundError as exc:
+        except (PaystackNotFoundError, PaystackNotFinalError) as exc:
             raise AppError(
                 "PAYMENT_NOT_FINAL",
                 "Paystack has not confirmed this payment yet",
@@ -800,10 +802,10 @@ async def admin_record_financial_authority(
             reason=payload.reason,
         )
     elif payload.authority_type == FinancialAuthorityType.APPROVED_CREDIT:
-        if not all((payload.credit_limit, payload.due_at, payload.approved_by_user_id)):
+        if not all((payload.credit_limit, payload.due_at)):
             raise AppError(
                 "CREDIT_APPROVAL_FIELDS_REQUIRED",
-                "Credit limit, due date and approver are required",
+                "Credit limit and due date are required",
                 status_code=status.HTTP_400_BAD_REQUEST,
             )
         authority = await record_approved_credit_authorization(
@@ -813,7 +815,6 @@ async def admin_record_financial_authority(
             credit_limit=payload.credit_limit,
             max_driver_liability=payload.max_driver_liability,
             due_at=payload.due_at,
-            approved_by_user_id=payload.approved_by_user_id,
             credit_terms=payload.credit_terms or {},
             reason=payload.reason,
         )

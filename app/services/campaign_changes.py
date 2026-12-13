@@ -229,18 +229,7 @@ async def _build_change_preview(
     if not proposed:
         raise _error("CAMPAIGN_CHANGE_NOOP", "The request does not change campaign facts", 400)
     now = await database_clock(session)
-    if "start_at" in raw and _aware(raw["start_at"]) < now:
-        raise _error(
-            "CAMPAIGN_CHANGE_RETROACTIVE_DATE",
-            "A campaign change cannot move its start into the past",
-            400,
-        )
-    if "end_at" in raw and _aware(raw["end_at"]) <= now:
-        raise _error(
-            "CAMPAIGN_CHANGE_RETROACTIVE_DATE",
-            "A campaign change cannot move its end into the past",
-            400,
-        )
+    _refuse_past_dates(start_at=raw.get("start_at"), end_at=raw.get("end_at"), now=now)
     after = before | proposed
     start_at = datetime.fromisoformat(str(after["start_at"])) if after["start_at"] else None
     end_at = datetime.fromisoformat(str(after["end_at"])) if after["end_at"] else None
@@ -316,6 +305,24 @@ async def preview_campaign_change(
     )
 
 
+def _refuse_past_dates(
+    *, start_at: datetime | None, end_at: datetime | None, now: datetime
+) -> None:
+    """A change can't move the start or end into the past, when asked or when applied."""
+    if start_at is not None and _aware(start_at) < now:
+        raise _error(
+            "CAMPAIGN_CHANGE_RETROACTIVE_DATE",
+            "A campaign change cannot move its start into the past",
+            400,
+        )
+    if end_at is not None and _aware(end_at) <= now:
+        raise _error(
+            "CAMPAIGN_CHANGE_RETROACTIVE_DATE",
+            "A campaign change cannot move its end into the past",
+            400,
+        )
+
+
 async def _apply_if_funded(  # noqa: C901
     session: AsyncSession,
     *,
@@ -342,11 +349,14 @@ async def _apply_if_funded(  # noqa: C901
         )
     proposed_start = request.proposed_changes.get("start_at")
     proposed_end = request.proposed_changes.get("end_at")
+    proposed_start_at = datetime.fromisoformat(str(proposed_start)) if proposed_start else None
+    proposed_end_at = datetime.fromisoformat(str(proposed_end)) if proposed_end else None
+    _refuse_past_dates(start_at=proposed_start_at, end_at=proposed_end_at, now=now)
     request.requested_liability_amount = await _additional_window_liability(
         session,
         campaign=campaign,
-        proposed_start_at=datetime.fromisoformat(str(proposed_start)) if proposed_start else None,
-        proposed_end_at=datetime.fromisoformat(str(proposed_end)) if proposed_end else None,
+        proposed_start_at=proposed_start_at,
+        proposed_end_at=proposed_end_at,
         lock_bindings=True,
     )
     new_review = review_reason is not None and request.review_reason is None

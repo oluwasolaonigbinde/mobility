@@ -42,6 +42,7 @@ from app.adapters.payments import (
 )
 from app.adapters.payments.paystack import (
     PaystackClient,
+    PaystackNotFinalError,
     PaystackNotFoundError,
     PaystackOutcomeUnknownError,
     PaystackPaymentGatewayAdapter,
@@ -234,13 +235,18 @@ def test_verify_transaction_matches_webhook_identity_and_maps_failure() -> None:
     assert transport.requests[0].url.path == f"/transaction/verify/{reference}"
 
 
+@pytest.mark.parametrize("status", ["pending", "abandoned", "ongoing"])
+def test_verify_transaction_in_progress_is_not_final(status) -> None:
+    adapter = payments(RecordingTransport(ok(transaction(status=status))))
+    with pytest.raises(PaystackNotFinalError):
+        asyncio.run(adapter.verify_transaction("cv-synthetic-checkout-0001"))
+
+
 @pytest.mark.parametrize(
     "response",
     [
         *UNKNOWN_RESPONSES,
-        ok(transaction(status="pending")),
-        ok(transaction(status="abandoned")),
-        ok(transaction(status="ongoing")),
+        ok(transaction(status="synthetic-unnamed")),
         ok(transaction(reference="someone-else")),
         ok(transaction(amount=-5)),
         ok(None),
@@ -248,8 +254,9 @@ def test_verify_transaction_matches_webhook_identity_and_maps_failure() -> None:
 )
 def test_verify_transaction_uncertainty_is_never_paid_or_failed(response) -> None:
     adapter = payments(RecordingTransport(response))
-    with pytest.raises(PaystackOutcomeUnknownError):
+    with pytest.raises(PaystackOutcomeUnknownError) as raised:
         asyncio.run(adapter.verify_transaction("cv-synthetic-checkout-0001"))
+    assert not isinstance(raised.value, PaystackNotFinalError)
 
 
 def test_verify_transaction_rejects_the_other_key_mode_and_missing_objects() -> None:
