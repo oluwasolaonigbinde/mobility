@@ -31,7 +31,7 @@ from app.services.campaign_report_data import (
 )
 from app.services.campaign_report_rendering import MAX_ARTIFACT_BYTES
 from app.services.campaigns import get_required_advertiser_context
-from app.services.disclosure import _canonical_hash, lock_trip_disclosure_snapshot
+from app.services.disclosure import _canonical_hash, load_cells, lock_trip_disclosure_snapshot
 from app.services.payout_rule_serialization import acquire_campaign_terms_lock, database_clock
 from app.services.report_issuances import _authorize_scope, _issued_snapshot_is_intact
 from app.services.stored_files import _issue_download
@@ -93,6 +93,17 @@ async def get_report(session, *, report_id, actor_user_id, admin):
     return await authorize_report(session, report=report, actor_user_id=actor_user_id, admin=admin)
 
 
+async def _require_ready_days(session, *, campaigns, start, end, settings, now):
+    """Read under the snapshot lock, so no flag decision lands between this check
+    and the frozen rows (D211)."""
+    for campaign in campaigns:
+        _, days = await load_cells(
+            session, campaign_id=campaign.id, start=start, end=end, settings=settings, now=now
+        )
+        if any(d.status == "not_ready" for d in days):
+            raise AppError("REPORT_NOT_DUE", "Daily figures are not ready yet", status_code=409)
+
+
 async def create_report(
     session,
     *,
@@ -150,6 +161,10 @@ async def create_report(
     for campaign in campaigns:
         await lock_trip_disclosure_snapshot(
             session, tenant_id=organization_id, campaign_id=campaign.id
+        )
+    if kind in {"weekly", "final"}:
+        await _require_ready_days(
+            session, campaigns=campaigns, start=start, end=end, settings=settings, now=now
         )
     snapshot = await build_report_snapshot(
         session,

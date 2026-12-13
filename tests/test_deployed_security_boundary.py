@@ -180,15 +180,18 @@ def test_exact_frontend_and_edge_peers_relay_distinct_client_ips_and_reject_forg
     )
 
 
-def test_registration_limits_believe_only_the_edge_and_the_website_keeps_its_bucket() -> None:
-    """REQ-343 stage 5 (D177): the native route's applicants are limited by their own
-    address; the frontend stays untrusted, so website applicants keep today's shared
-    bucket, and no other peer's X-Client-IP is believed."""
+def test_registration_limits_believe_the_website_and_the_edge_only() -> None:
+    """D177, D216: website applicants (relayed by the frontend) and native-route
+    applicants (through the edge) are each limited by their own address; no other
+    peer's X-Client-IP is believed."""
     for name in ("production.env.example", "staging.env.example"):
         example = read_env_file(ROOT / name)
         assert example["DRIVER_REGISTRATION_RATE_LIMIT_TRUST_CLIENT_IP_HEADER"] == "true"
-        assert example["DRIVER_REGISTRATION_RATE_LIMIT_TRUSTED_PROXY_CIDRS"] == "10.255.254.20/32"
-    assert REGISTRATION_TRUSTED_PROXY_CIDRS == "10.255.254.20/32"
+        assert (
+            example["DRIVER_REGISTRATION_RATE_LIMIT_TRUSTED_PROXY_CIDRS"]
+            == "10.255.254.10/32,10.255.254.20/32"
+        )
+    assert REGISTRATION_TRUSTED_PROXY_CIDRS == "10.255.254.10/32,10.255.254.20/32"
     settings = Settings(
         driver_registration_rate_limit_trust_client_ip_header=True,
         driver_registration_rate_limit_trusted_proxy_cidrs=REGISTRATION_TRUSTED_PROXY_CIDRS,
@@ -212,6 +215,13 @@ def test_registration_limits_believe_only_the_edge_and_the_website_keeps_its_buc
     assert registration_client_ip(request("10.255.254.20", "198.51.100.8"), settings) == (
         "198.51.100.8"
     )
+    # The website relays that same edge-made value: two visitors, two buckets.
+    assert registration_client_ip(request("10.255.254.10", "198.51.100.8"), settings) == (
+        "198.51.100.8"
+    )
+    assert registration_client_ip(request("10.255.254.10", "203.0.113.7"), settings) == (
+        "203.0.113.7"
+    )
     assert registration_client_ip(request("10.255.254.20", "203.0.113.9"), settings) == (
         "203.0.113.9"
     )
@@ -219,6 +229,6 @@ def test_registration_limits_believe_only_the_edge_and_the_website_keeps_its_buc
     assert registration_client_ip(request("10.255.254.20", "not-an-ip"), settings) == (
         "10.255.254.20"
     )
-    # The frontend and every other peer are untrusted: their header is ignored.
-    for peer in ("10.255.254.10", "10.255.254.19", "10.255.254.21", "10.255.254.2", "203.0.113.5"):
+    # Every other peer is untrusted: its header is ignored.
+    for peer in ("10.255.254.11", "10.255.254.19", "10.255.254.21", "10.255.254.2", "203.0.113.5"):
         assert registration_client_ip(request(peer, "198.51.100.8"), settings) == peer

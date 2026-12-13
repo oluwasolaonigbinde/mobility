@@ -27,12 +27,14 @@ from app.models.trip import LocationPingBatch, TripSession
 from app.models.user import User
 from app.models.vehicle import Vehicle
 from app.services.automatic_payouts import _key, raise_alert
+from app.services.billing.gateway import payment_event_is_stopped
 from app.services.data_lifecycle import check_partition_coverage
 
 CHECKS = frozenset(
     {
         "stuck_payouts",
         "unprocessed_webhooks",
+        "stopped_payment_events",
         "paused_payouts",
         "gps_rejections",
         "gps_telemetry_unavailable",
@@ -230,6 +232,10 @@ async def health_counts(
     counts = {
         "stuck_payouts": await stuck_payouts(session, now),
         "unprocessed_webhooks": await unprocessed_webhooks(session, now),
+        # D209: payment events that stopped after 20 failed tries.
+        "stopped_payment_events": await _count(
+            session, select(PaymentGatewayEvent.id).where(payment_event_is_stopped())
+        ),
         "paused_payouts": await _count(
             session,
             select(PayoutAutomaticControl.id).where(
@@ -289,7 +295,22 @@ async def publish_health_alerts(
     for check, count in counts.items():
         if check not in CHECKS or type(count) is not int or count < 0:
             raise ValueError("Invalid business-health result")
-        if count:
+        if check == "stopped_payment_events" and count:
+            # D209: one alert, and so one Finance notice, per stopped payment.
+            for event_id in await session.scalars(
+                select(PaymentGatewayEvent.id)
+                .where(payment_event_is_stopped())
+                .order_by(PaymentGatewayEvent.received_at, PaymentGatewayEvent.id)
+                .limit(COUNT_LIMIT)
+            ):
+                alert = await raise_alert(
+                    session,
+                    kind=PayoutAutomaticAlertKind.BUSINESS_HEALTH,
+                    dedupe=(check, str(event_id)),
+                    detail={"check": check, "count": 1, "payment_event_id": str(event_id)},
+                )
+                created += int(alert is not None)
+        elif count:
             alert = await raise_alert(
                 session,
                 kind=PayoutAutomaticAlertKind.BUSINESS_HEALTH,

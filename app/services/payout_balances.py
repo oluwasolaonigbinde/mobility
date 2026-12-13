@@ -97,8 +97,12 @@ def trip_cash_position(
     reserved = ZERO
     in_flight = ZERO
     failed = ZERO
+    # A Retry cancelled before it was sent (void) did not replace the failed
+    # payment it came from: that failure is still the one waiting for Retry.
     predecessor_ids = {
-        line.predecessor_line_id for line, _ in line_rows if line.predecessor_line_id is not None
+        line.predecessor_line_id
+        for line, _ in line_rows
+        if line.predecessor_line_id is not None and line.status != "void"
     }
     for line, intent in line_rows:
         if line.status == "succeeded":

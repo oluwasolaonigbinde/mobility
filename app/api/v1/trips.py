@@ -228,8 +228,8 @@ async def driver_end_trip(
     await session.commit()
     if result.sealed_now:
         # Fail-open latency optimization; the sweep is the guaranteed path
-        # (Â§14.3.2). Unsealed v2 ends wait for exact late data and reconcile;
-        # grace records an audit marker but never opens the money chain (D25).
+        # (Â§14.3.2). Unsealed v2 ends wait for exact late data and reconcile,
+        # or for the grace sweep's own exact check (D202).
         await enqueuer.enqueue_trip_processing(trip.id)
     return trip_response(await summarize_trip(session, trip))
 

@@ -25,7 +25,7 @@ from app.models.campaign_assignment import (
     CampaignAssignment,
     CampaignAssignmentStatus,
 )
-from app.models.trip import TripSession
+from app.models.trip import TripSealReason, TripSession
 from app.schemas.trips import (
     LocationPingBatchCreate,
     TripEndRequest,
@@ -33,7 +33,11 @@ from app.schemas.trips import (
     TripStartRequest,
 )
 from app.services import trips as trips_service
-from app.services.trip_evidence import manifest_root, verify_adjudication_receipt
+from app.services.trip_evidence import (
+    manifest_root,
+    verify_adjudication_receipt,
+    verify_manifest_receipt,
+)
 from app.services.trip_processing import seal_due_trips
 from app.services.trips import end_driver_trip, start_driver_trip
 
@@ -718,3 +722,114 @@ def test_cancellation_is_a_distinct_terminal_capture_cutoff_postgres(
     replay = send(client, trip_id, payload)
     assert replay.json()["receipt_signature"] == body["receipt_signature"]
     assert replay.json()["sample_results"] == body["sample_results"]
+
+
+def test_the_scheduled_job_completes_a_trip_whose_uploads_all_arrived(
+    db_client, db_sessionmaker, settings, monkeypatch
+) -> None:
+    """REQ-387 / D202: on the database clock, the job seals the trip whose
+    listed upload arrived after End and reports it as completed."""
+    _, _, _, _, _, assignment = create_trip_ready_graph(db_sessionmaker)
+    trip_id = start_trip(db_client, assignment.id).json()["id"]
+    payload = make_batch_payload("arrives-after-end", batch_sequence=0)
+    ended = end_with_manifest(db_client, trip_id, [batch_descriptor(payload)], complete=False)
+    assert ended.json()["status"] == "ended"
+    delivered = db_client.post(
+        f"/api/v1/driver/trips/{trip_id}/pings", headers=driver_headers(db_client), json=payload
+    )
+    assert delivered.status_code == http_status.HTTP_200_OK
+    monkeypatch.setattr(type(settings), "trip_seal_grace_seconds", 0)
+    monkeypatch.setattr(trip_jobs, "build_trip_enqueuer", lambda _settings: None)
+
+    result = asyncio.run(
+        trip_jobs.seal_ended_trips_job({"settings": settings, "sessionmaker": db_sessionmaker})
+    )
+
+    assert (result["marked"], result["completed"], result["failed"]) == (1, 1, 0)
+    assert result["sealed"] == 0  # still the two-hour automatic end only
+    trip = fetch_trip(db_sessionmaker, trip_id)
+    assert trip.status == "sealed"
+    assert trip.seal_reason == TripSealReason.LATE_DATA_COMPLETE.value
+    assert trip.evidence_manifest_verified_at is not None
+    assert trip.evidence_manifest_verified_at.microsecond % 1000 == 0
+    assert verify_manifest_receipt(trip, settings)
+
+
+def test_reconcile_and_the_sweep_together_seal_exactly_once_postgres(
+    postgis_db_sessionmaker, settings
+) -> None:
+    """REQ-387 / D202: the app's final call and the sweep racing on a trip
+    whose uploads all arrived produce exactly one seal."""
+    _, _, driver, _, _, assignment = create_trip_ready_graph(postgis_db_sessionmaker)
+    payload = make_batch_payload("arrives-after-end", batch_sequence=0)
+
+    async def prepare() -> UUID:
+        async with postgis_db_sessionmaker() as session:
+            trip = await start_driver_trip(
+                session,
+                user_id=driver.id,
+                payload=TripStartRequest(assignment_id=assignment.id, evidence_protocol_version=2),
+                settings=settings,
+            )
+            await end_driver_trip(
+                session,
+                user_id=driver.id,
+                trip_id=trip.id,
+                payload=TripEndRequest(
+                    end_reason="driver_ended",
+                    evidence_manifest=TripEvidenceManifestCreate.model_validate(
+                        manifest_body(trip.id, [batch_descriptor(payload)], complete=False)
+                    ),
+                ),
+                settings=settings,
+            )
+            await trips_service.ingest_location_ping_batch(
+                session,
+                user_id=driver.id,
+                trip_id=trip.id,
+                payload=LocationPingBatchCreate.model_validate(payload),
+                settings=settings,
+            )
+            await session.commit()
+            return trip.id
+
+    trip_id = asyncio.run(prepare())
+    sweep_at = datetime.now(UTC) + timedelta(seconds=settings.trip_seal_grace_seconds + 60)
+
+    async def reconcile() -> str:
+        async with postgis_db_sessionmaker() as session:
+            result = await trips_service.reconcile_trip_evidence(
+                session, user_id=driver.id, trip_id=trip_id, settings=settings
+            )
+            await session.commit()
+            return "duplicate" if result.duplicate else "sealed"
+
+    async def sweep() -> str:
+        async with postgis_db_sessionmaker() as session:
+            sealed_ids: list[UUID] = []
+            await seal_due_trips(session, settings=settings, now=sweep_at, sealed_ids=sealed_ids)
+            await session.commit()
+            return "sealed" if sealed_ids else "skipped"
+
+    async def race() -> list[str]:
+        return list(await asyncio.wait_for(asyncio.gather(reconcile(), sweep()), timeout=20))
+
+    outcomes = asyncio.run(race())
+
+    assert outcomes.count("sealed") == 1
+    assert set(outcomes) <= {"sealed", "duplicate", "skipped"}
+
+    async def inspect() -> tuple[TripSession, list[str]]:
+        async with postgis_db_sessionmaker() as session:
+            trip = await session.get(TripSession, trip_id)
+            actions = list(
+                await session.scalars(
+                    select(AuditEvent.action).where(AuditEvent.entity_id == str(trip_id))
+                )
+            )
+            return trip, actions
+
+    trip, actions = asyncio.run(inspect())
+    assert trip.status == "sealed"
+    assert verify_manifest_receipt(trip, settings)
+    assert actions.count("trip.sealed") == 1
