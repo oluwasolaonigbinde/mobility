@@ -236,6 +236,63 @@ def test_kyc_review_identity_and_durable_payload_purge_precede_every_provider_de
     asyncio.run(run())
 
 
+@pytest.mark.parametrize("advanced_state", ["provider_deleted", "completed"])
+def test_deletion_the_recovery_job_already_advanced_is_not_sent_to_storage_again(
+    db_sessionmaker, advanced_state
+):
+    """REQ-385 C7: the inline purge keeps its deletion row in memory after the
+    authorization commit; if the recovery job advances the row in that gap, the
+    inline call must see the committed state, not its stale copy."""
+    driver = create_test_user(
+        db_sessionmaker,
+        email=f"c7-{advanced_state}@example.com",
+        password="Correct-horse-battery-1",
+        role=UserRole.DRIVER,
+    )
+    storage = FakeStorageProvider()
+
+    async def run():
+        async with db_sessionmaker() as inline:
+            deletion = await ensure_stored_object_deletion(
+                inline,
+                storage_key=f"managed/c7/{advanced_state}",
+                object_checksum_sha256="c" * 64,
+                reason="synthetic_retention_execution",
+                owner_type="file_upload_intent",
+                owner_id=uuid4(),
+                organization_id=None,
+                subject_user_id=driver.id,
+            )
+            await inline.commit()  # the deletion authorization
+            assert deletion.state == "pending"
+
+            async with db_sessionmaker() as recovery:
+                row = await recovery.get(StoredObjectDeletion, deletion.id)
+                assert row is not None
+                stamped = datetime.now(UTC) - timedelta(minutes=1)
+                row.state = "provider_deleted"
+                row.provider_deleted_at = stamped
+                if advanced_state == "completed":
+                    await recovery.flush()
+                    row.state = "completed"
+                    row.completed_at = stamped
+                await recovery.commit()
+
+            await delete_stored_object(inline, intent=deletion, storage=storage)
+
+        async with db_sessionmaker() as check:
+            row = await check.get(StoredObjectDeletion, deletion.id)
+            assert row is not None
+            return row.state, row.provider_deleted_at, row.completed_at, row.attempts, stamped
+
+    state, provider_deleted_at, completed_at, attempts, stamped = asyncio.run(run())
+    assert storage.deleted == []
+    assert state == advanced_state
+    assert provider_deleted_at == stamped
+    assert completed_at == (stamped if advanced_state == "completed" else None)
+    assert attempts == 0
+
+
 def test_failed_retirement_commit_cannot_delete_and_legacy_intent_waits_for_authority(
     migrated_kyc_factory, settings, monkeypatch
 ):

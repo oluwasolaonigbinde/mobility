@@ -103,8 +103,13 @@ async def delete_stored_object(
     intent: StoredObjectDeletion,
     storage: StorageProvider,
 ) -> None:
+    # The caller's copy may be stale: the recovery job can advance the row after
+    # the caller's authorization commit (REQ-385), so read the committed state.
     locked = await session.scalar(
-        select(StoredObjectDeletion).where(StoredObjectDeletion.id == intent.id).with_for_update()
+        select(StoredObjectDeletion)
+        .where(StoredObjectDeletion.id == intent.id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
     )
     if locked is None:
         return
