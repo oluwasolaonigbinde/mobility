@@ -699,11 +699,19 @@ shows its confirmation. Built in `8c95d630` on master.
 A trip with no location for a fixed two hours ends automatically, keeps the
 miles received and pays only on received evidence (D143 / REQ-264; owner:
 "yes end after 2 hours with no gps"). Built in `5df44b39` on master.
+When a driver ends a trip and every location upload listed at End has reached
+the server, the server finishes the trip itself once the 10-minute closing
+window has passed, even if the app's final message never arrives. The server
+checks on its first five-minute sweep after the window, so an upload that
+arrives before that check still counts. A trip with
+an upload still missing at that point is not paid, as before (owner, 13 Dec
+2026; D202 / REQ-387).
 For daily-rate work, **each stop of up to
 5 minutes** (traffic, checkpoints, fuel) counts as driving, and a longer
 continuous stop adds no distance (D39b, D43d).
 
 **History:**
+- **2026-12-13** — Owner: the server finishes an ended trip whose listed uploads have all arrived once the 10-minute closing window has passed, without waiting for the app's final message; trips already waiting in that state are finished by the next sweep (REQ-387, D202). Previously only the app's final message could close such a trip, and if it never came the trip stayed open and unpaid.
 - **2026-12-12** — A second trip on the same day keeps the uploads that arrive after End: the "too late, pay already worked out" rule applies only to data that arrives after its own trip is closed (REQ-383, D201). Built in `b8b49d1c`.
 - **2026-12-12** — An upload refused in full no longer blocks a trip from closing (REQ-379, D196). Built in `82609556`.
 - **2026-12-02** — Owner: the real Android app is signed with one permanent key held by Expo in the client's account, with copies in GitHub secrets for builds (D179 / REQ-348). The PM tests the real app from a public download link. Previously the signing key was an open owner decision. Built in `668cf0ae`.

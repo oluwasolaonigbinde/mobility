@@ -615,8 +615,9 @@ feature is missing, add a row.
 contract (D15, D16, D25, D142, D143).
 
 - **Trip lifecycle.** `active → ended → sealed`; only sealed trips start
-  money. Protocol-v2 trips seal only on exact reconcile of the immutable,
-  ordered content manifest and signed receipts. An upload that counts
+  money. Protocol-v2 trips seal only on the exact check of the immutable,
+  ordered content manifest and signed receipts, run when the app reconciles
+  or by the server when the closing window ends (D202). An upload that counts
   towards the End record (scope `manifest`) always gets a signed receipt,
   including when no point is accepted, so a refused upload never blocks the
   seal (D196). The server auto-ends a trip two hours after the last batch
