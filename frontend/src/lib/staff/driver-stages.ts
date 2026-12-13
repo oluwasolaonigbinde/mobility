@@ -10,13 +10,33 @@ export const DRIVER_STAGE_WORDS: Record<Stage, string> = {
   approved: "Approved",
   available: "Available",
   on_a_job: "On a job",
+  // An approved (Active) driver whose documents or car are not currently approved (D221).
+  needs_renewal: "Needs renewal",
   suspended: "Suspended",
   not_approved: "Not approved",
-  // The server's "other": an approved driver who can't work now, because their login is
-  // suspended or disabled, or their documents or car are no longer currently approved
-  // (a car's approval ended, documents being renewed). Pages give the reason when they know it.
+  // The server's "other": an approved driver whose login is suspended or disabled.
   other: "Can't take jobs",
 };
+
+type WorkBlock = components["schemas"]["DriverProfileRead"]["work_blocks"][number];
+
+/** Why a driver's approvals are not current, in staff words (D221). */
+export const WORK_BLOCK_WORDS: Record<WorkBlock, string> = {
+  licence_expired: "Licence expired",
+  documents_expired: "Document expired",
+  documents_in_review: "New documents waiting for review",
+  documents_rejected: "New documents not accepted",
+  documents_not_approved: "ID and bank details not approved",
+  car_approval_expired: "Car approval expired",
+  car_in_review: "Car waiting for review",
+  car_rejected: "Car documents not accepted",
+  no_approved_car: "No approved car",
+};
+
+/** A driver's work blocks as one note, or null when there are none. */
+export function workBlockNote(blocks: readonly WorkBlock[] | undefined): string | null {
+  return blocks?.length ? blocks.map((block) => WORK_BLOCK_WORDS[block]).join(" · ") : null;
+}
 
 /** The tone of a driver's stage chip, the same on the drivers list and the driver page. */
 export const DRIVER_STAGE_TONES: Partial<Record<Stage, ChipTone>> = {
@@ -47,7 +67,7 @@ export function driverStops(
   appliedNote?: string,
   submitted = true,
 ): Stop[] {
-  const approved = ["approved", "available", "on_a_job", "other"].includes(stage);
+  const approved = ["approved", "available", "on_a_job", "needs_renewal", "other"].includes(stage);
   const done = [
     approved || submitted,
     approved || bankChecked,

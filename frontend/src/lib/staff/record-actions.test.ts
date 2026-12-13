@@ -19,6 +19,7 @@ const base: DriverState = {
   setupLinkOpen: false,
   phoneCheckOpen: false,
   applied: false,
+  workBlocked: false,
 };
 
 const holding =
@@ -69,6 +70,22 @@ describe("driverActions", () => {
       primary: "offer_job",
       more: ["edit", "add_car", "suspend"],
     });
+  });
+
+  it("offers no job and no setup link to a driver who needs renewal, but still Suspend (D221)", () => {
+    const ops = holding("drivers.manage", "assignments.manage", "drivers.status");
+    expect(driverActions(ops, { ...base, workBlocked: true })).toEqual({
+      primary: undefined,
+      more: ["edit", "add_car", "suspend"],
+    });
+    expect(
+      driverActions(ops, {
+        ...base,
+        workBlocked: true,
+        loginStatus: "invited",
+        setupLinkOpen: true,
+      }).more,
+    ).not.toContain("resend_link");
   });
 
   it("never offers a job to a driver whose login is not active", () => {

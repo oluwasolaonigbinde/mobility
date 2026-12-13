@@ -63,6 +63,8 @@ const base = {
   stage: "available",
   application_id: null,
   account_setup: null,
+  work_blocks: [],
+  current_job: null,
 };
 
 /** Each read answers from `mocks.routes` by path; an Error value is thrown. */

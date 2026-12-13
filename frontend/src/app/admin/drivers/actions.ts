@@ -9,6 +9,7 @@ import { ApiError } from "@/lib/api/errors";
 import { publicActionError } from "@/lib/api/public-action-error";
 import { getSessionToken } from "@/lib/auth/session";
 import { bankDisplayName } from "@/lib/driver/bank-name";
+import { workBlockNote } from "@/lib/staff/driver-stages";
 
 const STALE = "This changed since you opened it. Reload the page.";
 
@@ -16,8 +17,6 @@ const REFUSALS: Record<string, string> = {
   DRIVER_SUSPEND_NOT_ALLOWED: "Only an approved driver can be suspended.",
   DRIVER_RESTORE_NOT_ALLOWED: "Only a suspended driver can be restored.",
   DRIVER_REJECT_NOT_ALLOWED: "Only a driver who is still applying can be turned down.",
-  DRIVER_WORK_ELIGIBILITY_INCOMPLETE:
-    "Can't restore yet: their documents or car are missing or not approved.",
   DRIVER_ACCOUNT_SETUP_NOT_READY: "The application isn't approved yet.",
   EMAIL_NOT_CONFIGURED: "Email isn't available. Try again later.",
   INVALID_ONBOARDING_STATUS: STALE,
@@ -50,14 +49,16 @@ const statusSchema = z.object({
 export async function driverStatusAction(form: FormData): Promise<ActionResult> {
   const parsed = statusSchema.safeParse(Object.fromEntries(form));
   if (!parsed.success) return { error: STALE };
+  let blocks: string | null;
   try {
-    await createApiClient(await getSessionToken()).PATCH(
+    const { data } = await createApiClient(await getSessionToken()).PATCH(
       "/api/v1/admin/drivers/{driver_profile_id}",
       {
         params: { path: { driver_profile_id: parsed.data.driver_id } },
         body: { onboarding_status: parsed.data.status },
       },
     );
+    blocks = workBlockNote(data?.work_blocks);
   } catch (error) {
     return { error: refusal(error) };
   }
@@ -66,7 +67,10 @@ export async function driverStatusAction(form: FormData): Promise<ActionResult> 
   return {
     done:
       status === "active"
-        ? `${name} restored`
+        ? // D221: a restored driver is Active; the work gates wait for current documents.
+          blocks
+          ? `${name} restored. Can't take jobs until renewed: ${blocks}`
+          : `${name} restored`
         : status === "suspended"
           ? `${name} suspended`
           : `${name} not approved`,

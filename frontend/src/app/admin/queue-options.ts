@@ -5,6 +5,7 @@ import { createApiClient } from "@/lib/api/client";
 import { getSessionToken } from "@/lib/auth/session";
 import { z } from "zod";
 import { adminStatus } from "@/lib/status/admin";
+import { DRIVER_STAGE_WORDS } from "@/lib/staff/driver-stages";
 
 /** `campaign` is the pay correction picker: only campaigns with calculated trip pay. */
 export type SelectionKind = "campaign" | "driver" | "driver_any" | "vehicle";
@@ -59,9 +60,13 @@ export async function searchOperatorOptions(input: {
           label: d.full_name,
           detail: `${d.email} · ${d.service_city ?? "No city"}`,
           unavailable:
-            kind === "driver_any" || d.onboarding_status === "active"
+            kind === "driver_any"
               ? undefined
-              : `Driver: ${adminStatus(d.onboarding_status, "driver")}`,
+              : d.onboarding_status !== "active"
+                ? `Driver: ${adminStatus(d.onboarding_status, "driver")}`
+                : d.stage === "needs_renewal"
+                  ? `Driver: ${DRIVER_STAGE_WORDS.needs_renewal}`
+                  : undefined,
         })),
       };
     }
@@ -77,10 +82,8 @@ export async function searchOperatorOptions(input: {
         id: v.id,
         label: v.plate_number,
         detail: [v.make, v.model, adminStatus(v.status, "vehicle")].filter(Boolean).join(" · "),
-        unavailable:
-          v.status === "active" && v.vehicle_type === "car"
-            ? undefined
-            : "An active approved car is required",
+        // D221: the server's one rule for a car that can be used for work now.
+        unavailable: v.work_ready ? undefined : "An active approved car is required",
       })),
     };
   } catch (caught) {

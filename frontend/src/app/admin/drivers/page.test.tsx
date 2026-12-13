@@ -72,6 +72,7 @@ it("shows one column set, with the action last", async () => {
     ["approved", "Approved"],
     ["available", "Available"],
     ["on_a_job", "On a job"],
+    ["needs_renewal", "Needs renewal"],
     ["suspended", "Suspended"],
     ["not_approved", "Not approved"],
   ]);
@@ -87,6 +88,7 @@ it.each([
   ["approved", { stage: "approved" }],
   ["available", { stage: "available" }],
   ["on_a_job", { stage: "on_a_job" }],
+  ["needs_renewal", { stage: "needs_renewal" }],
   ["suspended", { onboarding_status: "suspended" }],
   ["not_approved", { onboarding_status: "rejected" }],
 ])("reads the %s status with its own filter and keeps it in paging", async (status, filter) => {
@@ -197,29 +199,30 @@ it("keeps the applied date when the review lists can't say where an application 
   expect(screen.queryByText("Waiting for the driver's documents")).toBeNull();
 });
 
-it("says why an approved driver can't take jobs when the row tells", async () => {
+it("says why an approved driver can't take jobs or needs renewal (D221)", async () => {
   mocks.get.mockResolvedValue({
     data: {
       items: [
-        { ...driver, id: "d1", stage: "other", login_status: "suspended" },
+        { ...driver, id: "d1", stage: "other", login_status: "suspended", work_blocks: [] },
         {
           ...driver,
           id: "d2",
-          stage: "other",
+          stage: "needs_renewal",
           login_status: "active",
-          onboarding_status: "pending",
+          work_blocks: ["licence_expired", "car_approval_expired"],
         },
-        { ...driver, id: "d3", stage: "other", login_status: "active" },
+        { ...driver, id: "d3", stage: "other", login_status: "active", work_blocks: [] },
       ],
       total: 3,
     },
   });
   render(await page({}));
-  const [login, papers, unknown] = screen.getAllByRole("row").slice(1);
+  const [login, renewal, unknown] = screen.getAllByRole("row").slice(1);
   expect(within(login!).getByText("Can't take jobs")).toHaveClass("staff-chip");
   expect(login!.querySelector(".staff-chip")).not.toHaveAttribute("data-tone", "red");
   expect(within(login!).getByText("Login turned off")).toHaveClass("staff-sub");
-  expect(within(papers!).getByText("Documents or car not currently approved")).toBeVisible();
+  expect(within(renewal!).getByText("Needs renewal")).toHaveClass("staff-chip");
+  expect(within(renewal!).getByText("Licence expired · Car approval expired")).toBeVisible();
   expect(unknown!.querySelector(".staff-sub")).toBeNull();
 });
 

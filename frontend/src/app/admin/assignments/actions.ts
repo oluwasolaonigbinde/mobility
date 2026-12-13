@@ -41,7 +41,7 @@ const offerErrors = {
   DRIVER_PROFILE_NOT_ACTIVE: "Choose a driver whose profile is active.",
   VEHICLE_NOT_ACTIVE: "Choose an active car.",
   VEHICLE_DRIVER_PROFILE_MISMATCH: "Choose a car that belongs to this driver.",
-  DRIVER_PERSON_PAYEE_NOT_APPROVED: "Approve the driver’s identity and payment details first.",
+  DRIVER_PERSON_PAYEE_NOT_APPROVED: "This driver's documents are not currently approved.",
   VEHICLE_APPROVAL_REQUIRED: "Approve the car before offering this job.",
   DUPLICATE_CAMPAIGN_VEHICLE_ASSIGNMENT: "This car already has a job or offer for this campaign.",
   ACTIVE_ASSIGNMENT_EXISTS_FOR_DRIVER: "This driver already has a running job.",
@@ -65,7 +65,7 @@ const offerErrors = {
 const JOB_REFUSALS: Record<string, string> = {
   ...offerErrors,
   DRIVER_LOGIN_NOT_ACTIVE: "This driver's login isn't active.",
-  DRIVER_PERSON_PAYEE_NOT_APPROVED: "This driver isn't approved yet.",
+  DRIVER_PERSON_PAYEE_NOT_APPROVED: "This driver's documents are not currently approved.",
   VEHICLE_APPROVAL_REQUIRED: "This car isn't approved.",
   INVALID_ASSIGNMENT_TRANSITION: "This changed since you opened it. Reload the page.",
   ASSIGNMENT_FINISHED: "This job has already ended.",

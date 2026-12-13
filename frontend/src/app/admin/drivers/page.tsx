@@ -11,7 +11,7 @@ import type { components } from "@/lib/api/schema";
 import { getSessionToken } from "@/lib/auth/session";
 import { requireStaff } from "@/lib/staff/access";
 import { shortDay } from "@/lib/staff/format";
-import { DRIVER_STAGE_TONES, DRIVER_STAGE_WORDS } from "@/lib/staff/driver-stages";
+import { DRIVER_STAGE_TONES, DRIVER_STAGE_WORDS, workBlockNote } from "@/lib/staff/driver-stages";
 import { NONE } from "@/lib/staff/none";
 import { hrefWith, offsetOf, searchOf } from "@/lib/staff/query";
 import { resendSetupLinkAction } from "./actions";
@@ -26,6 +26,7 @@ const STATUSES = [
   { id: "approved", label: "Approved", query: { stage: "approved" } },
   { id: "available", label: "Available", query: { stage: "available" } },
   { id: "on_a_job", label: "On a job", query: { stage: "on_a_job" } },
+  { id: "needs_renewal", label: "Needs renewal", query: { stage: "needs_renewal" } },
   { id: "suspended", label: "Suspended", query: { onboarding_status: "suspended" } },
   { id: "not_approved", label: "Not approved", query: { onboarding_status: "rejected" } },
 ] as const;
@@ -65,14 +66,10 @@ function appliedNote(driver: Driver, waiting: Waiting | undefined) {
   return day ? `Since ${day}` : null;
 }
 
-/**
- * Why an approved driver can't take jobs ("other"), when the row says: the login is off, or
- * the driver's documents or car are not currently approved. Otherwise no reason is given.
- */
+/** Why an approved driver can't take jobs ("other"): their login is off. */
 function otherNote(driver: Driver) {
   if (driver.login_status === "suspended" || driver.login_status === "disabled")
     return "Login turned off";
-  if (driver.onboarding_status === "pending") return "Documents or car not currently approved";
   return null;
 }
 
@@ -82,6 +79,7 @@ function statusNote(driver: Driver, waiting: Waiting | undefined) {
     return "Application still open";
   if (driver.stage === "applied") return appliedNote(driver, waiting);
   if (driver.stage === "approved") return login(driver);
+  if (driver.stage === "needs_renewal") return workBlockNote(driver.work_blocks);
   if (driver.stage === "other") return otherNote(driver);
   return null;
 }

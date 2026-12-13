@@ -19,11 +19,6 @@ it.each([
   ["suspended", "DRIVER_SUSPEND_NOT_ALLOWED", "Only an approved driver can be suspended."],
   ["active", "DRIVER_RESTORE_NOT_ALLOWED", "Only a suspended driver can be restored."],
   [
-    "active",
-    "DRIVER_WORK_ELIGIBILITY_INCOMPLETE",
-    "Can't restore yet: their documents or car are missing or not approved.",
-  ],
-  [
     "rejected",
     "DRIVER_REJECT_NOT_ALLOWED",
     "Only a driver who is still applying can be turned down.",

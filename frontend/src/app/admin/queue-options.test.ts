@@ -100,6 +100,14 @@ describe("searchOperatorOptions", () => {
             service_city: null,
             onboarding_status: "pending",
           },
+          {
+            id: "55555555-5555-4555-8555-555555555555",
+            full_name: "Renewing Ray",
+            email: "ray@example.test",
+            service_city: "Abuja",
+            onboarding_status: "active",
+            stage: "needs_renewal",
+          },
         ],
       },
     });
@@ -120,10 +128,16 @@ describe("searchOperatorOptions", () => {
         detail: "pat@example.test · No city",
         unavailable: "Driver: Applicant",
       },
+      {
+        id: "55555555-5555-4555-8555-555555555555",
+        label: "Renewing Ray",
+        detail: "ray@example.test · Abuja",
+        unavailable: "Driver: Needs renewal",
+      },
     ]);
   });
 
-  it("requires a driver before listing vehicles and allows only active cars", async () => {
+  it("requires a driver before listing vehicles and allows only cars that can work (D221)", async () => {
     expect(await searchOperatorOptions({ kind: "vehicle", q: "", offset: 0 })).toEqual({
       items: [],
       total: 0,
@@ -132,7 +146,7 @@ describe("searchOperatorOptions", () => {
     expect(mocks.GET).not.toHaveBeenCalled();
     mocks.GET.mockResolvedValue({
       data: {
-        total: 3,
+        total: 4,
         items: [
           {
             id: "v1",
@@ -141,6 +155,7 @@ describe("searchOperatorOptions", () => {
             model: "Corolla",
             status: "active",
             vehicle_type: "car",
+            work_ready: true,
           },
           {
             id: "v2",
@@ -149,6 +164,7 @@ describe("searchOperatorOptions", () => {
             model: "Okada",
             status: "active",
             vehicle_type: "motorcycle",
+            work_ready: false,
           },
           {
             id: "v3",
@@ -157,6 +173,17 @@ describe("searchOperatorOptions", () => {
             model: null,
             status: "suspended",
             vehicle_type: "car",
+            work_ready: false,
+          },
+          {
+            // Active, but its approval passed its end date before the expiry sweep ran.
+            id: "v4",
+            plate_number: "CAR-004",
+            make: "Kia",
+            model: null,
+            status: "active",
+            vehicle_type: "car",
+            work_ready: false,
           },
         ],
       },
@@ -174,6 +201,7 @@ describe("searchOperatorOptions", () => {
       ["CAR-001", "Toyota · Corolla · Active", undefined],
       ["BIKE-002", "Okada · Active", "An active approved car is required"],
       ["CAR-003", "Honda · Suspended", "An active approved car is required"],
+      ["CAR-004", "Kia · Active", "An active approved car is required"],
     ]);
   });
 
