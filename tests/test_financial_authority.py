@@ -1,5 +1,6 @@
 import asyncio
 from datetime import UTC, datetime, timedelta
+from decimal import Decimal
 from uuid import UUID, uuid4
 
 import pytest
@@ -25,6 +26,7 @@ from app.models.billing import (
     AcceptanceMethod,
     CampaignFinancialAuthorization,
     CampaignLiabilityReservation,
+    CommercialTerms,
     ExpeditedProductionWaiver,
     PaymentClass,
     ProductionAuthorityBasis,
@@ -64,6 +66,7 @@ from app.services.billing.receipts import (
     reverse_payment_receipt,
 )
 from app.services.campaign_assignments import accept_driver_assignment
+from app.services.work_sources import to_fund_clause
 
 
 def _fixture(db_sessionmaker, suffix: str):
@@ -897,3 +900,254 @@ def test_quote_unrelated_database_failure_is_not_reported_as_duplicate(monkeypat
     assert refused.value is failure
     audit.assert_not_awaited()
     session.commit.assert_not_called()
+
+
+# --- REQ-389 (D207): credit paid in full keeps covering work after its due date ---
+
+
+async def _credit_terms_with_past_due_credit(
+    session, *, admin, owner, campaign, reference: str, monkeypatch, approve: bool = True
+):
+    """Credit terms for ₦100 whose approved credit (₦80 driver pay) fell due an
+    hour ago. The authority clock is set back two hours while credit is approved
+    and production starts, so the due date is really past for SQL reads too."""
+    terms = await _accepted_terms(
+        session,
+        campaign=campaign,
+        admin=admin,
+        owner=owner,
+        reference=reference,
+        payment_class=PaymentClass.APPROVED_CORPORATE_CREDIT,
+        issued=True,
+    )
+    real_now = datetime.now(UTC)
+
+    async def two_hours_ago(_session):
+        return real_now - timedelta(hours=2)
+
+    async def now(_session):
+        return datetime.now(UTC)
+
+    if approve:
+        monkeypatch.setattr(billing_authority, "database_clock", two_hours_ago)
+        await record_approved_credit_authorization(
+            session,
+            campaign_id=campaign.id,
+            actor_user_id=admin.id,
+            credit_limit="100.00",
+            max_driver_liability="80.00",
+            due_at=real_now - timedelta(hours=1),
+            credit_terms={"approval_reference": reference},
+            reason="credit that is now past due",
+        )
+        await record_production_start(session, campaign_id=campaign.id, actor_user_id=admin.id)
+    monkeypatch.setattr(billing_authority, "database_clock", now)
+    return terms
+
+
+async def _pay_terms(session, *, admin, organization, terms, reference: str, amount: str):
+    receipt = await record_payment_receipt(
+        session,
+        organization_id=organization.id,
+        actor_user_id=admin.id,
+        method=ReceiptMethod.MANUAL_TRANSFER,
+        provider="bank-transfer",
+        external_transaction_id=reference,
+        amount=amount,
+        currency="NGN",
+        payer_name="Advertiser",
+        evidence_reference=f"{reference}-EVIDENCE",
+        observed_at=datetime.now(UTC),
+    )
+    await confirm_payment_receipt(
+        session,
+        receipt_id=receipt.id,
+        actor_user_id=admin.id,
+        expected_amount=amount,
+        expected_currency="NGN",
+    )
+    return await allocate_payment_receipt(
+        session,
+        receipt_id=receipt.id,
+        commercial_terms_id=terms.id,
+        actor_user_id=admin.id,
+        amount=amount,
+    )
+
+
+async def _waiting_for_funding(session, terms) -> bool:
+    return (
+        await session.scalar(
+            select(CommercialTerms.id).where(CommercialTerms.id == terms.id, to_fund_clause())
+        )
+        is not None
+    )
+
+
+def test_paid_credit_campaign_keeps_running_past_its_due_date(db_sessionmaker, monkeypatch):
+    """Paid in full: new work is still authorised after the due date, with the
+    same ₦80 driver-pay ceiling, and Finance has nothing to approve. Reversing
+    the payment after the due date stops new work and lists it again."""
+    admin, owner, organization, campaign = _fixture(db_sessionmaker, "r389-a2-paid")
+
+    async def scenario():
+        async with db_sessionmaker() as session:
+            terms = await _credit_terms_with_past_due_credit(
+                session,
+                admin=admin,
+                owner=owner,
+                campaign=campaign,
+                reference="R389-A2-PAID",
+                monkeypatch=monkeypatch,
+            )
+            allocation = await _pay_terms(
+                session,
+                admin=admin,
+                organization=organization,
+                terms=terms,
+                reference="R389-A2-PAID-TRANSFER",
+                amount="100.00",
+            )
+            authorization = await assert_campaign_production_authorized(
+                session, campaign_id=campaign.id
+            )
+            assert await billing_authority._authorization_usable_liability(
+                session, authorization
+            ) == Decimal("80.00")
+            assert not await _waiting_for_funding(session, terms)
+
+            await reverse_payment_receipt(
+                session,
+                receipt_id=allocation.receipt_id,
+                actor_user_id=admin.id,
+                kind=ReceiptReversalKind.NOT_RECEIVED,
+                reason="transfer bounced after the due date",
+            )
+            with pytest.raises(AppError) as refused:
+                await assert_campaign_production_authorized(session, campaign_id=campaign.id)
+            assert refused.value.code == "CREDIT_AUTHORITY_EXPIRED"
+            assert await _waiting_for_funding(session, terms)
+
+    asyncio.run(scenario())
+
+
+def test_part_paid_credit_campaign_stops_at_its_due_date(db_sessionmaker, monkeypatch):
+    admin, owner, organization, campaign = _fixture(db_sessionmaker, "r389-a2-part")
+
+    async def scenario():
+        async with db_sessionmaker() as session:
+            terms = await _credit_terms_with_past_due_credit(
+                session,
+                admin=admin,
+                owner=owner,
+                campaign=campaign,
+                reference="R389-A2-PART",
+                monkeypatch=monkeypatch,
+            )
+            await _pay_terms(
+                session,
+                admin=admin,
+                organization=organization,
+                terms=terms,
+                reference="R389-A2-PART-TRANSFER",
+                amount="99.99",
+            )
+            with pytest.raises(AppError) as refused:
+                await assert_campaign_production_authorized(session, campaign_id=campaign.id)
+            assert refused.value.code == "CREDIT_AUTHORITY_EXPIRED"
+            assert await _waiting_for_funding(session, terms)
+
+    asyncio.run(scenario())
+
+
+def test_paid_credit_campaign_starts_production_after_its_due_date(db_sessionmaker, monkeypatch):
+    """Production may start after the due date when the invoice is paid in full."""
+    admin, owner, organization, campaign = _fixture(db_sessionmaker, "r389-a2-start")
+
+    async def scenario():
+        async with db_sessionmaker() as session:
+            terms = await _credit_terms_with_past_due_credit(
+                session,
+                admin=admin,
+                owner=owner,
+                campaign=campaign,
+                reference="R389-A2-START",
+                monkeypatch=monkeypatch,
+                approve=False,
+            )
+            real_now = datetime.now(UTC)
+
+            async def two_hours_ago(_session):
+                return real_now - timedelta(hours=2)
+
+            monkeypatch.setattr(billing_authority, "database_clock", two_hours_ago)
+            await record_approved_credit_authorization(
+                session,
+                campaign_id=campaign.id,
+                actor_user_id=admin.id,
+                credit_limit="100.00",
+                max_driver_liability="80.00",
+                due_at=real_now - timedelta(hours=1),
+                credit_terms={"approval_reference": "R389-A2-START"},
+                reason="credit that is now past due",
+            )
+
+            async def now(_session):
+                return datetime.now(UTC)
+
+            monkeypatch.setattr(billing_authority, "database_clock", now)
+            with pytest.raises(AppError) as unpaid:
+                await record_production_start(
+                    session, campaign_id=campaign.id, actor_user_id=admin.id
+                )
+            assert unpaid.value.code == "CREDIT_AUTHORITY_EXPIRED"
+            await _pay_terms(
+                session,
+                admin=admin,
+                organization=organization,
+                terms=terms,
+                reference="R389-A2-START-TRANSFER",
+                amount="100.00",
+            )
+            production = await record_production_start(
+                session, campaign_id=campaign.id, actor_user_id=admin.id
+            )
+            assert production.authority_basis == ProductionAuthorityBasis.APPROVED_CREDIT
+
+    asyncio.run(scenario())
+
+
+def test_paid_credit_campaign_without_credit_authority_still_needs_finance(
+    db_sessionmaker, monkeypatch
+):
+    """Paid in full but Finance never approved credit: still waiting for
+    funding, and production cannot start."""
+    admin, owner, organization, campaign = _fixture(db_sessionmaker, "r389-a2-none")
+
+    async def scenario():
+        async with db_sessionmaker() as session:
+            terms = await _credit_terms_with_past_due_credit(
+                session,
+                admin=admin,
+                owner=owner,
+                campaign=campaign,
+                reference="R389-A2-NONE",
+                monkeypatch=monkeypatch,
+                approve=False,
+            )
+            await _pay_terms(
+                session,
+                admin=admin,
+                organization=organization,
+                terms=terms,
+                reference="R389-A2-NONE-TRANSFER",
+                amount="100.00",
+            )
+            assert await _waiting_for_funding(session, terms)
+            with pytest.raises(AppError) as refused:
+                await record_production_start(
+                    session, campaign_id=campaign.id, actor_user_id=admin.id
+                )
+            assert refused.value.code == "PRODUCTION_FINANCIAL_AUTHORITY_REQUIRED"
+
+    asyncio.run(scenario())

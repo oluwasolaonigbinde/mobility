@@ -320,11 +320,17 @@ support/dispute email, [REQ-027](requests.md), [REQ-035](requests.md).
 admin approves it per campaign with an amount and a due date; there is no
 company-wide cap. Drivers are paid for work they have done even if the company
 never pays, so Terrax carries that loss, and the campaign takes no new work
-once the due date passes unpaid. One admin may record and approve credit, and
+once the due date passes unpaid. A campaign whose invoice is paid in full
+keeps running past the due date; if a payment is later reversed or a debit
+note raises the invoice above what was paid, it stops again until it is paid
+or Finance approves credit again (owner, 13 Dec 2026; D207 / REQ-389). Paying
+in full never stands in for approved credit: a credit campaign with no
+credit approved still waits in "Funding to approve". One admin may record and approve credit, and
 the person recorded as approving it is always the admin who records it
 (owner, 12 Dec 2026; D198 / REQ-380).
 
 **History:**
+- **2026-12-13** — Owner (D207 / REQ-389): a credit campaign whose invoice is paid in full keeps running past its credit due date. Previously every trip, job and production start was refused from the due date, even when the company had paid, until Finance approved credit again with a later date.
 - **2026-12-12** — Owner (pre-production audit, D198 / REQ-380): the approver of company credit is always the signed-in admin who records it. Previously a direct API call could name any other admin with the right to approve funding as the approver; the website always sent the signed-in person. Built in `b9776d1e`.
 - **2026-12-03** — Client, via owner (REQ-346 round 3, D183): recording a transfer takes one amount with a part-payment mark, and recording funding applies the waiting changes. Previously Finance typed the amount received and the expected amount separately, and after funding someone in Operations had to apply each waiting change by hand. Built in `e7627c9e`.
 - **2026-11-17** — Owner kept corporate credit and answered the parked COM-008 questions, confirming the built behaviour (D166 / REQ-328). Previously the credit limit, driver liability and approver separation were open.

@@ -385,7 +385,9 @@ feature is missing, add a row.
 - **Terms.** Every campaign gets a custom quotation (Q1); accepting it freezes
   immutable `commercial_terms` (lines, production scope, payment class
   `standard_prepaid` or `approved_corporate_credit`). Corporate credit is a
-  per-campaign amount and due date with no company cap (D166).
+  per-campaign amount and due date with no company cap (D166); it stops
+  covering new work after its due date unless the invoice is paid in full
+  (`authority._credit_in_force`, SQL twin `work_sources._paid_in_full`, D207).
 - **Invoices.** Prices are entered before VAT; VAT is computed once on the net
   total, half-up. Issued invoices are immutable; corrections are append-only
   credit or debit notes with derived VAT. Every invoice read carries one staff
