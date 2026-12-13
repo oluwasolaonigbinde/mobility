@@ -217,7 +217,10 @@ class PaystackDisbursementAdapter:
         )
         if not isinstance(data, dict) or data.get("transfer_code") != provider_transfer_reference:
             raise PaystackOutcomeUnknownError("Paystack transfer response is malformed")
-        event = _STATUS_EVENTS.get(data.get("status"))
+        status = data.get("status")
+        if not isinstance(status, str):
+            raise PaystackOutcomeUnknownError("Paystack transfer response is malformed")
+        event = _STATUS_EVENTS.get(status)
         if event is None:
             raise PaystackOutcomeUnknownError("Paystack transfer is not final")
         try:

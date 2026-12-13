@@ -691,6 +691,9 @@ def test_settings_refuse_production_and_have_no_review_password():
     assert "feedback_review_password" not in Settings.model_fields
     with pytest.raises(ValidationError, match="FEEDBACK_ENABLED is refused in production"):
         production_settings(feedback_enabled=True)
+    # The environment name is normalised before this check (X-5, REQ-380).
+    with pytest.raises(ValidationError, match="FEEDBACK_ENABLED is refused in production"):
+        production_settings(environment="Production", feedback_enabled=True)
     assert production_settings().feedback_enabled is False
     staging = production_settings(environment="staging", feedback_enabled=True)
     assert staging.feedback_enabled is True

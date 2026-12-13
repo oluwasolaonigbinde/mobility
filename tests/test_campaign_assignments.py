@@ -2787,7 +2787,6 @@ def test_admin_activation_then_driver_trip_uses_real_synthetic_authorities(
                 credit_limit="1000000.00",
                 max_driver_liability="1000000.00",
                 due_at=datetime(2100, 1, 1, tzinfo=UTC),
-                approved_by_user_id=admin.id,
                 credit_terms={"synthetic_test": True},
                 reason="Synthetic activation integration authority",
             )

@@ -8,7 +8,6 @@ import { createApiClient } from "@/lib/api/client";
 import { ApiError } from "@/lib/api/errors";
 import { formProblem, STALE } from "@/lib/api/form-problem";
 import { publicActionError } from "@/lib/api/public-action-error";
-import { requireRole } from "@/lib/auth/current-user";
 import { getSessionToken } from "@/lib/auth/session";
 import {
   smallVatProblem,
@@ -453,11 +452,9 @@ export async function approveFundingAction(form: FormData): Promise<ActionResult
       return { error: "Choose a due date in the future." };
     const notes = (data.credit_terms ?? "").trim();
     if (!notes) return { error: "Enter the credit terms." };
-    const me = await requireRole("admin");
     creditFields = {
       credit_limit: limit.data,
       due_at: dueAt,
-      approved_by_user_id: me.user.id,
       credit_terms: { notes: notes.slice(0, 2000) },
     };
   }

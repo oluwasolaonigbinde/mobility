@@ -2,12 +2,15 @@
 
 import { publicActionError } from "@/lib/api/public-action-error";
 import { revalidatePath } from "next/cache";
+import { headers } from "next/headers";
 import { redirect, unstable_rethrow } from "next/navigation";
 import { z } from "zod";
-import { createApiClient } from "@/lib/api/client";
+import { createRelayedApiClient } from "@/lib/api/client";
 import { ApiError } from "@/lib/api/errors";
+import { loginClientIpHeader } from "@/lib/auth/client-ip";
 import { getSessionToken } from "@/lib/auth/session";
 import { formProblem, STALE } from "@/lib/api/form-problem";
+import { env } from "@/lib/env";
 import { DEPARTMENTS } from "@/lib/staff/workspaces";
 
 const departmentList = z.array(z.enum(DEPARTMENTS)).max(DEPARTMENTS.length);
@@ -15,6 +18,12 @@ const departmentList = z.array(z.enum(DEPARTMENTS)).max(DEPARTMENTS.length);
 /** Super Admin already holds every department; it is never combined with others. */
 function normalised(departments: readonly (typeof DEPARTMENTS)[number][]) {
   return departments.includes("super_admin") ? ["super_admin" as const] : [...new Set(departments)];
+}
+
+/** Password step-ups send the visitor's address, so failed attempts count against them alone. */
+async function stepUpClient() {
+  const ip = loginClientIpHeader(await headers(), env().LOGIN_RATE_LIMIT_RELAY_CLIENT_IP_HEADER);
+  return createRelayedApiClient(await getSessionToken(), ip);
 }
 
 const staffMessages = {
@@ -86,7 +95,8 @@ export async function createUserAction(
   const { current_password, staff_departments, ...user } = parsed.data;
   let destination: string;
   try {
-    const { data } = await createApiClient(await getSessionToken()).POST("/api/v1/admin/users", {
+    const api = await stepUpClient();
+    const { data } = await api.POST("/api/v1/admin/users", {
       body: {
         ...user,
         role: "admin",
@@ -121,7 +131,7 @@ export async function updateUserStatusAction(
   const parsed = userStatusSchema.safeParse(input);
   if (!parsed.success) return { error: STALE };
   try {
-    const api = createApiClient(await getSessionToken());
+    const api = await stepUpClient();
     await api.PATCH("/api/v1/admin/users/{user_id}", {
       params: { path: { user_id: parsed.data.userId } },
       body: {
@@ -158,7 +168,8 @@ export async function updateStaffDepartmentsAction(
         : "Choose at least one department.",
     };
   try {
-    await createApiClient(await getSessionToken()).PATCH("/api/v1/admin/users/{user_id}", {
+    const api = await stepUpClient();
+    await api.PATCH("/api/v1/admin/users/{user_id}", {
       params: { path: { user_id: parsed.data.userId } },
       body: {
         staff_departments: normalised(parsed.data.departments),
@@ -200,16 +211,14 @@ export async function setTemporaryPasswordAction(
           : "Enter your password to confirm.",
     };
   try {
-    await createApiClient(await getSessionToken()).POST(
-      "/api/v1/admin/users/{user_id}/temporary-password",
-      {
-        params: { path: { user_id: parsed.data.userId } },
-        body: {
-          password: parsed.data.password,
-          current_password: parsed.data.current_password,
-        },
+    const api = await stepUpClient();
+    await api.POST("/api/v1/admin/users/{user_id}/temporary-password", {
+      params: { path: { user_id: parsed.data.userId } },
+      body: {
+        password: parsed.data.password,
+        current_password: parsed.data.current_password,
       },
-    );
+    });
   } catch (error) {
     unstable_rethrow(error);
     if (error instanceof ApiError)

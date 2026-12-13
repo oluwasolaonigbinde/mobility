@@ -139,6 +139,51 @@ def test_n5_driver_models_carry_no_staff_fields(client):
     assert "reviewed_by_user_id" in schemas["InstallationEvidenceRead"]["properties"]
 
 
+def _schema_refs(node, found: set[str]) -> None:
+    if isinstance(node, dict):
+        if "$ref" in node:
+            found.add(node["$ref"].rsplit("/", 1)[-1])
+        for value in node.values():
+            _schema_refs(value, found)
+    elif isinstance(node, list):
+        for value in node:
+            _schema_refs(value, found)
+
+
+def test_d198_advertiser_responses_carry_no_staff_user_id(client):
+    document = client.get("/openapi.json").json()
+    schemas = document["components"]["schemas"]
+    pending: set[str] = set()
+    for path, operations in document["paths"].items():
+        if path.startswith("/api/v1/advertiser/"):
+            for operation in operations.values():
+                for code, response in operation["responses"].items():
+                    if code.startswith("2"):
+                        _schema_refs(response, pending)
+    reached: set[str] = set()
+    while pending:
+        name = pending.pop()
+        if name not in reached:
+            reached.add(name)
+            _schema_refs(schemas[name], pending)
+    user_ids = {
+        f"{name}.{field}"
+        for name in reached
+        for field in schemas[name].get("properties", {})
+        if field.endswith("_user_id")
+    }
+    # The change requester is always the company's own login; a company file
+    # has no subject person. Every other user id there could name staff (D199).
+    assert user_ids == {
+        "AdvertiserCampaignChangeRead.requested_by_user_id",
+        "StoredFileRead.subject_user_id",
+    }
+    assert "actor_user_id" in schemas["CampaignReviewEventRead"]["properties"]
+    assert "actor_user_id" in schemas["CreativeReviewEventRead"]["properties"]
+    assert "reviewed_by_user_id" in schemas["CampaignChangeRead"]["properties"]
+    assert "requested_by_user_id" in schemas["QuoteRequestRead"]["properties"]
+
+
 def test_n5_driver_reads_omit_staff_notes_and_actor_ids(db_client, db_sessionmaker):
     graph = build_graph(db_sessionmaker, "n5-driver")
 

@@ -250,12 +250,12 @@ class CampaignReviewReject(BaseModel):
         return normalize_required_text(value)
 
 
-class CampaignReviewEventRead(BaseModel):
+class AdvertiserCampaignReviewEventRead(BaseModel):
+    # Advertisers see no staff user id (D199).
     model_config = ConfigDict(from_attributes=True)
 
     id: UUID
     campaign_id: UUID
-    actor_user_id: UUID
     prior_status: str
     new_status: CampaignStatus
     rejection_reason: str | None
@@ -263,6 +263,17 @@ class CampaignReviewEventRead(BaseModel):
     reviewed_snapshot_sha256: str | None
     submission_event_id: UUID | None
     created_at: datetime
+
+
+class CampaignReviewEventRead(AdvertiserCampaignReviewEventRead):
+    actor_user_id: UUID
+
+
+class AdvertiserCampaignReviewEventListResponse(BaseModel):
+    items: list[AdvertiserCampaignReviewEventRead]
+    total: int
+    limit: int
+    offset: int
 
 
 class CampaignReviewEventListResponse(BaseModel):
@@ -353,12 +364,12 @@ class CreativeReviewReject(BaseModel):
         return normalize_required_text(value)
 
 
-class CreativeReviewEventRead(BaseModel):
+class AdvertiserCreativeReviewEventRead(BaseModel):
+    # Advertisers see no staff user id (D199).
     model_config = ConfigDict(from_attributes=True)
 
     id: UUID
     creative_id: UUID
-    actor_user_id: UUID
     prior_status: str
     new_status: CreativeStatus
     rejection_reason: str | None
@@ -366,6 +377,17 @@ class CreativeReviewEventRead(BaseModel):
     reviewed_snapshot_sha256: str | None
     submission_event_id: UUID | None
     created_at: datetime
+
+
+class CreativeReviewEventRead(AdvertiserCreativeReviewEventRead):
+    actor_user_id: UUID
+
+
+class AdvertiserCreativeReviewEventListResponse(BaseModel):
+    items: list[AdvertiserCreativeReviewEventRead]
+    total: int
+    limit: int
+    offset: int
 
 
 class CreativeReviewEventListResponse(BaseModel):

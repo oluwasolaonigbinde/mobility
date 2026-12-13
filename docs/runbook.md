@@ -864,7 +864,8 @@ The pilot has no audience producer, export or ad-platform job (D115/REQ-214).
 Report publication and all retained worker check-ins continue independently.
 
 Every `WorkerSettings.cron_jobs` entry emits `in_progress`, then `ok` or
-`error` (including cancellation), to `cardvert-<job-name-with-hyphens>`. Its
+`error` (including cancellation, and a run that finished but reported an
+unexpected error), to `cardvert-<job-name-with-hyphens>`. Its
 UTC schedule accompanies the start check-in, with five minutes of check-in
 margin and a 60-minute maximum runtime. Sentry is inert without a configured
 DSN. This implementation creates no account and requires no local provider call.

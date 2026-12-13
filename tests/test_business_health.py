@@ -8,7 +8,9 @@ from conftest import create_test_user
 from sqlalchemy import select
 from test_campaign_ingestion_locks import setup_trip
 
+from app.core import observability
 from app.core.gps_health import gps_window, minute_key, record_attempt
+from app.core.observability import capture_exception
 from app.jobs import monitoring
 from app.models.billing import PaymentGatewayEvent, PaymentGatewayProcessingAttempt
 from app.models.disbursement import (
@@ -175,7 +177,7 @@ def test_email_health_excludes_policy_refusals_but_counts_delivery_failures(
     asyncio.run(run())
 
 
-@pytest.mark.parametrize("outcome", ["ok", "error", "cancel"])
+@pytest.mark.parametrize("outcome", ["ok", "reported", "error", "cancel"])
 def test_cron_records_terminal_status_and_preserves_result_or_failure(monkeypatch, outcome):
     checkins = []
 
@@ -191,10 +193,13 @@ def test_cron_records_terminal_status_and_preserves_result_or_failure(monkeypatc
             raise ValueError("synthetic job failure")
         if outcome == "cancel":
             raise asyncio.CancelledError()
+        if outcome == "reported":
+            # A job that keeps going after an unexpected error still ran badly.
+            capture_exception(RuntimeError("synthetic caught failure"))
         return {"done": 1}
 
     job = monitoring.monitored_cron(scheduled_job, minute={0, 5}, unique=True)
-    if outcome == "ok":
+    if outcome in {"ok", "reported"}:
         assert asyncio.run(job.coroutine({"marker": True})) == {"done": 1}
     else:
         with pytest.raises(ValueError if outcome == "error" else asyncio.CancelledError):
@@ -207,6 +212,119 @@ def test_cron_records_terminal_status_and_preserves_result_or_failure(monkeypatc
     assert checkins[0]["monitor_config"]["schedule"]["value"] == "0,5 * * * *"
     assert checkins[1]["check_in_id"] == "synthetic-check-in"
     assert set(checkins[1]) == {"monitor_slug", "check_in_id", "status"}
+
+
+def _checkin_statuses(monkeypatch) -> list[str]:
+    statuses: list[str] = []
+
+    def capture(**values):
+        statuses.append(values["status"])
+        return "synthetic-check-in"
+
+    monkeypatch.setattr(monitoring, "capture_checkin", capture)
+    return statuses
+
+
+def test_cron_counts_errors_reported_from_child_tasks(monkeypatch):
+    statuses = _checkin_statuses(monkeypatch)
+
+    async def report():
+        await asyncio.sleep(0)
+        capture_exception(RuntimeError("synthetic child failure"))
+
+    async def gathered(ctx):
+        await asyncio.gather(report())
+        return "gathered"
+
+    async def spawned(ctx):
+        await asyncio.create_task(report())
+        return "spawned"
+
+    async def run():
+        for body in (gathered, spawned):
+            job = monitoring.monitored_cron(body, minute={0})
+            assert await job.coroutine({}) == body.__name__
+
+    asyncio.run(run())
+    assert statuses == ["in_progress", "error"] * 2
+
+
+def test_cron_error_count_belongs_to_one_invocation(monkeypatch):
+    statuses = _checkin_statuses(monkeypatch)
+    calls = iter([True, False])
+
+    async def sometimes_reports(ctx):
+        if next(calls):
+            capture_exception(RuntimeError("synthetic caught failure"))
+        return "done"
+
+    job = monitoring.monitored_cron(sometimes_reports, minute={0})
+
+    async def run():
+        assert await job.coroutine({}) == "done"
+        assert await job.coroutine({}) == "done"
+
+    asyncio.run(run())
+    assert statuses == ["in_progress", "error", "in_progress", "ok"]
+
+
+def test_overlapping_cron_runs_keep_separate_error_counts(monkeypatch):
+    async def run():
+        checkins: list[tuple[str, str]] = []
+        both_running, reported, quiet_checked_in = (asyncio.Event() for _ in range(3))
+
+        def capture(**values):
+            checkins.append((values["monitor_slug"], values["status"]))
+            if checkins[-1][0] == "cardvert-quiet-job" and checkins[-1][1] != "in_progress":
+                quiet_checked_in.set()
+            return "synthetic-check-in"
+
+        monkeypatch.setattr(monitoring, "capture_checkin", capture)
+
+        async def reports_job(ctx):
+            await both_running.wait()
+            capture_exception(RuntimeError("synthetic caught failure"))
+            reported.set()
+            # Stay open, with the error counted, until the other run checks in.
+            await quiet_checked_in.wait()
+            return "reports"
+
+        async def quiet_job(ctx):
+            both_running.set()
+            await reported.wait()
+            return "quiet"
+
+        # arq starts every job in its own task.
+        results = await asyncio.gather(
+            asyncio.create_task(monitoring.monitored_cron(reports_job, minute={0}).coroutine({})),
+            asyncio.create_task(monitoring.monitored_cron(quiet_job, minute={0}).coroutine({})),
+        )
+        assert results == ["reports", "quiet"]
+        return checkins
+
+    # The quiet run checks in while the other run's count is still live.
+    assert asyncio.run(run())[2:] == [
+        ("cardvert-quiet-job", "ok"),
+        ("cardvert-reports-job", "error"),
+    ]
+
+
+def test_cancelled_cron_job_resets_the_error_count(monkeypatch):
+    statuses = _checkin_statuses(monkeypatch)
+
+    async def cancelled(ctx):
+        capture_exception(RuntimeError("synthetic caught failure"))
+        raise asyncio.CancelledError()
+
+    job = monitoring.monitored_cron(cancelled, minute={0})
+
+    async def run():
+        with pytest.raises(asyncio.CancelledError):
+            await job.coroutine({})
+        return observability._reported_errors.get()
+
+    assert asyncio.run(run()) is None
+    assert statuses == ["in_progress", "error"]
 
 
 def test_every_registered_cron_is_monitored_and_telemetry_failure_is_fail_open(monkeypatch):

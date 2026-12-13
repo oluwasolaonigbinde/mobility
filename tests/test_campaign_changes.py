@@ -319,6 +319,14 @@ def test_reduction_and_date_change_require_reasoned_admin_decision_and_stale_fai
     assert approved.json()["review_reason"] == (
         "Approved reduction with preserved accepted history"
     )
+    assert approved.json()["reviewed_by_user_id"] == str(admin.id)
+    # The advertiser's own list carries no staff user id (D199).
+    [listed] = db_client.get(
+        f"/api/v1/advertiser/campaigns/{campaign.id}/change-requests", headers=headers
+    ).json()["items"]
+    assert listed["review_reason"] == "Approved reduction with preserved accepted history"
+    assert "reviewed_by_user_id" not in listed
+    assert "reviewed_by_user_id" not in created.json()
 
     _, stale = _preview_and_confirm(
         db_client,
@@ -384,6 +392,52 @@ def test_campaign_change_retry_conflict_and_tenant_isolation(
     assert conflict.json()["error"]["code"] == "CAMPAIGN_CHANGE_RETRY_CONFLICT"
     assert isolated.status_code == 404
     assert isolated.json()["error"]["code"] == "CAMPAIGN_NOT_FOUND"
+
+
+def test_approving_a_change_whose_end_has_passed_is_refused(db_client, db_sessionmaker) -> None:
+    """B6: approval rechecks the proposed dates against the clock."""
+    admin, advertiser, campaign = change_graph(db_sessionmaker, "passed-end")
+    headers = auth_headers(db_client, advertiser.email, PASSWORD)
+    _, requested = _preview_and_confirm(
+        db_client,
+        campaign_id=campaign.id,
+        headers=headers,
+        payload={
+            "client_request_id": str(uuid4()),
+            "end_at": (datetime.now(UTC) + timedelta(days=5)).isoformat(),
+            "reason": "End sooner",
+        },
+    )
+    assert requested.status_code == 201, requested.text
+    assert requested.json()["status"] == "pending_admin"
+    request_id = UUID(requested.json()["id"])
+
+    async def let_the_end_pass() -> None:
+        # As if staff decided after the asked-for end; still after the start.
+        async with db_sessionmaker() as session:
+            request = await session.get(CampaignChangeRequest, request_id)
+            assert request is not None
+            passed = (datetime.now(UTC) - timedelta(minutes=1)).isoformat()
+            request.proposed_changes = {**request.proposed_changes, "end_at": passed}
+            await session.commit()
+
+    asyncio.run(let_the_end_pass())
+    approved = db_client.post(
+        f"/api/v1/admin/campaign-change-requests/{request_id}/approve",
+        headers=auth_headers(db_client, admin.email, PASSWORD),
+        json={"reason": "Approve late"},
+    )
+    assert approved.status_code == 400, approved.text
+    assert approved.json()["error"]["code"] == "CAMPAIGN_CHANGE_RETROACTIVE_DATE"
+
+    async def stored():
+        async with db_sessionmaker() as session:
+            request = await session.get(CampaignChangeRequest, request_id)
+            current = await session.get(Campaign, campaign.id)
+            assert request is not None and current is not None
+            return request.status, current.end_at
+
+    assert asyncio.run(stored()) == ("pending_admin", campaign.end_at)
 
 
 def test_campaign_change_rejects_retroactive_date_and_resolves_effective_revision(
@@ -587,7 +641,6 @@ def test_funding_and_change_approval_serialize_without_overauthorization_pg(
                 credit_limit="10000.00",
                 max_driver_liability="10000.00",
                 due_at=datetime.now(UTC) + timedelta(days=30),
-                approved_by_user_id=admin.id,
                 credit_terms={"synthetic_test": True, "revision": 1},
                 reason="Initial synthetic authority",
             )
@@ -671,7 +724,6 @@ def test_funding_and_change_approval_serialize_without_overauthorization_pg(
                 credit_limit="20000.00",
                 max_driver_liability="20000.00",
                 due_at=datetime.now(UTC) + timedelta(days=30),
-                approved_by_user_id=admin.id,
                 credit_terms={"synthetic_test": True, "revision": 2},
                 reason="Fund the additional day",
             )

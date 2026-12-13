@@ -2,6 +2,8 @@ import ipaddress
 import json
 import logging
 import re
+from collections.abc import Iterator
+from contextlib import contextmanager
 from contextvars import ContextVar
 from datetime import UTC, datetime
 from uuid import UUID
@@ -612,9 +614,16 @@ _SAFE_DIAGNOSTIC_FIELDS = frozenset(
         "attempt_number",
     }
 )
+# Record ids on job log lines. Only a UUID is written, so a name or phone
+# number put in one of these fields by mistake never reaches the log.
+_UUID_LOG_FIELDS = frozenset({"campaign_id", "intent_id", "line_id", "notification_id"})
 _SCAN_LOG_PATH = re.compile(r"/(?:q|api/v1/qr)/")
 _LOG_URL = re.compile(r"https?://[^\s<>\"']+")
 _job_id: ContextVar[str | None] = ContextVar("observability_job_id", default=None)
+# A list, not an int, so tasks a job starts add to the job's own count.
+_reported_errors: ContextVar[list[int] | None] = ContextVar(
+    "observability_reported_errors", default=None
+)
 
 
 async def begin_job_logging(ctx: dict) -> None:
@@ -674,6 +683,17 @@ def _safe_log_value(value, depth=0):
     if isinstance(value, (tuple, list)):
         return tuple(_safe_log_value(item, depth + 1) for item in value[:64])
     return _REDACTED
+
+
+def _uuid_log_value(value) -> str | None:
+    if isinstance(value, UUID):
+        return str(value)
+    if isinstance(value, str) and len(value) == 36:
+        try:
+            return str(UUID(value))
+        except ValueError:
+            return None
+    return None
 
 
 def _has_scan_log_value(value) -> bool:
@@ -744,6 +764,9 @@ class JsonLogFormatter(logging.Formatter):
         for name in _SAFE_DIAGNOSTIC_FIELDS:
             if name in record.__dict__:
                 payload[name] = _safe_log_value(scrub_observability_value(record.__dict__[name]))
+        for name in _UUID_LOG_FIELDS:
+            if (record_id := _uuid_log_value(record.__dict__.get(name))) is not None:
+                payload[name] = record_id
         if record.exc_info and record.exc_info[1] is not None:
             payload["exception"] = exception_diagnostic(record.exc_info[1])
         return json.dumps(payload, sort_keys=True, separators=(",", ":"))
@@ -928,9 +951,22 @@ def init_error_tracking(settings: Settings) -> None:
     )
 
 
+@contextmanager
+def count_reported_errors() -> Iterator[list[int]]:
+    """Count `capture_exception` calls made inside the block, child tasks included."""
+    count = [0]
+    token = _reported_errors.set(count)
+    try:
+        yield count
+    finally:
+        _reported_errors.reset(token)
+
+
 def capture_exception(exc: Exception, *, request_id: str | None = None) -> None:
     if is_scan_request() or getattr(exc, "_cardvert_scan_request", False):
         return
+    if (count := _reported_errors.get()) is not None:
+        count[0] += 1
     logging.getLogger(__name__).error(
         "event=exception",
         exc_info=(type(exc), exc, exc.__traceback__),

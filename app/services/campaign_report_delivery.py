@@ -22,6 +22,7 @@ from app.services.campaign_report_rendering import (
 from app.services.disclosure import _canonical_hash
 from app.services.notifications import create_advertiser_business_notifications
 from app.services.payout_rule_serialization import database_clock
+from app.services.unexpected_errors import report_unexpected
 
 # Retain the previous report worker's exact attempt/lease values (S9/D118).
 REPORT_MAX_ATTEMPTS = 3
@@ -242,4 +243,7 @@ async def publish_campaign_report(maker, *, report_id, storage):
         # Keys are deterministic from the durable frozen row, including after
         # an uncertain write. No cleanup races a late successful write. A retry
         # verifies/adopts the same bytes; no ready report enters this path.
+        # A storage outage is retried and recorded; anything else is a fault.
+        if not isinstance(error, StorageUnavailable):
+            report_unexpected(error, expected_codes=frozenset())
         return await _failed(maker, report_id=report.id, token=token, error=error)

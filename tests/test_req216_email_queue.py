@@ -16,6 +16,7 @@ from app.core import outbox_enqueue
 from app.jobs import email_delivery as job
 from app.models.audit import AuditEvent
 from app.models.notification import Notification, NotificationType
+from app.services import unexpected_errors
 from app.services.notifications import create_advertiser_email_notification
 
 
@@ -46,6 +47,8 @@ def test_queue_retries_after_failure_without_racing_claims(
             return cls.current
 
     monkeypatch.setattr(job, "datetime", Clock)
+    reported: list[Exception] = []
+    monkeypatch.setattr(unexpected_errors, "capture_exception", reported.append)
 
     async def run():
         identity = await create_notice(db_sessionmaker, f"queue-retry:{unexpected}")
@@ -63,6 +66,7 @@ def test_queue_retries_after_failure_without_racing_claims(
         ctx = {"sessionmaker": db_sessionmaker, "settings": settings, "email_adapter": adapter}
         with pytest.raises(Retry) as retry:
             await job.deliver_email(ctx, str(identity))
+        assert [type(error) for error in reported] == ([RuntimeError] if unexpected else [])
         expected_delay = 120 if unexpected else 60
         assert (expected_delay - 1) * 1000 <= retry.value.defer_score <= expected_delay * 1000
         assert await job.deliver_email(ctx, str(identity)) == "skipped"

@@ -5793,8 +5793,6 @@ export interface components {
             review_reason: string | null;
             /** Reviewed At */
             reviewed_at: string | null;
-            /** Reviewed By User Id */
-            reviewed_by_user_id: string | null;
             /** Status */
             status: string;
         };
@@ -5811,7 +5809,7 @@ export interface components {
             /** Invoices */
             invoices: components["schemas"]["InvoiceRead"][];
             production_start: components["schemas"]["ProductionStartRead"] | null;
-            quote_request: components["schemas"]["QuoteRequestRead"] | null;
+            quote_request: components["schemas"]["AdvertiserQuoteRequestRead"] | null;
             /** Revisions */
             revisions: components["schemas"]["QuoteRevisionRead"][];
             /** Settlements */
@@ -5863,6 +5861,90 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
+        };
+        /** AdvertiserCampaignReviewEventListResponse */
+        AdvertiserCampaignReviewEventListResponse: {
+            /** Items */
+            items: components["schemas"]["AdvertiserCampaignReviewEventRead"][];
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+            /** Total */
+            total: number;
+        };
+        /** AdvertiserCampaignReviewEventRead */
+        AdvertiserCampaignReviewEventRead: {
+            /**
+             * Campaign Id
+             * Format: uuid
+             */
+            campaign_id: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            new_status: components["schemas"]["CampaignStatus"];
+            /** Prior Status */
+            prior_status: string;
+            /** Rejection Reason */
+            rejection_reason: string | null;
+            /** Reviewed Snapshot */
+            reviewed_snapshot: {
+                [key: string]: unknown;
+            } | null;
+            /** Reviewed Snapshot Sha256 */
+            reviewed_snapshot_sha256: string | null;
+            /** Submission Event Id */
+            submission_event_id: string | null;
+        };
+        /** AdvertiserCreativeReviewEventListResponse */
+        AdvertiserCreativeReviewEventListResponse: {
+            /** Items */
+            items: components["schemas"]["AdvertiserCreativeReviewEventRead"][];
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+            /** Total */
+            total: number;
+        };
+        /** AdvertiserCreativeReviewEventRead */
+        AdvertiserCreativeReviewEventRead: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Creative Id
+             * Format: uuid
+             */
+            creative_id: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            new_status: components["schemas"]["CreativeStatus"];
+            /** Prior Status */
+            prior_status: string;
+            /** Rejection Reason */
+            rejection_reason: string | null;
+            /** Reviewed Snapshot */
+            reviewed_snapshot: {
+                [key: string]: unknown;
+            } | null;
+            /** Reviewed Snapshot Sha256 */
+            reviewed_snapshot_sha256: string | null;
+            /** Submission Event Id */
+            submission_event_id: string | null;
         };
         /** AdvertiserFinancialAuthorityRead */
         AdvertiserFinancialAuthorityRead: {
@@ -5952,6 +6034,35 @@ export interface components {
             /** Name */
             name: string;
             status: components["schemas"]["OrganizationStatus"];
+        };
+        /** AdvertiserQuoteRequestRead */
+        AdvertiserQuoteRequestRead: {
+            /**
+             * Campaign Id
+             * Format: uuid
+             */
+            campaign_id: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Organization Id
+             * Format: uuid
+             */
+            organization_id: string;
+            /** Request Details */
+            request_details: {
+                [key: string]: unknown;
+            };
+            /**
+             * Requested At
+             * Format: date-time
+             */
+            requested_at: string;
+            /** Source */
+            source: string;
         };
         /** AnalyticsRecomputeRequest */
         AnalyticsRecomputeRequest: {
@@ -9738,8 +9849,6 @@ export interface components {
         };
         /** FinancialAuthorityCreate */
         FinancialAuthorityCreate: {
-            /** Approved By User Id */
-            approved_by_user_id?: string | null;
             authority_type: components["schemas"]["FinancialAuthorityType"];
             /** Credit Limit */
             credit_limit?: number | string | null;
@@ -19076,7 +19185,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["CreativeReviewEventListResponse"];
+                    "application/json": components["schemas"]["AdvertiserCreativeReviewEventListResponse"];
                 };
             };
             /** @description Request validation failed */
@@ -19344,7 +19453,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["QuoteRequestRead"];
+                    "application/json": components["schemas"]["AdvertiserQuoteRequestRead"];
                 };
             };
             /** @description Request validation failed */
@@ -19409,7 +19518,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["CampaignReviewEventListResponse"];
+                    "application/json": components["schemas"]["AdvertiserCampaignReviewEventListResponse"];
                 };
             };
             /** @description Request validation failed */
