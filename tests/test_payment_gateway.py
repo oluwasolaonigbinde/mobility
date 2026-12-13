@@ -568,7 +568,9 @@ def _confirmed_payload(terms_id, organization_id, reference: str) -> bytes:
     return json.dumps(payload, sort_keys=True).encode()
 
 
-def test_event_stops_after_twenty_failures_and_resumes(db_sessionmaker, monkeypatch, capsys):
+def test_event_stops_after_twenty_failures_and_resumes(
+    db_sessionmaker, monkeypatch, capsys, settings
+):
     """A lasting non-final fault: exactly 20 failed tries, then the sweep and
     redelivery leave the event alone and it shows as stopped. Once the cause is
     fixed, the operator retry applies it once: one receipt, one allocation."""
@@ -627,11 +629,71 @@ def test_event_stops_after_twenty_failures_and_resumes(db_sessionmaker, monkeypa
         monkeypatch.setattr(jobs, "process_payment_gateway_event", original)
 
     asyncio.run(fail_for_a_while())
+
+    async def finance_alerts():
+        """Publish the health alerts as the job does; one per stopped event."""
+        from app.models.disbursement import PayoutAutomaticAlert
+        from app.models.notification import Notification
+        from app.services.business_health import health_counts, publish_health_alerts
+
+        async with db_sessionmaker() as session:
+            now = datetime.now(UTC)
+            counts = await health_counts(session, now=now, settings=settings, redis=None)
+            await publish_health_alerts(
+                session,
+                now=now,
+                counts={"stopped_payment_events": counts["stopped_payment_events"]},
+            )
+            await session.commit()
+            alerts = list(
+                await session.scalars(
+                    select(PayoutAutomaticAlert).where(
+                        PayoutAutomaticAlert.detail["check"].as_string() == "stopped_payment_events"
+                    )
+                )
+            )
+            notices = list(await session.scalars(select(Notification)))
+            noticed = {
+                notice.payload["alert_id"]
+                for notice in notices
+                if notice.staff_department == "finance" and "alert_id" in notice.payload
+            }
+            return sorted(alert.detail["payment_event_id"] for alert in alerts), noticed, alerts
+
+    events, noticed, alerts = asyncio.run(finance_alerts())
+    assert events == [str(event_id)]
+    assert noticed == {str(alerts[0].id)}
+
+    async def a_second_payment_stops_the_same_day():
+        async with db_sessionmaker() as session:
+            payload = _payload(uuid4(), event_id="stopped-second", transaction_id="stopped-second")
+            event, _ = await ingest_payment_gateway_webhook(
+                session, adapter=fake, payload=payload, signature=fake.sign_webhook(payload)
+            )
+            session.add_all(
+                PaymentGatewayProcessingAttempt(
+                    gateway_event_id=event.id,
+                    attempt_number=number,
+                    outcome="failed",
+                    error_code="RuntimeError",
+                    receipt_id=None,
+                    allocation_id=None,
+                    processed_at=datetime.now(UTC),
+                )
+                for number in range(1, 21)
+            )
+            await session.commit()
+            return event.id
+
+    second_id = asyncio.run(a_second_payment_stops_the_same_day())
+    events, noticed, alerts = asyncio.run(finance_alerts())
+    assert events == sorted([str(event_id), str(second_id)])
+    assert noticed == {str(alert.id) for alert in alerts}
     settings = object()  # the command opens no engine of its own here
     assert payment_events.main(["list"], sessionmaker=db_sessionmaker, settings=settings) == 0
     listed = capsys.readouterr().out
     assert f"{event_id}  stopped-event  NGN 100.00  20 failed tries" in listed
-    assert "1 stopped payment event(s)." in listed
+    assert "2 stopped payment event(s)." in listed
     assert (
         payment_events.main(
             ["retry", str(event_id)], sessionmaker=db_sessionmaker, settings=settings
@@ -657,7 +719,8 @@ def test_event_stops_after_twenty_failures_and_resumes(db_sessionmaker, monkeypa
                 )
                 == "confirmed"
             )
-            assert await payment_events.stopped_payment_events(session) == []
+            stopped = await payment_events.stopped_payment_events(session)
+            assert [row[0] for row in stopped] == [second_id]
 
     asyncio.run(applied_once())
 

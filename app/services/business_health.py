@@ -295,7 +295,22 @@ async def publish_health_alerts(
     for check, count in counts.items():
         if check not in CHECKS or type(count) is not int or count < 0:
             raise ValueError("Invalid business-health result")
-        if count:
+        if check == "stopped_payment_events" and count:
+            # D209: one alert, and so one Finance notice, per stopped payment.
+            for event_id in await session.scalars(
+                select(PaymentGatewayEvent.id)
+                .where(payment_event_is_stopped())
+                .order_by(PaymentGatewayEvent.received_at, PaymentGatewayEvent.id)
+                .limit(COUNT_LIMIT)
+            ):
+                alert = await raise_alert(
+                    session,
+                    kind=PayoutAutomaticAlertKind.BUSINESS_HEALTH,
+                    dedupe=(check, str(event_id)),
+                    detail={"check": check, "count": 1, "payment_event_id": str(event_id)},
+                )
+                created += int(alert is not None)
+        elif count:
             alert = await raise_alert(
                 session,
                 kind=PayoutAutomaticAlertKind.BUSINESS_HEALTH,

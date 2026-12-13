@@ -405,10 +405,13 @@ async def process_payment_gateway_event(
             status_code=status.HTTP_409_CONFLICT,
         )
     if event.provider == "paystack":
+        # Read only: the fields checked below never change after creation, and
+        # Pay locks the invoice before the checkout, so locking the checkout
+        # here before allocating (which locks the invoice) could deadlock.
         checkout = await session.scalar(
-            select(PaymentCheckoutIntent)
-            .where(PaymentCheckoutIntent.reference == event.external_transaction_id)
-            .with_for_update()
+            select(PaymentCheckoutIntent).where(
+                PaymentCheckoutIntent.reference == event.external_transaction_id
+            )
         )
         if (
             checkout is None

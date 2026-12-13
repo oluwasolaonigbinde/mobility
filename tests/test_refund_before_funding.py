@@ -661,3 +661,42 @@ def test_cancel_after_production_with_reversed_payment_still_owes(db_sessionmake
             assert await invoice_payment_status(session, invoice) == ("unpaid", Decimal("0.00"))
 
     asyncio.run(scenario())
+
+
+def test_unpaid_invoice_credited_to_zero_then_cancelled_reads_cancelled(db_client, db_sessionmaker):
+    """Finance credits an unpaid ₦1,000 invoice down to nothing, then the campaign
+    is cancelled with no settlement: the invoice reads cancelled, not paid."""
+    admin, owner, organization, campaign = _fixture(db_sessionmaker, "r389-a1-credited")
+
+    async def arrange():
+        async with db_sessionmaker() as session:
+            terms = await _accepted_terms(
+                session,
+                campaign=campaign,
+                admin=admin,
+                owner=owner,
+                reference="R389-A1-CREDITED",
+                amount="1000.00",
+                issued=True,
+            )
+            invoice = await session.scalar(
+                select(Invoice).where(Invoice.commercial_terms_id == terms.id)
+            )
+            await record_invoice_correction(
+                session,
+                invoice_id=invoice.id,
+                actor_user_id=admin.id,
+                correction_reference="r389-a1-credit-all",
+                correction_type=InvoiceCorrectionType.CREDIT_NOTE,
+                net_amount="1000.00",
+                reason="nothing will be charged",
+            )
+            (await session.get(Campaign, campaign.id)).status = CampaignStatus.APPROVED.value
+            await session.commit()
+            return terms
+
+    terms = asyncio.run(arrange())
+    headers = auth_headers(db_client, admin.email)
+    assert _cancel_by_route(db_client, headers, campaign.id)["disposition"] == "no_settlement"
+    _, facts = _invoice_row(db_sessionmaker, terms.id)
+    assert facts == ("cancelled", Decimal("0.00"), [])

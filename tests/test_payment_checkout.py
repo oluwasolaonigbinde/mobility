@@ -24,6 +24,7 @@ from app.adapters.payments.paystack import (
 )
 from app.api.v1.billing import get_payment_gateway_adapter
 from app.api.v1.dependencies import get_payment_event_enqueuer
+from app.core.errors import AppError
 from app.jobs.payment_gateway import sweep_payment_gateway_events
 from app.models.audit import AuditEvent
 from app.models.billing import (
@@ -934,6 +935,7 @@ def _replacement_graph(db_client, db_sessionmaker, settings, suffix: str):
     db_client.app.dependency_overrides[get_payment_event_enqueuer] = lambda: enqueuer
     return SimpleNamespace(
         admin=admin,
+        owner=owner,
         organization=organization,
         terms=terms,
         invoice_id=invoice_id,
@@ -1159,3 +1161,70 @@ def test_failed_result_on_the_return_page_never_undoes_a_confirmed_payment(
         assert _checkouts(db_sessionmaker) == [(old, "1000.00", "confirmed", None)]
     finally:
         _drop_overrides(db_client)
+
+
+def test_pay_pressed_while_the_worker_applies_the_payment_does_not_deadlock(
+    db_client, db_sessionmaker, settings, monkeypatch
+) -> None:
+    """The success webhook has confirmed checkout A and the worker is applying it.
+    Pay pressed at that moment locks the invoice, then reads A; the worker then
+    needs the invoice to allocate. Neither may wait on the other: Pay answers
+    "being applied", and the worker records one receipt and one allocation."""
+    import app.services.billing.gateway as gateway
+
+    graph = _replacement_graph(db_client, db_sessionmaker, settings, "deadlock")
+    try:
+        old = _press_pay(db_client, graph).json()["reference"]
+    finally:
+        _drop_overrides(db_client)
+    _deliver(
+        db_sessionmaker,
+        _paystack_result(old, graph.terms.id, graph.organization.id, "1000.00"),
+    )
+    real_record = gateway.record_payment_receipt
+
+    async def scenario():
+        async with db_sessionmaker() as session:
+            event_id = await session.scalar(select(PaymentGatewayEvent.id))
+        worker_paused = asyncio.Event()
+        resume_worker = asyncio.Event()
+
+        async def paused_record(*args, **kwargs):
+            worker_paused.set()
+            await resume_worker.wait()
+            return await real_record(*args, **kwargs)
+
+        monkeypatch.setattr(gateway, "record_payment_receipt", paused_record)
+
+        async def worker():
+            async with db_sessionmaker() as session:
+                attempt = await gateway.process_payment_gateway_event(session, event_id=event_id)
+                await session.commit()
+                return attempt.outcome
+
+        async def pay():
+            async with db_sessionmaker() as session:
+                with pytest.raises(AppError) as refused:
+                    await prepare_invoice_payment_checkout(
+                        session,
+                        invoice_id=graph.invoice_id,
+                        actor_user_id=graph.owner.id,
+                        adapter=ScriptedPaystack(),
+                    )
+                return refused.value.code
+
+        worker_task = asyncio.create_task(worker())
+        await worker_paused.wait()
+        pay_task = asyncio.create_task(pay())
+        await asyncio.sleep(0.5)  # Pay holds the invoice and reaches checkout A
+        resume_worker.set()
+        return await asyncio.wait_for(asyncio.gather(worker_task, pay_task), timeout=30)
+
+    assert asyncio.run(scenario()) == ["confirmed", "PAYMENT_CONFIRMATION_PROCESSING"]
+
+    async def applied_once():
+        async with db_sessionmaker() as session:
+            assert await session.scalar(select(func.count(PaymentReceipt.id))) == 1
+            assert await session.scalar(select(func.count(ReceiptAllocation.id))) == 1
+
+    asyncio.run(applied_once())
