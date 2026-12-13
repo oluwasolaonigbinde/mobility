@@ -1,5 +1,7 @@
 import asyncio
 from contextlib import asynccontextmanager
+from datetime import UTC, datetime
+from decimal import Decimal
 from types import SimpleNamespace
 from uuid import UUID
 
@@ -10,22 +12,28 @@ from paystack_fixtures import SYNTHETIC_TEST_KEY, RecordingTransport, ok, transa
 from sqlalchemy import func, select
 from test_invoices import _issuer
 from test_receipt_allocations import _accepted_terms
+from test_req314_money_fixes import _pay
 
 from app.adapters.payments import CheckoutSession
 from app.adapters.payments.paystack import (
     PaystackClient,
+    PaystackNotFinalError,
     PaystackNotFoundError,
+    PaystackOutcomeUnknownError,
     PaystackPaymentGatewayAdapter,
 )
 from app.api.v1.billing import get_payment_gateway_adapter
+from app.api.v1.dependencies import get_payment_event_enqueuer
 from app.jobs.payment_gateway import sweep_payment_gateway_events
 from app.models.audit import AuditEvent
 from app.models.billing import (
+    Invoice,
     InvoiceStatus,
     IssuerVerificationStatus,
     PaymentCheckoutIntent,
     PaymentGatewayEvent,
     PaymentReceipt,
+    ReceiptAllocation,
     ReceiptReversalKind,
 )
 from app.models.user import UserRole
@@ -33,7 +41,12 @@ from app.services.billing.checkout import (
     initialize_invoice_payment_checkout,
     prepare_invoice_payment_checkout,
 )
-from app.services.billing.invoices import create_invoice_draft, issue_invoice
+from app.services.billing.gateway import ingest_verified_payment_event
+from app.services.billing.invoices import (
+    create_invoice_draft,
+    invoice_payment_status,
+    issue_invoice,
+)
 from app.services.billing.receipts import reverse_payment_receipt
 
 
@@ -403,11 +416,6 @@ def test_issued_invoice_checkout_is_stable_and_verified_before_funding(
             "checkout_url": f"https://checkout.paystack.com/{reference}",
         }
         assert transport.json_bodies()[0]["email"] == "billing@example.com"
-        retry = db_client.post(
-            f"/api/v1/advertiser/invoices/{invoice_id}/checkout", headers=headers
-        )
-        assert retry.status_code == 201
-        assert retry.json() == checkout.json()
         assert len(transport.requests) == 1
 
         verified = db_client.post(
@@ -825,3 +833,329 @@ def test_invalid_billing_email_fails_before_provider_and_can_be_corrected(
             assert states == ["failed", "initialized"]
 
     asyncio.run(assert_states())
+
+
+# --- REQ-389 (D208): an abandoned checkout is replaced by a new one ---
+
+
+class ScriptedPaystack:
+    """Stands in for Paystack: opens a link per reference and answers each
+    verification from `answers` (a value, an exception, or an async callable)."""
+
+    provider_name = "paystack"
+
+    def __init__(self) -> None:
+        self.answers: dict = {}
+        self.created: list[str] = []
+        self.verified: list[str] = []
+
+    def validate_checkout(self, _request) -> None:
+        return None
+
+    async def create_checkout(self, request):
+        self.created.append(request.idempotency_key)
+        return CheckoutSession(
+            provider_checkout_id=f"id-{request.idempotency_key}",
+            checkout_url=f"https://checkout.paystack.com/{request.idempotency_key}",
+        )
+
+    async def verify_transaction(self, reference):
+        self.verified.append(reference)
+        answer = self.answers[reference]
+        if callable(answer):
+            answer = await answer()
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+
+class RecordingEnqueuer:
+    def __init__(self) -> None:
+        self.ids: list = []
+
+    async def enqueue_payment_event(self, event_id) -> None:
+        self.ids.append(event_id)
+
+
+_PAYSTACK = PaystackPaymentGatewayAdapter(
+    PaystackClient(SYNTHETIC_TEST_KEY, transport=RecordingTransport())
+)
+
+
+def _paystack_result(reference: str, terms_id, organization_id, naira: str, status="success"):
+    """Paystack's verified answer for a checkout, as the real adapter builds it."""
+    return _PAYSTACK._transaction_event(
+        transaction(
+            reference=reference,
+            terms_id=str(terms_id),
+            organization_id=str(organization_id),
+            amount=int(Decimal(naira) * 100),
+            status=status,
+        )
+    )
+
+
+def _replacement_graph(db_client, db_sessionmaker, settings, suffix: str):
+    settings.paystack_checkout_return_url = (
+        "http://localhost:3000/advertiser/billing/paystack/return"
+    )
+    admin = create_test_user(db_sessionmaker, email=f"replace-admin-{suffix}@example.com")
+    owner = create_test_user(
+        db_sessionmaker, email=f"replace-owner-{suffix}@example.com", role=UserRole.ADVERTISER
+    )
+    organization, _ = create_test_organization(
+        db_sessionmaker, owner_user_id=owner.id, billing_email="billing@example.com"
+    )
+    campaign = create_test_campaign(
+        db_sessionmaker, organization_id=organization.id, created_by_user_id=admin.id
+    )
+
+    async def arrange():
+        async with db_sessionmaker() as session:
+            terms = await _accepted_terms(
+                session,
+                campaign=campaign,
+                admin=admin,
+                owner=owner,
+                reference=f"REPLACE-{suffix}",
+                amount="1000.00",
+                issued=True,
+            )
+            invoice_id = await session.scalar(
+                select(Invoice.id).where(Invoice.commercial_terms_id == terms.id)
+            )
+            await session.commit()
+            return terms, invoice_id
+
+    terms, invoice_id = asyncio.run(arrange())
+    adapter = ScriptedPaystack()
+    enqueuer = RecordingEnqueuer()
+    db_client.app.dependency_overrides[get_payment_gateway_adapter] = lambda: adapter
+    db_client.app.dependency_overrides[get_payment_event_enqueuer] = lambda: enqueuer
+    return SimpleNamespace(
+        admin=admin,
+        organization=organization,
+        terms=terms,
+        invoice_id=invoice_id,
+        adapter=adapter,
+        enqueuer=enqueuer,
+        headers=auth_headers(db_client, owner.email),
+    )
+
+
+def _drop_overrides(db_client) -> None:
+    db_client.app.dependency_overrides.pop(get_payment_gateway_adapter, None)
+    db_client.app.dependency_overrides.pop(get_payment_event_enqueuer, None)
+
+
+def _press_pay(db_client, graph):
+    return db_client.post(
+        f"/api/v1/advertiser/invoices/{graph.invoice_id}/checkout", headers=graph.headers
+    )
+
+
+def _checkouts(db_sessionmaker) -> list[tuple[str, str, str, str | None]]:
+    async def read():
+        async with db_sessionmaker() as session:
+            rows = await session.execute(
+                select(
+                    PaymentCheckoutIntent.reference,
+                    PaymentCheckoutIntent.amount,
+                    PaymentCheckoutIntent.status,
+                    PaymentCheckoutIntent.failure_code,
+                ).order_by(PaymentCheckoutIntent.created_at)
+            )
+            return [(ref, f"{amount:.2f}", status, code) for ref, amount, status, code in rows]
+
+    return asyncio.run(read())
+
+
+def _deliver(db_sessionmaker, verified) -> None:
+    """A Paystack webhook: store the verified event, as the webhook route does."""
+
+    async def deliver():
+        async with db_sessionmaker() as session:
+            await ingest_verified_payment_event(session, adapter=_PAYSTACK, verified=verified)
+            await session.commit()
+
+    asyncio.run(deliver())
+
+
+@pytest.mark.parametrize("first", ["old", "new"])
+def test_abandoned_checkout_is_replaced_and_two_payments_credit_the_invoice_once(
+    db_client, db_sessionmaker, settings, first
+) -> None:
+    """Invoice ₦1,000. Checkout A opens for ₦1,000 and is left; Finance records
+    ₦400; Pay again asks Paystack (abandoned), closes A and opens B for ₦600.
+    Paystack in progress or unreachable blocks a third. Then both A and B are
+    paid, each webhook twice, in either order: two confirmed receipts, ₦1,000
+    allocated in all, the invoice paid and its row unchanged, A confirmed."""
+    graph = _replacement_graph(db_client, db_sessionmaker, settings, f"pair-{first}")
+    try:
+        opened = _press_pay(db_client, graph)
+        assert opened.status_code == 201, opened.text
+        old = opened.json()["reference"]
+
+        async def finance_records_400():
+            async with db_sessionmaker() as session:
+                await _pay(
+                    session,
+                    organization=graph.organization,
+                    admin=graph.admin,
+                    terms=graph.terms,
+                    reference=f"REPLACE-TRANSFER-{first}",
+                    amount="400.00",
+                    observed_at=datetime.now(UTC),
+                )
+                invoice = await session.get(Invoice, graph.invoice_id)
+                await session.commit()
+                return (invoice.status, invoice.gross_amount, invoice.issued_at)
+
+        invoice_before = asyncio.run(finance_records_400())
+        graph.adapter.answers[old] = PaystackNotFinalError("not final", status="abandoned")
+        replaced = _press_pay(db_client, graph)
+        assert replaced.status_code == 201, replaced.text
+        new = replaced.json()["reference"]
+        assert new != old and replaced.json()["amount"] == "600.00"
+        assert replaced.json()["status"] == "initialized"
+        assert _checkouts(db_sessionmaker) == [
+            (old, "1000.00", "failed", "replaced"),
+            (new, "600.00", "initialized", None),
+        ]
+
+        graph.adapter.answers[new] = PaystackNotFinalError("not final", status="ongoing")
+        in_progress = _press_pay(db_client, graph)
+        assert in_progress.status_code == 409
+        assert in_progress.json()["error"]["code"] == "PAYMENT_NOT_FINAL"
+        graph.adapter.answers[new] = PaystackOutcomeUnknownError("timeout")
+        unknown = _press_pay(db_client, graph)
+        assert unknown.status_code == 502
+        assert unknown.json()["error"]["code"] == "PAYMENT_VERIFICATION_UNAVAILABLE"
+        graph.adapter.answers[new] = PaystackNotFoundError("unknown reference")
+        assert _press_pay(db_client, graph).status_code == 502
+        assert [row[2] for row in _checkouts(db_sessionmaker)] == ["failed", "initialized"]
+        assert len(graph.adapter.created) == 2
+    finally:
+        _drop_overrides(db_client)
+
+    paid_old = _paystack_result(old, graph.terms.id, graph.organization.id, "1000.00")
+    paid_new = _paystack_result(new, graph.terms.id, graph.organization.id, "600.00")
+    order = [paid_old, paid_new] if first == "old" else [paid_new, paid_old]
+    for verified in order:
+        _deliver(db_sessionmaker, verified)
+        _deliver(db_sessionmaker, verified)
+        asyncio.run(sweep_payment_gateway_events({"sessionmaker": db_sessionmaker}))
+
+    async def outcome():
+        async with db_sessionmaker() as session:
+            invoice = await session.get(Invoice, graph.invoice_id)
+            rows = await session.execute(
+                select(
+                    PaymentReceipt.external_transaction_id,
+                    func.coalesce(func.sum(ReceiptAllocation.amount), 0),
+                )
+                .outerjoin(ReceiptAllocation, ReceiptAllocation.receipt_id == PaymentReceipt.id)
+                .group_by(PaymentReceipt.external_transaction_id)
+            )
+            allocated = {ref: f"{amount:.2f}" for ref, amount in rows}
+            status, funded = await invoice_payment_status(session, invoice)
+            return (
+                allocated,
+                status,
+                funded,
+                (
+                    invoice.status,
+                    invoice.gross_amount,
+                    invoice.issued_at,
+                ),
+            )
+
+    allocated, status, funded, invoice_after = asyncio.run(outcome())
+    expected_online = (
+        {f"paystack:{old}": "600.00", f"paystack:{new}": "0.00"}
+        if first == "old"
+        else {f"paystack:{old}": "0.00", f"paystack:{new}": "600.00"}
+    )
+    assert allocated == {"REPLACE-TRANSFER-" + first: "400.00", **expected_online}
+    assert (status, funded) == ("paid", Decimal("1000.00"))
+    assert invoice_after == invoice_before
+    assert [(row[0], row[2]) for row in _checkouts(db_sessionmaker)] == [
+        (old, "confirmed"),
+        (new, "confirmed"),
+    ]
+
+
+def test_paid_earlier_checkout_is_applied_instead_of_replaced(
+    db_client, db_sessionmaker, settings
+) -> None:
+    graph = _replacement_graph(db_client, db_sessionmaker, settings, "paid")
+    try:
+        old = _press_pay(db_client, graph).json()["reference"]
+        graph.adapter.answers[old] = _paystack_result(
+            old, graph.terms.id, graph.organization.id, "1000.00"
+        )
+        response = _press_pay(db_client, graph)
+        assert response.status_code == 409
+        assert response.json()["error"]["code"] == "PAYMENT_CONFIRMATION_PROCESSING"
+        assert _checkouts(db_sessionmaker) == [(old, "1000.00", "confirmed", None)]
+        assert len(graph.enqueuer.ids) == 1
+        assert graph.adapter.created == [old]
+    finally:
+        _drop_overrides(db_client)
+
+
+def test_payment_confirmed_during_the_paystack_check_is_not_replaced(
+    db_client, db_sessionmaker, settings
+) -> None:
+    """The success webhook lands between Paystack's "abandoned" answer and the
+    re-read of the checkout: no new checkout, and the old one stays confirmed."""
+    graph = _replacement_graph(db_client, db_sessionmaker, settings, "overlap")
+    try:
+        old = _press_pay(db_client, graph).json()["reference"]
+        paid = _paystack_result(old, graph.terms.id, graph.organization.id, "1000.00")
+
+        async def abandoned_then_paid():
+            async with db_sessionmaker() as session:
+                await ingest_verified_payment_event(session, adapter=_PAYSTACK, verified=paid)
+                await session.commit()
+            return PaystackNotFinalError("not final", status="abandoned")
+
+        graph.adapter.answers[old] = abandoned_then_paid
+        response = _press_pay(db_client, graph)
+        assert response.status_code == 409
+        assert response.json()["error"]["code"] == "PAYMENT_CONFIRMATION_PROCESSING"
+        assert _checkouts(db_sessionmaker) == [(old, "1000.00", "confirmed", None)]
+        assert graph.adapter.created == [old]
+    finally:
+        _drop_overrides(db_client)
+
+
+def test_failed_result_on_the_return_page_never_undoes_a_confirmed_payment(
+    db_client, db_sessionmaker, settings
+) -> None:
+    """The return page asks Paystack; while it waits, the success webhook
+    confirms the checkout; Paystack's earlier "failed" answer then arrives. The
+    checkout stays confirmed."""
+    graph = _replacement_graph(db_client, db_sessionmaker, settings, "return")
+    try:
+        old = _press_pay(db_client, graph).json()["reference"]
+        paid = _paystack_result(old, graph.terms.id, graph.organization.id, "1000.00")
+        failed = _paystack_result(
+            old, graph.terms.id, graph.organization.id, "1000.00", status="failed"
+        )
+
+        async def failed_after_webhook():
+            async with db_sessionmaker() as session:
+                await ingest_verified_payment_event(session, adapter=_PAYSTACK, verified=paid)
+                await session.commit()
+            return failed
+
+        graph.adapter.answers[old] = failed_after_webhook
+        response = db_client.post(
+            f"/api/v1/advertiser/payment-checkouts/{old}/verify", headers=graph.headers
+        )
+        assert response.status_code == 200, response.text
+        assert response.json()["status"] == "confirmed"
+        assert _checkouts(db_sessionmaker) == [(old, "1000.00", "confirmed", None)]
+    finally:
+        _drop_overrides(db_client)

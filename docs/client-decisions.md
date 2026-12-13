@@ -284,6 +284,15 @@ reference (D85, REQ-173).
 Permanent payment terms or checkout-binding mismatches stop automatic retries
 and remain visible to operators; temporary failures still recover. This changes
 no payment amount or allocation authority (D133, REQ-241).
+An advertiser who leaves an online payment unfinished can press Pay again:
+Cardvert asks Paystack about the earlier attempt and, if it was abandoned or
+failed, closes it and opens a new one for the amount owing now. If the earlier
+attempt was in fact paid, that payment is applied instead; while a payment is
+still in progress, or Paystack cannot answer, no new one is opened. A checkout
+that never reached Paystack is replaced when the amount owing has changed. A
+confirmed payment is never turned back into a failed one. If both an old and a
+new attempt are paid, both payments are recorded and the invoice is credited
+only up to what it owes (owner, 13 Dec 2026; D208 / REQ-389).
 
 Money can be recorded only against an issued invoice (owner, 27–29 October
 2026, D139 / REQ-255). Draft invoices reject allocation with
@@ -330,6 +339,7 @@ the person recorded as approving it is always the admin who records it
 (owner, 12 Dec 2026; D198 / REQ-380).
 
 **History:**
+- **2026-12-13** — Owner (D208 / REQ-389): an abandoned online checkout is replaced by a new one after Paystack is asked about it. Previously a checkout left unfinished stayed open for ever: Pay returned the old link at the same amount and refused with "already active" once the amount owing changed, so only bank transfer still worked. A failed answer could also overwrite a payment already confirmed.
 - **2026-12-13** — Owner (D207 / REQ-389): a credit campaign whose invoice is paid in full keeps running past its credit due date. Previously every trip, job and production start was refused from the due date, even when the company had paid, until Finance approved credit again with a later date.
 - **2026-12-12** — Owner (pre-production audit, D198 / REQ-380): the approver of company credit is always the signed-in admin who records it. Previously a direct API call could name any other admin with the right to approve funding as the approver; the website always sent the signed-in person. Built in `b9776d1e`.
 - **2026-12-03** — Client, via owner (REQ-346 round 3, D183): recording a transfer takes one amount with a part-payment mark, and recording funding applies the waiting changes. Previously Finance typed the amount received and the expected amount separately, and after funding someone in Operations had to apply each waiting change by hand. Built in `e7627c9e`.

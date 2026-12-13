@@ -32,6 +32,7 @@ from app.models.billing import (
     FinancialAuthorityType,
     Invoice,
     InvoiceCorrection,
+    PaymentCheckoutStatus,
     ProductionStart,
     QuoteRequestSource,
     RefundSettlement,
@@ -101,6 +102,7 @@ from app.services.billing.budget import (
 )
 from app.services.billing.checkout import (
     checkout_reference_lock,
+    close_abandoned_checkout,
     get_advertiser_payment_checkout,
     initialize_invoice_payment_checkout,
     prepare_invoice_payment_checkout,
@@ -566,6 +568,7 @@ async def advertiser_create_invoice_checkout(
     session: SessionDependency,
     settings: SettingsDependency,
     adapter: PaymentGatewayDependency,
+    enqueuer: PaymentEventEnqueuerDependency,
 ) -> PaymentCheckoutRead:
     checkout = await prepare_invoice_payment_checkout(
         session,
@@ -574,6 +577,25 @@ async def advertiser_create_invoice_checkout(
         adapter=adapter,
     )
     await session.commit()
+    if checkout.status == PaymentCheckoutStatus.INITIALIZED.value:
+        # D208: an earlier checkout reached Paystack; ask about it before replacing it.
+        paid = await close_abandoned_checkout(
+            session, checkout=checkout, adapter=adapter, actor_user_id=user.id
+        )
+        if paid is not None:
+            await enqueuer.enqueue_payment_event(paid.id)
+            raise AppError(
+                "PAYMENT_CONFIRMATION_PROCESSING",
+                "Your earlier payment went through and is being applied",
+                status_code=status.HTTP_409_CONFLICT,
+            )
+        checkout = await prepare_invoice_payment_checkout(
+            session,
+            invoice_id=invoice_id,
+            actor_user_id=user.id,
+            adapter=adapter,
+        )
+        await session.commit()
     try:
         checkout, _ = await initialize_invoice_payment_checkout(
             session,

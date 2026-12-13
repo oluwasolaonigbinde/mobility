@@ -141,10 +141,13 @@ async def ingest_verified_payment_event(  # noqa: C901
         )
     checkout: PaymentCheckoutIntent | None = None
     if provider == "paystack":
+        # Re-read under the row lock: a webhook may have confirmed it while the
+        # caller was waiting on Paystack, and confirmed is final (D208).
         checkout = await session.scalar(
             select(PaymentCheckoutIntent)
             .where(PaymentCheckoutIntent.reference == verified.external_transaction_id)
             .with_for_update()
+            .execution_options(populate_existing=True)
         )
         if (
             checkout is None
@@ -180,11 +183,7 @@ async def ingest_verified_payment_event(  # noqa: C901
     if existing is not None:
         if exact_match(existing):
             if checkout is not None:
-                checkout.status = (
-                    PaymentCheckoutStatus.CONFIRMED.value
-                    if verified.event_type == "payment_confirmed"
-                    else PaymentCheckoutStatus.FAILED.value
-                )
+                _record_checkout_outcome(checkout, verified.event_type)
                 checkout.verified_at = checkout.verified_at or existing.received_at
             return existing, False
         raise AppError(
@@ -226,13 +225,17 @@ async def ingest_verified_payment_event(  # noqa: C901
             status_code=status.HTTP_409_CONFLICT,
         ) from exc
     if checkout is not None:
-        checkout.status = (
-            PaymentCheckoutStatus.CONFIRMED.value
-            if verified.event_type == "payment_confirmed"
-            else PaymentCheckoutStatus.FAILED.value
-        )
+        _record_checkout_outcome(checkout, verified.event_type)
         checkout.verified_at = now
     return event, True
+
+
+def _record_checkout_outcome(checkout: PaymentCheckoutIntent, event_type: str) -> None:
+    """A failed result never changes a checkout already confirmed (D208)."""
+    if event_type == "payment_confirmed":
+        checkout.status = PaymentCheckoutStatus.CONFIRMED.value
+    elif checkout.status != PaymentCheckoutStatus.CONFIRMED.value:
+        checkout.status = PaymentCheckoutStatus.FAILED.value
 
 
 async def _confirm_verified_gateway_receipt(

@@ -15,8 +15,10 @@ from app.adapters.payments import (
     CheckoutSession,
     PaymentGatewayAdapter,
     PaymentGatewayUnavailableError,
+    VerifiedPaymentEvent,
 )
 from app.adapters.payments.paystack import (
+    PaystackNotFinalError,
     PaystackNotFoundError,
     PaystackOutcomeUnknownError,
     PaystackRejectedError,
@@ -119,6 +121,10 @@ async def prepare_invoice_payment_checkout(  # noqa: C901
         )
         .order_by(PaymentCheckoutIntent.created_at.desc())
         .limit(1)
+        # Lock and re-read it: the initializer may be sending a pending one to
+        # Paystack, so it is closed only while it is still pending (D208).
+        .with_for_update()
+        .execution_options(populate_existing=True)
     )
     if existing is not None:
         if existing.status == PaymentCheckoutStatus.CONFIRMED.value:
@@ -144,8 +150,14 @@ async def prepare_invoice_payment_checkout(  # noqa: C901
                     "A confirmed online payment is still being applied",
                     status_code=status.HTTP_409_CONFLICT,
                 )
+        elif existing.status == PaymentCheckoutStatus.INITIALIZED.value:
+            # The caller asks Paystack about it before any replacement (D208).
+            return existing
         elif Decimal(existing.amount) == amount and existing.currency == invoice.currency:
             return existing
+        elif existing.status == PaymentCheckoutStatus.PENDING.value:
+            # Never sent to Paystack, so nothing can be paid on it.
+            await _close_replaced_checkout(session, existing, actor_user_id=actor_user_id)
         else:
             raise AppError(
                 "PAYMENT_CHECKOUT_ALREADY_ACTIVE",
@@ -198,6 +210,83 @@ async def prepare_invoice_payment_checkout(  # noqa: C901
         },
     )
     return checkout
+
+
+async def _close_replaced_checkout(
+    session: AsyncSession, checkout: PaymentCheckoutIntent, *, actor_user_id: UUID
+) -> None:
+    checkout.status = PaymentCheckoutStatus.FAILED.value
+    checkout.failure_code = "replaced"
+    await session.flush()
+    await create_audit_event(
+        session,
+        actor_user_id=actor_user_id,
+        action="advertiser.payment_checkout.replaced",
+        entity_type="payment_checkout_intent",
+        entity_id=str(checkout.id),
+        metadata={"reference": checkout.reference, "invoice_id": str(checkout.invoice_id)},
+    )
+
+
+async def close_abandoned_checkout(
+    session: AsyncSession,
+    *,
+    checkout: PaymentCheckoutIntent,
+    adapter: PaymentGatewayAdapter,
+    actor_user_id: UUID,
+) -> PaymentGatewayEvent | None:
+    """D208: before Pay opens a new checkout, ask Paystack about the earlier one.
+
+    Paystack is called with no transaction open, under the checkout's reference
+    lock (the one the return page and the initializer take); the row is then
+    locked and re-read, and the decision follows the row as it is now. Returns
+    the stored success event when the earlier payment went through (the caller
+    queues it and opens nothing new), or None once the earlier checkout is closed.
+    Raises when no new checkout may be opened."""
+    from app.services.billing.gateway import ingest_verified_payment_event
+
+    checkout_id, reference = checkout.id, checkout.reference
+    async with checkout_reference_lock(session, checkout_id) as locked:
+        verified: VerifiedPaymentEvent | None
+        try:
+            verified = await adapter.verify_transaction(reference)
+        except PaymentGatewayUnavailableError as exc:
+            raise AppError(
+                "PAYMENT_PROVIDER_NOT_CONFIGURED",
+                "Online payment is not configured",
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            ) from exc
+        except PaystackNotFinalError as exc:
+            if exc.status != "abandoned":
+                raise AppError(
+                    "PAYMENT_NOT_FINAL",
+                    "A payment for this invoice is still in progress",
+                    status_code=status.HTTP_409_CONFLICT,
+                ) from exc
+            verified = None
+        except ValueError as exc:  # unreachable, unknown, or a reference it does not know
+            raise AppError(
+                "PAYMENT_VERIFICATION_UNAVAILABLE",
+                "Paystack could not tell us about the earlier payment. Please try again.",
+                status_code=status.HTTP_502_BAD_GATEWAY,
+            ) from exc
+        if verified is not None and verified.event_type == "payment_confirmed":
+            event, _ = await ingest_verified_payment_event(
+                locked, adapter=adapter, verified=verified
+            )
+            await locked.commit()
+            return event
+        current = await lock_committed_checkout(locked, checkout_id)
+        if current.status == PaymentCheckoutStatus.CONFIRMED.value:
+            raise AppError(
+                "PAYMENT_CONFIRMATION_PROCESSING",
+                "A confirmed online payment is still being applied",
+                status_code=status.HTTP_409_CONFLICT,
+            )
+        if current.status == PaymentCheckoutStatus.INITIALIZED.value:
+            await _close_replaced_checkout(locked, current, actor_user_id=actor_user_id)
+        await locked.commit()
+        return None
 
 
 async def lock_committed_checkout(

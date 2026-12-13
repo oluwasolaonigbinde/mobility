@@ -411,7 +411,11 @@ feature is missing, add a row.
 - **Online checkout (Paystack).** Durable `payment_checkout_intents` fix one
   exact issued balance before initialization. An unknown outcome is recovered
   only by verifying the same saved reference (D85). Permanent failures stop
-  automatic retries (D133).
+  automatic retries (D133). Pay with an earlier initialized checkout asks
+  Paystack first, with no transaction open, then locks and re-reads the row:
+  paid is applied, abandoned or failed is closed as `replaced` and a new one
+  opens, anything else blocks; a confirmed checkout never becomes failed
+  (`checkout.close_abandoned_checkout`, D208).
 - **Webhooks.** `/api/v1/webhooks/{provider}`: verify signature → insert into
   the owning event table, unique on the provider event id (duplicate is a
   200 no-op) → enqueue → 200. Processing happens in the worker.
