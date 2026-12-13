@@ -256,29 +256,82 @@ def test_intent_sweep_reports_after_the_audit_row_and_keeps_counting(
     assert captured == ([error, error] if reported else [])
 
 
-def test_intent_sweep_reports_the_failure_even_when_its_audit_row_cannot_be_written(
-    monkeypatch, captured
+class _CommitFailsOnceSession(FakeSession):
+    def __init__(self, maker: "FakeSessionmaker", error: Exception) -> None:
+        super().__init__(maker)
+        self.error = error
+
+    async def commit(self) -> None:
+        await super().commit()
+        if self.maker.commits == 1:
+            raise self.error
+
+
+class _AuditCommitFailsOnce(FakeSessionmaker):
+    def __init__(self, error: Exception) -> None:
+        super().__init__()
+        self.error = error
+
+    def __call__(self) -> FakeSession:
+        return _CommitFailsOnceSession(self, self.error)
+
+
+@pytest.mark.parametrize(
+    ("failing_step", "audit_error", "audit_reported", "audit_code"),
+    [
+        ("write", RuntimeError(f"audit {SECRET}"), True, "RuntimeError"),
+        ("commit", RuntimeError(f"commit {SECRET}"), True, "RuntimeError"),
+        # Lock contention is routine: logged, never sent to Sentry.
+        ("write", DBAPIError("insert", {}, LockNotAvailableError()), False, "DBAPIError"),
+    ],
+)
+def test_intent_sweep_carries_on_when_one_audit_row_cannot_be_written(
+    monkeypatch, captured, caplog, failing_step, audit_error, audit_reported, audit_code
 ) -> None:
     error = RuntimeError(SECRET)
-    audit_error = RuntimeError("audit unavailable")
+    first, second = uuid4(), uuid4()
+    processed: list = []
+    audits: list[dict] = []
 
     async def due(_session, *, settings):
-        return [uuid4()]
+        return [first, second]
+
+    async def process(_sessionmaker, *, intent_id, adapter, settings):
+        processed.append(intent_id)
+        if intent_id == first:
+            raise error
+        return "submitted"
+
+    async def audit(_session, **values):
+        audits.append(values)
+        if failing_step == "write":
+            raise audit_error
 
     monkeypatch.setattr(disbursement_jobs, "find_due_payout_submission_intent_ids", due)
-    monkeypatch.setattr(disbursement_jobs, "process_payout_submission_intent", _raising(error))
-    monkeypatch.setattr(disbursement_jobs, "create_audit_event", _raising(audit_error))
+    monkeypatch.setattr(disbursement_jobs, "process_payout_submission_intent", process)
+    monkeypatch.setattr(disbursement_jobs, "create_audit_event", audit)
+    maker = _AuditCommitFailsOnce(audit_error) if failing_step == "commit" else FakeSessionmaker()
 
-    with pytest.raises(RuntimeError) as raised:
-        asyncio.run(
+    with caplog.at_level(logging.WARNING, logger=disbursement_jobs.logger.name):
+        result = asyncio.run(
             disbursement_jobs.sweep_disbursement_intents(
-                {"sessionmaker": FakeSessionmaker(), "settings": SimpleNamespace()}
+                {"sessionmaker": maker, "settings": SimpleNamespace()}
             )
         )
 
-    # The audit failure escapes as before; the payout failure is not lost with it.
-    assert raised.value is audit_error
-    assert captured == [error]
+    # The intent after the failed audit row is still processed.
+    assert processed == [first, second]
+    assert result == {"selected": 2, "processed": 1, "failed": 1}
+    assert [item["entity_id"] for item in audits] == [str(first)]
+    # Neither error is lost: the payout failure always, the audit failure unless routine.
+    assert captured == ([audit_error, error] if audit_reported else [error])
+    warnings = [
+        (getattr(record, "intent_id", None), getattr(record, "error_code", None))
+        for record in caplog.records
+        if record.message == "Payout submission audit row could not be written"
+    ]
+    assert warnings == [(str(first), audit_code)]
+    assert SECRET not in caplog.text
 
 
 @pytest.mark.parametrize(
