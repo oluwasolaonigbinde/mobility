@@ -320,7 +320,7 @@ def test_reduction_and_date_change_require_reasoned_admin_decision_and_stale_fai
         "Approved reduction with preserved accepted history"
     )
     assert approved.json()["reviewed_by_user_id"] == str(admin.id)
-    # The advertiser's own list carries no staff user id (D198).
+    # The advertiser's own list carries no staff user id (D199).
     [listed] = db_client.get(
         f"/api/v1/advertiser/campaigns/{campaign.id}/change-requests", headers=headers
     ).json()["items"]

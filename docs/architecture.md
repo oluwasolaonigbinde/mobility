@@ -220,7 +220,7 @@ Next.js server.
   must be ACTIVE to sign in or use a session (D162). Staff create advertiser
   and staff logins; drivers enter through the public application. A login with
   a company link or a driver record can't be changed to `admin` (409
-  `ROLE_CHANGE_NOT_ALLOWED`, D199). Admin-created
+  `ROLE_CHANGE_NOT_ALLOWED`, D200). Admin-created
   users must change their password first (403 `PASSWORD_CHANGE_REQUIRED`).
   Passwords: argon2, minimum 12 characters, hashed off the event loop.
 - **Login limits (D45).** Redis per-account 5 per 15 minutes and per-IP 150

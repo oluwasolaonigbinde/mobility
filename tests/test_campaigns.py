@@ -589,7 +589,7 @@ def test_campaign_review_lifecycle_binds_immutable_submission_history_and_audits
     assert rejection["submission_event_id"] == first_submission["id"]
     assert rejection["rejection_reason"] == "Provide final dates."
     assert first_submission["created_at"]
-    # Advertisers see no staff user id (D198); the staff history keeps it.
+    # Advertisers see no staff user id (D199); the staff history keeps it.
     assert all("actor_user_id" not in item for item in rejected_items)
     assert all(row["actor_user_id"] for row in history)
 

@@ -80,7 +80,7 @@ class CampaignChangeDecision(BaseModel):
 
 
 class AdvertiserCampaignChangeRead(BaseModel):
-    # Advertisers see no staff user id (D198).
+    # Advertisers see no staff user id (D199).
     campaign_name: str | None = None
     model_config = ConfigDict(from_attributes=True)
 

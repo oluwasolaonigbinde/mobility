@@ -251,7 +251,7 @@ class CampaignReviewReject(BaseModel):
 
 
 class AdvertiserCampaignReviewEventRead(BaseModel):
-    # Advertisers see no staff user id (D198).
+    # Advertisers see no staff user id (D199).
     model_config = ConfigDict(from_attributes=True)
 
     id: UUID
@@ -365,7 +365,7 @@ class CreativeReviewReject(BaseModel):
 
 
 class AdvertiserCreativeReviewEventRead(BaseModel):
-    # Advertisers see no staff user id (D198).
+    # Advertisers see no staff user id (D199).
     model_config = ConfigDict(from_attributes=True)
 
     id: UUID

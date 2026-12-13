@@ -70,7 +70,7 @@ class QuoteRequestCreate(BaseModel):
 
 
 class AdvertiserQuoteRequestRead(ORMRead):
-    # Advertisers see no staff user id (D198): staff can record the request.
+    # Advertisers see no staff user id (D199): staff can record the request.
     id: UUID
     campaign_id: UUID
     organization_id: UUID

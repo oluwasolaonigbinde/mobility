@@ -518,7 +518,7 @@ async def update_user(  # noqa: C901
         )
     await _guard_advertiser_invite_transition(session, user, update_values)
     if enters_admin_role and await _owns_company_or_driver_record(session, user.id):
-        # D199: staff logins are created as staff; refused before any password check.
+        # D200: staff logins are created as staff; refused before any password check.
         raise AppError(
             "ROLE_CHANGE_NOT_ALLOWED",
             "A company or driver login can't become a staff login. "

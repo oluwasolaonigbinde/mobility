@@ -77,7 +77,7 @@ def test_creative_review_binds_snapshot_freezes_pending_and_audits_decision(
     )
     assert submission["reviewed_snapshot_sha256"]
     assert submission["reviewed_snapshot"]["stored_file_id"] == creative["stored_file_id"]
-    # Advertisers see no staff user id (D198).
+    # Advertisers see no staff user id (D199).
     assert all("actor_user_id" not in event for event in history.json()["items"])
     actions = [event.action for event in fetch_audit_events(db_sessionmaker)]
     assert actions.count("advertiser.campaign_creative.submitted_for_review") == 1

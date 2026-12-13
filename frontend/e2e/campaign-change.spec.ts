@@ -112,7 +112,7 @@ test("advertiser preview and reasoned admin decision complete a mid-flight chang
       review_reason: decisionReason,
     });
     expect(persistedRequest.reviewed_at).toBeTruthy();
-    // The advertiser sees that staff decided, never which staff login did (D198).
+    // The advertiser sees that staff decided, never which staff login did (D199).
     expect(persistedRequest).not.toHaveProperty("reviewed_by_user_id");
   } finally {
     cleanupIsolatedCampaign(campaignId);

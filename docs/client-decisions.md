@@ -223,7 +223,7 @@ and must choose their own password at the next sign-in. It is not offered on
 the Super Admin's own login, on a login that is not active, or on a driver or
 advertiser login (D189, REQ-365).
 A company or driver login can't be turned into a staff login; staff logins
-are created as staff (owner, 12 Dec 2026; D199, REQ-380).
+are created as staff (owner, 12 Dec 2026; D200, REQ-380).
 
 The Finance and Customer Service demo logins hold those departments (D183);
 no demo login is Super Admin only because its workspace was not built. Every
@@ -232,7 +232,7 @@ payments received and the company record with its login email; only the
 owning department acts (D183).
 
 **History:**
-- **2026-12-12** — Owner (pre-production audit, D199 / REQ-380): the server refuses turning a login with a company link or a driver record into a staff login. Previously a direct API call by a Super Admin could do it, leaving the company link or driver record on a staff login; no screen offered it.
+- **2026-12-12** — Owner (pre-production audit, D200 / REQ-380): the server refuses turning a login with a company link or a driver record into a staff login. Previously a direct API call by a Super Admin could do it, leaving the company link or driver record on a staff login; no screen offered it.
 - **2026-12-08** — Owner (REQ-365, D189): a Super Admin can set a temporary password on another active staff login. Previously a staff member who forgot their password had only the emailed reset link, which does not work while email is not connected, and nobody could reset it for them. Built in `0c8e3cb7`.
 - **2026-12-04** — Owner, 4 Dec 2026, after testing the preview on a phone (REQ-354, D185): staff can no longer send an invite while the one already sent is still valid. Previously "Send invite" stayed under More while an invite waited, and sending again replaced it. Built in `4ffc0114`.
 - **2026-12-03** — Client, via owner (REQ-346 round 3, D183): the Finance and Customer Service demo logins take their departments, and payment, invoice and company reads open to every department. Previously those two logins were Super Admin, and payment runs and invoices were read on Finance's own screens only. Built in `e7627c9e`.
@@ -321,10 +321,10 @@ company-wide cap. Drivers are paid for work they have done even if the company
 never pays, so Terrax carries that loss, and the campaign takes no new work
 once the due date passes unpaid. One admin may record and approve credit, and
 the person recorded as approving it is always the admin who records it
-(owner, 12 Dec 2026; D197 / REQ-380).
+(owner, 12 Dec 2026; D198 / REQ-380).
 
 **History:**
-- **2026-12-12** — Owner (pre-production audit, D197 / REQ-380): the approver of company credit is always the signed-in admin who records it. Previously a direct API call could name any other admin with the right to approve funding as the approver; the website always sent the signed-in person.
+- **2026-12-12** — Owner (pre-production audit, D198 / REQ-380): the approver of company credit is always the signed-in admin who records it. Previously a direct API call could name any other admin with the right to approve funding as the approver; the website always sent the signed-in person.
 - **2026-12-03** — Client, via owner (REQ-346 round 3, D183): recording a transfer takes one amount with a part-payment mark, and recording funding applies the waiting changes. Previously Finance typed the amount received and the expected amount separately, and after funding someone in Operations had to apply each waiting change by hand. Built in `e7627c9e`.
 - **2026-11-17** — Owner kept corporate credit and answered the parked COM-008 questions, confirming the built behaviour (D166 / REQ-328). Previously the credit limit, driver liability and approver separation were open.
 - **2026-11-17** — Client, relayed by the owner (D165 / REQ-327): Terrax's account is Moniepoint 8246017023, Terrax Media Company Ltd. Previously Paystack was to settle to OPay (client answers item 7). Built in `5798e79b`.
@@ -1183,11 +1183,11 @@ The API image defaults to two configurable workers (D45).
 - Staff-created drivers start active.
 - Password-reset and driver account-setup links carry their one-time token after `#`, like invite and application links.
 - Drivers' assignment screens receive no staff notes or staff IDs.
-- Advertisers' review history, change requests and quote requests carry no staff IDs (owner, 12 Dec 2026; D198 / REQ-380).
+- Advertisers' review history, change requests and quote requests carry no staff IDs (owner, 12 Dec 2026; D199 / REQ-380).
 - The anonymous application-status-by-reference page no longer exists.
 
 **History:**
-- **2026-12-12** — Owner (pre-production audit, D198 / REQ-380): advertiser responses no longer carry staff user ids. Previously an advertiser's campaign and artwork review history named the staff login that approved or rejected, its change requests named the staff reviewer, and a quote request recorded by staff named that staff login. No screen showed them.
+- **2026-12-12** — Owner (pre-production audit, D199 / REQ-380): advertiser responses no longer carry staff user ids. Previously an advertiser's campaign and artwork review history named the staff login that approved or rejected, its change requests named the staff reviewer, and a quote request recorded by staff named that staff login. No screen showed them.
 - **2026-11-13** — Owner, 13 Nov 2026 (D162–D163 / REQ-315–316, audit findings 4, 5, 8, 9, 10, N5, N9, N10). Previously only admins needed active status, so invited drivers with a password could work. Reset and account-setup tokens travelled in the query string. A public reference URL returned the masked NIN. Drivers received staff assignment notes and metadata. BFF path ids and error-banner text were passed through unchecked. Built in `a16ec79a` (REQ-315), `3de1959f` and `7363e7d0` (REQ-316).
 - **Before Lane 1 integration** — The global login-failure bucket could block all sign-ins, and password work ran on the request event loop.
 - **2026-10-01** — Owner requested integration of Lane 1's availability and password-work controls, preserving automatic-payout account protection (D45, REQ-054). Built in `bf2d92c`; CI repairs in `f172ab3` and `e498147`.

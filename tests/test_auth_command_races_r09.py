@@ -780,7 +780,7 @@ def test_admin_elevation_kills_old_bearer_refresh_and_reset_capabilities(
         role=UserRole.ADMIN,
     )
     # A recoverable login that owns no company and no driver record: those can't
-    # become staff logins (D199).
+    # become staff logins (D200).
     target = create_test_user(
         postgis_db_sessionmaker,
         email="aut006-target@example.com",

@@ -350,7 +350,7 @@ def test_advertiser_quote_request_read_carries_no_staff_user_id(db_client, db_se
     assert advertiser_view.status_code == 200, advertiser_view.text
     quote_request = advertiser_view.json()["quote_request"]
     assert quote_request["id"] == recorded.json()["id"]
-    # A staff-recorded request names a staff login; advertisers see no staff id (D198).
+    # A staff-recorded request names a staff login; advertisers see no staff id (D199).
     assert "requested_by_user_id" not in quote_request
 
 
