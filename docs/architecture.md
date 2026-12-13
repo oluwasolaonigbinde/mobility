@@ -458,6 +458,9 @@ feature is missing, add a row.
   Each pay entry with cash left after recovery is its own line and bank
   transfer, so the eligible rows report `payment_count` and the Pay/Retry
   answer reports `driver_count` beside `line_count` (REQ-356).
+  The last check before a send covers that payment's money rules only; a
+  line with no send attempt whose trip is held (any flag, for an automatic
+  run) is cancelled back to To pay at send time (D204).
 - **Refused and unconfirmed payments (D184).** A refusal is not resent; it ends
   after the provider confirms no transfer exists. An hourly job checks
   payments still sending. Failure reasons are stored. Paystack `abandoned`,

@@ -916,6 +916,11 @@ async def _final_payout_authority(  # noqa: C901
             "PAYOUT_SUBMISSION_INTENT_CONFLICT",
             "The claimed payout intent is not in the complete unresolved batch set",
         )
+    # REQ-388 (D204): every line above still matches its frozen instruction; the
+    # money checks below cover the payment being sent. Each transfer is one
+    # ledger entry on one trip, and the trip check counts every reservation on
+    # that trip, so a blocked payment holds back no other payment of the Pay.
+    candidates = [item for item in candidates if item[1].id == current_intent.id]
 
     ledger_ids = tuple(line.ledger_entry_id for line, _ in candidates)
     ledger_stubs = list(
@@ -1357,6 +1362,13 @@ async def claim_payout_submission_intent(  # noqa: C901
             # Paused: the payment waits unsent.
             return None
         if action == PayoutSubmissionClaimAction.SUBMIT:
+            attempted = await _send_attempted(session, intent.id)
+            if not attempted and await _trip_flag_blocks(session, line=line, automatic=automatic):
+                await _release_unattempted_line(
+                    session, batch=batch, lines=lines, line=line, intent=intent, reason="trip_held"
+                )
+                await session.commit()
+                return None
             final_authority = await _final_payout_authority(
                 session,
                 batch=batch,
@@ -1429,6 +1441,62 @@ async def claim_payout_submission_intent(  # noqa: C901
             instruction={str(key): str(value) for key, value in intent.instruction.items()},
             instruction_fingerprint=intent.instruction_fingerprint,
         )
+
+
+async def _send_attempted(session: AsyncSession, intent_id: UUID) -> bool:
+    """Whether any send or lookup was ever claimed for this intent. Only a
+    payment with no attempt can have made no provider call (REQ-388)."""
+    return (
+        await session.scalar(
+            select(PayoutSubmissionAttempt.id)
+            .where(PayoutSubmissionAttempt.intent_id == intent_id)
+            .limit(1)
+        )
+    ) is not None
+
+
+async def _trip_flag_blocks(
+    session: AsyncSession, *, line: PayoutBatchLine, automatic: bool
+) -> bool:
+    """The line's trip may not be paid now: an active hold for a payment made by
+    a person; any flag for an automatic one (its clean rule). The caller holds
+    the trip's hold lock."""
+    trip_id = await session.scalar(
+        select(EarningsLedgerEntry.trip_session_id).where(
+            EarningsLedgerEntry.id == line.ledger_entry_id
+        )
+    )
+    flags = select(FraudFlag.id).where(FraudFlag.trip_session_id == trip_id)
+    if not automatic:
+        flags = flags.where(fraud_hold_active_clause())
+    return (await session.scalar(flags.limit(1))) is not None
+
+
+async def _release_unattempted_line(
+    session: AsyncSession,
+    *,
+    batch: PayoutBatch,
+    lines: tuple[PayoutBatchLine, ...],
+    line: PayoutBatchLine,
+    intent: PayoutSubmissionIntent,
+    reason: str,
+) -> None:
+    """Send a payment no send was ever attempted for back to To pay: its
+    reservation ends and its pay stays available (REQ-388). Callers hold the
+    batch, line and intent locks and have checked there is no attempt."""
+    cancelled_at = _aware_utc(await database_clock(session))
+    if not _cancel_uncalled_line(line, intent, cancelled_at=cancelled_at):
+        raise RuntimeError("Only a queued payment can be released")
+    batch.status = _derive_batch_status(lines)
+    await session.flush()
+    await create_audit_event(
+        session,
+        actor_user_id=None,
+        action="worker.payout_submission.cancelled",
+        entity_type="payout_batch",
+        entity_id=str(batch.id),
+        metadata={"reason": reason, "line_ids": [str(line.id)]},
+    )
 
 
 async def _cancel_never_sent_lines(
