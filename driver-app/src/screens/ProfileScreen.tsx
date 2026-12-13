@@ -6,6 +6,7 @@ import {
   accountTone,
   VEHICLE_LABELS,
   vehicleDescription,
+  workBlockLine,
 } from "@web/lib/driver/profile-views";
 import { Notice } from "../components/Notice";
 import { Panel } from "../components/Panel";
@@ -72,6 +73,9 @@ export function ProfileScreen() {
 
 function ProfileContent({ profile, history, reload }: LoadedProfile & { reload: () => void }) {
   const navigation = useNavigation();
+  // D221: an Active driver whose documents or car lapsed stays Active; this line says why.
+  const blockLine =
+    profile?.onboarding_status === "active" ? workBlockLine(profile.work_blocks) : null;
   return (
     <>
       {history.jobs === null || history.paidTrips === null ? (
@@ -94,6 +98,7 @@ function ProfileContent({ profile, history, reload }: LoadedProfile & { reload: 
             <View style={styles.identityText}>
               <AppText style={styles.name}>{profile.full_name}</AppText>
               <AppText variant="muted">{profile.email}</AppText>
+              {blockLine ? <AppText style={styles.blockLine}>{blockLine}</AppText> : null}
             </View>
             <StatusChip
               tone={accountTone(profile.onboarding_status)}
@@ -185,6 +190,7 @@ const styles = StyleSheet.create({
   identity: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 },
   identityText: { flexShrink: 1, gap: 2 },
   name: { ...text.base, fontFamily: fonts.sansMedium, color: colors.ink },
+  blockLine: { ...text.sm, marginTop: 6, fontFamily: fonts.sans, color: colors.coral },
   historyTitle: { ...text.lg, marginBottom: -4 },
   tiles: { flexDirection: "row", gap: 12 },
   tile: { flex: 1, padding: 14, alignItems: "center" },

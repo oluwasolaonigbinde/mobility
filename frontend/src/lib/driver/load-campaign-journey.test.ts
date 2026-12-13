@@ -25,19 +25,7 @@ const COUNTS = {
 function installReadyResponses() {
   mocks.get.mockImplementation(async (path: string) => {
     if (path === "/api/v1/driver/profile") {
-      return { data: { onboarding_status: "active" } };
-    }
-    if (path === "/api/v1/driver/kyc/current") {
-      return {
-        data: {
-          status: "approved",
-          document_file_ids: { licence: "must-not-cross" },
-          masked_nin: "*******1234",
-        },
-      };
-    }
-    if (path === "/api/v1/driver/vehicles") {
-      return { data: { items: [{ id: VEHICLE_ID, status: "active" }], total: 1 } };
+      return { data: { onboarding_status: "active", work_blocks: [] } };
     }
     if (path === "/api/v1/driver/current-job") {
       return {
@@ -56,14 +44,14 @@ function installReadyResponses() {
     }
     if (path === "/api/v1/driver/trips/current") return { data: { trip: null } };
     if (path === "/api/v1/driver/vehicles/{vehicle_id}") {
-      return { data: { id: VEHICLE_ID, status: "active", plate_number: "ABC-123" } };
-    }
-    if (path === "/api/v1/driver/vehicles/{vehicle_id}/evidence-current") {
       return {
         data: {
-          status: "approved",
-          snapshot_trusted: true,
-          document_file_ids: { insurance: "must-not-cross" },
+          id: VEHICLE_ID,
+          status: "active",
+          plate_number: "ABC-123",
+          work_ready: true,
+          work_block: null,
+          metadata: { note: "must-not-cross" },
         },
       };
     }
@@ -111,9 +99,13 @@ describe("loadDriverCampaignJourney", () => {
       plateNumber: "ABC-123",
       vehicleId: VEHICLE_ID,
     });
-    expect(JSON.stringify(result)).not.toMatch(
-      /document_file_ids|masked_nin|offer_terms|must-not-cross/,
-    );
+    expect(JSON.stringify(result)).not.toMatch(/offer_terms|must-not-cross/);
+    // D221: readiness comes from the server's rule, never from stored review statuses.
+    expect(
+      mocks.get.mock.calls.filter(([path]) =>
+        /kyc\/current|evidence-current|^\/api\/v1\/driver\/vehicles$/.test(String(path)),
+      ),
+    ).toEqual([]);
     expect(
       mocks.get.mock.calls.filter(([path]) => path === "/api/v1/driver/current-job"),
     ).toHaveLength(1);
@@ -169,12 +161,9 @@ describe("loadDriverCampaignJourney", () => {
   });
 
   it.each([
-    "/api/v1/driver/kyc/current",
-    "/api/v1/driver/vehicles",
     "/api/v1/driver/current-job",
     "/api/v1/driver/trips/current",
     "/api/v1/driver/vehicles/{vehicle_id}",
-    "/api/v1/driver/vehicles/{vehicle_id}/evidence-current",
   ])("preserves auth handling when %s rejects the session", async (failedPath) => {
     const ready = mocks.get.getMockImplementation();
     mocks.get.mockImplementation(async (path: string, options?: Record<string, unknown>) => {
@@ -210,11 +199,11 @@ describe("loadDriverCampaignJourney", () => {
     );
   });
 
-  it("treats exact evidence 404 as not submitted and never as readiness", async () => {
+  it("treats a missing job car as not ready", async () => {
     const ready = mocks.get.getMockImplementation();
     mocks.get.mockImplementation(async (path: string, options?: Record<string, unknown>) => {
-      if (path === "/api/v1/driver/vehicles/{vehicle_id}/evidence-current")
-        throw new ApiError(404, { code: "VEHICLE_EVIDENCE_NOT_FOUND", message: "none" });
+      if (path === "/api/v1/driver/vehicles/{vehicle_id}")
+        throw new ApiError(404, { code: "VEHICLE_NOT_FOUND", message: "none" });
       return ready?.(path, options);
     });
 
@@ -224,39 +213,82 @@ describe("loadDriverCampaignJourney", () => {
     expect(result.journey.steps.find((step) => step.id === "vehicle")?.state).toBe("pending");
   });
 
-  it.each(["/api/v1/driver/vehicles", "/api/v1/driver/current-job"])(
-    "degrades instead of inventing absence when collection %s returns 404",
-    async (failedPath) => {
-      const ready = mocks.get.getMockImplementation();
-      mocks.get.mockImplementation(async (path: string, options?: Record<string, unknown>) => {
-        if (path === "/api/v1/driver/current-job" && failedPath.endsWith("vehicles")) {
-          return { data: { assignment: null, counts: COUNTS, photo_status: "unavailable" } };
-        }
-        if (path === "/api/v1/driver/profile" && failedPath.endsWith("current-job")) {
-          throw new ApiError(404, { code: "PROFILE_NOT_FOUND", message: "none" });
-        }
-        if (path === failedPath) {
-          throw new ApiError(404, { code: "ROUTE_NOT_FOUND", message: "unavailable" });
-        }
-        return ready?.(path, options);
-      });
-
-      const result = await loadDriverCampaignJourney();
-
-      expect(result.journey.standing).toBe("DEGRADED");
-      expect(
-        result.journey.steps.find((step) =>
-          failedPath.endsWith("vehicles") ? step.id === "vehicle" : step.id === "offer",
-        )?.state,
-      ).toBe("degraded");
-      expect(result.trackerAssignment).toBeNull();
-    },
-  );
-
-  it("degrades and withholds Start when exact vehicle evidence is unavailable", async () => {
+  it("holds back a job car whose approval ended before the expiry check ran", async () => {
+    // Its status still reads active and its review still approved; the car read says why.
     const ready = mocks.get.getMockImplementation();
     mocks.get.mockImplementation(async (path: string, options?: Record<string, unknown>) => {
-      if (path === "/api/v1/driver/vehicles/{vehicle_id}/evidence-current") {
+      if (path === "/api/v1/driver/vehicles/{vehicle_id}") {
+        return {
+          data: {
+            id: VEHICLE_ID,
+            status: "active",
+            plate_number: "ABC-123",
+            work_ready: false,
+            work_block: "car_approval_expired",
+          },
+        };
+      }
+      return ready?.(path, options);
+    });
+
+    const result = await loadDriverCampaignJourney();
+
+    expect(result.journey.standing).toBe("BLOCKED");
+    expect(result.journey.canStart).toBe(false);
+    expect(result.journey.steps.find((step) => step.id === "vehicle")?.title).toBe(
+      "ABC-123 approval expired",
+    );
+  });
+
+  it("starts a demo car the server calls ready, with no review record to read", async () => {
+    // A demo car has no evidence record (evidence-current answers 404); it is never read.
+    const result = await loadDriverCampaignJourney();
+
+    expect(result.journey.canStart).toBe(true);
+    expect(mocks.get.mock.calls.some(([path]) => String(path).endsWith("/evidence-current"))).toBe(
+      false,
+    );
+  });
+
+  it("can't start once the licence date passes overnight, and says so", async () => {
+    const ready = mocks.get.getMockImplementation();
+    mocks.get.mockImplementation(async (path: string, options?: Record<string, unknown>) => {
+      if (path === "/api/v1/driver/profile")
+        return { data: { onboarding_status: "active", work_blocks: ["licence_expired"] } };
+      return ready?.(path, options);
+    });
+
+    const result = await loadDriverCampaignJourney();
+
+    expect(result.journey.canStart).toBe(false);
+    expect(result.trackerAssignment).toBeNull();
+    expect(result.journey.steps.find((step) => step.id === "application")?.state).toBe("complete");
+    expect(result.journey.steps.find((step) => step.id === "person_payee")?.title).toBe(
+      "Your licence has expired",
+    );
+  });
+
+  it("degrades instead of inventing absence when the current job returns 404", async () => {
+    const ready = mocks.get.getMockImplementation();
+    mocks.get.mockImplementation(async (path: string, options?: Record<string, unknown>) => {
+      if (path === "/api/v1/driver/profile")
+        throw new ApiError(404, { code: "PROFILE_NOT_FOUND", message: "none" });
+      if (path === "/api/v1/driver/current-job")
+        throw new ApiError(404, { code: "ROUTE_NOT_FOUND", message: "unavailable" });
+      return ready?.(path, options);
+    });
+
+    const result = await loadDriverCampaignJourney();
+
+    expect(result.journey.standing).toBe("DEGRADED");
+    expect(result.journey.steps.find((step) => step.id === "offer")?.state).toBe("degraded");
+    expect(result.trackerAssignment).toBeNull();
+  });
+
+  it("degrades and withholds Start when the job car can't be read", async () => {
+    const ready = mocks.get.getMockImplementation();
+    mocks.get.mockImplementation(async (path: string, options?: Record<string, unknown>) => {
+      if (path === "/api/v1/driver/vehicles/{vehicle_id}") {
         throw new ApiError(503, { code: "STORAGE_UNAVAILABLE", message: "unavailable" });
       }
       return ready?.(path, options);
@@ -293,8 +325,9 @@ describe("loadDriverCampaignJourney", () => {
     const ready = mocks.get.getMockImplementation();
     mocks.get.mockImplementation(async (path: string, options?: Record<string, unknown>) => {
       if (path === "/api/v1/driver/trips/current") return { data: { trip: { id: TRIP_ID } } };
-      if (path === "/api/v1/driver/vehicles/{vehicle_id}/evidence-current") {
-        return { data: { status: "expired", snapshot_trusted: true } };
+      if (path === "/api/v1/driver/vehicles/{vehicle_id}") {
+        const car = await ready?.(path, options);
+        return { data: { ...car.data, work_ready: false, work_block: "car_approval_expired" } };
       }
       return ready?.(path, options);
     });

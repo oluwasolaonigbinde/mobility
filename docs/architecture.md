@@ -618,9 +618,10 @@ feature is missing, add a row.
 contract (D15, D16, D25, D142, D143).
 
 **Readiness on Home and Track (D221).** The shared journey loader takes the
-identity step from the profile's `work_blocks` and the car step from the car
-read's `work_ready` / `work_block` (the job's car when there is one), never
-from stored submission statuses; an open trip can always be ended.
+identity step from the profile's `work_blocks`, and the car step from the job
+car's own read (`work_ready` / `work_block`) while a job runs, otherwise from
+the car code in `work_blocks`; never from stored submission statuses. An open
+trip can always be ended.
 
 - **Trip lifecycle.** `active → ended → sealed`; only sealed trips start
   money. Protocol-v2 trips seal only on exact reconcile of the immutable,

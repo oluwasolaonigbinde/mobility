@@ -5,14 +5,16 @@ import { readDriverCurrentJob } from "@/lib/api/navigation";
 import { frozenJob } from "./frozen-job";
 import { driverJobConflictMessage } from "./driver-read";
 import {
+  isCarBlock,
+  isPersonBlock,
   projectDriverCampaignJourney,
+  type CarReadiness,
   type DriverCampaignJourney,
   type DriverJourneyFacts,
   type DriverTrackerAssignment,
   type DriverTrackerTrip,
   type JourneyRead,
   type OfferAuthority,
-  type VehicleAuthority,
 } from "./campaign-journey";
 
 type AssignmentStatus = components["schemas"]["DriverCampaignAssignmentRead"]["status"];
@@ -77,99 +79,24 @@ function tripSummary(
   };
 }
 
-async function exactVehicleAuthority(
+/** The job's car, from its own read: the server decides whether it can work (D221). */
+async function jobCarReadiness(
   api: ApiClient,
   vehicleId: string,
-): Promise<JourneyRead<VehicleAuthority>> {
-  const [vehicle, evidence] = await Promise.all([
-    read(
-      api.GET("/api/v1/driver/vehicles/{vehicle_id}", {
-        params: { path: { vehicle_id: vehicleId } },
-      }),
-      { notFoundIsAbsent: true },
-    ),
-    read(
-      api.GET("/api/v1/driver/vehicles/{vehicle_id}/evidence-current", {
-        params: { path: { vehicle_id: vehicleId } },
-      }),
-      { notFoundIsAbsent: true },
-    ),
-  ]);
-  if (vehicle.state === "unavailable" || evidence.state === "unavailable")
-    return { state: "unavailable" };
-  if (vehicle.state === "absent" || evidence.state === "absent") return { state: "absent" };
+): Promise<JourneyRead<CarReadiness>> {
+  const vehicle = await read(
+    api.GET("/api/v1/driver/vehicles/{vehicle_id}", {
+      params: { path: { vehicle_id: vehicleId } },
+    }),
+    { notFoundIsAbsent: true },
+  );
+  if (vehicle.state !== "available") return vehicle;
   return {
     state: "available",
     value: {
-      approvedActiveCount:
-        vehicle.value.status === "active" &&
-        evidence.value.status === "approved" &&
-        evidence.value.snapshot_trusted
-          ? 1
-          : 0,
-      pendingCount: evidence.value.status === "pending_review" ? 1 : 0,
-      rejectedCount: evidence.value.status === "rejected" ? 1 : 0,
-      expiredCount: evidence.value.status === "expired" ? 1 : 0,
-      inactiveCount: vehicle.value.status === "active" ? 0 : 1,
-      assignmentVehicle: {
-        plateNumber: vehicle.value.plate_number,
-        vehicleStatus: vehicle.value.status,
-        evidenceStatus: evidence.value.status,
-        snapshotTrusted: evidence.value.snapshot_trusted,
-      },
+      plateNumber: vehicle.value.plate_number,
+      block: vehicle.value.work_ready ? null : (vehicle.value.work_block ?? "no_approved_car"),
     },
-  };
-}
-
-async function aggregateVehicleAuthority(
-  api: ApiClient,
-  vehicles: JourneyRead<components["schemas"]["VehicleListResponse"]>,
-): Promise<JourneyRead<VehicleAuthority>> {
-  if (vehicles.state !== "available") return vehicles;
-  if (vehicles.value.total === 0) return { state: "absent" };
-  if (vehicles.value.total !== vehicles.value.items.length) return { state: "unavailable" };
-
-  const evidence = await Promise.all(
-    vehicles.value.items.map((vehicle) =>
-      read(
-        api.GET("/api/v1/driver/vehicles/{vehicle_id}/evidence-current", {
-          params: { path: { vehicle_id: vehicle.id } },
-        }),
-        { notFoundIsAbsent: true },
-      ),
-    ),
-  );
-  if (evidence.some((item) => item.state === "unavailable")) return { state: "unavailable" };
-
-  return {
-    state: "available",
-    value: vehicles.value.items.reduce<VehicleAuthority>(
-      (authority, vehicle, index) => {
-        const current = evidence[index];
-        if (current?.state === "available") {
-          if (
-            vehicle.status === "active" &&
-            current.value.status === "approved" &&
-            current.value.snapshot_trusted
-          )
-            authority.approvedActiveCount += 1;
-          if (current.value.status === "pending_review") authority.pendingCount += 1;
-          if (current.value.status === "rejected") authority.rejectedCount += 1;
-          if (current.value.status === "expired") authority.expiredCount += 1;
-        } else {
-          authority.pendingCount += 1;
-        }
-        if (vehicle.status !== "active") authority.inactiveCount += 1;
-        return authority;
-      },
-      {
-        approvedActiveCount: 0,
-        pendingCount: 0,
-        rejectedCount: 0,
-        expiredCount: 0,
-        inactiveCount: 0,
-      },
-    ),
   };
 }
 
@@ -184,10 +111,8 @@ export async function loadCampaignJourney(api: ApiClient): Promise<LoadedDriverC
     "cancelled",
     "finished",
   ];
-  const [profile, personPayee, vehicles, activeAssignment, currentTrip] = await Promise.all([
+  const [profile, activeAssignment, currentTrip] = await Promise.all([
     read(api.GET("/api/v1/driver/profile"), { notFoundIsAbsent: true }),
-    read(api.GET("/api/v1/driver/kyc/current"), { notFoundIsAbsent: true }),
-    read(api.GET("/api/v1/driver/vehicles", { params: { query: { limit: 100 } } })),
     read(readDriverCurrentJob(api)),
     read(api.GET("/api/v1/driver/trips/current"), { notFoundIsAbsent: true }),
   ] as const);
@@ -207,10 +132,15 @@ export async function loadCampaignJourney(api: ApiClient): Promise<LoadedDriverC
             assignmentStatuses.map((status) => [status, counts[status]]),
           ) as unknown as OfferAuthority,
         };
-  const vehicle =
+  // Readiness comes from the server's one rule (D221): the driver's work blocks, or the job
+  // car's own read while a job runs. Stored review statuses never decide it.
+  const blocks = profile.state === "available" ? profile.value.work_blocks : [];
+  const vehicle: JourneyRead<CarReadiness> =
     activation.state === "available" && activation.value
-      ? await exactVehicleAuthority(api, activation.value.vehicleId)
-      : await aggregateVehicleAuthority(api, vehicles);
+      ? await jobCarReadiness(api, activation.value.vehicleId)
+      : profile.state === "available"
+        ? { state: "available", value: { block: blocks.find(isCarBlock) ?? null } }
+        : profile;
 
   const facts: DriverJourneyFacts = {
     profile:
@@ -218,9 +148,9 @@ export async function loadCampaignJourney(api: ApiClient): Promise<LoadedDriverC
         ? { state: "available", value: profile.value.onboarding_status }
         : profile,
     personPayee:
-      personPayee.state === "available"
-        ? { state: "available", value: personPayee.value.status }
-        : personPayee,
+      profile.state === "available"
+        ? { state: "available", value: blocks.find(isPersonBlock) ?? null }
+        : profile,
     vehicle,
     offers,
     activation,

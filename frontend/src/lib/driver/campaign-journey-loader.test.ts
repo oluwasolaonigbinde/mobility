@@ -40,8 +40,11 @@ const unavailable = () => {
 };
 const noJob = { assignment: null, counts: COUNTS, photo_status: "unavailable" };
 const base = {
-  "/api/v1/driver/profile": { onboarding_status: "active", service_city: " Abuja " },
-  "/api/v1/driver/kyc/current": { status: "approved" },
+  "/api/v1/driver/profile": {
+    onboarding_status: "active",
+    service_city: " Abuja ",
+    work_blocks: [] as string[],
+  },
   "/api/v1/driver/current-job": noJob,
   "/api/v1/driver/trips/current": { trip: null },
 };
@@ -49,28 +52,8 @@ const vehicleStep = (result: Awaited<ReturnType<typeof loadCampaignJourney>>) =>
   result.journey.steps.find((step) => step.id === "vehicle")?.state;
 
 describe("loadCampaignJourney with no current job", () => {
-  it("weighs every car's current evidence, counting a car with none as waiting", async () => {
-    const { api, get } = client({
-      ...base,
-      "/api/v1/driver/vehicles": {
-        total: 5,
-        items: [
-          { id: "car-approved", status: "active" },
-          { id: "car-pending", status: "inactive" },
-          { id: "car-rejected", status: "active" },
-          { id: "car-expired", status: "active" },
-          { id: "car-none", status: "active" },
-        ],
-      },
-      "/api/v1/driver/vehicles/car-approved/evidence-current": {
-        status: "approved",
-        snapshot_trusted: true,
-      },
-      "/api/v1/driver/vehicles/car-pending/evidence-current": { status: "pending_review" },
-      "/api/v1/driver/vehicles/car-rejected/evidence-current": { status: "rejected" },
-      "/api/v1/driver/vehicles/car-expired/evidence-current": { status: "expired" },
-      "/api/v1/driver/vehicles/car-none/evidence-current": notFound,
-    });
+  it("takes readiness from the driver's work blocks alone", async () => {
+    const { api, get } = client(base);
 
     const result = await loadCampaignJourney(api);
 
@@ -83,40 +66,36 @@ describe("loadCampaignJourney with no current job", () => {
       photoStatus: "unavailable",
       needsServiceCity: false,
     });
-    expect(get).toHaveBeenCalledWith("/api/v1/driver/vehicles", {
-      params: { query: { limit: 100 } },
-    });
-    expect(get.mock.calls.filter(([path]) => path.endsWith("/evidence-current"))).toHaveLength(5);
-  });
-
-  it("does not call an approved car ready while its details are untrusted", async () => {
-    const { api } = client({
-      ...base,
-      "/api/v1/driver/vehicles": { total: 1, items: [{ id: "car", status: "active" }] },
-      "/api/v1/driver/vehicles/car/evidence-current": {
-        status: "approved",
-        snapshot_trusted: false,
-      },
-    });
-
-    expect(vehicleStep(await loadCampaignJourney(api))).not.toBe("complete");
+    expect(get.mock.calls.map(([path]) => path).sort()).toEqual([
+      "/api/v1/driver/current-job",
+      "/api/v1/driver/profile",
+      "/api/v1/driver/trips/current",
+    ]);
   });
 
   it.each([
-    ["no cars", { total: 0, items: [] }, {}, "pending"],
-    ["a partial car list", { total: 3, items: [{ id: "car", status: "active" }] }, {}, "degraded"],
-    [
-      "an unreadable evidence record",
-      { total: 1, items: [{ id: "car", status: "active" }] },
-      { "/api/v1/driver/vehicles/car/evidence-current": unavailable },
-      "degraded",
-    ],
-  ])("never invents readiness from %s", async (_name, vehicles, extra, state) => {
-    const { api } = client({ ...base, "/api/v1/driver/vehicles": vehicles, ...extra });
+    [["car_approval_expired"], "blocked", "Your car's approval has expired"],
+    [["car_in_review"], "current", "Your car is being checked"],
+    [["licence_expired", "no_approved_car"], "blocked", "You have no approved car"],
+  ])("names the car reason for %j", async (blocks, state, title) => {
+    const { api } = client({
+      ...base,
+      "/api/v1/driver/profile": { ...base["/api/v1/driver/profile"], work_blocks: blocks },
+    });
+
+    const result = await loadCampaignJourney(api);
+    const step = result.journey.steps.find((step) => step.id === "vehicle");
+
+    expect(step).toMatchObject({ state, title });
+    expect(result.journey.canStart).toBe(false);
+  });
+
+  it("never invents readiness from an unreadable profile", async () => {
+    const { api } = client({ ...base, "/api/v1/driver/profile": unavailable });
 
     const result = await loadCampaignJourney(api);
 
-    expect(vehicleStep(result)).toBe(state);
+    expect(vehicleStep(result)).toBe("degraded");
     expect(result.journey.canStart).toBe(false);
   });
 });
@@ -124,7 +103,6 @@ describe("loadCampaignJourney with no current job", () => {
 describe("loadCampaignJourney with a current job", () => {
   const job = (assignment: Record<string, unknown>) => ({
     ...base,
-    "/api/v1/driver/vehicles": { total: 0, items: [] },
     "/api/v1/driver/current-job": {
       counts: { ...COUNTS, active: 1 },
       photo_status: "installation_required",
@@ -135,9 +113,17 @@ describe("loadCampaignJourney with a current job", () => {
   it("names a job whose campaign and car details are missing", async () => {
     const { api } = client({
       ...job({}),
-      "/api/v1/driver/profile": { onboarding_status: "active", service_city: "  " },
-      "/api/v1/driver/vehicles/car": { status: "inactive", plate_number: "ABC-123" },
-      "/api/v1/driver/vehicles/car/evidence-current": { status: "pending_review" },
+      "/api/v1/driver/profile": {
+        onboarding_status: "active",
+        service_city: "  ",
+        work_blocks: [],
+      },
+      "/api/v1/driver/vehicles/car": {
+        status: "inactive",
+        plate_number: "ABC-123",
+        work_ready: false,
+        work_block: "car_in_review",
+      },
       "/api/v1/driver/trips/current": { trip: { id: TRIP_ID, started_at: "2026-11-27T09:00:00Z" } },
     });
 
@@ -153,18 +139,22 @@ describe("loadCampaignJourney with a current job", () => {
     expect(result.photoStatus).toBe("installation_required");
     expect(result.needsServiceCity).toBe(true);
     expect(result.visualAssignment?.id).toBe(ASSIGNMENT_ID);
-    // A car that is not active with unreviewed documents cannot start a trip.
+    // A car the server does not call ready cannot start a trip.
     expect(result.trackerAssignment).toBeNull();
     expect(vehicleStep(result)).not.toBe("complete");
   });
 
-  it.each(["rejected", "expired"])(
-    "holds the job's car back when its documents are %s",
-    async (status) => {
+  it.each(["car_rejected", "car_approval_expired", "no_approved_car"])(
+    "holds the job's car back for %s even while another car is current",
+    async (block) => {
       const { api } = client({
         ...job({ campaign: { name: "Abuja Pilot" }, vehicle: { plate_number: "ABC-123" } }),
-        "/api/v1/driver/vehicles/car": { status: "active", plate_number: "ABC-123" },
-        "/api/v1/driver/vehicles/car/evidence-current": { status, snapshot_trusted: true },
+        "/api/v1/driver/vehicles/car": {
+          status: "active",
+          plate_number: "ABC-123",
+          work_ready: false,
+          work_block: block,
+        },
       });
 
       const result = await loadCampaignJourney(api);
@@ -179,10 +169,6 @@ describe("loadCampaignJourney with a current job", () => {
       ...job({ campaign: { name: "Abuja Pilot" }, vehicle: { plate_number: "ABC-123" } }),
       "/api/v1/driver/profile": unavailable,
       "/api/v1/driver/vehicles/car": notFound,
-      "/api/v1/driver/vehicles/car/evidence-current": {
-        status: "approved",
-        snapshot_trusted: true,
-      },
       "/api/v1/driver/trips/current": unavailable,
     });
 
@@ -197,13 +183,8 @@ describe("loadCampaignJourney with a current job", () => {
   it("lets a sign-in failure reach the caller instead of showing a degraded page", async () => {
     const { api } = client({
       ...job({}),
-      "/api/v1/driver/kyc/current": () => {
+      "/api/v1/driver/vehicles/car": () => {
         throw new ApiError(401, { code: "SESSION_REVOKED", message: "revoked" });
-      },
-      "/api/v1/driver/vehicles/car": { status: "active", plate_number: "ABC-123" },
-      "/api/v1/driver/vehicles/car/evidence-current": {
-        status: "approved",
-        snapshot_trusted: true,
       },
     });
 

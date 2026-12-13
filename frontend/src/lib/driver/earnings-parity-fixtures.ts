@@ -521,7 +521,12 @@ export const PARITY_DISPUTE_TEXT = {
 
 export const PARITY_PROFILE = {
   me: { user: { full_name: "Ada Driver", email: "ada@example.com", role: "driver" } },
-  profile: { full_name: "Ada Driver", email: "ada@example.com", onboarding_status: "active" },
+  profile: {
+    full_name: "Ada Driver",
+    email: "ada@example.com",
+    onboarding_status: "active",
+    work_blocks: [],
+  },
   vehicles: {
     items: [
       {

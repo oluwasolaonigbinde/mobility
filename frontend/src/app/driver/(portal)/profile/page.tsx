@@ -22,6 +22,7 @@ import {
   accountTone,
   VEHICLE_LABELS as vehicleLabel,
   vehicleDescription,
+  workBlockLine,
 } from "@/lib/driver/profile-views";
 
 export const metadata: Metadata = { title: "Profile" };
@@ -62,6 +63,8 @@ export default async function DriverProfilePage() {
   }
 
   const p = profile.state === "ready" ? profile.data : undefined;
+  // D221: an Active driver whose documents or car lapsed stays Active; this line says why.
+  const blockLine = p?.onboarding_status === "active" ? workBlockLine(p.work_blocks) : null;
   const vs = vehicles.data.items;
   const campaignCount = assignments.state === "ready" ? assignments.data.total : null;
   const tripPayoutCount = ledger.state === "ready" ? ledger.data.total : null;
@@ -100,6 +103,7 @@ export default async function DriverProfilePage() {
                   <div>
                     <p className="text-base font-medium">{p.full_name}</p>
                     <p className="text-muted mt-0.5 text-sm">{p.email}</p>
+                    {blockLine ? <p className="text-coral mt-2 text-sm">{blockLine}</p> : null}
                   </div>
                   <StatusChip tone={accountTone(p.onboarding_status)}>
                     {accountLabel[p.onboarding_status] ?? "Unknown"}

@@ -10,6 +10,11 @@ export const DRIVER_ACTION_MESSAGES: Readonly<Record<string, string>> = {
     "Your car isn't ready for this job. Check your documents in Profile or contact Terrax Media.",
   VEHICLE_BOOKED_FOR_THESE_DATES:
     "This car is already booked on another campaign for some of these dates. A car can only run one campaign at a time.",
+  // D221: an Active driver whose car or documents lapsed.
+  VEHICLE_NOT_ACTIVE:
+    "Your car isn't ready for this job. Check your documents in Profile or contact Terrax Media.",
+  DRIVER_PERSON_PAYEE_NOT_APPROVED:
+    "Your documents need renewing before you can take jobs. Check Profile.",
 };
 export const SERVER_UNREACHABLE_MESSAGE = "Could not reach the server. Please try again.";
 
@@ -20,6 +25,11 @@ export const START_REFUSALS: Record<string, string> = {
   APPROVED_INSTALLATION_EVIDENCE_REQUIRED:
     "Your installation photos need to be approved first. Send them from Jobs.",
   INSTALLATION_EVIDENCE_EXPIRED: "New installation photos are due. Send them from Jobs.",
+  // D221: settle at once with the reason, so the driver is never left in an uncertain start.
+  VEHICLE_NOT_ACTIVE:
+    "Your car isn't ready for this job. Check your documents in Profile or contact Terrax Media.",
+  DRIVER_PERSON_PAYEE_NOT_APPROVED:
+    "Your documents need renewing before you can take jobs. Check Profile.",
 };
 
 const manifestEntrySchema = z.object({

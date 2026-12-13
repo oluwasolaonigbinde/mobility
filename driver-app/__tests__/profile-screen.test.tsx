@@ -28,6 +28,7 @@ const PROFILE = {
   service_city: "Abuja",
   country_code: "NG",
   phone: "+2348000000001",
+  work_blocks: [] as string[],
 };
 const CAR = {
   id: "11111111-1111-4111-8111-111111111111",
@@ -76,6 +77,19 @@ describe("Profile (website driver/(portal)/profile/page.tsx)", () => {
     expect(screen.getByText("ada@example.com")).toBeTruthy();
     expect(screen.getByText("Active")).toBeTruthy();
     expect(api.GET).toHaveBeenCalledWith("/api/v1/driver/profile");
+    expect(screen.queryByText(/can't take jobs/)).toBeNull();
+  });
+
+  it("keeps a lapsed driver Active and says why they can't take jobs, as the website does (D221)", async () => {
+    answer({ "/api/v1/driver/profile": { ...PROFILE, work_blocks: ["licence_expired", "car_approval_expired"] } });
+    await renderScreen(ProfileScreen);
+    expect(await screen.findByText("Ada Driver")).toBeTruthy();
+    expect(screen.getByText("Active")).toBeTruthy();
+    expect(
+      screen.getByText(
+        "You can't take jobs right now: your licence has expired and your car's approval has expired. Renew in Profile.",
+      ),
+    ).toBeTruthy();
   });
 
   it("shows server totals rather than the length of each limited page", async () => {

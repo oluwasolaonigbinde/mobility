@@ -52,6 +52,7 @@ describe("DriverProfilePage campaign authority", () => {
             full_name: "Ada Driver",
             email: "ada@example.com",
             onboarding_status: "active",
+            work_blocks: [],
           },
         };
       }
@@ -96,7 +97,12 @@ describe("DriverProfilePage campaign authority", () => {
       const query = (options?.params?.query ?? {}) as Record<string, unknown>;
       if (path.endsWith("/profile")) {
         return {
-          data: { full_name: "Ada Driver", email: "ada@example.com", onboarding_status: "active" },
+          data: {
+            full_name: "Ada Driver",
+            email: "ada@example.com",
+            onboarding_status: "active",
+            work_blocks: [],
+          },
         };
       }
       if (path.endsWith("/vehicles")) return { data: { items: [vehicle], total: 23 } };
@@ -127,5 +133,53 @@ describe("DriverProfilePage campaign authority", () => {
     expect(loadJourney).not.toHaveBeenCalled();
     expect(screen.getByText("Your documents")).toBeInTheDocument();
     expect(screen.getByText("Phone verification")).toBeInTheDocument();
+    expect(screen.queryByText(/can't take jobs/)).not.toBeInTheDocument();
+  });
+
+  it("keeps a lapsed driver Active and says why they can't take jobs (D221)", async () => {
+    const ready = get.getMockImplementation();
+    get.mockImplementation(async (path: string, options?: unknown) => {
+      if (path.endsWith("/profile"))
+        return {
+          data: {
+            full_name: "Ada Driver",
+            email: "ada@example.com",
+            onboarding_status: "active",
+            work_blocks: ["licence_expired", "car_approval_expired"],
+          },
+        };
+      return ready?.(path, options);
+    });
+
+    render(await DriverProfilePage());
+
+    expect(screen.getByText("Active")).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "You can't take jobs right now: your licence has expired and your car's approval has expired. Renew in Profile.",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("asks nothing of a driver whose new documents are only being checked", async () => {
+    const ready = get.getMockImplementation();
+    get.mockImplementation(async (path: string, options?: unknown) => {
+      if (path.endsWith("/profile"))
+        return {
+          data: {
+            full_name: "Ada Driver",
+            email: "ada@example.com",
+            onboarding_status: "active",
+            work_blocks: ["documents_in_review"],
+          },
+        };
+      return ready?.(path, options);
+    });
+
+    render(await DriverProfilePage());
+
+    expect(
+      screen.getByText("You can't take jobs right now: your new documents are being checked."),
+    ).toBeInTheDocument();
   });
 });
