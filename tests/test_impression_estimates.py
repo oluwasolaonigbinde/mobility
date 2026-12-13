@@ -201,7 +201,7 @@ def test_admin_estimate_uses_formula_components_and_is_idempotent(
     assert first.status_code == http_status.HTTP_200_OK
     data = first.json()
     assert data["status"] == "estimated"
-    assert data["formula_version"] == "impressions_v1"
+    assert data["formula_version"] == "impressions_v2"
     assert data["base_distance_impressions"] == "600.00"
     assert data["target_zone_impressions"] == "60.00"
     assert data["bonus_zone_impressions"] == "150.00"
@@ -544,3 +544,22 @@ def test_impression_endpoints_enforce_roles(db_client, db_sessionmaker) -> None:
         db_client.post(f"/api/v1/admin/trips/{trip.id}/estimate-impressions").status_code
         == http_status.HTTP_401_UNAUTHORIZED
     )
+
+
+@pytest.mark.parametrize(
+    "started_at, bucket, weight",
+    [
+        (datetime(2026, 5, 31, 4, 30, tzinfo=UTC), "morning", Decimal("1.0")),
+        (datetime(2026, 5, 31, 20, 30, tzinfo=UTC), "night", Decimal("0.7")),
+        (datetime(2026, 5, 31, 19, 30, tzinfo=UTC), "evening", Decimal("1.0")),
+        (datetime(2026, 5, 31, 3, 59, tzinfo=UTC), "night", Decimal("0.7")),
+    ],
+)
+def test_time_of_day_uses_the_nigeria_hour(started_at, bucket, weight) -> None:
+    """REQ-390 R-3 (D213): 05:30 in Lagos is morning, 21:30 in Lagos is night."""
+    from types import SimpleNamespace
+
+    from app.services.impressions import FIXED_ESTIMATE_FACTORS, time_bucket_and_weight
+
+    analytics = SimpleNamespace(started_at=started_at, first_ping_at=None)
+    assert time_bucket_and_weight(analytics, FIXED_ESTIMATE_FACTORS) == (bucket, weight)

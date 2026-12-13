@@ -372,7 +372,12 @@ def _creative_previews(campaign, paragraph):
             )
             content = [paragraph(creative["label"], "ReportNote"), image]
         else:
-            content = [paragraph(f"{creative['label']} - PDF artwork", "ReportNote")]
+            reason = (
+                "PDF artwork"
+                if creative.get("content_type") == "application/pdf"
+                else "picture too large to show here"
+            )
+            content = [paragraph(f"{creative['label']} - {reason}", "ReportNote")]
         link = creative.get("preview_path", "")
         try:
             parsed = urlsplit(link)

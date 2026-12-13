@@ -729,11 +729,19 @@ shows its confirmation. Built in `8c95d630` on master.
 A trip with no location for a fixed two hours ends automatically, keeps the
 miles received and pays only on received evidence (D143 / REQ-264; owner:
 "yes end after 2 hours with no gps"). Built in `5df44b39` on master.
+When a driver ends a trip and every location upload listed at End has reached
+the server, the server finishes the trip itself once the 10-minute closing
+window has passed, even if the app's final message never arrives. The server
+checks on its first five-minute sweep after the window, so an upload that
+arrives before that check still counts. A trip with
+an upload still missing at that point is not paid, as before (owner, 13 Dec
+2026; D202 / REQ-387).
 For daily-rate work, **each stop of up to
 5 minutes** (traffic, checkpoints, fuel) counts as driving, and a longer
 continuous stop adds no distance (D39b, D43d).
 
 **History:**
+- **2026-12-13** — Owner: the server finishes an ended trip whose listed uploads have all arrived once the 10-minute closing window has passed, without waiting for the app's final message; trips already waiting in that state are finished by the next sweep (REQ-387, D202). Previously only the app's final message could close such a trip, and if it never came the trip stayed open and unpaid.
 - **2026-12-12** — A second trip on the same day keeps the uploads that arrive after End: the "too late, pay already worked out" rule applies only to data that arrives after its own trip is closed (REQ-383, D201). Built in `b8b49d1c`.
 - **2026-12-12** — An upload refused in full no longer blocks a trip from closing (REQ-379, D196). Built in `82609556`.
 - **2026-12-02** — Owner: the real Android app is signed with one permanent key held by Expo in the client's account, with copies in GitHub secrets for builds (D179 / REQ-348). The PM tests the real app from a public download link. Previously the signing key was an open owner decision. Built in `668cf0ae`.
@@ -824,6 +832,27 @@ checked with the bank every hour, with no one pressing a button. When the
 bank gives a reason for a failed payment, Finance sees it on Failed payments.
 A bank transfer from a company for more than the amount owing is still
 refused; Finance returns the extra from the bank and no credit is kept.
+A payment Paystack reports as abandoned, blocked or rejected is a failed
+payment: Finance sees it on Failed payments with Retry, with Paystack's reason
+or "Paystack did not send it (abandoned)" (and likewise blocked or rejected).
+A payment waiting for a one-time code at Paystack stays "sending" until
+Paystack gives a final answer. Condition: before live payouts are switched on,
+the owner confirms in Paystack test mode that these three statuses are final
+(owner, 13 December 2026; D203, REQ-388).
+
+**Queued payments (owner, 13 December 2026; REQ-388):** when one payment in a
+Pay is stopped by a review flag and no send was ever attempted for it, only
+that payment goes back to To pay; the other payments are sent (D204). When a
+driver's bank account is replaced before a queued payment was ever sent, that
+payment goes back to To pay and the next Pay uses the new account; a new
+account the driver submitted waits for staff to check it first (D205). A
+payment already handed to the bank, or whose send had an unclear answer, is
+never changed or cancelled: it keeps the account it was paid to and waits for
+the bank's answer as before. The cut-off for a new bank account is the moment the
+system claims the payment to send it, just before it calls the bank; an account
+replaced after that claim does not change that payment. A Retry that is
+cancelled this way puts the original payment back on Failed payments, where
+Finance retries it again.
 
 **Paying by hand (client, via owner, 3 December 2026; D183, REQ-346 round
 3):** Finance pays drivers in one step from the To pay list, which holds pay
@@ -864,6 +893,9 @@ dashboard and statements show fees. Accepted work and the short-day calculation
 remain unchanged. Requested hardening: [REQ-036](requests.md), [REQ-040](requests.md).
 
 **History:**
+- **2026-12-13** — Owner (D205, REQ-388): a queued payment never sent goes back to To pay when the driver's bank account is replaced, and the next Pay uses the new account. Previously a late payment went to the old account.
+- **2026-12-13** — Owner (D204, REQ-388): a payment stopped by a review flag, never sent, goes back to To pay and the rest of its Pay is still sent. Previously one flagged payment held back every unsent payment of the same Pay.
+- **2026-12-13** — Owner (D203, REQ-388): a payment Paystack reports as abandoned, blocked or rejected is a failed payment with Retry, on condition the owner confirms in test mode that these statuses are final. Previously such a payment showed as sending for ever with the pay reserved.
 - **2026-12-07** — Owner (REQ-356): Pay states what it sends. The pop-up says how many separate payments go out when that is not one per driver, and the result names the drivers paid, the total and the separate payments. Previously the result counted payments as if they were drivers' pay ("86 payments" for two drivers); only the chosen drivers were ever paid. One payment is still sent for each pay entry with cash left after money owed back; whether to send one per driver is asked in [REQ-361](requests.md). Built in `fa21fedc`.
 - **2026-12-04** — Owner (D184, REQ-353): a payment the bank refuses stops instead of being re-sent every five minutes; unconfirmed payments are checked every hour; the bank's reason for a failure is stored and shown; overpayments stay refused with no credit. Before: a refused payment was retried without end, unconfirmed payments were checked only when Finance pressed "Check now", and Finance saw only "The bank returned it". Built in `c1d21c80`.
 - **2026-12-03** — Client, via owner (REQ-346 round 3, D183): one-step Pay and Retry replace payment runs on staff screens. Previously one admin prepared, reserved, approved and sent a payment run in four actions, each with a typed reason (D112), and a returned payment could be sent again only to a different bank account. Built in `e7627c9e`.
@@ -886,7 +918,7 @@ per-driver locks replace the system-wide fraud lock. An in-flight dispute reply
 defers the driver's automatic payment to a later run; held pay never becomes
 payable merely because a lock is busy. Built in `b62452ca` on master.
 
-**Current rule:** D114 retains only pay-changing flags (speed/stationary/gap/replay/exclusion/failed spot), open to confirmed/dismissed. Never auto-release flagged pay. Uploads that arrive after their own trip is closed (sealed or finally judged) apply before day pay calculation, otherwise audit/drop; an upload a trip's open End record is still waiting for is never dropped this way (D201); corrections remain explicit. D117 fixes seven-day target. Owner-approved 20 October 2026, REQ-210–218; implemented locally. See the REQ-210 verification receipt; full CI and merge remain pending.
+**Current rule:** D114 retains only pay-changing flags (speed/stationary/gap/replay/exclusion/failed spot), open to confirmed/dismissed. A speed flag is raised only from location points with reported accuracy of 75 m or better (D214). Never auto-release flagged pay. Uploads that arrive after their own trip is closed (sealed or finally judged) apply before day pay calculation, otherwise audit/drop; an upload a trip's open End record is still waiting for is never dropped this way (D201); corrections remain explicit. D117 fixes seven-day target. Owner-approved 20 October 2026, REQ-210–218; implemented locally. See the REQ-210 verification receipt; full CI and merge remain pending.
 
 **Flags after a campaign closes (owner, 8 December 2026; REQ-366, D190):** A
 trip flag on a cancelled or ended campaign stays in Compliance's review queue
@@ -901,6 +933,7 @@ seven-day review target and are never released automatically; unresolved cases
 escalate after day seven (Q22).
 
 **History:**
+- **2026-12-13** — Owner (pre-production audit, D214 / REQ-390): a speed flag counts only segments whose two points report 75 m accuracy or better, the limit pay already uses. Previously any two points implying more than 198 km/h raised it, whatever their accuracy, so one coarse fix (a tunnel, an indoor start) held the trip's pay.
 - **2026-12-08** — Owner (REQ-366, D190): trip flags on cancelled or ended campaigns stay queued and decidable. The 2 Dec rule (D182(k)) said they were not queued and a decision on them was refused; that was never built for trip flags and would have left their held pay undecided. Records only, nothing built.
 - **2026-11-03** — Delivery accepted on master. Built in `b62452ca`; full CI passed on `1a6d563f`. See the [acceptance evidence](../issues/testing/req271-ci-acceptance-2026-11-03.md).
 - **2026-10-20** — D117 supersedes operator provisioning and signed email receipts, using the client support number and fixed existing security values; REQ-216. The previous rule required a named approved operator and approval reference for live phone verification.
@@ -994,11 +1027,21 @@ Built locally in `f85ffbb8`; final integrated delivery review and merge remain p
 
 ### Advertiser reporting and privacy
 
-**Owner, 10 Nov 2026 - D160 / REQ-311:** Advertiser figures sum released closed Lagos-day cells. Closure requires the database clock at the next midnight, no active trip with last server batch receipt (or start) before that midnight, every ended trip finally incomplete or sealed with current-formula analytics computed at or after seal, and no active fraud hold. Every analytics status counts as final; payout status is ignored. Closed days with zero or at least three distinct cars release; the others are not_enough_cars, and unclosed days are not_ready. Only released days carry figures. Totals sum released days; any missing released-day views makes period views unavailable. Remove period/per-area distinct cars; Average cars per day is car-days divided by released days. Cars deployed remains assignment data. The single hidden-day note is Some days hidden.
+**Owner, 10 Nov 2026 - D160 / REQ-311:** Advertiser figures sum released closed Lagos-day cells. Closure requires the database clock at the next midnight, no active trip with last server batch receipt (or start) before that midnight, every ended trip finally incomplete or sealed with current-formula analytics computed at or after seal, and no open fraud flag on a trip that ended that day. A trip with a confirmed fraud flag is left out of every advertiser figure, so its day releases with the other cars' figures (D211). Every analytics status counts as final; payout status is ignored. Closed days with zero or at least three distinct cars release; the others are not_enough_cars, and unclosed days are not_ready. Only released days carry figures. Totals sum released days; any missing released-day views makes period views unavailable. Remove period/per-area distinct cars; Average cars per day is car-days divided by released days. Cars deployed remains assignment data. The single hidden-day note is Some days hidden.
 
 Areas sum complete Monday-Sunday weeks fully inside the range, labelled Full weeks only. All seven days must be closed; trips from released days are partitioned by exact touched-area set including touched none, and each nonempty partition needs three distinct cars. Retention gaps withhold per week. Area figures are trips and estimated views only. No cross-output reservation state. Whole-day windows only; scheduling/re-runs wait for closure and final/cancelled windows end after the terminal Lagos day. Dots use five-minute clock buckets and three-decimal coordinates after clipping, retaining delay, freshness and park-hide.
 
+**Owner, 13 Dec 2026 - D212 / REQ-390:** A report shows a picture of each artwork that fits the report's picture limits (20 MB and 20 megapixels per file, and the report's totals); larger artwork is listed as "<name> - picture too large to show here" with its Open artwork link. Artwork that is too large never stops a report. A report is still refused when a campaign has more than 64 artworks, when an artwork file no longer matches its stored size or checksum, or when an image cannot be read.
+
+**Owner, 13 Dec 2026 - D213 / REQ-390:** Estimated views use the Nigeria-time hour of the trip's start for the night factor (formula `impressions_v2`). Trips already estimated are estimated again under the new version; issued report files keep their numbers. Pay does not use estimated views.
+
 **History - 10 Nov 2026:** Supersedes D105/D107 threshold-only composition, amends D118 partial-today/cars and D124/D138/D145 dot precision. Threshold stays three. This is D56 technical differencing restoration only, conditional on verification; legal gates stay open. No frozen released cells. Old issued bytes retain numbers; queued reports at renderer upgrade may fail. Built in `9dc5c857`.
+
+**History - 13 Dec 2026:** Owner (pre-production audit, D211 / REQ-390): only an open fraud flag hides a day; a confirmed flag leaves just that trip out of the figures, and a weekly or final report checks its days are ready under the same lock that freezes its figures. Previously any open or confirmed flag hid the day for ever, which also stopped every later weekly and final report of that campaign.
+
+**History - 13 Dec 2026:** Owner (pre-production audit, D213 / REQ-390): the night factor of estimated views takes the trip's start hour in Nigeria time. Previously it took the UTC hour (`impressions_v1`), so a trip starting 05:00 to 05:59 Nigeria time counted as night and one starting 21:00 to 21:59 as evening.
+
+**History - 13 Dec 2026:** Owner (pre-production audit, D212 / REQ-390): artwork too large to preview is listed without its picture and the report is still made. Previously one image over 20 MB or 20 megapixels, or artwork over the report's totals (32 MB of files, 40 megapixels), stopped the report, and a scheduled report retried every five minutes, holding up every later weekly and final report.
 
 **20 October pilot additions (D121–124 / REQ-222–225):** Campaign assets show
 the current thumbnail, upload date, approval status and rejection reason,

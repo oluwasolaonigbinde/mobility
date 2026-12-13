@@ -243,10 +243,13 @@ async def seal_ended_trips_job(ctx: dict[str, Any]) -> dict[str, Any]:
     started = time.monotonic()
     marked_ids: list[UUID] = []
     failed_ids: list[UUID] = []
+    completed_ids: list[UUID] = []
     marking_error: Exception | None = None
     async with sessionmaker() as session:
         try:
-            marked_ids = await seal_due_trips(session, settings=settings, failed_ids=failed_ids)
+            marked_ids = await seal_due_trips(
+                session, settings=settings, failed_ids=failed_ids, sealed_ids=completed_ids
+            )
             await session.commit()
         except Exception as exc:
             await session.rollback()
@@ -258,12 +261,15 @@ async def seal_ended_trips_job(ctx: dict[str, Any]) -> dict[str, Any]:
             # Nothing was saved. Auto-end still gets its turn below, then the
             # run fails with this error.
             marked_ids = []
+            completed_ids = []
             marking_error = exc
     sealed, enqueued = await _auto_end_inactive_trips(ctx)
     duration_ms = int((time.monotonic() - started) * 1000)
     logger.info(
-        "job=seal_ended_trips marked=%d failed=%d sealed=%d enqueued=%d duration_ms=%d",
+        "job=seal_ended_trips marked=%d completed=%d failed=%d sealed=%d enqueued=%d "
+        "duration_ms=%d",
         len(marked_ids),
+        len(completed_ids),
         len(failed_ids),
         sealed,
         enqueued,
@@ -273,6 +279,7 @@ async def seal_ended_trips_job(ctx: dict[str, Any]) -> dict[str, Any]:
         raise marking_error
     return {
         "marked": len(marked_ids),
+        "completed": len(completed_ids),
         "failed": len(failed_ids),
         "sealed": sealed,
         "enqueued": enqueued,

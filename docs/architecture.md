@@ -153,7 +153,7 @@ Every endpoint obeys all of these.
    replay returns the recorded batch. Apply the same pattern to any new
    retry-prone write.
 8. **Versioned computation.** Analytics, views, fraud and pay stamp a
-   `formula_version` (`route_analytics_v1`, `impressions_v1`,
+   `formula_version` (`route_analytics_v1`, `impressions_v2`,
    `fraud_assessment_v1`, `exposure_v1`, `payout_v4`). Changing a formula
    bumps its version; frozen history is never rescored.
 9. **Audit trail.** By default every mutation writes `audit_events` through
@@ -469,9 +469,15 @@ feature is missing, add a row.
   Each pay entry with cash left after recovery is its own line and bank
   transfer, so the eligible rows report `payment_count` and the Pay/Retry
   answer reports `driver_count` beside `line_count` (REQ-356).
+  The last check before a send covers that payment's money rules only; a
+  line with no send attempt whose trip is held (any flag, for an automatic
+  run) is cancelled back to To pay at send time (D204), and so is one whose
+  account version is no longer the payee's newest, read under the payee lock
+  after the ledger lock (D205).
 - **Refused and unconfirmed payments (D184).** A refusal is not resent; it ends
   after the provider confirms no transfer exists. An hourly job checks
-  payments still sending. Failure reasons are stored.
+  payments still sending. Failure reasons are stored. Paystack `abandoned`,
+  `blocked` and `rejected` count as failed; `otp` and `pending` do not (D203).
 - **Automatic payouts (D39(c), D40, D111).** A disabled system actor prepares
   and approves runs on a fixed daily cadence under a Pause control. A run
   stops if its preparer or approver loses Finance before it is sent. It takes
@@ -496,7 +502,7 @@ feature is missing, add a row.
 
 - **Hold and review (D5, RM8).** Every sealed trip converges on one current
   versioned assessment (`pending | clean | flagged | error`). Flags move
-  `open → acknowledged → confirmed | dismissed`; one shared `hold_active`
+  `open → confirmed | dismissed`; one shared `hold_active`
   predicate governs every money consumer. Route-replay regrouping never
   removes an unresolved hold. Drivers see sanitized reasons and can dispute.
 - **Copied routes (RM9 software part).** MNY-09A detects identical and
@@ -580,8 +586,10 @@ feature is missing, add a row.
   records the output.
 - **Released days (D160).** Figures come only from closed Africa/Lagos days
   with zero or at least three distinct cars; area figures use complete weeks
-  with three cars per touched-area partition. Missing authority stays
-  unavailable. No driver identity, raw route or precise location reaches an
+  with three cars per touched-area partition. Only an open fraud flag keeps
+  its day closed; a trip with a confirmed flag is left out of every advertiser
+  figure (D211). Weekly and final reports check readiness after the snapshot
+  lock. Missing authority stays unavailable. No driver identity, raw route or precise location reaches an
   advertiser.
 - **Live dots (D138/D145/D160).** Anonymous delayed positions (at least 15
   minutes old), inside the target area and outside exclusions, latest per car,
@@ -620,8 +628,9 @@ feature is missing, add a row.
 contract (D15, D16, D25, D142, D143).
 
 - **Trip lifecycle.** `active → ended → sealed`; only sealed trips start
-  money. Protocol-v2 trips seal only on exact reconcile of the immutable,
-  ordered content manifest and signed receipts. An upload that counts
+  money. Protocol-v2 trips seal only on the exact check of the immutable,
+  ordered content manifest and signed receipts, run when the app reconciles
+  or by the server when the closing window ends (D202). An upload that counts
   towards the End record (scope `manifest`) always gets a signed receipt,
   including when no point is accepted, so a refused upload never blocks the
   seal (D196). The server auto-ends a trip two hours after the last batch

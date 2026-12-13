@@ -23,7 +23,7 @@ from app.models.impression import ImpressionEstimate
 from app.models.organization import AdvertiserOrganization, OrganizationMembership
 from app.models.payout import EarningsLedgerEntry, PayoutCalculation
 from app.models.trip import TripSession
-from app.models.trip_analytics import FraudFlag, TripAnalytics
+from app.models.trip_analytics import FraudFlag, FraudFlagStatus, TripAnalytics
 
 DISCLOSURE_ROUTE_INVENTORY = frozenset(
     {
@@ -429,7 +429,7 @@ def area_week_figures(trips, cells_by_zone, estimates):
 
 
 async def blocked_days(session, *, campaign_id, start, end, now):
-    from app.services.fraud_holds import fraud_hold_active_clause
+    """D211: only an open flag hides its day; a confirmed trip is left out of the cohort."""
     from app.services.trips import _last_location_at
 
     active = list(
@@ -447,7 +447,7 @@ async def blocked_days(session, *, campaign_id, start, end, now):
                 TripSession.campaign_id == campaign_id,
                 TripSession.ended_at >= start,
                 TripSession.ended_at < end,
-                fraud_hold_active_clause(),
+                FraudFlag.status == FraudFlagStatus.OPEN.value,
             )
         )
     )
