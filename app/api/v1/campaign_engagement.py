@@ -39,7 +39,11 @@ CREATIVE = "/advertiser/campaigns/{campaign_id}/creatives/{creative_id}"
 
 
 async def get_qr_limiter(settings: SettingsDependency):
-    redis = Redis.from_url(settings.redis_url) if settings.redis_url else None
+    redis = (
+        Redis.from_url(settings.redis_url, socket_connect_timeout=2, socket_timeout=2)
+        if settings.redis_url
+        else None
+    )
     try:
         yield QRRateLimiter(redis)
     finally:

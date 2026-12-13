@@ -362,7 +362,9 @@ def build_login_rate_limiter(settings: Settings) -> LoginRateLimiter:
     existing = _limiters.get(key)
     if existing is not None:
         return existing
-    redis = Redis.from_url(settings.redis_url, decode_responses=True)
+    redis = Redis.from_url(
+        settings.redis_url, decode_responses=True, socket_connect_timeout=2, socket_timeout=2
+    )
     limiter = RedisLoginRateLimiter(redis, settings)
     _limiters[key] = limiter
     return limiter
@@ -385,7 +387,9 @@ def build_registration_rate_limiter(settings: Settings) -> RegistrationRateLimit
     if existing is not None:
         return existing
     try:
-        redis = Redis.from_url(settings.redis_url, decode_responses=True)
+        redis = Redis.from_url(
+            settings.redis_url, decode_responses=True, socket_connect_timeout=2, socket_timeout=2
+        )
         limiter = RedisRegistrationRateLimiter(redis, settings)
     except (RedisError, TypeError, ValueError) as exc:
         logger.warning("Driver registration rate limiter configuration unavailable: %s", exc)

@@ -170,6 +170,24 @@ def test_invalid_configured_origin_never_produces_a_printable_code(
     assert response.json()["error"]["code"] == "QR_ORIGIN_UNAVAILABLE"
 
 
+def test_qr_limiter_gives_up_on_a_hung_redis():
+    """REQ-385 S6: a hung Redis fails the QR limiter closed within two seconds."""
+    from app.core.config import Settings
+
+    async def connection_kwargs() -> dict:
+        dependency = get_qr_limiter(Settings(redis_url="redis://127.0.0.1:9/0"))
+        limiter = await anext(dependency)
+        try:
+            assert limiter.redis is not None
+            return dict(limiter.redis.connection_pool.connection_kwargs)
+        finally:
+            await dependency.aclose()
+
+    kwargs = asyncio.run(connection_kwargs())
+    assert kwargs["socket_connect_timeout"] == 2
+    assert kwargs["socket_timeout"] == 2
+
+
 def test_rate_limit_outage_unknown_and_tampered_stored_url_fail_closed(
     db_client, db_sessionmaker, qr_graph
 ):
