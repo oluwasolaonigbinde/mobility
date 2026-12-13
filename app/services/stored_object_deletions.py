@@ -1,5 +1,6 @@
 import hashlib
 import json
+import logging
 from datetime import UTC, datetime
 from uuid import UUID
 
@@ -32,6 +33,9 @@ from app.models.stored_file import (
     UploadIntentStatus,
 )
 from app.services.audit import create_audit_event
+from app.services.unexpected_errors import report_unexpected
+
+logger = logging.getLogger(__name__)
 
 _TERMINAL_KYC_STATUSES = {
     KycSubmissionStatus.REJECTED.value,
@@ -402,13 +406,25 @@ async def process_stored_object_deletions(
     *,
     storage: StorageProvider,
     limit: int,
+    failed_ids: list[UUID] | None = None,
 ) -> int:
+    """Work through the deletion queue, one row per transaction.
+
+    A row is looked at once per run at most. A row that fails is rolled back
+    to its last commit (a provider deletion receipt already recorded is kept),
+    added to `failed_ids` when the caller passes a list, and tried again by
+    the next run; the rows after it are still processed. Each error code is
+    reported once per run, so a storage outage is one report and not one per
+    file. Returns the completions that were committed."""
     completed = 0
+    seen: set[UUID] = set()
+    reported: set[str] = set()
     for _ in range(limit):
         async with sessionmaker() as session:
             intent = await session.scalar(
                 select(StoredObjectDeletion)
                 .where(
+                    StoredObjectDeletion.id.not_in(seen),
                     StoredObjectDeletion.state.in_(
                         [
                             StoredObjectDeletionState.PENDING.value,
@@ -452,13 +468,46 @@ async def process_stored_object_deletions(
             )
             if intent is None:
                 break
-            await delete_stored_object(session, intent=intent, storage=storage)
-            intent = await session.scalar(
-                select(StoredObjectDeletion)
-                .where(StoredObjectDeletion.id == intent.id)
-                .with_for_update()
-            )
-            if intent is not None and await finalize_stored_object_deletion(session, intent=intent):
-                completed += 1
-            await session.commit()
+            intent_id = intent.id
+            seen.add(intent_id)
+            try:
+                await delete_stored_object(session, intent=intent, storage=storage)
+                # The receipt commit released the row: read it again as it is
+                # now, under its lock.
+                intent = await session.scalar(
+                    select(StoredObjectDeletion)
+                    .where(StoredObjectDeletion.id == intent_id)
+                    .with_for_update()
+                    .execution_options(populate_existing=True)
+                )
+                finalized = (
+                    intent is not None
+                    # Completed meanwhile by another worker: nothing left to do.
+                    and intent.state != StoredObjectDeletionState.COMPLETED.value
+                    and await finalize_stored_object_deletion(session, intent=intent)
+                )
+                await session.commit()
+            except Exception as exc:
+                await session.rollback()
+                error_code = exc.code if isinstance(exc, AppError) else type(exc).__name__
+                logger.warning(
+                    "job=recover_stored_object_deletions deletion_id=%s outcome=failed "
+                    "error_code=%s",
+                    intent_id,
+                    error_code,
+                )
+                if error_code not in reported:
+                    reported.add(error_code)
+                    # A retired agreement still needed elsewhere is kept, and
+                    # its row waits for ever: a refusal someone must look at.
+                    report_unexpected(
+                        exc,
+                        expected_codes=frozenset()
+                        if error_code == "FILE_RETIREMENT_REFERENCED"
+                        else None,
+                    )
+                if failed_ids is not None:
+                    failed_ids.append(intent_id)
+                continue
+            completed += finalized
     return completed

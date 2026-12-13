@@ -386,23 +386,32 @@ def test_file_kyc_worker_runs_with_fixed_policy(db_sessionmaker, settings, monke
 def test_assignment_expiry_worker_commits_bounded_sweep(
     db_sessionmaker, settings, monkeypatch
 ) -> None:
-    calls = 0
+    due = [uuid4(), uuid4(), uuid4()]
+    sessions: list[object] = []
+    expired: list[object] = []
 
-    async def fake_sweep(session):
-        nonlocal calls
-        calls += 1
-        assert session is not None
-        return 3
+    async def fake_due(session):
+        sessions.append(session)
+        return due
 
-    monkeypatch.setattr(campaign_assignment_jobs, "expire_due_assignment_offers", fake_sweep)
+    async def fake_expire(session, assignment_id):
+        sessions.append(session)
+        expired.append(assignment_id)
+        return assignment_id != due[1]
+
+    monkeypatch.setattr(campaign_assignment_jobs, "due_assignment_offer_ids", fake_due)
+    monkeypatch.setattr(campaign_assignment_jobs, "expire_assignment_offer", fake_expire)
     result = asyncio.run(
         campaign_assignment_jobs.sweep_campaign_assignment_expiries(
             make_ctx(db_sessionmaker, settings)
         )
     )
 
-    assert calls == 1
-    assert result["expired"] == 3
+    assert expired == due
+    # One short session for the ids, then a fresh one for each offer.
+    assert len({id(session) for session in sessions}) == 4
+    assert result["expired"] == 2
+    assert (result["busy"], result["failed"]) == (0, 0)
     assert result["duration_seconds"] >= 0
 
 

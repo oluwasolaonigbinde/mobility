@@ -19,6 +19,7 @@ from app.services.trip_processing import (
     seal_due_trips,
 )
 from app.services.trips import auto_end_inactive_trip, find_trips_to_auto_end, utc_now
+from app.services.unexpected_errors import report_unexpected
 
 logger = logging.getLogger(__name__)
 SWEEP_CURSOR_KEY = "worker:trip-processing:sweep-cursor:v1"
@@ -240,9 +241,12 @@ async def seal_ended_trips_job(ctx: dict[str, Any]) -> dict[str, Any]:
     settings = ctx["settings"]
     sessionmaker = ctx["sessionmaker"]
     started = time.monotonic()
+    marked_ids: list[UUID] = []
+    failed_ids: list[UUID] = []
+    marking_error: Exception | None = None
     async with sessionmaker() as session:
         try:
-            marked_ids = await seal_due_trips(session, settings=settings)
+            marked_ids = await seal_due_trips(session, settings=settings, failed_ids=failed_ids)
             await session.commit()
         except Exception as exc:
             await session.rollback()
@@ -251,18 +255,25 @@ async def seal_ended_trips_job(ctx: dict[str, Any]) -> dict[str, Any]:
                 type(exc).__name__,
             )
             capture_exception(exc)
-            raise
+            # Nothing was saved. Auto-end still gets its turn below, then the
+            # run fails with this error.
+            marked_ids = []
+            marking_error = exc
     sealed, enqueued = await _auto_end_inactive_trips(ctx)
     duration_ms = int((time.monotonic() - started) * 1000)
     logger.info(
-        "job=seal_ended_trips marked=%d sealed=%d enqueued=%d duration_ms=%d",
+        "job=seal_ended_trips marked=%d failed=%d sealed=%d enqueued=%d duration_ms=%d",
         len(marked_ids),
+        len(failed_ids),
         sealed,
         enqueued,
         duration_ms,
     )
+    if marking_error is not None:
+        raise marking_error
     return {
         "marked": len(marked_ids),
+        "failed": len(failed_ids),
         "sealed": sealed,
         "enqueued": enqueued,
         "duration_ms": duration_ms,
@@ -289,7 +300,7 @@ async def _auto_end_inactive_trips(ctx: dict[str, Any]) -> tuple[int, int]:
                 await session.commit()
             except DBAPIError as exc:
                 await session.rollback()
-                if database_sqlstate(exc) in {"40P01", "40001"}:
+                if database_sqlstate(exc) in {"40P01", "40001", LOCK_NOT_AVAILABLE}:
                     # Lock contention: the next sweep picks this trip up again.
                     continue
                 logger.exception(
@@ -297,7 +308,7 @@ async def _auto_end_inactive_trips(ctx: dict[str, Any]) -> tuple[int, int]:
                     trip_id,
                     type(exc).__name__,
                 )
-                capture_exception(exc)
+                report_unexpected(exc)
                 continue
             except Exception as exc:
                 await session.rollback()

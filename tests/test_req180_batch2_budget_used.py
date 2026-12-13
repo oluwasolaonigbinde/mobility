@@ -193,8 +193,10 @@ def test_cancelled_campaigns_keep_a_truthful_booked_amount_and_no_repeat_notices
                 .where(Notification.type_key.in_(BUDGET_NOTICE_TYPES))
             )
             await _staff_cancel(session, admin=admin, campaign=running)
+            # The sweep works in its own transactions: save the set-up first.
+            await session.commit()
             for _ in range(2):
-                await budget.sweep_campaign_budgets(session)
+                await budget.sweep_campaign_budgets(db_sessionmaker)
             assert (
                 await session.scalar(
                     select(func.count())

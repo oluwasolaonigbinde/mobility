@@ -3,10 +3,13 @@ from collections.abc import AsyncIterable
 from uuid import UUID, uuid4
 
 import pytest
+from asyncpg.exceptions import LockNotAvailableError
 from conftest import auth_headers, create_test_organization, create_test_user
 from sqlalchemy import func, select
+from sqlalchemy.exc import DBAPIError
 from test_stored_files import PASSWORD, FakeStorageProvider, upload_payload
 
+import app.services.unexpected_errors as unexpected_errors
 from app.adapters.scanner import MalwareScanResult, ScannerUnavailable
 from app.adapters.storage import ObjectMetadata
 from app.api.v1.dependencies import get_storage_provider
@@ -357,11 +360,71 @@ def test_scan_worker_selects_and_commits_pending_file(
         )
     )
 
-    assert result == {"selected": 1, "clean": 1, "unsafe": 0, "failed": 0}
+    assert result == {"selected": 1, "clean": 1, "unsafe": 0, "failed": 0, "busy": 0}
 
     async def inspect() -> None:
         async with db_sessionmaker() as session:
             file = await session.get(StoredFile, UUID(stored["id"]))
             assert file is not None and file.scan_status == FileScanStatus.CLEAN
+
+    asyncio.run(inspect())
+
+
+@pytest.mark.parametrize(
+    ("error", "counted", "reported"),
+    [
+        (RuntimeError("bug"), "failed", 1),
+        (DBAPIError("select 1", {}, LockNotAvailableError()), "busy", 0),
+    ],
+)
+def test_scan_worker_isolates_a_file_that_fails_unexpectedly(
+    db_client, db_sessionmaker, settings, file_boundaries, monkeypatch, error, counted, reported
+) -> None:
+    """REQ-382: the oldest file failing outside the handled scanner and storage
+    outcomes is rolled back, counted and reported (unless it is lock
+    contention); the file behind it is still scanned in the same run."""
+    storage, scanner = file_boundaries
+    older_owner, _ = advertiser_with_org(db_sessionmaker, "scan-older@example.com")
+    newer_owner, _ = advertiser_with_org(db_sessionmaker, "scan-newer@example.com")
+    older = UUID(confirm_png(db_client, storage, older_owner.email)["id"])
+    newer = UUID(confirm_png(db_client, storage, newer_owner.email)["id"])
+    monkeypatch.setattr(file_scanning_jobs, "build_storage_provider", lambda _settings: storage)
+    monkeypatch.setattr(file_scanning_jobs, "build_malware_scanner", lambda _settings: scanner)
+    captured: list[Exception] = []
+    monkeypatch.setattr(unexpected_errors, "capture_exception", captured.append)
+
+    async def scan(session, *, file_id, storage, scanner):
+        outcome = await scan_stored_file(session, file_id=file_id, storage=storage, scanner=scanner)
+        if file_id == older:
+            # The attempt and its audit row are written, then the scan fails.
+            await session.flush()
+            raise error
+        return outcome
+
+    monkeypatch.setattr(file_scanning_jobs, "scan_stored_file", scan)
+    result = asyncio.run(
+        file_scanning_jobs.scan_pending_files(
+            {"settings": settings, "sessionmaker": db_sessionmaker}
+        )
+    )
+
+    expected = {"selected": 2, "clean": 1, "unsafe": 0, "failed": 0, "busy": 0}
+    assert result == {**expected, counted: 1}
+    assert captured == [error] * reported
+
+    async def inspect() -> None:
+        async with db_sessionmaker() as session:
+            failed = await session.get(StoredFile, older)
+            assert failed is not None and failed.scan_status == FileScanStatus.PENDING
+            assert failed.scan_attempts == 0
+            scanned = await session.get(StoredFile, newer)
+            assert scanned is not None and scanned.scan_status == FileScanStatus.CLEAN
+            assert (
+                await session.scalars(
+                    select(AuditEvent.entity_id).where(
+                        AuditEvent.action == "stored_file.scan_completed"
+                    )
+                )
+            ).all() == [str(newer)]
 
     asyncio.run(inspect())

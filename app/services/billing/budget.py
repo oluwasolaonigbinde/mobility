@@ -5,6 +5,7 @@ import logging
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from decimal import Decimal
+from typing import Any
 from uuid import UUID
 
 from sqlalchemy import select
@@ -267,31 +268,45 @@ async def resume_campaign_after_budget_pause(
     return transition
 
 
-async def sweep_campaign_budgets(session: AsyncSession) -> list[BudgetCheck]:
-    campaign_ids = list(
-        await session.scalars(
-            select(Campaign.id)
-            .where(
-                Campaign.budget_amount > 0,
+async def sweep_campaign_budgets(
+    sessionmaker: Any, *, failed_ids: list[UUID] | None = None
+) -> list[BudgetCheck]:
+    """Check every budgeted campaign, each in its own transaction.
+
+    A campaign's lock is released at its own commit, so the sweep never holds
+    more than one. A campaign that fails is rolled back, reported and added to
+    `failed_ids` when the caller passes a list, and the next run checks it
+    again; only committed checks are returned."""
+    async with sessionmaker() as session:
+        campaign_ids = list(
+            await session.scalars(
+                select(Campaign.id)
+                .where(
+                    Campaign.budget_amount > 0,
+                )
+                .order_by(Campaign.id)
             )
-            .order_by(Campaign.id)
         )
-    )
     checks = []
     for campaign_id in campaign_ids:
-        try:
-            async with session.begin_nested():
+        async with sessionmaker() as session:
+            try:
                 check = await enforce_campaign_budget(session, campaign_id=campaign_id)
-            if check is not None:
-                checks.append(check)
-        except Exception as exc:
-            # Warning, not error: the report below is the one Sentry event.
-            logger.warning(
-                "budget_campaign_check_failed",
-                extra={
-                    "campaign_id": str(campaign_id),
-                    "error_code": exc.code if isinstance(exc, AppError) else type(exc).__name__,
-                },
-            )
-            report_unexpected(exc)
+                await session.commit()
+            except Exception as exc:
+                await session.rollback()
+                # Warning, not error: the report below is the one Sentry event.
+                logger.warning(
+                    "budget_campaign_check_failed",
+                    extra={
+                        "campaign_id": str(campaign_id),
+                        "error_code": exc.code if isinstance(exc, AppError) else type(exc).__name__,
+                    },
+                )
+                report_unexpected(exc)
+                if failed_ids is not None:
+                    failed_ids.append(campaign_id)
+                continue
+        if check is not None:
+            checks.append(check)
     return checks

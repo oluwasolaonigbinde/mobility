@@ -4,26 +4,48 @@ automatic start of ready jobs."""
 from time import monotonic
 from typing import Any
 
+from app.core.errors import LOCK_NOT_AVAILABLE
+from app.db.integrity import database_sqlstate
 from app.services.campaign_assignments import (
-    expire_due_assignment_offers,
+    due_assignment_offer_ids,
+    expire_assignment_offer,
     start_ready_assignments,
 )
+from app.services.unexpected_errors import report_unexpected
 
 
 async def sweep_campaign_assignment_expiries(ctx: dict[str, Any]) -> dict[str, int | float]:
-    """Expire due offers in one bounded, retry-safe worker transaction."""
+    """Expire due offers, each in its own transaction.
+
+    One offer that fails or waits on a lock is rolled back, counted and
+    reported, and the next run tries it again; the others still expire. An
+    offer counts as expired only after its commit, and every transition is
+    idempotent."""
     started = monotonic()
     sessionmaker = ctx["sessionmaker"]
-    expired = 0
-    try:
+    expired = busy = failed = 0
+    async with sessionmaker() as session:
+        assignment_ids = await due_assignment_offer_ids(session)
+    for assignment_id in assignment_ids:
         async with sessionmaker() as session:
-            expired = await expire_due_assignment_offers(session)
-            await session.commit()
-    except Exception:
-        # The worker framework retries the failed run; the transaction is
-        # rolled back by the session context and every transition is idempotent.
-        raise
-    return {"expired": expired, "duration_seconds": monotonic() - started}
+            try:
+                changed = await expire_assignment_offer(session, assignment_id)
+                await session.commit()
+            except Exception as exc:
+                await session.rollback()
+                if database_sqlstate(exc) == LOCK_NOT_AVAILABLE:
+                    busy += 1
+                else:
+                    failed += 1
+                report_unexpected(exc)
+                continue
+            expired += changed
+    return {
+        "expired": expired,
+        "busy": busy,
+        "failed": failed,
+        "duration_seconds": monotonic() - started,
+    }
 
 
 async def sweep_ready_assignment_starts(ctx: dict[str, Any]) -> dict[str, int | float]:

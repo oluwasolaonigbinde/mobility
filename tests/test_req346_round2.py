@@ -7,6 +7,8 @@ from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from uuid import UUID, uuid4
 
+import pytest
+from asyncpg.exceptions import LockNotAvailableError
 from conftest import (
     auth_headers,
     create_test_campaign,
@@ -19,6 +21,7 @@ from conftest import (
     fetch_user_by_email,
 )
 from sqlalchemy import func, select, update
+from sqlalchemy.exc import DBAPIError
 from test_campaign_assignments import PASSWORD, assignment_payload, create_assignment_ready_graph
 from test_installation_evidence import evidence_payload
 from test_receipt_allocations import _accepted_terms
@@ -601,7 +604,7 @@ def test_jobs_start_automatically_once_and_a_blocked_start_leaves_nothing(
     assert listed() == 1
     # Not funded: the attempt is refused and rolls back fully.
     blocked = asyncio.run(start_ready_assignments(maker, settings=settings))
-    assert blocked == {"started": 0, "blocked": 1}
+    assert blocked == {"started": 0, "blocked": 1, "busy": 0, "failed": 0}
     assert asyncio.run(state()) == ("accepted", 0)
     assert listed() == 1
 
@@ -641,6 +644,8 @@ def test_jobs_start_automatically_once_and_a_blocked_start_leaves_nothing(
     assert asyncio.run(start_ready_assignments(maker, settings=settings)) == {
         "started": 0,
         "blocked": 0,
+        "busy": 0,
+        "failed": 0,
     }
     assert asyncio.run(state()) == ("active", 1)
     assert listed() == 0
@@ -722,6 +727,8 @@ def test_sweep_checks_the_login_and_the_latest_approved_photos_then_starts_once(
     assert asyncio.run(start_ready_assignments(maker, settings=settings)) == {
         "started": 0,
         "blocked": 1,
+        "busy": 0,
+        "failed": 0,
     }
     assert asyncio.run(state()) == ("accepted", 0, 0)
     assert _jobs_to_start(client, job.operations) == 1
@@ -730,11 +737,15 @@ def test_sweep_checks_the_login_and_the_latest_approved_photos_then_starts_once(
     assert asyncio.run(start_ready_assignments(maker, settings=settings)) == {
         "started": 1,
         "blocked": 0,
+        "busy": 0,
+        "failed": 0,
     }
     assert asyncio.run(state()) == ("active", 1, 1)
     assert asyncio.run(start_ready_assignments(maker, settings=settings)) == {
         "started": 0,
         "blocked": 0,
+        "busy": 0,
+        "failed": 0,
     }
     assert asyncio.run(state()) == ("active", 1, 1)
     assert _jobs_to_start(client, job.operations) == 0
@@ -758,11 +769,15 @@ def test_sweep_pages_past_blocked_jobs_within_its_bound(
     assert asyncio.run(start_ready_assignments(maker, settings=settings)) == {
         "started": 0,
         "blocked": 1,
+        "busy": 0,
+        "failed": 0,
     }
     monkeypatch.setattr(campaign_assignments, "_SWEEP_MAX_ATTEMPTS", 10)
     assert asyncio.run(start_ready_assignments(maker, settings=settings)) == {
         "started": 1,
         "blocked": 1,
+        "busy": 0,
+        "failed": 0,
     }
 
     async def statuses() -> list[str]:
@@ -773,6 +788,94 @@ def test_sweep_pages_past_blocked_jobs_within_its_bound(
             ]
 
     assert asyncio.run(statuses()) == ["accepted", "active"]
+
+
+def _two_ready_jobs(client, maker):
+    older = _approved_job(client, maker, tag="-old", plate="OLD-111")
+    newer = _approved_job(client, maker, tag="-new", plate="NEW-222")
+    for job in (older, newer):
+        _start_campaign_now(maker, job.campaign)
+        _fund(maker, campaign=job.campaign, admin=job.admin, owner=job.owner, now=job.now)
+    return older, newer
+
+
+def _job_statuses(maker, *jobs) -> list[str]:
+    async def read() -> list[str]:
+        async with maker() as session:
+            return [
+                (await session.get(CampaignAssignment, job.assignment_id)).status for job in jobs
+            ]
+
+    return asyncio.run(read())
+
+
+@pytest.mark.parametrize(
+    ("error", "counted", "reported"),
+    [
+        (RuntimeError("bug"), "failed", 1),
+        (DBAPIError("select 1", {}, LockNotAvailableError()), "busy", 0),
+    ],
+)
+def test_sweep_isolates_a_job_that_fails_unexpectedly(
+    db_client, db_sessionmaker, settings, monkeypatch, error, counted, reported
+) -> None:
+    """REQ-382: an older job that raises something other than a refusal does
+    not stop a newer ready job starting in the same run; it is counted, and
+    reported unless it is lock contention."""
+    from app.services import campaign_assignments, unexpected_errors
+
+    client, maker = db_client, db_sessionmaker
+    older, newer = _two_ready_jobs(client, maker)
+    captured: list[Exception] = []
+    monkeypatch.setattr(unexpected_errors, "capture_exception", captured.append)
+    real_start = campaign_assignments.start_ready_assignment
+
+    async def start(session, *, assignment_id, settings=None):
+        if assignment_id == older.assignment_id:
+            raise error
+        return await real_start(session, assignment_id=assignment_id, settings=settings)
+
+    monkeypatch.setattr(campaign_assignments, "start_ready_assignment", start)
+    expected = {"started": 1, "blocked": 0, "busy": 0, "failed": 0, counted: 1}
+    assert asyncio.run(start_ready_assignments(maker, settings=settings)) == expected
+    assert _job_statuses(maker, older, newer) == ["accepted", "active"]
+    assert captured == [error] * reported
+
+
+def test_sweep_isolates_a_job_whose_commit_fails(
+    db_client, db_sessionmaker, settings, monkeypatch
+) -> None:
+    """REQ-382: a start whose commit fails is rolled back, counted as failed
+    and not as started, and the next ready job still starts."""
+    from app.services import campaign_assignments, unexpected_errors
+
+    client, maker = db_client, db_sessionmaker
+    older, newer = _two_ready_jobs(client, maker)
+    captured: list[Exception] = []
+    monkeypatch.setattr(unexpected_errors, "capture_exception", captured.append)
+    real_start = campaign_assignments.start_ready_assignment
+    error = RuntimeError("commit failed")
+
+    async def start(session, *, assignment_id, settings=None):
+        result = await real_start(session, assignment_id=assignment_id, settings=settings)
+        if assignment_id == older.assignment_id:
+            assert result is not None
+
+            async def commit() -> None:
+                raise error
+
+            monkeypatch.setattr(session, "commit", commit)
+        return result
+
+    monkeypatch.setattr(campaign_assignments, "start_ready_assignment", start)
+    assert asyncio.run(start_ready_assignments(maker, settings=settings)) == {
+        "started": 1,
+        "blocked": 0,
+        "busy": 0,
+        "failed": 1,
+    }
+    assert _job_statuses(maker, older, newer) == ["accepted", "active"]
+    assert captured == [error]
 
 
 def _seed_rows(maker, rows) -> None:
@@ -1296,9 +1399,9 @@ def test_seeded_running_campaigns_get_the_review_a_job_start_needs(db_sessionmak
 def test_car_approval_expiry_reaches_a_driver_without_an_application(db_sessionmaker) -> None:
     """Re-check 4: the expiry sweep decides on the profile when the driver has
     no application, as the manual car review does."""
+    from app.jobs.vehicle_approvals import sweep_vehicle_approval_expiries
     from app.models.kyc import VehicleEvidenceReviewDecision, VehicleEvidenceSubmission
     from app.models.vehicle import Vehicle
-    from app.services.vehicle_onboarding import expire_due_vehicle_approvals
 
     maker = db_sessionmaker
     admin, _, _, profile, car = create_assignment_ready_graph(maker)
@@ -1317,8 +1420,7 @@ def test_car_approval_expiry_reaches_a_driver_without_an_application(db_sessionm
                 )
                 == 0
             )
-            expired = await expire_due_vehicle_approvals(session)
-            await session.commit()
+        expired = (await sweep_vehicle_approval_expiries({"sessionmaker": maker}))["expired"]
         async with maker() as session:
             decisions = list(
                 await session.scalars(
@@ -1339,6 +1441,85 @@ def test_car_approval_expiry_reaches_a_driver_without_an_application(db_sessionm
     assert (expired, decisions, submission_status) == (1, ["approved", "expired"], "expired")
     assert vehicle_status != "active"
     assert (metadata["application_id"], metadata["driver_profile_id"]) == (None, str(profile.id))
+
+
+@pytest.mark.parametrize(
+    ("error", "counted", "reported"),
+    [
+        (RuntimeError("bug"), "failed", 1),
+        (DBAPIError("select 1", {}, LockNotAvailableError()), "busy", 0),
+    ],
+)
+def test_car_approval_expiry_isolates_an_approval_that_fails(
+    db_sessionmaker, monkeypatch, error, counted, reported
+) -> None:
+    """REQ-382: the oldest due approval failing part-way is rolled back whole,
+    counted, and reported unless it is lock contention; the approval behind it
+    still expires in the same run."""
+    from app.jobs.vehicle_approvals import sweep_vehicle_approval_expiries
+    from app.models.kyc import VehicleEvidenceReviewDecision, VehicleEvidenceSubmission
+    from app.services import unexpected_errors, vehicle_onboarding
+
+    maker = db_sessionmaker
+    now = datetime.now(UTC)
+    cars = []
+    for tag, plate, hours in (("-old", "OLD-111", 2), ("-new", "NEW-222", 1)):
+        admin, _, _, profile, car = create_assignment_ready_graph(
+            maker,
+            admin_email=f"admin{tag}@example.com",
+            advertiser_email=f"advertiser{tag}@example.com",
+            driver_email=f"driver{tag}@example.com",
+            plate_number=plate,
+        )
+        rows = _vehicle_decision(
+            car, by=admin.id, state="approved", valid_until=now - timedelta(hours=hours)
+        )
+        _seed_rows(maker, rows)
+        cars.append((profile.id, rows[0].id))
+    captured: list[Exception] = []
+    monkeypatch.setattr(unexpected_errors, "capture_exception", captured.append)
+    real_reconcile = vehicle_onboarding.reconcile_driver_work_eligibility
+
+    async def reconcile(session, *, driver_profile_id, now):
+        if driver_profile_id == cars[0][0]:
+            # The expired decision and status are already written.
+            await session.flush()
+            raise error
+        return await real_reconcile(session, driver_profile_id=driver_profile_id, now=now)
+
+    monkeypatch.setattr(vehicle_onboarding, "reconcile_driver_work_eligibility", reconcile)
+
+    async def sweep():
+        result = await sweep_vehicle_approval_expiries({"sessionmaker": maker})
+        async with maker() as session:
+            state = []
+            for _, submission_id in cars:
+                decisions = list(
+                    await session.scalars(
+                        select(VehicleEvidenceReviewDecision.decision)
+                        .where(VehicleEvidenceReviewDecision.submission_id == submission_id)
+                        .order_by(VehicleEvidenceReviewDecision.sequence)
+                    )
+                )
+                submission = await session.get(VehicleEvidenceSubmission, submission_id)
+                assert submission is not None
+                state.append((decisions, submission.status))
+            audited = list(
+                await session.scalars(
+                    select(AuditEvent.entity_id).where(
+                        AuditEvent.action == "system.driver_vehicle.expired"
+                    )
+                )
+            )
+            return result, state, audited
+
+    result, state, audited = asyncio.run(sweep())
+    assert result["duration_seconds"] >= 0
+    del result["duration_seconds"]
+    assert result == {"expired": 1, "busy": 0, "failed": 0, counted: 1}
+    assert state == [(["approved"], "approved"), (["approved", "expired"], "expired")]
+    assert audited == [str(cars[1][1])]
+    assert captured == [error] * reported
 
 
 def test_change_rows_carry_the_campaign_dates(db_client, db_sessionmaker) -> None:

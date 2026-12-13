@@ -5,7 +5,8 @@ from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import select, text
+from sqlalchemy.exc import DBAPIError
 from starlette import status as http_status
 from test_trip_seal import (
     batch_descriptor,
@@ -14,6 +15,8 @@ from test_trip_seal import (
 from test_trips import create_trip_ready_graph, driver_headers, start_trip
 
 import app.jobs.trip_processing as trip_jobs
+import app.services.trip_processing as trip_processing_service
+import app.services.unexpected_errors as unexpected_errors
 from app.core.errors import AppError
 from app.models.audit import AuditEvent
 from app.models.campaign_assignment import (
@@ -399,6 +402,158 @@ def test_the_scheduled_job_adjudicates_on_the_database_clock(
 
     assert result["marked"] == 1
     _assert_adjudicated_incomplete(db_sessionmaker, settings, trip_id)
+
+
+def _two_ended_trips_with_an_undelivered_batch(db_client, db_sessionmaker) -> tuple[UUID, UUID]:
+    """Two ended trips of one driver, each with a batch that never arrived;
+    the first is the older one, so the grace sweep reaches it first."""
+    _, _, _, _, _, assignment = create_trip_ready_graph(db_sessionmaker)
+    trip_ids = []
+    for key in ("older-never-delivered", "newer-never-delivered"):
+        trip_id = start_trip(db_client, assignment.id).json()["id"]
+        undelivered = batch_descriptor(make_batch_payload(key, batch_sequence=0))
+        ended = end_with_manifest(db_client, trip_id, [undelivered], complete=False)
+        assert ended.status_code == http_status.HTTP_200_OK, ended.text
+        trip_ids.append(UUID(trip_id))
+    return trip_ids[0], trip_ids[1]
+
+
+def _fail_marking_for(monkeypatch, trip_id: UUID) -> None:
+    """Marking this trip fails with a database error after its grace marker
+    and first audit row are written."""
+    real_completeness = trip_processing_service.manifest_completeness
+
+    async def completeness(session, trip, settings):
+        if trip.id == trip_id:
+            await session.flush()
+            await session.execute(text("select 1 / 0"))
+        return await real_completeness(session, trip, settings)
+
+    monkeypatch.setattr(trip_processing_service, "manifest_completeness", completeness)
+
+
+def _fail_signing_for(monkeypatch, trip_id: UUID) -> None:
+    """Signing this trip's receipt fails after its adjudication time and
+    outcome are set on the trip but not yet written."""
+    real_sign = trip_processing_service.sign_adjudication_receipt
+
+    def sign(trip, settings):
+        if trip.id == trip_id:
+            raise RuntimeError("signing failed")
+        return real_sign(trip, settings)
+
+    monkeypatch.setattr(trip_processing_service, "sign_adjudication_receipt", sign)
+
+
+def _trip_audit_actions(db_sessionmaker, trip_id: UUID) -> list[str]:
+    async def fetch():
+        async with db_sessionmaker() as session:
+            return list(
+                await session.scalars(
+                    select(AuditEvent.action)
+                    .where(
+                        AuditEvent.entity_id == str(trip_id),
+                        AuditEvent.action.like("trip.evidence_%"),
+                    )
+                    .order_by(AuditEvent.action)
+                )
+            )
+
+    return asyncio.run(fetch())
+
+
+@pytest.mark.parametrize(
+    ("inject_fault", "error_class"),
+    [(_fail_marking_for, DBAPIError), (_fail_signing_for, RuntimeError)],
+)
+def test_grace_sweep_isolates_a_trip_whose_marking_fails(
+    db_client, db_sessionmaker, settings, monkeypatch, inject_fault, error_class
+) -> None:
+    """REQ-382: a trip that fails part-way through marking is left exactly as
+    it was and does not block the next trip; once the fault is gone the next
+    run adjudicates it, and its receipt replays with the same signature."""
+    older, newer = _two_ended_trips_with_an_undelivered_batch(db_client, db_sessionmaker)
+    newer_ended_at = fetch_trip(db_sessionmaker, newer).ended_at
+    assert newer_ended_at is not None
+    sweep_at = newer_ended_at.replace(tzinfo=UTC) + timedelta(
+        seconds=settings.trip_seal_grace_seconds + 1, microseconds=123_457
+    )
+    captured: list[Exception] = []
+    monkeypatch.setattr(unexpected_errors, "capture_exception", captured.append)
+
+    async def sweep(at: datetime) -> list[UUID]:
+        async with db_sessionmaker() as session:
+            result = await seal_due_trips(session, settings=settings, now=at)
+            await session.commit()
+            return result
+
+    with monkeypatch.context() as fault:
+        inject_fault(fault, older)
+        assert asyncio.run(sweep(sweep_at)) == [newer]
+
+    assert len(captured) == 1 and isinstance(captured[0], error_class)
+    untouched = fetch_trip(db_sessionmaker, older)
+    assert untouched.grace_expired_at is None
+    assert untouched.evidence_adjudicated_at is None
+    assert untouched.evidence_adjudication_outcome is None
+    assert untouched.evidence_adjudication_receipt_signature is None
+    assert _trip_audit_actions(db_sessionmaker, older) == []
+    first = fetch_trip(db_sessionmaker, newer)
+    assert first.evidence_adjudication_outcome == "incomplete_grace_expired"
+    assert first.grace_expired_at == first.evidence_adjudicated_at
+    assert verify_adjudication_receipt(first, settings)
+
+    later = sweep_at + timedelta(minutes=5)
+    assert asyncio.run(sweep(later)) == [older]
+    assert len(captured) == 1
+    adjudicated = fetch_trip(db_sessionmaker, older)
+    assert adjudicated.status == "ended"
+    assert adjudicated.evidence_adjudication_outcome == "incomplete_grace_expired"
+    assert adjudicated.evidence_adjudicated_at is not None
+    assert adjudicated.evidence_adjudicated_at.replace(tzinfo=UTC) == later.replace(
+        microsecond=(later.microsecond // 1000) * 1000
+    )
+    assert adjudicated.grace_expired_at == adjudicated.evidence_adjudicated_at
+    assert verify_adjudication_receipt(adjudicated, settings)
+    for trip_id in (older, newer):
+        assert _trip_audit_actions(db_sessionmaker, trip_id) == [
+            "trip.evidence_adjudicated_incomplete",
+            "trip.evidence_grace_expired",
+        ]
+    unchanged = fetch_trip(db_sessionmaker, newer)
+    assert (
+        unchanged.evidence_adjudication_receipt_signature
+        == first.evidence_adjudication_receipt_signature
+    )
+    replay = db_client.post(
+        f"/api/v1/driver/trips/{older}/evidence/reconcile",
+        headers=driver_headers(db_client),
+    )
+    assert replay.status_code == http_status.HTTP_200_OK, replay.text
+    assert replay.json()["duplicate"] is True
+    assert replay.json()["receipt_signature"] == adjudicated.evidence_adjudication_receipt_signature
+
+
+def test_the_scheduled_job_counts_a_trip_whose_marking_fails(
+    db_client, db_sessionmaker, settings, monkeypatch
+) -> None:
+    """REQ-382: the job marks the other trip, counts the failed one and ends
+    normally; the failure is reported once."""
+    older, newer = _two_ended_trips_with_an_undelivered_batch(db_client, db_sessionmaker)
+    monkeypatch.setattr(type(settings), "trip_seal_grace_seconds", 0)
+    monkeypatch.setattr(trip_jobs, "build_trip_enqueuer", lambda _settings: None)
+    captured: list[Exception] = []
+    monkeypatch.setattr(unexpected_errors, "capture_exception", captured.append)
+    _fail_marking_for(monkeypatch, older)
+
+    result = asyncio.run(
+        trip_jobs.seal_ended_trips_job({"settings": settings, "sessionmaker": db_sessionmaker})
+    )
+
+    assert (result["marked"], result["failed"]) == (1, 1)
+    assert len(captured) == 1 and isinstance(captured[0], DBAPIError)
+    assert fetch_trip(db_sessionmaker, older).grace_expired_at is None
+    assert fetch_trip(db_sessionmaker, newer).grace_expired_at is not None
 
 
 def test_expired_grace_produces_a_signed_final_adjudication_without_money(

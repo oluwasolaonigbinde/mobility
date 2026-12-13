@@ -1,5 +1,6 @@
 import logging
 from typing import Any
+from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -14,13 +15,17 @@ logger = logging.getLogger(__name__)
 async def recover_stored_object_deletions(ctx: dict[str, Any]) -> dict[str, int]:
     settings = ctx["settings"]
     storage = build_storage_provider(settings)
+    failed_ids: list[UUID] = []
     completed = await process_stored_object_deletions(
         ctx["sessionmaker"],
         storage=storage,
         limit=settings.worker_sweep_batch_size,
+        failed_ids=failed_ids,
     )
-    logger.info("job=recover_stored_object_deletions completed=%d", completed)
-    return {"completed": completed}
+    logger.info(
+        "job=recover_stored_object_deletions completed=%d failed=%d", completed, len(failed_ids)
+    )
+    return {"completed": completed, "failed": len(failed_ids)}
 
 
 async def purge_orphaned_file_uploads(ctx: dict[str, Any]) -> dict[str, int]:
