@@ -3508,18 +3508,6 @@
             ],
             "title": "Reviewed At"
           },
-          "reviewed_by_user_id": {
-            "anyOf": [
-              {
-                "format": "uuid",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Reviewed By User Id"
-          },
           "status": {
             "title": "Status",
             "type": "string"
@@ -3535,7 +3523,6 @@
           "classifications",
           "status",
           "authorization_id",
-          "reviewed_by_user_id",
           "reviewed_at",
           "review_reason",
           "applied_at",
@@ -3594,7 +3581,7 @@
           "quote_request": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/QuoteRequestRead"
+                "$ref": "#/components/schemas/AdvertiserQuoteRequestRead"
               },
               {
                 "type": "null"
@@ -3788,6 +3775,238 @@
           "updated_at"
         ],
         "title": "AdvertiserCampaignRead",
+        "type": "object"
+      },
+      "AdvertiserCampaignReviewEventListResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AdvertiserCampaignReviewEventRead"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "AdvertiserCampaignReviewEventListResponse",
+        "type": "object"
+      },
+      "AdvertiserCampaignReviewEventRead": {
+        "properties": {
+          "campaign_id": {
+            "format": "uuid",
+            "title": "Campaign Id",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "new_status": {
+            "$ref": "#/components/schemas/CampaignStatus"
+          },
+          "prior_status": {
+            "title": "Prior Status",
+            "type": "string"
+          },
+          "rejection_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rejection Reason"
+          },
+          "reviewed_snapshot": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reviewed Snapshot"
+          },
+          "reviewed_snapshot_sha256": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reviewed Snapshot Sha256"
+          },
+          "submission_event_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Submission Event Id"
+          }
+        },
+        "required": [
+          "id",
+          "campaign_id",
+          "prior_status",
+          "new_status",
+          "rejection_reason",
+          "reviewed_snapshot",
+          "reviewed_snapshot_sha256",
+          "submission_event_id",
+          "created_at"
+        ],
+        "title": "AdvertiserCampaignReviewEventRead",
+        "type": "object"
+      },
+      "AdvertiserCreativeReviewEventListResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AdvertiserCreativeReviewEventRead"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "AdvertiserCreativeReviewEventListResponse",
+        "type": "object"
+      },
+      "AdvertiserCreativeReviewEventRead": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "creative_id": {
+            "format": "uuid",
+            "title": "Creative Id",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "new_status": {
+            "$ref": "#/components/schemas/CreativeStatus"
+          },
+          "prior_status": {
+            "title": "Prior Status",
+            "type": "string"
+          },
+          "rejection_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rejection Reason"
+          },
+          "reviewed_snapshot": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reviewed Snapshot"
+          },
+          "reviewed_snapshot_sha256": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reviewed Snapshot Sha256"
+          },
+          "submission_event_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Submission Event Id"
+          }
+        },
+        "required": [
+          "id",
+          "creative_id",
+          "prior_status",
+          "new_status",
+          "rejection_reason",
+          "reviewed_snapshot",
+          "reviewed_snapshot_sha256",
+          "submission_event_id",
+          "created_at"
+        ],
+        "title": "AdvertiserCreativeReviewEventRead",
         "type": "object"
       },
       "AdvertiserFinancialAuthorityRead": {
@@ -4006,6 +4225,49 @@
           "status"
         ],
         "title": "AdvertiserOrganizationRead",
+        "type": "object"
+      },
+      "AdvertiserQuoteRequestRead": {
+        "properties": {
+          "campaign_id": {
+            "format": "uuid",
+            "title": "Campaign Id",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "organization_id": {
+            "format": "uuid",
+            "title": "Organization Id",
+            "type": "string"
+          },
+          "request_details": {
+            "additionalProperties": true,
+            "title": "Request Details",
+            "type": "object"
+          },
+          "requested_at": {
+            "format": "date-time",
+            "title": "Requested At",
+            "type": "string"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "campaign_id",
+          "organization_id",
+          "source",
+          "request_details",
+          "requested_at"
+        ],
+        "title": "AdvertiserQuoteRequestRead",
         "type": "object"
       },
       "AnalyticsRecomputeRequest": {
@@ -7243,11 +7505,11 @@
           "classifications",
           "status",
           "authorization_id",
-          "reviewed_by_user_id",
           "reviewed_at",
           "review_reason",
           "applied_at",
           "created_at",
+          "reviewed_by_user_id",
           "impact_preview",
           "requested_liability_amount",
           "reserved_liability_amount"
@@ -8594,14 +8856,14 @@
         "required": [
           "id",
           "campaign_id",
-          "actor_user_id",
           "prior_status",
           "new_status",
           "rejection_reason",
           "reviewed_snapshot",
           "reviewed_snapshot_sha256",
           "submission_event_id",
-          "created_at"
+          "created_at",
+          "actor_user_id"
         ],
         "title": "CampaignReviewEventRead",
         "type": "object"
@@ -10570,14 +10832,14 @@
         "required": [
           "id",
           "creative_id",
-          "actor_user_id",
           "prior_status",
           "new_status",
           "rejection_reason",
           "reviewed_snapshot",
           "reviewed_snapshot_sha256",
           "submission_event_id",
-          "created_at"
+          "created_at",
+          "actor_user_id"
         ],
         "title": "CreativeReviewEventRead",
         "type": "object"
@@ -14284,18 +14546,6 @@
       "FinancialAuthorityCreate": {
         "additionalProperties": false,
         "properties": {
-          "approved_by_user_id": {
-            "anyOf": [
-              {
-                "format": "uuid",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Approved By User Id"
-          },
           "authority_type": {
             "$ref": "#/components/schemas/FinancialAuthorityType"
           },
@@ -19839,8 +20089,8 @@
           "organization_id",
           "source",
           "request_details",
-          "requested_by_user_id",
-          "requested_at"
+          "requested_at",
+          "requested_by_user_id"
         ],
         "title": "QuoteRequestRead",
         "type": "object"
@@ -35556,7 +35806,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/CreativeReviewEventListResponse"
+                  "$ref": "#/components/schemas/AdvertiserCreativeReviewEventListResponse"
                 }
               }
             },
@@ -36056,7 +36306,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/QuoteRequestRead"
+                  "$ref": "#/components/schemas/AdvertiserQuoteRequestRead"
                 }
               }
             },
@@ -36176,7 +36426,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/CampaignReviewEventListResponse"
+                  "$ref": "#/components/schemas/AdvertiserCampaignReviewEventListResponse"
                 }
               }
             },

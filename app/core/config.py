@@ -4,7 +4,7 @@ import ipaddress
 import json
 import re
 from functools import lru_cache
-from typing import Annotated, ClassVar
+from typing import Annotated, ClassVar, Literal
 from urllib.parse import parse_qsl, urlsplit
 
 from arq.connections import RedisSettings
@@ -194,7 +194,8 @@ class Settings(BaseSettings):
     log_format: str = "text"
     request_id_header: str = "X-Request-ID"
     jwt_secret_key: str = DEFAULT_JWT_SECRET
-    jwt_algorithm: str = "HS256"
+    # The key is a shared secret, so only the HMAC family can sign and verify.
+    jwt_algorithm: Literal["HS256", "HS384", "HS512"] = "HS256"
     access_token_expire_minutes: ClassVar[int] = 60
     session_absolute_lifetime_minutes: ClassVar[int] = 720
     password_min_length: ClassVar[int] = 12
@@ -537,7 +538,7 @@ class Settings(BaseSettings):
         }
 
     @model_validator(mode="after")
-    def validate_impression_confidence_bounds(self) -> "Settings":
+    def validate_cross_field_settings(self) -> "Settings":
         if self.paystack_checkout_return_url.strip():
             split = urlsplit(self.paystack_checkout_return_url.strip())
             environment = self.environment.lower()

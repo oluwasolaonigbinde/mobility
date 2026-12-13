@@ -6,11 +6,11 @@
   },
   "critical": {
     "backend": {
-      "branch_covered": 7135,
-      "branch_percent": 85.9846,
+      "branch_covered": 7136,
+      "branch_percent": 85.9966,
       "branch_total": 8298,
-      "line_covered": 32818,
-      "line_percent": 95.4622,
+      "line_covered": 32819,
+      "line_percent": 95.4651,
       "line_total": 34378,
       "paths": [
         "app/__init__.py",
@@ -335,9 +335,9 @@
       "branch_covered": 10785,
       "branch_percent": 89.0881,
       "branch_total": 12106,
-      "line_covered": 10441,
-      "line_percent": 94.8061,
-      "line_total": 11013,
+      "line_covered": 10444,
+      "line_percent": 94.8076,
+      "line_total": 11016,
       "paths": [
         "frontend/src/app/.well-known/assetlinks.json/route.ts",
         "frontend/src/app/admin/administration/access.ts",
@@ -693,6 +693,7 @@
         "frontend/src/components/ui/page-header.tsx",
         "frontend/src/components/ui/pagination.tsx",
         "frontend/src/components/ui/panel.tsx",
+        "frontend/src/components/ui/password-field.tsx",
         "frontend/src/components/ui/skeleton.tsx",
         "frontend/src/components/ui/status-chip.tsx",
         "frontend/src/components/ui/steps.tsx",
@@ -836,27 +837,27 @@
       ]
     }
   },
-  "eligible_inventory_sha256": "2ffa6c9b3aae9cc639323b75465d04eec0607ee524e5858c70964a826b646cf2",
+  "eligible_inventory_sha256": "8496422cee309de808ba9e2e0cafa120c2cf535042f9520f2a17fada5945206f",
   "global": {
-    "branch_covered": 17920,
-    "branch_percent": 87.8259,
+    "branch_covered": 17921,
+    "branch_percent": 87.8308,
     "branch_total": 20404,
-    "line_covered": 43259,
-    "line_percent": 95.303,
-    "line_total": 45391
+    "line_covered": 43263,
+    "line_percent": 95.3055,
+    "line_total": 45394
   },
   "policy_sha256": "a9c855e61beb9ace90dcb0372073ee743405ba1a1736725acfe502a1cc36ce99",
   "refresh": {
     "inventory_changes": {
       "added": [
-        "app/services/unexpected_errors.py"
+        "frontend/src/components/ui/password-field.tsx"
       ],
       "removed": []
     },
-    "previous_baseline_sha256": "fccba65968fb7966c82255e93642b33539e3aba87d54cd6e1e0bce687000eed4",
-    "reason": "REQ-377 adds app/services/unexpected_errors.py (error reporting for the payout, payment and budget jobs)"
+    "previous_baseline_sha256": "9687c03848a0f5210cb6a08b11cb5fb46a786f10102142233b77cc2005e46f4e",
+    "reason": "REQ-376: new shared password field (frontend/src/components/ui/password-field.tsx); figures from PR #93 CI run 49015688089 on dba253b5 (after merging REQ-377, REQ-378 and REQ-379)"
   },
-  "source_parent_sha": "57bd053fb5792d48b9ca0594e1669e7827a924f7",
-  "source_sha256": "1248a2a9affb2163dae8d24955553c4dd8754198297c7eb7790bcc999e1445b6",
+  "source_parent_sha": "094cd7310b98f30f409d894cee33b2039cd2efb7",
+  "source_sha256": "2f53180bbec33d6648f520ec517193263b6f8de09e9323c20a6703e9bb3a9870",
   "version": 3
 }

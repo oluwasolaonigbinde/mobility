@@ -1,7 +1,9 @@
+import { useState } from "react";
 import { fireEvent, render, screen } from "@testing-library/react-native";
 import { Button } from "../src/components/Button";
 import { Field } from "../src/components/Field";
 import { Notice } from "../src/components/Notice";
+import { PasswordField } from "../src/components/PasswordField";
 
 describe("basic components", () => {
   it("Button presses and honours disabled", async () => {
@@ -27,6 +29,36 @@ describe("basic components", () => {
     await fireEvent(screen.getByLabelText("Email"), "blur");
     expect(onChangeText).toHaveBeenCalledWith("a@example.com");
     expect(screen.getByRole("alert")).toHaveProperty("props.children", "Enter your email.");
+  });
+
+  it("PasswordField shows and hides what was typed with its eye button", async () => {
+    await render(<PasswordField label="Password" value="a-long-password" onChangeText={jest.fn()} />);
+    expect(screen.getByLabelText("Password").props.secureTextEntry).toBe(true);
+    await fireEvent.press(screen.getByRole("button", { name: "Show password" }));
+    expect(screen.getByLabelText("Password").props.secureTextEntry).toBe(false);
+    await fireEvent.press(screen.getByRole("button", { name: "Hide password" }));
+    expect(screen.getByLabelText("Password").props.secureTextEntry).toBe(true);
+  });
+
+  it("PasswordField keeps what was typed through show, edit and hide, with no autocorrect", async () => {
+    function Typed() {
+      const [value, setValue] = useState("");
+      return <PasswordField label="Password" value={value} onChangeText={setValue} />;
+    }
+    await render(<Typed />);
+    await fireEvent.changeText(screen.getByLabelText("Password"), "first-part");
+    await fireEvent.press(screen.getByRole("button", { name: "Show password" }));
+    await fireEvent.changeText(screen.getByLabelText("Password"), "first-part-and-more");
+    await fireEvent.press(screen.getByRole("button", { name: "Hide password" }));
+    const field = screen.getByLabelText("Password");
+    expect(field.props.value).toBe("first-part-and-more");
+    expect(field.props).toMatchObject({ secureTextEntry: true, autoCorrect: false, spellCheck: false });
+  });
+
+  it("PasswordField's eye button is off while the field can't be edited", async () => {
+    await render(<PasswordField label="Password" editable={false} />);
+    await fireEvent.press(screen.getByRole("button", { name: "Show password" }));
+    expect(screen.getByLabelText("Password").props.secureTextEntry).toBe(true);
   });
 
   it("Notice uses the web's unavailable wording and retries", async () => {

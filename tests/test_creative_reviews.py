@@ -77,6 +77,8 @@ def test_creative_review_binds_snapshot_freezes_pending_and_audits_decision(
     )
     assert submission["reviewed_snapshot_sha256"]
     assert submission["reviewed_snapshot"]["stored_file_id"] == creative["stored_file_id"]
+    # Advertisers see no staff user id (D199).
+    assert all("actor_user_id" not in event for event in history.json()["items"])
     actions = [event.action for event in fetch_audit_events(db_sessionmaker)]
     assert actions.count("advertiser.campaign_creative.submitted_for_review") == 1
     assert actions.count("admin.campaign_creative.approved") == 1
@@ -243,6 +245,7 @@ def test_creative_approval_rechecks_scan_and_rejection_requires_reason(
     assert approved.status_code == http_status.HTTP_200_OK
     assert approved.json()["status"] == "approved"
     assert admin_history.status_code == http_status.HTTP_200_OK
+    assert all(event["actor_user_id"] for event in admin_history.json()["items"])
     statuses = [event["new_status"] for event in admin_history.json()["items"]]
     assert sorted(statuses) == ["approved", "pending_review", "pending_review", "rejected"]
     submissions = [

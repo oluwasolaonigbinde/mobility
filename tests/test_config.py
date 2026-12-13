@@ -175,6 +175,14 @@ def test_custom_jwt_secret_allowed_outside_local_environment() -> None:
     assert settings.jwt_secret_key == "production-secret-with-at-least-32-characters"
 
 
+@pytest.mark.parametrize("algorithm", ["none", "RS256"])
+def test_jwt_algorithm_is_limited_to_the_hmac_family(algorithm: str) -> None:
+    # The key is a shared secret, so only HS256, HS384 and HS512 can work (12b).
+    with pytest.raises(ValidationError):
+        production_settings(jwt_algorithm=algorithm)
+    assert production_settings(jwt_algorithm="HS256").jwt_algorithm == "HS256"
+
+
 def test_nonlocal_runtime_dependencies_require_authenticated_tls_urls() -> None:
     with pytest.raises(ValidationError, match="DATABASE_URL"):
         production_settings(database_url=None)

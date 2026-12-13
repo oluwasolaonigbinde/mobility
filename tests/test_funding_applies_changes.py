@@ -165,7 +165,6 @@ class World:
                     credit_limit=amount,
                     max_driver_liability=amount,
                     due_at=datetime.now(UTC) + timedelta(days=30),
-                    approved_by_user_id=self.admin.id,
                     credit_terms={"synthetic_test": True, "revision": self.credit_revision},
                     reason="Synthetic funding",
                 )

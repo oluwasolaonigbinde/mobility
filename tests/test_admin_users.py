@@ -3,6 +3,8 @@ import asyncio
 import pytest
 from conftest import (
     auth_headers,
+    create_test_driver_profile,
+    create_test_organization,
     create_test_user,
     fetch_audit_events,
     fetch_user_by_email,
@@ -12,6 +14,7 @@ from starlette import status as http_status
 from app.api.v1.dependencies import get_login_rate_limiter
 from app.core.rate_limit import RateLimitDecision
 from app.models.disbursement import CARDVERT_AUTOMATIC_PAYOUT_ACTOR_ID
+from app.models.organization import MembershipStatus
 from app.models.user import User, UserRole, UserStatus
 
 PASSWORD = "long-secure-password"
@@ -418,6 +421,50 @@ def test_admin_elevation_fails_closed_when_authentication_limiter_is_unavailable
     stored_user = fetch_user_by_email(db_sessionmaker, target_user.email)
     assert stored_user is not None
     assert stored_user.role == UserRole.DRIVER
+    assert [
+        event
+        for event in fetch_audit_events(db_sessionmaker)
+        if event.action == "admin.user.updated"
+    ] == []
+
+
+@pytest.mark.parametrize("owns", ["company", "disabled_company", "driver_record"])
+def test_company_or_driver_login_cannot_become_a_staff_login(
+    db_client, db_sessionmaker, owns
+) -> None:
+    limiter = ElevationProofLimiter()
+    admin = create_test_user(db_sessionmaker, email="admin@example.com", password=PASSWORD)
+    role = UserRole.DRIVER if owns == "driver_record" else UserRole.ADVERTISER
+    target = create_test_user(
+        db_sessionmaker, email="owner@example.com", password=PASSWORD, role=role
+    )
+    if owns == "driver_record":
+        create_test_driver_profile(db_sessionmaker, user_id=target.id)
+    else:
+        create_test_organization(
+            db_sessionmaker,
+            owner_user_id=target.id,
+            membership_status=(
+                MembershipStatus.DISABLED if owns == "disabled_company" else MembershipStatus.ACTIVE
+            ),
+        )
+    headers = auth_headers(db_client, admin.email, PASSWORD)
+    db_client.app.dependency_overrides[get_login_rate_limiter] = lambda: limiter
+
+    response = db_client.patch(
+        f"/api/v1/admin/users/{target.id}",
+        headers=headers,
+        json={"role": "admin", "staff_departments": ["super_admin"], "current_password": PASSWORD},
+    )
+
+    assert response.status_code == http_status.HTTP_409_CONFLICT
+    assert response.json()["error"]["code"] == "ROLE_CHANGE_NOT_ALLOWED"
+    # Refused before the password check, so no attempt is spent.
+    assert limiter.reserve_calls == []
+    stored = fetch_user_by_email(db_sessionmaker, target.email)
+    assert stored is not None
+    assert stored.role == role
+    assert stored.staff_departments == []
     assert [
         event
         for event in fetch_audit_events(db_sessionmaker)

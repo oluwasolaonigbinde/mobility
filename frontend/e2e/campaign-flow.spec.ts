@@ -162,9 +162,6 @@ async function fundCampaign(page: Page, campaignId: string) {
     expect(response.ok(), `funding setup must succeed: ${path}`).toBe(true);
     return (await response.json()) as T;
   };
-  const me = (await (
-    await page.request.get(`${api}/me`, { headers })
-  ).json()) as components["schemas"]["MeResponse"];
   const request = await post<{ id: string }>(`/admin/campaigns/${campaignId}/quote-request`, {});
   const quote = await post<{ id: string }>(`/admin/quote-requests/${request.id}/revisions`, {
     quote_reference: `QUOTE-${randomUUID()}`,
@@ -186,7 +183,6 @@ async function fundCampaign(page: Page, campaignId: string) {
     credit_limit: "107500.00",
     max_driver_liability: "50000.00",
     due_at: new Date(Date.now() + 30 * 86_400_000).toISOString(),
-    approved_by_user_id: me.user.id,
     credit_terms: { days: 30 },
     reason: "Approved company credit",
   });
@@ -467,7 +463,7 @@ test("a campaign goes from submission through approval to Operations' production
       expect(response.ok(), "the advertiser must read its own immutable review history").toBe(true);
       return (
         (await response.json()) as {
-          items: components["schemas"]["CampaignReviewEventRead"][];
+          items: components["schemas"]["AdvertiserCampaignReviewEventRead"][];
         }
       ).items;
     };
