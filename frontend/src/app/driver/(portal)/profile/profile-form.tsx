@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { startTransition, useActionState } from "react";
 import { updateProfileAction, type DriverActionState } from "@/app/driver/actions";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
@@ -15,7 +15,15 @@ export function ProfileForm({
   const [state, formAction, pending] = useActionState(updateProfileAction, initialState);
 
   return (
-    <form action={formAction} className="flex flex-col gap-4">
+    <form
+      className="flex flex-col gap-4"
+      onSubmit={(event) => {
+        // Submitting by hand stops React emptying the form when the save is refused.
+        event.preventDefault();
+        const data = new FormData(event.currentTarget);
+        startTransition(() => formAction(data));
+      }}
+    >
       <Field
         label="Licence number"
         name="license_number"
