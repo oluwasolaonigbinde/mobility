@@ -129,14 +129,20 @@ def test_n5_driver_models_carry_no_staff_fields(client):
     schemas = client.get("/openapi.json").json()["components"]["schemas"]
     assert not STAFF_ONLY & set(schemas["DriverCampaignAssignmentRead"]["properties"])
     assert not STAFF_EVENT_ONLY & set(schemas["DriverCampaignActivationEventRead"]["properties"])
-    assert "reviewed_by_user_id" not in schemas["DriverInstallationEvidenceRead"]["properties"]
+    driver_evidence = schemas["DriverInstallationEvidenceRead"]["properties"]
+    assert "reviewed_by_user_id" not in driver_evidence
+    # REQ-385 (D162): nothing about the staff member who submitted a set.
+    assert "submitted_by_user_id" not in driver_evidence
+    assert "metadata" not in driver_evidence
     # The navigation current-job summary carries the same driver model.
     current_job = str(schemas["DriverCurrentJob"]["properties"]["assignment"])
     assert "#/components/schemas/DriverCampaignAssignmentRead" in current_job
     # Staff reads are unchanged.
     assert STAFF_ONLY <= set(schemas["CampaignAssignmentRead"]["properties"])
     assert STAFF_EVENT_ONLY <= set(schemas["CampaignActivationEventRead"]["properties"])
-    assert "reviewed_by_user_id" in schemas["InstallationEvidenceRead"]["properties"]
+    assert {"reviewed_by_user_id", "submitted_by_user_id", "metadata", "device_id"} <= set(
+        schemas["InstallationEvidenceRead"]["properties"]
+    )
 
 
 def _schema_refs(node, found: set[str]) -> None:

@@ -115,6 +115,21 @@ async def evidence_response(
     )
 
 
+async def driver_evidence_response(
+    session: SessionDependency,
+    submission: InstallationEvidenceSubmission,
+    *,
+    driver_user_id: UUID,
+) -> DriverInstallationEvidenceRead:
+    read = DriverInstallationEvidenceRead.model_validate(
+        await evidence_response(session, submission), from_attributes=True
+    )
+    if submission.submitted_by_user_id != driver_user_id:
+        # REQ-385 (D162): a set staff submitted shows the driver no staff device.
+        read = read.model_copy(update={"device_id": None})
+    return read
+
+
 def verification_response(row: EvidenceVerification) -> EvidenceVerificationRead:
     return EvidenceVerificationRead(
         id=row.id,
@@ -170,9 +185,7 @@ async def driver_submit_evidence(
         settings=settings,
     )
     await session.commit()
-    return DriverInstallationEvidenceRead.model_validate(
-        await evidence_response(session, submission), from_attributes=True
-    )
+    return await driver_evidence_response(session, submission, driver_user_id=user.id)
 
 
 @router.get(
@@ -199,14 +212,10 @@ async def driver_list_evidence(
         metadata={"result_count": len(rows)},
     )
     await session.commit()
-    # REQ-315 N5: the driver never sees which staff member reviewed the photos.
+    # REQ-315 N5, REQ-385: the driver never sees which staff member reviewed or
+    # submitted the photos.
     return DriverInstallationEvidenceList(
-        items=[
-            DriverInstallationEvidenceRead.model_validate(
-                await evidence_response(session, row), from_attributes=True
-            )
-            for row in rows
-        ]
+        items=[await driver_evidence_response(session, row, driver_user_id=user.id) for row in rows]
     )
 
 
