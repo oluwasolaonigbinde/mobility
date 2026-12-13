@@ -16,7 +16,7 @@ from app.models.report_schedule import ReportScheduleCursor
 from app.services.audit import create_audit_event
 from app.services.campaign_report_data import aware
 from app.services.campaign_reports import _request_lock, create_report
-from app.services.disclosure import _canonical_hash, after_day, load_cells, midnight
+from app.services.disclosure import _canonical_hash, after_day, midnight
 from app.services.payout_rule_serialization import acquire_campaign_terms_lock, database_clock
 from app.services.report_authorization import REPORT_ACTOR_ID, require_report_operator
 from app.services.unexpected_errors import report_unexpected
@@ -97,16 +97,6 @@ async def rerun_campaign_report(
         raise AppError(
             "REPORT_NOT_DUE", "The first weekly or final report is not due yet", status_code=409
         )
-    _, days = await load_cells(
-        session,
-        campaign_id=campaign.id,
-        start=midnight(campaign.start_at),
-        end=due[0],
-        settings=settings,
-        now=now,
-    )
-    if any(d.status == "not_ready" for d in days):
-        raise AppError("REPORT_NOT_DUE", "Daily figures are not ready yet", status_code=409)
     prior = await session.scalar(
         select(CampaignReport)
         .where(
@@ -158,16 +148,6 @@ async def _discover_campaign_report(session, *, campaign_id, settings, storage) 
     request_id = uuid4()
     try:
         async with session.begin_nested():
-            _, days = await load_cells(
-                session,
-                campaign_id=campaign.id,
-                start=midnight(campaign.start_at),
-                end=due[0],
-                settings=settings,
-                now=now,
-            )
-            if any(d.status == "not_ready" for d in days):
-                return 0
             await create_report(
                 session,
                 actor_user_id=REPORT_ACTOR_ID,
@@ -182,6 +162,8 @@ async def _discover_campaign_report(session, *, campaign_id, settings, storage) 
                 now=now,
             )
     except (AppError, StorageError) as error:
+        if isinstance(error, AppError) and error.code == "REPORT_NOT_DUE":
+            return 0  # Daily figures are not ready yet; the next sweep tries again.
         if isinstance(error, AppError):
             # Figures that disagree with their trip are a fault; other refusals
             # below 500 (artwork, size) and storage outages are only audited.

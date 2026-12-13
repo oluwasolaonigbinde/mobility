@@ -493,3 +493,99 @@ def test_fresh_seed_money_and_exports(postgis_db_sessionmaker, settings, monkeyp
         (root / "report-through-today.csv").write_bytes(render_campaign_csv(current))
         (root / "report-through-today.pdf").write_bytes(render_campaign_pdf(current))
         (root / "seed-snapshot.json").write_text(json.dumps(snapshot, default=str, indent=2))
+
+
+async def _flag_trip(session, trip, status):
+    from sqlalchemy import select
+
+    from app.models.trip_analytics import FraudFlag, TripAnalytics
+
+    row = await session.scalar(
+        select(TripAnalytics).where(TripAnalytics.trip_session_id == trip.id)
+    )
+    flag = FraudFlag(
+        trip_session_id=trip.id,
+        trip_analytics_id=row.id,
+        assignment_id=trip.assignment_id,
+        campaign_id=trip.campaign_id,
+        driver_profile_id=trip.driver_profile_id,
+        vehicle_id=trip.vehicle_id,
+        flag_type="route_replay",
+        severity="high",
+        status=status,
+        description="Synthetic flag",
+        evidence={},
+        detected_at=NOW,
+    )
+    if status != "open":
+        flag.reviewed_by_user_id = trip.started_by_user_id
+        flag.reviewed_at = NOW
+        flag.resolution_note = "Reviewed"
+    session.add(flag)
+    await session.commit()
+    return flag
+
+
+@pytest.mark.parametrize("cars", [4, 3])
+def test_confirmed_flag_leaves_only_its_trip_out(db_sessionmaker, settings, cars):
+    """REQ-390 R-1 (D211): only an open flag hides the day; a confirmed trip is left out."""
+    import asyncio
+
+    from conftest import sign_test_trip_manifest
+    from sqlalchemy import select
+    from test_req217_reports import driving_trip, owner_graph
+
+    from app.models.trip import TripSession
+    from app.services.disclosure import load_cells, midnight
+
+    _, _, campaign = owner_graph(db_sessionmaker, f"req390-{cars}")
+    for i in range(cars):
+        driving_trip(
+            db_sessionmaker,
+            campaign=campaign,
+            suffix=f"req390-{cars}-{i}",
+            ended_at=datetime(2020, 1, 2, 12, tzinfo=UTC),
+        )
+
+    async def check():
+        async with db_sessionmaker() as session:
+            trips = list(
+                await session.scalars(
+                    select(TripSession)
+                    .where(TripSession.campaign_id == campaign.id)
+                    .order_by(TripSession.id)
+                )
+            )
+            for trip in trips:
+                trip.status = "sealed"
+                trip.sealed_at = trip.ended_at
+                trip.seal_reason = "client_complete"
+                sign_test_trip_manifest(trip)
+            await session.commit()
+            start = midnight(datetime(2020, 1, 2, tzinfo=UTC))
+
+            async def read():
+                return (
+                    await load_cells(
+                        session,
+                        campaign_id=campaign.id,
+                        start=start,
+                        end=start + timedelta(days=1),
+                        settings=settings,
+                        now=NOW,
+                    )
+                )[1][0]
+
+            await _flag_trip(session, trips[0], "confirmed")
+            day = await read()
+            if cars == 4:
+                assert day.status == "released"
+                assert (day.vehicle_count, day.trip_count) == (3, 3)
+                assert day.distance_m == 3000
+                assert day.estimated_impressions == 75
+            else:
+                assert day.status == "not_enough_cars"
+            await _flag_trip(session, trips[1], "open")
+            assert (await read()).status == "not_ready"
+
+    asyncio.run(check())
