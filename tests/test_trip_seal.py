@@ -40,6 +40,7 @@ from app.services.trip_evidence import (
     verify_manifest_receipt,
 )
 from app.services.trip_processing import (
+    database_now,
     find_unprocessed_trips,
     process_ended_trip,
     seal_due_trips,
@@ -290,6 +291,29 @@ def test_sweep_seals_a_trip_whose_uploads_all_arrived_without_reconcile(
     assert reconcile.json()["duplicate"] is True
     assert reconcile.json()["receipt_signature"] == trip.evidence_manifest_receipt_signature
     assert len(trip_audits(db_sessionmaker, trip_id)) == len(audits)
+
+
+def test_sweep_seal_time_is_read_after_the_trip_row_is_held(
+    db_client, db_sessionmaker, settings
+) -> None:
+    """REQ-387: the seal time must be later than anything computed before the
+    sweep held the trip, so analytics from before the last upload are redone."""
+    trip_id = ended_trip_whose_uploads_all_arrived(db_client, db_sessionmaker)
+    no_grace = settings.model_copy(update={"trip_seal_grace_seconds": 0})
+
+    async def run():
+        async with db_sessionmaker() as session:
+            transaction_start = await database_now(session)
+            await asyncio.sleep(0.05)
+            await seal_due_trips(session, settings=no_grace)
+            await session.commit()
+            return transaction_start
+
+    transaction_start = asyncio.run(run())
+    trip = fetch_trip(db_sessionmaker, trip_id)
+    assert trip.status == TripSessionStatus.SEALED.value
+    assert trip.sealed_at.replace(tzinfo=UTC) > transaction_start
+    assert verify_manifest_receipt(trip, no_grace)
 
 
 def test_sweep_seals_a_trip_the_old_sweep_left_with_a_grace_marker(

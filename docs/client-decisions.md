@@ -701,7 +701,9 @@ miles received and pays only on received evidence (D143 / REQ-264; owner:
 "yes end after 2 hours with no gps"). Built in `5df44b39` on master.
 When a driver ends a trip and every location upload listed at End has reached
 the server, the server finishes the trip itself once the 10-minute closing
-window has passed, even if the app's final message never arrives. A trip with
+window has passed, even if the app's final message never arrives. The server
+checks on its first five-minute sweep after the window, so an upload that
+arrives before that check still counts. A trip with
 an upload still missing at that point is not paid, as before (owner, 13 Dec
 2026; D202 / REQ-387).
 For daily-rate work, **each stop of up to

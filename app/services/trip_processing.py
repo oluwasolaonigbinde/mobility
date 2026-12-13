@@ -785,15 +785,25 @@ async def seal_due_trips(
                 # The trip row is held, and an upload must hold it to insert,
                 # so this check is exact.
                 if (await manifest_completeness(session, trip, settings)).complete:
+                    # The seal time is read now, with the trip row held: analytics
+                    # computed before the last upload landed must be older than it,
+                    # or the pay worker would reuse them.
+                    seal_now = processing_now
+                    if now is None:
+                        seal_now = as_aware_utc(
+                            await session.scalar(select(func.clock_timestamp()))
+                        )
                     trip.evidence_manifest_complete = True
-                    trip.evidence_manifest_verified_at = processing_now
+                    trip.evidence_manifest_verified_at = seal_now.replace(
+                        microsecond=(seal_now.microsecond // 1000) * 1000
+                    )
                     sign_manifest_receipt(trip, settings)
                     await session.flush()
                     sealed = await try_seal_trip(
                         session,
                         trip,
                         reason=TripSealReason.LATE_DATA_COMPLETE,
-                        now=processing_now,
+                        now=seal_now,
                         actor_user_id=None,
                     )
                 else:
