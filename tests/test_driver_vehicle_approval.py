@@ -925,15 +925,14 @@ def test_vehicle_eligibility_opens_and_expiry_closes_assignment_and_trip(
         files=files,
     )
     assert approved["status"] == "approved"
+    # An active car stays as it is: "active" is a restore only for a withdrawn car.
     generic_approved = db_client.patch(
         f"/api/v1/admin/vehicles/{submitted['vehicle_id']}",
         headers=headers,
         json={"status": "active"},
     )
-    assert (
-        generic_approved.status_code == 409
-        and generic_approved.json()["error"]["code"] == "VEHICLE_APPROVAL_REQUIRED"
-    )
+    assert generic_approved.status_code == 200, generic_approved.text
+    assert generic_approved.json()["status"] == "active"
 
     advertiser = create_test_user(
         db_sessionmaker,
@@ -1001,6 +1000,144 @@ def test_vehicle_eligibility_opens_and_expiry_closes_assignment_and_trip(
             assert raised.value.code == "DRIVER_PROFILE_NOT_ACTIVE"
 
     asyncio.run(start())
+
+
+def _approved_car(client, sessionmaker, settings, *, suffix: str):
+    """An approved applicant whose one car is approved: driver and car active."""
+    token, application, admin = _approved_applicant(client, sessionmaker, settings, suffix=suffix)
+    files = _seed_vehicle_files(sessionmaker, application=application, suffix=suffix)
+    submitted = client.post(
+        "/api/v1/auth/driver-onboarding/vehicle", json=_vehicle_payload(token, files)
+    ).json()
+    settings.email_provider = ""
+    _approve_vehicle(
+        client,
+        sessionmaker,
+        application=application,
+        admin=admin,
+        submitted=submitted,
+        files=files,
+    )
+    return application, admin, UUID(submitted["vehicle_id"])
+
+
+def _car_and_driver_status(sessionmaker, vehicle_id: UUID) -> tuple[str, str]:
+    async def read() -> tuple[str, str]:
+        async with sessionmaker() as session:
+            vehicle = await session.get(Vehicle, vehicle_id)
+            profile = await session.get(DriverProfile, vehicle.driver_profile_id)
+            return vehicle.status, profile.onboarding_status
+
+    return asyncio.run(read())
+
+
+def _lapse_car_approval(sessionmaker, vehicle_id: UUID) -> None:
+    """The approval's end date passes; the expiry sweep has not run yet."""
+
+    async def lapse() -> None:
+        async with sessionmaker() as session:
+            decision = await session.scalar(
+                select(VehicleEvidenceReviewDecision)
+                .join(
+                    VehicleEvidenceSubmission,
+                    VehicleEvidenceSubmission.id == VehicleEvidenceReviewDecision.submission_id,
+                )
+                .where(VehicleEvidenceSubmission.vehicle_id == vehicle_id)
+            )
+            decision.valid_until = datetime.now(UTC) - timedelta(minutes=1)
+            await session.commit()
+
+    asyncio.run(lapse())
+
+
+@pytest.mark.parametrize("withdrawn", ["suspended", "inactive"])
+def test_staff_restore_a_suspended_or_retired_car_by_the_eligibility_rule(
+    db_client, db_sessionmaker, settings, withdrawn
+) -> None:
+    """REQ-392 (D219): Restore returns the car to Active when its documents are
+    currently approved, otherwise to Waiting for documents."""
+    application, admin, vehicle_id = _approved_car(
+        db_client, db_sessionmaker, settings, suffix=f"restore-{withdrawn}"
+    )
+    headers = auth_headers(db_client, admin.email, PASSWORD)
+    path = f"/api/v1/admin/vehicles/{vehicle_id}"
+    assert _car_and_driver_status(db_sessionmaker, vehicle_id) == ("active", "active")
+
+    withdrawn_response = db_client.patch(path, headers=headers, json={"status": withdrawn})
+    assert withdrawn_response.status_code == 200, withdrawn_response.text
+    restored = db_client.patch(path, headers=headers, json={"status": "active"})
+    assert restored.status_code == 200, restored.text
+    assert restored.json()["status"] == "active"
+    assert _car_and_driver_status(db_sessionmaker, vehicle_id) == ("active", "active")
+
+    # The approval ends while the car is withdrawn, before the expiry sweep runs:
+    # the restore reads the database clock and the car waits for documents.
+    assert db_client.patch(path, headers=headers, json={"status": withdrawn}).status_code == 200
+
+    _lapse_car_approval(db_sessionmaker, vehicle_id)
+    waiting = db_client.patch(path, headers=headers, json={"status": "active"})
+    assert waiting.status_code == 200, waiting.text
+    assert waiting.json()["status"] == "pending"
+    assert _car_and_driver_status(db_sessionmaker, vehicle_id) == ("pending", "pending")
+    # A car that is waiting becomes active only through document review.
+    refused = db_client.patch(path, headers=headers, json={"status": "active"})
+    assert refused.status_code == 409
+    assert refused.json()["error"]["code"] == "VEHICLE_APPROVAL_REQUIRED"
+
+
+def test_postgres_car_restore_cannot_overwrite_a_concurrent_driver_suspension(
+    postgis_db_client, postgis_db_sessionmaker, settings
+) -> None:
+    """REQ-392 (D219): the restore reads the car and driver only under the
+    eligibility lock, so a driver suspension committed while it waited stands.
+    The car's approval has lapsed, so a restore acting on the driver as read
+    before the lock would write Waiting over the suspension."""
+    from app.schemas.drivers import DriverProfileAdminUpdate
+    from app.schemas.vehicles import VehicleUpdate
+    from app.services.drivers import update_driver_profile
+    from app.services.vehicles import update_vehicle
+
+    application, admin, vehicle_id = _approved_car(
+        postgis_db_client, postgis_db_sessionmaker, settings, suffix="restore-race"
+    )
+    headers = auth_headers(postgis_db_client, admin.email, PASSWORD)
+    suspended = postgis_db_client.patch(
+        f"/api/v1/admin/vehicles/{vehicle_id}", headers=headers, json={"status": "suspended"}
+    )
+    assert suspended.status_code == 200
+    _lapse_car_approval(postgis_db_sessionmaker, vehicle_id)
+
+    async def scenario() -> None:
+        async with postgis_db_sessionmaker() as suspending:
+            await update_driver_profile(
+                suspending,
+                application.driver_profile_id,
+                DriverProfileAdminUpdate(onboarding_status="suspended"),
+                actor_user_id=admin.id,
+            )
+
+            async def restore() -> str:
+                async with postgis_db_sessionmaker() as session:
+                    vehicle, _, _, _ = await update_vehicle(
+                        session,
+                        vehicle_id,
+                        VehicleUpdate(status="active"),
+                        actor_user_id=admin.id,
+                    )
+                    await session.commit()
+                    return vehicle.status
+
+            contender = asyncio.create_task(restore())
+            await asyncio.sleep(0.3)
+            assert not contender.done()
+            await suspending.commit()
+            assert await asyncio.wait_for(contender, timeout=10) == "pending"
+
+    asyncio.run(scenario())
+    assert _car_and_driver_status(postgis_db_sessionmaker, vehicle_id) == (
+        "pending",
+        "suspended",
+    )
 
 
 def test_vehicle_submission_and_decision_exact_retries_converge_changed_retries_conflict(

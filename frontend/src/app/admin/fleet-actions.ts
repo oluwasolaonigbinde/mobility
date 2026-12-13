@@ -218,20 +218,28 @@ const vehicleStatusSchema = z.object({
 
 const CAR_DONE = { active: "restored", inactive: "retired", suspended: "suspended" } as const;
 
-/** Suspend, retire or restore a car. */
+/** Suspend, retire or restore a car. A restored car is active again only when its documents
+ * are currently approved; otherwise the server returns it waiting for documents (D219). */
 export async function carStatusAction(formData: FormData): Promise<ActionResult> {
   const parsed = vehicleStatusSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return { error: "This changed since you opened it. Reload the page." };
+  let resulting: string | undefined;
   try {
-    await createApiClient(await getSessionToken()).PATCH("/api/v1/admin/vehicles/{vehicle_id}", {
-      params: { path: { vehicle_id: parsed.data.vehicle_id } },
-      body: { status: parsed.data.status },
-    });
+    const { data } = await createApiClient(await getSessionToken()).PATCH(
+      "/api/v1/admin/vehicles/{vehicle_id}",
+      {
+        params: { path: { vehicle_id: parsed.data.vehicle_id } },
+        body: { status: parsed.data.status },
+      },
+    );
+    resulting = data?.status;
   } catch (error) {
     unstable_rethrow(error);
     return toState(error);
   }
   revalidatePath("/admin/drivers", "layout");
   revalidatePath("/admin/cars");
+  if (parsed.data.status === "active" && resulting === "pending")
+    return { done: `${parsed.data.plate} restored. Waiting for documents.` };
   return { done: `${parsed.data.plate} ${CAR_DONE[parsed.data.status]}` };
 }

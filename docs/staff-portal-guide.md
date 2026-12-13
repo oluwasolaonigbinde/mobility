@@ -915,7 +915,7 @@ The driver record shows a progress line with five steps: **Applied**, **Bank che
 | **Active** | Approved, with an **Approved until** date. | Compliance approves the car's documents with an end date. | Person (Compliance) | The driver: email and in-app notice. |
 | **Suspended** | Stopped by staff. | Operations presses **Suspend** on the driver record's Cars tab. | Person (Operations) | Nobody. The driver's stage does not change and a running job is not cancelled, but no new trip can start with the car. |
 | **Retired** | Taken out of use. | Operations presses **Retire**. | Person (Operations) | Nobody. Same effects as Suspended. |
-| back to **Active** | Restored. | Operations presses **Restore**. It is offered, and accepted by the server, only for a driver who never had an application, and only for a car with no documents sent or whose latest documents are approved and still in date. A driver who applied is never offered it, because the server refuses it for them (see the gaps). | Person (Operations) | Nobody. |
+| back to **Active** or **Waiting for documents** | Restored. | Operations presses **Restore** on the driver record's Cars tab or on Cars. The car returns to Active when its latest documents are approved, still in date and match its details; otherwise it waits for documents. | Person (Operations) | Nobody. Restoring a driver's only approved car makes the driver approved again when their own approval is current. |
 
 **Behind the screen.** Campaign statuses `app/models/campaign.py`; "Ended" worked out in `app/services/campaign_lifecycle.py` (`campaign_display_status`, `campaign_status_expression`, `assignment_status_expression`) and applied to every campaign and job read by `app/schemas/campaign_lifecycle.py`. Approve and ask for changes `decide_campaign_review` in `app/services/campaigns.py`; budget pause and restart `enforce_campaign_budget`, `resume_campaign_after_budget_pause` in `app/services/billing/budget.py`; cancellation `request_campaign_cancellation` in `app/services/campaign_cancellations.py`. Jobs: `create_campaign_assignment`, `accept_driver_assignment`, `decline_driver_assignment`, `expire_assignment_if_due`, `_activate_assignment`, `start_ready_assignments`, `cancel_admin_assignment`, `deactivate_driver_assignment` in `app/services/campaign_assignments.py`. Drivers: `driver_stage_expression` in `app/services/work_sources.py`; `reconcile_driver_work_eligibility`, `reconcile_application_approval`, `expire_due_vehicle_approvals` in `app/services/vehicle_onboarding.py`; `update_driver_profile` in `app/services/drivers.py`; set-up link `send_account_setup_on_approval` in `app/services/driver_account_setup.py`. Notices `app/services/notifications.py`, wording `notification_feed_response` and `_closed_offer_text` in `app/api/v1/notifications.py`, emails `app/services/email_templates.py`. The schedule is in `app/jobs/worker.py` (`worker_sweep_interval_minutes` = 5 in `app/core/config.py`).
 
@@ -1200,7 +1200,7 @@ A table **Cars**: **Plate**, **Car** (make, model, year, colour), **Status** (**
 |---|---|---|---|---|---|
 | **Suspend** ("Suspend [plate]?") | Operations | Car Active. | The car becomes Suspended. A running job is not cancelled and the driver's stage does not change, but no new trip can start with this car. Nobody is told. | "[plate] suspended". | See Restore. |
 | **Retire** ("Retire [plate]?") | Operations | Car Active. | The car becomes Retired, with the same effects. | "[plate] retired". | See Restore. |
-| **Restore** ("Restore [plate]?") | Operations | Car Suspended or Retired, the driver has no application, and the car has no documents sent or its latest documents are approved and still in date. It is not offered otherwise, because the server refuses it for every driver who has an application, even with a current approval, and for any car whose latest documents are not approved. | Makes the car Active again. The server also refuses it when the car's details changed since its approval, which the page cannot see, so Restore can still show then (see the gaps). | "[plate] restored", or the refusal. | |
+| **Restore** ("Restore [plate]?") | Operations | Car Suspended or Retired. | The car returns to Active when its latest documents are approved, still in date and match its details; otherwise it waits for documents. | "[plate] restored", or "[plate] restored. Waiting for documents." | Suspend or Retire again. |
 
 When a car has two actions they show as two small buttons (with the plate in their screen-reader name); a menu with the name "More actions for [plate]" would appear only with three or more.
 
@@ -1266,7 +1266,7 @@ The driver's history of staff and system actions, newest first, 25 a page.
 
 *Menu: Operations > Cars, and Compliance > Cars (which opens with **Status** set to **Approval expired**); address: /admin/cars.*
 **What it is for.** Every car: its driver, the campaign it is on now, its status and how long its approval lasts. A car's place on a campaign is a job, listed on [Jobs](#jobs); trips that stop reporting are on [Tracking](#tracking).
-**Who uses it.** All staff can read it. The page has no buttons: a car is changed on its driver's Cars tab. There is no page for one car: a plate opens its driver's Cars tab.
+**Who uses it.** All staff can read it. Operations can restore a suspended or retired car here; every other car change is on its driver's Cars tab. There is no page for one car: a plate opens its driver's Cars tab.
 
 **Lists and tabs.** One table of cars, with no tabs. A search box **Plate, make or model** (with **Search**) and the filter **Status**, which applies at once, work together; **Clear** appears when either is set. 25 a page.
 
@@ -1287,10 +1287,10 @@ The driver's history of staff and system actions, newest first, 25 a page.
 | **Status** | The car's status chip: **Active** (green), **In review** (gold), **Suspended** (red), **Retired**. A car whose approval end date has passed shows **Approval expired** (red) instead, whether it is still Active or the expiry check has moved it back to in review status; once its new documents are with Compliance it shows **In review**. A car in review status that is not ready for Compliance (no documents sent, documents sent back for changes, or its driver not approved) and whose approval has not expired shows **Waiting for documents** (plain) instead of In review; when the page cannot read the In review list in full it shows **In review**. |
 | **Approved until** | The car's approval end date (on a phone "Approved until" and the date), or a dash. |
 
-There is no **Action** column. Empty messages: "No cars yet.", "No cars match." (a search, or a car status chosen), "No approvals end in the next 14 days.", "No active car's approval has expired."
+For Operations an **Action** column shows **Restore** on Suspended and Retired cars. Empty messages: "No cars yet.", "No cars match." (a search, or a car status chosen), "No approvals end in the next 14 days.", "No active car's approval has expired."
 
 **Statuses.** As in the car life cycle.
-**Actions.** None on the list.
+**Actions.** **Restore** ("Restore [plate]?"), as on the driver record's Cars tab: the car returns to Active when its latest documents are approved, still in date and match its details, otherwise it waits for documents. Message: "[plate] restored", or "[plate] restored. Waiting for documents."
 **Automatic and by hand.** The car approval expiry check (every 5 minutes) ends each approval whose date has passed and moves the car from Active back to in review status (see the car life cycle). A running job on such a car is listed on Jobs with **Status** **Car approval expired**, where Operations can remove the car from the campaign.
 **Links to other pages.** Driver records (Cars tab), campaign records (Cars tab).
 **How complete it is.** Complete.
@@ -2850,8 +2850,6 @@ These are checked problems in the portal's logic or figures as built on the guid
 - **Not driving 7+ days flags cars on paused campaigns.** The inactivity check includes running jobs on paused campaigns, whose drivers are not allowed to start trips.
 - **Tracking alerts are raised at most once a day.** After **Mark followed up**, no new alert appears until the next day (UTC) even if trips are still not reporting.
 - **A driver with no application can be given an Active car with no approval.** For a driver with no application, Add car creates a car that is Active at once, with no documents and no Compliance approval.
-- **A suspended or retired car of a driver who applied can never be used again.** Restore is no longer offered to them, but only because the server refuses it for every driver who has an application, even when the car's approval is current.
-- **Restore car can still show when the car's details changed since its approval.** The page cannot see that change, so the button shows and the server refuses it.
 - **Suspending a car or a driver leaves the job running.** The job stays Running and keeps its money set aside while no trips can start; nobody is told, the driver included, and nothing prompts Operations to cancel or move the job.
 - **Drivers are not told when staff cancel their job** or the whole campaign is cancelled.
 - **Approving does not check dates.** A campaign in review whose end date has already passed can be approved and then shows as Ended at once.

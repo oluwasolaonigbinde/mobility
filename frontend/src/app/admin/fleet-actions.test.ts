@@ -50,6 +50,20 @@ it("suspends a car and names it in the toast", async () => {
   });
 });
 
+it("says when a restored car waits for documents (D219)", async () => {
+  const restore = form({
+    vehicle_id: "10000000-0000-4000-8000-000000000001",
+    status: "active",
+    plate: "ABC",
+  });
+  patch.mockResolvedValue({ data: { status: "pending" } });
+  expect(await carStatusAction(restore)).toEqual({
+    done: "ABC restored. Waiting for documents.",
+  });
+  patch.mockResolvedValue({ data: { status: "active" } });
+  expect(await carStatusAction(restore)).toEqual({ done: "ABC restored" });
+});
+
 it("refuses a status the page never offers", async () => {
   patch.mockClear();
   expect(

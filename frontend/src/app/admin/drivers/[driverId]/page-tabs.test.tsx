@@ -329,35 +329,21 @@ it("offers Restore on a suspended or retired car and nothing on one waiting", as
   expect(screen.getByRole("button", { name: "Add car" })).toBeVisible();
 });
 
-it("offers no Restore or Add car where the server always refuses them", async () => {
-  // A driver who applied: cars become active only through the car document review.
+it("offers Restore for a driver who applied, whatever the car's documents (D219)", async () => {
+  // The server decides whether the restored car is active or waits for documents.
   setup(["drivers.manage"], { application_id: "app-1" });
-  mocks.routes["/api/v1/admin/vehicles"] = {
-    items: [{ id: "v1", plate_number: "KJA-1", status: "suspended" }],
-    total: 1,
-  };
-  await page({ tab: "cars" });
-  expect(screen.queryByRole("button", { name: "Restore KJA-1" })).toBeNull();
-  expect(screen.queryByRole("button", { name: "Add car" })).toBeNull();
-
-  // No application, but the car's latest documents are not approved.
-  document.body.innerHTML = "";
-  setup(["drivers.manage"]);
   mocks.routes["/api/v1/admin/drivers/{driver_profile_id}/documents"] = {
     person_payee: { status: "approved" },
     vehicles: [{ vehicle_id: "v1", submission_id: "s1", status: "rejected" }],
   };
   mocks.routes["/api/v1/admin/vehicles"] = {
-    items: [
-      { id: "v1", plate_number: "KJA-1", status: "suspended" },
-      { id: "v2", plate_number: "KJA-2", status: "suspended" },
-    ],
-    total: 2,
+    items: [{ id: "v1", plate_number: "KJA-1", status: "suspended" }],
+    total: 1,
   };
   await page({ tab: "cars" });
-  expect(screen.queryByRole("button", { name: "Restore KJA-1" })).toBeNull();
-  expect(screen.getByRole("button", { name: "Restore KJA-2" })).toBeVisible();
-  expect(screen.getByRole("button", { name: "Add car" })).toBeVisible();
+  expect(screen.getByRole("button", { name: "Restore KJA-1" })).toBeVisible();
+  // Add car stays with drivers who have no application.
+  expect(screen.queryByRole("button", { name: "Add car" })).toBeNull();
 });
 
 it("shows cars without actions to staff who cannot manage them, and a failed read", async () => {

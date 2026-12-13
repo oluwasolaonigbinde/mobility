@@ -9,9 +9,9 @@ from starlette import status
 
 from app.core.errors import AppError
 from app.models.driver import DriverProfile
-from app.models.driver_application import DriverApplication
+from app.models.driver_application import DriverApplication, DriverApplicationStatus
 from app.models.user import User, UserRole
-from app.models.vehicle import Vehicle
+from app.models.vehicle import Vehicle, VehicleStatus
 from app.schemas.vehicles import VehicleCreate, VehicleUpdate, normalize_plate_country_code
 from app.services.drivers import get_driver_profile_by_user_id
 from app.services.users import get_user_by_id
@@ -317,19 +317,70 @@ async def get_driver_vehicle(
     return vehicle
 
 
-async def _require_vehicle_activation(
-    session: AsyncSession, vehicle: Vehicle, driver_profile: DriverProfile
-) -> None:
-    from app.services.payout_rule_serialization import database_clock
-    from app.services.vehicle_onboarding import _vehicle_approved, acquire_work_eligibility_lock
+async def _lock_vehicle_with_driver(
+    session: AsyncSession, vehicle_id: UUID
+) -> tuple[Vehicle, DriverProfile, User, DriverApplication | None]:
+    """Read only ids, then take the locks in the driver status-change order
+    (application, eligibility lock, profile, car) and load the current rows, so
+    a change never acts on a car or driver read before a concurrent change."""
+    from app.services.vehicle_onboarding import acquire_work_eligibility_lock
 
+    driver_profile_id = await session.scalar(
+        select(Vehicle.driver_profile_id).where(Vehicle.id == vehicle_id)
+    )
+    if driver_profile_id is None:
+        raise AppError(
+            "VEHICLE_NOT_FOUND",
+            "Vehicle was not found",
+            status_code=status.HTTP_404_NOT_FOUND,
+        )
+    application = await session.scalar(
+        select(DriverApplication)
+        .where(DriverApplication.driver_profile_id == driver_profile_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
     await acquire_work_eligibility_lock(
-        session, driver_profile_id=driver_profile.id, vehicle_id=vehicle.id
+        session, driver_profile_id=driver_profile_id, vehicle_id=vehicle_id
     )
-    approved, submission, _ = await _vehicle_approved(
-        session, vehicle=vehicle, now=await database_clock(session), lock=False
+    profile, user = (
+        await session.execute(
+            select(DriverProfile, User)
+            .join(User, DriverProfile.user_id == User.id)
+            .where(DriverProfile.id == driver_profile_id)
+            .with_for_update(of=DriverProfile)
+            .execution_options(populate_existing=True)
+        )
+    ).one()
+    vehicle = (
+        await session.scalars(
+            select(Vehicle)
+            .where(Vehicle.id == vehicle_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+    ).one()
+    return vehicle, profile, user, application
+
+
+async def _restore_vehicle(
+    session: AsyncSession,
+    vehicle: Vehicle,
+    application: DriverApplication | None,
+    *,
+    actor_user_id: UUID,
+) -> None:
+    """D219: a suspended or retired car returns to waiting, then the one
+    eligibility rule decides Active or Waiting for documents. A car already
+    waiting becomes active only through document review."""
+    from app.services.vehicle_onboarding import (
+        reconcile_application_approval,
+        reconcile_driver_work_eligibility,
     )
-    if submission is not None and not approved:
+
+    if vehicle.status == VehicleStatus.ACTIVE.value:
+        return
+    if vehicle.status == VehicleStatus.PENDING.value:
         raise AppError(
             "VEHICLE_APPROVAL_REQUIRED",
             "Use the car document review to approve this car. For an expired approval, "
@@ -337,13 +388,20 @@ async def _require_vehicle_activation(
             "submission from Profile.",
             status_code=status.HTTP_409_CONFLICT,
         )
-    if await session.scalar(
-        select(DriverApplication.id).where(DriverApplication.driver_profile_id == driver_profile.id)
-    ):
-        raise AppError(
-            "VEHICLE_APPROVAL_REQUIRED",
-            "Public applicant vehicles become active only through current evidence approval",
-            status_code=status.HTTP_409_CONFLICT,
+    vehicle.status = VehicleStatus.PENDING.value
+    await session.flush()
+    if application is not None and application.status == DriverApplicationStatus.PENDING.value:
+        # The car may be the last approval a waiting application needed.
+        await reconcile_application_approval(
+            session,
+            application=application,
+            actor_user_id=actor_user_id,
+            source_entity_type="vehicle",
+            source_entity_id=vehicle.id,
+        )
+    else:
+        await reconcile_driver_work_eligibility(
+            session, driver_profile_id=vehicle.driver_profile_id
         )
 
 
@@ -351,19 +409,17 @@ async def update_vehicle(
     session: AsyncSession,
     vehicle_id: UUID,
     payload: VehicleUpdate,
+    *,
+    actor_user_id: UUID,
 ) -> tuple[Vehicle, DriverProfile, User, list[str]]:
-    row = await get_vehicle_with_driver(session, vehicle_id)
-    if row is None:
-        raise AppError(
-            "VEHICLE_NOT_FOUND",
-            "Vehicle was not found",
-            status_code=status.HTTP_404_NOT_FOUND,
-        )
-    vehicle, driver_profile, user = row
+    vehicle, driver_profile, user, application = await _lock_vehicle_with_driver(
+        session, vehicle_id
+    )
     update_values = payload.model_dump(exclude_unset=True)
     changed_fields = list(update_values)
-    if update_values.get("status") == "active":
-        await _require_vehicle_activation(session, vehicle, driver_profile)
+    restore = update_values.get("status") == VehicleStatus.ACTIVE
+    if restore:
+        update_values.pop("status")
 
     for required_field in ["plate_number", "plate_country_code", "vehicle_type", "status"]:
         if required_field in update_values and update_values[required_field] is None:
@@ -411,5 +467,7 @@ async def update_vehicle(
             "A vehicle with this normalized plate already exists in this country",
             status_code=status.HTTP_409_CONFLICT,
         ) from exc
+    if restore:
+        await _restore_vehicle(session, vehicle, application, actor_user_id=actor_user_id)
     await session.refresh(vehicle)
     return vehicle, driver_profile, user, changed_fields

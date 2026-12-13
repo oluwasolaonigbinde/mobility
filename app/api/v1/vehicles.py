@@ -268,6 +268,7 @@ async def admin_update_vehicle(
         session,
         vehicle_id,
         payload,
+        actor_user_id=current_user.id,
     )
     await create_audit_event(
         session,
