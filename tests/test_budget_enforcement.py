@@ -127,7 +127,7 @@ def test_sweep_releases_each_campaign_lock_at_its_own_commit(db_sessionmaker, mo
     result = asyncio.run(sweep_campaign_budget_enforcement({"sessionmaker": db_sessionmaker}))
 
     assert first_campaign_free == [True]
-    assert result["evaluated"] == 2
+    assert (result["evaluated"], result["failed"]) == (2, 0)
 
 
 def test_sweep_counts_only_committed_checks_and_isolates_a_failed_commit(
@@ -161,6 +161,6 @@ def test_sweep_counts_only_committed_checks_and_isolates_a_failed_commit(
     monkeypatch.setattr(budget, "enforce_campaign_budget", enforce)
     result = asyncio.run(sweep_campaign_budget_enforcement({"sessionmaker": db_sessionmaker}))
 
-    assert result["evaluated"] == 1
+    assert (result["evaluated"], result["failed"]) == (1, 1)
     assert captured == [error]
     assert _renamed(db_sessionmaker, failing, healthy) == [failing.name, "Checked by the sweep"]

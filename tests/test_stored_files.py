@@ -974,7 +974,14 @@ class RefusesKeys(FakeStorageProvider):
 
 
 def _queue_deletion(
-    maker, storage, name: str, *, stored_file_id=None, provider_deleted: bool = False
+    maker,
+    storage,
+    name: str,
+    *,
+    stored_file_id=None,
+    provider_deleted: bool = False,
+    owner_type: str = "synthetic_test",
+    owner_id: UUID | None = None,
 ) -> tuple[UUID, str]:
     """One queued deletion (id, object key); optionally with the provider's
     deletion receipt already recorded."""
@@ -993,8 +1000,8 @@ def _queue_deletion(
                 storage_key=storage_key,
                 object_checksum_sha256="c" * 64,
                 reason=f"synthetic_{name}",
-                owner_type="synthetic_test",
-                owner_id=uuid4(),
+                owner_type=owner_type,
+                owner_id=owner_id or uuid4(),
                 organization_id=UUID("4fe55530-3d29-4d68-971e-42d66e34eb91"),
                 subject_user_id=None,
                 stored_file_id=stored_file_id,
@@ -1106,6 +1113,46 @@ def test_deletion_queue_reaches_rows_behind_one_that_cannot_be_finalised(
             return await session.get(StoredFile, creative.stored_file_id) is not None
 
     assert asyncio.run(file_kept())
+
+
+def test_deletion_queue_reports_a_retired_agreement_that_is_still_needed(
+    postgis_db_sessionmaker, settings, monkeypatch, reported_errors
+) -> None:
+    """REQ-382: a retired agreement whose file another record still uses is
+    left alone, counted, and reported once per run, so its waiting row is seen."""
+    maker = postgis_db_sessionmaker
+    storage = FakeStorageProvider()
+    advertiser, organization = advertiser_with_org(maker, "retired-needed@example.com")
+    campaign = create_test_campaign(
+        maker, organization_id=organization.id, created_by_user_id=advertiser.id
+    )
+    creative = create_test_campaign_creative(
+        maker, campaign_id=campaign.id, creative_status=CreativeStatus.APPROVED
+    )
+    assert creative.stored_file_id is not None
+    waiting = [
+        _queue_deletion(
+            maker,
+            storage,
+            name,
+            owner_type="retired_driver_agreement",
+            owner_id=creative.stored_file_id,
+        )[0]
+        for name in ("retired-a", "retired-b")
+    ]
+    behind, behind_key = _queue_deletion(maker, storage, "behind-retired")
+
+    result = _run_deletion_job(monkeypatch, maker, settings, storage)
+
+    assert result == {"completed": 1, "failed": 2}
+    # The provider was asked to delete only the unrelated file.
+    assert storage.deleted == [behind_key]
+    *kept, done = _deletion_rows(maker, *waiting, behind)
+    assert [(row.state, row.attempts) for row in kept] == [("pending", 0)] * 2
+    assert done.state == "completed"
+    assert [getattr(error, "code", None) for error in reported_errors] == [
+        "FILE_RETIREMENT_REFERENCED"
+    ]
 
 
 def test_deletion_queue_keeps_the_provider_receipt_when_finalisation_fails(

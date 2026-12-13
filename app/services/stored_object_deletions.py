@@ -498,7 +498,14 @@ async def process_stored_object_deletions(
                 )
                 if error_code not in reported:
                     reported.add(error_code)
-                    report_unexpected(exc)
+                    # A retired agreement still needed elsewhere is kept, and
+                    # its row waits for ever: a refusal someone must look at.
+                    report_unexpected(
+                        exc,
+                        expected_codes=frozenset()
+                        if error_code == "FILE_RETIREMENT_REFERENCED"
+                        else None,
+                    )
                 if failed_ids is not None:
                     failed_ids.append(intent_id)
                 continue

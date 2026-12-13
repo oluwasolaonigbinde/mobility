@@ -268,12 +268,15 @@ async def resume_campaign_after_budget_pause(
     return transition
 
 
-async def sweep_campaign_budgets(sessionmaker: Any) -> list[BudgetCheck]:
+async def sweep_campaign_budgets(
+    sessionmaker: Any, *, failed_ids: list[UUID] | None = None
+) -> list[BudgetCheck]:
     """Check every budgeted campaign, each in its own transaction.
 
     A campaign's lock is released at its own commit, so the sweep never holds
-    more than one. A campaign that fails is rolled back and reported, and the
-    next run checks it again; only committed checks are returned."""
+    more than one. A campaign that fails is rolled back, reported and added to
+    `failed_ids` when the caller passes a list, and the next run checks it
+    again; only committed checks are returned."""
     async with sessionmaker() as session:
         campaign_ids = list(
             await session.scalars(
@@ -301,6 +304,8 @@ async def sweep_campaign_budgets(sessionmaker: Any) -> list[BudgetCheck]:
                     },
                 )
                 report_unexpected(exc)
+                if failed_ids is not None:
+                    failed_ids.append(campaign_id)
                 continue
         if check is not None:
             checks.append(check)
