@@ -74,6 +74,8 @@ export function CampaignWizard({
   const [result, setResult] = useState<CreateCampaignState>({});
   const draftBasics = useRef<CampaignWizardInput["basics"] | null>(null);
   const draftSending = useRef(false);
+  /** A request id whose earlier attempt may have saved a draft; only its outcome may unlock it. */
+  const uncertainRequestId = useRef(initialCampaignRequestId);
   const [basicsLocked, setBasicsLocked] = useState(Boolean(existingCampaign));
   const [campaignRequestId, setCampaignRequestId] = useState(
     initialCampaignRequestId ?? crypto.randomUUID(),
@@ -127,6 +129,18 @@ export function CampaignWizard({
             true,
           );
           setResult(state);
+          if (state.campaignRequestId) uncertainRequestId.current = campaignRequestId;
+          // A definite refusal created nothing: let the advertiser fix the details and save again.
+          // After an unknown result the draft may exist, so the details and the link stay.
+          if (
+            state.error &&
+            !state.campaignRequestId &&
+            uncertainRequestId.current !== campaignRequestId
+          ) {
+            draftBasics.current = null;
+            setBasicsLocked(false);
+            window.history.replaceState(null, "", "/advertiser/campaigns/new");
+          }
           if (state.createdCampaignId && !state.error) {
             setCampaignId(state.createdCampaignId);
             window.history.replaceState(
@@ -137,6 +151,7 @@ export function CampaignWizard({
             setStep(1);
           }
         } catch {
+          uncertainRequestId.current = campaignRequestId;
           setResult({
             error: "Your draft couldn't be confirmed. Try again to check the same saved details.",
           });

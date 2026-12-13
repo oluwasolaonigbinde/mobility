@@ -260,3 +260,68 @@ it("rejects an invalid recovery target before any API mutation", async () => {
   expect(result.error).toBeTruthy();
   expect(mocks.post).not.toHaveBeenCalled();
 });
+
+it("returns a definite refusal without the request id so the wizard can be edited again", async () => {
+  const basics = {
+    name: "Refused",
+    description: "",
+    start_at: "",
+    end_at: "",
+    budget_amount: "100000",
+    daily_budget_amount: "50000",
+  };
+  mocks.post.mockReset();
+  mocks.post.mockRejectedValueOnce(
+    new ApiError(400, { code: "INVALID_CAMPAIGN_BUDGET", message: "Daily budget too high" }),
+  );
+  expect(
+    await createCampaignAction({ basics, creatives: [] }, undefined, REQUEST_ID, true),
+  ).toEqual({ error: "The daily budget cannot exceed the total budget." });
+  mocks.post.mockRejectedValueOnce(
+    new ApiError(400, { code: "INVALID_CAMPAIGN_DATES", message: "Start after end" }),
+  );
+  expect(
+    await createCampaignAction({ basics, creatives: [] }, undefined, REQUEST_ID, true),
+  ).toEqual({ error: "The campaign start must be before its end." });
+  mocks.post.mockRejectedValueOnce(
+    new ApiError(422, { code: "VALIDATION_ERROR", message: "body.name" }),
+  );
+  const unprocessable = await createCampaignAction(
+    { basics, creatives: [] },
+    undefined,
+    REQUEST_ID,
+    true,
+  );
+  expect(unprocessable.campaignRequestId).toBeUndefined();
+  expect(unprocessable.error).toBeTruthy();
+});
+
+it("keeps the request id after an idempotency conflict", async () => {
+  mocks.post.mockReset();
+  mocks.post.mockRejectedValueOnce(
+    new ApiError(409, {
+      code: "CAMPAIGN_CREATE_IDEMPOTENCY_CONFLICT",
+      message: "Request id reused with other details",
+    }),
+  );
+  const state = await createCampaignAction(
+    {
+      basics: {
+        name: "Conflict",
+        description: "",
+        start_at: "",
+        end_at: "",
+        budget_amount: "",
+        daily_budget_amount: "",
+      },
+      creatives: [],
+    },
+    undefined,
+    REQUEST_ID,
+    true,
+  );
+  expect(state).toEqual({
+    error: "This campaign could not be saved. Start a new campaign.",
+    campaignRequestId: REQUEST_ID,
+  });
+});

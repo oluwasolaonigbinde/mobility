@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { startTransition, useActionState } from "react";
 import { Button } from "@/components/ui/button";
 import { submitFraudDisputeAction, type FraudDisputeActionState } from "./actions";
 
@@ -10,7 +10,17 @@ export function DisputeForm({ flagId, tripId }: { flagId: string; tripId: string
   const [state, formAction, pending] = useActionState(submitFraudDisputeAction, initialState);
 
   return (
-    <form action={formAction} className="mt-4 flex flex-col gap-2">
+    <form
+      action={formAction}
+      className="mt-4 flex flex-col gap-2"
+      onSubmit={(event) => {
+        // Submitting by hand stops React emptying the form when the save is refused.
+        // `action` stays so the form still posts, never a GET, before the script loads.
+        event.preventDefault();
+        const data = new FormData(event.currentTarget);
+        startTransition(() => formAction(data));
+      }}
+    >
       <input type="hidden" name="flag_id" value={flagId} />
       <input type="hidden" name="trip_id" value={tripId} />
       <label className="flex flex-col gap-1">

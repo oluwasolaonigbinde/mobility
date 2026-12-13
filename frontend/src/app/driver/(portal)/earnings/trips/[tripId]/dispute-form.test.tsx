@@ -41,4 +41,24 @@ describe("DisputeForm", () => {
     await act(async () => resolveAction({ done: "Submitted" }));
     expect(await screen.findByText("✓ Submitted")).toBeInTheDocument();
   });
+
+  it("keeps the typed message when the save is refused", async () => {
+    actionMock.mockResolvedValue({ error: "We couldn't send your dispute. Try again." });
+    const user = userEvent.setup();
+    render(<DisputeForm flagId="flag-id" tripId="trip-id" />);
+
+    const message = screen.getByLabelText("Dispute message");
+    await user.type(message, "The signal dropped near Wuse market.");
+    await user.click(screen.getByRole("button", { name: "Submit dispute" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "We couldn't send your dispute. Try again.",
+    );
+    expect(message).toHaveValue("The signal dropped near Wuse market.");
+    expect(actionMock).toHaveBeenCalledTimes(1);
+    // Without its script the form must still post to the action, never fall back to a GET.
+    expect(message.closest("form")).toHaveAttribute("action");
+    const sent = actionMock.mock.calls[0]![1] as FormData;
+    expect(sent.get("message")).toBe("The signal dropped near Wuse market.");
+    expect(sent.get("flag_id")).toBe("flag-id");
+  });
 });

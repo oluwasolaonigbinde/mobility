@@ -37,6 +37,7 @@ it.each([
   ["failed", "That didn't work. Please try again."],
   ["busy", "This page is busy. Try again in a moment."],
   ["unavailable", "Could not update company profile"],
+  ["invalid", "Check the email addresses and the two-letter country code."],
 ])("maps the %s error code to fixed copy", async (error, copy) => {
   mocks.role.mockResolvedValue({ user: { full_name: "Ada", email: "ada@example.test" } });
   render(await CompanyPage({ searchParams: Promise.resolve({ error }) }));

@@ -75,17 +75,21 @@ export async function createCampaignAction(
       if (error instanceof ApiError && error.code === "ADVERTISER_MEMBERSHIP_WRITE_FORBIDDEN") {
         return { error: WRITE_ACCESS_MESSAGE };
       }
-      return {
-        error: publicActionError(
-          error,
-          {
-            CAMPAIGN_CREATE_IDEMPOTENCY_CONFLICT:
-              "This campaign could not be saved. Start a new campaign.",
-          },
-          "Something went wrong saving your campaign. Try again.",
-        ),
-        campaignRequestId: stableRequestId,
-      };
+      const message = publicActionError(
+        error,
+        {
+          CAMPAIGN_CREATE_IDEMPOTENCY_CONFLICT:
+            "This campaign could not be saved. Start a new campaign.",
+          INVALID_CAMPAIGN_BUDGET: "The daily budget cannot exceed the total budget.",
+          INVALID_CAMPAIGN_DATES: "The campaign start must be before its end.",
+        },
+        "Something went wrong saving your campaign. Try again.",
+      );
+      // Any other definite refusal also created nothing, so the details can be edited again.
+      if (error instanceof ApiError && [400, 403, 422].includes(error.status)) {
+        return { error: message };
+      }
+      return { error: message, campaignRequestId: stableRequestId };
     }
   }
 
