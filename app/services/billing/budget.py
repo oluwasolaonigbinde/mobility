@@ -23,11 +23,18 @@ from app.services.billing.queries import (
     _commercial_terms_for_campaign,
     effective_invoice_obligation,
 )
-from app.services.campaign_lifecycle import ensure_campaign_not_finished
+from app.services.campaign_lifecycle import (
+    campaign_display_status,
+    campaign_status_expression,
+    ensure_campaign_not_finished,
+)
 from app.services.payout_rule_serialization import acquire_campaign_terms_lock, database_clock
 from app.services.unexpected_errors import report_unexpected
 
 logger = logging.getLogger(__name__)
+
+# D210: budget warnings and the budget pause apply only to a campaign that can run.
+CAN_RUN = ("approved", "active", "paused")
 
 
 async def _funding_fingerprint(session, *, campaign_id, total_spend, source):
@@ -124,6 +131,9 @@ async def enforce_campaign_budget(
 ) -> BudgetCheck | None:
     await acquire_campaign_terms_lock(session, campaign_id)
     campaign = await _campaign(session, campaign_id, lock=True)
+    now = await database_clock(session)
+    if campaign_display_status(campaign.status, campaign.end_at, now=now) not in CAN_RUN:
+        return None
     check = await campaign_budget_check(session, campaign=campaign)
     if check is None:
         return None
@@ -271,7 +281,7 @@ async def resume_campaign_after_budget_pause(
 async def sweep_campaign_budgets(
     sessionmaker: Any, *, failed_ids: list[UUID] | None = None
 ) -> list[BudgetCheck]:
-    """Check every budgeted campaign, each in its own transaction.
+    """Check every budgeted campaign that can run, each in its own transaction.
 
     A campaign's lock is released at its own commit, so the sweep never holds
     more than one. A campaign that fails is rolled back, reported and added to
@@ -283,6 +293,7 @@ async def sweep_campaign_budgets(
                 select(Campaign.id)
                 .where(
                     Campaign.budget_amount > 0,
+                    campaign_status_expression().in_(CAN_RUN),
                 )
                 .order_by(Campaign.id)
             )

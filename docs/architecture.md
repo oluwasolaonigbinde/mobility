@@ -417,8 +417,9 @@ feature is missing, add a row.
   200 no-op) → enqueue → 200. Processing happens in the worker.
 - **Budget.** Spend inputs are confirmed unreversed allocations (or the
   production obligation after start); driver cost is not spend. Thresholds,
-  pause and resume are recorded append-only; the production policy value is
-  still missing and fails closed.
+  pause and resume are recorded append-only. Warnings and the pause apply only
+  to a campaign that can run: approved, active or paused and not past its end
+  (`budget.CAN_RUN`, D210).
 - **Cancellation (Q24).** One idempotent command under the campaign lock sets
   an immutable financial cutoff that ingestion, pay and release honour.
 
