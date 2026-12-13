@@ -533,9 +533,8 @@ async def issue_invoice_on_acceptance(
 ) -> Invoice | None:
     """Owner, 3 Dec 2026: Cardvert issues the invoice in the transaction that
     accepts the terms, through the one-step issue. If it cannot be issued
-    (Terrax's invoice details missing, or the campaign is cancelled or
-    rejected) nothing of it is kept and the campaign waits in `to_invoice`;
-    the acceptance never fails because of the invoice."""
+    (Terrax's invoice details missing) nothing of it is kept and the campaign
+    waits in `to_invoice`; the acceptance never fails because of the invoice."""
     try:
         async with session.begin_nested():
             return await _issue_due_invoice(

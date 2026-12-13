@@ -36,31 +36,35 @@ from app.services.billing.common import (
 )
 from app.services.billing.invoices import issue_invoice_on_acceptance
 from app.services.billing.queries import _commercial_terms_for_campaign
+from app.services.campaign_lifecycle import (
+    OPEN_CAMPAIGN_STATUSES,
+    campaign_status_expression,
+    ensure_campaign_open_for_quotation,
+)
 from app.services.campaigns import get_required_advertiser_context
 from app.services.payout_rule_serialization import acquire_campaign_terms_lock, database_clock
 
 
 def open_quote_request_clause():
     """D167: a request staff haven't answered yet (no quotation revision) on a
-    live campaign: not cancelled and not finished (REQ-346 round 3 F14)."""
-    from app.services.campaign_lifecycle import campaign_status_expression
-
+    campaign still open for quotations (D220: approved, active or paused and not
+    finished), the same rule the quotation form uses."""
     answered = (
         select(CommercialQuotationRevision.id)
         .where(CommercialQuotationRevision.quote_request_id == CommercialQuoteRequest.id)
         .correlate(CommercialQuoteRequest)
         .exists()
     )
-    closed = (
+    open_ = (
         select(Campaign.id)
         .where(
             Campaign.id == CommercialQuoteRequest.campaign_id,
-            campaign_status_expression().in_(("cancelled", "finished")),
+            campaign_status_expression().in_(OPEN_CAMPAIGN_STATUSES),
         )
         .correlate(CommercialQuoteRequest)
         .exists()
     )
-    return ~answered & ~closed
+    return ~answered & open_
 
 
 async def list_open_quote_requests(
@@ -120,6 +124,7 @@ async def request_custom_quote(
         )
         if organization.id != campaign.organization_id:
             raise AppError("CAMPAIGN_NOT_FOUND", "Campaign was not found", status_code=404)
+    ensure_campaign_open_for_quotation(campaign, now=await database_clock(session))
     if not isinstance(request_details, dict):
         raise AppError(
             "INVALID_QUOTE_REQUEST",
@@ -180,6 +185,7 @@ async def record_quotation_revision(
         raise AppError("QUOTE_REQUEST_NOT_FOUND", "Quote request was not found", status_code=404)
     assert campaign_id == quote_request.campaign_id
     campaign = await _campaign(session, quote_request.campaign_id, lock=True)
+    ensure_campaign_open_for_quotation(campaign, now=await database_clock(session))
     if await _commercial_terms_for_campaign(session, campaign.id) is not None:
         raise AppError(
             "QUOTATION_ALREADY_ACCEPTED",
@@ -389,6 +395,7 @@ async def accept_quotation_revision(  # noqa: C901
             "This campaign already has immutable accepted commercial terms",
             status_code=status.HTTP_409_CONFLICT,
         )
+    ensure_campaign_open_for_quotation(campaign, now=now)
     latest_revision_number = await session.scalar(
         select(func.max(CommercialQuotationRevision.revision_number)).where(
             CommercialQuotationRevision.quote_request_id == revision.quote_request_id

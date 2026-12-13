@@ -384,7 +384,11 @@ feature is missing, add a row.
   an advertiser owes. Reports read billing facts; they never compute them.
 - **Terms.** Every campaign gets a custom quotation (Q1); accepting it freezes
   immutable `commercial_terms` (lines, production scope, payment class
-  `standard_prepaid` or `approved_corporate_credit`). Corporate credit is a
+  `standard_prepaid` or `approved_corporate_credit`). Requesting, recording
+  and accepting a quotation need an approved, active or paused campaign that
+  has not finished (`campaign_lifecycle.ensure_campaign_open_for_quotation`,
+  the same rule in `quotes.open_quote_request_clause`, D220); since approval is
+  one-way, no draft, review or rejected campaign holds terms or invoices. Corporate credit is a
   per-campaign amount and due date with no company cap (D166); it stops
   covering new work after its due date unless the invoice is paid in full
   (`authority._credit_in_force`, SQL twin `work_sources._paid_in_full`, D207).

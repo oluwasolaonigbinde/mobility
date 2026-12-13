@@ -2,7 +2,12 @@ import asyncio
 from datetime import UTC, datetime
 
 import pytest
-from conftest import create_test_campaign, create_test_organization, create_test_user
+from conftest import (
+    approve_campaign_for_quotation,
+    create_test_campaign,
+    create_test_organization,
+    create_test_user,
+)
 from invoice_helpers import issue_test_invoice
 from sqlalchemy import select
 
@@ -42,7 +47,9 @@ async def _accepted_terms(
     payment_class=PaymentClass.STANDARD_PREPAID,
     issued=False,
 ):
-    """Accepted terms; ``issued=True`` also issues its invoice so money can be recorded."""
+    """Accepted terms on the campaign, approved first (D220); ``issued=True``
+    also issues its invoice so money can be recorded."""
+    await approve_campaign_for_quotation(session, campaign.id)
     request = await request_custom_quote(
         session,
         campaign_id=campaign.id,

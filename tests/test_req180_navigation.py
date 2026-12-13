@@ -340,8 +340,8 @@ def test_open_quote_requests_are_a_campaigns_work_source(db_client, db_sessionma
             campaign_status=status,
         )
         for name, status in (
-            ("Open quote", CampaignStatus.DRAFT),
-            ("Answered quote", CampaignStatus.DRAFT),
+            ("Open quote", CampaignStatus.APPROVED),
+            ("Answered quote", CampaignStatus.APPROVED),
             ("Cancelled quote", CampaignStatus.CANCELLED),
         )
     )

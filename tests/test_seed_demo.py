@@ -1826,6 +1826,21 @@ def test_seed_business_ownership_and_applicant_financial_separation(
                 assert terms.organization_id == campaign.organization_id
                 assert terms.accepted_by_user_id == campaign.created_by_user_id
                 assert campaign.created_at <= terms.accepted_at
+            # D220: only an approved (or later) campaign carries a quotation or money.
+            from app.models.billing import CommercialQuoteRequest
+
+            for model in (
+                CommercialQuoteRequest,
+                CommercialQuotationRevision,
+                CommercialTerms,
+                Invoice,
+            ):
+                statuses = set(
+                    await session.scalars(
+                        select(Campaign.status).join(model, model.campaign_id == Campaign.id)
+                    )
+                )
+                assert statuses <= {"approved", "active", "paused", "cancelled"}, (model, statuses)
             # D103/D104: running demo campaigns show real booked money and stay running.
             from app.models.billing import BudgetCampaignTransition
             from app.services.billing.budget import (

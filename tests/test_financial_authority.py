@@ -5,6 +5,7 @@ from uuid import UUID, uuid4
 
 import pytest
 from conftest import (
+    approve_campaign_for_quotation,
     auth_headers,
     create_test_campaign,
     create_test_campaign_assignment,
@@ -504,6 +505,7 @@ def test_approved_credit_snapshots_limit_due_date_approver_and_terms(db_sessionm
 
     async def scenario() -> None:
         async with db_sessionmaker() as session:
+            await approve_campaign_for_quotation(session, campaign.id)
             request = await request_custom_quote(
                 session,
                 campaign_id=campaign.id,
@@ -569,6 +571,7 @@ def test_credit_approver_is_always_the_signed_in_person(db_client, db_sessionmak
 
     async def accept_credit_terms() -> None:
         async with db_sessionmaker() as session:
+            await approve_campaign_for_quotation(session, campaign.id)
             request = await request_custom_quote(
                 session,
                 campaign_id=campaign.id,
@@ -680,6 +683,7 @@ def test_new_work_revalidates_reversed_cash_and_expired_credit(
 
     async def credit_scenario() -> None:
         async with db_sessionmaker() as session:
+            await approve_campaign_for_quotation(session, credit_campaign.id)
             request = await request_custom_quote(
                 session,
                 campaign_id=credit_campaign.id,

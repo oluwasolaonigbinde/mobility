@@ -629,12 +629,8 @@ def enquiry_waiting_clause() -> ColumnElement[bool]:
     return and_(CampaignEnquiry.organization_id.is_(None), CampaignEnquiry.closed_at.is_(None))
 
 
-def _terms_campaign_open(
-    *, finished_counts: bool, rejected_counts: bool = False
-) -> ColumnElement[bool]:
+def _terms_campaign_open(*, finished_counts: bool) -> ColumnElement[bool]:
     closed = ("cancelled", "finished") if finished_counts else ("cancelled",)
-    if rejected_counts:
-        closed = (*closed, "rejected")
     return (
         exists()
         .where(
@@ -647,7 +643,7 @@ def _terms_campaign_open(
 
 def to_invoice_clause() -> ColumnElement[bool]:
     """Finance's invoices to issue (CommercialTerms rows): accepted terms on a
-    campaign not cancelled or rejected, with no issued invoice. A void invoice
+    campaign not cancelled, with no issued invoice. A void invoice
     holds the terms' one invoice place, so it leaves the queue too. One-step
     Issue takes exactly these rows (anything else is INVOICE_NOT_DUE)."""
     invoiced = (
@@ -658,7 +654,7 @@ def to_invoice_clause() -> ColumnElement[bool]:
         )
         .correlate_except(Invoice)
     )
-    return and_(_terms_campaign_open(finished_counts=False, rejected_counts=True), ~invoiced)
+    return and_(_terms_campaign_open(finished_counts=False), ~invoiced)
 
 
 def _current_authorization_id() -> Any:

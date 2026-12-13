@@ -4,7 +4,12 @@ from decimal import Decimal
 from uuid import uuid4
 
 import pytest
-from conftest import create_test_campaign, create_test_organization, create_test_user
+from conftest import (
+    approve_campaign_for_quotation,
+    create_test_campaign,
+    create_test_organization,
+    create_test_user,
+)
 from test_financial_authority import _funded_terms
 from test_invoices import _issuer
 from test_receipt_allocations import _accepted_terms
@@ -771,6 +776,7 @@ def test_credit_without_cash_records_contract_settlement_not_refund(db_sessionma
 
     async def scenario() -> None:
         async with db_sessionmaker() as session:
+            await approve_campaign_for_quotation(session, campaign.id)
             request = await request_custom_quote(
                 session,
                 campaign_id=campaign.id,

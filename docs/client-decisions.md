@@ -257,9 +257,15 @@ campaign keeps an unchangeable copy of its quotation (Q1, D18). Prices such as
 the service fee, printing, installation, permits and design are entered per
 campaign by Terrax. An advertiser's open quote request shows in the staff
 Work queue and links to the campaign's money section, which shows the
-advertiser's note (Owner, 18 Nov 2026; D167 / REQ-331).
+advertiser's note (Owner, 18 Nov 2026; D167 / REQ-331). A quotation can be
+requested (also by staff for the company), recorded and accepted only once
+Terrax has approved the campaign, and only while it is approved, running or
+paused and has not finished; the staff queue of quotations to send follows the
+same rule. Invoices and payments come only from an accepted quotation, so they
+too follow approval (Owner, 13 Dec 2026; D220 / REQ-394).
 
 **History:**
+- **2026-12-13** — Owner (D220 / REQ-394): quotations follow staff approval of the campaign. Previously an advertiser could request, accept and pay a quotation while the campaign was a draft or awaiting review, and a waiting quotation could still be accepted on a cancelled or finished campaign.
 - **2026-11-18** — Owner (D167 / REQ-331): open quote requests appear in the staff Work queue. Previously they showed only on the admin billing page, and the advertiser's note was not displayed there.
 - **2026-08-14** — Client confirmed custom quotations (Q1, D18).
 - **2026-09-24** — Client supplied sample figures (10 % service charge, printing and installation ₦100,000, AMAC permit ₦100,000, optional APCON ₦50,000, optional ads ₦300,000/month, optional design ₦70,000, professional services ₦700,000; sample total ₦1,000,000). Treated as Terrax's own quotation inputs, not a price list (client answers item 2).
@@ -404,6 +410,7 @@ exist.
 **Still open:** [REQ-042](requests.md) accountant's confirmation and [REQ-052](requests.md) someone to check the sample invoice.
 
 **History:**
+- **2026-12-13** — Owner (D220 / REQ-394): review and approval come before the quotation. Previously the advertiser page led a draft through the quotation and payment before "Review and submit".
 - **2026-12-03** — Client, via owner (REQ-346 round 3, D183): the invoice is issued automatically on acceptance (owner's answer of 3 Dec). Previously staff created a draft and then issued it as a second action, and nothing listed the campaigns still waiting for an invoice. Built in `e7627c9e`.
 - **2026-11-17** — Client, relayed by the owner (D165 / REQ-327, answering REQ-041): invoice bank details are Moniepoint 8246017023, Terrax Media Company Ltd. Previously the bank slots stayed blank awaiting OPay details, and the synthetic demo issuer was named OPay.
 - **2026-11-13** — Owner, 13 Nov 2026 (D161 / REQ-314): correction VAT is derived at the invoice rate, and credit notes can't go below confirmed cash. Previously staff typed correction VAT freely; the system checked only that gross = net + VAT. A credit note was capped only at the invoice gross plus debits, so an overpayment could be hidden. Cancellation refundable cash also counted reversed receipts (a defect against RM13). Built in `a16ec79a`.
@@ -439,9 +446,10 @@ every applicable 100% limit; it is never automatic. The client
 also wants fixed costs (printing, installation, permits, design and any other
 quoted fixed line) to count towards the budget together with media, for the
 80 %, 95 % and 100 % levels (REQ-037). This already worked; W1-B added tests
-that prove it. Accepted prices never change. **Current display rule (Owner, 9 Nov 2026; D159 / REQ-310):** Budget remaining counts down evenly by inclusive Nigeria campaign days, in integer minor units, floored to whole currency units on screen. Draft/review/approved/rejected and future or undated campaigns keep the full positive total; active and paused campaigns follow dates; the last day and finished campaigns show zero. Cancelled and budget-paused campaigns show a dash with the budget beneath. Invalid or absent totals show a dash. This is display only: billing and alerts, and REQ-196's open warning rule, do not change. Home sums running campaigns separately per currency and shows remaining / total; malformed or budget-paused included campaigns make that currency unavailable. No total is excluded. **Draft budgets (Owner, 13 Nov 2026; D161 / REQ-314):** once a quote is accepted, a draft campaign's budget can't be lowered below the agreed price or cleared.
+that prove it. Accepted prices never change. **Current display rule (Owner, 9 Nov 2026; D159 / REQ-310):** Budget remaining counts down evenly by inclusive Nigeria campaign days, in integer minor units, floored to whole currency units on screen. Draft/review/approved/rejected and future or undated campaigns keep the full positive total; active and paused campaigns follow dates; the last day and finished campaigns show zero. Cancelled and budget-paused campaigns show a dash with the budget beneath. Invalid or absent totals show a dash. This is display only: billing and alerts, and REQ-196's open warning rule, do not change. Home sums running campaigns separately per currency and shows remaining / total; malformed or budget-paused included campaigns make that currency unavailable. No total is excluded.
 
 **History:**
+- **2026-12-13** — Owner (D220 / REQ-394): the draft budget floor (D161) is removed. A draft can no longer hold an accepted quotation, so the check could never apply.
 - **2026-12-13** — Owner (D210 / REQ-389): budget warnings and the pause apply only to a campaign that can run. Previously the five-minute check warned every company member and all staff for any budgeted campaign whose charges passed the agreed price, including cancelled, rejected and finished ones (after a late debit note), and paused a finished campaign still stored as active.
 - **2026-11-13** — Owner, 13 Nov 2026 (D161 / REQ-314): budget edits below the accepted quote are refused. Previously a draft campaign's budget could be lowered below the agreed price after acceptance. Built in `a16ec79a`.
 - **2026-11-10** - REQ-310 budget display is Built in `0fe8cf9d`. Owner chose a local commit with no push; full CI has not run (owner-directed D41 departure).
@@ -479,6 +487,10 @@ now is covered. One that no longer fits the campaign is rejected with "The
 campaign changed after this request. Please send a new request." Operations
 can reject a change that is waiting for funding. A cancelled job keeps its full reserved amount until each of its trips has its pay posted or a final outcome of no pay, then only what they earned;
 the rest is free for other work on the campaign.
+
+**Order of a campaign (Owner, 13 Dec 2026; D220 / REQ-394):** the advertiser
+sends the campaign for review, Terrax approves it, and only then is the
+quotation requested, accepted and paid.
 
 **Previous rule (ended 20 October 2026; retained history):** Advertisers create a draft and submit it for admin approval
 (Q6). A campaign can be submitted only with start and end dates, a total budget
