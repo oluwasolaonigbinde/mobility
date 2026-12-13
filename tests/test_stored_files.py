@@ -171,6 +171,7 @@ def test_s3_promotion_keeps_temporary_source(destination_exists):
     provider = object.__new__(S3StorageProvider)
     provider._bucket = "synthetic"
     provider._client = Mock()
+    provider._put_client = Mock()
     metadata = ObjectMetadata("managed/exact", 68, "image/png", "a" * 64)
     provider._stat_sync = Mock(
         side_effect=[metadata]
@@ -178,8 +179,97 @@ def test_s3_promotion_keeps_temporary_source(destination_exists):
         else [StorageObjectNotFound("missing"), metadata]
     )
     assert provider._promote_sync("temporary/exact", "managed/exact") == metadata
-    provider._client.delete_object.assert_not_called()
-    assert provider._client.copy_object.call_count == int(not destination_exists)
+    provider._put_client.delete_object.assert_not_called()
+    assert provider._put_client.copy_object.call_count == int(not destination_exists)
+
+
+def _synthetic_s3_provider():
+    from app.adapters.storage.s3 import S3StorageProvider
+
+    # Building the clients opens no connection.
+    return S3StorageProvider(
+        endpoint_url="http://127.0.0.1:9",
+        public_endpoint_url="http://127.0.0.1:9",
+        region="us-east-1",
+        bucket="synthetic",
+        access_key_id="synthetic-local",
+        secret_access_key="synthetic-local",
+    )
+
+
+def test_s3_clients_cut_off_a_stalled_connection():
+    """REQ-385 S1: every storage client gives up on a stalled connection; reads
+    and listings get two attempts in total, writes exactly one."""
+    provider = _synthetic_s3_provider()
+    clients = {
+        "read": provider._client,
+        "presign": provider._public_client,
+        "write": provider._put_client,
+    }
+    for name, client in clients.items():
+        config = client.meta.config
+        assert (config.connect_timeout, config.read_timeout) == (5, 20), name
+        assert config.signature_version == "s3v4", name
+        assert config.s3 == {"addressing_style": "path"}, name
+    assert provider._client.meta.config.retries == {"mode": "standard", "total_max_attempts": 2}
+    assert provider._public_client.meta.config.retries == {
+        "mode": "standard",
+        "total_max_attempts": 2,
+    }
+    assert provider._put_client.meta.config.retries == {
+        "mode": "standard",
+        "total_max_attempts": 1,
+    }
+
+
+def test_s3_every_write_goes_through_the_single_attempt_client():
+    """REQ-385 S1: no call that changes storage is sent through a retrying client."""
+    from unittest.mock import Mock
+
+    from app.adapters.storage.s3 import S3StorageProvider
+
+    provider = object.__new__(S3StorageProvider)
+    provider._bucket = "synthetic"
+    provider._client = Mock()
+    provider._public_client = Mock()
+    provider._put_client = Mock()
+    data = b"synthetic"
+    checksum = hashlib.sha256(data).hexdigest()
+    written = ObjectMetadata("managed/report.csv", len(data), "text/csv", checksum)
+    provider._stat_sync = Mock(
+        side_effect=[
+            StorageObjectNotFound("missing"),  # put: destination is free
+            written,  # put: read back
+            StorageObjectNotFound("missing"),  # promote: destination is free
+            written,  # promote: read back
+            StorageObjectNotFound("missing"),  # delete_all_versions: gone
+        ]
+    )
+    provider._client.get_paginator.return_value.paginate.side_effect = [
+        [{"Versions": [{"Key": "managed/old", "VersionId": "v1"}]}],
+        [{}],
+    ]
+
+    async def exercise() -> None:
+        await provider.put(
+            object_key="managed/report.csv",
+            content_type="text/csv",
+            data=data,
+            checksum_sha256=checksum,
+        )
+        await provider.promote(source_key="temporary/report.csv", destination_key="managed/x")
+        await provider.delete("managed/gone")
+        await provider.delete_all_versions("managed/old")
+
+    asyncio.run(exercise())
+
+    def operations(client) -> set[str]:
+        return {call[0].split(".")[0].split("(")[0] for call in client.mock_calls}
+
+    assert operations(provider._put_client) == {"put_object", "copy_object", "delete_object"}
+    assert provider._put_client.delete_object.call_count == 2
+    assert operations(provider._client) == {"get_paginator"}
+    assert operations(provider._public_client) == set()
 
 
 class FakeStorageProvider(StorageProvider):
