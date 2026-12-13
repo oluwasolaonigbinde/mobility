@@ -16,6 +16,8 @@ export interface CommercialActionState {
 }
 
 const commercialErrors = {
+  CAMPAIGN_NOT_OPEN_FOR_QUOTATION:
+    "This campaign can't take a quotation right now. Refresh the page.",
   QUOTE_REQUEST_ALREADY_EXISTS: "A quotation request already exists for this campaign.",
   QUOTATION_REVISION_SUPERSEDED: "A newer quotation is available. Review it before accepting.",
   COMMERCIAL_TERMS_ALREADY_ACCEPTED: "This quotation was already accepted.",

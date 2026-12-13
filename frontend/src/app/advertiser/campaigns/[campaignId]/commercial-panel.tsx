@@ -176,17 +176,29 @@ function QuotationFacts({ quotation, accepted }: { quotation: Quotation; accepte
   );
 }
 
+/** D220: a quotation comes only once Terrax Media has approved the campaign. */
+const beforeApproval: Record<string, string> = {
+  draft:
+    "Your quotation comes after approval. Send your campaign for review; once Terrax Media approves it, you can request your quotation here.",
+  rejected:
+    "Your quotation comes after approval. Send your campaign for review; once Terrax Media approves it, you can request your quotation here.",
+  pending_review:
+    "Terrax Media is reviewing your campaign. Once it is approved, you can request your quotation here.",
+};
+
 export function CommercialPanel({
   campaignId,
+  campaignStatus,
   commercial,
   error,
-  canRequestQuotation = true,
 }: {
   campaignId: string;
+  /** The campaign's shown status; quotation steps are open while approved, active or paused. */
+  campaignStatus: string;
   commercial: Commercial;
   error?: string;
-  canRequestQuotation?: boolean;
 }) {
+  const open = ["approved", "active", "paused"].includes(campaignStatus);
   const latest = commercial.revisions.at(-1);
   const [requestState, requestAction, requesting] = useActionState(
     requestQuoteAction,
@@ -224,7 +236,10 @@ export function CommercialPanel({
             </p>
           ) : null,
         )}
-        {canRequestQuotation && !commercial.quote_request && !requestState.done ? (
+        {beforeApproval[campaignStatus] ? (
+          <p className="text-muted text-sm">{beforeApproval[campaignStatus]}</p>
+        ) : null}
+        {open && !commercial.quote_request && !requestState.done ? (
           <form
             action={requestAction}
             className="flex flex-col gap-3 sm:flex-row"
@@ -253,20 +268,22 @@ export function CommercialPanel({
         ) : latest ? (
           <>
             <QuotationFacts quotation={latest} accepted={false} />
-            <form action={acceptAction} className="border-edge mt-4 border-t pt-4">
-              <input type="hidden" name="campaign_id" value={campaignId} />
-              <input type="hidden" name="revision_id" value={latest.id} />
-              <label className="flex items-start gap-3 text-sm">
-                <input type="checkbox" name="confirmed" required className="mt-1" />
-                <span>
-                  I reviewed the scope, every line item, production cost, tax, exact total, payment
-                  arrangement, dates and conditions for revision {latest.revision_number}.
-                </span>
-              </label>
-              <Button type="submit" className="mt-3" disabled={accepting}>
-                {accepting ? "Accepting…" : "Accept these exact terms"}
-              </Button>
-            </form>
+            {open ? (
+              <form action={acceptAction} className="border-edge mt-4 border-t pt-4">
+                <input type="hidden" name="campaign_id" value={campaignId} />
+                <input type="hidden" name="revision_id" value={latest.id} />
+                <label className="flex items-start gap-3 text-sm">
+                  <input type="checkbox" name="confirmed" required className="mt-1" />
+                  <span>
+                    I reviewed the scope, every line item, production cost, tax, exact total,
+                    payment arrangement, dates and conditions for revision {latest.revision_number}.
+                  </span>
+                </label>
+                <Button type="submit" className="mt-3" disabled={accepting}>
+                  {accepting ? "Accepting…" : "Accept these exact terms"}
+                </Button>
+              </form>
+            ) : null}
           </>
         ) : !latest && commercial.quote_request && !requestState.done ? (
           <p className="text-muted text-sm">
