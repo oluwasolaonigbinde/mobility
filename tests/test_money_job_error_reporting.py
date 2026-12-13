@@ -480,8 +480,11 @@ def _budget_sweep(monkeypatch, error: Exception):
 
     monkeypatch.setattr(budget, "enforce_campaign_budget", enforce)
     monkeypatch.setattr(budget.logger, "disabled", False)
-    session = FakeSession(FakeSessionmaker(ids=[failing, healthy]))
-    return asyncio.run(budget.sweep_campaign_budgets(cast(Any, session))), check
+    maker = FakeSessionmaker(ids=[failing, healthy])
+    checks = asyncio.run(budget.sweep_campaign_budgets(maker))
+    # The failed campaign is rolled back; only the checked one is committed.
+    assert (maker.commits, maker.rollbacks) == (1, 1)
+    return checks, check
 
 
 def test_budget_sweep_reports_a_failed_campaign_and_checks_the_rest(

@@ -1848,8 +1848,8 @@ def test_seed_business_ownership_and_applicant_financial_separation(
                 select(func.count()).select_from(BudgetCampaignTransition)
             )
             assert seeded_pauses == sum(row.status == "paused" for row in campaigns)
+            evaluated = await sweep_campaign_budgets(postgis_db_sessionmaker)
             async with postgis_db_sessionmaker() as sweep:
-                evaluated = await sweep_campaign_budgets(sweep)
                 # Every budgeted campaign was actually evaluated, not skipped by an error.
                 assert len(evaluated) == sum(
                     (row.budget_amount or 0) > 0 for row in await sweep.scalars(select(Campaign))

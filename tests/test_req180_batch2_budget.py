@@ -292,8 +292,11 @@ def test_enforcement_rechecks_new_scheduling_and_ignores_stored_daily_budgets(
             before = await budget.enforce_campaign_budget(session, campaign_id=campaign.id)
             assert before.state == "pause_threshold" and before.pause_applied is False
             row.status = "approved"
-            await session.flush()
-            evaluations = await budget.sweep_campaign_budgets(session)
+            # The sweep works in its own transactions: save the set-up first,
+            # then read the campaign back after it.
+            await session.commit()
+            evaluations = await budget.sweep_campaign_budgets(db_sessionmaker)
+            await session.refresh(row)
             # A daily-only draft has no enforced budget and is not swept.
             assert {item.campaign_id for item in evaluations} == {campaign.id, tiny.id, draft.id}
             after = next(item for item in evaluations if item.campaign_id == campaign.id)
