@@ -29,6 +29,7 @@ from app.models.disbursement import (
     PayoutProviderEvent,
     PayoutSubmissionObservation,
 )
+from app.services.billing.gateway import PAYMENT_EVENT_MAX_ATTEMPTS
 from app.services.disbursements import (
     PROVIDER_REFUSED,
     _submission_capabilities,
@@ -168,6 +169,10 @@ class FakeSession:
     async def scalars(self, _statement):
         return list(self.maker.ids)
 
+    async def scalar(self, _statement):
+        # The payment-event job's D209 stop check: failed tries of a stopped event, else None.
+        return self.maker.stopped_after
+
     async def get(self, model, _key):
         return self.maker.rows.get(model)
 
@@ -176,9 +181,10 @@ class FakeSession:
 
 
 class FakeSessionmaker:
-    def __init__(self, *, ids=(), rows=None) -> None:
+    def __init__(self, *, ids=(), rows=None, stopped_after=None) -> None:
         self.ids = ids
         self.rows = rows or {}
+        self.stopped_after = stopped_after
         self.commits = 0
         self.rollbacks = 0
 
@@ -523,6 +529,45 @@ def test_payment_event_job_reports_both_errors_when_the_failure_row_cannot_be_wr
         )
     assert raised.value is recovery
     assert captured == [original, recovery]
+
+
+def test_payment_event_job_stops_retrying_at_the_cap(monkeypatch, captured) -> None:
+    error = RuntimeError("still broken")
+    recorded: list[str] = []
+
+    async def record(_session, *, event_id, error_code):
+        recorded.append(error_code)
+        return SimpleNamespace(
+            outcome="failed", error_code=error_code, attempt_number=PAYMENT_EVENT_MAX_ATTEMPTS
+        )
+
+    monkeypatch.setattr(payment_jobs, "process_payment_gateway_event", _raising(error))
+    monkeypatch.setattr(payment_jobs, "record_payment_gateway_failure", record)
+
+    # The 20th failed try is recorded and reported, but not raised for another retry.
+    result = asyncio.run(
+        payment_jobs.process_payment_gateway_event_job(
+            {"sessionmaker": FakeSessionmaker()}, str(uuid4())
+        )
+    )
+    assert (result["outcome"], result["attempt_number"]) == ("failed", PAYMENT_EVENT_MAX_ATTEMPTS)
+    assert recorded == ["RuntimeError"] and captured == [error]
+
+    # A stopped event is not processed again: no attempt, no report.
+    recorded.clear()
+    captured.clear()
+    event_id = str(uuid4())
+    result = asyncio.run(
+        payment_jobs.process_payment_gateway_event_job(
+            {"sessionmaker": FakeSessionmaker(stopped_after=PAYMENT_EVENT_MAX_ATTEMPTS)}, event_id
+        )
+    )
+    assert result == {
+        "event_id": event_id,
+        "outcome": "stopped",
+        "attempt_number": PAYMENT_EVENT_MAX_ATTEMPTS,
+    }
+    assert recorded == [] and captured == []
 
 
 def _budget_sweep(monkeypatch, error: Exception):
