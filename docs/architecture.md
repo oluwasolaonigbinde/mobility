@@ -460,7 +460,9 @@ feature is missing, add a row.
   answer reports `driver_count` beside `line_count` (REQ-356).
   The last check before a send covers that payment's money rules only; a
   line with no send attempt whose trip is held (any flag, for an automatic
-  run) is cancelled back to To pay at send time (D204).
+  run) is cancelled back to To pay at send time (D204), and so is one whose
+  account version is no longer the payee's newest, read under the payee lock
+  after the ledger lock (D205).
 - **Refused and unconfirmed payments (D184).** A refusal is not resent; it ends
   after the provider confirms no transfer exists. An hourly job checks
   payments still sending. Failure reasons are stored. Paystack `abandoned`,

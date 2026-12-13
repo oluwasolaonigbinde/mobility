@@ -1379,6 +1379,17 @@ async def claim_payout_submission_intent(  # noqa: C901
                 settings=settings,
                 automatic_clean_check=action == PayoutSubmissionClaimAction.SUBMIT,
             )
+            if not attempted and await _bank_account_replaced(session, line=line):
+                await _release_unattempted_line(
+                    session,
+                    batch=batch,
+                    lines=lines,
+                    line=line,
+                    intent=intent,
+                    reason="bank_account_replaced",
+                )
+                await session.commit()
+                return None
         else:
             _assert_frozen(batch, lines)
             if (
@@ -1470,6 +1481,32 @@ async def _trip_flag_blocks(
     if not automatic:
         flags = flags.where(fraud_hold_active_clause())
     return (await session.scalar(flags.limit(1))) is not None
+
+
+async def _bank_account_replaced(session: AsyncSession, *, line: PayoutBatchLine) -> bool:
+    """Whether the payee now has a newer bank-account version than the one
+    frozen into the line (any newer version, checked or not; REQ-388). Locks the
+    payee row first, as Retry does after its ledger lock and as an account
+    replacement does, so a replacement commits before this read or waits until
+    the claim commits: the committed claim is the cut-off."""
+    payee_id = await session.scalar(
+        select(Payee.id)
+        .where(
+            Payee.id
+            == select(PayeeVersion.payee_id)
+            .where(PayeeVersion.id == line.payee_version_id)
+            .scalar_subquery()
+        )
+        .with_for_update()
+    )
+    newest = await session.scalar(
+        select(PayeeBankAccountVersion.id)
+        .join(PayeeBankAccount, PayeeBankAccount.id == PayeeBankAccountVersion.bank_account_id)
+        .where(PayeeBankAccount.payee_id == payee_id)
+        .order_by(PayeeBankAccountVersion.version.desc())
+        .limit(1)
+    )
+    return newest != line.bank_account_version_id
 
 
 async def _release_unattempted_line(

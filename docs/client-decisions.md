@@ -804,9 +804,13 @@ the owner confirms in Paystack test mode that these three statuses are final
 
 **Queued payments (owner, 13 December 2026; REQ-388):** when one payment in a
 Pay is stopped by a review flag and no send was ever attempted for it, only
-that payment goes back to To pay; the other payments are sent (D204). A
+that payment goes back to To pay; the other payments are sent (D204). When a
+driver's bank account is replaced before a queued payment was ever sent, that
+payment goes back to To pay and the next Pay uses the new account; a new
+account the driver submitted waits for staff to check it first (D205). A
 payment already handed to the bank, or whose send had an unclear answer, is
-never changed or cancelled: it waits for the bank's answer as before.
+never changed or cancelled: it keeps the account it was paid to and waits for
+the bank's answer as before.
 
 **Paying by hand (client, via owner, 3 December 2026; D183, REQ-346 round
 3):** Finance pays drivers in one step from the To pay list, which holds pay
@@ -847,6 +851,7 @@ dashboard and statements show fees. Accepted work and the short-day calculation
 remain unchanged. Requested hardening: [REQ-036](requests.md), [REQ-040](requests.md).
 
 **History:**
+- **2026-12-13** — Owner (D205, REQ-388): a queued payment never sent goes back to To pay when the driver's bank account is replaced, and the next Pay uses the new account. Previously a late payment went to the old account.
 - **2026-12-13** — Owner (D204, REQ-388): a payment stopped by a review flag, never sent, goes back to To pay and the rest of its Pay is still sent. Previously one flagged payment held back every unsent payment of the same Pay.
 - **2026-12-13** — Owner (D203, REQ-388): a payment Paystack reports as abandoned, blocked or rejected is a failed payment with Retry, on condition the owner confirms in test mode that these statuses are final. Previously such a payment showed as sending for ever with the pay reserved.
 - **2026-12-07** — Owner (REQ-356): Pay states what it sends. The pop-up says how many separate payments go out when that is not one per driver, and the result names the drivers paid, the total and the separate payments. Previously the result counted payments as if they were drivers' pay ("86 payments" for two drivers); only the chosen drivers were ever paid. One payment is still sent for each pay entry with cash left after money owed back; whether to send one per driver is asked in [REQ-361](requests.md). Built in `fa21fedc`.

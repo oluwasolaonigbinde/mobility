@@ -1,20 +1,23 @@
 """REQ-388: a payment for which no send was ever attempted goes back to To pay
-when its trip is flagged (P-c, D204); the other payments of its Pay are still
-sent. A payment ever attempted keeps its frozen account and reference and
-resolves the existing way."""
+when its trip is flagged (P-c, D204) or its driver's bank account was replaced
+(P-b, D205); the other payments of its Pay are still sent. A payment ever
+attempted keeps its frozen account and reference and resolves the existing way."""
 
 import asyncio
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from uuid import uuid4
 
+import pytest
 from sqlalchemy import func, select, update
+from test_disbursement_worker import _prepare_batch
 from test_mny03a_earnings_release import NOW as GRAPH_NOW
 from test_mny03a_earnings_release import build_graph, create_flag, seed_assessment_authority
 from test_payout_reconciliation import _admins, _submitted_batch
 from test_r21_final_authorization_postgresql import _prepare_cross_trip_batch
 from test_r22_conservation_postgresql import NOW, _poll
 
+from app.adapters.crypto import EnvelopeCryptoProvider
 from app.adapters.disbursement import (
     FakeDisbursementAdapter,
     ProviderLookup,
@@ -28,12 +31,19 @@ from app.models.disbursement import (
     PayoutSubmissionAttempt,
     PayoutSubmissionIntent,
 )
+from app.models.payee import Payee
 from app.models.payout import EarningsLedgerEntry
 from app.models.trip_analytics import FraudFlag
 from app.services.disbursements import (
     claim_payout_submission_intent,
+    pay_driver_entries,
     process_payout_submission_intent,
     retry_failed_payout_line,
+)
+from app.services.payees import (
+    VerifiedBankAccountDetails,
+    add_applicant_bank_account_version,
+    add_verified_bank_account_version,
 )
 from app.services.payout_adjustments import record_negative_adjustment
 from app.services.payout_operations import payout_line_rows
@@ -321,3 +331,257 @@ def test_a_released_retry_leaves_the_failed_payment_waiting_again(db_sessionmake
     assert released[:3] == ("cancelled", "void", False)
     assert [row["id"] for row in failed] == [original_id]
     assert len(adapter.calls) == 1
+
+
+# --- P-b: the driver's bank account was replaced (D205) -------------------------------
+
+
+async def _replace_account(session, graph, *, checked=True):
+    """Staff add a checked account, or the driver submits one not yet checked."""
+    payee = await session.scalar(select(Payee).where(Payee.subject_id == graph.profile.id))
+    details = VerifiedBankAccountDetails(
+        account_name="Ada Replacement",
+        account_number=f"{uuid4().int % 10**10:010d}",
+        bank_code="058",
+    )
+    crypto = EnvelopeCryptoProvider(keys={1: b"e" * 32}, active_key_version=1)
+    if checked:
+        version = await add_verified_bank_account_version(
+            session,
+            payee_id=payee.id,
+            details=details,
+            verification_reference=f"req388-{uuid4().hex}",
+            actor_user_id=graph.admin.id,
+            crypto=crypto,
+        )
+    else:
+        version = await add_applicant_bank_account_version(
+            session,
+            payee_id=payee.id,
+            details=details,
+            verification_reference=f"req388-{uuid4().hex}",
+            actor_user_id=graph.driver.id,
+            crypto=crypto,
+        )
+    return version.id
+
+
+async def _pay_again(sessionmaker, graph, entry_id, adapter):
+    async with sessionmaker() as session:
+        entry = await session.get(EarningsLedgerEntry, entry_id)
+        await pay_driver_entries(
+            session,
+            request_id=uuid4(),
+            ledger_entry_ids=(entry_id,),
+            expected_total=entry.amount,
+            currency="NGN",
+            actor_user_id=graph.admin.id,
+            adapter=adapter,
+        )
+        await session.commit()
+        return await session.scalar(
+            select(PayoutSubmissionIntent.id)
+            .join(
+                PayoutBatchLine, PayoutBatchLine.id == PayoutSubmissionIntent.payout_batch_line_id
+            )
+            .where(
+                PayoutBatchLine.ledger_entry_id == entry_id,
+                PayoutSubmissionIntent.state == "pending",
+            )
+        )
+
+
+@pytest.mark.parametrize("checked", [True, False])
+def test_a_queued_payment_whose_account_was_replaced_goes_back_and_pays_the_new_one(
+    postgis_db_sessionmaker, settings, checked
+) -> None:
+    db = postgis_db_sessionmaker
+    graph = build_graph(db, f"req388-account-{checked}-{uuid4().hex[:6]}")
+    seed_assessment_authority(db, graph, settings)
+    adapter = FakeDisbursementAdapter()
+
+    async def exercise():
+        _, line_ids, intent_ids = await _prepare_batch(db, graph, adapter)
+        async with db() as session:
+            entry_id = (await session.get(PayoutBatchLine, line_ids[0])).ledger_entry_id
+            new_version = await _replace_account(session, graph, checked=checked)
+            await session.commit()
+        outcome = await process_payout_submission_intent(
+            db, intent_id=intent_ids[0], adapter=adapter
+        )
+        released = await _state(db, intent_ids[0])
+        cancelled = await _audit(db, "worker.payout_submission.cancelled")
+        try:
+            again = await _pay_again(db, graph, entry_id, adapter)
+        except AppError as exc:
+            return outcome, released, cancelled, exc.code, new_version
+        sent = await process_payout_submission_intent(db, intent_id=again, adapter=adapter)
+        return outcome, released, cancelled, sent, new_version
+
+    outcome, released, cancelled, again, new_version = asyncio.run(exercise())
+    assert outcome == "skipped"
+    assert released == ("cancelled", "void", False, "available", 0)
+    [row] = cancelled
+    assert row.event_metadata["reason"] == "bank_account_replaced"
+    if checked:
+        assert again == "resolved"
+        [(_, [instruction])] = adapter.calls
+        assert instruction.instruction["bank_account_version_id"] == str(new_version)
+    else:
+        assert again == "PAYOUT_BANK_ACCOUNT_UNVERIFIED"
+        assert adapter.calls == []
+
+
+def test_an_attempted_payment_keeps_its_frozen_account_after_a_replacement(
+    postgis_db_sessionmaker, settings
+) -> None:
+    """The send's answer was lost; the account is replaced; the lookup finds
+    nothing: the payment is sent again under the same key to the frozen account."""
+    db = postgis_db_sessionmaker
+    graph = build_graph(db, f"req388-attempted-account-{uuid4().hex[:6]}")
+    seed_assessment_authority(db, graph, settings)
+    adapter = LostAnswers()
+
+    async def exercise():
+        _, line_ids, intent_ids = await _prepare_batch(db, graph, adapter)
+        adapter.lose_answer_for = {str(line_ids[0])}
+        lost = await process_payout_submission_intent(db, intent_id=intent_ids[0], adapter=adapter)
+        async with db() as session:
+            line = await session.get(PayoutBatchLine, line_ids[0])
+            frozen, key = line.bank_account_version_id, line.idempotency_key
+            await _replace_account(session, graph)
+            await session.commit()
+        adapter.lose_answer_for = set()
+        adapter.set_lookup_result(
+            idempotency_key=key, result=ProviderLookup(status=ProviderLookupStatus.NOT_FOUND)
+        )
+        looked = await process_payout_submission_intent(
+            db, intent_id=intent_ids[0], adapter=adapter
+        )
+        resent = await process_payout_submission_intent(
+            db, intent_id=intent_ids[0], adapter=adapter
+        )
+        return (
+            lost,
+            looked,
+            resent,
+            frozen,
+            key,
+            await _state(db, intent_ids[0]),
+            await _audit(db, "worker.payout_submission.cancelled"),
+        )
+
+    lost, looked, resent, frozen, key, state, cancelled = asyncio.run(exercise())
+    assert (lost, looked, resent) == ("query_only", "pending", "resolved")
+    assert state[:3] == ("resolved", "submitted", True)
+    assert len(adapter.calls) == 2
+    for _, [instruction] in adapter.calls:
+        assert instruction.idempotency_key == key
+        assert instruction.instruction["bank_account_version_id"] == str(frozen)
+    assert cancelled == []
+
+
+def test_an_already_sent_payment_is_untouched_by_a_replacement(
+    postgis_db_sessionmaker, settings
+) -> None:
+    db = postgis_db_sessionmaker
+    graph = build_graph(db, f"req388-sent-account-{uuid4().hex[:6]}")
+    seed_assessment_authority(db, graph, settings)
+    adapter = FakeDisbursementAdapter()
+
+    async def exercise():
+        _, _, intent_ids = await _prepare_batch(db, graph, adapter)
+        sent = await process_payout_submission_intent(db, intent_id=intent_ids[0], adapter=adapter)
+        async with db() as session:
+            await _replace_account(session, graph)
+            await session.commit()
+        again = await process_payout_submission_intent(db, intent_id=intent_ids[0], adapter=adapter)
+        return sent, again, await _state(db, intent_ids[0])
+
+    sent, again, state = asyncio.run(exercise())
+    assert (sent, again) == ("resolved", "skipped")
+    assert state[:3] == ("resolved", "submitted", True)
+    assert len(adapter.calls) == 1
+
+
+@pytest.mark.parametrize("first", ["replacement", "claim"])
+def test_the_committed_claim_is_the_cut_off_for_a_replacement(
+    postgis_db_sessionmaker, settings, monkeypatch, first
+) -> None:
+    """The account check runs under the payee lock: a replacement committed
+    first sends the payment back; a claim committed first makes the
+    replacement wait, and the payment goes out once to the frozen account."""
+    from app.services import disbursements
+
+    db = postgis_db_sessionmaker
+    graph = build_graph(db, f"req388-race-{first}-{uuid4().hex[:6]}")
+    seed_assessment_authority(db, graph, settings)
+    adapter = FakeDisbursementAdapter()
+    checked = asyncio.Event()
+    release = asyncio.Event()
+    original = disbursements._bank_account_replaced
+
+    async def held_check(session, **kwargs):
+        replaced = await original(session, **kwargs)
+        checked.set()
+        await asyncio.wait_for(release.wait(), timeout=20)
+        return replaced
+
+    async def replace():
+        async with db() as session:
+            await _replace_account(session, graph)
+            await session.commit()
+
+    async def exercise():
+        _, line_ids, intent_ids = await _prepare_batch(db, graph, adapter)
+        async with db() as session:
+            frozen = (await session.get(PayoutBatchLine, line_ids[0])).bank_account_version_id
+        if first == "replacement":
+            async with db() as holder:
+                await _replace_account(holder, graph)
+                claim = asyncio.create_task(
+                    claim_payout_submission_intent(db, intent_id=intent_ids[0], adapter=adapter)
+                )
+                with pytest.raises(TimeoutError):
+                    await asyncio.wait_for(asyncio.shield(claim), timeout=0.5)
+                await holder.commit()
+            assert await asyncio.wait_for(claim, timeout=20) is None
+        else:
+            monkeypatch.setattr(disbursements, "_bank_account_replaced", held_check)
+            claim = asyncio.create_task(
+                claim_payout_submission_intent(db, intent_id=intent_ids[0], adapter=adapter)
+            )
+            await asyncio.wait_for(checked.wait(), timeout=20)
+            replacement = asyncio.create_task(replace())
+            with pytest.raises(TimeoutError):
+                await asyncio.wait_for(asyncio.shield(replacement), timeout=0.5)
+            release.set()
+            assert await asyncio.wait_for(claim, timeout=20) is not None
+            await asyncio.wait_for(replacement, timeout=20)
+            # The worker that claimed it died; the lookup finds nothing, so it
+            # is sent under the same reference to the frozen account.
+            async with db() as session:
+                await session.execute(
+                    update(PayoutSubmissionIntent)
+                    .where(PayoutSubmissionIntent.id == intent_ids[0])
+                    .values(claim_expires_at=datetime.now(UTC) - timedelta(seconds=1))
+                )
+                await session.commit()
+            assert (
+                await process_payout_submission_intent(db, intent_id=intent_ids[0], adapter=adapter)
+                == "pending"
+            )
+            assert (
+                await process_payout_submission_intent(db, intent_id=intent_ids[0], adapter=adapter)
+                == "resolved"
+            )
+        return frozen, await _state(db, intent_ids[0])
+
+    frozen, state = asyncio.run(exercise())
+    if first == "replacement":
+        assert state == ("cancelled", "void", False, "available", 0)
+        assert adapter.calls == []
+    else:
+        assert state[:3] == ("resolved", "submitted", True)
+        [(_, [instruction])] = adapter.calls
+        assert instruction.instruction["bank_account_version_id"] == str(frozen)
