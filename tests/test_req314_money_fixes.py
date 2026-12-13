@@ -99,7 +99,8 @@ def test_f1_reverse_then_cancel_records_no_cash_refund(db_sessionmaker, monkeypa
                 monkeypatch=monkeypatch,
                 reason="cancel after the only receipt was reversed",
             )
-            assert cancellation.disposition == "cash_refund_not_due"
+            # D206: nothing held and production never started, so nothing is owed.
+            assert cancellation.disposition == "no_settlement"
             assert cancellation.refundable_amount == Decimal("0.00")
             with pytest.raises(AppError) as refused:
                 await record_refund_settlement(

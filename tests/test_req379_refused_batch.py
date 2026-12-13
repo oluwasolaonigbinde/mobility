@@ -25,11 +25,13 @@ from app.models.campaign_assignment import (
     CampaignAssignment,
     CampaignAssignmentStatus,
 )
+from app.models.payout import EarningsLedgerEntry, PayoutCalculation
 from app.models.trip import LocationPing, LocationPingBatch, TripSealReason, TripSessionStatus
 from app.schemas.campaign_cancellations import CampaignCancellationCreate
 from app.services import campaign_cancellations
 from app.services import trips as trips_service
 from app.services.trip_evidence import verify_batch_receipt
+from app.services.trip_processing import seal_due_trips
 
 # One fixed timeline for every run, so a baseline and its comparison trip see
 # the same points. It sits in the past, so the future-time check never fires.
@@ -440,3 +442,83 @@ def test_auto_end_with_no_accepted_batch_counts_from_the_trip_start(
     assert trip.seal_reason == TripSealReason.AUTO_ENDED.value
     assert trip.ended_at == started_at
     assert [batch.pings_accepted for batch in batches] == [0, 0]
+
+
+def ended_trip_with_late_upload(db, client, settings, tag: str):
+    """A trip whose End lists two uploads, the second delivered after End."""
+    graph = build_v4_graph(db, settings, f"{uuid4().hex[:10]}-req387-{tag}")
+    trip = create_test_trip_session(
+        db,
+        assignment_id=graph.assignment.id,
+        campaign_id=graph.campaign.id,
+        driver_profile_id=graph.profile.id,
+        vehicle_id=graph.vehicle.id,
+        started_by_user_id=graph.driver.id,
+        started_at=TRIP_START,
+    )
+    headers = auth_headers(client, graph.driver.email, PASSWORD)
+    first = batch("first", 0, BEFORE_STOP)
+    second = batch("second", 1, AFTER_STOP, first_number=len(BEFORE_STOP))
+    assert post(client, headers, trip.id, first).status_code == 200
+    ended = end(client, headers, trip.id, [first, second])
+    assert ended.json()["status"] == "ended", ended.text
+    assert post(client, headers, trip.id, second).status_code == 200
+    return trip, headers
+
+
+def test_a_trip_closed_by_the_sweep_pays_exactly_what_reconcile_pays(
+    db_client, db_sessionmaker, settings
+) -> None:
+    """REQ-387 / D202: the server-closed trip is paid once, the same amount."""
+    db = db_sessionmaker
+    by_app, headers = ended_trip_with_late_upload(db, db_client, settings, "app")
+    reconciled = reconcile(db_client, headers, by_app.id)
+    assert reconciled.json()["status"] == "sealed", reconciled.text
+
+    by_server, _ = ended_trip_with_late_upload(db, db_client, settings, "server")
+    ended_at = load(db, str(by_server.id))[0].ended_at.replace(tzinfo=UTC)
+
+    async def sweep() -> list[UUID]:
+        sealed_ids: list[UUID] = []
+        async with db() as session:
+            await seal_due_trips(
+                session,
+                settings=settings,
+                now=ended_at + timedelta(seconds=settings.trip_seal_grace_seconds + 1),
+                sealed_ids=sealed_ids,
+            )
+            await session.commit()
+        return sealed_ids
+
+    assert by_server.id in asyncio.run(sweep())
+    trip = load(db, str(by_server.id))[0]
+    assert trip.status == TripSessionStatus.SEALED.value
+    assert trip.seal_reason == TripSealReason.LATE_DATA_COMPLETE.value
+
+    for trip_id in (by_app.id, by_server.id):
+        assert run_pipeline(db, trip_id, settings).overall == "completed"
+        assert run_pipeline(db, trip_id, settings).overall == "completed"
+    calculations = calculations_by_trip(db)
+    app_paid, server_paid = calculations[by_app.id], calculations[by_server.id]
+    assert app_paid.final_payout > 0
+    assert server_paid.final_payout == app_paid.final_payout
+    assert server_paid.distance_m_by_day == app_paid.distance_m_by_day
+    assert server_paid.amount_by_day == app_paid.amount_by_day
+
+    async def trip_payout_rows(trip_id) -> tuple[int, int]:
+        async with db() as session:
+            calcs = await session.scalar(
+                select(func.count(PayoutCalculation.id)).where(
+                    PayoutCalculation.trip_session_id == trip_id
+                )
+            )
+            ledger = await session.scalar(
+                select(func.count(EarningsLedgerEntry.id)).where(
+                    EarningsLedgerEntry.trip_session_id == trip_id,
+                    EarningsLedgerEntry.entry_type == "trip_payout",
+                )
+            )
+            return int(calcs or 0), int(ledger or 0)
+
+    for trip_id in (by_app.id, by_server.id):
+        assert asyncio.run(trip_payout_rows(trip_id)) == (1, 1)

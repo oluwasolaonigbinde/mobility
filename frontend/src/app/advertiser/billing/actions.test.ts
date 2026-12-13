@@ -15,6 +15,7 @@ vi.mock("next/navigation", async (importOriginal) => ({
 vi.mock("@/lib/api/client", () => ({ createApiClient: () => ({ POST: mocks.post }) }));
 vi.mock("@/lib/auth/session", () => ({ getSessionToken: mocks.session }));
 
+import { ApiError } from "@/lib/api/errors";
 import { startInvoicePayment } from "./actions";
 
 const INVOICE_ID = "00000000-0000-4000-8000-000000000001";
@@ -73,6 +74,15 @@ describe("startInvoicePayment", () => {
       );
     },
   );
+
+  it.each([
+    ["PAYMENT_CONFIRMATION_PROCESSING", "/advertiser/billing?payment=confirmed"],
+    ["PAYMENT_NOT_FINAL", "/advertiser/billing?payment=pending&code=in_progress"],
+  ])("explains %s from the earlier payment check", async (code, destination) => {
+    mocks.post.mockRejectedValueOnce(new ApiError(409, { code, message: "private" }));
+
+    await expect(startInvoicePayment(paymentForm())).rejects.toThrow(`redirect:${destination}`);
+  });
 
   it("uses a safe message when checkout creation fails", async () => {
     mocks.post.mockRejectedValueOnce(new Error("private upstream detail"));

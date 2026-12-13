@@ -96,6 +96,8 @@ class AnalyticsMetrics:
     excessive_gap_count: int
     max_ping_gap_seconds: int
     impossible_speed_count: int
+    flagged_speed_count: int
+    flagged_max_speed_mps: Decimal | None
     ignored_segment_count: int
     segment_count: int
     future_ping_count: int
@@ -363,6 +365,21 @@ def fraud_flag(
     )
 
 
+def speed_flag_segments(
+    fast_segments: list[tuple[Decimal, LocationPing, LocationPing]], *, settings: Settings
+) -> list[Decimal]:
+    """D214: only segments whose two points report 75 m accuracy or better raise a flag.
+
+    A point with no reported accuracy counts as poor, as it does for pay.
+    """
+    limit = settings.route_analytics_speed_flag_max_accuracy_m
+    return [
+        speed
+        for speed, start, end in fast_segments
+        if all(ping.accuracy_m is not None and ping.accuracy_m <= limit for ping in (start, end))
+    ]
+
+
 def build_fraud_flags(
     *,
     trip: TripSession,
@@ -372,7 +389,7 @@ def build_fraud_flags(
     detected_at: datetime,
 ) -> list[FraudFlag]:
     flags: list[FraudFlag] = []
-    if metrics.impossible_speed_count > 0:
+    if metrics.flagged_speed_count > 0:
         flags.append(
             fraud_flag(
                 trip=trip,
@@ -381,9 +398,10 @@ def build_fraud_flags(
                 severity=FraudFlagSeverity.HIGH,
                 description="Observed speed exceeded configured threshold.",
                 evidence={
-                    "max_observed_speed_mps": float(analytics.max_observed_speed_mps or 0),
-                    "offending_segment_count": metrics.impossible_speed_count,
+                    "max_observed_speed_mps": float(metrics.flagged_max_speed_mps or 0),
+                    "offending_segment_count": metrics.flagged_speed_count,
                     "threshold_mps": settings.route_analytics_impossible_speed_mps,
+                    "max_accuracy_m": settings.route_analytics_speed_flag_max_accuracy_m,
                 },
                 detected_at=detected_at,
             )
@@ -622,7 +640,7 @@ async def recompute_trip_analytics(
     ignored_segment_count = 0
     excessive_gap_count = 0
     max_ping_gap_seconds = 0
-    impossible_speed_count = 0
+    fast_segments: list[tuple[Decimal, LocationPing, LocationPing]] = []
     max_observed_speed_mps: Decimal | None = None
 
     if valid_ping_count >= settings.route_analytics_min_valid_pings:
@@ -652,7 +670,7 @@ async def recompute_trip_analytics(
                 else max(max_observed_speed_mps, speed_mps)
             )
             if speed_mps > Decimal(str(settings.route_analytics_impossible_speed_mps)):
-                impossible_speed_count += 1
+                fast_segments.append((speed_mps, start_ping, end_ping))
             if speed_mps >= Decimal(str(settings.route_analytics_moving_speed_mps)):
                 moving_seconds += delta_seconds
             else:
@@ -673,6 +691,7 @@ async def recompute_trip_analytics(
         else None
     )
     stationary_ratio = ratio(stationary_seconds, segment_time_seconds)
+    impossible_speed_count = len(fast_segments)
     future_limit = now + timedelta(seconds=settings.location_ping_future_skew_seconds)
     future_ping_count = sum(
         1 for ping in valid_pings if as_aware_utc(ping.recorded_at) > future_limit
@@ -705,12 +724,15 @@ async def recompute_trip_analytics(
         if status_value == TripAnalyticsStatus.COMPUTED.value
         else Decimal("0.0000")
     )
+    flagged_speeds = speed_flag_segments(fast_segments, settings=settings)
     metrics = AnalyticsMetrics(
         poor_accuracy_ratio=poor_accuracy_ratio,
         stationary_ratio=stationary_ratio,
         excessive_gap_count=excessive_gap_count,
         max_ping_gap_seconds=max_ping_gap_seconds,
         impossible_speed_count=impossible_speed_count,
+        flagged_speed_count=len(flagged_speeds),
+        flagged_max_speed_mps=max(flagged_speeds, default=None),
         ignored_segment_count=ignored_segment_count,
         segment_count=max(valid_ping_count - 1 - ignored_segment_count, 0),
         future_ping_count=future_ping_count,

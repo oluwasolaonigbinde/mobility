@@ -635,6 +635,41 @@ def test_failed_transfer_keeps_the_bank_reason_outside_the_fingerprint() -> None
     assert polled.failure_reason is None
 
 
+@pytest.mark.parametrize("status", ["abandoned", "blocked", "rejected"])
+def test_abandoned_blocked_and_rejected_transfers_are_failed_payments(status) -> None:
+    """REQ-388 P-a (D203): these three statuses are Paystack's own failure,
+    under the same event id and fingerprint as a transfer.failed webhook."""
+    adapter, _ = transfers(RecordingTransport())
+    raw = payload(transfer_event("transfer.failed", reference="cvp_ref"))
+    webhook = asyncio.run(adapter.verify_webhook(payload=raw, signature=sign(raw)))
+    plain = asyncio.run(
+        transfers(RecordingTransport(ok(transfer(reference="cvp_ref", status=status))))[
+            0
+        ].poll_line(provider_transfer_reference="TRF_synthetic0001")
+    )
+    assert plain.outcome == "failed"
+    assert plain.provider_event_id == "transfer.failed:TRF_synthetic0001"
+    assert plain.provider_event_id == webhook.provider_event_id
+    assert plain.evidence_fingerprint == webhook.evidence_fingerprint
+    assert plain.failure_reason == f"Paystack did not send it ({status})"
+    explained = asyncio.run(
+        transfers(
+            RecordingTransport(
+                ok(transfer(reference="cvp_ref", status=status, gateway_response="Risk check"))
+            )
+        )[0].poll_line(provider_transfer_reference="TRF_synthetic0001")
+    )
+    assert explained.failure_reason == "Risk check"
+    assert explained.evidence_fingerprint == webhook.evidence_fingerprint
+    # A transfer.failed webhook whose transfer carries one of these statuses is accepted.
+    event = transfer_event("transfer.failed", reference="cvp_ref")
+    event["data"]["status"] = status
+    raw = payload(event)
+    carried = asyncio.run(adapter.verify_webhook(payload=raw, signature=sign(raw)))
+    assert carried.outcome == "failed"
+    assert carried.provider_event_id == webhook.provider_event_id
+
+
 def test_refused_submit_carries_paystack_message_and_unknowns_do_not() -> None:
     """REQ-353 A1: a 4xx or status-false refusal keeps Paystack's own message."""
     for refusal in (

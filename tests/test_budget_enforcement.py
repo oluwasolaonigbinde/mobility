@@ -1,4 +1,5 @@
 import asyncio
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
 import pytest
@@ -164,3 +165,90 @@ def test_sweep_counts_only_committed_checks_and_isolates_a_failed_commit(
     assert (result["evaluated"], result["failed"]) == (1, 1)
     assert captured == [error]
     assert _renamed(db_sessionmaker, failing, healthy) == [failing.name, "Checked by the sweep"]
+
+
+# --- REQ-389 (D210): no budget warnings for a campaign that cannot run ---
+
+PAST = datetime(2026, 1, 1, tzinfo=UTC)
+
+
+def _closed_campaign(db_sessionmaker, suffix: str, kind: str):
+    """A ₦1,000-budget campaign in a state that cannot run. "finished" is stored
+    active with its end date passed (D118)."""
+    admin = create_test_user(db_sessionmaker, email=f"budget-admin-{suffix}@example.com")
+    organization, _ = create_test_organization(db_sessionmaker, owner_user_id=admin.id)
+    status = CampaignStatus.ACTIVE if kind == "finished" else CampaignStatus(kind)
+    dates = {"start_at": PAST, "end_at": PAST + timedelta(days=30)} if kind == "finished" else {}
+    return create_test_campaign(
+        db_sessionmaker,
+        organization_id=organization.id,
+        created_by_user_id=admin.id,
+        campaign_status=status,
+        budget_amount="1000.00",
+        **dates,
+    )
+
+
+def _booked(monkeypatch, amount: str) -> None:
+    async def spend(_session, *, campaign_id, lock=True):
+        return Decimal(amount), "confirmed_funding"
+
+    monkeypatch.setattr(budget, "_campaign_billing_spend", spend)
+
+
+def _outcome(db_sessionmaker, campaign) -> tuple[int, int, str]:
+    from app.models.billing import BudgetCampaignTransition
+    from app.models.notification import Notification
+
+    async def read():
+        async with db_sessionmaker() as session:
+            return (
+                await session.scalar(select(func.count()).select_from(Notification)),
+                await session.scalar(select(func.count()).select_from(BudgetCampaignTransition)),
+                await session.scalar(select(Campaign.status).where(Campaign.id == campaign.id)),
+            )
+
+    return asyncio.run(read())
+
+
+@pytest.mark.parametrize("booked", ["800.00", "950.00", "1000.01"])
+@pytest.mark.parametrize("kind", ["draft", "pending_review", "rejected", "cancelled", "finished"])
+def test_no_budget_notices_for_campaigns_that_cannot_run(
+    db_sessionmaker, monkeypatch, kind, booked
+):
+    campaign = _closed_campaign(db_sessionmaker, f"closed-{kind}-{booked}", kind)
+    _booked(monkeypatch, booked)
+
+    assert asyncio.run(sweep_campaign_budgets(db_sessionmaker)) == []
+
+    async def direct():
+        async with db_sessionmaker() as session:
+            return await enforce_campaign_budget(session, campaign_id=campaign.id)
+
+    assert asyncio.run(direct()) is None
+    stored = "active" if kind == "finished" else kind
+    assert _outcome(db_sessionmaker, campaign) == (0, 0, stored)
+
+
+def test_the_same_figures_still_warn_and_pause_a_running_campaign(db_sessionmaker, monkeypatch):
+    campaign = _campaign(db_sessionmaker, "running-control")
+    _booked(monkeypatch, "1000.01")
+
+    checks = asyncio.run(sweep_campaign_budgets(db_sessionmaker))
+
+    assert [(check.campaign_id, check.pause_applied) for check in checks] == [(campaign.id, True)]
+    notices, transitions, status = _outcome(db_sessionmaker, campaign)
+    assert notices > 0 and transitions == 1 and status == "paused"
+
+
+def test_a_paused_campaign_still_gets_its_warnings(db_sessionmaker, monkeypatch):
+    campaign = _closed_campaign(db_sessionmaker, "paused-control", "paused")
+    _booked(monkeypatch, "950.00")
+
+    checks = asyncio.run(sweep_campaign_budgets(db_sessionmaker))
+
+    assert [(check.campaign_id, check.state) for check in checks] == [
+        (campaign.id, "urgent_threshold")
+    ]
+    notices, transitions, status = _outcome(db_sessionmaker, campaign)
+    assert notices > 0 and transitions == 0 and status == "paused"

@@ -411,18 +411,13 @@ def test_anomaly_flags_zone_exclusion_and_recompute_open_flag_idempotency(
     assert first.status_code == http_status.HTTP_200_OK
     flag_types = {flag["flag_type"] for flag in first.json()["fraud_flags"]}
     assert {
-        "impossible_speed",
         "stationary_trip",
         "excessive_ping_gap",
         "exclusion_zone_presence",
     }.issubset(flag_types)
     assert first.json()["poor_accuracy_ping_count"] == 4
-    assert not {"poor_accuracy", "route_looping"} & flag_types
-    impossible = next(
-        flag for flag in first.json()["fraud_flags"] if flag["flag_type"] == "impossible_speed"
-    )
-    assert impossible["severity"] == "high"
-    assert impossible["evidence"]["offending_segment_count"] >= 1
+    # Every point reports 200 m accuracy, so the fast jump raises no speed flag (D214).
+    assert not {"impossible_speed", "poor_accuracy", "route_looping"} & flag_types
     assert second.status_code == http_status.HTTP_200_OK
     assert len(second.json()["fraud_flags"]) == len(first.json()["fraud_flags"])
     stored_flags = fetch_flags(postgis_db_sessionmaker)
@@ -487,6 +482,55 @@ def test_recompute_preserves_reviewed_flags_and_redetects_only_after_dismissal(
         assert len(stored) == 1
         assert str(stored[0].id) == original["id"]
         assert stored[0].status == review_status
+
+
+@pytest.mark.parametrize(
+    "far_accuracy, flagged",
+    [(20, True), (75, True), (400, False), (None, False)],
+)
+def test_speed_flag_counts_only_points_with_good_accuracy(
+    postgis_db_client,
+    postgis_db_sessionmaker,
+    far_accuracy,
+    flagged,
+) -> None:
+    """REQ-390 R-4 (D214): a jump to a coarse fix, or one with no accuracy, raises no flag."""
+    _, _, _, _, _, _, _, trip = create_analytics_graph(postgis_db_sessionmaker)
+    add_pings(
+        postgis_db_sessionmaker,
+        trip_id=trip.id,
+        points=[
+            (BASE_TIME, 6.0, 3.0, 20),
+            (BASE_TIME + timedelta(seconds=30), 6.0, 3.02, far_accuracy),
+            (BASE_TIME + timedelta(seconds=60), 6.0, 3.0, 20),
+        ],
+        idempotency_key=f"speed-{far_accuracy}",
+    )
+    response = postgis_db_client.post(
+        f"/api/v1/admin/trips/{trip.id}/recompute-analytics",
+        headers=admin_headers(postgis_db_client),
+        json={},
+    )
+    assert response.status_code == http_status.HTTP_200_OK
+    speed = [
+        flag for flag in response.json()["fraud_flags"] if flag["flag_type"] == "impossible_speed"
+    ]
+    if flagged:
+        assert speed[0]["evidence"]["offending_segment_count"] == 2
+        assert speed[0]["evidence"]["max_accuracy_m"] == 75.0
+        assert speed[0]["evidence"]["max_observed_speed_mps"] > 55
+    else:
+        assert speed == []
+
+    async def stored_count():
+        async with postgis_db_sessionmaker() as session:
+            row = await session.scalar(
+                select(TripAnalytics).where(TripAnalytics.trip_session_id == trip.id)
+            )
+            return row.analytics_metadata["impossible_speed_count"]
+
+    # The stored analytics output is unchanged: both fast segments still count.
+    assert asyncio.run(stored_count()) == 2
 
 
 def test_future_timestamp_stays_quality_evidence_without_a_pay_flag(
@@ -667,8 +711,8 @@ def test_fraud_flag_filters_by_status_severity_and_type(
         postgis_db_sessionmaker,
         trip_id=trip.id,
         points=[
-            (BASE_TIME, 6.45, 3.39, 200),
-            (BASE_TIME + timedelta(seconds=10), 6.45, 4.39, 200),
+            (BASE_TIME, 6.45, 3.39, 20),
+            (BASE_TIME + timedelta(seconds=10), 6.45, 4.39, 20),
         ],
         idempotency_key="filter",
     )

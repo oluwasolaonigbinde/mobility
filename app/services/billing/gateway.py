@@ -4,7 +4,7 @@ from copy import deepcopy
 from decimal import Decimal
 from uuid import UUID
 
-from sqlalchemy import and_, func, or_, select
+from sqlalchemy import and_, exists, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette import status
@@ -57,6 +57,35 @@ def payment_attempt_is_terminal():
         and_(
             PaymentGatewayProcessingAttempt.outcome == "failed",
             PaymentGatewayProcessingAttempt.error_code.in_(PERMANENT_PAYMENT_ERROR_CODES),
+        ),
+    )
+
+
+# D209: an event that has failed this many times without a final result stops.
+PAYMENT_EVENT_MAX_ATTEMPTS = 20
+
+
+def payment_event_failed_attempts():
+    """The event's failed attempts (correlated to PaymentGatewayEvent)."""
+    return (
+        select(func.count(PaymentGatewayProcessingAttempt.id))
+        .where(
+            PaymentGatewayProcessingAttempt.gateway_event_id == PaymentGatewayEvent.id,
+            PaymentGatewayProcessingAttempt.outcome == "failed",
+        )
+        .correlate(PaymentGatewayEvent)
+        .scalar_subquery()
+    )
+
+
+def payment_event_is_stopped():
+    """D209: 20 failed attempts and no final one. Left out of the sweep and of
+    redelivery; resumed only by `python -m app.operations.payment_events retry`."""
+    return and_(
+        payment_event_failed_attempts() >= PAYMENT_EVENT_MAX_ATTEMPTS,
+        ~exists().where(
+            PaymentGatewayProcessingAttempt.gateway_event_id == PaymentGatewayEvent.id,
+            payment_attempt_is_terminal(),
         ),
     )
 
@@ -141,10 +170,13 @@ async def ingest_verified_payment_event(  # noqa: C901
         )
     checkout: PaymentCheckoutIntent | None = None
     if provider == "paystack":
+        # Re-read under the row lock: a webhook may have confirmed it while the
+        # caller was waiting on Paystack, and confirmed is final (D208).
         checkout = await session.scalar(
             select(PaymentCheckoutIntent)
             .where(PaymentCheckoutIntent.reference == verified.external_transaction_id)
             .with_for_update()
+            .execution_options(populate_existing=True)
         )
         if (
             checkout is None
@@ -180,11 +212,7 @@ async def ingest_verified_payment_event(  # noqa: C901
     if existing is not None:
         if exact_match(existing):
             if checkout is not None:
-                checkout.status = (
-                    PaymentCheckoutStatus.CONFIRMED.value
-                    if verified.event_type == "payment_confirmed"
-                    else PaymentCheckoutStatus.FAILED.value
-                )
+                _record_checkout_outcome(checkout, verified.event_type)
                 checkout.verified_at = checkout.verified_at or existing.received_at
             return existing, False
         raise AppError(
@@ -226,13 +254,17 @@ async def ingest_verified_payment_event(  # noqa: C901
             status_code=status.HTTP_409_CONFLICT,
         ) from exc
     if checkout is not None:
-        checkout.status = (
-            PaymentCheckoutStatus.CONFIRMED.value
-            if verified.event_type == "payment_confirmed"
-            else PaymentCheckoutStatus.FAILED.value
-        )
+        _record_checkout_outcome(checkout, verified.event_type)
         checkout.verified_at = now
     return event, True
+
+
+def _record_checkout_outcome(checkout: PaymentCheckoutIntent, event_type: str) -> None:
+    """A failed result never changes a checkout already confirmed (D208)."""
+    if event_type == "payment_confirmed":
+        checkout.status = PaymentCheckoutStatus.CONFIRMED.value
+    elif checkout.status != PaymentCheckoutStatus.CONFIRMED.value:
+        checkout.status = PaymentCheckoutStatus.FAILED.value
 
 
 async def _confirm_verified_gateway_receipt(
@@ -373,10 +405,13 @@ async def process_payment_gateway_event(
             status_code=status.HTTP_409_CONFLICT,
         )
     if event.provider == "paystack":
+        # Read only: the fields checked below never change after creation, and
+        # Pay locks the invoice before the checkout, so locking the checkout
+        # here before allocating (which locks the invoice) could deadlock.
         checkout = await session.scalar(
-            select(PaymentCheckoutIntent)
-            .where(PaymentCheckoutIntent.reference == event.external_transaction_id)
-            .with_for_update()
+            select(PaymentCheckoutIntent).where(
+                PaymentCheckoutIntent.reference == event.external_transaction_id
+            )
         )
         if (
             checkout is None

@@ -557,3 +557,219 @@ def test_concurrent_gateway_workers_create_one_receipt_and_allocation(
             )
 
     assert asyncio.run(counts()) == (1, 1, 1)
+
+
+# --- REQ-389 (D209): a payment event stops after 20 failed tries ---
+
+
+def _confirmed_payload(terms_id, organization_id, reference: str) -> bytes:
+    payload = json.loads(_payload(terms_id, event_id=reference, transaction_id=reference))
+    payload["organization_id"] = str(organization_id)
+    return json.dumps(payload, sort_keys=True).encode()
+
+
+def test_event_stops_after_twenty_failures_and_resumes(
+    db_sessionmaker, monkeypatch, capsys, settings
+):
+    """A lasting non-final fault: exactly 20 failed tries, then the sweep and
+    redelivery leave the event alone and it shows as stopped. Once the cause is
+    fixed, the operator retry applies it once: one receipt, one allocation."""
+    import app.jobs.payment_gateway as jobs
+    from app.operations import payment_events
+
+    admin, owner, organization, campaign = _fixture(db_sessionmaker)
+    fake = FakePaymentGatewayAdapter()
+    ctx = {"sessionmaker": db_sessionmaker}
+    original = jobs.process_payment_gateway_event
+
+    async def arrange():
+        async with db_sessionmaker() as session:
+            terms = await _accepted_terms(
+                session,
+                campaign=campaign,
+                admin=admin,
+                owner=owner,
+                reference="STOPPED-EVENT",
+                issued=True,
+            )
+            payload = _confirmed_payload(terms.id, organization.id, "stopped-event")
+            event, _ = await ingest_payment_gateway_webhook(
+                session, adapter=fake, payload=payload, signature=fake.sign_webhook(payload)
+            )
+            await session.commit()
+            return event.id
+
+    event_id = asyncio.run(arrange())
+
+    async def lasting_fault(*_args, **_kwargs):
+        raise RuntimeError("synthetic lasting processing fault")
+
+    async def fail_for_a_while():
+        monkeypatch.setattr(jobs, "process_payment_gateway_event", lasting_fault)
+        for _ in range(25):
+            await jobs.sweep_payment_gateway_events(ctx)
+        assert await jobs.sweep_payment_gateway_events(ctx) == {
+            "selected": 0,
+            "processed": 0,
+            "failed": 0,
+        }
+        redelivered = await jobs.process_payment_gateway_event_job(ctx, str(event_id))
+        assert redelivered == {
+            "event_id": str(event_id),
+            "outcome": "stopped",
+            "attempt_number": 20,
+        }
+        async with db_sessionmaker() as session:
+            assert (
+                await session.scalar(select(func.count(PaymentGatewayProcessingAttempt.id))) == 20
+            )
+            assert await session.scalar(select(func.count(PaymentReceipt.id))) == 0
+            stopped = await payment_events.stopped_payment_events(session)
+            assert [(row[0], row[3]) for row in stopped] == [(event_id, 20)]
+        monkeypatch.setattr(jobs, "process_payment_gateway_event", original)
+
+    asyncio.run(fail_for_a_while())
+
+    async def finance_alerts():
+        """Publish the health alerts as the job does; one per stopped event."""
+        from app.models.disbursement import PayoutAutomaticAlert
+        from app.models.notification import Notification
+        from app.services.business_health import health_counts, publish_health_alerts
+
+        async with db_sessionmaker() as session:
+            now = datetime.now(UTC)
+            counts = await health_counts(session, now=now, settings=settings, redis=None)
+            await publish_health_alerts(
+                session,
+                now=now,
+                counts={"stopped_payment_events": counts["stopped_payment_events"]},
+            )
+            await session.commit()
+            alerts = list(
+                await session.scalars(
+                    select(PayoutAutomaticAlert).where(
+                        PayoutAutomaticAlert.detail["check"].as_string() == "stopped_payment_events"
+                    )
+                )
+            )
+            notices = list(await session.scalars(select(Notification)))
+            noticed = {
+                notice.payload["alert_id"]
+                for notice in notices
+                if notice.staff_department == "finance" and "alert_id" in notice.payload
+            }
+            return sorted(alert.detail["payment_event_id"] for alert in alerts), noticed, alerts
+
+    events, noticed, alerts = asyncio.run(finance_alerts())
+    assert events == [str(event_id)]
+    assert noticed == {str(alerts[0].id)}
+
+    async def a_second_payment_stops_the_same_day():
+        async with db_sessionmaker() as session:
+            payload = _payload(uuid4(), event_id="stopped-second", transaction_id="stopped-second")
+            event, _ = await ingest_payment_gateway_webhook(
+                session, adapter=fake, payload=payload, signature=fake.sign_webhook(payload)
+            )
+            session.add_all(
+                PaymentGatewayProcessingAttempt(
+                    gateway_event_id=event.id,
+                    attempt_number=number,
+                    outcome="failed",
+                    error_code="RuntimeError",
+                    receipt_id=None,
+                    allocation_id=None,
+                    processed_at=datetime.now(UTC),
+                )
+                for number in range(1, 21)
+            )
+            await session.commit()
+            return event.id
+
+    second_id = asyncio.run(a_second_payment_stops_the_same_day())
+    events, noticed, alerts = asyncio.run(finance_alerts())
+    assert events == sorted([str(event_id), str(second_id)])
+    assert noticed == {str(alert.id) for alert in alerts}
+    settings = object()  # the command opens no engine of its own here
+    assert payment_events.main(["list"], sessionmaker=db_sessionmaker, settings=settings) == 0
+    listed = capsys.readouterr().out
+    assert f"{event_id}  stopped-event  NGN 100.00  20 failed tries" in listed
+    assert "2 stopped payment event(s)." in listed
+    assert (
+        payment_events.main(
+            ["retry", str(event_id)], sessionmaker=db_sessionmaker, settings=settings
+        )
+        == 0
+    )
+    assert (
+        payment_events.main(
+            ["retry", str(event_id)], sessionmaker=db_sessionmaker, settings=settings
+        )
+        == 1
+    )
+
+    async def applied_once():
+        async with db_sessionmaker() as session:
+            assert await session.scalar(select(func.count(PaymentReceipt.id))) == 1
+            assert await session.scalar(select(func.count(ReceiptAllocation.id))) == 1
+            assert (
+                await session.scalar(
+                    select(PaymentGatewayProcessingAttempt.outcome).where(
+                        PaymentGatewayProcessingAttempt.attempt_number == 21
+                    )
+                )
+                == "confirmed"
+            )
+            stopped = await payment_events.stopped_payment_events(session)
+            assert [row[0] for row in stopped] == [second_id]
+
+    asyncio.run(applied_once())
+
+
+def test_stopped_events_cannot_starve_newer_ones(db_sessionmaker):
+    fake = FakePaymentGatewayAdapter()
+
+    async def scenario():
+        async with db_sessionmaker() as session:
+            for index in range(100):
+                payload = _payload(
+                    uuid4(), event_id=f"stopped-{index}", transaction_id=f"stopped-{index}"
+                )
+                event, _ = await ingest_payment_gateway_webhook(
+                    session, adapter=fake, payload=payload, signature=fake.sign_webhook(payload)
+                )
+                session.add_all(
+                    PaymentGatewayProcessingAttempt(
+                        gateway_event_id=event.id,
+                        attempt_number=number,
+                        outcome="failed",
+                        error_code="RuntimeError",
+                        receipt_id=None,
+                        allocation_id=None,
+                        processed_at=datetime.now(UTC),
+                    )
+                    for number in range(1, 21)
+                )
+            payload = json.loads(_payload(uuid4(), event_id="newer", transaction_id="newer"))
+            payload["event_type"] = "payment_failed"
+            encoded = json.dumps(payload).encode()
+            newer, _ = await ingest_payment_gateway_webhook(
+                session, adapter=fake, payload=encoded, signature=fake.sign_webhook(encoded)
+            )
+            await session.commit()
+        ctx = {"sessionmaker": db_sessionmaker}
+        assert await sweep_payment_gateway_events(ctx) == {
+            "selected": 1,
+            "processed": 1,
+            "failed": 0,
+        }
+        async with db_sessionmaker() as session:
+            assert (
+                await session.scalar(
+                    select(PaymentGatewayProcessingAttempt.outcome).where(
+                        PaymentGatewayProcessingAttempt.gateway_event_id == newer.id
+                    )
+                )
+                == "ignored_failed"
+            )
+
+    asyncio.run(scenario())

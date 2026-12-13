@@ -26,6 +26,7 @@ from app.models.billing import (
     ReceiptLifecycleStatus,
 )
 from app.models.campaign import Campaign
+from app.models.campaign_cancellation import CampaignCancellationDisposition
 from app.models.organization import AdvertiserOrganization
 from app.services.admin_authorization import require_active_admin
 from app.services.audit import create_audit_event
@@ -455,10 +456,14 @@ async def invoice_payment_status(session: AsyncSession, invoice: Invoice) -> tup
     obligation = await effective_invoice_obligation(
         session, commercial_terms_id=invoice.commercial_terms_id
     )
-    if obligation == 0:
+    refusal = await cancellation_refuses_payment(session, invoice.campaign_id)
+    no_settlement = refusal == CampaignCancellationDisposition.NO_SETTLEMENT.value
+    if obligation == 0 and not no_settlement:
         return "paid", funded
-    if funded < obligation and await cancellation_refuses_payment(session, invoice.campaign_id):
-        # REQ-331: after this cancellation nothing more is owed; any refund shows in history.
+    if refusal is not None and (no_settlement or funded < obligation):
+        # REQ-331: after this cancellation nothing more is owed; any refund shows in
+        # history. D206: a no-settlement cancellation reads cancelled even when
+        # credit notes took the invoice to zero.
         return "cancelled", funded
     if funded <= 0:
         return "unpaid", funded

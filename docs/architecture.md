@@ -153,7 +153,7 @@ Every endpoint obeys all of these.
    replay returns the recorded batch. Apply the same pattern to any new
    retry-prone write.
 8. **Versioned computation.** Analytics, views, fraud and pay stamp a
-   `formula_version` (`route_analytics_v1`, `impressions_v1`,
+   `formula_version` (`route_analytics_v1`, `impressions_v2`,
    `fraud_assessment_v1`, `exposure_v1`, `payout_v4`). Changing a formula
    bumps its version; frozen history is never rescored.
 9. **Audit trail.** By default every mutation writes `audit_events` through
@@ -342,7 +342,7 @@ app/
 ├── adapters/       vendor code: payments, disbursement, messaging, storage,
 │                   scanner, crypto, banks.py
 ├── jobs/           arq task wrappers + worker.py schedule
-├── operations/     operator CLIs (create_staff, readiness, recovery, storage)
+├── operations/     operator CLIs (create_staff, payment_events, readiness, recovery, storage)
 └── seeds/          demo seed CLI
 ```
 
@@ -390,7 +390,9 @@ feature is missing, add a row.
 - **Terms.** Every campaign gets a custom quotation (Q1); accepting it freezes
   immutable `commercial_terms` (lines, production scope, payment class
   `standard_prepaid` or `approved_corporate_credit`). Corporate credit is a
-  per-campaign amount and due date with no company cap (D166).
+  per-campaign amount and due date with no company cap (D166); it stops
+  covering new work after its due date unless the invoice is paid in full
+  (`authority._credit_in_force`, SQL twin `work_sources._paid_in_full`, D207).
 - **Invoices.** Prices are entered before VAT; VAT is computed once on the net
   total, half-up. Issued invoices are immutable; corrections are append-only
   credit or debit notes with derived VAT. Every invoice read carries one staff
@@ -414,14 +416,23 @@ feature is missing, add a row.
 - **Online checkout (Paystack).** Durable `payment_checkout_intents` fix one
   exact issued balance before initialization. An unknown outcome is recovered
   only by verifying the same saved reference (D85). Permanent failures stop
-  automatic retries (D133).
+  automatic retries (D133). Pay with an earlier initialized checkout asks
+  Paystack first, with no transaction open, then locks and re-reads the row:
+  paid is applied, abandoned or failed is closed as `replaced` and a new one
+  opens, anything else blocks; a confirmed checkout never becomes failed
+  (`checkout.close_abandoned_checkout`, D208).
 - **Webhooks.** `/api/v1/webhooks/{provider}`: verify signature → insert into
   the owning event table, unique on the provider event id (duplicate is a
-  200 no-op) → enqueue → 200. Processing happens in the worker.
+  200 no-op) → enqueue → 200. Processing happens in the worker. A payment
+  event with 20 failed attempts and no final one is stopped
+  (`gateway.payment_event_is_stopped`, D209): left out of the sweep and
+  redelivery, raised as the Finance health alert `stopped_payment_events`, and
+  resumed only by `operations/payment_events.py retry`.
 - **Budget.** Spend inputs are confirmed unreversed allocations (or the
   production obligation after start); driver cost is not spend. Thresholds,
-  pause and resume are recorded append-only; the production policy value is
-  still missing and fails closed.
+  pause and resume are recorded append-only. Warnings and the pause apply only
+  to a campaign that can run: approved, active or paused and not past its end
+  (`budget.CAN_RUN`, D210).
 - **Cancellation (Q24).** One idempotent command under the campaign lock sets
   an immutable financial cutoff that ingestion, pay and release honour.
 
@@ -463,9 +474,15 @@ feature is missing, add a row.
   Each pay entry with cash left after recovery is its own line and bank
   transfer, so the eligible rows report `payment_count` and the Pay/Retry
   answer reports `driver_count` beside `line_count` (REQ-356).
+  The last check before a send covers that payment's money rules only; a
+  line with no send attempt whose trip is held (any flag, for an automatic
+  run) is cancelled back to To pay at send time (D204), and so is one whose
+  account version is no longer the payee's newest, read under the payee lock
+  after the ledger lock (D205).
 - **Refused and unconfirmed payments (D184).** A refusal is not resent; it ends
   after the provider confirms no transfer exists. An hourly job checks
-  payments still sending. Failure reasons are stored.
+  payments still sending. Failure reasons are stored. Paystack `abandoned`,
+  `blocked` and `rejected` count as failed; `otp` and `pending` do not (D203).
 - **Automatic payouts (D39(c), D40, D111).** A disabled system actor prepares
   and approves runs on a fixed daily cadence under a Pause control. A run
   stops if its preparer or approver loses Finance before it is sent. It takes
@@ -490,7 +507,7 @@ feature is missing, add a row.
 
 - **Hold and review (D5, RM8).** Every sealed trip converges on one current
   versioned assessment (`pending | clean | flagged | error`). Flags move
-  `open → acknowledged → confirmed | dismissed`; one shared `hold_active`
+  `open → confirmed | dismissed`; one shared `hold_active`
   predicate governs every money consumer. Route-replay regrouping never
   removes an unresolved hold. Drivers see sanitized reasons and can dispute.
 - **Copied routes (RM9 software part).** MNY-09A detects identical and
@@ -575,8 +592,10 @@ feature is missing, add a row.
   records the output.
 - **Released days (D160).** Figures come only from closed Africa/Lagos days
   with zero or at least three distinct cars; area figures use complete weeks
-  with three cars per touched-area partition. Missing authority stays
-  unavailable. No driver identity, raw route or precise location reaches an
+  with three cars per touched-area partition. Only an open fraud flag keeps
+  its day closed; a trip with a confirmed flag is left out of every advertiser
+  figure (D211). Weekly and final reports check readiness after the snapshot
+  lock. Missing authority stays unavailable. No driver identity, raw route or precise location reaches an
   advertiser.
 - **Live dots (D138/D145/D160).** Anonymous delayed positions (at least 15
   minutes old), inside the target area and outside exclusions, latest per car,
@@ -615,8 +634,9 @@ feature is missing, add a row.
 contract (D15, D16, D25, D142, D143).
 
 - **Trip lifecycle.** `active → ended → sealed`; only sealed trips start
-  money. Protocol-v2 trips seal only on exact reconcile of the immutable,
-  ordered content manifest and signed receipts. An upload that counts
+  money. Protocol-v2 trips seal only on the exact check of the immutable,
+  ordered content manifest and signed receipts, run when the app reconciles
+  or by the server when the closing window ends (D202). An upload that counts
   towards the End record (scope `manifest`) always gets a signed receipt,
   including when no point is accepted, so a refused upload never blocks the
   seal (D196). The server auto-ends a trip two hours after the last batch

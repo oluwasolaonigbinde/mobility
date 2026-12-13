@@ -85,6 +85,7 @@ export function alertDetail(alert: AutomaticAlert): string | null {
     const checks: Record<string, string> = {
       stuck_payouts: "Payments have stopped making progress",
       unprocessed_webhooks: "Payment updates are waiting",
+      stopped_payment_events: "An online payment could not be applied",
       paused_payouts: "Automatic payouts have been paused for over a day",
       gps_rejections: "Many location updates were rejected",
       gps_telemetry_unavailable: "Location check isn't working",
@@ -95,6 +96,8 @@ export function alertDetail(alert: AutomaticAlert): string | null {
     const advice: Record<string, string> = {
       stuck_payouts: "Check the pending payments.",
       unprocessed_webhooks: "Check incoming payment updates.",
+      stopped_payment_events:
+        "The money has arrived but is not on the invoice yet. Tell the developer. Do not ask the company to pay again.",
       paused_payouts: "Review the pause before resuming payouts.",
       gps_rejections: "Check the affected trips and location updates.",
       gps_telemetry_unavailable: "Restore location monitoring.",

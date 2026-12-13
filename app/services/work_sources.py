@@ -37,6 +37,8 @@ from app.models.billing import (
     FinancialAuthorityType,
     FinancialAuthorizationAllocation,
     Invoice,
+    InvoiceCorrection,
+    InvoiceCorrectionType,
     InvoiceStatus,
     PaymentClass,
     ReceiptAllocation,
@@ -677,9 +679,8 @@ def _current_authorization_id() -> Any:
     )
 
 
-def _uncovered_allocation() -> Any:
-    """Active payment allocations to the terms (confirmed, not reversed) that the
-    authority in effect now does not include (CommercialTerms rows)."""
+def _active_allocation() -> ColumnElement[bool]:
+    """A ReceiptAllocation whose receipt is confirmed and not reversed."""
     confirmed = exists().where(
         ReceiptLifecycleEvent.receipt_id == ReceiptAllocation.receipt_id,
         ReceiptLifecycleEvent.status == "confirmed",
@@ -688,16 +689,52 @@ def _uncovered_allocation() -> Any:
         ReceiptLifecycleEvent.receipt_id == ReceiptAllocation.receipt_id,
         ReceiptLifecycleEvent.status == "reversed",
     )
+    return and_(confirmed, ~reversed_)
+
+
+def _uncovered_allocation() -> Any:
+    """Active payment allocations to the terms (confirmed, not reversed) that the
+    authority in effect now does not include (CommercialTerms rows)."""
     covered = exists().where(
         FinancialAuthorizationAllocation.receipt_allocation_id == ReceiptAllocation.id,
         FinancialAuthorizationAllocation.authorization_id == _current_authorization_id(),
     )
     return select(ReceiptAllocation.allocated_at).where(
         ReceiptAllocation.commercial_terms_id == CommercialTerms.id,
-        confirmed,
-        ~reversed_,
+        _active_allocation(),
         ~covered,
     )
+
+
+def _paid_in_full() -> ColumnElement[bool]:
+    """Active payments cover the invoice after its credit and debit notes
+    (CommercialTerms rows). The SQL twin of `billing.authority._fully_funded_at`."""
+    paid = (
+        select(func.coalesce(func.sum(ReceiptAllocation.amount), 0))
+        .where(ReceiptAllocation.commercial_terms_id == CommercialTerms.id, _active_allocation())
+        .correlate(CommercialTerms)
+        .scalar_subquery()
+    )
+    signed_note = case(
+        (
+            InvoiceCorrection.correction_type == InvoiceCorrectionType.CREDIT_NOTE.value,
+            -InvoiceCorrection.gross_amount,
+        ),
+        else_=InvoiceCorrection.gross_amount,
+    )
+    notes = (
+        select(func.coalesce(func.sum(signed_note), 0))
+        .where(InvoiceCorrection.invoice_id == Invoice.id)
+        .correlate(Invoice)
+        .scalar_subquery()
+    )
+    invoiced = (
+        select(Invoice.gross_amount + notes)
+        .where(Invoice.commercial_terms_id == CommercialTerms.id)
+        .correlate(CommercialTerms)
+        .scalar_subquery()
+    )
+    return paid >= func.coalesce(invoiced, CommercialTerms.gross_amount)
 
 
 def to_fund_clause() -> ColumnElement[bool]:
@@ -705,13 +742,14 @@ def to_fund_clause() -> ColumnElement[bool]:
     cancelled or finished: prepaid terms with an active payment allocation the
     authority in effect now does not include (so cash that replaced a reversed
     payment needs a new approval), or credit terms with no credit authority in
-    effect now (an expired one does not count). The actions that clear it are
-    the funding approvals (REQ-346 round 3 A8, A13(8))."""
+    effect now (an expired one does not count unless the invoice is paid in
+    full, D207). The actions that clear it are the funding approvals (REQ-346
+    round 3 A8, A13(8))."""
     credit_in_effect = exists().where(
         CampaignFinancialAuthorization.id == _current_authorization_id(),
         CampaignFinancialAuthorization.authority_type
         == FinancialAuthorityType.APPROVED_CREDIT.value,
-        CampaignFinancialAuthorization.credit_due_at > func.now(),
+        or_(CampaignFinancialAuthorization.credit_due_at > func.now(), _paid_in_full()),
     )
     return and_(
         _terms_campaign_open(finished_counts=True),

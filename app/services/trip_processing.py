@@ -26,7 +26,7 @@ from app.models.route_replay import (
     RouteReplaySignature,
     RouteReplayStatus,
 )
-from app.models.trip import TripSession, TripSessionStatus
+from app.models.trip import TripSealReason, TripSession, TripSessionStatus
 from app.models.trip_analytics import (
     FraudFlag,
     FraudFlagSeverity,
@@ -55,9 +55,10 @@ from app.services.trip_analytics import (
 from app.services.trip_evidence import (
     manifest_completeness,
     sign_adjudication_receipt,
+    sign_manifest_receipt,
     verify_manifest_receipt,
 )
-from app.services.trips import trip_not_found
+from app.services.trips import trip_not_found, try_seal_trip
 from app.services.unexpected_errors import report_unexpected
 
 logger = logging.getLogger(__name__)
@@ -733,17 +734,24 @@ async def seal_due_trips(
     now: datetime | None = None,
     limit: int | None = None,
     failed_ids: list[UUID] | None = None,
+    sealed_ids: list[UUID] | None = None,
 ) -> list[UUID]:
-    """Mark expired recovery windows without sealing or creating money.
+    """Close every ended trip whose recovery window has expired (D202).
 
-    Each trip is marked inside its own savepoint, so its timestamp, markers,
+    The server runs the exact check of the End record, as the app's reconcile
+    call does: when every listed upload is held, the trip is sealed (reason
+    `late_data_complete`, no actor) and added to `sealed_ids` when the caller
+    passes a list; otherwise it is finally judged incomplete and never paid.
+    A trip that already carries a window marker keeps it and its audit row.
+
+    Each trip is handled inside its own savepoint, so its timestamps, markers,
     signature and audit rows are saved together or not at all. A trip whose
-    marking fails is left as it was, reported, added to `failed_ids` when the
+    handling fails is left as it was, reported, added to `failed_ids` when the
     caller passes a list, and picked up again by the next run; the trips after
-    it are still marked."""
+    it are still handled."""
     processing_now = now or await database_now(session)
-    # The signed adjudication receipt carries whole milliseconds, and the
-    # database clock has microseconds: store exactly the value that is signed.
+    # The signed receipts carry whole milliseconds, and the database clock has
+    # microseconds: store exactly the value that is signed.
     processing_now = processing_now.replace(microsecond=(processing_now.microsecond // 1000) * 1000)
     cutoff = processing_now - timedelta(seconds=settings.trip_seal_grace_seconds)
     result = await session.execute(
@@ -752,7 +760,7 @@ async def seal_due_trips(
             TripSession.status == TripSessionStatus.ENDED.value,
             TripSession.ended_at.is_not(None),
             TripSession.ended_at <= cutoff,
-            TripSession.grace_expired_at.is_(None),
+            TripSession.evidence_adjudicated_at.is_(None),
         )
         .order_by(TripSession.ended_at.asc(), TripSession.id.asc())
         .limit(limit or settings.worker_sweep_batch_size)
@@ -761,20 +769,45 @@ async def seal_due_trips(
     marked_ids: list[UUID] = []
     for trip in result.scalars().all():
         trip_id = trip.id
+        sealed = False
         try:
             async with session.begin_nested():
-                trip.grace_expired_at = processing_now
-                await create_audit_event(
-                    session,
-                    actor_user_id=None,
-                    action="trip.evidence_grace_expired",
-                    entity_type="trip_session",
-                    entity_id=str(trip.id),
-                    metadata={"evidence_protocol_version": trip.evidence_protocol_version},
-                )
-                if trip.evidence_manifest_root_sha256 is not None and (
-                    not (await manifest_completeness(session, trip, settings)).complete
-                ):
+                if trip.grace_expired_at is None:
+                    trip.grace_expired_at = processing_now
+                    await create_audit_event(
+                        session,
+                        actor_user_id=None,
+                        action="trip.evidence_grace_expired",
+                        entity_type="trip_session",
+                        entity_id=str(trip.id),
+                        metadata={"evidence_protocol_version": trip.evidence_protocol_version},
+                    )
+                # The trip row is held, and an upload must hold it to insert,
+                # so this check is exact.
+                if (await manifest_completeness(session, trip, settings)).complete:
+                    # The seal time is read now, with the trip row held: analytics
+                    # computed before the last upload landed must be older than it,
+                    # or the pay worker would reuse them.
+                    seal_now = processing_now
+                    if now is None:
+                        clock = await session.scalar(select(func.clock_timestamp()))
+                        if clock is None:
+                            raise RuntimeError("Database clock did not return a timestamp")
+                        seal_now = as_aware_utc(clock)
+                    trip.evidence_manifest_complete = True
+                    trip.evidence_manifest_verified_at = seal_now.replace(
+                        microsecond=(seal_now.microsecond // 1000) * 1000
+                    )
+                    sign_manifest_receipt(trip, settings)
+                    await session.flush()
+                    sealed = await try_seal_trip(
+                        session,
+                        trip,
+                        reason=TripSealReason.LATE_DATA_COMPLETE,
+                        now=seal_now,
+                        actor_user_id=None,
+                    )
+                else:
                     trip.evidence_adjudicated_at = processing_now
                     trip.evidence_adjudication_outcome = "incomplete_grace_expired"
                     sign_adjudication_receipt(trip, settings)
@@ -803,4 +836,6 @@ async def seal_due_trips(
                 failed_ids.append(trip_id)
             continue
         marked_ids.append(trip_id)
+        if sealed and sealed_ids is not None:
+            sealed_ids.append(trip_id)
     return marked_ids

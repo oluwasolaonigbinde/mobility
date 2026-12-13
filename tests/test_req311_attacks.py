@@ -132,7 +132,7 @@ def snapshot(maker, settings, owner, campaign, start=MONDAY, end=None, now=CLOCK
                 settings=settings,
                 storage=FakeStorageProvider(),
                 now=now,
-                budget={"snapshot_bytes": 0, "pixels": 40_000_000},
+                budget={"snapshot_bytes": 0, "pixels": 40_000_000, "source_bytes": 32 << 20},
             )
             return value["campaigns"][0]
 

@@ -13,7 +13,7 @@ from app.core.errors import AppError
 from app.models.impression import ImpressionEstimate
 from app.models.payout import EarningsLedgerEntry, PayoutCalculation
 from app.models.trip import TripSession
-from app.models.trip_analytics import TripAnalytics
+from app.models.trip_analytics import FraudFlag, FraudFlagStatus, TripAnalytics
 from app.services.impressions import current_authoritative_estimates
 from app.services.payouts.ledger import latest_payout_calculation_ids
 
@@ -88,7 +88,16 @@ async def select_report_cohort(
     include_money: bool = True,
 ) -> ReportCohort:
     """Select terminal-period v2 membership or preserve legacy start-period selection."""
-    trip_filters = [TripSession.campaign_id == campaign_id]
+    # D211: a trip with a confirmed fraud flag is left out of every advertiser figure.
+    confirmed = (
+        select(FraudFlag.id)
+        .where(
+            FraudFlag.trip_session_id == TripSession.id,
+            FraudFlag.status == FraudFlagStatus.CONFIRMED.value,
+        )
+        .exists()
+    )
+    trip_filters = [TripSession.campaign_id == campaign_id, ~confirmed]
     if start_at is not None:
         trip_filters.append(
             or_(TripSession.ended_at >= start_at, TripSession.ended_at.is_(None))
