@@ -1,4 +1,4 @@
-"""REQ-383 / D200: a second trip on the same day keeps the uploads its End record lists.
+"""REQ-383 / D201: a second trip on the same day keeps the uploads its End record lists.
 
 "Late data cannot change calculated pay" (D114) is for data that turns up after
 its own trip is closed. An upload that an open End record is still waiting for

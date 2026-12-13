@@ -1132,7 +1132,7 @@ async def ingest_location_ping_batch(  # noqa: C901
     if closed:
         # D114 drops data that turns up after its own trip is closed. An upload
         # an open End record is still waiting for is that trip's own evidence,
-        # whatever was worked out for an earlier trip on the same day (D200).
+        # whatever was worked out for an earlier trip on the same day (D201).
         dropped, late_days = await _late_pay_calculated(session, trip=trip, payload=payload)
     scope = "late_dropped" if dropped else "late" if closed else "manifest"
     if scope == "manifest":
