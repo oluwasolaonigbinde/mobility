@@ -790,9 +790,10 @@ async def seal_due_trips(
                     # or the pay worker would reuse them.
                     seal_now = processing_now
                     if now is None:
-                        seal_now = as_aware_utc(
-                            await session.scalar(select(func.clock_timestamp()))
-                        )
+                        clock = await session.scalar(select(func.clock_timestamp()))
+                        if clock is None:
+                            raise RuntimeError("Database clock did not return a timestamp")
+                        seal_now = as_aware_utc(clock)
                     trip.evidence_manifest_complete = True
                     trip.evidence_manifest_verified_at = seal_now.replace(
                         microsecond=(seal_now.microsecond // 1000) * 1000
