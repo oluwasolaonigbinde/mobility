@@ -282,6 +282,74 @@ def test_driver_admin_evidence_flow_is_bound_and_idempotent(
     assert approved.json()["approved_until"] is not None
 
 
+def test_driver_history_carries_nothing_about_staff_who_submitted(
+    db_client,
+    db_sessionmaker,
+    settings,
+) -> None:
+    """REQ-385 (D162): staff may submit a set for a driver's job; the driver's
+    history then shows no staff user id, no staff metadata and no staff device."""
+    admin, driver, _, assignment_id = accepted_assignment(
+        db_client, db_sessionmaker, suffix="staff-set"
+    )
+    admin_headers = auth_headers(db_client, admin.email, PASSWORD)
+    driver_headers = auth_headers(db_client, driver.email, PASSWORD)
+    staff_payload = evidence_payload(db_sessionmaker, driver_id=driver.id)
+    staff_payload["metadata"] = {
+        "source": "staff-visit",
+        "staff": {"user_id": str(admin.id), "notes": ["checked by office"]},
+    }
+    staff_set = db_client.post(
+        f"/api/v1/admin/campaign-assignments/{assignment_id}/installation-evidence",
+        headers=admin_headers,
+        json=staff_payload,
+    )
+    assert staff_set.status_code == 201, staff_set.text
+    staff_set_id = staff_set.json()["id"]
+    rejected = db_client.post(
+        f"/api/v1/admin/installation-evidence/{staff_set_id}/reject",
+        headers=admin_headers,
+        json={"reason": "Retake the branding close-up."},
+    )
+    assert rejected.status_code == 200, rejected.text
+
+    driver_payload = evidence_payload(db_sessionmaker, driver_id=driver.id)
+    own_set = db_client.post(
+        f"/api/v1/driver/campaign-assignments/{assignment_id}/installation-evidence",
+        headers=driver_headers,
+        json=driver_payload,
+    )
+    assert own_set.status_code == 201, own_set.text
+    assert str(admin.id) not in own_set.text
+    assert own_set.json()["device_id"] == driver_payload["device_id"]
+    assert not {"submitted_by_user_id", "reviewed_by_user_id", "metadata"} & set(own_set.json())
+
+    history = db_client.get(
+        f"/api/v1/driver/campaign-assignments/{assignment_id}/installation-evidence",
+        headers=driver_headers,
+    )
+    assert history.status_code == 200, history.text
+    assert str(admin.id) not in history.text
+    assert "staff-visit" not in history.text
+    by_id = {item["id"]: item for item in history.json()["items"]}
+    assert set(by_id) == {staff_set_id, own_set.json()["id"]}
+    for item in by_id.values():
+        assert not {"submitted_by_user_id", "reviewed_by_user_id", "metadata"} & set(item)
+    assert by_id[staff_set_id]["device_id"] is None
+    assert by_id[staff_set_id]["rejection_reason"] == "Retake the branding close-up."
+    assert by_id[own_set.json()["id"]]["device_id"] == driver_payload["device_id"]
+
+    staff_history = db_client.get(
+        f"/api/v1/admin/campaign-assignments/{assignment_id}/installation-evidence",
+        headers=admin_headers,
+    )
+    assert staff_history.status_code == 200, staff_history.text
+    staff_view = {item["id"]: item for item in staff_history.json()["items"]}[staff_set_id]
+    assert staff_view["submitted_by_user_id"] == str(admin.id)
+    assert staff_view["device_id"] == staff_payload["device_id"]
+    assert staff_view["metadata"] == staff_payload["metadata"]
+
+
 def test_distinct_submission_is_rejected_while_review_is_pending(
     db_client,
     db_sessionmaker,

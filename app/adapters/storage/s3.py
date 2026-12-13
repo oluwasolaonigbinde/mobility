@@ -36,7 +36,15 @@ class S3StorageProvider:
         except ImportError as exc:  # pragma: no cover - packaging guard
             raise StorageUnavailable("Private object storage support is unavailable") from exc
 
-        config = Config(signature_version="s3v4", s3={"addressing_style": "path"})
+        # A stalled storage connection is cut off instead of holding the request
+        # or job; reads and listings get two attempts in total (REQ-385).
+        config = Config(
+            signature_version="s3v4",
+            s3={"addressing_style": "path"},
+            connect_timeout=5,
+            read_timeout=20,
+            retries={"mode": "standard", "total_max_attempts": 2},
+        )
         common = {
             "service_name": "s3",
             "region_name": region,
@@ -46,11 +54,17 @@ class S3StorageProvider:
         }
         self._client = boto3.client(endpoint_url=endpoint_url, **common)
         self._public_client = boto3.client(endpoint_url=public_endpoint_url, **common)
-        # Each generated-object call has one durable write receipt. Hidden SDK retries
-        # could leave an earlier request in flight after a later request returned.
+        # Every call that changes storage (put, copy, delete) goes through this
+        # single-attempt client. Hidden SDK retries could leave an earlier request
+        # in flight after a later request returned.
         self._put_client = boto3.client(
             endpoint_url=endpoint_url,
-            **{**common, "config": config.merge(Config(retries={"total_max_attempts": 1}))},
+            **{
+                **common,
+                "config": config.merge(
+                    Config(retries={"mode": "standard", "total_max_attempts": 1})
+                ),
+            },
         )
         self._bucket = bucket
 
@@ -258,7 +272,7 @@ class S3StorageProvider:
             destination = self._stat_sync(destination_key)
         except StorageObjectNotFound:
             try:
-                self._client.copy_object(
+                self._put_client.copy_object(
                     Bucket=self._bucket,
                     Key=destination_key,
                     CopySource={"Bucket": self._bucket, "Key": source_key},
@@ -278,7 +292,7 @@ class S3StorageProvider:
     async def delete(self, object_key: str) -> None:
         try:
             await asyncio.to_thread(
-                self._client.delete_object,
+                self._put_client.delete_object,
                 Bucket=self._bucket,
                 Key=object_key,
             )
@@ -298,7 +312,7 @@ class S3StorageProvider:
     def _delete_all_versions_sync(self, object_key: str) -> None:
         try:
             for version in self._exact_versions(object_key):
-                self._client.delete_object(Bucket=self._bucket, **version)
+                self._put_client.delete_object(Bucket=self._bucket, **version)
             if self._exact_versions(object_key):
                 raise StorageObjectConflict("Private object versions remain after deletion")
             try:

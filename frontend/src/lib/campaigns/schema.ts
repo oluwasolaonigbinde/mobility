@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { moneyMinor } from "@/lib/advertiser/budget-display";
 
 /**
  * Campaign form validation — shared by the client wizard (instant feedback)
@@ -54,6 +55,15 @@ export const campaignBasicsSchema = z
         code: "custom",
         path: ["end_at"],
         message: "End must be after start",
+      });
+    }
+    const total = moneyMinor(data.budget_amount);
+    const daily = moneyMinor(data.daily_budget_amount);
+    if (total !== null && daily !== null && daily > total) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["daily_budget_amount"],
+        message: "The daily budget cannot exceed the total budget.",
       });
     }
   });

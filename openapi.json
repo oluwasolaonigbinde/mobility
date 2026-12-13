@@ -12579,7 +12579,7 @@
         "type": "object"
       },
       "DriverInstallationEvidenceRead": {
-        "description": "Installation photos as the driver sees them: no reviewing staff ID.",
+        "description": "Installation photos as the driver sees them: nothing about staff (D162).\n\nNo reviewing or submitting staff ID and no submission metadata;\n`device_id` is null for a set staff submitted.",
         "properties": {
           "approved_until": {
             "anyOf": [
@@ -12609,9 +12609,16 @@
             "type": "string"
           },
           "device_id": {
-            "format": "uuid",
-            "title": "Device Id",
-            "type": "string"
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Device Id"
           },
           "driver_profile_id": {
             "format": "uuid",
@@ -12622,11 +12629,6 @@
             "format": "uuid",
             "title": "Id",
             "type": "string"
-          },
-          "metadata": {
-            "additionalProperties": true,
-            "title": "Metadata",
-            "type": "object"
           },
           "photos": {
             "items": {
@@ -12670,11 +12672,6 @@
             "title": "Submitted At",
             "type": "string"
           },
-          "submitted_by_user_id": {
-            "format": "uuid",
-            "title": "Submitted By User Id",
-            "type": "string"
-          },
           "vehicle_id": {
             "format": "uuid",
             "title": "Vehicle Id",
@@ -12687,7 +12684,6 @@
           "campaign_id",
           "driver_profile_id",
           "vehicle_id",
-          "submitted_by_user_id",
           "revision",
           "device_id",
           "captured_at",
@@ -12696,7 +12692,6 @@
           "reviewed_at",
           "approved_until",
           "photos",
-          "metadata",
           "submitted_at"
         ],
         "title": "DriverInstallationEvidenceRead",

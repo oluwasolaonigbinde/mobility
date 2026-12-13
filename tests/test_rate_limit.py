@@ -16,6 +16,7 @@ from app.core.rate_limit import (
     RateLimitDecision,
     RedisLoginRateLimiter,
     RedisRegistrationRateLimiter,
+    build_login_rate_limiter,
     build_registration_rate_limiter,
     login_client_ip,
     registration_client_ip,
@@ -246,6 +247,19 @@ def test_login_redis_malformed_tuple_fails_closed(raw: list[int]) -> None:
     assert not decision.allowed
     assert decision.storage_available is False
     assert decision.bucket == "storage"
+
+
+@pytest.mark.parametrize(
+    "build", [build_login_rate_limiter, build_registration_rate_limiter], ids=["login", "register"]
+)
+def test_redis_limiters_give_up_on_a_hung_redis(build) -> None:
+    """REQ-385 S6: a hung Redis fails the limiter closed within two seconds."""
+    # Building the client opens no connection.
+    limiter = build(Settings(redis_url="redis://127.0.0.1:9/0"))
+    assert isinstance(limiter, RedisLoginRateLimiter | RedisRegistrationRateLimiter)
+    kwargs = limiter.redis.connection_pool.connection_kwargs
+    assert kwargs["socket_connect_timeout"] == 2
+    assert kwargs["socket_timeout"] == 2
 
 
 def test_registration_invalid_redis_configuration_builds_fail_closed_limiter() -> None:

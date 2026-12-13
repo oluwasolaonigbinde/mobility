@@ -138,3 +138,75 @@ it("starts submitted artwork recovery at design and keeps saved areas read-only 
   expect(screen.queryByText(/Your draft is saved. Draw/)).not.toBeInTheDocument();
   expect(screen.getByText(/Contact Terrax Media if you need to change them/)).toBeInTheDocument();
 });
+
+it("unlocks the details after a definite refusal so the next save carries the edit", async () => {
+  mocks.create.mockResolvedValueOnce({
+    error: "The daily budget cannot exceed the total budget.",
+  });
+  const user = userEvent.setup();
+  render(<CampaignWizard currency="NGN" />);
+  const name = screen.getByLabelText("Campaign name *");
+  await user.type(name, "First try");
+  await user.click(screen.getByRole("button", { name: "Continue →" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "The daily budget cannot exceed the total budget.",
+  );
+  await waitFor(() => expect(name).toBeEnabled());
+  expect(window.location.search).toBe("");
+  await user.clear(name);
+  await user.type(name, "Second try");
+  await user.click(screen.getByRole("button", { name: "Continue →" }));
+  expect(await screen.findByText(`Choose areas for ${id}`)).toBeInTheDocument();
+  expect(mocks.create).toHaveBeenCalledTimes(2);
+  expect(mocks.create.mock.calls[1]![0].basics.name).toBe("Second try");
+});
+
+it("says a daily budget above the total is wrong before saving anything", async () => {
+  const user = userEvent.setup();
+  render(<CampaignWizard currency="NGN" />);
+  await user.type(screen.getByLabelText("Campaign name *"), "Too much per day");
+  await user.type(screen.getByLabelText("Total budget (NGN)"), "100000");
+  await user.type(screen.getByLabelText("Daily budget (NGN)"), "200000");
+  await user.click(screen.getByRole("button", { name: "Continue →" }));
+  expect(
+    await screen.findByText("The daily budget cannot exceed the total budget."),
+  ).toBeInTheDocument();
+  expect(mocks.create).not.toHaveBeenCalled();
+  expect(screen.getByLabelText("Daily budget (NGN)")).toBeEnabled();
+});
+
+it.each([
+  [
+    "an unknown result",
+    async (_input: unknown, _id: unknown, requestId: string) => ({
+      error: "Draft result unknown",
+      campaignRequestId: requestId,
+    }),
+  ],
+  [
+    "a thrown failure",
+    async () => {
+      throw new Error("connection lost");
+    },
+  ],
+])("keeps the recovery link when a refusal follows %s", async (_label, firstAttempt) => {
+  mocks.create.mockImplementationOnce(firstAttempt).mockResolvedValueOnce({
+    error: "Your advertiser access is unavailable. Ask Terrax Media to check your account.",
+  });
+  const user = userEvent.setup();
+  render(<CampaignWizard currency="NGN" />);
+  const name = screen.getByLabelText("Campaign name *");
+  await user.type(name, "Maybe saved");
+  await user.click(screen.getByRole("button", { name: "Continue →" }));
+  await screen.findByRole("alert");
+  const recovery = window.location.search;
+  expect(recovery).toMatch(/^\?requestId=/);
+  await waitFor(() => expect(screen.getByRole("button", { name: "Continue →" })).toBeEnabled());
+  await user.click(screen.getByRole("button", { name: "Continue →" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "Your advertiser access is unavailable.",
+  );
+  expect(mocks.create).toHaveBeenCalledTimes(2);
+  expect(name).toBeDisabled();
+  expect(window.location.search).toBe(recovery);
+});

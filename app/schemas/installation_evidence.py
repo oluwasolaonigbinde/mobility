@@ -84,7 +84,10 @@ class InstallationEvidenceList(BaseModel):
 
 
 class DriverInstallationEvidenceRead(BaseModel):
-    """Installation photos as the driver sees them: no reviewing staff ID."""
+    """Installation photos as the driver sees them: nothing about staff (D162).
+
+    No reviewing or submitting staff ID and no submission metadata;
+    `device_id` is null for a set staff submitted."""
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -93,16 +96,14 @@ class DriverInstallationEvidenceRead(BaseModel):
     campaign_id: UUID
     driver_profile_id: UUID
     vehicle_id: UUID
-    submitted_by_user_id: UUID
     revision: int
-    device_id: UUID
+    device_id: UUID | None
     captured_at: datetime
     status: InstallationEvidenceStatus
     rejection_reason: str | None
     reviewed_at: datetime | None
     approved_until: datetime | None
     photos: list[InstallationEvidencePhotoRead]
-    metadata: dict[str, Any]
     submitted_at: datetime
 
 

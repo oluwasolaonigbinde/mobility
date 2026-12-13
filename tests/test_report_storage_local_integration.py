@@ -278,14 +278,14 @@ def test_minio_upload_confirmation_recovers_copy_and_database_failure(
     provider = minio_provider(bucket)
     content = b"synthetic protected promotion boundary"
     checksum = hashlib.sha256(content).hexdigest()
-    original_copy = provider._client.copy_object
+    original_copy = provider._put_client.copy_object
 
     def copy_then_lose_reply(**kwargs):
         original_copy(**kwargs)
         raise TimeoutError("synthetic copy response loss")
 
     if lost_copy_reply:
-        monkeypatch.setattr(provider._client, "copy_object", copy_then_lose_reply)
+        monkeypatch.setattr(provider._put_client, "copy_object", copy_then_lose_reply)
 
     async def exercise():
         async with postgis_db_sessionmaker() as session:

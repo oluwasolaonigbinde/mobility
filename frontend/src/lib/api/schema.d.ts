@@ -9087,7 +9087,10 @@ export interface components {
         };
         /**
          * DriverInstallationEvidenceRead
-         * @description Installation photos as the driver sees them: no reviewing staff ID.
+         * @description Installation photos as the driver sees them: nothing about staff (D162).
+         *
+         *     No reviewing or submitting staff ID and no submission metadata;
+         *     `device_id` is null for a set staff submitted.
          */
         DriverInstallationEvidenceRead: {
             /** Approved Until */
@@ -9107,11 +9110,8 @@ export interface components {
              * Format: date-time
              */
             captured_at: string;
-            /**
-             * Device Id
-             * Format: uuid
-             */
-            device_id: string;
+            /** Device Id */
+            device_id: string | null;
             /**
              * Driver Profile Id
              * Format: uuid
@@ -9122,10 +9122,6 @@ export interface components {
              * Format: uuid
              */
             id: string;
-            /** Metadata */
-            metadata: {
-                [key: string]: unknown;
-            };
             /** Photos */
             photos: components["schemas"]["InstallationEvidencePhotoRead"][];
             /** Rejection Reason */
@@ -9140,11 +9136,6 @@ export interface components {
              * Format: date-time
              */
             submitted_at: string;
-            /**
-             * Submitted By User Id
-             * Format: uuid
-             */
-            submitted_by_user_id: string;
             /**
              * Vehicle Id
              * Format: uuid

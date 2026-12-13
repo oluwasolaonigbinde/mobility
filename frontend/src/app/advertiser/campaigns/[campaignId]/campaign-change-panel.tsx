@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect, useRef, useState } from "react";
+import { startTransition, useActionState, useEffect, useRef, useState } from "react";
 import type { components } from "@/lib/api/schema";
 import { formatDate, formatMoney } from "@/lib/format";
 import { Button } from "@/components/ui/button";
@@ -109,6 +109,13 @@ export function CampaignChangePanel({
         <form
           key={commandId}
           action={previewAction}
+          onSubmit={(event) => {
+            // Submitting by hand stops React emptying the form when the preview is refused.
+            // `action` stays so the form still posts, never a GET, before the script loads.
+            event.preventDefault();
+            const data = new FormData(event.currentTarget);
+            startTransition(() => previewAction(data));
+          }}
           onChange={() => setFormRevision((revision) => revision + 1)}
           className="grid gap-3 md:grid-cols-2"
         >

@@ -71,6 +71,39 @@ describe("campaignBasicsSchema", () => {
     }
   });
 
+  it("rejects a daily budget above the total budget", () => {
+    const result = campaignBasicsSchema.safeParse({
+      ...validBasics,
+      budget_amount: "100000",
+      daily_budget_amount: "200000",
+    });
+    expect(result.success).toBe(false);
+    if (!result.success) {
+      expect(result.error.issues).toContainEqual(
+        expect.objectContaining({
+          path: ["daily_budget_amount"],
+          message: "The daily budget cannot exceed the total budget.",
+        }),
+      );
+    }
+    // Compared exactly in kobo: equal and one kobo below both pass, one kobo above fails.
+    for (const daily of ["100000", "99999.99", "100000.00"])
+      expect(
+        campaignBasicsSchema.safeParse({
+          ...validBasics,
+          budget_amount: "100000",
+          daily_budget_amount: daily,
+        }).success,
+      ).toBe(true);
+    expect(
+      campaignBasicsSchema.safeParse({
+        ...validBasics,
+        budget_amount: "100000",
+        daily_budget_amount: "100000.01",
+      }).success,
+    ).toBe(false);
+  });
+
   it("rejects negative and malformed money", () => {
     expect(campaignBasicsSchema.safeParse({ ...validBasics, budget_amount: "-5" }).success).toBe(
       false,
