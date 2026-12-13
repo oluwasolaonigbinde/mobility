@@ -16,9 +16,11 @@ export function ProfileForm({
 
   return (
     <form
+      action={formAction}
       className="flex flex-col gap-4"
       onSubmit={(event) => {
         // Submitting by hand stops React emptying the form when the save is refused.
+        // `action` stays so the form still posts, never a GET, before the script loads.
         event.preventDefault();
         const data = new FormData(event.currentTarget);
         startTransition(() => formAction(data));

@@ -241,6 +241,9 @@ it("keeps every typed value when the preview is refused", async () => {
   expect(screen.getByLabelText("Daily budget")).toHaveValue("5000");
   expect(screen.getByLabelText("New end, Nigeria time (WAT)")).toHaveValue("2020-01-01T10:00");
   expect(screen.getByLabelText("Reason")).toHaveValue("Extend into the new year");
+  expect(mocks.preview).toHaveBeenCalledTimes(1);
+  // Without its script the form must still post to the action, never fall back to a GET.
+  expect(screen.getByLabelText("Reason").closest("form")).toHaveAttribute("action");
   const sent = mocks.preview.mock.calls[0]![1] as FormData;
   expect(sent.get("budget_amount")).toBe("250000");
   expect(sent.get("reason")).toBe("Extend into the new year");

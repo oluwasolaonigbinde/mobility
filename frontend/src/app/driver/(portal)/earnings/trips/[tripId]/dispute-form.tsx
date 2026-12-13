@@ -11,9 +11,11 @@ export function DisputeForm({ flagId, tripId }: { flagId: string; tripId: string
 
   return (
     <form
+      action={formAction}
       className="mt-4 flex flex-col gap-2"
       onSubmit={(event) => {
         // Submitting by hand stops React emptying the form when the save is refused.
+        // `action` stays so the form still posts, never a GET, before the script loads.
         event.preventDefault();
         const data = new FormData(event.currentTarget);
         startTransition(() => formAction(data));

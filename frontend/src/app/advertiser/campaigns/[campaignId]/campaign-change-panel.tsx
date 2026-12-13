@@ -108,8 +108,10 @@ export function CampaignChangePanel({
       {editable ? (
         <form
           key={commandId}
+          action={previewAction}
           onSubmit={(event) => {
             // Submitting by hand stops React emptying the form when the preview is refused.
+            // `action` stays so the form still posts, never a GET, before the script loads.
             event.preventDefault();
             const data = new FormData(event.currentTarget);
             startTransition(() => previewAction(data));

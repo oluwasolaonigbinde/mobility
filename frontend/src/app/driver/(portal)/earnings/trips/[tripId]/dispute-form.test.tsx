@@ -54,6 +54,9 @@ describe("DisputeForm", () => {
       "We couldn't send your dispute. Try again.",
     );
     expect(message).toHaveValue("The signal dropped near Wuse market.");
+    expect(actionMock).toHaveBeenCalledTimes(1);
+    // Without its script the form must still post to the action, never fall back to a GET.
+    expect(message.closest("form")).toHaveAttribute("action");
     const sent = actionMock.mock.calls[0]![1] as FormData;
     expect(sent.get("message")).toBe("The signal dropped near Wuse market.");
     expect(sent.get("flag_id")).toBe("flag-id");

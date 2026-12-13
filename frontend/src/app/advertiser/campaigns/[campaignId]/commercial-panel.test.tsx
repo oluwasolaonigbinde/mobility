@@ -152,6 +152,7 @@ describe("CommercialPanel copy", () => {
   });
 
   it("keeps the typed notes when the quotation request is refused", async () => {
+    vi.mocked(requestQuoteAction).mockClear();
     const user = userEvent.setup();
     vi.mocked(requestQuoteAction).mockResolvedValueOnce({
       error: "We couldn't send your request. Try again.",
@@ -164,6 +165,9 @@ describe("CommercialPanel copy", () => {
       "We couldn't send your request. Try again.",
     );
     expect(notes).toHaveValue("Six vehicles from March");
+    expect(requestQuoteAction).toHaveBeenCalledTimes(1);
+    // Without its script the form must still post to the action, never fall back to a GET.
+    expect(notes.closest("form")).toHaveAttribute("action");
   });
 
   it("tells the advertiser what happens after a quotation request", () => {

@@ -34,6 +34,9 @@ describe("ProfileForm", () => {
     );
     expect(licence).toHaveValue("ABJ-NEW-2");
     expect(city).toHaveValue("Lagos");
+    expect(actionMock).toHaveBeenCalledTimes(1);
+    // Without its script the form must still post to the action, never fall back to a GET.
+    expect(city.closest("form")).toHaveAttribute("action");
     const sent = actionMock.mock.calls[0]![1] as FormData;
     expect(sent.get("license_number")).toBe("ABJ-NEW-2");
     expect(sent.get("service_city")).toBe("Lagos");
