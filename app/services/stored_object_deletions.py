@@ -476,7 +476,8 @@ async def process_stored_object_deletions(
     A KYC row waits until its submission's six-month retention period has
     ended (D215).
 
-    A row is looked at once per run at most. A row that fails is rolled back
+    Rows are taken in order of their last try (REQ-391). A row is looked at once
+    per run at most. A row that fails is rolled back
     to its last commit (a provider deletion receipt already recorded is kept),
     added to `failed_ids` when the caller passes a list, and tried again by
     the next run; the rows after it are still processed. Each error code is
@@ -524,14 +525,7 @@ async def process_stored_object_deletions(
                         ),
                     ),
                 )
-                .order_by(
-                    case(
-                        (StoredObjectDeletion.state == StoredObjectDeletionState.PENDING.value, 0),
-                        else_=1,
-                    ),
-                    StoredObjectDeletion.created_at,
-                    StoredObjectDeletion.id,
-                )
+                .order_by(StoredObjectDeletion.updated_at, StoredObjectDeletion.id)
                 .with_for_update(skip_locked=True)
                 .limit(1)
             )
@@ -539,6 +533,10 @@ async def process_stored_object_deletions(
                 break
             intent_id = intent.id
             seen.add(intent_id)
+            # Stamp the try first: a row that keeps failing, or keeps waiting
+            # for its sibling, goes behind the rest (REQ-391).
+            intent.updated_at = func.now()
+            await session.commit()
             try:
                 await delete_stored_object(session, intent=intent, storage=storage)
                 # The receipt commit released the row: read it again as it is

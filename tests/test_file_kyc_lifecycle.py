@@ -37,7 +37,10 @@ from app.services.driver_onboarding import (
 )
 from app.services.file_kyc_lifecycle import purge_terminal_file_kyc
 from app.services.kyc import submit_driver_kyc, submit_vehicle_evidence
-from app.services.stored_object_deletions import process_stored_object_deletions
+from app.services.stored_object_deletions import (
+    ensure_stored_object_deletion,
+    process_stored_object_deletions,
+)
 
 
 async def _create_terminal_submission(
@@ -1124,3 +1127,65 @@ def test_recovery_never_deletes_a_queued_identity_file_before_its_six_months(
     assert storage.deleted == []
     assert (completed, failed) == (0, [])
     assert states == ["pending", "pending"]
+
+
+def test_deletion_queue_takes_rows_in_order_of_last_try(db_sessionmaker) -> None:
+    """REQ-391: two rows storage keeps refusing and a row waiting on one of them
+    do not hold the queue: each taken row is stamped, so with two rows per run
+    the good row is deleted on the second run."""
+    _, driver, _, _, files = _seed_driver_authority(db_sessionmaker, suffix="deletion-order")
+    now = datetime.now(UTC)
+
+    class RefusesSome(FakeStorageProvider):
+        refused: set[str] = set()
+
+        async def delete(self, object_key: str) -> None:
+            if object_key in self.refused:
+                raise StorageUnavailable("synthetic lasting refusal")
+            await super().delete(object_key)
+
+    storage = RefusesSome()
+
+    async def exercise():
+        async with db_sessionmaker() as session:
+            stored = await session.get(StoredFile, files["driver_license"])
+            waiting_owner = stored.upload_intent_id
+            rows = {}
+            for minutes, label, owner_id, upload_intent_id in (
+                (10, "waiting", waiting_owner, waiting_owner),
+                (9, "refused-1", waiting_owner, None),
+                (8, "refused-2", uuid4(), None),
+                (7, "good", uuid4(), None),
+            ):
+                row = await ensure_stored_object_deletion(
+                    session,
+                    storage_key=f"managed/order/{label}",
+                    object_checksum_sha256="d" * 64,
+                    reason="synthetic_queue_order",
+                    owner_type="file_upload_intent",
+                    owner_id=owner_id,
+                    organization_id=None,
+                    subject_user_id=driver.id,
+                    upload_intent_id=upload_intent_id,
+                )
+                row.updated_at = now - timedelta(minutes=minutes)
+                if label == "waiting":
+                    row.state = "provider_deleted"
+                    row.provider_deleted_at = now - timedelta(minutes=minutes)
+                rows[label] = row.id
+            await session.commit()
+        storage.refused = {"managed/order/refused-1", "managed/order/refused-2"}
+        for _ in range(2):
+            await process_stored_object_deletions(db_sessionmaker, storage=storage, limit=2)
+        async with db_sessionmaker() as session:
+            return {
+                label: (await session.get(StoredObjectDeletion, identity)).state
+                for label, identity in rows.items()
+            }
+
+    assert asyncio.run(exercise()) == {
+        "waiting": "provider_deleted",
+        "refused-1": "pending",
+        "refused-2": "pending",
+        "good": "completed",
+    }
