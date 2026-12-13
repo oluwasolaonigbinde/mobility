@@ -473,7 +473,7 @@ def test_fresh_seed_money_and_exports(postgis_db_sessionmaker, settings, monkeyp
                 settings=settings,
                 storage=build_storage_provider(settings),
                 now=now,
-                budget={"snapshot_bytes": 0, "pixels": 40_000_000},
+                budget={"snapshot_bytes": 0, "pixels": 40_000_000, "source_bytes": 32 << 20},
             )
 
     # Today is never closed, so a report through today must carry the note.

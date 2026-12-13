@@ -266,6 +266,26 @@ def test_pdf_headings_use_readable_calendar_dates(monkeypatch):
     assert "Campaign dates: 01 Jan 2020 00:00 WAT to 03 Jan 2020 00:00 WAT" in paragraphs
 
 
+def test_artwork_without_a_picture_says_why(monkeypatch):
+    """REQ-390 R-2 (D212): an image too large to preview says so; a PDF keeps its line."""
+    from app.services import campaign_report_rendering as rendering
+
+    frozen = snapshot()
+    creatives = frozen["campaigns"][0]["creatives"]
+    creatives[0]["preview_base64"] = None
+    paragraphs = []
+    original = rendering.Paragraph
+
+    def capture(text, style):
+        paragraphs.append(text)
+        return original(text, style)
+
+    monkeypatch.setattr(rendering, "Paragraph", capture)
+    assert rendering.render_campaign_pdf(frozen).startswith(b"%PDF-")
+    assert "Blue wrap - picture too large to show here" in paragraphs
+    assert "Print-ready artwork - PDF artwork" in paragraphs
+
+
 def test_weekly_final_boundaries_and_derived_finished():
     end = START + 2 * WEEK + timedelta(days=2)
     assert next_due_window(START, end, START + WEEK - timedelta(microseconds=1), set()) is None
