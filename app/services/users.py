@@ -22,9 +22,7 @@ from app.core.staff_access import (
 from app.models.audit import AuditEvent
 from app.models.contact import PasswordResetToken
 from app.models.disbursement import CARDVERT_AUTOMATIC_PAYOUT_ACTOR_ID
-from app.models.driver import DriverProfile
 from app.models.driver_application import DriverAccountSetupToken, DriverApplication
-from app.models.organization import OrganizationMembership
 from app.models.user import User, UserRole, UserStatus
 from app.schemas.users import TemporaryPasswordSet, UserCreate, UserUpdate
 from app.services.operator_search import operator_search
@@ -369,10 +367,8 @@ async def _driver_setup_outstanding(session: AsyncSession, user_id: UUID) -> boo
 async def _guard_advertiser_invite_transition(
     session: AsyncSession, user: User, changes: dict
 ) -> None:
-    role_changed = "role" in changes and changes["role"] != user.role
     activates = changes.get("status") == UserStatus.ACTIVE and user.status != UserStatus.ACTIVE
-    outstanding = False
-    if activates or role_changed:
+    if activates:
         # Token consumption also covers resend/replacement, so only the durable
         # completion audit proves that this advertiser chose their first password.
         outstanding = bool(
@@ -395,26 +391,12 @@ async def _guard_advertiser_invite_transition(
                 )
             )
         )
-    if (role_changed and changes["role"] == UserRole.ADVERTISER) or (
-        outstanding and (role_changed or activates)
-    ):
-        raise AppError(
-            "ADVERTISER_ACTIVATION_REQUIRES_INVITE",
-            "Advertiser logins are created and activated through a company login invite.",
-            status_code=status.HTTP_409_CONFLICT,
-        )
-
-
-async def _owns_company_or_driver_record(session: AsyncSession, user_id: UUID) -> bool:
-    """A company link (any status) or a driver record stays with its login."""
-    return bool(
-        await session.scalar(
-            select(
-                exists().where(OrganizationMembership.user_id == user_id)
-                | exists().where(DriverProfile.user_id == user_id)
+        if outstanding:
+            raise AppError(
+                "ADVERTISER_ACTIVATION_REQUIRES_INVITE",
+                "Advertiser logins are created and activated through a company login invite.",
+                status_code=status.HTTP_409_CONFLICT,
             )
-        )
-    )
 
 
 async def update_user(  # noqa: C901
@@ -454,34 +436,20 @@ async def update_user(  # noqa: C901
         del update_values["staff_departments"]
     changed_fields = list(update_values)
     status_changed = "status" in update_values and update_values["status"] != user.status
-    role_changed = "role" in update_values and update_values["role"] != user.role
     departments_changed = (
         "staff_departments" in update_values
         and update_values["staff_departments"] != departments_before
     )
-    if actor_user_id == user.id and (status_changed or role_changed or departments_changed):
+    if actor_user_id == user.id and (status_changed or departments_changed):
         raise AppError(
             "SELF_LOGIN_CHANGE_FORBIDDEN",
-            "You can't change the status, role or departments of your own login",
+            "You can't change the status or departments of your own login",
             status_code=status.HTTP_409_CONFLICT,
         )
-    if role_changed and update_values["role"] == UserRole.DRIVER:
-        # REQ-346: a driver login comes only from applying or from staff
-        # starting the application (POST /admin/drivers).
-        raise AppError(
-            "DRIVER_LOGIN_REQUIRES_APPLICATION",
-            "A driver login is created only by applying or by staff adding the driver.",
-            status_code=status.HTTP_409_CONFLICT,
-        )
-    final_role = update_values.get("role", user.role)
     if actor is not None:
-        _require_actor_capabilities(
-            actor, *_update_capabilities(user, update_values, final_role=final_role)
-        )
-    if final_role == UserRole.ADMIN:
+        _require_actor_capabilities(actor, *_update_capabilities(user, update_values))
+    if user.role == UserRole.ADMIN:
         if "staff_departments" in update_values and not update_values["staff_departments"]:
-            raise _departments_required()
-        if role_changed and "staff_departments" not in update_values:
             raise _departments_required()
     elif "staff_departments" in update_values and update_values["staff_departments"]:
         raise AppError(
@@ -489,43 +457,19 @@ async def update_user(  # noqa: C901
             "Only staff logins have departments",
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
         )
-    elif role_changed and user.role == UserRole.ADMIN:
-        # Leaving staff clears every department.
-        update_values["staff_departments"] = []
-        departments_changed = bool(departments_before)
-    enters_admin_role = role_changed and update_values["role"] == UserRole.ADMIN
-    activates_admin = (
-        status_changed
-        and update_values["status"] == UserStatus.ACTIVE
-        and update_values.get("role", user.role) == UserRole.ADMIN
-    )
-    if enters_admin_role and user.status != UserStatus.ACTIVE:
-        raise AppError(
-            "USER_NOT_ACTIVE",
-            "Only an active user can be elevated to administrator",
-            status_code=status.HTTP_409_CONFLICT,
-        )
-    # D28: a publicly applied driver becomes active only through reviewed account
-    # setup. Keyed to the application, not the role or prior status. Role changes
-    # are refused too: another role could use password recovery while invited.
     activates = status_changed and update_values["status"] == UserStatus.ACTIVE
-    if (activates or role_changed) and await _driver_setup_outstanding(session, user.id):
+    activates_admin = activates and user.role == UserRole.ADMIN
+    # D28: a publicly applied driver becomes active only through reviewed account
+    # setup. Keyed to the application, not the prior status.
+    if activates and await _driver_setup_outstanding(session, user.id):
         raise AppError(
             "DRIVER_ACTIVATION_REQUIRES_SETUP",
             "This applicant's account is activated through driver account setup after "
-            "their application is approved; its status and role can't be changed here",
+            "their application is approved; its status can't be changed here",
             status_code=status.HTTP_409_CONFLICT,
         )
     await _guard_advertiser_invite_transition(session, user, update_values)
-    if enters_admin_role and await _owns_company_or_driver_record(session, user.id):
-        # D200: staff logins are created as staff; refused before any password check.
-        raise AppError(
-            "ROLE_CHANGE_NOT_ALLOWED",
-            "A company or driver login can't become a staff login. "
-            "Create a new staff login instead.",
-            status_code=status.HTTP_409_CONFLICT,
-        )
-    if enters_admin_role or activates_admin or departments_changed:
+    if activates_admin or departments_changed:
         actor = _require_admin_actor(actor, actor_session_version)
         await _reauthenticate_admin(
             actor, payload.current_password, rate_limiter=rate_limiter, client_ip=client_ip
@@ -533,8 +477,7 @@ async def update_user(  # noqa: C901
     was_active_super_admin = _is_active_super_admin(user)
     for field, value in update_values.items():
         setattr(user, field, value)
-    # Leaving staff clears departments, so it also ends the login's sessions.
-    sessions_revoked = status_changed or enters_admin_role or departments_changed
+    sessions_revoked = status_changed or departments_changed
     if sessions_revoked:
         user.session_version += 1
     await session.flush()
@@ -564,9 +507,9 @@ def _departments_required() -> AppError:
     )
 
 
-def _update_capabilities(user: User, changes: dict, *, final_role: str) -> list[Capability]:
+def _update_capabilities(user: User, changes: dict) -> list[Capability]:
     """REQ-346 M2: every capability a user patch implicates; all are required."""
-    if user.role == UserRole.ADMIN or "role" in changes or "staff_departments" in changes:
+    if user.role == UserRole.ADMIN or "staff_departments" in changes:
         return [Capability.STAFF_MANAGE]
     needed: list[Capability] = []
     profile_fields = {"full_name", "phone"} & set(changes)

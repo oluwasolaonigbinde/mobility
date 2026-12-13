@@ -1844,9 +1844,11 @@ def test_seed_business_ownership_and_applicant_financial_separation(
             # D103/D104: running demo campaigns show real booked money and stay running.
             from app.models.billing import BudgetCampaignTransition
             from app.services.billing.budget import (
+                CAN_RUN,
                 _campaign_billing_spend,
                 sweep_campaign_budgets,
             )
+            from app.services.campaign_lifecycle import campaign_display_status
 
             now = datetime.now(UTC)
             running = [row for row in campaigns if row.status in {"scheduled", "active"}]
@@ -1865,9 +1867,13 @@ def test_seed_business_ownership_and_applicant_financial_separation(
             assert seeded_pauses == sum(row.status == "paused" for row in campaigns)
             evaluated = await sweep_campaign_budgets(postgis_db_sessionmaker)
             async with postgis_db_sessionmaker() as sweep:
-                # Every budgeted campaign was actually evaluated, not skipped by an error.
+                # Every budgeted campaign that can run (D210) was actually evaluated,
+                # not skipped by an error.
+                swept_at = datetime.now(UTC)
                 assert len(evaluated) == sum(
-                    (row.budget_amount or 0) > 0 for row in await sweep.scalars(select(Campaign))
+                    (row.budget_amount or 0) > 0
+                    and campaign_display_status(row.status, row.end_at, now=swept_at) in CAN_RUN
+                    for row in await sweep.scalars(select(Campaign))
                 )
                 assert (
                     await sweep.scalar(select(func.count()).select_from(BudgetCampaignTransition))

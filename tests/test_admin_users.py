@@ -3,8 +3,6 @@ import asyncio
 import pytest
 from conftest import (
     auth_headers,
-    create_test_driver_profile,
-    create_test_organization,
     create_test_user,
     fetch_audit_events,
     fetch_user_by_email,
@@ -14,7 +12,6 @@ from starlette import status as http_status
 from app.api.v1.dependencies import get_login_rate_limiter
 from app.core.rate_limit import RateLimitDecision
 from app.models.disbursement import CARDVERT_AUTOMATIC_PAYOUT_ACTOR_ID
-from app.models.organization import MembershipStatus
 from app.models.user import User, UserRole, UserStatus
 
 PASSWORD = "long-secure-password"
@@ -355,72 +352,65 @@ def test_admin_update_rejects_password_hash_field(db_client, db_sessionmaker) ->
     assert response.json()["error"]["code"] == "VALIDATION_ERROR"
 
 
+def _operations_colleague(db_sessionmaker):
+    return create_test_user(
+        db_sessionmaker,
+        email="ops@example.com",
+        password=PASSWORD,
+        staff_departments=["operations"],
+    )
+
+
 @pytest.mark.parametrize(
-    "elevation_payload",
+    "change",
     [
+        pytest.param({"staff_departments": ["super_admin"]}, id="missing-password"),
         pytest.param(
-            {"role": "admin", "staff_departments": ["super_admin"]}, id="missing-password"
-        ),
-        pytest.param(
-            {
-                "role": "admin",
-                "staff_departments": ["super_admin"],
-                "current_password": "wrong-password",
-            },
+            {"staff_departments": ["super_admin"], "current_password": "wrong-password"},
             id="wrong-password",
         ),
     ],
 )
-def test_admin_elevation_requires_current_password_before_mutating_target(
-    db_client, db_sessionmaker, elevation_payload
+def test_department_change_requires_current_password_before_mutating_target(
+    db_client, db_sessionmaker, change
 ) -> None:
     create_test_user(db_sessionmaker, email="admin@example.com", password=PASSWORD)
-    target_user = create_test_user(
-        db_sessionmaker,
-        email="driver@example.com",
-        password=PASSWORD,
-        role=UserRole.DRIVER,
-    )
+    target_user = _operations_colleague(db_sessionmaker)
 
     response = db_client.patch(
         f"/api/v1/admin/users/{target_user.id}",
         headers=auth_headers(db_client, "admin@example.com", PASSWORD),
-        json=elevation_payload,
+        json=change,
     )
 
     assert response.status_code == http_status.HTTP_401_UNAUTHORIZED
     assert response.json()["error"]["code"] == "INVALID_CREDENTIALS"
-    stored_user = fetch_user_by_email(db_sessionmaker, "driver@example.com")
+    stored_user = fetch_user_by_email(db_sessionmaker, target_user.email)
     assert stored_user is not None
-    assert stored_user.role == UserRole.DRIVER
+    assert stored_user.staff_departments == ["operations"]
     assert fetch_audit_events(db_sessionmaker) == []
 
 
-def test_admin_elevation_fails_closed_when_authentication_limiter_is_unavailable(
+def test_department_change_fails_closed_when_authentication_limiter_is_unavailable(
     db_client, db_sessionmaker
 ) -> None:
     limiter = ElevationProofLimiter(storage_available=False)
     create_test_user(db_sessionmaker, email="admin@example.com", password=PASSWORD)
-    target_user = create_test_user(
-        db_sessionmaker,
-        email="driver@example.com",
-        password=PASSWORD,
-        role=UserRole.DRIVER,
-    )
+    target_user = _operations_colleague(db_sessionmaker)
     headers = auth_headers(db_client, "admin@example.com", PASSWORD)
     db_client.app.dependency_overrides[get_login_rate_limiter] = lambda: limiter
 
     response = db_client.patch(
         f"/api/v1/admin/users/{target_user.id}",
         headers=headers,
-        json={"role": "admin", "staff_departments": ["super_admin"], "current_password": PASSWORD},
+        json={"staff_departments": ["super_admin"], "current_password": PASSWORD},
     )
 
     assert response.status_code == http_status.HTTP_503_SERVICE_UNAVAILABLE
     assert response.json()["error"]["code"] == "RATE_LIMIT_UNAVAILABLE"
     stored_user = fetch_user_by_email(db_sessionmaker, target_user.email)
     assert stored_user is not None
-    assert stored_user.role == UserRole.DRIVER
+    assert stored_user.staff_departments == ["operations"]
     assert [
         event
         for event in fetch_audit_events(db_sessionmaker)
@@ -428,61 +418,12 @@ def test_admin_elevation_fails_closed_when_authentication_limiter_is_unavailable
     ] == []
 
 
-@pytest.mark.parametrize("owns", ["company", "disabled_company", "driver_record"])
-def test_company_or_driver_login_cannot_become_a_staff_login(
-    db_client, db_sessionmaker, owns
-) -> None:
-    limiter = ElevationProofLimiter()
-    admin = create_test_user(db_sessionmaker, email="admin@example.com", password=PASSWORD)
-    role = UserRole.DRIVER if owns == "driver_record" else UserRole.ADVERTISER
-    target = create_test_user(
-        db_sessionmaker, email="owner@example.com", password=PASSWORD, role=role
-    )
-    if owns == "driver_record":
-        create_test_driver_profile(db_sessionmaker, user_id=target.id)
-    else:
-        create_test_organization(
-            db_sessionmaker,
-            owner_user_id=target.id,
-            membership_status=(
-                MembershipStatus.DISABLED if owns == "disabled_company" else MembershipStatus.ACTIVE
-            ),
-        )
-    headers = auth_headers(db_client, admin.email, PASSWORD)
-    db_client.app.dependency_overrides[get_login_rate_limiter] = lambda: limiter
-
-    response = db_client.patch(
-        f"/api/v1/admin/users/{target.id}",
-        headers=headers,
-        json={"role": "admin", "staff_departments": ["super_admin"], "current_password": PASSWORD},
-    )
-
-    assert response.status_code == http_status.HTTP_409_CONFLICT
-    assert response.json()["error"]["code"] == "ROLE_CHANGE_NOT_ALLOWED"
-    # Refused before the password check, so no attempt is spent.
-    assert limiter.reserve_calls == []
-    stored = fetch_user_by_email(db_sessionmaker, target.email)
-    assert stored is not None
-    assert stored.role == role
-    assert stored.staff_departments == []
-    assert [
-        event
-        for event in fetch_audit_events(db_sessionmaker)
-        if event.action == "admin.user.updated"
-    ] == []
-
-
-def test_successful_elevation_refunds_its_reservation_and_non_elevation_skips_it(
+def test_successful_department_change_refunds_its_reservation_and_other_edits_skip_it(
     db_client, db_sessionmaker
 ) -> None:
     limiter = ElevationProofLimiter()
     admin = create_test_user(db_sessionmaker, email="admin@example.com", password=PASSWORD)
-    elevation_target = create_test_user(
-        db_sessionmaker,
-        email="driver@example.com",
-        password=PASSWORD,
-        role=UserRole.DRIVER,
-    )
+    department_target = _operations_colleague(db_sessionmaker)
     ordinary_target = create_test_user(
         db_sessionmaker,
         email="other-advertiser@example.com",
@@ -493,15 +434,15 @@ def test_successful_elevation_refunds_its_reservation_and_non_elevation_skips_it
     headers = auth_headers(db_client, admin.email, PASSWORD)
     db_client.app.dependency_overrides[get_login_rate_limiter] = lambda: limiter
 
-    elevated = db_client.patch(
-        f"/api/v1/admin/users/{elevation_target.id}",
+    changed = db_client.patch(
+        f"/api/v1/admin/users/{department_target.id}",
         headers=headers,
-        json={"role": "admin", "staff_departments": ["super_admin"], "current_password": PASSWORD},
+        json={"staff_departments": ["super_admin"], "current_password": PASSWORD},
     )
     replay = db_client.patch(
-        f"/api/v1/admin/users/{elevation_target.id}",
+        f"/api/v1/admin/users/{department_target.id}",
         headers=headers,
-        json={"role": "admin", "staff_departments": ["super_admin"]},
+        json={"staff_departments": ["super_admin"]},
     )
     ordinary = db_client.patch(
         f"/api/v1/admin/users/{ordinary_target.id}",
@@ -509,7 +450,7 @@ def test_successful_elevation_refunds_its_reservation_and_non_elevation_skips_it
         json={"full_name": "Ordinary Renamed"},
     )
 
-    assert elevated.status_code == http_status.HTTP_200_OK
+    assert changed.status_code == http_status.HTTP_200_OK
     assert replay.status_code == http_status.HTTP_200_OK
     assert ordinary.status_code == http_status.HTTP_200_OK
     stored = fetch_user_by_email(db_sessionmaker, ordinary_target.email)
@@ -524,37 +465,24 @@ def test_successful_elevation_refunds_its_reservation_and_non_elevation_skips_it
     assert limiter.reservations == []
 
 
-def test_admin_elevation_password_guesses_share_authentication_rate_limits(
+def test_department_change_password_guesses_share_authentication_rate_limits(
     db_client, db_sessionmaker
 ) -> None:
     limiter = ElevationProofLimiter()
     create_test_user(db_sessionmaker, email="admin@example.com", password=PASSWORD)
-    target_user = create_test_user(
-        db_sessionmaker,
-        email="driver@example.com",
-        password=PASSWORD,
-        role=UserRole.DRIVER,
-    )
+    target_user = _operations_colleague(db_sessionmaker)
     headers = auth_headers(db_client, "admin@example.com", PASSWORD)
     db_client.app.dependency_overrides[get_login_rate_limiter] = lambda: limiter
 
     wrong = db_client.patch(
         f"/api/v1/admin/users/{target_user.id}",
         headers=headers,
-        json={
-            "role": "admin",
-            "staff_departments": ["super_admin"],
-            "current_password": "wrong-password",
-        },
+        json={"staff_departments": ["super_admin"], "current_password": "wrong-password"},
     )
     blocked = db_client.patch(
         f"/api/v1/admin/users/{target_user.id}",
         headers=headers,
-        json={
-            "role": "admin",
-            "staff_departments": ["super_admin"],
-            "current_password": "another-wrong-password",
-        },
+        json={"staff_departments": ["super_admin"], "current_password": "another-wrong-password"},
     )
 
     assert wrong.status_code == http_status.HTTP_401_UNAUTHORIZED
@@ -563,19 +491,14 @@ def test_admin_elevation_password_guesses_share_authentication_rate_limits(
     assert limiter.releases == []
     stored_user = fetch_user_by_email(db_sessionmaker, target_user.email)
     assert stored_user is not None
-    assert stored_user.role == UserRole.DRIVER
+    assert stored_user.staff_departments == ["operations"]
 
 
-def test_admin_elevation_rotates_target_authority_once_and_audits_actor_and_target(
+def test_department_change_rotates_target_authority_once_and_audits_actor_and_target(
     db_client, db_sessionmaker
 ) -> None:
     admin = create_test_user(db_sessionmaker, email="admin@example.com", password=PASSWORD)
-    target_user = create_test_user(
-        db_sessionmaker,
-        email="driver@example.com",
-        password=PASSWORD,
-        role=UserRole.DRIVER,
-    )
+    target_user = _operations_colleague(db_sessionmaker)
     target_login = db_client.post(
         "/api/v1/auth/login",
         json={"email": target_user.email, "password": PASSWORD},
@@ -587,13 +510,13 @@ def test_admin_elevation_rotates_target_authority_once_and_audits_actor_and_targ
     response = db_client.patch(
         f"/api/v1/admin/users/{target_user.id}",
         headers=auth_headers(db_client, admin.email, PASSWORD),
-        json={"role": "admin", "staff_departments": ["super_admin"], "current_password": PASSWORD},
+        json={"staff_departments": ["super_admin"], "current_password": PASSWORD},
     )
 
     assert response.status_code == http_status.HTTP_200_OK
     stored_user = fetch_user_by_email(db_sessionmaker, target_user.email)
     assert stored_user is not None
-    assert stored_user.role == UserRole.ADMIN
+    assert stored_user.staff_departments == ["super_admin"]
     assert stored_user.session_version == starting_version + 1
 
     old_headers = {"Authorization": f"Bearer {target_token}"}
@@ -611,98 +534,43 @@ def test_admin_elevation_rotates_target_authority_once_and_audits_actor_and_targ
     ]
     assert len(audit_events) == 1
     updated = audit_events[0]
-    assert updated.action == "admin.user.updated"
     assert updated.actor_user_id == admin.id
     assert updated.entity_id == str(target_user.id)
     assert updated.event_metadata == {
-        "changed_fields": ["role", "staff_departments"],
+        "changed_fields": ["staff_departments"],
         "sessions_revoked": True,
-        "staff_departments_before": [],
+        "staff_departments_before": ["operations"],
         "staff_departments_after": ["super_admin"],
     }
 
     replay = db_client.patch(
         f"/api/v1/admin/users/{target_user.id}",
         headers=auth_headers(db_client, admin.email, PASSWORD),
-        json={"role": "admin", "staff_departments": ["super_admin"]},
+        json={"staff_departments": ["super_admin"]},
     )
     assert replay.status_code == http_status.HTTP_200_OK
     replayed_user = fetch_user_by_email(db_sessionmaker, target_user.email)
     assert replayed_user is not None
     assert replayed_user.session_version == starting_version + 1
-    elevation_audits = [
+    revoking_audits = [
         event
         for event in fetch_audit_events(db_sessionmaker)
         if event.action == "admin.user.updated"
         and event.event_metadata.get("sessions_revoked") is True
     ]
-    assert len(elevation_audits) == 1
+    assert len(revoking_audits) == 1
 
 
-def test_role_noop_needs_no_password_and_a_change_to_driver_is_refused(
+def test_combined_status_and_department_change_rotates_only_once(
     db_client, db_sessionmaker
 ) -> None:
-    """REQ-346 re-check 1: a driver login comes only from an application, so
-    staff cannot turn another login into one; nothing changes."""
     admin = create_test_user(db_sessionmaker, email="admin@example.com", password=PASSWORD)
-    another_admin = create_test_user(
-        db_sessionmaker,
-        email="other-admin@example.com",
-        password=PASSWORD,
-        role=UserRole.ADMIN,
-    )
-    target_user = create_test_user(
-        db_sessionmaker,
-        email="advertiser@example.com",
-        password=PASSWORD,
-        role=UserRole.ADVERTISER,
-    )
-    target_headers = auth_headers(db_client, target_user.email, PASSWORD)
-    headers = auth_headers(db_client, admin.email, PASSWORD)
-
-    noop = db_client.patch(
-        f"/api/v1/admin/users/{another_admin.id}",
-        headers=headers,
-        json={"role": "admin", "staff_departments": ["super_admin"]},
-    )
-    changed = db_client.patch(
-        f"/api/v1/admin/users/{target_user.id}",
-        headers=headers,
-        json={"role": "driver"},
-    )
-
-    assert noop.status_code == http_status.HTTP_200_OK
-    assert changed.status_code == http_status.HTTP_409_CONFLICT
-    assert changed.json()["error"]["code"] == "DRIVER_LOGIN_REQUIRES_APPLICATION"
-    stored_admin = fetch_user_by_email(db_sessionmaker, another_admin.email)
-    stored_target = fetch_user_by_email(db_sessionmaker, target_user.email)
-    assert stored_admin is not None and stored_target is not None
-    assert stored_admin.session_version == another_admin.session_version
-    assert stored_target.role == UserRole.ADVERTISER
-    assert stored_target.session_version == target_user.session_version
-    assert (
-        db_client.get("/api/v1/me", headers=target_headers).status_code == http_status.HTTP_200_OK
-    )
-    assert (
-        db_client.post("/api/v1/auth/refresh", headers=target_headers).status_code
-        == http_status.HTTP_200_OK
-    )
-
-
-def test_combined_status_and_admin_elevation_rotates_only_once(db_client, db_sessionmaker) -> None:
-    admin = create_test_user(db_sessionmaker, email="admin@example.com", password=PASSWORD)
-    target_user = create_test_user(
-        db_sessionmaker,
-        email="driver@example.com",
-        password=PASSWORD,
-        role=UserRole.DRIVER,
-    )
+    target_user = _operations_colleague(db_sessionmaker)
 
     response = db_client.patch(
         f"/api/v1/admin/users/{target_user.id}",
         headers=auth_headers(db_client, admin.email, PASSWORD),
         json={
-            "role": "admin",
             "staff_departments": ["finance"],
             "status": "suspended",
             "current_password": PASSWORD,
@@ -712,7 +580,7 @@ def test_combined_status_and_admin_elevation_rotates_only_once(db_client, db_ses
     assert response.status_code == http_status.HTTP_200_OK
     stored_user = fetch_user_by_email(db_sessionmaker, target_user.email)
     assert stored_user is not None
-    assert stored_user.role == UserRole.ADMIN
+    assert stored_user.staff_departments == ["finance"]
     assert stored_user.status == "suspended"
     assert stored_user.session_version == target_user.session_version + 1
 
@@ -740,9 +608,7 @@ def _public_applicant(db_client, db_sessionmaker, settings, email: str):
     "steps",
     [
         pytest.param([{"status": "active"}], id="direct"),
-        pytest.param([{"role": "advertiser"}, {"status": "active"}], id="role-flip"),
         pytest.param([{"status": "suspended"}, {"status": "active"}], id="suspend-first"),
-        pytest.param([{"role": "advertiser", "status": "active"}], id="combined"),
     ],
 )
 def test_public_applicant_cannot_be_activated_outside_account_setup(
@@ -763,11 +629,9 @@ def test_public_applicant_cannot_be_activated_outside_account_setup(
     assert fetch_user_by_email(db_sessionmaker, applicant.email).status != UserStatus.ACTIVE
 
 
-@pytest.mark.parametrize("role", ["advertiser", "admin"])
-def test_public_applicant_role_cannot_change_before_setup(
-    db_client, db_sessionmaker, settings, role
-) -> None:
-    # Another role would make the invited applicant eligible for password recovery.
+@pytest.mark.parametrize("role", ["advertiser", "admin", "driver"])
+def test_a_logins_role_cannot_be_changed(db_client, db_sessionmaker, settings, role) -> None:
+    """REQ-392 (D218): the user-edit call has no role field, for any login."""
     admin = create_test_user(db_sessionmaker, email="admin@example.com", password=PASSWORD)
     applicant = _public_applicant(db_client, db_sessionmaker, settings, "flip@example.com")
 
@@ -781,12 +645,11 @@ def test_public_applicant_role_cannot_change_before_setup(
         },
     )
 
-    assert response.status_code == http_status.HTTP_409_CONFLICT
-    # Elevation to admin is already refused for any inactive user.
-    expected = "USER_NOT_ACTIVE" if role == "admin" else "DRIVER_ACTIVATION_REQUIRES_SETUP"
-    assert response.json()["error"]["code"] == expected
+    assert response.status_code == http_status.HTTP_422_UNPROCESSABLE_CONTENT
+    assert response.json()["error"]["code"] == "VALIDATION_ERROR"
     stored = fetch_user_by_email(db_sessionmaker, applicant.email)
     assert stored.role == UserRole.DRIVER and stored.status == UserStatus.INVITED
+    assert stored.session_version == applicant.session_version
 
 
 def test_applicant_who_completed_setup_can_be_reactivated_after_suspension(
@@ -858,10 +721,8 @@ def test_operator_created_driver_can_still_be_suspended_and_reactivated(
     assert fetch_user_by_email(db_sessionmaker, driver.email).status == UserStatus.ACTIVE
 
 
-@pytest.mark.parametrize(
-    "changes", [{"status": "suspended"}, {"status": "disabled"}, {"role": "driver"}]
-)
-def test_staff_cannot_change_their_own_login_status_or_role(db_client, db_sessionmaker, changes):
+@pytest.mark.parametrize("changes", [{"status": "suspended"}, {"status": "disabled"}])
+def test_staff_cannot_change_their_own_login_status(db_client, db_sessionmaker, changes):
     actor = create_test_user(db_sessionmaker, email="self-edit@example.com", password=PASSWORD)
     headers = auth_headers(db_client, actor.email, PASSWORD)
     response = db_client.patch(f"/api/v1/admin/users/{actor.id}", headers=headers, json=changes)

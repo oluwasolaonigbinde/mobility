@@ -127,9 +127,9 @@ STAGE_ORDER = (
 # The API believes X-Client-IP for login limits only from the frontend (.10)
 # and, for the native driver route (D177), the edge (.20).
 LOGIN_TRUSTED_PROXY_CIDRS = "10.255.254.10/32,10.255.254.20/32"
-# Registration limits believe it only from the edge (D177, REQ-343 stage 5): the
-# frontend stays untrusted, so website applicants keep its shared bucket.
-REGISTRATION_TRUSTED_PROXY_CIDRS = "10.255.254.20/32"
+# Registration limits believe it from the same two peers (D177, D216): website
+# applicants and native-route applicants are each limited by their own address.
+REGISTRATION_TRUSTED_PROXY_CIDRS = "10.255.254.10/32,10.255.254.20/32"
 COMPATIBILITY_RECEIPT_MAX_AGE = timedelta(minutes=30)
 COMPATIBILITY_RECEIPT_FUTURE_SKEW = timedelta(0)
 
@@ -775,7 +775,7 @@ def validate_release_environment(
         != REGISTRATION_TRUSTED_PROXY_CIDRS
     ):
         raise ContractError(
-            "Driver-registration client-IP forwarding must trust exactly the edge authority"
+            "Driver-registration client-IP forwarding must trust exactly the BFF and edge authority"
         )
 
     try:

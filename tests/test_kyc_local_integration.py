@@ -41,7 +41,7 @@ from app.api.v1.dependencies import (
 from app.core.config import get_settings
 from app.core.rate_limit import InMemoryRegistrationRateLimiter
 from app.models.driver_application import DriverApplication
-from app.models.kyc import DriverKycSubmission, KycSubmissionStatus
+from app.models.kyc import DriverKycReviewDecision, DriverKycSubmission, KycSubmissionStatus
 from app.models.notification import Notification, NotificationChannel, NotificationStatus
 from app.models.stored_file import FileScanStatus, StoredFile
 from app.models.user import UserRole
@@ -138,7 +138,20 @@ def test_real_private_upload_scan_and_protected_kyc_binding(
                 submission = await session.get(DriverKycSubmission, UUID(submitted.json()["id"]))
                 assert submission is not None
                 submission.status = KycSubmissionStatus.REJECTED
-                submission.created_at = datetime.now(UTC) - timedelta(days=200)
+                session.add(
+                    DriverKycReviewDecision(
+                        submission_id=submission.id,
+                        client_request_id=uuid4(),
+                        request_fingerprint="a" * 64,
+                        decision="rejected",
+                        reason_code="missing_evidence",
+                        identity_match_confirmed=False,
+                        bank_account_match_confirmed=False,
+                        documents_readable_confirmed=False,
+                        decided_by_user_id=admin.id,
+                        created_at=datetime.now(UTC) - timedelta(days=200),
+                    )
+                )
                 keys = list(
                     (
                         await session.scalars(

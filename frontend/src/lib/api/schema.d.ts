@@ -13230,7 +13230,6 @@ export interface components {
             full_name?: string | null;
             /** Phone */
             phone?: string | null;
-            role?: components["schemas"]["UserRole"] | null;
             /** Staff Departments */
             staff_departments?: components["schemas"]["StaffDepartment"][] | null;
             status?: components["schemas"]["UserStatus"] | null;

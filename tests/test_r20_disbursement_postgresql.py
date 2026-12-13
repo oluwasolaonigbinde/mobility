@@ -179,8 +179,8 @@ def test_crash_before_provider_call_queries_not_found_before_same_key_resend(
 
 @pytest.mark.parametrize(
     "actor_change",
-    # Leaving staff clears the departments, as the app does (REQ-346).
-    ({}, {"status": "disabled"}, {"role": "driver", "staff_departments": []}),
+    # The actor later loses payout authority: disabled, or moved out of Finance.
+    ({}, {"status": "disabled"}, {"staff_departments": ["operations"]}),
 )
 def test_provider_response_lost_before_db_commit_recovers_by_query_without_resubmit(
     postgis_db_sessionmaker,

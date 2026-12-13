@@ -1,13 +1,17 @@
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   routes: {} as Record<string, unknown>,
   get: vi.fn(),
+  caps: [] as string[],
 }));
 vi.mock("@/lib/api/client", () => ({ createApiClient: () => ({ GET: mocks.get }) }));
 vi.mock("@/lib/auth/session", () => ({ getSessionToken: async () => "token" }));
-vi.mock("@/lib/staff/access", () => ({ requireStaff: async () => ({ can: () => true }) }));
+vi.mock("@/lib/staff/access", () => ({
+  requireStaff: async () => ({ can: (cap: string) => mocks.caps.includes(cap) }),
+}));
+vi.mock("../fleet-actions", () => ({ carStatusAction: vi.fn() }));
 vi.mock("next/navigation", async (original) => ({
   ...(await original<typeof import("next/navigation")>()),
   useRouter: () => ({ refresh: vi.fn(), push: vi.fn(), replace: vi.fn() }),
@@ -38,6 +42,7 @@ const car = {
 };
 
 beforeEach(() => {
+  mocks.caps = [];
   mocks.routes = { [VEHICLES]: { items: [car], total: 1 } };
   mocks.get.mockReset().mockImplementation(async (path: string) => {
     const value = mocks.routes[path];
@@ -302,4 +307,37 @@ it("says the car list is unavailable when it cannot be read", async () => {
   expect(
     within(screen.getByRole("region", { name: "All cars" })).getByRole("alert"),
   ).toHaveTextContent("Unavailable");
+});
+
+it("offers Restore on suspended and retired cars to staff who manage drivers (D219)", async () => {
+  mocks.caps = ["drivers.manage"];
+  mocks.routes = {
+    [VEHICLES]: {
+      items: [
+        car,
+        { ...car, id: "v2", plate_number: "KJA-2", status: "suspended", current_job: null },
+        { ...car, id: "v3", plate_number: "KJA-3", status: "inactive", current_job: null },
+        { ...car, id: "v4", plate_number: "KJA-4", status: "pending", current_job: null },
+      ],
+      total: 4,
+    },
+  };
+  await page();
+  const table = within(screen.getByRole("table", { name: "Cars" }));
+  expect(table.getByRole("columnheader", { name: "Action" })).toBeVisible();
+  expect(table.getByRole("button", { name: "Restore KJA-2" })).toBeVisible();
+  expect(table.getByRole("button", { name: "Restore KJA-3" })).toBeVisible();
+  expect(table.queryByRole("button", { name: /KJA-123|KJA-4/ })).toBeNull();
+  fireEvent.click(table.getByRole("button", { name: "Restore KJA-2" }));
+  expect(screen.getByRole("dialog", { name: "Restore KJA-2?" })).toBeInTheDocument();
+});
+
+it("shows no Restore to staff who do not manage drivers", async () => {
+  mocks.routes = {
+    [VEHICLES]: { items: [{ ...car, status: "suspended", current_job: null }], total: 1 },
+  };
+  await page();
+  const table = within(screen.getByRole("table", { name: "Cars" }));
+  expect(table.queryByRole("columnheader", { name: "Action" })).toBeNull();
+  expect(table.queryByRole("button")).toBeNull();
 });

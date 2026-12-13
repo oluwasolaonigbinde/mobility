@@ -11,7 +11,9 @@ import { formatDate } from "@/lib/format";
 import { getSessionToken } from "@/lib/auth/session";
 import { requireStaff } from "@/lib/staff/access";
 import { shortDay } from "@/lib/staff/format";
+import { NamedActions } from "@/lib/staff/named-actions";
 import { NONE } from "@/lib/staff/none";
+import { carStatusAction } from "../fleet-actions";
 
 export const metadata: Metadata = { title: "Cars" };
 
@@ -50,7 +52,8 @@ export default async function CarsPage({
 }: {
   searchParams: Promise<{ q?: string; status?: string; offset?: string }>;
 }) {
-  await requireStaff();
+  const access = await requireStaff();
+  const canManage = access.can("drivers.manage");
   const params = await searchParams;
   const offset = Math.max(0, Math.floor(Number(params.offset) || 0));
   const q = params.q?.trim().slice(0, 120) || undefined;
@@ -204,6 +207,40 @@ export default async function CarsPage({
                       NONE
                     ),
                 },
+                ...(canManage
+                  ? [
+                      {
+                        key: "actions",
+                        header: "Action",
+                        align: "end" as const,
+                        // A restored car is active again or waits for documents (D219).
+                        cell: (car: Car) =>
+                          car.status === "suspended" || car.status === "inactive" ? (
+                            <span className="flex flex-wrap justify-end gap-2">
+                              <NamedActions
+                                small
+                                name={car.plate_number}
+                                items={[
+                                  {
+                                    kind: "dialog",
+                                    label: "Restore",
+                                    title: `Restore ${car.plate_number}?`,
+                                    confirmLabel: "Restore",
+                                    tone: "primary",
+                                    action: carStatusAction,
+                                    hidden: {
+                                      vehicle_id: car.id,
+                                      status: "active",
+                                      plate: car.plate_number,
+                                    },
+                                  },
+                                ]}
+                              />
+                            </span>
+                          ) : null,
+                      },
+                    ]
+                  : []),
               ]}
             />
             <div className="px-4 pb-4 sm:px-6">

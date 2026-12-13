@@ -195,7 +195,7 @@ the department that owns them (to Super Admin when that department has no
 active member); budget warnings go to all staff.
 A department change needs the Super Admin's password and signs the person out
 everywhere. The last active Super Admin can't be removed or suspended
-(D181). A staff member can't suspend, disable or change the role or departments
+(D181). A staff member can't suspend, disable or change the departments
 of their own login; another Super Admin must do it (D171, D181).
 The Compliance and Operations demo logins hold those departments; the other
 demo logins stay Super Admin until their workspaces are built (D182). The two
@@ -223,8 +223,9 @@ login, confirming with their own password; the person is signed out everywhere
 and must choose their own password at the next sign-in. It is not offered on
 the Super Admin's own login, on a login that is not active, or on a driver or
 advertiser login (D189, REQ-365).
-A company or driver login can't be turned into a staff login; staff logins
-are created as staff (owner, 12 Dec 2026; D200, REQ-380).
+A login's role is set when it is created and can't be changed. A person who
+needs a different kind of access gets a new login, with a different email
+address (owner, 13 Dec 2026; D218, REQ-392).
 
 The Finance and Customer Service demo logins hold those departments (D183);
 no demo login is Super Admin only because its workspace was not built. Every
@@ -233,6 +234,7 @@ payments received and the company record with its login email; only the
 owning department acts (D183).
 
 **History:**
+- **2026-12-13** — Owner (answers to the pre-production audit decision list, D218 / REQ-392): a login's role can't be changed at all; the user-edit call has no role field. Previously only a company or driver login was refused (D200), so a direct API call by a Super Admin could still turn a login with neither into a staff login; no screen offered it.
 - **2026-12-12** — Owner (pre-production audit, D200 / REQ-380): the server refuses turning a login with a company link or a driver record into a staff login. Previously a direct API call by a Super Admin could do it, leaving the company link or driver record on a staff login; no screen offered it. Built in `a498d5cc`.
 - **2026-12-08** — Owner (REQ-365, D189): a Super Admin can set a temporary password on another active staff login. Previously a staff member who forgot their password had only the emailed reset link, which does not work while email is not connected, and nobody could reset it for them. Built in `0c8e3cb7`.
 - **2026-12-04** — Owner, 4 Dec 2026, after testing the preview on a phone (REQ-354, D185): staff can no longer send an invite while the one already sent is still valid. Previously "Send invite" stayed under More while an invite waited, and sending again replaced it. Built in `4ffc0114`.
@@ -632,6 +634,11 @@ staff-created driver login of D62). Nobody becomes approved without passing
 the checks. A car with no submission waits on the driver, not on Compliance.
 Renewals appear in Compliance's Reviews.
 
+**Restoring a car (owner, 13 December 2026, REQ-392, D219):** Staff can
+restore a suspended or retired car from Cars or the driver's record. It
+returns to Active when its documents are currently approved, otherwise to
+Waiting for documents.
+
 **Still open:** [REQ-352](requests.md) what a finally rejected applicant is told.
 
 **Bank verification update (D89, REQ-187, 18 October):** When automatic account-name
@@ -675,6 +682,7 @@ staff review. Work remains blocked until the current reviews pass. Unknown
 renewal periods stay unset (D69, REQ-137). Mark expired retains the recorded outcomes, dates and review history. Actually expired driver or vehicle documents require new clean uploads and audited current approval before work resumes; accepted retained documents remain reusable (D76, REQ-152).
 
 **History:**
+- **2026-12-13** — Owner (answers to the pre-production audit decision list, REQ-392, D219): staff can restore a suspended or retired car of any driver; the car's documents decide whether it returns to Active or waits for documents. Previously a suspended or retired car of a driver who applied could never be restored (D187's screen rule, matching the server).
 - **2026-12-02** — Client, via owner (REQ-346 round 2, D182): staff adding a driver now starts an application for them. Previously staff created a driver login with a temporary password and attached a profile on `/admin/drivers/new` (D62, REQ-112); the real-stack walk showed such a driver either became Available with no checks or could not submit first documents. Built in `fe9fc1e3`.
 - **2026-12-02** — Client, via owner (REQ-346 round 2, D182): the set-up link goes out on approval, the car approval end date comes from the recorded document expiry dates, and suspension applies to approved drivers only. Previously a staff member sent the set-up link as a separate step (D28), the reviewer always chose the car's end date (D31), a suspended applicant could not be restored, and renewals appeared in no queue. Built in `fe9fc1e3`.
 - **2026-11-04** - REQ-277: review-email access rotation is Built in `65a856e8`; replaced/expired-link decision-mail fallback is Built in `10e006fb`. REQ-299 terminal car queue correction is Built in `919c52fd`; REQ-300 presentation and one reviewable seeded car are Built in `c5b784cf`; REQ-301 activation guard is Built in `5d477924`; REQ-302 current unexpired snapshot authority, Profile recovery and scoped staff/driver wording are Built in `ac5fbb8e`. REQ-303 plain bank-check messages and intended-authority CI assertions are Built in `8eff5c0f`.
@@ -1224,13 +1232,14 @@ serves the homepage mock-ups until the client picks one.
 
 ### Legal, privacy and retention
 
-**Current rule:** D110 removes unrequested DSR workflow/no-op disclosure purge; staff handle requests manually pending legal rules. Company isolation, audited access and three-car rule stay. D119 fixes KYC retention at six months (client item 17, owner confirmed 20 October), so purge runs. Owner-approved 20 October 2026, REQ-210–218; implemented locally. See the REQ-210 verification receipt; full CI and merge remain pending.
+**Current rule:** D110 removes unrequested DSR workflow/no-op disclosure purge; staff handle requests manually pending legal rules. Company isolation, audited access and three-car rule stay. D119 fixes KYC retention at six months (client item 17, owner confirmed 20 October), so purge runs. The six months run from the day a submission was rejected or its approval really ended, never from upload; files a current approval or another record still uses are kept, and every queued deletion is checked again just before it runs (D215). Owner-approved 20 October 2026, REQ-210–218; implemented locally. See the REQ-210 verification receipt; full CI and merge remain pending.
 
 **Previous rule (ended 20 October 2026; retained history):** Built GPS, ID collection, results and reports are accessible during development without legal approval switches; tenant isolation, aggregation limits and query recording remain, and legal/privacy plus overlap/differencing protections must be restored before real users (D56, REQ-072/089). For driver-application and vehicle-document review, the View click is the staff acknowledgment; each read keeps its application or vehicle purpose-scoped audit and one-minute/leave-page hiding, and NIN has its separate reveal (D58, REQ-105). Complete canonical UUID whole tokens are never phone numbers in any audit field or free text; phones beside them, broken/partial UUIDs and sensitive fields retain redaction (D61, REQ-111, superseding D60).
 
 **Still open:** [REQ-031](requests.md) lawyer's name, [REQ-032](requests.md) legal pack.
 
 **History:**
+- **2026-12-13** — Owner (pre-production audit, D215 / REQ-391): the six-month KYC retention period runs from rejection or the approval's real end date. Previously it ran from upload, so a car approved for twelve months lost its documents the morning after its approval lapsed, and anything rejected more than six months after upload lost its files at once.
 - **2026-10-20** — D110 replaces the in-app DSR workflow with manual staff handling and removes the no-op history purge. D119 fixes terminal KYC retention at six calendar months with current-reference protection and deletion evidence. Built locally in `c848e5c0` (REQ-211/218); final privacy review and merge pending. The legal pack remains open.
 - **2026-10-05 (superseding decision)** — Owner replaced D60's field-specific exception with one whole-token UUID phone-classification rule after a payout audit approver ID was scrubbed. Real phones and sensitive fields remain redacted; privacy/security and money review are required (D61, REQ-111). Built in `1f91b8a`.
 - **2026-10-05** — Owner approved exact whole-field stored-file review UUID preservation after phone redaction was shown to corrupt valid review evidence. No broader UUID exemption or phone disclosure is permitted (D60, REQ-109). Built in `69655e2`; replaced by `1f91b8a` under D61.
@@ -1272,8 +1281,10 @@ The API image defaults to two configurable workers (D45).
 - Drivers' assignment screens receive no staff notes or staff IDs.
 - Advertisers' review history, change requests and quote requests carry no staff IDs (owner, 12 Dec 2026; D199 / REQ-380).
 - The anonymous application-status-by-reference page no longer exists.
+- Website driver applications are limited per visitor (owner, 13 Dec 2026; D216 / REQ-391).
 
 **History:**
+- **2026-12-13** — Owner (pre-production audit, D216 / REQ-391): the ten-an-hour limit on website driver applications, link requests and bank checks counts each visitor's address. Previously every website visitor shared one count, so ten form posts an hour from anyone closed website sign-up for everyone. The three-an-hour limit per email and the sign-in limits are unchanged.
 - **2026-12-13** — Owner (pre-production audit, D162 / REQ-385): drivers' installation-photo history now follows D162. Previously a photo set that staff submitted for a driver showed the driver the staff user id, the staff device id and the set's notes data; drivers now receive none of these, and staff reads are unchanged. No screen showed them. Built in `9ee5a4ec`.
 - **2026-12-12** — Owner (pre-production audit, D199 / REQ-380): advertiser responses no longer carry staff user ids. Previously an advertiser's campaign and artwork review history named the staff login that approved or rejected, its change requests named the staff reviewer, and a quote request recorded by staff named that staff login. No screen showed them. Built in `56c0d491`.
 - **2026-11-13** — Owner, 13 Nov 2026 (D162–D163 / REQ-315–316, audit findings 4, 5, 8, 9, 10, N5, N9, N10). Previously only admins needed active status, so invited drivers with a password could work. Reset and account-setup tokens travelled in the query string. A public reference URL returned the masked NIN. Drivers received staff assignment notes and metadata. BFF path ids and error-banner text were passed through unchecked. Built in `a16ec79a` (REQ-315), `3de1959f` and `7363e7d0` (REQ-316).

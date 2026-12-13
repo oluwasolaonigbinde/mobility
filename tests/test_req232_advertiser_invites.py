@@ -382,14 +382,6 @@ def test_add_company_creates_invite_atomically_and_refuses_existing_email_withou
         ).status_code
         == 409
     )
-    assert (
-        db_client.patch(
-            f"/api/v1/admin/users/{user.id}",
-            headers=headers,
-            json={"role": "driver", "status": "active"},
-        ).status_code
-        == 409
-    )
     complete = db_client.post(
         "/api/v1/auth/advertiser-invite/complete",
         json={"token": token, "new_password": "chosen-long-password"},
@@ -429,7 +421,7 @@ def test_add_company_service_rolls_back_company_even_if_caller_commits_after_ref
     asyncio.run(exercise())
 
 
-def test_advertiser_temporary_password_creation_and_role_conversion_are_refused(
+def test_advertiser_temporary_password_creation_and_role_change_are_refused(
     db_client, db_sessionmaker
 ):
     admin = create_test_user(db_sessionmaker, email="role-staff@example.invalid")
@@ -452,22 +444,13 @@ def test_advertiser_temporary_password_creation_and_role_conversion_are_refused(
     converted = db_client.patch(
         f"/api/v1/admin/users/{driver.id}", headers=headers, json={"role": "advertiser"}
     )
-    assert converted.status_code == 409
-    assert converted.json()["error"]["code"] == "ADVERTISER_ACTIVATION_REQUIRES_INVITE"
+    # D218: a login's role can't be changed at all.
+    assert converted.status_code == 422
+    assert converted.json()["error"]["code"] == "VALIDATION_ERROR"
 
 
 @pytest.mark.parametrize("intermediate", ["suspended", "disabled"])
-@pytest.mark.parametrize(
-    "change",
-    [
-        {"status": "active"},
-        {"role": "driver"},
-        {"role": "admin", "staff_departments": ["finance"]},
-    ],
-)
-def test_pending_invite_cannot_be_bypassed_by_status_hops(
-    db_client, db_sessionmaker, intermediate, change
-):
+def test_pending_invite_cannot_be_bypassed_by_status_hops(db_client, db_sessionmaker, intermediate):
     admin, company = company_without_login(db_sessionmaker)
     headers = auth_headers(db_client, admin.email)
     sent = db_client.post(
@@ -486,7 +469,7 @@ def test_pending_invite_cannot_be_bypassed_by_status_hops(
     user_id = asyncio.run(pending_id())
     path = f"/api/v1/admin/users/{user_id}"
     assert db_client.patch(path, headers=headers, json={"status": intermediate}).status_code == 200
-    assert db_client.patch(path, headers=headers, json=change).status_code == 409
+    assert db_client.patch(path, headers=headers, json={"status": "active"}).status_code == 409
     recovered = db_client.post(
         "/api/v1/auth/password-reset/request", json={"email": "hop@example.invalid"}
     )

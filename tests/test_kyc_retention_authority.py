@@ -89,8 +89,9 @@ def test_kyc_review_identity_and_durable_payload_purge_precede_every_provider_de
                     files=files,
                     now=now,
                     settings=settings,
+                    decided_by=admin.id,
                 )
-                facts = dict(identity_match_confirmed=False, bank_account_match_confirmed=False)
+                facts = None
             else:
                 view = await submit_vehicle_evidence(
                     session,
@@ -104,7 +105,6 @@ def test_kyc_review_identity_and_durable_payload_purge_precede_every_provider_de
                 )
                 submission = view.submission
                 submission.status = "rejected"
-                submission.created_at = now - timedelta(days=200)
                 facts = dict(
                     sequence=1,
                     owner_match_confirmed=False,
@@ -113,17 +113,23 @@ def test_kyc_review_identity_and_durable_payload_purge_precede_every_provider_de
                     pilot_car_confirmed=False,
                     valid_until=None,
                 )
-            decision = decisions(
-                submission_id=submission.id,
-                client_request_id=uuid4(),
-                request_fingerprint="a" * 64,
-                decision="rejected",
-                reason_code="missing_evidence",
-                documents_readable_confirmed=False,
-                decided_by_user_id=admin.id,
-                **facts,
-            )
-            session.add(decision)
+            if facts is None:
+                decision = await session.scalar(
+                    select(decisions).where(decisions.submission_id == submission.id)
+                )
+            else:
+                decision = decisions(
+                    submission_id=submission.id,
+                    client_request_id=uuid4(),
+                    request_fingerprint="a" * 64,
+                    decision="rejected",
+                    reason_code="missing_evidence",
+                    documents_readable_confirmed=False,
+                    decided_by_user_id=admin.id,
+                    created_at=now - timedelta(days=200),
+                    **facts,
+                )
+                session.add(decision)
             await session.commit()
             identity, decision_id, version = submission.id, decision.id, submission.version
             original_decision = {
@@ -312,6 +318,7 @@ def test_failed_retirement_commit_cannot_delete_and_legacy_intent_waits_for_auth
                 files=files,
                 now=now,
                 settings=settings,
+                decided_by=admin.id,
             )
             identity = submission.id
             file = await session.get(StoredFile, files["driver_license"])
@@ -411,6 +418,7 @@ def test_document_binding_waits_on_parent_before_file_and_rejects_retired_payloa
                 files=files,
                 now=now,
                 settings=settings,
+                decided_by=admin.id,
             )
             identity = submission.id
             await session.commit()

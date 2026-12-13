@@ -3,7 +3,7 @@
 import { unstable_rethrow } from "next/navigation";
 
 import { headers } from "next/headers";
-import { createApiClient, createLoginApiClient } from "@/lib/api/client";
+import { createLoginApiClient } from "@/lib/api/client";
 import { ApiError } from "@/lib/api/errors";
 import { publicActionError } from "@/lib/api/public-action-error";
 import {
@@ -53,7 +53,12 @@ export async function submitDriverApplicationAction(
   }
 
   try {
-    const { data } = await createApiClient().POST("/api/v1/auth/register-driver", {
+    const clientIp = loginClientIpHeader(
+      await headers(),
+      env().LOGIN_RATE_LIMIT_RELAY_CLIENT_IP_HEADER,
+    );
+    // Sign-up limits count per visitor (D216): pass on the edge's address.
+    const { data } = await createLoginApiClient(clientIp).POST("/api/v1/auth/register-driver", {
       body: parsed.data,
     });
     if (!data) return { error: APPLICATION_COPY.sendFailed, values: typedValues(formData) };

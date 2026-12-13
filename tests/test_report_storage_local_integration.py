@@ -3,7 +3,7 @@
 import asyncio
 import hashlib
 import os
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from uuid import uuid4
 
 import boto3
@@ -76,6 +76,7 @@ def test_minio_kyc_delete_reply_loss_recovers_without_restoring_payload(
                 files=files,
                 now=now,
                 settings=settings,
+                decided_by=admin.id,
             )
             identity = submission.id
             await session.commit()
@@ -87,7 +88,7 @@ def test_minio_kyc_delete_reply_loss_recovers_without_restoring_payload(
                     dry_run=False,
                     actor_user_id=admin.id,
                     reason="synthetic_minio_retention",
-                    now=now + timedelta(days=200),
+                    now=now,
                 )
             assert failed.value.code == "FILE_STORAGE_UNAVAILABLE"
             await session.rollback()

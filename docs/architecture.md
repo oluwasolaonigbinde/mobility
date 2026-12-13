@@ -214,19 +214,24 @@ Next.js server.
   bad claims are 401 `INVALID_TOKEN`. No refresh tokens, no per-device
   sessions.
 - **Revocation.** `sv` (session version) is checked on every request.
-  Password change or reset, every real status change, global logout and
-  admin elevation rotate it in the same locked transaction.
+  Password change or reset, every real status change, a department change
+  and global logout rotate it in the same locked transaction.
 - **Accounts.** Roles are exactly `admin`, `advertiser`, `driver`. Every role
   must be ACTIVE to sign in or use a session (D162). Staff create advertiser
-  and staff logins; drivers enter through the public application. A login with
-  a company link or a driver record can't be changed to `admin` (409
-  `ROLE_CHANGE_NOT_ALLOWED`, D200). Admin-created
-  users must change their password first (403 `PASSWORD_CHANGE_REQUIRED`).
+  and staff logins; drivers enter through the public application. A login's
+  role is fixed at creation; the user-edit call has no role field (D218).
+  Admin-created users must change their password first (403
+  `PASSWORD_CHANGE_REQUIRED`).
   Passwords: argon2, minimum 12 characters, hashed off the event loop.
 - **Login limits (D45).** Redis per-account 5 per 15 minutes and per-IP 150
   per 5 minutes; global 250 per 5 minutes alerts only. Fail closed with 503
   when Redis is down. `X-Client-IP` is believed only from the frontend
   (`10.255.254.10/32`) and the edge (`10.255.254.20/32`).
+- **Driver sign-up limits (D216).** Applications, link requests and bank
+  checks: Redis per visitor address 10 per hour and per email (or application)
+  3 per hour, failing closed. The website relays the edge's `X-Client-IP` and
+  the API believes it from the same two peers
+  (`DRIVER_REGISTRATION_RATE_LIMIT_TRUSTED_PROXY_CIDRS`).
 - **Staff departments (D181).** A staff login (role `admin`) holds departments
   in `users.staff_departments`: `super_admin`, `operations`, `compliance`,
   `finance`, `customer_service`. `app/core/staff_access.py` is the one table
@@ -234,7 +239,7 @@ Next.js server.
   with `Annotated[User, staff(Capability.X)]`; a caller without one gets 403
   `FORBIDDEN_DEPARTMENT`. `tests/staff_capability_matrix.py` must list every
   staff route. Services recheck the exact capability on the locked actor row.
-  Nobody changes their own role, status or departments (D171); the last
+  Nobody changes their own status or departments (D171); the last
   active Super Admin cannot be removed (409 `LAST_SUPER_ADMIN`). `GET /me`
   carries `staff: {departments, capabilities}`; the frontend uses it only to
   choose menus. Staff logins are listed and counted by `GET /admin/users` (and
@@ -535,8 +540,9 @@ feature is missing, add a row.
 - **Reads.** Purpose-scoped, authorized and audited; artwork and photo previews
   load through the app, not from the storage origin.
 - **KYC.** Identity and bank identifiers are encrypted through the crypto port
-  (D17). Terminal KYC files are kept six calendar months, then deleted with
-  evidence (D119).
+  (D17). Terminal KYC files are kept six calendar months from the rejection
+  or the approval's real end, then deleted with evidence (D119, D215); the
+  deletion worker checks that period again before each KYC object.
 - New creatives bind one tenant-owned, purpose-matched clean stored file; a
   legacy `asset_url` cannot authorize an offer or activation.
 
@@ -665,8 +671,8 @@ contract (D15, D16, D25, D142, D143).
     403 `DRIVER_APP_ONLY` (after the password is proven, no session), and
     `get_current_user` refuses a non-driver bearer on every route.
   - **Trusted addresses.** The edge is `10.255.254.20`. Registration limits
-    trust `X-Client-IP` only from the edge
-    (`DRIVER_REGISTRATION_RATE_LIMIT_TRUSTED_PROXY_CIDRS=10.255.254.20/32`);
+    trust `X-Client-IP` from the website and the edge
+    (`DRIVER_REGISTRATION_RATE_LIMIT_TRUSTED_PROXY_CIDRS=10.255.254.10/32,10.255.254.20/32`, D216);
     `scripts/release_contract.py` requires exactly these values.
   - **Sessions.** The ordinary login and refresh (60-minute tokens, 12-hour
     cap). The token lives only in Android Keystore-backed storage; one

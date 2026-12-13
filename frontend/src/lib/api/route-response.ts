@@ -2,15 +2,19 @@ import { publicActionError } from "@/lib/api/public-action-error";
 import "server-only";
 import { unstable_rethrow } from "next/navigation";
 
-import { createApiClient, type ApiClient } from "@/lib/api/client";
+import { createApiClient, createRelayedApiClient, type ApiClient } from "@/lib/api/client";
 import { ApiError } from "@/lib/api/errors";
 import { getSessionToken } from "@/lib/auth/session";
 
+/** `clientIp` relays the edge-created visitor address for per-visitor limits. */
 export async function bffResponse<T>(
   call: (api: ApiClient) => Promise<{ data?: T }>,
+  clientIp?: string,
 ): Promise<Response> {
   try {
-    const { data } = await call(createApiClient(await getSessionToken()));
+    const token = await getSessionToken();
+    const api = clientIp ? createRelayedApiClient(token, clientIp) : createApiClient(token);
+    const { data } = await call(api);
     if (data === undefined) throw new Error("Backend returned an empty response");
     return Response.json(data, { headers: { "cache-control": "no-store" } });
   } catch (error) {

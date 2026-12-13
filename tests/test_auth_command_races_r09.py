@@ -770,7 +770,7 @@ def test_containment_revokes_the_live_bearer_and_reactivation_does_not_restore_i
 # --- AUT-006: administrator elevation reauthenticates and revokes globally -----
 
 
-def test_admin_elevation_kills_old_bearer_refresh_and_reset_capabilities(
+def test_department_change_kills_old_bearer_refresh_and_reset_capabilities(
     postgis_db_client, postgis_db_sessionmaker, settings
 ) -> None:
     admin = create_test_user(
@@ -779,13 +779,11 @@ def test_admin_elevation_kills_old_bearer_refresh_and_reset_capabilities(
         password=PASSWORD,
         role=UserRole.ADMIN,
     )
-    # A recoverable login that owns no company and no driver record: those can't
-    # become staff logins (D200).
     target = create_test_user(
         postgis_db_sessionmaker,
         email="aut006-target@example.com",
         password=PASSWORD,
-        role=UserRole.DRIVER,
+        staff_departments=["operations"],
     )
     reset_token = _issue_reset(postgis_db_sessionmaker, settings, target.id)
     login = postgis_db_client.post(
@@ -800,14 +798,14 @@ def test_admin_elevation_kills_old_bearer_refresh_and_reset_capabilities(
     )
     assert admin_login.status_code == 200
 
-    elevated = postgis_db_client.patch(
+    changed = postgis_db_client.patch(
         f"/api/v1/admin/users/{target.id}",
         headers={"Authorization": f"Bearer {admin_login.json()['access_token']}"},
-        json={"role": "admin", "staff_departments": ["super_admin"], "current_password": PASSWORD},
+        json={"staff_departments": ["super_admin"], "current_password": PASSWORD},
     )
 
-    assert elevated.status_code == 200
-    assert elevated.json()["role"] == "admin"
+    assert changed.status_code == 200
+    assert changed.json()["staff_departments"] == ["super_admin"]
     for method, path in (
         (postgis_db_client.get, "/api/v1/me"),
         (postgis_db_client.post, "/api/v1/auth/refresh"),
@@ -822,7 +820,7 @@ def test_admin_elevation_kills_old_bearer_refresh_and_reset_capabilities(
 
 
 @pytest.mark.parametrize("actor_update_first", [True, False])
-def test_admin_elevation_and_actor_containment_serialize_in_both_orders(
+def test_department_change_and_actor_containment_serialize_in_both_orders(
     postgis_db_sessionmaker, actor_update_first: bool
 ) -> None:
     from app.schemas.users import UserUpdate
@@ -838,28 +836,24 @@ def test_admin_elevation_and_actor_containment_serialize_in_both_orders(
         postgis_db_sessionmaker,
         email="aut006-race-target@example.com",
         password=PASSWORD,
-        role=UserRole.DRIVER,
+        staff_departments=["operations"],
     )
     start_target_version = target.session_version
 
-    async def elevate() -> str:
+    async def change_departments() -> str:
         async with postgis_db_sessionmaker() as session:
             try:
                 await update_user(
                     session,
                     target.id,
-                    UserUpdate(
-                        role=UserRole.ADMIN,
-                        staff_departments=["super_admin"],
-                        current_password=PASSWORD,
-                    ),
+                    UserUpdate(staff_departments=["super_admin"], current_password=PASSWORD),
                     actor_user_id=admin.id,
                     actor_session_version=admin.session_version,
                     rate_limiter=NOOP_LOGIN_LIMITER,
                     client_ip="203.0.113.20",
                 )
                 await session.commit()
-                return "elevated"
+                return "changed"
             except AppError as exc:
                 await session.rollback()
                 return exc.code
@@ -873,7 +867,7 @@ def test_admin_elevation_and_actor_containment_serialize_in_both_orders(
                 assert actor is not None
                 actor.status = UserStatus.SUSPENDED.value
                 actor.session_version += 1
-                contender = asyncio.create_task(elevate())
+                contender = asyncio.create_task(change_departments())
                 await asyncio.sleep(0.1)
                 assert not contender.done()
                 await first_session.commit()
@@ -882,11 +876,7 @@ def test_admin_elevation_and_actor_containment_serialize_in_both_orders(
                 await update_user(
                     first_session,
                     target.id,
-                    UserUpdate(
-                        role=UserRole.ADMIN,
-                        staff_departments=["super_admin"],
-                        current_password=PASSWORD,
-                    ),
+                    UserUpdate(staff_departments=["super_admin"], current_password=PASSWORD),
                     actor_user_id=admin.id,
                     actor_session_version=admin.session_version,
                     rate_limiter=NOOP_LOGIN_LIMITER,
@@ -914,16 +904,16 @@ def test_admin_elevation_and_actor_containment_serialize_in_both_orders(
             assert stored_admin is not None and stored_target is not None
             assert stored_admin.status == UserStatus.SUSPENDED.value
             if actor_update_first:
-                assert stored_target.role == UserRole.DRIVER.value
+                assert stored_target.staff_departments == ["operations"]
                 assert stored_target.session_version == start_target_version
             else:
-                assert stored_target.role == UserRole.ADMIN.value
+                assert stored_target.staff_departments == ["super_admin"]
                 assert stored_target.session_version == start_target_version + 1
 
     asyncio.run(scenario())
 
 
-def test_admin_elevation_refuses_stale_actor_session_authority(
+def test_department_change_refuses_stale_actor_session_authority(
     postgis_db_sessionmaker,
 ) -> None:
     from app.schemas.users import UserUpdate
@@ -939,7 +929,7 @@ def test_admin_elevation_refuses_stale_actor_session_authority(
         postgis_db_sessionmaker,
         email="aut006-stale-target@example.com",
         password=PASSWORD,
-        role=UserRole.DRIVER,
+        staff_departments=["operations"],
     )
 
     async def scenario() -> None:
@@ -954,11 +944,7 @@ def test_admin_elevation_refuses_stale_actor_session_authority(
                 await update_user(
                     session,
                     target.id,
-                    UserUpdate(
-                        role=UserRole.ADMIN,
-                        staff_departments=["super_admin"],
-                        current_password=PASSWORD,
-                    ),
+                    UserUpdate(staff_departments=["super_admin"], current_password=PASSWORD),
                     actor_user_id=admin.id,
                     actor_session_version=admin.session_version,
                     rate_limiter=NOOP_LOGIN_LIMITER,
@@ -970,14 +956,14 @@ def test_admin_elevation_refuses_stale_actor_session_authority(
         async with postgis_db_sessionmaker() as session:
             stored = await session.get(User, target.id)
             assert stored is not None
-            assert stored.role == UserRole.DRIVER.value
+            assert stored.staff_departments == ["operations"]
             assert stored.session_version == target.session_version
 
     asyncio.run(scenario())
 
 
 @pytest.mark.parametrize("target_update_first", [True, False])
-def test_admin_elevation_and_target_disable_serialize_in_both_orders(
+def test_department_change_and_target_disable_serialize_in_both_orders(
     postgis_db_sessionmaker, target_update_first: bool
 ) -> None:
     from app.schemas.users import UserUpdate
@@ -993,28 +979,24 @@ def test_admin_elevation_and_target_disable_serialize_in_both_orders(
         postgis_db_sessionmaker,
         email="aut006-target-race-user@example.com",
         password=PASSWORD,
-        role=UserRole.DRIVER,
+        staff_departments=["operations"],
     )
     start_version = target.session_version
 
-    async def elevate() -> str:
+    async def change_departments() -> str:
         async with postgis_db_sessionmaker() as session:
             try:
                 await update_user(
                     session,
                     target.id,
-                    UserUpdate(
-                        role=UserRole.ADMIN,
-                        staff_departments=["super_admin"],
-                        current_password=PASSWORD,
-                    ),
+                    UserUpdate(staff_departments=["super_admin"], current_password=PASSWORD),
                     actor_user_id=admin.id,
                     actor_session_version=admin.session_version,
                     rate_limiter=NOOP_LOGIN_LIMITER,
                     client_ip="203.0.113.20",
                 )
                 await session.commit()
-                return "elevated"
+                return "changed"
             except AppError as exc:
                 await session.rollback()
                 return exc.code
@@ -1037,16 +1019,12 @@ def test_admin_elevation_and_target_disable_serialize_in_both_orders(
                 assert locked is not None
                 locked.status = UserStatus.DISABLED.value
                 locked.session_version += 1
-                contender = asyncio.create_task(elevate())
+                contender = asyncio.create_task(change_departments())
             else:
                 await update_user(
                     first_session,
                     target.id,
-                    UserUpdate(
-                        role=UserRole.ADMIN,
-                        staff_departments=["super_admin"],
-                        current_password=PASSWORD,
-                    ),
+                    UserUpdate(staff_departments=["super_admin"], current_password=PASSWORD),
                     actor_user_id=admin.id,
                     actor_session_version=admin.session_version,
                     rate_limiter=NOOP_LOGIN_LIMITER,
@@ -1058,18 +1036,15 @@ def test_admin_elevation_and_target_disable_serialize_in_both_orders(
             await first_session.commit()
             outcome = await contender
             if target_update_first:
-                assert outcome == "USER_NOT_ACTIVE"
+                # The change waited for the disable, then applied to the fresh row.
+                assert outcome == "changed"
 
         async with postgis_db_sessionmaker() as session:
             stored = await session.get(User, target.id)
             assert stored is not None
             assert stored.status == UserStatus.DISABLED.value
-            if target_update_first:
-                assert stored.role == UserRole.DRIVER.value
-                assert stored.session_version == start_version + 1
-            else:
-                assert stored.role == UserRole.ADMIN.value
-                assert stored.session_version == start_version + 2
+            assert stored.staff_departments == ["super_admin"]
+            assert stored.session_version == start_version + 2
 
     asyncio.run(scenario())
 
