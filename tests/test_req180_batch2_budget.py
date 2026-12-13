@@ -250,7 +250,7 @@ def test_enforcement_rechecks_new_scheduling_and_ignores_stored_daily_budgets(
     db_sessionmaker, settings
 ):
     admin, owner, organization, campaign = actors(db_sessionmaker)
-    draft = create_test_campaign(
+    create_test_campaign(
         db_sessionmaker,
         organization_id=organization.id,
         created_by_user_id=admin.id,
