@@ -288,6 +288,9 @@ class _AuditCommitFailsOnce(FakeSessionmaker):
 def test_intent_sweep_carries_on_when_one_audit_row_cannot_be_written(
     monkeypatch, captured, caplog, failing_step, audit_error, audit_reported, audit_code
 ) -> None:
+    # A migration run earlier in the same process disables module loggers.
+    monkeypatch.setattr(disbursement_jobs.logger, "disabled", False)
+    caplog.set_level(logging.WARNING, logger=disbursement_jobs.logger.name)
     error = RuntimeError(SECRET)
     first, second = uuid4(), uuid4()
     processed: list = []
