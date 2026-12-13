@@ -152,8 +152,8 @@ class WorkerSettings:
             minute=sweep_cron_minutes(get_settings().worker_sweep_interval_minutes),
             unique=True,
         ),
-        # Evidence-grace sweep records expiry for operations; exact manifest
-        # reconciliation remains the only v2 sealing authority.
+        # Evidence-grace sweep: when the closing window ends it runs the exact
+        # End-record check and seals the trip or judges it incomplete (D202).
         cron(
             seal_ended_trips_job,
             minute=sweep_cron_minutes(get_settings().worker_sweep_interval_minutes),

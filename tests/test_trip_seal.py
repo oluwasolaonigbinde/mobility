@@ -25,6 +25,7 @@ from app.models.audit import AuditEvent
 from app.models.campaign_assignment import CampaignAssignmentStatus
 from app.models.trip import (
     LocationPing,
+    LocationPingBatch,
     TripSealReason,
     TripSession,
     TripSessionStatus,
@@ -32,7 +33,12 @@ from app.models.trip import (
 from app.models.trip_analytics import TripAnalytics
 from app.schemas.trips import LocationPingBatchCreate, TripEvidenceManifestEntryCreate
 from app.services.trip_analytics import recompute_trip_analytics
-from app.services.trip_evidence import batch_payload_hash, manifest_root
+from app.services.trip_evidence import (
+    batch_payload_hash,
+    manifest_root,
+    verify_adjudication_receipt,
+    verify_manifest_receipt,
+)
 from app.services.trip_processing import (
     find_unprocessed_trips,
     process_ended_trip,
@@ -204,35 +210,174 @@ def test_incomplete_end_requires_late_batch_and_reconcile(db_client, db_sessionm
     assert trip.seal_reason == TripSealReason.LATE_DATA_COMPLETE.value
 
 
-def test_grace_expiry_marks_but_never_seals(db_client, db_sessionmaker, settings) -> None:
+def sweep_at(db_sessionmaker, settings, at, sealed_ids=None) -> list[UUID]:
+    async def run():
+        async with db_sessionmaker() as session:
+            marked = await seal_due_trips(session, settings=settings, now=at, sealed_ids=sealed_ids)
+            await session.commit()
+            return marked
+
+    return asyncio.run(run())
+
+
+def window_edges(db_sessionmaker, settings, trip_id) -> tuple[datetime, datetime]:
+    ended_at = fetch_trip(db_sessionmaker, trip_id).ended_at.replace(tzinfo=UTC)
+    grace = timedelta(seconds=settings.trip_seal_grace_seconds)
+    return ended_at + grace - timedelta(seconds=60), ended_at + grace + timedelta(seconds=60)
+
+
+def trip_audits(db_sessionmaker, trip_id) -> list[AuditEvent]:
+    return [
+        event for event in fetch_all(db_sessionmaker, AuditEvent) if event.entity_id == str(trip_id)
+    ]
+
+
+def ended_trip_whose_uploads_all_arrived(db_client, db_sessionmaker) -> str:
+    """End lists uploads 1 and 2 with only 1 delivered; 2 arrives after End and
+    the app's final (reconcile) call never comes."""
     _, _, _, _, _, assignment = create_trip_ready_graph(db_sessionmaker)
     trip_id = start_trip(db_client, assignment.id).json()["id"]
-    assert end_trip(db_client, trip_id).json()["status"] == "ended"
-
-    async def run_sweep(now):
-        async with db_sessionmaker() as session:
-            sealed = await seal_due_trips(session, settings=settings, now=now)
-            await session.commit()
-            return sealed
-
-    trip = fetch_trip(db_sessionmaker, trip_id)
-    before_cutoff = trip.ended_at.replace(tzinfo=UTC) + timedelta(
-        seconds=settings.trip_seal_grace_seconds - 60
+    assert send_batch(db_client, trip_id, "b1").status_code == http_status.HTTP_200_OK
+    b2_payload = make_batch_payload("b2", batch_sequence=1)
+    remember_batch(trip_id, b2_payload)
+    ended = end_trip(db_client, trip_id, watermark={"client_complete": False})
+    assert ended.json()["status"] == "ended"
+    late = db_client.post(
+        f"/api/v1/driver/trips/{trip_id}/pings",
+        headers=driver_headers(db_client),
+        json=b2_payload,
     )
-    after_cutoff = trip.ended_at.replace(tzinfo=UTC) + timedelta(
-        seconds=settings.trip_seal_grace_seconds + 60
-    )
-
-    assert asyncio.run(run_sweep(before_cutoff)) == []
+    assert late.status_code == http_status.HTTP_200_OK
     assert fetch_trip(db_sessionmaker, trip_id).status == TripSessionStatus.ENDED.value
-    marked_ids = asyncio.run(run_sweep(after_cutoff))
-    assert [str(marked_id) for marked_id in marked_ids] == [trip_id]
+    return trip_id
+
+
+def test_sweep_seals_a_trip_whose_uploads_all_arrived_without_reconcile(
+    db_client, db_sessionmaker, settings
+) -> None:
+    """REQ-387 / D202: the server finishes the trip once the window has passed."""
+    trip_id = ended_trip_whose_uploads_all_arrived(db_client, db_sessionmaker)
+    before_cutoff, after_cutoff = window_edges(db_sessionmaker, settings, trip_id)
+
+    assert sweep_at(db_sessionmaker, settings, before_cutoff) == []
+    assert fetch_trip(db_sessionmaker, trip_id).status == TripSessionStatus.ENDED.value
+
+    sealed_ids: list[UUID] = []
+    assert sweep_at(db_sessionmaker, settings, after_cutoff, sealed_ids) == [UUID(trip_id)]
+    assert sealed_ids == [UUID(trip_id)]
+    trip = fetch_trip(db_sessionmaker, trip_id)
+    assert trip.status == TripSessionStatus.SEALED.value
+    assert trip.seal_reason == TripSealReason.LATE_DATA_COMPLETE.value
+    assert trip.evidence_manifest_complete is True
+    assert trip.evidence_manifest_verified_at == trip.sealed_at == trip.grace_expired_at
+    assert trip.evidence_adjudicated_at is None
+    assert verify_manifest_receipt(trip, settings)
+    audits = trip_audits(db_sessionmaker, trip_id)
+    seals = [event for event in audits if event.action == "trip.sealed"]
+    assert len(seals) == 1 and seals[0].actor_user_id is None
+    assert [event.action for event in audits].count("trip.evidence_grace_expired") == 1
+
+    # Nothing is revisited, and the app's late final call is a plain replay.
+    again: list[UUID] = []
+    assert sweep_at(db_sessionmaker, settings, after_cutoff + timedelta(minutes=5), again) == []
+    assert again == []
+    reconcile = db_client.post(
+        f"/api/v1/driver/trips/{trip_id}/evidence/reconcile",
+        headers=driver_headers(db_client),
+    )
+    assert reconcile.status_code == http_status.HTTP_200_OK, reconcile.text
+    assert reconcile.json()["status"] == "sealed"
+    assert reconcile.json()["duplicate"] is True
+    assert reconcile.json()["receipt_signature"] == trip.evidence_manifest_receipt_signature
+    assert len(trip_audits(db_sessionmaker, trip_id)) == len(audits)
+
+
+def test_sweep_seals_a_trip_the_old_sweep_left_with_a_grace_marker(
+    db_client, db_sessionmaker, settings
+) -> None:
+    """REQ-387 / D202: a trip already carrying a window marker is picked up;
+    the marker stays as it was and is not audited again."""
+    trip_id = ended_trip_whose_uploads_all_arrived(db_client, db_sessionmaker)
+    _, after_cutoff = window_edges(db_sessionmaker, settings, trip_id)
+    old_marker = after_cutoff - timedelta(seconds=30)
+
+    async def leave_marker() -> None:
+        async with db_sessionmaker() as session:
+            trip = await session.get(TripSession, UUID(trip_id))
+            trip.grace_expired_at = old_marker
+            await session.commit()
+
+    asyncio.run(leave_marker())
+
+    sealed_ids: list[UUID] = []
+    assert sweep_at(db_sessionmaker, settings, after_cutoff, sealed_ids) == [UUID(trip_id)]
+    assert sealed_ids == [UUID(trip_id)]
+    trip = fetch_trip(db_sessionmaker, trip_id)
+    assert trip.status == TripSessionStatus.SEALED.value
+    assert trip.seal_reason == TripSealReason.LATE_DATA_COMPLETE.value
+    assert trip.grace_expired_at.replace(tzinfo=UTC) == old_marker
+    assert verify_manifest_receipt(trip, settings)
+    actions = [event.action for event in trip_audits(db_sessionmaker, trip_id)]
+    assert actions.count("trip.evidence_grace_expired") == 0
+    assert actions.count("trip.sealed") == 1
+
+
+def test_sweep_judges_a_listed_upload_whose_receipt_does_not_verify_incomplete(
+    db_client, db_sessionmaker, settings
+) -> None:
+    """REQ-387 / D202: only the exact check closes a trip."""
+    trip_id = ended_trip_whose_uploads_all_arrived(db_client, db_sessionmaker)
+    _, after_cutoff = window_edges(db_sessionmaker, settings, trip_id)
+
+    async def break_receipt() -> None:
+        async with db_sessionmaker() as session:
+            batch = await session.scalar(
+                select(LocationPingBatch).where(
+                    LocationPingBatch.trip_session_id == UUID(trip_id),
+                    LocationPingBatch.idempotency_key == "b2",
+                )
+            )
+            batch.receipt_signature = "0" * len(batch.receipt_signature)
+            await session.commit()
+
+    asyncio.run(break_receipt())
+
+    sealed_ids: list[UUID] = []
+    assert sweep_at(db_sessionmaker, settings, after_cutoff, sealed_ids) == [UUID(trip_id)]
+    assert sealed_ids == []
     trip = fetch_trip(db_sessionmaker, trip_id)
     assert trip.status == TripSessionStatus.ENDED.value
     assert trip.sealed_at is None
+    assert trip.evidence_manifest_verified_at is None
+    assert trip.evidence_adjudication_outcome == "incomplete_grace_expired"
+    assert verify_adjudication_receipt(trip, settings)
+
+
+def test_grace_expiry_seals_an_end_with_no_uploads(db_client, db_sessionmaker, settings) -> None:
+    """REQ-387 / D202: an End listing no uploads is complete, so the window's
+    end closes it and hands it to the pay sweep."""
+    _, _, _, _, _, assignment = create_trip_ready_graph(db_sessionmaker)
+    trip_id = start_trip(db_client, assignment.id).json()["id"]
+    assert end_trip(db_client, trip_id).json()["status"] == "ended"
+    before_cutoff, after_cutoff = window_edges(db_sessionmaker, settings, trip_id)
+
+    assert sweep_at(db_sessionmaker, settings, before_cutoff) == []
+    assert fetch_trip(db_sessionmaker, trip_id).status == TripSessionStatus.ENDED.value
+    sealed_ids: list[UUID] = []
+    assert sweep_at(db_sessionmaker, settings, after_cutoff, sealed_ids) == [UUID(trip_id)]
+    assert sealed_ids == [UUID(trip_id)]
+    trip = fetch_trip(db_sessionmaker, trip_id)
+    assert trip.status == TripSessionStatus.SEALED.value
+    assert trip.seal_reason == TripSealReason.LATE_DATA_COMPLETE.value
     assert trip.grace_expired_at is not None
-    assert asyncio.run(run_sweep(after_cutoff)) == []
+    assert sweep_at(db_sessionmaker, settings, after_cutoff) == []
     assert audit_actions(db_sessionmaker).count("trip.evidence_grace_expired") == 1
+
+    async def due():
+        async with db_sessionmaker() as session:
+            return await find_unprocessed_trips(session, limit=10, settings=settings)
+
+    assert asyncio.run(due()) == [UUID(trip_id)]  # handed to the pay sweep
 
 
 def test_money_chain_blocks_until_sealed_and_sweep_selects_sealed_only(
