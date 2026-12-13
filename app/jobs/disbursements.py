@@ -92,6 +92,16 @@ async def sweep_disbursement_intents(ctx: dict[str, Any]) -> dict[str, int]:
                         metadata={"error_code": error_code},
                     )
                     await session.commit()
+            except Exception as audit_exc:
+                # Its session discarded the failed write; the next intent starts fresh.
+                audit_code = (
+                    audit_exc.code if isinstance(audit_exc, AppError) else type(audit_exc).__name__
+                )
+                logger.warning(
+                    "Payout submission audit row could not be written",
+                    extra={"intent_id": str(intent_id), "error_code": audit_code},
+                )
+                report_unexpected(audit_exc)
             finally:
                 # Reported even when the audit row cannot be written.
                 report_unexpected(exc)
