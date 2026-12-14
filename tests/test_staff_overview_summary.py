@@ -31,6 +31,7 @@ from app.models.driver_application import DriverApplication
 from app.models.payout import EarningsLedgerEntry
 from app.models.trip import TripSessionStatus
 from app.models.user import UserRole, UserStatus
+from app.models.vehicle import VehicleStatus
 from app.services import payout_balances, staff_overview
 from app.services.admin_worklist_reads import applicants
 from app.services.payout_balances import allocate_payout_recovery, lock_driver_money_scope
@@ -147,7 +148,14 @@ def _driver(maker, name, *, onboarding, user_status):
         maker, email=f"{name}@example.com", role=UserRole.DRIVER, user_status=user_status
     )
     profile = create_test_driver_profile(maker, user_id=user.id, onboarding_status=onboarding)
-    vehicle = create_test_vehicle(maker, driver_profile_id=profile.id, plate_number=f"LAG-{name}")
+    # An Active car: with no application this staff-added driver can work on it
+    # (D187). With only a pending car an Active driver needs renewal (D221).
+    vehicle = create_test_vehicle(
+        maker,
+        driver_profile_id=profile.id,
+        plate_number=f"LAG-{name}",
+        vehicle_status=VehicleStatus.ACTIVE,
+    )
     return profile, vehicle
 
 
