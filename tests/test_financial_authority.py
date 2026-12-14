@@ -35,6 +35,7 @@ from app.models.billing import (
     ReceiptMethod,
     ReceiptReversalKind,
 )
+from app.models.campaign import Campaign
 from app.models.campaign_assignment import CampaignAssignmentStatus
 from app.models.driver import DriverOnboardingStatus
 from app.models.payout import AssignmentRuleBinding
@@ -271,6 +272,11 @@ def test_concurrent_liability_reservations_never_overbook(
 
     async def setup_funding() -> None:
         async with postgis_db_sessionmaker() as session:
+            # D220: terms are agreed while a campaign runs. This campaign's
+            # one-hour window is long past, so it ends after its terms.
+            stored = await session.get(Campaign, campaign.id)
+            ended_at, stored.end_at = stored.end_at, None
+            await session.flush()
             await _funded_terms(
                 session,
                 admin=admin,
@@ -279,6 +285,7 @@ def test_concurrent_liability_reservations_never_overbook(
                 campaign=campaign,
                 reference="AUTH-RESERVE",
             )
+            stored.end_at = ended_at
             await session.commit()
 
     asyncio.run(setup_funding())
@@ -865,11 +872,21 @@ def test_quote_unrelated_database_failure_is_not_reported_as_duplicate(monkeypat
     session.flush = AsyncMock(side_effect=failure)
     monkeypatch.setattr(quotes, "acquire_campaign_terms_lock", AsyncMock())
     monkeypatch.setattr(quotes, "require_active_admin", AsyncMock())
+    # D220: recording checks the campaign is approved and open at the database clock.
+    monkeypatch.setattr(
+        quotes, "database_clock", AsyncMock(return_value=datetime(2026, 11, 1, tzinfo=UTC))
+    )
     monkeypatch.setattr(
         quotes,
         "_campaign",
         AsyncMock(
-            return_value=SimpleNamespace(id=campaign_id, organization_id=uuid4(), currency="NGN")
+            return_value=SimpleNamespace(
+                id=campaign_id,
+                organization_id=uuid4(),
+                currency="NGN",
+                status="approved",
+                end_at=None,
+            )
         ),
     )
     monkeypatch.setattr(quotes, "_commercial_terms_for_campaign", AsyncMock(return_value=None))

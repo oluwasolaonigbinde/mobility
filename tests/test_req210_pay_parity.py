@@ -115,6 +115,9 @@ def test_seed_pay_and_ledger_match_reviewed_fixture(
     # The seeded extra-week change requests are checked against the same frozen
     # clock: on the real date the 20 October campaigns have already ended.
     monkeypatch.setattr("app.services.campaign_changes.database_clock", fixed_cancellation_clock)
+    # D220: the seeded quotation request checks its campaign is still running
+    # against the same frozen clock.
+    monkeypatch.setattr("app.services.billing.quotes.database_clock", fixed_cancellation_clock)
     seed_demo_graph(postgis_db_sessionmaker, settings)
 
     async def read_money():
