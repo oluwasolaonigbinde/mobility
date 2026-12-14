@@ -25,7 +25,12 @@ import { documentKinds, documentLabel, reasonWords } from "@/lib/staff/documents
 import { moneyFigure, shortDay } from "@/lib/staff/format";
 import { NONE } from "@/lib/staff/none";
 import { oneOf } from "@/lib/staff/query";
-import { DRIVER_STAGE_TONES, DRIVER_STAGE_WORDS, driverStops } from "@/lib/staff/driver-stages";
+import {
+  DRIVER_STAGE_TONES,
+  DRIVER_STAGE_WORDS,
+  driverStops,
+  workBlockNote,
+} from "@/lib/staff/driver-stages";
 import { NamedActions } from "@/lib/staff/named-actions";
 import { driverActions, type DriverAction } from "@/lib/staff/record-actions";
 import { readDriver } from "../../entity-reads";
@@ -155,7 +160,8 @@ export default async function DriverPage({
     canOffer
       ? api
           .GET("/api/v1/admin/vehicles", {
-            params: { query: { driver_profile_id: driverId, status: "active", limit: 25 } },
+            // D221: the cars the work gate would accept now, by the server's one rule.
+            params: { query: { driver_profile_id: driverId, work_ready: true, limit: 25 } },
           })
           .then(({ data }) => data?.items)
           .catch(adminValueFailure)
@@ -199,6 +205,7 @@ export default async function DriverPage({
     ),
     phoneCheckOpen: Boolean(phone),
     applied: Boolean(driver.application_id),
+    workBlocked: driver.work_blocks.length > 0,
   });
 
   const name = driver.full_name;
@@ -360,6 +367,7 @@ export default async function DriverPage({
 
   const stage = DRIVER_STAGE_WORDS[driver.stage] ? driver.stage : "other";
   const onRoute = driver.stage !== "suspended" && driver.stage !== "not_approved";
+  const renewal = driver.stage === "needs_renewal" ? workBlockNote(driver.work_blocks) : null;
 
   return (
     <>
@@ -368,8 +376,11 @@ export default async function DriverPage({
         title={name}
         // The progress line shows the stage; the chip only for a state off that line.
         status={
-          onRoute && driver.stage !== "other" ? undefined : (
-            <Chip tone={DRIVER_STAGE_TONES[stage]}>{DRIVER_STAGE_WORDS[stage]}</Chip>
+          onRoute && driver.stage !== "other" && driver.stage !== "needs_renewal" ? undefined : (
+            <>
+              <Chip tone={DRIVER_STAGE_TONES[stage]}>{DRIVER_STAGE_WORDS[stage]}</Chip>
+              {renewal ? <span className="staff-sub">{renewal}</span> : null}
+            </>
           )
         }
         sub={[driver.service_city, driver.phone].filter(Boolean).join(" · ") || undefined}
@@ -495,23 +506,14 @@ async function Overview({
   api: Api;
   canComplaints: boolean;
 }) {
-  const [job, complaints] = await Promise.all([
-    driver.stage === "on_a_job"
-      ? api
-          .GET("/api/v1/admin/campaign-assignments", {
-            params: { query: { driver_profile_id: driver.id, status: "active", limit: 1 } },
-          })
-          // null: no running job; undefined: the read failed.
-          .then(({ data }) => (data ? (data.items[0] ?? null) : undefined))
-          .catch(adminValueFailure)
-      : null,
-    api
-      .GET("/api/v1/admin/complaints", {
-        params: { query: { user_id: driver.user_id, status: "open", limit: 1 } },
-      })
-      .then(({ data }) => data?.total)
-      .catch(adminValueFailure),
-  ]);
+  // The driver's accepted or started job, whatever their stage (D221), from the same read.
+  const job = driver.current_job;
+  const complaints = await api
+    .GET("/api/v1/admin/complaints", {
+      params: { query: { user_id: driver.user_id, status: "open", limit: 1 } },
+    })
+    .then(({ data }) => data?.total)
+    .catch(adminValueFailure);
   const setup = driver.account_setup;
   const login =
     driver.login_status === "active"
@@ -552,11 +554,7 @@ async function Overview({
       <Panel title="Details">
         <Facts items={items} />
       </Panel>
-      {job === undefined ? (
-        <Panel title="Current job">
-          <Unavailable retryHref={`/admin/drivers/${driver.id}`} />
-        </Panel>
-      ) : job ? (
+      {job ? (
         <Panel title="Current job">
           <Facts
             narrow
@@ -565,12 +563,15 @@ async function Overview({
                 label: "Campaign",
                 value: (
                   <Link href={`/admin/campaigns/${job.campaign_id}`} className="staff-link">
-                    {job.campaign?.name ?? "Campaign"}
+                    {job.campaign_name}
                   </Link>
                 ),
               },
-              { label: "Car", value: job.vehicle?.plate_number },
-              { label: "Since", value: shortDay(job.activated_at) },
+              { label: "Car", value: job.plate },
+              {
+                label: "Since",
+                value: job.started_at ? shortDay(job.started_at) : "Accepted, not started",
+              },
             ]}
           />
         </Panel>

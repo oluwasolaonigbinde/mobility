@@ -28,12 +28,15 @@ const PROFILE = {
   service_city: "Abuja",
   country_code: "NG",
   phone: "+2348000000001",
+  work_blocks: [] as string[],
 };
 const CAR = {
   id: "11111111-1111-4111-8111-111111111111",
   plate_number: "ABC-123",
   vehicle_type: "car",
   status: "active",
+  work_ready: true,
+  work_block: null,
   year: 2021,
   make: "Toyota",
   model: "Corolla",
@@ -76,6 +79,19 @@ describe("Profile (website driver/(portal)/profile/page.tsx)", () => {
     expect(screen.getByText("ada@example.com")).toBeTruthy();
     expect(screen.getByText("Active")).toBeTruthy();
     expect(api.GET).toHaveBeenCalledWith("/api/v1/driver/profile");
+    expect(screen.queryByText(/can't take jobs/)).toBeNull();
+  });
+
+  it("keeps a lapsed driver Active and says why they can't take jobs, as the website does (D221)", async () => {
+    answer({ "/api/v1/driver/profile": { ...PROFILE, work_blocks: ["licence_expired", "car_approval_expired"] } });
+    await renderScreen(ProfileScreen);
+    expect(await screen.findByText("Ada Driver")).toBeTruthy();
+    expect(screen.getByText("Active")).toBeTruthy();
+    expect(
+      screen.getByText(
+        "You can't take jobs right now: your licence has expired and your car's approval has expired. Renew in Profile.",
+      ),
+    ).toBeTruthy();
   });
 
   it("shows server totals rather than the length of each limited page", async () => {
@@ -110,7 +126,16 @@ describe("Profile (website driver/(portal)/profile/page.tsx)", () => {
   it("names a car by its type when nothing else is known", async () => {
     answer({
       "/api/v1/driver/vehicles": {
-        items: [{ id: CAR.id, plate_number: "XYZ-9", vehicle_type: "tricycle", status: "pending" }],
+        items: [
+          {
+            id: CAR.id,
+            plate_number: "XYZ-9",
+            vehicle_type: "tricycle",
+            status: "pending",
+            work_ready: false,
+            work_block: "car_in_review",
+          },
+        ],
         total: 1,
         limit: 20,
         offset: 0,
@@ -119,6 +144,20 @@ describe("Profile (website driver/(portal)/profile/page.tsx)", () => {
     await renderScreen(ProfileScreen);
     expect(await screen.findByText("tricycle")).toBeTruthy();
     expect(screen.getByText("Being reviewed")).toBeTruthy();
+  });
+
+  it("shows a car whose approval ended as Approval expired, not Approved, before the expiry check runs (D221)", async () => {
+    answer({
+      "/api/v1/driver/vehicles": {
+        items: [{ ...CAR, work_ready: false, work_block: "car_approval_expired" }],
+        total: 1,
+        limit: 20,
+        offset: 0,
+      },
+    });
+    await renderScreen(ProfileScreen);
+    expect(await screen.findByText("Approval expired")).toBeTruthy();
+    expect(screen.queryByText("Approved")).toBeNull();
   });
 
   it("says when there are no cars", async () => {

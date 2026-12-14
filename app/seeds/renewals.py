@@ -42,8 +42,9 @@ async def ensure_demo_renewals(session, *, settings, reviewer):
     )
     profile = await session.scalar(select(DriverProfile).where(DriverProfile.user_id == driver.id))
     if profile is None:
+        # An approved driver who needs renewal (D221): Active, unable to take jobs.
         profile = DriverProfile(
-            user_id=driver.id, onboarding_status="pending", service_city="Abuja", country_code="NG"
+            user_id=driver.id, onboarding_status="active", service_city="Abuja", country_code="NG"
         )
         session.add(profile)
         await session.flush()

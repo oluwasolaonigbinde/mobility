@@ -1,3 +1,5 @@
+import { DRIVER_WORK_BLOCK_WORDS, type DriverWorkBlock } from "./profile-views";
+
 export type JourneyRead<T> =
   { state: "available"; value: T } | { state: "absent" } | { state: "unavailable" };
 
@@ -13,18 +15,39 @@ export interface DriverTrackerTrip {
   startedAt?: string;
 }
 
-export interface VehicleAuthority {
-  approvedActiveCount: number;
-  pendingCount: number;
-  rejectedCount: number;
-  expiredCount: number;
-  inactiveCount: number;
-  assignmentVehicle?: {
-    plateNumber: string;
-    vehicleStatus: "pending" | "active" | "inactive" | "suspended";
-    evidenceStatus: "pending_review" | "approved" | "rejected" | "expired";
-    snapshotTrusted: boolean;
-  };
+/** The person (ID and bank) codes of a driver's work blocks (D221). */
+export type PersonBlock = Extract<
+  DriverWorkBlock,
+  | "documents_in_review"
+  | "documents_rejected"
+  | "licence_expired"
+  | "documents_expired"
+  | "documents_not_approved"
+>;
+/** The car codes of a driver's or car's work blocks (D221). */
+export type CarBlock = Exclude<DriverWorkBlock, PersonBlock>;
+
+const CAR_BLOCKS: readonly DriverWorkBlock[] = [
+  "car_in_review",
+  "car_approval_expired",
+  "car_rejected",
+  "no_approved_car",
+];
+
+export function isCarBlock(block: DriverWorkBlock): block is CarBlock {
+  return CAR_BLOCKS.includes(block);
+}
+
+export function isPersonBlock(block: DriverWorkBlock): block is PersonBlock {
+  return !isCarBlock(block);
+}
+
+/** Whether a car can work, from the server's one rule (D221). */
+export interface CarReadiness {
+  /** The job car's plate, when the step is about that car. */
+  plateNumber?: string;
+  /** Why no car can work, or null when one can. */
+  block: CarBlock | null;
 }
 
 export interface OfferAuthority {
@@ -39,8 +62,9 @@ export interface OfferAuthority {
 
 export interface DriverJourneyFacts {
   profile: JourneyRead<"pending" | "active" | "suspended" | "rejected">;
-  personPayee: JourneyRead<"pending_review" | "approved" | "rejected" | "expired">;
-  vehicle: JourneyRead<VehicleAuthority>;
+  /** The person code of the driver's work blocks, or null when ID and bank are current. */
+  personPayee: JourneyRead<PersonBlock | null>;
+  vehicle: JourneyRead<CarReadiness>;
   offers: JourneyRead<OfferAuthority>;
   activation: JourneyRead<DriverTrackerAssignment | null>;
   trip: JourneyRead<DriverTrackerTrip | null>;
@@ -127,29 +151,22 @@ function personPayeeStep(source: DriverJourneyFacts["personPayee"]): DriverJourn
       title: "Details not sent yet",
       detail: "Use the link in your application email to send them.",
     };
-  if (source.value === "approved")
+  if (source.value === null)
     return {
       ...base,
       state: "complete",
       title: "Identity and bank details approved",
       detail: "Nothing more to do here.",
     };
-  if (source.value === "pending_review")
+  const title = DRIVER_WORK_BLOCK_WORDS[source.value];
+  if (source.value === "documents_in_review" || source.value === "documents_not_approved")
     return {
       ...base,
-      state: "current",
-      title: "Identity and bank details in review",
+      state: source.value === "documents_in_review" ? "current" : "pending",
+      title,
       detail: "You can't take campaign work until they're approved.",
     };
-  return {
-    ...base,
-    state: "blocked",
-    title:
-      source.value === "expired"
-        ? "Identity and bank approval expired"
-        : "Identity and bank details rejected",
-    detail: "Updated details must be sent and approved before campaign work.",
-  };
+  return { ...base, state: "blocked", title, detail: "Renew in Profile." };
 }
 
 function vehicleStep(source: DriverJourneyFacts["vehicle"]): DriverJourneyStep {
@@ -169,61 +186,39 @@ function vehicleStep(source: DriverJourneyFacts["vehicle"]): DriverJourneyStep {
       detail: "You need an approved car with current documents.",
     };
 
-  const exact = source.value.assignmentVehicle;
-  if (exact) {
-    if (
-      exact.vehicleStatus === "active" &&
-      exact.evidenceStatus === "approved" &&
-      exact.snapshotTrusted
-    ) {
-      return {
-        ...base,
-        state: "complete",
-        title: `${exact.plateNumber} approved`,
-        detail: "The car for this campaign is approved.",
-      };
-    }
-    if (
-      ["rejected", "expired"].includes(exact.evidenceStatus) ||
-      exact.vehicleStatus === "suspended"
-    ) {
-      return {
-        ...base,
-        state: "blocked",
-        title:
-          exact.evidenceStatus === "expired"
-            ? `${exact.plateNumber} documents expired`
-            : `${exact.plateNumber} is not approved`,
-        detail: "This car can't be used for campaign work until it's approved again.",
-      };
-    }
-    return {
-      ...base,
-      state: exact.evidenceStatus === "approved" ? "degraded" : "current",
-      title: `${exact.plateNumber} review not finished`,
-      detail: "The car and its documents both need to be approved.",
-    };
-  }
-
-  if (source.value.approvedActiveCount > 0)
+  const { plateNumber, block } = source.value;
+  if (block === null)
     return {
       ...base,
       state: "complete",
-      title: `${source.value.approvedActiveCount} approved vehicle${source.value.approvedActiveCount === 1 ? "" : "s"}`,
-      detail: "You have a car ready for campaign work.",
+      title: plateNumber ? `${plateNumber} approved` : "Car approved",
+      detail: plateNumber
+        ? "The car for this campaign is approved."
+        : "You have a car ready for campaign work.",
     };
-  if (source.value.rejectedCount > 0 || source.value.expiredCount > 0)
+  if (block === "car_in_review")
+    return {
+      ...base,
+      state: "current",
+      title: plateNumber ? `${plateNumber} is being checked` : DRIVER_WORK_BLOCK_WORDS[block],
+      detail: "You can't take campaign work until it's approved.",
+    };
+  if (plateNumber && block === "no_approved_car")
     return {
       ...base,
       state: "blocked",
-      title: source.value.expiredCount > 0 ? "Car documents expired" : "Car documents rejected",
-      detail: "Updated car documents must be sent and approved.",
+      title: `${plateNumber} is not approved`,
+      detail: "This car can't be used for campaign work until it's approved again.",
     };
   return {
     ...base,
-    state: "current",
-    title: "Car review in progress",
-    detail: "Terrax Media hasn't approved a car yet.",
+    state: "blocked",
+    title: plateNumber
+      ? block === "car_approval_expired"
+        ? `${plateNumber} approval expired`
+        : `${plateNumber} documents not accepted`
+      : DRIVER_WORK_BLOCK_WORDS[block],
+    detail: "Renew in Profile.",
   };
 }
 

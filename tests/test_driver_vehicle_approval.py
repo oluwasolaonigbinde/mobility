@@ -52,6 +52,7 @@ from app.services import vehicle_onboarding as vehicle_onboarding_service
 from app.services.driver_applications import synthetic_driver_application_access_token
 from app.services.trips import start_driver_trip
 from app.services.vehicle_onboarding import (
+    driver_work_blocks,
     review_application_vehicle,
     submit_application_vehicle,
 )
@@ -997,7 +998,8 @@ def test_vehicle_eligibility_opens_and_expiry_closes_assignment_and_trip(
                     ),
                     settings=settings,
                 )
-            assert raised.value.code == "DRIVER_PROFILE_NOT_ACTIVE"
+            # D221: the driver stays Active; the car that lapsed is refused.
+            assert raised.value.code == "VEHICLE_NOT_ACTIVE"
 
     asyncio.run(start())
 
@@ -1078,7 +1080,8 @@ def test_staff_restore_a_suspended_or_retired_car_by_the_eligibility_rule(
     waiting = db_client.patch(path, headers=headers, json={"status": "active"})
     assert waiting.status_code == 200, waiting.text
     assert waiting.json()["status"] == "pending"
-    assert _car_and_driver_status(db_sessionmaker, vehicle_id) == ("pending", "pending")
+    # D221: the driver stays Active; only the car waits for documents.
+    assert _car_and_driver_status(db_sessionmaker, vehicle_id) == ("pending", "active")
     # A car that is waiting becomes active only through document review.
     refused = db_client.patch(path, headers=headers, json={"status": "active"})
     assert refused.status_code == 409
@@ -1357,7 +1360,7 @@ def test_vehicle_expiry_worker_appends_history_and_closes_eligibility(
     )
     assert response.status_code == 200
 
-    async def sweep_and_inspect() -> tuple[dict[str, int | float], list[str], str, str]:
+    async def sweep_and_inspect() -> tuple[dict[str, int | float], list[str], str, str, list]:
         await asyncio.sleep(2.1)
         result = (
             await sweep_vehicle_approval_expiries({"sessionmaker": db_sessionmaker})
@@ -1387,13 +1390,17 @@ def test_vehicle_expiry_worker_appends_history_and_closes_eligibility(
             if run_worker:
                 assert latest.valid_until.replace(tzinfo=UTC) == expires
                 assert latest.document_reviews == {kind: {"status": "accepted"} for kind in files}
-            return result, decisions, profile.onboarding_status, vehicle.status
+            blocks = await driver_work_blocks(session, driver_profile_id=profile.id)
+            return result, decisions, profile.onboarding_status, vehicle.status, blocks
 
-    result, decisions, profile_status, vehicle_status = asyncio.run(sweep_and_inspect())
+    result, decisions, profile_status, vehicle_status, blocks = asyncio.run(sweep_and_inspect())
     assert result["expired"] == int(run_worker)
     assert decisions == (["approved", "expired"] if run_worker else ["approved"])
+    # D221: the driver stays Active; eligibility closes on the car's approval end,
+    # with or without the sweep.
+    assert blocks == ["car_approval_expired"]
     if run_worker:
-        assert (profile_status, vehicle_status) == ("pending", "pending")
+        assert (profile_status, vehicle_status) == ("active", "pending")
 
     async def driver_email():
         from app.core.security import hash_password
@@ -1869,7 +1876,7 @@ def test_postgres_terminal_application_fences_revision_while_expiry_serializes(
                 assert error.code == "VEHICLE_REVISION_STALE"
                 return "stale"
 
-    async def exercise() -> tuple[list[str], list[tuple[int, str]], str, str]:
+    async def exercise() -> tuple[list[str], list[tuple[int, str]], str, str, list]:
         outcomes = await asyncio.gather(revise(), expire())
         async with postgis_db_sessionmaker() as session:
             revisions = list(
@@ -1886,9 +1893,12 @@ def test_postgres_terminal_application_fences_revision_while_expiry_serializes(
             profile = await session.get(DriverProfile, application.driver_profile_id)
             vehicle = await session.get(Vehicle, UUID(submitted["vehicle_id"]))
             assert profile is not None and vehicle is not None
-            return outcomes, revisions, profile.onboarding_status, vehicle.status
+            blocks = await driver_work_blocks(session, driver_profile_id=profile.id)
+            return outcomes, revisions, profile.onboarding_status, vehicle.status, blocks
 
-    outcomes, revisions, profile_status, vehicle_status = asyncio.run(exercise())
+    outcomes, revisions, profile_status, vehicle_status, blocks = asyncio.run(exercise())
     assert outcomes == ["invalid", "expired"]
     assert revisions == [(1, "expired")]
-    assert (profile_status, vehicle_status) == ("pending", "pending")
+    # D221: the driver stays Active and cannot work on the expired car.
+    assert (profile_status, vehicle_status) == ("active", "pending")
+    assert blocks == ["car_approval_expired"]

@@ -70,7 +70,10 @@ from app.services.payout_rule_serialization import (
 from app.services.unexpected_errors import report_unexpected
 from app.services.vehicle_onboarding import (
     acquire_work_eligibility_lock,
+    car_work_ready_clause,
     ensure_current_driver_vehicle_eligibility,
+    person_approval_current_clause,
+    review_record_clause,
 )
 
 # FND-07 (RM7): a lost race on any assignment-exclusivity index returns the
@@ -760,6 +763,12 @@ async def list_assignment_recommendations(
         driver_city != "" if city is None else driver_city == normalized_service_city(city),
         Vehicle.status == VehicleStatus.ACTIVE.value,
         Vehicle.vehicle_type == VehicleType.CAR.value,
+        # D221: the work gate's own approvals, so a lapsed driver or car is not offered.
+        car_work_ready_clause(),
+        or_(
+            ~review_record_clause(DriverProfile.id),
+            person_approval_current_clause(DriverProfile.id),
+        ),
         ~same_campaign_vehicle_assignment,
         # A car the acceptance rule would refuse for these dates is left out.
         ~vehicle_booked_clause(Vehicle.id, Campaign.start_at, Campaign.end_at),
@@ -916,9 +925,9 @@ ACTIVATION_BLOCKER_MESSAGES = {
     "CAMPAIGN_NOT_STARTED": "The campaign has not started yet. The job starts once it does.",
     "CAMPAIGN_EXPIRED": "The campaign has ended.",
     "CAMPAIGN_REVIEW_APPROVAL_REQUIRED": "The campaign has not been approved yet.",
-    "DRIVER_PROFILE_NOT_ACTIVE": "The driver is not approved for work (suspended or in review).",
+    "DRIVER_PROFILE_NOT_ACTIVE": "The driver is suspended or has not been approved.",
     "DRIVER_LOGIN_NOT_ACTIVE": "The driver's login is not set up, or it is suspended.",
-    "DRIVER_PERSON_PAYEE_NOT_APPROVED": "The driver's ID and bank details are not approved.",
+    "DRIVER_PERSON_PAYEE_NOT_APPROVED": "The driver's documents are not currently approved.",
     "VEHICLE_NOT_ACTIVE": "The car is not approved for work.",
     "VEHICLE_APPROVAL_REQUIRED": "The car's approval is missing or has expired.",
     "VEHICLE_DRIVER_PROFILE_MISMATCH": "The car no longer belongs to this driver.",

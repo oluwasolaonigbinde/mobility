@@ -682,7 +682,6 @@ def test_applicant_who_completed_setup_can_be_reactivated_after_suspension(
                     client_request_id=uuid4(),
                     request_fingerprint="a" * 64,
                     token_sha256="b" * 64,
-                    evidence_sha256="c" * 64,
                     session_version=1,
                     created_at=now - timedelta(minutes=5),
                     expires_at=now + timedelta(hours=1),

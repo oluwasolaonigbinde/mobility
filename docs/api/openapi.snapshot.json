@@ -1049,6 +1049,7 @@
               "approved",
               "available",
               "on_a_job",
+              "needs_renewal",
               "suspended",
               "not_approved",
               "other"
@@ -1077,6 +1078,24 @@
               }
             ],
             "title": "Waiting Since"
+          },
+          "work_blocks": {
+            "items": {
+              "enum": [
+                "documents_in_review",
+                "documents_rejected",
+                "licence_expired",
+                "documents_expired",
+                "documents_not_approved",
+                "car_in_review",
+                "car_approval_expired",
+                "car_rejected",
+                "no_approved_car"
+              ],
+              "type": "string"
+            },
+            "title": "Work Blocks",
+            "type": "array"
           }
         },
         "required": [
@@ -1091,6 +1110,7 @@
           "country_code",
           "created_at",
           "updated_at",
+          "work_blocks",
           "login_status",
           "stage"
         ],
@@ -3104,6 +3124,27 @@
             ],
             "title": "Waiting Since"
           },
+          "work_block": {
+            "anyOf": [
+              {
+                "enum": [
+                  "car_in_review",
+                  "car_approval_expired",
+                  "car_rejected",
+                  "no_approved_car"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Work Block"
+          },
+          "work_ready": {
+            "title": "Work Ready",
+            "type": "boolean"
+          },
           "year": {
             "anyOf": [
               {
@@ -3130,6 +3171,8 @@
           "status",
           "created_at",
           "updated_at",
+          "work_ready",
+          "work_block",
           "driver_profile"
         ],
         "title": "AdminVehicleRead",
@@ -13355,6 +13398,24 @@
             "format": "uuid",
             "title": "User Id",
             "type": "string"
+          },
+          "work_blocks": {
+            "items": {
+              "enum": [
+                "documents_in_review",
+                "documents_rejected",
+                "licence_expired",
+                "documents_expired",
+                "documents_not_approved",
+                "car_in_review",
+                "car_approval_expired",
+                "car_rejected",
+                "no_approved_car"
+              ],
+              "type": "string"
+            },
+            "title": "Work Blocks",
+            "type": "array"
           }
         },
         "required": [
@@ -13368,7 +13429,8 @@
           "service_city",
           "country_code",
           "created_at",
-          "updated_at"
+          "updated_at",
+          "work_blocks"
         ],
         "title": "DriverProfileRead",
         "type": "object"
@@ -23629,6 +23691,27 @@
           "vehicle_type": {
             "$ref": "#/components/schemas/VehicleType"
           },
+          "work_block": {
+            "anyOf": [
+              {
+                "enum": [
+                  "car_in_review",
+                  "car_approval_expired",
+                  "car_rejected",
+                  "no_approved_car"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Work Block"
+          },
+          "work_ready": {
+            "title": "Work Ready",
+            "type": "boolean"
+          },
           "year": {
             "anyOf": [
               {
@@ -23654,7 +23737,9 @@
           "color",
           "status",
           "created_at",
-          "updated_at"
+          "updated_at",
+          "work_ready",
+          "work_block"
         ],
         "title": "VehicleRead",
         "type": "object"
@@ -28815,7 +28900,8 @@
                     "applied",
                     "approved",
                     "available",
-                    "on_a_job"
+                    "on_a_job",
+                    "needs_renewal"
                   ],
                   "type": "string"
                 },
@@ -34611,7 +34697,7 @@
     },
     "/api/v1/admin/vehicles": {
       "get": {
-        "description": "`approval_ends_within_days` active cars whose approval ends within that\nmany days from now, soonest first. `approval_expired` active cars whose\napproval has already ended, earliest end first. Use one or the other.",
+        "description": "`approval_ends_within_days` active cars whose approval ends within that\nmany days from now, soonest first. `approval_expired` active cars whose\napproval has already ended, earliest end first. Use one or the other.\n`work_ready=true` cars that can be used for work now (D221).",
         "operationId": "admin_list_vehicles_api_v1_admin_vehicles_get",
         "parameters": [
           {
@@ -34757,6 +34843,22 @@
               "default": false,
               "title": "Approval Expired",
               "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "work_ready",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Work Ready"
             }
           }
         ],

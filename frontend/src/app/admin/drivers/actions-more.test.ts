@@ -53,6 +53,17 @@ it.each([
   ]);
 });
 
+it("says when a restored driver still can't take jobs, and why (D221)", async () => {
+  mocks.patch.mockResolvedValueOnce({
+    data: { work_blocks: ["licence_expired", "no_approved_car"] },
+  });
+  expect(
+    await driverStatusAction(form({ driver_id: DRIVER, status: "active", name: "Ada Obi" })),
+  ).toEqual({
+    done: "Ada Obi restored. Can't take jobs until renewed: Licence expired · No approved car",
+  });
+});
+
 it("treats a malformed status form as a stale page and an offline server as unreachable", async () => {
   expect(
     await driverStatusAction(form({ driver_id: DRIVER, status: "deleted", name: "A" })),

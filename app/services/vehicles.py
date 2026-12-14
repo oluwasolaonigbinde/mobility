@@ -10,7 +10,7 @@ from starlette import status
 from app.core.config import Settings
 from app.core.errors import AppError
 from app.models.driver import DriverProfile
-from app.models.driver_application import DriverApplication, DriverApplicationStatus
+from app.models.driver_application import DriverApplication
 from app.models.user import User, UserRole
 from app.models.vehicle import Vehicle, VehicleStatus
 from app.schemas.vehicles import VehicleCreate, VehicleUpdate, normalize_plate_country_code
@@ -161,8 +161,15 @@ async def list_admin_vehicles(
     oldest_first: bool = False,
     approval_ends_within_days: int | None = None,
     approval_expired: bool = False,
+    work_ready: bool | None = None,
 ) -> tuple[list[tuple[Vehicle, DriverProfile, User]], int]:
     filters, approval_end = _approval_filters(approval_ends_within_days, approval_expired)
+    if work_ready is not None:
+        # D221: the one car rule the work gate and the job pickers use.
+        from app.services.vehicle_onboarding import car_work_ready_clause
+
+        ready = car_work_ready_clause()
+        filters.append(ready if work_ready else ~ready)
     if q and q.strip():
         from app.services.operator_search import operator_search
 
@@ -387,11 +394,9 @@ async def _restore_vehicle(
 ) -> None:
     """D219: a suspended or retired car returns to waiting, then the one
     eligibility rule decides Active or Waiting for documents. A car already
-    waiting becomes active only through document review."""
-    from app.services.vehicle_onboarding import (
-        reconcile_application_approval,
-        reconcile_driver_work_eligibility,
-    )
+    waiting becomes active only through document review. The car may be the
+    last approval a waiting driver needed (D221)."""
+    from app.services.vehicle_onboarding import reconcile_application_approval
 
     if vehicle.status == VehicleStatus.ACTIVE.value:
         return
@@ -405,20 +410,15 @@ async def _restore_vehicle(
         )
     vehicle.status = VehicleStatus.PENDING.value
     await session.flush()
-    if application is not None and application.status == DriverApplicationStatus.PENDING.value:
-        # The car may be the last approval a waiting application needed.
-        await reconcile_application_approval(
-            session,
-            application=application,
-            actor_user_id=actor_user_id,
-            source_entity_type="vehicle",
-            source_entity_id=vehicle.id,
-            settings=settings,
-        )
-    else:
-        await reconcile_driver_work_eligibility(
-            session, driver_profile_id=vehicle.driver_profile_id
-        )
+    await reconcile_application_approval(
+        session,
+        application=application,
+        driver_profile_id=vehicle.driver_profile_id,
+        actor_user_id=actor_user_id,
+        source_entity_type="vehicle",
+        source_entity_id=vehicle.id,
+        settings=settings,
+    )
 
 
 async def update_vehicle(

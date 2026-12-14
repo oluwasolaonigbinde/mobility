@@ -181,7 +181,7 @@ describe("driver portal shell", () => {
   it("switches to the native Profile screen, with Sign out, and opens Change password natively (stage 4)", async () => {
     api.GET.mockImplementation(async (path: string) => {
       if (path === "/api/v1/driver/profile")
-        return { data: { user_id: "driver-1", full_name: "Ada Driver", email: "ada@example.com", onboarding_status: "active" } };
+        return { data: { user_id: "driver-1", full_name: "Ada Driver", email: "ada@example.com", onboarding_status: "active", work_blocks: [] } };
       if (path === "/api/v1/driver/documents") return { data: { person_payee: { status: "approved", agreement_version: "1", agreement_accepted_at: "2026-10-12T12:00:00Z" }, vehicles: [] } };
       if (path === "/api/v1/driver/contact") return { data: { verification_available: false, phone: null } };
       if (path === "/api/v1/driver/earnings/summary") return { data: { totals_by_currency: [] } };

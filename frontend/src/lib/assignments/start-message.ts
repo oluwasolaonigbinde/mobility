@@ -44,6 +44,7 @@ export function jobBlocker(
     VEHICLE_APPROVAL_REQUIRED: "Car approval expired",
     VEHICLE_NOT_ACTIVE: "Car not active",
     DRIVER_PROFILE_NOT_ACTIVE: "Driver not active",
+    DRIVER_PERSON_PAYEE_NOT_APPROVED: "Driver's documents not current",
     DRIVER_LOGIN_NOT_ACTIVE: "Driver's login not active",
     FROZEN_OFFER_TERMS_REQUIRED: "Offer out of date",
     FROZEN_PAYOUT_BINDING_REQUIRED: "Offer out of date",

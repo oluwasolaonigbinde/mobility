@@ -36,6 +36,8 @@ export interface DriverState {
    * document review, so the server refuses an added or restored active car.
    */
   applied: boolean;
+  /** The driver's documents or car are not currently approved (D221): no job can be offered. */
+  workBlocked: boolean;
 }
 
 const MAIN: DriverAction[] = ["review", "check_bank", "resend_link", "offer_job", "restore"];
@@ -55,6 +57,7 @@ export function driverActions(can: Can, state: DriverState) {
       can("drivers.manage"),
     offer_job:
       state.onboardingStatus === "active" &&
+      !state.workBlocked &&
       state.loginStatus === "active" &&
       can("assignments.manage"),
     edit: !rejected && can("drivers.manage"),

@@ -296,16 +296,8 @@ const server = createServer(async (request, response) => {
       service_city: w403bSynthetic ? "Abuja" : "Lagos",
       country_code: "NG",
       onboarding_status: "active",
-    });
-  }
-  if (request.method === "GET" && url.pathname === "/api/v1/driver/kyc/current") {
-    return send(response, 200, {
-      id: "10000000-0000-4000-8000-000000000007",
-      driver_profile_id: ids.profile,
-      status: "approved",
-      version: 1,
-      masked_nin: "*******0000",
-      document_file_ids: {},
+      // D221: approvals current, so nothing blocks work.
+      work_blocks: [],
     });
   }
   if (request.method === "GET" && url.pathname === "/api/v1/driver/vehicles") {
@@ -317,6 +309,8 @@ const server = createServer(async (request, response) => {
           plate_country_code: "NG",
           vehicle_type: "car",
           status: "active",
+          work_ready: true,
+          work_block: null,
         },
       ],
       total: 1,
@@ -325,25 +319,14 @@ const server = createServer(async (request, response) => {
     });
   }
   if (request.method === "GET" && url.pathname === `/api/v1/driver/vehicles/${ids.vehicle}`) {
+    // The job car's own read decides the car step on Home and Track (D221).
+    if (degraded) return fail(response, 503, "STORAGE_UNAVAILABLE", "Car read is unavailable");
     return send(response, 200, {
       id: ids.vehicle,
       plate_number: "SYN-001",
       status: "active",
-    });
-  }
-  if (
-    request.method === "GET" &&
-    url.pathname === `/api/v1/driver/vehicles/${ids.vehicle}/evidence-current`
-  ) {
-    if (degraded)
-      return fail(response, 503, "STORAGE_UNAVAILABLE", "Evidence authority is unavailable");
-    return send(response, 200, {
-      id: "10000000-0000-4000-8000-000000000008",
-      vehicle_id: ids.vehicle,
-      status: "approved",
-      snapshot_trusted: true,
-      version: 1,
-      document_file_ids: {},
+      work_ready: true,
+      work_block: null,
     });
   }
   if (request.method === "GET" && url.pathname === "/api/v1/driver/current-job") {

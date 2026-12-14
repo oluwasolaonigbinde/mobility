@@ -63,6 +63,21 @@ class DriverProfileSelfUpdate(BaseModel):
         return normalize_optional_country_code(value)
 
 
+# D221: why a driver's approvals are not current (empty when they are). At most
+# one ID-and-bank code and one car code; codes only, never dates or documents.
+DriverWorkBlock = Literal[
+    "documents_in_review",
+    "documents_rejected",
+    "licence_expired",
+    "documents_expired",
+    "documents_not_approved",
+    "car_in_review",
+    "car_approval_expired",
+    "car_rejected",
+    "no_approved_car",
+]
+
+
 class DriverProfileRead(BaseModel):
     id: UUID
     user_id: UUID
@@ -75,10 +90,18 @@ class DriverProfileRead(BaseModel):
     country_code: str | None
     created_at: datetime
     updated_at: datetime
+    work_blocks: list[DriverWorkBlock]
 
 
 DriverStage = Literal[
-    "applied", "approved", "available", "on_a_job", "suspended", "not_approved", "other"
+    "applied",
+    "approved",
+    "available",
+    "on_a_job",
+    "needs_renewal",
+    "suspended",
+    "not_approved",
+    "other",
 ]
 
 
@@ -107,7 +130,7 @@ class AdminDriverProfileRead(DriverProfileRead):
     application_id: UUID | None = None
     account_setup: DriverAccountSetupRead | None = None
     waiting_since: datetime | None = None
-    # Set exactly when `stage` is `on_a_job`.
+    # The driver's current accepted or started job, whatever the stage.
     current_job: DriverCurrentJobRead | None = None
 
 

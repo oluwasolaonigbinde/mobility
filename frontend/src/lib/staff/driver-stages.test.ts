@@ -4,11 +4,27 @@ import {
   DRIVER_STAGE_TONES,
   DRIVER_STAGE_WORDS,
   driverStops,
+  workBlockNote,
 } from "./driver-stages";
 
-it("calls an approved driver who can't work now Can't take jobs, in a neutral tone", () => {
+it("calls an approved driver whose login is off Can't take jobs, in a neutral tone", () => {
   expect(DRIVER_STAGE_WORDS.other).toBe("Can't take jobs");
   expect(DRIVER_STAGE_TONES.other).toBeUndefined();
+});
+
+it("calls a lapsed approved driver Needs renewal and counts them as approved (D221)", () => {
+  expect(DRIVER_STAGE_WORDS.needs_renewal).toBe("Needs renewal");
+  expect(DRIVER_STAGE_TONES.needs_renewal).toBeUndefined();
+  const stops = driverStops("needs_renewal", true);
+  expect(stops.map((stop) => stop.state)).toEqual(["done", "done", "done", "current", "later"]);
+});
+
+it("words a driver's reasons once", () => {
+  expect(workBlockNote(["licence_expired", "car_in_review"])).toBe(
+    "Licence expired · Car waiting for review",
+  );
+  expect(workBlockNote([])).toBeNull();
+  expect(workBlockNote(["documents_not_approved"])).toBe("ID and bank checks incomplete");
 });
 
 it("names the stages the client approved", () => {

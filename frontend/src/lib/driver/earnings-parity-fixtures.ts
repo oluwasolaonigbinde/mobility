@@ -521,7 +521,12 @@ export const PARITY_DISPUTE_TEXT = {
 
 export const PARITY_PROFILE = {
   me: { user: { full_name: "Ada Driver", email: "ada@example.com", role: "driver" } },
-  profile: { full_name: "Ada Driver", email: "ada@example.com", onboarding_status: "active" },
+  profile: {
+    full_name: "Ada Driver",
+    email: "ada@example.com",
+    onboarding_status: "active",
+    work_blocks: [],
+  },
   vehicles: {
     items: [
       {
@@ -529,6 +534,8 @@ export const PARITY_PROFILE = {
         plate_number: "ABC-123",
         vehicle_type: "car",
         status: "active",
+        work_ready: true,
+        work_block: null,
       },
     ],
     total: 23,

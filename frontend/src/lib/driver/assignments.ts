@@ -151,6 +151,11 @@ export const ASSIGNMENT_ACTION_MESSAGES: Readonly<Record<string, string>> = {
     "Your car isn't ready for this job. Check your documents in Profile or contact Terrax Media.",
   VEHICLE_BOOKED_FOR_THESE_DATES:
     "This car is already booked on another campaign for some of these dates. A car can only run one campaign at a time.",
+  // D221: an Active driver whose car or documents lapsed.
+  VEHICLE_NOT_ACTIVE:
+    "Your car isn't ready for this job. Check your documents in Profile or contact Terrax Media.",
+  DRIVER_PERSON_PAYEE_NOT_APPROVED:
+    "Your documents aren't currently approved for work. Check Profile.",
 };
 
 /** The weekly installation photo task on one job card. */

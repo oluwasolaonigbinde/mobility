@@ -55,6 +55,15 @@ const driver = {
   stage: "on_a_job",
   application_id: null,
   account_setup: null,
+  work_blocks: [] as string[],
+  current_job: {
+    assignment_id: "job-1",
+    campaign_id: "c1",
+    campaign_name: "Wuse Blitz",
+    vehicle_id: "v1",
+    plate: "KJA-123",
+    started_at: "2026-11-20T00:00:00Z" as string | null,
+  },
 };
 
 function setup(caps: string[] = []) {
@@ -124,17 +133,35 @@ it("shows the stage, details and current job, with another offer under More", as
   expect(screen.getByRole("menuitem", { name: "Suspend driver" })).toBeVisible();
 });
 
-it("shows a failed job read as unavailable, never as no job", async () => {
-  setup();
-  const normal = mocks.get.getMockImplementation()!;
-  mocks.get.mockImplementation(async (path: string, options: unknown) =>
-    path.endsWith("/campaign-assignments")
-      ? Promise.reject(new Error("offline"))
-      : normal(path, options),
-  );
+it("shows a driver who needs renewal with the reason and their accepted job, and no offer (D221)", async () => {
+  setup(["assignments.manage", "drivers.status", "drivers.manage"]);
+  mocks.driver.mockResolvedValue({
+    data: {
+      ...driver,
+      stage: "needs_renewal",
+      work_blocks: ["licence_expired"],
+      current_job: { ...driver.current_job, started_at: null },
+    },
+  });
   await page();
+  expect(screen.getByText("Needs renewal")).toHaveClass("staff-chip");
+  expect(screen.getByText("Licence expired")).toBeVisible();
   const job = within(screen.getByRole("region", { name: "Current job" }));
-  expect(job.getByText("Unavailable")).toBeVisible();
+  expect(job.getByRole("link", { name: "Wuse Blitz" })).toBeVisible();
+  expect(job.getByText("Accepted, not started")).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Offer a job" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: /More/ }));
+  expect(screen.queryByRole("menuitem", { name: "Offer a job" })).toBeNull();
+  expect(screen.getByRole("menuitem", { name: "Suspend driver" })).toBeVisible();
+});
+
+it("asks only for cars that can work now when offering a job (D221)", async () => {
+  setup(["assignments.manage"]);
+  mocks.driver.mockResolvedValue({ data: { ...driver, stage: "available", current_job: null } });
+  await page();
+  expect(mocks.get).toHaveBeenCalledWith("/api/v1/admin/vehicles", {
+    params: { query: { driver_profile_id: id, work_ready: true, limit: 25 } },
+  });
 });
 
 it("offers no actions to staff without the capabilities", async () => {

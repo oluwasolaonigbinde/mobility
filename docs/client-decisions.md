@@ -625,14 +625,25 @@ flagged after seven inactive days (Q20).
 round 2, D182):** When the last required check is approved, the driver's
 account set-up link is sent automatically; Operations can send a new one. A
 car's approval ends on the earliest document expiry date the reviewer records,
-unless the reviewer enters an end date; no default period is assumed. Only an
-approved driver can be suspended; restoring one rechecks eligibility and is
-refused where the application was rejected. When staff add a driver they start
+unless the reviewer enters an end date; no default period is assumed. When
+staff add a driver they start
 an application for that person: the driver gets the normal application link and
 goes through the same checks, with no temporary password (this replaces the
 staff-created driver login of D62). Nobody becomes approved without passing
 the checks. A car with no submission waits on the driver, not on Compliance.
 Renewals appear in Compliance's Reviews.
+
+**Driver standings (owner, 13 December 2026, REQ-393, D221):** A driver has
+one of four standings: Waiting (never approved), Active, Suspended, Not
+approved. Once approved, a driver is Active or Suspended and never returns to
+Waiting. When a document or a car's approval lapses, or a renewal is being
+checked, the driver stays Active but cannot take jobs until it is current
+again; staff and the driver see the reason, and staff can list the drivers who
+need renewal ("Needs renewal"). Suspending is for Active drivers; restoring
+returns the driver to Active. An approved driver cannot be turned down, only
+suspended. An Active driver who has not set up their login can always do so,
+and staff can resend the link, even after their approvals lapse, so they can
+sign in to renew; a suspended or not-approved driver cannot.
 
 **Restoring a car (owner, 13 December 2026, REQ-392, D219):** Staff can
 restore a suspended or retired car from Cars or the driver's record. It
@@ -678,10 +689,12 @@ once, for 24 hours (D106).
 
 Signed-in active driver accounts can renew rejected or expired identity, bank
 and vehicle documents in Profile, with the same scanned uploads and audited
-staff review. Work remains blocked until the current reviews pass. Unknown
+staff review. Work remains blocked until the current reviews pass. The driver
+stays Active throughout (D221). Unknown
 renewal periods stay unset (D69, REQ-137). Mark expired retains the recorded outcomes, dates and review history. Actually expired driver or vehicle documents require new clean uploads and audited current approval before work resumes; accepted retained documents remain reusable (D76, REQ-152).
 
 **History:**
+- **2026-12-13** — Owner (REQ-393, D221): an approved driver stays Active or Suspended and never returns to Waiting; a lapsed document or car approval, or a renewal being checked, keeps them Active but unable to take jobs, with the reason shown to staff and the driver and a "Needs renewal" list for staff; restore returns a suspended driver to Active. Previously any lapse or renewal wrote an approved driver back to Waiting: staff saw "Can't take jobs", the driver saw "Being reviewed", they could not be suspended, and one with no application re-entered Applied and could be turned down; a restore was refused while documents were not current. The set-up link no longer needs current approvals, so a driver whose approvals lapse before they set up their login can still sign in to renew.
 - **2026-12-13** — Owner (answers to the pre-production audit decision list, REQ-392, D219): staff can restore a suspended or retired car of any driver; the car's documents decide whether it returns to Active or waits for documents. Previously a suspended or retired car of a driver who applied could never be restored (D187's screen rule, matching the server).
 - **2026-12-02** — Client, via owner (REQ-346 round 2, D182): staff adding a driver now starts an application for them. Previously staff created a driver login with a temporary password and attached a profile on `/admin/drivers/new` (D62, REQ-112); the real-stack walk showed such a driver either became Available with no checks or could not submit first documents. Built in `fe9fc1e3`.
 - **2026-12-02** — Client, via owner (REQ-346 round 2, D182): the set-up link goes out on approval, the car approval end date comes from the recorded document expiry dates, and suspension applies to approved drivers only. Previously a staff member sent the set-up link as a separate step (D28), the reviewer always chose the car's end date (D31), a suspended applicant could not be restored, and renewals appeared in no queue. Built in `fe9fc1e3`.

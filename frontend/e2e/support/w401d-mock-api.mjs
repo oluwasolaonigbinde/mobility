@@ -85,6 +85,8 @@ function assignment() {
       plate_country_code: "NG",
       vehicle_type: "car",
       status: "active",
+      work_ready: true,
+      work_block: null,
     },
   };
 }
@@ -353,33 +355,12 @@ const server = createServer(async (request, response) => {
       service_city: "Abuja",
       country_code: "NG",
       onboarding_status: "active",
-    });
-  }
-  if (request.method === "GET" && url.pathname === "/api/v1/driver/kyc/current") {
-    return send(response, 200, {
-      id: "22000000-0000-4000-8000-000000000001",
-      driver_profile_id: ids.profile,
-      status: "approved",
-      version: 1,
-      masked_nin: "*******0000",
-      document_file_ids: {},
+      // D221: approvals current, so nothing blocks work.
+      work_blocks: [],
     });
   }
   if (request.method === "GET" && url.pathname === "/api/v1/driver/vehicles") {
     return send(response, 200, { items: [assignment().vehicle], total: 1, limit: 100, offset: 0 });
-  }
-  if (
-    request.method === "GET" &&
-    url.pathname === `/api/v1/driver/vehicles/${ids.vehicle}/evidence-current`
-  ) {
-    return send(response, 200, {
-      id: "22000000-0000-4000-8000-000000000002",
-      vehicle_id: ids.vehicle,
-      status: "approved",
-      snapshot_trusted: true,
-      version: 1,
-      document_file_ids: {},
-    });
   }
   if (request.method === "GET" && url.pathname === "/api/v1/driver/installation-evidence/policy") {
     return send(response, 200, {

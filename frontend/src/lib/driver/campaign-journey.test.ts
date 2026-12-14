@@ -25,23 +25,8 @@ const emptyOffers: OfferAuthority = {
 function readyFacts(): DriverJourneyFacts {
   return {
     profile: { state: "available", value: "active" },
-    personPayee: { state: "available", value: "approved" },
-    vehicle: {
-      state: "available",
-      value: {
-        approvedActiveCount: 1,
-        pendingCount: 0,
-        rejectedCount: 0,
-        expiredCount: 0,
-        inactiveCount: 0,
-        assignmentVehicle: {
-          plateNumber: "ABC-123",
-          vehicleStatus: "active",
-          evidenceStatus: "approved",
-          snapshotTrusted: true,
-        },
-      },
-    },
+    personPayee: { state: "available", value: null },
+    vehicle: { state: "available", value: { plateNumber: "ABC-123", block: null } },
     offers: { state: "available", value: { ...emptyOffers, active: 1 } },
     activation: { state: "available", value: assignment },
     trip: { state: "available", value: null },
@@ -64,47 +49,78 @@ describe("driver campaign journey authority projection", () => {
     ]);
   });
 
-  it.each(["rejected", "expired"] as const)(
-    "blocks readiness when current person/payee authority is %s",
-    (status) => {
-      const facts = readyFacts();
-      facts.personPayee = { state: "available", value: status };
+  it.each([
+    ["licence_expired", "Your licence has expired"],
+    ["documents_expired", "A document has expired"],
+    ["documents_rejected", "Your new documents were not accepted"],
+  ] as const)("blocks Start with the reason when the ID and bank code is %s", (code, title) => {
+    const facts = readyFacts();
+    facts.personPayee = { state: "available", value: code };
 
-      const journey = projectDriverCampaignJourney(facts);
+    const journey = projectDriverCampaignJourney(facts);
+    const step = journey.steps.find((step) => step.id === "person_payee");
 
-      expect(journey.standing).toBe("BLOCKED");
-      expect(journey.canStart).toBe(false);
-      expect(journey.steps.find((step) => step.id === "person_payee")?.state).toBe("blocked");
-    },
-  );
+    expect(journey.standing).toBe("BLOCKED");
+    expect(journey.canStart).toBe(false);
+    expect(step).toMatchObject({ state: "blocked", title, detail: "Renew in Profile." });
+  });
 
-  it("does not trust an active vehicle whose current evidence expired", () => {
+  it("waits, without asking the driver to act, while new documents are checked", () => {
+    const facts = readyFacts();
+    facts.personPayee = { state: "available", value: "documents_in_review" };
+
+    const journey = projectDriverCampaignJourney(facts);
+
+    expect(journey.standing).toBe("PENDING");
+    expect(journey.canStart).toBe(false);
+    expect(journey.steps.find((step) => step.id === "person_payee")?.title).toBe(
+      "Your new documents are being checked",
+    );
+  });
+
+  it("blocks Start for a job whose car approval expired, naming the car", () => {
     const facts = readyFacts();
     facts.vehicle = {
       state: "available",
-      value: {
-        approvedActiveCount: 0,
-        pendingCount: 0,
-        rejectedCount: 0,
-        expiredCount: 1,
-        inactiveCount: 0,
-        assignmentVehicle: {
-          plateNumber: "ABC-123",
-          vehicleStatus: "active",
-          evidenceStatus: "expired",
-          snapshotTrusted: true,
-        },
-      },
+      value: { plateNumber: "ABC-123", block: "car_approval_expired" },
     };
 
     const journey = projectDriverCampaignJourney(facts);
 
     expect(journey.standing).toBe("BLOCKED");
     expect(journey.canStart).toBe(false);
-    expect(journey.steps.find((step) => step.id === "vehicle")?.title).toMatch(/expired/i);
+    expect(journey.steps.find((step) => step.id === "vehicle")?.title).toBe(
+      "ABC-123 approval expired",
+    );
   });
 
-  it("degrades when current evidence cannot be read, even if other rows look active", () => {
+  it("names the driver's car reason when no job is running", () => {
+    const facts = readyFacts();
+    facts.offers = { state: "available", value: emptyOffers };
+    facts.activation = { state: "available", value: null };
+    facts.vehicle = { state: "available", value: { block: "no_approved_car" } };
+
+    const journey = projectDriverCampaignJourney(facts);
+
+    expect(journey.steps.find((step) => step.id === "vehicle")).toMatchObject({
+      state: "blocked",
+      title: "You have no approved car",
+    });
+  });
+
+  it("keeps an open trip finishable after the licence lapses", () => {
+    const facts = readyFacts();
+    facts.personPayee = { state: "available", value: "licence_expired" };
+    facts.trip = { state: "available", value: { id: "11111111-1111-4111-8111-111111111111" } };
+
+    const journey = projectDriverCampaignJourney(facts);
+
+    expect(journey.standing).toBe("TRACKING");
+    expect(journey.hasCurrentTrip).toBe(true);
+    expect(journey.steps.find((step) => step.id === "tracking")?.title).toBe("Trip in progress");
+  });
+
+  it("degrades when the car cannot be read, even if other rows look active", () => {
     const facts = readyFacts();
     facts.vehicle = { state: "unavailable" };
 
