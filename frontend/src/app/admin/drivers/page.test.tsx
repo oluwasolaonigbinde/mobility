@@ -299,6 +299,18 @@ it("offers a first setup link, not a resend, when none was ever issued", async (
   expect(screen.queryByRole("button", { name: "Resend link" })).toBeNull();
 });
 
+it("offers the setup link to a driver who needs renewal, so they can sign in to renew (D221)", async () => {
+  mocks.get.mockResolvedValue({
+    data: {
+      items: [{ ...driver, stage: "needs_renewal", work_blocks: ["licence_expired"] }],
+      total: 1,
+    },
+  });
+  render(await page({ status: "needs_renewal" }));
+  expect(screen.getByText("Licence expired")).toBeVisible();
+  expect(screen.getByRole("button", { name: "Resend link" })).toBeVisible();
+});
+
 it("tells an empty filter apart from no drivers at all", async () => {
   mocks.get.mockResolvedValue({ data: { items: [], total: 0 } });
   render(await page({ status: "suspended" }));

@@ -115,9 +115,6 @@ class DriverAccountSetupToken(Base):
     __table_args__ = (
         CheckConstraint("length(token_sha256) = 64", name="ck_driver_setup_tokens_hash"),
         CheckConstraint(
-            "length(evidence_sha256) = 64", name="ck_driver_setup_tokens_evidence_hash"
-        ),
-        CheckConstraint(
             "length(request_fingerprint) = 64", name="ck_driver_setup_tokens_request_hash"
         ),
         CheckConstraint("session_version > 0", name="ck_driver_setup_tokens_session_version"),
@@ -142,7 +139,6 @@ class DriverAccountSetupToken(Base):
     client_request_id: Mapped[UUID] = mapped_column(nullable=False)
     request_fingerprint: Mapped[str] = mapped_column(String(64), nullable=False)
     token_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
-    evidence_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
     session_version: Mapped[int] = mapped_column(Integer, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)

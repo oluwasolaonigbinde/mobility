@@ -26,7 +26,7 @@ export const WORK_BLOCK_WORDS: Record<WorkBlock, string> = {
   documents_expired: "Document expired",
   documents_in_review: "New documents waiting for review",
   documents_rejected: "New documents not accepted",
-  documents_not_approved: "ID and bank details not approved",
+  documents_not_approved: "ID and bank checks incomplete",
   car_approval_expired: "Car approval expired",
   car_in_review: "Car waiting for review",
   car_rejected: "Car documents not accepted",

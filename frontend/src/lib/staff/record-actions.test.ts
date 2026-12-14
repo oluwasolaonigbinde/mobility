@@ -72,20 +72,21 @@ describe("driverActions", () => {
     });
   });
 
-  it("offers no job and no setup link to a driver who needs renewal, but still Suspend (D221)", () => {
+  it("offers no job to a driver who needs renewal, but still the setup link and Suspend (D221)", () => {
     const ops = holding("drivers.manage", "assignments.manage", "drivers.status");
     expect(driverActions(ops, { ...base, workBlocked: true })).toEqual({
       primary: undefined,
       more: ["edit", "add_car", "suspend"],
     });
+    // They must be able to sign in to renew.
     expect(
       driverActions(ops, {
         ...base,
         workBlocked: true,
         loginStatus: "invited",
         setupLinkOpen: true,
-      }).more,
-    ).not.toContain("resend_link");
+      }),
+    ).toEqual({ primary: "resend_link", more: ["edit", "add_car", "suspend"] });
   });
 
   it("never offers a job to a driver whose login is not active", () => {

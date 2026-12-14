@@ -23,6 +23,7 @@ from conftest import (
     create_test_vehicle,
 )
 from sqlalchemy import delete, select, text, update
+from test_driver_account_setup import _approve
 from test_driver_person_payee_onboarding import (
     PASSWORD,
     _current_submission_id,
@@ -37,7 +38,7 @@ from test_driver_vehicle_approval import (
 
 from app.core.security import hash_password
 from app.models.driver import DriverProfile
-from app.models.driver_application import DriverApplication
+from app.models.driver_application import DriverAccountSetupToken, DriverApplication
 from app.models.kyc import (
     DriverKycReviewDecision,
     DriverKycSubmission,
@@ -46,6 +47,7 @@ from app.models.kyc import (
 )
 from app.models.user import User, UserRole
 from app.models.vehicle import Vehicle
+from app.services.driver_account_setup import synthetic_driver_account_setup_token
 from app.services.payout_rule_serialization import database_clock
 from app.services.vehicle_onboarding import (
     _current_person_payee_approved,
@@ -159,6 +161,8 @@ def _set_licence_expiry(maker, profile_id: UUID, expires_on: date) -> None:
                     DriverKycSubmission.driver_profile_id == profile_id,
                     DriverKycReviewDecision.decision == "approved",
                 )
+                .order_by(DriverKycSubmission.version.desc())
+                .limit(1)
             )
             decision.document_reviews = {
                 "driver_license": {"status": "accepted", "expires_on": expires_on.isoformat()},
@@ -691,3 +695,82 @@ def test_data_statement_activates_only_approved_waiting_drivers(db_sessionmaker)
     asyncio.run(run())
     assert _standing(db_sessionmaker, profiles["approved"]) == "active"
     assert _standing(db_sessionmaker, profiles["pending"]) == "pending"
+
+
+def _setup_link(client, maker, settings, *, application_id, headers):
+    """Staff send the set-up link; returns the response and its token."""
+    sent = client.post(
+        f"/api/v1/admin/driver-applications/{application_id}/account-setup",
+        headers=headers,
+        json={"client_request_id": str(uuid4())},
+    )
+    if sent.status_code != 201:
+        return sent, None
+
+    async def token() -> str:
+        async with maker() as session:
+            setup = await session.get(DriverAccountSetupToken, UUID(sent.json()["id"]))
+            return synthetic_driver_account_setup_token(
+                setup, settings, synthetic_test_authority=True
+            )
+
+    return sent, asyncio.run(token())
+
+
+def test_an_approved_driver_sets_up_their_login_after_a_lapse(
+    db_client, db_sessionmaker, settings
+) -> None:
+    """Setting up the login needs an approved, Active driver, not current approvals:
+    a driver whose licence lapsed before they opened the link can still sign in to
+    renew. Being able to work is decided only by the work gate."""
+    maker = db_sessionmaker
+    application, admin_headers = _approve(db_client, maker, settings)
+    profile_id = application.driver_profile_id
+    _set_licence_expiry(maker, profile_id, date.today() - timedelta(days=2))
+    record = db_client.get(f"/api/v1/admin/drivers/{profile_id}", headers=admin_headers).json()
+    assert (record["onboarding_status"], record["work_blocks"][:1]) == (
+        "active",
+        ["licence_expired"],
+    )
+
+    resent, first_token = _setup_link(
+        db_client, maker, settings, application_id=application.id, headers=admin_headers
+    )
+    assert resent.status_code == 201, resent.text
+
+    # A suspended driver is refused both the link and its use, as before.
+    suspended = db_client.patch(
+        f"/api/v1/admin/drivers/{profile_id}",
+        headers=admin_headers,
+        json={"onboarding_status": "suspended"},
+    )
+    assert suspended.status_code == 200, suspended.text
+    refused_link, _ = _setup_link(
+        db_client, maker, settings, application_id=application.id, headers=admin_headers
+    )
+    refused_use = db_client.post(
+        "/api/v1/auth/driver-account-setup/complete",
+        json={"token": first_token, "new_password": "replacement-driver-password"},
+    )
+    assert (refused_link.status_code, refused_link.json()["error"]["code"]) == (
+        409,
+        "DRIVER_ACCOUNT_SETUP_NOT_READY",
+    )
+    assert (refused_use.status_code, refused_use.json()["error"]["code"]) == (
+        409,
+        "DRIVER_ACCOUNT_SETUP_NOT_READY",
+    )
+
+    restored = db_client.patch(
+        f"/api/v1/admin/drivers/{profile_id}",
+        headers=admin_headers,
+        json={"onboarding_status": "active"},
+    )
+    assert restored.status_code == 200, restored.text
+    completed = db_client.post(
+        "/api/v1/auth/driver-account-setup/complete",
+        json={"token": first_token, "new_password": "replacement-driver-password"},
+    )
+    assert completed.status_code == 200, completed.text
+    record = db_client.get(f"/api/v1/admin/drivers/{profile_id}", headers=admin_headers).json()
+    assert (record["login_status"], record["stage"]) == ("active", "needs_renewal")

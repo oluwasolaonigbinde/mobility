@@ -24,6 +24,7 @@ it("words a driver's reasons once", () => {
     "Licence expired · Car waiting for review",
   );
   expect(workBlockNote([])).toBeNull();
+  expect(workBlockNote(["documents_not_approved"])).toBe("ID and bank checks incomplete");
 });
 
 it("names the stages the client approved", () => {

@@ -53,7 +53,6 @@ export function driverActions(can: Can, state: DriverState) {
     resend_link:
       state.setupLinkOpen &&
       state.onboardingStatus === "active" &&
-      !state.workBlocked &&
       state.loginStatus === "invited" &&
       can("drivers.manage"),
     offer_job:

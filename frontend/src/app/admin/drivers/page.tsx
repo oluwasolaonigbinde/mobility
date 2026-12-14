@@ -195,9 +195,10 @@ export default async function DriversPage({
             key: "action",
             header: "Action",
             align: "end" as const,
-            // Only an approved driver is waiting for a setup link.
+            // Only an approved driver is waiting for a setup link; one whose approvals lapsed
+            // first still needs it, to sign in and renew (D221).
             cell: (row: Driver) =>
-              row.stage === "approved" &&
+              (row.stage === "approved" || row.stage === "needs_renewal") &&
               row.application_id &&
               row.login_status === "invited" &&
               row.account_setup?.state !== "used" ? (
