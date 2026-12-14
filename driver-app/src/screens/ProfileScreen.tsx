@@ -4,7 +4,7 @@ import { lifetimeEarnedLines, profileHistoryTiles } from "@web/lib/driver/earnin
 import {
   ACCOUNT_LABELS,
   accountTone,
-  VEHICLE_LABELS,
+  vehicleBadge,
   vehicleDescription,
   workBlockLine,
 } from "@web/lib/driver/profile-views";
@@ -169,10 +169,7 @@ function ProfileContent({ profile, history, reload }: LoadedProfile & { reload: 
                     <AppText variant="small">{vehicle.plate_number}</AppText>
                     <AppText variant="muted">{vehicleDescription(vehicle)}</AppText>
                   </View>
-                  <StatusChip
-                    tone={vehicle.status === "active" ? "green" : "default"}
-                    label={VEHICLE_LABELS[vehicle.status] ?? "Unknown"}
-                  />
+                  <StatusChip {...vehicleBadge(vehicle)} />
                 </View>
               ))
             )}

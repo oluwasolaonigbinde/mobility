@@ -14,12 +14,30 @@ export const ACCOUNT_LABELS: Record<string, string> = {
   rejected: "Not approved",
 };
 
-export const VEHICLE_LABELS: Record<string, string> = {
-  active: "Approved",
-  pending: "Being reviewed",
-  inactive: "Not in use",
-  suspended: "Suspended",
+type Vehicle = components["schemas"]["VehicleRead"];
+
+/** Why a car can't work, on its Profile badge (D221). */
+const CAR_BLOCK_LABELS: Record<NonNullable<Vehicle["work_block"]>, string> = {
+  car_in_review: "Being reviewed",
+  car_approval_expired: "Approval expired",
+  car_rejected: "Not accepted",
+  no_approved_car: "Not approved",
 };
+
+/**
+ * A car's Profile badge, from the server's one rule (`work_ready` / `work_block`), never
+ * from the stored status alone: a car whose approval ended reads "Approval expired" even
+ * before the expiry check marks it. A car staff took out of use says so.
+ */
+export function vehicleBadge(vehicle: Pick<Vehicle, "status" | "work_ready" | "work_block">): {
+  label: string;
+  tone: "green" | "default";
+} {
+  if (vehicle.work_ready) return { label: "Approved", tone: "green" };
+  if (vehicle.status === "suspended") return { label: "Suspended", tone: "default" };
+  if (vehicle.status === "inactive") return { label: "Not in use", tone: "default" };
+  return { label: CAR_BLOCK_LABELS[vehicle.work_block ?? "no_approved_car"], tone: "default" };
+}
 
 export type DriverWorkBlock = components["schemas"]["DriverProfileRead"]["work_blocks"][number];
 
@@ -29,15 +47,19 @@ export const DRIVER_WORK_BLOCK_WORDS: Record<DriverWorkBlock, string> = {
   documents_expired: "A document has expired",
   documents_in_review: "Your new documents are being checked",
   documents_rejected: "Your new documents were not accepted",
-  documents_not_approved: "Your ID and bank details are not approved",
+  documents_not_approved: "Your ID and bank checks aren't complete yet",
   car_approval_expired: "Your car's approval has expired",
   car_in_review: "Your car is being checked",
   car_rejected: "Your car's documents were not accepted",
   no_approved_car: "You have no approved car",
 };
 
-/** Reasons that wait on Compliance, not on the driver. */
-const WAITING_BLOCKS: readonly DriverWorkBlock[] = ["documents_in_review", "car_in_review"];
+/** Reasons that wait on Terrax Media's checks, not on the driver. */
+const WAITING_BLOCKS: readonly DriverWorkBlock[] = [
+  "documents_in_review",
+  "documents_not_approved",
+  "car_in_review",
+];
 
 /** The driver must send something before they can work again. */
 export function driverMustRenew(blocks: readonly DriverWorkBlock[]): boolean {

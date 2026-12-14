@@ -14,7 +14,7 @@ export const DRIVER_ACTION_MESSAGES: Readonly<Record<string, string>> = {
   VEHICLE_NOT_ACTIVE:
     "Your car isn't ready for this job. Check your documents in Profile or contact Terrax Media.",
   DRIVER_PERSON_PAYEE_NOT_APPROVED:
-    "Your documents need renewing before you can take jobs. Check Profile.",
+    "Your documents aren't currently approved for work. Check Profile.",
 };
 export const SERVER_UNREACHABLE_MESSAGE = "Could not reach the server. Please try again.";
 
@@ -29,7 +29,7 @@ export const START_REFUSALS: Record<string, string> = {
   VEHICLE_NOT_ACTIVE:
     "Your car isn't ready for this job. Check your documents in Profile or contact Terrax Media.",
   DRIVER_PERSON_PAYEE_NOT_APPROVED:
-    "Your documents need renewing before you can take jobs. Check Profile.",
+    "Your documents aren't currently approved for work. Check Profile.",
 };
 
 const manifestEntrySchema = z.object({

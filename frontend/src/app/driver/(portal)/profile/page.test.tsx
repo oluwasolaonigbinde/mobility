@@ -65,6 +65,8 @@ describe("DriverProfilePage campaign authority", () => {
                 plate_number: "ABC-123",
                 vehicle_type: "car",
                 status: "active",
+                work_ready: true,
+                work_block: null,
               },
             ],
           },
@@ -161,6 +163,33 @@ describe("DriverProfilePage campaign authority", () => {
     ).toBeInTheDocument();
   });
 
+  it("shows a car whose approval ended as Approval expired, not Approved (D221)", async () => {
+    const ready = get.getMockImplementation();
+    get.mockImplementation(async (path: string, options?: unknown) => {
+      if (path.endsWith("/vehicles"))
+        return {
+          data: {
+            items: [
+              {
+                id: "11111111-1111-4111-8111-111111111111",
+                plate_number: "ABC-123",
+                vehicle_type: "car",
+                status: "active",
+                work_ready: false,
+                work_block: "car_approval_expired",
+              },
+            ],
+          },
+        };
+      return ready?.(path, options);
+    });
+
+    render(await DriverProfilePage());
+
+    expect(screen.getByText("Approval expired")).toBeInTheDocument();
+    expect(screen.queryByText("Approved")).not.toBeInTheDocument();
+  });
+
   it("asks nothing of a driver whose new documents are only being checked", async () => {
     const ready = get.getMockImplementation();
     get.mockImplementation(async (path: string, options?: unknown) => {
@@ -180,6 +209,30 @@ describe("DriverProfilePage campaign authority", () => {
 
     expect(
       screen.getByText("You can't take jobs right now: your new documents are being checked."),
+    ).toBeInTheDocument();
+  });
+
+  it("asks nothing of a driver whose ID and bank checks are still with Terrax Media", async () => {
+    const ready = get.getMockImplementation();
+    get.mockImplementation(async (path: string, options?: unknown) => {
+      if (path.endsWith("/profile"))
+        return {
+          data: {
+            full_name: "Ada Driver",
+            email: "ada@example.com",
+            onboarding_status: "active",
+            work_blocks: ["documents_not_approved"],
+          },
+        };
+      return ready?.(path, options);
+    });
+
+    render(await DriverProfilePage());
+
+    expect(
+      screen.getByText(
+        "You can't take jobs right now: your ID and bank checks aren't complete yet.",
+      ),
     ).toBeInTheDocument();
   });
 });

@@ -534,6 +534,8 @@ export const PARITY_PROFILE = {
         plate_number: "ABC-123",
         vehicle_type: "car",
         status: "active",
+        work_ready: true,
+        work_block: null,
       },
     ],
     total: 23,

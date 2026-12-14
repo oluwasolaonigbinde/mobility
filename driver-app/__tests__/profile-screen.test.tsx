@@ -35,6 +35,8 @@ const CAR = {
   plate_number: "ABC-123",
   vehicle_type: "car",
   status: "active",
+  work_ready: true,
+  work_block: null,
   year: 2021,
   make: "Toyota",
   model: "Corolla",
@@ -124,7 +126,16 @@ describe("Profile (website driver/(portal)/profile/page.tsx)", () => {
   it("names a car by its type when nothing else is known", async () => {
     answer({
       "/api/v1/driver/vehicles": {
-        items: [{ id: CAR.id, plate_number: "XYZ-9", vehicle_type: "tricycle", status: "pending" }],
+        items: [
+          {
+            id: CAR.id,
+            plate_number: "XYZ-9",
+            vehicle_type: "tricycle",
+            status: "pending",
+            work_ready: false,
+            work_block: "car_in_review",
+          },
+        ],
         total: 1,
         limit: 20,
         offset: 0,
@@ -133,6 +144,20 @@ describe("Profile (website driver/(portal)/profile/page.tsx)", () => {
     await renderScreen(ProfileScreen);
     expect(await screen.findByText("tricycle")).toBeTruthy();
     expect(screen.getByText("Being reviewed")).toBeTruthy();
+  });
+
+  it("shows a car whose approval ended as Approval expired, not Approved, before the expiry check runs (D221)", async () => {
+    answer({
+      "/api/v1/driver/vehicles": {
+        items: [{ ...CAR, work_ready: false, work_block: "car_approval_expired" }],
+        total: 1,
+        limit: 20,
+        offset: 0,
+      },
+    });
+    await renderScreen(ProfileScreen);
+    expect(await screen.findByText("Approval expired")).toBeTruthy();
+    expect(screen.queryByText("Approved")).toBeNull();
   });
 
   it("says when there are no cars", async () => {

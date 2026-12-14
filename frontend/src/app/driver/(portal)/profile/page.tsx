@@ -20,7 +20,7 @@ import {
 import {
   ACCOUNT_LABELS as accountLabel,
   accountTone,
-  VEHICLE_LABELS as vehicleLabel,
+  vehicleBadge,
   vehicleDescription,
   workBlockLine,
 } from "@/lib/driver/profile-views";
@@ -165,17 +165,18 @@ export default async function DriverProfilePage() {
                   </p>
                 ) : (
                   <ul className="divide-edge/60 divide-y">
-                    {vs.map((v) => (
-                      <li key={v.id} className="flex items-center justify-between px-5 py-3.5">
-                        <div>
-                          <p className="text-sm">{v.plate_number}</p>
-                          <p className="text-muted mt-0.5 text-sm">{vehicleDescription(v)}</p>
-                        </div>
-                        <StatusChip tone={v.status === "active" ? "green" : "default"}>
-                          {vehicleLabel[v.status] ?? "Unknown"}
-                        </StatusChip>
-                      </li>
-                    ))}
+                    {vs.map((v) => {
+                      const badge = vehicleBadge(v);
+                      return (
+                        <li key={v.id} className="flex items-center justify-between px-5 py-3.5">
+                          <div>
+                            <p className="text-sm">{v.plate_number}</p>
+                            <p className="text-muted mt-0.5 text-sm">{vehicleDescription(v)}</p>
+                          </div>
+                          <StatusChip tone={badge.tone}>{badge.label}</StatusChip>
+                        </li>
+                      );
+                    })}
                   </ul>
                 )}
               </Panel>
