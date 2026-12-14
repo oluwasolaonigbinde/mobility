@@ -71,6 +71,7 @@ describe("CommercialPanel copy", () => {
     render(
       <CommercialPanel
         campaignId={CAMPAIGN_ID}
+        campaignStatus="approved"
         commercial={commercial({
           invoices: [
             {
@@ -89,23 +90,80 @@ describe("CommercialPanel copy", () => {
     expect(screen.queryByRole("button", { name: /Pay invoice/ })).toBeNull();
     expect(document.body).not.toHaveTextContent(/REQ231-INV|12,345.67|Invoice history/);
   });
-  it("hides new quotation requests for terminal campaigns", () => {
+  it.each([
+    ["draft", /Your quotation comes after approval\. Send your campaign for review/],
+    ["rejected", /Your quotation comes after approval\. Send your campaign for review/],
+    ["pending_review", /Terrax Media is reviewing your campaign\. Once it is approved/],
+  ])("offers no quotation step on a %s campaign (D220)", (status, sentence) => {
     render(
       <CommercialPanel
         campaignId={CAMPAIGN_ID}
-        commercial={commercial()}
-        canRequestQuotation={false}
+        campaignStatus={status}
+        commercial={commercial({ revisions: [revision()] })}
       />,
     );
-    expect(
-      screen.queryByRole("button", { name: "Request custom quotation" }),
-    ).not.toBeInTheDocument();
+    expect(screen.getByText(sentence)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Request custom quotation" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Accept these exact terms" })).toBeNull();
   });
+
+  it.each(["cancelled", "finished"])(
+    "shows a waiting quotation on a %s campaign without Accept or a new request",
+    (status) => {
+      render(
+        <CommercialPanel
+          campaignId={CAMPAIGN_ID}
+          campaignStatus={status}
+          commercial={commercial({ revisions: [revision()] })}
+        />,
+      );
+      expect(screen.getByLabelText("Latest quotation for review")).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Accept these exact terms" })).toBeNull();
+      expect(screen.queryByRole("button", { name: "Request custom quotation" })).toBeNull();
+      expect(document.body).not.toHaveTextContent(/comes after approval|reviewing your campaign/);
+    },
+  );
+
+  it.each(["cancelled", "finished"])(
+    "closes an unanswered quotation request on a %s campaign",
+    (status) => {
+      render(
+        <CommercialPanel
+          campaignId={CAMPAIGN_ID}
+          campaignStatus={status}
+          commercial={commercial({
+            quote_request: {
+              id: "00000000-0000-4000-8000-000000000003",
+            } as Commercial["quote_request"],
+          })}
+        />,
+      );
+      expect(
+        screen.getByText("This campaign is closed, so this quotation request is closed too."),
+      ).toBeInTheDocument();
+      expect(document.body).not.toHaveTextContent(/will prepare a quotation/);
+    },
+  );
+
+  it.each(["approved", "active", "paused"])(
+    "offers the quotation request on an open %s campaign",
+    (status) => {
+      render(
+        <CommercialPanel
+          campaignId={CAMPAIGN_ID}
+          campaignStatus={status}
+          commercial={commercial()}
+        />,
+      );
+      expect(screen.getByRole("button", { name: "Request custom quotation" })).toBeInTheDocument();
+    },
+  );
 
   it("groups money with kobo and labels VAT as a percentage", () => {
     render(
       <CommercialPanel
         campaignId={CAMPAIGN_ID}
+        campaignStatus="approved"
         commercial={commercial({ revisions: [revision()] })}
       />,
     );
@@ -117,6 +175,7 @@ describe("CommercialPanel copy", () => {
     render(
       <CommercialPanel
         campaignId={CAMPAIGN_ID}
+        campaignStatus="approved"
         commercial={commercial({
           revisions: [
             revision({ tax_rate: "0.070000", tax_amount: "7000.00", gross_amount: "107000.00" }),
@@ -133,7 +192,13 @@ describe("CommercialPanel copy", () => {
     vi.mocked(requestQuoteAction).mockResolvedValueOnce({
       done: "Quotation requested. Terrax Media will post it here for review.",
     });
-    const view = render(<CommercialPanel campaignId={CAMPAIGN_ID} commercial={commercial()} />);
+    const view = render(
+      <CommercialPanel
+        campaignId={CAMPAIGN_ID}
+        campaignStatus="approved"
+        commercial={commercial()}
+      />,
+    );
     await user.type(screen.getByLabelText("Quotation notes"), "Four vehicle placement");
     await user.click(screen.getByRole("button", { name: "Request custom quotation" }));
     expect(await screen.findByRole("status")).toHaveTextContent("Quotation requested");
@@ -141,6 +206,7 @@ describe("CommercialPanel copy", () => {
     view.rerender(
       <CommercialPanel
         campaignId={CAMPAIGN_ID}
+        campaignStatus="approved"
         commercial={commercial({ quote_request: { id: "q1" } as Commercial["quote_request"] })}
       />,
     );
@@ -157,7 +223,13 @@ describe("CommercialPanel copy", () => {
     vi.mocked(requestQuoteAction).mockResolvedValueOnce({
       error: "We couldn't send your request. Try again.",
     });
-    render(<CommercialPanel campaignId={CAMPAIGN_ID} commercial={commercial()} />);
+    render(
+      <CommercialPanel
+        campaignId={CAMPAIGN_ID}
+        campaignStatus="approved"
+        commercial={commercial()}
+      />,
+    );
     const notes = screen.getByLabelText("Quotation notes");
     await user.type(notes, "Six vehicles from March");
     await user.click(screen.getByRole("button", { name: "Request custom quotation" }));
@@ -174,6 +246,7 @@ describe("CommercialPanel copy", () => {
     render(
       <CommercialPanel
         campaignId={CAMPAIGN_ID}
+        campaignStatus="approved"
         commercial={commercial({ quote_request: { id: "q1" } as Commercial["quote_request"] })}
       />,
     );
@@ -191,6 +264,7 @@ describe("CommercialPanel copy", () => {
     render(
       <CommercialPanel
         campaignId={CAMPAIGN_ID}
+        campaignStatus="approved"
         commercial={commercial({
           quote_request: { id: "q1" } as Commercial["quote_request"],
           revisions: [revision()],
@@ -216,6 +290,7 @@ describe("CommercialPanel copy", () => {
     render(
       <CommercialPanel
         campaignId={CAMPAIGN_ID}
+        campaignStatus="approved"
         commercial={commercial({
           quote_request: { id: "q1" } as Commercial["quote_request"],
           revisions: [
@@ -260,6 +335,7 @@ describe("CommercialPanel copy", () => {
     render(
       <CommercialPanel
         campaignId={CAMPAIGN_ID}
+        campaignStatus="approved"
         commercial={commercial({ revisions: [revision({ revision_number: 3 })], terms: accepted })}
       />,
     );
@@ -287,6 +363,7 @@ describe("CommercialPanel copy", () => {
     render(
       <CommercialPanel
         campaignId={CAMPAIGN_ID}
+        campaignStatus="approved"
         commercial={commercial({
           terms: { ...accepted, payment_class: "approved_credit" } as Commercial["terms"],
           financial_authority: {
@@ -314,6 +391,7 @@ describe("CommercialPanel copy", () => {
     render(
       <CommercialPanel
         campaignId={CAMPAIGN_ID}
+        campaignStatus="approved"
         commercial={commercial({ terms: accepted, budget_check: null })}
       />,
     );

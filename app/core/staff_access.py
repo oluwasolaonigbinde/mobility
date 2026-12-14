@@ -164,7 +164,9 @@ def sorted_departments(values: Iterable[str]) -> list[str]:
 # Automatic payout alerts: who owns each kind (and, for system health alerts,
 # each check). Unknown kinds and checks belong to Super Admin (fail closed).
 HEALTH_CHECKS_BY_DEPARTMENT: dict[StaffDepartment, frozenset[str]] = {
-    StaffDepartment.FINANCE: frozenset({"stuck_payouts", "paused_payouts"}),
+    StaffDepartment.FINANCE: frozenset(
+        {"stuck_payouts", "paused_payouts", "stopped_payment_events"}
+    ),
     # REQ-346 round 2: GPS-rate and GPS-telemetry alerts belong to Super Admin.
     StaffDepartment.OPERATIONS: frozenset({"stale_trips"}),
 }

@@ -124,7 +124,8 @@ _TEMPLATES: dict[NotificationType, Callable[[dict[str, Any]], RenderedEmail]] = 
     NotificationType.DRIVER_ONBOARDING_ACCESS_REQUESTED: _driver_onboarding_access,
     NotificationType.DRIVER_ACCOUNT_SETUP_REQUESTED: _driver_account_setup,
     NotificationType.CAMPAIGN_APPROVED: _static(
-        "Campaign approved", "Your campaign has been approved."
+        "Campaign approved",
+        "Your campaign has been approved. Sign in to request your quotation.",
     ),
     NotificationType.CAMPAIGN_REJECTED: _static(
         "Campaign needs changes",

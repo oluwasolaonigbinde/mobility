@@ -398,6 +398,23 @@ async def record_approved_credit_authorization(
     )
 
 
+async def _credit_in_force(
+    session: AsyncSession,
+    authorization: CampaignFinancialAuthorization,
+    *,
+    at: datetime,
+    terms: CommercialTerms | None = None,
+) -> bool:
+    """D207: approved credit covers new work until its due date, and after it while
+    the invoice is paid in full (the SQL twin is `work_sources._paid_in_full`)."""
+    due_at = authorization.credit_due_at
+    if due_at is not None and _stored_aware_utc(due_at) > at:
+        return True
+    if terms is None:
+        terms = await _commercial_terms_for_campaign(session, authorization.campaign_id)
+    return terms is not None and await _fully_funded_at(session, terms) is not None
+
+
 async def _authorization_usable_liability(
     session: AsyncSession,
     authorization: CampaignFinancialAuthorization,
@@ -406,10 +423,7 @@ async def _authorization_usable_liability(
 ) -> Decimal:
     if authorization.authority_type == FinancialAuthorityType.APPROVED_CREDIT:
         at = effective_at or await database_clock(session)
-        if (
-            authorization.credit_due_at is None
-            or _stored_aware_utc(authorization.credit_due_at) <= at
-        ):
+        if not await _credit_in_force(session, authorization, at=at):
             return Decimal("0.00")
     if authorization.authority_type != FinancialAuthorityType.PREPAID_CASH:
         return Decimal(authorization.max_driver_liability)
@@ -920,10 +934,7 @@ async def _production_authority(
             status_code=status.HTTP_409_CONFLICT,
         )
     if authorization.authority_type == FinancialAuthorityType.APPROVED_CREDIT:
-        if (
-            authorization.credit_due_at is None
-            or _stored_aware_utc(authorization.credit_due_at) <= now
-        ):
+        if not await _credit_in_force(session, authorization, at=now, terms=terms):
             raise AppError(
                 "CREDIT_AUTHORITY_EXPIRED",
                 "Approved credit is no longer valid for production start",

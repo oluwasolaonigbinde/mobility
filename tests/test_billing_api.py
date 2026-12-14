@@ -1,7 +1,7 @@
 import asyncio
 import hashlib
 import json
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
 import pytest
@@ -27,6 +27,7 @@ from app.models.billing import (
     PaymentGatewayProcessingAttempt,
     PaymentReceipt,
 )
+from app.models.campaign import CampaignStatus
 from app.models.user import UserRole
 from app.services.billing.invoices import create_invoice_draft, issue_invoice
 from app.services.billing.settlements import record_invoice_correction
@@ -67,7 +68,7 @@ def test_invoice_read_reports_gateway_and_return_url_readiness(
     assert result.online_payment_available is available
 
 
-def _fixture(db_sessionmaker, suffix: str):
+def _fixture(db_sessionmaker, suffix: str, status: CampaignStatus = CampaignStatus.APPROVED):
     admin = create_test_user(db_sessionmaker, email=f"billing-api-admin-{suffix}@example.com")
     owner = create_test_user(
         db_sessionmaker,
@@ -79,6 +80,7 @@ def _fixture(db_sessionmaker, suffix: str):
         db_sessionmaker,
         organization_id=organization.id,
         created_by_user_id=admin.id,
+        campaign_status=status,
         budget_amount="1000.00",
     )
     return admin, owner, organization, campaign
@@ -88,7 +90,9 @@ def test_commercial_api_journey_is_tenant_scoped_and_uses_canonical_cash(
     db_client, db_sessionmaker, settings
 ) -> None:
     test_settings = settings
-    admin, owner, organization, campaign = _fixture(db_sessionmaker, "journey")
+    admin, owner, organization, campaign = _fixture(
+        db_sessionmaker, "journey", CampaignStatus.DRAFT
+    )
     admin_headers = auth_headers(db_client, admin.email)
     owner_headers = auth_headers(db_client, owner.email)
 
@@ -99,6 +103,25 @@ def test_commercial_api_journey_is_tenant_scoped_and_uses_canonical_cash(
     )
     assert company.status_code == 200
     assert company.json()["billing_contact_name"] == "Finance Lead"
+
+    # D220: staff approve the campaign before any quotation, and it is still running.
+    make_test_campaign_reviewable(
+        db_sessionmaker,
+        campaign_id=campaign.id,
+        created_by_user_id=admin.id,
+        end_at=datetime.now(UTC) + timedelta(days=30),
+    )
+
+    submitted = db_client.post(
+        f"/api/v1/advertiser/campaigns/{campaign.id}/submit",
+        headers=owner_headers,
+    )
+    assert submitted.status_code == 200, submitted.text
+    approved = db_client.post(
+        f"/api/v1/admin/campaigns/{campaign.id}/approve",
+        headers=admin_headers,
+    )
+    assert approved.status_code == 200, approved.text
 
     request = db_client.post(
         f"/api/v1/advertiser/campaigns/{campaign.id}/quote-request",
@@ -175,20 +198,6 @@ def test_commercial_api_journey_is_tenant_scoped_and_uses_canonical_cash(
     )
     assert retried_acceptance.status_code == 200, retried_acceptance.text
     assert retried_acceptance.json()["id"] == terms_id
-    make_test_campaign_reviewable(
-        db_sessionmaker, campaign_id=campaign.id, created_by_user_id=admin.id
-    )
-
-    submitted = db_client.post(
-        f"/api/v1/advertiser/campaigns/{campaign.id}/submit",
-        headers=owner_headers,
-    )
-    assert submitted.status_code == 200, submitted.text
-    approved = db_client.post(
-        f"/api/v1/admin/campaigns/{campaign.id}/approve",
-        headers=admin_headers,
-    )
-    assert approved.status_code == 200, approved.text
 
     premature = db_client.post(
         f"/api/v1/admin/campaigns/{campaign.id}/production-start",
@@ -595,6 +604,7 @@ def test_duplicate_quote_reference_returns_conflict_without_losing_saved_revisio
         db_sessionmaker,
         organization_id=organization.id,
         created_by_user_id=admin.id,
+        campaign_status=CampaignStatus.APPROVED,
         budget_amount="1000.00",
     )
     admin_headers = auth_headers(db_client, admin.email)

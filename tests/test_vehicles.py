@@ -258,7 +258,7 @@ def test_admin_can_list_get_and_update_vehicles(db_client, db_sessionmaker) -> N
         db_sessionmaker,
         driver_profile_id=profile.id,
         plate_number="ABC-123",
-        vehicle_status=VehicleStatus.PENDING,
+        vehicle_status=VehicleStatus.ACTIVE,
     )
     headers = auth_headers(db_client, "admin@example.com", PASSWORD)
 
@@ -389,7 +389,7 @@ def test_pending_car_with_no_documents_is_not_in_review_list_or_badge(db_client,
 @pytest.mark.parametrize(
     "car_status", [VehicleStatus.PENDING, VehicleStatus.SUSPENDED, VehicleStatus.INACTIVE]
 )
-def test_generic_activation_uses_current_evidence_for_staff_car(
+def test_restore_uses_current_evidence_and_a_waiting_car_is_refused(
     db_client, db_sessionmaker, evidence, car_status
 ):
     admin = create_test_user(
@@ -471,14 +471,12 @@ def test_generic_activation_uses_current_evidence_for_staff_car(
         headers=auth_headers(db_client, "activation-staff@example.test", PASSWORD),
         json={"status": "active"},
     )
-    if evidence not in {None, "approved"}:
+    if car_status == VehicleStatus.PENDING:
+        # D219: a waiting car becomes active only through document review.
         assert response.status_code == 409, response.text
         assert response.json()["error"]["code"] == "VEHICLE_APPROVAL_REQUIRED"
         assert "fresh submission" in response.json()["error"]["message"]
-    else:
-        assert response.status_code == 200, response.text
-        assert response.json()["status"] == "active"
-        if evidence is None and car_status == VehicleStatus.PENDING:
+        if evidence is None:
             created = db_client.post(
                 f"/api/v1/admin/drivers/{user.id}/vehicles",
                 headers=auth_headers(db_client, "activation-staff@example.test", PASSWORD),
@@ -490,6 +488,10 @@ def test_generic_activation_uses_current_evidence_for_staff_car(
                 },
             )
             assert created.status_code == 201 and created.json()["status"] == "active"
+    else:
+        # D219: a restore returns the car to Active only on current approved documents.
+        assert response.status_code == 200, response.text
+        assert response.json()["status"] == ("active" if evidence == "approved" else "pending")
 
 
 def test_staff_car_filters_keep_owner_and_country_scopes_independent(db_client, db_sessionmaker):

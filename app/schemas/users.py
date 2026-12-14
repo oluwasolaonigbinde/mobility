@@ -38,7 +38,7 @@ class UserUpdate(BaseModel):
 
     full_name: str | None = Field(default=None, min_length=1, max_length=255)
     phone: str | None = Field(default=None, max_length=32)
-    role: UserRole | None = None
+    # D218: a login's role is fixed when it is created; there is no role field.
     status: UserStatus | None = None
     # REQ-346: any change needs `current_password` and ends the target's sessions.
     staff_departments: list[StaffDepartment] | None = Field(default=None, max_length=5)

@@ -179,21 +179,14 @@ export default async function DriverPage({
     : undefined;
   const personPending =
     reviewable && person?.status === "pending_review" && person.bank_account_verified;
-  const now = new Date();
-  const unapprovedCars = new Set(
-    (documents?.vehicles ?? [])
-      .filter(
-        (stage) =>
-          stage.vehicle_id &&
-          stage.submission_id &&
-          !(
-            stage.status === "approved" &&
-            stage.valid_until &&
-            Date.parse(stage.valid_until) > now.getTime()
-          ),
+  // Cars whose documents wait for Compliance, as on Cars; unknown when the documents can't be read.
+  const carsInReview = documents
+    ? new Set(
+        (reviewable ? (documents.vehicles ?? []) : [])
+          .filter((stage) => stage.status === "pending_review" && stage.vehicle_id)
+          .map((stage) => stage.vehicle_id!),
       )
-      .map((stage) => stage.vehicle_id!),
-  );
+    : undefined;
   const { primary, more } = driverActions((cap) => access.can(cap), {
     onboardingStatus: driver.onboarding_status,
     loginStatus: driver.login_status,
@@ -424,11 +417,7 @@ export default async function DriverPage({
           here={here}
           canManage={access.can("drivers.manage")}
           addCar={more.includes("add_car")}
-          restorable={(car) =>
-            // The server restores a car only for a driver with no application, and never one
-            // whose latest documents are not currently approved.
-            !driver.application_id && !unapprovedCars.has(car)
-          }
+          carsInReview={carsInReview}
           userId={driver.user_id}
         />
       ) : tab === "jobs" ? (
@@ -692,7 +681,7 @@ async function CarsTab({
   here,
   canManage,
   addCar,
-  restorable,
+  carsInReview,
   userId,
 }: {
   api: Api;
@@ -701,8 +690,8 @@ async function CarsTab({
   here: string;
   canManage: boolean;
   addCar: boolean;
-  /** Whether the server would make this car active again. */
-  restorable: (carId: string) => boolean;
+  /** Pending cars ready for Compliance; the others wait for documents. */
+  carsInReview: Set<string> | undefined;
   userId: string;
 }) {
   const page = await api
@@ -728,7 +717,7 @@ async function CarsTab({
     });
     if (car.status === "active")
       return [change("suspended", "Suspend", true), change("inactive", "Retire")];
-    if ((car.status === "suspended" || car.status === "inactive") && restorable(car.id))
+    if (car.status === "suspended" || car.status === "inactive")
       return [change("active", "Restore")];
     return [];
   };
@@ -777,7 +766,12 @@ async function CarsTab({
                 key: "status",
                 header: "Status",
                 phone: "amount" as const,
-                cell: (car) => look(CAR, car.status),
+                cell: (car) =>
+                  car.status === "pending" && carsInReview && !carsInReview.has(car.id) ? (
+                    <Chip>Waiting for documents</Chip>
+                  ) : (
+                    look(CAR, car.status)
+                  ),
               },
               {
                 key: "until",

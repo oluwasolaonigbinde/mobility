@@ -217,7 +217,7 @@ This one table lists persisted names and human-written fields, including frozen 
 | `campaigns.name` | Aster Vale Foods — Wuse Deliveries<br>Beryl Lane Grocers — Market Routes<br>Cedar Bay Furnishings — Wuse Showroom<br>Copper Finch Bakery — Weekend Orders<br>Dove Crescent Laundry — Home Collection<br>Dove Crescent Laundry — Asokoro Collection<br>Juniper Court Pharmacy — Garki Opening<br>Linden Harbour Clothing — Wuse Commute<br>Mango Grove Interiors — Maitama Collection<br>Marula Kitchens — Garki Office Lunch<br>Marula Kitchens — Wuse Office Lunch<br>Marula Kitchens — Wuse II Lunch Deliveries<br>Marula Kitchens — Wuse Lunch Routes<br>Marula Kitchens — Jabi Lunch Collection<br>Marula Kitchens — Maitama Office Lunch<br>Marula Kitchens — Wuse Lunch Rush<br>Marula Kitchens — Wuse Weekend Catering<br>Marula Kitchens — Wuse II Weekend Lunch<br>Oriole Books — Wuse Reading Week<br>Oriole Books — Wuse II Book Fair<br>Sable Ridge Travel — Jabi Travel Enquiries |
 | `commercial_quotation_revisions.line_items[].description` | Vehicle advertising on the agreed routes |
 | `commercial_quotation_revisions.payment_terms.notes` | Payment before printing and installation. |
-| `commercial_quote_requests.request_details.notes` | Please quote for the Wuse II book fair weekend.<br>Please quote for weekday visibility around the selected areas.<br>Please quote for weekend lunch deliveries around Wuse II. |
+| `commercial_quote_requests.request_details.notes` | Please quote for weekday visibility around the selected areas.<br>Please quote for weekend bread orders around Wuse II. |
 | `commercial_terms.line_items[].description` | Vehicle advertising on the agreed routes |
 | `commercial_terms.payment_terms.notes` | Payment before printing and installation. |
 | `complaint_messages.body` | Can the cars cover Aminu Kano Crescent before lunch?<br>Could you send the invoice with our Wuse office address?<br>My Tuesday trip ended near Wuse II but the earnings are still pending.<br>Please cancel the Asokoro launch until the new branch is ready.<br>Please cancel the collection campaign; the van delivery has been delayed.<br>Please cancel this campaign; our shop refit starts next week.<br>Please visit the Wuse office tomorrow morning for a replacement.<br>The app stopped recording after I left the fuel station.<br>The campaign has been cancelled.<br>The corrected panel is fitted and the photos are attached.<br>The lunch menu on the back panel needs the new phone number.<br>The rear sticker is lifting at the left corner.<br>Yes, the morning route includes Aminu Kano Crescent.<br>Your route has been checked and the missing section has been corrected. |
@@ -242,7 +242,7 @@ This one table lists persisted names and human-written fields, including frozen 
 | `invoice_issuer_profiles.invoice_wording` | Vehicle advertising |
 | `invoice_issuer_profiles.legal_name` | Terrax Media Company Ltd |
 | `invoice_issuer_profiles.registered_address` | 73 Lome Crescent, Wuse Zone 7, Abuja |
-| `invoices.customer_snapshot.name` | Aster Vale Foods<br>Beryl Lane Grocers<br>Cedar Bay Furnishings<br>Copper Finch Bakery<br>Dove Crescent Laundry<br>Juniper Court Pharmacy<br>Linden Harbour Clothing<br>Mango Grove Interiors<br>Marula Kitchens<br>Oriole Books |
+| `invoices.customer_snapshot.name` | Aster Vale Foods<br>Beryl Lane Grocers<br>Cedar Bay Furnishings<br>Dove Crescent Laundry<br>Linden Harbour Clothing<br>Marula Kitchens<br>Oriole Books |
 | `invoices.issuer_snapshot.bank_account_name` | Terrax Media Company Ltd |
 | `invoices.issuer_snapshot.bank_name` | Moniepoint |
 | `invoices.issuer_snapshot.legal_name` | Terrax Media Company Ltd |
@@ -251,7 +251,7 @@ This one table lists persisted names and human-written fields, including frozen 
 | `manual_driver_contact_tasks.purpose` | Arrange an installation visit |
 | `notifications.payload.campaign_name` | Marula Kitchens — Wuse Lunch Routes |
 | `payment_receipts.evidence_reference` | Transfer advice received by Finance. |
-| `payment_receipts.payer_name` | Aster Vale Foods<br>Beryl Lane Grocers<br>Cedar Bay Furnishings<br>Copper Finch Bakery<br>Dove Crescent Laundry<br>Linden Harbour Clothing<br>Marula Kitchens<br>Oriole Books |
+| `payment_receipts.payer_name` | Aster Vale Foods<br>Beryl Lane Grocers<br>Cedar Bay Furnishings<br>Dove Crescent Laundry<br>Linden Harbour Clothing<br>Marula Kitchens<br>Oriole Books |
 | `payout_automatic_controls.reason` | Finance has checked the bank advice; transfers can continue. |
 | `payout_submission_intents.provider_name` | fake |
 | `quarantined_ping_batches.resolution_note` | The upload matches the route recorded that morning.<br>The upload repeats a point already recorded on this route. |

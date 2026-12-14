@@ -18,6 +18,7 @@ from app.models.billing import (
     QuoteRequestSource,
     ReceiptMethod,
 )
+from app.models.campaign import CampaignStatus
 from app.models.organization import AdvertiserOrganization
 from app.models.user import UserRole
 from app.schemas.billing import IssuerProfileCreate
@@ -48,7 +49,10 @@ def _fixture(db_sessionmaker):
     )
     organization, _ = create_test_organization(db_sessionmaker, owner_user_id=owner.id)
     campaign = create_test_campaign(
-        db_sessionmaker, organization_id=organization.id, created_by_user_id=admin.id
+        db_sessionmaker,
+        organization_id=organization.id,
+        created_by_user_id=admin.id,
+        campaign_status=CampaignStatus.APPROVED,
     )
     return admin, owner, organization, campaign
 
@@ -673,6 +677,7 @@ def test_commercial_validation_paths_fail_closed(db_sessionmaker, settings) -> N
         db_sessionmaker,
         organization_id=organization.id,
         created_by_user_id=admin.id,
+        campaign_status=CampaignStatus.APPROVED,
         name="Externally agreed campaign",
     )
     line = {"code": "MEDIA", "description": "Campaign", "kind": "media", "amount": "1.00"}

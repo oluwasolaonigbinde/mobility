@@ -23114,16 +23114,6 @@
             ],
             "title": "Phone"
           },
-          "role": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/UserRole"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
           "staff_departments": {
             "anyOf": [
               {

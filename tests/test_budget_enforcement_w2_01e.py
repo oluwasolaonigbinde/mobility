@@ -3,7 +3,12 @@ from datetime import UTC, datetime
 from decimal import Decimal
 
 import pytest
-from conftest import create_test_campaign, create_test_organization, create_test_user
+from conftest import (
+    approve_campaign_for_quotation,
+    create_test_campaign,
+    create_test_organization,
+    create_test_user,
+)
 from invoice_helpers import issue_test_invoice
 from sqlalchemy import func, select
 
@@ -41,6 +46,7 @@ from app.services.billing.receipts import (
 async def accepted_terms(
     session, *, campaign, admin, owner, line_items=None, tax_rate="0", quote_reference="BUDGET-Q1"
 ):
+    await approve_campaign_for_quotation(session, campaign.id)
     request = await request_custom_quote(
         session,
         campaign_id=campaign.id,

@@ -270,41 +270,6 @@ def test_replacement_cash_after_a_reversal_and_a_lower_invoice_clears_to_fund(
     assert to_fund() == []
 
 
-def test_a_rejected_campaign_is_not_due_an_invoice(db_client, db_sessionmaker, settings):
-    """Controller ruling 9: `to_invoice` leaves out rejected campaigns as well
-    as cancelled ones, and one-step Issue refuses them with the same rule."""
-    from app.models.campaign import Campaign
-
-    admin, owner, organization, campaign = _commercial_fixture(db_sessionmaker)
-
-    async def setup():
-        async with db_sessionmaker() as session:
-            await _accepted_terms(
-                session,
-                campaign=campaign,
-                admin=admin,
-                owner=owner,
-                reference="FINANCE-REJECTED",
-                amount="100.00",
-            )
-            await _issuer(session, admin, IssuerVerificationStatus.SYNTHETIC, REFERENCE, settings)
-            (await session.get(Campaign, campaign.id)).status = "rejected"
-            await session.commit()
-
-    asyncio.run(setup())
-    settings.invoice_issuer_external_input_reference = REFERENCE
-    headers = auth_headers(db_client, admin.email)
-    listed = db_client.get(
-        "/api/v1/admin/money-queues",
-        headers=headers,
-        params={"queue": "to_invoice", "organization_id": str(organization.id)},
-    )
-    assert listed.status_code == 200 and listed.json()["total"] == 0
-    refused = db_client.post(f"/api/v1/admin/campaigns/{campaign.id}/invoice", headers=headers)
-    assert refused.status_code == 409
-    assert refused.json()["error"]["code"] == "INVOICE_NOT_DUE"
-
-
 def test_lists_filter_search_and_follow_a_cancelled_part_paid_campaign(
     db_sessionmaker, monkeypatch
 ):

@@ -86,13 +86,16 @@ def create_trip_ready_graph(
         role=UserRole.ADVERTISER,
     )
     organization, _ = create_test_organization(db_sessionmaker, owner_user_id=advertiser.id)
+    # D220: a finished campaign takes no quotation, so a campaign meant to have
+    # ended gets its money terms while still open, then ends (below).
+    ended = with_financial_authority and end_at is not None and end_at <= datetime.now(UTC)
     campaign = create_test_campaign(
         db_sessionmaker,
         organization_id=organization.id,
         created_by_user_id=advertiser.id,
         campaign_status=campaign_status,
         start_at=start_at,
-        end_at=end_at,
+        end_at=FUTURE if ended else end_at,
     )
     driver = create_test_user(
         db_sessionmaker,
@@ -161,7 +164,7 @@ def create_trip_ready_graph(
                     exclusion_zone_geometry_wkts=[],
                     stationary_policy_marker="d39-stop-5min-v1",
                     campaign_window_start_at=campaign.start_at or PAST,
-                    campaign_window_end_at=campaign.end_at or FUTURE,
+                    campaign_window_end_at=end_at or FUTURE,
                     campaign_window_frozen=True,
                     bound_at=datetime.now(UTC),
                 )
@@ -235,6 +238,16 @@ def create_trip_ready_graph(
             daily_rate_naira="1.00",
         )
         asyncio.run(add_financial_authority(payout_revision))
+    if ended:
+
+        async def end_campaign() -> None:
+            async with db_sessionmaker() as session:
+                stored = await session.get(Campaign, campaign.id)
+                stored.end_at = end_at
+                await session.commit()
+
+        asyncio.run(end_campaign())
+        campaign.end_at = end_at
     return admin, campaign, driver, profile, vehicle, assignment
 
 

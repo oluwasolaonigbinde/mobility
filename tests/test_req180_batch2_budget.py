@@ -250,7 +250,7 @@ def test_enforcement_rechecks_new_scheduling_and_ignores_stored_daily_budgets(
     db_sessionmaker, settings
 ):
     admin, owner, organization, campaign = actors(db_sessionmaker)
-    draft = create_test_campaign(
+    create_test_campaign(
         db_sessionmaker,
         organization_id=organization.id,
         created_by_user_id=admin.id,
@@ -289,18 +289,19 @@ def test_enforcement_rechecks_new_scheduling_and_ignores_stored_daily_budgets(
             row = await session.get(Campaign, campaign.id)
             row.status = "draft"
             await session.flush()
+            # D210: a draft cannot run, so it is not evaluated at all.
             before = await budget.enforce_campaign_budget(session, campaign_id=campaign.id)
-            assert before.state == "pause_threshold" and before.pause_applied is False
+            assert before is None and await budget_notices(session) == 0
             row.status = "approved"
             # The sweep works in its own transactions: save the set-up first,
             # then read the campaign back after it.
             await session.commit()
             evaluations = await budget.sweep_campaign_budgets(db_sessionmaker)
             await session.refresh(row)
-            # A daily-only draft has no enforced budget and is not swept.
-            assert {item.campaign_id for item in evaluations} == {campaign.id, tiny.id, draft.id}
+            # Drafts (D210), including a daily-only one, are not swept.
+            assert {item.campaign_id for item in evaluations} == {campaign.id, tiny.id}
             after = next(item for item in evaluations if item.campaign_id == campaign.id)
-            assert before.pause_applied is False and after.pause_applied is True
+            assert after.state == "pause_threshold" and after.pause_applied is True
             assert row.status == "paused"
             assert all(
                 item.state == "within_budget"

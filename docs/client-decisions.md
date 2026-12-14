@@ -195,7 +195,7 @@ the department that owns them (to Super Admin when that department has no
 active member); budget warnings go to all staff.
 A department change needs the Super Admin's password and signs the person out
 everywhere. The last active Super Admin can't be removed or suspended
-(D181). A staff member can't suspend, disable or change the role or departments
+(D181). A staff member can't suspend, disable or change the departments
 of their own login; another Super Admin must do it (D171, D181).
 The Compliance and Operations demo logins hold those departments; the other
 demo logins stay Super Admin until their workspaces are built (D182). The two
@@ -223,8 +223,9 @@ login, confirming with their own password; the person is signed out everywhere
 and must choose their own password at the next sign-in. It is not offered on
 the Super Admin's own login, on a login that is not active, or on a driver or
 advertiser login (D189, REQ-365).
-A company or driver login can't be turned into a staff login; staff logins
-are created as staff (owner, 12 Dec 2026; D200, REQ-380).
+A login's role is set when it is created and can't be changed. A person who
+needs a different kind of access gets a new login, with a different email
+address (owner, 13 Dec 2026; D218, REQ-392).
 
 The Finance and Customer Service demo logins hold those departments (D183);
 no demo login is Super Admin only because its workspace was not built. Every
@@ -233,6 +234,7 @@ payments received and the company record with its login email; only the
 owning department acts (D183).
 
 **History:**
+- **2026-12-13** — Owner (answers to the pre-production audit decision list, D218 / REQ-392): a login's role can't be changed at all; the user-edit call has no role field. Previously only a company or driver login was refused (D200), so a direct API call by a Super Admin could still turn a login with neither into a staff login; no screen offered it.
 - **2026-12-12** — Owner (pre-production audit, D200 / REQ-380): the server refuses turning a login with a company link or a driver record into a staff login. Previously a direct API call by a Super Admin could do it, leaving the company link or driver record on a staff login; no screen offered it. Built in `a498d5cc`.
 - **2026-12-08** — Owner (REQ-365, D189): a Super Admin can set a temporary password on another active staff login. Previously a staff member who forgot their password had only the emailed reset link, which does not work while email is not connected, and nobody could reset it for them. Built in `0c8e3cb7`.
 - **2026-12-04** — Owner, 4 Dec 2026, after testing the preview on a phone (REQ-354, D185): staff can no longer send an invite while the one already sent is still valid. Previously "Send invite" stayed under More while an invite waited, and sending again replaced it. Built in `4ffc0114`.
@@ -257,9 +259,15 @@ campaign keeps an unchangeable copy of its quotation (Q1, D18). Prices such as
 the service fee, printing, installation, permits and design are entered per
 campaign by Terrax. An advertiser's open quote request shows in the staff
 Work queue and links to the campaign's money section, which shows the
-advertiser's note (Owner, 18 Nov 2026; D167 / REQ-331).
+advertiser's note (Owner, 18 Nov 2026; D167 / REQ-331). A quotation can be
+requested (also by staff for the company), recorded and accepted only once
+Terrax has approved the campaign, and only while it is approved, running or
+paused and has not finished; the staff queue of quotations to send follows the
+same rule. Invoices and payments come only from an accepted quotation, so they
+too follow approval (Owner, 13 Dec 2026; D220 / REQ-394).
 
 **History:**
+- **2026-12-13** — Owner (D220 / REQ-394): quotations follow staff approval of the campaign. Previously an advertiser could request, accept and pay a quotation while the campaign was a draft or awaiting review, and a waiting quotation could still be accepted on a cancelled or finished campaign.
 - **2026-11-18** — Owner (D167 / REQ-331): open quote requests appear in the staff Work queue. Previously they showed only on the admin billing page, and the advertiser's note was not displayed there.
 - **2026-08-14** — Client confirmed custom quotations (Q1, D18).
 - **2026-09-24** — Client supplied sample figures (10 % service charge, printing and installation ₦100,000, AMAC permit ₦100,000, optional APCON ₦50,000, optional ads ₦300,000/month, optional design ₦70,000, professional services ₦700,000; sample total ₦1,000,000). Treated as Terrax's own quotation inputs, not a price list (client answers item 2).
@@ -284,6 +292,20 @@ reference (D85, REQ-173).
 Permanent payment terms or checkout-binding mismatches stop automatic retries
 and remain visible to operators; temporary failures still recover. This changes
 no payment amount or allocation authority (D133, REQ-241).
+An advertiser who leaves an online payment unfinished can press Pay again:
+Cardvert asks Paystack about the earlier attempt and, if it was abandoned or
+failed, closes it and opens a new one for the amount owing now. If the earlier
+attempt was in fact paid, that payment is applied instead; while a payment is
+still in progress, or Paystack cannot answer, no new one is opened. A checkout
+that never reached Paystack is replaced when the amount owing has changed. A
+confirmed payment is never turned back into a failed one. If both an old and a
+new attempt are paid, both payments are recorded and the invoice is credited
+only up to what it owes (owner, 13 Dec 2026; D208 / REQ-389).
+A payment update that still fails after 20 tries stops being retried, and
+Finance sees the alert "An online payment could not be applied. The money has
+arrived but is not on the invoice yet. Tell the developer. Do not ask the
+company to pay again." A developer fixes the cause and runs it again with a
+server command (owner, 13 Dec 2026; D209 / REQ-389).
 
 Money can be recorded only against an issued invoice (owner, 27–29 October
 2026, D139 / REQ-255). Draft invoices reject allocation with
@@ -320,11 +342,19 @@ support/dispute email, [REQ-027](requests.md), [REQ-035](requests.md).
 admin approves it per campaign with an amount and a due date; there is no
 company-wide cap. Drivers are paid for work they have done even if the company
 never pays, so Terrax carries that loss, and the campaign takes no new work
-once the due date passes unpaid. One admin may record and approve credit, and
+once the due date passes unpaid. A campaign whose invoice is paid in full
+keeps running past the due date; if a payment is later reversed or a debit
+note raises the invoice above what was paid, it stops again until it is paid
+or Finance approves credit again (owner, 13 Dec 2026; D207 / REQ-389). Paying
+in full never stands in for approved credit: a credit campaign with no
+credit approved still waits in "Funding to approve". One admin may record and approve credit, and
 the person recorded as approving it is always the admin who records it
 (owner, 12 Dec 2026; D198 / REQ-380).
 
 **History:**
+- **2026-12-13** — Owner (D209 / REQ-389): a payment update that keeps failing stops after 20 tries, raises a Finance alert and is resumed by a server command. Previously it was retried every five minutes without limit, and 100 such updates would have stopped newer ones from being reached.
+- **2026-12-13** — Owner (D208 / REQ-389): an abandoned online checkout is replaced by a new one after Paystack is asked about it. Previously a checkout left unfinished stayed open for ever: Pay returned the old link at the same amount and refused with "already active" once the amount owing changed, so only bank transfer still worked. A failed answer could also overwrite a payment already confirmed.
+- **2026-12-13** — Owner (D207 / REQ-389): a credit campaign whose invoice is paid in full keeps running past its credit due date. Previously every trip, job and production start was refused from the due date, even when the company had paid, until Finance approved credit again with a later date.
 - **2026-12-12** — Owner (pre-production audit, D198 / REQ-380): the approver of company credit is always the signed-in admin who records it. Previously a direct API call could name any other admin with the right to approve funding as the approver; the website always sent the signed-in person. Built in `b9776d1e`.
 - **2026-12-03** — Client, via owner (REQ-346 round 3, D183): recording a transfer takes one amount with a part-payment mark, and recording funding applies the waiting changes. Previously Finance typed the amount received and the expected amount separately, and after funding someone in Operations had to apply each waiting change by hand. Built in `e7627c9e`.
 - **2026-11-17** — Owner kept corporate credit and answered the parked COM-008 questions, confirming the built behaviour (D166 / REQ-328). Previously the credit limit, driver liability and approver separation were open.
@@ -382,6 +412,7 @@ exist.
 **Still open:** [REQ-042](requests.md) accountant's confirmation and [REQ-052](requests.md) someone to check the sample invoice.
 
 **History:**
+- **2026-12-13** — Owner (D220 / REQ-394): review and approval come before the quotation. Previously the advertiser page led a draft through the quotation and payment before "Review and submit".
 - **2026-12-03** — Client, via owner (REQ-346 round 3, D183): the invoice is issued automatically on acceptance (owner's answer of 3 Dec). Previously staff created a draft and then issued it as a second action, and nothing listed the campaigns still waiting for an invoice. Built in `e7627c9e`.
 - **2026-11-17** — Client, relayed by the owner (D165 / REQ-327, answering REQ-041): invoice bank details are Moniepoint 8246017023, Terrax Media Company Ltd. Previously the bank slots stayed blank awaiting OPay details, and the synthetic demo issuer was named OPay.
 - **2026-11-13** — Owner, 13 Nov 2026 (D161 / REQ-314): correction VAT is derived at the invoice rate, and credit notes can't go below confirmed cash. Previously staff typed correction VAT freely; the system checked only that gross = net + VAT. A credit note was capped only at the invoice gross plus debits, so an overpayment could be hidden. Cancellation refundable cash also counted reversed receipts (a defect against RM13). Built in `a16ec79a`.
@@ -408,14 +439,20 @@ Campaigns are fixed price: accepting the quote raises the budget to the agreed
 price when it is lower (a higher budget is kept), and the warnings and pause
 only cover charges beyond the agreed price. The pause fires above 100 %, not at
 it, and a daily budget is stored but does not pause a campaign (D104, REQ-193).
+Warnings and the pause apply only while a campaign can run (approved, active
+or paused, and not past its end); drafts, campaigns awaiting review, and
+rejected, cancelled or finished campaigns send none (owner, 13 Dec 2026;
+D210 / REQ-389).
 Resume requires fresh confirmed funding/budget changes and spend at or below
 every applicable 100% limit; it is never automatic. The client
 also wants fixed costs (printing, installation, permits, design and any other
 quoted fixed line) to count towards the budget together with media, for the
 80 %, 95 % and 100 % levels (REQ-037). This already worked; W1-B added tests
-that prove it. Accepted prices never change. **Current display rule (Owner, 9 Nov 2026; D159 / REQ-310):** Budget remaining counts down evenly by inclusive Nigeria campaign days, in integer minor units, floored to whole currency units on screen. Draft/review/approved/rejected and future or undated campaigns keep the full positive total; active and paused campaigns follow dates; the last day and finished campaigns show zero. Cancelled and budget-paused campaigns show a dash with the budget beneath. Invalid or absent totals show a dash. This is display only: billing and alerts, and REQ-196's open warning rule, do not change. Home sums running campaigns separately per currency and shows remaining / total; malformed or budget-paused included campaigns make that currency unavailable. No total is excluded. **Draft budgets (Owner, 13 Nov 2026; D161 / REQ-314):** once a quote is accepted, a draft campaign's budget can't be lowered below the agreed price or cleared.
+that prove it. Accepted prices never change. **Current display rule (Owner, 9 Nov 2026; D159 / REQ-310):** Budget remaining counts down evenly by inclusive Nigeria campaign days, in integer minor units, floored to whole currency units on screen. Draft/review/approved/rejected and future or undated campaigns keep the full positive total; active and paused campaigns follow dates; the last day and finished campaigns show zero. Cancelled and budget-paused campaigns show a dash with the budget beneath. Invalid or absent totals show a dash. This is display only: billing and alerts, and REQ-196's open warning rule, do not change. Home sums running campaigns separately per currency and shows remaining / total; malformed or budget-paused included campaigns make that currency unavailable. No total is excluded.
 
 **History:**
+- **2026-12-13** — Owner (D220 / REQ-394): the draft budget floor (D161) is removed. A draft can no longer hold an accepted quotation, so the check could never apply.
+- **2026-12-13** — Owner (D210 / REQ-389): budget warnings and the pause apply only to a campaign that can run. Previously the five-minute check warned every company member and all staff for any budgeted campaign whose charges passed the agreed price, including cancelled, rejected and finished ones (after a late debit note), and paused a finished campaign still stored as active.
 - **2026-11-13** — Owner, 13 Nov 2026 (D161 / REQ-314): budget edits below the accepted quote are refused. Previously a draft campaign's budget could be lowered below the agreed price after acceptance. Built in `a16ec79a`.
 - **2026-11-10** - REQ-310 budget display is Built in `0fe8cf9d`. Owner chose a local commit with no push; full CI has not run (owner-directed D41 departure).
 - **2026-11-09 — Owner, 9 Nov 2026:** D159 replaces the prior display rule: Advertisers see the booked amount against their budget, for example "₦1,128,750 of your ₦1,128,750 budget" (D103). A warning that follows campaign progress needs the client's rule for how spend builds up (REQ-196). Accepted prices never change. Each advertiser campaign shows **Booked** against its budget rather than driver pay (D103/REQ-193; screen wording D100/REQ-182): "Booked: ₦X of your ₦Y budget" on the campaign page and "₦X of ₦Y" in its row on the campaigns list. Booked is the figure the total-budget alerts use — confirmed funding before production, the invoice with corrections from production onwards — not a spent-so-far meter. It is never added up across campaigns or currencies, so Home shows only running campaigns and cars on the road. A campaign with only a daily budget shows just "Booked: ₦X". No funding or terms shows ₦0 of ₦Y; missing or failed data shows a quiet dash. Accepting a quotation raises the budget to at least the agreed price; budget emails come only when extra charges go past the agreed price (D104). Booked shows amounts only: no bar, percentage or colour. Owner, 27–29 October 2026 (REQ-253): "keep the amounts and drop the bar and percent". Built in `e9e990c7` on master.
@@ -452,6 +489,10 @@ now is covered. One that no longer fits the campaign is rejected with "The
 campaign changed after this request. Please send a new request." Operations
 can reject a change that is waiting for funding. A cancelled job keeps its full reserved amount until each of its trips has its pay posted or a final outcome of no pay, then only what they earned;
 the rest is free for other work on the campaign.
+
+**Order of a campaign (Owner, 13 Dec 2026; D220 / REQ-394):** the advertiser
+sends the campaign for review, Terrax approves it, and only then is the
+quotation requested, accepted and paid.
 
 **Previous rule (ended 20 October 2026; retained history):** Advertisers create a draft and submit it for admin approval
 (Q6). A campaign can be submitted only with start and end dates, a total budget
@@ -502,8 +543,10 @@ a linked request receives a fixed reply atomically and is not auto-resolved.
 - If a refund was already sent from a payment that is later found not to have
   arrived, the advertiser is shown as owing that refund back. Staff recover it
   outside Cardvert.
-- After a cancellation where the advertiser is owed a refund or nothing was
-  paid, Cardvert refuses further payments on that campaign. A late online payment
+- After a cancellation where the advertiser is owed a refund, or where
+  nothing is held and production never started, the invoice closes with
+  nothing owed and Cardvert refuses further payments on that campaign
+  (owner, 13 Dec 2026; D206 / REQ-389). A late online payment
   is kept unassigned and shown to staff, who return it outside Cardvert and then
   mark it returned. After a cancellation once work had
   started, or on corporate credit, the advertiser can still see and pay any
@@ -522,6 +565,7 @@ C1). Money an advertiser paid on a prepaid campaign that is cancelled before it 
 records a refund from the campaign's Money tab in one step.
 
 **History:**
+- **2026-12-13** — Owner (D206 / REQ-389): the invoice of a prepaid campaign cancelled with nothing held and production never started closes with nothing owed, including when every payment was reversed first. Previously it stayed owing and payable whenever a quotation had been accepted.
 - **2026-12-03** — Client, via owner (REQ-346 round 3, D183): Operations decides a cancellation request, with Keep running as the second answer, and cancelling answers every open request. Previously the request sat in Customer Service's inbox, staff cancelled from the request thread with one linked request that was not closed, refunds still due appeared in no list, and a part payment on a campaign never paid in full was recorded as not refundable on cancellation, which left it in no list. Built in `e7627c9e`.
 - **2026-11-15** — Owner, 15 Nov 2026 (D164 / REQ-325): reversals now record whether the money is being returned or never arrived. Previously every reversal looked the same, so a bounce after a cancellation still left the frozen refund due and staff could record a refund of money never received. Cancelled campaigns could also take new payments. Built in `6299ef5f`, with review fixes in `ab68f4a0`, `c2b3693a` and `ed719ef3`.
 - **2026-11-03** — Plain-language preview instruction replaces the version-1 earlier-start consent with `advertiser-expedited-v2` and a new exact-wording hash (D153, REQ-288). The previous wording requested expedited production and described refund eligibility ending when it actually starts. The trigger remains actual production start; no migration or existing receipt rewrite.
@@ -590,6 +634,11 @@ staff-created driver login of D62). Nobody becomes approved without passing
 the checks. A car with no submission waits on the driver, not on Compliance.
 Renewals appear in Compliance's Reviews.
 
+**Restoring a car (owner, 13 December 2026, REQ-392, D219):** Staff can
+restore a suspended or retired car from Cars or the driver's record. It
+returns to Active when its documents are currently approved, otherwise to
+Waiting for documents.
+
 **Still open:** [REQ-352](requests.md) what a finally rejected applicant is told.
 
 **Bank verification update (D89, REQ-187, 18 October):** When automatic account-name
@@ -633,6 +682,7 @@ staff review. Work remains blocked until the current reviews pass. Unknown
 renewal periods stay unset (D69, REQ-137). Mark expired retains the recorded outcomes, dates and review history. Actually expired driver or vehicle documents require new clean uploads and audited current approval before work resumes; accepted retained documents remain reusable (D76, REQ-152).
 
 **History:**
+- **2026-12-13** — Owner (answers to the pre-production audit decision list, REQ-392, D219): staff can restore a suspended or retired car of any driver; the car's documents decide whether it returns to Active or waits for documents. Previously a suspended or retired car of a driver who applied could never be restored (D187's screen rule, matching the server).
 - **2026-12-02** — Client, via owner (REQ-346 round 2, D182): staff adding a driver now starts an application for them. Previously staff created a driver login with a temporary password and attached a profile on `/admin/drivers/new` (D62, REQ-112); the real-stack walk showed such a driver either became Available with no checks or could not submit first documents. Built in `fe9fc1e3`.
 - **2026-12-02** — Client, via owner (REQ-346 round 2, D182): the set-up link goes out on approval, the car approval end date comes from the recorded document expiry dates, and suspension applies to approved drivers only. Previously a staff member sent the set-up link as a separate step (D28), the reviewer always chose the car's end date (D31), a suspended applicant could not be restored, and renewals appeared in no queue. Built in `fe9fc1e3`.
 - **2026-11-04** - REQ-277: review-email access rotation is Built in `65a856e8`; replaced/expired-link decision-mail fallback is Built in `10e006fb`. REQ-299 terminal car queue correction is Built in `919c52fd`; REQ-300 presentation and one reviewable seeded car are Built in `c5b784cf`; REQ-301 activation guard is Built in `5d477924`; REQ-302 current unexpired snapshot authority, Profile recovery and scoped staff/driver wording are Built in `ac5fbb8e`. REQ-303 plain bank-check messages and intended-authority CI assertions are Built in `8eff5c0f`.
@@ -1182,13 +1232,14 @@ serves the homepage mock-ups until the client picks one.
 
 ### Legal, privacy and retention
 
-**Current rule:** D110 removes unrequested DSR workflow/no-op disclosure purge; staff handle requests manually pending legal rules. Company isolation, audited access and three-car rule stay. D119 fixes KYC retention at six months (client item 17, owner confirmed 20 October), so purge runs. Owner-approved 20 October 2026, REQ-210–218; implemented locally. See the REQ-210 verification receipt; full CI and merge remain pending.
+**Current rule:** D110 removes unrequested DSR workflow/no-op disclosure purge; staff handle requests manually pending legal rules. Company isolation, audited access and three-car rule stay. D119 fixes KYC retention at six months (client item 17, owner confirmed 20 October), so purge runs. The six months run from the day a submission was rejected or its approval really ended, never from upload; files a current approval or another record still uses are kept, and every queued deletion is checked again just before it runs (D215). Owner-approved 20 October 2026, REQ-210–218; implemented locally. See the REQ-210 verification receipt; full CI and merge remain pending.
 
 **Previous rule (ended 20 October 2026; retained history):** Built GPS, ID collection, results and reports are accessible during development without legal approval switches; tenant isolation, aggregation limits and query recording remain, and legal/privacy plus overlap/differencing protections must be restored before real users (D56, REQ-072/089). For driver-application and vehicle-document review, the View click is the staff acknowledgment; each read keeps its application or vehicle purpose-scoped audit and one-minute/leave-page hiding, and NIN has its separate reveal (D58, REQ-105). Complete canonical UUID whole tokens are never phone numbers in any audit field or free text; phones beside them, broken/partial UUIDs and sensitive fields retain redaction (D61, REQ-111, superseding D60).
 
 **Still open:** [REQ-031](requests.md) lawyer's name, [REQ-032](requests.md) legal pack.
 
 **History:**
+- **2026-12-13** — Owner (pre-production audit, D215 / REQ-391): the six-month KYC retention period runs from rejection or the approval's real end date. Previously it ran from upload, so a car approved for twelve months lost its documents the morning after its approval lapsed, and anything rejected more than six months after upload lost its files at once.
 - **2026-10-20** — D110 replaces the in-app DSR workflow with manual staff handling and removes the no-op history purge. D119 fixes terminal KYC retention at six calendar months with current-reference protection and deletion evidence. Built locally in `c848e5c0` (REQ-211/218); final privacy review and merge pending. The legal pack remains open.
 - **2026-10-05 (superseding decision)** — Owner replaced D60's field-specific exception with one whole-token UUID phone-classification rule after a payout audit approver ID was scrubbed. Real phones and sensitive fields remain redacted; privacy/security and money review are required (D61, REQ-111). Built in `1f91b8a`.
 - **2026-10-05** — Owner approved exact whole-field stored-file review UUID preservation after phone redaction was shown to corrupt valid review evidence. No broader UUID exemption or phone disclosure is permitted (D60, REQ-109). Built in `69655e2`; replaced by `1f91b8a` under D61.
@@ -1230,8 +1281,10 @@ The API image defaults to two configurable workers (D45).
 - Drivers' assignment screens receive no staff notes or staff IDs.
 - Advertisers' review history, change requests and quote requests carry no staff IDs (owner, 12 Dec 2026; D199 / REQ-380).
 - The anonymous application-status-by-reference page no longer exists.
+- Website driver applications are limited per visitor (owner, 13 Dec 2026; D216 / REQ-391).
 
 **History:**
+- **2026-12-13** — Owner (pre-production audit, D216 / REQ-391): the ten-an-hour limit on website driver applications, link requests and bank checks counts each visitor's address. Previously every website visitor shared one count, so ten form posts an hour from anyone closed website sign-up for everyone. The three-an-hour limit per email and the sign-in limits are unchanged.
 - **2026-12-13** — Owner (pre-production audit, D162 / REQ-385): drivers' installation-photo history now follows D162. Previously a photo set that staff submitted for a driver showed the driver the staff user id, the staff device id and the set's notes data; drivers now receive none of these, and staff reads are unchanged. No screen showed them. Built in `9ee5a4ec`.
 - **2026-12-12** — Owner (pre-production audit, D199 / REQ-380): advertiser responses no longer carry staff user ids. Previously an advertiser's campaign and artwork review history named the staff login that approved or rejected, its change requests named the staff reviewer, and a quote request recorded by staff named that staff login. No screen showed them. Built in `56c0d491`.
 - **2026-11-13** — Owner, 13 Nov 2026 (D162–D163 / REQ-315–316, audit findings 4, 5, 8, 9, 10, N5, N9, N10). Previously only admins needed active status, so invited drivers with a password could work. Reset and account-setup tokens travelled in the query string. A public reference URL returned the masked NIN. Drivers received staff assignment notes and metadata. BFF path ids and error-banner text were passed through unchecked. Built in `a16ec79a` (REQ-315), `3de1959f` and `7363e7d0` (REQ-316).

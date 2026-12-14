@@ -13,6 +13,7 @@ from app.models.billing import (
     CampaignLiabilityReservation,
     CommercialTerms,
     PaymentClass,
+    ProductionStart,
     ReceiptAllocation,
 )
 from app.models.campaign import Campaign, CampaignStatus
@@ -69,6 +70,16 @@ async def _cash_held_for_terms(
     """
     allocations = await _active_cash_allocations(session, commercial_terms_id)
     return sum((Decimal(item.amount) for item in allocations), Decimal("0.00")), allocations
+
+
+async def _production_started(session: AsyncSession, campaign_id: UUID) -> bool:
+    """Read directly: `_refund_window` hides a waiver start that was never fully funded."""
+    return (
+        await session.scalar(
+            select(ProductionStart.id).where(ProductionStart.campaign_id == campaign_id)
+        )
+        is not None
+    )
 
 
 async def _lock_cancellation_campaign(
@@ -180,6 +191,9 @@ async def request_campaign_cancellation(
             disposition = CampaignCancellationDisposition.CASH_REFUND_DUE
             refundable_amount = remaining_cash
             counted_allocations = held_allocations
+        elif remaining_cash == 0 and not await _production_started(session, campaign_id):
+            # D206: nothing held and no work begun, so nothing is owed; the invoice closes.
+            disposition = CampaignCancellationDisposition.NO_SETTLEMENT
         else:
             disposition = CampaignCancellationDisposition.CASH_REFUND_NOT_DUE
 

@@ -52,6 +52,7 @@ def test_openapi_schema_generates(client) -> None:
         == 512
     )
     user_update = components["UserUpdate"]
+    assert "role" not in user_update["properties"]  # D218: a login's role is fixed
     assert "current_password" in user_update["properties"]
     assert user_update["properties"]["current_password"]["writeOnly"] is True
     assert "current_password" not in user_update.get("required", [])

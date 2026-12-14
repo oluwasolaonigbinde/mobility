@@ -187,6 +187,15 @@ export default async function CampaignDetailPage({
         label: "Add your artwork",
         href: `/advertiser/campaigns/new?campaignId=${campaignId}`,
       };
+    else if (editable && creativeItems.some((item) => ["draft", "rejected"].includes(item.status)))
+      next = {
+        label: "Add or update artwork",
+        href: `/advertiser/campaigns/new?campaignId=${campaignId}`,
+      };
+    else if (editable) next = { label: "Review and submit", href: `${base}?manage=review#manage` };
+    // D220: the quotation and payment come once Terrax Media has approved the campaign.
+    else if (campaign.status !== "approved")
+      next = { label: "View campaign details", href: `${base}?details=quotation#quotation` };
     else if (!commercial.data.terms && commercial.data.revisions?.length)
       next = {
         label: "Review your quotation",
@@ -207,7 +216,6 @@ export default async function CampaignDetailPage({
         label: "Pay invoice",
         href: `/advertiser/billing/${campaignId}/invoices/${invoice.id}`,
       };
-    else if (editable) next = { label: "Review and submit", href: `${base}?manage=review#manage` };
     else next = { label: "View campaign details", href: `${base}?details=quotation#quotation` };
   }
   if (artworkLocked && next.href.startsWith("/advertiser/campaigns/new"))
@@ -232,7 +240,11 @@ export default async function CampaignDetailPage({
             <p className="mt-4 text-sm text-[#e4f0df]">
               {campaign.status === "paused"
                 ? pauseSentences[campaign.pause_kind ?? "unknown"]
-                : sentences[campaign.status]}
+                : campaign.status === "approved" &&
+                    commercial.available &&
+                    !commercial.data.quote_request
+                  ? "Your campaign is approved. Request your quotation to continue."
+                  : sentences[campaign.status]}
             </p>
           ) : null}
           <Link href={next.href} className="brand-action mt-5">
@@ -339,7 +351,7 @@ export default async function CampaignDetailPage({
               {commercial.available ? (
                 <CommercialPanel
                   campaignId={campaign.id}
-                  canRequestQuotation={!terminal}
+                  campaignStatus={campaign.status}
                   commercial={commercial.data}
                   error={
                     query.commercial_error

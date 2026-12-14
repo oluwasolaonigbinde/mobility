@@ -1744,7 +1744,8 @@ async def ensure_portal_campaigns(session, *, graph, staff, settings):
                         if state == "rejected"
                         else None,
                     )
-            if state == "draft":
+            # D220: only an approved (or later) campaign takes a quotation and money.
+            if "Copper Finch" in name:
                 from app.models.billing import QuoteRequestSource
                 from app.services.billing.quotes import request_custom_quote
 
@@ -1754,34 +1755,30 @@ async def ensure_portal_campaigns(session, *, graph, staff, settings):
                     campaign_id=campaign.id,
                     source=QuoteRequestSource.IN_PLATFORM,
                     request_details={
-                        "notes": "Please quote for weekend lunch deliveries around Gwarinpa."
-                        if "Marula" in name
-                        else "Please quote for the Utako book fair weekend."
+                        "notes": "Please quote for weekend bread orders around Wuse II."
                     },
                 )
-            else:
+            elif state in {"approved", "cancelled"} and "Garki Office Lunch" not in name:
                 await seed_campaign_financials(
                     session,
                     campaign=campaign,
                     admin=staff[0],
                     advertiser=advertiser,
                     production=False,
-                    funding_fraction=Decimal("1")
-                    if state == "cancelled"
-                    else Decimal("0.5")
-                    if state == "approved"
-                    else Decimal("0"),
+                    funding_fraction=Decimal("1") if state == "cancelled" else Decimal("0.5"),
                     financial_at=now - timedelta(hours=12)
                     if state == "cancelled"
                     else campaign.created_at + timedelta(hours=6),
-                    invoice_status="void" if state == "rejected" else "issued",
                 )
             await _seed_cancelled_campaign(
                 session, graph=graph, staff=staff, campaign=campaign, state=state
             )
     from app.seeds.demo_authority import seed_campaign_financials
 
-    unaccepted = graph.rich.campaigns[3]
+    # An approved campaign whose quotation waits for the advertiser to accept it.
+    unaccepted = await session.scalar(
+        select(Campaign).where(Campaign.name == "Marula Kitchens — Garki Office Lunch")
+    )
     advertiser = await session.get(User, unaccepted.created_by_user_id)
     await seed_campaign_financials(
         session,

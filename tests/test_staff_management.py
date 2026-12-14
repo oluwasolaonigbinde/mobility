@@ -96,14 +96,7 @@ def test_department_change_needs_a_password_check_and_ends_the_staff_sessions(
     assert event.event_metadata["staff_departments_before"] == ["operations"]
     assert event.event_metadata["staff_departments_after"] == ["finance"]
 
-    # A staff login can't become a driver (drivers come only from an
-    # application, REQ-346 re-check 1); a driver can't be given a department.
-    demoted = _patch(
-        db_client, headers, colleague.id, {"role": "driver", "current_password": PASSWORD}
-    )
-    assert demoted.status_code == 409, demoted.text
-    assert demoted.json()["error"]["code"] == "DRIVER_LOGIN_REQUIRES_APPLICATION"
-    assert fetch_user_by_email(db_sessionmaker, colleague.email).staff_departments == ["finance"]
+    # A driver can't be given a department.
     driver = create_test_user(
         db_sessionmaker, email="r1-driver@example.com", password=PASSWORD, role=UserRole.DRIVER
     )
@@ -112,13 +105,12 @@ def test_department_change_needs_a_password_check_and_ends_the_staff_sessions(
     assert given.json()["error"]["code"] == "STAFF_DEPARTMENTS_NOT_ALLOWED"
 
 
-def test_no_one_changes_their_own_status_role_or_departments(db_client, db_sessionmaker):
+def test_no_one_changes_their_own_status_or_departments(db_client, db_sessionmaker):
     owner = create_test_user(db_sessionmaker, email="owner@example.com", password=PASSWORD)
     headers = auth_headers(db_client, owner.email, PASSWORD)
     for body in (
         {"staff_departments": ["finance"], "current_password": PASSWORD},
         {"status": "suspended"},
-        {"role": "driver", "current_password": PASSWORD},
     ):
         response = _patch(db_client, headers, owner.id, body)
         assert response.status_code == 409, body
@@ -183,7 +175,7 @@ def test_the_last_active_super_admin_cannot_be_removed(postgis_db_sessionmaker) 
     only = create_test_user(postgis_db_sessionmaker, email="only@example.com")
 
     async def scenario() -> None:
-        # Without an actor only a status change is possible (department and role
+        # Without an actor only a status change is possible (department
         # changes need a password check); through the API the actor is always a
         # Super Admin who cannot change their own login.
         for change in (
