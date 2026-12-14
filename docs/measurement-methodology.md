@@ -14,7 +14,9 @@ machine-checkable source is `docs/measurement-methodology.json`.
   movement. It never proves a person saw an advert.
 - The internal `estimated_impressions` field is displayed as **Modelled
   potential contacts**. It is a formula output, not verified views, unique
-  reach, an audience, attribution, or people exposed.
+  reach, an audience, attribution, or people exposed. Its time-of-day factor
+  uses the Nigeria-time (Africa/Lagos) hour of the trip's start: night (21:00
+  to 04:59) weighs 0.7, other hours 1.0 (`impressions_v2`, D213).
 - **Target-area coverage** is a geographic measure. Its build-time candidate is
   the share of immutable approved target-zone area intersected by
   disclosure-cleared fixed cells containing qualifying movement evidence. The

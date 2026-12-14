@@ -50,7 +50,8 @@ export const MONEY_REFUSALS: Record<string, string> = {
   INVALID_INVOICE_CORRECTION: "Enter an amount above zero.",
   QUOTATION_ALREADY_ACCEPTED: "The advertiser already accepted a quotation.",
   COMMERCIAL_TERMS_ALREADY_ACCEPTED: "The advertiser already accepted a quotation.",
-  QUOTATION_CURRENCY_MISMATCH: STALE,
+  CAMPAIGN_NOT_OPEN_FOR_QUOTATION:
+    "This campaign can no longer take a quotation. It has not been approved yet, or it has finished or been cancelled.",
   INVALID_TAX_RATE: VAT_PERCENTAGE_ERROR,
   INVALID_CAMPAIGN_WINDOW: "The end date must be after the start date.",
   CREDIT_APPROVAL_FIELDS_REQUIRED: "Enter the credit amount, due date and terms.",

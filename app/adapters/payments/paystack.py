@@ -66,7 +66,14 @@ class PaystackOutcomeUnknownError(PaystackError):
 
 
 class PaystackNotFinalError(PaystackOutcomeUnknownError):
-    """Paystack holds the transaction but it is not finished."""
+    """Paystack holds the transaction but it is not finished.
+
+    `status` is Paystack's own word for it: "abandoned" (the customer left the
+    checkout), or "pending" / "ongoing" (a payment is under way)."""
+
+    def __init__(self, *args: object, status: str) -> None:
+        super().__init__(*args)
+        self.status = status
 
 
 class PaystackNotFoundError(PaystackError):
@@ -355,7 +362,7 @@ class PaystackPaymentGatewayAdapter:
         if not isinstance(data, dict) or data.get("reference") != transaction_id:
             raise PaystackOutcomeUnknownError("Paystack verification response is malformed")
         if data.get("status") in {"pending", "abandoned", "ongoing"}:
-            raise PaystackNotFinalError("Paystack transaction is not final")
+            raise PaystackNotFinalError("Paystack transaction is not final", status=data["status"])
         if data.get("status") not in {"success", "failed"}:
             raise PaystackOutcomeUnknownError("Paystack transaction is not final")
         try:

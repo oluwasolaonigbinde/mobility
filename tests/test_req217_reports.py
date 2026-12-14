@@ -266,6 +266,26 @@ def test_pdf_headings_use_readable_calendar_dates(monkeypatch):
     assert "Campaign dates: 01 Jan 2020 00:00 WAT to 03 Jan 2020 00:00 WAT" in paragraphs
 
 
+def test_artwork_without_a_picture_says_why(monkeypatch):
+    """REQ-390 R-2 (D212): an image too large to preview says so; a PDF keeps its line."""
+    from app.services import campaign_report_rendering as rendering
+
+    frozen = snapshot()
+    creatives = frozen["campaigns"][0]["creatives"]
+    creatives[0]["preview_base64"] = None
+    paragraphs = []
+    original = rendering.Paragraph
+
+    def capture(text, style):
+        paragraphs.append(text)
+        return original(text, style)
+
+    monkeypatch.setattr(rendering, "Paragraph", capture)
+    assert rendering.render_campaign_pdf(frozen).startswith(b"%PDF-")
+    assert "Blue wrap - picture too large to show here" in paragraphs
+    assert "Print-ready artwork - PDF artwork" in paragraphs
+
+
 def test_weekly_final_boundaries_and_derived_finished():
     end = START + 2 * WEEK + timedelta(days=2)
     assert next_due_window(START, end, START + WEEK - timedelta(microseconds=1), set()) is None
@@ -724,6 +744,7 @@ def test_one_failing_campaign_does_not_hold_up_the_next_scheduled_report(
     from asyncpg.exceptions import LockNotAvailableError
     from sqlalchemy.exc import DBAPIError
 
+    import app.services.campaign_reports as campaign_reports
     import app.services.report_scheduling as scheduling
     import app.services.unexpected_errors as unexpected_errors
     from app.core.errors import AppError
@@ -759,14 +780,14 @@ def test_one_failing_campaign_does_not_hold_up_the_next_scheduled_report(
     # Commit 1 is the page of campaign ids, 2 the first campaign, 3 the second.
     lost_commit = {"commit": 2, "last_commit": 3}.get(fault)
     built = first if fault == "last_commit" else second
-    original = scheduling.load_cells
+    original = campaign_reports.load_cells
 
     async def load_cells(session, **kwargs):
         if lost_commit is None and kwargs["campaign_id"] == first.id:
             raise errors[fault]
         return await original(session, **kwargs)
 
-    monkeypatch.setattr(scheduling, "load_cells", load_cells)
+    monkeypatch.setattr(campaign_reports, "load_cells", load_cells)
     reported: list[Exception] = []
     monkeypatch.setattr(unexpected_errors, "capture_exception", reported.append)
 
@@ -815,6 +836,97 @@ def test_one_failing_campaign_does_not_hold_up_the_next_scheduled_report(
         assert failures == ([str(first.id)] if audited else [])
         loud = {"bug", "source_invalid", "commit", "last_commit"}
         assert reported == ([errors[fault]] if fault in loud else [])
+
+    asyncio.run(exercise())
+
+
+@pytest.mark.parametrize("flag_status", ["confirmed", "open"])
+def test_confirmed_flag_does_not_stop_later_scheduled_reports(
+    db_sessionmaker, report_storage, settings, monkeypatch, flag_status
+):
+    """REQ-390 R-1 (D211): readiness is read under the snapshot lock; confirmed is not held."""
+    from sqlalchemy.exc import DBAPIError
+    from test_req311_cells import _flag_trip
+
+    import app.services.campaign_reports as campaign_reports
+    import app.services.disclosure as disclosure
+    import app.services.report_scheduling as scheduling
+    from app.core.errors import LOCK_NOT_AVAILABLE
+    from app.db.integrity import database_sqlstate
+    from app.models.trip import TripSession
+    from app.models.user import User, UserStatus
+    from app.services.report_authorization import (
+        REPORT_ACTOR_EMAIL,
+        REPORT_ACTOR_ID,
+        REPORT_ACTOR_NAME,
+        REPORT_ACTOR_PASSWORD,
+    )
+
+    _, _, campaign = owner_graph(db_sessionmaker, f"req390-{flag_status}")
+    trip = driving_trip(
+        db_sessionmaker,
+        campaign=campaign,
+        suffix=f"req390-{flag_status}",
+        ended_at=START + timedelta(days=1, hours=12),
+    )
+    original = disclosure.load_cells
+    probes: list[bool] = []
+
+    async def load_cells(session, **kwargs):
+        # A staff flag decision locks the trip row for update; while readiness
+        # is read, the snapshot's shared lock must already keep it out.
+        async with db_sessionmaker() as other:
+            try:
+                await other.scalar(
+                    select(TripSession.id)
+                    .where(TripSession.id == trip.id)
+                    .with_for_update(nowait=True)
+                )
+                probes.append(False)
+            except DBAPIError as error:
+                assert database_sqlstate(error) == LOCK_NOT_AVAILABLE
+                probes.append(True)
+            await other.rollback()
+        return await original(session, **kwargs)
+
+    for module in (disclosure, scheduling, campaign_reports):
+        monkeypatch.setattr(module, "load_cells", load_cells, raising=False)
+
+    async def exercise():
+        async with db_sessionmaker() as session:
+            session.add(
+                User(
+                    id=REPORT_ACTOR_ID,
+                    email=REPORT_ACTOR_EMAIL,
+                    full_name=REPORT_ACTOR_NAME,
+                    password_hash=REPORT_ACTOR_PASSWORD,
+                    role=UserRole.ADMIN,
+                    staff_departments=["super_admin"],
+                    status=UserStatus.DISABLED,
+                )
+            )
+            await session.commit()
+            await _flag_trip(session, await session.get(TripSession, trip.id), flag_status)
+        async with db_sessionmaker() as session:
+            created = await scheduling.discover_reports(
+                session, settings=settings, storage=report_storage, limit=10
+            )
+            await session.commit()
+        assert created == (1 if flag_status == "confirmed" else 0)
+        assert probes and all(probes)
+        async with db_sessionmaker() as session:
+            reports = list(await session.scalars(select(CampaignReport)))
+            assert [(r.kind, r.period_end_at) for r in reports] == (
+                [("weekly", START + WEEK)] if flag_status == "confirmed" else []
+            )
+            if reports:
+                (day,) = [
+                    d
+                    for d in reports[0].snapshot["campaigns"][0]["daily"]
+                    if d["date"] == "2020-01-02"
+                ]
+                # The confirmed trip is left out; the one car left is too few.
+                assert day["status"] == "released" and day["trip_count"] == 0
 
     asyncio.run(exercise())
 

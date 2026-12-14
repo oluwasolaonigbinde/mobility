@@ -26,6 +26,7 @@ from app.models.billing import (
     ReceiptLifecycleStatus,
 )
 from app.models.campaign import Campaign
+from app.models.campaign_cancellation import CampaignCancellationDisposition
 from app.models.organization import AdvertiserOrganization
 from app.services.admin_authorization import require_active_admin
 from app.services.audit import create_audit_event
@@ -39,7 +40,7 @@ from app.services.billing.queries import (
     cancellation_refuses_payment,
     effective_invoice_obligation,
 )
-from app.services.payout_rule_serialization import database_clock
+from app.services.payout_rule_serialization import acquire_campaign_terms_lock, database_clock
 
 
 async def record_invoice_issuer_profile(
@@ -455,10 +456,14 @@ async def invoice_payment_status(session: AsyncSession, invoice: Invoice) -> tup
     obligation = await effective_invoice_obligation(
         session, commercial_terms_id=invoice.commercial_terms_id
     )
-    if obligation == 0:
+    refusal = await cancellation_refuses_payment(session, invoice.campaign_id)
+    no_settlement = refusal == CampaignCancellationDisposition.NO_SETTLEMENT.value
+    if obligation == 0 and not no_settlement:
         return "paid", funded
-    if funded < obligation and await cancellation_refuses_payment(session, invoice.campaign_id):
-        # REQ-331: after this cancellation nothing more is owed; any refund shows in history.
+    if refusal is not None and (no_settlement or funded < obligation):
+        # REQ-331: after this cancellation nothing more is owed; any refund shows in
+        # history. D206: a no-settlement cancellation reads cancelled even when
+        # credit notes took the invoice to zero.
         return "cancelled", funded
     if funded <= 0:
         return "unpaid", funded
@@ -514,7 +519,9 @@ async def issue_campaign_invoice(
     """Issue the campaign's invoice in one step (REQ-346 round 3): the fallback
     for the campaigns in `to_invoice`, whose automatic issue on acceptance could
     not run; a draft left by an earlier failure is reused, and a repeat after
-    issuing returns the issued invoice."""
+    issuing returns the issued invoice. It takes the campaign's terms lock first,
+    as acceptance and cancellation do, so a cancellation is never overtaken."""
+    await acquire_campaign_terms_lock(session, campaign_id)
     await require_active_admin(session, actor_user_id, capability=Capability.INVOICES_MANAGE)
     if await session.scalar(select(Campaign.id).where(Campaign.id == campaign_id)) is None:
         raise AppError("CAMPAIGN_NOT_FOUND", "Campaign was not found", status_code=404)
@@ -528,9 +535,8 @@ async def issue_invoice_on_acceptance(
 ) -> Invoice | None:
     """Owner, 3 Dec 2026: Cardvert issues the invoice in the transaction that
     accepts the terms, through the one-step issue. If it cannot be issued
-    (Terrax's invoice details missing, or the campaign is cancelled or
-    rejected) nothing of it is kept and the campaign waits in `to_invoice`;
-    the acceptance never fails because of the invoice."""
+    (Terrax's invoice details missing) nothing of it is kept and the campaign
+    waits in `to_invoice`; the acceptance never fails because of the invoice."""
     try:
         async with session.begin_nested():
             return await _issue_due_invoice(

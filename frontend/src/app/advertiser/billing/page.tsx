@@ -146,7 +146,9 @@ export default async function AdvertiserBillingPage({
               ? "Choose a valid invoice."
               : paymentResult.code === "checkout_unavailable"
                 ? "Online payment could not be opened. Check your payment status before trying again."
-                : undefined) ??
+                : paymentResult.code === "in_progress"
+                  ? "A payment for this invoice is still in progress. Try again in a few minutes."
+                  : undefined) ??
               (paymentResult.payment === "confirmed"
                 ? "We're adding your payment to the invoice."
                 : "Your payment hasn't been confirmed yet.")}

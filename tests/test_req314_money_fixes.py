@@ -1,4 +1,5 @@
-"""REQ-314: cancellation cash basis (F1), credit-note floor (F2), server VAT (F3), budget (N3)."""
+"""REQ-314: cancellation cash basis (F1), credit-note floor (F2), server VAT (F3). The
+draft budget floor (N3, D161) went with D220: a draft can no longer hold accepted terms."""
 
 import asyncio
 from datetime import UTC, datetime, timedelta
@@ -20,8 +21,6 @@ from app.models.billing import (
     ReceiptMethod,
     ReceiptReversalKind,
 )
-from app.models.campaign import Campaign, CampaignStatus
-from app.models.user import UserRole
 from app.services.billing import receipts as billing_receipts
 from app.services.billing.receipts import (
     allocate_payment_receipt,
@@ -99,7 +98,8 @@ def test_f1_reverse_then_cancel_records_no_cash_refund(db_sessionmaker, monkeypa
                 monkeypatch=monkeypatch,
                 reason="cancel after the only receipt was reversed",
             )
-            assert cancellation.disposition == "cash_refund_not_due"
+            # D206: nothing held and production never started, so nothing is owed.
+            assert cancellation.disposition == "no_settlement"
             assert cancellation.refundable_amount == Decimal("0.00")
             with pytest.raises(AppError) as refused:
                 await record_refund_settlement(
@@ -403,109 +403,3 @@ def test_vat_half_up_rounds_half_kobo_up():
 
 
 # --- N3 ---------------------------------------------------------------------
-
-
-def test_n3_draft_budget_cannot_drop_below_the_accepted_total(db_client, db_sessionmaker):
-    admin = create_test_user(db_sessionmaker, email="n3-admin@example.com")
-    owner = create_test_user(
-        db_sessionmaker, email="n3-owner@example.com", password=PASSWORD, role=UserRole.ADVERTISER
-    )
-    from conftest import create_test_campaign, create_test_organization
-
-    organization, _ = create_test_organization(db_sessionmaker, owner_user_id=owner.id)
-    campaign = create_test_campaign(
-        db_sessionmaker, organization_id=organization.id, created_by_user_id=owner.id
-    )
-    other = create_test_campaign(
-        db_sessionmaker,
-        organization_id=organization.id,
-        created_by_user_id=owner.id,
-        name="N3 no terms",
-    )
-
-    async def setup():
-        async with db_sessionmaker() as session:
-            terms = await _accepted_terms(
-                session,
-                campaign=campaign,
-                admin=admin,
-                owner=owner,
-                reference="N3-TERMS",
-                amount="1000.00",
-                tax_rate="0.075",
-            )
-            row = await session.get(Campaign, campaign.id)
-            row.status = CampaignStatus.DRAFT.value
-            await session.commit()
-            return terms.gross_amount
-
-    gross = asyncio.run(setup())
-    assert gross == Decimal("1075.00")
-    headers = auth_headers(db_client, owner.email, PASSWORD)
-    path = f"/api/v1/advertiser/campaigns/{campaign.id}"
-
-    below = db_client.patch(path, json={"budget_amount": "1074.99"}, headers=headers)
-    assert below.status_code == 409, below.text
-    assert below.json()["error"]["code"] == "CAMPAIGN_BUDGET_BELOW_ACCEPTED_TOTAL"
-    cleared = db_client.patch(path, json={"budget_amount": None}, headers=headers)
-    assert cleared.status_code == 409, cleared.text
-    assert cleared.json()["error"]["code"] == "CAMPAIGN_BUDGET_BELOW_ACCEPTED_TOTAL"
-    equal = db_client.patch(path, json={"budget_amount": "1075.00"}, headers=headers)
-    assert equal.status_code == 200, equal.text
-    assert equal.json()["budget_amount"] == "1075.00"
-    # Without accepted terms the draft budget stays free.
-    free = db_client.patch(
-        f"/api/v1/advertiser/campaigns/{other.id}", json={"budget_amount": "1.00"}, headers=headers
-    )
-    assert free.status_code == 200, free.text
-
-
-def test_n3_budget_update_takes_the_terms_lock_before_the_campaign_row(
-    db_sessionmaker, monkeypatch
-):
-    from app.schemas.campaigns import CampaignUpdate
-    from app.services import campaigns as campaign_service
-
-    owner = create_test_user(
-        db_sessionmaker, email="n3-order@example.com", role=UserRole.ADVERTISER
-    )
-    from conftest import create_test_campaign, create_test_organization
-
-    organization, _ = create_test_organization(db_sessionmaker, owner_user_id=owner.id)
-    campaign = create_test_campaign(
-        db_sessionmaker, organization_id=organization.id, created_by_user_id=owner.id
-    )
-    order = []
-    real_lock = campaign_service.acquire_campaign_terms_lock
-
-    async def lock(session, campaign_id):
-        order.append("terms")
-        await real_lock(session, campaign_id)
-
-    monkeypatch.setattr(campaign_service, "acquire_campaign_terms_lock", lock)
-    real_execute = None
-
-    async def scenario():
-        nonlocal real_execute
-        async with db_sessionmaker() as session:
-            real_scalar = session.scalar
-
-            async def scalar(statement, *args, **kwargs):
-                descriptions = getattr(statement, "column_descriptions", None) or [{}]
-                if (
-                    getattr(statement, "_for_update_arg", None) is not None
-                    and descriptions[0].get("entity") is Campaign
-                ):
-                    order.append("campaign_row")
-                return await real_scalar(statement, *args, **kwargs)
-
-            session.scalar = scalar
-            await campaign_service.update_advertiser_campaign(
-                session,
-                user_id=owner.id,
-                campaign_id=campaign.id,
-                payload=CampaignUpdate(budget_amount=Decimal("5.00")),
-            )
-
-    asyncio.run(scenario())
-    assert order[:2] == ["terms", "campaign_row"], order

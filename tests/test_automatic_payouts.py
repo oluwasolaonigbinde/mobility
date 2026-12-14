@@ -1346,16 +1346,78 @@ def test_tampered_actor_blocks_runs_and_submission_but_not_lookups(
     del graph
 
 
-def test_final_gate_refuses_when_a_flag_appears_after_batching(
-    postgis_db_sessionmaker, settings
+@pytest.mark.parametrize("flag_status", ["dismissed", "open"])
+def test_a_flag_after_batching_releases_the_never_sent_payment(
+    postgis_db_sessionmaker, settings, flag_status
 ) -> None:
+    """REQ-388 (D204): any flag on the trip breaks the automatic clean rule; a
+    payment never attempted goes back, its pay still available, with no call."""
     db = postgis_db_sessionmaker
-    graph = clean_graph(db, settings, "auto-late")
+    graph = clean_graph(db, settings, f"auto-late-{flag_status}")
     install_automatic(db)
     fake = FakeDisbursementAdapter()
     run(db, settings, adapter=fake)
     (intent,) = fetch(db, PayoutSubmissionIntent)
-    add_flag(db, graph)
+    add_flag(db, graph, flag_status=flag_status)
+    outcome = asyncio.run(
+        process_payout_submission_intent(db, intent_id=intent.id, adapter=fake, settings=settings)
+    )
+    assert outcome == "skipped"
+    (stored,) = fetch(db, PayoutSubmissionIntent)
+    (line,) = fetch(db, PayoutBatchLine)
+    assert stored.state == "cancelled"
+    assert (line.status, line.reservation_active) == ("void", False)
+    assert entry_for(db, graph.trip.id).status == "available"
+    assert fetch(db, PayoutSubmissionAttempt) == []
+    assert fake.calls == []
+
+
+def test_an_open_dispute_after_batching_keeps_the_payment_waiting(
+    postgis_db_sessionmaker, settings
+) -> None:
+    """REQ-388 (D204): a driver's open dispute (on another trip) is not a flag on
+    this trip, so the payment is refused as before and not released."""
+    db = postgis_db_sessionmaker
+    graph = clean_graph(db, settings, "auto-late-dispute")
+    install_automatic(db)
+    fake = FakeDisbursementAdapter()
+    run(db, settings, adapter=fake)
+    (intent,) = fetch(db, PayoutSubmissionIntent)
+    other = add_trip(db, settings, graph, started_at=TRIP_START + timedelta(days=1))
+    drive(db, settings, other, key="auto-late-dispute-other")
+
+    async def dispute():
+        async with db() as session:
+            analytics = await session.scalar(
+                select(TripAnalytics).where(TripAnalytics.trip_session_id == other.id)
+            )
+            flag = FraudFlag(
+                trip_session_id=other.id,
+                trip_analytics_id=analytics.id,
+                assignment_id=graph.assignment.id,
+                campaign_id=graph.campaign.id,
+                driver_profile_id=graph.profile.id,
+                vehicle_id=graph.vehicle.id,
+                flag_type="impossible_speed",
+                severity="low",
+                status="open",
+                description="Synthetic review evidence.",
+                evidence={},
+                detected_at=TRIP_START,
+            )
+            session.add(flag)
+            await session.flush()
+            session.add(
+                FraudDispute(
+                    fraud_flag_id=flag.id,
+                    driver_profile_id=graph.profile.id,
+                    submitted_by_user_id=graph.driver.id,
+                    message="Synthetic dispute.",
+                )
+            )
+            await session.commit()
+
+    asyncio.run(dispute())
     with pytest.raises(AppError) as refused:
         asyncio.run(
             process_payout_submission_intent(
@@ -1363,6 +1425,8 @@ def test_final_gate_refuses_when_a_flag_appears_after_batching(
             )
         )
     assert refused.value.code == "PAYOUT_AUTOMATIC_NOT_CLEAN"
+    (line,) = fetch(db, PayoutBatchLine)
+    assert (line.status, line.reservation_active) == ("reserved", True)
     assert fake.calls == []
 
 

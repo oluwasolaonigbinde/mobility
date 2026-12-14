@@ -157,6 +157,14 @@ describe("quotationAction", () => {
       error: "Couldn't reach the server. Try again.",
     });
   });
+
+  it("says plainly when the campaign can no longer take a quotation (D220)", async () => {
+    mocks.post.mockRejectedValue(refused("CAMPAIGN_NOT_OPEN_FOR_QUOTATION"));
+    expect(await quotationAction(quote())).toEqual({
+      error:
+        "This campaign can no longer take a quotation. It has not been approved yet, or it has finished or been cancelled.",
+    });
+  });
 });
 
 describe("issueInvoiceAction", () => {

@@ -130,12 +130,61 @@ test("quotation acceptance and invoice facts survive role changes and reloads", 
   );
   expect(session, "advertiser login must set the session cookie").toBeTruthy();
   const apiBase = process.env.E2E_API_BASE_URL ?? "http://localhost:8000";
+  const advertiserHeaders = { Authorization: `Bearer ${session!.value}` };
   const created = await page.request.post(`${apiBase}/api/v1/advertiser/campaigns`, {
-    headers: { Authorization: `Bearer ${session!.value}` },
-    data: { name: campaignName, status: "draft", budget_amount: "1000000.00" },
+    headers: advertiserHeaders,
+    data: {
+      name: campaignName,
+      status: "draft",
+      budget_amount: "1000000.00",
+      start_at: new Date(Date.now() + 86_400_000).toISOString(),
+      end_at: new Date(Date.now() + 30 * 86_400_000).toISOString(),
+    },
   });
   expect(created.ok(), "isolated billing campaign setup must succeed").toBe(true);
   const campaignId = ((await created.json()) as { id: string }).id;
+  // D220: the quotation comes after staff approve the campaign, so it is sent for review
+  // with a target area and approved through the API first.
+  const zone = await page.request.post(
+    `${apiBase}/api/v1/advertiser/campaigns/${campaignId}/zones`,
+    {
+      headers: advertiserHeaders,
+      data: {
+        name: "Billing target area",
+        zone_type: "target",
+        geometry: {
+          type: "Polygon",
+          coordinates: [
+            [
+              [7.45, 9.05],
+              [7.5, 9.05],
+              [7.5, 9.1],
+              [7.45, 9.1],
+              [7.45, 9.05],
+            ],
+          ],
+        },
+      },
+    },
+  );
+  expect(zone.ok(), "target area setup must succeed").toBe(true);
+  const submitted = await page.request.post(
+    `${apiBase}/api/v1/advertiser/campaigns/${campaignId}/submit`,
+    { headers: advertiserHeaders },
+  );
+  expect(submitted.ok(), "submitting the campaign for review must succeed").toBe(true);
+  await page.context().clearCookies();
+  await login(page, "admin@demo.mobility.local", "DemoAdmin12345!", "admin");
+  const staffSession = (await page.context().cookies()).find(
+    (cookie) => cookie.name === (process.env.SESSION_COOKIE_NAME ?? "mobility_session"),
+  );
+  const approved = await page.request.post(
+    `${apiBase}/api/v1/admin/campaigns/${campaignId}/approve`,
+    { headers: { Authorization: `Bearer ${staffSession!.value}` } },
+  );
+  expect(approved.ok(), "approving the campaign must succeed").toBe(true);
+  await page.context().clearCookies();
+  await login(page, "advertiser@demo.mobility.local", "DemoAdvertiser12345!", "advertiser");
   await page.goto(`/advertiser/campaigns/${campaignId}`);
   await expect(page.getByRole("heading", { name: campaignName })).toBeVisible();
   await openCampaignDetails(page);
@@ -155,7 +204,7 @@ test("quotation acceptance and invoice facts survive role changes and reloads", 
   await expect(write.getByLabel("Number of campaigns")).toHaveValue("1");
   await write.getByLabel("Price each before VAT (₦)").fill("100000");
   await expect(write.getByLabel("VAT (%)")).toHaveValue("7.5");
-  // The isolated campaign has no dates, so the required campaign dates start blank.
+  // The quotation's own campaign dates, which the invoice repeats.
   await write.getByLabel("Starts").fill("2026-10-01");
   await write.getByLabel("Ends").fill("2026-10-31");
   await write.getByLabel("Cars").fill("2");

@@ -172,9 +172,13 @@ def test_named_admin_branches_authorize_before_protected_domain_access() -> None
         **_named_functions(_service_tree("billing.quotes")),
         **_named_functions(_service_tree("billing.authority")),
     }
-    assert _first_call_line(
-        functions["request_custom_quote"], {"require_active_admin"}
-    ) < _first_call_line(functions["request_custom_quote"], {"_campaign"})
+    # D220: the request takes the campaign's terms lock first, like acceptance and
+    # cancellation, then authorizes, then locks and reads the campaign.
+    assert (
+        _first_call_line(functions["request_custom_quote"], {"acquire_campaign_terms_lock"})
+        < _first_call_line(functions["request_custom_quote"], {"require_active_admin"})
+        < _first_call_line(functions["request_custom_quote"], {"scalar"})
+    )
     assert (
         _first_call_line(functions["accept_quotation_revision"], {"acquire_campaign_terms_lock"})
         < _first_call_line(functions["accept_quotation_revision"], {"require_active_admin"})

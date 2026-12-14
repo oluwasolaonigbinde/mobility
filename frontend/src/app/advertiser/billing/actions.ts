@@ -3,6 +3,7 @@
 import { redirect, unstable_rethrow } from "next/navigation";
 import { z } from "zod";
 import { createApiClient } from "@/lib/api/client";
+import { ApiError } from "@/lib/api/errors";
 
 import { getSessionToken } from "@/lib/auth/session";
 
@@ -26,6 +27,12 @@ export async function startInvoicePayment(formData: FormData): Promise<never> {
         : (data?.checkout_url ?? null);
   } catch (caught) {
     unstable_rethrow(caught);
+    // D208: Pay first asks Paystack about an earlier unfinished payment.
+    if (caught instanceof ApiError && caught.code === "PAYMENT_CONFIRMATION_PROCESSING") {
+      destination = "/advertiser/billing?payment=confirmed";
+    } else if (caught instanceof ApiError && caught.code === "PAYMENT_NOT_FINAL") {
+      destination = "/advertiser/billing?payment=pending&code=in_progress";
+    }
   }
   if (destination) redirect(destination);
   redirect("/advertiser/billing?payment=error&code=checkout_unavailable");

@@ -45,6 +45,8 @@ describe("driver application actions", () => {
     await expect(submitDriverApplicationAction({}, form)).resolves.toEqual({
       submitted: true,
     });
+    // The edge's visitor address is passed on, so the sign-up limit is per visitor.
+    expect(mocks.createLoginClient).toHaveBeenCalledWith("203.0.113.4");
     expect(mocks.post).toHaveBeenCalledWith("/api/v1/auth/register-driver", {
       body: {
         email: "driver@example.com",

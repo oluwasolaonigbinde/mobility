@@ -88,7 +88,8 @@ without that evidence. Company isolation and the three-car disclosure floor stay
 No erasure may rewrite immutable money, invoice, receipt, payout, fraud-review or
 audit facts. Route-replay hashes remain pseudonymous location-linkage data.
 D119 / REQ-218 fixes terminal KYC file retention at six calendar months, as the
-client requested and owner confirmed on 20 October. Current-reference checks,
+client requested and owner confirmed on 20 October; D215 counts them from the
+rejection or the approval's real end, not from upload. Current-reference checks,
 dry-run review and durable deletion evidence remain. This owner-approved value
 does not resolve the remaining legal pack or provider decisions.
 

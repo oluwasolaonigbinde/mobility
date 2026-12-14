@@ -259,6 +259,7 @@ const otherActions: Record<string, string> = {
   "driver.complaint.message_added": "Driver added a message",
   "advertiser.login_invite.completed": "Company sign-in invitation accepted",
   "advertiser.login_invite.replaced": "Company sign-in invitation replaced",
+  "advertiser.payment_checkout.replaced": "Online payment link replaced",
   "advertiser.payment_checkout.reconciled": "Online payment result checked",
   "advertiser.payment_checkout.requested": "Online payment started",
   "advertiser_company_profile.updated": "Company details updated",

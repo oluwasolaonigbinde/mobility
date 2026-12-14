@@ -191,8 +191,9 @@ def test_prepare_checkout_fails_closed_without_contacting_paystack(monkeypatch, 
         adapter.provider_name = "disabled"
         scalars, gets = [invoice], [terms]
     elif case == "active_different_amount":
+        # D85: a checkout whose creation at Paystack is uncertain is never replaced.
         active = SimpleNamespace(
-            status=PaymentCheckoutStatus.INITIALIZED.value,
+            status=PaymentCheckoutStatus.INITIALIZATION_UNKNOWN.value,
             amount=Decimal("50.00"),
             currency="NGN",
         )
@@ -378,9 +379,14 @@ def test_one_not_found_then_rejected_recovery_never_enables_a_replacement(monkey
     assert session.added == []
 
 
-def test_prepare_checkout_reuses_the_same_active_amount(monkeypatch):
+@pytest.mark.parametrize(
+    "status", [PaymentCheckoutStatus.PENDING.value, PaymentCheckoutStatus.INITIALIZED.value]
+)
+def test_prepare_checkout_returns_the_open_checkout(monkeypatch, status):
+    """A pending one at the same balance is reused; an initialized one goes back
+    to the route, which asks Paystack about it first (D208)."""
     organization, terms, invoice, actor = payable_graph()
-    existing = checkout(PaymentCheckoutStatus.INITIALIZED.value)
+    existing = checkout(status)
     existing.amount = Decimal("100.00")
     existing.currency = "NGN"
     asyncio.run(install_prepare_dependencies(monkeypatch, organization))
@@ -395,6 +401,27 @@ def test_prepare_checkout_reuses_the_same_active_amount(monkeypatch):
     )
 
     assert result is existing
+
+
+def test_prepare_checkout_replaces_an_unsent_checkout_at_an_old_balance(monkeypatch):
+    """A pending checkout never reached Paystack: at a different balance it is
+    closed as replaced and a new one is made for the balance now owed (D208)."""
+    organization, terms, invoice, actor = payable_graph()
+    existing = checkout(PaymentCheckoutStatus.PENDING.value)
+    existing.amount = Decimal("100.00")
+    existing.currency = "NGN"
+    asyncio.run(install_prepare_dependencies(monkeypatch, organization, funded="40.00"))
+    session = Session(scalars=[invoice, existing], gets=[terms, actor])
+
+    result = asyncio.run(
+        billing_checkout.prepare_invoice_payment_checkout(
+            session, invoice_id=invoice.id, actor_user_id=actor.id, adapter=Adapter()
+        )
+    )
+
+    assert (existing.status, existing.failure_code) == ("failed", "replaced")
+    assert result is not existing and session.added == [result]
+    assert (result.amount, result.status) == (Decimal("60.00"), "pending")
 
 
 def test_initialize_checkout_records_the_returned_provider_session(monkeypatch):
@@ -473,7 +500,7 @@ class Enqueuer:
     [
         (PaymentGatewayUnavailableError("disabled"), "PAYMENT_PROVIDER_NOT_CONFIGURED"),
         (PaystackNotFoundError("not final"), "PAYMENT_NOT_FINAL"),
-        (PaystackNotFinalError("abandoned"), "PAYMENT_NOT_FINAL"),
+        (PaystackNotFinalError("not final", status="abandoned"), "PAYMENT_NOT_FINAL"),
         (PaystackOutcomeUnknownError("unknown"), "PAYMENT_VERIFICATION_UNAVAILABLE"),
         (ValueError("malformed"), "PAYMENT_VERIFICATION_FAILED"),
     ],
@@ -532,6 +559,7 @@ def test_checkout_routes_commit_failed_initialization_and_enqueue_verified_evide
                 session,
                 settings,
                 Adapter(),
+                Enqueuer(),
             )
         )
     assert session.commits == 2

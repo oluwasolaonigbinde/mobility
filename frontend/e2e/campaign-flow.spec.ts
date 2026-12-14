@@ -407,8 +407,10 @@ test("a campaign goes from submission through approval to Operations' production
     await openCampaignSection(page, "manage");
     await expect(page.getByRole("button", { name: "Submit for review" })).toBeVisible();
     await expect(page.getByRole("button", { name: /launch|schedule|activate/i })).not.toBeVisible();
+    // D220: the quotation comes only after Terrax Media approves the campaign.
     await openCampaignSection(page, "details");
-    await expect(page.getByRole("button", { name: "Request custom quotation" })).toBeVisible();
+    await expect(page.getByText(/Your quotation comes after approval/)).toBeVisible();
+    await expect(page.getByRole("button", { name: "Request custom quotation" })).not.toBeVisible();
 
     // Zone drawing is covered by the zones editor tests; add the target area through the API.
     const session = (await page.context().cookies()).find(

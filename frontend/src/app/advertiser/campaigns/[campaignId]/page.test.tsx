@@ -317,6 +317,60 @@ it("uses an available invoice as the next step before launch", async () => {
     "/advertiser/billing/one/invoices/invoice",
   );
 });
+function readyCampaign(status: string, commercial: Record<string, unknown>) {
+  mocks.get.mockImplementation(async (path: string) =>
+    path.endsWith("/commercial")
+      ? { data: { invoices: [], terms: null, revisions: [], budget_check: null, ...commercial } }
+      : path.endsWith("/creatives")
+        ? {
+            data: { items: [{ id: "art", status: "approved", name: "Art", stored_file_id: null }] },
+          }
+        : path.endsWith("/zones")
+          ? { data: { items: [{ id: "area", name: "Wuse", campaign_id: "one" }], total: 1 } }
+          : path.endsWith("/campaigns/{campaign_id}")
+            ? {
+                data: {
+                  ...campaign,
+                  status,
+                  start_at: "2026-12-20T00:00:00Z",
+                  end_at: "2027-01-20T00:00:00Z",
+                },
+              }
+            : ready(path),
+  );
+}
+it.each(["draft", "rejected"])(
+  "sends a complete %s campaign for review before any quotation (D220)",
+  async (status) => {
+    readyCampaign(status, { quote_request: null });
+    render(await Page(input));
+    const next = within(screen.getByRole("region", { name: "Next step" }));
+    expect(next.getByRole("link", { name: /Review and submit/ })).toHaveAttribute(
+      "href",
+      "/advertiser/campaigns/one?manage=review#manage",
+    );
+    expect(screen.queryByRole("link", { name: /Request a quotation/ })).toBeNull();
+  },
+);
+it("points an approved campaign with no request to its quotation", async () => {
+  readyCampaign("approved", { quote_request: null });
+  render(await Page(input));
+  const next = within(screen.getByRole("region", { name: "Next step" }));
+  expect(
+    next.getByText("Your campaign is approved. Request your quotation to continue."),
+  ).toBeVisible();
+  expect(next.getByRole("link", { name: /Request a quotation/ })).toHaveAttribute(
+    "href",
+    "/advertiser/campaigns/one?details=quotation#quotation",
+  );
+});
+it("offers no quotation step while the campaign is in review", async () => {
+  readyCampaign("pending_review", { quote_request: null });
+  render(await Page(input));
+  const next = within(screen.getByRole("region", { name: "Next step" }));
+  expect(next.getByRole("link", { name: /View campaign details/ })).toBeVisible();
+  expect(screen.queryByRole("link", { name: /Request a quotation|Pay invoice/ })).toBeNull();
+});
 it("keeps quotation errors visible by opening Details", async () => {
   const { container } = render(
     await Page({ ...input, searchParams: Promise.resolve({ commercial_error: "failed" }) }),

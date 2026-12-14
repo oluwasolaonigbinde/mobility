@@ -122,10 +122,12 @@ async def _prepare_cross_trip_batch(
         return batch.id, intent_ids
 
 
-def test_committed_hold_blocks_claim_and_all_provider_io(
+def test_committed_hold_releases_a_never_sent_payment_without_provider_io(
     postgis_db_sessionmaker,
     settings,
 ) -> None:
+    """REQ-388 (D204): a hold committed while the claim waits for the trip lock
+    sends the never-attempted payment back to To pay; nothing reaches the provider."""
     graph = build_graph(postgis_db_sessionmaker, f"r21-hold-{uuid4().hex[:8]}")
     seed_assessment_authority(postgis_db_sessionmaker, graph, settings)
     adapter = FakeDisbursementAdapter()
@@ -166,8 +168,7 @@ def test_committed_hold_blocks_claim_and_all_provider_io(
             with pytest.raises(TimeoutError):
                 await asyncio.wait_for(asyncio.shield(worker), timeout=0.1)
             await hold_session.commit()
-        with pytest.raises(AppError) as blocked:
-            await worker
+        outcome = await worker
         async with postgis_db_sessionmaker() as session:
             attempts = int(
                 await session.scalar(
@@ -177,18 +178,25 @@ def test_committed_hold_blocks_claim_and_all_provider_io(
                 )
                 or 0
             )
-        return blocked.value.code, attempts
+            intent = await session.get(PayoutSubmissionIntent, intent_ids[0])
+            line = await session.get(PayoutBatchLine, intent.payout_batch_line_id)
+            entry = await session.get(EarningsLedgerEntry, line.ledger_entry_id)
+            states = (intent.state, line.status, line.reservation_active, entry.status)
+        return outcome, attempts, states
 
-    code, attempts = asyncio.run(exercise())
-    assert code == "PAYOUT_ENTRY_HELD"
+    outcome, attempts, states = asyncio.run(exercise())
+    assert outcome == "skipped"
     assert attempts == 0
+    assert states == ("cancelled", "void", False, "available")
     assert adapter.calls == []
 
 
-def test_one_stale_assessment_blocks_whole_unresolved_batch(
+def test_one_stale_assessment_stops_that_payment_only(
     postgis_db_sessionmaker,
     settings,
 ) -> None:
+    """REQ-388 (D204): the last check covers the payment being sent; a stale
+    pay check on one trip refuses that payment and the other one goes out."""
     graphs = tuple(
         build_graph(postgis_db_sessionmaker, f"r21-batch-{index}-{uuid4().hex[:6]}")
         for index in range(2)
@@ -209,28 +217,58 @@ def test_one_stale_assessment_blocks_whole_unresolved_batch(
             )
             assert assessment is not None
             assessment.inputs_fingerprint = "f" * 64
+            stale_intent = await session.scalar(
+                select(PayoutSubmissionIntent.id)
+                .join(
+                    PayoutBatchLine,
+                    PayoutBatchLine.id == PayoutSubmissionIntent.payout_batch_line_id,
+                )
+                .join(
+                    EarningsLedgerEntry,
+                    EarningsLedgerEntry.id == PayoutBatchLine.ledger_entry_id,
+                )
+                .where(
+                    PayoutSubmissionIntent.id.in_(intent_ids),
+                    EarningsLedgerEntry.trip_session_id == graphs[1].trip.id,
+                )
+            )
             await session.commit()
+        clean_intent = next(item for item in intent_ids if item != stale_intent)
         with pytest.raises(AppError) as stale:
             await process_payout_submission_intent(
                 postgis_db_sessionmaker,
-                intent_id=intent_ids[0],
+                intent_id=stale_intent,
                 adapter=adapter,
             )
+        sent = await process_payout_submission_intent(
+            postgis_db_sessionmaker,
+            intent_id=clean_intent,
+            adapter=adapter,
+        )
         async with postgis_db_sessionmaker() as session:
             attempts = int(
                 await session.scalar(
                     select(func.count(PayoutSubmissionAttempt.id)).where(
-                        PayoutSubmissionAttempt.intent_id.in_(intent_ids)
+                        PayoutSubmissionAttempt.intent_id == stale_intent
                     )
                 )
                 or 0
             )
-        return stale.value.code, attempts
+            clean_line = await session.scalar(
+                select(PayoutBatchLine.id)
+                .join(
+                    PayoutSubmissionIntent,
+                    PayoutSubmissionIntent.payout_batch_line_id == PayoutBatchLine.id,
+                )
+                .where(PayoutSubmissionIntent.id == clean_intent)
+            )
+        return stale.value.code, attempts, sent, clean_line
 
-    code, attempts = asyncio.run(exercise())
+    code, attempts, sent, clean_line = asyncio.run(exercise())
     assert code == "PAYOUT_ASSESSMENT_NOT_CURRENT"
     assert attempts == 0
-    assert adapter.calls == []
+    assert sent == "resolved"
+    assert [call[1][0].line_id for call in adapter.calls] == [str(clean_line)]
 
 
 def test_concurrent_assessment_drift_is_rechecked_after_trip_lock(

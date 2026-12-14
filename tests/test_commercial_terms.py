@@ -10,6 +10,7 @@ from sqlalchemy import func, select
 from app.core.errors import AppError
 from app.models.audit import AuditEvent
 from app.models.billing import AcceptanceMethod, CommercialTerms, PaymentClass, QuoteRequestSource
+from app.models.campaign import CampaignStatus
 from app.models.organization import MembershipRole
 from app.models.user import UserRole
 from app.services.billing.quotes import (
@@ -29,6 +30,7 @@ def _commercial_fixture(db_sessionmaker):
         db_sessionmaker,
         organization_id=organization.id,
         created_by_user_id=admin.id,
+        campaign_status=CampaignStatus.APPROVED,
     )
     return admin, owner, organization, campaign
 
@@ -454,6 +456,7 @@ def test_acceptance_method_must_match_quote_request_provenance(db_sessionmaker) 
         db_sessionmaker,
         organization_id=organization.id,
         created_by_user_id=admin.id,
+        campaign_status=CampaignStatus.APPROVED,
         name="External quote campaign",
     )
 

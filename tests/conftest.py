@@ -17,7 +17,7 @@ os.environ.setdefault(
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import select, text
+from sqlalchemy import select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.pool import NullPool
 
@@ -940,7 +940,7 @@ def create_test_impression_estimate(
     driver_profile_id: UUID,
     vehicle_id: UUID,
     traffic_density_profile_id: UUID | None = None,
-    formula_version: str = "impressions_v1",
+    formula_version: str = Settings.impression_formula_version,
     status: str = "estimated",
     estimated_impressions=0,
     estimated_at=None,
@@ -1187,6 +1187,7 @@ def make_test_campaign_reviewable(
     *,
     campaign_id: UUID,
     created_by_user_id: UUID,
+    end_at: datetime | None = None,
 ) -> None:
     """Give a draft the dates, total budget and target area D38(d) requires for review."""
 
@@ -1196,7 +1197,7 @@ def make_test_campaign_reviewable(
             if campaign.start_at is None:
                 campaign.start_at = datetime(2026, 10, 1, 8, tzinfo=UTC)
             if campaign.end_at is None:
-                campaign.end_at = datetime(2026, 10, 31, 17, tzinfo=UTC)
+                campaign.end_at = end_at or datetime(2026, 10, 31, 17, tzinfo=UTC)
             if campaign.budget_amount is None:
                 campaign.budget_amount = Decimal("250000.00")
             await session.commit()
@@ -1205,6 +1206,33 @@ def make_test_campaign_reviewable(
     create_test_campaign_zone(
         db_sessionmaker, campaign_id=campaign_id, created_by_user_id=created_by_user_id
     )
+
+
+async def approve_campaign_for_quotation(session: AsyncSession, campaign_id: UUID) -> None:
+    """D220: a quotation needs an approved campaign. A test's stand-in for staff
+    review: a draft, waiting or rejected campaign becomes approved; a campaign
+    already approved or later keeps its status."""
+    await session.execute(
+        update(Campaign)
+        .where(
+            Campaign.id == campaign_id,
+            Campaign.status.in_(("draft", "pending_review", "rejected")),
+        )
+        .values(status=CampaignStatus.APPROVED.value)
+    )
+
+
+def approve_test_campaign(
+    db_sessionmaker: async_sessionmaker[AsyncSession], campaign_id: UUID
+) -> None:
+    """``approve_campaign_for_quotation`` for tests that drive the API."""
+
+    async def approve() -> None:
+        async with db_sessionmaker() as session:
+            await approve_campaign_for_quotation(session, campaign_id)
+            await session.commit()
+
+    asyncio.run(approve())
 
 
 def create_test_estimate_source(_db_sessionmaker, **values):
