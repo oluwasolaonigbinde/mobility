@@ -6,12 +6,12 @@
   },
   "critical": {
     "backend": {
-      "branch_covered": 7136,
-      "branch_percent": 85.9966,
-      "branch_total": 8298,
-      "line_covered": 32819,
-      "line_percent": 95.4651,
-      "line_total": 34378,
+      "branch_covered": 7246,
+      "branch_percent": 86.2824,
+      "branch_total": 8398,
+      "line_covered": 33279,
+      "line_percent": 95.6128,
+      "line_total": 34806,
       "paths": [
         "app/__init__.py",
         "app/adapters/banks.py",
@@ -160,6 +160,7 @@
         "app/models/vehicle.py",
         "app/operations/__init__.py",
         "app/operations/create_staff.py",
+        "app/operations/payment_events.py",
         "app/operations/readiness.py",
         "app/operations/recovery_authority.py",
         "app/operations/storage_snapshot.py",
@@ -332,12 +333,12 @@
       ]
     },
     "frontend": {
-      "branch_covered": 10785,
-      "branch_percent": 89.0881,
-      "branch_total": 12106,
-      "line_covered": 10444,
-      "line_percent": 94.8076,
-      "line_total": 11016,
+      "branch_covered": 10861,
+      "branch_percent": 89.2734,
+      "branch_total": 12166,
+      "line_covered": 10502,
+      "line_percent": 94.9033,
+      "line_total": 11066,
       "paths": [
         "frontend/src/app/.well-known/assetlinks.json/route.ts",
         "frontend/src/app/admin/administration/access.ts",
@@ -837,27 +838,27 @@
       ]
     }
   },
-  "eligible_inventory_sha256": "8496422cee309de808ba9e2e0cafa120c2cf535042f9520f2a17fada5945206f",
+  "eligible_inventory_sha256": "3c968069e7c0f70fccc11d508a3bb823cfb9476fa1a14caf119c941b9e585039",
   "global": {
-    "branch_covered": 17921,
-    "branch_percent": 87.8308,
-    "branch_total": 20404,
-    "line_covered": 43263,
-    "line_percent": 95.3055,
-    "line_total": 45394
+    "branch_covered": 18107,
+    "branch_percent": 88.0519,
+    "branch_total": 20564,
+    "line_covered": 43781,
+    "line_percent": 95.4417,
+    "line_total": 45872
   },
   "policy_sha256": "a9c855e61beb9ace90dcb0372073ee743405ba1a1736725acfe502a1cc36ce99",
   "refresh": {
     "inventory_changes": {
       "added": [
-        "frontend/src/components/ui/password-field.tsx"
+        "app/operations/payment_events.py"
       ],
       "removed": []
     },
-    "previous_baseline_sha256": "9687c03848a0f5210cb6a08b11cb5fb46a786f10102142233b77cc2005e46f4e",
-    "reason": "REQ-376: new shared password field (frontend/src/components/ui/password-field.tsx); figures from PR #93 CI run 49015688089 on dba253b5 (after merging REQ-377, REQ-378 and REQ-379)"
+    "previous_baseline_sha256": "9a523d6bc5e70b96b8120c4a7ee9fd9e85cd2b8a15f12a3937e1ed16ac271050",
+    "reason": "REQ-389 adds app/operations/payment_events.py; REQ-391 to REQ-394 change the measured inventory"
   },
-  "source_parent_sha": "094cd7310b98f30f409d894cee33b2039cd2efb7",
-  "source_sha256": "2f53180bbec33d6648f520ec517193263b6f8de09e9323c20a6703e9bb3a9870",
+  "source_parent_sha": "fba88b210f725c1b487850748321484989130b92",
+  "source_sha256": "6603f6e39155050d57acd6e75cd4920103fb9208850adf45da1d3f6a78088c2e",
   "version": 3
 }
