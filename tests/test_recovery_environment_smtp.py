@@ -67,21 +67,25 @@ def test_smtp_recipient_refusal_is_terminal_and_does_not_expose_provider_text(mo
 
 
 @pytest.mark.parametrize(
-    ("environment", "recipient", "sent"),
+    ("environment", "recipient", "refusal"),
     [
-        ("staging", "driver@demo.mobility.local", False),
-        ("staging", "accounts@wrenhill.EXAMPLE.", False),
-        ("staging", "Demo Driver <driver@demo.mobility.local>", False),
-        ("staging", "staff@cardvert.invalid", False),
-        ("staging", "someone@company.test", False),
-        ("production", "driver@demo.mobility.local", False),
-        ("staging", "local@localcompany.ng", True),
-        ("staging", "driver@gmail.com", True),
-        ("test", "driver@demo.mobility.local", True),
+        ("staging", "driver@demo.mobility.local", "email_recipient_undeliverable"),
+        ("staging", "accounts@wrenhill.EXAMPLE", "email_recipient_undeliverable"),
+        ("staging", "accounts@wrenhill.example.", "email_recipient_rejected"),
+        ("staging", "Demo <driver@demo.mobility.local>", "email_recipient_undeliverable"),
+        ("staging", "driver@demo.mobility.local (Demo, Driver)", "email_recipient_undeliverable"),
+        ("staging", "driver@demo.mobility.local\u00a0", "email_recipient_undeliverable"),
+        ("staging", "driver@localhost", "email_recipient_undeliverable"),
+        ("staging", "staff@cardvert.invalid", "email_recipient_undeliverable"),
+        ("staging", "someone@company.test", "email_recipient_undeliverable"),
+        ("production", "driver@demo.mobility.local", "email_recipient_undeliverable"),
+        ("staging", "local@localcompany.ng", None),
+        ("staging", "driver@gmail.com", None),
+        ("test", "driver@demo.mobility.local", None),
     ],
 )
 def test_smtp_never_contacts_the_provider_for_a_reserved_domain(
-    monkeypatch, environment, recipient, sent
+    monkeypatch, environment, recipient, refusal
 ):
     connected, delivered = [], []
 
@@ -112,13 +116,13 @@ def test_smtp_never_contacts_the_provider_for_a_reserved_domain(
     send = SmtpEmailAdapter(settings).send(
         EmailMessage(recipient, "Test", "Test", "Test", "synthetic")
     )
-    if sent:
+    if refusal is None:
         asyncio.run(send)
         assert delivered == [recipient]
         return
     with pytest.raises(EmailSendError) as refused:
         asyncio.run(send)
-    assert refused.value.code == "email_recipient_undeliverable"
+    assert refused.value.code == refusal
     assert refused.value.retryable is False
     assert connected == []
 

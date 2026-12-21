@@ -13,13 +13,17 @@ from app.core.config import LOCAL_ENVIRONMENTS, Settings
 UNDELIVERABLE_TOP_LEVEL_DOMAINS = frozenset({"example", "invalid", "local", "localhost", "test"})
 
 
-def _is_undeliverable(recipient: str) -> bool:
-    # Parsed as smtplib parses the To header, so "Name <a@b.local>" is caught too.
-    return any(
-        address.rstrip(".").rsplit("@", 1)[-1].rsplit(".", 1)[-1].lower()
-        in UNDELIVERABLE_TOP_LEVEL_DOMAINS
-        for _, address in getaddresses([recipient])
-    )
+def _refusal_code(message: SmtpMessage) -> str | None:
+    # The To header, parsed as smtplib parses it, so what is checked is what would be sent.
+    addresses = [address for _, address in getaddresses(message.get_all("To", []))]
+    if not all(addresses):
+        return "email_recipient_rejected"
+    if any(
+        address.rsplit("@", 1)[-1].rsplit(".", 1)[-1].lower() in UNDELIVERABLE_TOP_LEVEL_DOMAINS
+        for address in addresses
+    ):
+        return "email_recipient_undeliverable"
+    return None
 
 
 class EmailSendError(RuntimeError):
@@ -77,12 +81,12 @@ class SmtpEmailAdapter:
             raise ValueError("SMTP host and sender address must be configured")
 
     async def send(self, message: EmailMessage) -> EmailSubmission:
-        if self.refuse_undeliverable and _is_undeliverable(message.recipient):
-            raise EmailSendError("email_recipient_undeliverable", retryable=False)
         provider_message_id = f"<{message.idempotency_key}@{self.message_id_domain}>"
         smtp_message = SmtpMessage()
         smtp_message["From"] = formataddr((self.sender_name, self.sender_address))
         smtp_message["To"] = message.recipient
+        if self.refuse_undeliverable and (code := _refusal_code(smtp_message)):
+            raise EmailSendError(code, retryable=False)
         smtp_message["Subject"] = message.subject
         smtp_message["Message-ID"] = provider_message_id
         smtp_message["X-Cardvert-Idempotency-Key"] = message.idempotency_key
