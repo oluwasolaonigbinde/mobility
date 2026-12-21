@@ -26,7 +26,7 @@ it("loads once when configured and preserves sensitive-event scrubbing", async (
   ]);
   expect(sentry.init).toHaveBeenCalledTimes(1);
   const options = sentry.init.mock.calls[0]![0];
-  expect(options).toMatchObject({ tracesSampleRate: 0, sendDefaultPii: false });
+  expect(options.tracesSampler()).toBe(0);
   expect(options.beforeSend({ token: "secret", message: "https://private.invalid/file" })).toEqual({
     message: "[REDACTED_URL]",
   });

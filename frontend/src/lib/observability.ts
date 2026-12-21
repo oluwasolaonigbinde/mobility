@@ -1,3 +1,5 @@
+import type { ExhaustiveDataCollection } from "@sentry/nextjs";
+
 const SENSITIVE_KEY =
   /^(request|user)$|authorization|cookie|password|secret|token|bank|iban|account_number|latitude|longitude|gps|fraud|evidence|artifact|private_url|signed_url/i;
 const PRIVATE_URL = /https?:\/\/[^\s"']+/gi;
@@ -36,4 +38,38 @@ function scrub(value: unknown): unknown {
 
 export function scrubSentryEvent<T>(event: T): T {
   return scrub(event) as T;
+}
+
+/**
+ * Shared by the server and browser SDKs. Sentry collects everything by default, so every category
+ * is switched off here; `satisfies` fails the build when an SDK update adds a new one.
+ */
+export const PRIVATE_SENTRY_OPTIONS = {
+  dataCollection: {
+    userInfo: false,
+    cookies: false,
+    httpHeaders: { request: false, response: false },
+    httpBodies: [],
+    urlQueryParams: false,
+    graphQL: { document: false, variables: false },
+    genAI: { inputs: false, outputs: false },
+    mcp: { inputs: false, outputs: false },
+    databaseQueryData: false,
+    queues: false,
+    stackFrameVariables: false,
+    // Our own source lines around an error, not visitor data.
+    frameContextLines: 5,
+  } satisfies ExhaustiveDataCollection,
+  // A sampler, not `tracesSampleRate: 0`: a caller's `sentry-trace` header overrides the rate.
+  tracesSampler: () => 0,
+  // Spans, logs, metrics and sessions never pass through `beforeSend`.
+  beforeSendLog: () => null,
+  beforeSendMetric: () => null,
+  // Counts of what was dropped, QR scans included.
+  sendClientReports: false,
+};
+
+/** Drops the visit counters the SDK sends by default. */
+export function withoutSessions<T extends { name: string }>(defaults: T[]): T[] {
+  return defaults.filter(({ name }) => name !== "BrowserSession" && name !== "ProcessSession");
 }
