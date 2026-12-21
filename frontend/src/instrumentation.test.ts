@@ -69,6 +69,8 @@ beforeAll(async () => {
 
   vi.stubEnv("SENTRY_DSN", "https://public@sentry.invalid/1");
   vi.stubEnv("RELEASE_REVISION", "release-1");
+  // The SDK would trace every request on this alone.
+  vi.stubEnv("SENTRY_TRACES_SAMPLE_RATE", "1");
   register();
   Sentry.addEventProcessor((event) => {
     collected.push(
@@ -159,6 +161,15 @@ it.each(["/drivers/record-7f3a", "/captured/record-7f3a"])(
 it.each(["/q/abc", "/q/captured"])("sends nothing at all for a QR scan on %s", async (path) => {
   await call(path);
   expect(sent).toEqual([]);
+});
+
+it("keeps the link between an error and its cause", async () => {
+  Sentry.captureException(new Error("outer", { cause: new Error("inner") }));
+  await Sentry.flush(2000);
+
+  const { values } = JSON.parse(sent[0]!.split("\n")[2]!).exception;
+  expect(values.map((item: { value: string }) => item.value)).toEqual(["inner", "outer"]);
+  expect(values[0].mechanism.parent_id).toBe(values[1].mechanism.exception_id);
 });
 
 it("sends no logs or metrics", async () => {

@@ -99,16 +99,23 @@ it("reports an error without any visitor data", async () => {
   expect(collected[0]).not.toMatch(/cookie-secret|auth-secret|query-secret|ada-browser/);
 });
 
-it("does not name the page when an inline script fails", async () => {
+it.each([
+  ["/drivers/record-7f3a", "[page]"],
+  ["/drivers/record-7f3a?next=/_next/query-secret#auth-secret", "[page]"],
+  [
+    "/_next/static/chunks/app.js?code=query-secret#auth-secret",
+    "app:///_next/static/chunks/app.js",
+  ],
+])("reports a failure in %s as %s", async (file, filename) => {
   sent.length = 0;
-  const error = new Error("inline");
-  error.stack = `Error: inline\n    at run (${window.location.origin}/drivers/record-7f3a:1:2)`;
+  const error = new Error(`failed in ${filename}`);
+  error.stack = `Error: failed\n    at run (${window.location.origin}${file}:1:2)`;
   sentry.captureException(error);
   await sentry.flush(2000);
 
   expect(sent).toHaveLength(1);
   expect(JSON.parse(sent[0]!.split("\n")[2]!).exception.values[0].stacktrace.frames).toEqual([
-    expect.objectContaining({ filename: "[page]", function: "run" }),
+    expect.objectContaining({ filename, function: "run" }),
   ]);
   expect(sent[0]).not.toMatch(PRIVATE);
 });

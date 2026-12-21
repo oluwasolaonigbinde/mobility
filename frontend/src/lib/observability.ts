@@ -1,4 +1,4 @@
-import type { ErrorEvent, ExhaustiveDataCollection } from "@sentry/nextjs";
+import type { ErrorEvent, ExhaustiveDataCollection, StackFrame } from "@sentry/nextjs";
 
 const SENSITIVE_KEY =
   /^(request|user)$|authorization|cookie|password|secret|token|bank|iban|account_number|latitude|longitude|gps|fraud|evidence|artifact|private_url|signed_url/i;
@@ -62,7 +62,7 @@ const ERROR_INTEGRATIONS = new Set([
 /**
  * Shared by the server and browser SDKs. Sentry collects everything by default, so every category
  * of visitor data is switched off here; `satisfies` fails the build when an SDK update adds a new
- * one. Tracing stays off by leaving out both `tracesSampler` and `tracesSampleRate`.
+ * one.
  */
 export const PRIVATE_SENTRY_OPTIONS = {
   dataCollection: {
@@ -83,6 +83,9 @@ export const PRIVATE_SENTRY_OPTIONS = {
   integrations: <T extends { name: string }>(defaults: T[]): T[] =>
     defaults.filter(({ name }) => ERROR_INTEGRATIONS.has(name)),
   maxBreadcrumbs: 0,
+  // A sampler, not `tracesSampleRate: 0` or nothing: a caller's `sentry-trace` header overrides the
+  // rate, and without either the SDK reads SENTRY_TRACES_SAMPLE_RATE. Spans skip `beforeSend`.
+  tracesSampler: () => 0,
   // No trace headers on our own requests.
   tracePropagationTargets: [],
   // Logs and metrics never pass through `beforeSend`.
@@ -93,7 +96,13 @@ export const PRIVATE_SENTRY_OPTIONS = {
 };
 
 /** Inline scripts are named after the page they run on, whose path can hold a record's id. */
-const PAGE_FILE = /^(?:app|https?):\/\/(?!.*\/_next\/)/;
+const PAGE_FILE = /^(?:app|https?):\/\/(?![^/?#]*\/_next\/)/;
+
+function withoutPage(frame: StackFrame): StackFrame {
+  if (PAGE_FILE.test(frame.filename ?? ""))
+    return { ...frame, filename: "[page]", abs_path: undefined };
+  return { ...frame, filename: frame.filename?.replace(/[?#].*$/s, ""), abs_path: undefined };
+}
 
 /**
  * The whole of what a report may say: the error, where in our code it happened and which release.
@@ -118,13 +127,16 @@ export function errorReport(event: ErrorEvent): ErrorEvent {
       values: event.exception?.values?.map(({ type, value, mechanism, stacktrace }) => ({
         type,
         value,
-        mechanism: mechanism && { type: mechanism.type, handled: mechanism.handled },
+        mechanism: mechanism && {
+          type: mechanism.type,
+          handled: mechanism.handled,
+          // Which error caused which.
+          exception_id: mechanism.exception_id,
+          parent_id: mechanism.parent_id,
+          is_exception_group: mechanism.is_exception_group,
+        },
         stacktrace: stacktrace && {
-          frames: stacktrace.frames?.map((frame) =>
-            PAGE_FILE.test(frame.filename ?? "")
-              ? { ...frame, filename: "[page]", abs_path: undefined }
-              : frame,
-          ),
+          frames: stacktrace.frames?.map(withoutPage),
         },
       })),
     },

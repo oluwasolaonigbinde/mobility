@@ -26,8 +26,7 @@ it("loads once when configured and preserves sensitive-event scrubbing", async (
   ]);
   expect(sentry.init).toHaveBeenCalledTimes(1);
   const options = sentry.init.mock.calls[0]![0];
-  expect(options).not.toHaveProperty("tracesSampler");
-  expect(options).not.toHaveProperty("tracesSampleRate");
+  expect(options.tracesSampler()).toBe(0);
   // Only the parts that catch errors are loaded: no visits, history, language or tracing.
   const names = [
     "GlobalHandlers",
