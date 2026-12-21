@@ -3,7 +3,7 @@ import smtplib
 import ssl
 from dataclasses import dataclass
 from email.message import EmailMessage as SmtpMessage
-from email.utils import formataddr
+from email.utils import formataddr, getaddresses
 from typing import Protocol
 
 from app.core.config import LOCAL_ENVIRONMENTS, Settings
@@ -14,8 +14,12 @@ UNDELIVERABLE_TOP_LEVEL_DOMAINS = frozenset({"example", "invalid", "local", "loc
 
 
 def _is_undeliverable(recipient: str) -> bool:
-    top_level = recipient.strip().rstrip(".").rsplit("@", 1)[-1].rsplit(".", 1)[-1]
-    return top_level.lower() in UNDELIVERABLE_TOP_LEVEL_DOMAINS
+    # Parsed as smtplib parses the To header, so "Name <a@b.local>" is caught too.
+    return any(
+        address.rstrip(".").rsplit("@", 1)[-1].rsplit(".", 1)[-1].lower()
+        in UNDELIVERABLE_TOP_LEVEL_DOMAINS
+        for _, address in getaddresses([recipient])
+    )
 
 
 class EmailSendError(RuntimeError):

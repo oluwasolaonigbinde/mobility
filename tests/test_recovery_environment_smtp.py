@@ -71,6 +71,7 @@ def test_smtp_recipient_refusal_is_terminal_and_does_not_expose_provider_text(mo
     [
         ("staging", "driver@demo.mobility.local", False),
         ("staging", "accounts@wrenhill.EXAMPLE.", False),
+        ("staging", "Demo Driver <driver@demo.mobility.local>", False),
         ("staging", "staff@cardvert.invalid", False),
         ("staging", "someone@company.test", False),
         ("production", "driver@demo.mobility.local", False),
@@ -82,11 +83,11 @@ def test_smtp_recipient_refusal_is_terminal_and_does_not_expose_provider_text(mo
 def test_smtp_never_contacts_the_provider_for_a_reserved_domain(
     monkeypatch, environment, recipient, sent
 ):
-    delivered = []
+    connected, delivered = [], []
 
     class SMTP:
         def __init__(self, *args, **kwargs):
-            pass
+            connected.append(args)
 
         def __enter__(self):
             return self
@@ -119,7 +120,7 @@ def test_smtp_never_contacts_the_provider_for_a_reserved_domain(
         asyncio.run(send)
     assert refused.value.code == "email_recipient_undeliverable"
     assert refused.value.retryable is False
-    assert delivered == []
+    assert connected == []
 
 
 @pytest.mark.parametrize("environment", [None, "", "prod", "invalid"])

@@ -1028,7 +1028,8 @@ Campaign notices name the campaign and offer Open only when the recipient can
 currently access its campaign or driver assignment; inaccessible context stays
 generic without a name or link (D71, REQ-139). A weekly or final report that
 becomes ready sends one short "report ready" notice (D132, REQ-234).
-Emails to made-up demo addresses are never sent (D222, REQ-399).
+Outside local and test runs, emails to made-up addresses (reserved domains such
+as `.local` and `.example`) are never sent (D222, REQ-399).
 
 For phone verification, only the signed-in driver sees a one-time code and
 sends it by WhatsApp or SMS to the configured Terrax number. Customer Service
