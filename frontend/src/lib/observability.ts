@@ -98,10 +98,20 @@ export const PRIVATE_SENTRY_OPTIONS = {
 /** Inline scripts are named after the page they run on, whose path can hold a record's id. */
 const PAGE_FILE = /^(?:app|https?):\/\/(?![^/?#]*\/_next\/)/;
 
-function withoutPage(frame: StackFrame): StackFrame {
-  if (PAGE_FILE.test(frame.filename ?? ""))
-    return { ...frame, filename: "[page]", abs_path: undefined };
-  return { ...frame, filename: frame.filename?.replace(/[?#].*$/s, ""), abs_path: undefined };
+/** Built up like the report: the SDK repeats the address in fields such as `module` and `abs_path`. */
+function codeLine(frame: StackFrame): StackFrame {
+  return {
+    filename: PAGE_FILE.test(frame.filename ?? "")
+      ? "[page]"
+      : frame.filename?.replace(/[?#].*$/s, ""),
+    function: frame.function,
+    lineno: frame.lineno,
+    colno: frame.colno,
+    in_app: frame.in_app,
+    pre_context: frame.pre_context,
+    context_line: frame.context_line,
+    post_context: frame.post_context,
+  };
 }
 
 /**
@@ -119,7 +129,6 @@ export function errorReport(event: ErrorEvent): ErrorEvent {
     release: event.release,
     environment: event.environment,
     sdk: event.sdk,
-    debug_meta: event.debug_meta,
     message: event.message,
     // The route's template, such as /drivers/[id], never the address that was asked for.
     ...(typeof route === "string" && { tags: { route } }),
@@ -136,7 +145,7 @@ export function errorReport(event: ErrorEvent): ErrorEvent {
           is_exception_group: mechanism.is_exception_group,
         },
         stacktrace: stacktrace && {
-          frames: stacktrace.frames?.map(withoutPage),
+          frames: stacktrace.frames?.map(codeLine),
         },
       })),
     },

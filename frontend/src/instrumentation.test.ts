@@ -163,6 +163,21 @@ it.each(["/q/abc", "/q/captured"])("sends nothing at all for a QR scan on %s", a
   expect(sent).toEqual([]);
 });
 
+it.each([
+  ["/drivers/record-7f3a?next=/_next/query-secret#auth-secret", "[page]"],
+  ["/_next/server/app.js?code=query-secret#auth-secret", "app:///_next/server/app.js"],
+])("reports a failure in %s as %s", async (file, filename) => {
+  const error = new Error(`failed in ${filename}`);
+  error.stack = `Error: failed\n    at run (app://${file}:1:2)`;
+  Sentry.captureException(error);
+  await Sentry.flush(2000);
+
+  expect(sent).toHaveLength(1);
+  const [frame] = JSON.parse(sent[0]!.split("\n")[2]!).exception.values[0].stacktrace.frames;
+  expect(frame).toMatchObject({ filename, function: "run", lineno: 1, colno: 2 });
+  expect(sent[0]).not.toMatch(PRIVATE);
+});
+
 it("keeps the link between an error and its cause", async () => {
   Sentry.captureException(new Error("outer", { cause: new Error("inner") }));
   await Sentry.flush(2000);
