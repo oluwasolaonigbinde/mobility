@@ -555,11 +555,14 @@ def test_another_drivers_newer_documents_do_not_lapse_everyone_else(
             cars = [first_car, second_car]
             person = person_approval_current_clause(DriverProfile.id)
             assert set(await session.scalars(select(DriverProfile.id).where(person))) == profiles
-            assert set(
-                await session.scalars(
-                    select(DriverProfile.id).where(driver_approvals_current_clause())
+            assert (
+                set(
+                    await session.scalars(
+                        select(DriverProfile.id).where(driver_approvals_current_clause())
+                    )
                 )
-            ) == profiles
+                == profiles
+            )
             assert set(
                 await session.scalars(select(Vehicle.id).where(car_approval_current_clause()))
             ) == set(cars)
