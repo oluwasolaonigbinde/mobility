@@ -1211,8 +1211,10 @@ key-management service (D44).
 Every process explicitly selects its environment. Outside local/test operation,
 email transport verifies the server certificate and hostname; diagnostics remain
 useful without Sentry while excluding personal scan data (D133, REQ-239/240).
-The website's error monitoring collects nothing about visitors: no user details,
-cookies, request contents, visit counts or tracing (D223, REQ-395).
+Website error reports hold the error, where in our code it happened and the
+release, and nothing about the visitor. Reporting is off until a Sentry address is
+set; switching it on in browsers would let Sentry's servers see visitors' internet
+addresses, so that is decided first (D223, REQ-395).
 Database work has fixed statement, lock and idle-transaction bounds and bounded
 API/worker pools (D134, REQ-242). Replica changes require recalculating the
 connection budget; the measured pilot fixtures do not qualify production load.

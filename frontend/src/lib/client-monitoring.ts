@@ -1,4 +1,4 @@
-import { PRIVATE_SENTRY_OPTIONS, scrubSentryEvent, withoutSessions } from "./observability";
+import { errorReport, PRIVATE_SENTRY_OPTIONS } from "./observability";
 
 let sdk: Promise<typeof import("@sentry/nextjs") | null> | undefined;
 
@@ -12,8 +12,7 @@ export function initializeClientMonitoring() {
         dsn,
         release: process.env.NEXT_PUBLIC_RELEASE_REVISION?.trim() || undefined,
         ...PRIVATE_SENTRY_OPTIONS,
-        integrations: withoutSessions,
-        beforeSend: scrubSentryEvent,
+        beforeSend: errorReport,
       });
       return sentry;
     })

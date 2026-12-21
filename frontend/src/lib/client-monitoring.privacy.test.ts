@@ -24,8 +24,9 @@ vi.mock("@sentry/nextjs", () => {
 });
 
 const PRIVATE =
-  /cookie-secret|auth-secret|query-secret|body-secret|ada@|ada-browser|example\.org|803 555|203\.0\.113/;
+  /record-7f3a|cookie-secret|auth-secret|query-secret|body-secret|ada@|ada-browser|example\.org|803 555|203\.0\.113/;
 let sentry: typeof SentrySdk;
+const requests: unknown[] = [];
 /** Events as the SDK built them, before our own scrubber runs. */
 const collected: string[] = [];
 
@@ -35,7 +36,10 @@ beforeAll(async () => {
   vi.spyOn(navigator, "userAgent", "get").mockReturnValue("ada-browser");
   vi.stubGlobal(
     "fetch",
-    vi.fn(async () => new Response("body-secret", { status: 500 })),
+    vi.fn(async (...args: Parameters<typeof fetch>) => {
+      requests.push(args.map((arg) => (arg instanceof Request ? [...arg.headers] : arg)));
+      return new Response("body-secret", { status: 500 });
+    }),
   );
   vi.stubEnv("NEXT_PUBLIC_SENTRY_DSN", "https://public@sentry.invalid/1");
   vi.stubEnv("NEXT_PUBLIC_RELEASE_REVISION", "release-1");
@@ -61,7 +65,8 @@ it("starts without sending a session or a page-load trace", async () => {
 });
 
 it("reports an error without any visitor data", async () => {
-  await fetch("/api/enquiries?code=query-secret&email=ada@example.org", {
+  window.history.pushState(null, "", "/drivers/record-7f3a");
+  await fetch("/api/drivers/record-7f3a?code=query-secret&email=ada@example.org", {
     method: "POST",
     headers: { authorization: "Basic auth-secret" },
     body: "body-secret",
@@ -77,22 +82,35 @@ it("reports an error without any visitor data", async () => {
   const event = JSON.parse(payload!);
   expect(event.release).toBe("release-1");
   expect(event.exception.values[0].value).toBe("Failed for [REDACTED_EMAIL], [REDACTED_PHONE]");
+  // Our own request was not given a trace to carry either.
+  expect(JSON.stringify(requests)).not.toMatch(/sentry-trace|baggage/);
   expect(event).not.toHaveProperty("request");
   expect(event).not.toHaveProperty("user");
   // Tells Sentry not to fill in the address the report came from.
   expect(event.sdk.settings.infer_ip).toBe("never");
-  // The request is still useful as a breadcrumb, without its query.
-  expect(event.breadcrumbs).toContainEqual(
-    expect.objectContaining({
-      category: "fetch",
-      data: expect.objectContaining({ status_code: 500 }),
-    }),
-  );
+  // No page, history, language, time zone or trace.
+  for (const absent of ["contexts", "breadcrumbs", "transaction", "extra", "tags"])
+    expect(event).not.toHaveProperty(absent);
+  expect(JSON.parse(header!)).not.toHaveProperty("trace");
   expect(header).not.toMatch(PRIVATE);
   expect(payload).not.toMatch(PRIVATE);
 
   expect(collected).toHaveLength(1);
   expect(collected[0]).not.toMatch(/cookie-secret|auth-secret|query-secret|ada-browser/);
+});
+
+it("does not name the page when an inline script fails", async () => {
+  sent.length = 0;
+  const error = new Error("inline");
+  error.stack = `Error: inline\n    at run (${window.location.origin}/drivers/record-7f3a:1:2)`;
+  sentry.captureException(error);
+  await sentry.flush(2000);
+
+  expect(sent).toHaveLength(1);
+  expect(JSON.parse(sent[0]!.split("\n")[2]!).exception.values[0].stacktrace.frames).toEqual([
+    expect.objectContaining({ filename: "[page]", function: "run" }),
+  ]);
+  expect(sent[0]).not.toMatch(PRIVATE);
 });
 
 it("sends no logs or metrics", async () => {

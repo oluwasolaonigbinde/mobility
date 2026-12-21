@@ -1,5 +1,5 @@
 import * as Sentry from "@sentry/nextjs";
-import { PRIVATE_SENTRY_OPTIONS, scrubSentryEvent, withoutSessions } from "@/lib/observability";
+import { errorReport, PRIVATE_SENTRY_OPTIONS } from "@/lib/observability";
 import { isPublicScanPath, isScanEvent } from "@/lib/qr/privacy";
 
 export function register() {
@@ -14,8 +14,8 @@ export function register() {
     ...PRIVATE_SENTRY_OPTIONS,
     includeLocalVariables: false,
     integrations: (defaults) => [
-      ...withoutSessions(defaults),
-      // The Next SDK's own default, minus request bodies and session counts. Next also compiles this
+      ...PRIVATE_SENTRY_OPTIONS.integrations(defaults),
+      // The Next SDK's own default, minus request bodies and visit counts. Next also compiles this
       // file for the edge runtime, where the integration does not exist.
       ...(process.env.NEXT_RUNTIME === "edge"
         ? []
@@ -27,7 +27,7 @@ export function register() {
             }),
           ]),
     ],
-    beforeSend: (event) => (isScanEvent(event) ? null : scrubSentryEvent(event)),
+    beforeSend: (event) => (isScanEvent(event) ? null : errorReport(event)),
   });
 }
 

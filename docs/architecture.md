@@ -317,10 +317,10 @@ fault. The trip chain (analytics → fraud → views → pay) runs only on
   (`bank.reveal`, `identity.reveal`), audited.
 - Logs and Sentry redact emails, phones and credentials
   (`app/core/observability.py`; canonical UUIDs are never treated as phones,
-  D61). Sentry is inert without a DSN and sends no default PII. The website's
-  SDK collects everything by default, so `frontend/src/lib/observability.ts`
-  switches every category off, with no tracing, sessions, logs or metrics; a
-  new category in an SDK update fails the build until it is decided.
+  D61). Sentry is inert without a DSN and sends no default PII. The website
+  builds each report from a fixed list of fields (`errorReport` in
+  `frontend/src/lib/observability.ts`) and loads only the SDK parts that catch
+  errors (D223).
 - Audit rows record the actor's departments at the time
   (`audit_events.actor_departments`); the full activity log is Super Admin
   only.

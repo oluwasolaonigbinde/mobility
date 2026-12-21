@@ -25,7 +25,7 @@ vi.mock("@sentry/nextjs", async (original) => {
 import { onRequestError, register } from "./instrumentation";
 
 const PRIVATE =
-  /cookie-secret|auth-secret|query-secret|body-secret|local-secret|ada@|ada-browser|example\.org|803 555|203\.0\.113/;
+  /a{32}|b{16}|baggage-secret|record-7f3a|cookie-secret|auth-secret|query-secret|body-secret|local-secret|ada@|ada-browser|example\.org|803 555|203\.0\.113/;
 let server: Server;
 let handled: Promise<void>;
 /** Events as the SDK built them, before our own scrubber runs. */
@@ -51,6 +51,7 @@ async function call(path: string) {
           "content-type": "application/json",
           // A caller asking for its request to be traced.
           "sentry-trace": `${"a".repeat(32)}-${"b".repeat(16)}-1`,
+          baggage: `sentry-trace_id=${"a".repeat(32)},sentry-release=baggage-secret`,
         },
       },
       (response) => response.resume().on("end", resolve),
@@ -82,9 +83,9 @@ beforeAll(async () => {
       Sentry.startSpan({ name: "traced-work" }, () => undefined);
       const path = incoming.url!;
       const local = `local-secret ${body.length}`;
-      // The path keeps messages distinct, or the SDK drops the second as a duplicate.
+      // The first path segment keeps messages distinct, or the SDK drops the second as a duplicate.
       const error = new Error(
-        `${path.split("?")[0]} ${local.length}: ada@example.org, +234 803 555 0101`,
+        `${path.split("/")[1]} ${local.length}: ada@example.org, +234 803 555 0101`,
       );
       if (path.startsWith("/captured")) {
         Sentry.setUser({ email: "ada@example.org", ip_address: "203.0.113.7" });
@@ -96,7 +97,7 @@ beforeAll(async () => {
           { path, method: "POST", headers: headersOf(incoming) },
           {
             routerKind: "App Router",
-            routePath: "/apply",
+            routePath: "/drivers/[id]",
             routeType: "route",
           },
         );
@@ -115,7 +116,7 @@ afterAll(async () => {
   vi.unstubAllEnvs();
 });
 
-it.each(["/apply", "/captured"])(
+it.each(["/drivers/record-7f3a", "/captured/record-7f3a"])(
   "reports an error on %s without any visitor data",
   async (path) => {
     await call(`${path}?code=query-secret&email=ada@example.org`);
@@ -125,9 +126,16 @@ it.each(["/apply", "/captured"])(
     expect(JSON.parse(item!)).toMatchObject({ type: "event" });
     const event = JSON.parse(payload!);
     expect(event.release).toBe("release-1");
-    expect(event.exception.values[0].value).toBe(`${path} 15: [REDACTED_EMAIL], [REDACTED_PHONE]`);
-    expect(event).not.toHaveProperty("request");
-    expect(event).not.toHaveProperty("user");
+    expect(event.exception.values[0].value).toBe(
+      `${path.split("/")[1]} 15: [REDACTED_EMAIL], [REDACTED_PHONE]`,
+    );
+    // The route's template is reported, never the address that was asked for.
+    expect(event.tags).toEqual(
+      path.startsWith("/drivers") ? { route: "/drivers/[id]" } : undefined,
+    );
+    for (const absent of ["request", "user", "contexts", "breadcrumbs", "transaction", "extra"])
+      expect(event).not.toHaveProperty(absent);
+    expect(JSON.parse(sent[0]!.split("\n")[0]!)).not.toHaveProperty("trace");
     // Our own source lines are allowed; they contain this test's literals.
     for (const { stacktrace } of event.exception.values)
       for (const frame of stacktrace.frames) {
@@ -144,7 +152,7 @@ it.each(["/apply", "/captured"])(
     expect(collected[0]).not.toMatch(
       /cookie-secret|auth-secret|query-secret|body-secret|local-secret|ada-browser/,
     );
-    if (path === "/apply") expect(collected[0]).not.toMatch(PRIVATE);
+    if (path.startsWith("/drivers")) expect(collected[0]).not.toMatch(/ada@|203\.0\.113/);
   },
 );
 

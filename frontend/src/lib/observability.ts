@@ -1,4 +1,4 @@
-import type { ExhaustiveDataCollection } from "@sentry/nextjs";
+import type { ErrorEvent, ExhaustiveDataCollection } from "@sentry/nextjs";
 
 const SENSITIVE_KEY =
   /^(request|user)$|authorization|cookie|password|secret|token|bank|iban|account_number|latitude|longitude|gps|fraud|evidence|artifact|private_url|signed_url/i;
@@ -40,9 +40,29 @@ export function scrubSentryEvent<T>(event: T): T {
   return scrub(event) as T;
 }
 
+/** The SDK parts that catch and describe errors. Anything else, including later additions, stays off. */
+const ERROR_INTEGRATIONS = new Set([
+  "EventFilters",
+  "FunctionToString",
+  "LinkedErrors",
+  "Dedupe",
+  "ContextLines",
+  // Browser
+  "BrowserApiErrors",
+  "GlobalHandlers",
+  "NextjsClientStackFrameNormalization",
+  // Server
+  "OnUncaughtException",
+  "OnUnhandledRejection",
+  "DistDirRewriteFrames",
+  // Only so that `isScanEvent` can recognise a QR scan; `errorReport` drops what it adds.
+  "RequestData",
+]);
+
 /**
  * Shared by the server and browser SDKs. Sentry collects everything by default, so every category
- * is switched off here; `satisfies` fails the build when an SDK update adds a new one.
+ * of visitor data is switched off here; `satisfies` fails the build when an SDK update adds a new
+ * one. Tracing stays off by leaving out both `tracesSampler` and `tracesSampleRate`.
  */
 export const PRIVATE_SENTRY_OPTIONS = {
   dataCollection: {
@@ -60,16 +80,53 @@ export const PRIVATE_SENTRY_OPTIONS = {
     // Our own source lines around an error, not visitor data.
     frameContextLines: 5,
   } satisfies ExhaustiveDataCollection,
-  // A sampler, not `tracesSampleRate: 0`: a caller's `sentry-trace` header overrides the rate.
-  tracesSampler: () => 0,
-  // Spans, logs, metrics and sessions never pass through `beforeSend`.
+  integrations: <T extends { name: string }>(defaults: T[]): T[] =>
+    defaults.filter(({ name }) => ERROR_INTEGRATIONS.has(name)),
+  maxBreadcrumbs: 0,
+  // No trace headers on our own requests.
+  tracePropagationTargets: [],
+  // Logs and metrics never pass through `beforeSend`.
   beforeSendLog: () => null,
   beforeSendMetric: () => null,
   // Counts of what was dropped, QR scans included.
   sendClientReports: false,
 };
 
-/** Drops the visit counters the SDK sends by default. */
-export function withoutSessions<T extends { name: string }>(defaults: T[]): T[] {
-  return defaults.filter(({ name }) => name !== "BrowserSession" && name !== "ProcessSession");
+/** Inline scripts are named after the page they run on, whose path can hold a record's id. */
+const PAGE_FILE = /^(?:app|https?):\/\/(?!.*\/_next\/)/;
+
+/**
+ * The whole of what a report may say: the error, where in our code it happened and which release.
+ * Built up from nothing, so the visitor's page, history, language and trace are left behind.
+ */
+export function errorReport(event: ErrorEvent): ErrorEvent {
+  const route = event.contexts?.nextjs?.router_path;
+  return scrubSentryEvent<ErrorEvent>({
+    type: undefined,
+    event_id: event.event_id,
+    timestamp: event.timestamp,
+    platform: event.platform,
+    level: event.level,
+    release: event.release,
+    environment: event.environment,
+    sdk: event.sdk,
+    debug_meta: event.debug_meta,
+    message: event.message,
+    // The route's template, such as /drivers/[id], never the address that was asked for.
+    ...(typeof route === "string" && { tags: { route } }),
+    exception: {
+      values: event.exception?.values?.map(({ type, value, mechanism, stacktrace }) => ({
+        type,
+        value,
+        mechanism: mechanism && { type: mechanism.type, handled: mechanism.handled },
+        stacktrace: stacktrace && {
+          frames: stacktrace.frames?.map((frame) =>
+            PAGE_FILE.test(frame.filename ?? "")
+              ? { ...frame, filename: "[page]", abs_path: undefined }
+              : frame,
+          ),
+        },
+      })),
+    },
+  });
 }
