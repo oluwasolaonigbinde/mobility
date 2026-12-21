@@ -66,6 +66,62 @@ def test_smtp_recipient_refusal_is_terminal_and_does_not_expose_provider_text(mo
     assert str(refused.value) == "email_recipient_rejected"
 
 
+@pytest.mark.parametrize(
+    ("environment", "recipient", "sent"),
+    [
+        ("staging", "driver@demo.mobility.local", False),
+        ("staging", "accounts@wrenhill.EXAMPLE.", False),
+        ("staging", "staff@cardvert.invalid", False),
+        ("staging", "someone@company.test", False),
+        ("production", "driver@demo.mobility.local", False),
+        ("staging", "local@localcompany.ng", True),
+        ("staging", "driver@gmail.com", True),
+        ("test", "driver@demo.mobility.local", True),
+    ],
+)
+def test_smtp_never_contacts_the_provider_for_a_reserved_domain(
+    monkeypatch, environment, recipient, sent
+):
+    delivered = []
+
+    class SMTP:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            pass
+
+        def starttls(self, *, context=None):
+            pass
+
+        def send_message(self, message):
+            delivered.append(message["To"])
+
+    monkeypatch.setattr("app.adapters.messaging.email.smtplib.SMTP", SMTP)
+    settings = Settings(
+        _env_file=None,
+        environment="test",
+        email_smtp_host="localhost",
+        email_sender_address="sender@terraxmedia.com",
+        email_smtp_starttls=True,
+    ).model_copy(update={"environment": environment})
+    send = SmtpEmailAdapter(settings).send(
+        EmailMessage(recipient, "Test", "Test", "Test", "synthetic")
+    )
+    if sent:
+        asyncio.run(send)
+        assert delivered == [recipient]
+        return
+    with pytest.raises(EmailSendError) as refused:
+        asyncio.run(send)
+    assert refused.value.code == "email_recipient_undeliverable"
+    assert refused.value.retryable is False
+    assert delivered == []
+
+
 @pytest.mark.parametrize("environment", [None, "", "prod", "invalid"])
 @pytest.mark.parametrize(
     "entrypoint",

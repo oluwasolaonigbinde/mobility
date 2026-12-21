@@ -1028,6 +1028,7 @@ Campaign notices name the campaign and offer Open only when the recipient can
 currently access its campaign or driver assignment; inaccessible context stays
 generic without a name or link (D71, REQ-139). A weekly or final report that
 becomes ready sends one short "report ready" notice (D132, REQ-234).
+Emails to made-up demo addresses are never sent (D222, REQ-399).
 
 For phone verification, only the signed-in driver sees a one-time code and
 sends it by WhatsApp or SMS to the configured Terrax number. Customer Service
@@ -1048,6 +1049,7 @@ runtime verification and independent security checkpoint PASS (gpt-6.1-sol/high)
 Built locally in `f85ffbb8`; final integrated delivery review and merge remain pending.
 
 **History:**
+- **2026-12-21** — Owner (D222, REQ-399): the preview's email moves to Postmark and stops writing to made-up demo addresses. Previously demo driver addresses were mailed and bounced.
 - **2026-10-24** — Owner (D132, REQ-234): weekly and final reports send a report-ready notice. Previously reports appeared in the portal with no notice.
 - **2026-10-20** — D117 supersedes operator provisioning and signed email receipts, using the client support number and fixed existing security values; REQ-216. The previous rule required a named approved operator and approval reference for live phone verification.
 - **2026-10-07** — Owner Claude polish review requires sentence-case notification titles/body in the body font, retaining capitals for small labels (REQ-139); notification content and access checks are unchanged. Built in `78ad5580` and real integration `21239a6d`.
