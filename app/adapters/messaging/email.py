@@ -3,10 +3,27 @@ import smtplib
 import ssl
 from dataclasses import dataclass
 from email.message import EmailMessage as SmtpMessage
-from email.utils import formataddr
+from email.utils import formataddr, getaddresses
 from typing import Protocol
 
 from app.core.config import LOCAL_ENVIRONMENTS, Settings
+
+# Names reserved for private or example use (RFC 2606, RFC 6761, RFC 6762): mail to them
+# can only bounce, and bounces get the sending account blocked. The demo seed uses them.
+UNDELIVERABLE_TOP_LEVEL_DOMAINS = frozenset({"example", "invalid", "local", "localhost", "test"})
+
+
+def _refusal_code(message: SmtpMessage) -> str | None:
+    # The To header, parsed as smtplib parses it, so what is checked is what would be sent.
+    addresses = [address for _, address in getaddresses(message.get_all("To", []))]
+    if not all(addresses):
+        return "email_recipient_rejected"
+    if any(
+        address.rsplit("@", 1)[-1].rsplit(".", 1)[-1].lower() in UNDELIVERABLE_TOP_LEVEL_DOMAINS
+        for address in addresses
+    ):
+        return "email_recipient_undeliverable"
+    return None
 
 
 class EmailSendError(RuntimeError):
@@ -53,6 +70,8 @@ class SmtpEmailAdapter:
             else None
         )
         self.use_starttls = settings.email_smtp_starttls
+        # Local and test mail goes to a catch-all mailbox, never to the recipient.
+        self.refuse_undeliverable = settings.environment not in LOCAL_ENVIRONMENTS
         if settings.environment not in LOCAL_ENVIRONMENTS and not self.use_starttls:
             raise ValueError("SMTP requires verified TLS outside local/test")
         self.sender_address = settings.email_sender_address
@@ -66,6 +85,8 @@ class SmtpEmailAdapter:
         smtp_message = SmtpMessage()
         smtp_message["From"] = formataddr((self.sender_name, self.sender_address))
         smtp_message["To"] = message.recipient
+        if self.refuse_undeliverable and (code := _refusal_code(smtp_message)):
+            raise EmailSendError(code, retryable=False)
         smtp_message["Subject"] = message.subject
         smtp_message["Message-ID"] = provider_message_id
         smtp_message["X-Cardvert-Idempotency-Key"] = message.idempotency_key
