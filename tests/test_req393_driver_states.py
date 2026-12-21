@@ -54,10 +54,12 @@ from app.services.vehicle_onboarding import (
     _vehicle_approved,
     car_approval_current_clause,
     car_work_ready_clause,
+    driver_approvals_current_clause,
     driver_work_blocks,
     has_review_record,
     person_approval_current_clause,
     reconcile_driver_work_eligibility,
+    vehicle_work_blocks,
 )
 
 
@@ -520,6 +522,61 @@ def test_demo_drivers_with_no_application_restore_and_activate_by_the_one_rule(
     )
     assert refused.status_code == 409
     assert refused.json()["error"]["code"] == "DRIVER_RESTORE_NOT_ALLOWED"
+
+
+def test_another_drivers_newer_documents_do_not_lapse_everyone_else(
+    db_client, db_sessionmaker, settings
+) -> None:
+    """REQ-402: "latest submission" means the driver's or car's own. One driver
+    on version 2 leaves a driver on version 1 current, in the lists, the work
+    blocks and the search for available cars alike."""
+    client, maker = db_client, db_sessionmaker
+    email_provider = settings.email_provider
+    first, _, first_car = _approved_car(client, maker, settings, suffix="req402-first")
+    settings.email_provider = email_provider  # the helper switches email off
+    second, _, second_car = _approved_car(
+        client, maker, settings, suffix="req402-second", plate_number="REQ-402-AB"
+    )
+
+    async def check() -> None:
+        async with maker() as session:
+            await session.execute(
+                update(DriverKycSubmission)
+                .where(DriverKycSubmission.driver_profile_id == second.driver_profile_id)
+                .values(version=2)
+            )
+            await session.execute(
+                update(VehicleEvidenceSubmission)
+                .where(VehicleEvidenceSubmission.vehicle_id == second_car)
+                .values(version=2)
+            )
+            await session.commit()
+            profiles = {first.driver_profile_id, second.driver_profile_id}
+            cars = [first_car, second_car]
+            person = person_approval_current_clause(DriverProfile.id)
+            assert set(await session.scalars(select(DriverProfile.id).where(person))) == profiles
+            assert set(
+                await session.scalars(
+                    select(DriverProfile.id).where(driver_approvals_current_clause())
+                )
+            ) == profiles
+            assert set(
+                await session.scalars(select(Vehicle.id).where(car_approval_current_clause()))
+            ) == set(cars)
+            assert await vehicle_work_blocks(session, cars) == dict.fromkeys(cars)
+
+            # A lapse is still seen on the car it belongs to, and only there.
+            await session.execute(
+                update(VehicleEvidenceSubmission)
+                .where(VehicleEvidenceSubmission.vehicle_id == first_car)
+                .values(status="rejected")
+            )
+            assert await vehicle_work_blocks(session, cars) == {
+                first_car: "car_rejected",
+                second_car: None,
+            }
+
+    asyncio.run(check())
 
 
 def test_sql_and_python_forms_of_the_rule_agree(db_client, db_sessionmaker, settings) -> None:
