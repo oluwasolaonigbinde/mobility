@@ -66,7 +66,11 @@ jobs:
       - name: Pre-production static verification
         run: scripts/verify_preprod.sh --static-only
       - name: Python dependency vulnerability audit
-        run: pip-audit -r requirements-production.txt --require-hashes --disable-pip --progress-spinner off
+        run: |
+          waiver=()
+          # D225: no fixed Pillow exists, and the app never uses ImageMath. Blocks again from 22 Jan 2027.
+          if [[ "$(date -u +%F)" < "2027-01-22" ]]; then waiver=(--ignore-vuln GHSA-rr9w-vmjp-9cg9); fi
+          pip-audit -r requirements-production.txt --require-hashes --disable-pip --progress-spinner off "${waiver[@]}"
 
   backend_tests:
     name: backend tests · shard ${{ matrix.shard }}
