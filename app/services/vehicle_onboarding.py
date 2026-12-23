@@ -426,6 +426,8 @@ def person_approval_current_clause(
             DriverKycSubmission.version
             == select(func.max(latest.version))
             .where(latest.driver_profile_id == driver_profile_id)
+            # The driver is two SELECTs up, which SQLAlchemy does not correlate by itself.
+            .correlate_except(latest)
             .scalar_subquery(),
             ~expired_document,
         )
@@ -434,7 +436,13 @@ def person_approval_current_clause(
 
 def _latest_vehicle_submission() -> Any:
     latest = aliased(VehicleEvidenceSubmission)
-    return select(func.max(latest.version)).where(latest.vehicle_id == Vehicle.id).scalar_subquery()
+    return (
+        select(func.max(latest.version))
+        .where(latest.vehicle_id == Vehicle.id)
+        # The car is two SELECTs up, which SQLAlchemy does not correlate by itself.
+        .correlate_except(latest)
+        .scalar_subquery()
+    )
 
 
 def _latest_vehicle_decision(submission: Any) -> Any:

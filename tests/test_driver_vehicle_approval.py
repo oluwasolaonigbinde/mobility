@@ -1004,12 +1004,12 @@ def test_vehicle_eligibility_opens_and_expiry_closes_assignment_and_trip(
     asyncio.run(start())
 
 
-def _approved_car(client, sessionmaker, settings, *, suffix: str):
+def _approved_car(client, sessionmaker, settings, *, suffix: str, **vehicle):
     """An approved applicant whose one car is approved: driver and car active."""
     token, application, admin = _approved_applicant(client, sessionmaker, settings, suffix=suffix)
     files = _seed_vehicle_files(sessionmaker, application=application, suffix=suffix)
     submitted = client.post(
-        "/api/v1/auth/driver-onboarding/vehicle", json=_vehicle_payload(token, files)
+        "/api/v1/auth/driver-onboarding/vehicle", json=_vehicle_payload(token, files, **vehicle)
     ).json()
     settings.email_provider = ""
     _approve_vehicle(

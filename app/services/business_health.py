@@ -260,6 +260,7 @@ async def health_counts(
                             "email_recipient_or_review_inactive",
                             "email_assignment_missing",
                             "email_offer_inactive",
+                            "email_recipient_undeliverable",
                             "seed_email_suppressed",
                         )
                     ),

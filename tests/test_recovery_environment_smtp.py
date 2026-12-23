@@ -66,6 +66,67 @@ def test_smtp_recipient_refusal_is_terminal_and_does_not_expose_provider_text(mo
     assert str(refused.value) == "email_recipient_rejected"
 
 
+@pytest.mark.parametrize(
+    ("environment", "recipient", "refusal"),
+    [
+        ("staging", "driver@demo.mobility.local", "email_recipient_undeliverable"),
+        ("staging", "accounts@wrenhill.EXAMPLE", "email_recipient_undeliverable"),
+        ("staging", "accounts@wrenhill.example.", "email_recipient_rejected"),
+        ("staging", "Demo <driver@demo.mobility.local>", "email_recipient_undeliverable"),
+        ("staging", "driver@demo.mobility.local (Demo, Driver)", "email_recipient_undeliverable"),
+        ("staging", "driver@demo.mobility.local\u00a0", "email_recipient_undeliverable"),
+        ("staging", "driver@localhost", "email_recipient_undeliverable"),
+        ("staging", "staff@cardvert.invalid", "email_recipient_undeliverable"),
+        ("staging", "someone@company.test", "email_recipient_undeliverable"),
+        ("production", "driver@demo.mobility.local", "email_recipient_undeliverable"),
+        ("staging", "local@localcompany.ng", None),
+        ("staging", "driver@gmail.com", None),
+        ("test", "driver@demo.mobility.local", None),
+    ],
+)
+def test_smtp_never_contacts_the_provider_for_a_reserved_domain(
+    monkeypatch, environment, recipient, refusal
+):
+    connected, delivered = [], []
+
+    class SMTP:
+        def __init__(self, *args, **kwargs):
+            connected.append(args)
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            pass
+
+        def starttls(self, *, context=None):
+            pass
+
+        def send_message(self, message):
+            delivered.append(message["To"])
+
+    monkeypatch.setattr("app.adapters.messaging.email.smtplib.SMTP", SMTP)
+    settings = Settings(
+        _env_file=None,
+        environment="test",
+        email_smtp_host="localhost",
+        email_sender_address="sender@terraxmedia.com",
+        email_smtp_starttls=True,
+    ).model_copy(update={"environment": environment})
+    send = SmtpEmailAdapter(settings).send(
+        EmailMessage(recipient, "Test", "Test", "Test", "synthetic")
+    )
+    if refusal is None:
+        asyncio.run(send)
+        assert delivered == [recipient]
+        return
+    with pytest.raises(EmailSendError) as refused:
+        asyncio.run(send)
+    assert refused.value.code == refusal
+    assert refused.value.retryable is False
+    assert connected == []
+
+
 @pytest.mark.parametrize("environment", [None, "", "prod", "invalid"])
 @pytest.mark.parametrize(
     "entrypoint",
