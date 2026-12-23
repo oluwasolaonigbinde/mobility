@@ -151,6 +151,7 @@ def test_email_health_excludes_policy_refusals_but_counts_delivery_failures(
             for code in (
                 "email_recipient_inactive",
                 "email_preference_disabled",
+                "email_recipient_undeliverable",
                 "seed_email_suppressed",
                 "smtp_unavailable",
                 None,

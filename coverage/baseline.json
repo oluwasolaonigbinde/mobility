@@ -6,12 +6,12 @@
   },
   "critical": {
     "backend": {
-      "branch_covered": 7246,
-      "branch_percent": 86.2824,
-      "branch_total": 8398,
-      "line_covered": 33279,
-      "line_percent": 95.6128,
-      "line_total": 34806,
+      "branch_covered": 7265,
+      "branch_percent": 86.3237,
+      "branch_total": 8416,
+      "line_covered": 33364,
+      "line_percent": 95.6235,
+      "line_total": 34891,
       "paths": [
         "app/__init__.py",
         "app/adapters/banks.py",
@@ -333,12 +333,12 @@
       ]
     },
     "frontend": {
-      "branch_covered": 10861,
-      "branch_percent": 89.2734,
-      "branch_total": 12166,
-      "line_covered": 10502,
-      "line_percent": 94.9033,
-      "line_total": 11066,
+      "branch_covered": 10868,
+      "branch_percent": 89.3897,
+      "branch_total": 12158,
+      "line_covered": 10527,
+      "line_percent": 95.0262,
+      "line_total": 11078,
       "paths": [
         "frontend/src/app/.well-known/assetlinks.json/route.ts",
         "frontend/src/app/admin/administration/access.ts",
@@ -840,25 +840,23 @@
   },
   "eligible_inventory_sha256": "3c968069e7c0f70fccc11d508a3bb823cfb9476fa1a14caf119c941b9e585039",
   "global": {
-    "branch_covered": 18107,
-    "branch_percent": 88.0519,
-    "branch_total": 20564,
-    "line_covered": 43781,
-    "line_percent": 95.4417,
-    "line_total": 45872
+    "branch_covered": 18133,
+    "branch_percent": 88.1355,
+    "branch_total": 20574,
+    "line_covered": 43891,
+    "line_percent": 95.4796,
+    "line_total": 45969
   },
-  "policy_sha256": "a9c855e61beb9ace90dcb0372073ee743405ba1a1736725acfe502a1cc36ce99",
+  "policy_sha256": "1c1b119a95b4eb10cd3b3d060be7063f0ad319ac34c5f54de00997ffed15bf0d",
   "refresh": {
     "inventory_changes": {
-      "added": [
-        "app/operations/payment_events.py"
-      ],
+      "added": [],
       "removed": []
     },
-    "previous_baseline_sha256": "9a523d6bc5e70b96b8120c4a7ee9fd9e85cd2b8a15f12a3937e1ed16ac271050",
-    "reason": "REQ-389 adds app/operations/payment_events.py; REQ-391 to REQ-394 change the measured inventory"
+    "previous_baseline_sha256": "b1300f2532d6d53879b6a413dd683947873881af81cab963dc84ff63d59fec41",
+    "reason": "REQ-395/399/401/402: Sentry 11 and patched vite and parse5 change the reviewed lock file"
   },
-  "source_parent_sha": "fba88b210f725c1b487850748321484989130b92",
-  "source_sha256": "6603f6e39155050d57acd6e75cd4920103fb9208850adf45da1d3f6a78088c2e",
+  "source_parent_sha": "f34d0c0df03f85e3a66941ba3fb8506a00c9454a",
+  "source_sha256": "b0c8a39b3aa068f86681448fd13dc9369c6dfda17252f36b50f39b256afae8ff",
   "version": 3
 }

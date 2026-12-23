@@ -1076,6 +1076,8 @@ Campaign notices name the campaign and offer Open only when the recipient can
 currently access its campaign or driver assignment; inaccessible context stays
 generic without a name or link (D71, REQ-139). A weekly or final report that
 becomes ready sends one short "report ready" notice (D132, REQ-234).
+Outside local and test runs, emails to made-up addresses (reserved domains such
+as `.local` and `.example`) are never sent (D222, REQ-399).
 
 For phone verification, only the signed-in driver sees a one-time code and
 sends it by WhatsApp or SMS to the configured Terrax number. Customer Service
@@ -1096,6 +1098,7 @@ runtime verification and independent security checkpoint PASS (gpt-6.1-sol/high)
 Built locally in `f85ffbb8`; final integrated delivery review and merge remain pending.
 
 **History:**
+- **2026-12-21** — Owner (D222, REQ-399): the preview's email moves to Postmark and stops writing to made-up demo addresses. Previously demo driver addresses were mailed and bounced.
 - **2026-10-24** — Owner (D132, REQ-234): weekly and final reports send a report-ready notice. Previously reports appeared in the portal with no notice.
 - **2026-10-20** — D117 supersedes operator provisioning and signed email receipts, using the client support number and fixed existing security values; REQ-216. The previous rule required a named approved operator and approval reference for live phone verification.
 - **2026-10-07** — Owner Claude polish review requires sentence-case notification titles/body in the body font, retaining capitals for small labels (REQ-139); notification content and access checks are unchanged. Built in `78ad5580` and real integration `21239a6d`.
@@ -1266,6 +1269,10 @@ key-management service (D44).
 Every process explicitly selects its environment. Outside local/test operation,
 email transport verifies the server certificate and hostname; diagnostics remain
 useful without Sentry while excluding personal scan data (D133, REQ-239/240).
+Website error reports hold the error, where in our code it happened and the
+release, and nothing about the visitor. Reporting is off until a Sentry address is
+set; switching it on in browsers would let Sentry's servers see visitors' internet
+addresses, so that is decided first (D223, REQ-395).
 Database work has fixed statement, lock and idle-transaction bounds and bounded
 API/worker pools (D134, REQ-242). Replica changes require recalculating the
 connection budget; the measured pilot fixtures do not qualify production load.
@@ -1365,6 +1372,11 @@ The API image defaults to two configurable workers (D45).
 ### CI dependency security
 
 **Current rule:** CI fails on every high or critical dependency advisory except exactly the high-severity picomatch advisory GHSA-fc5q-39xc-vjpf, and only where every affected installed package is reached solely through the lint, test or build tooling paths observed on 18 Nov 2026 (the eslint-config-next lint tree, the vite/vitest test tree, and Sentry's build-time Rollup plugin), until 2026-12-18T00:00:00Z (D168, REQ-332). Reason: no picomatch release fixes it, and none of those tools runs in the app users load. A critical rating, any other high advisory, or any other path fails, and so do malformed reports and audit errors; lower-severity advisories never fail this check. It does not change application behaviour or authorise deployment.
+
+The Python audit fails on every advisory except exactly the moderate Pillow
+advisory GHSA-rr9w-vmjp-9cg9, until 2027-01-22T00:00:00Z (D225, REQ-423).
+Reason: no Pillow release fixes it, and Cardvert never uses the affected
+feature, ImageMath.
 
 GitHub CI pins every Python setup location, including composite actions, to
 exactly 3.12.14 (owner instruction 2026-10-08, REQ-134). Exact shard and

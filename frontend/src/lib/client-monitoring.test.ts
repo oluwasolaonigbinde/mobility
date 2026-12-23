@@ -26,9 +26,20 @@ it("loads once when configured and preserves sensitive-event scrubbing", async (
   ]);
   expect(sentry.init).toHaveBeenCalledTimes(1);
   const options = sentry.init.mock.calls[0]![0];
-  expect(options).toMatchObject({ tracesSampleRate: 0, sendDefaultPii: false });
-  expect(options.beforeSend({ token: "secret", message: "https://private.invalid/file" })).toEqual({
-    message: "[REDACTED_URL]",
-  });
+  expect(options.tracesSampler()).toBe(0);
+  // Only the parts that catch errors are loaded: no visits, history, language or tracing.
+  const names = [
+    "GlobalHandlers",
+    "BrowserSession",
+    "Breadcrumbs",
+    "CultureContext",
+    "Added later",
+  ];
+  expect(options.integrations(names.map((name) => ({ name })))).toEqual([
+    { name: "GlobalHandlers" },
+  ]);
+  const report = options.beforeSend({ token: "secret", message: "https://private.invalid/file" });
+  expect(report.message).toBe("[REDACTED_URL]");
+  expect(report).not.toHaveProperty("token");
   expect(sentry.captureException).toHaveBeenCalledWith(error);
 });
