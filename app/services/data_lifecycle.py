@@ -249,10 +249,12 @@ async def purge_expired_registrations(session: AsyncSession) -> int:
         .limit(REGISTRATION_PURGE_LIMIT)
         .with_for_update(skip_locked=True)
     )
-    result = await session.execute(
-        delete(AdvertiserRegistration).where(AdvertiserRegistration.id.in_(expired))
+    deleted = await session.scalars(
+        delete(AdvertiserRegistration)
+        .where(AdvertiserRegistration.id.in_(expired))
+        .returning(AdvertiserRegistration.id)
     )
-    purged = result.rowcount or 0
+    purged = len(deleted.all())
     if purged:
         await _record_purge_event(
             session,
