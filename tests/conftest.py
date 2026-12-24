@@ -1,5 +1,6 @@
 # ruff: noqa: E402
 import asyncio
+import functools
 import hashlib
 import json
 import os
@@ -17,7 +18,7 @@ os.environ.setdefault(
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import select, text, update
+from sqlalchemy import create_mock_engine, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.pool import NullPool
 
@@ -191,6 +192,24 @@ def postgis_db_sessionmaker() -> Generator[async_sessionmaker[AsyncSession], Non
         yield sessionmaker
 
 
+@functools.cache
+def metadata_schema_sql() -> str:
+    """`Base.metadata.create_all` as one script, compiled once per process.
+
+    Names are unqualified, so the caller's search_path picks the schema. Sending one
+    script instead of several hundred statements is most of a database test's setup
+    time (REQ-426); test_isolated_schema.py proves both build the same schema.
+    """
+    statements: list[str] = []
+
+    def record(ddl, *_args, **_kwargs) -> None:
+        statements.append(str(ddl.compile(dialect=engine.dialect)))
+
+    engine = create_mock_engine("postgresql+asyncpg://", record)
+    Base.metadata.create_all(engine, checkfirst=False)
+    return ";\n".join(statements)
+
+
 @contextmanager
 def isolated_postgis_sessionmaker() -> Iterator[async_sessionmaker[AsyncSession]]:
     """A fresh PostGIS schema, dropped on exit; a test may open a second one as a control."""
@@ -214,7 +233,8 @@ def isolated_postgis_sessionmaker() -> Iterator[async_sessionmaker[AsyncSession]
             await connection.execute(text("CREATE EXTENSION IF NOT EXISTS postgis"))
             await connection.execute(text(f"CREATE SCHEMA {schema_name}"))
             await connection.execute(text(f"SET search_path TO {schema_name}, public"))
-            await connection.run_sync(Base.metadata.create_all)
+            raw_connection = await connection.get_raw_connection()
+            await raw_connection.driver_connection.execute(metadata_schema_sql())
 
     async def teardown_database() -> None:
         async with engine.begin() as connection:

@@ -848,12 +848,12 @@ Native allowlist (one row per method + path):
 - **Release contract.** `scripts/release_contract.py` validates the release
   environment and rendered Compose model (images, trusted addresses, map
   mount, storage origin, style URL).
-- **CI (D41, D169).** `.github/workflows/ci.yml` runs on pull requests and
+- **CI (D41, D169, D232).** `.github/workflows/ci.yml` runs on pull requests and
   `master` pushes: `backend_static`, sharded `backend_tests`, `backend`,
-  frontend `quality`, `coverage`, `driver_app` and `android_apk`. Merge only
-  after the pull request's full CI passes on the exact head SHA, without
-  squashing. D135 lets a receipt-only final commit reuse its measured source
-  candidate's CI under strict equivalence proof.
+  frontend `quality`, `coverage`, e2e, `driver_app` and `android_apk`. Merge
+  only after the pull request's full CI passes on the exact head SHA, without
+  squashing. When a commit only refreshes the coverage list, `scope` reuses the
+  measured commit's run (D135, D232); any doubt means the full run.
 - **Coverage (D32/D33/D36/D81).** Changed-code floors of 90% lines and 80%
   branches; separate 85% branch floors for the money and privacy groups in
   `scripts/check_changed_coverage.py`. Coverage is measured in CI only. Any
