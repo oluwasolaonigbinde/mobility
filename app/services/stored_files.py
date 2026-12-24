@@ -1055,16 +1055,6 @@ async def _require_current_kyc_review_file(
                     document_model.stored_file_id == stored_file.id,
                 )
             ):
-                await require_evidence_review_open(
-                    session,
-                    parent_id
-                    if parent_model is DriverProfile
-                    else (
-                        await session.scalars(
-                            select(Vehicle.driver_profile_id).where(Vehicle.id == parent_id)
-                        )
-                    ).one(),
-                )
                 return
     raise _error(
         "KYC_REVIEW_STALE",
@@ -1130,6 +1120,13 @@ async def issue_admin_file_download(
         )
     if access_purpose == "kyc_review":
         await _require_current_kyc_review_file(session, stored_file=stored_file)
+    if stored_file.purpose in {FilePurpose.DRIVER_KYC, FilePurpose.VEHICLE_EVIDENCE}:
+        # Whatever the reason given: a closed application's papers stay closed.
+        driver_profile_id = await session.scalar(
+            select(DriverProfile.id).where(DriverProfile.user_id == stored_file.subject_user_id)
+        )
+        if driver_profile_id is not None:
+            await require_evidence_review_open(session, driver_profile_id)
     return await _issue_download(
         session,
         stored_file=stored_file,

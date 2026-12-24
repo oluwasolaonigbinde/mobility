@@ -458,17 +458,6 @@ async def read_verified_bank_account(
         and await _version_awaits_person_payee_review(session, bank_account_version_id)
     ):
         raise department_refusal((capability,))
-    driver_profile_id = await session.scalar(
-        select(Payee.subject_id)
-        .join(PayeeBankAccount, PayeeBankAccount.payee_id == Payee.id)
-        .join(
-            PayeeBankAccountVersion,
-            PayeeBankAccountVersion.bank_account_id == PayeeBankAccount.id,
-        )
-        .where(PayeeBankAccountVersion.id == bank_account_version_id)
-    )
-    if driver_profile_id is not None:
-        await require_evidence_review_open(session, driver_profile_id)
     return await _read_verified_bank_account_authorized(
         session,
         bank_account_version_id=bank_account_version_id,
@@ -476,6 +465,7 @@ async def read_verified_bank_account(
         crypto=crypto,
         purpose=purpose,
         audit_action="admin.bank_account.read",
+        staff=True,
     )
 
 
@@ -609,6 +599,7 @@ async def _read_verified_bank_account_authorized(
     crypto: CryptoProvider,
     purpose: str,
     audit_action: str,
+    staff: bool = False,
 ) -> VerifiedBankAccountDetails:
     purpose = _normalize_purpose(purpose)
     result = await session.execute(
@@ -628,6 +619,8 @@ async def _read_verified_bank_account_authorized(
             status_code=status.HTTP_404_NOT_FOUND,
         )
     account_version, account, payee = row
+    if staff:
+        await require_evidence_review_open(session, payee.subject_id)
     if purpose == "person_payee_approval":
         await session.execute(select(Payee.id).where(Payee.id == payee.id).with_for_update())
         await session.execute(

@@ -437,9 +437,28 @@ def create_test_driver_profile(
     usual_areas: Sequence[str] = ("wuse_ii",),
     country_code: str | None = "NG",
     metadata: dict | None = None,
+    legacy_schema: bool = False,
 ) -> DriverProfile:
+    """`legacy_schema` seeds the 0106 baseline columns for migration tests that stop
+    before the usual areas (0131). That profile is not attached to a session."""
+
     async def create() -> DriverProfile:
         async with db_sessionmaker() as session:
+            if legacy_schema:
+                profile = DriverProfile(id=uuid4(), user_id=user_id)
+                await session.execute(
+                    text(
+                        "INSERT INTO driver_profiles (id, user_id, onboarding_status) "
+                        "VALUES (:id, :user_id, :onboarding_status)"
+                    ),
+                    {
+                        "id": profile.id,
+                        "user_id": user_id,
+                        "onboarding_status": onboarding_status.value,
+                    },
+                )
+                await session.commit()
+                return profile
             profile = DriverProfile(
                 user_id=user_id,
                 onboarding_status=onboarding_status,

@@ -112,6 +112,10 @@ def _evidence_requests(maker, application, *, files, car=None, car_files=None):
             f"/api/v1/admin/files/{files['driver_license']}/download",
             {"purpose": "kyc_review", "reason": f"person_payee_approval:{submission}"},
         ),
+        "ID document for a security review": (
+            f"/api/v1/admin/files/{files['driver_license']}/download",
+            {"purpose": "security_review", "reason": "Look into this applicant"},
+        ),
     }
     if car is not None:
         requests["car decision"] = (
@@ -121,6 +125,10 @@ def _evidence_requests(maker, application, *, files, car=None, car_files=None):
         requests["car document"] = (
             f"/api/v1/admin/files/{car_files['registration']}/download",
             {"purpose": "kyc_review", "reason": f"vehicle_approval:{car['submission_id']}"},
+        )
+        requests["car document for an incident"] = (
+            f"/api/v1/admin/files/{car_files['registration']}/download",
+            {"purpose": "incident_response", "reason": "Look into this applicant"},
         )
     return requests
 
@@ -276,6 +284,13 @@ def test_staff_can_turn_down_any_application_and_then_its_evidence_is_closed(
     _turn_down(db_client, headers, application)
     assert _application(db_sessionmaker, email=application.email).status == "rejected"
     _all_refused(db_client, headers, requests)
+    # Changing the encryption key goes on for every record and shows nothing of it.
+    rewrapped = db_client.post(
+        f"/api/v1/admin/kyc/submissions/"
+        f"{_current_submission_id(db_sessionmaker, application.driver_profile_id)}/nin/rewrap",
+        headers=headers,
+    )
+    assert rewrapped.status_code == 204 and not rewrapped.content
     assert _evidence_written(db_sessionmaker) == [0, 0, 0, 0]
     assert _review_open(db_client, headers, application) is False
     assert _waiting(db_client, headers) == {"people": 0, "bank_checks": 0, "cars": 0}

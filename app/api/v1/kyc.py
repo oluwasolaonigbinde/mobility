@@ -202,22 +202,21 @@ async def admin_reveal_driver_nin(
 
 @router.post(
     "/admin/kyc/submissions/{submission_id}/nin/rewrap",
-    response_model=DriverKycSubmissionRead,
+    status_code=status.HTTP_204_NO_CONTENT,
 )
 async def admin_rewrap_driver_nin(
     submission_id: UUID,
     user: Annotated[User, staff(Capability.SYSTEM_TOOLS)],
     session: SessionDependency,
     settings: SettingsDependency,
-) -> DriverKycSubmissionRead:
-    view = await rewrap_driver_nin(
+) -> None:
+    await rewrap_driver_nin(
         session,
         submission_id=submission_id,
         actor_user_id=user.id,
         crypto=_crypto(settings),
     )
     await session.commit()
-    return _driver_response(view)
 
 
 @router.post(
