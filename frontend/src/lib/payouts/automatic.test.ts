@@ -3,7 +3,6 @@ import {
   alertDetail,
   alertLabel,
   formatWat,
-  manualReasonLabel,
   outcomeText,
   reconciliationDay,
   todayInWat,
@@ -16,7 +15,7 @@ function alert(kind: string, detail: Record<string, unknown>): AutomaticAlert {
     kind: kind as AutomaticAlert["kind"],
     created_at: "2026-09-28T09:00:00Z",
     driver_name: null,
-    lagos_day: null,
+    lagos_week_start: null,
     amount: null,
     currency: null,
     batch_id: null,
@@ -45,26 +44,38 @@ describe("automatic payout copy helpers", () => {
     expect(reconciliationDay(undefined, now)).toBe("2026-09-28");
   });
 
-  it("names alerts, reasons and outcomes in plain words", () => {
+  it("names alerts and outcomes in plain words", () => {
     expect(alertLabel("duplicate_payment")).toBe("A possible duplicate payment");
     expect(alertLabel("new_kind")).toBe("Payment problem to review");
-    expect(manualReasonLabel("open_dispute")).toBe("Driver has an open dispute");
-    expect(manualReasonLabel("other_reason")).toBe("Payment needs a staff review");
     expect(outcomeText("succeeded")).toBe("Paid");
     expect(outcomeText("some_state")).toBe("Payment result not known");
   });
 
   it("explains each alert's detail without codes", () => {
-    expect(alertDetail(alert("daily_limit", { rates_differ: true }))).toMatch(
-      /different day rates/,
+    const weekly = (detail: Record<string, unknown>) => alertDetail(alert("weekly_limit", detail));
+    expect(weekly({ reason: "weekly_amounts_differ", earned: "9000.00", ceiling: null })).toBe(
+      "The driver's jobs pay different weekly amounts that week.",
     );
-    expect(alertDetail(alert("daily_limit", { other_pay_type_same_day: true }))).toMatch(
-      /another type of pay/,
+    expect(weekly({ reason: "no_weekly_amount", earned: "9000.00", ceiling: null })).toBe(
+      "No weekly amount is recorded for that week.",
     );
-    expect(alertDetail(alert("daily_limit", { earned: "9000.00", ceiling: "8000.00" }))).toBe(
-      "Earned ₦9000.00 against a day rate of ₦8000.00.",
+    expect(weekly({ reason: "cash_position_unavailable" })).toBe(
+      "What the driver was already paid could not be checked.",
     );
-    expect(alertDetail(alert("daily_limit", {}))).toBeNull();
+    const over = { reason: "over_weekly_limit", ceiling: "8000.00" };
+    expect(weekly({ ...over, earned: "9000.00", already_paid_or_sending: "0.00" })).toBe(
+      "Earned ₦9,000.00 that week. The weekly amount is ₦8,000.00.",
+    );
+    // Earned within the week, but paying this would send more than the weekly amount.
+    expect(weekly({ ...over, earned: "8000.00", already_paid_or_sending: "5000.00" })).toBe(
+      "₦5,000.00 is already paid or being sent for that week. The weekly amount is ₦8,000.00.",
+    );
+    expect(weekly({})).toBeNull();
+    expect(
+      alertDetail(alert("unpriced_trip", { trip_started_at: "2026-12-20T23:30:00+00:00" })),
+    ).toBe(
+      "Trip of 21 Dec 2026, 00:30. The driver's later pay that week waits for it. Recalculate the trip on the driver's page.",
+    );
     // The page header says payouts aren't connected; the row does not repeat it.
     expect(alertDetail(alert("run_failed", { reason: "provider_unavailable" }))).toBeNull();
     expect(alertDetail(alert("run_failed", { reason: "actor_changed" }))).toMatch(

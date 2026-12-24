@@ -24,14 +24,20 @@ it.each([
     })
     .mockResolvedValueOnce({ data: { estimated_impressions: "120.00", confidence_score: 80 } })
     .mockResolvedValueOnce({
-      data: { final_payout: "123.45", currency: "NGN", ledger_entry: status ? { status } : null },
+      data: {
+        final_payout: "123.45",
+        currency: "NGN",
+        eligible_seconds: 3900,
+        ledger_entry: status ? { status } : null,
+      },
     });
   const form = new FormData();
   form.set("trip_id", "11111111-1111-4111-8111-111111111111");
   const result = await processTripAction(form);
   expect(result.error).toBeUndefined();
   const steps = result.done!.split(" · ");
-  expect(steps[0]).toBe("Trip recalculated: 0.6 miles");
+  expect(steps[0]).toBe("Trip recalculated");
+  expect(steps[2]).toBe("Trip pay: ₦123.45 for 1 h 5 min in the campaign area");
   expect(result.done).toContain("Status: " + label);
   expect(result.done).not.toMatch(/fraud|ledger|raw_review_code|unknown_wire_status/);
   expect(mocks.post).toHaveBeenNthCalledWith(3, "/api/v1/admin/trips/{trip_id}/calculate-payout", {
@@ -42,7 +48,7 @@ it.each([
 
 import { ApiError } from "@/lib/api/errors";
 it.each([0, 1, 2])("reports only completed work when payout step %s fails", async (failedStep) => {
-  const completed = ["Trip recalculated: 1.0 miles", "Estimated views: 120"];
+  const completed = ["Trip recalculated", "Estimated views: 120"];
   const replies = [{ data: { distance_m: 1609.344 } }, { data: { estimated_impressions: "120" } }];
   for (const reply of replies.slice(0, failedStep)) mocks.post.mockResolvedValueOnce(reply);
   mocks.post.mockRejectedValueOnce(
@@ -57,6 +63,17 @@ it.each([0, 1, 2])("reports only completed work when payout step %s fails", asyn
   );
   expect(mocks.post).toHaveBeenCalledTimes(failedStep + 1);
   expect(mocks.revalidate).not.toHaveBeenCalled();
+});
+
+it("says which trip to recalculate first when an earlier one holds the week", async () => {
+  mocks.post.mockRejectedValue(
+    new ApiError(409, { code: "PAYOUT_WEEK_PREDECESSOR_UNPRICED", message: "internal" }),
+  );
+  const form = new FormData();
+  form.set("trip_id", "11111111-1111-4111-8111-111111111111");
+  expect((await processTripAction(form)).error).toBe(
+    "An earlier trip of this driver that week has no pay worked out yet. Recalculate that trip first.",
+  );
 });
 it("reports a connection failure without claiming pay was calculated", async () => {
   mocks.post.mockRejectedValue(new Error("private network data"));

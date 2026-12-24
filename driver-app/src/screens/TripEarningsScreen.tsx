@@ -20,7 +20,7 @@ const PAY_UNAVAILABLE = "We couldn't load this trip's pay. Try again shortly.";
 
 /**
  * The website's trip earnings page (`driver/(portal)/earnings/trips/[tripId]`): what
- * the trip earned, each trip check with its updates and dispute, the miles counted
+ * the trip earned, each trip check with its updates and dispute, the time counted
  * per Lagos day, the time that didn't count, and the trip's pay entries. The reads
  * and every figure, date and label are the website's own (`loadTripEarnings`,
  * `presentTripEarnings`, `presentFraudHold`). Pay is never shown without the holds.
@@ -202,21 +202,21 @@ function TripContent({
       ))}
 
       <Panel>
-        <AppText style={[styles.micro, styles.panelTitle]}>Miles counted</AppText>
+        <AppText style={[styles.micro, styles.panelTitle]}>Time counted</AppText>
         {trip.days.length > 0 ? (
           <View role="list">
             {trip.days.map((day, index) => (
-              <View key={day.key} role="listitem" style={[styles.mileRow, index > 0 ? styles.divider : null]}>
+              <View key={day.key} role="listitem" style={[styles.timeRow, index > 0 ? styles.divider : null]}>
                 <View style={styles.flex}>
                   <AppText style={styles.label}>{day.date}</AppText>
-                  <AppText style={[styles.micro, styles.gapHalf]}>{day.miles}</AppText>
+                  <AppText style={[styles.micro, styles.gapHalf]}>{day.time}</AppText>
                 </View>
                 <AppText style={styles.mono}>{day.amount}</AppText>
               </View>
             ))}
           </View>
         ) : (
-          <AppText variant="muted">No miles counted on this trip.</AppText>
+          <AppText variant="muted">No time counted on this trip.</AppText>
         )}
         {trip.excluded.length > 0 ? (
           <View style={styles.section}>
@@ -225,7 +225,7 @@ function TripContent({
             </AppText>
             <View role="list" style={styles.excluded}>
               {trip.excluded.map((row) => (
-                <View key={row.reason} role="listitem" style={styles.row}>
+                <View key={row.label} role="listitem" style={styles.row}>
                   <AppText variant="muted">{row.label}</AppText>
                   <AppText style={styles.mono}>{row.duration}</AppText>
                 </View>
@@ -286,7 +286,7 @@ const styles = StyleSheet.create({
   replyTitle: { fontFamily: fonts.sansMedium },
   cleared: { marginTop: 16, color: colors.green },
   panelTitle: { marginBottom: 12, color: colors.muted },
-  mileRow: { flexDirection: "row", gap: 16, paddingVertical: 10 },
+  timeRow: { flexDirection: "row", gap: 16, paddingVertical: 10 },
   divider: { borderTopWidth: 1, borderTopColor: colors.edge },
   label: { ...text.sm, fontFamily: fonts.sansMedium, color: colors.ink },
   mono: { ...text.sm, fontFamily: "monospace", color: colors.ink },

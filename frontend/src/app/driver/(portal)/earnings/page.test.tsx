@@ -16,11 +16,13 @@ vi.mock("next/navigation", () => ({
 }));
 
 import Earnings from "./page";
+const HOURS = { area_days: [], week_area_seconds: 0, full_week_seconds: 144_000 };
 beforeEach(() => vi.clearAllMocks());
 it("shows days with one status and details reachable", async () => {
   mocks.earnings.mockResolvedValue({
     state: "ready",
     data: {
+      ...HOURS,
       totals: [],
       days: [
         {
@@ -48,6 +50,7 @@ it("links a held day to support", async () => {
   mocks.earnings.mockResolvedValue({
     state: "ready",
     data: {
+      ...HOURS,
       totals: [],
       days: [
         {
@@ -67,6 +70,7 @@ it("shows this week, total and on-hold money from the server", async () => {
   mocks.earnings.mockResolvedValue({
     state: "ready",
     data: {
+      ...HOURS,
       totals: [
         {
           currency: "NGN",
@@ -93,7 +97,7 @@ it("shows this week, total and on-hold money from the server", async () => {
   expect(screen.getByText("On hold").nextSibling).toHaveTextContent("₦100.00");
 });
 it("shows successful empty history", async () => {
-  mocks.earnings.mockResolvedValue({ state: "ready", data: { totals: [], days: [] } });
+  mocks.earnings.mockResolvedValue({ state: "ready", data: { ...HOURS, totals: [], days: [] } });
   render(await Earnings());
   expect(screen.getByText("No earnings yet.")).toBeVisible();
 });

@@ -96,6 +96,10 @@ describe("offerJobAction", () => {
 
   it.each([
     ["DRIVER_LOGIN_NOT_ACTIVE", "This driver's login isn't active."],
+    [
+      "DRIVER_WEEKLY_AMOUNT_CONFLICT",
+      "This driver's other job pays a different weekly amount. Offer again when that job has ended.",
+    ],
     ["FROZEN_PAYOUT_TERMS_REQUIRED", "Set pay terms that are in effect before offering jobs."],
     [
       "VEHICLE_BOOKED_FOR_THESE_DATES",

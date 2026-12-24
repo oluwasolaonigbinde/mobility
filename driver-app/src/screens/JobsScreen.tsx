@@ -272,7 +272,7 @@ const styles = StyleSheet.create({
   flex: { flex: 1, minWidth: 0 },
   cardTitle: { ...text.base },
   terms: { marginTop: 12, flexDirection: "row", alignItems: "center", gap: 8 },
-  termsText: { ...text.base, fontFamily: fonts.sansSemibold },
+  termsText: { ...text.base, flexShrink: 1, fontFamily: fonts.sansSemibold },
   options: { marginTop: 16, borderTopWidth: 1, borderTopColor: colors.edge, paddingTop: 4 },
   past: { borderWidth: 1, borderColor: colors.edge, borderRadius: radius.lg, backgroundColor: colors.panel },
   pastSummary: {

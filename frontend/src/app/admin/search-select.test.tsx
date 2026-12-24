@@ -92,8 +92,8 @@ describe("SearchSelect behaviour", () => {
       total: 0,
       error: "Selection list is unavailable. Try again.",
     });
-    render(<SearchSelect kind="campaign" name="campaign_id" label="Campaign" />);
-    await user.click(screen.getByRole("button", { name: "Find campaign" }));
+    render(<SearchSelect kind="driver_correctable" name="driver_profile_id" label="Driver" />);
+    await user.click(screen.getByRole("button", { name: "Find driver" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Selection list is unavailable");
     expect(screen.queryByText(/results ·/)).toBeNull();
   });
@@ -101,8 +101,8 @@ describe("SearchSelect behaviour", () => {
   it("blocks a second search while one is still loading", async () => {
     let answer!: (value: unknown) => void;
     search.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
-    render(<SearchSelect kind="campaign" name="campaign_id" label="Campaign" />);
-    fireEvent.click(screen.getByRole("button", { name: "Find campaign" }));
+    render(<SearchSelect kind="driver_correctable" name="driver_profile_id" label="Driver" />);
+    fireEvent.click(screen.getByRole("button", { name: "Find driver" }));
     const loading = await screen.findByRole("button", { name: "Loading…" });
     expect(loading).toBeDisabled();
     fireEvent.click(loading);

@@ -289,7 +289,7 @@ export const sources: Source[] = [
         `correction:${r.id}`,
         r.created_at,
         "Created",
-        present(r.campaign_name),
+        present(r.driver_name),
         "Correction to apply",
         `${PAYOUTS}?tab=corrections`,
       ),

@@ -11,6 +11,7 @@ import { publicActionError } from "@/lib/api/public-action-error";
 import { getSessionToken } from "@/lib/auth/session";
 import { lagosLocalToApi } from "@/lib/campaigns/schema";
 import { formatMoney } from "@/lib/format";
+import { payWeekStart } from "@/lib/staff/format";
 import {
   PAY_ENTRY_LIMIT,
   TOO_MANY_PAYMENTS,
@@ -82,14 +83,16 @@ const AUTOMATIC_REFUSALS: Record<string, string> = {
 };
 
 const CORRECTION_REFUSALS: Record<string, string> = {
-  PAYOUT_CORRECTION_ORDER_STALE:
-    "Pay for that day changed since this was worked out. Create it again.",
-  CORRECTION_ORDER_STALE: "Pay for that day changed since this was worked out. Create it again.",
-  PAYOUT_CORRECTION_ORDER_NOT_DRAFT: STALE,
+  CORRECTION_ORDER_STALE: "Pay for that week changed since this was worked out. Create it again.",
   CORRECTION_RELEASE_AT_REQUIRED: "Choose when the extra pay can be paid.",
-  CORRECTION_DAY_IN_FUTURE: "That day hasn't come yet. Choose today or an earlier day.",
-  CORRECTION_DAY_HAS_NO_TRIPS:
-    "This campaign has no trip pay on that day, so there is nothing to correct.",
+  CORRECTION_WEEK_IN_FUTURE: "That week hasn't started yet. Choose this week or an earlier one.",
+  CORRECTION_WEEK_HAS_NO_TRIPS:
+    "This driver has no trip pay in that week, so there is nothing to correct.",
+  PAYOUT_WEEK_CHANGED: "A trip in that week ended just now. Try again.",
+  PAYOUT_WEEK_AMOUNTS_DIFFER:
+    "The driver's jobs pay different weekly amounts that week, so the pay can't be worked out.",
+  PAYOUT_WEEK_CURRENCY_MISMATCH:
+    "That week's pay is in more than one currency, so it can't be corrected here.",
   CORRECTION_ORDER_INVALID_STATE: STALE,
   CORRECTION_ORDER_NOT_FOUND: STALE,
 };
@@ -307,10 +310,15 @@ export async function switchAutomaticAction(form: FormData): Promise<ActionResul
 // --- Corrections ------------------------------------------------------------------
 
 const newCorrectionSchema = z.object({
-  campaign_id: z.string({ error: "Choose a campaign." }).uuid("Choose a campaign."),
-  lagos_day: z
-    .string({ error: "Choose the day to correct." })
-    .regex(/^\d{4}-\d{2}-\d{2}$/, "Choose the day to correct."),
+  driver_profile_id: z.string({ error: "Choose a driver." }).uuid("Choose a driver."),
+  lagos_week_start: z
+    .string({ error: "Choose a day in the week to correct." })
+    .transform((day, ctx) => {
+      const monday = payWeekStart(day);
+      if (monday) return monday;
+      ctx.addIssue({ code: "custom", message: "Choose a day in the week to correct." });
+      return z.NEVER;
+    }),
   reason: z
     .string()
     .trim()
@@ -318,11 +326,13 @@ const newCorrectionSchema = z.object({
     .max(500, "Keep the reason under 500 characters."),
 });
 
-/** Work out a correction for one campaign day; it waits in Not applied yet with its change. */
+/** Work out a correction for one driver's pay week; it waits in Not applied yet with its change. */
 export async function newCorrectionAction(form: FormData): Promise<ActionResult> {
   const parsed = newCorrectionSchema.safeParse(Object.fromEntries(form));
   if (!parsed.success)
-    return { error: formProblem(parsed.error, ["campaign_id", "lagos_day", "reason"]) };
+    return {
+      error: formProblem(parsed.error, ["driver_profile_id", "lagos_week_start", "reason"]),
+    };
   try {
     await createApiClient(await getSessionToken()).POST("/api/v1/admin/payouts/correction-orders", {
       body: parsed.data,

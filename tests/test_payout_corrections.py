@@ -394,6 +394,10 @@ def test_create_projects_value_complete_draft_and_matches_dry_run_endpoint(
     assert len(trips) == 1
     # Per-trip old vs new amounts, Decimal strings on the wire (§6.4.4).
     assert trips[0]["previous_posted_amount"] == "450.00"
+    # The same trip in words for staff: its campaign, its start and its time.
+    assert trips[0]["campaign_name"] == graph.campaign.name
+    assert trips[0]["started_at"] == graph.trip.started_at.isoformat()
+    assert trips[0]["previous_eligible_seconds"] == trips[0]["eligible_seconds"] > 0
     assert trips[0]["target_amount"] == "900.00"
     assert trips[0]["delta_amount"] == "450.00"
     assert body["projected_delta"]["week_totals"]["projected_adjustment_count"] == 1

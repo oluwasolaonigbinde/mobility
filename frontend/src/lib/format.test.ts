@@ -50,14 +50,16 @@ describe("formatKm", () => {
 
 describe("formatDuration", () => {
   it("formats hours and minutes", () => {
-    expect(formatDuration(9660)).toBe("2h 41m");
-    expect(formatDuration("3600")).toBe("1h 0m");
+    expect(formatDuration(9660)).toBe("2 h 41 min");
+    expect(formatDuration("3600")).toBe("1 h");
+    // One second short of 40 hours is not 40 hours.
+    expect(formatDuration(143_999)).toBe("39 h 59 min");
   });
 
   it("formats sub-hour and sub-minute values", () => {
-    expect(formatDuration(2460)).toBe("41m");
-    expect(formatDuration(59)).toBe("59s");
-    expect(formatDuration(0)).toBe("0s");
+    expect(formatDuration(2460)).toBe("41 min");
+    expect(formatDuration(59)).toBe("59 sec");
+    expect(formatDuration(0)).toBe("0 min");
   });
 
   it("dashes out nullish and invalid values", () => {

@@ -41,7 +41,7 @@ export function frozenJob(terms: unknown) {
   const target = names(zones?.target);
   const excluded = names(zones?.exclusion);
   const currency = payout?.currency ?? source?.currency;
-  const rate = payout?.daily_rate_naira;
+  const weeklyAmount = payout?.weekly_amount_naira;
   const mime = object(object(source?.creative)?.content_identity)?.mime_type;
   return {
     startAt: date(source?.campaign_window_start_at),
@@ -55,11 +55,11 @@ export function frozenJob(terms: unknown) {
         : mime === "application/pdf"
           ? ("document" as const)
           : null,
-    rate:
-      payout?.formula_version === "payout_v4" &&
-      typeof rate === "string" &&
-      /^\d+(\.\d{1,2})?$/.test(rate)
-        ? rate
+    weeklyAmount:
+      typeof weeklyAmount === "string" &&
+      /^\d+(\.\d{1,2})?$/.test(weeklyAmount) &&
+      Number(weeklyAmount) > 0
+        ? weeklyAmount
         : null,
     currency: typeof currency === "string" && /^[A-Z]{3}$/.test(currency) ? currency : null,
   };

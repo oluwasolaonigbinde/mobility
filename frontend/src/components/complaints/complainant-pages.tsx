@@ -115,10 +115,7 @@ export async function ComplaintHelpPage({
       {party === "driver" ? (
         <>
           <Panel className="p-5">
-            <p className="text-sm leading-6">
-              {driverPayText ??
-                "Open Jobs to check your agreed day rate; contact support if your pay terms are unavailable."}
-            </p>
+            <p className="text-sm leading-6">{driverPayText}</p>
           </Panel>
           <details className="border-edge rounded-lg border p-4">
             <summary className="cursor-pointer text-sm font-medium">Phone setup</summary>

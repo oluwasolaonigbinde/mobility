@@ -49,36 +49,42 @@ describe("searchOperatorOptions", () => {
     expect(
       await searchOperatorOptions({ kind: "vehicle", q: "", offset: 0, parentId: "not-a-uuid" }),
     ).toEqual({ items: [], total: 0, error: "Select a valid search." });
-    expect(await searchOperatorOptions({ kind: "campaign", q: "", offset: -25 })).toEqual({
-      items: [],
-      total: 0,
-      error: "Select a valid search.",
-    });
+    expect(await searchOperatorOptions({ kind: "driver_correctable", q: "", offset: -25 })).toEqual(
+      {
+        items: [],
+        total: 0,
+        error: "Select a valid search.",
+      },
+    );
     expect(mocks.GET).not.toHaveBeenCalled();
   });
 
-  it("lists only the campaigns the server says a correction can apply to, none greyed", async () => {
+  it("lists only the drivers the server says a correction can apply to, none greyed", async () => {
     mocks.GET.mockResolvedValue({
       data: {
         total: 60,
         items: [
-          { id: "bbbbbbbb-0000-4000-8000-000000000002", name: "Paused", status: "paused" },
-          { id: "cccccccc-0000-4000-8000-000000000003", name: "Live", status: "active" },
-          { id: "dddddddd-0000-4000-8000-000000000004", name: "Stopped", status: "cancelled" },
+          {
+            id: DRIVER,
+            full_name: "Ada",
+            email: "ada@example.test",
+            usual_areas: ["kubwa"],
+            onboarding_status: "suspended",
+          },
         ],
       },
     });
-    const result = await searchOperatorOptions({ kind: "campaign", q: "rain", offset: 25 });
+    const result = await searchOperatorOptions({ kind: "driver_correctable", q: "a", offset: 25 });
     expect(mocks.token).toHaveBeenCalledWith("operator-token");
-    expect(mocks.GET).toHaveBeenCalledExactlyOnceWith("/api/v1/admin/campaigns", {
-      params: { query: { q: "rain", limit: 25, offset: 25, correctable: true } },
+    expect(mocks.GET).toHaveBeenCalledExactlyOnceWith("/api/v1/admin/drivers", {
+      params: { query: { q: "a", limit: 25, offset: 25, correctable: true } },
     });
-    expect(result.total).toBe(60);
-    expect(result.items.map((i) => [i.label, i.detail, i.unavailable])).toEqual([
-      ["Paused", "Paused", undefined],
-      ["Live", "Active", undefined],
-      ["Stopped", "Cancelled", undefined],
-    ]);
+    expect(result).toEqual({
+      total: 60,
+      items: [
+        { id: DRIVER, label: "Ada", detail: "ada@example.test · Kubwa", unavailable: undefined },
+      ],
+    });
   });
 
   it("lists drivers with their usual areas and blocks drivers that are not active", async () => {
@@ -206,7 +212,6 @@ describe("searchOperatorOptions", () => {
   });
 
   it.each([
-    ["campaign", undefined],
     ["driver", undefined],
     ["vehicle", DRIVER],
   ] as const)("reports %s lists without a response body as unavailable", async (kind, parentId) => {

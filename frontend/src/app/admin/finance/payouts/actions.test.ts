@@ -338,33 +338,52 @@ describe("unsent payments and the automatic switch", () => {
 });
 
 describe("corrections", () => {
-  it("works out a correction for a campaign day", async () => {
+  const values = {
+    driver_profile_id: ID,
+    lagos_week_start: "2026-11-29",
+    reason: "Weekly amount was wrong",
+  };
+
+  it.each([
+    ["2026-11-23", "2026-11-23"],
+    ["2026-11-29", "2026-11-23"],
+    ["2026-11-30", "2026-11-30"],
+    ["2027-01-01", "2026-12-28"],
+  ])("works out the Monday to Sunday week that %s is in", async (day, monday) => {
     mocks.post.mockResolvedValue({ data: {} });
-    const values = { campaign_id: ID, lagos_day: "2026-11-28", reason: "Rate was wrong" };
-    expect(await newCorrectionAction(form(values))).toEqual({ done: "Correction ready to apply" });
+    expect(await newCorrectionAction(form({ ...values, lagos_week_start: day }))).toEqual({
+      done: "Correction ready to apply",
+    });
     expect(mocks.post).toHaveBeenCalledWith("/api/v1/admin/payouts/correction-orders", {
-      body: values,
+      body: { ...values, lagos_week_start: monday },
     });
   });
 
   it.each([
-    [{ campaign_id: "" }, "Choose a campaign."],
-    [{ lagos_day: "" }, "Choose the day to correct."],
+    [{ driver_profile_id: "" }, "Choose a driver."],
+    [{ lagos_week_start: "" }, "Choose a day in the week to correct."],
+    [{ lagos_week_start: "2026-02-30" }, "Choose a day in the week to correct."],
     [{ reason: "x" }, "Give a reason of at least 3 characters."],
   ])("asks for each typed field (%o)", async (over, error) => {
-    const values = { campaign_id: ID, lagos_day: "2026-11-28", reason: "Rate was wrong", ...over };
-    expect(await newCorrectionAction(form(values))).toEqual({ error });
+    expect(await newCorrectionAction(form({ ...values, ...over }))).toEqual({ error });
   });
 
   it.each([
-    ["CORRECTION_DAY_IN_FUTURE", "That day hasn't come yet. Choose today or an earlier day."],
     [
-      "CORRECTION_DAY_HAS_NO_TRIPS",
-      "This campaign has no trip pay on that day, so there is nothing to correct.",
+      "CORRECTION_WEEK_IN_FUTURE",
+      "That week hasn't started yet. Choose this week or an earlier one.",
     ],
-  ])("says why a day cannot be corrected (%s)", async (code, error) => {
+    [
+      "CORRECTION_WEEK_HAS_NO_TRIPS",
+      "This driver has no trip pay in that week, so there is nothing to correct.",
+    ],
+    ["PAYOUT_WEEK_CHANGED", "A trip in that week ended just now. Try again."],
+    [
+      "PAYOUT_WEEK_AMOUNTS_DIFFER",
+      "The driver's jobs pay different weekly amounts that week, so the pay can't be worked out.",
+    ],
+  ])("says why a week cannot be corrected (%s)", async (code, error) => {
     mocks.post.mockRejectedValue(refused(code));
-    const values = { campaign_id: ID, lagos_day: "2026-11-28", reason: "Rate was wrong" };
     expect(await newCorrectionAction(form(values))).toEqual({ error });
   });
 
@@ -384,9 +403,9 @@ describe("corrections", () => {
     expect(
       await applyCorrectionAction(form({ order_id: ID, reason: "Checked", release_at: "soon" })),
     ).toEqual({ error: "Choose when the extra pay can be paid." });
-    mocks.post.mockRejectedValue(refused("PAYOUT_CORRECTION_ORDER_STALE"));
+    mocks.post.mockRejectedValue(refused("CORRECTION_ORDER_STALE"));
     expect(await applyCorrectionAction(form({ order_id: ID, reason: "Checked" }))).toEqual({
-      error: "Pay for that day changed since this was worked out. Create it again.",
+      error: "Pay for that week changed since this was worked out. Create it again.",
     });
     expect(await applyCorrectionAction(form({ order_id: "x", reason: "Checked" }))).toEqual({
       error: STALE,

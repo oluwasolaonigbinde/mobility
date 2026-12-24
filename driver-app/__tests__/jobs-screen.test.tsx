@@ -284,42 +284,30 @@ describe("Jobs page (web page.test.tsx)", () => {
         offer_terms_sha256: "f".repeat(64),
         offer_terms: {
           currency: "NGN",
-          payout: { revision_id: "r-1", formula_version: "payout_v4", daily_rate_naira: "1500.00" },
+          payout: { revision_id: "r-1", formula_version: "payout_v5", weekly_amount_naira: "61500.00" },
           zones: { target: [{ id: "z-1", name: "Wuse II", wkt: "MULTIPOLYGON EMPTY" }] },
         },
         campaign: { name: "Abuja offer" },
       }),
     ]);
     await renderJobs();
-    expect(await screen.findByText("₦1,500.00 / day")).toBeTruthy();
+    expect(await screen.findByText("₦61,500.00 a week for 40 hours in the campaign area. Fewer hours pays a share. More pays nothing extra.")).toBeTruthy();
     expect(screen.queryByText("Full job terms")).toBeNull();
     expect(allText()).not.toMatch(/f{64}|r-1|z-1|MULTIPOLYGON|Technical reference/);
     expect(screen.getByText("A new job for you. Take a look and decide.")).toBeTruthy();
     expect(screen.queryByText("Offer")).toBeNull();
   });
 
-  it("does not display an unset offered rate as zero", async () => {
+  it("does not display an unset weekly amount as zero", async () => {
     mockJobs([
       job({
         status: "offered",
-        offer_terms: { currency: "NGN", payout: { formula_version: "payout_v4", daily_rate_naira: "" } },
+        offer_terms: { currency: "NGN", payout: { formula_version: "payout_v5", weekly_amount_naira: "" } },
       }),
     ]);
     await renderJobs();
     expect(await screen.findByText("Pay terms unavailable")).toBeTruthy();
-    expect(screen.queryByText("₦0.00 / day")).toBeNull();
-  });
-
-  it.each([undefined, "unrecognized"])("withholds pay for unsupported formula %s", async (formula) => {
-    mockJobs([
-      job({
-        status: "offered",
-        offer_terms: { currency: "NGN", payout: { formula_version: formula, daily_rate_naira: "1500.00" } },
-      }),
-    ]);
-    await renderJobs();
-    expect(await screen.findByText("Pay terms unavailable")).toBeTruthy();
-    expect(screen.queryByText(/\/ hour|\/ day/)).toBeNull();
+    expect(screen.queryByText(/₦/)).toBeNull();
   });
 
   it("dates finished jobs by the derived campaign end (S23/D118)", async () => {
@@ -386,7 +374,7 @@ describe("Jobs page (web page.test.tsx)", () => {
     ]);
   });
 
-  it("shows daily-rate pay terms as plain sentences instead of hourly lines", async () => {
+  it("shows the agreed weekly pay, dates and areas, and no other terms", async () => {
     mockJobs([
       job({
         status: "offered",
@@ -399,28 +387,19 @@ describe("Jobs page (web page.test.tsx)", () => {
           service_area: { city: "Abuja" },
           creative: { name: "Launch artwork" },
           zones: { target: [{ id: "z1", name: "Wuse II" }], exclusion: [] },
-          payout: {
-            formula_version: "payout_v4",
-            daily_rate_naira: "10000.00",
-            daily_target_miles: "70.000",
-            shortfall_strategy: "proportional",
-            deduction_per_mile_naira: null,
-            minimum_miles: "0.000",
-            outside_area_weight: "0.0000",
-          },
+          payout: { formula_version: "payout_v5", weekly_amount_naira: "61500.00" },
           eligibility: { stationary_window_seconds: 300, max_ping_gap_seconds: 120 },
         },
-        campaign: { name: "Abuja daily", start_at: "2027-01-01T08:00:00Z", end_at: "2027-02-01T08:00:00Z" },
+        campaign: { name: "Abuja routes", start_at: "2027-01-01T08:00:00Z", end_at: "2027-02-01T08:00:00Z" },
       }),
     ]);
     await renderJobs();
-    expect(await screen.findByText("₦10,000.00 / day")).toBeTruthy();
+    expect(await screen.findByText("₦61,500.00 a week for 40 hours in the campaign area. Fewer hours pays a share. More pays nothing extra.")).toBeTruthy();
     expect(screen.getByText("Wuse II")).toBeTruthy();
     expect(screen.getByText(/1 Oct 2026.*1 Dec 2026/)).toBeTruthy();
     const text = allText();
     expect(text).not.toMatch(/1 Jan 2027|1 Feb 2027/);
-    expect(text).not.toMatch(/Answer by|How pay works|full day of 70|Currency: NGN|\/hr|Daily cap/);
-    expect(text).not.toMatch(/a day for 70 miles|Shorter days are paid/);
+    expect(text).not.toMatch(/Answer by|How pay works|Currency: NGN/);
   });
 
   it("sends a running job with approved photos to Home", async () => {

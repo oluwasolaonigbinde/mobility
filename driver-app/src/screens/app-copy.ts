@@ -85,10 +85,10 @@ export const APP_COPY = {
 /** A problem that broke recording during the open trip; each one makes it not complete. */
 export const FAULT_LINES: Readonly<Record<CaptureFault, string>> = {
   location_permission:
-    "Location was switched off for Cardvert during this trip. Some miles may not count.",
-  location_off: "Your phone’s location was turned off during this trip. Some miles may not count.",
+    "Location was switched off for Cardvert during this trip. Some of your time may not count.",
+  location_off: "Your phone’s location was turned off during this trip. Some of your time may not count.",
   notifications_off:
-    "Notifications were turned off for Cardvert during this trip. Some miles may not count.",
-  location_error: "The phone stopped giving locations during this trip. Some miles may not count.",
-  storage: "This phone couldn’t save some locations during this trip. Some miles may not count.",
+    "Notifications were turned off for Cardvert during this trip. Some of your time may not count.",
+  location_error: "The phone stopped giving locations during this trip. Some of your time may not count.",
+  storage: "This phone couldn’t save some locations during this trip. Some of your time may not count.",
 };

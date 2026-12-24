@@ -45,6 +45,7 @@ class WeekTripTarget:
     trip: TripSession
     calculation: PayoutCalculation
     previous_amount_by_day: dict[str, Decimal]
+    previous_eligible_seconds: int
     position: TripPosition
     previous_posted_amount: Decimal
     delta_amount: Decimal
@@ -62,6 +63,7 @@ class WeekTripTarget:
             "campaign_id": str(self.trip.campaign_id),
             "payout_calculation_id": str(self.calculation.id),
             "currency": self.calculation.currency,
+            "previous_eligible_seconds": self.previous_eligible_seconds,
             "previous_posted_amount": str(self.previous_posted_amount),
             "target_amount": str(self.target_amount),
             "delta_amount": str(self.delta_amount),
@@ -230,6 +232,7 @@ async def compute_week_targets(
                 trip=trip,
                 calculation=calculation,
                 previous_amount_by_day=kept.amount_by_day if kept else {},
+                previous_eligible_seconds=kept.eligible_seconds if kept else 0,
                 position=position,
                 previous_posted_amount=posted,
                 delta_amount=ZERO if worth == 0 and posted <= 0 else worth - posted,

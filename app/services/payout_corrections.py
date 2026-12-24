@@ -12,6 +12,7 @@ from sqlalchemy.orm import InstrumentedAttribute
 from app.core.config import Settings
 from app.core.errors import AppError
 from app.core.staff_access import Capability
+from app.models.campaign import Campaign
 from app.models.payout import (
     EarningsLedgerEntry,
     EarningsLedgerEntryStatus,
@@ -112,13 +113,29 @@ class WeekProjection:
     fingerprint: str
 
 
-def _projection_payload(computation: WeekComputation) -> dict:
-    """Owner-facing projected delta: per-trip old vs new amounts plus week
-    totals. Decimal amounts are serialized as strings (§6.4.4)."""
+async def _projection_payload(session: AsyncSession, computation: WeekComputation) -> dict:
+    """Owner-facing projected delta: per-trip old vs new time and amounts, with the
+    trip's start and campaign, plus week totals. Decimal amounts are serialized as
+    strings (§6.4.4)."""
     targets = computation.targets
+    campaign_names = {
+        campaign_id: name
+        for campaign_id, name in await session.execute(
+            select(Campaign.id, Campaign.name).where(
+                Campaign.id.in_({target.trip.campaign_id for target in targets})
+            )
+        )
+    }
     return {
         "currencies": sorted({target.calculation.currency for target in targets}),
-        "trips": [target.as_record() for target in targets],
+        "trips": [
+            {
+                **target.as_record(),
+                "started_at": target.trip.started_at.isoformat(),
+                "campaign_name": campaign_names[target.trip.campaign_id],
+            }
+            for target in targets
+        ],
         "week_totals": {
             "previous_posted_amount": str(sum(t.previous_posted_amount for t in targets)),
             "target_amount": str(sum(t.target_amount for t in targets)),
@@ -179,7 +196,7 @@ async def project_driver_week(
     )
     return WeekProjection(
         computation=computation,
-        projected_delta=_projection_payload(computation),
+        projected_delta=await _projection_payload(session, computation),
         fingerprint=await _projection_fingerprint(session, computation),
     )
 
