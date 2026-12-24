@@ -677,7 +677,7 @@ class CampaignLiabilityReservation(Base):
             name="ck_campaign_liability_reservations_status",
         ),
         CheckConstraint(
-            "covered_vehicle_days > 0 AND hourly_rate >= 0 AND daily_hours_cap > 0 "
+            "covered_weeks > 0 AND weekly_amount > 0 "
             "AND requested_amount > 0 AND formula_version <> ''",
             name="ck_campaign_liability_reservations_formula",
         ),
@@ -712,9 +712,8 @@ class CampaignLiabilityReservation(Base):
         ForeignKey("campaign_financial_authorizations.id", ondelete="RESTRICT")
     )
     status: Mapped[str] = mapped_column(String(32), nullable=False)
-    covered_vehicle_days: Mapped[int] = mapped_column(Integer, nullable=False)
-    hourly_rate: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
-    daily_hours_cap: Mapped[Decimal] = mapped_column(Numeric(4, 2), nullable=False)
+    covered_weeks: Mapped[int] = mapped_column(Integer, nullable=False)
+    weekly_amount: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
     requested_amount: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
     reserved_amount: Mapped[Decimal | None] = mapped_column(Numeric(14, 2))
     requested_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)

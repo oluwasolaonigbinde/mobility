@@ -22,7 +22,7 @@ type Breakdown = components["schemas"]["DriverTripEarningsBreakdown"];
 function breakdown(overrides: Partial<Breakdown> = {}): Breakdown {
   return {
     trip_session_id: "00000000-0000-4000-8000-000000000001",
-    formula_version: "payout_v4",
+    formula_version: "payout_v5",
     amount: "750.00",
     currency: "NGN",
     eligible_seconds: 2700,
@@ -39,15 +39,15 @@ describe("DriverTripEarningsPage", () => {
     notFound.mockReset();
   });
 
-  it("explains payout_v4 per-day miles and pay without internal codes", async () => {
+  it("explains each day's time and pay without internal codes", async () => {
     get.mockResolvedValue({
       data: breakdown({
-        formula_version: "payout_v4",
+        formula_version: "payout_v5",
         amount: "3500.00",
         excluded_seconds_by_reason: { stationary: 420 },
-        daily_rate_days: [
-          { lagos_day: "2026-07-20", distance_m: 48280, amount: "3000.00" },
-          { lagos_day: "2026-07-21", distance_m: 8047, amount: "500.00" },
+        days: [
+          { lagos_day: "2026-07-20", seconds: 9000, distance_m: 48280, amount: "3000.00" },
+          { lagos_day: "2026-07-21", seconds: 2460, distance_m: 8047, amount: "500.00" },
         ],
       }),
     });
@@ -55,14 +55,16 @@ describe("DriverTripEarningsPage", () => {
     render(await DriverTripEarningsPage({ params: Promise.resolve({ tripId: "trip-v4" }) }));
 
     expect(screen.queryByText(/day rate|proportional|time only counts/i)).not.toBeInTheDocument();
-    const panel = screen.getByRole("heading", { name: "Miles counted" }).parentElement;
-    if (!panel) throw new Error("expected miles panel");
-    expect(within(panel).getByText(/^30\.0 miles counted on this trip/)).toBeInTheDocument();
-    expect(within(panel).getByText(/^5\.0 miles counted on this trip/)).toBeInTheDocument();
+    const panel = screen.getByRole("heading", { name: "Time counted" }).parentElement;
+    if (!panel) throw new Error("expected time panel");
+    expect(
+      within(panel).getByText("2 h 30 min in the campaign area · 30.0 miles"),
+    ).toBeInTheDocument();
+    expect(within(panel).getByText("41 min in the campaign area · 5.0 miles")).toBeInTheDocument();
     expect(within(panel).getByText(/3,000\.00/)).toBeInTheDocument();
     expect(within(panel).getByText(/500\.00/)).toBeInTheDocument();
     expect(within(panel).getByText("Stops longer than 5 minutes")).toBeInTheDocument();
-    expect(screen.queryByText(/payout_v4|d39|stationary/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/payout_v5|d39|stationary/)).not.toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Verified time" })).not.toBeInTheDocument();
   });
   it("labels an overpayment correction as a deduction, not a release", async () => {
@@ -102,14 +104,16 @@ describe("DriverTripEarningsPage", () => {
   });
 
   it.each(["Manual negative adjustment", "Day true-up reversal"])(
-    "hides %s, keeps miles and dates the deduction by its work day",
+    "hides %s, keeps the time and dates the deduction by its work day",
     async (description) => {
       get.mockResolvedValue({
         data: breakdown({
           amount: "9900.00",
           to_deduct: "100.00",
           cash_paid: "10000.00",
-          daily_rate_days: [{ lagos_day: "2026-10-24", distance_m: 119575, amount: "10000.00" }],
+          days: [
+            { lagos_day: "2026-10-24", seconds: 14400, distance_m: 119575, amount: "10000.00" },
+          ],
           entries: [
             {
               id: "00000000-0000-4000-8000-0000000000e3",
@@ -129,8 +133,8 @@ describe("DriverTripEarningsPage", () => {
 
       expect(screen.getByText("₦9,900.00")).toBeInTheDocument();
       expect(screen.getByText("₦10,000.00 paid · ₦100.00 to be deducted")).toBeInTheDocument();
-      expect(screen.getByText(/^74\.3 miles counted on this trip/)).toBeInTheDocument();
-      expect(screen.queryByText("No miles counted on this trip.")).not.toBeInTheDocument();
+      expect(screen.getByText("4 h in the campaign area · 74.3 miles")).toBeInTheDocument();
+      expect(screen.queryByText("No time counted on this trip.")).not.toBeInTheDocument();
       expect(screen.queryByText(description)).not.toBeInTheDocument();
       const deduction = screen.getAllByText("Deduction")[0]?.closest("li");
       if (!deduction) throw new Error("expected the deduction entry");

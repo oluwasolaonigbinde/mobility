@@ -53,7 +53,7 @@ it("keeps the upload rhythm and trip notices the driver app must match", () => {
   expect([RECOVERY_INTERVAL_MS, GPS_RETRY_INTERVAL_MS]).toEqual([60_000, 30_000]);
   expect(START_BLOCKED).toBe("You can't start a trip yet. Fix this first:");
   expect(AUTO_ENDED_NOTICE).toBe(
-    "Your last trip ended on its own after 2 hours with no location. Miles already sent still count.",
+    "Your last trip ended on its own after 2 hours with no location. Driving already sent still counts.",
   );
   expect(Object.keys(REJECTION_LABELS).sort()).toEqual([
     "INVALID_ACCURACY",

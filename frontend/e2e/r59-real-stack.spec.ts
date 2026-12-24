@@ -39,8 +39,8 @@ test("R59 real-stack release journey survives outages and converges exactly once
   if (process.env.R59_REAL_STACK !== "1") throw new Error("R59_REAL_STACK=1 is required");
 
   await context.grantPermissions(["geolocation"], { origin: process.env.PLAYWRIGHT_BASE_URL });
-  // Drive within the demo assignment's frozen Abuja target area; its daily
-  // rate credits no distance outside that area.
+  // Drive within the demo assignment's frozen Abuja target area; time
+  // outside that area earns nothing.
   await context.setGeolocation({ latitude: 9.03, longitude: 7.48, accuracy: 8 });
   await context.addInitScript(() => {
     Object.defineProperty(navigator, "wakeLock", {

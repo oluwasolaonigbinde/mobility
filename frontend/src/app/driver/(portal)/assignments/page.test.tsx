@@ -265,7 +265,11 @@ describe("DriverAssignmentsPage history availability", () => {
         offer_terms_sha256: "f".repeat(64),
         offer_terms: {
           currency: "NGN",
-          payout: { revision_id: "r-1", formula_version: "payout_v4", daily_rate_naira: "1500.00" },
+          payout: {
+            revision_id: "r-1",
+            formula_version: "payout_v5",
+            weekly_amount_naira: "61500.00",
+          },
           zones: { target: [{ id: "z-1", name: "Wuse II", wkt: "MULTIPOLYGON EMPTY" }] },
         },
         campaign: { name: "Abuja offer" },
@@ -275,12 +279,16 @@ describe("DriverAssignmentsPage history availability", () => {
 
     const { container } = render(await DriverAssignmentsPage({}));
 
-    expect(screen.getByText("₦1,500.00 / day")).toBeVisible();
+    expect(
+      screen.getByText(
+        "₦61,500.00 a week for 40 hours in the campaign area. Fewer hours pay a share. More hours pay nothing extra.",
+      ),
+    ).toBeVisible();
     expect(screen.queryByText("Full job terms")).not.toBeInTheDocument();
     expect(container.textContent).not.toMatch(/f{64}|r-1|z-1|MULTIPOLYGON|Technical reference/);
   });
 
-  it("does not display an unset offered rate as zero", async () => {
+  it("does not display an unset weekly amount as zero", async () => {
     mockJobs([
       {
         id: "blank-rate-job",
@@ -289,7 +297,7 @@ describe("DriverAssignmentsPage history availability", () => {
         offered_at: "2026-09-01T09:00:00Z",
         offer_terms: {
           currency: "NGN",
-          payout: { formula_version: "payout_v4", daily_rate_naira: "" },
+          payout: { formula_version: "payout_v5", weekly_amount_naira: "" },
         },
         campaign: { name: "Rates not supplied" },
         vehicle: { plate_number: "ABC-126" },
@@ -297,31 +305,8 @@ describe("DriverAssignmentsPage history availability", () => {
     ]);
     render(await DriverAssignmentsPage({}));
     expect(screen.getByText("Pay terms unavailable")).toBeInTheDocument();
-    expect(screen.queryByText("₦0.00 / day")).not.toBeInTheDocument();
+    expect(screen.queryByText(/₦/)).not.toBeInTheDocument();
   });
-
-  it.each([undefined, "unrecognized"])(
-    "withholds pay for unsupported formula %s",
-    async (formula) => {
-      mockJobs([
-        {
-          id: "unknown-pay-job",
-          campaign_id: "unknown-pay-campaign",
-          status: "offered",
-          offered_at: "2026-09-01T09:00:00Z",
-          offer_terms: {
-            currency: "NGN",
-            payout: { formula_version: formula, daily_rate_naira: "1500.00" },
-          },
-          campaign: { name: "Unknown pay terms" },
-          vehicle: { plate_number: "ABC-127" },
-        },
-      ]);
-      render(await DriverAssignmentsPage({}));
-      expect(screen.getByText("Pay terms unavailable")).toBeVisible();
-      expect(screen.queryByText(/\/ hour|\/ day/)).not.toBeInTheDocument();
-    },
-  );
 
   it("dates finished jobs by the derived campaign end (S23/D118)", async () => {
     mockJobs([
@@ -388,7 +373,7 @@ describe("DriverAssignmentsPage history availability", () => {
     ]);
   });
 
-  it("shows daily-rate pay terms as plain sentences instead of hourly lines", async () => {
+  it("shows the agreed weekly pay, dates and areas, and no other terms", async () => {
     mockJobs([
       {
         id: "00000000-0000-4000-8000-000000000020",
@@ -403,19 +388,11 @@ describe("DriverAssignmentsPage history availability", () => {
           service_area: { areas: [{ id: "wuse_ii", name: "Wuse II" }] },
           creative: { name: "Launch artwork" },
           zones: { target: [{ id: "z1", name: "Wuse II" }], exclusion: [] },
-          payout: {
-            formula_version: "payout_v4",
-            daily_rate_naira: "10000.00",
-            daily_target_miles: "70.000",
-            shortfall_strategy: "proportional",
-            deduction_per_mile_naira: null,
-            minimum_miles: "0.000",
-            outside_area_weight: "0.0000",
-          },
+          payout: { formula_version: "payout_v5", weekly_amount_naira: "61500.00" },
           eligibility: { stationary_window_seconds: 300, max_ping_gap_seconds: 120 },
         },
         campaign: {
-          name: "Abuja daily",
+          name: "Abuja routes",
           start_at: "2027-01-01T08:00:00Z",
           end_at: "2027-02-01T08:00:00Z",
         },
@@ -426,19 +403,15 @@ describe("DriverAssignmentsPage history availability", () => {
     render(await DriverAssignmentsPage({}));
 
     expect(
-      screen.queryByText("₦10,000.00 a day for 70 miles; shorter days pay a share."),
-    ).not.toBeInTheDocument();
-    expect(screen.getByText("₦10,000.00 / day")).toBeVisible();
+      screen.getByText(
+        "₦61,500.00 a week for 40 hours in the campaign area. Fewer hours pay a share. More hours pay nothing extra.",
+      ),
+    ).toBeVisible();
     expect(screen.getByText("Wuse II")).toBeVisible();
     expect(screen.getByText(/1 Oct 2026.*1 Dec 2026/)).toBeVisible();
     expect(screen.queryByText(/1 Jan 2027|1 Feb 2027/)).toBeNull();
-    expect(screen.queryByText(/Answer by|How pay works|full day of 70/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Answer by|How pay works/)).not.toBeInTheDocument();
     expect(screen.queryByText("Currency: NGN")).not.toBeInTheDocument();
     expect(screen.queryByText(/target · \d+ exclusion/)).not.toBeInTheDocument();
-    expect(
-      screen.queryByText("Shorter days are paid in proportion to the miles covered."),
-    ).not.toBeInTheDocument();
-    expect(screen.queryByText(/\/hr/)).not.toBeInTheDocument();
-    expect(screen.queryByText(/Daily cap/)).not.toBeInTheDocument();
   });
 });

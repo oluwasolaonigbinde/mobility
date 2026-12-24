@@ -641,11 +641,10 @@ def _paid_campaign(client, maker, staff, boundaries, company, name: str) -> Simp
     # Pay terms, price and the payment: Finance's.
     pay_terms = {
         "effective_from": (datetime.now(UTC) + timedelta(seconds=1)).isoformat(),
-        "daily_rate_naira": "12000.00",
-        "daily_target_miles": "70.000",
-        "reason": "Agreed day rate",
+        "weekly_amount_naira": "12000.00",
+        "reason": "Agreed weekly amount",
     }
-    terms_path = f"{admin}/payout-v4-revisions"
+    terms_path = f"{admin}/payout-revisions"
     _refused(client.post(f"/api/v1{terms_path}", headers=staff["operations"], json=pay_terms))
     post(terms_path, staff["finance"], 201, **pay_terms)
     request = post(f"{own}/quote-request", owner, 201, request_details={"cars": 1})
@@ -1178,9 +1177,9 @@ def test_one_company_from_creation_to_a_funded_change_and_cancellation(
         assert created.json()["status"] == "pending_admin", created.text
         return f"/api/v1/admin/campaign-change-requests/{created.json()['id']}/approve"
 
-    # Ten more days cost more driver pay than the approved funding covers.
-    approve = change(end_at=(campaign.end_at + timedelta(days=10)).isoformat())
-    body = {"reason": "Approve the extra days"}
+    # Eight more weeks cost more driver pay than the approved funding covers.
+    approve = change(end_at=(campaign.end_at + timedelta(weeks=8)).isoformat())
+    body = {"reason": "Approve the extra weeks"}
     _agree(client, staff, "operations", "changes", 1)
     _refused(client.post(approve, headers=staff["finance"], json=body))
     _agree(client, staff, "operations", "changes", 1)

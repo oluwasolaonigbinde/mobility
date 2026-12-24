@@ -1,9 +1,7 @@
 """Frozen demo pay and ledger snapshot.
 
-REQ-335 moved story trips into disjoint campaign windows, shortened the teleport
-and settled historical earnings through the existing services, so the hashes were
-re-frozen then; any later change to seeded pay amounts or ledger status fails here.
-The exact hashes cover trip identity, amounts and ledger status.
+Any change to seeded pay amounts or ledger status fails here. The exact hashes
+cover trip identity, amounts and ledger status.
 """
 
 import asyncio
@@ -31,69 +29,12 @@ def _digest(rows: list) -> str:
     ).hexdigest()
 
 
-def _stable_trip_identity(name, email, start, end, metadata) -> list[str]:
-    # REQ-295 / 10e006fb moved these synthetic identities off real-looking domains.
-    # Reconstruct only their historical labels; amounts and all other facts stay pinned.
-    historical_emails = {
-        f"{name}@demo.mobility.local": f"{name}@mail.ng"
-        for name in ("yewande.afolabi", "obinna.onyekachi", "fatima.adamu", "chukwudi.agu")
-    }
-    email = historical_emails.get(email, email)
+def _trip_identity(name, email, start, end, metadata) -> list[str]:
     key = metadata["seed_trip_key"]
     if key.startswith("report-route:"):
         prefix, _random_source_trip_id, driver_index, leg = key.split(":")
         key = f"{prefix}:{driver_index}:{leg}"
     return [name, email, start.isoformat(), end.isoformat(), key]
-
-
-def _removed_duplicate_calculations() -> list[list[str]]:
-    # Exact historical rows, independently reproduced from be1fc9de. The seed's
-    # campaign-1 range changed from range(4, 7) to range(5, 7), retaining driver05
-    # on campaign 0 only. No other trip or price is allowed to change.
-    return [
-        [
-            "Cedar Bay Furnishings — Jabi Showroom",
-            "driver05@demo.mobility.local",
-            f"2026-09-{day}T12:15:00+00:00",
-            f"2026-09-{day}T{end}+00:00",
-            f"f7:5:2026-09-{day}:0",
-            amount,
-            amount,
-            "NGN",
-        ]
-        for day, end, amount in (
-            ("07", "12:34:49", "344.86"),
-            ("08", "12:29:08", "353.74"),
-            ("09", "12:36:53", "322.67"),
-            ("10", "12:34:58", "344.95"),
-            ("11", "12:29:39", "118.15"),
-        )
-    ]
-
-
-def _removed_zero_ledger() -> list[list[str]]:
-    return [
-        [
-            "Aster Vale Foods — Garki Deliveries",
-            f"driver0{driver}@demo.mobility.local",
-            f"2026-10-{day}T{start}+00:00",
-            f"2026-10-{day}T{end}+00:00",
-            f"f7:{driver}:2026-10-{day}:0",
-            "trip_payout",
-            "pending",
-            "0.00",
-            "NGN",
-        ]
-        for driver, day, start, end in (
-            (1, "19", "08:15:00", "08:30:57"),
-            (2, "17", "09:15:00", "09:29:58"),
-            (2, "18", "09:15:00", "09:36:17"),
-            (3, "19", "10:15:00", "10:35:38"),
-            (4, "17", "11:15:00", "11:35:15"),
-            (4, "18", "11:15:00", "11:33:03"),
-            (5, "19", "12:15:00", "12:31:58"),
-        )
-    ]
 
 
 def test_seed_pay_and_ledger_match_reviewed_fixture(
@@ -139,7 +80,7 @@ def test_seed_pay_and_ledger_match_reviewed_fixture(
                 )
             ).all()
             identities = {
-                trip_id: _stable_trip_identity(name, email, start, end, metadata)
+                trip_id: _trip_identity(name, email, start, end, metadata)
                 for trip_id, name, email, start, end, metadata in trips
             }
             calculations = sorted(
@@ -164,21 +105,13 @@ def test_seed_pay_and_ledger_match_reviewed_fixture(
             return calculations, ledger
 
     calculations, ledger = asyncio.run(read_money())
-    removed = _removed_duplicate_calculations()
-    zero_ledger = _removed_zero_ledger()
-    calculation_by_trip = {tuple(row[:5]): row for row in calculations}
-    ledger_by_trip = {tuple(row[:5]): row for row in ledger}
-    assert len(calculations) == len(calculation_by_trip) == 295
-    assert len(ledger) == len(ledger_by_trip) == 288
-    assert not {tuple(row[:5]) for row in removed} & calculation_by_trip.keys()
-    assert calculation_by_trip.keys() - ledger_by_trip.keys() == {
-        tuple(row[:5]) for row in zero_ledger
-    }
-    for row in zero_ledger:
-        assert calculation_by_trip[tuple(row[:5])][5:] == ["0.00", "0.00", "NGN"]
+    paid = {tuple(row[:5]): row[6] for row in calculations if Decimal(row[6])}
+    assert {tuple(row[:5]): row[7] for row in ledger} == paid
+    assert len(ledger) == len(paid)
+    assert (len(calculations), len(ledger)) == (295, 288)
     assert (
-        _digest(calculations) == "17dc22a92aa0e47c4c177001ec4a8d239635b12436e9ec44706b9ed682bc5698"
+        _digest(calculations) == "aa996d8bdc7f8a4ce8a560ede8cd045edcfa00e48177c828ef0f11e3df68b7bd"
     )
-    assert _digest(ledger) == "52a6600978610acac8fb6906b15517d3cde0e1dd7243c61bec5ef74d47191860"
-    assert sum(Decimal(row[7]) for row in ledger) == Decimal("457385.23")
+    assert _digest(ledger) == "3934843f4ae58daac78c14d278563526a7a711425637f6ee53fe0e3bc834d0f6"
+    assert sum(Decimal(row[7]) for row in ledger) == Decimal("386977.50")
     assert Counter(row[6] for row in ledger) == {"available": 162, "paid": 121, "pending": 5}

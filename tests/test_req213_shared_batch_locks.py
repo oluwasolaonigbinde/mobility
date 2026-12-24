@@ -8,14 +8,13 @@ from uuid import uuid4
 
 import pytest
 from conftest import create_test_campaign_assignment
+from payout_correction_fixtures import RELEASE_AT, create_order
 from payout_fixtures import (
-    build_v4_graph,
+    build_payout_graph,
     create_signed_v2_test_trip_session,
-    drive,
-    insert_v4_binding,
+    insert_payout_binding,
 )
 from sqlalchemy import select, text
-from test_payout_corrections import RELEASE_AT, create_order
 from test_r21_final_authorization_postgresql import _prepare_cross_trip_batch
 
 from app.adapters.disbursement import FakeDisbursementAdapter
@@ -25,18 +24,20 @@ from app.models.payout import EarningsLedgerEntry
 from app.models.trip_analytics import TripAnalytics
 from app.services import disbursements, payout_balances, payout_corrections
 from app.services.disbursements import poll_payout_line, process_payout_submission_intent
+from app.services.payouts import corrections
 
 
-def test_multi_driver_correction_waits_for_shared_batch_before_any_driver_lock(
+def test_correction_waits_for_a_batch_shared_with_another_driver_before_any_driver_lock(
     postgis_db_sessionmaker, settings, monkeypatch
 ):
     db = postgis_db_sessionmaker
-    graphs = [build_v4_graph(db, settings, uuid4().hex[:8] + "-shared-lock") for _ in range(2)]
+    graphs = [build_payout_graph(db, settings, uuid4().hex[:8] + "-shared-lock") for _ in range(2)]
     low, high = sorted(graphs, key=lambda g: str(g.profile.id))
-    drive(db, settings, low.trip)
 
     def other_campaign_trip(campaign_graph, driver_graph):
-        start = campaign_graph.trip.started_at
+        # Before the driver's own trip, which then never holds this one back.
+        start = campaign_graph.trip.started_at - timedelta(hours=2)
+        end = campaign_graph.trip.ended_at - timedelta(hours=2)
         assignment = create_test_campaign_assignment(
             db,
             campaign_id=campaign_graph.campaign.id,
@@ -44,11 +45,11 @@ def test_multi_driver_correction_waits_for_shared_batch_before_any_driver_lock(
             vehicle_id=driver_graph.vehicle.id,
             assigned_by_user_id=campaign_graph.admin.id,
             assignment_status=CampaignAssignmentStatus.CANCELLED,
-            cancelled_at=campaign_graph.trip.ended_at + timedelta(minutes=5),
+            cancelled_at=end + timedelta(minutes=5),
             accepted_at=start - timedelta(days=1),
             activated_at=start - timedelta(hours=1),
         )
-        insert_v4_binding(
+        insert_payout_binding(
             db,
             settings,
             assignment_id=assignment.id,
@@ -64,7 +65,7 @@ def test_multi_driver_correction_waits_for_shared_batch_before_any_driver_lock(
             vehicle_id=driver_graph.vehicle.id,
             started_by_user_id=driver_graph.driver.id,
             started_at=start,
-            ended_at=campaign_graph.trip.ended_at,
+            ended_at=end,
         )
         from payout_fixtures import moving_points
         from test_trip_processing import add_pings, run_pipeline
@@ -123,7 +124,8 @@ def test_multi_driver_correction_waits_for_shared_batch_before_any_driver_lock(
             return line.id, line.provider_transfer_reference
 
     line_id, reference = asyncio.run(prepare())
-    order = create_order(db, settings, low)
+    # The other driver's week shares only the batch with the line being polled.
+    order = create_order(db, settings, high)
 
     async def race():
         batch_held = asyncio.Event()
@@ -156,7 +158,7 @@ def test_multi_driver_correction_waits_for_shared_batch_before_any_driver_lock(
             return await real_chains(session, **kwargs)
 
         monkeypatch.setattr(disbursements, "lock_driver_money_scope", recon_scope)
-        monkeypatch.setattr(payout_balances, "lock_driver_money_scope", correction_scope)
+        monkeypatch.setattr(corrections, "lock_driver_money_scope", correction_scope)
         monkeypatch.setattr(disbursements, "lock_payout_chains", correction_chains)
 
         async def reconcile():
@@ -183,7 +185,7 @@ def test_multi_driver_correction_waits_for_shared_batch_before_any_driver_lock(
                     session,
                     order_id=order.id,
                     actor_user_id=low.admin.id,
-                    reason="Apply verified campaign-day correction",
+                    reason="Apply verified week correction",
                     release_at=RELEASE_AT,
                     request_metadata={},
                     settings=settings,

@@ -222,7 +222,7 @@ AUDITED = {
     ("DELETE", "/api/v1/advertiser/campaigns/{campaign_id}/zones/{zone_id}"): (
         "advertiser.campaign_zone.deleted"
     ),
-    ("POST", "/api/v1/admin/campaigns/{campaign_id}/payout-v4-revisions"): (
+    ("POST", "/api/v1/admin/campaigns/{campaign_id}/payout-revisions"): (
         "admin.payout_rule_revision.created"
     ),
     ("POST", "/api/v1/admin/trips/{trip_id}/calculate-payout"): (
@@ -415,13 +415,6 @@ EXEMPT = {
         "Advertiser-triggered provider verification writes the same append-only "
         "payment_gateway_events evidence as the Paystack webhook; receipt and allocation "
         "mutations are audited by the asynchronous worker."
-    ),
-    ("POST", "/api/v1/admin/payouts/recompute-day"): (
-        "Retired endpoint (MNY-06C/PR7): the direct day-recompute execute"
-        " path always answers 409 RECOMPUTE_REQUIRES_CORRECTION_ORDER and"
-        " performs no mutation — retroactive recomputes execute only through"
-        " the audited correction-order endpoints above. The route stays"
-        " registered so the API contract remains stable for old clients."
     ),
     ("POST", "/api/v1/driver/trips/{trip_id}/pings"): (
         "Approved architecture exception (S4): high-volume telemetry —"

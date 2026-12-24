@@ -2,7 +2,6 @@
 
 from dataclasses import dataclass
 from datetime import date, datetime
-from decimal import Decimal
 from uuid import UUID
 
 from fastapi import status
@@ -13,6 +12,7 @@ from sqlalchemy.orm import InstrumentedAttribute
 from app.core.config import Settings
 from app.core.errors import AppError
 from app.core.staff_access import Capability
+from app.models.campaign import Campaign
 from app.models.payout import (
     EarningsLedgerEntry,
     EarningsLedgerEntryStatus,
@@ -20,24 +20,22 @@ from app.models.payout import (
     PayoutCorrectionOrder,
     PayoutCorrectionOrderStatus,
 )
-from app.models.trip import TripSession, TripSessionStatus
+from app.models.trip import TripSession
 from app.services.admin_authorization import require_active_admin
 from app.services.audit import create_audit_event
 from app.services.disbursements import _reason
-from app.services.impressions import quantize_2
+from app.services.payout_eligibility import lagos_week_start
 from app.services.payouts.common import (
     correction_release_at_required,
     lagos_day_for,
-    lagos_day_utc_range,
+    trip_touches_week,
     utc_now,
 )
 from app.services.payouts.corrections import (
-    DayComputation,
-    RecomputeDayOutcome,
-    compute_payout_day_targets,
-    write_day_differentials,
+    WeekComputation,
+    compute_week_targets,
+    write_week_corrections,
 )
-from app.services.payouts.rules import get_campaign
 from app.services.provenance import stable_source_fingerprint
 
 
@@ -67,255 +65,173 @@ def correction_order_stale() -> AppError:
     )
 
 
-def correction_day_in_future() -> AppError:
-    return AppError(
-        "CORRECTION_DAY_IN_FUTURE",
-        "That Lagos day has not come yet; a correction needs today or an earlier day",
-        status_code=status.HTTP_409_CONFLICT,
-    )
-
-
-def correction_day_has_no_trips() -> AppError:
-    return AppError(
-        "CORRECTION_DAY_HAS_NO_TRIPS",
-        "The campaign has no calculated trip on that Lagos day, so there is no pay to correct",
-        status_code=status.HTTP_409_CONFLICT,
-    )
-
-
 def correctable_trip_exists(
-    campaign_id: InstrumentedAttribute[UUID] | UUID, *, lagos_day: date | None = None
+    driver_profile_id: InstrumentedAttribute[UUID] | UUID, *, week: date | None = None
 ):
-    """A calculated trip a correction could reprice (REQ-358, D187): an ended or
-    sealed trip of the campaign with a pay calculation, overlapping the Lagos day
-    when one is given. The same trips `compute_payout_day_targets` prices, so the
-    correction picker and the refusal below can never disagree with a projection.
-    Follows the pay history, not the campaign's present dates or status."""
+    """A priced trip a correction could reprice (REQ-358, D187), touching the pay
+    week when one is given: the trips `compute_week_targets` prices, so the driver
+    picker and the refusal below can never disagree with a projection."""
     conditions = [
-        TripSession.campaign_id == campaign_id,
-        TripSession.status.in_([TripSessionStatus.ENDED.value, TripSessionStatus.SEALED.value]),
-        TripSession.ended_at.is_not(None),
+        TripSession.driver_profile_id == driver_profile_id,
         exists().where(PayoutCalculation.trip_session_id == TripSession.id),
     ]
-    if lagos_day is not None:
-        day_start, day_end = lagos_day_utc_range(lagos_day)
-        conditions += [TripSession.started_at < day_end, TripSession.ended_at >= day_start]
+    if week is not None:
+        conditions.append(trip_touches_week(week))
     return exists().where(*conditions)
 
 
-async def ensure_correction_day_applicable(
-    session: AsyncSession, *, campaign_id: UUID, lagos_day: date
+async def ensure_correction_week_applicable(
+    session: AsyncSession, *, driver_profile_id: UUID, week: date
 ) -> None:
-    """Preview and draft creation only: refuse a future Lagos day and a day with
-    no calculated trip. A valid day whose projection comes to no change stays
-    allowed, and approval keeps its own fingerprint check."""
-    await get_campaign(session, campaign_id)
-    if lagos_day > lagos_day_for(utc_now()):
-        raise correction_day_in_future()
-    if not await session.scalar(select(correctable_trip_exists(campaign_id, lagos_day=lagos_day))):
-        raise correction_day_has_no_trips()
+    """Preview and draft creation only: refuse a day that starts no pay week, a
+    future week and a week with no priced trip. A valid week whose projection comes
+    to no change stays allowed, and approval keeps its own fingerprint check."""
+    if week != lagos_week_start(week):
+        raise AppError(
+            "CORRECTION_WEEK_START_INVALID",
+            "A pay week starts on a Monday",
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+        )
+    if week > lagos_day_for(utc_now()):
+        raise AppError(
+            "CORRECTION_WEEK_IN_FUTURE",
+            "That week has not started yet; choose this week or an earlier one",
+            status_code=status.HTTP_409_CONFLICT,
+        )
+    if not await session.scalar(select(correctable_trip_exists(driver_profile_id, week=week))):
+        raise AppError(
+            "CORRECTION_WEEK_HAS_NO_TRIPS",
+            "The driver has no calculated trip in that week, so there is no pay to correct",
+            status_code=status.HTTP_409_CONFLICT,
+        )
 
 
 @dataclass(frozen=True)
-class CampaignDayProjection:
-    computations: list[DayComputation]
+class WeekProjection:
+    computation: WeekComputation
     projected_delta: dict
     fingerprint: str
 
 
-async def _affected_driver_ids(
-    session: AsyncSession, campaign_id: UUID, lagos_day: date
-) -> list[UUID]:
-    """Drivers whose ended/sealed trips overlap the campaign's Lagos day.
-
-    Sorted ascending so every projection/execution acquires the per-day
-    advisory locks in one deterministic order (no cross-order deadlocks)."""
-    day_start, day_end = lagos_day_utc_range(lagos_day)
-    rows = await session.execute(
-        select(TripSession.driver_profile_id)
-        .distinct()
-        .where(
-            TripSession.campaign_id == campaign_id,
-            TripSession.status.in_([TripSessionStatus.ENDED.value, TripSessionStatus.SEALED.value]),
-            TripSession.ended_at.is_not(None),
-            TripSession.started_at < day_end,
-            TripSession.ended_at >= day_start,
-        )
-        .order_by(TripSession.driver_profile_id)
-    )
-    return [row[0] for row in rows.all()]
-
-
-def _projection_payload(computations: list[DayComputation]) -> dict:
-    """Owner-facing projected delta: per-trip old vs new amounts plus day
-    totals. Decimal amounts are serialized as strings (§6.4.4)."""
-    trips = []
-    previous_total = Decimal("0.00")
-    target_total = Decimal("0.00")
-    delta_total = Decimal("0.00")
-    adjustment_count = 0
-    reversal_count = 0
-    currencies: set[str] = set()
-    for computation in computations:
-        for target in computation.trips:
-            trips.append(
-                {
-                    "trip_session_id": str(target.trip_session_id),
-                    "driver_profile_id": str(computation.driver_profile_id),
-                    "formula_version": target.formula_version,
-                    "currency": target.currency,
-                    "previous_posted_amount": str(target.previous_posted_amount),
-                    "target_amount": str(target.target_amount),
-                    "delta_amount": str(target.delta_amount),
-                    "eligible_seconds": target.eligible_seconds,
-                    "voided": target.voided,
-                    **(
-                        {"distance_m_by_day": target.distance_m_by_day}
-                        if target.distance_m_by_day is not None
-                        else {}
-                    ),
-                }
+async def _projection_payload(session: AsyncSession, computation: WeekComputation) -> dict:
+    """Owner-facing projected delta: per-trip old vs new time and amounts, with the
+    trip's start and campaign, plus the week's change. Decimal amounts are serialized as
+    strings (§6.4.4)."""
+    targets = computation.targets
+    campaign_names = {
+        campaign_id: name
+        for campaign_id, name in await session.execute(
+            select(Campaign.id, Campaign.name).where(
+                Campaign.id.in_({target.trip.campaign_id for target in targets})
             )
-            previous_total += target.previous_posted_amount
-            target_total += target.target_amount
-            delta_total += target.delta_amount
-            if target.delta_amount > 0:
-                adjustment_count += 1
-            elif target.delta_amount < 0:
-                reversal_count += 1
-            currencies.add(target.currency)
+        )
+    }
     return {
-        "currencies": sorted(currencies),
-        "trips": trips,
-        "day_totals": {
-            "previous_posted_amount": str(quantize_2(previous_total)),
-            "target_amount": str(quantize_2(target_total)),
-            "delta_amount": str(quantize_2(delta_total)),
-            "projected_adjustment_count": adjustment_count,
-            "projected_reversal_count": reversal_count,
-            "trip_count": len(trips),
+        "currencies": sorted({target.calculation.currency for target in targets}),
+        "trips": [
+            {
+                **target.as_record(),
+                "started_at": target.trip.started_at.isoformat(),
+                "campaign_name": campaign_names[target.trip.campaign_id],
+            }
+            for target in targets
+        ],
+        "week_totals": {
+            "delta_amount": str(sum(t.delta_amount for t in targets)),
+            "projected_adjustment_count": sum(t.delta_amount > 0 for t in targets),
+            "projected_reversal_count": sum(t.delta_amount < 0 for t in targets),
+            "trip_count": len(targets),
         },
     }
 
 
-async def _projection_fingerprint(
-    session: AsyncSession,
-    *,
-    campaign_id: UUID,
-    lagos_day: date,
-    computations: list[DayComputation],
-) -> str:
-    """PR12 inputs hash: per affected trip its stored calculation
-    inputs_fingerprint, its CURRENT ping-set fingerprint, and its governing
-    rule-row or frozen-binding values (with resolved eligibility params); the
-    campaign window and zone-state fingerprint the classifier would use; cap
-    parameters and formula versions; and the day's posted non-voided ledger
-    entries (id, type, amount, currency). Any drift in these at approve or
-    execute time marks the order stale."""
-    trip_inputs = []
-    trip_ids: list[UUID] = []
-    for computation in computations:
-        for target in computation.trips:
-            trip_ids.append(target.trip_session_id)
-            trip_inputs.append(
-                {
-                    "trip_session_id": target.trip_session_id,
-                    "driver_profile_id": computation.driver_profile_id,
-                    "formula_version": target.formula_version,
-                    "stored_inputs_fingerprint": target.stored_inputs_fingerprint,
-                    "current_ping_fingerprint": target.current_ping_fingerprint,
-                    "governing_values": target.governing_values,
-                    "voided": target.voided,
-                }
-            )
-    ledger_rows: list[dict] = []
-    if trip_ids:
-        entries = await session.execute(
-            select(EarningsLedgerEntry)
-            .where(
-                EarningsLedgerEntry.trip_session_id.in_(trip_ids),
-                EarningsLedgerEntry.status != EarningsLedgerEntryStatus.VOIDED.value,
-            )
-            .order_by(EarningsLedgerEntry.id)
+async def _projection_fingerprint(session: AsyncSession, computation: WeekComputation) -> str:
+    """PR12 inputs hash: every trip of the driver touching the week and its evidence,
+    also one never priced; per priced trip its stored inputs, CURRENT ping set, status gate, frozen
+    terms and resulting position; and the trips' posted ledger entries. Any drift at
+    approval marks the order stale."""
+    ledger_entries = await session.scalars(
+        select(EarningsLedgerEntry)
+        .where(
+            EarningsLedgerEntry.trip_session_id.in_([trip.id for trip in computation.trips]),
+            EarningsLedgerEntry.status != EarningsLedgerEntryStatus.VOIDED.value,
         )
-        ledger_rows = [
-            {
-                "id": entry.id,
-                "entry_type": entry.entry_type,
-                "amount": entry.amount,
-                "currency": entry.currency,
-            }
-            for entry in entries.scalars().all()
-        ]
+        .order_by(EarningsLedgerEntry.id)
+    )
     return stable_source_fingerprint(
         {
-            "campaign_id": campaign_id,
-            "lagos_day": lagos_day.isoformat(),
-            "trips": trip_inputs,
-            "ledger_entries": ledger_rows,
+            "driver_profile_id": computation.driver_profile_id,
+            "lagos_week_start": computation.week.isoformat(),
+            "trips": [
+                {
+                    "id": trip.id,
+                    "assignment_id": trip.assignment_id,
+                    "status": trip.status,
+                    "started_at": trip.started_at,
+                    "ended_at": trip.ended_at,
+                    "evidence_root_sha256": trip.evidence_manifest_root_sha256,
+                    "evidence_adjudicated_at": trip.evidence_adjudicated_at,
+                }
+                for trip in computation.trips
+            ],
+            "targets": [
+                {
+                    **target.as_record(),
+                    "stored_inputs_fingerprint": target.calculation.inputs_fingerprint,
+                    "current_ping_fingerprint": target.ping_fingerprint,
+                    "governing_values": target.governing_values,
+                }
+                for target in computation.targets
+            ],
+            "ledger_entries": [
+                {
+                    "id": entry.id,
+                    "entry_type": entry.entry_type,
+                    "amount": entry.amount,
+                    "currency": entry.currency,
+                }
+                for entry in ledger_entries
+            ],
         }
     )
 
 
-async def project_campaign_day(
-    session: AsyncSession,
-    *,
-    campaign_id: UUID,
-    lagos_day: date,
-    settings: Settings,
-) -> CampaignDayProjection:
-    """The PR6 core in dry-run across every affected driver of the day.
-
-    Acquires the same per-driver/day advisory locks as the pipeline (sorted
-    driver order) so the projection is a consistent snapshot; writes nothing.
-    """
-    await get_campaign(session, campaign_id)
-    driver_ids = await _affected_driver_ids(session, campaign_id, lagos_day)
-    computations = [
-        await compute_payout_day_targets(
-            session,
-            campaign_id=campaign_id,
-            driver_profile_id=driver_id,
-            lagos_date=lagos_day,
-            settings=settings,
-        )
-        for driver_id in driver_ids
-    ]
-    fingerprint = await _projection_fingerprint(
-        session,
-        campaign_id=campaign_id,
-        lagos_day=lagos_day,
-        computations=computations,
+async def project_driver_week(
+    session: AsyncSession, *, driver_profile_id: UUID, week: date, settings: Settings
+) -> WeekProjection:
+    """The week recomputed without writing, under the locks pricing takes."""
+    computation = await compute_week_targets(
+        session, driver_profile_id=driver_profile_id, week=week, settings=settings
     )
-    return CampaignDayProjection(
-        computations=computations,
-        projected_delta=_projection_payload(computations),
-        fingerprint=fingerprint,
+    return WeekProjection(
+        computation=computation,
+        projected_delta=await _projection_payload(session, computation),
+        fingerprint=await _projection_fingerprint(session, computation),
     )
 
 
 async def create_correction_order(
     session: AsyncSession,
     *,
-    campaign_id: UUID,
-    lagos_day: date,
+    driver_profile_id: UUID,
+    week: date,
     reason: str,
     created_by_user_id: UUID,
     settings: Settings,
 ) -> PayoutCorrectionOrder:
-    """Project the campaign day and persist it as a draft order (C1: the
+    """Project the driver's week and persist it as a draft order (C1: the
     named adjuster's proposal, value-complete before anyone approves)."""
     await require_active_admin(
         session, created_by_user_id, capability=Capability.PAY_CORRECTIONS_MANAGE
     )
     reason = _reason(reason)
-    await ensure_correction_day_applicable(session, campaign_id=campaign_id, lagos_day=lagos_day)
-    projection = await project_campaign_day(
-        session, campaign_id=campaign_id, lagos_day=lagos_day, settings=settings
+    await ensure_correction_week_applicable(session, driver_profile_id=driver_profile_id, week=week)
+    projection = await project_driver_week(
+        session, driver_profile_id=driver_profile_id, week=week, settings=settings
     )
     order = PayoutCorrectionOrder(
-        campaign_id=campaign_id,
-        lagos_day=lagos_day,
+        driver_profile_id=driver_profile_id,
+        lagos_week_start=week,
         status=PayoutCorrectionOrderStatus.DRAFT.value,
         created_by_user_id=created_by_user_id,
         reason=reason,
@@ -349,13 +265,13 @@ async def list_correction_orders(
     *,
     limit: int,
     offset: int,
-    campaign_id: UUID | None = None,
+    driver_profile_id: UUID | None = None,
     order_status: PayoutCorrectionOrderStatus | None = None,
     oldest_first: bool = False,
 ) -> tuple[list[PayoutCorrectionOrder], int]:
     conditions = []
-    if campaign_id is not None:
-        conditions.append(PayoutCorrectionOrder.campaign_id == campaign_id)
+    if driver_profile_id is not None:
+        conditions.append(PayoutCorrectionOrder.driver_profile_id == driver_profile_id)
     if order_status is not None:
         conditions.append(PayoutCorrectionOrder.status == order_status.value)
     total = await session.scalar(
@@ -397,8 +313,8 @@ async def _mark_stale_and_raise(
         entity_type="payout_correction_order",
         entity_id=str(order.id),
         metadata={
-            "campaign_id": str(order.campaign_id),
-            "lagos_day": order.lagos_day.isoformat(),
+            "driver_profile_id": str(order.driver_profile_id),
+            "lagos_week_start": order.lagos_week_start.isoformat(),
             "reason": order.reason,
             "created_by_user_id": str(order.created_by_user_id),
             "detected_during": action,
@@ -410,62 +326,6 @@ async def _mark_stale_and_raise(
     )
     await session.commit()
     raise correction_order_stale()
-
-
-def _execution_result_payload(
-    outcomes: list[RecomputeDayOutcome],
-    *,
-    executed_at: datetime,
-    executed_by_user_id: UUID,
-    release_at: datetime | None,
-) -> dict:
-    drivers = []
-    adjustment_count = 0
-    reversal_count = 0
-    for outcome in outcomes:
-        adjustment_count += outcome.adjustment_count
-        reversal_count += outcome.reversal_count
-        drivers.append(
-            {
-                "driver_profile_id": str(outcome.driver_profile_id),
-                "adjustment_count": outcome.adjustment_count,
-                "reversal_count": outcome.reversal_count,
-                "trips": [
-                    {
-                        "trip_session_id": str(trip.trip_session_id),
-                        "payout_calculation_id": (
-                            str(trip.payout_calculation_id)
-                            if trip.payout_calculation_id is not None
-                            else None
-                        ),
-                        "previous_posted_amount": str(trip.previous_posted_amount),
-                        "target_amount": str(trip.target_amount),
-                        "delta_amount": str(trip.delta_amount),
-                        "entry_id": (str(trip.entry.id) if trip.entry is not None else None),
-                        "entry_type": (trip.entry.entry_type if trip.entry is not None else None),
-                        "entry_status": (trip.entry.status if trip.entry is not None else None),
-                        "voided": trip.voided,
-                        **(
-                            {
-                                "distance_m_by_day": trip.distance_m_by_day,
-                                "amount_by_day": trip.amount_by_day,
-                            }
-                            if trip.distance_m_by_day is not None
-                            else {}
-                        ),
-                    }
-                    for trip in outcome.trips
-                ],
-            }
-        )
-    return {
-        "executed_at": executed_at.isoformat(),
-        "executed_by_user_id": str(executed_by_user_id),
-        "release_at": release_at.isoformat() if release_at is not None else None,
-        "adjustment_count": adjustment_count,
-        "reversal_count": reversal_count,
-        "drivers": drivers,
-    }
 
 
 async def approve_correction_order(
@@ -492,10 +352,10 @@ async def approve_correction_order(
         return order, False
     if order.status != PayoutCorrectionOrderStatus.DRAFT.value:
         raise correction_order_invalid_state(order.status, "approve")
-    projection = await project_campaign_day(
+    projection = await project_driver_week(
         session,
-        campaign_id=order.campaign_id,
-        lagos_day=order.lagos_day,
+        driver_profile_id=order.driver_profile_id,
+        week=order.lagos_week_start,
         settings=settings,
     )
     if projection.fingerprint != order.projection_fingerprint:
@@ -506,52 +366,26 @@ async def approve_correction_order(
             action="approve",
             current_fingerprint=projection.fingerprint,
         )
-    has_positive_delta = any(
-        target.delta_amount > 0
-        for computation in projection.computations
-        for target in computation.trips
-    )
-    if has_positive_delta and release_at is None:
+    targets = projection.computation.targets
+    if release_at is None and any(target.delta_amount > 0 for target in targets):
         raise correction_release_at_required()
 
-    from app.services.disbursements import lock_payout_chains
-    from app.services.payout_balances import lock_driver_money_scope
-
-    chains = await lock_payout_chains(
-        session,
-        trip_ids=tuple(
-            target.trip_session_id
-            for computation in projection.computations
-            for target in computation.trips
-        ),
-    )
-    for computation in sorted(
-        projection.computations, key=lambda item: str(item.driver_profile_id)
-    ):
-        await lock_driver_money_scope(
-            session,
-            driver_profile_id=computation.driver_profile_id,
-            currency=computation.currency or "",
-        )
     executed_at = utc_now()
-    outcomes = [
-        await write_day_differentials(
+    order.execution_result = {
+        "executed_at": executed_at.isoformat(),
+        "executed_by_user_id": str(actor_user_id),
+        "release_at": release_at.isoformat() if release_at is not None else None,
+        "adjustment_count": sum(target.delta_amount > 0 for target in targets),
+        "reversal_count": sum(target.delta_amount < 0 for target in targets),
+        "trips": await write_week_corrections(
             session,
-            computation=computation,
-            request_metadata=request_metadata,
-            recompute_at=executed_at,
+            computation=projection.computation,
             correction_order_id=order.id,
+            request_metadata=request_metadata,
+            executed_at=executed_at,
             release_at=release_at,
-            chain_authority=chains,
-        )
-        for computation in projection.computations
-    ]
-    order.execution_result = _execution_result_payload(
-        outcomes,
-        executed_at=executed_at,
-        executed_by_user_id=actor_user_id,
-        release_at=release_at,
-    )
+        ),
+    }
     order.status = PayoutCorrectionOrderStatus.EXECUTED.value
     order.approved_by_user_id = actor_user_id
     order.decided_at = executed_at

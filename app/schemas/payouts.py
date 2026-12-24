@@ -39,11 +39,7 @@ class DecimalStringMixin(BaseModel):
         "batch_payable_amount",
         "final_payout_total",
         "gross_payout_total",
-        "daily_rate_naira",
-        "daily_target_miles",
-        "deduction_per_mile_naira",
-        "minimum_miles",
-        "outside_area_weight",
+        "weekly_amount_naira",
         check_fields=False,
     )
     def serialize_decimal(self, value: Decimal | None) -> str | None:
@@ -83,14 +79,13 @@ class CampaignPayoutRuleListResponse(BaseModel):
     offset: int
 
 
-class CampaignPayoutV4RevisionCreate(BaseModel):
-    """Staff set the day rate and target; D43 fixes the remaining pay rules."""
+class CampaignPayoutRevisionCreate(BaseModel):
+    """The weekly amount for 40 hours in the campaign area, from a start date (D230)."""
 
     model_config = ConfigDict(extra="forbid")
 
     effective_from: datetime
-    daily_rate_naira: Decimal = Field(gt=Decimal("0"), max_digits=14, decimal_places=2)
-    daily_target_miles: Decimal = Field(gt=Decimal("0"), max_digits=10, decimal_places=3)
+    weekly_amount_naira: Decimal = Field(gt=Decimal("0"), max_digits=14, decimal_places=2)
     reason: str
 
     @field_validator("effective_from")
@@ -117,12 +112,7 @@ class CampaignPayoutRuleRevisionRead(DecimalStringMixin):
     payout_rule_id: UUID
     revision_number: int
     effective_from: datetime
-    daily_rate_naira: Decimal | None = None
-    daily_target_miles: Decimal | None = None
-    shortfall_strategy: str | None = None
-    deduction_per_mile_naira: Decimal | None = None
-    minimum_miles: Decimal | None = None
-    outside_area_weight: Decimal | None = None
+    weekly_amount_naira: Decimal
     currency: str
     eligibility_params: dict[str, Any]
     formula_version: str
@@ -218,11 +208,24 @@ class DriverEarningsTotalsRead(DriverMoneyMixin):
     on_hold: Decimal
 
 
+class DriverAreaDayRead(BaseModel):
+    """Verified time in the campaign area on one Lagos day and its trips, also where
+    they earned nothing."""
+
+    day: date
+    seconds: int
+    trip_ids: list[UUID]
+
+
 class DriverEarningsDaysRead(BaseModel):
-    """REQ-208: the driver's daily earnings and headline totals in one read."""
+    """REQ-208: the driver's daily earnings and headline totals in one read, with
+    the time in the campaign area behind them (D230)."""
 
     totals: list[DriverEarningsTotalsRead]
     days: list[DriverEarningsDayRead]
+    area_days: list[DriverAreaDayRead]
+    week_area_seconds: int = Field(description="Time in the area this Monday-to-Sunday week")
+    full_week_seconds: int = Field(description="The time that earns the whole weekly amount")
 
 
 class PayoutCalculationRead(DecimalStringMixin):
@@ -287,49 +290,11 @@ class DriverEarningsSummary(BaseModel):
     totals_by_currency: list[DriverEarningsCurrencySummary]
 
 
-class RecomputePayoutDayRequest(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    campaign_id: UUID
-    driver_profile_id: UUID
-    lagos_date: date
-    metadata: dict[str, Any] = Field(default_factory=dict)
-
-
-class RecomputeDayTripResult(DecimalStringMixin):
-    trip_session_id: UUID
-    payout_calculation_id: UUID | None
-    previous_posted_amount: Decimal
-    target_amount: Decimal
-    delta_amount: Decimal
-    eligible_seconds: int
-    entry_id: UUID | None
-    entry_type: EarningsLedgerEntryType | None
-    voided: bool
-
-    @field_serializer(
-        "previous_posted_amount",
-        "target_amount",
-        "delta_amount",
-    )
-    def serialize_signed_decimal(self, value: Decimal) -> str:
-        return str(value)
-
-
-class RecomputePayoutDayResult(BaseModel):
-    campaign_id: UUID
-    driver_profile_id: UUID
-    lagos_date: date
-    trips: list[RecomputeDayTripResult]
-    adjustment_count: int
-    reversal_count: int
-
-
 class PayoutCorrectionOrderCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    campaign_id: UUID
-    lagos_day: date
+    driver_profile_id: UUID
+    lagos_week_start: date = Field(description="The Monday the pay week starts on")
     reason: str
 
     @field_validator("reason")
@@ -364,12 +329,12 @@ class PayoutCorrectionOrderApproveRequest(BaseModel):
 
 
 class PayoutCorrectionOrderRead(BaseModel):
-    campaign_name: str | None = None
+    driver_name: str | None = None
     model_config = ConfigDict(from_attributes=True)
 
     id: UUID
-    campaign_id: UUID
-    lagos_day: date
+    driver_profile_id: UUID
+    lagos_week_start: date
     status: PayoutCorrectionOrderStatus
     created_by_user_id: UUID
     approved_by_user_id: UUID | None
@@ -391,18 +356,19 @@ class PayoutCorrectionOrderListResponse(BaseModel):
     offset: int
 
 
-class PayoutDayProjection(BaseModel):
-    campaign_id: UUID
-    lagos_day: date
+class PayoutWeekProjection(BaseModel):
+    driver_profile_id: UUID
+    lagos_week_start: date
     projected_delta: dict[str, Any]
     projection_fingerprint: str
 
 
-class DriverTripDailyRateDay(DecimalStringMixin):
-    """payout_v4: one Nigeria-time day of a trip — metres counted and the pay
-    this trip added to that day."""
+class DriverTripDay(DecimalStringMixin):
+    """One Nigeria-time day of a trip: time and metres in the campaign area, and
+    the pay this trip added to the driver's week."""
 
     lagos_day: date
+    seconds: int
     distance_m: int
     amount: Decimal
 
@@ -416,6 +382,6 @@ class DriverTripEarningsBreakdown(DecimalStringMixin):
     excluded_seconds_by_reason: dict[str, int] | None
     superseded_by_recompute: bool
     entries: list[DriverEarningsLedgerEntryRead]
-    daily_rate_days: list[DriverTripDailyRateDay] | None = None
+    days: list[DriverTripDay] | None = None
     cash_paid: Decimal = Decimal("0.00")
     to_deduct: Decimal = Decimal("0.00")

@@ -13,7 +13,7 @@ from conftest import (
     create_test_vehicle,
     fetch_user_by_email,
 )
-from payout_fixtures import create_v4_revision
+from payout_fixtures import create_payout_revision
 from sqlalchemy import func, select
 from test_campaign_assignments import create_postgres_offer
 from test_trips import PASSWORD, create_trip_ready_graph
@@ -144,14 +144,14 @@ def test_campaign_extension_and_trip_start_serialize_on_frozen_assignment_window
         **(campaign.campaign_metadata or {}),
         "_test_creative_id": str(creative.id),
     }
-    create_v4_revision(
+    create_payout_revision(
         postgis_db_sessionmaker,
         campaign_id=campaign.id,
         rule_id=payout_rule_id,
         admin_id=admin.id,
         number=2,
         effective_from=datetime.now(UTC) - timedelta(seconds=1),
-        daily_rate_naira="1.00",
+        weekly_amount_naira="1.00",
     )
 
     requested_end = frozen_end + timedelta(days=2)
@@ -364,7 +364,6 @@ def test_campaign_extension_and_trip_start_serialize_on_frozen_assignment_window
     fresh_trip = asyncio.run(reserve_and_start_fresh_assignment())
     assert fresh_binding.campaign_window_frozen is True
     assert fresh_binding.campaign_window_end_at == requested_end
-    assert fresh_binding.formula_version == "payout_v4"
-    assert Decimal(fresh_binding.daily_rate_naira) > 0
-    assert Decimal(fresh_binding.daily_target_miles) > 0
+    assert fresh_binding.formula_version == "payout_v5"
+    assert Decimal(fresh_binding.weekly_amount_naira) > 0
     assert fresh_trip.started_at < requested_end

@@ -1,4 +1,5 @@
 import type { components } from "@/lib/api/schema";
+import { formatDateTime, formatMoneyExact } from "@/lib/format";
 
 export type AutomaticAlert = components["schemas"]["AutomaticPayoutAlertRead"];
 
@@ -37,30 +38,14 @@ const ALERT_LABELS: Record<string, string> = {
   business_health: "System check needs attention",
   failed_payment: "A payment failed",
   duplicate_payment: "A possible duplicate payment",
-  daily_limit: "Above one day's pay — kept for a person to check",
+  weekly_limit: "Weekly pay kept for a person to check",
+  unpriced_trip: "Trip pay not worked out after 24 hours",
   run_failed: "Automatic payouts could not run",
   submission_blocked: "A payment could not be sent",
 };
 
 export function alertLabel(kind: string): string {
   return ALERT_LABELS[kind] ?? "Payment problem to review";
-}
-
-const REASON_LABELS: Record<string, string> = {
-  fraud_hold: "Trip under review",
-  fraud_flag: "Trip needed checking",
-  open_dispute: "Driver has an open dispute",
-  assessment_not_current: "Trip check is out of date",
-  payee_unverified: "Check and verify the driver’s bank details before paying",
-  new_bank_destination: "First payment to this bank account",
-  debt_outstanding: "Driver owes money back",
-  adjusted_trip: "Pay was corrected",
-  not_daily_rate: "Not daily pay",
-  daily_limit: "Above one day's pay",
-};
-
-export function manualReasonLabel(reason: string): string {
-  return REASON_LABELS[reason] ?? "Payment needs a staff review";
 }
 
 const OUTCOME_LABELS: Record<string, string> = {
@@ -76,6 +61,21 @@ const OUTCOME_LABELS: Record<string, string> = {
 
 export function outcomeText(outcome: string): string {
   return OUTCOME_LABELS[outcome] ?? "Payment result not known";
+}
+
+function weeklyLimitDetail(detail: Record<string, unknown>): string | null {
+  if (detail.reason === "weekly_amounts_differ")
+    return "The driver's jobs pay different weekly amounts that week.";
+  if (detail.reason === "no_weekly_amount") return "No weekly amount is recorded for that week.";
+  if (detail.reason === "cash_position_unavailable")
+    return "What the driver was already paid could not be checked.";
+  const { earned, ceiling, already_paid_or_sending: sent } = detail;
+  if (typeof earned !== "string" || typeof ceiling !== "string") return null;
+  const weekly = `The weekly amount is ${formatMoneyExact(ceiling)}.`;
+  // Within the week's pay, but this payment would send more than the weekly amount.
+  return Number(earned) <= Number(ceiling) && typeof sent === "string"
+    ? `${formatMoneyExact(sent)} is already paid or being sent for that week. ${weekly}`
+    : `Earned ${formatMoneyExact(earned)} that week. ${weekly}`;
 }
 
 export function alertDetail(alert: AutomaticAlert): string | null {
@@ -114,13 +114,10 @@ export function alertDetail(alert: AutomaticAlert): string | null {
       ? `${label} (${detail.count >= 1000 ? "1,000+" : detail.count}). ${nextStep ?? "Please look into this."}`
       : (nextStep ?? "Please look into this.");
   }
-  if (alert.kind === "daily_limit") {
-    if (detail.rates_differ) return "The driver's campaigns have different day rates that day.";
-    if (detail.other_pay_type_same_day) return "This day includes another type of pay.";
-    if (typeof detail.earned === "string" && typeof detail.ceiling === "string") {
-      return `Earned ₦${detail.earned} against a day rate of ₦${detail.ceiling}.`;
-    }
-    return null;
+  if (alert.kind === "weekly_limit") return weeklyLimitDetail(detail);
+  if (alert.kind === "unpriced_trip") {
+    const started = typeof detail.trip_started_at === "string" ? detail.trip_started_at : null;
+    return `${started ? `Trip of ${formatDateTime(started)}. ` : ""}Cardvert keeps trying, and the driver's later pay that week waits for it. If this stays, report it to technical support.`;
   }
   if (alert.kind === "submission_blocked" && detail.error_code === "provider_refused") {
     // The bank's own words when it gave them; the pay goes back to To pay.

@@ -259,7 +259,7 @@ def test_funded_offsets_become_debt_if_funding_trip_worth_falls(db_sessionmaker,
                     occurred_at=funding.occurred_at,
                     ledger_metadata={"source_entry_id": str(funding.id)}
                     if cause == "manual"
-                    else {"recompute_day": "2026-08-21"},
+                    else {"correction_order_id": str(uuid4())},
                 )
             )
             await session.flush()
@@ -468,7 +468,7 @@ def test_debt_is_cash_above_trip_worth_not_a_fine(db_sessionmaker, cause, expect
                         EarningsLedgerEntry.entry_type == "reversal",
                     )
                 )
-                deduction.ledger_metadata = {"recompute_day": True}
+                deduction.ledger_metadata = {"correction_order_id": str(uuid4())}
             await session.flush()
             position = await trip_money_position(
                 session, trip_session_id=source.trip_session_id, currency="NGN"

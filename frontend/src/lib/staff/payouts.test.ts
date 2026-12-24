@@ -31,7 +31,11 @@ describe("To pay reasons", () => {
     expect(new Set(words).size).toBe(TO_PAY_REASONS.length);
     expect(words).not.toContain("Needs a person");
     expect(payReason({ kind: "to_pay", reason: "new_bank_account" })).toBe("New bank account");
-    expect(payReason({ kind: "to_pay", reason: "over_daily_limit" })).toBe("Over the daily limit");
+    expect(
+      ["over_weekly_limit", "weekly_amounts_differ", "no_weekly_amount"].map((reason) =>
+        payReason({ kind: "to_pay", reason }),
+      ),
+    ).toEqual(["Over the weekly limit", "Weekly amounts differ", "No weekly amount"]);
   });
 
   it("labels automatic rows Automatic and an unknown code plainly", () => {
@@ -146,7 +150,8 @@ describe("financeAlertWords", () => {
   it("never shows provider words", () => {
     for (const kind of [
       "duplicate_payment",
-      "daily_limit",
+      "weekly_limit",
+      "unpriced_trip",
       "run_failed",
       "submission_blocked",
       "business_health",
@@ -155,6 +160,7 @@ describe("financeAlertWords", () => {
       expect(financeAlertWords(kind)).not.toMatch(/paystack|batch|intent|\brun\b/i);
     }
     expect(financeAlertWords("duplicate_payment")).toBe("Paid twice");
+    expect(financeAlertWords("unpriced_trip")).toBe("Trip pay not worked out");
     expect(financeAlertWords("other")).toBe("Payment problem");
   });
 });

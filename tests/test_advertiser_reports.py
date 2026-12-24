@@ -267,7 +267,7 @@ def add_payout_calculation(
                 campaign_id=trip.campaign_id,
                 driver_profile_id=trip.driver_profile_id,
                 vehicle_id=trip.vehicle_id,
-                formula_version="payout_v4",
+                formula_version="payout_v5",
                 eligible_seconds=0,
                 excluded_seconds_by_reason={},
                 inputs_fingerprint="synthetic-report-fixture",

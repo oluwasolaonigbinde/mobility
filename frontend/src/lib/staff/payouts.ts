@@ -13,12 +13,11 @@ export const TO_PAY_REASONS = [
   "flagged",
   "open_dispute",
   "adjusted",
-  "not_daily_rate",
+  "not_weekly_pay",
   "not_naira",
-  "rates_differ",
-  "other_pay_type",
-  "no_day_rate",
-  "over_daily_limit",
+  "weekly_amounts_differ",
+  "no_weekly_amount",
+  "over_weekly_limit",
 ] as const;
 export type ToPayReason = (typeof TO_PAY_REASONS)[number];
 
@@ -36,12 +35,11 @@ const REASON_WORDS: Record<ToPayReason, string> = {
   flagged: "Trip was flagged",
   open_dispute: "Open trip dispute",
   adjusted: "Pay was corrected",
-  not_daily_rate: "Not on the day rate",
+  not_weekly_pay: "Not on weekly pay",
   not_naira: "Not in naira",
-  rates_differ: "Different day rates",
-  other_pay_type: "Another pay type that day",
-  no_day_rate: "No day rate to check",
-  over_daily_limit: "Over the daily limit",
+  weekly_amounts_differ: "Weekly amounts differ",
+  no_weekly_amount: "No weekly amount",
+  over_weekly_limit: "Over the weekly limit",
 };
 
 /** Why a person pays this, in a few words; automatic pay says so. */
@@ -130,7 +128,8 @@ export function payPlan(rows: readonly PayRow[]) {
 
 const ALERT_WORDS: Record<string, string> = {
   duplicate_payment: "Paid twice",
-  daily_limit: "Over the daily limit",
+  weekly_limit: "Weekly pay to check",
+  unpriced_trip: "Trip pay not worked out",
   run_failed: "Automatic payouts didn't finish",
   submission_blocked: "Couldn't be sent",
   business_health: "Payments need checking",

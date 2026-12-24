@@ -307,7 +307,7 @@ def test_seed_missing_assignment_dates_stop_before_authority_writes(settings, mo
     session.scalar = AsyncMock()
     terms = AsyncMock()
     financials = AsyncMock()
-    monkeypatch.setattr(demo_authority, "ensure_daily_terms", terms)
+    monkeypatch.setattr(demo_authority, "ensure_weekly_terms", terms)
     monkeypatch.setattr(demo_authority, "seed_campaign_financials", financials)
     with pytest.raises(ValueError, match="assignment .* date is missing"):
         asyncio.run(

@@ -34,8 +34,8 @@ PARENT_TABLE = "location_pings"
 REGISTRATION_PURGE_LIMIT = 10_000
 PARTITION_NAME_PATTERN = re.compile(r"^location_pings_p\d{4}_\d{2}$|^location_pings_legacy$")
 
-# Session-scoped advisory lock key: same derivation scheme as the S1 paycap
-# helper (sha256 -> first 8 bytes -> signed bigint), distinct namespace.
+# Session-scoped advisory lock key: same derivation scheme as the pay week
+# locks (sha256 -> first 8 bytes -> signed bigint), distinct namespace.
 # Session-scoped (not pg_advisory_xact_lock) because DETACH ... CONCURRENTLY
 # cannot run inside a transaction block — the lock must live on a dedicated
 # autocommit connection for the whole retention run.

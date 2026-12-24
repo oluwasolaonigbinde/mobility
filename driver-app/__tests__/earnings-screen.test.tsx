@@ -44,6 +44,8 @@ function answer(answers: Record<string, unknown>) {
   });
 }
 
+const HOURS = { area_days: [], week_area_seconds: 0, full_week_seconds: 144_000 };
+
 function rawDay(overrides: Partial<components["schemas"]["DriverEarningsDayRead"]>) {
   return { day: "2026-10-09", amount: "100.00", currency: "NGN", status: "paid", paid_at: null, trip_ids: [], ...overrides };
 }
@@ -51,7 +53,7 @@ function rawDay(overrides: Partial<components["schemas"]["DriverEarningsDayRead"
 function breakdown(overrides: Partial<Breakdown> = {}): Breakdown {
   return {
     trip_session_id: TRIP_ID,
-    formula_version: "payout_v4",
+    formula_version: "payout_v5",
     amount: "750.00",
     currency: "NGN",
     eligible_seconds: 2700,
@@ -81,7 +83,7 @@ async function openTrip(tripId = TRIP_ID) {
 describe("Earnings (web page.test.tsx)", () => {
   it("shows days with one status and details reachable", async () => {
     answer({
-      [DAYS]: { totals: [], days: [rawDay({ amount: "10000.00", paid_at: "2026-10-10T01:00:00Z", trip_ids: [TRIP_ID] })] },
+      [DAYS]: { ...HOURS, totals: [], days: [rawDay({ amount: "10000.00", paid_at: "2026-10-10T01:00:00Z", trip_ids: [TRIP_ID] })] },
       [BREAKDOWN]: breakdown(),
       [HOLDS]: { items: [] },
     });
@@ -94,7 +96,7 @@ describe("Earnings (web page.test.tsx)", () => {
 
   it("opens a trip from the day's Trips list, and back to Earnings", async () => {
     answer({
-      [DAYS]: { totals: [], days: [rawDay({ paid_at: "2026-10-10T01:00:00Z", trip_ids: [TRIP_ID] })] },
+      [DAYS]: { ...HOURS, totals: [], days: [rawDay({ paid_at: "2026-10-10T01:00:00Z", trip_ids: [TRIP_ID] })] },
       [BREAKDOWN]: breakdown(),
       [HOLDS]: { items: [] },
     });
@@ -119,7 +121,7 @@ describe("Earnings (web page.test.tsx)", () => {
   });
 
   it("links a held day to support", async () => {
-    answer({ [DAYS]: { totals: [], days: [rawDay({ status: "on_hold" })] } });
+    answer({ [DAYS]: { ...HOURS, totals: [], days: [rawDay({ status: "on_hold" })] } });
     await renderScreen(EarningsScreen);
     expect(await screen.findByText("On hold – contact support")).toBeTruthy();
     await fireEvent.press(screen.getByRole("link", { name: "Help" }));
@@ -131,6 +133,7 @@ describe("Earnings (web page.test.tsx)", () => {
   it("shows this week, total and on-hold money from the server", async () => {
     answer({
       [DAYS]: {
+        ...HOURS,
         totals: [{ currency: "NGN", today: "0.00", this_week: "2500.00", total: "12500.00", on_hold: "100.00" }],
         days: [rawDay({ status: "on_hold" })],
       },
@@ -144,7 +147,7 @@ describe("Earnings (web page.test.tsx)", () => {
   });
 
   it("shows successful empty history", async () => {
-    answer({ [DAYS]: { totals: [], days: [] } });
+    answer({ [DAYS]: { ...HOURS, totals: [], days: [] } });
     await renderScreen(EarningsScreen);
     expect(await screen.findByText("No earnings yet.")).toBeTruthy();
   });
@@ -159,13 +162,13 @@ describe("Earnings (web page.test.tsx)", () => {
     expect(screen.getByRole("alert")).toHaveTextContent(/complete daily history/);
     expect(screen.queryByText(/₦/)).toBeNull();
 
-    answer({ [DAYS]: { totals: [], days: [] } });
+    answer({ [DAYS]: { ...HOURS, totals: [], days: [] } });
     await fireEvent.press(screen.getByRole("button", { name: "Reconnect and try again →" }));
     expect(await screen.findByText("No earnings yet.")).toBeTruthy();
   });
 
   it("hides every amount while Cardvert can't be reached, and retries", async () => {
-    answer({ [DAYS]: { totals: [], days: [rawDay({})] } });
+    answer({ [DAYS]: { ...HOURS, totals: [], days: [rawDay({})] } });
     api.GET.mockRejectedValueOnce(new TypeError("Network request failed"));
     await renderScreen(EarningsScreen);
     await loaded();
@@ -178,7 +181,7 @@ describe("Earnings (web page.test.tsx)", () => {
   });
 
   it("hides loaded amounts on disconnect and shows them again only after a fresh read", async () => {
-    answer({ [DAYS]: { totals: [], days: [rawDay({})] } });
+    answer({ [DAYS]: { ...HOURS, totals: [], days: [rawDay({})] } });
     await renderScreen(EarningsScreen);
     expect(await screen.findByText("₦100.00")).toBeTruthy();
 
@@ -188,7 +191,7 @@ describe("Earnings (web page.test.tsx)", () => {
 
     let release!: () => void;
     const gate = new Promise<void>((done) => (release = done));
-    answer({ [DAYS]: async () => { await gate; return { totals: [], days: [rawDay({ amount: "200.00" })] }; } });
+    answer({ [DAYS]: async () => { await gate; return { ...HOURS, totals: [], days: [rawDay({ amount: "200.00" })] }; } });
     setNetwork({ isConnected: true, isInternetReachable: true });
     expect(screen.queryByText(/₦/)).toBeNull();
     await act(async () => release());
@@ -198,7 +201,7 @@ describe("Earnings (web page.test.tsx)", () => {
   it("hides Earnings when the phone loses its connection with no trip running", async () => {
     setEngine(engineState({ trip: null, online: true }));
     setNetwork({ isConnected: true, isInternetReachable: true });
-    answer({ [DAYS]: { totals: [], days: [rawDay({})] } });
+    answer({ [DAYS]: { ...HOURS, totals: [], days: [rawDay({})] } });
     await renderScreen(EarningsScreen);
     expect(await screen.findByText("₦100.00")).toBeTruthy();
 
@@ -208,7 +211,7 @@ describe("Earnings (web page.test.tsx)", () => {
   });
 
   it("keeps money that loaded while the connection is not reported yet", async () => {
-    answer({ [DAYS]: { totals: [], days: [rawDay({})] } });
+    answer({ [DAYS]: { ...HOURS, totals: [], days: [rawDay({})] } });
     await renderScreen(EarningsScreen);
     expect(await screen.findByText("₦100.00")).toBeTruthy();
     setNetwork({ isConnected: true });
@@ -224,26 +227,26 @@ describe("Earnings (web page.test.tsx)", () => {
 });
 
 describe("Trip earnings (web trips/[tripId]/page.test.tsx)", () => {
-  it("explains payout_v4 per-day miles and pay without internal codes", async () => {
+  it("explains each day's time and pay without internal codes", async () => {
     answer({
       [BREAKDOWN]: breakdown({
         amount: "3500.00",
         excluded_seconds_by_reason: { stationary: 420 },
-        daily_rate_days: [
-          { lagos_day: "2026-07-20", distance_m: 48280, amount: "3000.00" },
-          { lagos_day: "2026-07-21", distance_m: 8047, amount: "500.00" },
+        days: [
+          { lagos_day: "2026-07-20", seconds: 9000, distance_m: 48280, amount: "3000.00" },
+          { lagos_day: "2026-07-21", seconds: 2460, distance_m: 8047, amount: "500.00" },
         ],
       }),
       [HOLDS]: { items: [] },
     });
     await openTrip();
     expect(screen.queryByText(/day rate|proportional|time only counts/i)).toBeNull();
-    expect(screen.getByText(/^30\.0 miles counted on this trip/)).toBeTruthy();
-    expect(screen.getByText(/^5\.0 miles counted on this trip/)).toBeTruthy();
+    expect(screen.getByText("2 h 30 min in the campaign area · 30.0 miles")).toBeTruthy();
+    expect(screen.getByText("41 min in the campaign area · 5.0 miles")).toBeTruthy();
     expect(screen.getByText("₦3,000.00")).toBeTruthy();
     expect(screen.getByText("₦500.00")).toBeTruthy();
     expect(screen.getByText("Stops longer than 5 minutes")).toBeTruthy();
-    expect(screen.queryByText(/payout_v4|d39|stationary/)).toBeNull();
+    expect(screen.queryByText(/payout_v5|d39|stationary/)).toBeNull();
     expect(screen.queryByText("Verified time")).toBeNull();
   });
 
@@ -280,14 +283,14 @@ describe("Trip earnings (web trips/[tripId]/page.test.tsx)", () => {
   });
 
   it.each(["Manual negative adjustment", "Day true-up reversal"])(
-    "hides %s, keeps miles and dates the deduction by its work day",
+    "hides %s, keeps the time and dates the deduction by its work day",
     async (description) => {
       answer({
         [BREAKDOWN]: breakdown({
           amount: "9900.00",
           to_deduct: "100.00",
           cash_paid: "10000.00",
-          daily_rate_days: [{ lagos_day: "2026-10-24", distance_m: 119575, amount: "10000.00" }],
+          days: [{ lagos_day: "2026-10-24", seconds: 14400, distance_m: 119575, amount: "10000.00" }],
           entries: [
             {
               id: "00000000-0000-4000-8000-0000000000e3",
@@ -306,11 +309,11 @@ describe("Trip earnings (web trips/[tripId]/page.test.tsx)", () => {
       await openTrip();
       expect(screen.getByText("₦9,900.00")).toBeTruthy();
       expect(screen.getByText("₦10,000.00 paid · ₦100.00 to be deducted")).toBeTruthy();
-      expect(screen.getByText(/^74\.3 miles counted on this trip/)).toBeTruthy();
-      expect(screen.queryByText("No miles counted on this trip.")).toBeNull();
+      expect(screen.getByText("4 h in the campaign area · 74.3 miles")).toBeTruthy();
+      expect(screen.queryByText("No time counted on this trip.")).toBeNull();
       expect(screen.queryByText(description)).toBeNull();
       expect(screen.getAllByText("Deduction")).toHaveLength(2);
-      // The miles day and the deduction, both dated by the work day.
+      // The day's time and the deduction, both dated by the work day.
       expect(screen.getAllByText("24 Oct 2026")).toHaveLength(2);
       expect(screen.queryByText(/27 Oct/)).toBeNull();
     },
@@ -324,7 +327,7 @@ describe("Trip earnings (web trips/[tripId]/page.test.tsx)", () => {
     await openTrip();
     expect(screen.getByText(/₦91.08 already deducted/)).toBeTruthy();
     expect(screen.queryByText("Pay for this trip")).toBeNull();
-    expect(screen.getByText("No miles counted on this trip.")).toBeTruthy();
+    expect(screen.getByText("No time counted on this trip.")).toBeTruthy();
   });
 
   it("shows no deduction note once nothing is left to deduct", async () => {

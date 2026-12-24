@@ -15,7 +15,7 @@ from conftest import (
     create_test_user,
     create_test_vehicle,
 )
-from payout_fixtures import create_v4_revision, create_v4_rule, insert_v4_binding
+from payout_fixtures import create_payout_revision, create_payout_rule, insert_payout_binding
 from sqlalchemy import func, select
 from test_campaign_assignments import create_assignment_ready_graph, create_postgres_offer
 from test_receipt_allocations import _accepted_terms
@@ -217,8 +217,8 @@ def test_concurrent_liability_reservations_never_overbook(
         organization_id=organization.id,
         created_by_user_id=admin.id,
         name="Reservation campaign",
-        start_at=datetime(2026, 1, 1, 22, 30, tzinfo=UTC),
-        end_at=datetime(2026, 1, 1, 23, 30, tzinfo=UTC),
+        start_at=datetime(2026, 1, 4, 22, 30, tzinfo=UTC),
+        end_at=datetime(2026, 1, 4, 23, 30, tzinfo=UTC),
     )
     assignments = []
     for index in (1, 2):
@@ -250,20 +250,20 @@ def test_concurrent_liability_reservations_never_overbook(
                 accepted_at=datetime.now(UTC),
             )
         )
-    rule = create_v4_rule(
+    rule = create_payout_rule(
         postgis_db_sessionmaker,
         campaign_id=campaign.id,
         admin_id=admin.id,
     )
-    revision = create_v4_revision(
+    revision = create_payout_revision(
         postgis_db_sessionmaker,
         campaign_id=campaign.id,
         rule_id=rule.id,
         admin_id=admin.id,
-        daily_rate_naira="40.00",
+        weekly_amount_naira="40.00",
     )
     for assignment in assignments:
-        insert_v4_binding(
+        insert_payout_binding(
             postgis_db_sessionmaker,
             settings,
             assignment_id=assignment.id,
@@ -305,7 +305,7 @@ def test_concurrent_liability_reservations_never_overbook(
 
     assert sorted(asyncio.run(overlap())) == ["pending_funding", "reserved"]
 
-    async def assert_inclusive_lagos_dates() -> None:
+    async def assert_both_lagos_weeks_counted() -> None:
         async with postgis_db_sessionmaker() as session:
             reservation = await session.scalar(
                 select(CampaignLiabilityReservation).where(
@@ -313,10 +313,10 @@ def test_concurrent_liability_reservations_never_overbook(
                 )
             )
             assert reservation is not None
-            assert reservation.covered_vehicle_days == 2
+            assert reservation.covered_weeks == 2
             assert str(reservation.requested_amount) == "80.00"
 
-    asyncio.run(assert_inclusive_lagos_dates())
+    asyncio.run(assert_both_lagos_weeks_counted())
 
 
 def test_assignment_acceptance_creates_frozen_binding_without_reservation(

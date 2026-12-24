@@ -1,4 +1,4 @@
-"""Current daily-rate payout API, evidence and tenant boundaries."""
+"""Payout API, evidence and tenant boundaries."""
 
 import asyncio
 from datetime import timedelta
@@ -12,7 +12,7 @@ from conftest import (
     fetch_earnings_ledger_entries,
     fetch_payout_calculations,
 )
-from payout_fixtures import PASSWORD, build_v4_graph, drive
+from payout_fixtures import PASSWORD, build_payout_graph, drive
 from sqlalchemy import update
 
 from app.models.payout import EarningsLedgerEntry
@@ -21,7 +21,7 @@ from app.models.user import UserRole
 
 
 def test_tampered_manifest_receipt_cannot_originate_money(db_client, db_sessionmaker, settings):
-    graph = build_v4_graph(db_sessionmaker, settings, "api-tampered")
+    graph = build_payout_graph(db_sessionmaker, settings, "api-tampered")
 
     async def tamper():
         async with db_sessionmaker() as session:
@@ -47,9 +47,7 @@ def test_tampered_manifest_receipt_cannot_originate_money(db_client, db_sessionm
 def test_admin_calculation_replay_is_idempotent_and_retains_frozen_rule(
     db_client, db_sessionmaker, settings
 ):
-    graph = build_v4_graph(
-        db_sessionmaker, settings, "api-replay", daily_rate_naira="600", daily_target_miles="1"
-    )
+    graph = build_payout_graph(db_sessionmaker, settings, "api-replay")
     drive(db_sessionmaker, settings, graph.trip)
     headers = auth_headers(db_client, graph.admin.email, PASSWORD)
     endpoint = f"/api/v1/admin/trips/{graph.trip.id}/calculate-payout"
@@ -57,7 +55,7 @@ def test_admin_calculation_replay_is_idempotent_and_retains_frozen_rule(
     second = db_client.post(endpoint, headers=headers, json={})
     assert first.status_code == second.status_code == 200
     assert first.json()["id"] == second.json()["id"]
-    assert first.json()["final_payout"] == "600.00"
+    assert first.json()["final_payout"] == "900.00"
     assert len(fetch_payout_calculations(db_sessionmaker)) == 1
     assert len(fetch_earnings_ledger_entries(db_sessionmaker)) == 1
     wrong_rule = db_client.post(endpoint, headers=headers, json={"payout_rule_id": str(uuid4())})
@@ -66,9 +64,7 @@ def test_admin_calculation_replay_is_idempotent_and_retains_frozen_rule(
 
 
 def test_payout_api_roles_and_driver_ownership(db_client, db_sessionmaker, settings):
-    graph = build_v4_graph(
-        db_sessionmaker, settings, "api-roles", daily_rate_naira="600", daily_target_miles="1"
-    )
+    graph = build_payout_graph(db_sessionmaker, settings, "api-roles")
     drive(db_sessionmaker, settings, graph.trip)
     other = create_test_user(
         db_sessionmaker, email="other-earnings@example.com", role=UserRole.DRIVER, password=PASSWORD
@@ -81,7 +77,7 @@ def test_payout_api_roles_and_driver_ownership(db_client, db_sessionmaker, setti
     assert db_client.post(calculate, json={}).status_code == 401
     assert db_client.post(calculate, headers=driver, json={}).status_code == 403
     endpoint = f"/api/v1/driver/trips/{graph.trip.id}/earnings-breakdown"
-    assert db_client.get(endpoint, headers=driver).json()["amount"] == "600.00"
+    assert db_client.get(endpoint, headers=driver).json()["amount"] == "900.00"
     assert db_client.get(endpoint, headers=stranger).status_code == 404
     assert db_client.get("/api/v1/driver/earnings/ledger", headers=stranger).json()["total"] == 0
     ledger = db_client.get("/api/v1/driver/earnings/ledger", headers=driver)
@@ -102,7 +98,7 @@ def test_payout_api_roles_and_driver_ownership(db_client, db_sessionmaker, setti
 
 
 def test_driver_earnings_ledger_paginates_beyond_first_fifty(db_client, db_sessionmaker, settings):
-    graph = build_v4_graph(db_sessionmaker, settings, "ledger-pagination")
+    graph = build_payout_graph(db_sessionmaker, settings, "ledger-pagination")
 
     async def seed():
         async with db_sessionmaker() as session:
@@ -146,12 +142,8 @@ def test_current_money_reads_filter_rows_totals_and_time_windows(db_sessionmaker
     )
     from app.services.payouts.rules import list_campaign_payout_rules
 
-    first = build_v4_graph(
-        db_sessionmaker, settings, "read-first", daily_rate_naira="600", daily_target_miles="1"
-    )
-    other = build_v4_graph(
-        db_sessionmaker, settings, "read-other", daily_rate_naira="900", daily_target_miles="1"
-    )
+    first = build_payout_graph(db_sessionmaker, settings, "read-first")
+    other = build_payout_graph(db_sessionmaker, settings, "read-other")
     drive(db_sessionmaker, settings, first.trip)
     drive(db_sessionmaker, settings, other.trip)
     calculations = {row.trip_session_id: row for row in fetch_payout_calculations(db_sessionmaker)}

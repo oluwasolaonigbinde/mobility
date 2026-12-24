@@ -11,10 +11,17 @@ const totals = [
   { currency: "NGN", today: "0.00", this_week: "5.00", total: "9.00", on_hold: "0.00" },
 ];
 
+const hours = {
+  area_days: [{ day: "2026-10-10", seconds: 9000, trip_ids: [] }],
+  week_area_seconds: 9000,
+  full_week_seconds: 144_000,
+};
+
 describe("daily earnings loading", () => {
   it("reads every day and the totals in one request", async () => {
     const { api, get } = client(async () => ({
       data: {
+        ...hours,
         totals,
         days: [
           {
@@ -31,6 +38,7 @@ describe("daily earnings loading", () => {
     expect(await loadDailyEarnings(api)).toEqual({
       state: "ready",
       data: {
+        ...hours,
         totals,
         days: [
           {

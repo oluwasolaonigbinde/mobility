@@ -11,7 +11,7 @@ from uuid import UUID, uuid4
 
 import pytest
 from conftest import auth_headers, create_test_trip_session
-from payout_fixtures import build_v4_graph, calculations_by_trip, moving_points
+from payout_fixtures import build_payout_graph, calculations_by_trip, moving_points
 from sqlalchemy import func, select
 from test_req264_auto_end import load, run_sweep
 from test_trip_deactivation_drain_r37 import deactivate_assignment, manifest_body
@@ -192,7 +192,7 @@ def stop(db, graph, monkeypatch, how: str, *, at: datetime) -> None:
 
 def paid_trip(db, client, settings, monkeypatch, *, how: str, with_refused: bool):
     """One trip: miles before the stop, then (optionally) a batch wholly after it."""
-    graph = build_v4_graph(db, settings, f"{uuid4().hex[:10]}-req379-{how}")
+    graph = build_payout_graph(db, settings, f"{uuid4().hex[:10]}-req379-{how}")
     trip = create_test_trip_session(
         db,
         assignment_id=graph.assignment.id,
@@ -270,7 +270,7 @@ def test_trip_whose_every_batch_is_refused_seals_with_exactly_zero_pay(
     db_client, db_sessionmaker, settings
 ) -> None:
     db = db_sessionmaker
-    graph = build_v4_graph(db, settings, f"{uuid4().hex[:10]}-req379-none")
+    graph = build_payout_graph(db, settings, f"{uuid4().hex[:10]}-req379-none")
     trip = create_test_trip_session(
         db,
         assignment_id=graph.assignment.id,
@@ -446,7 +446,7 @@ def test_auto_end_with_no_accepted_batch_counts_from_the_trip_start(
 
 def ended_trip_with_late_upload(db, client, settings, tag: str):
     """A trip whose End lists two uploads, the second delivered after End."""
-    graph = build_v4_graph(db, settings, f"{uuid4().hex[:10]}-req387-{tag}")
+    graph = build_payout_graph(db, settings, f"{uuid4().hex[:10]}-req387-{tag}")
     trip = create_test_trip_session(
         db,
         assignment_id=graph.assignment.id,

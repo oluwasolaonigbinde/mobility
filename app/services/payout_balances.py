@@ -56,9 +56,14 @@ class DriverMoneyBalance:
 async def lock_driver_money_scope(
     session: AsyncSession, *, driver_profile_id: UUID, currency: str
 ) -> DriverProfile:
-    """Keep cash, adjustments and reservations serialized on the driver's row."""
+    """Keep cash, adjustments and reservations serialized on the driver's row.
+
+    ``FOR NO KEY UPDATE``: trip processing holds a foreign-key share on this row
+    before it waits for the pay week, so a full ``FOR UPDATE`` could deadlock."""
     profile = await session.scalar(
-        select(DriverProfile).where(DriverProfile.id == driver_profile_id).with_for_update()
+        select(DriverProfile)
+        .where(DriverProfile.id == driver_profile_id)
+        .with_for_update(key_share=True)
     )
     if profile is None:
         raise ValueError("Driver profile was not found")

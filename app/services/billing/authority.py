@@ -3,7 +3,7 @@
 from copy import deepcopy
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import Decimal
 from uuid import UUID
 
 from sqlalchemy import exists, func, or_, select
@@ -35,12 +35,10 @@ from app.models.user import User, UserStatus
 from app.services.admin_authorization import require_active_admin
 from app.services.audit import create_audit_event
 from app.services.billing.common import (
-    DAILY_RATE_LIABILITY_FORMULA_VERSION,
     EXPEDITED_WAIVER_WORDING,
     EXPEDITED_WAIVER_WORDING_HASH,
     EXPEDITED_WAIVER_WORDING_VERSION,
-    LAGOS_TZ,
-    MONEY_QUANTUM,
+    LIABILITY_FORMULA_VERSION,
     _aware_utc,
     _campaign,
     _money,
@@ -53,6 +51,7 @@ from app.services.billing.queries import (
     effective_invoice_obligation,
 )
 from app.services.campaigns import get_required_advertiser_context
+from app.services.payout_eligibility import lagos_weeks
 from app.services.payout_rule_serialization import acquire_campaign_terms_lock, database_clock
 
 
@@ -572,16 +571,10 @@ async def _job_reservations_total(session: AsyncSession, *, campaign_id: UUID) -
 class AssignmentLiabilityCalculation:
     binding: AssignmentRuleBinding
     authorization: CampaignFinancialAuthorization | None
-    covered_days: int
-    rate: Decimal
-    cap: Decimal
+    covered_weeks: int
     requested: Decimal
     now: datetime
     can_reserve: bool
-
-
-def _liability_formula_version(binding: AssignmentRuleBinding) -> str:
-    return DAILY_RATE_LIABILITY_FORMULA_VERSION
 
 
 async def _assignment_liability_calculation(
@@ -603,30 +596,20 @@ async def _assignment_liability_calculation(
     binding = await session.scalar(
         select(AssignmentRuleBinding).where(AssignmentRuleBinding.assignment_id == assignment.id)
     )
-    frozen_ceiling = None if binding is None else binding.daily_rate_naira
     if (
         binding is None
-        or binding.formula_version != "payout_v4"
-        or frozen_ceiling is None
         or binding.campaign_window_start_at is None
         or binding.campaign_window_end_at is None
     ):
         raise AppError(
             "FROZEN_PAYOUT_BINDING_REQUIRED",
-            "A frozen rate and daily cap are required before reserving liability",
+            "A frozen weekly amount is required before reserving liability",
             status_code=status.HTTP_409_CONFLICT,
         )
-    start_date = _stored_aware_utc(binding.campaign_window_start_at).astimezone(LAGOS_TZ).date()
-    end_date = _stored_aware_utc(binding.campaign_window_end_at).astimezone(LAGOS_TZ).date()
-    covered_days = max(1, (end_date - start_date).days + 1)
-    rate, cap = Decimal(frozen_ceiling), Decimal("1")
-    requested = (rate * cap * covered_days).quantize(MONEY_QUANTUM, rounding=ROUND_HALF_UP)
-    if requested <= 0:
-        raise AppError(
-            "ZERO_LIABILITY_RESERVE",
-            "The frozen payout contract does not create positive liability",
-            status_code=status.HTTP_409_CONFLICT,
-        )
+    covered_weeks = len(
+        lagos_weeks(binding.campaign_window_start_at, binding.campaign_window_end_at)
+    )
+    requested = binding.weekly_amount_naira * covered_weeks
     now = await database_clock(session)
     authorization = await effective_financial_authorization(
         session, campaign_id=assignment.campaign_id, effective_at=now
@@ -642,7 +625,7 @@ async def _assignment_liability_calculation(
     )
     can_reserve = authorization is not None and usable - reserved_total >= requested
     return AssignmentLiabilityCalculation(
-        binding, authorization, covered_days, rate, cap, requested, now, can_reserve
+        binding, authorization, covered_weeks, requested, now, can_reserve
     )
 
 
@@ -747,7 +730,6 @@ async def reserve_assignment_liability(
     binding, authorization = calculation.binding, calculation.authorization
     authorization_id = authorization.id if authorization is not None else None
     requested, now, can_reserve = calculation.requested, calculation.now, calculation.can_reserve
-    covered_days, rate, cap = calculation.covered_days, calculation.rate, calculation.cap
     assignment = await session.scalar(
         select(CampaignAssignment).where(CampaignAssignment.id == assignment_id).with_for_update()
     )
@@ -771,14 +753,13 @@ async def reserve_assignment_liability(
             assignment_rule_binding_id=binding.id,
             authorization_id=authorization_id if can_reserve else None,
             status="reserved" if can_reserve else "pending_funding",
-            covered_vehicle_days=covered_days,
-            hourly_rate=rate,
-            daily_hours_cap=cap,
+            covered_weeks=calculation.covered_weeks,
+            weekly_amount=binding.weekly_amount_naira,
             requested_amount=requested,
             reserved_amount=requested if can_reserve else None,
             requested_at=now,
             reserved_at=now if can_reserve else None,
-            formula_version=_liability_formula_version(binding),
+            formula_version=LIABILITY_FORMULA_VERSION,
         )
         session.add(existing)
     elif existing.status == "pending_funding" and can_reserve:

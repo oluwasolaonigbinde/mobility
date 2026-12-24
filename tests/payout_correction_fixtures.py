@@ -1,13 +1,11 @@
 import asyncio
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
+from decimal import Decimal
 from uuid import uuid4
 
-from conftest import (
-    create_test_user,
-    fetch_earnings_ledger_entries,
-)
-from payout_fixtures import moving_points
-from sqlalchemy import select
+from conftest import fetch_earnings_ledger_entries
+from payout_fixtures import TRIP_START, moving_points
+from sqlalchemy import delete, select
 from test_trip_processing import add_pings
 
 from app.models.payout import (
@@ -17,10 +15,13 @@ from app.models.payout import (
     EarningsLedgerEntryType,
     PayoutCorrectionOrder,
 )
+from app.models.trip import LocationPing
 from app.services.payout_corrections import (
     approve_correction_order,
     create_correction_order,
+    project_driver_week,
 )
+from app.services.payout_eligibility import lagos_week_start
 from app.services.payouts.common import lagos_day_for
 
 RELEASE_AT = datetime(2026, 9, 1, 12, 0, tzinfo=UTC)
@@ -36,13 +37,29 @@ def service(db_sessionmaker, coro_factory):
     return asyncio.run(run())
 
 
-def create_order(db_sessionmaker, settings, graph, *, reason="test correction"):
+def graph_week(graph) -> date:
+    return lagos_week_start(lagos_day_for(graph.trip.started_at if graph.trip else TRIP_START))
+
+
+def project(db_sessionmaker, settings, graph, *, week=None):
+    return service(
+        db_sessionmaker,
+        lambda session: project_driver_week(
+            session,
+            driver_profile_id=graph.profile.id,
+            week=week or graph_week(graph),
+            settings=settings,
+        ),
+    )
+
+
+def create_order(db_sessionmaker, settings, graph, *, week=None, reason="test correction"):
     return service(
         db_sessionmaker,
         lambda session: create_correction_order(
             session,
-            campaign_id=graph.campaign.id,
-            lagos_day=lagos_day_for(graph.trip.started_at),
+            driver_profile_id=graph.profile.id,
+            week=week or graph_week(graph),
             reason=reason,
             created_by_user_id=graph.admin.id,
             settings=settings,
@@ -65,10 +82,6 @@ def execute(db_sessionmaker, settings, order_id, actor_id, *, release_at=RELEASE
     )
 
 
-def second_admin(db_sessionmaker, tag):
-    return create_test_user(db_sessionmaker, email=f"approver-{tag}@example.com")
-
-
 def reload_order(db_sessionmaker, order_id) -> PayoutCorrectionOrder:
     async def fetch():
         async with db_sessionmaker() as session:
@@ -77,7 +90,13 @@ def reload_order(db_sessionmaker, order_id) -> PayoutCorrectionOrder:
     return asyncio.run(fetch())
 
 
-def void_trip_payout(db_sessionmaker, trip_id) -> None:
+def seed_misposted_amount(db_sessionmaker, trip_id, amount) -> None:
+    """Model a historical posting defect without changing accepted pay terms.
+
+    These metadata-created test tables omit the production immutability trigger;
+    direct fixture mutation is setup only, never an application correction path.
+    """
+
     async def run() -> None:
         async with db_sessionmaker() as session:
             entry = await session.scalar(
@@ -86,10 +105,33 @@ def void_trip_payout(db_sessionmaker, trip_id) -> None:
                     EarningsLedgerEntry.entry_type == EarningsLedgerEntryType.TRIP_PAYOUT.value,
                 )
             )
-            entry.status = EarningsLedgerEntryStatus.VOIDED.value
+            entry.amount = Decimal(amount)
             await session.commit()
 
     asyncio.run(run())
+
+
+def drop_pings(db_sessionmaker, trip, first_second: int, last_second: int) -> None:
+    """Test-only evidence change: the trip loses its GPS between two offsets."""
+
+    async def run() -> None:
+        async with db_sessionmaker() as session:
+            await session.execute(
+                delete(LocationPing).where(
+                    LocationPing.trip_session_id == trip.id,
+                    LocationPing.recorded_at.between(
+                        trip.started_at + timedelta(seconds=first_second),
+                        trip.started_at + timedelta(seconds=last_second),
+                    ),
+                )
+            )
+            await session.commit()
+
+    asyncio.run(run())
+
+
+def void_trip_payout(db_sessionmaker, trip_id) -> None:
+    set_trip_payout_status(db_sessionmaker, trip_id, EarningsLedgerEntryStatus.VOIDED.value)
 
 
 def set_trip_payout_status(db_sessionmaker, trip_id, status_value: str) -> None:
@@ -108,7 +150,7 @@ def set_trip_payout_status(db_sessionmaker, trip_id, status_value: str) -> None:
 
 
 def drift_inputs(db_sessionmaker, graph) -> None:
-    """Cheapest real input drift (PR12): a new ping batch on the day's trip
+    """Cheapest real input drift (PR12): a new ping batch on the week's trip
     changes the trip's current ping-set fingerprint."""
     add_pings(
         db_sessionmaker,

@@ -1,6 +1,5 @@
 """Resolve typed audit subjects without broad tenant or campaign membership expansion."""
 
-import json
 from uuid import UUID
 
 from sqlalchemy import Uuid, bindparam, text
@@ -107,6 +106,7 @@ for _kind, _table in {
     "fraud_flag": "fraud_flags",
     "fraud_dispute": "fraud_disputes",
     "payout_calculation": "payout_calculations",
+    "payout_correction_order": "payout_correction_orders",
     "installation_evidence_submission": "installation_evidence_submissions",
     "evidence_verification": "evidence_verifications",
 }.items():
@@ -195,7 +195,7 @@ SUBJECT_QUERIES.update(
     }
 )
 
-SPECIAL_TYPES = frozenset({"campaign", "payout_correction_order"})
+SPECIAL_TYPES = frozenset({"campaign"})
 
 
 def _uuid(value) -> UUID | None:
@@ -208,12 +208,6 @@ def _uuid(value) -> UUID | None:
 def _rows(connection: Connection, sql: str, **values):
     statement = text(sql).bindparams(*(bindparam(key, type_=Uuid()) for key in values))
     return connection.execute(statement, values).all()
-
-
-def _document(value) -> dict:
-    if isinstance(value, str):
-        value = json.loads(value)
-    return value if isinstance(value, dict) else {}
 
 
 def resolve_audit_subjects(  # noqa: C901
@@ -262,35 +256,6 @@ def resolve_audit_subjects(  # noqa: C901
                 )
                 subjects.update(_uuid(row[0]) for row in rows)
                 unresolved = not rows
-        elif entity_type == "payout_correction_order":
-            rows = _rows(
-                connection,
-                "SELECT campaign_id, projected_delta, execution_result FROM "
-                "payout_correction_orders "
-                "WHERE id=:entity_id",
-                entity_id=identity,
-            )
-            unresolved = not rows
-            for campaign_id, projection, execution in rows:
-                trips = list(_document(projection).get("trips", []))
-                for driver in _document(execution).get("drivers", []):
-                    trips.extend(driver.get("trips", []))
-                for trip in trips:
-                    trip_id = _uuid(trip.get("trip_session_id"))
-                    matches = (
-                        []
-                        if trip_id is None
-                        else _rows(
-                            connection,
-                            "SELECT d.user_id FROM trip_sessions t JOIN driver_profiles d "
-                            "ON d.id=t.driver_profile_id WHERE t.id=:trip_id AND "
-                            "t.campaign_id=:campaign_id",
-                            trip_id=trip_id,
-                            campaign_id=_uuid(campaign_id),
-                        )
-                    )
-                    subjects.update(_uuid(row[0]) for row in matches)
-                    unresolved = unresolved or not matches
         else:
             unresolved = True
     resolutions.extend(("target", subject, "resolved") for subject in sorted(subjects, key=str))

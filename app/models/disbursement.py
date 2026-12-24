@@ -96,10 +96,11 @@ class PayoutBatchApprovalMode(StrEnum):
 class PayoutAutomaticAlertKind(StrEnum):
     FAILED_PAYMENT = "failed_payment"
     DUPLICATE_PAYMENT = "duplicate_payment"
-    DAILY_LIMIT = "daily_limit"
+    WEEKLY_LIMIT = "weekly_limit"
     RUN_FAILED = "run_failed"
     SUBMISSION_BLOCKED = "submission_blocked"
     BUSINESS_HEALTH = "business_health"
+    UNPRICED_TRIP = "unpriced_trip"
 
 
 class PayoutBatch(Base):
@@ -789,8 +790,8 @@ class PayoutAutomaticAlert(Base):
     __tablename__ = "payout_automatic_alerts"
     __table_args__ = (
         CheckConstraint(
-            "kind IN ('failed_payment', 'duplicate_payment', 'daily_limit', "
-            "'run_failed', 'submission_blocked', 'business_health')",
+            "kind IN ('failed_payment', 'duplicate_payment', 'weekly_limit', "
+            "'run_failed', 'submission_blocked', 'business_health', 'unpriced_trip')",
             name="ck_payout_automatic_alerts_kind",
         ),
         CheckConstraint(
@@ -828,7 +829,7 @@ class PayoutAutomaticAlert(Base):
     driver_profile_id: Mapped[UUID | None] = mapped_column(
         ForeignKey("driver_profiles.id", ondelete="RESTRICT")
     )
-    lagos_day: Mapped[date | None] = mapped_column(Date)
+    lagos_week_start: Mapped[date | None] = mapped_column(Date)
     amount: Mapped[Decimal | None] = mapped_column(Numeric(14, 2))
     currency: Mapped[str | None] = mapped_column(String(3))
     detail: Mapped[dict[str, Any]] = mapped_column(

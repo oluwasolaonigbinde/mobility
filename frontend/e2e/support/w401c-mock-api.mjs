@@ -346,7 +346,13 @@ const server = createServer(async (request, response) => {
     });
   }
   if (request.method === "GET" && url.pathname === "/api/v1/driver/earnings/days") {
-    return send(response, 200, { days: [], totals: [] });
+    return send(response, 200, {
+      days: [],
+      totals: [],
+      area_days: [],
+      week_area_seconds: 0,
+      full_week_seconds: 144000,
+    });
   }
   if (request.method === "GET" && url.pathname === "/api/v1/driver/campaign-assignments/active") {
     return send(response, 200, { assignment: assignment(), photo_status: "ready" });

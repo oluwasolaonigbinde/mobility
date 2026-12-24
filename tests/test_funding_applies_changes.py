@@ -43,7 +43,7 @@ from app.services.campaign_changes import (
     request_campaign_change,
 )
 
-DAY_RATE = Decimal("12000.00")
+WEEKLY_AMOUNT = Decimal("12000.00")
 
 
 class World:
@@ -88,15 +88,11 @@ class World:
                     AssignmentRuleBinding(
                         assignment_id=assignment.id,
                         revision_id=self.revision.id,
-                        daily_rate_naira=str(DAY_RATE),
-                        daily_target_miles="70.00",
-                        shortfall_strategy="proportional",
-                        minimum_miles="0.00",
-                        outside_area_weight="0.00",
+                        weekly_amount_naira=str(WEEKLY_AMOUNT),
                         currency="NGN",
                         eligibility_params={},
                         resolved_eligibility_params={},
-                        formula_version="payout_v4",
+                        formula_version="payout_v5",
                         premium_zone_ids=[],
                         premium_zone_geometry_hash="0" * 64,
                         premium_zone_geometry_wkts=[],
@@ -174,8 +170,8 @@ class World:
 
         return asyncio.run(record())
 
-    def waiting_change(self, *, extra_days: int):
-        """The advertiser asks for more days; Operations approves; it waits for
+    def waiting_change(self, *, extra_weeks: int):
+        """The advertiser asks for more weeks; Operations approves; it waits for
         funding."""
 
         async def create():
@@ -186,8 +182,8 @@ class World:
                     advertiser_id=self.advertiser.id,
                     campaign_id=self.campaign.id,
                     client_request_id=uuid4(),
-                    end_at=current.end_at + timedelta(days=extra_days),
-                    reason="More days please",
+                    end_at=current.end_at + timedelta(weeks=extra_weeks),
+                    reason="More weeks please",
                 )
                 request = await request_campaign_change(
                     session,
@@ -222,14 +218,14 @@ def test_a_job_accepted_after_the_request_counts_when_funding_arrives(db_session
     world.add_job()
     world.accept_terms()
     world.fund("10000.00")
-    change_id = world.waiting_change(extra_days=1)
-    assert world.change(change_id).requested_liability_amount == DAY_RATE
-    world.add_job()  # accepted after the request: one more day each for two cars
+    change_id = world.waiting_change(extra_weeks=1)
+    assert world.change(change_id).requested_liability_amount == WEEKLY_AMOUNT
+    world.add_job()  # accepted after the request: one more week each for two cars
     # Enough for the request as it was asked, not for the jobs as they are now.
     assert world.fund("20000.00") == ([], [])
     waiting = world.change(change_id)
     assert waiting.status == "pending_funding"
-    assert waiting.requested_liability_amount == 2 * DAY_RATE
+    assert waiting.requested_liability_amount == 2 * WEEKLY_AMOUNT
     assert world.fund("30000.00") == ([change_id], [])
     assert world.change(change_id).status == "applied"
 
@@ -239,7 +235,7 @@ def test_a_finished_campaigns_waiting_change_is_rejected_when_funded(db_sessionm
     world.add_job()
     world.accept_terms()
     world.fund("10000.00")
-    change_id = world.waiting_change(extra_days=1)
+    change_id = world.waiting_change(extra_weeks=1)
     end_at = world.campaign.end_at
 
     async def after_the_end(_session):
@@ -259,7 +255,7 @@ def test_a_stale_unaffordable_change_is_rejected_and_a_later_one_that_fits_appli
     world.add_job()
     world.accept_terms()
     world.fund("10000.00")
-    stale_id = world.waiting_change(extra_days=2)  # 24,000: more than the funding below
+    stale_id = world.waiting_change(extra_weeks=2)  # 24,000: more than the funding below
 
     async def other_change():
         async with db_sessionmaker() as session:
@@ -267,7 +263,7 @@ def test_a_stale_unaffordable_change_is_rejected_and_a_later_one_that_fits_appli
             await session.commit()
 
     asyncio.run(other_change())
-    fits_id = world.waiting_change(extra_days=1)  # 12,000, asked after the change
+    fits_id = world.waiting_change(extra_weeks=1)  # 12,000, asked after the change
     assert world.fund("15000.00") == ([fits_id], [stale_id])
     assert world.change(stale_id).status == "rejected"
     assert world.change(stale_id).review_reason == FUNDING_STALE_REASON
@@ -281,10 +277,34 @@ def test_a_change_still_right_but_not_covered_blocks_a_cheaper_later_one(db_sess
     world.add_job()
     world.accept_terms()
     world.fund("10000.00")
-    first_id = world.waiting_change(extra_days=2)  # 24,000
-    second_id = world.waiting_change(extra_days=1)  # 12,000: would fit on its own
+    first_id = world.waiting_change(extra_weeks=2)  # 24,000
+    second_id = world.waiting_change(extra_weeks=1)  # 12,000: would fit on its own
     assert world.fund("15000.00") == ([], [])
     assert (world.change(first_id).status, world.change(second_id).status) == (
         "pending_funding",
         "pending_funding",
     )
+
+
+def test_more_time_inside_the_last_week_holds_nothing_more(db_sessionmaker):
+    world = World(db_sessionmaker, "same-week")
+    world.add_job()
+    world.add_job()
+    monday = datetime(2030, 1, 6, 23, 0, tzinfo=UTC)  # Monday 7 January, 00:00 in Lagos
+
+    async def extra(proposed_end_at):
+        async with db_sessionmaker() as session:
+            campaign = await session.get(Campaign, world.campaign.id)
+            campaign.end_at = monday - timedelta(days=5)
+            return await campaign_changes._additional_window_liability(
+                session,
+                campaign=campaign,
+                proposed_start_at=None,
+                proposed_end_at=proposed_end_at,
+                lock_bindings=False,
+            )
+
+    assert asyncio.run(extra(monday - timedelta(days=1))) == 0
+    assert asyncio.run(extra(monday)) == 0
+    assert asyncio.run(extra(monday + timedelta(seconds=1))) == 2 * WEEKLY_AMOUNT
+    assert asyncio.run(extra(monday + timedelta(days=7, seconds=1))) == 4 * WEEKLY_AMOUNT

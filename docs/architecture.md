@@ -155,7 +155,7 @@ Every endpoint obeys all of these.
    retry-prone write.
 8. **Versioned computation.** Analytics, views, fraud and pay stamp a
    `formula_version` (`route_analytics_v1`, `impressions_v2`,
-   `fraud_assessment_v1`, `exposure_v1`, `payout_v4`). Changing a formula
+   `fraud_assessment_v1`, `exposure_v1`, `payout_v5`). Changing a formula
    bumps its version; frozen history is never rescored.
 9. **Audit trail.** By default every mutation writes `audit_events` through
    `app/services/audit.create_audit_event` in the same transaction.
@@ -457,22 +457,34 @@ feature is missing, add a row.
 
 ## 14. Money out
 
-- **Formula `payout_v4` (D39/D43/D111).** Staff enter a day rate, daily
-  target miles, a future effective date and a reason on an append-only
-  revision. The offer freezes the revision and acceptance copies it to the
-  binding; later revisions never change accepted work. Only miles inside the
-  frozen target zones count, summed per Africa/Lagos day in whole metres. Day
-  pay is `min(day rate, credited miles / expected miles × day rate)`, HALF_UP
-  to two decimals. Each trip earns `D(before + this) − D(before)` under the
-  driver/campaign/day locks. Stops up to five minutes count; a longer stay is
-  excluded whole. Calculations are write-once and fingerprint every input.
-- **One formula.** D80 removed the development payout v1–v3 formats;
-  `payout_v4` is the only supported calculation path. Direct recompute is
-  retired; changes go through maker-checker correction orders
-  (RM6), which are append-only. A correction applies only to a campaign day
-  with an ended or sealed trip that has a pay calculation, never a future
-  Lagos day (`payout_corrections.correctable_trip_exists`, D187); the pay
-  history decides, not the campaign's present status or dates.
+- **Formula `payout_v5` (D230).** Staff enter one weekly amount, a future
+  effective date and a reason on an append-only revision; with none set, no
+  offer, job or trip starts. The offer freezes the revision and acceptance
+  copies it to the binding; later revisions never change accepted work. Paid
+  time is a trip's eligible seconds inside the frozen target zones, by
+  Africa/Lagos day; miles are recorded, not priced. Stops up to five minutes
+  count; a longer stay is excluded whole. Forty hours (144,000 s) earn the
+  weekly amount; they belong to the driver and the Monday-Sunday week, across
+  campaigns and cars, in trip order `(started_at, id)`. Each trip earns
+  `P(before + this) - P(before)`, HALF_UP to kobo. Calculations are write-once
+  and fingerprint every input.
+- **Order and locks (D230).** Trip, route-replay, driver-week
+  (`acquire_driver_week_locks`, in week order), then batch and driver money
+  rows; the driver row is locked `FOR NO KEY UPDATE`. A trip waits while an earlier trip of the driver
+  in one of its weeks can still earn (`trip_can_still_earn`); the sweep, in
+  end order, finishes both. A trip unpriced 24 hours after it sealed raises
+  one `unpriced_trip` alert.
+- **One weekly amount at a time (REQ-425).** Offer, acceptance and start are
+  refused while another job of the driver touching the same week has a
+  different frozen amount.
+- **Money held for a job (RM12).** Weekly amount x the Monday weeks its
+  frozen window touches; an extension holds only the added weeks.
+- **Corrections (RM6).** `payout_v5` is the only calculation path. Changes go
+  through append-only maker-checker orders, one per driver and Lagos week,
+  across campaigns, with the pricing function and status gate of first
+  pricing. The executed order is the authority for every trip's seconds and
+  amounts. A week needs a trip with a pay calculation and is never in the
+  future; pay history decides, not the campaign's present status (D187).
 - **Release (Q22).** Clean trips release on schedule; flagged trips wait for
   review (seven-day SLA, D18). Only dismissal of a fraud flag removes a hold.
   A flag still open seven days after detection is late
@@ -507,16 +519,16 @@ feature is missing, add a row.
   stops if its preparer or approver loses Finance before it is sent. It takes
   only entries `app/services/automatic_payouts.py` proves safe; anything else
   stays in To pay for a person:
-  - **Clean earnings only:** an uncorrected `payout_v4` trip payout in naira,
+  - **Clean earnings only:** an uncorrected `payout_v5` trip payout in naira,
     with no fraud hold, no review flag, no open dispute and a current fraud
     assessment, never one released unsent by an earlier automatic run.
   - **First payment to an account is manual:** the payee account must be
     verified and must already have received a successful payment made by a
     person (`new_bank_destination`).
-  - **Cross-campaign daily ceiling:** a driver's automatic pay for one
-    Nigeria day, across all campaigns, may not exceed that day's single
-    frozen day rate; mixed pay types, a missing binding or differing rates on
-    the same day go to a person (`over_daily_limit`, `rates_differ`).
+  - **Weekly ceiling:** a driver's automatic pay for one Lagos week, across
+    all campaigns, may not exceed that week's frozen weekly amount; a missing
+    or differing amount goes to a person (`over_weekly_limit`,
+    `no_weekly_amount`, `weekly_amounts_differ`).
 - **Fees.** Terrax bears transfer fees outside Cardvert; Cardvert stores and
   shows none (D67).
 - **Provider.** Paystack transfers behind `adapters/disbursement/`. Live

@@ -1033,7 +1033,7 @@ def test_admin_can_create_list_read_and_cancel_assignment_with_events_and_audit(
     assert created["expires_at"] is not None
     assert len(created["offer_terms_sha256"]) == 64
     assert created["offer_terms"]["offer_terms_version"] == "campaign-assignment-offer-v1"
-    assert created["offer_terms"]["payout"]["formula_version"] == "payout_v4"
+    assert created["offer_terms"]["payout"]["formula_version"] == "payout_v5"
     assert created["offer_terms"]["zones"]["target"]
     assert created["offer_terms"]["zones"]["premium"]
     assert (

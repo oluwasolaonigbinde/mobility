@@ -529,10 +529,11 @@ Positive current-formula payout calculations missing ledger entries are money-in
 
 Each trip run reads one timestamp from the database clock and injects it through analytics, impression, and payout services. This keeps the worker path frozen-time testable and prevents stages in one run from acquiring unrelated application-clock timestamps.
 
-**Money model.** The payout stage uses the accepted, frozen `payout_v4`
-daily-rate binding and signed v2 evidence. Legacy hourly/distance engines were
-removed under D80; current corrections use the governed recompute-day authority
-and never silently rewrite accepted money. The worker also owns location-ping
+**Money model.** The payout stage uses the accepted, frozen `payout_v5`
+weekly amount and signed v2 evidence (D230). A trip waits for the driver's
+earlier trips of the same week; one still unpriced 24 hours after it sealed
+raises a Finance alert. Corrections cover one driver and one week and never
+silently rewrite accepted money. The worker also owns location-ping
 partition premake, coverage alarms and audited retention, so it is mandatory in
 every deployed environment.
 

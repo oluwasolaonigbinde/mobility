@@ -35,7 +35,7 @@ def test_seeded_job_can_preview_artwork_with_a_bounded_offer_deadline(
             "campaign_window_end_at": end.isoformat(),
         }, "0" * 64
 
-    monkeypatch.setattr("app.seeds.demo_authority.prepare_daily_offer", prepare)
+    monkeypatch.setattr("app.seeds.demo_authority.prepare_weekly_offer", prepare)
     monkeypatch.setattr(assignment_artwork, "_offer_terms_complete", lambda *args, **kwargs: True)
 
     async def scenario():

@@ -16,7 +16,7 @@ import {
 } from "@/lib/billing/vat-percentage";
 import { lagosLocalToApi } from "@/lib/campaigns/schema";
 import { formatMoney } from "@/lib/format";
-import { dailyRateFormSchema } from "@/lib/payouts/schema";
+import { payTermsFormSchema } from "@/lib/payouts/schema";
 import { sumMoney } from "@/lib/staff/payouts";
 import { MONEY_REFUSALS } from "./errors";
 
@@ -375,8 +375,7 @@ const refundSchema = z.object({
   external_reference: text("Enter the bank reference.", 255),
   reason,
 });
-const REFUND_HALF_DONE =
-  "The payment is marked as returned, but the refund wasn't recorded.";
+const REFUND_HALF_DONE = "The payment is marked as returned, but the refund wasn't recorded.";
 
 /**
  * Record refund, one act for the person: mark the payment as returned to the advertiser
@@ -510,24 +509,19 @@ export async function creditSettlementAction(form: FormData): Promise<ActionResu
 
 // --- Pay terms ----------------------------------------------------------------------
 
-/** Publish new daily pay for the campaign from a future time. */
+/** Publish a new weekly amount for the campaign from a future time. */
 export async function changePayTermsAction(form: FormData): Promise<ActionResult> {
-  const parsed = dailyRateFormSchema.safeParse(Object.fromEntries(form));
+  const parsed = payTermsFormSchema.safeParse(Object.fromEntries(form));
   if (!parsed.success)
     return {
-      error: formProblem(parsed.error, [
-        "daily_rate_naira",
-        "daily_target_miles",
-        "effective_from",
-        "reason",
-      ]),
+      error: formProblem(parsed.error, ["weekly_amount_naira", "effective_from", "reason"]),
     };
   const { campaign_id, ...body } = parsed.data;
   return run(
     campaign_id,
     async () =>
       createApiClient(await getSessionToken()).POST(
-        "/api/v1/admin/campaigns/{campaign_id}/payout-v4-revisions",
+        "/api/v1/admin/campaigns/{campaign_id}/payout-revisions",
         { params: { path: { campaign_id } }, body },
       ),
     "Pay terms changed",

@@ -1,6 +1,6 @@
 """Automatic payout approval with safeguards (D39(c), Batch C).
 
-Day rates are synthetic fixtures; daily cadence and no run limit are fixed by D43.
+Weekly amounts are synthetic fixtures; daily cadence and no run limit are fixed by D43.
 """
 
 import asyncio
@@ -14,20 +14,17 @@ from uuid import UUID, uuid4
 import pytest
 from conftest import (
     auth_headers,
-    create_test_campaign,
-    create_test_campaign_assignment,
     create_test_user,
 )
 from payout_fixtures import (
     TRIP_START,
-    add_target_zone,
     add_trip,
-    build_v4_graph,
-    create_v4_revision,
-    create_v4_rule,
+    build_job,
+    build_payout_graph,
     drive,
-    insert_v4_binding,
     moving_points,
+    second_campaign,
+    work,
 )
 from sqlalchemy import func, select, update
 from test_mny03a_earnings_release import build_graph as build_manual_graph
@@ -40,8 +37,6 @@ from app.core.config import Settings
 from app.core.errors import AppError
 from app.core.security import hash_password
 from app.models.audit import AuditEvent
-from app.models.campaign import Campaign
-from app.models.campaign_assignment import CampaignAssignmentStatus
 from app.models.disbursement import (
     CARDVERT_AUTOMATIC_PAYOUT_ACTOR_EMAIL,
     CARDVERT_AUTOMATIC_PAYOUT_ACTOR_ID,
@@ -56,7 +51,7 @@ from app.models.disbursement import (
 )
 from app.models.fraud_dispute import FraudDispute
 from app.models.notification import Notification
-from app.models.payout import EarningsLedgerEntry, PayoutCalculation
+from app.models.payout import AssignmentRuleBinding, EarningsLedgerEntry, PayoutCalculation
 from app.models.trip_analytics import FraudFlag, TripAnalytics
 from app.models.user import User
 from app.services import automatic_payouts as automatic
@@ -78,6 +73,8 @@ from app.services.payees import (
 
 RUN_AT = datetime(2026, 7, 21, 1, 0, tzinfo=UTC)
 DAY = date(2026, 7, 20)
+WEEK = DAY  # That Monday starts the pay week.
+SUNDAY_NIGHT = datetime(2026, 7, 26, 22, 45, tzinfo=UTC)  # 23:45 in Lagos
 
 
 def install_automatic(db, *, actor_status: str = "disabled") -> None:
@@ -128,8 +125,7 @@ def test_automatic_pays_only_remaining_authority_after_manual_batch_void(
         db,
         settings,
         f"auto-void-offset-{uuid4().hex[:8]}",
-        daily_rate_naira=Decimal("1000.00"),
-        daily_target_miles=Decimal("1.00"),
+        weekly_amount_naira=Decimal("80000.00"),  # ₦1,000 for its half hour.
     )
     funding_id = entry_for(db, graph.trip.id).id
 
@@ -164,12 +160,13 @@ def test_automatic_pays_only_remaining_authority_after_manual_batch_void(
 
 
 @pytest.mark.parametrize(
-    "rate,cash,remaining", [("600.00", "500.00", "0.00"), ("40.00", "0.00", "60.00")]
+    "weekly_amount,cash,remaining",
+    [("48000.00", "500.00", "0.00"), ("3200.00", "0.00", "60.00")],
 )
 def test_automatic_payout_nets_final_offsets_without_empty_batches(
     postgis_db_sessionmaker,
     settings,
-    rate,
+    weekly_amount,
     cash,
     remaining,
 ):
@@ -184,8 +181,7 @@ def test_automatic_payout_nets_final_offsets_without_empty_batches(
         db,
         settings,
         f"auto-offset-{uuid4().hex[:8]}",
-        daily_rate_naira=Decimal(rate),
-        daily_target_miles=Decimal("1.00"),
+        weekly_amount_naira=Decimal(weekly_amount),
     )
     funding_id = entry_for(db, graph.trip.id).id
 
@@ -262,7 +258,7 @@ def release_all(db) -> None:
 
 
 def clean_graph(db, settings, tag, *, payee=True, **terms):
-    graph = build_v4_graph(db, settings, tag, **terms)
+    graph = build_payout_graph(db, settings, tag, **terms)
     drive(db, settings, graph.trip)
     release_all(db)
     if payee:
@@ -385,7 +381,7 @@ def test_nothing_runs_without_system_identity_or_while_paused(
 # --- the happy path ---------------------------------------------------------------
 
 
-def test_clean_v4_earning_is_approved_by_cardvert_and_submitted(
+def test_clean_earning_is_approved_by_cardvert_and_submitted(
     postgis_db_sessionmaker, settings
 ) -> None:
     db = postgis_db_sessionmaker
@@ -804,109 +800,72 @@ def test_first_payment_to_an_account_needs_a_person_then_later_ones_are_automati
     assert automatic_line.bank_account_version_id == manual_line.bank_account_version_id
 
 
-# --- the cross-campaign day ceiling -----------------------------------------------
+# --- the cross-campaign week ceiling ----------------------------------------------
 
 
-def second_campaign_trip(db, settings, graph, *, rate="8000.00", started_at, key, minutes=120):
-    """The same driver works a second daily-rate campaign later the same day."""
-    execute(
-        db,
-        # S23 / D118: a finished assignment derives from its campaign end.
-        update(Campaign).where(Campaign.id == graph.campaign.id).values(end_at=started_at),
-    )
-    campaign = create_test_campaign(
-        db,
-        organization_id=graph.campaign.organization_id,
-        created_by_user_id=graph.admin.id,
-        campaign_status="active",
-        start_at=graph.campaign.start_at,
-        end_at=graph.campaign.end_at,
-    )
-    rule = create_v4_rule(db, campaign_id=campaign.id, admin_id=graph.admin.id)
-    zone = add_target_zone(
-        db,
-        campaign_id=campaign.id,
-        created_by_user_id=graph.admin.id,
-        name="Target 2",
-        lat_min=6.40,
-        lat_max=6.60,
-    )
-    revision = create_v4_revision(
-        db,
-        campaign_id=campaign.id,
-        rule_id=rule.id,
-        admin_id=graph.admin.id,
-        daily_rate_naira=rate,
-    )
-    assignment = create_test_campaign_assignment(
-        db,
-        campaign_id=campaign.id,
-        driver_profile_id=graph.profile.id,
-        vehicle_id=graph.vehicle.id,
-        assigned_by_user_id=graph.admin.id,
-        assignment_status=CampaignAssignmentStatus.ACTIVE,
-        activated_at=started_at - timedelta(hours=1),
-    )
-    insert_v4_binding(
-        db, settings, assignment_id=assignment.id, revision=revision, zone_ids=[zone.id]
-    )
-    graph.campaign, graph.assignment = campaign, assignment
-    trip = add_trip(db, settings, graph, started_at=started_at, minutes=minutes)
-    drive(db, settings, trip, minutes=minutes, key=key)
+def second_campaign_trip(db, settings, graph, *, started_at):
+    """The same driver works half an hour on a second campaign the same week."""
+    trip = work(db, settings, second_campaign(db, settings, graph), started_at, 1800)
     release_all(db)
     return trip
 
 
-def test_cross_campaign_day_above_one_day_rate_stays_manual(
+def set_frozen_amount(db, trip, weekly_amount) -> None:
+    """Model a job whose frozen weekly amount is not the week's other jobs'."""
+    execute(
+        db,
+        update(AssignmentRuleBinding)
+        .where(AssignmentRuleBinding.assignment_id == trip.assignment_id)
+        .values(weekly_amount_naira=Decimal(weekly_amount)),
+    )
+
+
+def test_cross_campaign_week_above_the_weekly_amount_stays_manual(
     postgis_db_sessionmaker, settings
 ) -> None:
     db = postgis_db_sessionmaker
     graph = clean_graph(db, settings, "auto-cross")
     install_automatic(db)
-    first = graph.trip
-    # Long first trip reaches the synthetic ₦8,000 day on its own campaign.
-    long_trip = add_trip(
-        db, settings, graph, started_at=TRIP_START + timedelta(hours=1), minutes=120
-    )
-    drive(db, settings, long_trip, minutes=120, key="auto-cross-long")
-    release_all(db)
     second = second_campaign_trip(
-        db, settings, graph, started_at=TRIP_START + timedelta(hours=5), key="auto-cross-2"
+        db, settings, graph, started_at=TRIP_START + timedelta(days=5, hours=5)
     )
-    earned = sum(
-        (entry_for(db, trip.id).amount for trip in (first, long_trip, second)), Decimal("0")
+    # Pricing never goes past the weekly amount: model a calculation that did.
+    execute(
+        db,
+        update(PayoutCalculation)
+        .where(PayoutCalculation.trip_session_id == second.id)
+        .values(amount_by_day={"2026-07-25": "71100.01"}, final_payout=Decimal("71100.01")),
     )
-    assert earned > Decimal("8000.00")
+    execute(
+        db,
+        update(EarningsLedgerEntry)
+        .where(EarningsLedgerEntry.trip_session_id == second.id)
+        .values(amount=Decimal("71100.01")),
+    )
     result = run(db, settings)
     assert result["line_count"] == 0
     (run_row,) = fetch(db, PayoutAutomaticRun)
-    assert run_row.exclusions["daily_limit"]["count"] == 3
-    (alert,) = fetch(db, PayoutAutomaticAlert, PayoutAutomaticAlert.kind == "daily_limit")
-    assert alert.lagos_day == DAY and alert.detail["ceiling"] == "8000.00"
-    assert alert.detail["earned"] == f"{earned:.2f}"
+    assert run_row.exclusions["weekly_limit"]["count"] == 2
+    (alert,) = fetch(db, PayoutAutomaticAlert, PayoutAutomaticAlert.kind == "weekly_limit")
+    assert alert.lagos_week_start == WEEK and alert.detail["ceiling"] == "72000.00"
+    assert alert.detail["earned"] == "72000.01"
     notices = fetch(db, Notification, Notification.type_key == "payout_automatic_alert")
     assert {notice.recipient_user_id for notice in notices} >= {graph.admin.id}
     assert CARDVERT_AUTOMATIC_PAYOUT_ACTOR_ID not in {n.recipient_user_id for n in notices}
     # A second pass on another period does not duplicate the same alert.
     run(db, settings, now=RUN_AT + timedelta(days=1))
-    assert len(fetch(db, PayoutAutomaticAlert, PayoutAutomaticAlert.kind == "daily_limit")) == 1
+    assert len(fetch(db, PayoutAutomaticAlert, PayoutAutomaticAlert.kind == "weekly_limit")) == 1
 
 
-def test_cross_campaign_day_within_one_rate_is_paid(postgis_db_sessionmaker, settings) -> None:
+def test_cross_campaign_week_within_the_weekly_amount_is_paid(
+    postgis_db_sessionmaker, settings
+) -> None:
     db = postgis_db_sessionmaker
     graph = clean_graph(db, settings, "auto-within")
     install_automatic(db)
-    first = graph.trip
-    second = second_campaign_trip(
-        db,
-        settings,
-        graph,
-        started_at=TRIP_START + timedelta(hours=3),
-        key="auto-within-2",
-        minutes=30,
-    )
-    total = entry_for(db, first.id).amount + entry_for(db, second.id).amount
-    assert total <= Decimal("8000.00")
+    second = second_campaign_trip(db, settings, graph, started_at=TRIP_START + timedelta(days=2))
+    total = entry_for(db, graph.trip.id).amount + entry_for(db, second.id).amount
+    assert total == Decimal("1800.00")
     result = run(db, settings)
     assert (result["batch_count"], result["line_count"]) == (1, 2)
     (run_row,) = fetch(db, PayoutAutomaticRun)
@@ -914,27 +873,20 @@ def test_cross_campaign_day_within_one_rate_is_paid(postgis_db_sessionmaker, set
     assert fetch(db, PayoutAutomaticAlert) == []
 
 
-def test_cross_campaign_day_with_different_rates_stays_manual(
+def test_cross_campaign_week_with_different_amounts_stays_manual(
     postgis_db_sessionmaker, settings
 ) -> None:
     db = postgis_db_sessionmaker
-    graph = clean_graph(db, settings, "auto-rates")
+    graph = clean_graph(db, settings, "auto-amounts")
     install_automatic(db)
-    second_campaign_trip(
-        db,
-        settings,
-        graph,
-        rate="9000.00",
-        started_at=TRIP_START + timedelta(hours=3),
-        key="auto-rates-2",
-        minutes=30,
-    )
+    second = second_campaign_trip(db, settings, graph, started_at=TRIP_START + timedelta(days=2))
+    set_frozen_amount(db, second.trip, "90000.00")
     result = run(db, settings)
     assert result["line_count"] == 0
     (run_row,) = fetch(db, PayoutAutomaticRun)
-    assert run_row.exclusions["daily_limit"]["count"] == 2
-    (alert,) = fetch(db, PayoutAutomaticAlert, PayoutAutomaticAlert.kind == "daily_limit")
-    assert alert.detail["rates_differ"] is True and alert.detail["ceiling"] is None
+    assert run_row.exclusions["weekly_limit"]["count"] == 2
+    (alert,) = fetch(db, PayoutAutomaticAlert, PayoutAutomaticAlert.kind == "weekly_limit")
+    assert alert.detail["reason"] == "weekly_amounts_differ" and alert.detail["ceiling"] is None
 
 
 def test_cash_guard_counts_automatic_lines_already_sent(postgis_db_sessionmaker, settings) -> None:
@@ -943,25 +895,24 @@ def test_cash_guard_counts_automatic_lines_already_sent(postgis_db_sessionmaker,
     install_automatic(db)
     run(db, settings)  # pays the first trip automatically
     first_line = fetch(db, PayoutBatchLine)[0]
-    # A later recompute lowers the day's earnings, then a new trip arrives: the
-    # already-sent automatic cash still counts against the day rate.
-    second = add_trip(db, settings, graph, started_at=TRIP_START + timedelta(hours=2), minutes=120)
-    drive(db, settings, second, minutes=120, key="auto-cash-2")
+    # A later recompute lowers the week's earnings, then a new trip arrives: the
+    # already-sent automatic cash still counts against the weekly amount.
+    second = work(db, settings, graph, TRIP_START + timedelta(days=1), 7200)
     release_all(db)
     second_entry = entry_for(db, second.id)
     execute(
         db,
         update(PayoutBatchLine)
         .where(PayoutBatchLine.id == first_line.id)
-        .values(amount=Decimal("8000.00") - second_entry.amount + Decimal("0.01")),
+        .values(amount=Decimal("72000.00") - second_entry.amount + Decimal("0.01")),
     )
     result = run(db, settings, now=RUN_AT + timedelta(days=1))
     assert result["line_count"] == 0
-    alerts = fetch(db, PayoutAutomaticAlert, PayoutAutomaticAlert.kind == "daily_limit")
+    alerts = fetch(db, PayoutAutomaticAlert, PayoutAutomaticAlert.kind == "weekly_limit")
     assert alerts and alerts[0].ledger_entry_id == second_entry.id
 
 
-def test_cash_guard_counts_manual_lines_paid_the_same_day(
+def test_cash_guard_counts_manual_lines_paid_the_same_week(
     postgis_db_sessionmaker, settings
 ) -> None:
     db = postgis_db_sessionmaker
@@ -988,12 +939,11 @@ def test_cash_guard_counts_manual_lines_paid_the_same_day(
             return lines[0]
 
     manual_line = asyncio.run(manual_reserve())
-    second = add_trip(db, settings, graph, started_at=TRIP_START + timedelta(hours=2), minutes=120)
-    drive(db, settings, second, minutes=120, key="auto-mcash-2")
+    second = work(db, settings, graph, TRIP_START + timedelta(days=1), 7200)
     release_all(db)
     second_entry = entry_for(db, second.id)
-    # The first trip was paid by hand; a later recompute lowered the day, so the
-    # cash already paid plus the new trip now exceeds one day rate.
+    # The first trip was paid by hand; a later recompute lowered the week, so the
+    # cash already paid plus the new trip now exceeds the weekly amount.
     execute(
         db,
         update(PayoutBatchLine)
@@ -1002,7 +952,7 @@ def test_cash_guard_counts_manual_lines_paid_the_same_day(
             status="succeeded",
             reservation_active=False,
             provider_transfer_reference="manual-synthetic-ref",
-            amount=Decimal("8000.00") - second_entry.amount + Decimal("0.01"),
+            amount=Decimal("72000.00") - second_entry.amount + Decimal("0.01"),
         ),
     )
     execute(
@@ -1012,11 +962,11 @@ def test_cash_guard_counts_manual_lines_paid_the_same_day(
     result = run(db, settings)
     assert result["line_count"] == 0
     (run_row,) = fetch(db, PayoutAutomaticRun)
-    assert run_row.exclusions["daily_limit"]["count"] == 1
-    (alert,) = fetch(db, PayoutAutomaticAlert, PayoutAutomaticAlert.kind == "daily_limit")
+    assert run_row.exclusions["weekly_limit"]["count"] == 1
+    (alert,) = fetch(db, PayoutAutomaticAlert, PayoutAutomaticAlert.kind == "weekly_limit")
     assert alert.ledger_entry_id == second_entry.id
     assert alert.detail["already_paid_or_sending"] == (
-        f"{Decimal('8000.00') - second_entry.amount + Decimal('0.01'):.2f}"
+        f"{Decimal('72000.00') - second_entry.amount + Decimal('0.01'):.2f}"
     )
 
 
@@ -1024,20 +974,18 @@ def test_cash_guard_counts_manual_lines_paid_the_same_day(
 
 
 @pytest.mark.parametrize(
-    ("rate", "target", "expected_total"),
+    ("weekly_amount", "expected_total"),
     [
-        ("100000.00", "1.000", Decimal("300000.00")),
-        ("600000000000.00", "0.001", Decimal("1800000000000.00")),
+        ("8000000.00", Decimal("300000.00")),
+        ("960000000000.00", Decimal("36000000000.00")),
     ],
     ids=["ordinary", "large-total"],
 )
 def test_daily_run_has_no_monetary_limit(
-    postgis_db_sessionmaker, settings, rate, target, expected_total
+    postgis_db_sessionmaker, settings, weekly_amount, expected_total
 ) -> None:
     db = postgis_db_sessionmaker
-    graph = clean_graph(
-        db, settings, "auto-no-limit", daily_rate_naira=rate, daily_target_miles=target
-    )
+    graph = clean_graph(db, settings, "auto-no-limit", weekly_amount_naira=weekly_amount)
     install_automatic(db)
     extra = [
         add_trip(db, settings, graph, started_at=TRIP_START + timedelta(days=offset))
@@ -2091,30 +2039,31 @@ def test_templates_do_not_require_automatic_payout_settings() -> None:
 # --- W1-P: full earnings, day attribution, audit and fairness ------------------
 
 
-def test_w1p_cross_midnight_cash_is_attributed_by_saved_day(postgis_db_sessionmaker, settings):
+def test_w1p_cross_week_cash_is_attributed_by_the_saved_amounts(postgis_db_sessionmaker, settings):
     db = postgis_db_sessionmaker
-    start = datetime(2026, 7, 20, 22, 45, tzinfo=UTC)
     graph = clean_graph(
-        db, settings, "w1p-midnight", started_at=start, ended_at=start + timedelta(minutes=30)
+        db,
+        settings,
+        "w1p-midnight",
+        started_at=SUNDAY_NIGHT,
+        ended_at=SUNDAY_NIGHT + timedelta(minutes=30),
     )
     install_automatic(db)
     result = run(db, settings)
     assert result["line_count"] == 1
     entry = entry_for(db, graph.trip.id)
     calc = fetch(db, PayoutCalculation, PayoutCalculation.id == entry.payout_calculation_id)[0]
-    expected = {
-        date.fromisoformat(day): Decimal(amount)
-        for day, amount in calc.amount_by_day.items()
-        if Decimal(amount) > 0
-    }
-    assert len(expected) == 2
-    assert sum(expected.values()) == entry.amount
+    assert calc.amount_by_day == {"2026-07-26": "450.00", "2026-07-27": "450.00"}
+    assert entry.amount == Decimal("900.00")
 
     async def cash():
         async with db() as session:
-            return await automatic._cash_by_day(session, driver_profile_id=graph.profile.id)
+            return await automatic._cash_by_week(session, driver_profile_id=graph.profile.id)
 
-    assert asyncio.run(cash()) == expected
+    assert asyncio.run(cash()) == {
+        WEEK: Decimal("450.00"),
+        WEEK + timedelta(days=7): Decimal("450.00"),
+    }
 
 
 def test_w1p_alert_creation_audited_once_with_direct_subject(postgis_db_sessionmaker, settings):
@@ -2129,7 +2078,7 @@ def test_w1p_alert_creation_audited_once_with_direct_subject(postgis_db_sessionm
             for _ in range(2):
                 await automatic.raise_alert(
                     session,
-                    kind=automatic.PayoutAutomaticAlertKind.DAILY_LIMIT,
+                    kind=automatic.PayoutAutomaticAlertKind.WEEKLY_LIMIT,
                     dedupe=("w1p-audit",),
                     detail={"secret": "untrusted text"},
                     driver_profile_id=graph.profile.id,
@@ -2139,7 +2088,7 @@ def test_w1p_alert_creation_audited_once_with_direct_subject(postgis_db_sessionm
 
     asyncio.run(create())
     (audit,) = fetch(db, AuditEvent, AuditEvent.action == "system.payout_automatic_alert.created")
-    assert audit.event_metadata == {"kind": "daily_limit"}
+    assert audit.event_metadata == {"kind": "weekly_limit"}
     subjects = fetch(
         db, AuditEventSubjectResolution, AuditEventSubjectResolution.audit_event_id == audit.id
     )
@@ -2154,14 +2103,14 @@ def test_w1p_excluded_prefix_does_not_starve_later_candidate(
 ):
     db = postgis_db_sessionmaker
     old = clean_graph(db, settings, "w1p-excluded", payee=False)
-    new = build_v4_graph(db, settings, "w1p-later")
+    new = build_payout_graph(db, settings, "w1p-later")
     # Separate real routes keep the later driver genuinely clean: identical
     # synthetic tracks can legitimately be classified as cross-driver replay.
     add_pings(
         db,
         trip_id=new.trip.id,
         points=moving_points(new.trip.started_at, lon=3.45),
-        idempotency_key=f"v4-{new.trip.id}",
+        idempotency_key=f"later-{new.trip.id}",
     )
     assert run_pipeline(db, new.trip.id, settings).overall == "completed"
     assert fetch(db, FraudFlag) == []
@@ -2223,29 +2172,20 @@ def test_w1p_cursor_progress_wrap_ties_and_rollback(postgis_db_sessionmaker, set
     }
 
 
-@pytest.mark.parametrize("target,expected", [("1.000", "10000.00"), ("8.000", None)])
-def test_w1p_full_and_short_day_send_exact_earnings_without_fee_setup(
-    postgis_db_sessionmaker, settings, target, expected
-):
+def test_w1p_sends_exact_earnings_without_fee_setup(postgis_db_sessionmaker, settings):
     db = postgis_db_sessionmaker
-    graph = clean_graph(
-        db, settings, "w1p-full", daily_rate_naira="10000.00", daily_target_miles=target
-    )
+    graph = clean_graph(db, settings, "w1p-exact")
     install_automatic(db)
     entry = entry_for(db, graph.trip.id)
     calc = fetch(db, PayoutCalculation)[0]
-    binding = fetch(db, automatic.AssignmentRuleBinding)[0]
+    binding = fetch(db, AssignmentRuleBinding)[0]
     frozen = (
         calc.final_payout,
         calc.inputs_fingerprint,
         calc.amount_by_day,
-        binding.daily_rate_naira,
-        binding.daily_target_miles,
+        binding.weekly_amount_naira,
     )
-    if expected:
-        assert entry.amount == Decimal(expected)
-    else:
-        assert 0 < entry.amount < Decimal("10000.00")
+    assert entry.amount == Decimal("900.00")
     fake = FakeDisbursementAdapter()
     run(db, settings, adapter=fake)
     intent = fetch(db, PayoutSubmissionIntent)[0]
@@ -2284,48 +2224,37 @@ def test_w1p_full_and_short_day_send_exact_earnings_without_fee_setup(
     assert (paid.status, paid.amount) == ("paid", entry.amount)
     assert fetch(db, PayoutBatchLine)[0].amount == entry.amount
     calc_after = fetch(db, PayoutCalculation)[0]
-    binding_after = fetch(db, automatic.AssignmentRuleBinding)[0]
+    binding_after = fetch(db, AssignmentRuleBinding)[0]
     assert (
         calc_after.final_payout,
         calc_after.inputs_fingerprint,
         calc_after.amount_by_day,
-        binding_after.daily_rate_naira,
-        binding_after.daily_target_miles,
+        binding_after.weekly_amount_naira,
     ) == frozen
 
 
-def test_w1p_multiple_cross_midnight_entries_use_daily_shares(postgis_db_sessionmaker, settings):
+def test_w1p_entries_sharing_a_week_charge_it_only_their_share(postgis_db_sessionmaker, settings):
     db = postgis_db_sessionmaker
-    start = datetime(2026, 7, 20, 22, 40, tzinfo=UTC)
+    start = SUNDAY_NIGHT - timedelta(minutes=5)
     graph = clean_graph(
-        db,
-        settings,
-        "w1p-two-days",
-        started_at=start,
-        ended_at=start + timedelta(minutes=30),
-        daily_target_miles="5.000",
+        db, settings, "w1p-two-weeks", started_at=start, ended_at=start + timedelta(minutes=30)
     )
-    later = add_trip(db, settings, graph, started_at=start + timedelta(days=1), minutes=30)
-    drive(db, settings, later, key="w1p-two-days-later")
+    later = add_trip(db, settings, graph, started_at=start + timedelta(days=7), minutes=30)
+    drive(db, settings, later, key="w1p-two-weeks-later")
     release_all(db)
     install_automatic(db)
-    result = run(db, settings)
-    assert result["line_count"] == 2
-    assert sum(row.amount for row in fetch(db, PayoutBatchLine)) > Decimal("8000.00")
-    # Both trips touch 21 July but each allocates only its actual share to it.
-    expected = {}
-    for calc in fetch(db, PayoutCalculation):
-        for day, amount in calc.amount_by_day.items():
-            if Decimal(amount) > 0:
-                expected[date.fromisoformat(day)] = expected.get(
-                    date.fromisoformat(day), 0
-                ) + Decimal(amount)
+    assert run(db, settings)["line_count"] == 2
 
     async def cash():
         async with db() as session:
-            return await automatic._cash_by_day(session, driver_profile_id=graph.profile.id)
+            return await automatic._cash_by_week(session, driver_profile_id=graph.profile.id)
 
-    assert asyncio.run(cash()) == expected
+    # Both trips touch the middle week: ten minutes of the first, twenty of the later.
+    assert asyncio.run(cash()) == {
+        WEEK: Decimal("600.00"),
+        WEEK + timedelta(days=7): Decimal("900.00"),
+        WEEK + timedelta(days=14): Decimal("300.00"),
+    }
 
 
 @pytest.mark.parametrize(
@@ -2339,6 +2268,9 @@ def test_w1p_unknown_cash_allocation_keeps_later_earning_manual(
     graph = clean_graph(db, settings, "w1p-bad-cash")
     install_automatic(db)
     run(db, settings)
+    later = add_trip(db, settings, graph, started_at=TRIP_START + timedelta(days=1))
+    drive(db, settings, later, key="w1p-bad-cash-later")
+    release_all(db)
     first = entry_for(db, graph.trip.id)
     execute(
         db,
@@ -2346,15 +2278,12 @@ def test_w1p_unknown_cash_allocation_keeps_later_earning_manual(
         .where(PayoutCalculation.id == first.payout_calculation_id)
         .values(amount_by_day=bad_map),
     )
-    later = add_trip(db, settings, graph, started_at=TRIP_START + timedelta(days=1))
-    drive(db, settings, later, key="w1p-bad-cash-later")
-    release_all(db)
     result = run(db, settings, now=RUN_AT + timedelta(days=1))
     assert result["line_count"] == 0
     (run_row,) = fetch(db, PayoutAutomaticRun, PayoutAutomaticRun.period_key == "2026-07-22")
     assert run_row.exclusions["cash_position_unavailable"]["count"] == 1
     assert entry_for(db, later.id).status == "available"
-    (alert,) = fetch(db, PayoutAutomaticAlert, PayoutAutomaticAlert.kind == "daily_limit")
+    (alert,) = fetch(db, PayoutAutomaticAlert, PayoutAutomaticAlert.kind == "weekly_limit")
     assert alert.driver_profile_id == graph.profile.id
     assert alert.detail["reason"] == "cash_position_unavailable"
     assert any(row.payload.get("alert_id") == str(alert.id) for row in fetch(db, Notification))
@@ -2492,6 +2421,49 @@ def test_w1p_run_audit_stored_subject_is_actor_only(postgis_db_sessionmaker, set
     assert subject.subject_user_id != graph.driver.id
 
 
+def test_a_trip_unpriced_for_a_day_is_alerted_once_and_closed_when_priced(
+    postgis_db_sessionmaker, settings
+):
+    """It holds the driver's later pay of that week, so Finance hears of it."""
+    db = postgis_db_sessionmaker
+    graph = build_payout_graph(db, settings, "unpriced")
+    install_automatic(db)
+    sealed_at = graph.trip.sealed_at
+
+    def scan(hours: float) -> int:
+        async def go():
+            async with db() as session:
+                created = await automatic.scan_unpriced_trip_alerts(
+                    session, now=sealed_at + timedelta(hours=hours)
+                )
+                await session.commit()
+                return created
+
+        return asyncio.run(go())
+
+    assert scan(23.9) == 0
+    assert [scan(24), scan(25)] == [1, 0]
+    (alert,) = fetch(db, PayoutAutomaticAlert)
+    assert (alert.kind, alert.driver_profile_id) == ("unpriced_trip", graph.profile.id)
+    assert alert.detail["trip_session_id"] == str(graph.trip.id)
+    assert alert.resolved_at is None
+
+    async def close_by_hand():
+        async with db() as session:
+            await automatic.resolve_automatic_payout_alert(
+                session, alert_id=alert.id, note="Looked at it", actor_user_id=graph.admin.id
+            )
+
+    with pytest.raises(AppError) as refused:
+        asyncio.run(close_by_hand())
+    assert refused.value.code == "PAYOUT_AUTOMATIC_ALERT_CLOSES_ITSELF"
+
+    drive(db, settings, graph.trip)
+    assert scan(26) == 0
+    (alert,) = fetch(db, PayoutAutomaticAlert)
+    assert alert.resolved_at is not None
+
+
 def test_w1p_concurrent_alert_attempts_create_one_audit(postgis_db_sessionmaker, settings):
     db = postgis_db_sessionmaker
     graph = clean_graph(db, settings, "w1p-alert-race")
@@ -2501,7 +2473,7 @@ def test_w1p_concurrent_alert_attempts_create_one_audit(postgis_db_sessionmaker,
         async with db() as session:
             result = await automatic.raise_alert(
                 session,
-                kind=automatic.PayoutAutomaticAlertKind.DAILY_LIMIT,
+                kind=automatic.PayoutAutomaticAlertKind.WEEKLY_LIMIT,
                 dedupe=("w1p-concurrent",),
                 detail={},
                 driver_profile_id=graph.profile.id,
@@ -2691,26 +2663,24 @@ async def payout_claim_code(db, intent_id, fake, settings):
 @pytest.mark.parametrize(
     "over_ceiling,zero_pay_day", [(False, False), (True, False), (False, True)]
 )
-def test_w1p_paid_manual_correction_uses_trip_days_and_respects_ceiling(
+def test_w1p_paid_manual_correction_uses_trip_weeks_and_respects_ceiling(
     postgis_db_sessionmaker, settings, monkeypatch, over_ceiling, zero_pay_day
 ):
     db = postgis_db_sessionmaker
     monkeypatch.setattr(automatic, "bank_account_paid_before", REAL_BANK_ACCOUNT_PAID_BEFORE)
-    start = datetime(2026, 7, 20, 22, 45, tzinfo=UTC)
     graph = clean_graph(
         db,
         settings,
         "w1p-manual-correction",
-        started_at=start,
-        ended_at=start + timedelta(minutes=30),
-        daily_target_miles="70.000",
+        started_at=SUNDAY_NIGHT,
+        ended_at=SUNDAY_NIGHT + timedelta(minutes=30),
     )
     install_automatic(db)
-    later = add_trip(db, settings, graph, started_at=start + timedelta(hours=3))
+    later = add_trip(db, settings, graph, started_at=SUNDAY_NIGHT + timedelta(hours=3))
     drive(db, settings, later, key="w1p-manual-correction-later")
     release_all(db)
     later_entry = entry_for(db, later.id)
-    correction_amount = Decimal("8000.00") - later_entry.amount
+    correction_amount = Decimal("72000.00") - later_entry.amount
     correction_amount += Decimal("0.01") if over_ceiling else Decimal("-0.01")
     assert correction_amount > 0
     calculation = fetch(db, PayoutCalculation, PayoutCalculation.trip_session_id == graph.trip.id)[
@@ -2768,7 +2738,7 @@ def test_w1p_paid_manual_correction_uses_trip_days_and_respects_ceiling(
     correction = fetch(db, EarningsLedgerEntry, EarningsLedgerEntry.id == correction_id)[0]
     assert correction.status == "paid"
     if zero_pay_day:
-        # A saved zero-pay day is still a known correction exposure day.
+        # A week the trip earned nothing in is still a week a correction can touch.
         allocation = dict(calculation.amount_by_day)
         allocation[min(allocation)] = "0.00"
         execute(
@@ -2780,19 +2750,20 @@ def test_w1p_paid_manual_correction_uses_trip_days_and_respects_ceiling(
 
     async def cash():
         async with db() as session:
-            return await automatic._cash_by_day(session, driver_profile_id=graph.profile.id)
+            return await automatic._cash_by_week(session, driver_profile_id=graph.profile.id)
 
-    # Full correction on both original trip days, even though trip B uses one.
+    # Full correction on both weeks of its trip, even though trip B uses one.
     assert asyncio.run(cash()) == {
-        date.fromisoformat(day): correction_amount for day in calculation.amount_by_day
+        WEEK: correction_amount,
+        WEEK + timedelta(days=7): correction_amount,
     }
     result = run(db, settings, adapter=fake)
     if over_ceiling:
         assert result["line_count"] == 0
         assert entry_for(db, later.id).status == "available"
         (run_row,) = fetch(db, PayoutAutomaticRun)
-        assert run_row.exclusions["daily_limit"]["count"] == 1
-        (alert,) = fetch(db, PayoutAutomaticAlert, PayoutAutomaticAlert.kind == "daily_limit")
+        assert run_row.exclusions["weekly_limit"]["count"] == 1
+        (alert,) = fetch(db, PayoutAutomaticAlert, PayoutAutomaticAlert.kind == "weekly_limit")
         assert alert.detail["already_paid_or_sending"] == str(correction_amount)
         assert len(fake.calls) == 1
     else:
@@ -2804,6 +2775,50 @@ def test_w1p_paid_manual_correction_uses_trip_days_and_respects_ceiling(
         assert entry_for(db, later.id).status == "paid"
         assert Decimal(fake.calls[-1][1][0].instruction["amount"]) == later_entry.amount
         assert fetch(db, PayoutAutomaticAlert) == []
+
+
+def test_a_correction_paid_alone_still_counts_after_its_hours_move(
+    postgis_db_sessionmaker, settings
+):
+    """A trip across two weeks is mended by a correction a person pays alone; its
+    hours then move. The next clean trip fits what the driver earned that week, but
+    not with that payment, which may belong to either week: a person decides."""
+    from payout_correction_fixtures import (
+        correction_entries,
+        create_order,
+        drop_pings,
+        seed_misposted_amount,
+    )
+    from payout_correction_fixtures import execute as apply_order
+
+    db = postgis_db_sessionmaker
+    graph = build_job(db, settings, "cash-moved")
+    add_payee(db, graph)
+    install_automatic(db)
+    next_week = WEEK + timedelta(days=7)
+    # Sunday 09:00 in Lagos for 40 hours: 15 in this week, 25 in the next.
+    first = work(db, settings, graph, datetime(2026, 7, 26, 8, 0, tzinfo=UTC), 40 * 3600)
+    seed_misposted_amount(db, first.id, "1000.00")
+    apply_order(db, settings, create_order(db, settings, graph, week=WEEK).id, graph.admin.id)
+    release_all(db)
+    [mended] = correction_entries(db)
+    assert mended.amount == Decimal("71000.00")
+    pay_by_hand(db, graph, mended)
+
+    drop_pings(db, first.trip, 0, 10 * 3600)
+    apply_order(db, settings, create_order(db, settings, graph, week=WEEK).id, graph.admin.id)
+
+    clean = work(db, settings, graph, datetime(2026, 7, 29, 8, 0, tzinfo=UTC), 20 * 3600)
+    release_all(db)
+    assert entry_for(db, clean.id).amount == Decimal("27000.00")
+    result = run(db, settings, now=RUN_AT + timedelta(days=10))
+    assert result["line_count"] == 0
+    (alert,) = fetch(db, PayoutAutomaticAlert, PayoutAutomaticAlert.kind == "weekly_limit")
+    assert alert.lagos_week_start == next_week
+    assert (alert.detail["earned"], alert.detail["already_paid_or_sending"]) == (
+        "72000.00",
+        "71000.00",
+    )
 
 
 def _w1p_pay_intent(db, intent_id, fake, settings, event_id):
@@ -3055,8 +3070,8 @@ def test_to_pay_read_a_clean_earning_to_a_paid_account_is_automatic(
     graph = clean_graph(db, settings, "topay-auto")
     install_automatic(db)
     pay_by_hand(db, graph, entry_for(db, graph.trip.id))
-    later = add_trip(db, settings, graph, started_at=TRIP_START + timedelta(days=1), minutes=120)
-    drive(db, settings, later, minutes=120, key="topay-auto-2")
+    later = add_trip(db, settings, graph, started_at=TRIP_START + timedelta(days=1))
+    drive(db, settings, later, key="topay-auto-2")
     release_all(db)
     entry = entry_for(db, later.id)
     reasons, every, manual = to_pay_read(db)
@@ -3080,7 +3095,7 @@ def test_to_pay_read_a_flagged_trip_stays_to_pay(postgis_db_sessionmaker, settin
 
 def test_to_pay_read_an_adjusted_trip_stays_to_pay(postgis_db_sessionmaker, settings):
     """A trip with a later adjustment stays To pay; the adjustment itself is
-    not a daily-rate earning, and one in another currency is not in naira.
+    not weekly pay, and one in another currency is not in naira.
     Each driver row (one per currency) shows its first reason in order."""
     db = postgis_db_sessionmaker
     graph = clean_graph(db, settings, "topay-adj")
@@ -3111,7 +3126,7 @@ def test_to_pay_read_an_adjusted_trip_stays_to_pay(postgis_db_sessionmaker, sett
     reasons, _, manual = to_pay_read(db)
     assert reasons == {
         entry.id: "adjusted",
-        adjustment_id: "not_daily_rate",
+        adjustment_id: "adjusted",
         dollars_id: "not_naira",
     }
     rows = {row["currency"]: row for row in manual}
@@ -3150,29 +3165,22 @@ def test_to_pay_read_an_earning_released_from_an_automatic_payment_stays_to_pay(
     assert (row["kind"], row["reason"]) == ("to_pay", "released_earlier")
 
 
-def test_to_pay_read_a_day_across_campaigns_with_different_rates_is_to_pay(
+def test_to_pay_read_a_week_across_campaigns_with_different_amounts_is_to_pay(
     postgis_db_sessionmaker, settings
 ):
-    """The day position is built from the preloaded day rows: the morning trip
-    (already paid by a person) is at ₦8,000 a day, the afternoon trip on
-    another campaign at ₦9,000, so the afternoon earning stays To pay."""
+    """The week position is built from the preloaded rows: the first trip (already
+    paid by a person) is on one weekly amount and the later trip, on another
+    campaign, on a different one, so the later earning stays To pay."""
     db = postgis_db_sessionmaker
-    graph = clean_graph(db, settings, "topay-rates")
+    graph = clean_graph(db, settings, "topay-amounts")
     install_automatic(db)
     pay_by_hand(db, graph, entry_for(db, graph.trip.id))
-    afternoon = second_campaign_trip(
-        db,
-        settings,
-        graph,
-        rate="9000.00",
-        started_at=TRIP_START + timedelta(hours=3),
-        key="topay-rates-2",
-        minutes=30,
-    )
-    entry = entry_for(db, afternoon.id)
+    later = second_campaign_trip(db, settings, graph, started_at=TRIP_START + timedelta(days=2))
+    set_frozen_amount(db, later.trip, "90000.00")
+    entry = entry_for(db, later.id)
     reasons, _, [row] = to_pay_read(db)
-    assert reasons == {entry.id: "rates_differ"}
-    assert (row["reason"], row["new_bank_account"]) == ("rates_differ", False)
+    assert reasons == {entry.id: "weekly_amounts_differ"}
+    assert (row["reason"], row["new_bank_account"]) == ("weekly_amounts_differ", False)
 
 
 def test_a_payee_without_a_checked_account_is_left_to_a_person(

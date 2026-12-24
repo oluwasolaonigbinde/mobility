@@ -727,8 +727,7 @@ training and handover.
 
 - **M-08** Earnings are calculated automatically once a trip's evidence is
   complete and sealed, using the terms frozen when the driver accepted the
-  offer: hourly terms for work accepted under them, daily-rate terms (M-30)
-  for new work. **Implemented.**
+  offer (M-30). **Implemented.**
 - **M-09** Earnings become available for the next payout when the trip has a
   current successful fraud assessment and no active hold. Whether automatic
   payouts run daily or weekly is not yet decided. Held earnings follow O-16
@@ -739,8 +738,8 @@ training and handover.
 
 ### 7.4 Payout selection
 
-M-11 to M-15 describe payouts prepared by a person (every hourly payout, and
-any daily-rate earning Cardvert does not approve automatically). Automatic
+M-11 to M-15 describe payouts prepared by a person (any earning Cardvert does
+not approve automatically). Automatic
 payouts follow M-31 and M-32.
 
 - **M-11** An administrator selects payouts from eligible available credits.
@@ -823,24 +822,22 @@ payouts follow M-31 and M-32.
   the conditions in M-21 and M-22. Duplicate successes reported by a provider
   remain visible rather than hidden (M-27). **Implemented.**
 
-### 7.9 Daily-rate pay and automatic payouts (D39, D40)
+### 7.9 Weekly pay and automatic payouts (D230, D40)
 
-- **M-30** New work pays a **daily rate** for covering an expected daily
-  distance in the campaign; covering less pays a reduced amount. Terrax Media
-  sets the day rate, target distance, shortfall rule, minimum distance and how
-  outside-area miles count on an audited revision per campaign, with no
-  defaults, and the driver's offer states them in plain sentences. Accepting
-  the offer freezes them. Each stop of up to five minutes counts as driving; a
-  longer stop adds no distance. One driver-day never mixes hourly and
-  daily-rate pay. Hourly work already accepted keeps its rules.
-  **Implemented · Gated (shortfall rule, counted miles and full-day amount,
-  REQ-014–REQ-016).**
-- **M-31** Cardvert approves and sends payouts of clean daily-rate earnings
+- **M-30** Drivers earn a **fixed weekly amount** for 40 hours driven inside
+  the campaign area in a week, Monday to Sunday, Nigeria time. Fewer hours earn
+  a share of it; more earn nothing extra. The 40 hours are counted per driver
+  across campaigns and cars. Terrax Media sets the amount on an audited
+  revision per campaign, with no default, and the driver's offer states it in
+  plain sentences. Accepting the offer freezes it. Each stop of up to five
+  minutes counts; a longer stop adds no time. Miles are recorded but do not set
+  pay. **Implemented · Gated (weekly amount, REQ-415).**
+- **M-31** Cardvert approves and sends payouts of clean weekly-pay earnings
   without a person: no hold, review flag or open dispute; a current fraud
   assessment; no carry-forward debt; a verified bank account that has already
   received a payment approved by a person (the first payment to a new account
-  always goes to a person); at most one full day's rate per driver per Nigeria
-  day across campaigns; within the run limit. Everything else goes to a person
+  always goes to a person); at most one weekly amount per driver per week
+  across campaigns; within the run limit. Everything else goes to a person
   (M-11 to M-15). Provider evidence, per-line finality, retries with the same
   reference and reconciliation are unchanged (M-16 to M-19).
   **Implemented · Gated (payout frequency, run limit and alert recipients,

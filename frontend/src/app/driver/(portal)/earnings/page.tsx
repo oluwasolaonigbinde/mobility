@@ -37,6 +37,12 @@ export default async function DriverEarningsPage() {
           <Panel className="p-5 text-sm">No earnings yet.</Panel>
         ) : (
           <>
+            <Panel className="p-5">
+              <p className="font-semibold">{page.weekHours}</p>
+              <p className="text-muted mt-1 text-sm">
+                Time in the campaign area, from trips already checked.
+              </p>
+            </Panel>
             {page.totals.map((total) => (
               <Panel key={total.currency} className="grid grid-cols-3 gap-3 p-5">
                 <div>
@@ -61,6 +67,7 @@ export default async function DriverEarningsPage() {
                       <p className="font-medium">{day.date}</p>
                       <p className="font-mono">{day.amount}</p>
                     </div>
+                    {day.hours ? <p className="mt-1 text-sm">{day.hours}</p> : null}
                     <div className="mt-1 flex items-center justify-between gap-3">
                       <p className={`text-sm ${day.paid ? "text-green" : "text-muted"}`}>
                         {day.status}

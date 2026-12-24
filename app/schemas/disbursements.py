@@ -65,12 +65,11 @@ TO_PAY_REASON_CODES = Literal[
     "flagged",
     "open_dispute",
     "adjusted",
-    "not_daily_rate",
+    "not_weekly_pay",
     "not_naira",
-    "rates_differ",
-    "other_pay_type",
-    "no_day_rate",
-    "over_daily_limit",
+    "weekly_amounts_differ",
+    "no_weekly_amount",
+    "over_weekly_limit",
 ]
 
 

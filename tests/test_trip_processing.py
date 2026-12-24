@@ -24,7 +24,7 @@ from conftest import (
     fetch_payout_calculations,
 )
 from conftest import (
-    create_test_daily_payout_authority as seed_daily_terms,
+    create_test_payout_authority as seed_payout_terms,
 )
 from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
@@ -44,6 +44,7 @@ from app.models.trip_analytics import FraudFlag, FraudFlagStatus, FraudFlagType,
 from app.models.user import UserRole
 from app.models.vehicle import VehicleStatus
 from app.services import fraud_assessments, route_replay, trip_processing
+from app.services.earnings_release import release_pending_earnings_for_trip
 from app.services.fraud_holds import resolve_fraud_flag
 from app.services.payouts.engine import calculate_trip_payout
 from app.services.trip_evidence import sign_manifest_receipt
@@ -61,7 +62,7 @@ PAST = datetime(2020, 1, 1, tzinfo=UTC)
 FUTURE = datetime(2099, 1, 1, tzinfo=UTC)
 
 
-def create_test_daily_payout_authority(
+def create_test_payout_authority(
     db_sessionmaker, *, campaign_id, created_by_user_id, zone_ids=None
 ):
     # D111 pays in-area miles only. A positive-pay pipeline fixture must freeze
@@ -71,7 +72,7 @@ def create_test_daily_payout_authority(
             db_sessionmaker, campaign_id=campaign_id, created_by_user_id=created_by_user_id
         )
         zone_ids = [zone.id]
-    return seed_daily_terms(
+    return seed_payout_terms(
         db_sessionmaker,
         campaign_id=campaign_id,
         created_by_user_id=created_by_user_id,
@@ -295,7 +296,7 @@ def stage_outcomes(result: TripProcessingResult) -> dict[str, str]:
 
 def test_happy_path_creates_full_chain_and_audits(postgis_db_sessionmaker, settings) -> None:
     graph = build_graph(postgis_db_sessionmaker, "happy")
-    create_test_daily_payout_authority(
+    create_test_payout_authority(
         postgis_db_sessionmaker,
         campaign_id=graph.campaign.id,
         created_by_user_id=graph.admin.id,
@@ -348,7 +349,7 @@ def test_injected_time_stamps_the_full_postgis_pipeline(
     settings,
 ) -> None:
     graph = build_graph(postgis_db_sessionmaker, "clock-full")
-    create_test_daily_payout_authority(
+    create_test_payout_authority(
         postgis_db_sessionmaker,
         campaign_id=graph.campaign.id,
         created_by_user_id=graph.admin.id,
@@ -400,7 +401,7 @@ def test_injected_time_stamps_the_full_postgis_pipeline(
 
 def test_idempotent_repeat_creates_no_new_rows(postgis_db_sessionmaker, settings) -> None:
     graph = build_graph(postgis_db_sessionmaker, "idem")
-    create_test_daily_payout_authority(
+    create_test_payout_authority(
         postgis_db_sessionmaker,
         campaign_id=graph.campaign.id,
         created_by_user_id=graph.admin.id,
@@ -425,7 +426,7 @@ def test_idempotent_repeat_creates_no_new_rows(postgis_db_sessionmaker, settings
 def test_preexisting_analytics_is_reused(db_sessionmaker, settings) -> None:
     graph = build_graph(db_sessionmaker, "reuse-ana")
     add_pings(db_sessionmaker, trip_id=graph.trip.id, points=moving_points())
-    create_test_daily_payout_authority(
+    create_test_payout_authority(
         db_sessionmaker,
         campaign_id=graph.campaign.id,
         created_by_user_id=graph.admin.id,
@@ -456,7 +457,8 @@ def test_assessment_error_stays_due_and_retry_converges(
     monkeypatch,
 ) -> None:
     graph = build_graph(db_sessionmaker, "assessment-retry")
-    create_test_daily_payout_authority(
+    add_pings(db_sessionmaker, trip_id=graph.trip.id, points=moving_points())
+    create_test_payout_authority(
         db_sessionmaker,
         campaign_id=graph.campaign.id,
         created_by_user_id=graph.admin.id,
@@ -475,6 +477,9 @@ def test_assessment_error_stays_due_and_retry_converges(
     first = run_pipeline(db_sessionmaker, graph.trip.id, settings)
     assert first.overall == "partial"
     assert stage_outcomes(first)["fraud_assessment"] == "blocked"
+    # Priced already, and still due: the sweep must come back or it is never released.
+    assert stage_outcomes(first)["payout"] == "created"
+    assert not release_pay(db_sessionmaker, graph.trip.id, settings)
     assert find_due(db_sessionmaker, settings) == [graph.trip.id]
 
     monkeypatch.setattr(
@@ -486,6 +491,7 @@ def test_assessment_error_stays_due_and_retry_converges(
     assert second.overall == "completed"
     assert stage_outcomes(second)["fraud_assessment"] == "created"
     assert find_due(db_sessionmaker, settings) == []
+    assert release_pay(db_sessionmaker, graph.trip.id, settings)
 
 
 def test_replay_detector_error_marks_assessment_error_until_retry(
@@ -595,7 +601,7 @@ def test_time_shifted_cross_account_route_flags_latest_assessment(
 
 def test_preexisting_explicit_profile_estimate_is_reused(db_sessionmaker, settings) -> None:
     graph = build_graph(db_sessionmaker, "reuse-est")
-    create_test_daily_payout_authority(
+    create_test_payout_authority(
         db_sessionmaker,
         campaign_id=graph.campaign.id,
         created_by_user_id=graph.admin.id,
@@ -638,7 +644,7 @@ def test_preexisting_payout_calculation_is_reused_and_ledger_ensured(
     settings,
 ) -> None:
     graph = build_graph(db_sessionmaker, "reuse-pay")
-    create_test_daily_payout_authority(
+    create_test_payout_authority(
         db_sessionmaker,
         campaign_id=graph.campaign.id,
         created_by_user_id=graph.admin.id,
@@ -710,7 +716,7 @@ def test_repairs_every_missing_ledger_before_stale_analytics_gate(
         vehicle_id=graph.vehicle.id,
         estimated_impressions=Decimal("1000"),
     )
-    first_rule = create_test_daily_payout_authority(
+    first_rule = create_test_payout_authority(
         db_sessionmaker,
         campaign_id=graph.campaign.id,
         created_by_user_id=graph.admin.id,
@@ -789,7 +795,7 @@ def test_stale_analytics_is_blocked_in_worker_and_shared_services(
         vehicle_id=graph.vehicle.id,
         metadata={"source_analytics_formula_version": "route_analytics_v0"},
     )
-    create_test_daily_payout_authority(
+    create_test_payout_authority(
         db_sessionmaker,
         campaign_id=graph.campaign.id,
         created_by_user_id=graph.admin.id,
@@ -872,7 +878,7 @@ def test_changed_analytics_requires_estimate_refresh_but_preserves_daily_pay(
 ) -> None:
     graph = build_graph(db_sessionmaker, "source-refresh")
     analytics = seed_analytics(db_sessionmaker, graph)
-    create_test_daily_payout_authority(
+    create_test_payout_authority(
         db_sessionmaker,
         campaign_id=graph.campaign.id,
         created_by_user_id=graph.admin.id,
@@ -954,7 +960,7 @@ def test_formula_only_estimate_provenance_still_requires_timestamp_order(
             "fraud_flag_counts": {"low": 0, "medium": 0, "high": 0},
         },
     )
-    create_test_daily_payout_authority(
+    create_test_payout_authority(
         db_sessionmaker,
         campaign_id=graph.campaign.id,
         created_by_user_id=graph.admin.id,
@@ -982,7 +988,7 @@ def test_daily_payout_reuses_frozen_evidence_when_estimate_timestamp_changes(
 ) -> None:
     graph = build_graph(db_sessionmaker, "payout-formula-time")
     seed_analytics(db_sessionmaker, graph)
-    create_test_daily_payout_authority(
+    create_test_payout_authority(
         db_sessionmaker,
         campaign_id=graph.campaign.id,
         created_by_user_id=graph.admin.id,
@@ -1140,7 +1146,7 @@ def test_confirmed_review_transition_is_due_but_remains_held(
 def test_injected_processing_time_stamps_downstream_rows(db_sessionmaker, settings) -> None:
     graph = build_graph(db_sessionmaker, "clock")
     seed_analytics(db_sessionmaker, graph)
-    create_test_daily_payout_authority(
+    create_test_payout_authority(
         db_sessionmaker,
         campaign_id=graph.campaign.id,
         created_by_user_id=graph.admin.id,
@@ -1189,7 +1195,7 @@ def test_missing_active_rule_blocks_payout_then_completes(
     assert counts["ledger"] == 0
     assert len(worker_audit_events(postgis_db_sessionmaker)) == 1
 
-    create_test_daily_payout_authority(
+    create_test_payout_authority(
         postgis_db_sessionmaker,
         campaign_id=graph.campaign.id,
         created_by_user_id=graph.admin.id,
@@ -1211,7 +1217,7 @@ def test_missing_active_rule_blocks_payout_then_completes(
 
 def test_insufficient_data_terminates_with_zero_payout(postgis_db_sessionmaker, settings) -> None:
     graph = build_graph(postgis_db_sessionmaker, "insuff")
-    create_test_daily_payout_authority(
+    create_test_payout_authority(
         postgis_db_sessionmaker,
         campaign_id=graph.campaign.id,
         created_by_user_id=graph.admin.id,
@@ -1256,7 +1262,7 @@ def test_blocked_analytics_produces_excluded_estimate_and_blocked_payout(
     settings,
 ) -> None:
     graph = build_graph(db_sessionmaker, "blocked")
-    create_test_daily_payout_authority(
+    create_test_payout_authority(
         db_sessionmaker,
         campaign_id=graph.campaign.id,
         created_by_user_id=graph.admin.id,
@@ -1318,7 +1324,7 @@ def test_unexpected_failure_rolls_back_whole_run_then_retry_completes(
     monkeypatch,
 ) -> None:
     graph = build_graph(postgis_db_sessionmaker, "boom")
-    create_test_daily_payout_authority(
+    create_test_payout_authority(
         postgis_db_sessionmaker,
         campaign_id=graph.campaign.id,
         created_by_user_id=graph.admin.id,
@@ -1437,7 +1443,7 @@ def test_impression_savepoint_propagates_unexpected_check_failure(
 
 def test_concurrent_runs_on_same_trip_never_duplicate(postgis_db_sessionmaker, settings) -> None:
     graph = build_graph(postgis_db_sessionmaker, "race")
-    create_test_daily_payout_authority(
+    create_test_payout_authority(
         postgis_db_sessionmaker,
         campaign_id=graph.campaign.id,
         created_by_user_id=graph.admin.id,
@@ -1493,7 +1499,7 @@ def test_concurrent_runs_on_different_trips_both_complete(
     graph_a = build_graph(postgis_db_sessionmaker, "par-a")
     graph_b = build_graph(postgis_db_sessionmaker, "par-b")
     for graph in (graph_a, graph_b):
-        create_test_daily_payout_authority(
+        create_test_payout_authority(
             postgis_db_sessionmaker,
             campaign_id=graph.campaign.id,
             created_by_user_id=graph.admin.id,
@@ -1533,7 +1539,7 @@ def test_admin_and_worker_race_keeps_single_consistent_chain(
     settings,
 ) -> None:
     graph = build_graph(postgis_db_sessionmaker, "admin-race")
-    create_test_daily_payout_authority(
+    create_test_payout_authority(
         postgis_db_sessionmaker,
         campaign_id=graph.campaign.id,
         created_by_user_id=graph.admin.id,
@@ -1590,6 +1596,18 @@ def test_admin_and_worker_race_keeps_single_consistent_chain(
     assert ledger.payout_calculation_id == calculation.id
 
 
+def release_pay(db_sessionmaker, trip_id, settings) -> tuple:
+    async def release() -> tuple:
+        async with db_sessionmaker() as session:
+            result = await release_pending_earnings_for_trip(
+                session, trip_id=trip_id, settings=settings
+            )
+            await session.commit()
+            return result.released_entry_ids
+
+    return asyncio.run(release())
+
+
 def find_due(db_sessionmaker, settings, *, limit: int = 10) -> list:
     async def fetch() -> list:
         async with db_sessionmaker() as session:
@@ -1617,7 +1635,7 @@ def test_due_work_selects_unprocessed_and_skips_active(db_sessionmaker, settings
 
 def test_due_work_excludes_fully_processed_trip(db_sessionmaker, settings) -> None:
     graph = build_graph(db_sessionmaker, "due2")
-    create_test_daily_payout_authority(
+    create_test_payout_authority(
         db_sessionmaker,
         campaign_id=graph.campaign.id,
         created_by_user_id=graph.admin.id,
@@ -1689,7 +1707,7 @@ def test_due_work_reselects_changed_replay_detector_version(
 def test_due_work_re_estimates_old_formula_views_and_keeps_pay(db_sessionmaker, settings) -> None:
     """REQ-390 R-3 (D213): an impressions_v1 trip gets an impressions_v2 row; pay is reused."""
     graph = build_graph(db_sessionmaker, "due-impressions-v2")
-    create_test_daily_payout_authority(
+    create_test_payout_authority(
         db_sessionmaker,
         campaign_id=graph.campaign.id,
         created_by_user_id=graph.admin.id,
@@ -1811,7 +1829,7 @@ def test_due_work_ruleless_trip_becomes_due_when_rule_appears(db_sessionmaker, s
     assert stage_outcomes(first)["fraud_assessment"] == "created"
     assert find_due(db_sessionmaker, settings) == []
 
-    create_test_daily_payout_authority(
+    create_test_payout_authority(
         db_sessionmaker,
         campaign_id=graph.campaign.id,
         created_by_user_id=graph.admin.id,

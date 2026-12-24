@@ -33,6 +33,7 @@ from app.models.user import UserRole
 from app.models.vehicle import VehicleStatus, VehicleType
 from app.services.campaign_assignments import activation_snapshot_digest
 from app.services.impressions import profile_metadata
+from app.services.payout_eligibility import PAYOUT_V5
 
 PASSWORD = "long-secure-password"
 DAY_1 = datetime(2026, 6, 1, 10, 0, tzinfo=UTC)
@@ -274,7 +275,7 @@ def add_payout_calculation(
                 campaign_id=trip.campaign_id,
                 driver_profile_id=trip.driver_profile_id,
                 vehicle_id=trip.vehicle_id,
-                formula_version="payout_v4",
+                formula_version=PAYOUT_V5,
                 eligible_seconds=0,
                 excluded_seconds_by_reason={},
                 inputs_fingerprint="synthetic-report-fixture",

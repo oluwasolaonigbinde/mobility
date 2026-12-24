@@ -196,19 +196,21 @@ export async function Problems({
       ),
       amount: alert.amount,
       currency: alert.currency,
-      action: can.followUp ? (
-        <ActionDialog
-          label="Mark followed up"
-          variant="secondary"
-          className="staff-btn staff-btn-secondary staff-btn-small"
-          title="Mark followed up"
-          confirmLabel="Mark followed up"
-          action={followUpAlertAction}
-          hidden={{ alert_id: alert.id }}
-        >
-          {reasonField("What was done", "note")}
-        </ActionDialog>
-      ) : undefined,
+      // The server closes an unpriced trip's alert itself, once its pay is worked out.
+      action:
+        can.followUp && alert.kind !== "unpriced_trip" ? (
+          <ActionDialog
+            label="Mark followed up"
+            variant="secondary"
+            className="staff-btn staff-btn-secondary staff-btn-small"
+            title="Mark followed up"
+            confirmLabel="Mark followed up"
+            action={followUpAlertAction}
+            hidden={{ alert_id: alert.id }}
+          >
+            {reasonField("What was done", "note")}
+          </ActionDialog>
+        ) : undefined,
     };
   };
   const failedRows = failed ? (failed.items as PayoutLine[]).map(failedRow) : undefined;

@@ -58,16 +58,8 @@ class PayoutCorrectionOrderStatus(StrEnum):
     STALE = "stale"
 
 
-PAYOUT_RULE_MODEL_XOR_SQL = "formula_version = 'payout_v4'"
-PAYOUT_TERMS_SHAPE_SQL = (
-    "formula_version = 'payout_v4'"
-    " AND daily_rate_naira IS NOT NULL AND daily_target_miles IS NOT NULL"
-    " AND minimum_miles IS NOT NULL AND outside_area_weight IS NOT NULL"
-    " AND shortfall_strategy IS NOT NULL"
-    " AND daily_rate_naira > 0 AND daily_target_miles > 0"
-    " AND minimum_miles = 0 AND outside_area_weight = 0"
-    " AND shortfall_strategy = 'proportional' AND deduction_per_mile_naira IS NULL"
-)
+PAYOUT_RULE_MODEL_XOR_SQL = "formula_version = 'payout_v5'"
+PAYOUT_TERMS_SHAPE_SQL = "formula_version = 'payout_v5' AND weekly_amount_naira > 0"
 
 CURRENCY_CODE_SQL = (
     "length(currency) = 3"
@@ -110,8 +102,8 @@ class CampaignPayoutRule(Base):
     updated_by_user_id: Mapped[UUID | None] = mapped_column(ForeignKey("users.id"))
     formula_version: Mapped[str] = mapped_column(
         Text,
-        default="payout_v4",
-        server_default=text("'payout_v4'"),
+        default="payout_v5",
+        server_default=text("'payout_v5'"),
         nullable=False,
     )
     status: Mapped[str] = mapped_column(String(16), nullable=False)
@@ -143,8 +135,8 @@ class CampaignPayoutRuleRevision(Base):
     effective_from <= T. Non-overlap is by construction: no update/delete
     path exists, uq(campaign_id, effective_from) makes boundaries
     deterministic, and uq(campaign_id, revision_number) serializes
-    concurrent supersedes fail-closed (PR1). Revisions contain the daily-rate
-    terms offered to drivers (D39).
+    concurrent supersedes fail-closed (PR1). Revisions contain the weekly
+    amount offered to drivers (D230).
     """
 
     __tablename__ = "campaign_payout_rule_revisions"
@@ -190,13 +182,8 @@ class CampaignPayoutRuleRevision(Base):
     )
     revision_number: Mapped[int] = mapped_column(Integer, nullable=False)
     effective_from: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
-    # NULL only for payout_v4 revisions (daily rate, no hourly terms).
-    daily_rate_naira: Mapped[Decimal | None] = mapped_column(Numeric(14, 2))
-    daily_target_miles: Mapped[Decimal | None] = mapped_column(Numeric(10, 3))
-    shortfall_strategy: Mapped[str | None] = mapped_column(Text)
-    deduction_per_mile_naira: Mapped[Decimal | None] = mapped_column(Numeric(14, 2))
-    minimum_miles: Mapped[Decimal | None] = mapped_column(Numeric(10, 3))
-    outside_area_weight: Mapped[Decimal | None] = mapped_column(Numeric(5, 4))
+    # What 40 hours in the campaign area earn in one Lagos week (D230).
+    weekly_amount_naira: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
     currency: Mapped[str] = mapped_column(String(3), nullable=False)
     eligibility_params: Mapped[dict[str, Any]] = mapped_column(
         JSON().with_variant(postgresql.JSONB(), "postgresql"),
@@ -218,7 +205,7 @@ class AssignmentRuleBinding(Base):
     """Acceptance-time payout value freeze (MNY-06B, D18/Q4).
 
     Created inside the accept transaction from the immutable displayed offer.
-    Daily terms, campaign window, target/exclusion geometry and classifier
+    Weekly amount, campaign window, target/exclusion geometry and classifier
     settings are frozen together; later publication cannot reprice the binding.
     """
 
@@ -252,13 +239,7 @@ class AssignmentRuleBinding(Base):
         ForeignKey("campaign_payout_rule_revisions.id", ondelete="RESTRICT"),
         nullable=False,
     )
-    # NULL only for payout_v4 bindings, which copy the daily-rate terms below.
-    daily_rate_naira: Mapped[Decimal | None] = mapped_column(Numeric(14, 2))
-    daily_target_miles: Mapped[Decimal | None] = mapped_column(Numeric(10, 3))
-    shortfall_strategy: Mapped[str | None] = mapped_column(Text)
-    deduction_per_mile_naira: Mapped[Decimal | None] = mapped_column(Numeric(14, 2))
-    minimum_miles: Mapped[Decimal | None] = mapped_column(Numeric(10, 3))
-    outside_area_weight: Mapped[Decimal | None] = mapped_column(Numeric(5, 4))
+    weekly_amount_naira: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
     currency: Mapped[str] = mapped_column(String(3), nullable=False)
     eligibility_params: Mapped[dict[str, Any]] = mapped_column(
         JSON().with_variant(postgresql.JSONB(), "postgresql"),
@@ -327,7 +308,8 @@ class AssignmentRuleBinding(Base):
 
 
 class PayoutCorrectionOrder(Base):
-    """Immutable preview applied once by an admin, with stale-input protection."""
+    """Immutable preview of one driver's pay week, applied once by an admin, with
+    stale-input protection."""
 
     __tablename__ = "payout_correction_orders"
     __table_args__ = (
@@ -335,11 +317,14 @@ class PayoutCorrectionOrder(Base):
             "status IN ('draft', 'executed', 'stale')",
             name="ck_payout_correction_orders_status",
         ),
-        Index("ix_payout_correction_orders_campaign_id", "campaign_id"),
+        CheckConstraint(
+            "EXTRACT(ISODOW FROM lagos_week_start) = 1",
+            name="ck_payout_correction_orders_week_start_monday",
+        ),
         Index(
-            "ix_payout_correction_orders_campaign_day",
-            "campaign_id",
-            "lagos_day",
+            "ix_payout_correction_orders_driver_week",
+            "driver_profile_id",
+            "lagos_week_start",
         ),
     )
 
@@ -348,11 +333,11 @@ class PayoutCorrectionOrder(Base):
         default=uuid4,
         server_default=text("gen_random_uuid()"),
     )
-    campaign_id: Mapped[UUID] = mapped_column(
-        ForeignKey("campaigns.id", ondelete="CASCADE"),
+    driver_profile_id: Mapped[UUID] = mapped_column(
+        ForeignKey("driver_profiles.id", ondelete="RESTRICT"),
         nullable=False,
     )
-    lagos_day: Mapped[date] = mapped_column(Date, nullable=False)
+    lagos_week_start: Mapped[date] = mapped_column(Date, nullable=False)
     status: Mapped[str] = mapped_column(String(32), nullable=False)
     created_by_user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"), nullable=False)
     approved_by_user_id: Mapped[UUID | None] = mapped_column(ForeignKey("users.id"))
@@ -384,10 +369,10 @@ class PayoutCalculation(Base):
         ),
         CheckConstraint(CURRENCY_CODE_SQL, name="ck_payout_calculations_currency"),
         CheckConstraint(
-            "formula_version = 'payout_v4' AND eligible_seconds IS NOT NULL"
+            "formula_version = 'payout_v5' AND eligible_seconds IS NOT NULL"
             " AND excluded_seconds_by_reason IS NOT NULL AND inputs_fingerprint IS NOT NULL"
             " AND distance_m_by_day IS NOT NULL AND amount_by_day IS NOT NULL",
-            name="ck_payout_calculations_daily_rate_fields",
+            name="ck_payout_calculations_weekly_fields",
         ),
         CheckConstraint("gross_payout >= 0", name="ck_payout_calculations_gross_non_negative"),
         CheckConstraint("final_payout >= 0", name="ck_payout_calculations_final_non_negative"),
@@ -455,8 +440,8 @@ class PayoutCalculation(Base):
     )
     formula_version: Mapped[str] = mapped_column(
         Text,
-        default="payout_v4",
-        server_default=text("'payout_v4'"),
+        default="payout_v5",
+        server_default=text("'payout_v5'"),
         nullable=False,
     )
     status: Mapped[str] = mapped_column(String(32), nullable=False)
@@ -468,12 +453,8 @@ class PayoutCalculation(Base):
         nullable=False,
     )
     eligible_seconds: Mapped[int | None] = mapped_column(Integer)
-    # Payable seconds charged to each Africa/Lagos calendar day (ISO date ->
-    # seconds), summing to payable_seconds. A cross-midnight trip charges each
-    # day's own cap (RM1, D4/D14); this is the stored allocation the cap
-    # accounting and recompute-day read back.
-    # payout_v4 (D39): whole metres credited to each Lagos day and that day's
-    # money increment (decimal string). Required on v4 rows by the engine.
+    # Per Lagos day (ISO date): whole metres in the area, shown and never priced,
+    # and the pay this trip added (decimal string).
     distance_m_by_day: Mapped[dict[str, Any] | None] = mapped_column(JSON)
     amount_by_day: Mapped[dict[str, Any] | None] = mapped_column(JSON)
     excluded_seconds_by_reason: Mapped[dict[str, Any] | None] = mapped_column(

@@ -7,7 +7,8 @@
 import type { components } from "@/lib/api/schema";
 import { installationViewLabel } from "@/lib/assignments/installation-views";
 import { frozenJob } from "@/lib/driver/frozen-job";
-import { formatDate, formatDateRange, formatMoney } from "@/lib/format";
+import { weeklyPayText } from "@/lib/driver/weekly-pay";
+import { formatDate, formatDateRange } from "@/lib/format";
 
 export type DriverAssignment = components["schemas"]["DriverCampaignAssignmentRead"];
 export type DriverAssignmentStatus = DriverAssignment["status"];
@@ -50,10 +51,7 @@ export function groupAssignments(items: DriverAssignment[]) {
 }
 
 export function jobPayLine(a: DriverAssignment): string {
-  const terms = frozenJob(a.offer_terms);
-  return terms.rate && terms.currency
-    ? `${formatMoney(terms.rate, terms.currency)} / day`
-    : "Pay terms unavailable";
+  return weeklyPayText(a.offer_terms) ?? "Pay terms unavailable";
 }
 
 export function jobDatesLine(a: DriverAssignment): string {
@@ -151,6 +149,8 @@ export const ASSIGNMENT_ACTION_MESSAGES: Readonly<Record<string, string>> = {
     "Your car isn't ready for this job. Check your documents in Profile or contact Terrax Media.",
   VEHICLE_BOOKED_FOR_THESE_DATES:
     "This car is already booked on another campaign for some of these dates. A car can only run one campaign at a time.",
+  DRIVER_WEEKLY_AMOUNT_CONFLICT:
+    "Your other job pays a different weekly amount. Ask Terrax Media to offer this job again when that one has ended.",
   // D221: an Active driver whose car or documents lapsed.
   VEHICLE_NOT_ACTIVE:
     "Your car isn't ready for this job. Check your documents in Profile or contact Terrax Media.",

@@ -1219,7 +1219,7 @@ describe("trip continued on a device without its record (REQ-259)", () => {
 
 describe("trip ended by the server after 2 hours with no location (REQ-264)", () => {
   const NOTICE =
-    "Your last trip ended on its own after 2 hours with no location. Miles already sent still count.";
+    "Your last trip ended on its own after 2 hours with no location. Driving already sent still counts.";
   const ended = { error: "Trip is already ended", acknowledged: false, retryable: true };
   const autoEnded = { protocolVersion: 2, status: "sealed", sealReason: "auto_ended" };
 

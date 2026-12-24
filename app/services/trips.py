@@ -3,7 +3,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import func, or_, select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette import status
@@ -972,45 +972,6 @@ def point_value(session: AsyncSession, *, lon: float, lat: float):
     return func.ST_SetSRID(func.ST_MakePoint(lon, lat), 4326)
 
 
-async def _late_pay_calculated(
-    session: AsyncSession, *, trip: TripSession, payload: LocationPingBatchCreate
-) -> tuple[bool, list[str]]:
-    from app.services.payouts.common import (
-        acquire_paycap_lock,
-        lagos_day_for,
-        lagos_day_utc_range,
-        paycap_lock_key,
-    )
-
-    first = lagos_day_for(trip.started_at)
-    last = lagos_day_for(trip.ended_at or trip.started_at)
-    days = {first + timedelta(days=index) for index in range((last - first).days + 1)}
-    days.update(lagos_day_for(ping.recorded_at) for ping in payload.pings)
-    ordered = sorted(days)
-    for day in ordered:
-        await acquire_paycap_lock(
-            session, paycap_lock_key(trip.driver_profile_id, trip.campaign_id, day)
-        )
-    overlaps = []
-    for day in ordered:
-        start, end = lagos_day_utc_range(day)
-        overlaps.append((TripSession.started_at < end) & (TripSession.ended_at >= start))
-    calculated = await session.scalar(
-        select(PayoutCalculation.id)
-        .join(
-            TripSession,
-            TripSession.id == PayoutCalculation.trip_session_id,
-        )
-        .where(
-            PayoutCalculation.driver_profile_id == trip.driver_profile_id,
-            PayoutCalculation.campaign_id == trip.campaign_id,
-            or_(*overlaps),
-        )
-        .limit(1)
-    )
-    return calculated is not None, [day.isoformat() for day in ordered]
-
-
 async def ingest_location_ping_batch(  # noqa: C901
     session: AsyncSession,
     *,
@@ -1049,7 +1010,7 @@ async def ingest_location_ping_batch(  # noqa: C901
     # `ended` = the RM3 recovery window: late batches are accepted, and the
     # assignment-active gate is deliberately skipped — delivery of evidence
     # already recorded must not depend on the assignment still being active.
-    # Closed trips admit late samples only before any affected day is calculated.
+    # Closed trips admit late samples only before their trip is priced.
 
     signing_key(settings)
     if payload.batch_sequence is None:
@@ -1127,13 +1088,16 @@ async def ingest_location_ping_batch(  # noqa: C901
     closed = (
         trip.status == TripSessionStatus.SEALED.value or trip.evidence_adjudicated_at is not None
     )
-    dropped = False
-    late_days = []
-    if closed:
-        # D114 drops data that turns up after its own trip is closed. An upload
-        # an open End record is still waiting for is that trip's own evidence,
-        # whatever was worked out for an earlier trip on the same day (D201).
-        dropped, late_days = await _late_pay_calculated(session, trip=trip, payload=payload)
+    # D114 drops data that turns up after its own trip is closed and priced
+    # (D230). An upload an open End record is still waiting for is that trip's
+    # own evidence (D201).
+    dropped = closed and bool(
+        await session.scalar(
+            select(PayoutCalculation.id)
+            .where(PayoutCalculation.trip_session_id == trip.id)
+            .limit(1)
+        )
+    )
     scope = "late_dropped" if dropped else "late" if closed else "manifest"
     if scope == "manifest":
         # A device that lost its local record (cleared site data, new phone)
@@ -1250,7 +1214,6 @@ async def ingest_location_ping_batch(  # noqa: C901
             entity_id=str(batch.id),
             metadata={
                 "trip_session_id": str(trip.id),
-                "affected_lagos_days": late_days,
                 "submitted_count": batch.pings_submitted,
                 "accepted_count": batch.pings_accepted,
             },

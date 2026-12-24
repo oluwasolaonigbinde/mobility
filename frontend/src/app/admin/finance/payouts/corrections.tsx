@@ -8,9 +8,10 @@ import { adminValueFailure } from "@/lib/api/admin-read";
 import { createApiClient } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
 import { getSessionToken } from "@/lib/auth/session";
-import { formatMoney } from "@/lib/format";
-import { projectedTripRows, summarizeProjectedDelta } from "@/lib/payouts/corrections";
-import { shortDay } from "@/lib/staff/format";
+import { formatDuration, formatMoney } from "@/lib/format";
+import { readCorrection, type CorrectionTrip } from "@/lib/payouts/corrections";
+import { payWeek, plural, shortDay } from "@/lib/staff/format";
+import { sumMoney } from "@/lib/staff/payouts";
 import { offsetOf } from "@/lib/staff/query";
 import { SearchSelect } from "../../search-select";
 import { applyCorrectionAction, newCorrectionAction } from "./actions";
@@ -31,26 +32,51 @@ const STATUS_CHIP: Record<Order["status"], { label: string; tone?: ChipTone }> =
   stale: { label: "Out of date", tone: "red" },
 };
 
-/** The day's pay change in one line: "+₦1,200.00 for 2 drivers". */
-export function changeLine(order: Pick<Order, "projected_delta">): string | undefined {
-  const summary = summarizeProjectedDelta(order.projected_delta);
-  if (!summary) return undefined;
-  const drivers = new Set(projectedTripRows(order.projected_delta).map((trip) => trip.driverId));
-  const amount = formatMoney(summary.deltaTotal, summary.currency);
-  const signed = Number(summary.deltaTotal) > 0 ? `+${amount}` : amount;
-  return drivers.size
-    ? `${signed} for ${drivers.size} ${drivers.size === 1 ? "driver" : "drivers"}`
-    : signed;
+/** The week's pay change in one line: "+₦1,200.00 on 1 trip". */
+function changeLine(correction: ReturnType<typeof readCorrection>): string | undefined {
+  if (!correction) return undefined;
+  const { delta, currency, trips } = correction;
+  const amount = `${Number(delta) > 0 ? "+" : ""}${formatMoney(delta, currency)}`;
+  const changed = trips.filter((trip) => Number(trip.delta_amount) !== 0).length;
+  return changed ? `${amount} on ${plural(changed, "trip", "trips")}` : amount;
 }
 
-/** Extra pay on any trip: the server needs the time it may be paid from. */
-export function addsPay(order: Pick<Order, "projected_delta">): boolean {
-  const trips = projectedTripRows(order.projected_delta);
-  if (trips.length) return trips.some((trip) => Number(trip.change) > 0);
-  return (summarizeProjectedDelta(order.projected_delta)?.adjustmentCount ?? 0) > 0;
+const beforeAfter = (before: string, after: string) =>
+  before === after ? after : `${before} → ${after}`;
+
+/** The week's trips, each with its campaign and its hours and pay before and after. */
+function CorrectionTrips({ trips }: { trips: CorrectionTrip[] }) {
+  return trips.length ? (
+    <ul className="grid gap-3 text-sm" aria-label="Trips in this week">
+      {trips.map((trip) => (
+        <li key={trip.trip_session_id}>
+          <p className="font-medium">
+            {shortDay(trip.started_at)} · {trip.campaign_name}
+          </p>
+          <p>
+            Hours{" "}
+            {beforeAfter(
+              formatDuration(trip.previous_eligible_seconds),
+              formatDuration(trip.eligible_seconds),
+            )}
+          </p>
+          <p>
+            Pay{" "}
+            {beforeAfter(
+              formatMoney(trip.previous_posted_amount, trip.currency),
+              formatMoney(
+                sumMoney([trip.previous_posted_amount, trip.delta_amount]),
+                trip.currency,
+              ),
+            )}
+          </p>
+        </li>
+      ))}
+    </ul>
+  ) : null;
 }
 
-/** Pay corrections: worked out for one campaign day, then applied. */
+/** Pay corrections: worked out for one driver's week, then applied. */
 export async function Corrections({
   query,
   canCorrect,
@@ -100,9 +126,12 @@ export async function Corrections({
             confirmLabel="Preview correction"
             action={newCorrectionAction}
           >
-            <SearchSelect kind="campaign" name="campaign_id" label="Campaign" />
-            <DialogField label="Day">
-              <input name="lagos_day" type="date" required />
+            <SearchSelect kind="driver_correctable" name="driver_profile_id" label="Driver" />
+            <DialogField
+              label="Week"
+              hint="Choose any day in the week. The whole week, Monday to Sunday, is corrected."
+            >
+              <input name="lagos_week_start" type="date" required />
             </DialogField>
             <DialogField label="Reason">
               <textarea name="reason" required minLength={3} maxLength={500} />
@@ -132,31 +161,41 @@ export async function Corrections({
             }
             columns={[
               {
-                key: "campaign",
-                header: "Campaign",
+                key: "driver",
+                header: "Driver",
                 cell: (order) => (
                   <Link
-                    href={`/admin/campaigns/${order.campaign_id}`}
+                    href={`/admin/drivers/${order.driver_profile_id}`}
                     className="staff-row-link font-medium"
                   >
-                    {order.campaign_name ?? "Campaign"}
+                    {order.driver_name ?? "Driver"}
                   </Link>
                 ),
               },
               {
-                key: "day",
-                header: "Day",
+                key: "week",
+                header: "Week",
                 cell: (order) => (
-                  <span className="staff-num">
-                    <span className="sm:hidden">Day </span>
-                    {shortDay(`${order.lagos_day}T12:00:00+01:00`) ?? order.lagos_day}
-                  </span>
+                  <span className="staff-num">{payWeek(order.lagos_week_start)}</span>
                 ),
               },
               {
                 key: "change",
                 header: "Change",
-                cell: (order) => <span className="staff-num">{changeLine(order) ?? "—"}</span>,
+                cell: (order) => {
+                  const correction = readCorrection(order.projected_delta);
+                  const change = <span className="staff-num">{changeLine(correction) ?? "—"}</span>;
+                  return correction?.trips.length ? (
+                    <details>
+                      <summary className="cursor-pointer">{change}</summary>
+                      <div className="mt-2">
+                        <CorrectionTrips trips={correction.trips} />
+                      </div>
+                    </details>
+                  ) : (
+                    change
+                  );
+                },
               },
               {
                 key: "reason",
@@ -192,28 +231,34 @@ export async function Corrections({
                       header: "Action",
                       align: "end" as const,
                       phone: "action" as const,
-                      cell: (order: Order) =>
-                        order.status !== "draft" ? null : (
+                      cell: (order: Order) => {
+                        if (order.status !== "draft") return null;
+                        const correction = readCorrection(order.projected_delta);
+                        // Never applied unseen: no readable change, no Apply.
+                        if (!correction) return null;
+                        return (
                           <ActionDialog
                             label="Apply"
                             variant="secondary"
                             className="staff-btn staff-btn-secondary staff-btn-small"
                             title="Apply this correction?"
-                            description={changeLine(order)}
+                            description={`${order.driver_name ?? "Driver"}, ${payWeek(order.lagos_week_start)}: ${changeLine(correction)}`}
                             confirmLabel="Apply"
                             action={applyCorrectionAction}
                             hidden={{ order_id: order.id }}
                           >
+                            <CorrectionTrips trips={correction.trips} />
                             <DialogField label="Reason">
                               <textarea name="reason" required minLength={3} maxLength={500} />
                             </DialogField>
-                            {addsPay(order) ? (
+                            {correction.addsPay ? (
                               <DialogField label="Extra pay can be paid from">
                                 <input name="release_at" type="datetime-local" required />
                               </DialogField>
                             ) : null}
                           </ActionDialog>
-                        ),
+                        );
+                      },
                     },
                   ]
                 : []),

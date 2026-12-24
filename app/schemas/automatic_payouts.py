@@ -55,7 +55,7 @@ class AutomaticPayoutAlertRead(BaseModel):
     kind: PayoutAutomaticAlertKind
     created_at: datetime
     driver_name: str | None
-    lagos_day: date | None
+    lagos_week_start: date | None
     amount: Money | None
     currency: str | None
     batch_id: UUID | None

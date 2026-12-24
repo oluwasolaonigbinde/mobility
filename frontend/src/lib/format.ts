@@ -82,7 +82,7 @@ export function formatKm(meters: string | number | null | undefined): string {
   return `${numberFmt.format(Math.round(n / 1000))} km`;
 }
 
-/** Whole seconds → "2h 41m" (sub-minute values show seconds). */
+/** Whole seconds → "2 h 41 min", never rounded up (under a minute shows seconds). */
 export function formatDuration(seconds: string | number | null | undefined): string {
   if (seconds === null || seconds === undefined) return "—";
   const n = typeof seconds === "string" ? Number(seconds) : seconds;
@@ -90,9 +90,9 @@ export function formatDuration(seconds: string | number | null | undefined): str
   const whole = Math.floor(n);
   const hours = Math.floor(whole / 3600);
   const minutes = Math.floor((whole % 3600) / 60);
-  if (hours === 0 && minutes === 0) return `${whole}s`;
-  if (hours === 0) return `${minutes}m`;
-  return `${hours}h ${minutes}m`;
+  if (whole > 0 && whole < 60) return `${whole} sec`;
+  if (hours === 0) return `${minutes} min`;
+  return minutes === 0 ? `${hours} h` : `${hours} h ${minutes} min`;
 }
 
 /** Money with kobo always shown — for surfaces that prove an equation. */
