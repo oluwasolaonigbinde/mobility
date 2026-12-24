@@ -204,6 +204,7 @@
         "overlap_end": "2026-08-31",
         "measured": {
           "distance_m": "10045.00",
+          "trips_checked": 10,
           "trip_count": 10,
           "driving_seconds": 36000,
           "driving_days": 1,
@@ -219,6 +220,7 @@
             "distance_m": "10045.00",
             "vehicle_count": 10,
             "estimated_impressions": "1000.00",
+            "trips_checked": 10,
             "trip_count": 10,
             "driving_seconds": 36000,
             "status": "released"
@@ -231,5 +233,5 @@
     ]
   },
   "measurement_input_sha256": "2d6aa62898832ecc833d78f72f2f03377e71965f55f3287c77a4ba49c4653fbd",
-  "frozen_authority_sha256": "ce360497d044c63b012de6edc3c5e9747bc464ea86e8079a172716ae7e9dfd57"
+  "frozen_authority_sha256": "7e0bae2ef3f2e52c60d87d5f9663aade8693f018fec1f8e4a628ced90b8688ef"
 }
