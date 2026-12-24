@@ -17,6 +17,7 @@ import subprocess
 import sys
 import tempfile
 import xml.etree.ElementTree as ET
+from collections import defaultdict
 from pathlib import Path
 from statistics import median
 
@@ -397,6 +398,21 @@ def verify(args: argparse.Namespace) -> None:
     receipt_output.write_text(json.dumps(receipt, indent=2, sort_keys=True) + "\n")
 
 
+def _machine_speed(measured: dict[str, float], recorded: dict[str, dict]) -> float:
+    """How slow this runner was against the last snapshot; hosted runners differ by 1.7x."""
+    known: dict[str, float] = {}
+    for test_file, timing in recorded.items():
+        known |= timing.get("functions") or {test_file: timing["seconds"]}
+    seconds: defaultdict[str, float] = defaultdict(float)
+    for function, value in measured.items():
+        test_file = function.split("::", 1)[0]
+        seconds[test_file if test_file in known else function] += value
+    shared = [name for name in seconds if name in known]
+    expected = sum(known[name] for name in shared)
+    actual = sum(seconds[name] for name in shared)
+    return actual / expected if actual and expected else 1.0
+
+
 def import_timings(args: argparse.Namespace) -> None:
     # Historical artifacts never authorize this candidate. Validate their own
     # complete execution/coverage provenance before using times as planning hints.
@@ -409,8 +425,11 @@ def import_timings(args: argparse.Namespace) -> None:
                 receipt_output=str(Path(temporary) / "receipt.json"),
             )
         )
+    output = Path(args.output)
+    recorded = load_timings(output) if output.exists() else {}
     files: dict[str, dict] = {}
     reports: dict[str, str] = {}
+    runners: dict[Path, dict[str, float]] = {}
     for directory in _shard_directories(Path(args.artifacts_dir)):
         manifest = _load_manifest(directory / "manifest.json")
         identities = {
@@ -419,6 +438,7 @@ def import_timings(args: argparse.Namespace) -> None:
         }
         report = directory / "execution.xml"
         reports[directory.name] = hashlib.sha256(report.read_bytes()).hexdigest()
+        measured = runners.setdefault(directory.parent, {})
         for case in ET.parse(report).getroot().findall("testsuite/testcase"):
             try:
                 seconds = float(case.attrib["time"])
@@ -427,13 +447,18 @@ def import_timings(args: argparse.Namespace) -> None:
             except (ValueError, KeyError) as error:
                 raise ShardError("execution report has invalid testcase duration") from error
             nodeid = identities[(case.attrib["classname"], case.attrib["name"])]
+            function = _function_id(nodeid)
+            measured[function] = measured.get(function, 0.0) + seconds
             timing = files.setdefault(
                 nodeid.split("::", 1)[0], {"seconds": 0.0, "test_count": 0, "functions": {}}
             )
-            timing["seconds"] += seconds
             timing["test_count"] += 1
-            functions, function = timing["functions"], _function_id(nodeid)
-            functions[function] = round(functions.get(function, 0.0) + seconds, 3)
+    for measured in runners.values():
+        speed = _machine_speed(measured, recorded)
+        for function, seconds in measured.items():
+            timing = files[function.split("::", 1)[0]]
+            timing["seconds"] += seconds / speed
+            timing["functions"][function] = round(seconds / speed, 3)
     for timing in files.values():
         timing["seconds"] = round(timing["seconds"], 3)
         if timing["seconds"] <= SPLIT_SECONDS:
@@ -445,7 +470,7 @@ def import_timings(args: argparse.Namespace) -> None:
         "execution_sha256": reports,
         "files": files,
     }
-    Path(args.output).write_text(json.dumps(snapshot, indent=2, sort_keys=True) + "\n")
+    output.write_text(json.dumps(snapshot, indent=2, sort_keys=True) + "\n")
 
 
 def parser() -> argparse.ArgumentParser:

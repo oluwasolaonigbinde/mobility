@@ -117,7 +117,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runner: [0, 1, 2, 3, 4, 5, 6, 7]
+        runner: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
     defaults:
       run:
         working-directory: .
@@ -155,7 +155,7 @@ jobs:
       REPORT_STORAGE_SECRET_ACCESS_KEY: cardvert-local-secret
       # Each runner has four processors and runs three shards side by side.
       SHARDS_PER_RUNNER: "3"
-      SHARD_COUNT: "24"
+      SHARD_COUNT: "30"
       RUNNER_INDEX: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
@@ -182,13 +182,15 @@ jobs:
             requirements-production.txt
       - run: python scripts/install_ci_dependencies.py
 
-      # The test database is thrown away, so it need not survive a crash.
+      # The test database is thrown away, so it need not survive a crash; compiling
+      # queries (jit) only pays off on far larger data.
       - name: Give each shard its own fast database
         run: |
           sql() { docker exec "${{ job.services.db.id }}" psql -U postgres -v ON_ERROR_STOP=1 -c "$1"; }
           sql "ALTER SYSTEM SET fsync = off"
           sql "ALTER SYSTEM SET synchronous_commit = off"
           sql "ALTER SYSTEM SET full_page_writes = off"
+          sql "ALTER SYSTEM SET jit = off"
           sql "SELECT pg_reload_conf()"
           for ((lane = 0; lane < SHARDS_PER_RUNNER; lane++)); do
             sql "CREATE DATABASE mobility_test_$lane"
@@ -372,7 +374,7 @@ jobs:
         run: |
           python scripts/pytest_shard.py verify \
             --candidate-sha "$MEASURED_SHA" \
-            --shard-count 24 \
+            --shard-count 30 \
             --artifacts-dir coverage/artifacts/backend \
             --receipt-output coverage/backend-shards.json
           coverage combine coverage/artifacts/backend/shard-*

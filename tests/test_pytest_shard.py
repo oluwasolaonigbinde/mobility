@@ -177,6 +177,21 @@ def test_import_timings_uses_verified_manifest_identities_and_hashes(tmp_path):
         pytest_shard.import_timings(args)
 
 
+def test_import_timings_removes_the_difference_between_fast_and_slow_runners(tmp_path):
+    recorded = {
+        "tests/test_a.py": {"seconds": 50, "test_count": 1},
+        "tests/test_b.py": {
+            "seconds": 100,
+            "test_count": 1,
+            "functions": {"tests/test_b.py::test_two": 100},
+        },
+    }
+    assert pytest_shard._machine_speed({"tests/test_a.py::test_one": 100.0}, recorded) == 2
+    slow = {"tests/test_b.py::test_two": 150.0, "tests/test_new.py::test_new": 900.0}
+    assert pytest_shard._machine_speed(slow, recorded) == 1.5
+    assert pytest_shard._machine_speed({"tests/test_new.py::test_new": 9.0}, recorded) == 1
+
+
 def test_parse_collected_nodeids_ignores_summary_and_warning_output() -> None:
     output = """
 tests/test_beta.py::test_two

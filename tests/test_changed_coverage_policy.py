@@ -980,8 +980,8 @@ def test_frontend_measurement_configuration_and_tool_closure_are_bound(tmp_path:
     ("npm run test -- --coverage", "npm run test -- --coverage --pool=threads"),
     ('python-version: "3.12.14"', 'python-version: "3.13.0"'),
     ('REQUIRE_REAL_INTEGRATIONS: "1"', 'REQUIRE_REAL_INTEGRATIONS: "0"'),
-    ("runner: [0, 1, 2, 3, 4, 5, 6, 7]", "runner: [0, 1, 2, 3, 4, 5, 6]"),
-    ('SHARD_COUNT: "24"', 'SHARD_COUNT: "23"'),
+    ("runner: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]", "runner: [0, 1, 2, 3, 4, 5, 6, 7, 8]"),
+    ('SHARD_COUNT: "30"', 'SHARD_COUNT: "29"'),
     ("image: redis:7-alpine", "image: redis:8-alpine"),
     ("coverage combine", "echo mutate >> $GITHUB_ENV\n          coverage combine"),
 ])
