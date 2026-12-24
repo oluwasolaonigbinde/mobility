@@ -128,14 +128,14 @@ brand-green signed-in design replaces the switchable directions and picker
 Terrax mark beside Cardvert. Advertisers use a side list and a left phone drawer;
 campaign sub-pages are tabs. Admin uses the minimal white shared styling approved
 on 20 October, retaining its operations and side panels. Operational changes are limited to the owner-approved audit items, including enquiry handling, report re-runs and staff cancellation (D97). The public site's separate styling stays.
-The public website uses **Request a Quote** for its on-site advertiser
-enquiry, **Apply to drive** for `/apply`, and **Sign in** for `/login` (D52,
-REQ-070). Advertiser account setup remains operator-led; the enquiry creates
-neither an account nor a campaign. `/` is the only public landing route.
+The public website uses **Register your company** for `/register`, **Ask a
+question** for its on-site enquiry, **Apply to drive** for `/apply`, and **Sign
+in** for `/login` (D52, REQ-070; D228, REQ-406). The enquiry creates neither an
+account nor a campaign. `/` is the only public landing route.
 Accepted enquiries are saved for staff in the Inbox's Enquiries tab, and new
 ones show in the staff Work queue. Staff can create an advertiser company from
-one; the submission itself creates no login or membership (D93, REQ-191). The
-company's first login comes from a staff-sent invite: staff type the email
+one; the submission itself creates no login or membership (D93, REQ-191). For
+a company staff added, the first login comes from a staff-sent invite: staff type the email
 when adding the company or on its page, and the person sets their own password
 through a one-time link that lasts 7 days (D130, REQ-232; D185, REQ-354).
 The enquiry form is always on: there is no deployment switch, and its rate
@@ -253,8 +253,17 @@ owning department acts (D183).
 
 ### Pricing and quotations
 
-**Agreed, not built yet (client, 23 December 2026; D224):** advertisers
-register their company themselves ([REQ-406](requests.md)). A quotation promises no number
+**Advertisers register themselves (client, 23 December 2026; D224, D228,
+REQ-406):** A visitor gives a company name, their name, email and phone, and
+chooses a password from an emailed link that lasts 7 days. Only then do the
+company and its login exist. No staff approval step: staff already review every
+campaign, artwork and quotation, and still write the quotations. Staff can still
+add a company and send an invite. Previously only staff could create an
+advertiser account.
+Built in `3a9c8775`.
+
+**Agreed, not built yet (client, 23 December 2026; D224):** a
+quotation promises no number
 of cars or days unless the advertiser chooses a guarantee, which doubles the
 whole price; if fewer cars run, the campaign runs longer for free
 ([REQ-412](requests.md)). Booking without a staff quotation waits for the client's price

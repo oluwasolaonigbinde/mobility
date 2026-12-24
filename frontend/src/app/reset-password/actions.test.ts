@@ -61,6 +61,24 @@ it("uses invite wording and its own completion endpoint, without an automatic si
   });
 });
 
+it("finishes a registration at its own endpoint and sends a dead link back to register", async () => {
+  mocks.post.mockResolvedValue({ data: { message: "done" } });
+  const { completeRegistrationAction } = await import("./actions");
+  expect(await completeRegistrationAction({}, resetForm())).toEqual({
+    done: "Your company is registered. Sign in with your new password.",
+  });
+  expect(mocks.post).toHaveBeenLastCalledWith("/api/v1/auth/advertiser-registration/complete", {
+    body: { token: "setup-token", new_password: "replacement-password" },
+  });
+  mocks.post.mockRejectedValueOnce(
+    new ApiError(400, { code: "ADVERTISER_REGISTRATION_INVALID", message: "private details" }),
+  );
+  expect(await completeRegistrationAction({}, resetForm())).toEqual({
+    error: "This link is no longer valid.",
+    requestNewLink: true,
+  });
+});
+
 it.each(["short", "mismatch", "server-short"])(
   "does not recommend replacing the link for %s password errors",
   async (kind) => {

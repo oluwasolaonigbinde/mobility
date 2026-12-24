@@ -25,8 +25,9 @@ change, **Where code lives** (section 12) when placing new code, and a
 
 A mobility advertising platform for Nigeria: business **Terrax Media**,
 product **Cardvert** (Q29/D18). Advertisers run geo-targeted campaigns on
-shared-ride cars; drivers carry the branding, track trips by GPS and are paid;
-staff onboard everyone, approve what goes live, review fraud and move money.
+shared-ride cars; drivers carry the branding, track trips by GPS and are paid.
+Advertisers register themselves and drivers apply; staff check drivers and
+cars, approve what goes live, review fraud and move money.
 The backend computes route analytics, estimated views, fraud flags and pay
 from GPS over PostGIS.
 
@@ -217,8 +218,9 @@ Next.js server.
   Password change or reset, every real status change, a department change
   and global logout rotate it in the same locked transaction.
 - **Accounts.** Roles are exactly `admin`, `advertiser`, `driver`. Every role
-  must be ACTIVE to sign in or use a session (D162). Staff create advertiser
-  and staff logins; drivers enter through the public application. A login's
+  must be ACTIVE to sign in or use a session (D162). Advertisers register on
+  the website or are invited by staff; staff create staff logins; drivers
+  enter through the public application. A login's
   role is fixed at creation; the user-edit call has no role field (D218).
   Admin-created users must change their password first (403
   `PASSWORD_CHANGE_REQUIRED`).
@@ -232,6 +234,14 @@ Next.js server.
   3 per hour, failing closed. The website relays the edge's `X-Client-IP` and
   the API believes it from the same two peers
   (`DRIVER_REGISTRATION_RATE_LIMIT_TRUSTED_PROXY_CIDRS`).
+- **Advertiser registration.** `POST /auth/register-advertiser` gives every
+  email the same answer and creates only a pending `advertiser_registrations`
+  row and its email; an email that already has a user gets neither.
+  `POST /auth/advertiser-registration/complete` creates the active user, company
+  and membership and deletes the row in one transaction. Only the link's hash is
+  stored; the link lasts 7 days, registering again after 10 minutes replaces it,
+  and opening it writes nothing. The driver sign-up limits apply, counted
+  separately. Neither route touches an existing user, company or staff invite.
 - **Staff departments (D181).** A staff login (role `admin`) holds departments
   in `users.staff_departments`: `super_admin`, `operations`, `compliance`,
   `finance`, `customer_service`. `app/core/staff_access.py` is the one table
@@ -372,7 +382,8 @@ feature is missing, add a row.
 | Complaints and Customer Service inbox | `services/complaints.py`, `api/v1/complaints.py` | message text in audit or notification payloads |
 | Advertiser reports and disclosure | `services/disclosure.py`, `services/campaign_report_*.py`, `services/report_issuances.py`, `services/campaign_live_positions.py`, `services/heatmaps.py`, `jobs/campaign_reports.py` | raw identifiers or routes in advertiser output |
 | QR links and scans | `services/campaign_engagement.py`, `core/qr_privacy.py` | destination parameters; scan IP/UA retention |
-| Public front door and enquiries | `frontend/src/app/page.tsx`, `frontend/src/components/marketing/`, `services/campaign_enquiries.py` | public advertiser signup |
+| Public front door and enquiries | `frontend/src/app/page.tsx`, `frontend/src/components/marketing/`, `services/campaign_enquiries.py` | creating accounts |
+| Advertiser registration | `services/advertiser_registrations.py`, `frontend/src/app/register/` | an answer, email or error that shows whether an email is known; what the visitor typed in the email |
 | Feedback button (test versions) | `services/project_feedback.py`, `api/v1/project_feedback.py`, root `FeedbackWidget`, `/feedback` | enabling it in production |
 | Retention and partitions | `services/data_lifecycle.py`, `jobs/data_lifecycle.py` | aggregates, `trip_sessions` |
 | Health and business alerts | `api/v1/health.py`, `services/business_health.py`, `jobs/business_health.py`, `jobs/monitoring.py` | resolving operator-owned alerts automatically |
@@ -553,7 +564,9 @@ feature is missing, add a row.
 
 - **Outbox.** Services insert `notifications` rows; only the worker talks to
   providers. Templates are typed code builders. Business triggers use stable
-  source-event keys.
+  source-event keys. Every row has a recipient user except the
+  `advertiser_registration` email, which holds only its pending row's id and is
+  dropped if that row is gone or expired.
 - **Staff notices** go to the owning department
   (`notifications.staff_department`), falling back to Super Admin; budget
   warnings go to all staff.
@@ -636,6 +649,8 @@ feature is missing, add a row.
   `PING_RETENTION_MONTHS` (default 12, Q31) and deletes batch rows only when no
   pings remain. Partition premake and coverage jobs run daily; never use
   default partitions or edit frozen migrations.
+- **Unfinished registrations.** A daily job deletes `advertiser_registrations`
+  rows past their 7 days.
 - **Purge evidence.** Every destruction appends to `data_purge_audit`.
 - **Kept.** Aggregates (`trip_analytics`, `impression_estimates`) and
   `trip_sessions` timestamps; route-replay hashes are derived location-linkage

@@ -6,12 +6,12 @@
   },
   "critical": {
     "backend": {
-      "branch_covered": 7269,
-      "branch_percent": 86.3507,
-      "branch_total": 8418,
-      "line_covered": 33371,
-      "line_percent": 95.6299,
-      "line_total": 34896,
+      "branch_covered": 7291,
+      "branch_percent": 86.4067,
+      "branch_total": 8438,
+      "line_covered": 33559,
+      "line_percent": 95.656,
+      "line_total": 35083,
       "paths": [
         "app/__init__.py",
         "app/adapters/banks.py",
@@ -119,6 +119,7 @@
         "app/jobs/worker_entry.py",
         "app/main.py",
         "app/models/__init__.py",
+        "app/models/advertiser_registration.py",
         "app/models/assignment_activity.py",
         "app/models/audit.py",
         "app/models/billing.py",
@@ -219,6 +220,7 @@
         "app/services/admin_trip_review.py",
         "app/services/admin_worklist_reads.py",
         "app/services/advertiser_invites.py",
+        "app/services/advertiser_registrations.py",
         "app/services/assignment_activity.py",
         "app/services/assignment_artwork.py",
         "app/services/audit.py",
@@ -333,12 +335,12 @@
       ]
     },
     "frontend": {
-      "branch_covered": 10882,
-      "branch_percent": 89.4019,
-      "branch_total": 12172,
-      "line_covered": 10531,
-      "line_percent": 95.028,
-      "line_total": 11082,
+      "branch_covered": 10887,
+      "branch_percent": 89.4283,
+      "branch_total": 12174,
+      "line_covered": 10575,
+      "line_percent": 95.0562,
+      "line_total": 11125,
       "paths": [
         "frontend/src/app/.well-known/assetlinks.json/route.ts",
         "frontend/src/app/admin/administration/access.ts",
@@ -614,6 +616,11 @@
         "frontend/src/app/page.tsx",
         "frontend/src/app/providers.tsx",
         "frontend/src/app/q/[code]/route.ts",
+        "frontend/src/app/register/actions.ts",
+        "frontend/src/app/register/page.tsx",
+        "frontend/src/app/register/password/page.tsx",
+        "frontend/src/app/register/password/registration-password.tsx",
+        "frontend/src/app/register/register-form.tsx",
         "frontend/src/app/reset-password/actions.ts",
         "frontend/src/app/reset-password/page.tsx",
         "frontend/src/app/reset-password/reset-form.tsx",
@@ -839,27 +846,33 @@
       ]
     }
   },
-  "eligible_inventory_sha256": "7a1cb20b1100d71fbf69899ff4d8ea6e3d1f2dc465e554d180d440aec53979b4",
+  "eligible_inventory_sha256": "e218e190531b34d1f6d5832d763710a22667fd737098c0bdcbd894bf27d84fee",
   "global": {
-    "branch_covered": 18151,
-    "branch_percent": 88.1544,
-    "branch_total": 20590,
-    "line_covered": 43902,
-    "line_percent": 95.4848,
-    "line_total": 45978
+    "branch_covered": 18178,
+    "branch_percent": 88.1913,
+    "branch_total": 20612,
+    "line_covered": 44134,
+    "line_percent": 95.5116,
+    "line_total": 46208
   },
   "policy_sha256": "1c1b119a95b4eb10cd3b3d060be7063f0ad319ac34c5f54de00997ffed15bf0d",
   "refresh": {
     "inventory_changes": {
       "added": [
-        "frontend/src/lib/apply/car-year.ts"
+        "app/models/advertiser_registration.py",
+        "app/services/advertiser_registrations.py",
+        "frontend/src/app/register/actions.ts",
+        "frontend/src/app/register/page.tsx",
+        "frontend/src/app/register/password/page.tsx",
+        "frontend/src/app/register/password/registration-password.tsx",
+        "frontend/src/app/register/register-form.tsx"
       ],
       "removed": []
     },
-    "previous_baseline_sha256": "69b176dcf0dd6cddd714b8d38461b39e2356e7bc0a91c77a95d94c3854055093",
-    "reason": "REQ-403 adds frontend/src/lib/apply/car-year.ts; REQ-404/407/414 change the measured source"
+    "previous_baseline_sha256": "95edd53e9f474ce1c73c10a5790652d5c31e85cb784a0dd94d7b6f4a0af1ba5f",
+    "reason": "REQ-406 adds advertiser registration: its model, service and website pages"
   },
-  "source_parent_sha": "2df3c07e07e4ed96d842d5c60dacd8a628171ec4",
-  "source_sha256": "ccfa3562136c8417cd9e52f5fac1d2b4fac9387b709445a281d465f68a92a9e6",
+  "source_parent_sha": "ba7e4d9851beb31e281434035fa2c77c8b4819b9",
+  "source_sha256": "b3c4cb59afc914525c5658a3bb238bd1b00d2fb1c98858b1f71d9bc2484451ed",
   "version": 3
 }

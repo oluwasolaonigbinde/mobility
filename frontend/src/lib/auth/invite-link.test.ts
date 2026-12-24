@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 type Links = typeof import("./invite-link");
 const pages = [
   ["advertiserInviteLink", "/advertiser-invite"],
+  ["registrationLink", "/register/password"],
   ["passwordResetLink", "/reset-password"],
   ["driverAccountSetupLink", "/driver-account-setup"],
 ] as const;

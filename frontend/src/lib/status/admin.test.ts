@@ -110,6 +110,9 @@ it.each([
   "advertiser.campaign_zone.created",
   "advertiser.complaint.created",
   "advertiser.login_invite.sent",
+  "advertiser.registration.completed",
+  "advertiser.registration.requested",
+  "advertiser_organization.created",
   "auth.driver_application.created",
   "auth.login.succeeded",
   "auth.password_reset.requested",
@@ -212,4 +215,8 @@ it("keeps internal steps off a record's activity, but in the full log", () => {
     "Payment confirmation checked",
   );
   expect(knownActivity("billing.receipt.reversed")).toBe("Payment reversed");
+});
+
+it("shows plain words for an activity it doesn't know, never the code", () => {
+  expect(adminActivity("something.new")).toBe("Activity recorded");
 });

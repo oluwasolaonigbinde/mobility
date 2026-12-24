@@ -37,10 +37,10 @@ export function Hero() {
 
           <div className="mt-8 flex flex-wrap items-center gap-4">
             <a
-              href={ROUTES.campaignEnquiry}
+              href={ROUTES.registerCompany}
               className="font-terrax-display bg-terrax-ink text-terrax-card hover:bg-terrax-deep inline-flex items-center gap-2 rounded-full px-7 py-3.5 text-sm font-extrabold transition-colors"
             >
-              {CTA.campaign}
+              {CTA.register}
               <Icon name="arrowRight" className="size-4" />
             </a>
             <a

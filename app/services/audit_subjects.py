@@ -11,6 +11,8 @@ ACTOR_ONLY_TYPES = frozenset(
     {
         "advertiser_organization",
         "advertiser_organization_notification_preference",
+        # No user exists yet; its completion event names the new user as actor.
+        "advertiser_registration",
         "budget_campaign_transition",
         "budget_policy_evaluation",
         "campaign_cancellation",

@@ -69,6 +69,9 @@ PUBLIC_ROUTES = frozenset(
         ("POST", "/api/v1/auth/password-reset/request"),
         ("POST", "/api/v1/auth/password-reset/complete"),
         ("POST", "/api/v1/auth/advertiser-invite/complete"),
+        # REQ-406: every email gets the same answer; finishing needs the emailed token.
+        ("POST", "/api/v1/auth/register-advertiser"),
+        ("POST", "/api/v1/auth/advertiser-registration/complete"),
         ("POST", "/api/v1/auth/driver-onboarding-access/request"),
         ("POST", "/api/v1/auth/driver-account-setup/complete"),
         ("POST", "/api/v1/auth/register-driver"),

@@ -10,6 +10,7 @@ afterEach(() => {
 it.each([
   "/apply?step=details#application_access_token=secret",
   "/advertiser-invite#token=secret",
+  "/register/password#token=secret",
   "/reset-password#token=secret",
   "/driver-account-setup#token=secret",
 ])("removes the secret from %s before monitoring initializes", async (url) => {

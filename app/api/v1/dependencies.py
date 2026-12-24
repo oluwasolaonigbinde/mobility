@@ -72,6 +72,17 @@ RegistrationRateLimiterDependency = Annotated[
 ]
 
 
+def get_advertiser_registration_rate_limiter(
+    settings: SettingsDependency,
+) -> RegistrationRateLimiter:
+    return build_registration_rate_limiter(settings, "advertiser-registration")
+
+
+AdvertiserRegistrationRateLimiterDependency = Annotated[
+    RegistrationRateLimiter, Depends(get_advertiser_registration_rate_limiter)
+]
+
+
 def get_trip_enqueuer(settings: SettingsDependency) -> TripProcessingEnqueuer:
     return build_trip_enqueuer(settings)
 

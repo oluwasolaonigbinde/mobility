@@ -155,14 +155,14 @@ def _canonical_payload(payload: dict[str, Any]) -> dict[str, Any]:
 
 def notification_dedupe_fingerprint(
     *,
-    recipient_user_id: UUID,
+    recipient_user_id: UUID | None,
     type_key: NotificationType,
     template_version: str,
     channel: NotificationChannel,
     payload: dict[str, Any],
 ) -> str:
     document = {
-        "recipient_user_id": str(recipient_user_id),
+        "recipient_user_id": str(recipient_user_id) if recipient_user_id else None,
         "type_key": type_key.value,
         "template_version": template_version,
         "channel": channel.value,
@@ -192,7 +192,7 @@ def _not_found() -> AppError:
 async def create_notification(
     session: AsyncSession,
     *,
-    recipient_user_id: UUID,
+    recipient_user_id: UUID | None,
     type_key: NotificationType,
     payload: dict[str, Any],
     dedupe_key: str | None,
@@ -201,6 +201,8 @@ async def create_notification(
     staff_department: str | None = None,
 ) -> Notification:
     """Persist one logical recipient/channel delivery in the caller's transaction.
+
+    Only an advertiser registration's email has no recipient user (REQ-406).
 
     `staff_department` marks a staff notice with the department it belongs to
     (or ALL_STAFF); it is rechecked whenever the notice is listed, counted or

@@ -144,7 +144,7 @@ These capabilities work end to end with test data and local stand-in services
 payment and payout outcomes). They are ready for acceptance testing but are not
 live:
 
-- Operator-led advertiser onboarding, company profile and single sign-in.
+- Advertiser self-registration or a staff invite, company profile and single sign-in.
 - Custom quotation, exact-terms acceptance, expedited-production waiver,
   funding and credit authority, budget evaluation, cancellation and
   settlement records.
@@ -231,10 +231,9 @@ training and handover.
 
 ### 4.1 Account and company
 
-- **A-01** Advertiser accounts must be created by an administrator together
-  with the advertiser company; there is no public advertiser sign-up.
-  **Implemented.** Whether a public or enquiry-led front door is wanted is an
-  **Owner decision** (G-31).
+- **A-01** An advertiser registers their company on the public website and
+  finishes from an emailed link, or staff add the company and send a login
+  invite (D228). **Implemented.**
 - **A-02** An advertiser created by an administrator must change the
   temporary password at first sign-in before using the dashboard.
   **Implemented.**
@@ -566,8 +565,8 @@ training and handover.
   queues; complete coverage across every operator screen is **Not
   confirmed**.
 - **O-03** An administrator can create advertiser users with their company,
-  drivers and vehicles (operator-led onboarding remains available alongside
-  public driver applications), and view an advertiser company profile.
+  drivers and vehicles (alongside public advertiser registration and driver
+  applications), and view an advertiser company profile.
   **Implemented.**
 
 ### 6.2 Driver application review
@@ -1154,7 +1153,7 @@ numbers (G-03, G-04, G-07, G-13) are intentionally left unassigned.
 | ID | Decision needed | Current product behaviour |
 | --- | --- | --- |
 | G-30 | Canonical presentation of the Cardvert name across platform and driver app, legal-entity presentation, pilot-city wording, locale and spelling | "Cardvert" is used both for the platform and the driver app |
-| G-31 | Advertiser front door: operator-led, enquiry-led or self-service | Operator-led; no public advertiser sign-up |
+| G-31 | Advertiser front door: operator-led, enquiry-led or self-service | Self-service registration, with staff able to add a company (D228) |
 | G-32 | Deliver target-area coverage to advertisers, or remove/relabel any "measured" promise | Coverage is not shown in advertiser reports |
 | G-33 | Campaign and assignment completion operating model, including physical removal logistics | No completion action; closeout is read-only |
 | G-34 | Whether driver payouts, Terrax delivery cost and fraud signals appear on advertiser surfaces, and with what explanation | Driver payout totals appear in advertiser views |
@@ -1223,7 +1222,7 @@ external prerequisite register. It is for reviewers; it adds no requirements.
 | --- | --- |
 | Scope baseline | D11 (proposal baseline) as superseded by D18–D20 |
 | Pilot shape and naming | D18, D19, D20; Q29, Q30, Q33 |
-| Operator-led advertisers, driver self-registration | D1, Q13 |
+| Advertiser and driver self-registration | D228, Q13 |
 | Quotation, payment timing, methods, VAT | Q1, Q2, Q3, Q14, Q28 |
 | Campaign approval, changes, activation, installation, artwork | Q6, Q9, Q15, Q16, Q17, Q18 |
 | Matching and offers | Q7, Q8, Q19, Q20 |
@@ -1287,7 +1286,7 @@ external prerequisite register. It is for reviewers; it adds no requirements.
 | Payouts | Working decisions: seven-day wait for all, manual transfers | Clean earnings join the next weekly batch; flagged earnings held; automated provider transfers (Q22, Q27) |
 | Pilot | Working decisions: Lagos, 15–25 vehicles, name "Vantage" | Abuja, 10 vehicles, 5 advertisers, 3 months; Cardvert (D18) |
 | Retargeting | Working decisions: no direct platform push | Aggregate geographic/time/context activation allowed when gated inputs exist (D20) |
-| Public advertiser sign-up | Proposal lists advertiser registration | Operator-led (D1); front door left as owner decision |
+| Public advertiser sign-up | Proposal lists advertiser registration | Built: advertisers register themselves (D228) |
 | Estimate label | Methodology contract: "Modelled potential contacts" | Screen uses "Estimated ad exposure"; downloads keep the contract label; final labels need method approval |
 
 ## Appendix B — Screen index

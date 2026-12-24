@@ -5,7 +5,11 @@ import { renderToString } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const completePasswordResetAction = vi.hoisted(() => vi.fn());
-vi.mock("./actions", () => ({ completePasswordResetAction }));
+vi.mock("./actions", () => ({
+  completePasswordResetAction,
+  completeAdvertiserInviteAction: vi.fn(),
+  completeRegistrationAction: vi.fn(),
+}));
 
 // REQ-316 F8: reset links carry the token in the fragment, captured on the client, so each
 // test opens the page at a URL and loads fresh page-memory state.

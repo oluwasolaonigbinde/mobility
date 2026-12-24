@@ -1,11 +1,12 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Request, Response
+from fastapi import APIRouter, BackgroundTasks, Depends, Request, Response
 from starlette import status
 
 from app.adapters.crypto import EnvelopeCryptoProvider
 from app.api.v1.dependencies import (
+    AdvertiserRegistrationRateLimiterDependency,
     BankAdapterDependency,
     CurrentUserDependency,
     RateLimiterDependency,
@@ -18,7 +19,12 @@ from app.api.v1.dependencies import (
 )
 from app.core.config import Settings
 from app.core.errors import AppError
-from app.core.rate_limit import login_client_ip, registration_client_ip
+from app.core.outbox_enqueue import enqueue_outbox_jobs
+from app.core.rate_limit import (
+    RegistrationRateLimiter,
+    login_client_ip,
+    registration_client_ip,
+)
 from app.schemas.auth import (
     ChangePasswordRequest,
     LoginRequest,
@@ -49,12 +55,18 @@ from app.schemas.driver_onboarding import (
     PersonPayeeSubmissionCreate,
     VehicleStageRead,
 )
+from app.schemas.organizations import AdvertiserRegistrationCreate
 from app.services.account_recovery import (
     PASSWORD_RESET_RESPONSE,
     complete_password_reset,
     request_password_reset,
 )
 from app.services.advertiser_invites import complete_login_invite
+from app.services.advertiser_registrations import (
+    REGISTRATION_RESPONSE,
+    complete_advertiser_registration,
+    request_advertiser_registration,
+)
 from app.services.audit import create_audit_event
 from app.services.auth import (
     AuthCommandError,
@@ -198,14 +210,17 @@ def _vehicle_stage_response(view: VehicleStageView) -> VehicleStageRead:
     )
 
 
-async def reserve_driver_registration(
+async def reserve_registration(
     *,
     session: SessionDependency,
-    limiter: RegistrationRateLimiterDependency,
+    limiter: RegistrationRateLimiter,
     request: Request,
     settings: Settings,
     email: str,
+    audit_action: str,
+    refusal: str,
 ) -> None:
+    """Count one public sign-up attempt, refusing when over a limit or the limiter is down."""
     decision = await limiter.reserve(registration_client_ip(request, settings), email)
     if decision.storage_available is False:
         raise AppError(
@@ -219,7 +234,7 @@ async def reserve_driver_registration(
             await create_audit_event(
                 session,
                 actor_user_id=None,
-                action="auth.driver_registration.rate_limited",
+                action=audit_action,
                 entity_type="authentication",
                 entity_id=None,
                 metadata={
@@ -230,46 +245,7 @@ async def reserve_driver_registration(
             await session.commit()
         raise AppError(
             "RATE_LIMITED",
-            "Too many applications",
-            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-            details={"retry_after_seconds": decision.retry_after_seconds},
-            headers={"Retry-After": str(max(decision.retry_after_seconds, 1))},
-        )
-
-
-async def reserve_onboarding_access_request(
-    *,
-    session: SessionDependency,
-    limiter: RegistrationRateLimiterDependency,
-    request: Request,
-    settings: Settings,
-    email: str,
-) -> None:
-    decision = await limiter.reserve(registration_client_ip(request, settings), email)
-    if decision.storage_available is False:
-        raise AppError(
-            "RATE_LIMIT_UNAVAILABLE",
-            "Application service is temporarily unavailable",
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            headers={"Retry-After": str(max(decision.retry_after_seconds, 1))},
-        )
-    if not decision.allowed:
-        if decision.newly_blocked:
-            await create_audit_event(
-                session,
-                actor_user_id=None,
-                action="auth.driver_onboarding_access.rate_limited",
-                entity_type="authentication",
-                entity_id=None,
-                metadata={
-                    "bucket": decision.bucket,
-                    "retry_after_seconds": decision.retry_after_seconds,
-                },
-            )
-            await session.commit()
-        raise AppError(
-            "RATE_LIMITED",
-            "Too many access requests",
+            refusal,
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
             details={"retry_after_seconds": decision.retry_after_seconds},
             headers={"Retry-After": str(max(decision.retry_after_seconds, 1))},
@@ -332,6 +308,59 @@ async def advertiser_invite_complete(
     )
     await session.commit()
     return PasswordResetResponse(message="Your login is ready. Sign in with your new password.")
+
+
+@router.post(
+    "/register-advertiser",
+    response_model=PasswordResetResponse,
+    status_code=status.HTTP_202_ACCEPTED,
+    summary="Register an advertiser company",
+    description=(
+        "Email a link to finish registering. The answer is the same for every email address, "
+        "and no user or company exists until the link is used."
+    ),
+)
+async def register_advertiser(
+    payload: AdvertiserRegistrationCreate,
+    session: SessionDependency,
+    settings: SettingsDependency,
+    request: Request,
+    limiter: AdvertiserRegistrationRateLimiterDependency,
+    background: BackgroundTasks,
+) -> PasswordResetResponse:
+    await reserve_registration(
+        session=session,
+        limiter=limiter,
+        request=request,
+        settings=settings,
+        email=payload.email,
+        audit_action="advertiser.registration.rate_limited",
+        refusal="Too many registrations",
+    )
+    await request_advertiser_registration(session, payload=payload, settings=settings)
+    # Every address leaves a queue hint, a dead one when nothing was kept. Sent after
+    # the answer, so a slow queue cannot show which emails are known.
+    hints = session.info.pop("outbox_jobs", set())
+    await session.commit()
+    background.add_task(enqueue_outbox_jobs, settings, hints)
+    return PasswordResetResponse(message=REGISTRATION_RESPONSE)
+
+
+@router.post(
+    "/advertiser-registration/complete",
+    response_model=PasswordResetResponse,
+    summary="Finish registering an advertiser company",
+)
+async def advertiser_registration_complete(
+    payload: PasswordResetComplete,
+    session: SessionDependency,
+    settings: SettingsDependency,
+) -> PasswordResetResponse:
+    await complete_advertiser_registration(
+        session, token=payload.token, new_password=payload.new_password, settings=settings
+    )
+    await session.commit()
+    return PasswordResetResponse(message="Your company is registered. Sign in with your password.")
 
 
 @router.post(
@@ -424,12 +453,14 @@ async def register_driver(
     from app.services.email_availability import APPLICATION_UNAVAILABLE, require_email
 
     require_email(settings, APPLICATION_UNAVAILABLE)
-    await reserve_driver_registration(
+    await reserve_registration(
         session=session,
         limiter=limiter,
         request=request,
         settings=settings,
         email=payload.email,
+        audit_action="auth.driver_registration.rate_limited",
+        refusal="Too many applications",
     )
     result = await submit_driver_application(session, payload)
     if result.application is not None:
@@ -471,12 +502,14 @@ async def request_driver_onboarding_access(
     from app.services.email_availability import APPLICATION_LINK_UNAVAILABLE, require_email
 
     require_email(settings, APPLICATION_LINK_UNAVAILABLE)
-    await reserve_onboarding_access_request(
+    await reserve_registration(
         session=session,
         limiter=limiter,
         request=request,
         settings=settings,
         email=payload.email,
+        audit_action="auth.driver_onboarding_access.rate_limited",
+        refusal="Too many access requests",
     )
     access = await renew_driver_application_access(
         session,

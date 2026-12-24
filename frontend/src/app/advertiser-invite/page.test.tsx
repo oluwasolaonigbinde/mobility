@@ -1,11 +1,13 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { renderToString } from "react-dom/server";
 import { beforeEach, expect, it, vi } from "vitest";
 
 const complete = vi.hoisted(() => vi.fn());
 vi.mock("../reset-password/actions", () => ({
   completeAdvertiserInviteAction: complete,
   completePasswordResetAction: vi.fn(),
+  completeRegistrationAction: vi.fn(),
 }));
 import Page from "./page";
 
@@ -39,4 +41,17 @@ it("gives an expired or used invite a plain staff recovery message", async () =>
   await userEvent.click(await screen.findByRole("button", { name: "Set password" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("Ask Terrax Media for a new invite");
   expect(screen.queryByRole("link", { name: "Send a new link" })).toBeNull();
+});
+
+it("says it is opening the invite until the link has been read", () => {
+  expect(renderToString(<Page />)).toContain("Opening your invite…");
+});
+
+it("says who to ask when the invite link is incomplete", async () => {
+  window.history.replaceState(null, "", "/advertiser-invite#token=");
+  render(<Page />);
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "This invite link is incomplete. Ask Terrax Media for a new invite.",
+  );
+  expect(screen.queryByLabelText("New password")).toBeNull();
 });

@@ -33,6 +33,10 @@ from app.services.trip_evidence import manifest_root
 
 AUDITED = {
     ("POST", "/api/v1/auth/advertiser-invite/complete"): "advertiser.login_invite.completed",
+    ("POST", "/api/v1/auth/register-advertiser"): "advertiser.registration.requested",
+    ("POST", "/api/v1/auth/advertiser-registration/complete"): (
+        "advertiser.registration.completed"
+    ),
     (
         "POST",
         "/api/v1/admin/advertiser-organizations/{organization_id}/login-invite",

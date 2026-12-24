@@ -4509,6 +4509,46 @@
         "title": "AdvertiserQuoteRequestRead",
         "type": "object"
       },
+      "AdvertiserRegistrationCreate": {
+        "additionalProperties": false,
+        "description": "What a visitor gives to register their company (REQ-406).",
+        "properties": {
+          "company_name": {
+            "maxLength": 255,
+            "minLength": 1,
+            "pattern": "^[^\\x00-\\x1f\\x7f]+$",
+            "title": "Company Name",
+            "type": "string"
+          },
+          "contact_name": {
+            "maxLength": 255,
+            "minLength": 1,
+            "pattern": "^[^\\x00-\\x1f\\x7f]+$",
+            "title": "Contact Name",
+            "type": "string"
+          },
+          "email": {
+            "maxLength": 254,
+            "pattern": "^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)+$",
+            "title": "Email",
+            "type": "string"
+          },
+          "phone": {
+            "maxLength": 32,
+            "pattern": "^\\+?([ ()./-]*[0-9]){7,15}$",
+            "title": "Phone",
+            "type": "string"
+          }
+        },
+        "required": [
+          "company_name",
+          "contact_name",
+          "email",
+          "phone"
+        ],
+        "title": "AdvertiserRegistrationCreate",
+        "type": "object"
+      },
       "AnalyticsRecomputeRequest": {
         "additionalProperties": false,
         "properties": {
@@ -10258,6 +10298,14 @@
             "title": "Id",
             "type": "string"
           },
+          "joined": {
+            "enum": [
+              "registered_online",
+              "added_by_staff"
+            ],
+            "title": "Joined",
+            "type": "string"
+          },
           "login": {
             "$ref": "#/components/schemas/CompanyLoginRead"
           },
@@ -10292,6 +10340,7 @@
           "name",
           "status",
           "created_at",
+          "joined",
           "login",
           "campaigns",
           "owing",
@@ -17844,6 +17893,7 @@
           "payout_released",
           "password_reset_requested",
           "advertiser_login_invite",
+          "advertiser_registration",
           "driver_onboarding_access_requested",
           "driver_account_setup_requested",
           "fraud_hold_raised",
@@ -38122,6 +38172,47 @@
         ]
       }
     },
+    "/api/v1/auth/advertiser-registration/complete": {
+      "post": {
+        "operationId": "advertiser_registration_complete_api_v1_auth_advertiser_registration_complete_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasswordResetComplete"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasswordResetResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request validation failed"
+          }
+        },
+        "summary": "Finish registering an advertiser company",
+        "tags": [
+          "Auth"
+        ]
+      }
+    },
     "/api/v1/auth/change-password": {
       "post": {
         "operationId": "change_password_api_v1_auth_change_password_post",
@@ -38792,6 +38883,48 @@
           }
         ],
         "summary": "Refresh an active session",
+        "tags": [
+          "Auth"
+        ]
+      }
+    },
+    "/api/v1/auth/register-advertiser": {
+      "post": {
+        "description": "Email a link to finish registering. The answer is the same for every email address, and no user or company exists until the link is used.",
+        "operationId": "register_advertiser_api_v1_auth_register_advertiser_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdvertiserRegistrationCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasswordResetResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request validation failed"
+          }
+        },
+        "summary": "Register an advertiser company",
         "tags": [
           "Auth"
         ]

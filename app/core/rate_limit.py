@@ -1,7 +1,9 @@
+import hashlib
+import hmac
 import ipaddress
 import logging
 from dataclasses import dataclass
-from typing import Protocol
+from typing import Literal, Protocol
 
 from fastapi import Request
 from redis.asyncio import Redis
@@ -241,7 +243,7 @@ for i = 1, 2 do
       redis.call('EXPIRE', KEYS[i], ttls[i])
       ttl = ttls[i]
     end
-    local marker = 'ratelimit:driver-registration:notify:' .. KEYS[i]
+    local marker = 'ratelimit:' .. ARGV[5] .. ':notify:' .. KEYS[i]
     local notified = redis.call('SET', marker, '1', 'NX', 'EX', math.max(ttl, 1))
     return {0, i, ttl, notified and 1 or 0}
   end
@@ -254,16 +256,35 @@ return {1, 0, 0, 0}
 """
 
 
+RegistrationKeySpace = Literal["driver-registration", "advertiser-registration"]
+
+
 class RedisRegistrationRateLimiter:
-    def __init__(self, redis: Redis, settings: Settings) -> None:
+    """The public sign-up limits, counted apart for drivers and advertisers."""
+
+    def __init__(
+        self,
+        redis: Redis,
+        settings: Settings,
+        key_space: RegistrationKeySpace = "driver-registration",
+    ) -> None:
         self.redis = redis
         self.settings = settings
+        self.key_space = key_space
         self.reserve_script = redis.register_script(RESERVE_REGISTRATION_ATTEMPT)
 
     def keys(self, ip: str, email: str) -> list[str]:
+        address = normalize_email(email)
+        if self.key_space == "advertiser-registration":
+            # Redis keeps its keys on disk; an address that never registers must not stay there.
+            address = hmac.new(
+                self.settings.jwt_secret_key.encode(),
+                f"{self.key_space}:{address}".encode(),
+                hashlib.sha256,
+            ).hexdigest()
         return [
-            f"ratelimit:driver-registration:ip:{ip}",
-            f"ratelimit:driver-registration:email:{normalize_email(email)}",
+            f"ratelimit:{self.key_space}:ip:{ip}",
+            f"ratelimit:{self.key_space}:email:{address}",
         ]
 
     async def reserve(self, ip: str, email: str) -> RateLimitDecision:
@@ -275,6 +296,7 @@ class RedisRegistrationRateLimiter:
                     self.settings.driver_registration_rate_limit_ip_window_seconds,
                     self.settings.driver_registration_rate_limit_email_max_attempts,
                     self.settings.driver_registration_rate_limit_email_window_seconds,
+                    self.key_space,
                 ],
             )
             if not isinstance(raw, (list, tuple)) or len(raw) != 4:
@@ -294,7 +316,7 @@ class RedisRegistrationRateLimiter:
                 newly_blocked=values[3] == 1,
             )
         except (RedisError, TypeError, ValueError) as exc:
-            logger.warning("Driver registration rate limiter unavailable: %s", exc)
+            logger.warning("Registration rate limiter unavailable: %s", type(exc).__name__)
             return RateLimitDecision(
                 allowed=False,
                 bucket="storage",
@@ -370,14 +392,17 @@ def build_login_rate_limiter(settings: Settings) -> LoginRateLimiter:
     return limiter
 
 
-_registration_limiters: dict[tuple[str, int, int, int, int], RegistrationRateLimiter] = {}
+_registration_limiters: dict[tuple[str, str, int, int, int, int], RegistrationRateLimiter] = {}
 
 
-def build_registration_rate_limiter(settings: Settings) -> RegistrationRateLimiter:
+def build_registration_rate_limiter(
+    settings: Settings, key_space: RegistrationKeySpace = "driver-registration"
+) -> RegistrationRateLimiter:
     if not settings.redis_url:
         return FailClosedRegistrationRateLimiter()
     key = (
         settings.redis_url,
+        key_space,
         settings.driver_registration_rate_limit_ip_max_attempts,
         settings.driver_registration_rate_limit_ip_window_seconds,
         settings.driver_registration_rate_limit_email_max_attempts,
@@ -390,9 +415,9 @@ def build_registration_rate_limiter(settings: Settings) -> RegistrationRateLimit
         redis = Redis.from_url(
             settings.redis_url, decode_responses=True, socket_connect_timeout=2, socket_timeout=2
         )
-        limiter = RedisRegistrationRateLimiter(redis, settings)
+        limiter = RedisRegistrationRateLimiter(redis, settings, key_space)
     except (RedisError, TypeError, ValueError) as exc:
-        logger.warning("Driver registration rate limiter configuration unavailable: %s", exc)
+        logger.warning("Registration rate limiter configuration unavailable: %s", exc)
         return FailClosedRegistrationRateLimiter()
     _registration_limiters[key] = limiter
     return limiter

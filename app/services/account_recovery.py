@@ -52,6 +52,14 @@ async def _acquire_rate_limit_locks(
         await session.execute(select(func.pg_advisory_xact_lock(lock_key)))
 
 
+def signed_token(row_id: UUID, message: str, settings: Settings) -> str:
+    """`<row id>.<signature>`: a one-time link's token, of which only the hash is stored."""
+    signature = hmac.new(
+        settings.jwt_secret_key.encode(), message.encode(), hashlib.sha256
+    ).digest()
+    return f"{row_id}.{base64.urlsafe_b64encode(signature).decode().rstrip('=')}"
+
+
 def _reset_token_value(row: PasswordResetToken, user: User, settings: Settings) -> str:
     expires = int(_utc(row.expires_at).timestamp())
     payload = f"{row.id}:{user.id}:{row.session_version}:{expires}"
@@ -59,13 +67,7 @@ def _reset_token_value(row: PasswordResetToken, user: User, settings: Settings) 
     if row.purpose == "advertiser_invite":
         purpose = "advertiser-invite:v1"
         payload += f":{row.organization_id}"
-    signature = hmac.new(
-        settings.jwt_secret_key.encode(),
-        f"{purpose}:{payload}".encode(),
-        hashlib.sha256,
-    ).digest()
-    encoded = base64.urlsafe_b64encode(signature).decode().rstrip("=")
-    return f"{row.id}.{encoded}"
+    return signed_token(row.id, f"{purpose}:{payload}", settings)
 
 
 def _utc(value: datetime) -> datetime:
