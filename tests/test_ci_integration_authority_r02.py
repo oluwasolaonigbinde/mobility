@@ -189,7 +189,7 @@ def test_backend_job_starts_real_minio_and_clamav(workflow: dict) -> None:
 def test_e2e_stack_uses_only_explicit_synthetic_disclosure_authority(workflow: dict) -> None:
     boot_step = next(
         step
-        for step in workflow["jobs"]["e2e"]["steps"]
+        for step in workflow["jobs"]["e2e_browsers"]["steps"]
         if step.get("name") == "Boot backend (api + PostGIS + Redis)"
     )
 
@@ -232,15 +232,13 @@ def test_backend_job_limits_browser_dependencies_to_the_owning_shard(workflow: d
     }
     assert setup_node["if"] == browser_condition
     for command in (
-        "sudo apt-get update && sudo apt-get install --yes jq",
         "npm ci",
         "npx playwright install --with-deps chromium",
     ):
         matching_steps = [step for step in steps if step.get("run") == command]
         assert matching_steps, f"backend job does not provision {command!r}"
-        if command.startswith(("npm", "npx")):
-            assert matching_steps[0].get("working-directory") == "frontend"
-            assert matching_steps[0].get("if") == browser_condition
+        assert matching_steps[0].get("working-directory") == "frontend"
+        assert matching_steps[0].get("if") == browser_condition
 
     plan = next(step for step in steps if step.get("id") == "shard_plan")
     assert 'grep -Fxq -e "tests/test_storage_csp_origin.py"' in plan["run"]
@@ -253,12 +251,13 @@ def test_backend_job_limits_browser_dependencies_to_the_owning_shard(workflow: d
 @pytest.mark.parametrize(
     "job_name",
     (
+        "scope",
         "backend_static",
         "backend_tests",
         "backend",
         "quality",
         "coverage",
-        "e2e",
+        "e2e_browsers",
         "r59_real_stack",
         "driver_app",
         "android_apk",
@@ -286,10 +285,12 @@ def test_every_job_binds_evidence_to_the_candidate_sha(workflow: dict, job_name:
 
 
 def test_e2e_uploads_diagnostics_after_failure_or_cancellation(workflow: dict) -> None:
-    steps = workflow["jobs"]["e2e"]["steps"]
+    steps = workflow["jobs"]["e2e_browsers"]["steps"]
     run = next(step for step in steps if step.get("name", "").startswith("Run e2e"))
     upload = next(
-        step for step in steps if step.get("with", {}).get("name") == "playwright-report"
+        step
+        for step in steps
+        if step.get("with", {}).get("name", "").startswith("playwright-report")
     )
     assert run["id"] == "e2e"
     assert steps.index(run) < steps.index(upload)
@@ -297,55 +298,190 @@ def test_e2e_uploads_diagnostics_after_failure_or_cancellation(workflow: dict) -
         "${{ always() && (steps.e2e.outcome == 'failure' || steps.e2e.outcome == 'cancelled') }}"
     )
     assert upload["with"] == {
-        "name": "playwright-report",
+        "name": "playwright-report-${{ matrix.project }}",
         "path": "frontend/test-results",
         "retention-days": 7,
     }
 
 
-def test_backend_matrix_is_ten_disjoint_fail_complete_shards(workflow: dict) -> None:
+def test_backend_matrix_covers_every_shard_exactly_once(workflow: dict) -> None:
     job = workflow["jobs"]["backend_tests"]
+    per_runner, shard_count = int(job["env"]["SHARDS_PER_RUNNER"]), int(job["env"]["SHARD_COUNT"])
 
     assert job["strategy"]["fail-fast"] is False
-    assert job["strategy"]["matrix"]["shard"] == list(range(10))
-    run = "\n".join(str(step.get("run", "")) for step in job["steps"])
-    assert "scripts/pytest_shard.py plan" in run
-    assert "--shard-count 10" in run
-    assert (
-        'coverage run -m pytest --junitxml="$shard_dir/execution.xml" -- "${shard_files[@]}"' in run
-    )
-    assert "mapfile -t shard_files" in run
+    runners = job["strategy"]["matrix"]["runner"]
+    assert runners == list(range(len(runners)))
+    assert job["env"]["RUNNER_INDEX"] == "${{ matrix.runner }}"
+    assert len(runners) * per_runner == shard_count
+    plan = next(step for step in job["steps"] if step.get("id") == "shard_plan")["run"]
+    assert "scripts/pytest_shard.py plan" in plan
+    assert "first=$((RUNNER_INDEX * SHARDS_PER_RUNNER))" in plan
+    assert '--shard-count "$SHARD_COUNT"' in plan
+    combine = "\n".join(step.get("run", "") for step in workflow["jobs"]["backend"]["steps"])
+    assert f"--shard-count {shard_count} " in combine
     upload = next(step for step in job["steps"] if step.get("uses") == "actions/upload-artifact@v4")
     assert upload["with"]["include-hidden-files"] is True
 
 
-def test_named_backend_gate_fails_closed_on_any_prerequisite(workflow: dict) -> None:
-    job = workflow["jobs"]["backend"]
+def _shard_step(workflow: dict) -> str:
+    return next(
+        step["run"]
+        for step in workflow["jobs"]["backend_tests"]["steps"]
+        if step.get("name") == "Run authoritative backend shards"
+    )
 
-    assert job["name"] == "backend lint · tests"
+
+def _run_shard_step(
+    workflow: dict, tmp_path: Path, *, failing: str = "", empty: str = ""
+) -> tuple[int, str, list[str]]:
+    """Run the real step with stand-ins for `coverage` and the finalize command."""
+    job_env = workflow["jobs"]["backend_tests"]["env"]
+    for shard in ("3", "4", "5"):
+        directory = tmp_path / f"coverage/shard-{shard}"
+        directory.mkdir(parents=True)
+        targets = "" if shard == empty else f"tests/test_{shard}.py::test one\n"
+        (directory / "targets.txt").write_text(targets)
+    binaries = tmp_path / "bin"
+    binaries.mkdir()
+    (binaries / "coverage").write_text(
+        "#!/usr/bin/env bash\n"
+        'echo "$COVERAGE_FILE $TEST_DATABASE_URL $REDIS_URL $RATE_LIMIT_TEST_REDIS_URL'
+        ' $ARQ_TEST_REDIS_URL ${*: -1}" >> calls.txt\n'
+        '[[ "$COVERAGE_FILE" != *".$FAILING" ]]\n'
+    )
+    (binaries / "python").write_text("#!/usr/bin/env bash\nexit 0\n")
+    for binary in binaries.iterdir():
+        binary.chmod(0o755)
+    names = ("TEST_DATABASE_URL", "REDIS_URL", "RATE_LIMIT_TEST_REDIS_URL", "ARQ_TEST_REDIS_URL")
+    result = subprocess.run(
+        ["bash", "-e", "-c", _shard_step(workflow)],
+        cwd=tmp_path,
+        env={
+            **{name: job_env[name] for name in names},
+            "SHARDS_PER_RUNNER": job_env["SHARDS_PER_RUNNER"],
+            "RUNNER_INDEX": "1",
+            "RUNNER_TEMP": str(tmp_path),
+            "FAILING": failing or "none",
+            "PATH": f"{binaries}:{os.environ['PATH']}",
+        },
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    calls = sorted((tmp_path / "calls.txt").read_text().split("\n"))
+    return result.returncode, result.stdout, calls
+
+
+def test_shards_on_one_runner_share_no_database_or_redis_keyspace(
+    workflow: dict, tmp_path: Path
+) -> None:
+    code, output, calls = _run_shard_step(workflow, tmp_path)
+    assert code == 0, output
+    rows = [call.split(" ", 5) for call in calls if call]
+    assert [row[0] for row in rows] == [f"coverage/shard-{n}/.coverage.{n}" for n in (3, 4, 5)]
+    assert [row[5] for row in rows] == [f"tests/test_{n}.py::test one" for n in (3, 4, 5)]
+    assert len({row[1] for row in rows}) == 3
+    redis = [url for row in rows for url in row[2:5]]
+    assert len(set(redis)) == len(redis)
+    assert all(0 <= int(url.rsplit("/", 1)[1]) < 16 for url in redis)
+    assert "coverage run -m pytest --junitxml=" in _shard_step(workflow)
+
+
+@pytest.mark.parametrize("problem", ({"failing": "4"}, {"empty": "5"}, {"failing": "3"}))
+def test_one_failed_or_empty_shard_fails_its_runner(
+    workflow: dict, tmp_path: Path, problem: dict
+) -> None:
+    code, output, _ = _run_shard_step(workflow, tmp_path, **problem)
+    assert code == 1
+    assert output.count("FAILED") == 1 and output.count("passed") == 2
+
+
+@pytest.mark.parametrize(
+    ("job_name", "results"),
+    (
+        ("backend", {"STATIC_RESULT": "backend_static", "TESTS_RESULT": "backend_tests"}),
+        ("coverage", {"BACKEND_RESULT": "backend", "QUALITY_RESULT": "quality"}),
+        ("e2e", {"E2E_RESULT": "e2e_browsers"}),
+    ),
+)
+def test_gates_run_always_and_fail_closed_on_any_prerequisite(
+    workflow: dict, job_name: str, results: dict[str, str]
+) -> None:
+    job = workflow["jobs"][job_name]
+    gate = job["steps"][0]
     assert job["if"] == "${{ always() }}"
-    assert set(job["needs"]) == {"backend_static", "backend_tests"}
-    first_step = job["steps"][0]
-    assert first_step["name"] == "Require every backend prerequisite"
-    assert first_step["env"] == {
-        "STATIC_RESULT": "${{ needs.backend_static.result }}",
-        "TESTS_RESULT": "${{ needs.backend_tests.result }}",
+    assert set(job["needs"]) == {"scope", *results.values()}
+    expected = next(name for name in gate["env"] if name.endswith("_EXPECTED"))
+    skippable = expected.replace("_EXPECTED", "_RESULT")
+    assert gate["env"] == {
+        **{name: f"${{{{ needs.{needed}.result }}}}" for name, needed in results.items()},
+        expected: "${{ needs.scope.outputs.reuse_run != '' && 'skipped' || 'success' }}",
     }
-    assert '!= "success"' in first_step["run"]
+
+    def passes(reuse: bool, **overrides: str) -> bool:
+        wanted = "skipped" if reuse else "success"
+        values = {**dict.fromkeys(results, "success"), skippable: wanted, expected: wanted}
+        environment = {**os.environ, **values, **overrides}
+        return subprocess.run(["bash", "-e", "-c", gate["run"]], env=environment).returncode == 0
+
+    assert passes(reuse=False) and passes(reuse=True)
+    for name in results:
+        for outcome in ("failure", "cancelled", "skipped", ""):
+            assert not passes(reuse=False, **{name: outcome})
+        for outcome in ("failure", "cancelled", ""):
+            assert not passes(reuse=True, **{name: outcome})
+
+
+REUSE_EMPTY = "!cancelled() && needs.scope.outputs.reuse_run == ''"
+
+
+def test_only_a_named_reused_run_can_skip_a_test_job(workflow: dict) -> None:
+    jobs = workflow["jobs"]
+    skippable = {name for name, job in jobs.items() if REUSE_EMPTY in str(job.get("if", ""))}
+    assert skippable == {
+        "backend_tests",
+        "quality",
+        "e2e_browsers",
+        "r59_real_stack",
+        "driver_app",
+        "android_apk",
+    }
+    for name in skippable:
+        # `!cancelled()` replaces the implied success(): a broken reuse check runs everything.
+        assert jobs[name]["if"].startswith("${{ !cancelled() && ")
+        assert jobs[name]["needs"] == ["scope"]
+    assert "if" not in jobs["backend_static"] and "needs" not in jobs["backend_static"]
+    assert "if" not in jobs["scope"] and "needs" not in jobs["scope"]
+
+
+def test_reused_coverage_is_bound_to_the_commit_it_was_measured_on(workflow: dict) -> None:
+    measured = (
+        "${{ needs.scope.outputs.reuse_sha || github.event.pull_request.head.sha || github.sha }}"
+    )
+    backend, coverage = workflow["jobs"]["backend"], workflow["jobs"]["coverage"]
+    assert backend["env"]["MEASURED_SHA"] == measured
+    text_of = "\n".join(step.get("run", "") for step in backend["steps"])
+    assert '--candidate-sha "$MEASURED_SHA"' in text_of
+    assert '"candidate_sha": os.environ["MEASURED_SHA"]' in text_of
+    assert f'--measured-head "{measured}"' in coverage["steps"][-1]["run"]
+    for job in (backend, coverage):
+        assert job["permissions"] == {"contents": "read", "actions": "read"}
 
 
 def test_backend_aggregate_verifies_manifests_before_combining_coverage(workflow: dict) -> None:
     steps = workflow["jobs"]["backend"]["steps"]
     download = next(step for step in steps if step.get("uses") == "actions/download-artifact@v4")
     assert download["with"] == {
-        "pattern": "r17-backend-shard-*",
+        "pattern": "r17-backend-runner-*",
+        "merge-multiple": True,
         "path": "coverage/artifacts/backend",
+        "run-id": "${{ needs.scope.outputs.reuse_run || github.run_id }}",
+        "github-token": "${{ github.token }}",
     }
     combine = next(
         step for step in steps if step.get("name") == "Verify and combine backend coverage shards"
     )["run"]
     assert combine.index("scripts/pytest_shard.py verify") < combine.index("coverage combine")
-    assert "--shard-count 10" in combine
     provenance = next(
         step for step in steps if step.get("name") == "Record backend coverage producer provenance"
     )["run"]
@@ -427,14 +563,19 @@ def test_backend_provisions_caddy_before_authoritative_tests(workflow):
     assert caddy["if"] == "steps.shard_plan.outputs.caddy == 'true'"
 
 
-def test_e2e_and_r59_start_independently(workflow):
-    assert "needs" not in workflow["jobs"]["e2e"]
-    assert "needs" not in workflow["jobs"]["r59_real_stack"]
-    assert set(workflow["jobs"]["coverage"]["needs"]) == {"backend", "quality"}
+def test_e2e_runs_each_viewport_on_its_own_stack_beside_r59(workflow):
+    jobs = workflow["jobs"]
+    assert jobs["e2e_browsers"]["needs"] == jobs["r59_real_stack"]["needs"] == ["scope"]
+    assert jobs["e2e_browsers"]["strategy"] == {
+        "fail-fast": False,
+        "matrix": {"project": ["chromium", "mobile-chrome"]},
+    }
+    run = next(step for step in jobs["e2e_browsers"]["steps"] if step.get("id") == "e2e")
+    assert run["run"] == "npx playwright test --project=${{ matrix.project }}"
 
 
 def test_ordinary_e2e_provisions_its_implicit_minio_dependency(workflow):
-    steps = workflow["jobs"]["e2e"]["steps"]
+    steps = workflow["jobs"]["e2e_browsers"]["steps"]
     run = next(step["run"] for step in steps if step.get("name", "").startswith("Boot backend"))
     assert run.index(MINIO_LOADER) < run.index("docker compose up")
 
@@ -444,12 +585,14 @@ def test_job_timeouts_and_master_concurrency(workflow):
         "${{ github.ref != 'refs/heads/master' }}"
     )
     assert {name: job["timeout-minutes"] for name, job in workflow["jobs"].items()} == {
+        "scope": 5,
         "backend_static": 15,
         "backend_tests": 45,
         "backend": 10,
         "quality": 20,
         "coverage": 10,
-        "e2e": 30,
+        "e2e_browsers": 30,
+        "e2e": 5,
         "r59_real_stack": 30,
         "driver_app": 15,
         "android_apk": 45,

@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""Plan and verify deterministic whole-file pytest coverage shards."""
+"""Plan and verify deterministic pytest coverage shards.
+
+A shard runs whole test files. A file recorded as slower than SPLIT_SECONDS is split
+by test function instead, so one slow file cannot set the length of the whole run.
+"""
 
 from __future__ import annotations
 
@@ -13,7 +17,6 @@ import subprocess
 import sys
 import tempfile
 import xml.etree.ElementTree as ET
-from collections import Counter
 from pathlib import Path
 from statistics import median
 
@@ -21,6 +24,7 @@ import coverage
 
 FULL_SHA = re.compile(r"[0-9a-f]{40}")
 MANIFEST_VERSION = 1
+SPLIT_SECONDS = 60.0
 
 
 class ShardError(RuntimeError):
@@ -70,21 +74,33 @@ def collect_nodeids(repo_root: Path) -> list[str]:
     return parse_collected_nodeids(result.stdout)
 
 
-def load_timings(path: Path) -> dict[str, dict[str, float | int]]:
+def _function_id(nodeid: str) -> str:
+    return nodeid.partition("[")[0]
+
+
+def _is_duration(value: object) -> bool:
+    if not isinstance(value, float | int) or isinstance(value, bool):
+        return False
+    return math.isfinite(value) and value >= 0
+
+
+def load_timings(path: Path) -> dict[str, dict]:
     try:
         value = json.loads(path.read_text())
         if value["version"] != 1 or not isinstance(value["files"], dict):
             raise ValueError("unsupported timings")
         for name, timing in value["files"].items():
             seconds, count = timing["seconds"], timing["test_count"]
+            functions = timing.get("functions", {})
             if (
                 not name.startswith("tests/")
                 or not name.endswith(".py")
-                or type(seconds) not in (float, int)
-                or not math.isfinite(seconds)
-                or seconds < 0
+                or not _is_duration(seconds)
                 or type(count) is not int
                 or count <= 0
+                or not isinstance(functions, dict)
+                or not all(function.startswith(f"{name}::") for function in functions)
+                or not all(_is_duration(value) for value in functions.values())
             ):
                 raise ValueError("invalid file timing")
         return value["files"]
@@ -92,32 +108,42 @@ def load_timings(path: Path) -> dict[str, dict[str, float | int]]:
         raise ShardError("timing snapshot is missing or invalid") from error
 
 
-def assign_files(
+def assign_targets(
     nodeids: list[str],
     shard_count: int,
-    timings: dict[str, dict[str, float | int]] | None = None,
-) -> list[list[str]]:
+    timings: dict[str, dict] | None = None,
+) -> list[dict[str, list[str]]]:
+    """Give each shard its pytest arguments, mapped to the node IDs each one runs."""
     if shard_count <= 0:
         raise ShardError("shard count must be positive")
-    counts = Counter(nodeid.split("::", 1)[0] for nodeid in nodeids)
-    if shard_count > len(counts):
-        raise ShardError("shard count exceeds collected test-file count")
-    assignments: list[list[str]] = [[] for _ in range(shard_count)]
     timings = timings or {}
     per_test = median(t["seconds"] / t["test_count"] for t in timings.values()) if timings else 1
-    costs = {
-        name: timings[name]["seconds"] if name in timings else count * per_test
-        for name, count in counts.items()
-    }
+    targets: dict[str, list[str]] = {}
+    for nodeid in sorted(nodeids):
+        test_file = nodeid.split("::", 1)[0]
+        split = timings.get(test_file, {}).get("functions")
+        targets.setdefault(_function_id(nodeid) if split else test_file, []).append(nodeid)
+    if shard_count > len(targets):
+        raise ShardError("shard count exceeds collected test-file count")
+
+    def cost(target: str) -> float:
+        test_file = target.split("::", 1)[0]
+        timing = timings.get(test_file)
+        if timing is None or (target != test_file and target not in timing["functions"]):
+            return len(targets[target]) * per_test
+        return timing["seconds"] if target == test_file else timing["functions"][target]
+
+    costs = {target: cost(target) for target in targets}
+    assignments: list[dict[str, list[str]]] = [{} for _ in range(shard_count)]
     weights = [0.0] * shard_count
-    for test_file in sorted(counts, key=lambda name: (-costs[name], name)):
+    for target in sorted(targets, key=lambda name: (-costs[name], name)):
         shard_index = min(
             range(shard_count),
             key=lambda index: (weights[index], len(assignments[index]), index),
         )
-        assignments[shard_index].append(test_file)
-        weights[shard_index] += costs[test_file]
-    return [sorted(files) for files in assignments]
+        assignments[shard_index][target] = targets[target]
+        weights[shard_index] += costs[target]
+    return [dict(sorted(assignment.items())) for assignment in assignments]
 
 
 def _runtime() -> dict[str, str]:
@@ -137,38 +163,37 @@ def _validate_sha(value: str) -> str:
 
 def plan(args: argparse.Namespace) -> None:
     candidate_sha = _validate_sha(args.candidate_sha)
-    if args.shard_count <= 0 or not 0 <= args.shard_index < args.shard_count:
+    if args.shard_count <= 0 or not all(
+        0 <= index < args.shard_count for index in args.shard_index
+    ):
         raise ShardError("shard index must be within the configured shard count")
     repo_root = Path(args.repo_root).resolve()
     nodeids = collect_nodeids(repo_root)
     timing_path = getattr(args, "timings", None)
     timings = load_timings(Path(timing_path)) if timing_path else None
-    assignments = assign_files(nodeids, args.shard_count, timings)
-    assigned_files = assignments[args.shard_index]
-    if not assigned_files:
-        raise ShardError(f"shard {args.shard_index} has no assigned test files")
-    assigned_file_set = set(assigned_files)
-    assigned_nodeids = [
-        nodeid for nodeid in nodeids if nodeid.split("::", 1)[0] in assigned_file_set
-    ]
-
-    files_output = Path(args.files_output)
-    manifest_output = Path(args.manifest_output)
-    files_output.parent.mkdir(parents=True, exist_ok=True)
-    manifest_output.parent.mkdir(parents=True, exist_ok=True)
-    files_output.write_text("\n".join(assigned_files) + "\n")
-    manifest = {
-        "version": MANIFEST_VERSION,
-        "candidate_sha": candidate_sha,
-        "shard_index": args.shard_index,
-        "shard_count": args.shard_count,
-        "runtime": _runtime(),
-        "inventory_sha256": _digest_lines(nodeids),
-        "inventory_nodeids": nodeids,
-        "assigned_files": assigned_files,
-        "assigned_nodeids": assigned_nodeids,
-    }
-    manifest_output.write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n")
+    assignments = assign_targets(nodeids, args.shard_count, timings)
+    for shard_index in args.shard_index:
+        assignment = assignments[shard_index]
+        if not assignment:
+            raise ShardError(f"shard {shard_index} has no assigned tests")
+        assigned_nodeids = sorted(nodeid for group in assignment.values() for nodeid in group)
+        output = Path(args.output_dir) / f"shard-{shard_index}"
+        output.mkdir(parents=True, exist_ok=True)
+        (output / "targets.txt").write_text("\n".join(assignment) + "\n")
+        manifest = {
+            "version": MANIFEST_VERSION,
+            "candidate_sha": candidate_sha,
+            "shard_index": shard_index,
+            "shard_count": args.shard_count,
+            "runtime": _runtime(),
+            "inventory_sha256": _digest_lines(nodeids),
+            "inventory_nodeids": nodeids,
+            "assigned_files": sorted({nodeid.split("::", 1)[0] for nodeid in assigned_nodeids}),
+            "assigned_nodeids": assigned_nodeids,
+        }
+        (output / "manifest.json").write_text(
+            json.dumps(manifest, indent=2, sort_keys=True) + "\n"
+        )
 
 
 def _load_manifest(path: Path) -> dict[str, object]:
@@ -246,14 +271,16 @@ def _string_list(value: object, label: str) -> list[str]:
     return value
 
 
+def _shard_directories(artifacts_dir: Path) -> list[Path]:
+    return sorted(path.parent for path in artifacts_dir.rglob("manifest.json"))
+
+
 def verify(args: argparse.Namespace) -> None:
     candidate_sha = _validate_sha(args.candidate_sha)
     if args.shard_count <= 0:
         raise ShardError("shard count must be positive")
     artifacts_dir = Path(args.artifacts_dir).resolve()
-    directories = sorted(
-        path for path in artifacts_dir.glob("r17-backend-shard-*") if path.is_dir()
-    )
+    directories = _shard_directories(artifacts_dir)
     if len(directories) != args.shard_count:
         raise ShardError(
             f"expected {args.shard_count} shard artifact directories, found {len(directories)}"
@@ -302,7 +329,7 @@ def verify(args: argparse.Namespace) -> None:
             raise ShardError(f"shard {index} node IDs must be sorted and unique")
         if files != sorted(files) or len(files) != len(set(files)):
             raise ShardError(f"shard {index} files must be sorted and unique")
-        if assigned_nodeids.intersection(nodeids) or assigned_files.intersection(files):
+        if assigned_nodeids.intersection(nodeids):
             raise ShardError(f"shard {index} overlaps an earlier assignment")
         if {nodeid.split("::", 1)[0] for nodeid in nodeids} != set(files):
             raise ShardError(f"shard {index} node IDs do not match its files")
@@ -382,12 +409,12 @@ def import_timings(args: argparse.Namespace) -> None:
                 receipt_output=str(Path(temporary) / "receipt.json"),
             )
         )
-    files: dict[str, dict[str, float | int]] = {}
+    files: dict[str, dict] = {}
     reports: dict[str, str] = {}
-    for directory in sorted(Path(args.artifacts_dir).glob("r17-backend-shard-*")):
+    for directory in _shard_directories(Path(args.artifacts_dir)):
         manifest = _load_manifest(directory / "manifest.json")
         identities = {
-            _execution_identity(nodeid): nodeid.split("::", 1)[0]
+            _execution_identity(nodeid): nodeid
             for nodeid in _string_list(manifest["assigned_nodeids"], "assigned_nodeids")
         }
         report = directory / "execution.xml"
@@ -395,14 +422,22 @@ def import_timings(args: argparse.Namespace) -> None:
         for case in ET.parse(report).getroot().findall("testsuite/testcase"):
             try:
                 seconds = float(case.attrib["time"])
-                if not math.isfinite(seconds) or seconds < 0:
+                if not _is_duration(seconds):
                     raise ValueError("invalid time")
             except (ValueError, KeyError) as error:
                 raise ShardError("execution report has invalid testcase duration") from error
-            name = identities[(case.attrib["classname"], case.attrib["name"])]
-            timing = files.setdefault(name, {"seconds": 0.0, "test_count": 0})
+            nodeid = identities[(case.attrib["classname"], case.attrib["name"])]
+            timing = files.setdefault(
+                nodeid.split("::", 1)[0], {"seconds": 0.0, "test_count": 0, "functions": {}}
+            )
             timing["seconds"] += seconds
             timing["test_count"] += 1
+            functions, function = timing["functions"], _function_id(nodeid)
+            functions[function] = round(functions.get(function, 0.0) + seconds, 3)
+    for timing in files.values():
+        timing["seconds"] = round(timing["seconds"], 3)
+        if timing["seconds"] <= SPLIT_SECONDS:
+            del timing["functions"]
     snapshot = {
         "version": 1,
         "source_run": args.source_run,
@@ -420,10 +455,9 @@ def parser() -> argparse.ArgumentParser:
     plan_parser = subparsers.add_parser("plan")
     plan_parser.add_argument("--repo-root", default=".")
     plan_parser.add_argument("--candidate-sha", required=True)
-    plan_parser.add_argument("--shard-index", type=int, required=True)
+    plan_parser.add_argument("--shard-index", type=int, nargs="+", required=True)
     plan_parser.add_argument("--shard-count", type=int, required=True)
-    plan_parser.add_argument("--files-output", required=True)
-    plan_parser.add_argument("--manifest-output", required=True)
+    plan_parser.add_argument("--output-dir", required=True)
     plan_parser.add_argument(
         "--timings", help="Recorded JUnit file durations; otherwise use counts"
     )

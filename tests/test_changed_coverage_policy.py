@@ -21,7 +21,7 @@ REPOSITORY = CHECKER.parents[1]
 
 def test_ci_routes_baseline_changes_through_the_reviewable_provenance_gate():
     workflow = (CHECKER.parents[1] / ".github/workflows/ci.yml").read_text()
-    coverage_job = workflow.split("\n  coverage:\n", 1)[1].split("\n  e2e:\n", 1)[0]
+    coverage_job = workflow.split("\n  coverage:\n", 1)[1].split("\n  e2e_browsers:\n", 1)[0]
     assert "--verify-baseline-provenance" in coverage_job
     assert "--sensitive-branches" in coverage_job
     assert "--backend-provenance" in coverage_job
@@ -653,7 +653,7 @@ def _v3_repository(tmp_path: Path):
     _run(["git", "commit", "--quiet", "-m", "trusted v3 floors"], repo)
     origin = _run(["git", "rev-parse", "HEAD"], repo).strip()
 
-    def check(*, refresh=False, comparison_base=None, tamper_producer=None):
+    def check(*, refresh=False, comparison_base=None, tamper_producer=None, measured_head=None):
         backend = repo / "coverage/backend.lcov"
         producer = {"version": 1,
                     "candidate_sha": _run(["git", "rev-parse", "HEAD"], repo).strip(),
@@ -670,6 +670,8 @@ def _v3_repository(tmp_path: Path):
                    "--backend-provenance", str(provenance)]
         if refresh:
             command += ["--refresh-baseline", "Reviewed event-independent receipt"]
+        if measured_head:
+            command += ["--measured-head", measured_head]
         return subprocess.run(command, text=True, capture_output=True)
 
     return repo, origin, baseline, reports, check
@@ -762,6 +764,52 @@ def test_adopted_receipt_retains_exact_producer_provenance(tmp_path: Path, field
     assert rejected.returncode == 1
     assert "coverage policy failed:" in rejected.stderr
     assert "provenance" in rejected.stderr
+
+
+def _measured_then_refreshed(tmp_path: Path, extra: dict[str, str]):
+    """A measured commit, then one that refreshes the list and also writes `extra`."""
+    repo, _, baseline, reports, check = _v3_repository(tmp_path)
+    (repo / "docs/requests.md").write_text("# Requests\n")
+    (repo / "app/sample.py").write_text("def value(flag):\n    return 2\n")
+    reports()
+    _run(["git", "add", "app", "docs"], repo)
+    _run(["git", "commit", "--quiet", "-m", "measured"], repo)
+    measured = _run(["git", "rev-parse", "HEAD"], repo).strip()
+    refreshed = check(refresh=True)
+    assert refreshed.returncode == 0, refreshed.stderr
+    for name, content in extra.items():
+        (repo / name).write_text(content)
+        _run(["git", "add", name], repo)
+    _run(["git", "add", str(baseline)], repo)
+    _run(["git", "commit", "--quiet", "-m", "refresh the list"], repo)
+    return repo, measured, baseline, check
+
+
+@pytest.mark.parametrize("extra", [{}, {"docs/requests.md": "# Requests\n\nDone.\n"}])
+def test_measured_head_admits_a_commit_that_only_refreshes_the_list(tmp_path: Path, extra: dict):
+    _, measured, _, check = _measured_then_refreshed(tmp_path, extra)
+    assert check(tamper_producer={"candidate_sha": measured}).returncode == 1
+    admitted = check(tamper_producer={"candidate_sha": measured}, measured_head=measured)
+    assert admitted.returncode == 0, admitted.stderr
+
+
+@pytest.mark.parametrize("name", ["notes.txt", "docs/decisions-log.md", "tests.py"])
+def test_measured_head_refuses_any_other_changed_file(tmp_path: Path, name: str):
+    _, measured, _, check = _measured_then_refreshed(tmp_path, {name: "changed\n"})
+    refused = check(tamper_producer={"candidate_sha": measured}, measured_head=measured)
+    assert refused.returncode == 1
+    assert f"also changed: {name}" in refused.stderr
+
+
+def test_measured_head_still_applies_the_whole_list_check(tmp_path: Path):
+    repo, measured, baseline, check = _measured_then_refreshed(tmp_path, {})
+    value = json.loads(baseline.read_text())
+    value["source_sha256"] = "0" * 64
+    baseline.write_text(json.dumps(value))
+    _run(["git", "commit", "--quiet", "-am", "wrong list"], repo)
+    refused = check(tamper_producer={"candidate_sha": measured}, measured_head=measured)
+    assert refused.returncode == 1
+    assert "coverage policy failed:" in refused.stderr
 
 
 def _policy_module():
@@ -932,7 +980,8 @@ def test_frontend_measurement_configuration_and_tool_closure_are_bound(tmp_path:
     ("npm run test -- --coverage", "npm run test -- --coverage --pool=threads"),
     ('python-version: "3.12.14"', 'python-version: "3.13.0"'),
     ('REQUIRE_REAL_INTEGRATIONS: "1"', 'REQUIRE_REAL_INTEGRATIONS: "0"'),
-    ("shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]", "shard: [0, 1, 2, 3, 4, 5, 6, 7, 8]"),
+    ("runner: [0, 1, 2, 3, 4, 5, 6, 7]", "runner: [0, 1, 2, 3, 4, 5, 6]"),
+    ('SHARD_COUNT: "24"', 'SHARD_COUNT: "23"'),
     ("image: redis:7-alpine", "image: redis:8-alpine"),
     ("coverage combine", "echo mutate >> $GITHUB_ENV\n          coverage combine"),
 ])

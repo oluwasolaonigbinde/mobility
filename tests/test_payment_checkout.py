@@ -170,7 +170,8 @@ def test_checkout_recovery_serializes_create_verify_and_intervening_webhook(
                     await session.scalar(
                         text(
                             "SELECT count(*) FROM pg_locks "
-                            "WHERE locktype = 'advisory' AND NOT granted"
+                            "WHERE locktype = 'advisory' AND NOT granted AND database = "
+                            "(SELECT oid FROM pg_database WHERE datname = current_database())"
                         )
                     )
                     < 2

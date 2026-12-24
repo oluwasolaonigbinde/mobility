@@ -15,6 +15,10 @@ from scripts import pytest_shard
 SHA = "a" * 40
 
 
+def _targets(*args) -> list[list[str]]:
+    return [list(shard) for shard in pytest_shard.assign_targets(*args)]
+
+
 def test_recorded_durations_balance_expensive_files_and_unknown_fallback():
     nodeids = [f"tests/test_{name}.py::test_{i}" for name in "abcd" for i in range(2)]
     timings = {
@@ -22,14 +26,46 @@ def test_recorded_durations_balance_expensive_files_and_unknown_fallback():
         for name, seconds in zip("abc", (100, 90, 10), strict=True)
     }
     expected = [["tests/test_a.py", "tests/test_c.py"], ["tests/test_b.py", "tests/test_d.py"]]
-    assert pytest_shard.assign_files(nodeids, 2, timings) == expected
-    assert pytest_shard.assign_files(nodeids[::-1], 2, timings) == expected
+    assert _targets(nodeids, 2, timings) == expected
+    assert _targets(nodeids[::-1], 2, timings) == expected
+
+
+def test_a_recorded_slow_file_is_split_by_function_and_loses_no_test():
+    slow = "tests/test_slow.py"
+    nodeids = [
+        f"{slow}::test_a[one::x]",
+        f"{slow}::test_a[two]",
+        f"{slow}::test_b",
+        f"{slow}::test_new",
+        "tests/test_quick.py::test_one",
+        "tests/test_quick.py::test_two",
+    ]
+    timings = {
+        slow: {
+            "seconds": 190,
+            "test_count": 3,
+            "functions": {f"{slow}::test_a": 100, f"{slow}::test_b": 90},
+        },
+        "tests/test_quick.py": {"seconds": 2, "test_count": 2},
+    }
+    shards = pytest_shard.assign_targets(nodeids, 2, timings)
+    # A parametrized function stays whole; a quick file stays whole; an unrecorded test runs.
+    assert sorted(target for shard in shards for target in shard) == [
+        "tests/test_quick.py",
+        f"{slow}::test_a",
+        f"{slow}::test_b",
+        f"{slow}::test_new",
+    ]
+    assert sorted(n for shard in shards for group in shard.values() for n in group) == sorted(
+        nodeids
+    )
+    assert not any({f"{slow}::test_a", f"{slow}::test_b"} <= set(shard) for shard in shards)
 
 
 def test_zero_duration_history_and_median_never_leave_empty_shards():
     nodeids = [f"tests/test_{name}.py::test_one" for name in "abcd"]
     timings = {f"tests/test_{name}.py": {"seconds": 0, "test_count": 1} for name in "abc"}
-    assert pytest_shard.assign_files(nodeids, 3, timings) == [
+    assert _targets(nodeids, 3, timings) == [
         ["tests/test_a.py", "tests/test_d.py"],
         ["tests/test_b.py"],
         ["tests/test_c.py"],
@@ -60,6 +96,8 @@ def test_load_timings_rejects_invalid_seconds(tmp_path, seconds):
         {"wrong.py": {"seconds": 1, "test_count": 1}},
         {"tests/test_a.py": {"seconds": 1, "test_count": 0}},
         {"tests/test_a.py": {"seconds": 1, "test_count": True}},
+        {"tests/a.py": {"seconds": 1, "test_count": 1, "functions": {"tests/b.py::t": 1}}},
+        {"tests/a.py": {"seconds": 1, "test_count": 1, "functions": {"tests/a.py::t": -1}}},
     ],
 )
 def test_load_timings_rejects_invalid_file_inventory(tmp_path, files):
@@ -86,14 +124,14 @@ def test_plan_uses_timing_snapshot_without_changing_inventory_authority(tmp_path
     args = argparse.Namespace(
         candidate_sha=SHA,
         shard_count=2,
-        shard_index=0,
+        shard_index=[0, 1],
         repo_root=str(tmp_path),
         timings=str(timings),
-        files_output=str(tmp_path / "files.txt"),
-        manifest_output=str(tmp_path / "manifest.json"),
+        output_dir=str(tmp_path),
     )
     pytest_shard.plan(args)
-    manifest = json.loads(Path(args.manifest_output).read_text())
+    assert (tmp_path / "shard-1/targets.txt").read_text() == "tests/test_b.py\n"
+    manifest = json.loads((tmp_path / "shard-0/manifest.json").read_text())
     assert manifest["assigned_files"] == ["tests/test_a.py", "tests/test_c.py"]
     assert manifest["assigned_nodeids"] == [inventory[0], inventory[2]]
     assert manifest["inventory_nodeids"] == inventory
@@ -112,7 +150,7 @@ def test_import_timings_uses_verified_manifest_identities_and_hashes(tmp_path):
         )
         report = manifest_path.parent / "execution.xml"
         tree = ET.parse(report)
-        tree.getroot().find("testsuite/testcase").set("time", str(10 + index))
+        tree.getroot().find("testsuite/testcase").set("time", str(10 + 90 * index))
         tree.write(report)
         manifest = json.loads(manifest_path.read_text())
         manifest["execution_sha256"] = hashlib.sha256(report.read_bytes()).hexdigest()
@@ -127,10 +165,14 @@ def test_import_timings_uses_verified_manifest_identities_and_hashes(tmp_path):
     pytest_shard.import_timings(args)
     assert pytest_shard.load_timings(Path(args.output)) == {
         "tests/test_a.py": {"seconds": 10.0, "test_count": 1},
-        "tests/test_b.py": {"seconds": 11.0, "test_count": 1},
+        "tests/test_b.py": {
+            "seconds": 100.0,
+            "test_count": 1,
+            "functions": {"tests/test_b.py::test_two": 100.0},
+        },
     }
     # A report mutation cannot become a new scheduling hint without provenance.
-    report.write_text(report.read_text().replace('time="11"', 'time="12"'))
+    report.write_text(report.read_text().replace('time="100"', 'time="101"'))
     with pytest.raises(pytest_shard.ShardError, match="execution report hash"):
         pytest_shard.import_timings(args)
 
@@ -170,7 +212,7 @@ def test_collect_nodeids_propagates_collection_failure(monkeypatch, tmp_path: Pa
         pytest_shard.collect_nodeids(tmp_path)
 
 
-def test_assign_files_is_deterministic_balanced_and_preserves_quoted_paths() -> None:
+def test_assign_targets_is_deterministic_balanced_and_preserves_quoted_paths() -> None:
     nodeids = [
         "tests/test large.py::test_one",
         "tests/test large.py::test_two",
@@ -178,8 +220,8 @@ def test_assign_files_is_deterministic_balanced_and_preserves_quoted_paths() -> 
         "tests/test_other.py::test_one",
     ]
 
-    first = pytest_shard.assign_files(nodeids, 2)
-    second = pytest_shard.assign_files(list(reversed(nodeids)), 2)
+    first = _targets(nodeids, 2)
+    second = _targets(list(reversed(nodeids)), 2)
 
     assert first == second
     assert sorted(path for shard in first for path in shard) == [
@@ -190,19 +232,18 @@ def test_assign_files_is_deterministic_balanced_and_preserves_quoted_paths() -> 
 
 
 @pytest.mark.parametrize("shard_count", [0, 3])
-def test_assign_files_rejects_invalid_or_empty_shards(shard_count: int) -> None:
+def test_assign_targets_rejects_invalid_or_empty_shards(shard_count: int) -> None:
     with pytest.raises(pytest_shard.ShardError):
-        pytest_shard.assign_files(["tests/test_one.py::test_one"], shard_count)
+        _targets(["tests/test_one.py::test_one"], shard_count)
 
 
 def test_plan_rejects_an_invalid_shard_index(tmp_path: Path) -> None:
     args = argparse.Namespace(
         candidate_sha=SHA,
         shard_count=2,
-        shard_index=2,
+        shard_index=[0, 2],
         repo_root=str(tmp_path),
-        files_output=str(tmp_path / "files.txt"),
-        manifest_output=str(tmp_path / "manifest.json"),
+        output_dir=str(tmp_path),
     )
 
     with pytest.raises(pytest_shard.ShardError, match="shard index"):
@@ -216,7 +257,7 @@ def _write_shard(
     inventory: list[str],
     assigned: list[str],
 ) -> Path:
-    directory = root / f"r17-backend-shard-{index}"
+    directory = root / f"r17-backend-runner-0/shard-{index}"
     directory.mkdir(parents=True)
     coverage_path = directory / f".coverage.{index}"
     data = pytest_shard.coverage.CoverageData(basename=str(coverage_path))
