@@ -5,7 +5,7 @@ Things only the owner can do or decide, kept in one place so none is lost
 here points to its request where one exists, and this file adds nothing that
 is not also recorded there or in [client-decisions.md](client-decisions.md).
 Agents add an item when it comes up, tick it off with the date when it is done,
-and remind the owner of the open ones at each update. Last updated 7 Dec 2026.
+and remind the owner of the open ones at each update. Last updated 23 Dec 2026.
 
 ## Before real drivers use the Android app (REQ-343)
 
@@ -348,6 +348,12 @@ and remind the owner of the open ones at each update. Last updated 7 Dec 2026.
 
 ## Decisions and approvals waiting
 
+- [ ] **Send the client the Firefly message** (23 Dec 2026). The wording is in
+  [the points file](../issues/planning/client-firefly-answers-2026-12-23.md), under "Message for the client". It asks for the
+  weekly driver amount, the price list and the GetSeen link, and for his
+  answers on trackers, viewer data and refunds (REQ-415 to REQ-421).
+- [ ] **Must big companies also pay in full first?** (REQ-422). Recommended:
+  yes, as the client says. Until you decide, pay-later stays.
 - [ ] **REQ-337 / REQ-339 (PR #50).** Browser check on Hetzner first, or merge
   now.
 - [ ] **REQ-341 copy fixes (PR #51).** Approve the payment-mismatch wording
@@ -359,8 +365,8 @@ and remind the owner of the open ones at each update. Last updated 7 Dec 2026.
   REP-007 report retention, DB-006, REL-002 secrets, REL-008 backups.
 - [ ] **Records branch for REQ-327 / REQ-328** (Moniepoint, corporate credit).
   This work is on the laptop; OK to commit and merge.
-- [ ] **Firefly gap analysis.** Record it as a request? Answer the eight client
-  decisions in its section 1.7, and delete the old Claude doc yourself.
+- [ ] **Delete the old Firefly Claude doc yourself.** The client has now answered
+  the comparison (D224).
 - [ ] **MapTiler account.** No longer used after REQ-344; close it if you like.
 
 ## Account housekeeping

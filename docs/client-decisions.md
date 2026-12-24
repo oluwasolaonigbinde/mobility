@@ -253,6 +253,13 @@ owning department acts (D183).
 
 ### Pricing and quotations
 
+**Agreed, not built yet (client, 23 December 2026; D224):** advertisers
+register their company themselves ([REQ-406](requests.md)). A quotation promises no number
+of cars or days unless the advertiser chooses a guarantee, which doubles the
+whole price; if fewer cars run, the campaign runs longer for free
+([REQ-412](requests.md)). Booking without a staff quotation waits for the client's price
+list ([REQ-416](requests.md)).
+
 **Current rule:** Every campaign gets its own quotation; there is no fixed
 package catalogue. Quote lines, terms and revisions are data, and each accepted
 campaign keeps an unchangeable copy of its quotation (Q1, D18). Prices such as
@@ -273,6 +280,9 @@ too follow approval (Owner, 13 Dec 2026; D220 / REQ-394).
 - **2026-09-24** — Client supplied sample figures (10 % service charge, printing and installation ₦100,000, AMAC permit ₦100,000, optional APCON ₦50,000, optional ads ₦300,000/month, optional design ₦70,000, professional services ₦700,000; sample total ₦1,000,000). Treated as Terrax's own quotation inputs, not a price list (client answers item 2).
 
 ### Advertiser payments
+
+**Waiting for the owner (23 December 2026; D224):** whether pay-later credit ends,
+as the client now says no campaign starts before full payment ([REQ-422](requests.md)).
 
 **Current rule:** Standard advertisers pay in full before printing or
 installation; approved corporate advertisers may use invoice/credit terms (Q2).
@@ -469,6 +479,10 @@ that prove it. Accepted prices never change. **Current display rule (Owner, 9 No
 
 ### Campaign lifecycle and changes
 
+**Agreed, not built yet (client, 23 December 2026; D224):** an
+advertiser can ask for a new design on a running campaign and pays for its
+printing and fitting before it goes on ([REQ-411](requests.md)).
+
 **Implementation checkpoint (REQ-215):** photo approval runs the full funded
 activation check automatically. Staff see a missing prerequisite and may retry
 starting the approved job after fixing it; no Accepted jobs queue. The campaign
@@ -517,6 +531,10 @@ longer offer a new custom-quotation request (D71, REQ-142).
 - **2026-10-06** — Owner approved the existing staff labels for advertiser campaign-change states that previously showed "Status unavailable". Reuse the shared labels; funding and reasoned independent staff approval remain unchanged (D63, REQ-113). Built in `1f91b8a`; browser typing alignment in `097382c`.
 
 ### Cancellation and refunds
+
+**Waiting for the client (23 December 2026; D224):** he asked for
+no cancellation and no refund once a campaign is approved and paid, even when
+Cardvert cancels. The rules below stay until he answers ([REQ-421](requests.md)).
 
 **Current rule:** A 24-hour refund window starts at the first confirmed
 payment that authorises production; standard production waits until it
@@ -588,6 +606,10 @@ advertiser or campaign information. Screens belong to Worker B.
 
 ### Matching, offers and activity
 
+**Agreed, not built yet (client, 23 December 2026; D224):** drivers are
+matched to campaigns in the areas where they usually drive, with no trial
+period ([REQ-405](requests.md)).
+
 **Driver current job (owner, 27–29 October 2026, REQ-261):** Two live jobs
 show "Two jobs are live on your account. Please contact support so we can fix
 it." The one-live-job policy is unchanged; support remains available.
@@ -620,6 +642,15 @@ flagged after seven inactive days (Q20).
 - **2026-08-14** — Client confirmed (Q7, Q8, Q16, Q20, D18).
 
 ### Drivers and vehicles
+
+**Agreed, not built yet (client, 23 December 2026; D224):** cars are from
+2010 or newer ([REQ-403](requests.md)). Drivers are told there is no waiting list and that
+pay starts only once a campaign is running on their car ([REQ-404](requests.md)). Every
+question and document, the car included, comes before acceptance; renewals and
+weekly photos continue ([REQ-405](requests.md)). Fleet owners can join with several cars
+and drivers, and the owner is paid ([REQ-409](requests.md), reversing Q23). A driver earns
+a free car painting after 12 completed campaigns ([REQ-410](requests.md)). Cardvert owns,
+fits and repairs the wraps.
 
 **Approval, set-up and suspension (client, via owner, 2 December 2026, REQ-346
 round 2, D182):** When the last required check is approved, the driver's
@@ -721,6 +752,9 @@ renewal periods stay unset (D69, REQ-137). Mark expired retains the recorded out
 
 ### Installation photos
 
+**Agreed, not built yet (client, 23 December 2026; D224):** the wrap is
+fitted within 72 hours of the driver accepting the campaign ([REQ-413](requests.md)).
+
 **Current rule:** D108 removes all daily display proof; keep weekly five-view seven-day approved installation photos. D116 auto-activates on approval only when every existing check passes, otherwise show missing checks. Owner-approved 20 October 2026, REQ-210–218; implemented locally. See the REQ-210 verification receipt; full CI and merge remain pending.
 
 **Previous rule (ended 20 October 2026; retained history):** Before campaign hours can earn, installation photos must be
@@ -744,6 +778,10 @@ passed/failed observations with notes, without challenge windows to configure.
 - **2026-09-24** — Client named the views, uploaders and weekly or twice-weekly renewal. The owner chose weekly and told the client it can change (2026-09-25). Built in `7a9ceb0` (REQ-001).
 
 ### Tracking and stopped time
+
+**Waiting for the client (23 December 2026; D224):** a GPS tracker
+in every car besides the driver's app. Nothing is built until he confirms
+([REQ-418](requests.md)).
 
 **Current rule:** In the pilot, drivers use a standalone Android driver app
 that keeps tracking during an active trip with the screen off or the phone
@@ -791,6 +829,12 @@ continuous stop adds no distance (D39b, D43d).
 - **2026-09-30** — Client confirmed the 5 minutes apply to **each** stop, not the whole trip or day (D43d).
 
 ### Driver pay
+
+**Agreed, not built yet (client, 23 December 2026; D224):** drivers are paid
+weekly for hours driven inside the campaign area: a fixed weekly amount for 40
+hours, a share of it for fewer, nothing extra for more. Miles are recorded but
+do not set pay ([REQ-408](requests.md)). The amount is not given yet ([REQ-415](requests.md)). The
+daily rate below applies until this is built.
 
 **Current rule:** D111 fixes proportional in-area daily pay and identical eligibility values, daily automatic cadence with no run limit under Pause. D112 allows one admin with reasons/audit for manual batches/corrections; stale/add-only/new-bank/hold/provider checks stay. D146 supersedes D113's no-future-recovery direction: take actual overpayments from the next payout(s), while a staff deduction only corrects that trip's pay and never imposes a fine.
 
@@ -854,6 +898,10 @@ of days on hold. Paid money is never counted as on hold (REQ-208).
 - **2026-10-01** — Client chose the proportional share for short days with no minimum, and only in-area miles count (D43b–c, REQ-014, REQ-015).
 
 ### Payout approval and timing
+
+**Agreed, not built yet (client, 23 December 2026; D224):** payouts become
+weekly ([REQ-408](requests.md)), and a fleet owner is paid for the fleet's drivers
+([REQ-409](requests.md)).
 
 **Current rule:** D111 fixes daily automatic payouts under Pause, clean earnings only, first new-bank payout human. D112 permits same admin for manual preparation/approval/reconciliation and corrections with reasons/audit and stale checks. D146 / REQ-262 takes actual overpaid cash from the next eligible payout(s), after computing the corrected trip worth under owner rule A; it supersedes D113's no-carry-forward direction. Fully offset credits settle without a batch, and any remaining cash uses the existing provider and reconciliation controls. Built in `98a86547` on master.
 
@@ -1063,6 +1111,12 @@ Built locally in `f85ffbb8`; final integrated delivery review and merge remain p
 
 ### Advertiser reporting and privacy
 
+**Agreed, not built yet (client, 23 December 2026; D224):** only staff see
+QR scan numbers ([REQ-407](requests.md)). Advertisers see how many trips were checked and
+how many passed, never how or what drivers earn ([REQ-414](requests.md)). Counting viewers
+by Bluetooth or dash cam waits for the client; the estimate stays
+([REQ-419](requests.md)).
+
 **Owner, 10 Nov 2026 - D160 / REQ-311:** Advertiser figures sum released closed Lagos-day cells. Closure requires the database clock at the next midnight, no active trip with last server batch receipt (or start) before that midnight, every ended trip finally incomplete or sealed with current-formula analytics computed at or after seal, and no open fraud flag on a trip that ended that day. A trip with a confirmed fraud flag is left out of every advertiser figure, so its day releases with the other cars' figures (D211). Every analytics status counts as final; payout status is ignored. Closed days with zero or at least three distinct cars release; the others are not_enough_cars, and unclosed days are not_ready. Only released days carry figures. Totals sum released days; any missing released-day views makes period views unavailable. Remove period/per-area distinct cars; Average cars per day is car-days divided by released days. Cars deployed remains assignment data. The single hidden-day note is Some days hidden.
 
 Areas sum complete Monday-Sunday weeks fully inside the range, labelled Full weeks only. All seven days must be closed; trips from released days are partitioned by exact touched-area set including touched none, and each nonempty partition needs three distinct cars. Retention gaps withhold per week. Area figures are trips and estimated views only. No cross-output reservation state. Whole-day windows only; scheduling/re-runs wait for closure and final/cancelled windows end after the terminal Lagos day. Dots use five-minute clock buckets and three-decimal coordinates after clipping, retaining delay, freshness and park-hide.
@@ -1155,6 +1209,10 @@ recommendations; D123 excludes ROI from pilot output.
 - **2026-09-24** — Client's answer mentioned "admin officer & driver profile and the car", which conflicts with the privacy boundary; asked to clarify (client answers item 5).
 
 ### Retargeting and ad platforms
+
+**Waiting for the client (23 December 2026; D224):** he asked for
+online adverts to phones that were near a car. The removed feature stays
+removed until he confirms ([REQ-420](requests.md)).
 
 **Current rule:** D115 removes pilot retargeting/audience export, sources/links, screens, services, job, ad adapter, audience privacy cells and ROI mode. Owner approved removal 20 October; Git retains old code. Reports work without recommendations. Owner-approved 20 October 2026, REQ-214; implemented locally with the B2 privacy checkpoint PASS. Issued files retain their exact bytes and authorized downloads. Final integrated review and merge pending.
 

@@ -19,4 +19,6 @@ be kept, commit only a copy with the secrets removed.
 | 2026-09-25 | Client → owner | Follow-up answers on pay, stops, payout approval and complaints | Daily-rate pay, 5-minute stops, automatic payouts, in-app complaints (D39) | Summarised in `issues/planning/client-answers-2026-09-24.md` and D39 |
 | 2026-09-25 | Owner → client/PM | Next-steps message: PM requests and four client questions | Open items REQ-014 to REQ-019, REQ-025, REQ-027, REQ-028, REQ-031 | Held by the owner; items tracked in [requests.md](../requests.md) |
 | 2026-09-29 | Owner → client/PM | Updated questions, including complaints | Open items REQ-020 to REQ-024, REQ-026, REQ-029, REQ-030 | Held by the owner; items tracked in [requests.md](../requests.md) |
+| 2026-11-23 | Owner → client | "Firefly and Cardvert: how they compare" | Facts on how the two differ; the client's reply is below | Held by the owner |
+| 2026-12-23 | Client → owner | "Cardvert & Firefly 2" — 34 points on what to copy from Firefly | Hourly weekly pay, fleets, self-registration and more (D224); REQ-403 to REQ-422 | In full in `issues/planning/client-firefly-answers-2026-12-23.md` |
 | — | Terrax → owner | Terrax Media brand guide | Brand files (client answers item 20) | `docs/brand/terrax-media/Terrax Media Brand Guide.pdf` |
