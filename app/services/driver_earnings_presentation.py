@@ -6,7 +6,7 @@ from decimal import Decimal
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import select
+from sqlalchemy import exists, or_, select
 from starlette import status
 
 from app.adapters.disbursement.paystack import build_disbursement_adapter
@@ -315,9 +315,15 @@ async def driver_earnings_days(session, *, user_id: UUID, settings, respond) -> 
 
 
 async def _area_seconds_by_day(session, driver_profile_id: UUID) -> dict[date, int]:
-    """The driver's paid time on every campaign, by Lagos day, as pricing counts it."""
+    """The driver's paid time on every campaign, by Lagos day, as pricing counts it.
+
+    A trip whose pay is not posted yet waits, so its hours never show without it."""
+    posted = exists().where(EarningsLedgerEntry.payout_calculation_id == PayoutCalculation.id)
     calculations = await session.scalars(
-        counted_calculations().where(PayoutCalculation.driver_profile_id == driver_profile_id)
+        counted_calculations().where(
+            PayoutCalculation.driver_profile_id == driver_profile_id,
+            or_(PayoutCalculation.final_payout == 0, posted),
+        )
     )
     seconds: dict[date, int] = {}
     for position in (await trip_positions(session, calculations)).values():

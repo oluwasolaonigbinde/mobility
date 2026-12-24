@@ -233,22 +233,24 @@ export async function Corrections({
                       cell: (order: Order) => {
                         if (order.status !== "draft") return null;
                         const correction = readCorrection(order.projected_delta);
+                        // Never applied unseen: no readable change, no Apply.
+                        if (!correction) return null;
                         return (
                           <ActionDialog
                             label="Apply"
                             variant="secondary"
                             className="staff-btn staff-btn-secondary staff-btn-small"
                             title="Apply this correction?"
-                            description={`${order.driver_name ?? "Driver"}, ${payWeek(order.lagos_week_start)}: ${changeLine(correction) ?? "—"}`}
+                            description={`${order.driver_name ?? "Driver"}, ${payWeek(order.lagos_week_start)}: ${changeLine(correction)}`}
                             confirmLabel="Apply"
                             action={applyCorrectionAction}
                             hidden={{ order_id: order.id }}
                           >
-                            <CorrectionTrips trips={correction?.trips ?? []} />
+                            <CorrectionTrips trips={correction.trips} />
                             <DialogField label="Reason">
                               <textarea name="reason" required minLength={3} maxLength={500} />
                             </DialogField>
-                            {correction?.addsPay ? (
+                            {correction.addsPay ? (
                               <DialogField label="Extra pay can be paid from">
                                 <input name="release_at" type="datetime-local" required />
                               </DialogField>

@@ -13,6 +13,7 @@ from zoneinfo import ZoneInfo
 import pytest
 from conftest import auth_headers, create_test_driver_profile, create_test_user
 from payout_fixtures import PASSWORD, build_payout_graph, drive
+from sqlalchemy import delete
 
 from app.core.errors import AppError
 from app.models.payout import EarningsLedgerEntry
@@ -267,6 +268,16 @@ def test_endpoint_matches_the_ledger_and_summary(db_client, db_sessionmaker, set
     broken = db_client.get("/api/v1/driver/earnings/days", headers=driver)
     assert broken.status_code == 409
     assert broken.json()["error"]["code"] == "EARNINGS_DAYS_UNAVAILABLE"
+
+    # Hours wait for their pay, or they would read as unpaid.
+    async def unpost():
+        async with db_sessionmaker() as session:
+            await session.execute(delete(EarningsLedgerEntry))
+            await session.commit()
+
+    asyncio.run(unpost())
+    waiting = db_client.get("/api/v1/driver/earnings/days", headers=driver).json()
+    assert (waiting["days"], waiting["area_days"]) == ([], [])
 
 
 def test_net_adjusted_credit_is_paid_when_actual_cash_covers_net_award():

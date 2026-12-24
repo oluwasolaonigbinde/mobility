@@ -885,6 +885,13 @@ describe("Corrections", () => {
     expect(dialog.getByLabelText("Reason")).toBeVisible();
   });
 
+  it("offers no Apply when a correction's change cannot be read", async () => {
+    replies["/correction-orders"] = () => ({ items: [order({ projected_delta: {} })], total: 1 });
+    await open({ tab: "corrections" });
+    expect(screen.getByRole("link", { name: "Bayo Ade" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Apply" })).toBeNull();
+  });
+
   it("does not ask for a pay-from time when the correction only takes pay away", async () => {
     replies["/correction-orders"] = () => ({
       items: [
