@@ -31,8 +31,8 @@ Owner Batch 2 seed review corrections (REQ-097–REQ-103) were committed in `687
 
 Fresh development seeds use Abuja service cities, place names and geometry
 (longitude 7.2–7.7, latitude 8.8–9.3). The primary driver starts ready and idle.
-Fourteen historical work days use the frozen ₦10,000/70-mile terms, with
-full or near-full qualifying mileage and separate next-day successful
+Fourteen historical work days use one frozen demo weekly amount (₦72,000 for
+40 hours, invented for the demo; the real one is REQ-415), with separate next-day successful
 Fake-provider reconciliations. These are synthetic maker/checker payments;
 they do not establish live automatic-payment readiness. Notification cleanup
 is restricted to the exact demo graph's drivers and preserves curated notices.

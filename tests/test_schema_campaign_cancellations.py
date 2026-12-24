@@ -55,15 +55,15 @@ def test_cancellation_and_settlement_are_append_only_and_release_is_terminal(
                     text(
                         "INSERT INTO campaign_liability_reservations "
                         "(id,campaign_id,assignment_id,assignment_rule_binding_id,"
-                        "authorization_id,status,covered_vehicle_days,hourly_rate,"
-                        "daily_hours_cap,requested_amount,reserved_amount,requested_at,"
+                        "authorization_id,status,covered_weeks,weekly_amount,"
+                        "requested_amount,reserved_amount,requested_at,"
                         "reserved_at,formula_version) VALUES "
                         "('59000000-0000-0000-0000-000000000007',"
                         "'59000000-0000-0000-0000-000000000002',"
                         "'59000000-0000-0000-0000-000000000008',"
                         "'59000000-0000-0000-0000-000000000009',"
-                        "'59000000-0000-0000-0000-000000000010','reserved',1,20,1,20,20,"
-                        "now(),now(),'liability_v1')"
+                        "'59000000-0000-0000-0000-000000000010','reserved',1,20,20,20,"
+                        "now(),now(),'weekly-amount-weeks-v1')"
                     )
                 )
             async with engine.begin() as connection:

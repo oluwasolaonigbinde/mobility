@@ -19,7 +19,7 @@ from conftest import (
     fetch_location_pings,
     fetch_trip_sessions,
 )
-from payout_fixtures import create_v4_revision, create_v4_rule
+from payout_fixtures import create_payout_revision, create_payout_rule
 from sqlalchemy import delete, func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from starlette import status as http_status
@@ -143,11 +143,7 @@ def create_trip_ready_graph(
                 AssignmentRuleBinding(
                     assignment_id=assignment.id,
                     revision_id=payout_revision.id,
-                    daily_rate_naira=Decimal("1.00"),
-                    daily_target_miles=Decimal("8.00"),
-                    shortfall_strategy="proportional",
-                    minimum_miles=Decimal("0"),
-                    outside_area_weight=Decimal("0"),
+                    weekly_amount_naira=Decimal("1.00"),
                     currency="NGN",
                     eligibility_params={},
                     resolved_eligibility_params=resolved_eligibility_snapshot(
@@ -155,7 +151,7 @@ def create_trip_ready_graph(
                     )
                     if eligibility_settings is not None
                     else {},
-                    formula_version="payout_v4",
+                    formula_version="payout_v5",
                     premium_zone_ids=[],
                     premium_zone_geometry_hash=empty_geometry_hash,
                     premium_zone_geometry_wkts=[],
@@ -227,15 +223,15 @@ def create_trip_ready_graph(
         # Trip tests exercise the trip protocol, not a funding bypass. Give
         # their graph genuine synthetic commercial authority and a reserve so
         # the production fail-closed gate is identical in tests and runtime.
-        rule = create_v4_rule(
+        rule = create_payout_rule(
             db_sessionmaker, campaign_id=campaign.id, admin_id=admin.id, rule_status="inactive"
         )
-        payout_revision = create_v4_revision(
+        payout_revision = create_payout_revision(
             db_sessionmaker,
             campaign_id=campaign.id,
             rule_id=rule.id,
             admin_id=admin.id,
-            daily_rate_naira="1.00",
+            weekly_amount_naira="1.00",
         )
         asyncio.run(add_financial_authority(payout_revision))
     if ended:

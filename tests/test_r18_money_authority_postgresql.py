@@ -13,8 +13,7 @@ from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import create_async_engine
 from sqlalchemy.pool import NullPool
 
-PREVIOUS_REVISION = "0106_development_baseline"
-REVISION = "0106_development_baseline"
+REVISION = "0132_weekly_hours_pay"
 
 RESTRICTED_FOREIGN_KEYS = {
     "campaign_payout_rule_revisions_campaign_id_fkey",
@@ -98,7 +97,7 @@ async def seed_immutable_authority(database_url: str) -> dict[str, str]:
             """
             INSERT INTO campaign_payout_rules (
               id, campaign_id, created_by_user_id, formula_version, status, currency, metadata
-            ) VALUES (:rule, :campaign, :user, 'payout_v4', 'active', 'NGN', '{}'::jsonb)
+            ) VALUES (:rule, :campaign, :user, 'payout_v5', 'active', 'NGN', '{}'::jsonb)
             """,
             """
             INSERT INTO campaign_assignments (
@@ -112,22 +111,20 @@ async def seed_immutable_authority(database_url: str) -> dict[str, str]:
             """
             INSERT INTO campaign_payout_rule_revisions (
               id, campaign_id, payout_rule_id, revision_number, effective_from,
-              daily_rate_naira, daily_target_miles, minimum_miles, outside_area_weight,
-              shortfall_strategy, currency, eligibility_params,
+              weekly_amount_naira, currency, eligibility_params,
               formula_version, reason, created_by_user_id
             ) VALUES (
-              :revision, :campaign, :rule, 1, now(), 1000.00, 10.00, 0, 0,
-              'proportional', 'NGN', '{}'::jsonb, 'payout_v4', 'R18 test', :user
+              :revision, :campaign, :rule, 1, now(), 1000.00, 'NGN', '{}'::jsonb,
+              'payout_v5', 'R18 test', :user
             )
             """,
             """
             INSERT INTO assignment_rule_bindings (
-              id, assignment_id, revision_id, daily_rate_naira, daily_target_miles,
-              minimum_miles, outside_area_weight, shortfall_strategy, currency,
+              id, assignment_id, revision_id, weekly_amount_naira, currency,
               eligibility_params, formula_version, premium_zone_geometry_hash
             ) VALUES (
-              :binding, :assignment, :revision, 1000.00, 10.00, 0, 0, 'proportional',
-              'NGN', '{}'::jsonb, 'payout_v4', repeat('b', 64)
+              :binding, :assignment, :revision, 1000.00,
+              'NGN', '{}'::jsonb, 'payout_v5', repeat('b', 64)
             )
             """,
             """
@@ -139,7 +136,7 @@ async def seed_immutable_authority(database_url: str) -> dict[str, str]:
               excluded_seconds_by_reason, inputs_fingerprint, distance_m_by_day, amount_by_day
             ) VALUES (
               :calculation, :trip, :analytics, :estimate, :rule, :assignment,
-              :campaign, :driver, :vehicle, 'payout_v4', 'calculated', 'NGN',
+              :campaign, :driver, :vehicle, 'payout_v5', 'calculated', 'NGN',
               10.00, 10.00, now(), '{}'::jsonb, 3600,
               '{}'::jsonb, repeat('a', 64), '{}'::jsonb, '{}'::jsonb
             )

@@ -62,6 +62,7 @@ from app.services.campaign_assignments import (
 from app.services.installation_evidence import (
     INSTALLATION_EVIDENCE_VIEWS,
 )
+from app.services.payout_eligibility import PAYOUT_V5
 
 # Realistic synthetic issuer facts for local and test invoices (D42 real facts are
 # still pending). Staging records the same facts through the admin issuer endpoint.
@@ -80,6 +81,8 @@ SYNTHETIC_ISSUER_FACTS = {
     "bank_account_name": "Terrax Media Company Ltd",
     "bank_account_number": "0000000000",
 }
+# A made-up amount for sample data only. The client has not set the real one (REQ-415).
+DEMO_WEEKLY_AMOUNT_NAIRA = Decimal("72000.00")
 SEED_PLANNED_INVOICES = "cardvert_seed_planned_invoices"
 
 
@@ -158,10 +161,10 @@ async def managed_seed_image(
     return stored
 
 
-async def prepare_daily_offer(
+async def prepare_weekly_offer(
     session, *, campaign, profile, admin, advertiser, settings, offered_at
 ):
-    """Create canonical D43 revisions and accepted offer bindings before calculation."""
+    """Publish the campaign's demo weekly amount and freeze the offer made from it."""
     rule = await session.scalar(
         select(CampaignPayoutRule).where(
             CampaignPayoutRule.campaign_id == campaign.id, CampaignPayoutRule.status == "active"
@@ -172,7 +175,7 @@ async def prepare_daily_offer(
             campaign_id=campaign.id,
             created_by_user_id=admin.id,
             updated_by_user_id=admin.id,
-            formula_version="payout_v4",
+            formula_version=PAYOUT_V5,
             status="active",
             currency="NGN",
             rule_metadata={
@@ -194,15 +197,11 @@ async def prepare_daily_offer(
             revision_number=1,
             # Terms must be in force when the offer is made, even for a campaign weeks away.
             effective_from=min(campaign.start_at - timedelta(days=7), offered_at),
-            daily_rate_naira=Decimal("10000.00"),
-            daily_target_miles=Decimal("70"),
-            shortfall_strategy="proportional",
-            minimum_miles=Decimal("0"),
-            outside_area_weight=Decimal("0"),
+            weekly_amount_naira=DEMO_WEEKLY_AMOUNT_NAIRA,
             currency="NGN",
             eligibility_params={},
-            formula_version="payout_v4",
-            reason="Daily rate agreed for the scheduled routes.",
+            formula_version=PAYOUT_V5,
+            reason="Demo weekly amount for the sample campaigns.",
             created_by_user_id=admin.id,
         )
         session.add(revision)
@@ -285,7 +284,7 @@ async def prepare_daily_offer(
     return terms, digest
 
 
-async def ensure_daily_terms(
+async def ensure_weekly_terms(
     session, *, campaign, assignment, profile, admin, advertiser, settings
 ):
     binding = await session.scalar(
@@ -1094,7 +1093,7 @@ async def ensure_demo_start_authority(
         graph.vehicle,
     )
     now = datetime.now(UTC)
-    await ensure_daily_terms(
+    await ensure_weekly_terms(
         session,
         campaign=campaign,
         assignment=assignment,
@@ -1205,7 +1204,7 @@ async def ensure_demo_start_authority(
                 )
             )
 
-    await ensure_daily_terms(
+    await ensure_weekly_terms(
         session,
         campaign=campaign,
         assignment=assignment,

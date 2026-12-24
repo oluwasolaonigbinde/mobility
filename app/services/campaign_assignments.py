@@ -6,7 +6,7 @@ from decimal import Decimal
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import ColumnElement, DateTime, exists, func, literal, or_, select, tuple_
+from sqlalchemy import ColumnElement, DateTime, and_, exists, func, literal, or_, select, tuple_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
@@ -36,6 +36,7 @@ from app.models.campaign_assignment import (
 from app.models.campaign_zone import CampaignZone, CampaignZoneType
 from app.models.driver import DriverOnboardingStatus, DriverProfile
 from app.models.payout import AssignmentRuleBinding, CampaignPayoutRuleRevision
+from app.models.trip import TripSession
 from app.models.trip_analytics import TripAnalytics, TripAnalyticsStatus
 from app.models.user import User, UserRole, UserStatus
 from app.models.vehicle import Vehicle, VehicleStatus, VehicleType
@@ -63,7 +64,10 @@ from app.services.near_districts import campaign_near_districts
 from app.services.offer_eligibility import creative_offerable, ensure_campaign_offerable
 from app.services.payout_eligibility import (
     ELIGIBILITY_DEFAULTS,
+    PAYOUT_V5,
     STATIONARY_POLICY_D39,
+    lagos_week_utc_range,
+    lagos_weeks,
 )
 from app.services.payout_rule_serialization import (
     acquire_campaign_terms_lock,
@@ -100,21 +104,8 @@ TERMINAL_DECISION_STATUSES = {
 }
 
 OFFER_TERMS_VERSION = "campaign-assignment-offer-v1"
-PAYOUT_V4 = "payout_v4"
-# Frozen-offer zone semantics per formula. v4 counts target-zone miles in full
-# and other eligible miles at the revision's outside_area_weight.
-ZONE_SEMANTICS = {
-    PAYOUT_V4: "target_zone_miles_count_in_full; other_miles_weighted; exclusions_are_unpaid",
-}
-STOP_POLICY_BY_FORMULA = {PAYOUT_V4: STATIONARY_POLICY_D39}
-V4_TERM_FIELDS = (
-    "daily_rate_naira",
-    "daily_target_miles",
-    "shortfall_strategy",
-    "deduction_per_mile_naira",
-    "minimum_miles",
-    "outside_area_weight",
-)
+# Frozen-offer zone semantics of the weekly pay formula.
+ZONE_SEMANTICS = "target_zone_time_is_paid; other_time_and_exclusions_are_unpaid"
 ACTIVATION_SNAPSHOT_VERSION = "assignment-activation-v1"
 
 
@@ -272,6 +263,57 @@ async def ensure_vehicle_free_for_campaign_dates(
             "VEHICLE_BOOKED_FOR_THESE_DATES",
             "This car is already booked on another campaign for some of these dates. "
             "A car can only run one campaign at a time.",
+            status_code=status.HTTP_409_CONFLICT,
+        )
+
+
+async def ensure_weekly_amount_matches_other_jobs(
+    session: AsyncSession,
+    *,
+    driver_profile_id: UUID,
+    assignment_id: UUID | None,
+    weekly_amount: Decimal,
+    window_start_at: datetime,
+    window_end_at: datetime,
+    now: datetime,
+) -> None:
+    """D230: a driver's jobs never pay two different weekly amounts in one pay week.
+
+    Refuses when another job with a different frozen amount can still pay in a week
+    this job touches from now on (accepted or running), or already has a trip there.
+    Callers hold the driver's eligibility lock, so two acceptances cannot both pass.
+    """
+    weeks = lagos_weeks(max(as_aware_utc(window_start_at), now), as_aware_utc(window_end_at))
+    first, last = lagos_week_utc_range(weeks[0])[0], lagos_week_utc_range(weeks[-1])[1]
+    can_still_pay = and_(
+        CampaignAssignment.status.in_(
+            {CampaignAssignmentStatus.ACCEPTED.value, CampaignAssignmentStatus.ACTIVE.value}
+        ),
+        AssignmentRuleBinding.campaign_window_end_at > now,
+        AssignmentRuleBinding.campaign_window_end_at > first,
+        AssignmentRuleBinding.campaign_window_start_at < last,
+    )
+    has_trip = exists().where(
+        TripSession.assignment_id == CampaignAssignment.id,
+        TripSession.started_at < last,
+        func.coalesce(TripSession.ended_at, now) > first,
+    )
+    conflict = (
+        select(CampaignAssignment.id)
+        .join(AssignmentRuleBinding, AssignmentRuleBinding.assignment_id == CampaignAssignment.id)
+        .where(
+            CampaignAssignment.driver_profile_id == driver_profile_id,
+            AssignmentRuleBinding.weekly_amount_naira != weekly_amount,
+            or_(can_still_pay, has_trip),
+        )
+        .limit(1)
+    )
+    if assignment_id is not None:
+        conflict = conflict.where(CampaignAssignment.id != assignment_id)
+    if await session.scalar(conflict) is not None:
+        raise AppError(
+            "DRIVER_WEEKLY_AMOUNT_CONFLICT",
+            ACTIVATION_BLOCKER_MESSAGES["DRIVER_WEEKLY_AMOUNT_CONFLICT"],
             status_code=status.HTTP_409_CONFLICT,
         )
 
@@ -602,6 +644,16 @@ async def create_campaign_assignment(
         now=now,
         creative_id=payload.creative_id,
         settings=settings,
+    )
+    assert campaign.start_at is not None  # The offer rule above requires both dates.
+    await ensure_weekly_amount_matches_other_jobs(
+        session,
+        driver_profile_id=driver_profile.id,
+        assignment_id=None,
+        weekly_amount=Decimal(terms["payout"]["weekly_amount_naira"]),
+        window_start_at=campaign.start_at,
+        window_end_at=campaign.end_at,
+        now=now,
     )
 
     assignment = CampaignAssignment(
@@ -937,7 +989,6 @@ ACTIVATION_BLOCKER_MESSAGES = {
     "ASSIGNMENT_FUNDING_REQUIRED": "Not enough funding for this job. Finance must add funding.",
     "NEW_WORK_NOT_FINANCIALLY_AUTHORIZED": "Not enough funding for this job. "
     "Finance must add funding.",
-    "ZERO_LIABILITY_RESERVE": "The job's pay terms give nothing to reserve. Send a new offer.",
     "CREDIT_AUTHORITY_EXPIRED": "The campaign's credit approval has expired. "
     "Finance must renew it.",
     "CAMPAIGN_FINANCIAL_CUTOFF": "The campaign is past its funding cut-off for new work.",
@@ -947,6 +998,8 @@ ACTIVATION_BLOCKER_MESSAGES = {
     "Ask the driver for new photos.",
     "ACTIVE_ASSIGNMENT_EXISTS_FOR_VEHICLE": "The car is already running another job.",
     "ACTIVE_ASSIGNMENT_EXISTS_FOR_DRIVER": "The driver is already running another job.",
+    "DRIVER_WEEKLY_AMOUNT_CONFLICT": "This driver's other job pays a different weekly amount. "
+    "Offer again when that job has ended.",
     "VALID_ACTIVATION_SNAPSHOT_REQUIRED": "This job's start record is incomplete. Contact support.",
 }
 
@@ -1385,9 +1438,8 @@ def _offer_terms_complete(  # noqa: C901
     if not isinstance(payout, dict):
         return False
     payout_currency = payout.get("currency")
-    formula_version = payout.get("formula_version")
     if (
-        formula_version != PAYOUT_V4
+        payout.get("formula_version") != PAYOUT_V5
         or not payout.get("revision_id")
         or not payout.get("payout_rule_id")
         or not payout.get("effective_from")
@@ -1403,10 +1455,10 @@ def _offer_terms_complete(  # noqa: C901
         UUID(str(payout["payout_rule_id"]))
     except (KeyError, TypeError, ValueError):
         return False
-    if _daily_rate_offer_terms(payout) is None:
+    if _frozen_weekly_amount(payout) is None:
         return False
     zones = terms.get("zones")
-    if not isinstance(zones, dict) or zones.get("semantics") != ZONE_SEMANTICS[formula_version]:
+    if not isinstance(zones, dict) or zones.get("semantics") != ZONE_SEMANTICS:
         return False
 
     def valid_zone_rows(value: object, *, required_rows: bool) -> bool:
@@ -1442,41 +1494,16 @@ def _offer_terms_complete(  # noqa: C901
     eligibility = terms.get("eligibility")
     return bool(
         isinstance(eligibility, dict)
-        and eligibility.get("stationary_policy_marker") == STOP_POLICY_BY_FORMULA[formula_version]
+        and eligibility.get("stationary_policy_marker") == STATIONARY_POLICY_D39
     )
 
 
-def _daily_rate_offer_terms(payout: dict) -> dict[str, Decimal | str | None] | None:
-    """Parse the frozen payout_v4 terms exactly as the DB shape check allows."""
+def _frozen_weekly_amount(payout: dict) -> Decimal | None:
     try:
-        values: dict[str, Decimal | str | None] = {
-            "daily_rate_naira": Decimal(str(payout["daily_rate_naira"])),
-            "daily_target_miles": Decimal(str(payout["daily_target_miles"])),
-            "shortfall_strategy": str(payout["shortfall_strategy"]),
-            "deduction_per_mile_naira": (
-                Decimal(str(payout["deduction_per_mile_naira"]))
-                if payout.get("deduction_per_mile_naira") is not None
-                else None
-            ),
-            "minimum_miles": Decimal(str(payout["minimum_miles"])),
-            "outside_area_weight": Decimal(str(payout["outside_area_weight"])),
-        }
-    except (KeyError, TypeError, ValueError, ArithmeticError):
+        amount = Decimal(str(payout["weekly_amount_naira"]))
+    except (KeyError, ArithmeticError):
         return None
-    numbers = [value for value in values.values() if isinstance(value, Decimal)]
-    if (
-        any("hourly" in key or key == "daily_payable_hours_cap" for key in payout)
-        or not all(number.is_finite() for number in numbers)
-        or values["daily_rate_naira"] <= 0
-        or values["daily_target_miles"] <= 0
-        or values["minimum_miles"] != 0
-        or values["outside_area_weight"] != 0
-    ):
-        return None
-    strategy, deduction = values["shortfall_strategy"], values["deduction_per_mile_naira"]
-    if strategy != "proportional" or deduction is not None:
-        return None
-    return values
+    return amount if amount.is_finite() and amount > 0 else None
 
 
 async def build_offer_terms(
@@ -1530,23 +1557,14 @@ async def build_offer_terms(
         .limit(1)
         .with_for_update()
     )
-    daily_rate_terms_complete = revision is not None and (
-        revision.formula_version == PAYOUT_V4
-        and revision.daily_rate_naira is not None
-        and revision.daily_target_miles is not None
-        and revision.shortfall_strategy is not None
-        and revision.minimum_miles is not None
-        and revision.outside_area_weight is not None
-    )
     if (
         revision is None
-        or not daily_rate_terms_complete
         or not _valid_frozen_currency(revision.currency)
         or revision.currency != campaign.currency
     ):
         raise AppError(
             "FROZEN_PAYOUT_TERMS_REQUIRED",
-            "Complete daily-rate terms are required before offering",
+            "A weekly pay amount is required before offering",
             status_code=status.HTTP_409_CONFLICT,
         )
     geom = func.ST_AsText(CampaignZone.geom)
@@ -1581,11 +1599,9 @@ async def build_offer_terms(
         "revision_number": revision.revision_number,
         "effective_from": as_aware_utc(revision.effective_from).isoformat(),
         "formula_version": revision.formula_version,
+        "weekly_amount_naira": str(revision.weekly_amount_naira),
+        "eligibility_params": revision.eligibility_params or {},
     }
-    for field in V4_TERM_FIELDS:
-        value = getattr(revision, field)
-        payout_terms[field] = None if value is None else str(value)
-    payout_terms["eligibility_params"] = revision.eligibility_params or {}
     terms = {
         "offer_terms_version": OFFER_TERMS_VERSION,
         "currency": revision.currency,
@@ -1613,17 +1629,17 @@ async def build_offer_terms(
         "creative": creative_snapshot,
         "payout": payout_terms,
         "zones": {
-            "semantics": ZONE_SEMANTICS[revision.formula_version],
+            "semantics": ZONE_SEMANTICS,
             "target": target_rows,
             "premium": target_rows,
             "exclusion": exclusion_rows,
         },
         # The detector policy marker is part of the offer evidence, while the
-        # numeric classifier snapshot records the complete daily-rate binding
-        # shape.  The binding carries the same marker in its dedicated column.
+        # numeric classifier snapshot records the complete binding shape. The
+        # binding carries the same marker in its dedicated column.
         "eligibility": {
             **resolved_eligibility_snapshot(revision.eligibility_params),
-            "stationary_policy_marker": STOP_POLICY_BY_FORMULA[revision.formula_version],
+            "stationary_policy_marker": STATIONARY_POLICY_D39,
         },
     }
     if not terms["branding"]["version"]:
@@ -1638,8 +1654,8 @@ async def build_offer_terms(
 def resolved_eligibility_snapshot(overlay: dict | None) -> dict:
     """Freeze every classifier value effective at acceptance.
 
-    Values retain the former fixed defaults; the daily-rate revision fixes
-    the D39 stop window and zero grace for later acceptances.
+    Values retain the former fixed defaults; the pay revision fixes the D39
+    stop window for later acceptances.
     """
     overlay = overlay or {}
 
@@ -1654,13 +1670,6 @@ def resolved_eligibility_snapshot(overlay: dict | None) -> dict:
             value(
                 "stationary_window_min",
                 ELIGIBILITY_DEFAULTS["stationary_window_min"],
-            )
-            * 60
-        ),
-        "stationary_grace_seconds": int(
-            value(
-                "stationary_grace_min",
-                ELIGIBILITY_DEFAULTS["stationary_grace_min"],
             )
             * 60
         ),
@@ -1704,9 +1713,7 @@ async def create_rule_binding_for_accept(
         window_start = datetime.fromisoformat(terms["campaign_window_start_at"])
         window_end = datetime.fromisoformat(terms["campaign_window_end_at"])
         revision_id = UUID(payout["revision_id"])
-        pay_terms = _daily_rate_offer_terms(payout)
-        if pay_terms is None:
-            raise ValueError("incomplete frozen daily-rate terms")
+        weekly_amount = Decimal(payout["weekly_amount_naira"])
         currency = payout["currency"] if "currency" in payout else terms["currency"]
     except (KeyError, TypeError, ValueError, ArithmeticError) as exc:
         raise AppError(
@@ -1750,7 +1757,7 @@ async def create_rule_binding_for_accept(
         assignment_id=assignment.id,
         revision_id=revision_id,
         currency=currency,
-        **pay_terms,
+        weekly_amount_naira=weekly_amount,
         eligibility_params=payout["eligibility_params"],
         resolved_eligibility_params=resolved_eligibility,
         formula_version=payout["formula_version"],
@@ -1760,7 +1767,7 @@ async def create_rule_binding_for_accept(
         exclusion_zone_ids=[str(row[0]) for row in exclusion_zone_rows],
         exclusion_zone_geometry_hash=frozen_zone_geometry_hash(exclusion_zone_rows),
         exclusion_zone_geometry_wkts=[str(row[1]) for row in exclusion_zone_rows],
-        stationary_policy_marker=STOP_POLICY_BY_FORMULA[payout["formula_version"]],
+        stationary_policy_marker=STATIONARY_POLICY_D39,
         campaign_window_start_at=window_start,
         campaign_window_end_at=window_end,
         campaign_window_frozen=True,
@@ -1886,6 +1893,17 @@ async def accept_driver_assignment(  # noqa: C901
             "Accepted frozen payout terms are required before acceptance",
             status_code=status.HTTP_409_CONFLICT,
         )
+    assert binding.campaign_window_start_at is not None
+    assert binding.campaign_window_end_at is not None
+    await ensure_weekly_amount_matches_other_jobs(
+        session,
+        driver_profile_id=assignment.driver_profile_id,
+        assignment_id=assignment.id,
+        weekly_amount=binding.weekly_amount_naira,
+        window_start_at=binding.campaign_window_start_at,
+        window_end_at=binding.campaign_window_end_at,
+        now=now,
+    )
     await create_activation_event(
         session,
         assignment=assignment,
@@ -2226,6 +2244,16 @@ async def _activate_assignment(  # noqa: C901
             "FROZEN_PAYOUT_BINDING_REQUIRED",
             "The payout binding is not linked to the accepted offer evidence",
             status_code=status.HTTP_409_CONFLICT,
+        )
+    if assignment.status == CampaignAssignmentStatus.ACCEPTED.value:
+        await ensure_weekly_amount_matches_other_jobs(
+            session,
+            driver_profile_id=assignment.driver_profile_id,
+            assignment_id=assignment.id,
+            weekly_amount=binding.weekly_amount_naira,
+            window_start_at=binding.campaign_window_start_at,
+            window_end_at=binding.campaign_window_end_at,
+            now=now,
         )
     if advisory_only:
         from app.services.billing.authority import assignment_liability_readiness

@@ -233,7 +233,7 @@ def test_trip_worker_real_deadlock_rolls_back_and_requests_redelivery(
     from test_trip_processing import (
         add_pings,
         build_graph,
-        create_test_daily_payout_authority,
+        create_test_payout_authority,
         moving_points,
     )
 
@@ -247,7 +247,7 @@ def test_trip_worker_real_deadlock_rolls_back_and_requests_redelivery(
     from app.models.trip_analytics import TripAnalytics
 
     graph = build_graph(postgis_db_sessionmaker, "transaction-redelivery")
-    create_test_daily_payout_authority(
+    create_test_payout_authority(
         postgis_db_sessionmaker,
         campaign_id=graph.campaign.id,
         created_by_user_id=graph.admin.id,
@@ -373,7 +373,7 @@ def test_trip_transaction_abort_classification_keeps_domain_writes_atomic(
     from test_trip_processing import (
         add_pings,
         build_graph,
-        create_test_daily_payout_authority,
+        create_test_payout_authority,
         moving_points,
     )
 
@@ -383,7 +383,7 @@ def test_trip_transaction_abort_classification_keeps_domain_writes_atomic(
     from app.models.trip_analytics import TripAnalytics
 
     graph = build_graph(postgis_db_sessionmaker, f"abort-{failure_kind}")
-    create_test_daily_payout_authority(
+    create_test_payout_authority(
         postgis_db_sessionmaker,
         campaign_id=graph.campaign.id,
         created_by_user_id=graph.admin.id,

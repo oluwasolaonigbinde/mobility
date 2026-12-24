@@ -286,7 +286,7 @@ def test_binding_requires_complete_frozen_snapshot():
     from app.services.payouts.evidence import frozen_eligibility_params
 
     binding = SimpleNamespace(
-        formula_version="payout_v4",
+        formula_version="payout_v5",
         stationary_policy_marker=STATIONARY_POLICY_D39,
         resolved_eligibility_params={"max_accuracy_m": 20},
     )
@@ -319,22 +319,6 @@ def test_missing_payout_sources_are_domain_refusals(db_sessionmaker, settings):
                 assert caught.value.code == expected
 
     asyncio.run(run())
-
-
-@pytest.mark.parametrize(
-    "metadata,expected",
-    [
-        ({}, (None, None)),
-        ({"eligible_seconds": 10, "excluded_seconds_by_reason": []}, None),
-        ({"eligible_seconds": 10, "excluded_seconds_by_reason": {"": 5}}, None),
-        ({"eligible_seconds": 10, "excluded_seconds_by_reason": {"gps_gap": -1}}, None),
-        ({"eligible_seconds": 10, "excluded_seconds_by_reason": {"gps_gap": True}}, None),
-    ],
-)
-def test_malformed_correction_explanation_never_fabricates_excluded_time(metadata, expected):
-    from app.services.payouts.breakdown import _recompute_explanation_from_stored_metadata
-
-    assert _recompute_explanation_from_stored_metadata(metadata) == expected
 
 
 @pytest.mark.parametrize(

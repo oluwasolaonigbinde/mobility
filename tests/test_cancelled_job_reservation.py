@@ -99,7 +99,7 @@ def test_cancelled_job_holds_only_what_its_priced_trips_earned(db_sessionmaker, 
                 campaign_id=graph.campaign.id,
                 driver_profile_id=graph.profile.id,
                 vehicle_id=graph.vehicle.id,
-                formula_version="payout_v4",
+                formula_version="payout_v5",
                 eligible_seconds=0,
                 excluded_seconds_by_reason={},
                 inputs_fingerprint="synthetic-cancelled-job",
@@ -265,7 +265,7 @@ def _freed_headroom_then_correction(db_sessionmaker, monkeypatch):
             campaign_id=graph.campaign.id,
             driver_profile_id=graph.profile.id,
             vehicle_id=graph.vehicle.id,
-            formula_version="payout_v4",
+            formula_version="payout_v5",
             eligible_seconds=0,
             excluded_seconds_by_reason={},
             inputs_fingerprint="synthetic-freed-headroom",
@@ -305,7 +305,7 @@ def _freed_headroom_then_correction(db_sessionmaker, monkeypatch):
     freed = asyncio.run(run(headroom))
     jobs = 0
 
-    def new_job(day_rate: Decimal):
+    def new_job(weekly_amount: Decimal):
         nonlocal jobs
         jobs += 1
         tag = f"{graph.campaign.id.hex[:6]}-{jobs}"
@@ -341,8 +341,8 @@ def _freed_headroom_then_correction(db_sessionmaker, monkeypatch):
                 for column in AssignmentRuleBinding.__mapper__.column_attrs
                 if column.key not in {"id", "assignment_id", "created_at", "updated_at"}
             }
-            copied["daily_rate_naira"] = day_rate
-            # One covered day, so the job asks for exactly its day rate.
+            copied["weekly_amount_naira"] = weekly_amount
+            # One covered week, so the job asks for exactly its weekly amount.
             copied["campaign_window_end_at"] = copied["campaign_window_start_at"]
             session.add(AssignmentRuleBinding(assignment_id=assignment.id, **copied))
             await session.flush()

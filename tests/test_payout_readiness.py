@@ -41,7 +41,11 @@ def _freeze_window(sessions, graph):
 
     asyncio.run(update_window())
     create_test_frozen_payout_binding(
-        sessions, campaign=graph.campaign, assignment=graph.assignment, admin=graph.admin
+        sessions,
+        campaign=graph.campaign,
+        assignment=graph.assignment,
+        admin=graph.admin,
+        weekly_amount_naira=Decimal("2.00"),  # Fits the ₦80 driver limit.
     )
 
 

@@ -19,21 +19,14 @@ from app.schemas.payouts import EarningsWorkDayRead
 from app.services.automatic_payouts import _clean_reason, automatic_payout_status
 from app.services.drivers import get_required_driver_profile_with_user_by_user_id
 from app.services.payout_balances import trip_money_positions
+from app.services.payout_eligibility import FULL_WEEK_SECONDS, lagos_week_start
 from app.services.payouts.breakdown import overpaid_deductions
+from app.services.payouts.ledger import counted_calculations, trip_positions, worked_days
 from app.services.payouts.read import driver_earnings_summary
 
 
-def work_days(entry, calculation):
-    if entry.entry_type == "trip_payout" and calculation is not None:
-        amounts = calculation.amount_by_day or {}
-    elif entry.entry_type in {"adjustment", "reversal"}:
-        day = (entry.ledger_metadata or {}).get("lagos_day")
-        amounts = {day: entry.amount} if day else {}
-    else:
-        amounts = {}
-    if not amounts or sum((Decimal(str(v)) for v in amounts.values()), Decimal(0)) != entry.amount:
-        return []
-    return [EarningsWorkDayRead(day=day, amount=amount) for day, amount in amounts.items()]
+def work_day_reads(days: dict[date, Decimal]) -> list[EarningsWorkDayRead]:
+    return [EarningsWorkDayRead(day=day, amount=amount) for day, amount in days.items()]
 
 
 async def enrich_driver_ledger(session, entries, responses, settings):
@@ -48,22 +41,7 @@ async def enrich_driver_ledger(session, entries, responses, settings):
             .where(PayoutBatchLine.ledger_entry_id.in_(ids))
         )
     ).all()
-    calculations = {
-        row.id: row
-        for row in (
-            await session.scalars(
-                select(PayoutCalculation).where(
-                    PayoutCalculation.id.in_(
-                        [
-                            entry.payout_calculation_id
-                            for entry in entries
-                            if entry.payout_calculation_id
-                        ]
-                    )
-                )
-            )
-        ).all()
-    }
+    days = await worked_days(session, entries)
     # Drivers see no staff alerts, so none are counted.
     runtime = await automatic_payout_status(
         session, adapter=build_disbursement_adapter(settings), alert_owners=frozenset()
@@ -73,7 +51,7 @@ async def enrich_driver_ledger(session, entries, responses, settings):
     for row in lines:
         histories.setdefault(row[0].ledger_entry_id, []).append(row)
     for entry, response in zip(entries, responses, strict=True):
-        response.work_days = work_days(entry, calculations.get(entry.payout_calculation_id))
+        response.work_days = work_day_reads(days[entry.id])
         history = histories.get(entry.id, [])
         succeeded = [
             line for line, _, _ in history if line.status == "succeeded" and line.reconciled_at
@@ -263,7 +241,7 @@ def earnings_totals(
     days: list[dict], lifetime: dict[str, Decimal], today: date, held_amounts: dict[str, Decimal]
 ) -> list[dict]:
     """Today, this Monday-to-Sunday Lagos week, all time, and unpaid money on hold."""
-    week_start = today - timedelta(days=today.weekday())
+    week_start = lagos_week_start(today)
     week_end = week_start + timedelta(days=6)
     totals = []
     for currency in sorted(lifetime):
@@ -322,4 +300,28 @@ async def driver_earnings_days(session, *, user_id: UUID, settings, respond) -> 
     for row in days:
         lifetime.setdefault(row["currency"], Decimal(0))
     today = datetime.now(UTC).astimezone(LAGOS).date()
-    return {"totals": earnings_totals(days, lifetime, today, held_amounts), "days": days}
+    area_days = await _area_seconds_by_day(session, profile.id)
+    return {
+        "totals": earnings_totals(days, lifetime, today, held_amounts),
+        "days": days,
+        "area_days": [{"day": day, "seconds": area_days[day]} for day in sorted(area_days)][::-1],
+        "week_area_seconds": sum(
+            seconds
+            for day, seconds in area_days.items()
+            if lagos_week_start(day) == lagos_week_start(today)
+        ),
+        "full_week_seconds": FULL_WEEK_SECONDS,
+    }
+
+
+async def _area_seconds_by_day(session, driver_profile_id: UUID) -> dict[date, int]:
+    """The driver's paid time on every campaign, by Lagos day, as pricing counts it."""
+    calculations = await session.scalars(
+        counted_calculations().where(PayoutCalculation.driver_profile_id == driver_profile_id)
+    )
+    seconds: dict[date, int] = {}
+    for position in (await trip_positions(session, calculations)).values():
+        for day, value in position.seconds_by_day.items():
+            key = date.fromisoformat(day)
+            seconds[key] = seconds.get(key, 0) + value
+    return seconds

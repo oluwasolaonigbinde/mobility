@@ -475,8 +475,7 @@ export interface paths {
         /**
          * List campaigns across organizations
          * @description `pause=budget` is Finance's budget pauses; `assignable` the campaigns a
-         *     job can be offered on; `correctable` the campaigns with a calculated trip a
-         *     pay correction can reprice; `starts_or_ends_within_days` approved, active or
+         *     job can be offered on; `starts_or_ends_within_days` approved, active or
          *     paused campaigns whose start or end falls within that many days from now.
          */
         get: operations["admin_list_campaigns_endpoint_api_v1_admin_campaigns_get"];
@@ -644,6 +643,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/campaigns/{campaign_id}/payout-revisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Publish a weekly pay amount from a start date */
+        post: operations["admin_publish_payout_revision_api_v1_admin_campaigns__campaign_id__payout_revisions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/campaigns/{campaign_id}/payout-rules": {
         parameters: {
             query?: never;
@@ -689,23 +705,6 @@ export interface paths {
         get: operations["admin_list_payout_rule_revisions_api_v1_admin_campaigns__campaign_id__payout_rules__rule_id__revisions_get"];
         put?: never;
         post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/admin/campaigns/{campaign_id}/payout-v4-revisions": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Publish an effective-dated daily-rate (payout_v4) revision */
-        post: operations["admin_publish_payout_v4_revision_api_v1_admin_campaigns__campaign_id__payout_v4_revisions_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1013,7 +1012,8 @@ export interface paths {
          * List driver profiles
          * @description `stage` totals equal the Overview driver pipeline; `review=person` is
          *     Compliance's people and `review=bank_check` Finance's bank checks (oldest
-         *     first, with `waiting_since`).
+         *     first, with `waiting_since`); `correctable` drivers with a calculated trip a
+         *     pay correction can reprice.
          */
         get: operations["admin_list_driver_profiles_api_v1_admin_drivers_get"];
         put?: never;
@@ -1950,7 +1950,7 @@ export interface paths {
         /** List payout correction orders */
         get: operations["admin_list_correction_orders_api_v1_admin_payouts_correction_orders_get"];
         put?: never;
-        /** Project a campaign/Lagos-day correction into a draft order */
+        /** Save the correction of one driver's pay week as a draft order */
         post: operations["admin_create_correction_order_api_v1_admin_payouts_correction_orders_post"];
         delete?: never;
         options?: never;
@@ -1992,7 +1992,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/admin/payouts/day-projection": {
+    "/api/v1/admin/payouts/week-projection": {
         parameters: {
             query?: never;
             header?: never;
@@ -2000,36 +2000,12 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Dry-run projection of one campaign/Lagos-day recompute
-         * @description Side-effect-free replacement for the retired direct recompute: the PR6
-         *     core in dry-run mode. Writes nothing and changes no order state.
+         * Preview the correction of one driver's pay week
+         * @description The correction computed without writing anything or changing any order.
          */
-        get: operations["admin_project_payout_day_api_v1_admin_payouts_day_projection_get"];
+        get: operations["admin_project_payout_week_api_v1_admin_payouts_week_projection_get"];
         put?: never;
         post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/admin/payouts/recompute-day": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Retired: direct day recompute now requires a correction order
-         * @description PR7: the direct execute path is retired. Every retroactive recompute —
-         *     regardless of delta sign — runs through an approved reasoned manual
-         *     correction order. The route stays registered so the contract and the
-         *     audit-coverage table remain consistent; it always answers 409.
-         */
-        post: operations["admin_recompute_payout_day_api_v1_admin_payouts_recompute_day_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6571,8 +6547,8 @@ export interface components {
              */
             id: string;
             kind: components["schemas"]["PayoutAutomaticAlertKind"];
-            /** Lagos Day */
-            lagos_day: string | null;
+            /** Lagos Week Start */
+            lagos_week_start: string | null;
             /** Line Id */
             line_id: string | null;
             /** List */
@@ -7571,6 +7547,21 @@ export interface components {
              */
             unpaid_amount: string;
         };
+        /**
+         * CampaignPayoutRevisionCreate
+         * @description The weekly amount for 40 hours in the campaign area, from a start date (D230).
+         */
+        CampaignPayoutRevisionCreate: {
+            /**
+             * Effective From
+             * Format: date-time
+             */
+            effective_from: string;
+            /** Reason */
+            reason: string;
+            /** Weekly Amount Naira */
+            weekly_amount_naira: number | string;
+        };
         /** CampaignPayoutRuleListResponse */
         CampaignPayoutRuleListResponse: {
             /** Items */
@@ -7651,12 +7642,6 @@ export interface components {
             created_by_user_id: string;
             /** Currency */
             currency: string;
-            /** Daily Rate Naira */
-            daily_rate_naira?: string | null;
-            /** Daily Target Miles */
-            daily_target_miles?: string | null;
-            /** Deduction Per Mile Naira */
-            deduction_per_mile_naira?: string | null;
             /**
              * Effective From
              * Format: date-time
@@ -7673,10 +7658,6 @@ export interface components {
              * Format: uuid
              */
             id: string;
-            /** Minimum Miles */
-            minimum_miles?: string | null;
-            /** Outside Area Weight */
-            outside_area_weight?: string | null;
             /**
              * Payout Rule Id
              * Format: uuid
@@ -7686,31 +7667,14 @@ export interface components {
             reason: string;
             /** Revision Number */
             revision_number: number;
-            /** Shortfall Strategy */
-            shortfall_strategy?: string | null;
+            /** Weekly Amount Naira */
+            weekly_amount_naira: string | null;
         };
         /**
          * CampaignPayoutRuleStatus
          * @enum {string}
          */
         CampaignPayoutRuleStatus: "active" | "inactive";
-        /**
-         * CampaignPayoutV4RevisionCreate
-         * @description Staff set the day rate and target; D43 fixes the remaining pay rules.
-         */
-        CampaignPayoutV4RevisionCreate: {
-            /** Daily Rate Naira */
-            daily_rate_naira: number | string;
-            /** Daily Target Miles */
-            daily_target_miles: number | string;
-            /**
-             * Effective From
-             * Format: date-time
-             */
-            effective_from: string;
-            /** Reason */
-            reason: string;
-        };
         /** CampaignPerformanceArea */
         CampaignPerformanceArea: {
             /**
@@ -8812,6 +8776,19 @@ export interface components {
             status: "pending";
         };
         /**
+         * DriverAreaDayRead
+         * @description Verified time in the campaign area on one Lagos day, also where it earned nothing.
+         */
+        DriverAreaDayRead: {
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Seconds */
+            seconds: number;
+        };
+        /**
          * DriverCampaignActivationEventRead
          * @description A job event as the driver sees it: no staff actor or internal metadata.
          */
@@ -9020,13 +8997,26 @@ export interface components {
         };
         /**
          * DriverEarningsDaysRead
-         * @description REQ-208: the driver's daily earnings and headline totals in one read.
+         * @description REQ-208: the driver's daily earnings and headline totals in one read, with
+         *     the time in the campaign area behind them (D230).
          */
         DriverEarningsDaysRead: {
+            /** Area Days */
+            area_days: components["schemas"]["DriverAreaDayRead"][];
             /** Days */
             days: components["schemas"]["DriverEarningsDayRead"][];
+            /**
+             * Full Week Seconds
+             * @description The time that earns the whole weekly amount
+             */
+            full_week_seconds: number;
             /** Totals */
             totals: components["schemas"]["DriverEarningsTotalsRead"][];
+            /**
+             * Week Area Seconds
+             * @description Time in the area this Monday-to-Sunday week
+             */
+            week_area_seconds: number;
         };
         /**
          * DriverEarningsLedgerEntryRead
@@ -9543,11 +9533,11 @@ export interface components {
             trip_id: string;
         };
         /**
-         * DriverTripDailyRateDay
-         * @description payout_v4: one Nigeria-time day of a trip — metres counted and the pay
-         *     this trip added to that day.
+         * DriverTripDay
+         * @description One Nigeria-time day of a trip: time and metres in the campaign area, and
+         *     the pay this trip added to the driver's week.
          */
-        DriverTripDailyRateDay: {
+        DriverTripDay: {
             /** Amount */
             amount: string | null;
             /** Distance M */
@@ -9557,6 +9547,8 @@ export interface components {
              * Format: date
              */
             lagos_day: string;
+            /** Seconds */
+            seconds: number;
         };
         /** DriverTripEarningsBreakdown */
         DriverTripEarningsBreakdown: {
@@ -9566,8 +9558,8 @@ export interface components {
             cash_paid?: string | null;
             /** Currency */
             currency: string;
-            /** Daily Rate Days */
-            daily_rate_days?: components["schemas"]["DriverTripDailyRateDay"][] | null;
+            /** Days */
+            days?: components["schemas"]["DriverTripDay"][] | null;
             /** Eligible Seconds */
             eligible_seconds: number | null;
             /** Entries */
@@ -11333,7 +11325,7 @@ export interface components {
              */
             payment_count: number;
             /** Reason */
-            reason: ("automatic_paused" | "new_bank_account" | "released_earlier" | "flagged" | "open_dispute" | "adjusted" | "not_daily_rate" | "not_naira" | "rates_differ" | "other_pay_type" | "no_day_rate" | "over_daily_limit") | null;
+            reason: ("automatic_paused" | "new_bank_account" | "released_earlier" | "flagged" | "open_dispute" | "adjusted" | "not_weekly_pay" | "not_naira" | "weekly_amounts_differ" | "no_weekly_amount" | "over_weekly_limit") | null;
         };
         /** PayeeRead */
         PayeeRead: {
@@ -11410,7 +11402,7 @@ export interface components {
          * PayoutAutomaticAlertKind
          * @enum {string}
          */
-        PayoutAutomaticAlertKind: "failed_payment" | "duplicate_payment" | "daily_limit" | "run_failed" | "submission_blocked" | "business_health";
+        PayoutAutomaticAlertKind: "failed_payment" | "duplicate_payment" | "weekly_limit" | "run_failed" | "submission_blocked" | "business_health" | "unpriced_trip";
         /** PayoutCalculationListResponse */
         PayoutCalculationListResponse: {
             /** Items */
@@ -11526,15 +11518,16 @@ export interface components {
         /** PayoutCorrectionOrderCreate */
         PayoutCorrectionOrderCreate: {
             /**
-             * Campaign Id
+             * Driver Profile Id
              * Format: uuid
              */
-            campaign_id: string;
+            driver_profile_id: string;
             /**
-             * Lagos Day
+             * Lagos Week Start
              * Format: date
+             * @description The Monday the pay week starts on
              */
-            lagos_day: string;
+            lagos_week_start: string;
             /** Reason */
             reason: string;
         };
@@ -11554,13 +11547,6 @@ export interface components {
             /** Approved By User Id */
             approved_by_user_id: string | null;
             /**
-             * Campaign Id
-             * Format: uuid
-             */
-            campaign_id: string;
-            /** Campaign Name */
-            campaign_name?: string | null;
-            /**
              * Created At
              * Format: date-time
              */
@@ -11572,6 +11558,13 @@ export interface components {
             created_by_user_id: string;
             /** Decided At */
             decided_at: string | null;
+            /** Driver Name */
+            driver_name?: string | null;
+            /**
+             * Driver Profile Id
+             * Format: uuid
+             */
+            driver_profile_id: string;
             /** Executed At */
             executed_at: string | null;
             /** Executed By User Id */
@@ -11586,10 +11579,10 @@ export interface components {
              */
             id: string;
             /**
-             * Lagos Day
+             * Lagos Week Start
              * Format: date
              */
-            lagos_day: string;
+            lagos_week_start: string;
             /** Projected At */
             projected_at: string | null;
             /** Projected Delta */
@@ -11607,25 +11600,6 @@ export interface components {
          * @enum {string}
          */
         PayoutCorrectionOrderStatus: "draft" | "executed" | "stale";
-        /** PayoutDayProjection */
-        PayoutDayProjection: {
-            /**
-             * Campaign Id
-             * Format: uuid
-             */
-            campaign_id: string;
-            /**
-             * Lagos Day
-             * Format: date
-             */
-            lagos_day: string;
-            /** Projected Delta */
-            projected_delta: {
-                [key: string]: unknown;
-            };
-            /** Projection Fingerprint */
-            projection_fingerprint: string;
-        };
         /** PayoutLedgerEntrySummary */
         PayoutLedgerEntrySummary: {
             /** Amount */
@@ -11755,6 +11729,25 @@ export interface components {
              * Format: uuid
              */
             request_id: string;
+        };
+        /** PayoutWeekProjection */
+        PayoutWeekProjection: {
+            /**
+             * Driver Profile Id
+             * Format: uuid
+             */
+            driver_profile_id: string;
+            /**
+             * Lagos Week Start
+             * Format: date
+             */
+            lagos_week_start: string;
+            /** Projected Delta */
+            projected_delta: {
+                [key: string]: unknown;
+            };
+            /** Projection Fingerprint */
+            projection_fingerprint: string;
         };
         /** PaystackWebhookReceipt */
         PaystackWebhookReceipt: {
@@ -12375,75 +12368,6 @@ export interface components {
             kind: components["schemas"]["ReceiptReversalKind"];
             /** Reason */
             reason: string;
-        };
-        /** RecomputeDayTripResult */
-        RecomputeDayTripResult: {
-            /** Delta Amount */
-            delta_amount: string;
-            /** Eligible Seconds */
-            eligible_seconds: number;
-            /** Entry Id */
-            entry_id: string | null;
-            entry_type: components["schemas"]["EarningsLedgerEntryType"] | null;
-            /** Payout Calculation Id */
-            payout_calculation_id: string | null;
-            /** Previous Posted Amount */
-            previous_posted_amount: string;
-            /** Target Amount */
-            target_amount: string;
-            /**
-             * Trip Session Id
-             * Format: uuid
-             */
-            trip_session_id: string;
-            /** Voided */
-            voided: boolean;
-        };
-        /** RecomputePayoutDayRequest */
-        RecomputePayoutDayRequest: {
-            /**
-             * Campaign Id
-             * Format: uuid
-             */
-            campaign_id: string;
-            /**
-             * Driver Profile Id
-             * Format: uuid
-             */
-            driver_profile_id: string;
-            /**
-             * Lagos Date
-             * Format: date
-             */
-            lagos_date: string;
-            /** Metadata */
-            metadata?: {
-                [key: string]: unknown;
-            };
-        };
-        /** RecomputePayoutDayResult */
-        RecomputePayoutDayResult: {
-            /** Adjustment Count */
-            adjustment_count: number;
-            /**
-             * Campaign Id
-             * Format: uuid
-             */
-            campaign_id: string;
-            /**
-             * Driver Profile Id
-             * Format: uuid
-             */
-            driver_profile_id: string;
-            /**
-             * Lagos Date
-             * Format: date
-             */
-            lagos_date: string;
-            /** Reversal Count */
-            reversal_count: number;
-            /** Trips */
-            trips: components["schemas"]["RecomputeDayTripResult"][];
         };
         /** RecordActivityActor */
         RecordActivityActor: {
@@ -14792,7 +14716,6 @@ export interface operations {
                 oldest_first?: boolean;
                 pause?: "budget" | null;
                 assignable?: boolean;
-                correctable?: boolean;
                 starts_or_ends_within_days?: number | null;
             };
             header?: never;
@@ -15118,6 +15041,41 @@ export interface operations {
             };
         };
     };
+    admin_publish_payout_revision_api_v1_admin_campaigns__campaign_id__payout_revisions_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                campaign_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CampaignPayoutRevisionCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CampaignPayoutRuleRevisionRead"];
+                };
+            };
+            /** @description Request validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     admin_list_campaign_payout_rules_api_v1_admin_campaigns__campaign_id__payout_rules_get: {
         parameters: {
             query?: {
@@ -15208,41 +15166,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CampaignPayoutRuleRevisionListResponse"];
-                };
-            };
-            /** @description Request validation failed */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    admin_publish_payout_v4_revision_api_v1_admin_campaigns__campaign_id__payout_v4_revisions_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                campaign_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CampaignPayoutV4RevisionCreate"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CampaignPayoutRuleRevisionRead"];
                 };
             };
             /** @description Request validation failed */
@@ -15886,6 +15809,7 @@ export interface operations {
                 q?: string | null;
                 stage?: ("applied" | "approved" | "available" | "on_a_job" | "needs_renewal") | null;
                 review?: ("person" | "bank_check") | null;
+                correctable?: boolean;
             };
             header?: never;
             path?: never;
@@ -17760,7 +17684,7 @@ export interface operations {
             query?: {
                 limit?: number;
                 offset?: number;
-                campaign_id?: string | null;
+                driver_profile_id?: string | null;
                 status?: components["schemas"]["PayoutCorrectionOrderStatus"] | null;
                 oldest_first?: boolean;
             };
@@ -17889,11 +17813,11 @@ export interface operations {
             };
         };
     };
-    admin_project_payout_day_api_v1_admin_payouts_day_projection_get: {
+    admin_project_payout_week_api_v1_admin_payouts_week_projection_get: {
         parameters: {
             query: {
-                campaign_id: string;
-                lagos_day: string;
+                driver_profile_id: string;
+                lagos_week_start: string;
             };
             header?: never;
             path?: never;
@@ -17907,40 +17831,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PayoutDayProjection"];
-                };
-            };
-            /** @description Request validation failed */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    admin_recompute_payout_day_api_v1_admin_payouts_recompute_day_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["RecomputePayoutDayRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["RecomputePayoutDayResult"];
+                    "application/json": components["schemas"]["PayoutWeekProjection"];
                 };
             };
             /** @description Request validation failed */

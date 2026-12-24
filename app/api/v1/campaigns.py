@@ -655,12 +655,10 @@ async def admin_list_campaigns_endpoint(
     oldest_first: bool = False,
     pause: Literal["budget"] | None = None,
     assignable: bool = False,
-    correctable: bool = False,
     starts_or_ends_within_days: Annotated[int | None, Query(ge=1, le=31)] = None,
 ) -> AdminCampaignListResponse:
     """`pause=budget` is Finance's budget pauses; `assignable` the campaigns a
-    job can be offered on; `correctable` the campaigns with a calculated trip a
-    pay correction can reprice; `starts_or_ends_within_days` approved, active or
+    job can be offered on; `starts_or_ends_within_days` approved, active or
     paused campaigns whose start or end falls within that many days from now."""
     del current_user
     campaigns, total = await list_admin_campaigns(
@@ -668,7 +666,6 @@ async def admin_list_campaigns_endpoint(
         oldest_first=oldest_first,
         pause=pause,
         assignable=assignable,
-        correctable=correctable,
         starts_or_ends_within_days=starts_or_ends_within_days,
         limit=limit,
         offset=offset,

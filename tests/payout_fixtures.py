@@ -1,10 +1,11 @@
-"""Shared signed-evidence and daily-rate test setup."""
+"""Shared signed-evidence and weekly-pay test setup."""
 
 import asyncio
 import json
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from types import SimpleNamespace
+from uuid import uuid4
 
 from conftest import (
     create_test_campaign,
@@ -16,9 +17,10 @@ from conftest import (
     create_test_trip_session,
     create_test_user,
     create_test_vehicle,
+    fetch_earnings_ledger_entries,
     fetch_payout_calculations,
 )
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, update
 from test_trip_processing import FUTURE, PASSWORD, PAST, add_pings, build_graph, run_pipeline
 
 from app.models.campaign import Campaign, CampaignStatus, CreativeStatus
@@ -36,6 +38,7 @@ from app.models.trip import TripSession, TripSessionStatus
 from app.models.user import UserRole
 from app.models.vehicle import VehicleStatus
 from app.schemas.campaign_assignments import CampaignAssignmentTransition
+from app.seeds.demo_authority import DEMO_WEEKLY_AMOUNT_NAIRA
 from app.services.campaign_assignments import (
     accept_driver_assignment,
     build_offer_terms,
@@ -46,16 +49,16 @@ from app.services.campaign_assignments import (
 from app.services.campaign_zones import geometry_expression
 from app.services.payout_eligibility import (
     D39_STOP_OVERLAY,
+    PAYOUT_V5,
     STATIONARY_POLICY_D39,
 )
 from app.services.payout_rule_serialization import (
     database_clock,
 )
-from app.services.payouts.common import PAYOUT_V4, lagos_day_for
-from app.services.payouts.corrections import recompute_payout_day
 from app.services.payouts.engine import calculate_trip_payout
 from app.services.payouts.read import driver_earnings_summary
 from app.services.trip_evidence import sign_manifest_receipt
+from app.services.trip_processing import find_unprocessed_trips
 
 TRIP_START = datetime(2026, 7, 20, 8, 0, tzinfo=UTC)
 TRIP_END = TRIP_START + timedelta(minutes=30)
@@ -168,23 +171,6 @@ def resign_signed_v2_manifest_receipt(db_sessionmaker, settings, trip_id) -> Non
             await session.commit()
 
     asyncio.run(resign())
-
-
-def run_recompute(db_sessionmaker, settings, graph, *, lagos_date=None):
-    async def run():
-        async with db_sessionmaker() as session:
-            outcome = await recompute_payout_day(
-                session,
-                campaign_id=graph.campaign.id,
-                driver_profile_id=graph.profile.id,
-                lagos_date=lagos_date or lagos_day_for(graph.trip.started_at),
-                request_metadata={"source": "test"},
-                settings=settings,
-            )
-            await session.commit()
-            return outcome
-
-    return asyncio.run(run())
 
 
 def driver_totals(db_sessionmaker, settings, user_id):
@@ -382,7 +368,7 @@ def materialize_offer(
 
 
 def delete_money_rows(db_sessionmaker, trip_id) -> None:
-    """Test-only reset so the deterministic v3 computation can be re-run
+    """Test-only reset so the deterministic computation can be re-run
     (calculations are write-once in production)."""
 
     async def run() -> None:
@@ -398,23 +384,13 @@ def delete_money_rows(db_sessionmaker, trip_id) -> None:
     asyncio.run(run())
 
 
-DEFAULT_TERMS = {
-    "daily_rate_naira": "8000.00",
-    "daily_target_miles": "8.000",
-    "shortfall_strategy": "proportional",
-    "deduction_per_mile_naira": None,
-    "minimum_miles": "0.000",
-    "outside_area_weight": "0.0000",
-}
-
-
-def create_v4_rule(db, *, campaign_id, admin_id, rule_status="active") -> CampaignPayoutRule:
+def create_payout_rule(db, *, campaign_id, admin_id, rule_status="active") -> CampaignPayoutRule:
     async def create():
         async with db() as session:
             rule = CampaignPayoutRule(
                 campaign_id=campaign_id,
                 created_by_user_id=admin_id,
-                formula_version=PAYOUT_V4,
+                formula_version=PAYOUT_V5,
                 status=rule_status,
                 currency="NGN",
                 rule_metadata={},
@@ -427,11 +403,16 @@ def create_v4_rule(db, *, campaign_id, admin_id, rule_status="active") -> Campai
     return asyncio.run(create())
 
 
-def create_v4_revision(
-    db, *, campaign_id, rule_id, admin_id, number=1, effective_from=None, **overrides
+def create_payout_revision(
+    db,
+    *,
+    campaign_id,
+    rule_id,
+    admin_id,
+    number=1,
+    effective_from=None,
+    weekly_amount_naira=DEMO_WEEKLY_AMOUNT_NAIRA,
 ):
-    values = {**DEFAULT_TERMS, **overrides}
-
     async def create():
         async with db() as session:
             revision = CampaignPayoutRuleRevision(
@@ -439,15 +420,12 @@ def create_v4_revision(
                 payout_rule_id=rule_id,
                 revision_number=number,
                 effective_from=effective_from or PAST_EFFECTIVE + timedelta(days=number),
+                weekly_amount_naira=Decimal(weekly_amount_naira),
                 currency="NGN",
                 eligibility_params=dict(D39_STOP_OVERLAY),
-                formula_version=PAYOUT_V4,
+                formula_version=PAYOUT_V5,
                 reason="synthetic test revision",
                 created_by_user_id=admin_id,
-                **{
-                    key: (Decimal(value) if key != "shortfall_strategy" and value else value)
-                    for key, value in values.items()
-                },
             )
             session.add(revision)
             await session.commit()
@@ -457,7 +435,7 @@ def create_v4_revision(
     return asyncio.run(create())
 
 
-def insert_v4_binding(db, settings, *, assignment_id, revision, zone_ids=()):
+def insert_payout_binding(db, settings, *, assignment_id, revision, zone_ids=()):
     async def create():
         async with db() as session:
             campaign = await session.get(Campaign, revision.campaign_id)
@@ -480,17 +458,12 @@ def insert_v4_binding(db, settings, *, assignment_id, revision, zone_ids=()):
                 assignment_id=assignment_id,
                 revision_id=revision.id,
                 currency=revision.currency,
-                daily_rate_naira=revision.daily_rate_naira,
-                daily_target_miles=revision.daily_target_miles,
-                shortfall_strategy=revision.shortfall_strategy,
-                deduction_per_mile_naira=revision.deduction_per_mile_naira,
-                minimum_miles=revision.minimum_miles,
-                outside_area_weight=revision.outside_area_weight,
+                weekly_amount_naira=revision.weekly_amount_naira,
                 eligibility_params=revision.eligibility_params,
                 resolved_eligibility_params=resolved_eligibility_snapshot(
                     revision.eligibility_params
                 ),
-                formula_version=PAYOUT_V4,
+                formula_version=PAYOUT_V5,
                 premium_zone_ids=[str(row[0]) for row in target_rows],
                 premium_zone_geometry_hash=frozen_zone_geometry_hash(target_rows),
                 premium_zone_geometry_wkts=[str(row[1]) for row in target_rows],
@@ -511,9 +484,9 @@ def insert_v4_binding(db, settings, *, assignment_id, revision, zone_ids=()):
     return asyncio.run(create())
 
 
-def build_v4_graph(db, settings, tag, *, started_at=TRIP_START, ended_at=TRIP_END, **overrides):
+def build_payout_graph(db, settings, tag, *, started_at=TRIP_START, ended_at=TRIP_END, **overrides):
     graph = build_graph(db, tag, started_at=started_at, ended_at=ended_at)
-    graph.rule = create_v4_rule(db, campaign_id=graph.campaign.id, admin_id=graph.admin.id)
+    graph.rule = create_payout_rule(db, campaign_id=graph.campaign.id, admin_id=graph.admin.id)
     graph.zone = add_target_zone(
         db,
         campaign_id=graph.campaign.id,
@@ -522,21 +495,30 @@ def build_v4_graph(db, settings, tag, *, started_at=TRIP_START, ended_at=TRIP_EN
         lat_min=6.40,
         lat_max=6.60,
     )
-    graph.revision = create_v4_revision(
+    graph.revision = create_payout_revision(
         db,
         campaign_id=graph.campaign.id,
         rule_id=graph.rule.id,
         admin_id=graph.admin.id,
         **overrides,
     )
-    graph.binding = insert_v4_binding(
+    graph.binding = insert_payout_binding(
         db,
         settings,
         assignment_id=graph.assignment.id,
         revision=graph.revision,
         zone_ids=[graph.zone.id],
     )
-    graph.terms = {**DEFAULT_TERMS, **overrides}
+    return graph
+
+
+def build_job(db, settings, tag, **overrides):
+    """A running job whose tests drive their own trips; the graph's one is weeks old."""
+    earlier = TRIP_START - timedelta(days=28)
+    graph = build_payout_graph(
+        db, settings, tag, started_at=earlier, ended_at=earlier + timedelta(minutes=30), **overrides
+    )
+    graph.trip = None
     return graph
 
 
@@ -556,7 +538,7 @@ def add_trip(db, settings, graph, *, started_at, minutes=30, assignment=None, ve
 
 def drive(db, settings, trip, *, minutes=30, key=None):
     points = moving_points(trip.started_at, minutes=minutes)
-    add_pings(db, trip_id=trip.id, points=points, idempotency_key=key or f"v4-{trip.id}")
+    add_pings(db, trip_id=trip.id, points=points, idempotency_key=key or f"drive-{trip.id}")
     result = run_pipeline(db, trip.id, settings)
     assert result.overall == "completed"
     return [(p[0], p[1], p[2]) for p in points]
@@ -564,3 +546,121 @@ def drive(db, settings, trip, *, minutes=30, key=None):
 
 def calculations_by_trip(db) -> dict:
     return {calc.trip_session_id: calc for calc in fetch_payout_calculations(db)}
+
+
+def ledger_total(db) -> Decimal:
+    """Every pay entry not voided, reversals taken off."""
+    return sum(
+        (
+            -entry.amount if entry.entry_type == "reversal" else entry.amount
+            for entry in fetch_earnings_ledger_entries(db)
+            if entry.status != "voided"
+        ),
+        Decimal("0.00"),
+    )
+
+
+def second_campaign(db, settings, graph, **overrides) -> SimpleNamespace:
+    """The same driver's job on another campaign, with another car."""
+    campaign = create_test_campaign(
+        db,
+        organization_id=graph.campaign.organization_id,
+        created_by_user_id=graph.campaign.created_by_user_id,
+        name=f"Second {graph.campaign.id}",
+        campaign_status=CampaignStatus.ACTIVE,
+        start_at=PAST,
+        end_at=FUTURE,
+    )
+    vehicle = create_test_vehicle(
+        db,
+        driver_profile_id=graph.profile.id,
+        plate_number=f"S{uuid4().hex[:8].upper()}",
+        vehicle_status=VehicleStatus.ACTIVE,
+    )
+    assignment = create_test_campaign_assignment(
+        db,
+        campaign_id=campaign.id,
+        driver_profile_id=graph.profile.id,
+        vehicle_id=vehicle.id,
+        assigned_by_user_id=graph.admin.id,
+        assignment_status=CampaignAssignmentStatus.ACTIVE,
+        activated_at=graph.assignment.activated_at,
+    )
+    zone = create_test_campaign_zone(db, campaign_id=campaign.id, created_by_user_id=graph.admin.id)
+    rule = create_payout_rule(db, campaign_id=campaign.id, admin_id=graph.admin.id)
+    revision = create_payout_revision(
+        db, campaign_id=campaign.id, rule_id=rule.id, admin_id=graph.admin.id, **overrides
+    )
+    binding = insert_payout_binding(
+        db, settings, assignment_id=assignment.id, revision=revision, zone_ids=[zone.id]
+    )
+    return SimpleNamespace(
+        **{
+            **vars(graph),
+            "campaign": campaign,
+            "vehicle": vehicle,
+            "assignment": assignment,
+            "zone": zone,
+            "rule": rule,
+            "revision": revision,
+            "binding": binding,
+            "trip": None,
+        }
+    )
+
+
+def area_points(started_at: datetime, seconds: int) -> list[tuple[datetime, float, float, float]]:
+    """Steady driving up and down the test area for the whole time, one point
+    every two minutes: every second counts."""
+    points = []
+    for offset in [*range(0, seconds, 120), seconds]:
+        step = round(offset / 120) % 80
+        lat = 6.42 + 0.004 * min(step, 80 - step)
+        points.append((started_at + timedelta(seconds=offset), lat, BASE_LON, 10.0))
+    return points
+
+
+def work(db, settings, graph, started_at, seconds, *, overall="completed") -> SimpleNamespace:
+    """A sealed trip of exactly this much time in the area, run through the worker."""
+    trip = create_signed_v2_test_trip_session(
+        db,
+        settings,
+        assignment_id=graph.assignment.id,
+        campaign_id=graph.campaign.id,
+        driver_profile_id=graph.profile.id,
+        vehicle_id=graph.vehicle.id,
+        started_by_user_id=graph.driver.id,
+        started_at=started_at,
+        ended_at=started_at + timedelta(seconds=seconds),
+    )
+    add_pings(
+        db,
+        trip_id=trip.id,
+        points=area_points(started_at, seconds),
+        idempotency_key=f"work-{trip.id}",
+    )
+    result = run_pipeline(db, trip.id, settings)
+    assert result.overall == overall, result
+    return SimpleNamespace(id=trip.id, trip=trip, result=result)
+
+
+def set_trip(db, trip_id, **values) -> None:
+    async def run() -> None:
+        async with db() as session:
+            await session.execute(
+                update(TripSession).where(TripSession.id == trip_id).values(**values)
+            )
+            await session.commit()
+
+    asyncio.run(run())
+
+
+def sweep(db, settings) -> None:
+    """One pass of the worker's sweep: every unfinished trip, in its own order."""
+
+    async def due():
+        async with db() as session:
+            return await find_unprocessed_trips(session, limit=100, settings=settings)
+
+    for trip_id in asyncio.run(due()):
+        run_pipeline(db, trip_id, settings)

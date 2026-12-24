@@ -13,11 +13,12 @@ from datetime import timedelta
 import pytest
 from arq import Retry
 from sqlalchemy import event, select, update
+from test_automatic_payouts import install_automatic
 from test_req252_lock_scopes import Holder
 from test_trip_processing import (
     add_pings,
     build_graph,
-    create_test_daily_payout_authority,
+    create_test_payout_authority,
     moving_points,
 )
 
@@ -76,8 +77,9 @@ def test_lock_busy_items_are_counted_busy_then_processed_after_release(
     short_wait, settings, captured, caplog
 ):
     db = short_wait
+    install_automatic(db)  # The sweep closes its unpriced-trip alert as this account.
     graph = build_graph(db, "req317-busy")
-    create_test_daily_payout_authority(
+    create_test_payout_authority(
         db, campaign_id=graph.campaign.id, created_by_user_id=graph.admin.id
     )
     add_pings(db, trip_id=graph.trip.id, points=moving_points())

@@ -56,6 +56,7 @@ from app.schemas.trips import (
 from app.services.audit import actor_departments_for
 from app.services.campaign_zones import geometry_expression, validate_geometry_with_postgis
 from app.services.impressions import estimate_trip_impressions
+from app.services.payout_eligibility import PAYOUT_V5
 from app.services.payouts.engine import calculate_trip_payout
 from app.services.trip_analytics import recompute_trip_analytics
 from app.services.trip_evidence import (
@@ -478,7 +479,7 @@ async def _ensure_payout_rule(
             campaign_id=campaign.id,
             created_by_user_id=admin.id,
             updated_by_user_id=admin.id,
-            formula_version="payout_v4",
+            formula_version=PAYOUT_V5,
             status=CampaignPayoutRuleStatus.ACTIVE.value,
             currency="NGN",
             rule_metadata=f7_metadata(),
@@ -513,9 +514,9 @@ async def _ensure_assignment(
     # postdate the seed run.
     offered_at = min(campaign.start_at or now, now)
     is_offered = status_value == CampaignAssignmentStatus.OFFERED
-    from app.seeds.demo_authority import prepare_daily_offer
+    from app.seeds.demo_authority import prepare_weekly_offer
 
-    terms, digest = await prepare_daily_offer(
+    terms, digest = await prepare_weekly_offer(
         session,
         campaign=campaign,
         profile=asset.profile,
@@ -857,12 +858,12 @@ async def _ensure_assignment_authority(
 ):
     from app.seeds.demo_authority import (
         SeedStartAuthorityGraph,
-        ensure_daily_terms,
         ensure_demo_start_authority,
+        ensure_weekly_terms,
     )
 
     if kind == "draft":
-        await ensure_daily_terms(
+        await ensure_weekly_terms(
             session,
             campaign=campaign,
             assignment=assignment,
@@ -980,7 +981,10 @@ async def build_rich_seed(
         or 0
     )
     new_trips: list[TripSession] = []
-    for campaign, assignment, asset, kind in trip_inputs:
+    # A driver's trips are priced in the order they were driven.
+    for campaign, assignment, asset, kind in sorted(
+        trip_inputs, key=lambda item: item[0].start_at or now
+    ):
         dates = _candidate_dates(campaign, kind, now)
         trips_per_day = density if kind == "rolling" else 2 if kind == "completed" else 1
         existing_keys = await _existing_trip_keys(session, assignment.id)
@@ -1889,7 +1893,7 @@ async def ensure_offer_review_work(session, *, graph, staff, settings):
         InstallationEvidenceCreate,
         InstallationPhotoCreate,
     )
-    from app.seeds.demo_authority import managed_seed_image, prepare_daily_offer
+    from app.seeds.demo_authority import managed_seed_image, prepare_weekly_offer
     from app.services.campaign_assignments import (
         accept_driver_assignment,
         create_campaign_assignment,
@@ -1924,7 +1928,7 @@ async def ensure_offer_review_work(session, *, graph, staff, settings):
         )
         if assignment is None:
             offered_at = datetime.now(UTC)
-            await prepare_daily_offer(
+            await prepare_weekly_offer(
                 session,
                 campaign=campaign,
                 profile=profile,

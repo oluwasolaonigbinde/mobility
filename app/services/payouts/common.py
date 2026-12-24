@@ -7,14 +7,14 @@ from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
 from typing import overload
 from uuid import UUID
-from zoneinfo import ZoneInfo
 
-from sqlalchemy import and_, case, func, or_, select, text
+from sqlalchemy import ColumnElement, and_, case, exists, func, or_, select, text, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette import status
 
 from app.core.errors import AppError
 from app.models.payout import (
+    AssignmentRuleBinding,
     EarningsLedgerEntry,
     EarningsLedgerEntryType,
     PayoutCalculation,
@@ -22,7 +22,9 @@ from app.models.payout import (
 from app.models.trip import TripSession, TripSessionStatus
 from app.services.campaign_cancellations import campaign_financial_cutoff
 from app.services.payout_eligibility import (
+    LAGOS_TZ,
     EligibilityParams,
+    lagos_week_utc_range,
 )
 
 logger = logging.getLogger(__name__)
@@ -34,16 +36,11 @@ DECIMAL_2 = Decimal("0.01")
 ZERO = Decimal("0")
 
 
-PAYOUT_V4 = "payout_v4"
-
-
 def is_manual_deduction(entry) -> bool:
     """An explicit staff deduction, separate from recomputed pay differentials."""
     metadata = entry.ledger_metadata or {}
-    return (
-        entry.entry_type == EarningsLedgerEntryType.REVERSAL.value
-        and bool(metadata.get("source_entry_id"))
-        and not metadata.get("recompute_day")
+    return entry.entry_type == EarningsLedgerEntryType.REVERSAL.value and bool(
+        metadata.get("source_entry_id")
     )
 
 
@@ -51,9 +48,6 @@ RULE_REVISION_UNIQUE_CONSTRAINTS = (
     "uq_campaign_payout_rule_revisions_campaign_number",
     "uq_campaign_payout_rule_revisions_campaign_effective",
 )
-
-
-LAGOS_TZ = ZoneInfo("Africa/Lagos")
 
 
 PAYOUT_SOURCE_FIELDS = ("campaign_id", "assignment_id", "driver_profile_id", "vehicle_id")
@@ -105,71 +99,70 @@ async def payout_time_bounds(
     return economic_end, effective_window_end, cutoff
 
 
-def paycap_lock_key(driver_profile_id: UUID, campaign_id: UUID, lagos_date: date) -> int:
-    digest = hashlib.sha256(
-        f"paycap:{driver_profile_id}:{campaign_id}:{lagos_date}".encode()
-    ).digest()
-    return int.from_bytes(digest[:8], byteorder="big", signed=True)
-
-
-async def acquire_paycap_lock(session: AsyncSession, lock_key: int) -> None:
-    """Transaction-scoped advisory lock for the read-remaining-cap -> write
-    critical section. Must never be taken inside begin_nested(): a savepoint
-    abort would release it."""
-    await session.execute(text("SELECT pg_advisory_xact_lock(:lock_key)"), {"lock_key": lock_key})
-
-
-async def require_paycap_predecessors_processed(
-    session: AsyncSession,
-    *,
-    trip: TripSession,
-    lagos_days: list[date],
+async def acquire_driver_week_locks(
+    session: AsyncSession, driver_profile_id: UUID, weeks: list[date]
 ) -> None:
-    """Refuse arrival-order allocation while an earlier overlapping trip is unresolved.
-
-    Callers hold every listed day lock. A calculation of any status or formula
-    is authoritative for ordering purposes; the shared-cap reader separately
-    decides whether that authority consumes payable seconds.
-    """
-    overlap_clauses = []
-    for day in lagos_days:
-        day_start_utc, day_end_utc = lagos_day_utc_range(day)
-        overlap_clauses.append(
-            and_(
-                TripSession.started_at < day_end_utc,
-                func.coalesce(TripSession.ended_at, TripSession.started_at) > day_start_utc,
-            )
+    """Transaction-scoped locks for reading a driver's paid time in these pay
+    weeks and writing more, taken in week order after the trip and before the
+    driver's money row. Must never be taken inside begin_nested(): a savepoint
+    abort would release them."""
+    for week in sorted(weeks):
+        digest = hashlib.sha256(f"payweek:{driver_profile_id}:{week}".encode()).digest()
+        await session.execute(
+            text("SELECT pg_advisory_xact_lock(:lock_key)"),
+            {"lock_key": int.from_bytes(digest[:8], byteorder="big", signed=True)},
         )
-    calculation_exists = (
-        select(PayoutCalculation.id)
-        .where(PayoutCalculation.trip_session_id == TripSession.id)
-        .correlate(TripSession)
-        .exists()
+
+
+def trip_touches_week(week: date) -> ColumnElement[bool]:
+    """TripSession rows with any time in the pay week."""
+    start, end = lagos_week_utc_range(week)
+    return and_(
+        TripSession.started_at < end,
+        func.coalesce(TripSession.ended_at, TripSession.started_at) > start,
     )
+
+
+def trip_can_still_earn() -> ColumnElement[bool]:
+    """TripSession rows whose first pay is still to come: the trip may yet seal, or
+    is sealed on verified evidence, and has frozen pay terms but no calculation.
+    A trip finally judged incomplete, or one without terms, never earns."""
+    return and_(
+        or_(
+            and_(
+                TripSession.status == TripSessionStatus.ENDED.value,
+                TripSession.evidence_adjudicated_at.is_(None),
+            ),
+            and_(
+                TripSession.status == TripSessionStatus.SEALED.value,
+                TripSession.evidence_manifest_verified_at.is_not(None),
+            ),
+        ),
+        exists().where(AssignmentRuleBinding.assignment_id == TripSession.assignment_id),
+        ~exists().where(PayoutCalculation.trip_session_id == TripSession.id),
+    )
+
+
+async def require_week_predecessors_priced(
+    session: AsyncSession, *, trip: TripSession, weeks: list[date]
+) -> None:
+    """Refuse to price a trip while an earlier trip of the driver, on any campaign,
+    can still earn pay in one of the same weeks. Callers hold every week's lock."""
     predecessor = await session.scalar(
         select(TripSession.id)
         .where(
             TripSession.driver_profile_id == trip.driver_profile_id,
-            TripSession.campaign_id == trip.campaign_id,
-            TripSession.status.in_([TripSessionStatus.ENDED.value, TripSessionStatus.SEALED.value]),
-            TripSession.ended_at.is_not(None),
-            or_(
-                TripSession.started_at < trip.started_at,
-                and_(
-                    TripSession.started_at == trip.started_at,
-                    TripSession.id < trip.id,
-                ),
-            ),
-            or_(*overlap_clauses),
-            ~calculation_exists,
+            tuple_(TripSession.started_at, TripSession.id) < (trip.started_at, trip.id),
+            or_(*(trip_touches_week(week) for week in weeks)),
+            trip_can_still_earn(),
         )
         .order_by(TripSession.started_at, TripSession.id)
         .limit(1)
     )
     if predecessor is not None:
         raise AppError(
-            "PAYOUT_DAY_PREDECESSOR_UNPROCESSED",
-            "An earlier trip overlapping this payout day must be processed first",
+            "PAYOUT_WEEK_PREDECESSOR_UNPRICED",
+            "An earlier trip of this driver in the same week must be priced first",
             status_code=status.HTTP_409_CONFLICT,
             details={"predecessor_trip_id": str(predecessor)},
         )
@@ -267,18 +260,6 @@ def payout_source_mismatch(mismatches: list[dict[str, str]]) -> AppError:
     )
 
 
-def recompute_requires_correction_order() -> AppError:
-    """PR7: the direct execute path is retired — ALL retroactive recomputes
-    execute only through an approved reasoned manual correction order,
-    regardless of delta sign."""
-    return AppError(
-        "RECOMPUTE_REQUIRES_CORRECTION_ORDER",
-        "Direct day recompute is retired; project and execute an approved"
-        " payout correction order instead",
-        status_code=status.HTTP_409_CONFLICT,
-    )
-
-
 def correction_release_at_required() -> AppError:
     return AppError(
         "CORRECTION_RELEASE_AT_REQUIRED",
@@ -286,6 +267,14 @@ def correction_release_at_required() -> AppError:
         " an explicit release_at for the pending entries (Q22 — no default is"
         " invented)",
         status_code=status.HTTP_400_BAD_REQUEST,
+    )
+
+
+def week_amounts_differ() -> AppError:
+    return AppError(
+        "PAYOUT_WEEK_AMOUNTS_DIFFER",
+        "This driver has two different weekly amounts in one week; a person must decide the pay",
+        status_code=status.HTTP_409_CONFLICT,
     )
 
 

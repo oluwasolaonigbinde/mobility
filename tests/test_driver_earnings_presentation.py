@@ -1,32 +1,52 @@
-from datetime import UTC, datetime
+import asyncio
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from types import SimpleNamespace
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, Mock
+from uuid import uuid4
+from zoneinfo import ZoneInfo
 
 import pytest
 
 from app.schemas.payouts import DriverEarningsLedgerEntryRead
 from app.services import driver_earnings_presentation as presentation
+from app.services.payouts.ledger import worked_days
+
+CALCULATION_ID = uuid4()
 
 
-def test_work_days_use_persisted_allocation_and_reject_partial_totals():
-    entry = SimpleNamespace(entry_type="trip_payout", amount=Decimal("10.01"))
-    calculation = SimpleNamespace(amount_by_day={"2026-10-09": "5.00", "2026-10-10": "5.01"})
-    assert [(str(day.day), day.amount) for day in presentation.work_days(entry, calculation)] == [
-        ("2026-10-09", Decimal("5.00")),
-        ("2026-10-10", Decimal("5.01")),
-    ]
-    entry.amount = Decimal("11.00")
-    assert presentation.work_days(entry, calculation) == []
-
-
-def test_correction_uses_its_recorded_lagos_day_not_creation_time():
+@pytest.mark.parametrize(
+    "calculation_id,metadata,amount,days",
+    [
+        (CALCULATION_ID, {}, "10.01", {date(2026, 10, 9): "5.00", date(2026, 10, 10): "5.01"}),
+        # Parts that do not add up to the entry are never shown.
+        (CALCULATION_ID, {}, "11.00", {}),
+        # A correction or deduction belongs to its recorded days, not its creation time.
+        (
+            None,
+            {"amount_by_day": {"2026-10-07": "3.00", "2026-10-08": "-1.00"}},
+            "2.00",
+            {date(2026, 10, 7): "3.00", date(2026, 10, 8): "-1.00"},
+        ),
+        (None, {"lagos_day": "2026-10-08"}, "2.00", {date(2026, 10, 8): "2.00"}),
+        (None, {}, "2.00", {}),
+    ],
+)
+def test_worked_days_use_the_stored_allocation(calculation_id, metadata, amount, days):
     entry = SimpleNamespace(
-        entry_type="reversal", amount=Decimal("2.00"), ledger_metadata={"lagos_day": "2026-10-08"}
+        id=uuid4(),
+        payout_calculation_id=calculation_id,
+        ledger_metadata=metadata,
+        amount=Decimal(amount),
     )
-    assert str(presentation.work_days(entry, None)[0].day) == "2026-10-08"
-    entry.ledger_metadata = {}
-    assert presentation.work_days(entry, None) == []
+    stored = Mock()
+    stored.tuples().all.return_value = [
+        (CALCULATION_ID, {"2026-10-09": "5.00", "2026-10-10": "5.01"})
+    ]
+    session = SimpleNamespace(execute=AsyncMock(return_value=stored))
+    assert asyncio.run(worked_days(session, [entry])) == {
+        entry.id: {day: Decimal(value) for day, value in days.items()}
+    }
 
 
 @pytest.mark.parametrize(
@@ -39,12 +59,8 @@ def test_correction_uses_its_recorded_lagos_day_not_creation_time():
     ],
 )
 def test_payment_date_requires_succeeded_line_evidence(monkeypatch, state, paid_at, expected_paid):
-    import asyncio
-    from uuid import uuid4
-
     entry = SimpleNamespace(
         id=uuid4(),
-        payout_calculation_id=uuid4(),
         driver_profile_id=uuid4(),
         currency="NGN",
         status="paid",
@@ -59,15 +75,6 @@ def test_payment_date_requires_succeeded_line_evidence(monkeypatch, state, paid_
     )
     session = SimpleNamespace(
         execute=AsyncMock(return_value=SimpleNamespace(all=lambda: [(line, None, None)])),
-        scalars=AsyncMock(
-            return_value=SimpleNamespace(
-                all=lambda: [
-                    SimpleNamespace(
-                        id=entry.payout_calculation_id, amount_by_day={"2026-10-09": "10.00"}
-                    )
-                ]
-            )
-        ),
     )
     monkeypatch.setattr(
         presentation,
@@ -75,6 +82,8 @@ def test_payment_date_requires_succeeded_line_evidence(monkeypatch, state, paid_
         AsyncMock(return_value={"runnable": False, "frequency": "daily"}),
     )
     monkeypatch.setattr(presentation, "build_disbursement_adapter", lambda settings: None)
+    worked = {entry.id: {date(2026, 10, 9): entry.amount}}
+    monkeypatch.setattr(presentation, "worked_days", AsyncMock(return_value=worked))
     asyncio.run(presentation.enrich_driver_ledger(session, [entry], [response], None))
     assert bool(response.paid_at) is expected_paid
     assert response.paying_tonight is False
@@ -101,13 +110,8 @@ def test_tonight_requires_current_automatic_schedule_and_runtime(
     tonight,
     clean_reason=None,
 ):
-    import asyncio
-    from uuid import uuid4
-    from zoneinfo import ZoneInfo
-
     entry = SimpleNamespace(
         id=uuid4(),
-        payout_calculation_id=uuid4(),
         driver_profile_id=uuid4(),
         currency="NGN",
         status="available",
@@ -131,15 +135,6 @@ def test_tonight_requires_current_automatic_schedule_and_runtime(
     )
     session = SimpleNamespace(
         execute=AsyncMock(return_value=SimpleNamespace(all=lambda: [(line, batch, run)])),
-        scalars=AsyncMock(
-            return_value=SimpleNamespace(
-                all=lambda: [
-                    SimpleNamespace(
-                        id=entry.payout_calculation_id, amount_by_day={"2026-10-09": "10.00"}
-                    )
-                ]
-            )
-        ),
         scalar=AsyncMock(return_value=None),
     )
     response = DriverEarningsLedgerEntryRead.model_construct(
@@ -151,6 +146,8 @@ def test_tonight_requires_current_automatic_schedule_and_runtime(
         AsyncMock(return_value={"runnable": runnable, "frequency": frequency}),
     )
     monkeypatch.setattr(presentation, "build_disbursement_adapter", lambda settings: None)
+    worked = {entry.id: {date(2026, 10, 9): entry.amount}}
+    monkeypatch.setattr(presentation, "worked_days", AsyncMock(return_value=worked))
     monkeypatch.setattr(
         presentation, "_clean_reason", AsyncMock(return_value=(clean_reason, {}, None))
     )

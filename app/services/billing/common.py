@@ -38,7 +38,7 @@ RECEIPT_SEQUENCE = {
 }
 
 
-DAILY_RATE_LIABILITY_FORMULA_VERSION = "day-rate-vehicle-days-v1"
+LIABILITY_FORMULA_VERSION = "weekly-amount-weeks-v1"
 
 
 LAGOS_TZ = ZoneInfo("Africa/Lagos")

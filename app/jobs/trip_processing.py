@@ -12,6 +12,7 @@ from app.core.errors import LOCK_NOT_AVAILABLE
 from app.core.observability import capture_exception
 from app.core.trip_enqueue import build_trip_enqueuer
 from app.db.integrity import database_sqlstate, integrity_constraint_name
+from app.services.automatic_payouts import scan_unpriced_trip_alerts
 from app.services.fraud_holds import FraudScopeBusy
 from app.services.trip_processing import (
     find_unprocessed_trip_page,
@@ -214,6 +215,10 @@ async def process_unprocessed_trips(ctx: dict[str, Any]) -> dict[str, Any]:
     else:
         last_trip = due_trips[-1]
         await _store_sweep_cursor(ctx, (last_trip.ended_at, last_trip.id))
+    # Its own transaction: a failing trip's rollback can never erase its alert.
+    async with sessionmaker() as session:
+        await scan_unpriced_trip_alerts(session, now=utc_now())
+        await session.commit()
     duration_ms = int((time.monotonic() - started) * 1000)
     logger.info(
         "job=process_unprocessed_trips selected=%d processed=%d partial=%d failed=%d "

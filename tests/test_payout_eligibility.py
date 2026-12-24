@@ -12,7 +12,6 @@ from app.services.payout_eligibility import (
 PARAMS = EligibilityParams(
     stationary_radius_m=200.0,
     stationary_window_seconds=300,
-    stationary_grace_seconds=0,
     max_accuracy_m=75.0,
     teleport_kmh=180.0,
     max_ping_gap_seconds=120,
@@ -39,6 +38,7 @@ def ping(
         longitude=BASE_LON if lon is None else lon,
         accuracy_m=accuracy,
         in_area=in_area,
+        in_premium=True,
     )
 
 
@@ -124,7 +124,7 @@ def test_mid_session_gap_over_threshold_earns_nothing() -> None:
 def test_low_accuracy_endpoint_excludes_the_interval() -> None:
     pings = moving_pings(0, 1800)
     bad = pings[10]
-    pings[10] = EligibilityPing(bad.recorded_at, bad.latitude, bad.longitude, 90.0, True)
+    pings[10] = EligibilityPing(bad.recorded_at, bad.latitude, bad.longitude, 90.0, True, True)
     breakdown = classify(pings, duration=1800)
     # Both adjacent intervals touch the bad ping.
     assert breakdown.excluded_seconds_by_reason["low_accuracy"] == 60
@@ -145,7 +145,7 @@ def test_teleport_sandwich_excludes_only_the_impossible_intervals() -> None:
     # Jump ~5.5 km away and back within one 30 s interval each: ~660 km/h.
     jumped = pings[20]
     pings[20] = EligibilityPing(
-        jumped.recorded_at, jumped.latitude + 0.05, jumped.longitude, 10.0, True
+        jumped.recorded_at, jumped.latitude + 0.05, jumped.longitude, 10.0, True, True
     )
     breakdown = classify(pings, duration=1800)
     assert breakdown.excluded_seconds_by_reason["teleport"] == 60
@@ -164,6 +164,7 @@ def test_zero_duration_interval_contributes_nothing_but_counts_incident() -> Non
             duplicate_time.latitude + 0.05,
             duplicate_time.longitude,
             10.0,
+            True,
             True,
         ),
     )
@@ -208,10 +209,8 @@ def test_window_starting_mid_session_excludes_the_head() -> None:
 def test_long_stationary_stretch_earns_nothing() -> None:
     pings = [ping(second) for second in range(0, 1801, 30)]
     breakdown = classify(pings, duration=1800)
-    assert breakdown.eligible_seconds == PARAMS.stationary_grace_seconds
-    assert breakdown.excluded_seconds_by_reason == {
-        "stationary": 1800 - PARAMS.stationary_grace_seconds
-    }
+    assert breakdown.eligible_seconds == 0
+    assert breakdown.excluded_seconds_by_reason == {"stationary": 1800}
     assert_invariant(breakdown, 1800)
 
 
@@ -222,7 +221,9 @@ def test_short_stop_under_the_window_stays_eligible() -> None:
     pings = (
         moving_pings(0, 600)
         + [
-            EligibilityPing(START + timedelta(seconds=second), parked_lat, BASE_LON, 10.0, True)
+            EligibilityPing(
+                START + timedelta(seconds=second), parked_lat, BASE_LON, 10.0, True, True
+            )
             for second in range(630, 751, 30)
         ]
         + [
@@ -239,8 +240,8 @@ def test_short_stop_under_the_window_stays_eligible() -> None:
     assert_invariant(breakdown, 1800)
 
 
-def test_stationary_grace_crossing_window_boundary_prefers_window_reason() -> None:
-    # Parked the whole session; the campaign window ends mid-grace.
+def test_a_stop_crossing_the_window_edge_prefers_the_window_reason() -> None:
+    # Parked the whole session; the campaign window ends mid-stop.
     window_end = START + timedelta(seconds=120)
     pings = [ping(second) for second in range(0, 1801, 30)]
     breakdown = classify(pings, duration=1800, window=(None, window_end))
@@ -250,20 +251,16 @@ def test_stationary_grace_crossing_window_boundary_prefers_window_reason() -> No
     assert_invariant(breakdown, 1800)
 
 
-def test_out_of_area_interlude_does_not_reset_the_stationary_grace() -> None:
+def test_an_out_of_area_interlude_does_not_split_a_stop() -> None:
     # Parked throughout, but a mid-stretch slice is flagged out_of_area:
-    # the stay-point mask runs over the full series, so no second grace.
+    # the stay-point mask runs over the full series.
     pings = []
     for second in range(0, 1801, 30):
         in_area = not (600 <= second <= 720)
         pings.append(ping(second, in_area=in_area))
     breakdown = classify(pings, duration=1800)
-    assert breakdown.eligible_seconds == PARAMS.stationary_grace_seconds
-    assert (
-        breakdown.excluded_seconds_by_reason["stationary"]
-        + breakdown.excluded_seconds_by_reason["out_of_area"]
-        == 1800 - PARAMS.stationary_grace_seconds
-    )
+    assert breakdown.eligible_seconds == 0
+    assert breakdown.excluded_seconds_by_reason.keys() == {"stationary", "out_of_area"}
     assert_invariant(breakdown, 1800)
 
 
@@ -274,7 +271,7 @@ def test_haversine_is_sane() -> None:
 
 
 def test_property_every_random_session_partitions_exactly() -> None:
-    rng = random.Random("payout-v2-property")
+    rng = random.Random("eligibility-property")
     for _ in range(200):
         duration = rng.randrange(0, 7200)
         count = rng.randrange(0, 60)
@@ -288,6 +285,7 @@ def test_property_every_random_session_partitions_exactly() -> None:
                     longitude=BASE_LON + rng.uniform(-0.05, 0.05),
                     accuracy_m=rng.choice([None, 5.0, 50.0, 80.0, 200.0]),
                     in_area=rng.random() < 0.8,
+                    in_premium=rng.random() < 0.8,
                 )
             )
         breakdown = classify_session(
@@ -311,7 +309,7 @@ def test_property_every_random_session_partitions_exactly() -> None:
         assert breakdown.total_seconds == duration
 
 
-# --- RM1: per-Lagos-day allocation (D4 calendar-day cap, D14) ---------------
+# --- Per-Lagos-day allocation ------------------------------------------------
 
 # 22:30 UTC = 23:30 Africa/Lagos (UTC+1): a 2h session crosses Lagos midnight.
 CROSS_MIDNIGHT_START = datetime(2026, 7, 20, 22, 30, tzinfo=UTC)
@@ -325,6 +323,7 @@ def cross_midnight_pings(duration: int, *, step: int = 30) -> list[EligibilityPi
             longitude=BASE_LON,
             accuracy_m=10.0,
             in_area=True,
+            in_premium=True,
         )
         for second in range(0, duration + 1, step)
     ]
@@ -384,11 +383,3 @@ def test_day_allocation_never_exceeds_eligible_for_random_sessions() -> None:
         assert breakdown.total_seconds == duration
         assert sum(breakdown.eligible_seconds_by_day.values()) == breakdown.eligible_seconds
         assert all(value > 0 for value in breakdown.eligible_seconds_by_day.values())
-
-
-# --- RM2: stationary grace is a session budget, not a per-stay allowance ----
-
-
-def parked_stretch(start_second: int, end_second: int, *, lat: float, step: int = 30):
-    """Pings that never leave the stay radius (a parked vehicle)."""
-    return [ping(second, lat=lat) for second in range(start_second, end_second + 1, step)]

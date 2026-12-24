@@ -12,7 +12,7 @@ from zoneinfo import ZoneInfo
 
 import pytest
 from conftest import auth_headers, create_test_driver_profile, create_test_user
-from payout_fixtures import PASSWORD, build_v4_graph, drive
+from payout_fixtures import PASSWORD, build_payout_graph, drive
 
 from app.core.errors import AppError
 from app.models.payout import EarningsLedgerEntry
@@ -196,9 +196,7 @@ def test_totals_use_the_lagos_monday_week_lifetime_and_unpaid_held_money():
 
 
 def test_endpoint_matches_the_ledger_and_summary(db_client, db_sessionmaker, settings):
-    graph = build_v4_graph(
-        db_sessionmaker, settings, "earnings-days", daily_rate_naira="600", daily_target_miles="1"
-    )
+    graph = build_payout_graph(db_sessionmaker, settings, "earnings-days")
     drive(db_sessionmaker, settings, graph.trip)
     admin = auth_headers(db_client, graph.admin.email, PASSWORD)
     calculated = db_client.post(
@@ -234,12 +232,15 @@ def test_endpoint_matches_the_ledger_and_summary(db_client, db_sessionmaker, set
     summary = db_client.get("/api/v1/driver/earnings/summary", headers=driver).json()
     [lifetime] = summary["totals_by_currency"]
     [totals] = body["totals"]
-    assert totals["total"] == lifetime["lifetime_earned_amount"] == "612.34"
-    assert sum(Decimal(day["amount"]) for day in body["days"]) == Decimal("612.34")
+    assert totals["total"] == lifetime["lifetime_earned_amount"] == "912.34"
+    assert sum(Decimal(day["amount"]) for day in body["days"]) == Decimal("912.34")
     assert totals["today"] == next(
         day["amount"] for day in body["days"] if day["day"] == today.isoformat()
     )
     assert Decimal(totals["this_week"]) >= Decimal("12.34")
+    # Half an hour in the area on the trip's own day; none of it this week.
+    assert body["area_days"] == [{"day": "2026-07-20", "seconds": 1800}]
+    assert (body["week_area_seconds"], body["full_week_seconds"]) == (0, 144000)
     assert all(day["trip_ids"] in ([], [str(graph.trip.id)]) for day in body["days"])
 
     other = create_test_user(
@@ -252,7 +253,13 @@ def test_endpoint_matches_the_ledger_and_summary(db_client, db_sessionmaker, set
     stranger = db_client.get(
         "/api/v1/driver/earnings/days", headers=auth_headers(db_client, other.email, PASSWORD)
     )
-    assert stranger.json() == {"totals": [], "days": []}
+    assert stranger.json() == {
+        "totals": [],
+        "days": [],
+        "area_days": [],
+        "week_area_seconds": 0,
+        "full_week_seconds": 144000,
+    }
     assert db_client.get("/api/v1/driver/earnings/days", headers=admin).status_code == 403
 
     # An entry without a work day withholds every figure rather than inventing totals.
@@ -420,9 +427,7 @@ def test_newest_deduction_is_the_one_still_to_come():
 def test_trip_breakdown_keeps_miles_after_a_deduction_and_hides_staff_metadata(
     db_client, db_sessionmaker, settings, monkeypatch
 ):
-    graph = build_v4_graph(
-        db_sessionmaker, settings, "deduction-miles", daily_rate_naira="600", daily_target_miles="1"
-    )
+    graph = build_payout_graph(db_sessionmaker, settings, "deduction-miles")
     drive(db_sessionmaker, settings, graph.trip)
     admin = auth_headers(db_client, graph.admin.email, PASSWORD)
     calculated = db_client.post(
@@ -432,8 +437,8 @@ def test_trip_breakdown_keeps_miles_after_a_deduction_and_hides_staff_metadata(
     driver = auth_headers(db_client, graph.driver.email, PASSWORD)
     endpoint = f"/api/v1/driver/trips/{graph.trip.id}/earnings-breakdown"
     before = db_client.get(endpoint, headers=driver).json()
-    assert before["daily_rate_days"], before
-    work_day = before["daily_rate_days"][0]
+    [work_day] = before["days"]
+    assert (work_day["seconds"], work_day["amount"]) == (1800, "900.00")
     [credit] = before["entries"]
     net = Decimal(before["amount"]) - Decimal("100.00")
 
@@ -456,7 +461,7 @@ def test_trip_breakdown_keeps_miles_after_a_deduction_and_hides_staff_metadata(
     assert after.status_code == 200, after.text
     body = after.json()
     assert body["amount"] == str(net)
-    assert body["daily_rate_days"] == before["daily_rate_days"]
+    assert body["days"] == before["days"]
     assert body["to_deduct"] == "0.00"
     deduction_entry = next(e for e in body["entries"] if e["entry_type"] == "reversal")
     assert deduction_entry["work_days"] == [{"day": work_day["lagos_day"], "amount": "100.00"}]

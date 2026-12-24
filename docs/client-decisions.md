@@ -858,13 +858,21 @@ continuous stop adds no distance (D39b, D43d).
 
 ### Driver pay
 
-**Agreed, not built yet (client, 23 December 2026; D224):** drivers are paid
-weekly for hours driven inside the campaign area: a fixed weekly amount for 40
-hours, a share of it for fewer, nothing extra for more. Miles are recorded but
-do not set pay ([REQ-408](requests.md)). The amount is not given yet ([REQ-415](requests.md)). The
-daily rate below applies until this is built.
+**Current rule (client, 23 December 2026; D230, REQ-408):** drivers are paid
+by the week for hours driven inside the campaign area. Each campaign has one
+weekly amount. 40 hours earn all of it, fewer earn a share of it, and more earn
+nothing extra. The week runs Monday to Sunday, Nigeria time. The 40 hours are
+the driver's, across all campaigns and cars. Stops of up to five minutes count.
+Miles are recorded and shown but do not set pay. The driver keeps the amount in
+the offer they accepted.
 
-**Current rule:** D111 fixes proportional in-area daily pay and identical eligibility values, daily automatic cadence with no run limit under Pause. D112 allows one admin with reasons/audit for manual batches/corrections; stale/add-only/new-bank/hold/provider checks stay. D146 supersedes D113's no-future-recovery direction: take actual overpayments from the next payout(s), while a staff deduction only corrects that trip's pay and never imposes a fine.
+**Still open:** the weekly amount ([REQ-415](requests.md)); until it is set, no
+offer, job or trip can start. What a driver earns with two different weekly
+amounts in one week ([REQ-425](requests.md)); until answered, Cardvert refuses
+the second job.
+
+**Corrections and money owed back:** Finance corrects one driver's week at a
+time, with a reason and a record. D146 supersedes D113's no-future-recovery direction: take actual overpayments from the next payout(s), while a staff deduction only corrects that trip's pay and never imposes a fine.
 
 Owner, 27 October 2026: "take overpayments from the next payout"; owner,
 29 October 2026, rule A (D146 / REQ-260/262): trip worth is
@@ -880,9 +888,8 @@ Credits fully consumed by recovery settle without creating a payout batch.
 Offsets are final noncash settlement records; cash paid history is not rewritten.
 Built in `98a86547` on master.
 
-**Implementation clarification (REQ-260/262):** The internal service guard protects a recompute that changes
-a day's amount with zero money delta by returning `RECOMPUTE_REQUIRES_CORRECTION_ORDER`. The public recompute endpoint already always returns 409; this adds no new staff behaviour.
-the correction order records that changed day position. The driver's displayed
+**Implementation clarification (REQ-260/262):** a correction records every
+trip's corrected hours and pay, also when a trip's amount does not change. The driver's displayed
 paid figure includes pay that went towards a debt (cash paid plus offsets
 funded), rather than implying that offset pay is still unpaid. These implement
 the existing correction/settlement rules, without a new product decision.
@@ -910,6 +917,7 @@ time). Earnings shows this week, total earned and money on hold: the unpaid part
 of days on hold. Paid money is never counted as on hold (REQ-208).
 
 **History:**
+- **2026-12-24** — Client (D230, REQ-408): weekly pay for hours in the campaign area, up to 40 a week. Before, from 20 October 2026 (D111), a driver earned a day rate for the expected in-area miles of that day, a share of it for fewer, and no more than one day rate a day.
 - **2026-11-04** - REQ-274: released unsent earnings say Payment pending while still-under-check earnings retain their existing state. Built in `65a856e8`.
 - **2026-11-03** — Delivery accepted on master. Built in `98a86547`, `71ebcd01`, `6d2fc593`; full CI passed on `1a6d563f`. See the [acceptance evidence](../issues/testing/req271-ci-acceptance-2026-11-03.md).
 - **2026-10-20** — Owner-approved pre-push speed fix (REQ-208): one server read now totals each day and the headline figures, replacing the screens' 2,000-entry paging. Amounts and day statuses are unchanged; Home adds this week and Earnings adds this week, total earned and on hold.
@@ -928,10 +936,11 @@ of days on hold. Paid money is never counted as on hold (REQ-208).
 ### Payout approval and timing
 
 **Agreed, not built yet (client, 23 December 2026; D224):** payouts become
-weekly ([REQ-408](requests.md)), and a fleet owner is paid for the fleet's drivers
-([REQ-409](requests.md)).
+weekly, with one bank transfer per driver a week instead of one per trip
+(owner, 24 December 2026; [REQ-361](requests.md)), and a fleet owner is paid
+for the fleet's drivers ([REQ-409](requests.md)).
 
-**Current rule:** D111 fixes daily automatic payouts under Pause, clean earnings only, first new-bank payout human. D112 permits same admin for manual preparation/approval/reconciliation and corrections with reasons/audit and stale checks. D146 / REQ-262 takes actual overpaid cash from the next eligible payout(s), after computing the corrected trip worth under owner rule A; it supersedes D113's no-carry-forward direction. Fully offset credits settle without a batch, and any remaining cash uses the existing provider and reconciliation controls. Built in `98a86547` on master.
+**Current rule:** D111 fixes daily automatic payouts under Pause, clean earnings only, first new-bank payout human. The automatic run never sends a driver more than one weekly amount for one week, across campaigns (D230). D112 permits same admin for manual preparation/approval/reconciliation and corrections with reasons/audit and stale checks. D146 / REQ-262 takes actual overpaid cash from the next eligible payout(s), after computing the corrected trip worth under owner rule A; it supersedes D113's no-carry-forward direction. Fully offset credits settle without a batch, and any remaining cash uses the existing provider and reconciliation controls. Built in `98a86547` on master.
 
 **Refused and unconfirmed payments (owner, 4 December 2026; D184, REQ-353):**
 A payment the bank refuses is not sent again: once the bank confirms no

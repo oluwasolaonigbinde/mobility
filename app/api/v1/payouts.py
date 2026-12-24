@@ -28,16 +28,16 @@ from app.schemas.disbursements import PayoutNegativeAdjustment
 from app.schemas.payouts import (
     AdminPayoutCalculationRead,
     CalculatePayoutRequest,
+    CampaignPayoutRevisionCreate,
     CampaignPayoutRuleListResponse,
     CampaignPayoutRuleRead,
     CampaignPayoutRuleRevisionListResponse,
     CampaignPayoutRuleRevisionRead,
-    CampaignPayoutV4RevisionCreate,
     DriverEarningsCurrencySummary,
     DriverEarningsDaysRead,
     DriverEarningsLedgerEntryRead,
     DriverEarningsSummary,
-    DriverTripDailyRateDay,
+    DriverTripDay,
     DriverTripEarningsBreakdown,
     EarningsLedgerEntryListResponse,
     EarningsLedgerEntryRead,
@@ -47,10 +47,8 @@ from app.schemas.payouts import (
     PayoutCorrectionOrderCreate,
     PayoutCorrectionOrderListResponse,
     PayoutCorrectionOrderRead,
-    PayoutDayProjection,
     PayoutLedgerEntrySummary,
-    RecomputePayoutDayRequest,
-    RecomputePayoutDayResult,
+    PayoutWeekProjection,
 )
 from app.services.admin_authorization import require_active_admin
 from app.services.audit import create_audit_event
@@ -58,15 +56,14 @@ from app.services.payout_adjustments import record_negative_adjustment
 from app.services.payout_corrections import (
     approve_correction_order,
     create_correction_order,
-    ensure_correction_day_applicable,
+    ensure_correction_week_applicable,
     get_correction_order,
     list_correction_orders,
-    project_campaign_day,
+    project_driver_week,
 )
 from app.services.payouts.breakdown import driver_trip_earnings_breakdown
-from app.services.payouts.common import recompute_requires_correction_order
 from app.services.payouts.engine import calculate_trip_payout
-from app.services.payouts.ledger import ledger_for_calculation
+from app.services.payouts.ledger import ledger_for_calculation, worked_days
 from app.services.payouts.read import (
     driver_earnings_summary,
     list_driver_ledger_entries,
@@ -76,7 +73,7 @@ from app.services.payouts.rules import (
     get_campaign_payout_rule,
     list_campaign_payout_rules,
     list_payout_rule_revisions,
-    publish_payout_v4_revision,
+    publish_payout_revision,
 )
 
 router = APIRouter(tags=["Payouts"])
@@ -106,12 +103,7 @@ def payout_rule_revision_response(
         payout_rule_id=revision.payout_rule_id,
         revision_number=revision.revision_number,
         effective_from=revision.effective_from,
-        daily_rate_naira=revision.daily_rate_naira,
-        daily_target_miles=revision.daily_target_miles,
-        shortfall_strategy=revision.shortfall_strategy,
-        deduction_per_mile_naira=revision.deduction_per_mile_naira,
-        minimum_miles=revision.minimum_miles,
-        outside_area_weight=revision.outside_area_weight,
+        weekly_amount_naira=revision.weekly_amount_naira,
         currency=revision.currency,
         # Historical revision rows may represent "no overrides" as NULL.
         # Keep the public response stable and equivalent to newly written {}.
@@ -133,16 +125,7 @@ def payout_rule_revision_audit_values(
     return {
         "revision_number": revision.revision_number,
         "effective_from": revision.effective_from.isoformat(),
-        "daily_rate_naira": str(revision.daily_rate_naira),
-        "daily_target_miles": str(revision.daily_target_miles),
-        "shortfall_strategy": revision.shortfall_strategy,
-        "deduction_per_mile_naira": (
-            str(revision.deduction_per_mile_naira)
-            if revision.deduction_per_mile_naira is not None
-            else None
-        ),
-        "minimum_miles": str(revision.minimum_miles),
-        "outside_area_weight": str(revision.outside_area_weight),
+        "weekly_amount_naira": str(revision.weekly_amount_naira),
         "currency": revision.currency,
         "eligibility_params": revision.eligibility_params,
         "formula_version": revision.formula_version,
@@ -275,20 +258,20 @@ async def admin_get_campaign_payout_rule(
 
 
 @router.post(
-    "/admin/campaigns/{campaign_id}/payout-v4-revisions",
+    "/admin/campaigns/{campaign_id}/payout-revisions",
     response_model=CampaignPayoutRuleRevisionRead,
     status_code=status.HTTP_201_CREATED,
-    summary="Publish an effective-dated daily-rate (payout_v4) revision",
+    summary="Publish a weekly pay amount from a start date",
 )
-async def admin_publish_payout_v4_revision(
+async def admin_publish_payout_revision(
     campaign_id: UUID,
-    payload: CampaignPayoutV4RevisionCreate,
+    payload: CampaignPayoutRevisionCreate,
     current_user: Annotated[User, staff(Capability.PAY_TERMS_MANAGE)],
     session: SessionDependency,
 ) -> CampaignPayoutRuleRevisionRead:
     # REQ-346 U11: recheck the capability under a lock in this transaction.
     await require_active_admin(session, current_user.id, capability=Capability.PAY_TERMS_MANAGE)
-    revision, previous, created_rule = await publish_payout_v4_revision(
+    revision, previous, created_rule = await publish_payout_revision(
         session,
         campaign_id=campaign_id,
         payload=payload,
@@ -531,30 +514,11 @@ async def driver_list_earnings_ledger(
     )
 
 
-@router.post(
-    "/admin/payouts/recompute-day",
-    response_model=RecomputePayoutDayResult,
-    summary="Retired: direct day recompute now requires a correction order",
-)
-async def admin_recompute_payout_day(
-    payload: RecomputePayoutDayRequest,
-    current_user: Annotated[User, staff(Capability.PAY_CORRECTIONS_MANAGE)],
-    session: SessionDependency,
-    settings: SettingsDependency,
-) -> RecomputePayoutDayResult:
-    """PR7: the direct execute path is retired. Every retroactive recompute —
-    regardless of delta sign — runs through an approved reasoned manual
-    correction order. The route stays registered so the contract and the
-    audit-coverage table remain consistent; it always answers 409."""
-    del payload, current_user, session, settings
-    raise recompute_requires_correction_order()
-
-
 def correction_order_response(order: PayoutCorrectionOrder) -> PayoutCorrectionOrderRead:
     return PayoutCorrectionOrderRead(
         id=order.id,
-        campaign_id=order.campaign_id,
-        lagos_day=order.lagos_day,
+        driver_profile_id=order.driver_profile_id,
+        lagos_week_start=order.lagos_week_start,
         status=PayoutCorrectionOrderStatus(order.status),
         created_by_user_id=order.created_by_user_id,
         approved_by_user_id=order.approved_by_user_id,
@@ -574,8 +538,8 @@ def correction_order_audit_values(order: PayoutCorrectionOrder) -> dict:
     """Value-complete audit payload (C4): the order's full state, money
     amounts as Decimal strings inside projected_delta/execution_result."""
     return {
-        "campaign_id": str(order.campaign_id),
-        "lagos_day": order.lagos_day.isoformat(),
+        "driver_profile_id": str(order.driver_profile_id),
+        "lagos_week_start": order.lagos_week_start.isoformat(),
         "status": order.status,
         "reason": order.reason,
         "created_by_user_id": str(order.created_by_user_id),
@@ -597,27 +561,28 @@ def correction_order_audit_values(order: PayoutCorrectionOrder) -> dict:
 
 
 @router.get(
-    "/admin/payouts/day-projection",
-    response_model=PayoutDayProjection,
-    summary="Dry-run projection of one campaign/Lagos-day recompute",
+    "/admin/payouts/week-projection",
+    response_model=PayoutWeekProjection,
+    summary="Preview the correction of one driver's pay week",
 )
-async def admin_project_payout_day(
+async def admin_project_payout_week(
     current_user: Annotated[User, staff(Capability.STAFF_READ)],
     session: SessionDependency,
     settings: SettingsDependency,
-    campaign_id: UUID,
-    lagos_day: date,
-) -> PayoutDayProjection:
-    """Side-effect-free replacement for the retired direct recompute: the PR6
-    core in dry-run mode. Writes nothing and changes no order state."""
+    driver_profile_id: UUID,
+    lagos_week_start: date,
+) -> PayoutWeekProjection:
+    """The correction computed without writing anything or changing any order."""
     del current_user
-    await ensure_correction_day_applicable(session, campaign_id=campaign_id, lagos_day=lagos_day)
-    projection = await project_campaign_day(
-        session, campaign_id=campaign_id, lagos_day=lagos_day, settings=settings
+    await ensure_correction_week_applicable(
+        session, driver_profile_id=driver_profile_id, week=lagos_week_start
     )
-    return PayoutDayProjection(
-        campaign_id=campaign_id,
-        lagos_day=lagos_day,
+    projection = await project_driver_week(
+        session, driver_profile_id=driver_profile_id, week=lagos_week_start, settings=settings
+    )
+    return PayoutWeekProjection(
+        driver_profile_id=driver_profile_id,
+        lagos_week_start=lagos_week_start,
         projected_delta=projection.projected_delta,
         projection_fingerprint=projection.fingerprint,
     )
@@ -627,7 +592,7 @@ async def admin_project_payout_day(
     "/admin/payouts/correction-orders",
     response_model=PayoutCorrectionOrderRead,
     status_code=status.HTTP_201_CREATED,
-    summary="Project a campaign/Lagos-day correction into a draft order",
+    summary="Save the correction of one driver's pay week as a draft order",
 )
 async def admin_create_correction_order(
     payload: PayoutCorrectionOrderCreate,
@@ -637,8 +602,8 @@ async def admin_create_correction_order(
 ) -> PayoutCorrectionOrderRead:
     order = await create_correction_order(
         session,
-        campaign_id=payload.campaign_id,
-        lagos_day=payload.lagos_day,
+        driver_profile_id=payload.driver_profile_id,
+        week=payload.lagos_week_start,
         reason=payload.reason,
         created_by_user_id=current_user.id,
         settings=settings,
@@ -669,7 +634,7 @@ async def admin_list_correction_orders(
     session: SessionDependency,
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
     offset: Annotated[int, Query(ge=0)] = 0,
-    campaign_id: UUID | None = None,
+    driver_profile_id: UUID | None = None,
     status: PayoutCorrectionOrderStatus | None = None,
     oldest_first: bool = False,
 ) -> PayoutCorrectionOrderListResponse:
@@ -679,16 +644,16 @@ async def admin_list_correction_orders(
         oldest_first=oldest_first,
         limit=limit,
         offset=offset,
-        campaign_id=campaign_id,
+        driver_profile_id=driver_profile_id,
         order_status=status,
     )
     from app.services.admin_worklist_reads import staff_names
 
-    _, names = await staff_names(session, set(), {order.campaign_id for order in orders})
+    names, _ = await staff_names(session, {order.driver_profile_id for order in orders}, set())
     return PayoutCorrectionOrderListResponse(
         items=[
             correction_order_response(order).model_copy(
-                update={"campaign_name": names.get(order.campaign_id)}
+                update={"driver_name": names.get(order.driver_profile_id)}
             )
             for order in orders
         ],
@@ -775,19 +740,20 @@ async def driver_get_trip_earnings_breakdown(
     current_user: DriverUserDependency,
     session: SessionDependency,
 ) -> DriverTripEarningsBreakdown:
-    from app.services.driver_earnings_presentation import work_days
-
     breakdown = await driver_trip_earnings_breakdown(
         session,
         user_id=current_user.id,
         trip_id=trip_id,
     )
+    from app.services.driver_earnings_presentation import work_day_reads
+
     entries = []
+    days = await worked_days(session, breakdown.entries)
     for entry in breakdown.entries:
         response = driver_ledger_entry_response(entry)
         # A correction is dated by the work day it corrects, not when it was recorded.
         if entry.entry_type != EarningsLedgerEntryType.TRIP_PAYOUT.value:
-            response.work_days = work_days(entry, None)
+            response.work_days = work_day_reads(days[entry.id])
         entries.append(response)
     return DriverTripEarningsBreakdown(
         trip_session_id=breakdown.trip_session_id,
@@ -800,12 +766,12 @@ async def driver_get_trip_earnings_breakdown(
         entries=entries,
         cash_paid=breakdown.cash_paid,
         to_deduct=breakdown.to_deduct,
-        daily_rate_days=(
+        days=(
             [
-                DriverTripDailyRateDay(lagos_day=day, distance_m=metres, amount=amount)
-                for day, metres, amount in breakdown.daily_rate_days
+                DriverTripDay(lagos_day=day, seconds=seconds, distance_m=metres, amount=amount)
+                for day, seconds, metres, amount in breakdown.days
             ]
-            if breakdown.daily_rate_days is not None
+            if breakdown.days is not None
             else None
         ),
     )

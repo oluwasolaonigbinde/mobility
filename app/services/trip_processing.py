@@ -15,7 +15,6 @@ from app.models.fraud_assessment import (
 )
 from app.models.impression import ImpressionEstimate
 from app.models.payout import (
-    AssignmentRuleBinding,
     EarningsLedgerEntry,
     EarningsLedgerEntryType,
     PayoutCalculation,
@@ -44,6 +43,7 @@ from app.services.impressions import (
     estimate_trip_impressions,
 )
 from app.services.payout_rule_serialization import acquire_campaign_terms_lock
+from app.services.payouts.common import trip_can_still_earn
 from app.services.payouts.engine import calculate_trip_payout
 from app.services.payouts.ledger import repair_missing_ledger_entries
 from app.services.route_replay import detect_route_replay, route_replay_config_fingerprint
@@ -65,6 +65,13 @@ logger = logging.getLogger(__name__)
 
 WORKER_METADATA = {"source": "worker"}
 AUDIT_ACTION_TRIP_PROCESSING = "worker.trip_processing.completed"
+# Refusals that leave a trip unpriced for a later sweep or a person.
+PAYOUT_BLOCKED_REASONS = {
+    "PAYOUT_RULE_NOT_FOUND": "no_frozen_payout_terms",
+    "PAYOUT_BINDING_NOT_FOUND": "no_frozen_payout_terms",
+    "PAYOUT_WEEK_PREDECESSOR_UNPRICED": "payout_week_predecessor_unpriced",
+    "PAYOUT_WEEK_AMOUNTS_DIFFER": "payout_week_amounts_differ",
+}
 
 
 @dataclass(frozen=True)
@@ -383,72 +390,40 @@ async def process_ended_trip(  # noqa: C901
             )
         ).scalars()
     )
-    while True:
-        try:
-            calculation, ledger, calculation_created = await calculate_trip_payout(
+    try:
+        calculation, ledger, calculation_created = await calculate_trip_payout(
+            session,
+            trip_id=trip.id,
+            payout_rule_id=None,
+            metadata=dict(WORKER_METADATA),
+            settings=settings,
+            now=processing_now,
+            # Weekly payout rows are write-once: input drift never auto-recomputes
+            # money in the pipeline; an approved correction order does.
+            strict_staleness=False,
+        )
+    except AppError as exc:
+        # Expected non-progression only; raised before any payout write,
+        # so the session stays healthy and earlier stages commit.
+        if exc.code not in PAYOUT_BLOCKED_REASONS:
+            raise
+        stages.append(
+            StageResult(
+                stage="payout",
+                outcome="blocked",
+                reason=PAYOUT_BLOCKED_REASONS[exc.code],
+                row_ids=exc.details or {},
+            )
+        )
+        if repaired_ledger_ids or assessment_result.changed:
+            await _audit_processing_writes(
                 session,
-                trip_id=trip.id,
-                payout_rule_id=None,
-                metadata=dict(WORKER_METADATA),
-                settings=settings,
-                now=processing_now,
-                # daily-rate payout rows are write-once: input drift never auto-recomputes
-                # money in the pipeline; the admin recompute-day tool corrects.
-                strict_staleness=False,
+                trip=trip,
+                stages=stages,
+                created_ledger_ids=repaired_ledger_ids,
+                repaired_ledger_ids=repaired_ledger_ids,
             )
-            break
-        except AppError as exc:
-            # The calculation gate owns the invariant for direct calls too.
-            # A worker can make forward progress while retaining the same
-            # campaign/day transaction by processing the named predecessor.
-            if exc.code == "PAYOUT_DAY_PREDECESSOR_UNPROCESSED":
-                predecessor_id = UUID(exc.details["predecessor_trip_id"])
-                await process_ended_trip(
-                    session,
-                    trip_id=predecessor_id,
-                    settings=settings,
-                    now=processing_now,
-                )
-                predecessor_calculation_id = await session.scalar(
-                    select(PayoutCalculation.id)
-                    .where(PayoutCalculation.trip_session_id == predecessor_id)
-                    .limit(1)
-                )
-                if predecessor_calculation_id is not None:
-                    continue
-                stages.append(
-                    StageResult(
-                        stage="payout",
-                        outcome="blocked",
-                        reason="payout_day_predecessor_unprocessed",
-                        row_ids={"predecessor_trip_id": str(predecessor_id)},
-                    )
-                )
-                if repaired_ledger_ids or assessment_result.changed:
-                    await _audit_processing_writes(
-                        session,
-                        trip=trip,
-                        stages=stages,
-                        created_ledger_ids=repaired_ledger_ids,
-                        repaired_ledger_ids=repaired_ledger_ids,
-                    )
-                return TripProcessingResult(trip_id=trip.id, overall="partial", stages=stages)
-            # Expected non-progression only; raised before any payout write,
-            # so the session stays healthy and earlier stages commit.
-            if exc.code not in {"PAYOUT_RULE_NOT_FOUND", "PAYOUT_BINDING_NOT_FOUND"}:
-                raise
-            stages.append(
-                StageResult(stage="payout", outcome="blocked", reason="no_frozen_payout_terms")
-            )
-            if repaired_ledger_ids or assessment_result.changed:
-                await _audit_processing_writes(
-                    session,
-                    trip=trip,
-                    stages=stages,
-                    created_ledger_ids=repaired_ledger_ids,
-                    repaired_ledger_ids=repaired_ledger_ids,
-                )
-            return TripProcessingResult(trip_id=trip.id, overall="partial", stages=stages)
+        return TripProcessingResult(trip_id=trip.id, overall="partial", stages=stages)
 
     ledger_created = ledger is not None and ledger.id not in prior_ledger_ids
     payout_row_ids = {"payout_calculation_id": str(calculation.id)}
@@ -637,11 +612,6 @@ async def find_unprocessed_trip_page(
         )
         .exists()
     )
-    any_payout_calculation_exists = (
-        select(PayoutCalculation.id)
-        .where(PayoutCalculation.trip_session_id == TripSession.id)
-        .exists()
-    )
     ledger_exists = (
         select(EarningsLedgerEntry.id)
         .where(EarningsLedgerEntry.payout_calculation_id == PayoutCalculation.id)
@@ -670,15 +640,6 @@ async def find_unprocessed_trip_page(
         .exists(),
         ~trip_payout_entry_exists,
     )
-    # MNY-06B: a bound assignment's trips price from the frozen binding, so
-    # they stay payable (and must stay selected) even if the rule row is
-    # later deactivated.
-    rule_binding_exists = (
-        select(AssignmentRuleBinding.id)
-        .where(AssignmentRuleBinding.assignment_id == TripSession.assignment_id)
-        .correlate(TripSession)
-        .exists()
-    )
     statement = select(TripSession.id, TripSession.ended_at).where(
         TripSession.status == TripSessionStatus.SEALED.value,
         TripSession.ended_at.is_not(None),
@@ -691,8 +652,7 @@ async def find_unprocessed_trip_page(
             and_(
                 current_analytics_exists,
                 current_estimate_exists,
-                rule_binding_exists,
-                ~any_payout_calculation_exists,
+                trip_can_still_earn(),
             ),
             repairable_ledger_gap_exists,
         ),

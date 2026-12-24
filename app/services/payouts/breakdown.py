@@ -19,8 +19,9 @@ from app.services.impressions import (
     quantize_2,
 )
 from app.services.payout_balances import TripMoneyPosition, trip_money_positions
-from app.services.payouts.common import PAYOUT_V4, is_manual_deduction, payout_calculation_not_found
-from app.services.payouts.ledger import existing_payout_calculation_for_trip_any_formula
+from app.services.payout_eligibility import PAYOUT_V5
+from app.services.payouts.common import is_manual_deduction, payout_calculation_not_found
+from app.services.payouts.ledger import calculation_for_trip, trip_positions
 from app.services.trips import trip_not_found
 
 
@@ -34,8 +35,9 @@ class DriverTripBreakdown:
     excluded_seconds_by_reason: dict[str, int] | None
     superseded_by_recompute: bool
     entries: list[EarningsLedgerEntry]
-    # payout_v4: (Lagos day, whole metres counted, pay this trip added).
-    daily_rate_days: list[tuple[date, int, Decimal]] | None = None
+    # (Lagos day, seconds in the area, metres there, pay this trip added); None
+    # when they do not explain the posted amount.
+    days: list[tuple[date, int, int, Decimal]] | None = None
     cash_paid: Decimal = Decimal("0.00")
     to_deduct: Decimal = Decimal("0.00")
 
@@ -68,68 +70,16 @@ def overpaid_deductions(entries, position: TripMoneyPosition) -> list[tuple[obje
     return parts
 
 
-def _daily_rate_days(
-    distance_m_by_day: object,
-    amount_by_day: object,
-) -> list[tuple[date, int, Decimal]] | None:
-    """Parse a stored payout_v4 per-day position; None when malformed."""
-    if not isinstance(distance_m_by_day, dict) or not isinstance(amount_by_day, dict):
-        return None
-    try:
-        days = []
-        for key in sorted(set(distance_m_by_day) | set(amount_by_day)):
-            metres = int(distance_m_by_day.get(key, 0) or 0)
-            amount = Decimal(str(amount_by_day.get(key, "0.00")))
-            if metres < 0 or amount < 0:
-                return None
-            days.append((date.fromisoformat(key), metres, quantize_2(amount)))
-    except (ArithmeticError, TypeError, ValueError):
-        return None
-    return days
-
-
-def _recompute_explanation_from_stored_metadata(
-    source: dict,
-) -> tuple[int | None, dict[str, int] | None] | None:
-    """Validate the paired driver-explanation values on a recompute entry.
-
-    Legacy entries did not store exclusion reasons. They remain authoritative
-    for their stored eligible seconds, but the missing reason map is unknown —
-    it must never fall back to the superseded calculation's stale reasons.
-    """
-    eligible_raw = source.get("eligible_seconds")
-    if eligible_raw is None:
-        eligible_seconds = None
-    elif type(eligible_raw) is int and eligible_raw >= 0:
-        eligible_seconds = eligible_raw
-    else:
-        return None
-
-    if "excluded_seconds_by_reason" not in source:
-        return eligible_seconds, None
-    excluded_raw = source["excluded_seconds_by_reason"]
-    if not isinstance(excluded_raw, dict):
-        return None
-    excluded: dict[str, int] = {}
-    for reason, seconds in excluded_raw.items():
-        if not isinstance(reason, str) or not reason or type(seconds) is not int or seconds < 0:
-            return None
-        excluded[reason] = seconds
-    return eligible_seconds, excluded
-
-
 async def driver_trip_earnings_breakdown(
     session: AsyncSession,
     *,
     user_id: UUID,
     trip_id: UUID,
 ) -> DriverTripBreakdown:
-    """Driver transparency surface (next-steps S1 decision 8): verified time,
-    exclusions by reason, rate, capped time, amount, and cap progress — always
-    from the payout calculation (never trip_analytics). The displayed amount
-    is the sum of posted entries; after a day true-up the newest differential
-    entry's stored breakdown supersedes the calculation row so
-    rate x capped time == amount still holds."""
+    """Driver transparency surface (next-steps S1 decision 8): time in the area,
+    exclusions by reason and the amount by day, always from the payout position
+    (never trip_analytics): the newest correction, else the calculation. The
+    displayed amount is the sum of posted entries."""
     profile, _ = await get_required_driver_profile_with_user_by_user_id(session, user_id)
     trip = await session.get(TripSession, trip_id)
     if trip is None or trip.driver_profile_id != profile.id:
@@ -146,7 +96,7 @@ async def driver_trip_earnings_breakdown(
         )
     )
     entries = list(entries_result.scalars().all())
-    calculation = await existing_payout_calculation_for_trip_any_formula(session, trip_id=trip.id)
+    calculation = await calculation_for_trip(session, trip_id=trip.id)
     if calculation is None and not entries:
         raise payout_calculation_not_found()
 
@@ -160,43 +110,14 @@ async def driver_trip_earnings_breakdown(
         else:
             amount += entry.amount
     amount = quantize_2(amount)
-    formula_version = calculation.formula_version if calculation else PAYOUT_V4
-    eligible_seconds: int | None = None
-    excluded: dict[str, int] | None = None
-    superseded = False
-
-    daily_rate_days: list[tuple[date, int, Decimal]] | None = None
-    if calculation is not None and calculation.formula_version == PAYOUT_V4:
-        eligible_seconds = calculation.eligible_seconds
-        excluded = calculation.excluded_seconds_by_reason or {}
-        daily_rate_days = _daily_rate_days(
-            calculation.distance_m_by_day or {}, calculation.amount_by_day or {}
-        )
-        # Entries after this index are not part of the per-day explanation.
-        for entry in reversed(entries):
-            entry_metadata = entry.ledger_metadata or {}
-            stored = entry_metadata.get("breakdown")
-            if (
-                entry.status != EarningsLedgerEntryStatus.VOIDED.value
-                and entry.entry_type
-                in (
-                    EarningsLedgerEntryType.ADJUSTMENT.value,
-                    EarningsLedgerEntryType.REVERSAL.value,
-                )
-                and entry_metadata.get("recompute_day")
-                and entry_metadata.get("payout_calculation_id") == str(calculation.id)
-                and entry_metadata.get("formula_version") == PAYOUT_V4
-                and isinstance(stored, dict)
-            ):
-                superseded = True
-                daily_rate_days = _daily_rate_days(
-                    stored.get("distance_m_by_day"), stored.get("amount_by_day")
-                )
-                eligible_seconds, excluded = _recompute_explanation_from_stored_metadata(
-                    stored
-                ) or (None, None)
-                break
-        # Every manual deduction survives later recomputes of the gross day pay.
+    trip_pay = (
+        (await trip_positions(session, [calculation]))[trip.id] if calculation is not None else None
+    )
+    days = None
+    if trip_pay is not None:
+        # Every manual deduction survives later corrections of the week's pay. The
+        # days less those deductions must add up to the posted amount; otherwise (a
+        # voided payout, say) the entries alone are the authority.
         deducted = sum(
             (
                 entry.amount
@@ -206,13 +127,16 @@ async def driver_trip_earnings_breakdown(
             ),
             Decimal("0.00"),
         )
-        # The per-day explanation less those deductions must add up to the posted
-        # amount; otherwise (a voided payout, say) the entries alone are the authority.
-        if daily_rate_days is not None and (
-            quantize_2(sum((day[2] for day in daily_rate_days), Decimal("0.00")) - deducted)
-            != amount
-        ):
-            daily_rate_days = None
+        if sum(trip_pay.amount_by_day.values(), Decimal("0.00")) - deducted == amount:
+            days = [
+                (
+                    date.fromisoformat(day),
+                    seconds,
+                    trip_pay.distance_m_by_day.get(day, 0),
+                    trip_pay.amount_by_day[day],
+                )
+                for day, seconds in sorted(trip_pay.seconds_by_day.items())
+            ]
 
     position = (await trip_money_positions(session, entries)).get(
         (trip.id, currency), TripMoneyPosition()
@@ -220,14 +144,14 @@ async def driver_trip_earnings_breakdown(
 
     return DriverTripBreakdown(
         trip_session_id=trip.id,
-        formula_version=formula_version,
+        formula_version=calculation.formula_version if calculation else PAYOUT_V5,
         currency=currency,
         amount=position.earned_net,
-        eligible_seconds=eligible_seconds,
-        excluded_seconds_by_reason=excluded,
-        superseded_by_recompute=superseded,
+        eligible_seconds=trip_pay.eligible_seconds if trip_pay else None,
+        excluded_seconds_by_reason=trip_pay.excluded_seconds_by_reason if trip_pay else None,
+        superseded_by_recompute=trip_pay is not None and trip_pay.corrected,
         entries=entries,
-        daily_rate_days=daily_rate_days,
+        days=days,
         cash_paid=position.cash_paid + position.offsets_funded,
         to_deduct=position.debt,
     )
