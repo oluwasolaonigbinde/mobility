@@ -5,7 +5,7 @@ Things only the owner can do or decide, kept in one place so none is lost
 here points to its request where one exists, and this file adds nothing that
 is not also recorded there or in [client-decisions.md](client-decisions.md).
 Agents add an item when it comes up, tick it off with the date when it is done,
-and remind the owner of the open ones at each update. Last updated 23 Dec 2026.
+and remind the owner of the open ones at each update. Last updated 24 Dec 2026.
 
 ## Before real drivers use the Android app (REQ-343)
 
@@ -368,6 +368,37 @@ and remind the owner of the open ones at each update. Last updated 23 Dec 2026.
 - [ ] **Delete the old Firefly Claude doc yourself.** The client has now answered
   the comparison (D224).
 - [ ] **MapTiler account.** No longer used after REQ-344; close it if you like.
+
+## End-to-end test findings (REQ-347)
+
+- [ ] **Choose which to fix (REQ-424).** None blocks a journey. Nothing is
+  built until you say. The Firefly changes (D224) rework some of these screens,
+  so most fit best there.
+  - **Recommended first:** when Compliance reviews a held trip, the map shows
+    only the first 500 recorded points and marks the last of them as the end.
+    What caused the hold can be missing.
+  - **Wrong information:** an enquiry's contact name and phone are lost when it
+    is added as a company, so the invoice says "Not yet recorded". Staff can't
+    see a trip under way: Tracking lists only trips that stopped reporting. The
+    Jobs page says "Waiting for funding" when production has not started.
+  - **Missing notices and reasons:** the driver is not told when new photos are
+    needed. Operations sees no reason when Find cars or Start production is
+    missing. A refused payment of two trips names no driver. The notice for a
+    refused hand-made payment calls it automatic.
+  - **Confusing wording:** "Pay invoice" on a campaign opens a page where it
+    can't be paid online. The advertiser's page does not say that an early
+    start was agreed, that a quotation is ready, or what a past change was. The
+    driver's trip page does not explain miles outside the area.
+  - **Small:** the payments search is ignored unless a tab is chosen, and a
+    cancelled campaign still says "Waiting for funding".
+- [ ] **Two older faults of the REQ-402 kind.** The check that decides whether a
+  trip needs its repeated-route test again can be satisfied by another trip
+  (`app/services/trip_processing.py`), and a company's login state can read
+  another company's invite (`app/services/work_sources.py`). Both are small.
+- [ ] **The bank account on invoices.** The preview prints 0000000000. Give the
+  real account before a client pays by transfer.
+- [ ] **A bank account Paystack will pay in test mode,** so that Paid and the
+  automatic daily payment can be tested.
 
 ## Account housekeeping
 
