@@ -730,6 +730,7 @@ stays Active throughout (D221). Unknown
 renewal periods stay unset (D69, REQ-137). Mark expired retains the recorded outcomes, dates and review history. Actually expired driver or vehicle documents require new clean uploads and audited current approval before work resumes; accepted retained documents remain reusable (D76, REQ-152).
 
 **History:**
+- **2026-12-24** — REQ-402 corrects the D221 check, which compared every driver and car with the newest documents of any driver, so one renewal showed the others as Needs renewal. The rule is unchanged. Built in `117b1f94`.
 - **2026-12-13** — Owner (REQ-393, D221): an approved driver stays Active or Suspended and never returns to Waiting; a lapsed document or car approval, or a renewal being checked, keeps them Active but unable to take jobs, with the reason shown to staff and the driver and a "Needs renewal" list for staff; restore returns a suspended driver to Active. Previously any lapse or renewal wrote an approved driver back to Waiting: staff saw "Can't take jobs", the driver saw "Being reviewed", they could not be suspended, and one with no application re-entered Applied and could be turned down; a restore was refused while documents were not current. The set-up link no longer needs current approvals, so a driver whose approvals lapse before they set up their login can still sign in to renew. Built in `0feea79c`.
 - **2026-12-13** — Owner (answers to the pre-production audit decision list, REQ-392, D219): staff can restore a suspended or retired car of any driver; the car's documents decide whether it returns to Active or waits for documents. Previously a suspended or retired car of a driver who applied could never be restored (D187's screen rule, matching the server). Built in `8ffe1436`.
 - **2026-12-02** — Client, via owner (REQ-346 round 2, D182): staff adding a driver now starts an application for them. Previously staff created a driver login with a temporary password and attached a profile on `/admin/drivers/new` (D62, REQ-112); the real-stack walk showed such a driver either became Available with no checks or could not submit first documents. Built in `fe9fc1e3`.
@@ -1103,7 +1104,7 @@ runtime verification and independent security checkpoint PASS (gpt-6.1-sol/high)
 Built locally in `f85ffbb8`; final integrated delivery review and merge remain pending.
 
 **History:**
-- **2026-12-21** — Owner (D222, REQ-399): the preview's email moves to Postmark and stops writing to made-up demo addresses. Previously demo driver addresses were mailed and bounced.
+- **2026-12-21** — Owner (D222, REQ-399): the preview's email moves to Postmark and stops writing to made-up demo addresses. Previously demo driver addresses were mailed and bounced. Built in `5dc3d112`.
 - **2026-10-24** — Owner (D132, REQ-234): weekly and final reports send a report-ready notice. Previously reports appeared in the portal with no notice.
 - **2026-10-20** — D117 supersedes operator provisioning and signed email receipts, using the client support number and fixed existing security values; REQ-216. The previous rule required a named approved operator and approval reference for live phone verification.
 - **2026-10-07** — Owner Claude polish review requires sentence-case notification titles/body in the body font, retaining capitals for small labels (REQ-139); notification content and access checks are unchanged. Built in `78ad5580` and real integration `21239a6d`.
@@ -1317,6 +1318,7 @@ serves the homepage mock-ups until the client picks one.
 - **2026-09-29** — Deployment templates for Render, AWS and Mapbox written, with every secret blank and nothing applied (REQ-010). Built in `0b53eab`.
 - **2026-09-30** — Owner chose Hetzner instead of Render and AWS, and MapTiler instead of Mapbox (D44). The Render, AWS and Mapbox templates are superseded (REQ-049).
 - **2026-10-05** — Owner authorized W1B replacement templates using the existing Compose/Caddy release, Hetzner Object Storage and MapTiler, plus private ClamAV and configurable API workers (REQ-049/117). Templates only; secrets and regions remain unset, with residency under REQ-032. Built in `308f04a8` and `81de2f54`, with MapTiler preflight correction in `7f374c39`; consolidated integration review and accepted master CI [38376171034](https://github.com/oluwasolaonigbinde/mobility/actions/runs/38376171034) pass. Templates only; no provider action or deployment is claimed.
+- **2026-12-24** — Website error monitoring moved to Sentry 11, which collects visitor data unless told not to; reports are now built from a fixed list of fields (D223, REQ-395). Previously one Sentry setting limited what was sent. Built in `67b2666f` and `031d69cb`.
 
 ### Legal, privacy and retention
 
@@ -1409,6 +1411,7 @@ other check is unchanged.
 - **2026-11-18** — Owner approved a 30-day exception for the unfixed picomatch advisory on lint, test and build tools ("the ci check yes go aheaad"; D168, REQ-332). Previously CI allowed only the D59 braces exception, which expired on 5 Nov 2026; it is now removed.
 - **2026-11-18** — Owner approved faster CI ("yes yes, dependabot im neevr paying for anything so its a temporrary fix but sure why not ig"; D169, REQ-333). Previously CI ran on every branch push as well as on pull requests (REQ-108), in six backend groups, and Dependabot also opened weekly version updates. Built in `77b64c31`; PR #43 full CI passed and merged as `42405779`.
 - **2026-11-18** — Owner approved merging Dependabot's first security fixes ("the security prs, sure"; REQ-334); the rule is unchanged and the D168 check still passes. Built in `008395ff`; PR #45 full CI passed and merged as `79f21de2`.
+- **2026-12-24** — Owner approved an exception for one unfixed Pillow advisory until 22 January 2027 ("Yes"; D225, REQ-423). Previously the Python audit allowed none. Built in `800f3ec0`. Patched vite and parse5 for two new website advisories (REQ-401) Built in `b248c3c5`.
 
 ### Money and privacy verification
 
