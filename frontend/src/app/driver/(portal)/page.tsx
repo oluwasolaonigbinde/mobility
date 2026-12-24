@@ -79,6 +79,9 @@ export default async function DriverHomePage() {
                   ? "Add the city you drive in so Terrax Media can find a job for you."
                   : "You’re all set. We’ll message you when a job is ready."}
               </p>
+              <p className="text-ink mt-3 text-base leading-6">
+                You are paid only once a campaign is running on your car.
+              </p>
               <ul className="mt-4 grid gap-3 text-sm">
                 {work.journey.steps
                   .filter(

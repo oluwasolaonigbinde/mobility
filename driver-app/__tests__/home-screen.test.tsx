@@ -259,6 +259,10 @@ it.each([
   await open();
   expect(screen.getByRole("header", { name: heading })).toBeTruthy();
   expect(screen.queryByText(/make today count/i)).toBeNull();
+  // Only a driver with no job is told when pay starts.
+  expect(screen.queryAllByText("You are paid only once a campaign is running on your car.")).toHaveLength(
+    heading === "No job yet." ? 1 : 0,
+  );
 });
 
 it("fails closed for unavailable photo authority", async () => {

@@ -1,4 +1,5 @@
 import asyncio
+from datetime import date
 from uuid import uuid4
 
 import pytest
@@ -84,6 +85,7 @@ def test_admin_create_vehicle_rejects_non_driver_user(db_client, db_sessionmaker
             "plate_number": "ABC-123",
             "plate_country_code": "NG",
             "vehicle_type": "car",
+            "year": 2020,
             "status": "pending",
             "metadata": {},
         },
@@ -112,6 +114,7 @@ def test_admin_create_vehicle_rejects_driver_without_profile(
             "plate_number": "ABC-123",
             "plate_country_code": "NG",
             "vehicle_type": "car",
+            "year": 2020,
             "status": "pending",
             "metadata": {},
         },
@@ -142,6 +145,7 @@ def test_duplicate_normalized_plate_same_country_is_rejected_but_other_country_a
             "plate_number": "ABC 123",
             "plate_country_code": "NG",
             "vehicle_type": "car",
+            "year": 2020,
             "status": "pending",
             "metadata": {},
         },
@@ -153,6 +157,7 @@ def test_duplicate_normalized_plate_same_country_is_rejected_but_other_country_a
             "plate_number": "ABC 123",
             "plate_country_code": "GH",
             "vehicle_type": "car",
+            "year": 2020,
             "status": "pending",
             "metadata": {},
         },
@@ -163,7 +168,7 @@ def test_duplicate_normalized_plate_same_country_is_rejected_but_other_country_a
     assert other_country_response.status_code == http_status.HTTP_201_CREATED
 
 
-def test_vehicle_create_validation_rejects_invalid_type_status_and_year(
+def test_vehicle_create_validation_rejects_invalid_type_and_status(
     db_client,
     db_sessionmaker,
 ) -> None:
@@ -174,6 +179,7 @@ def test_vehicle_create_validation_rejects_invalid_type_status_and_year(
         "plate_number": "ABC-123",
         "plate_country_code": "NG",
         "vehicle_type": "car",
+        "year": 2020,
         "status": "pending",
         "metadata": {},
     }
@@ -188,18 +194,45 @@ def test_vehicle_create_validation_rejects_invalid_type_status_and_year(
         headers=headers,
         json={**base_payload, "status": "retired"},
     )
-    invalid_year = db_client.post(
-        f"/api/v1/admin/drivers/{driver.id}/vehicles",
-        headers=headers,
-        json={**base_payload, "year": 1979},
-    )
 
     assert invalid_type.status_code == http_status.HTTP_422_UNPROCESSABLE_CONTENT
     assert invalid_status.status_code == http_status.HTTP_422_UNPROCESSABLE_CONTENT
-    assert invalid_year.status_code == http_status.HTTP_422_UNPROCESSABLE_CONTENT
     assert invalid_type.json()["error"]["code"] == "VALIDATION_ERROR"
     assert invalid_status.json()["error"]["code"] == "VALIDATION_ERROR"
-    assert invalid_year.json()["error"]["code"] == "VALIDATION_ERROR"
+
+
+def test_staff_add_cars_from_2010_and_never_clear_a_year(db_client, db_sessionmaker) -> None:
+    create_test_user(db_sessionmaker, email="admin@example.com", password=PASSWORD)
+    driver, profile = create_driver_with_profile(db_sessionmaker, "driver@example.com")
+    headers = auth_headers(db_client, "admin@example.com", PASSWORD)
+    path = f"/api/v1/admin/drivers/{driver.id}/vehicles"
+    payload = {"plate_number": "ABJ-714-KM", "plate_country_code": "NG", "vehicle_type": "car"}
+    next_year = date.today().year + 1
+
+    for extra in ({}, {"year": None}, {"year": 2009}, {"year": next_year + 1}):
+        refused = db_client.post(path, headers=headers, json=payload | extra)
+        assert refused.status_code == 422, (extra, refused.text)
+        assert refused.json()["error"]["code"] == "VALIDATION_ERROR"
+        if extra.get("year") == 2009:
+            assert "Cardvert accepts cars from 2010 or newer." in refused.text
+    created = db_client.post(path, headers=headers, json=payload | {"year": 2010})
+    assert created.status_code == 201 and created.json()["year"] == 2010
+    newest = db_client.post(
+        path, headers=headers, json=payload | {"plate_number": "ABJ-715-KM", "year": next_year}
+    )
+    assert newest.status_code == 201
+
+    # A car recorded without a year is corrected here: any other detail can change
+    # without one, but a year is never cleared or set below the rule.
+    yearless = create_test_vehicle(db_sessionmaker, driver_profile_id=profile.id, year=None)
+    car = f"/api/v1/admin/vehicles/{yearless.id}"
+    assert db_client.patch(car, headers=headers, json={"color": "Grey"}).status_code == 200
+    cleared = db_client.patch(car, headers=headers, json={"year": None})
+    assert cleared.status_code == 400
+    assert cleared.json()["error"]["code"] == "INVALID_VEHICLE_UPDATE"
+    assert db_client.patch(car, headers=headers, json={"year": 2009}).status_code == 422
+    corrected = db_client.patch(car, headers=headers, json={"year": 2010})
+    assert corrected.status_code == 200 and corrected.json()["year"] == 2010
 
 
 def test_driver_can_list_and_retrieve_only_own_vehicles(db_client, db_sessionmaker) -> None:
@@ -484,6 +517,7 @@ def test_restore_uses_current_evidence_and_a_waiting_car_is_refused(
                     "plate_number": "ABJ-NEW-001",
                     "plate_country_code": "NG",
                     "vehicle_type": "car",
+                    "year": 2020,
                     "status": "active",
                 },
             )

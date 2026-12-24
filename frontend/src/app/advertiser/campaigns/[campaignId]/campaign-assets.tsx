@@ -289,7 +289,6 @@ export async function CampaignAssets({
                     creativeId={item.id}
                     destination={result.data.destination}
                     linked={Boolean(result.data.short_path)}
-                    scans={result.data.scans}
                     canWrite={canWrite}
                   />
                 ) : (

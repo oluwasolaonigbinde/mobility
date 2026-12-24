@@ -279,7 +279,7 @@ through the shipped [reports API](../../app/api/v1/campaign_reports.py). Use the
 
 1. Open the synthetic Campaign Performance Analysis and distinguish verified
    operational results from clearly labelled modelled results.
-2. Confirm reports contain no CTR, website visits beyond QR scans, ROI or financial figures (D115/D118).
+2. Confirm reports contain no CTR, website visits, QR scan numbers, ROI or financial figures (D115/D118).
 3. Open the governed map; suppressed, stale, empty, inconsistent, or
    unauthorized output must mount no geometry.
 4. As an authorized owner/manager advertiser, request the CSV/PDF pair. Persist

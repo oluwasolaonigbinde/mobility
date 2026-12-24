@@ -22,12 +22,17 @@ def normalize_plate_country_code(value: str) -> str:
     return normalized
 
 
-def validate_vehicle_year(value: int | None) -> int | None:
-    if value is None:
-        return None
+# D226: the oldest car Cardvert accepts.
+MIN_CAR_YEAR = 2010
+CAR_YEAR_MESSAGE = f"Cardvert accepts cars from {MIN_CAR_YEAR} or newer."
+
+
+def validate_vehicle_year(value: int) -> int:
+    if value < MIN_CAR_YEAR:
+        raise ValueError(CAR_YEAR_MESSAGE)
     max_year = date.today().year + 1
-    if value < 1980 or value > max_year:
-        raise ValueError(f"Vehicle year must be between 1980 and {max_year}")
+    if value > max_year:
+        raise ValueError(f"Vehicle year must not be later than {max_year}")
     return value
 
 
@@ -39,7 +44,7 @@ class VehicleCreate(BaseModel):
     vehicle_type: VehicleType
     make: str | None = Field(default=None, max_length=128)
     model: str | None = Field(default=None, max_length=128)
-    year: int | None = None
+    year: int
     color: str | None = Field(default=None, max_length=64)
     status: VehicleStatus = VehicleStatus.PENDING
     metadata: dict[str, Any] = Field(default_factory=dict)
@@ -61,7 +66,7 @@ class VehicleCreate(BaseModel):
 
     @field_validator("year")
     @classmethod
-    def year_is_reasonable(cls, value: int | None) -> int | None:
+    def year_is_accepted(cls, value: int) -> int:
         return validate_vehicle_year(value)
 
 
@@ -99,8 +104,8 @@ class VehicleUpdate(BaseModel):
 
     @field_validator("year")
     @classmethod
-    def year_is_reasonable(cls, value: int | None) -> int | None:
-        return validate_vehicle_year(value)
+    def year_is_accepted(cls, value: int | None) -> int | None:
+        return None if value is None else validate_vehicle_year(value)
 
 
 # D221: why a car cannot be used for work; null when it can.

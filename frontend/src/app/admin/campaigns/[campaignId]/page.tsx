@@ -27,7 +27,7 @@ import type { components } from "@/lib/api/schema";
 import { getSessionToken } from "@/lib/auth/session";
 import { campaignDay } from "@/lib/campaigns/day-progress";
 import { campaignClosed, isCancellableCampaign } from "@/lib/campaigns/cancellation";
-import { formatDateRange } from "@/lib/format";
+import { formatCount, formatDateRange } from "@/lib/format";
 import { requireStaff, type StaffAccess } from "@/lib/staff/access";
 import { readActivity } from "@/lib/staff/activity";
 import { companyLine, moneyFigure, plural, shortDay } from "@/lib/staff/format";
@@ -931,6 +931,7 @@ async function ArtworkTab({
                     : ""}
                   Updated {shortDay(creative.updated_at)}
                 </p>
+                <p className="staff-sub">QR scans: {formatCount(creative.qr_scans)}</p>
               </div>
               {creative.status === "pending_review" && closed ? null : canReview &&
                 creative.status === "pending_review" ? (

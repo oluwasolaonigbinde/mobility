@@ -13,12 +13,16 @@ const rows = (): PerformanceDay[] =>
     date: `2026-11-${String(i + 1).padStart(2, "0")}`,
     distance_m: i < 7 ? "1000" : "2000",
     estimated_impressions: i < 7 ? "10" : "20",
+    trips_checked: i < 7 ? 9 : 5,
+    trip_count: i < 7 ? 8 : 4,
     status: "released" as const,
   }));
 it("sums released latest seven (140 views, 14km) and compares prior 70 views, 7km", () => {
   expect(summarizePerformance(campaign, rows(), now)).toMatchObject({
     estimatedViews: "140",
     distance: "14000",
+    tripsChecked: 35,
+    tripsPassed: 28,
     viewChange: 100,
     distanceChange: 100,
     windowLabel: "Last 7 days",
@@ -40,10 +44,14 @@ it.each([0, 13])("suppressed day %s never enters comparison", (index) => {
     status: "not_enough_cars" as const,
     estimated_impressions: null,
     distance_m: null,
+    trips_checked: null,
+    trip_count: null,
   };
   const result = summarizePerformance(campaign, days, now);
   expect(result.viewChange).toBeNull();
   expect(result.estimatedViews).toBe(index === 13 ? null : "140");
+  expect(result.tripsChecked).toBe(index === 13 ? null : 35);
+  expect(result.tripsPassed).toBe(index === 13 ? null : 28);
   if (index === 13) expect(result.dailyMessage).toBe("Not enough cars yet to show daily figures.");
 });
 it("null views fall back without inventing zeros", () => {
@@ -144,6 +152,8 @@ it.each(["cancelled", "active", "finished"])(
       fallback: true,
       estimatedViews: null,
       distance: null,
+      tripsChecked: null,
+      tripsPassed: null,
       days: null,
       viewChange: null,
       distanceChange: null,
@@ -159,10 +169,19 @@ it.each(["cancelled", "active", "finished"])(
 
 it("uses the not-ready explanation without exposing daily figures", () => {
   const daily = rows();
-  daily[13] = { ...daily[13]!, status: "not_ready", distance_m: null, estimated_impressions: null };
+  daily[13] = {
+    ...daily[13]!,
+    status: "not_ready",
+    distance_m: null,
+    estimated_impressions: null,
+    trips_checked: null,
+    trip_count: null,
+  };
   expect(summarizePerformance(campaign, daily, now)).toMatchObject({
     estimatedViews: null,
     distance: null,
+    tripsChecked: null,
+    tripsPassed: null,
     days: null,
     dailyMessage: "Daily figures aren't ready yet.",
   });

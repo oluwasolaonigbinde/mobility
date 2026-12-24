@@ -21,7 +21,7 @@ export function PerformanceAreas({
                   Area
                 </th>
                 <th scope="col" className="p-4 text-right font-normal">
-                  Trips
+                  Trips passed
                 </th>
                 <th scope="col" className="p-4 text-right font-normal">
                   Estimated views

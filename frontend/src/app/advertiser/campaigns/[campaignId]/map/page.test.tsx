@@ -91,6 +91,7 @@ it("shows only the returned safe area names, independent of geometry position", 
   });
   render(await page());
   expect(screen.getByRole("rowheader", { name: "Safe area name" })).toBeInTheDocument();
+  expect(screen.getByRole("columnheader", { name: "Trips passed" })).toBeInTheDocument();
 });
 it("does not draw foreign geometry or claim it is empty", async () => {
   campaignWith("active", [{ ...area, campaign_id: "other" }]);

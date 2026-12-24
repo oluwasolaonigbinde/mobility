@@ -17,6 +17,10 @@ export default async function DriverApplicationPage({
             <p className="text-muted mt-3 max-w-xl">
               Tell us about yourself and your car. We’ll guide you through the checks.
             </p>
+            <p className="text-ink mt-3 max-w-xl">
+              There is no waiting list. We accept you once your details, documents and car pass our
+              checks. You are paid only once a campaign is running on your car.
+            </p>
           </div>
           <Link href="/login" className="text-green text-sm underline">
             Already have a driver account? Sign in

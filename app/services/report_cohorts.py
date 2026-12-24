@@ -77,6 +77,17 @@ def economic_ledger_amount(entry_type: str, status: str, amount: Decimal) -> Dec
     return -amount if entry_type == "reversal" else amount
 
 
+def confirmed_fraud_clause():
+    return (
+        select(FraudFlag.id)
+        .where(
+            FraudFlag.trip_session_id == TripSession.id,
+            FraudFlag.status == FraudFlagStatus.CONFIRMED.value,
+        )
+        .exists()
+    )
+
+
 async def select_report_cohort(
     session: AsyncSession,
     *,
@@ -88,16 +99,9 @@ async def select_report_cohort(
     include_money: bool = True,
 ) -> ReportCohort:
     """Select terminal-period v2 membership or preserve legacy start-period selection."""
-    # D211: a trip with a confirmed fraud flag is left out of every advertiser figure.
-    confirmed = (
-        select(FraudFlag.id)
-        .where(
-            FraudFlag.trip_session_id == TripSession.id,
-            FraudFlag.status == FraudFlagStatus.CONFIRMED.value,
-        )
-        .exists()
-    )
-    trip_filters = [TripSession.campaign_id == campaign_id, ~confirmed]
+    # D211: a trip with a confirmed fraud flag is left out of every advertiser figure
+    # except the count of trips checked (D227).
+    trip_filters = [TripSession.campaign_id == campaign_id, ~confirmed_fraud_clause()]
     if start_at is not None:
         trip_filters.append(
             or_(TripSession.ended_at >= start_at, TripSession.ended_at.is_(None))

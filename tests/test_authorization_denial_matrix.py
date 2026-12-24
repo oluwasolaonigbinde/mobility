@@ -517,6 +517,7 @@ def test_applicant_capability_routes_reject_invalid_capability_without_audit_eff
             "plate_number": "ABC-123",
             "plate_country_code": "NG",
             "vehicle_type": "car",
+            "year": 2020,
             "registration_file_id": str(uuid4()),
             "insurance_file_id": str(uuid4()),
             "vehicle_photo_file_id": str(uuid4()),

@@ -43,7 +43,7 @@ function props(overrides = {}) {
           original_filename: "Actual uploaded file.pdf",
           created_at: "2026-10-20T09:00:00Z",
         }
-      : { creative_id: "art", destination: null, short_path: null, scans: 0, days: [] },
+      : { creative_id: "art", destination: null, short_path: null },
   }));
   return {
     api: { GET: get } as unknown as ApiClient,
@@ -73,6 +73,27 @@ it("shows current image, upload date, approval and the actual artwork on the van
   expect(container.querySelector("svg image[href='/api/advertiser/artwork/file']")).not.toBeNull();
   expect(screen.getAllByText(/Uploaded 20 Oct 2026/).length).toBeGreaterThan(0);
   expect(screen.getAllByText(/Approved/).length).toBeGreaterThan(0);
+});
+it("shows a linked artwork's website, QR code and download without any scan number", async () => {
+  const base = props();
+  const get = vi.fn(async (path: string) =>
+    path.endsWith("/website")
+      ? {
+          data: {
+            creative_id: "art",
+            destination: "https://example.com/order",
+            short_path: `/q/${"a".repeat(32)}`,
+          },
+        }
+      : (base.api.GET as unknown as (path: string) => Promise<unknown>)(path),
+  );
+  render(await CampaignAssets({ ...base, api: { GET: get } as unknown as ApiClient }));
+  expect(screen.getByLabelText("Website link")).toHaveValue("https://example.com/order");
+  expect(
+    screen.getByRole("img", { name: "QR code for this advert's website" }),
+  ).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "Download QR code" })).toBeInTheDocument();
+  expect(document.body).not.toHaveTextContent(/QR scans|scan totals/);
 });
 it("uses an honest PDF file tile and neutral preview without a renderer or error", async () => {
   const pdf = {
@@ -143,8 +164,6 @@ it("gives every additional artwork its own private thumbnail and actual upload d
             creative_id: options.params.path.creative_id,
             destination: null,
             short_path: null,
-            scans: 0,
-            days: [],
           },
     }),
   );

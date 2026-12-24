@@ -55,6 +55,8 @@ describe.each(cases)("$field upload retry", ({ show, files, field }) => {
         target: { files: [new File([label], "same.png", { type: "image/png" })] },
       }),
     );
+    const year = screen.queryByLabelText("Year");
+    if (year) fireEvent.change(year, { target: { value: "2015" } });
     const agreement = screen.queryByLabelText("I agree");
     if (agreement) fireEvent.click(agreement);
     return screen.getByRole("button", { name: /^Send my/ }).closest("form")!;
@@ -253,6 +255,45 @@ describe.each(cases)("$field upload retry", ({ show, files, field }) => {
   });
 });
 
+describe("car year", () => {
+  it("refuses a missing or pre-2010 year before any file is uploaded, then sends 2010", async () => {
+    vi.mocked(uploadOnboardingFile).mockReset();
+    vi.mocked(uploadOnboardingFile).mockImplementation(async (_token, file) => `${file.name}-id`);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => Response.json({ status: "pending_review", version: 1 })),
+    );
+    render(<VehicleForm accessToken="access" cars={[]} />);
+    for (const label of ["Registration papers", "Insurance certificate", "Photo of the car"])
+      fireEvent.change(screen.getByLabelText(label), {
+        target: { files: [new File([label], `${label}.png`, { type: "image/png" })] },
+      });
+    const year = screen.getByLabelText("Year");
+    expect(year).toBeRequired();
+    const form = screen.getByRole("button", { name: /^Send my/ }).closest("form")!;
+    for (const typed of ["", "2009"]) {
+      fireEvent.change(year, { target: { value: typed } });
+      fireEvent.submit(form);
+      expect(await screen.findByRole("alert")).toHaveTextContent(
+        "Cardvert accepts cars from 2010 or newer.",
+      );
+      await waitFor(() => expect(screen.getByRole("button", { name: /^Send my/ })).toBeEnabled());
+    }
+    expect(uploadOnboardingFile).not.toHaveBeenCalled();
+    expect(fetch).not.toHaveBeenCalled();
+
+    fireEvent.change(year, { target: { value: "2010" } });
+    fireEvent.submit(form);
+    await screen.findByRole("status");
+    expect(JSON.parse(String(vi.mocked(fetch).mock.calls[0]![1]!.body))).toMatchObject({
+      year: 2010,
+      make: null,
+      model: null,
+      color: null,
+    });
+  });
+});
+
 describe("vehicle upload scope", () => {
   it("replaces cached uploads when selecting another owned car, then reuses that car's retry", async () => {
     vi.mocked(uploadOnboardingFile).mockReset();
@@ -282,6 +323,7 @@ describe("vehicle upload scope", () => {
       fireEvent.change(screen.getByLabelText(label), {
         target: { files: [new File([label], `${label}.png`, { type: "image/png" })] },
       });
+    fireEvent.change(screen.getByLabelText("Year"), { target: { value: "2015" } });
     fireEvent.click(screen.getByRole("radio", { name: /CAR-A/ }));
     const form = screen.getByRole("button", { name: /^Send my/ }).closest("form")!;
     const submissions = () =>

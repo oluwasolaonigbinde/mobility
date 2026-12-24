@@ -279,6 +279,7 @@ describe("Which car (website car-chooser.tsx)", () => {
     await show(<VehicleForm accessToken="access" cars={[cars[0]!]} />);
     expect(screen.getByRole("radio", { name: "ABC-123-XY" }).props.accessibilityState).toMatchObject({ checked: true });
     for (const label of ["Registration papers", "Insurance certificate", "Photo of the car"]) await choose(label);
+    await fireEvent.changeText(screen.getByLabelText("Year"), "2015");
     await fireEvent.press(screen.getByRole("button", { name: "Send my car" }));
     expect(await screen.findByRole("status")).toBeTruthy();
     expect(publicApi.POST.mock.calls[0]![1].body.vehicle_id).toBe("car-1");
@@ -656,6 +657,8 @@ describe.each(cases)("$name upload retry (website upload-retry.test.tsx)", ({ sh
   async function setup() {
     await render();
     for (const label of labels) await choose(label, phoneFile({ name: "same.png" }));
+    const year = screen.queryByLabelText("Year");
+    if (year) await fireEvent.changeText(year, "2015");
     const agreement = screen.queryByRole("checkbox", { name: "I agree" });
     if (agreement) await fireEvent.press(agreement);
   }
@@ -738,6 +741,8 @@ describe.each(cases)("$name upload retry (website upload-retry.test.tsx)", ({ sh
     const view = await (async () => {
       const shown = await render();
       for (const label of labels) await choose(label, phoneFile({ name: "same.png" }));
+      const year = screen.queryByLabelText("Year");
+      if (year) await fireEvent.changeText(year, "2015");
       const agreement = screen.queryByRole("checkbox", { name: "I agree" });
       if (agreement) await fireEvent.press(agreement);
       return shown;
@@ -857,6 +862,7 @@ describe("leaving during a send (app only)", () => {
     await choose("Registration papers");
     await choose("Insurance certificate");
     const camera = await choose("Photo of the car", phoneFile({ temporary: true, uri: "file:///cache/ImagePicker/car.jpg" }), "Take photo");
+    await fireEvent.changeText(screen.getByLabelText("Year"), "2015");
     await fireEvent.press(screen.getByRole("radio", { name: "CAR-A" }));
     await fireEvent.press(screen.getByRole("button", { name: "Send my car" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Something went wrong. Please try again.");
@@ -892,6 +898,7 @@ describe("vehicle upload scope (website upload-retry.test.tsx)", () => {
       await choose(label, phoneFile({ name: `${label}.png` }));
     await fireEvent.press(screen.getByRole("button", { name: "Send my car" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Choose the car you are updating.");
+    await fireEvent.changeText(screen.getByLabelText("Year"), "2015");
     await fireEvent.press(screen.getByRole("radio", { name: "CAR-A" }));
     const submissions = () => publicApi.POST.mock.calls.filter(([url]) => url === "/api/v1/auth/driver-onboarding/vehicle");
     await fireEvent.press(screen.getByRole("button", { name: "Send my car" }));
@@ -915,7 +922,25 @@ describe("vehicle upload scope (website upload-retry.test.tsx)", () => {
     await screen.findByRole("status");
     expect(upload).toHaveBeenCalledTimes(6);
     expect(submissions()[2]![1].body).toEqual(submissions()[1]![1].body);
-    expect(second).toMatchObject({ plate_country_code: "NG", vehicle_type: "car", make: null, model: null, year: null, color: null });
+    expect(second).toMatchObject({ plate_country_code: "NG", vehicle_type: "car", make: null, model: null, year: 2015, color: null });
+  });
+
+  it("refuses a missing or pre-2010 year before any file is uploaded, then sends 2010", async () => {
+    upload.mockImplementation(async (_token: string, file: PickedDocument) => `${file.name}-id`);
+    publicApi.POST.mockResolvedValue({ data: { status: "pending_review" } });
+    await show(<VehicleForm accessToken="access" cars={[]} />);
+    for (const label of ["Registration papers", "Insurance certificate", "Photo of the car"]) await choose(label);
+    for (const typed of ["", "2009"]) {
+      await fireEvent.changeText(screen.getByLabelText("Year"), typed);
+      await fireEvent.press(screen.getByRole("button", { name: "Send my car" }));
+      expect(await screen.findByRole("alert")).toHaveTextContent("Cardvert accepts cars from 2010 or newer.");
+    }
+    expect(upload).not.toHaveBeenCalled();
+    expect(publicApi.POST).not.toHaveBeenCalled();
+    await fireEvent.changeText(screen.getByLabelText("Year"), "2010");
+    await fireEvent.press(screen.getByRole("button", { name: "Send my car" }));
+    expect(await screen.findByRole("status")).toBeTruthy();
+    expect(publicApi.POST.mock.calls[0]![1].body.year).toBe(2010);
   });
 
   it("sends the typed car details as the website does", async () => {
@@ -923,7 +948,7 @@ describe("vehicle upload scope (website upload-retry.test.tsx)", () => {
     publicApi.POST.mockResolvedValue({ data: { status: "pending_review" } });
     await show(<VehicleForm accessToken="access" cars={[]} />);
     await fireEvent.changeText(screen.getByLabelText("Plate number"), "ABJ-714-KM");
-    await fireEvent.changeText(screen.getByLabelText("Year (optional)"), "2015");
+    await fireEvent.changeText(screen.getByLabelText("Year"), "2015");
     await fireEvent.changeText(screen.getByLabelText("Make (optional)"), " Toyota ");
     await fireEvent.changeText(screen.getByLabelText("Model (optional)"), "Corolla");
     await fireEvent.changeText(screen.getByLabelText("Colour (optional)"), "Silver");

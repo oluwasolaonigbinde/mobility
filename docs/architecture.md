@@ -611,7 +611,8 @@ feature is missing, add a row.
   with zero or at least three distinct cars; area figures use complete weeks
   with three cars per touched-area partition. Only an open fraud flag keeps
   its day closed; a trip with a confirmed flag is left out of every advertiser
-  figure (D211). Weekly and final reports check readiness after the snapshot
+  figure (D211) except trips checked, which counts every ended trip on a
+  released day that has a passing one (D227). Weekly and final reports check readiness after the snapshot
   lock. Missing authority stays unavailable. No driver identity, raw route or precise location reaches an
   advertiser.
 - **Live dots (D138/D145/D160).** Anonymous delayed positions (at least 15
@@ -623,7 +624,8 @@ feature is missing, add a row.
   every frozen binding. No ROI wording without full conditional-ROI authority
   (D20).
 - **QR (D122).** One random-code link per creative redirects only to its
-  stored validated https site and counts anonymous daily scans.
+  stored validated https site and counts anonymous daily scans. Only staff see
+  scan totals (D227).
 - Legal/privacy approval and live report method remain external gates
   (section 25).
 

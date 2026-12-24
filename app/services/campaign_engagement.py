@@ -1,4 +1,5 @@
 import secrets
+from collections.abc import Sequence
 from datetime import datetime
 from uuid import UUID
 from zoneinfo import ZoneInfo
@@ -8,31 +9,23 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import AppError
-from app.models.campaign import CampaignCreative
 from app.models.campaign_engagement import ArtworkLink, ArtworkScanDay
-from app.schemas.campaign_engagement import (
-    ArtworkLinkRead,
-    CampaignScansRead,
-    ScanDayRead,
-    validated_website,
-)
+from app.schemas.campaign_engagement import ArtworkLinkRead, validated_website
 from app.services.audit import create_audit_event
-from app.services.campaigns import (
-    get_advertiser_campaign,
-    get_campaign_creative,
-    get_required_advertiser_context,
-)
+from app.services.campaigns import get_campaign_creative, get_required_advertiser_context
 from app.services.payout_rule_serialization import database_clock
 
 
-async def scan_days(session: AsyncSession, creative_ids) -> list[ScanDayRead]:
+async def artwork_scan_totals(
+    session: AsyncSession, creative_ids: Sequence[UUID]
+) -> dict[UUID, int]:
+    """Scans per artwork for staff only; advertisers never see a scan number (D227)."""
     rows = await session.execute(
-        select(ArtworkScanDay.day, func.sum(ArtworkScanDay.scans))
+        select(ArtworkScanDay.creative_id, func.sum(ArtworkScanDay.scans))
         .where(ArtworkScanDay.creative_id.in_(creative_ids))
-        .group_by(ArtworkScanDay.day)
-        .order_by(ArtworkScanDay.day)
+        .group_by(ArtworkScanDay.creative_id)
     )
-    return [ScanDayRead(day=day, scans=count) for day, count in rows]
+    return {creative_id: int(total) for creative_id, total in rows}
 
 
 async def read_artwork_link(
@@ -42,13 +35,10 @@ async def read_artwork_link(
         session, user_id=user_id, campaign_id=campaign_id, creative_id=creative_id
     )
     link = await session.get(ArtworkLink, creative_id)
-    days = await scan_days(session, [creative_id])
     return ArtworkLinkRead(
         creative_id=creative_id,
         destination=link.destination if link else None,
         short_path=f"/q/{link.code}" if link else None,
-        scans=sum(day.scans for day in days),
-        days=days,
     )
 
 
@@ -91,17 +81,6 @@ async def save_artwork_link(
     await session.commit()
     return await read_artwork_link(
         session, user_id=user_id, campaign_id=campaign_id, creative_id=creative_id
-    )
-
-
-async def campaign_scans(
-    session: AsyncSession, *, user_id: UUID, campaign_id: UUID
-) -> CampaignScansRead:
-    await get_advertiser_campaign(session, user_id=user_id, campaign_id=campaign_id)
-    creative_ids = select(CampaignCreative.id).where(CampaignCreative.campaign_id == campaign_id)
-    days = await scan_days(session, creative_ids)
-    return CampaignScansRead(
-        campaign_id=campaign_id, scans=sum(day.scans for day in days), days=days
     )
 
 

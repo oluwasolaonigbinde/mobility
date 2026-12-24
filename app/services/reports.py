@@ -1,4 +1,4 @@
-from collections import defaultdict
+from collections import Counter, defaultdict
 from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
 from uuid import UUID
@@ -22,12 +22,21 @@ LAGOS = ZoneInfo("Africa/Lagos")
 
 
 def campaign_daily_series(
-    cohort: ReportCohort, *, start_day: date, end_day: date, now, blocked_days=frozenset()
+    cohort: ReportCohort,
+    *,
+    start_day: date,
+    end_day: date,
+    now,
+    blocked_days=frozenset(),
+    confirmed_trips: Counter[date] | None = None,
 ):
     """One Nigeria-day calculation for reports and the owned seven-day read (D118).
 
     Only verified driving contributes. A suppressed day contains no counts or
     amounts; an empty day has zero measured driving and zero estimated views.
+    ``confirmed_trips`` counts the confirmed-fraud trips the cohort leaves out, so
+    trips checked covers every ended trip. With no passing trip it stays zero, so
+    a day when only one or two cars drove and failed is not revealed (D227).
     """
     from app.services.disclosure import after_day, trip_final
 
@@ -75,6 +84,13 @@ def campaign_daily_series(
             DailyMetricItem(
                 date=day,
                 vehicle_count=None if suppressed else len(cars),
+                trips_checked=(
+                    None
+                    if suppressed
+                    else len(source_days[day]) + (confirmed_trips or {}).get(day, 0)
+                    if rows
+                    else 0
+                ),
                 trip_count=None if suppressed else len(rows),
                 distance_m=None if suppressed else sum((r.distance_m for r in rows), ZERO_2),
                 driving_seconds=None if suppressed else sum(r.moving_seconds for r in rows),
@@ -155,6 +171,7 @@ async def daily_metrics_for_campaign(
                     value is None
                     for value in (
                         row.vehicle_count,
+                        row.trips_checked,
                         row.trip_count,
                         row.distance_m,
                         row.driving_seconds,
