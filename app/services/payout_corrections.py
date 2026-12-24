@@ -115,7 +115,7 @@ class WeekProjection:
 
 async def _projection_payload(session: AsyncSession, computation: WeekComputation) -> dict:
     """Owner-facing projected delta: per-trip old vs new time and amounts, with the
-    trip's start and campaign, plus week totals. Decimal amounts are serialized as
+    trip's start and campaign, plus the week's change. Decimal amounts are serialized as
     strings (§6.4.4)."""
     targets = computation.targets
     campaign_names = {
@@ -137,8 +137,6 @@ async def _projection_payload(session: AsyncSession, computation: WeekComputatio
             for target in targets
         ],
         "week_totals": {
-            "previous_posted_amount": str(sum(t.previous_posted_amount for t in targets)),
-            "target_amount": str(sum(t.target_amount for t in targets)),
             "delta_amount": str(sum(t.delta_amount for t in targets)),
             "projected_adjustment_count": sum(t.delta_amount > 0 for t in targets),
             "projected_reversal_count": sum(t.delta_amount < 0 for t in targets),

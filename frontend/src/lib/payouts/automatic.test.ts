@@ -74,7 +74,7 @@ describe("automatic payout copy helpers", () => {
     expect(
       alertDetail(alert("unpriced_trip", { trip_started_at: "2026-12-20T23:30:00+00:00" })),
     ).toBe(
-      "Trip of 21 Dec 2026, 00:30. The driver's later pay that week waits for it. Recalculate the trip on the driver's page.",
+      "Trip of 21 Dec 2026, 00:30. Cardvert keeps trying, and the driver's later pay that week waits for it. If this stays, report it to technical support.",
     );
     // The page header says payouts aren't connected; the row does not repeat it.
     expect(alertDetail(alert("run_failed", { reason: "provider_unavailable" }))).toBeNull();

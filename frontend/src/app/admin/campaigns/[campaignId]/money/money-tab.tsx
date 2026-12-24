@@ -1106,7 +1106,7 @@ function PayTerms({
           >
             <DialogField
               label="Weekly amount (₦)"
-              hint="For 40 hours in the campaign area. Fewer hours pays a share."
+              hint="For 40 hours in the campaign area. Fewer hours pay a share."
             >
               <input name="weekly_amount_naira" inputMode="decimal" required />
             </DialogField>

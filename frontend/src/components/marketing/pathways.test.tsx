@@ -21,7 +21,7 @@ describe("driver pay introduction", () => {
       within(card).getByText("Earn a weekly amount for 40 hours in the campaign area"),
     ).toBeInTheDocument();
     expect(
-      within(card).getByText("Fewer hours pays a share; more pays nothing extra"),
+      within(card).getByText("Fewer hours pay a share; more hours pay nothing extra"),
     ).toBeInTheDocument();
     expect(card).not.toHaveTextContent(/miles|daily/i);
     expect(within(card).getByRole("link", { name: "Apply to drive" })).toHaveAttribute(

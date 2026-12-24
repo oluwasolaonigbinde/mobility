@@ -72,7 +72,7 @@ it("says which trip to recalculate first when an earlier one holds the week", as
   const form = new FormData();
   form.set("trip_id", "11111111-1111-4111-8111-111111111111");
   expect((await processTripAction(form)).error).toBe(
-    "An earlier trip of this driver that week has no pay worked out yet. Recalculate that trip first.",
+    "An earlier trip of this driver that week has no pay worked out yet. Cardvert keeps trying. Try again later.",
   );
 });
 it("reports a connection failure without claiming pay was calculated", async () => {

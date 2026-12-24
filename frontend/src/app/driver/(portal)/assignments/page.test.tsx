@@ -281,7 +281,7 @@ describe("DriverAssignmentsPage history availability", () => {
 
     expect(
       screen.getByText(
-        "₦61,500.00 a week for 40 hours in the campaign area. Fewer hours pays a share. More pays nothing extra.",
+        "₦61,500.00 a week for 40 hours in the campaign area. Fewer hours pay a share. More hours pay nothing extra.",
       ),
     ).toBeVisible();
     expect(screen.queryByText("Full job terms")).not.toBeInTheDocument();
@@ -404,7 +404,7 @@ describe("DriverAssignmentsPage history availability", () => {
 
     expect(
       screen.getByText(
-        "₦61,500.00 a week for 40 hours in the campaign area. Fewer hours pays a share. More pays nothing extra.",
+        "₦61,500.00 a week for 40 hours in the campaign area. Fewer hours pay a share. More hours pay nothing extra.",
       ),
     ).toBeVisible();
     expect(screen.getByText("Wuse II")).toBeVisible();

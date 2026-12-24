@@ -117,7 +117,7 @@ export function alertDetail(alert: AutomaticAlert): string | null {
   if (alert.kind === "weekly_limit") return weeklyLimitDetail(detail);
   if (alert.kind === "unpriced_trip") {
     const started = typeof detail.trip_started_at === "string" ? detail.trip_started_at : null;
-    return `${started ? `Trip of ${formatDateTime(started)}. ` : ""}The driver's later pay that week waits for it. Recalculate the trip on the driver's page.`;
+    return `${started ? `Trip of ${formatDateTime(started)}. ` : ""}Cardvert keeps trying, and the driver's later pay that week waits for it. If this stays, report it to technical support.`;
   }
   if (alert.kind === "submission_blocked" && detail.error_code === "provider_refused") {
     // The bank's own words when it gave them; the pay goes back to To pay.

@@ -191,7 +191,7 @@ export const PATHWAYS: readonly [Pathway, Pathway] = [
       /** PRODUCT DRIVER_POINTS — the advertising travels with the driver's own driving. */
       "Earn a weekly amount for 40 hours in the campaign area",
       "Access advertising opportunities suited to your vehicle",
-      "Fewer hours pays a share; more pays nothing extra",
+      "Fewer hours pay a share; more hours pay nothing extra",
     ],
     cta: { label: CTA.driver, href: ROUTES.driverApplication },
   },

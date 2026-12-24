@@ -18,7 +18,7 @@ vi.mock("@/components/complaints/complainant-pages", () => ({
 import Help from "./page";
 
 const NO_AMOUNT =
-  "Each job pays a weekly amount for 40 hours in the campaign area. Fewer hours pays a share. More pays nothing extra. Open Jobs to see your job's amount.";
+  "Each job pays a weekly amount for 40 hours in the campaign area. Fewer hours pay a share. More hours pay nothing extra. Open Jobs to see your job's amount.";
 
 beforeEach(() => {
   mocks.get.mockReset();
@@ -50,7 +50,7 @@ it("explains the running job's weekly pay", async () => {
   });
   render(await Help());
   expect(screen.getByRole("region", { name: "driver help" })).toHaveTextContent(
-    "Your job pays ₦61,500.00 a week for 40 hours in the campaign area. Fewer hours pays a share. More pays nothing extra.",
+    "Your job pays ₦61,500.00 a week for 40 hours in the campaign area. Fewer hours pay a share. More hours pay nothing extra.",
   );
   expect(mocks.get).toHaveBeenCalledWith("/api/v1/driver/campaign-assignments/active");
 });

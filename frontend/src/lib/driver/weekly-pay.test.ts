@@ -8,7 +8,7 @@ const terms = (amount: unknown, currency: unknown = "NGN") => ({
 
 it("says the job's own weekly amount and the whole rule", () => {
   expect(weeklyPayText(terms("61500.50"))).toBe(
-    "₦61,500.50 a week for 40 hours in the campaign area. Fewer hours pays a share. More pays nothing extra.",
+    "₦61,500.50 a week for 40 hours in the campaign area. Fewer hours pay a share. More hours pay nothing extra.",
   );
 });
 

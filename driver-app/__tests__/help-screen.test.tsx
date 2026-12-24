@@ -24,7 +24,7 @@ const REQUEST = "00000000-0000-4000-8000-0000000000ee";
 const LIST = "/api/v1/driver/complaints";
 const OPTIONS = "/api/v1/driver/complaints/reference-options";
 const NO_AMOUNT =
-  "Each job pays a weekly amount for 40 hours in the campaign area. Fewer hours pays a share. More pays nothing extra. Open Jobs to see your job's amount.";
+  "Each job pays a weekly amount for 40 hours in the campaign area. Fewer hours pay a share. More hours pay nothing extra. Open Jobs to see your job's amount.";
 const ACTIVE = "/api/v1/driver/campaign-assignments/active";
 const DETAIL = "/api/v1/driver/complaints/{complaint_id}";
 const MESSAGES = "/api/v1/driver/complaints/{complaint_id}/messages";
@@ -168,7 +168,7 @@ describe("driver Help page", () => {
     await renderScreen(HelpTab);
     expect(
       await screen.findByText(
-        "Your job pays ₦61,500.00 a week for 40 hours in the campaign area. Fewer hours pays a share. More pays nothing extra.",
+        "Your job pays ₦61,500.00 a week for 40 hours in the campaign area. Fewer hours pay a share. More hours pay nothing extra.",
       ),
     ).toBeTruthy();
   });

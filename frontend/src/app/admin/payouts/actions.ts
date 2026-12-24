@@ -17,7 +17,7 @@ const tripSchema = z.object({ trip_id: z.string().uuid("Enter a trip's ID from i
 
 const PAY_REFUSALS = {
   PAYOUT_WEEK_PREDECESSOR_UNPRICED:
-    "An earlier trip of this driver that week has no pay worked out yet. Recalculate that trip first.",
+    "An earlier trip of this driver that week has no pay worked out yet. Cardvert keeps trying. Try again later.",
   PAYOUT_WEEK_AMOUNTS_DIFFER:
     "This driver's jobs pay different weekly amounts that week, so the pay can't be worked out.",
 };

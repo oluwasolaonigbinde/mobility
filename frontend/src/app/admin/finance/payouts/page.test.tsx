@@ -572,6 +572,24 @@ describe("Problems", () => {
     expect(screen.queryByText(/paystack|batch|intent/i)).toBeNull();
   });
 
+  it("leaves an unpriced trip's alert to close by itself", async () => {
+    replies["/automatic/alerts"] = () => ({
+      items: [
+        {
+          id: "a1",
+          kind: "unpriced_trip",
+          driver_name: "Tunde Bakare",
+          created_at: "2026-11-30T10:00:00Z",
+          detail: {},
+        },
+      ],
+      total: 1,
+    });
+    await open({ tab: "problems" });
+    expect(screen.getByText("Trip pay not worked out")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Mark followed up" })).toBeNull();
+  });
+
   it("makes the tab's number the two lists' totals together", async () => {
     mocks.counts = { ...mocks.counts, failed_payments: 2, payment_alerts: 1 };
     await open({ tab: "problems" });

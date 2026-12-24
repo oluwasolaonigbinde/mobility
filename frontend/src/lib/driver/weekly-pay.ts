@@ -2,7 +2,7 @@ import { formatMoney } from "@/lib/format";
 import { frozenJob } from "./frozen-job";
 
 /** The pay rule as every driver reads it, on the website and in the app. */
-export const PAY_SHARE_RULE = "Fewer hours pays a share. More pays nothing extra.";
+export const PAY_SHARE_RULE = "Fewer hours pay a share. More hours pay nothing extra.";
 
 /** A job's own frozen weekly pay in words; null when its terms carry no amount. */
 export function weeklyPayText(offerTerms: unknown): string | null {

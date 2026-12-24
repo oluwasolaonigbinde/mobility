@@ -379,6 +379,10 @@ describe("corrections", () => {
     ],
     ["PAYOUT_WEEK_CHANGED", "A trip in that week ended just now. Try again."],
     [
+      "PAYOUT_WEEK_ENTRY_MISSING",
+      "A trip's pay in that week is still being recorded. Try again in a few minutes.",
+    ],
+    [
       "PAYOUT_WEEK_AMOUNTS_DIFFER",
       "The driver's jobs pay different weekly amounts that week, so the pay can't be worked out.",
     ],
