@@ -6,12 +6,12 @@
   },
   "critical": {
     "backend": {
-      "branch_covered": 7291,
-      "branch_percent": 86.4067,
-      "branch_total": 8438,
-      "line_covered": 33559,
-      "line_percent": 95.656,
-      "line_total": 35083,
+      "branch_covered": 7314,
+      "branch_percent": 86.4539,
+      "branch_total": 8460,
+      "line_covered": 33673,
+      "line_percent": 95.6782,
+      "line_total": 35194,
       "paths": [
         "app/__init__.py",
         "app/adapters/banks.py",
@@ -78,6 +78,7 @@
         "app/core/campaign_enquiry_rate_limit.py",
         "app/core/clock.py",
         "app/core/config.py",
+        "app/core/districts.py",
         "app/core/errors.py",
         "app/core/gps_health.py",
         "app/core/middleware.py",
@@ -287,6 +288,7 @@
         "app/services/kyc.py",
         "app/services/list_counts.py",
         "app/services/navigation.py",
+        "app/services/near_districts.py",
         "app/services/notifications.py",
         "app/services/offer_eligibility.py",
         "app/services/operator_search.py",
@@ -335,12 +337,12 @@
       ]
     },
     "frontend": {
-      "branch_covered": 10887,
-      "branch_percent": 89.4283,
-      "branch_total": 12174,
-      "line_covered": 10575,
-      "line_percent": 95.0562,
-      "line_total": 11125,
+      "branch_covered": 10917,
+      "branch_percent": 89.4396,
+      "branch_total": 12206,
+      "line_covered": 10586,
+      "line_percent": 95.0611,
+      "line_total": 11136,
       "paths": [
         "frontend/src/app/.well-known/assetlinks.json/route.ts",
         "frontend/src/app/admin/administration/access.ts",
@@ -395,6 +397,7 @@
         "frontend/src/app/admin/compliance/loading.tsx",
         "frontend/src/app/admin/compliance/page.tsx",
         "frontend/src/app/admin/compliance/queue.ts",
+        "frontend/src/app/admin/compliance/review-closed.tsx",
         "frontend/src/app/admin/compliance/trips/[flagId]/loading.tsx",
         "frontend/src/app/admin/compliance/trips/[flagId]/page.tsx",
         "frontend/src/app/admin/compliance/trips/reads.ts",
@@ -556,7 +559,6 @@
         "frontend/src/app/apply/agreement/[version]/page.tsx",
         "frontend/src/app/apply/application-forms.tsx",
         "frontend/src/app/apply/application-journey.tsx",
-        "frontend/src/app/apply/application-status.ts",
         "frontend/src/app/apply/car-chooser.tsx",
         "frontend/src/app/apply/page.tsx",
         "frontend/src/app/apply/person-payee-form.tsx",
@@ -648,6 +650,7 @@
         "frontend/src/components/driver/phone-prompt.tsx",
         "frontend/src/components/driver/sw-register.tsx",
         "frontend/src/components/driver/tab-bar.tsx",
+        "frontend/src/components/driver/usual-areas-field.tsx",
         "frontend/src/components/feedback/actions.ts",
         "frontend/src/components/feedback/capture.ts",
         "frontend/src/components/feedback/feedback-widget.tsx",
@@ -791,6 +794,7 @@
         "frontend/src/lib/driver/load-daily-earnings.ts",
         "frontend/src/lib/driver/profile-views.ts",
         "frontend/src/lib/driver/trip-earnings-loader.ts",
+        "frontend/src/lib/driver/usual-areas.ts",
         "frontend/src/lib/env.ts",
         "frontend/src/lib/files/artwork-download.ts",
         "frontend/src/lib/files/creative-upload.ts",
@@ -846,33 +850,33 @@
       ]
     }
   },
-  "eligible_inventory_sha256": "e218e190531b34d1f6d5832d763710a22667fd737098c0bdcbd894bf27d84fee",
+  "eligible_inventory_sha256": "67b43c0d4c9dcec20448d57792d12f12639a31a2ded69ab4bd1d4605c7db62d8",
   "global": {
-    "branch_covered": 18178,
-    "branch_percent": 88.1913,
-    "branch_total": 20612,
-    "line_covered": 44134,
-    "line_percent": 95.5116,
-    "line_total": 46208
+    "branch_covered": 18231,
+    "branch_percent": 88.2174,
+    "branch_total": 20666,
+    "line_covered": 44259,
+    "line_percent": 95.5299,
+    "line_total": 46330
   },
   "policy_sha256": "1c1b119a95b4eb10cd3b3d060be7063f0ad319ac34c5f54de00997ffed15bf0d",
   "refresh": {
     "inventory_changes": {
       "added": [
-        "app/models/advertiser_registration.py",
-        "app/services/advertiser_registrations.py",
-        "frontend/src/app/register/actions.ts",
-        "frontend/src/app/register/page.tsx",
-        "frontend/src/app/register/password/page.tsx",
-        "frontend/src/app/register/password/registration-password.tsx",
-        "frontend/src/app/register/register-form.tsx"
+        "app/core/districts.py",
+        "app/services/near_districts.py",
+        "frontend/src/app/admin/compliance/review-closed.tsx",
+        "frontend/src/components/driver/usual-areas-field.tsx",
+        "frontend/src/lib/driver/usual-areas.ts"
       ],
-      "removed": []
+      "removed": [
+        "frontend/src/app/apply/application-status.ts"
+      ]
     },
-    "previous_baseline_sha256": "95edd53e9f474ce1c73c10a5790652d5c31e85cb784a0dd94d7b6f4a0af1ba5f",
-    "reason": "REQ-406 adds advertiser registration: its model, service and website pages"
+    "previous_baseline_sha256": "f6f2fe73a4add33675026e942795b5e0edc06b1c1c839f400cdd5c3c7f22be20",
+    "reason": "REQ-405: district list, near districts and one application gate added"
   },
-  "source_parent_sha": "ba7e4d9851beb31e281434035fa2c77c8b4819b9",
-  "source_sha256": "b3c4cb59afc914525c5658a3bb238bd1b00d2fb1c98858b1f71d9bc2484451ed",
+  "source_parent_sha": "68689fe8fbaac55671cf359cce33299cdd9c7654",
+  "source_sha256": "3e813c369d5f24f5a90c3c0e7bf7733840ec160c1d63615f56b893c81dfb62b5",
   "version": 3
 }
