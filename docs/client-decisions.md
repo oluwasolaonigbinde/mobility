@@ -260,6 +260,7 @@ company and its login exist. No staff approval step: staff already review every
 campaign, artwork and quotation, and still write the quotations. Staff can still
 add a company and send an invite. Previously only staff could create an
 advertiser account.
+Built in `3a9c8775`.
 
 **Agreed, not built yet (client, 23 December 2026; D224):** a
 quotation promises no number
