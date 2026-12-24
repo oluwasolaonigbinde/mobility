@@ -6,12 +6,12 @@
   },
   "critical": {
     "backend": {
-      "branch_covered": 7265,
-      "branch_percent": 86.3237,
-      "branch_total": 8416,
-      "line_covered": 33364,
-      "line_percent": 95.6235,
-      "line_total": 34891,
+      "branch_covered": 7269,
+      "branch_percent": 86.3507,
+      "branch_total": 8418,
+      "line_covered": 33371,
+      "line_percent": 95.6299,
+      "line_total": 34896,
       "paths": [
         "app/__init__.py",
         "app/adapters/banks.py",
@@ -333,12 +333,12 @@
       ]
     },
     "frontend": {
-      "branch_covered": 10868,
-      "branch_percent": 89.3897,
-      "branch_total": 12158,
-      "line_covered": 10527,
-      "line_percent": 95.0262,
-      "line_total": 11078,
+      "branch_covered": 10882,
+      "branch_percent": 89.4019,
+      "branch_total": 12172,
+      "line_covered": 10531,
+      "line_percent": 95.028,
+      "line_total": 11082,
       "paths": [
         "frontend/src/app/.well-known/assetlinks.json/route.ts",
         "frontend/src/app/admin/administration/access.ts",
@@ -729,6 +729,7 @@
         "frontend/src/lib/api/route-response.ts",
         "frontend/src/lib/apply/application-link.ts",
         "frontend/src/lib/apply/application-rules.ts",
+        "frontend/src/lib/apply/car-year.ts",
         "frontend/src/lib/apply/continuation.ts",
         "frontend/src/lib/assignments/installation-views.ts",
         "frontend/src/lib/assignments/offer-terms.ts",
@@ -838,25 +839,27 @@
       ]
     }
   },
-  "eligible_inventory_sha256": "3c968069e7c0f70fccc11d508a3bb823cfb9476fa1a14caf119c941b9e585039",
+  "eligible_inventory_sha256": "7a1cb20b1100d71fbf69899ff4d8ea6e3d1f2dc465e554d180d440aec53979b4",
   "global": {
-    "branch_covered": 18133,
-    "branch_percent": 88.1355,
-    "branch_total": 20574,
-    "line_covered": 43891,
-    "line_percent": 95.4796,
-    "line_total": 45969
+    "branch_covered": 18151,
+    "branch_percent": 88.1544,
+    "branch_total": 20590,
+    "line_covered": 43902,
+    "line_percent": 95.4848,
+    "line_total": 45978
   },
   "policy_sha256": "1c1b119a95b4eb10cd3b3d060be7063f0ad319ac34c5f54de00997ffed15bf0d",
   "refresh": {
     "inventory_changes": {
-      "added": [],
+      "added": [
+        "frontend/src/lib/apply/car-year.ts"
+      ],
       "removed": []
     },
-    "previous_baseline_sha256": "b1300f2532d6d53879b6a413dd683947873881af81cab963dc84ff63d59fec41",
-    "reason": "REQ-395/399/401/402: Sentry 11 and patched vite and parse5 change the reviewed lock file"
+    "previous_baseline_sha256": "69b176dcf0dd6cddd714b8d38461b39e2356e7bc0a91c77a95d94c3854055093",
+    "reason": "REQ-403 adds frontend/src/lib/apply/car-year.ts; REQ-404/407/414 change the measured source"
   },
-  "source_parent_sha": "f34d0c0df03f85e3a66941ba3fb8506a00c9454a",
-  "source_sha256": "b0c8a39b3aa068f86681448fd13dc9369c6dfda17252f36b50f39b256afae8ff",
+  "source_parent_sha": "2df3c07e07e4ed96d842d5c60dacd8a628171ec4",
+  "source_sha256": "ccfa3562136c8417cd9e52f5fac1d2b4fac9387b709445a281d465f68a92a9e6",
   "version": 3
 }
