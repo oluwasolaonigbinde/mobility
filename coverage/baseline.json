@@ -6,12 +6,12 @@
   },
   "critical": {
     "backend": {
-      "branch_covered": 7203,
-      "branch_percent": 86.5953,
+      "branch_covered": 7202,
+      "branch_percent": 86.5833,
       "branch_total": 8318,
-      "line_covered": 33352,
-      "line_percent": 95.7016,
-      "line_total": 34850,
+      "line_covered": 33358,
+      "line_percent": 95.6996,
+      "line_total": 34857,
       "paths": [
         "app/__init__.py",
         "app/adapters/banks.py",
@@ -337,12 +337,12 @@
       ]
     },
     "frontend": {
-      "branch_covered": 10829,
-      "branch_percent": 89.4885,
+      "branch_covered": 10830,
+      "branch_percent": 89.4967,
       "branch_total": 12101,
-      "line_covered": 10540,
-      "line_percent": 95.1006,
-      "line_total": 11083,
+      "line_covered": 10542,
+      "line_percent": 95.1015,
+      "line_total": 11085,
       "paths": [
         "frontend/src/app/.well-known/assetlinks.json/route.ts",
         "frontend/src/app/admin/administration/access.ts",
@@ -855,9 +855,9 @@
     "branch_covered": 18032,
     "branch_percent": 88.3099,
     "branch_total": 20419,
-    "line_covered": 43892,
-    "line_percent": 95.5566,
-    "line_total": 45933
+    "line_covered": 43900,
+    "line_percent": 95.5553,
+    "line_total": 45942
   },
   "policy_sha256": "1c1b119a95b4eb10cd3b3d060be7063f0ad319ac34c5f54de00997ffed15bf0d",
   "refresh": {
@@ -875,6 +875,6 @@
     "reason": "REQ-408 weekly pay by hours adds and removes source files"
   },
   "source_parent_sha": "76512b9b91fc508467a249e5b4a0cabb54e3a124",
-  "source_sha256": "8ca933cc7a9cb94a42515989847bc07e03c9dec4674ec5c92699a9f4077b641e",
+  "source_sha256": "f8c99530cfe32f0aec7c44c9b99f88a325385b60b1218aa5fa4df72368b6855e",
   "version": 3
 }
