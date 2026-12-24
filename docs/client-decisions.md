@@ -648,6 +648,7 @@ REQ-404):** Only cars from 2010 or newer are accepted, and the year is required.
 Drivers are told, when they apply and when they are accepted, that there is no
 waiting list and that pay starts only once a campaign is running on their car.
 Previously the year was optional and cars from 1980 were allowed.
+Built in `91b5b5ea`.
 
 **Agreed, not built yet (client, 23 December 2026; D224):** every
 question and document, the car included, comes before acceptance; renewals and
@@ -1121,6 +1122,7 @@ many trips were checked and how many passed, on the performance card and in new
 reports, never how trips are checked, why one did not pass or what drivers earn.
 Checked counts every ended trip on a released day that has a passing trip.
 Previously advertisers saw scan totals per artwork and only "Verified trips".
+Built in `91b5b5ea`.
 
 **Waiting for the client (23 December 2026; D224):** counting viewers by
 Bluetooth or dash cam; the estimate stays ([REQ-419](requests.md)).
