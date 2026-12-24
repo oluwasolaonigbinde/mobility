@@ -289,5 +289,6 @@ def test_no_test_reads_a_file_that_a_reused_run_may_change() -> None:
     for path in (ROOT / "tests").rglob("*.py"):
         source = path.read_text(encoding="utf-8")
         for name in REUSE_PATHS:
-            for root in ("ROOT", "REPO_ROOT", "REPOSITORY"):
-                assert f'{root} / "{name}"' not in source, f"{path.name} reads {name}"
+            for written in (name, '" / "'.join(name.split("/"))):
+                for root in ("ROOT", "REPO_ROOT", "REPOSITORY"):
+                    assert f'{root} / "{written}"' not in source, f"{path.name} reads {name}"

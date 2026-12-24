@@ -291,6 +291,7 @@ jobs:
             export COVERAGE_FILE="$shard_dir/.coverage.$shard"
             export TEST_DATABASE_URL="${TEST_DATABASE_URL}_$lane"
             export REDIS_URL="${REDIS_URL%/*}/$lane"
+            export R58_REDIS_DB="$((3 + lane))"
             export RATE_LIMIT_TEST_REDIS_URL="${RATE_LIMIT_TEST_REDIS_URL%/*}/$((9 + lane))"
             export ARQ_TEST_REDIS_URL="${ARQ_TEST_REDIS_URL%/*}/$((12 + lane))"
             coverage run -m pytest --junitxml="$shard_dir/execution.xml" -- "${targets[@]}" || return 1

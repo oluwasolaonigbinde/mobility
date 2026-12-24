@@ -346,7 +346,7 @@ def _run_shard_step(
     (binaries / "coverage").write_text(
         "#!/usr/bin/env bash\n"
         'echo "$COVERAGE_FILE $TEST_DATABASE_URL $REDIS_URL $RATE_LIMIT_TEST_REDIS_URL'
-        ' $ARQ_TEST_REDIS_URL ${*: -1}" >> calls.txt\n'
+        ' $ARQ_TEST_REDIS_URL redis/$R58_REDIS_DB ${*: -1}" >> calls.txt\n'
         '[[ "$COVERAGE_FILE" != *".$FAILING" ]]\n'
     )
     (binaries / "python").write_text("#!/usr/bin/env bash\nexit 0\n")
@@ -377,13 +377,14 @@ def test_shards_on_one_runner_share_no_database_or_redis_keyspace(
 ) -> None:
     code, output, calls = _run_shard_step(workflow, tmp_path)
     assert code == 0, output
-    rows = [call.split(" ", 5) for call in calls if call]
+    rows = [call.split(" ", 6) for call in calls if call]
     assert [row[0] for row in rows] == [f"coverage/shard-{n}/.coverage.{n}" for n in (3, 4, 5)]
-    assert [row[5] for row in rows] == [f"tests/test_{n}.py::test one" for n in (3, 4, 5)]
+    assert [row[6] for row in rows] == [f"tests/test_{n}.py::test one" for n in (3, 4, 5)]
     assert len({row[1] for row in rows}) == 3
-    redis = [url for row in rows for url in row[2:5]]
-    assert len(set(redis)) == len(redis)
-    assert all(0 <= int(url.rsplit("/", 1)[1]) < 16 for url in redis)
+    redis = [url for row in rows for url in row[2:6]]
+    databases = [int(url.rsplit("/", 1)[1]) for url in redis]
+    assert len(set(databases)) == len(databases)
+    assert all(0 <= database < 16 for database in databases)
     assert "coverage run -m pytest --junitxml=" in _shard_step(workflow)
 
 
