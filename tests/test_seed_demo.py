@@ -377,7 +377,9 @@ def test_seed_missing_vehicle_submission_fails_before_continuing(settings, monke
             demo_authority._ensure_applicant_vehicle(
                 object(),
                 application=SimpleNamespace(id=UUID(int=1)),
-                person=object(),
+                person=SimpleNamespace(
+                    full_name="Ayodele Bakare", email="ayodele.bakare@demo.mobility.local"
+                ),
                 token="seed-token",
                 settings=settings,
                 clock=[datetime.now(UTC)],
@@ -2148,8 +2150,10 @@ def test_seed_business_ownership_and_applicant_financial_separation(
                 plate_country_code=None,
                 driver_profile_id=None,
             )
-            assert total == 1 and rows[0][0].plate_number == "ABJ-603-MR"
-            car = rows[0][0]
+            # The turned-down applicant's car (ABJ-605-SI) waits for nobody.
+            cars = {row[0].plate_number: row[0] for row in rows}
+            assert total == 2 and set(cars) == {"ABJ-603-MR", "ABJ-604-NU"}
+            car = cars["ABJ-603-MR"]
             submission = await session.scalar(
                 select(VehicleEvidenceSubmission).where(
                     VehicleEvidenceSubmission.vehicle_id == car.id

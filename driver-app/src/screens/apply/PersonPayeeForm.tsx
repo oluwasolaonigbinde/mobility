@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
+import { ninProblem } from "@web/lib/apply/application-rules";
 import { DRIVER_AGREEMENT_VERSION } from "@web/lib/driver-agreement";
 import { createDocumentUploads } from "@web/lib/files/document-upload";
 import { sendPersonPayee } from "../../apply/apply-data";
@@ -25,16 +26,14 @@ type FileKey = (typeof FILES)[number];
  * The website's `app/apply/person-payee-form.tsx`: NIN, bank details, the two files and
  * the driver agreement, sent with the application token. The NIN and the bank details
  * live only in this form's memory: they are never written to the phone, a log or
- * navigation params, they are cleared after a send, and they go when the form does
- * (leaving Apply, or a newer link). The request id and the uploads are kept across
+ * navigation params, and they go when the form does (a send, leaving Apply, or a newer
+ * link). `onSent` runs once the server has them; the journey then shows the next step. The request id and the uploads are kept across
  * retries of the same choices, exactly as on the website.
  */
-export function PersonPayeeForm({ accessToken }: { accessToken: string }) {
+export function PersonPayeeForm({ accessToken, onSent }: { accessToken: string; onSent: () => void }) {
   const { publicApi } = useApiClients();
-  const [bankReset, setBankReset] = useState(0);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string>();
-  const [result, setResult] = useState<unknown>();
   const [nin, setNin] = useState("");
   const [agreed, setAgreed] = useState(false);
   const uploads = useUploadStates(FILES);
@@ -54,7 +53,6 @@ export function PersonPayeeForm({ accessToken }: { accessToken: string }) {
   function changed() {
     generation.current += 1;
     submissionRequestId.current = expoRandom.randomUUID();
-    setResult(undefined);
   }
   function fileChanged(key: FileKey, document: PickedDocument | undefined) {
     fileUploads.remove(key);
@@ -70,12 +68,13 @@ export function PersonPayeeForm({ accessToken }: { accessToken: string }) {
     const isCurrent = () => active() && selectedGeneration === generation.current;
     setPending(true);
     setError(undefined);
-    setResult(undefined);
     const track = uploads.tracker(isCurrent);
     const details = bank.current;
     const deps = { api: publicApi, storageFetch, fileBody: photoFileBody, sha256: sha256File };
     await chosen.sending(async () => {
       try {
+        const problem = ninProblem(nin);
+        if (problem) throw new Error(problem);
         const license = chosen.files.license;
         const photo = chosen.files.photo;
         if (!license || !photo) throw new Error("Add your driving licence and a photo of you.");
@@ -102,7 +101,7 @@ export function PersonPayeeForm({ accessToken }: { accessToken: string }) {
         ]);
         if (!isCurrent()) return;
         chosen.discardUploaded();
-        const nextResult = await sendPersonPayee(publicApi, {
+        await sendPersonPayee(publicApi, {
           application_access_token: accessToken,
           client_request_id: submissionRequestId.current,
           nin,
@@ -117,17 +116,9 @@ export function PersonPayeeForm({ accessToken }: { accessToken: string }) {
           account_name_confirmed: details.account_name_confirmed,
         });
         if (!isCurrent()) return;
-        setResult(nextResult);
-        // The website's `form.reset()`: nothing typed or chosen survives a send.
-        setNin("");
-        setAgreed(false);
         chosen.clear();
-        bank.current = NO_BANK_DETAILS;
-        setBankReset((value) => value + 1);
-        uploads.reset();
-        submissionRequestId.current = expoRandom.randomUUID();
-        setPending(false);
         fileUploads.clear();
+        onSent();
       } catch (caught) {
         if (!isCurrent()) return;
         setError(caught instanceof Error ? caught.message : "Something went wrong. Please try again.");
@@ -140,15 +131,6 @@ export function PersonPayeeForm({ accessToken }: { accessToken: string }) {
     });
   }
 
-  if (result)
-    return (
-      <Panel style={styles.panel}>
-        <AppText variant="h1">Details sent</AppText>
-        <AppText role="status" variant="muted" style={styles.sent}>
-          Terrax Media will check your details. We’ll email you when it’s time to add your car.
-        </AppText>
-      </Panel>
-    );
   return (
     <Panel style={styles.panel}>
       <AppText variant="h1">Your ID and bank details</AppText>
@@ -171,7 +153,6 @@ export function PersonPayeeForm({ accessToken }: { accessToken: string }) {
           importantForAutofill="no"
         />
         <ApplicationBankDetails
-          key={bankReset}
           accessToken={accessToken}
           onDetails={onBankDetails}
           onEdit={changed}
@@ -211,7 +192,6 @@ export function PersonPayeeForm({ accessToken }: { accessToken: string }) {
 const styles = StyleSheet.create({
   panel: { marginTop: 20, padding: 24 },
   intro: { marginTop: 8 },
-  sent: { marginTop: 12 },
   form: { marginTop: 24, gap: 16 },
   error: { ...text.sm, color: colors.coral },
 });

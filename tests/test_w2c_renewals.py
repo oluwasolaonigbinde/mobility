@@ -50,9 +50,10 @@ def test_applicant_expired_document_requires_new_file_before_review(
         _person_payee_payload,
         _register,
         _seed_clean_kyc_files,
+        _send_car,
     )
     from test_driver_vehicle_approval import (
-        _approved_applicant,
+        _applicant_with_details,
         _decision_path,
         _review_files,
         _seed_vehicle_files,
@@ -62,7 +63,7 @@ def test_applicant_expired_document_requires_new_file_before_review(
     client, maker = postgis_db_client, postgis_db_sessionmaker
     suffix = f"expired-public-{int(vehicle)}-{int(undated)}"
     if vehicle:
-        token, application, admin = _approved_applicant(client, maker, settings, suffix=suffix)
+        token, application, admin = _applicant_with_details(client, maker, settings, suffix=suffix)
         files = _seed_vehicle_files(maker, application=application, suffix=suffix)
         payload = _vehicle_payload(token, files)
         route = "/api/v1/auth/driver-onboarding/vehicle"
@@ -79,6 +80,8 @@ def test_applicant_expired_document_requires_new_file_before_review(
     initial = client.post(route, json=payload)
     assert initial.status_code == 201, initial.text
     sid = initial.json()["submission_id"]
+    if not vehicle:
+        _send_car(client, maker, application=application, token=token, suffix=suffix)
     if vehicle:
         review_route = _decision_path(
             application.driver_profile_id, initial.json()["vehicle_id"], sid

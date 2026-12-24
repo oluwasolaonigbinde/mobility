@@ -246,7 +246,6 @@ def test_figures_follow_their_definitions_at_the_lagos_boundaries(
                     status_reference_sha256="a" * 64,
                     email="setup@example.com",
                     full_name="Setup Applicant",
-                    service_city="Abuja",
                     country_code="NG",
                 )
             )

@@ -717,7 +717,8 @@ def test_manual_resend_cannot_preclaim_another_applications_automatic_link(
     from uuid import NAMESPACE_URL, uuid5
 
     from test_driver_vehicle_approval import (
-        _approved_applicant,
+        _applicant_with_details,
+        _approve_details,
         _decision_path,
         _review_files,
         _seed_vehicle_files,
@@ -725,7 +726,7 @@ def test_manual_resend_cannot_preclaim_another_applications_automatic_link(
     )
 
     first, admin_headers = _approve(db_client, db_sessionmaker, settings)
-    token, second, second_admin = _approved_applicant(
+    token, second, second_admin = _applicant_with_details(
         db_client, db_sessionmaker, settings, suffix="r2-preclaim"
     )
     files = _seed_vehicle_files(db_sessionmaker, application=second, suffix="r2-preclaim")
@@ -735,6 +736,7 @@ def test_manual_resend_cannot_preclaim_another_applications_automatic_link(
     )
     assert car.status_code == 201, car.text
     submitted = car.json()
+    _approve_details(db_client, db_sessionmaker, application=second, admin=second_admin)
     _review_files(
         db_client,
         db_sessionmaker,

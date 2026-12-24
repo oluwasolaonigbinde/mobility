@@ -448,7 +448,7 @@ export class FakeBackend {
         email: user.email,
         phone: null,
         license_number: null,
-        service_city: null,
+        usual_areas: [],
         country_code: "NG",
         onboarding_status: "active",
         work_blocks: [],

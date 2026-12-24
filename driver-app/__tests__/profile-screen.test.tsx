@@ -25,7 +25,7 @@ const PROFILE = {
   email: "ada@example.com",
   onboarding_status: "active",
   license_number: "ABJ-DL-1",
-  service_city: "Abuja",
+  usual_areas: ["wuse_ii"],
   country_code: "NG",
   phone: "+2348000000001",
   work_blocks: [] as string[],
@@ -291,18 +291,20 @@ describe("Profile (website driver/(portal)/profile/page.tsx)", () => {
 });
 
 describe("Your details (website profile-form.tsx and updateProfileAction)", () => {
-  it("saves the licence and city with the saved country, then reads the profile again", async () => {
+  it("saves the licence and usual areas with the saved country, then reads the profile again", async () => {
     api.PATCH.mockResolvedValue({ data: PROFILE });
     await renderScreen(ProfileScreen);
     expect(await screen.findByText("Your details")).toBeTruthy();
     expect(screen.getByLabelText("Licence number").props.value).toBe("ABJ-DL-1");
     await fireEvent.changeText(screen.getByLabelText("Licence number"), "  ");
-    await fireEvent.changeText(screen.getByLabelText("City you drive in"), " Lagos ");
+    expect(screen.getByLabelText("Wuse II")).toBeChecked();
+    await fireEvent.press(screen.getByLabelText("Wuse II"));
+    await fireEvent.press(screen.getByLabelText("Jabi"));
     api.GET.mockClear();
     await fireEvent.press(screen.getByRole("button", { name: "Save details" }));
     await waitFor(() =>
       expect(api.PATCH).toHaveBeenCalledWith("/api/v1/driver/profile", {
-        body: { license_number: null, service_city: "Lagos", country_code: "NG" },
+        body: { license_number: null, usual_areas: ["jabi"], country_code: "NG" },
       }),
     );
     await waitFor(() => expect(api.GET).toHaveBeenCalledWith("/api/v1/driver/profile"));
@@ -316,16 +318,16 @@ describe("Your details (website profile-form.tsx and updateProfileAction)", () =
     await fireEvent.press(await screen.findByRole("button", { name: "Save details" }));
     await waitFor(() =>
       expect(api.PATCH).toHaveBeenCalledWith("/api/v1/driver/profile", {
-        body: { license_number: "ABJ-DL-1", service_city: "Abuja", country_code: "NG" },
+        body: { license_number: "ABJ-DL-1", usual_areas: ["wuse_ii"], country_code: "NG" },
       }),
     );
   });
 
-  it("refuses an empty city with the website's message, without a call", async () => {
+  it("refuses a profile with no area ticked with the website's message, without a call", async () => {
     await renderScreen(ProfileScreen);
-    await fireEvent.changeText(await screen.findByLabelText("City you drive in"), "   ");
+    await fireEvent.press(await screen.findByLabelText("Wuse II"));
     await fireEvent.press(screen.getByRole("button", { name: "Save details" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("Enter the city you drive in");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Choose at least one area you usually drive in.");
     expect(api.PATCH).not.toHaveBeenCalled();
   });
 

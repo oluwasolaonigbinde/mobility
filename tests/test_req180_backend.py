@@ -43,19 +43,16 @@ def test_bank_transfer_reference_rejects_unusable_input(reference):
     assert reference not in str(error.value) if reference else True
 
 
-@pytest.mark.parametrize("city", [None, "", "   "])
-def test_new_application_requires_city(city):
+@pytest.mark.parametrize("areas", [None, [], ["lagos"], ["Wuse II"], "wuse_ii"])
+def test_new_application_requires_known_areas(areas):
     with pytest.raises(ValidationError):
-        DriverApplicationCreate(email="new@example.test", full_name="New Driver", service_city=city)
+        DriverApplicationCreate(email="new@example.test", full_name="New Driver", usual_areas=areas)
 
 
-def test_new_application_trims_city_and_requires_field():
-    assert (
-        DriverApplicationCreate(
-            email="new@example.test", full_name="New Driver", service_city=" Abuja "
-        ).service_city
-        == "Abuja"
-    )
+def test_new_application_keeps_each_area_once_in_one_order_and_requires_field():
+    assert DriverApplicationCreate(
+        email="new@example.test", full_name="New Driver", usual_areas=["wuse_ii", "jabi", "wuse_ii"]
+    ).usual_areas == ["jabi", "wuse_ii"]
     with pytest.raises(ValidationError):
         DriverApplicationCreate(email="new@example.test", full_name="New Driver")
 
@@ -292,22 +289,22 @@ def test_summary_endpoints_enforce_roles_and_zero_counts(db_client, db_sessionma
     }
 
 
-def test_offer_without_driver_city_has_actionable_error(db_sessionmaker, settings):
+def test_offer_without_usual_areas_has_actionable_error(db_sessionmaker, settings):
     from payout_fixtures import build_offered_graph, materialize_offer
 
     from app.models.driver import DriverProfile
 
-    graph = build_offered_graph(db_sessionmaker, "req180-city")
+    graph = build_offered_graph(db_sessionmaker, "req180-areas")
 
-    async def remove_city():
+    async def remove_areas():
         async with db_sessionmaker() as session:
             profile = await session.get(DriverProfile, graph.profile.id)
-            profile.service_city = None
+            profile.usual_areas = []
             await session.commit()
 
-    asyncio.run(remove_city())
+    asyncio.run(remove_areas())
     with pytest.raises(AppError) as error:
         materialize_offer(db_sessionmaker, settings, graph)
     assert error.value.code == "DRIVER_SERVICE_AREA_REQUIRED"
     assert error.value.status_code == 409
-    assert error.value.message == "Add the driver's city before sending a job offer"
+    assert error.value.message == ("Add where the driver usually drives before sending a job offer")

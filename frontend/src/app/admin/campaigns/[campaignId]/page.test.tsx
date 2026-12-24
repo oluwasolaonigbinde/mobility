@@ -122,9 +122,24 @@ function setup({
               vehicle_plate_number: "KJA-1",
               vehicle_make: "Toyota",
               vehicle_model: "Corolla",
-              service_city: "Lagos",
+              usual_areas: ["jabi", "kubwa", "wuse_ii"],
+              near_areas: ["jabi", "wuse_ii"],
               vehicle_type: "car",
-              matching_version: "matching_v1",
+              matching_version: "matching_v2",
+              components: { driver_load: 0 },
+            },
+            {
+              fingerprint: "e".repeat(64),
+              driver_profile_id: "d3",
+              driver_name: "Chika Eze",
+              vehicle_id: "v3",
+              vehicle_plate_number: "KJA-2",
+              vehicle_make: "Toyota",
+              vehicle_model: "Corolla",
+              usual_areas: ["kubwa"],
+              near_areas: [],
+              vehicle_type: "car",
+              matching_version: "matching_v2",
               components: { driver_load: 0 },
             },
           ],
@@ -335,29 +350,43 @@ it("offers Start job only when the job can start, and says what it waits for oth
   expect(within(row).getByText("Photos not approved")).toBeVisible();
 });
 
-it("lists cars to offer as Find cars opens, before any city is typed", async () => {
+it("lists cars to offer as Find cars opens, before any area is chosen", async () => {
   setup({ caps: ["assignments.manage", "campaigns.operate"] });
   await page({ tab: "cars", find: "1", offset: "25" });
   expect(mocks.get).toHaveBeenCalledWith("/api/v1/admin/campaign-assignments/recommendations", {
-    params: { query: { campaign_id: id, service_city: undefined, limit: 25, offset: 25 } },
+    params: { query: { campaign_id: id, area: undefined, limit: 25, offset: 25 } },
   });
   expect(screen.getByText("KJA-1 · Toyota · Corolla")).toBeVisible();
-  expect(screen.getByRole("cell", { name: "Lagos" })).toBeVisible();
+  // Who is near the campaign is said as such; the others show where they do drive.
+  expect(screen.getByRole("cell", { name: "Usually drives near: Jabi, Wuse II" })).toBeVisible();
+  expect(screen.getByRole("cell", { name: "Kubwa" })).toBeVisible();
   expect(screen.getByRole("link", { name: /Next/ })).toHaveAttribute(
     "href",
     `/admin/campaigns/${id}?tab=cars&find=1&offset=50`,
   );
 });
 
-it("filters Find cars by city and offers each candidate a job", async () => {
+it("filters Find cars by area and offers each candidate a job", async () => {
   setup({ caps: ["assignments.manage", "campaigns.operate"] });
-  await page({ tab: "cars", find: "1", city: "Lagos" });
+  await page({ tab: "cars", find: "1", area: "wuse_ii" });
   expect(mocks.get).toHaveBeenCalledWith("/api/v1/admin/campaign-assignments/recommendations", {
-    params: { query: { campaign_id: id, service_city: "Lagos", limit: 25, offset: 0 } },
+    params: { query: { campaign_id: id, area: "wuse_ii", limit: 25, offset: 0 } },
   });
-  expect(screen.getByRole("textbox", { name: "City" })).toHaveValue("Lagos");
+  expect(screen.getByRole("combobox", { name: "Usually drives in" })).toHaveValue("wuse_ii");
+  expect(screen.getByRole("link", { name: /Next/ })).toHaveAttribute(
+    "href",
+    `/admin/campaigns/${id}?tab=cars&find=1&area=wuse_ii&offset=25`,
+  );
   expect(screen.getByText("KJA-1 · Toyota · Corolla")).toBeVisible();
-  expect(screen.getByRole("button", { name: "Offer" })).toBeVisible();
+  expect(screen.getAllByRole("button", { name: "Offer" })).toHaveLength(2);
+});
+
+it("ignores an area that is not in the list", async () => {
+  setup({ caps: ["assignments.manage"] });
+  await page({ tab: "cars", find: "1", area: "Lagos" });
+  expect(mocks.get).toHaveBeenCalledWith("/api/v1/admin/campaign-assignments/recommendations", {
+    params: { query: { campaign_id: id, area: undefined, limit: 25, offset: 0 } },
+  });
 });
 
 it("offers Find cars only when the server's offer rule allows an offer on the campaign", async () => {
@@ -385,7 +414,7 @@ it("offers Find cars only when the server's offer rule allows an offer on the ca
 
 it("does not open matching for staff who cannot offer jobs", async () => {
   setup({ caps: ["campaigns.operate"] });
-  await page({ tab: "cars", find: "1", city: "Lagos" });
+  await page({ tab: "cars", find: "1", area: "wuse_ii" });
   expect(screen.queryByRole("search", { name: "Find cars" })).toBeNull();
 });
 

@@ -4,12 +4,14 @@ import hmac
 import secrets
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from typing import cast
+from typing import Any, Literal, cast
 from uuid import UUID, uuid4
 
-from sqlalchemy import func, select
+from sqlalchemy import and_, exists, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
+from sqlalchemy.sql.elements import ColumnElement
 from starlette import status
 
 from app.core.config import Settings
@@ -22,13 +24,23 @@ from app.models.driver_application import (
     DriverApplicationAccessToken,
     DriverApplicationStatus,
 )
+from app.models.kyc import (
+    DriverKycReviewDecision,
+    DriverKycSubmission,
+    KycSubmissionStatus,
+    VehicleEvidenceSubmission,
+)
 from app.models.user import User, UserRole, UserStatus
+from app.models.vehicle import Vehicle
 from app.schemas.driver_applications import DriverApplicationCreate
 from app.services.admin_authorization import require_active_admin
 from app.services.audit import create_audit_event
 from app.services.users import _lock_users, get_user_by_email
 
 PUBLIC_APPLICATION_MESSAGE = "Application received for review."
+
+ApplicationStep = Literal["details", "car", "review"]
+
 PUBLIC_NOT_FOUND_MESSAGE = "Application status is unavailable."
 
 
@@ -48,13 +60,7 @@ async def _unreachable_password_hash() -> str:
 
 
 def _access_token_value(access: DriverApplicationAccessToken, settings: Settings) -> str:
-    expires_at = (
-        access.expires_at.replace(tzinfo=UTC)
-        if access.expires_at.tzinfo is None
-        else access.expires_at.astimezone(UTC)
-    )
-    expires = int(expires_at.timestamp())
-    payload = f"{access.id}:{access.application_id}:{expires}"
+    payload = f"{access.id}:{access.application_id}"
     signature = hmac.new(
         settings.jwt_secret_key.encode(),
         f"driver-onboarding-access:v1:{payload}".encode(),
@@ -90,7 +96,11 @@ async def issue_driver_application_access(
     application: DriverApplication,
     settings: Settings,
     notify: bool = True,
+    reuse: bool = False,
 ) -> DriverApplicationAccessToken | None:
+    """Issue the applicant's link, replacing any earlier one. With `reuse`, a link
+    that still works is given its full time again instead, so an email never cuts off
+    an applicant who has Apply open."""
     subject_id = await session.scalar(
         select(DriverApplication.user_id).where(DriverApplication.id == application.id)
     )
@@ -110,23 +120,32 @@ async def issue_driver_application_access(
     ):
         return None
     # The application lock serializes resends; always lock it before its access rows.
-    prior_accesses = await session.scalars(
-        select(DriverApplicationAccessToken)
-        .where(
-            DriverApplicationAccessToken.application_id == locked_application.id,
-            DriverApplicationAccessToken.invalidated_at.is_(None),
+    prior_accesses = list(
+        await session.scalars(
+            select(DriverApplicationAccessToken)
+            .where(
+                DriverApplicationAccessToken.application_id == locked_application.id,
+                DriverApplicationAccessToken.invalidated_at.is_(None),
+            )
+            .order_by(DriverApplicationAccessToken.id)
+            .with_for_update()
         )
-        .order_by(DriverApplicationAccessToken.id)
-        .with_for_update()
     )
+    now = datetime.now(UTC)
+    expires_at = now + timedelta(seconds=settings.driver_onboarding_access_ttl_seconds)
+    if reuse:
+        for prior in prior_accesses:
+            if _utc(prior.expires_at) > now:
+                prior.expires_at = expires_at
+                await session.flush()
+                return prior
     for prior in prior_accesses:
-        prior.invalidated_at = datetime.now(UTC)
+        prior.invalidated_at = now
     access = DriverApplicationAccessToken(
         id=uuid4(),
         application_id=locked_application.id,
         token_sha256="0" * 64,
-        expires_at=datetime.now(UTC)
-        + timedelta(seconds=settings.driver_onboarding_access_ttl_seconds),
+        expires_at=expires_at,
     )
     token = _access_token_value(access, settings)
     access.token_sha256 = hashlib.sha256(token.encode()).hexdigest()
@@ -199,6 +218,25 @@ async def application_from_access_token(
     return application
 
 
+async def current_driver_application_access(
+    session: AsyncSession, user: User
+) -> DriverApplicationAccessToken | None:
+    """The link that works now for a person still applying, if there is one."""
+    application = await _eligible_access_application(session, user)
+    if application is None:
+        return None
+    return await session.scalar(
+        select(DriverApplicationAccessToken)
+        .where(
+            DriverApplicationAccessToken.application_id == application.id,
+            DriverApplicationAccessToken.invalidated_at.is_(None),
+            DriverApplicationAccessToken.expires_at > datetime.now(UTC),
+        )
+        .order_by(DriverApplicationAccessToken.created_at.desc())
+        .limit(1)
+    )
+
+
 async def renew_driver_application_access(
     session: AsyncSession,
     *,
@@ -228,33 +266,96 @@ async def renew_driver_application_access(
     return access
 
 
-async def current_application_step(session: AsyncSession, application: DriverApplication) -> str:
-    from app.services.vehicle_onboarding import _current_person_payee_approved
-
-    approved = await _current_person_payee_approved(
-        session, driver_profile_id=application.driver_profile_id, lock=False
+def _part_missing_clause(driver_profile_id: Any) -> ColumnElement[bool]:
+    """The driver has never sent their Details, or never sent a Car. Rejected,
+    expired and lapsed revisions count as sent."""
+    details = aliased(DriverKycSubmission)
+    car = aliased(VehicleEvidenceSubmission)
+    vehicle = aliased(Vehicle)
+    return or_(
+        ~exists().where(details.driver_profile_id == driver_profile_id),
+        ~exists().where(
+            car.vehicle_id == vehicle.id, vehicle.driver_profile_id == driver_profile_id
+        ),
     )
-    return "car" if approved else "details"
 
 
-async def _details_state(session: AsyncSession, application: DriverApplication):
-    from app.models.kyc import DriverKycReviewDecision, DriverKycSubmission, KycSubmissionStatus
-    from app.services.document_reviews import document_outcomes
-    from app.services.driver_review_notifications import REASONS, applicant_reason
-    from app.services.payout_rule_serialization import database_clock
+def evidence_review_closed_clause(driver_profile_id: Any) -> ColumnElement[bool]:
+    """The one rule behind every queue, decision, bank check and review read
+    (D229): staff work on a first application once both its parts are in, and never
+    once it is turned down. An approved application (renewals, extra cars) and a
+    driver with no application are always open. `driver_profile_id` is a column or
+    an id."""
+    application = aliased(DriverApplication)
+    return exists().where(
+        application.driver_profile_id == driver_profile_id,
+        or_(
+            application.status == DriverApplicationStatus.REJECTED.value,
+            and_(
+                application.status == DriverApplicationStatus.PENDING.value,
+                # The application's own column: the parts are matched to this
+                # application, whatever query the rule is used in.
+                _part_missing_clause(application.driver_profile_id),
+            ),
+        ),
+    )
 
-    submission = await session.scalar(
+
+async def evidence_review_closed(session: AsyncSession, driver_profile_id: UUID) -> bool:
+    return bool(await session.scalar(select(evidence_review_closed_clause(driver_profile_id))))
+
+
+async def require_evidence_review_open(
+    session: AsyncSession, driver_profile_id: UUID, *, lock: bool = False
+) -> None:
+    """Refuse staff the evidence while the rule keeps it closed. A write that does not
+    hold the application yet passes `lock`, before it locks anything else, so the
+    application cannot be turned down in between."""
+    if lock:
+        await session.execute(
+            select(DriverApplication.id)
+            .where(DriverApplication.driver_profile_id == driver_profile_id)
+            .with_for_update()
+        )
+    if await evidence_review_closed(session, driver_profile_id):
+        raise AppError(
+            "APPLICATION_INCOMPLETE",
+            "The driver has not finished applying yet.",
+            status_code=status.HTTP_409_CONFLICT,
+        )
+
+
+async def current_application_step(
+    session: AsyncSession, application: DriverApplication
+) -> tuple[ApplicationStep, str | None]:
+    """Where the applicant is, and why when a part must be sent again (D229).
+    Everything is asked for once before anything is corrected."""
+    details = await session.scalar(
         select(DriverKycSubmission)
         .where(DriverKycSubmission.driver_profile_id == application.driver_profile_id)
         .order_by(DriverKycSubmission.version.desc())
         .limit(1)
     )
-    if submission is None:
-        return "details_needed", None
+    if details is None:
+        return "details", None
+    if await session.scalar(select(_part_missing_clause(application.driver_profile_id))):
+        return "car", None
+    if reason := await _details_correction(session, details):
+        return "details", reason
+    if reason := await _car_correction(session, application):
+        return "car", reason
+    return "review", None
+
+
+async def _details_correction(session: AsyncSession, submission: DriverKycSubmission) -> str | None:
+    from app.services.document_reviews import document_outcomes
+    from app.services.driver_review_notifications import REASONS, applicant_reason
+    from app.services.payout_rule_serialization import database_clock
+
     if submission.status == KycSubmissionStatus.PENDING_REVIEW.value:
-        return "details_in_review", None
+        return None
     if submission.status == KycSubmissionStatus.EXPIRED.value:
-        return "details_changes_needed", REASONS["expired_evidence"]
+        return REASONS["expired_evidence"]
     decision = await session.scalar(
         select(DriverKycReviewDecision)
         .where(DriverKycReviewDecision.submission_id == submission.id)
@@ -262,41 +363,41 @@ async def _details_state(session: AsyncSession, application: DriverApplication):
         .limit(1)
     )
     if submission.status == KycSubmissionStatus.REJECTED.value:
-        return "details_changes_needed", applicant_reason(
-            decision.reason_code if decision else None
-        )
+        return applicant_reason(decision)
     outcomes = document_outcomes(
         decision, decision.document_reviews if decision else {}, await database_clock(session)
     )
     if any(item["status"] == "expired" for item in outcomes.values()):
-        return "details_changes_needed", REASONS["expired_evidence"]
-    # Approved, with only the payout verification still outstanding.
-    return "details_in_review", None
+        return REASONS["expired_evidence"]
+    return None
 
 
-async def _car_state(session: AsyncSession, application: DriverApplication):
-    from app.models.kyc import KycSubmissionStatus
+async def _car_correction(session: AsyncSession, application: DriverApplication) -> str | None:
+    """None while any of the applicant's cars is waiting for review or approved;
+    otherwise what to change on the car they sent or changed last."""
     from app.services.driver_review_notifications import REASONS, applicant_reason
     from app.services.payout_rule_serialization import database_clock
-    from app.services.vehicle_onboarding import _vehicle_approved, application_vehicle_view
+    from app.services.vehicle_onboarding import _latest_decision, _vehicle_approved
 
-    view = await application_vehicle_view(session, application=application)
-    if view.vehicle is None or view.submission is None:
-        return "car_needed", None
-    status_value = view.submission.status
-    if status_value == KycSubmissionStatus.PENDING_REVIEW.value:
-        return "car_in_review", None
-    if status_value == KycSubmissionStatus.REJECTED.value:
-        return "car_changes_needed", applicant_reason(
-            view.decision.reason_code if view.decision else None
+    now = await database_clock(session)
+    latest: VehicleEvidenceSubmission | None = None
+    for vehicle in await session.scalars(
+        select(Vehicle)
+        .where(Vehicle.driver_profile_id == application.driver_profile_id)
+        .order_by(Vehicle.updated_at.desc(), Vehicle.id)
+    ):
+        approved, submission, _ = await _vehicle_approved(
+            session, vehicle=vehicle, now=now, lock=False
         )
-    if status_value == KycSubmissionStatus.APPROVED.value:
-        approved, _, _ = await _vehicle_approved(
-            session, vehicle=view.vehicle, now=await database_clock(session), lock=False
-        )
-        if approved:
-            return "car_in_review", None
-    return "car_changes_needed", REASONS["expired_evidence"]
+        if submission is None:
+            continue
+        if approved or submission.status == KycSubmissionStatus.PENDING_REVIEW.value:
+            return None
+        latest = latest or submission
+    if latest is not None and latest.status == KycSubmissionStatus.REJECTED.value:
+        decision = await _latest_decision(session, latest.id, lock=False)
+        return applicant_reason(decision)
+    return REASONS["expired_evidence"]
 
 
 async def continue_driver_application(session: AsyncSession, *, token: str, settings: Settings):
@@ -308,11 +409,9 @@ async def continue_driver_application(session: AsyncSession, *, token: str, sett
         DriverApplicationAccessToken,
         await session.get(DriverApplicationAccessToken, _access_token_id(token.strip())),
     )
-    step = await current_application_step(session, application)
-    state, reason = await (_car_state if step == "car" else _details_state)(session, application)
+    step, reason = await current_application_step(session, application)
     return {
         "step": step,
-        "state": state,
         "changes_reason": reason,
         "expires_at": access.expires_at,
     }
@@ -435,7 +534,7 @@ async def submit_driver_application(
     profile = DriverProfile(
         user_id=user.id,
         onboarding_status=DriverOnboardingStatus.PENDING.value,
-        service_city=payload.service_city,
+        usual_areas=list(payload.usual_areas),
         country_code=payload.country_code,
         profile_metadata={},
     )
@@ -449,7 +548,6 @@ async def submit_driver_application(
         email=payload.email,
         full_name=payload.full_name,
         phone=payload.phone,
-        service_city=payload.service_city,
         country_code=payload.country_code,
     )
     session.add(application)
@@ -489,7 +587,6 @@ async def list_driver_applications(
                 q,
                 DriverApplication.full_name,
                 DriverApplication.email,
-                DriverApplication.service_city,
             )
         )
     total = await session.scalar(

@@ -1,5 +1,6 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
+import { DISTRICTS } from "@/lib/driver/usual-areas";
 import type { DriverApplicationState } from "./actions";
 
 const actionState = vi.hoisted(() => ({ state: {} as DriverApplicationState }));
@@ -21,13 +22,18 @@ it("shows the typed contact details again after a failed send", () => {
       full_name: "Ada Driver",
       email: "ada@",
       phone: "+2348000000000",
-      service_city: "Abuja",
+      usual_areas: ["garki_ii", "wuse"],
     },
   };
   render(<DriverApplicationForms />);
   expect(screen.getByLabelText("Full name")).toHaveValue("Ada Driver");
   expect(screen.getByLabelText("Email")).toHaveValue("ada@");
   expect(screen.getByLabelText("Phone (optional)")).toHaveValue("+2348000000000");
-  expect(screen.getByLabelText("City you drive in")).toHaveValue("Abuja");
+  const areas = within(screen.getByRole("group", { name: "Where do you usually drive?" }));
+  expect(areas.getAllByRole("checkbox")).toHaveLength(DISTRICTS.length);
+  expect(areas.getAllByRole("checkbox", { checked: true })).toEqual([
+    areas.getByRole("checkbox", { name: "Garki II" }),
+    areas.getByRole("checkbox", { name: "Wuse" }),
+  ]);
   expect(screen.getByText("Enter a valid email address")).toBeInTheDocument();
 });

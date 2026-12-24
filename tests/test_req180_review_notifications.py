@@ -1,157 +1,82 @@
+"""What an applicant and a driver are told about a review (D94, D229): a rejected
+part of an application sends one email with the link they already have; an approved
+part tells them nothing; an active driver hears about both outcomes of a renewal."""
+
 import asyncio
-from uuid import uuid4
+import re
+from datetime import UTC, datetime, timedelta
+from uuid import UUID, uuid4
 
 import pytest
-from conftest import auth_headers, create_test_user
-from sqlalchemy import select
+from conftest import auth_headers
+from sqlalchemy import select, update
 from test_driver_person_payee_onboarding import (
     PASSWORD,
-    _application,
     _complete_admin_review,
+    _current_access_token,
     _current_submission_id,
     _person_payee_payload,
-    _register,
     _seed_clean_kyc_files,
+    _send_car,
 )
 from test_driver_vehicle_approval import (
-    _approved_applicant,
+    _applicant_with_details,
+    _approve_details,
+    _approve_vehicle,
+    _approved_car,
     _decision_path,
     _review_files,
     _seed_vehicle_files,
-    _vehicle_payload,
+    _waiting_details_files,
 )
 from test_email_delivery import RecordingEmailAdapter
 
-from app.models.notification import Notification
-from app.models.user import User
-from app.services.email_delivery import process_email_notification
-
-
-@pytest.mark.parametrize(
-    "stage,approved,expired",
-    [
-        ("id", True, False),
-        ("id", False, False),
-        ("car", True, False),
-        ("car", False, False),
-        ("id", True, True),
-        ("car", True, True),
-    ],
+from app.api.v1.notifications import current_feed_item
+from app.core.errors import AppError
+from app.core.security import hash_password
+from app.models.driver_application import DriverApplicationAccessToken
+from app.models.kyc import (
+    DriverKycReviewDecision,
+    VehicleEvidenceReviewDecision,
+    VehicleEvidenceSubmission,
 )
-@pytest.mark.parametrize("replaced", [False, True])
-def test_review_outcomes_queue_deduplicated_actionable_email(
-    db_client,
-    db_sessionmaker,
-    settings,
-    stage,
-    approved,
-    expired,
-    replaced,
-    monkeypatch,
-):
-    suffix = f"notice-{stage}-{str(approved).lower()}"
-    if stage == "car":
-        token, application, admin = _approved_applicant(
-            db_client, db_sessionmaker, settings, suffix=suffix
-        )
-        files = _seed_vehicle_files(db_sessionmaker, application=application, suffix=suffix)
-        submitted = db_client.post(
-            "/api/v1/auth/driver-onboarding/vehicle", json=_vehicle_payload(token, files)
-        ).json()
-        path = _decision_path(
-            application.driver_profile_id, submitted["vehicle_id"], submitted["submission_id"]
-        )
-        decision = {
-            "client_request_id": str(uuid4()),
-            "decision": "approved" if approved else "rejected",
-            "reason_code": "complete_current_evidence" if approved else "not_roadworthy",
-        }
-        if approved:
-            _review_files(
-                db_client,
-                db_sessionmaker,
-                admin=admin,
-                submission_id=submitted["submission_id"],
-                files=files,
-            )
-            decision.update(
-                owner_match_confirmed=True,
-                vehicle_identity_confirmed=True,
-                roadworthy_confirmed=True,
-                pilot_car_confirmed=True,
-                documents_readable_confirmed=True,
-                document_reviews={
-                    kind: {"status": "accepted", "expires_on": "2030-01-01"} for kind in files
-                },
-                valid_until="2029-01-01T00:00:00Z",
-            )
-    else:
-        token, _ = _register(db_client, db_sessionmaker, settings, suffix=suffix)
-        application = _application(db_sessionmaker, email=f"person-payee-{suffix}@example.com")
-        files = _seed_clean_kyc_files(db_sessionmaker, email=application.email)
-        submitted = db_client.post(
-            "/api/v1/auth/driver-onboarding/person-payee",
-            json=_person_payee_payload(token, files, db_client),
-        )
-        assert submitted.status_code == 201
-        admin = create_test_user(
-            db_sessionmaker, email=f"{suffix}-admin@example.test", password=PASSWORD
-        )
-        if approved:
-            # D9: the bank's short reference authorizes only the exact reviewed version.
-            _complete_admin_review(
-                db_client,
-                db_sessionmaker,
-                admin=admin,
-                application=application,
-                files=files,
-                verification_reference="TX 1",
-            )
-        path = (
-            f"/api/v1/admin/drivers/{application.driver_profile_id}/documents/person-payee-decision"
-        )
-        decision = {
-            "submission_id": _current_submission_id(db_sessionmaker, application.driver_profile_id),
-            "client_request_id": str(uuid4()),
-            "decision": "approved" if approved else "rejected",
-            "reason_code": "complete_current_evidence" if approved else "unreadable_evidence",
-        }
-        if approved:
-            decision.update(
-                identity_match_confirmed=True,
-                bank_account_match_confirmed=True,
-                documents_readable_confirmed=True,
-                document_reviews={
-                    kind: {"status": "accepted", "expires_on": "2030-01-01"} for kind in files
-                },
-            )
-    headers = auth_headers(db_client, admin.email, PASSWORD)
-    response = db_client.post(path, headers=headers, json=decision)
-    assert response.status_code == 200, response.text
-    assert db_client.post(path, headers=headers, json=decision).status_code == 200
-    if replaced and not (stage == "car" and approved):
-        requested = db_client.post(
-            "/api/v1/auth/driver-onboarding-access/request",
-            json={"email": application.email},
-        )
-        assert requested.status_code == 202, requested.text
-    type_key = f"driver_{stage}_{'approved' if approved else 'rejected'}"
-    adapter = RecordingEmailAdapter()
+from app.models.notification import Notification, NotificationType
+from app.models.user import User
+from app.services import payout_rule_serialization
+from app.services.driver_review_notifications import review_notice_context
+from app.services.email_delivery import process_email_notification
+from app.services.notifications import (
+    create_notification,
+    list_current_user_notifications,
+    mark_all_notifications_read,
+    mark_notification_read,
+    unread_notification_count,
+)
 
-    async def inspect_and_deliver():
-        from datetime import UTC, datetime
+KEPT = {"status": "accepted"}
+LAPSED = {"status": "accepted", "expires_on": "2020-01-01"}
 
-        if expired:
-            from app.services import payout_rule_serialization
 
-            async def future_clock(_session):
-                # Car validity ends before its documents; isolate that guard.
-                return datetime(2029 if stage == "car" else 2100, 6, 1, tzinfo=UTC)
+def _record_reviews(maker, decision_model, reviews: dict, **ended) -> None:
+    """The one approval recorded these outcomes for its documents."""
 
-            monkeypatch.setattr(payout_rule_serialization, "database_clock", future_clock)
+    async def record() -> None:
+        async with maker() as session:
+            decision = await session.scalar(select(decision_model))
+            decision.document_reviews = reviews
+            for field, value in ended.items():
+                setattr(decision, field, value)
+            await session.commit()
 
-        async with db_sessionmaker() as session:
-            rows = list(
+    asyncio.run(record())
+
+
+def _notices(maker, application, type_key: str) -> dict[str, Notification]:
+    """The one in-app and one email notice of a decision; neither holds a link."""
+
+    async def read():
+        async with maker() as session:
+            return list(
                 await session.scalars(
                     select(Notification).where(
                         Notification.recipient_user_id == application.user_id,
@@ -159,247 +84,355 @@ def test_review_outcomes_queue_deduplicated_actionable_email(
                     )
                 )
             )
-            assert len(rows) == 2
-            assert {row.channel for row in rows} == {"in_app", "transactional_email"}
-            assert all("token" not in str(row.payload) for row in rows)
-            in_app = next(row for row in rows if row.channel == "in_app")
-            assert set(in_app.payload) == {"review_decision_id"}
-            email = next(row for row in rows if row.channel == "transactional_email")
-        result = await process_email_notification(
-            db_sessionmaker,
-            notification_id=email.id,
+
+    rows = asyncio.run(read())
+    assert len(rows) == 2
+    assert all("token" not in str(row.payload) for row in rows)
+    found = {row.channel: row for row in rows}
+    assert set(found["in_app"].payload) == {"review_decision_id"}
+    return {"in_app": found["in_app"], "email": found["transactional_email"]}
+
+
+def _deliver(maker, settings, notice):
+    adapter = RecordingEmailAdapter()
+    result = asyncio.run(
+        process_email_notification(
+            maker,
+            notification_id=notice.id,
             settings=settings,
             email_adapter=adapter,
             now=datetime.now(UTC),
         )
-        if expired:
-            assert result == "skipped"
-            assert adapter.messages == []
-            from app.core.errors import AppError
-            from app.services.notifications import (
-                list_current_user_notifications,
-                mark_notification_read,
-                unread_notification_count,
-            )
+    )
+    return result, adapter.messages
 
-            async with db_sessionmaker() as session:
-                notices, total = await list_current_user_notifications(
-                    session, recipient_user_id=application.user_id, limit=100, offset=0
-                )
-                assert total == len(notices)
-                assert (
-                    await unread_notification_count(session, recipient_user_id=application.user_id)
-                    == total
-                )
-                in_app = next(row for row in rows if row.channel == "in_app")
-                assert all(row.id != in_app.id for row in notices)
-                with pytest.raises(AppError) as error:
-                    await mark_notification_read(
-                        session, recipient_user_id=application.user_id, notification_id=in_app.id
-                    )
-                assert error.value.status_code == 404
-            return
-        assert result == "sent"
-        assert len(adapter.messages) == 1
-        message = adapter.messages[0]
-        assert message.recipient == application.email
-        if stage == "car" and approved:
-            assert "Continue</a>" not in message.html_body
-            assert "account setup link" in message.text_body
-        else:
-            assert '<a href="http://localhost:3000/apply?step=' in message.html_body
-        assert "review_decision_id" not in message.text_body
-        if replaced and not (stage == "car" and approved):
-            assert "#application_access_token=" not in message.text_body
-        if not replaced and not (stage == "car" and approved):
-            assert "#application_access_token=" in message.text_body
-            import re
 
-            new_token = re.search(r"application_access_token=([^\s\"<]+)", message.text_body).group(
-                1
+async def _purge_payload(db_sessionmaker, submission_id: str) -> None:
+    async with db_sessionmaker() as session:
+        # Materialize a lawful retained-metadata/purged-payload state.
+        values = {
+            column.name: None
+            for column in VehicleEvidenceSubmission.__table__.columns
+            if column.name.endswith("_snapshot")
+        }
+        await session.execute(
+            update(VehicleEvidenceSubmission)
+            .where(VehicleEvidenceSubmission.id == UUID(submission_id))
+            .values(purged_at=datetime.now(UTC), **values)
+        )
+        await session.commit()
+
+
+async def _assert_hidden(db_sessionmaker, application, type_key) -> None:
+    async with db_sessionmaker() as session:
+        target = await session.scalar(
+            select(Notification).where(
+                Notification.recipient_user_id == application.user_id,
+                Notification.type_key == type_key,
+                Notification.channel == "in_app",
             )
-            continued = db_client.post(
-                "/api/v1/auth/driver-onboarding/continue",
-                json={"application_access_token": new_token},
+        )
+        for index in range(2):
+            await create_notification(
+                session,
+                recipient_user_id=application.user_id,
+                type_key=NotificationType.ASSIGNMENT_OFFERED,
+                payload={},
+                dedupe_key=f"visible:{index}",
             )
-            assert continued.status_code == 200, continued.text
-            assert continued.json()["step"] == ("car" if stage == "car" or approved else "details")
-            # The link held before the review must no longer authorize access.
-            old = db_client.post(
-                "/api/v1/auth/driver-onboarding/vehicles",
-                json={"application_access_token": token},
+        notices, total = await list_current_user_notifications(
+            session, recipient_user_id=application.user_id, limit=100, offset=0
+        )
+        assert total == len(notices)
+        assert (
+            await unread_notification_count(session, recipient_user_id=application.user_id) == total
+        )
+        assert all(row.id != target.id for row in notices)
+        page, page_total = await list_current_user_notifications(
+            session, recipient_user_id=application.user_id, limit=1, offset=1
+        )
+        assert page_total == total and [row.id for row in page] == [notices[1].id]
+        with pytest.raises(AppError) as error:
+            await mark_notification_read(
+                session, recipient_user_id=application.user_id, notification_id=target.id
             )
-            assert old.status_code == 404
-        if not approved:
-            assert (
-                "roadworthiness" in message.text_body
-                if stage == "car"
-                else "clearer copy" in message.text_body
+        assert error.value.status_code == 404
+        assert (
+            await mark_all_notifications_read(session, recipient_user_id=application.user_id)
+            == total
+        )
+        await session.refresh(target)
+        assert target.read_at is None
+
+
+async def _link_time(db_sessionmaker, application, *, set_to: timedelta | None = None):
+    """How long the applicant's current link still works, after setting it if asked."""
+    async with db_sessionmaker() as session:
+        access = await session.scalar(
+            select(DriverApplicationAccessToken).where(
+                DriverApplicationAccessToken.application_id == application.id,
+                DriverApplicationAccessToken.invalidated_at.is_(None),
             )
+        )
+        if set_to is not None:
+            access.expires_at = datetime.now(UTC) + set_to
+            await session.commit()
+        return access.expires_at - datetime.now(UTC)
+
+
+@pytest.mark.parametrize("stage", ["id", "car"])
+@pytest.mark.parametrize("replaced", [False, True])
+def test_a_rejected_part_emails_the_reason_and_the_link_the_applicant_has(
+    db_client, db_sessionmaker, settings, stage, replaced
+):
+    suffix = f"notice-{stage}-{str(replaced).lower()}"
+    token, application, admin = _applicant_with_details(
+        db_client, db_sessionmaker, settings, suffix=suffix
+    )
+    car, _ = _send_car(
+        db_client, db_sessionmaker, application=application, token=token, suffix=suffix
+    )
+    decision = {"client_request_id": str(uuid4()), "decision": "rejected"}
+    if stage == "car":
+        path = _decision_path(
+            application.driver_profile_id, car["vehicle_id"], car["submission_id"]
+        )
+        decision["reason_code"] = "not_roadworthy"
+    else:
+        path = (
+            f"/api/v1/admin/drivers/{application.driver_profile_id}/documents/person-payee-decision"
+        )
+        decision["reason_code"] = "unreadable_evidence"
+        # The reviewer marks the licence only: the photo and the rest stand.
+        decision["document_reviews"] = {
+            kind: {"status": "rejected", "reason_code": "unreadable_evidence"}
+            if kind == "driver_license"
+            else {"status": "on_file"}
+            for kind in _waiting_details_files(db_sessionmaker, application=application)
+        }
+        decision["submission_id"] = _current_submission_id(
+            db_sessionmaker, application.driver_profile_id
+        )
+    headers = auth_headers(db_client, admin.email, PASSWORD)
+    # The link they applied with is about to run out.
+    asyncio.run(_link_time(db_sessionmaker, application, set_to=timedelta(minutes=5)))
+    for _ in range(2):  # an exact retry sends nothing more
+        response = db_client.post(path, headers=headers, json=decision)
+        assert response.status_code == 200, response.text
+    if replaced:
+        requested = db_client.post(
+            "/api/v1/auth/driver-onboarding-access/request", json={"email": application.email}
+        )
+        assert requested.status_code == 202, requested.text
+    type_key = f"driver_{stage}_rejected"
+    notices = _notices(db_sessionmaker, application, type_key)
+    result, messages = _deliver(db_sessionmaker, settings, notices["email"])
+    assert result == "sent" and len(messages) == 1
+    message = messages[0]
+    assert message.recipient == application.email
+    step = "car" if stage == "car" else "details"
+    assert f'<a href="http://localhost:3000/apply?step={step}' in message.html_body
+    assert "review_decision_id" not in message.text_body
+    assert ("roadworthiness" if stage == "car" else "clearer copy") in message.text_body
+    marked = "What to change: driver's licence."
+    assert (marked in message.text_body) == (stage == "id")
+    mailed = re.search(r"application_access_token=([^\s\"<]+)", message.text_body)
+    if replaced:
+        # They asked for a new link while this email waited, so it carries that one.
+        assert mailed.group(1) != token
+        token = _current_access_token(db_sessionmaker, settings, application)
+    assert mailed.group(1) == token
+    assert asyncio.run(_link_time(db_sessionmaker, application)) > timedelta(hours=23)
+    continued = db_client.post(
+        "/api/v1/auth/driver-onboarding/continue", json={"application_access_token": token}
+    )
+    assert continued.status_code == 200, continued.text
+    assert continued.json()["step"] == step
+    assert (marked in continued.json()["changes_reason"]) == (stage == "id")
+
+    async def feed() -> None:
         async with db_sessionmaker() as session:
-            from app.services.notifications import mark_notification_read
-
-            in_app = next(row for row in rows if row.channel == "in_app")
-            first_read = await mark_notification_read(
-                session, recipient_user_id=application.user_id, notification_id=in_app.id
-            )
-            read_at = first_read.read_at
-            second_read = await mark_notification_read(
-                session, recipient_user_id=application.user_id, notification_id=in_app.id
-            )
-            assert second_read.read_at == read_at
-            user = await session.get(User, application.user_id)
-            from app.api.v1.notifications import current_feed_item
-
-            invited_copy = await current_feed_item(session, in_app, user)
-            assert "application_access_token" not in (invited_copy.action_url or "")
-            assert "#" not in (invited_copy.action_url or "")
-            if approved:
-                from app.models.notification import NotificationChannel, NotificationType
-                from app.services.notifications import create_notification
-
-                user.status = "active"
-                active_copy = await current_feed_item(session, in_app, user)
-                assert active_copy.action_url == "/driver/profile"
-                assert "updated" in active_copy.body
-                assert "setup" not in active_copy.body and "add your car" not in active_copy.body
-                renewal = await create_notification(
-                    session,
-                    recipient_user_id=user.id,
-                    type_key=NotificationType(type_key),
-                    channel=NotificationChannel.TRANSACTIONAL_EMAIL,
-                    payload=email.payload,
-                    dedupe_key="active-renewal-copy",
-                )
-                await session.commit()
-                active_adapter = RecordingEmailAdapter()
-                assert (
-                    await process_email_notification(
-                        db_sessionmaker,
-                        notification_id=renewal.id,
-                        settings=settings,
-                        email_adapter=active_adapter,
-                        now=datetime.now(UTC),
-                    )
-                    == "sent"
-                )
-                assert "updated" in active_adapter.messages[0].text_body
-                assert "/driver/profile" in active_adapter.messages[0].html_body
-                assert "setup" not in active_adapter.messages[0].text_body
-            user.status = "suspended"
-            from app.services.driver_review_notifications import review_notice_context
-
-            assert await review_notice_context(session, email, user) is None
-
-    asyncio.run(inspect_and_deliver())
-    if not approved:
-        if stage == "id":
-            import re
-
-            if replaced:
-                from app.models.driver_application import DriverApplicationAccessToken
-                from app.services.driver_applications import (
-                    driver_application_access_token_for_delivery,
-                )
-
-                async def replacement_token():
-                    async with db_sessionmaker() as session:
-                        access = await session.scalar(
-                            select(DriverApplicationAccessToken).where(
-                                DriverApplicationAccessToken.application_id == application.id,
-                                DriverApplicationAccessToken.invalidated_at.is_(None),
-                            )
-                        )
-                        return driver_application_access_token_for_delivery(access, settings)
-
-                token = asyncio.run(replacement_token())
-            else:
-                token = re.search(
-                    r"application_access_token=([^\s\"<]+)", adapter.messages[0].text_body
-                ).group(1)
-            replacement = db_client.post(
-                "/api/v1/auth/driver-onboarding/person-payee",
-                json=_person_payee_payload(token, files, db_client),
-            )
-            assert replacement.status_code == 201, replacement.text
-        else:
-
-            async def purge_rejected_payload():
-                from datetime import UTC, datetime
-                from uuid import UUID
-
-                from sqlalchemy import update
-
-                from app.models.kyc import VehicleEvidenceSubmission
-
-                async with db_sessionmaker() as session:
-                    # Materialize a lawful retained-metadata/purged-payload state.
-                    values = {
-                        column.name: None
-                        for column in VehicleEvidenceSubmission.__table__.columns
-                        if column.name.endswith("_snapshot")
-                    }
-                    await session.execute(
-                        update(VehicleEvidenceSubmission)
-                        .where(VehicleEvidenceSubmission.id == UUID(submitted["submission_id"]))
-                        .values(purged_at=datetime.now(UTC), **values)
-                    )
-                    await session.commit()
-
-            asyncio.run(purge_rejected_payload())
-
-        async def assert_stale_hidden():
-            from app.core.errors import AppError
-            from app.models.notification import NotificationType
-            from app.services.notifications import (
-                create_notification,
-                list_current_user_notifications,
-                mark_all_notifications_read,
-                mark_notification_read,
-                unread_notification_count,
-            )
-
-            async with db_sessionmaker() as session:
-                target = await session.scalar(
-                    select(Notification).where(
-                        Notification.recipient_user_id == application.user_id,
-                        Notification.type_key == type_key,
-                        Notification.channel == "in_app",
-                    )
-                )
-                for index in range(2):
-                    await create_notification(
+            reads = [
+                (
+                    await mark_notification_read(
                         session,
                         recipient_user_id=application.user_id,
-                        type_key=NotificationType.ASSIGNMENT_OFFERED,
-                        payload={},
-                        dedupe_key=f"visible:{index}",
+                        notification_id=notices["in_app"].id,
                     )
-                notices, total = await list_current_user_notifications(
-                    session, recipient_user_id=application.user_id, limit=100, offset=0
-                )
-                assert total == len(notices)
-                assert (
-                    await unread_notification_count(session, recipient_user_id=application.user_id)
-                    == total
-                )
-                assert all(row.id != target.id for row in notices)
-                page, page_total = await list_current_user_notifications(
-                    session, recipient_user_id=application.user_id, limit=1, offset=1
-                )
-                assert page_total == total and [row.id for row in page] == [notices[1].id]
-                with pytest.raises(AppError) as error:
-                    await mark_notification_read(
-                        session, recipient_user_id=application.user_id, notification_id=target.id
-                    )
-                assert error.value.status_code == 404
-                assert (
-                    await mark_all_notifications_read(
-                        session, recipient_user_id=application.user_id
-                    )
-                    == total
-                )
-                await session.refresh(target)
-                assert target.read_at is None
+                ).read_at
+                for _ in range(2)
+            ]
+            assert reads[0] == reads[1]
+            user = await session.get(User, application.user_id)
+            copy = await current_feed_item(session, notices["in_app"], user)
+            assert "application_access_token" not in (copy.action_url or "")
+            assert "#" not in (copy.action_url or "")
+            user.status = "suspended"
+            assert await review_notice_context(session, notices["email"], user) is None
 
-        asyncio.run(assert_stale_hidden())
+    asyncio.run(feed())
+    # A corrected part, or a purged one, makes the notice stale.
+    if stage == "id":
+        files = _seed_clean_kyc_files(db_sessionmaker, email=application.email)
+        replacement = db_client.post(
+            "/api/v1/auth/driver-onboarding/person-payee",
+            json=_person_payee_payload(token, files, db_client),
+        )
+        assert replacement.status_code == 201, replacement.text
+    else:
+        asyncio.run(_purge_payload(db_sessionmaker, car["submission_id"]))
+    asyncio.run(_assert_hidden(db_sessionmaker, application, type_key))
+
+
+def test_approving_a_part_of_an_application_tells_the_applicant_nothing(
+    db_client, db_sessionmaker, settings
+):
+    token, application, admin = _applicant_with_details(
+        db_client, db_sessionmaker, settings, suffix="notice-approved"
+    )
+    car, files = _send_car(
+        db_client, db_sessionmaker, application=application, token=token, suffix="notice-approved"
+    )
+
+    async def told() -> list[str]:
+        async with db_sessionmaker() as session:
+            return list(
+                await session.scalars(
+                    select(Notification.type_key).where(
+                        Notification.recipient_user_id == application.user_id,
+                        Notification.type_key != "driver_onboarding_access_requested",
+                    )
+                )
+            )
+
+    _approve_details(db_client, db_sessionmaker, application=application, admin=admin)
+    assert asyncio.run(told()) == []
+    assert _current_access_token(db_sessionmaker, settings, application) == token
+    _approve_vehicle(
+        db_client, db_sessionmaker, application=application, admin=admin, submitted=car, files=files
+    )
+    assert asyncio.run(told()) == ["driver_account_setup_requested"]
+
+
+@pytest.mark.parametrize("stage", ["id", "car"])
+@pytest.mark.parametrize("expired", [False, True])
+def test_an_approved_renewal_tells_the_active_driver_until_it_expires(
+    db_client, db_sessionmaker, settings, stage, expired, monkeypatch
+):
+    application, admin, vehicle_id = _approved_car(
+        db_client, db_sessionmaker, settings, suffix=f"renewal-{stage}"
+    )
+
+    async def signed_up() -> None:
+        async with db_sessionmaker() as session:
+            user = await session.get(User, application.user_id)
+            user.status = "active"
+            user.must_change_password = False
+            user.password_hash = hash_password(PASSWORD)
+            await session.commit()
+
+    asyncio.run(signed_up())
+    # Only a document past its date can be renewed: the licence, or the insurance.
+    if stage == "car":
+        _record_reviews(
+            db_sessionmaker,
+            VehicleEvidenceReviewDecision,
+            {"insurance": LAPSED, "registration": KEPT, "vehicle_photo": KEPT},
+            # An approval never outlasts the car's documents.
+            valid_until=datetime(2020, 1, 1, tzinfo=UTC),
+        )
+        fresh = _seed_vehicle_files(db_sessionmaker, application=application, suffix="renewed")
+    else:
+        _record_reviews(
+            db_sessionmaker,
+            DriverKycReviewDecision,
+            {"driver_license": LAPSED, "driver_photo": KEPT},
+        )
+        fresh = _seed_clean_kyc_files(db_sessionmaker, email=application.email)
+    driver = auth_headers(db_client, application.email, PASSWORD)
+    staff = auth_headers(db_client, admin.email, PASSWORD)
+    current = db_client.get("/api/v1/driver/documents", headers=driver).json()
+    accepted = {"status": "accepted", "expires_on": "2030-01-01"}
+    decision = {
+        "client_request_id": str(uuid4()),
+        "decision": "approved",
+        "reason_code": "complete_current_evidence",
+        "documents_readable_confirmed": True,
+    }
+    if stage == "car":
+        sent = db_client.post(
+            f"/api/v1/driver/vehicles/{vehicle_id}/evidence-submissions",
+            headers=driver,
+            json={
+                "client_request_id": str(uuid4()),
+                "expected_submission_id": current["vehicles"][0]["submission_id"],
+                "insurance_file_id": str(fresh["insurance"]),
+            },
+        )
+        assert sent.status_code == 201, sent.text
+        sid = sent.json()["id"]
+        files = {kind: UUID(value) for kind, value in sent.json()["document_file_ids"].items()}
+        _review_files(db_client, db_sessionmaker, admin=admin, submission_id=sid, files=files)
+        path = _decision_path(application.driver_profile_id, vehicle_id, sid)
+        decision |= {
+            "owner_match_confirmed": True,
+            "vehicle_identity_confirmed": True,
+            "roadworthy_confirmed": True,
+            "pilot_car_confirmed": True,
+            "valid_until": "2029-01-01T00:00:00Z",
+        }
+    else:
+        sent = db_client.post(
+            "/api/v1/driver/documents/person-payee",
+            headers=driver,
+            json={
+                "client_request_id": str(uuid4()),
+                "expected_submission_id": current["person_payee"]["submission_id"],
+                "driver_license_file_id": str(fresh["driver_license"]),
+            },
+        )
+        assert sent.status_code == 201, sent.text
+        files = _waiting_details_files(db_sessionmaker, application=application)
+        _complete_admin_review(
+            db_client,
+            db_sessionmaker,
+            admin=admin,
+            application=application,
+            files=files,
+        )
+        path = (
+            f"/api/v1/admin/drivers/{application.driver_profile_id}/documents/person-payee-decision"
+        )
+        decision |= {
+            "submission_id": _current_submission_id(db_sessionmaker, application.driver_profile_id),
+            "identity_match_confirmed": True,
+            "bank_account_match_confirmed": True,
+        }
+    decision["document_reviews"] = {kind: accepted for kind in files}
+    approved = db_client.post(path, headers=staff, json=decision)
+    assert approved.status_code == 200, approved.text
+    type_key = f"driver_{stage}_approved"
+    notices = _notices(db_sessionmaker, application, type_key)
+    if expired:
+
+        async def future_clock(_session):
+            # Car validity ends before its documents; isolate that guard.
+            return datetime(2029 if stage == "car" else 2100, 6, 1, tzinfo=UTC)
+
+        monkeypatch.setattr(payout_rule_serialization, "database_clock", future_clock)
+    result, messages = _deliver(db_sessionmaker, settings, notices["email"])
+    if expired:
+        assert (result, messages) == ("skipped", [])
+        asyncio.run(_assert_hidden(db_sessionmaker, application, type_key))
+        return
+    assert result == "sent"
+    assert "updated" in messages[0].text_body and "setup" not in messages[0].text_body
+    assert "/driver/profile" in messages[0].html_body
+
+    async def feed() -> None:
+        async with db_sessionmaker() as session:
+            user = await session.get(User, application.user_id)
+            copy = await current_feed_item(session, notices["in_app"], user)
+            assert copy.action_url == "/driver/profile" and "updated" in copy.body
+
+    asyncio.run(feed())

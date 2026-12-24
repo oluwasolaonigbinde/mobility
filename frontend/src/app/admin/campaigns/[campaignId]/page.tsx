@@ -51,6 +51,13 @@ import { ArtworkImage } from "../../compliance/auto-evidence";
 import { readPayoutRules } from "../pay-terms-read";
 import { MoneyTab } from "./money/money-tab";
 import { backFallback } from "@/lib/staff/back-trail";
+import {
+  areaNames,
+  DISTRICT_NAMES,
+  DISTRICTS,
+  districtOf,
+  type District,
+} from "@/lib/driver/usual-areas";
 
 type Campaign = components["schemas"]["AdminCampaignRecordRead"];
 type Job = components["schemas"]["CampaignAssignmentRead"];
@@ -116,7 +123,7 @@ type Query = {
   tab?: string;
   offset?: string;
   find?: string;
-  city?: string;
+  area?: string;
   /** An advertiser's cancellation request Operations opened this page from. */
   request?: string;
   /** Money tab: the invoice a list linked to, opened in its pop-up. */
@@ -357,7 +364,7 @@ export default async function CampaignPage({
           offset={offset}
           here={here}
           find={query.find === "1" && [primary, ...more].includes("find_cars")}
-          city={query.city?.trim().slice(0, 128) || undefined}
+          area={districtOf(query.area)}
           all={query.jobs === "all"}
         />
       ) : tab === "artwork" ? (
@@ -534,7 +541,7 @@ async function CarsTab({
   offset,
   here,
   find,
-  city,
+  area,
   all,
 }: {
   api: Api;
@@ -543,7 +550,7 @@ async function CarsTab({
   offset: number;
   here: string;
   find: boolean;
-  city?: string;
+  area?: District;
   /** Every job ever offered; otherwise Current (offered, accepted or running), decided by the server. */
   all: boolean;
 }) {
@@ -717,7 +724,7 @@ async function CarsTab({
 
   return (
     <div className="grid gap-6">
-      {find ? <Matching api={api} campaign={campaign} city={city} offset={offset} /> : null}
+      {find ? <Matching api={api} campaign={campaign} area={area} offset={offset} /> : null}
       {canPhotos && !photos ? (
         <Unavailable retryHref={here}>Couldn&apos;t load photos to review</Unavailable>
       ) : null}
@@ -761,24 +768,24 @@ async function CarsTab({
 async function Matching({
   api,
   campaign,
-  city,
+  area,
   offset,
 }: {
   api: Api;
   campaign: Campaign;
-  city?: string;
+  area?: District;
   offset: number;
 }) {
   const page = await api
     .GET("/api/v1/admin/campaign-assignments/recommendations", {
-      params: { query: { campaign_id: campaign.id, service_city: city, limit: PAGE, offset } },
+      params: { query: { campaign_id: campaign.id, area, limit: PAGE, offset } },
     })
     .then(({ data }) => data)
     .catch(adminValueFailure);
   const root = `/admin/campaigns/${campaign.id}`;
   const href = (next: number) => {
     const query = new URLSearchParams({ tab: "cars", find: "1" });
-    if (city) query.set("city", city);
+    if (area) query.set("area", area);
     if (next) query.set("offset", String(next));
     return `${root}?${query}`;
   };
@@ -794,20 +801,30 @@ async function Matching({
         <input type="hidden" name="tab" value="cars" />
         <input type="hidden" name="find" value="1" />
         <label>
-          City
-          <input name="city" defaultValue={city ?? ""} maxLength={128} />
+          Usually drives in
+          <select name="area" defaultValue={area ?? ""}>
+            <option value="">Any area</option>
+            {DISTRICTS.map((district) => (
+              <option key={district} value={district}>
+                {DISTRICT_NAMES[district]}
+              </option>
+            ))}
+          </select>
         </label>
         <div className="staff-toolbar-actions">
           <button type="submit" className="staff-btn staff-btn-secondary">
             Search
           </button>
-          {city ? (
+          {area ? (
             <Link href={`${root}?tab=cars&find=1`} className="staff-link px-2">
               Clear
             </Link>
           ) : null}
         </div>
       </form>
+      <p className="staff-sub px-4 pb-2 sm:px-6">
+        Drivers who usually drive near the campaign come first, then those with fewer jobs now.
+      </p>
       {!page ? (
         <Unavailable retryHref={href(offset)} />
       ) : (
@@ -816,7 +833,7 @@ async function Matching({
             caption="Drivers and cars to offer"
             rows={page.items}
             rowKey={(candidate) => candidate.fingerprint}
-            empty={<Empty>No available drivers{city ? ` in ${city}` : ""}.</Empty>}
+            empty={<Empty>No available drivers{area ? ` for ${DISTRICT_NAMES[area]}` : ""}.</Empty>}
             columns={[
               {
                 key: "driver",
@@ -838,7 +855,16 @@ async function Matching({
                     .filter(Boolean)
                     .join(" · "),
               },
-              { key: "city", header: "City", cell: (candidate) => candidate.service_city },
+              {
+                key: "areas",
+                header: "Usual areas",
+                cell: (candidate) =>
+                  candidate.near_areas.length ? (
+                    `Usually drives near: ${areaNames(candidate.near_areas)}`
+                  ) : (
+                    <span className="staff-sub">{areaNames(candidate.usual_areas)}</span>
+                  ),
+              },
               {
                 key: "jobs",
                 header: "Jobs now",
@@ -863,7 +889,6 @@ async function Matching({
                       driver_profile_id: candidate.driver_profile_id,
                       vehicle_id: candidate.vehicle_id,
                       name: candidate.driver_name,
-                      recommendation_service_city: candidate.service_city,
                       recommendation_vehicle_type: candidate.vehicle_type,
                       recommendation_matching_version: candidate.matching_version,
                       recommendation_fingerprint: candidate.fingerprint,

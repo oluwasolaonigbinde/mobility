@@ -56,7 +56,7 @@ const base = {
   full_name: "Ada Obi",
   phone: "+2348030000000",
   email: "ada@example.com",
-  service_city: "Abuja",
+  usual_areas: ["wuse_ii"],
   license_number: "LIC-1",
   onboarding_status: "active",
   login_status: "active",
@@ -73,6 +73,7 @@ function setup(caps: string[] = [], driver: Record<string, unknown> = {}) {
   mocks.driver.mockResolvedValue({ data: { ...base, ...driver } });
   mocks.routes = {
     "/api/v1/admin/drivers/{driver_profile_id}/documents": {
+      review_open: true,
       person_payee: { status: "approved" },
       vehicles: [],
     },
@@ -197,7 +198,8 @@ it("leads with Offer a job for an available driver and keeps the rest under More
   ]);
   fireEvent.click(screen.getByRole("menuitem", { name: "Edit details" }));
   const edit = within(screen.getByRole("dialog", { name: "Edit details" }));
-  expect(edit.getByRole("textbox", { name: "City" })).toHaveValue("Abuja");
+  expect(edit.getByRole("checkbox", { name: "Wuse II" })).toBeChecked();
+  expect(edit.getAllByRole("checkbox", { checked: true })).toHaveLength(1);
   expect(edit.getByRole("textbox", { name: "Licence number" })).toHaveValue("LIC-1");
 });
 
@@ -249,6 +251,7 @@ it("asks for a plate and country when a car is added", async () => {
 it("shows each identity document's state and why changes were asked", async () => {
   setup();
   mocks.routes["/api/v1/admin/drivers/{driver_profile_id}/documents"] = {
+    review_open: true,
     person_payee: {
       status: "rejected",
       reason_code: "document_unreadable",
@@ -277,9 +280,28 @@ it("shows each identity document's state and why changes were asked", async () =
   ).toBeVisible();
 });
 
+it.each([
+  ["pending", "The driver has not sent everything yet."],
+  ["rejected", "This application was not approved."],
+])("keeps the documents of a %s application closed", async (onboarding_status, words) => {
+  setup([], {
+    onboarding_status,
+    stage: onboarding_status === "pending" ? "applied" : "not_approved",
+  });
+  mocks.routes["/api/v1/admin/drivers/{driver_profile_id}/documents"] = {
+    review_open: false,
+    person_payee: { status: "pending_review" },
+    vehicles: [],
+  };
+  await page({ tab: "documents" });
+  expect(screen.getByText(words)).toBeVisible();
+  expect(screen.queryByRole("region", { name: "Identity" })).toBeNull();
+});
+
 it("shows each car's documents: approved until a day, or why changes were asked", async () => {
   setup();
   mocks.routes["/api/v1/admin/drivers/{driver_profile_id}/documents"] = {
+    review_open: true,
     person_payee: { status: "approved", bank_account_verified: true },
     vehicles: [
       { submission_id: "s1", plate_number: "KJA-1", status: "approved", valid_until: "2027-06-30" },
@@ -311,6 +333,7 @@ it("says the documents are unavailable when they cannot be read", async () => {
 it("offers Restore on a suspended or retired car and nothing on one waiting", async () => {
   setup(["drivers.manage"]);
   mocks.routes["/api/v1/admin/drivers/{driver_profile_id}/documents"] = {
+    review_open: true,
     person_payee: { status: "approved" },
     vehicles: [{ vehicle_id: "v3", submission_id: "s3", status: "pending_review" }],
   };
@@ -345,6 +368,7 @@ it("offers Restore for a driver who applied, whatever the car's documents (D219)
   // The server decides whether the restored car is active or waits for documents.
   setup(["drivers.manage"], { application_id: "app-1" });
   mocks.routes["/api/v1/admin/drivers/{driver_profile_id}/documents"] = {
+    review_open: true,
     person_payee: { status: "approved" },
     vehicles: [{ vehicle_id: "v1", submission_id: "s1", status: "rejected" }],
   };

@@ -139,7 +139,7 @@ function ProfileContent({ profile, history, reload }: LoadedProfile & { reload: 
               key={profile.user_id}
               defaults={{
                 license_number: profile.license_number ?? "",
-                service_city: profile.service_city ?? "",
+                usual_areas: profile.usual_areas,
                 country_code: profile.country_code ?? "",
               }}
               onSaved={reload}

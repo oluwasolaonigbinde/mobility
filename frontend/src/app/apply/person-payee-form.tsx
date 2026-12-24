@@ -8,22 +8,22 @@ import { Field } from "@/components/ui/field";
 import { FilePicker } from "@/components/ui/file-picker";
 import { Panel } from "@/components/ui/panel";
 import { onboardingResponseJson, uploadOnboardingFile } from "@/lib/files/onboarding-upload";
+import { ninProblem } from "@/lib/apply/application-rules";
 import { useUploadStates } from "./upload-states";
 import { useDocumentUploads } from "@/lib/files/use-document-uploads";
 
-type StageResponse = {
-  status: string;
-  masked_nin?: string | null;
-  version?: number | null;
-};
-
 const FILES = ["license", "photo"] as const;
 
-export function PersonPayeeForm({ accessToken }: { accessToken: string }) {
-  const [bankReset, setBankReset] = useState(0);
+/** `onSent` runs once the server has the details; the journey then shows the next step. */
+export function PersonPayeeForm({
+  accessToken,
+  onSent,
+}: {
+  accessToken: string;
+  onSent: () => void;
+}) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string>();
-  const [result, setResult] = useState<StageResponse>();
   const uploads = useUploadStates(FILES);
   const submissionRequestId = useRef(crypto.randomUUID());
   const fileUploads = useDocumentUploads();
@@ -33,7 +33,6 @@ export function PersonPayeeForm({ accessToken }: { accessToken: string }) {
     if ((event?.target as HTMLInputElement | undefined)?.name === "bank_search") return;
     generation.current += 1;
     submissionRequestId.current = crypto.randomUUID();
-    setResult(undefined);
   }
 
   function fileChanged(key: (typeof FILES)[number]) {
@@ -51,10 +50,12 @@ export function PersonPayeeForm({ accessToken }: { accessToken: string }) {
     const formElement = event.currentTarget;
     setPending(true);
     setError(undefined);
-    setResult(undefined);
     const form = new FormData(formElement);
     const track = uploads.tracker(isCurrent);
     try {
+      const nin = String(form.get("nin") ?? "");
+      const problem = ninProblem(nin);
+      if (problem) throw new Error(problem);
       const license = (formElement.elements.namedItem("driver_license") as HTMLInputElement)
         .files?.[0];
       const photo = (formElement.elements.namedItem("driver_photo") as HTMLInputElement).files?.[0];
@@ -93,7 +94,7 @@ export function PersonPayeeForm({ accessToken }: { accessToken: string }) {
         body: JSON.stringify({
           application_access_token: accessToken,
           client_request_id: submissionRequestId.current,
-          nin: String(form.get("nin") ?? ""),
+          nin,
           account_name: String(form.get("account_name") ?? ""),
           account_number: String(form.get("account_number") ?? ""),
           bank_code: String(form.get("bank_code") ?? ""),
@@ -105,15 +106,10 @@ export function PersonPayeeForm({ accessToken }: { accessToken: string }) {
           account_name_confirmed: form.get("account_name_confirmed") === "true",
         }),
       });
-      const nextResult = await onboardingResponseJson<StageResponse>(response);
+      await onboardingResponseJson(response);
       if (!isCurrent()) return;
-      setResult(nextResult);
-      formElement.reset();
-      setBankReset((value) => value + 1);
-      uploads.reset();
-      submissionRequestId.current = crypto.randomUUID();
-      setPending(false);
       fileUploads.clear();
+      onSent();
     } catch (caught) {
       if (!isCurrent()) return;
       setError(
@@ -127,15 +123,6 @@ export function PersonPayeeForm({ accessToken }: { accessToken: string }) {
     }
   }
 
-  if (result)
-    return (
-      <Panel className="mt-5 p-6">
-        <h2 className="font-display text-2xl font-semibold">Details sent</h2>
-        <p role="status" className="text-muted mt-3 text-sm">
-          Terrax Media will check your details. We’ll email you when it’s time to add your car.
-        </p>
-      </Panel>
-    );
   return (
     <Panel className="mt-5 p-6">
       <h2 className="font-display text-2xl font-semibold">Your ID and bank details</h2>
@@ -155,7 +142,7 @@ export function PersonPayeeForm({ accessToken }: { accessToken: string }) {
             required
           />
         </div>
-        <ApplicationBankDetails key={bankReset} accessToken={accessToken} />
+        <ApplicationBankDetails accessToken={accessToken} />
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <FilePicker
             label="Driver's licence"

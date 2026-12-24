@@ -525,6 +525,7 @@ export const PARITY_PROFILE = {
     full_name: "Ada Driver",
     email: "ada@example.com",
     onboarding_status: "active",
+    usual_areas: ["wuse_ii"],
     work_blocks: [],
   },
   vehicles: {

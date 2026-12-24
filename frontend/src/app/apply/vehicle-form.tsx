@@ -12,25 +12,20 @@ import { useUploadStates } from "./upload-states";
 import { useDocumentUploads } from "@/lib/files/use-document-uploads";
 import type { ApplicationCar } from "./application-journey";
 
-type VehicleStage = {
-  status: string;
-  vehicle_id?: string | null;
-  version?: number | null;
-  plate_number?: string | null;
-};
-
 const FILES = ["registration", "insurance", "photo"] as const;
 
+/** `onSent` runs once the server has the car; the journey then shows the next step. */
 export function VehicleForm({
   accessToken,
   cars,
+  onSent,
 }: {
   accessToken: string;
   cars: ApplicationCar[];
+  onSent: () => void;
 }) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string>();
-  const [result, setResult] = useState<VehicleStage>();
   const uploads = useUploadStates(FILES);
   const submissionRequestId = useRef(crypto.randomUUID());
   const fileUploads = useDocumentUploads();
@@ -43,7 +38,6 @@ export function VehicleForm({
     }
     generation.current += 1;
     submissionRequestId.current = crypto.randomUUID();
-    setResult(undefined);
   }
 
   function fileChanged(key: (typeof FILES)[number]) {
@@ -61,7 +55,6 @@ export function VehicleForm({
     const formElement = event.currentTarget;
     setPending(true);
     setError(undefined);
-    setResult(undefined);
     const form = new FormData(formElement);
     const track = uploads.tracker(isCurrent);
     try {
@@ -134,12 +127,10 @@ export function VehicleForm({
           vehicle_photo_file_id: photoId,
         }),
       });
-      const nextResult = await onboardingResponseJson<VehicleStage>(response);
+      await onboardingResponseJson(response);
       if (!isCurrent()) return;
-      setResult(nextResult);
-      submissionRequestId.current = crypto.randomUUID();
-      setPending(false);
       fileUploads.clear();
+      onSent();
     } catch (caught) {
       if (!isCurrent()) return;
       setError(
@@ -153,15 +144,6 @@ export function VehicleForm({
     }
   }
 
-  if (result)
-    return (
-      <Panel className="mt-5 p-6">
-        <h2 className="font-display text-2xl font-semibold">Car details sent</h2>
-        <p role="status" className="text-muted mt-3 text-sm">
-          Terrax Media will check your car and email you about the next step.
-        </p>
-      </Panel>
-    );
   return (
     <Panel className="mt-5 p-6">
       <h2 className="font-display text-2xl font-semibold">Your car</h2>
@@ -174,8 +156,8 @@ export function VehicleForm({
           <Field label="Plate number" name="plate_number" required />
           <input type="hidden" name="plate_country_code" value="NG" />
           <Field label="Year" name="year" type="number" min={MIN_CAR_YEAR} required />
-          <Field label="Make (optional)" name="make" placeholder="Toyota" />
-          <Field label="Model (optional)" name="model" placeholder="Corolla" />
+          <Field label="Make (optional)" name="make" />
+          <Field label="Model (optional)" name="model" />
           <Field label="Colour (optional)" name="color" />
         </div>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">

@@ -605,6 +605,14 @@ def require_seed_value[T](value: T | None, label: str) -> T:
     return value
 
 
+# Each demo applicant's plate, and whether its documents are pictures kept in assets/.
+APPLICANT_CARS = {
+    "ayodele.bakare@demo.mobility.local": ("ABJ-603-MR", True),
+    "nneka.umeh@demo.mobility.local": ("ABJ-604-NU", False),
+    "suleiman.idris@demo.mobility.local": ("ABJ-605-SI", False),
+}
+
+
 async def ensure_applicant_review(session, *, application, person, stage, staff, settings):
     from app.seeds.history import initial_action_history
 
@@ -697,6 +705,15 @@ async def _ensure_applicant_review(session, *, application, person, stage, staff
     )
     if view.submission is None:
         raise ValueError("Expected demo person/payee submission is missing")
+    # Staff only review a complete application, so the car goes in before anyone decides.
+    await _ensure_applicant_vehicle(
+        session,
+        application=application,
+        person=person,
+        token=token,
+        settings=settings,
+        clock=clock,
+    )
     if stage == "pending_review":
         return
     clock[0] += timedelta(hours=1)
@@ -748,26 +765,7 @@ async def _ensure_applicant_review(session, *, application, person, stage, staff
             documents_readable_confirmed=stage == "approved",
         ),
     )
-    if stage == "approved":
-        from app.models.driver_application import DriverApplicationAccessToken
-        from app.services.driver_applications import driver_application_access_token_for_delivery
-
-        access = await session.scalar(
-            select(DriverApplicationAccessToken).where(
-                DriverApplicationAccessToken.application_id == application.id,
-                DriverApplicationAccessToken.invalidated_at.is_(None),
-            )
-        )
-        token = driver_application_access_token_for_delivery(access, settings)
-        await _ensure_applicant_vehicle(
-            session,
-            application=application,
-            person=person,
-            token=token,
-            settings=settings,
-            clock=clock,
-        )
-    else:
+    if stage == "rejected":
         from app.models.driver_application import DriverApplicationStatus
         from app.services.driver_applications import terminalize_driver_application
 
@@ -792,15 +790,17 @@ async def _ensure_applicant_vehicle(session, *, application, person, token, sett
 
     clock[0] += timedelta(hours=1)
     files = {}
+    plate_number, pictured = APPLICANT_CARS[person.email]
     for kind in ("registration", "insurance", "vehicle_photo"):
         stored = await managed_seed_image(
             session,
             settings=settings,
             subject=person,
-            label=f"ayodele-bakare-{kind.replace('_', '-')}",
+            label=f"{person.full_name.lower().replace(' ', '-')}-{kind.replace('_', '-')}",
             purpose=FilePurpose.VEHICLE_EVIDENCE.value,
             identity=str(application.id),
             at=clock[0],
+            data=None if pictured else synthetic_driver_document(person, kind),
         )
         files[kind] = stored.id
     clock[0] += timedelta(hours=1)
@@ -810,7 +810,7 @@ async def _ensure_applicant_vehicle(session, *, application, person, token, sett
         payload=ApplicantVehicleSubmissionCreate(
             application_access_token=SecretStr(token),
             client_request_id=uuid5(application.id, "vehicle"),
-            plate_number="ABJ-603-MR",
+            plate_number=plate_number,
             plate_country_code="NG",
             vehicle_type=VehicleType.CAR,
             make="Toyota",
@@ -824,7 +824,6 @@ async def _ensure_applicant_vehicle(session, *, application, person, token, sett
     )
     if view.submission is None:
         raise ValueError("Expected demo vehicle submission is missing")
-    # Leave exactly one current car submission for staff to review in the preview.
 
 
 def synthetic_driver_document(driver, kind):

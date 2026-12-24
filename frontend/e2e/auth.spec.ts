@@ -119,7 +119,7 @@ test("staff add a driver by starting their application, with no password", async
   await expect(page.getByLabel(/password/i)).toHaveCount(0);
   await page.getByLabel("Full name").fill("F7 driver");
   await page.getByLabel("Email").fill(email);
-  await page.getByLabel("City").fill("Abuja");
+  await page.getByRole("checkbox", { name: "Wuse II" }).check();
   await page.getByRole("button", { name: "Add driver" }).click();
   await page.waitForURL(/\/admin\/drivers\/[0-9a-f-]{36}$/);
   await expect(page.getByText(`Application link sent to ${email}`)).toBeVisible();
@@ -129,7 +129,7 @@ test("staff add a driver by starting their application, with no password", async
   await page.goto("/admin/drivers/new");
   await page.getByLabel("Full name").fill("F7 driver again");
   await page.getByLabel("Email").fill(email);
-  await page.getByLabel("City").fill("Abuja");
+  await page.getByRole("checkbox", { name: "Wuse II" }).check();
   await page.getByRole("button", { name: "Add driver" }).click();
   // Scoped to the page: Next's route announcer is an alert too.
   await expect(page.getByRole("main").getByRole("alert")).toHaveText(

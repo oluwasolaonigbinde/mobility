@@ -581,9 +581,25 @@ feature is missing, add a row.
 
 ## 18. Matching and assignments
 
-- Recommendations rank eligible cars; staff send offers; drivers accept or
-  decline. One active campaign per car (Q16), enforced at acceptance with the
-  booking predicate. Competitor separation and approval-before-work apply.
+- Recommendations rank eligible cars, drivers who usually drive near the
+  campaign first; staff send offers; drivers accept or decline. One active
+  campaign per car (Q16), enforced at acceptance with the booking predicate.
+  Competitor separation and approval-before-work apply.
+- Drivers name the Abuja districts they usually drive in. The one list is
+  `app/core/districts.py`; the clients get its ids from the API schema and add
+  only names. A district is near a campaign when its centre is within 2 km of
+  the target zones less the excluded ones (`services/near_districts.py`). It
+  orders the car list, before pagination, and never decides work or pay. The
+  recommendation fingerprint covers both sides, so a zone or area edit makes
+  an old choice stale. Offers freeze the areas; making, accepting and starting
+  a job need them, reading a running job's artwork does not.
+- An application is complete once Details and Car have both been sent. Every
+  evidence read, bank check and review decision goes through
+  `require_evidence_review_open` in `services/driver_applications.py`: open
+  while a pending application is complete and once it is approved, closed when
+  it is turned down. Renewals and drivers with no application are not gated.
+  The server names the applicant's step (`current_application_step`); clients
+  never work it out.
 - Staff cancel on an offered job withdraws the offer. Photo decisions are
   refused on closed campaigns and jobs.
 - The campaign conditions for an offer (status, not ended, full window, not

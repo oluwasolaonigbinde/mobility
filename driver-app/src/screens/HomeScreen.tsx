@@ -156,13 +156,13 @@ function HomeContent({
         : work.photoStatus === "installation_required"
           ? "Send installation photos"
           : noOffer
-            ? work.needsServiceCity
-              ? "Add your city"
+            ? work.needsUsualAreas
+              ? "Add where you drive"
               : "See jobs"
             : (next?.title ?? "See jobs"),
       work.photoStatus === "installation_required"
         ? `/driver/assignments#photos-${assignment?.id}`
-        : noOffer && work.needsServiceCity
+        : noOffer && work.needsUsualAreas
           ? "/driver/profile"
           : (next?.href ?? "/driver/assignments"),
     );
@@ -195,8 +195,8 @@ function HomeContent({
         {noOffer ? (
           <>
             <AppText style={styles.waiting}>
-              {work.needsServiceCity
-                ? "Add the city you drive in so Terrax Media can find a job for you."
+              {work.needsUsualAreas
+                ? "Add where you usually drive so Terrax Media can find a job for you."
                 : "You’re all set. We’ll message you when a job is ready."}
             </AppText>
             <AppText style={styles.waiting}>You are paid only once a campaign is running on your car.</AppText>

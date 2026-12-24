@@ -49,7 +49,7 @@ def effects(maker):
     [
         (
             "/api/v1/auth/register-driver",
-            {"full_name": "New Driver", "service_city": "Abuja"},
+            {"full_name": "New Driver", "usual_areas": ["wuse_ii"]},
             APPLICATION_UNAVAILABLE,
         ),
         ("/api/v1/auth/driver-onboarding-access/request", {}, APPLICATION_LINK_UNAVAILABLE),
@@ -84,7 +84,11 @@ def test_configured_public_application_link_and_reset_keep_existing_behaviour(
     enable_registration(db_client, settings)
     created = db_client.post(
         "/api/v1/auth/register-driver",
-        json={"email": "apply@demo.mobility.local", "full_name": "Driver", "service_city": "Abuja"},
+        json={
+            "email": "apply@demo.mobility.local",
+            "full_name": "Driver",
+            "usual_areas": ["wuse_ii"],
+        },
     )
     assert created.status_code == 202, created.text
     before = effects(db_sessionmaker)

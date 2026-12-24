@@ -1,3 +1,4 @@
+import { useState, type ReactElement } from "react";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { uploadOnboardingFile } from "@/lib/files/onboarding-upload";
@@ -17,15 +18,28 @@ vi.mock("@/components/driver/application-bank-details", () => ({
     </>
   ),
 }));
+/** Stands in for the application journey: the form goes once it has been sent. */
+function UntilSent({ form }: { form: (onSent: () => void) => ReactElement }) {
+  const [sent, setSent] = useState(false);
+  return sent ? <p role="status">Sent</p> : form(() => setSent(true));
+}
 afterEach(() => vi.unstubAllGlobals());
 const cases = [
   {
-    show: () => render(<PersonPayeeForm accessToken="first-access" />),
+    show: () =>
+      render(
+        <UntilSent form={(sent) => <PersonPayeeForm accessToken="first-access" onSent={sent} />} />,
+      ),
     files: ["Driver's licence", "Photo of you"],
     field: "driver_license_file_id",
   },
   {
-    show: () => render(<VehicleForm accessToken="first-access" cars={[]} />),
+    show: () =>
+      render(
+        <UntilSent
+          form={(sent) => <VehicleForm accessToken="first-access" cars={[]} onSent={sent} />}
+        />,
+      ),
     files: ["Registration papers", "Insurance certificate", "Photo of the car"],
     field: "registration_file_id",
   },
@@ -57,6 +71,8 @@ describe.each(cases)("$field upload retry", ({ show, files, field }) => {
     );
     const year = screen.queryByLabelText("Year");
     if (year) fireEvent.change(year, { target: { value: "2015" } });
+    const nin = screen.queryByLabelText("NIN (11 digits)");
+    if (nin) fireEvent.change(nin, { target: { value: "12345678901" } });
     const agreement = screen.queryByLabelText("I agree");
     if (agreement) fireEvent.click(agreement);
     return screen.getByRole("button", { name: /^Send my/ }).closest("form")!;
@@ -263,7 +279,9 @@ describe("car year", () => {
       "fetch",
       vi.fn(async () => Response.json({ status: "pending_review", version: 1 })),
     );
-    render(<VehicleForm accessToken="access" cars={[]} />);
+    render(
+      <UntilSent form={(sent) => <VehicleForm accessToken="access" cars={[]} onSent={sent} />} />,
+    );
     for (const label of ["Registration papers", "Insurance certificate", "Photo of the car"])
       fireEvent.change(screen.getByLabelText(label), {
         target: { files: [new File([label], `${label}.png`, { type: "image/png" })] },
@@ -311,12 +329,17 @@ describe("vehicle upload scope", () => {
       }),
     );
     render(
-      <VehicleForm
-        accessToken="access"
-        cars={[
-          { vehicle_id: "car-a", plate_number: "CAR-A", status: "rejected" },
-          { vehicle_id: "car-b", plate_number: "CAR-B", status: "rejected" },
-        ]}
+      <UntilSent
+        form={(sent) => (
+          <VehicleForm
+            accessToken="access"
+            cars={[
+              { vehicle_id: "car-a", plate_number: "CAR-A", status: "rejected" },
+              { vehicle_id: "car-b", plate_number: "CAR-B", status: "rejected" },
+            ]}
+            onSent={sent}
+          />
+        )}
       />,
     );
     for (const label of ["Registration papers", "Insurance certificate", "Photo of the car"])

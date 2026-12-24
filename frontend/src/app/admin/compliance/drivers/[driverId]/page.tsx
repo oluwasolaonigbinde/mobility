@@ -17,7 +17,9 @@ import { driverStatusAction } from "../../../drivers/actions";
 import { complianceAccess } from "../../access";
 import { EvidenceReview } from "../../evidence-review";
 import { queuePlace } from "../../queue";
+import { ReviewClosed } from "../../review-closed";
 import { backFallback } from "@/lib/staff/back-trail";
+import { areaNames } from "@/lib/driver/usual-areas";
 
 export const metadata: Metadata = { title: "Driver review" };
 
@@ -56,7 +58,8 @@ export default async function DriverReviewPage({
   if (!driver) return <Unavailable retryHref={retry} />;
   const person = documents?.person_payee;
   const applying = driver.stage === "applied";
-  const waiting = person?.status === "pending_review" && person.submission_id;
+  const waiting =
+    documents?.review_open && person?.status === "pending_review" && person.submission_id;
   const now = new Date();
 
   return (
@@ -101,6 +104,11 @@ export default async function DriverReviewPage({
       </RecordHeader>
       {!documents ? (
         <Unavailable retryHref={retry} />
+      ) : !documents.review_open ? (
+        <ReviewClosed
+          turnedDown={driver.stage === "not_approved"}
+          driverHref={`/admin/drivers/${driverId}`}
+        />
       ) : waiting && person && !person.bank_account_verified ? (
         // The queue holds a person only once Finance has checked the bank account, and the
         // server refuses a decision before then.
@@ -138,7 +146,7 @@ export default async function DriverReviewPage({
           person={[
             { label: "Phone", value: driver.phone },
             { label: "Email", value: <span className="break-all">{driver.email}</span> },
-            { label: "City", value: driver.service_city },
+            { label: "Usual areas", value: areaNames(driver.usual_areas) || undefined },
             {
               label: "Driver agreement",
               value: person.agreement_accepted_at ? (

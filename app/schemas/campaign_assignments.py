@@ -4,6 +4,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from app.core.districts import District
 from app.models.assignment_activity import (
     AssignmentActivityFlagStatus,
     AssignmentActivityFlagType,
@@ -14,9 +15,8 @@ from app.models.driver import DriverOnboardingStatus
 from app.models.vehicle import VehicleStatus, VehicleType
 from app.schemas.campaign_lifecycle import AssignmentLifecycleReadMixin, CampaignLifecycleReadMixin
 from app.schemas.drivers import normalize_optional_text
-from app.schemas.vehicles import normalize_required_text
 
-MATCHING_V1 = "matching_v1"
+MatchingVersion = Literal["matching_v2"]
 
 
 class CampaignAssignmentRecommendationContext(BaseModel):
@@ -24,15 +24,9 @@ class CampaignAssignmentRecommendationContext(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    service_city: str = Field(min_length=1, max_length=128)
     vehicle_type: Literal["car"]
-    matching_version: Literal["matching_v1"]
+    matching_version: MatchingVersion
     fingerprint: str = Field(min_length=64, max_length=64, pattern=r"^[0-9a-f]{64}$")
-
-    @field_validator("service_city")
-    @classmethod
-    def normalize_service_city(cls, value: str) -> str:
-        return normalize_required_text(value)
 
 
 class CampaignAssignmentCreate(BaseModel):
@@ -262,9 +256,11 @@ class CampaignAssignmentRecommendation(BaseModel):
     vehicle_plate_number: str
     vehicle_make: str | None
     vehicle_model: str | None
-    service_city: str
+    usual_areas: list[District]
+    # The ones near this campaign: an approximate signal, never a condition for work.
+    near_areas: list[District]
     vehicle_type: Literal["car"]
-    matching_version: Literal["matching_v1"]
+    matching_version: MatchingVersion
     fingerprint: str
     components: CampaignAssignmentRecommendationComponents
 

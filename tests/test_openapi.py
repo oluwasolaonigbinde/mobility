@@ -44,7 +44,7 @@ def test_openapi_schema_generates(client) -> None:
         "trip_count",
         "modelled_potential_contacts",
     }
-    assert "service_city" in components["DriverApplicationCreate"]["required"]
+    assert "usual_areas" in components["DriverApplicationCreate"]["required"]
     assert (
         components["BankAccountPayoutVerificationCreate"]["properties"]["verification_reference"][
             "maxLength"

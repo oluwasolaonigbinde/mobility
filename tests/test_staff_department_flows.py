@@ -225,7 +225,7 @@ def _onboard_driver(client, maker, settings, staff, *, staff_added=False) -> Sim
         details = {
             "email": email,
             "full_name": "Person Payee Driver",
-            "service_city": "Abuja",
+            "usual_areas": ["wuse_ii"],
             "country_code": "NG",
         }
         _refused(client.post("/api/v1/admin/drivers", headers=staff["finance"], json=details))
@@ -244,6 +244,15 @@ def _onboard_driver(client, maker, settings, staff, *, staff_added=False) -> Sim
         json=_person_payee_payload(token, person_files, client),
     )
     assert submitted.status_code == 201, submitted.text
+    # Staff start when the whole application is in (D229): nobody has work yet.
+    assert _waiting(client, staff["finance"])["bank_checks"] == 0
+    assert _waiting(client, staff["compliance"])["people"] == 0
+    vehicle_files = _seed_vehicle_files(maker, application=application, suffix="flow")
+    car = client.post(
+        "/api/v1/auth/driver-onboarding/vehicle", json=_vehicle_payload(token, vehicle_files)
+    )
+    assert car.status_code == 201, car.text
+    car = car.json()
     assert _waiting(client, staff["finance"]) == {
         "bank_checks": 1,
         "quotes": 0,
@@ -300,13 +309,6 @@ def _onboard_driver(client, maker, settings, staff, *, staff_added=False) -> Sim
     person_path = (
         f"/api/v1/admin/drivers/{application.driver_profile_id}/documents/person-payee-decision"
     )
-    vehicle_files = _seed_vehicle_files(maker, application=application, suffix="flow")
-    early_car = client.post(
-        "/api/v1/auth/driver-onboarding/vehicle",
-        json=_vehicle_payload(_current_access_token(maker, settings, application), vehicle_files),
-    )
-    assert early_car.status_code == 409, early_car.text  # one stage at a time
-    assert early_car.json()["error"]["code"] == "PERSON_PAYEE_APPROVAL_REQUIRED"
     for reason in ("identity_mismatch", "bank_account_mismatch"):
         asked = client.post(
             person_path,
@@ -421,12 +423,6 @@ def _onboard_driver(client, maker, settings, staff, *, staff_added=False) -> Sim
             assert "/download" not in text and "://" not in text, (department, path)
 
     # The car: Compliance again, never Operations.
-    car = client.post(
-        "/api/v1/auth/driver-onboarding/vehicle",
-        json=_vehicle_payload(_current_access_token(maker, settings, application), vehicle_files),
-    )
-    assert car.status_code == 201, car.text
-    car = car.json()
     # A car-only review item: the approved person is not waiting again.
     assert _waiting(client, staff["compliance"])["cars"] == 1
     assert _waiting(client, staff["compliance"])["people"] == 0

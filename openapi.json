@@ -128,21 +128,17 @@
             ],
             "title": "Phone"
           },
-          "service_city": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Service City"
-          },
           "user_id": {
             "format": "uuid",
             "title": "User Id",
             "type": "string"
+          },
+          "usual_areas": {
+            "items": {
+              "$ref": "#/components/schemas/District"
+            },
+            "title": "Usual Areas",
+            "type": "array"
           }
         },
         "required": [
@@ -154,7 +150,7 @@
           "full_name",
           "email",
           "phone",
-          "service_city",
+          "usual_areas",
           "created_at"
         ],
         "title": "AdminApplicantRead",
@@ -1118,6 +1114,10 @@
           "person_payee": {
             "$ref": "#/components/schemas/AdminPersonPayeeStageRead"
           },
+          "review_open": {
+            "title": "Review Open",
+            "type": "boolean"
+          },
           "vehicles": {
             "items": {
               "$ref": "#/components/schemas/AdminVehicleStageRead"
@@ -1127,6 +1127,7 @@
           }
         },
         "required": [
+          "review_open",
           "person_payee"
         ],
         "title": "AdminDriverDocumentsRead",
@@ -1228,17 +1229,6 @@
             ],
             "title": "Phone"
           },
-          "service_city": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Service City"
-          },
           "stage": {
             "enum": [
               "applied",
@@ -1262,6 +1252,13 @@
             "format": "uuid",
             "title": "User Id",
             "type": "string"
+          },
+          "usual_areas": {
+            "items": {
+              "$ref": "#/components/schemas/District"
+            },
+            "title": "Usual Areas",
+            "type": "array"
           },
           "waiting_since": {
             "anyOf": [
@@ -1302,7 +1299,7 @@
           "phone",
           "onboarding_status",
           "license_number",
-          "service_city",
+          "usual_areas",
           "country_code",
           "created_at",
           "updated_at",
@@ -4828,22 +4825,11 @@
             "title": "Expires At",
             "type": "string"
           },
-          "state": {
-            "enum": [
-              "details_needed",
-              "details_in_review",
-              "details_changes_needed",
-              "car_needed",
-              "car_in_review",
-              "car_changes_needed"
-            ],
-            "title": "State",
-            "type": "string"
-          },
           "step": {
             "enum": [
               "details",
-              "car"
+              "car",
+              "review"
             ],
             "title": "Step",
             "type": "string"
@@ -4851,7 +4837,6 @@
         },
         "required": [
           "step",
-          "state",
           "changes_reason",
           "expires_at"
         ],
@@ -7001,17 +6986,27 @@
             "type": "string"
           },
           "matching_version": {
-            "const": "matching_v1",
+            "const": "matching_v2",
             "title": "Matching Version",
             "type": "string"
+          },
+          "near_areas": {
+            "items": {
+              "$ref": "#/components/schemas/District"
+            },
+            "title": "Near Areas",
+            "type": "array"
           },
           "rank": {
             "title": "Rank",
             "type": "integer"
           },
-          "service_city": {
-            "title": "Service City",
-            "type": "string"
+          "usual_areas": {
+            "items": {
+              "$ref": "#/components/schemas/District"
+            },
+            "title": "Usual Areas",
+            "type": "array"
           },
           "vehicle_id": {
             "format": "uuid",
@@ -7058,7 +7053,8 @@
           "vehicle_plate_number",
           "vehicle_make",
           "vehicle_model",
-          "service_city",
+          "usual_areas",
+          "near_areas",
           "vehicle_type",
           "matching_version",
           "fingerprint",
@@ -7115,14 +7111,8 @@
             "type": "string"
           },
           "matching_version": {
-            "const": "matching_v1",
+            "const": "matching_v2",
             "title": "Matching Version",
-            "type": "string"
-          },
-          "service_city": {
-            "maxLength": 128,
-            "minLength": 1,
-            "title": "Service City",
             "type": "string"
           },
           "vehicle_type": {
@@ -7132,7 +7122,6 @@
           }
         },
         "required": [
-          "service_city",
           "vehicle_type",
           "matching_version",
           "fingerprint"
@@ -11437,6 +11426,43 @@
         "title": "DailyMetricsResponse",
         "type": "object"
       },
+      "District": {
+        "enum": [
+          "apo",
+          "asokoro",
+          "central_area",
+          "dakibiyu",
+          "durumi",
+          "dutse_alhaji",
+          "galadimawa",
+          "garki",
+          "garki_ii",
+          "gudu",
+          "guzape",
+          "gwagwalada",
+          "gwarinpa",
+          "jabi",
+          "jahi",
+          "kado",
+          "katampe",
+          "kaura",
+          "kubwa",
+          "kuje",
+          "kukwaba",
+          "life_camp",
+          "lokogoma",
+          "lugbe",
+          "mabushi",
+          "maitama",
+          "nyanya",
+          "utako",
+          "wuse",
+          "wuse_ii",
+          "wuye"
+        ],
+        "title": "District",
+        "type": "string"
+      },
       "DocumentReviewRead": {
         "additionalProperties": false,
         "properties": {
@@ -11644,17 +11670,6 @@
             ],
             "title": "Phone"
           },
-          "service_city": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Service City"
-          },
           "status": {
             "$ref": "#/components/schemas/DriverApplicationStatus"
           },
@@ -11668,6 +11683,13 @@
             "title": "User Id",
             "type": "string"
           },
+          "usual_areas": {
+            "items": {
+              "$ref": "#/components/schemas/District"
+            },
+            "title": "Usual Areas",
+            "type": "array"
+          },
           "vehicle": {
             "$ref": "#/components/schemas/AdminVehicleStageRead"
           }
@@ -11680,7 +11702,6 @@
           "email",
           "full_name",
           "phone",
-          "service_city",
           "country_code",
           "created_at",
           "updated_at"
@@ -11728,17 +11749,19 @@
             ],
             "title": "Phone"
           },
-          "service_city": {
-            "maxLength": 128,
-            "minLength": 1,
-            "title": "Service City",
-            "type": "string"
+          "usual_areas": {
+            "items": {
+              "$ref": "#/components/schemas/District"
+            },
+            "minItems": 1,
+            "title": "Usual Areas",
+            "type": "array"
           }
         },
         "required": [
           "email",
           "full_name",
-          "service_city"
+          "usual_areas"
         ],
         "title": "DriverApplicationCreate",
         "type": "object"
@@ -13482,17 +13505,20 @@
               }
             ]
           },
-          "service_city": {
+          "usual_areas": {
             "anyOf": [
               {
-                "maxLength": 128,
-                "type": "string"
+                "items": {
+                  "$ref": "#/components/schemas/District"
+                },
+                "minItems": 1,
+                "type": "array"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Service City"
+            "title": "Usual Areas"
           }
         },
         "title": "DriverProfileAdminUpdate",
@@ -13585,17 +13611,6 @@
             ],
             "title": "Phone"
           },
-          "service_city": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Service City"
-          },
           "updated_at": {
             "format": "date-time",
             "title": "Updated At",
@@ -13605,6 +13620,13 @@
             "format": "uuid",
             "title": "User Id",
             "type": "string"
+          },
+          "usual_areas": {
+            "items": {
+              "$ref": "#/components/schemas/District"
+            },
+            "title": "Usual Areas",
+            "type": "array"
           },
           "work_blocks": {
             "items": {
@@ -13633,7 +13655,7 @@
           "phone",
           "onboarding_status",
           "license_number",
-          "service_city",
+          "usual_areas",
           "country_code",
           "created_at",
           "updated_at",
@@ -13670,17 +13692,20 @@
             ],
             "title": "License Number"
           },
-          "service_city": {
+          "usual_areas": {
             "anyOf": [
               {
-                "maxLength": 128,
-                "type": "string"
+                "items": {
+                  "$ref": "#/components/schemas/District"
+                },
+                "minItems": 1,
+                "type": "array"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Service City"
+            "title": "Usual Areas"
           }
         },
         "title": "DriverProfileSelfUpdate",
@@ -25745,18 +25770,18 @@
           },
           {
             "in": "query",
-            "name": "service_city",
+            "name": "area",
             "required": false,
             "schema": {
               "anyOf": [
                 {
-                  "type": "string"
+                  "$ref": "#/components/schemas/District"
                 },
                 {
                   "type": "null"
                 }
               ],
-              "title": "Service City"
+              "title": "Area"
             }
           },
           {
@@ -29040,22 +29065,6 @@
           },
           {
             "in": "query",
-            "name": "service_city",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Service City"
-            }
-          },
-          {
-            "in": "query",
             "name": "q",
             "required": false,
             "schema": {
@@ -31312,14 +31321,7 @@
           }
         ],
         "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DriverKycSubmissionRead"
-                }
-              }
-            },
+          "204": {
             "description": "Successful Response"
           },
           "422": {

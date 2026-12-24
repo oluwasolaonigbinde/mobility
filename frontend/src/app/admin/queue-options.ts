@@ -6,6 +6,7 @@ import { getSessionToken } from "@/lib/auth/session";
 import { z } from "zod";
 import { adminStatus } from "@/lib/status/admin";
 import { DRIVER_STAGE_WORDS } from "@/lib/staff/driver-stages";
+import { areaNames } from "@/lib/driver/usual-areas";
 
 /** `campaign` is the pay correction picker: only campaigns with calculated trip pay. */
 export type SelectionKind = "campaign" | "driver" | "driver_any" | "vehicle";
@@ -58,7 +59,7 @@ export async function searchOperatorOptions(input: {
         items: data.items.map((d) => ({
           id: d.id,
           label: d.full_name,
-          detail: `${d.email} · ${d.service_city ?? "No city"}`,
+          detail: `${d.email} · ${areaNames(d.usual_areas) || "No usual areas"}`,
           unavailable:
             kind === "driver_any"
               ? undefined

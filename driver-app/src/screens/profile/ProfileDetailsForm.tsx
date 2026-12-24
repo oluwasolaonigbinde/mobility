@@ -1,6 +1,8 @@
 import { useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
+import type { District } from "@web/lib/driver/usual-areas";
 import { Button } from "../../components/Button";
+import { UsualAreasField } from "../../components/driver/UsualAreasField";
 import { Field } from "../../components/Field";
 import { AppText } from "../../components/Text";
 import { saveProfile } from "../../profile/profile-data";
@@ -9,19 +11,19 @@ import { colors, text } from "../../theme/tokens";
 
 /**
  * The website's `profile/profile-form.tsx` and `updateProfileAction`: licence number
- * and city, the country kept as saved (Nigeria when none is), the action's checks and
+ * and usual areas, the country kept as saved (Nigeria when none is), the action's checks and
  * messages. A save reloads the Profile, as the website's `revalidatePath` does.
  */
 export function ProfileDetailsForm({
   defaults,
   onSaved,
 }: {
-  defaults: { license_number: string; service_city: string; country_code: string };
+  defaults: { license_number: string; usual_areas: District[]; country_code: string };
   onSaved: () => void;
 }) {
   const { api } = useApiClients();
   const [licence, setLicence] = useState(defaults.license_number);
-  const [city, setCity] = useState(defaults.service_city);
+  const [areas, setAreas] = useState(defaults.usual_areas);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string>();
   const sending = useRef(false);
@@ -33,7 +35,7 @@ export function ProfileDetailsForm({
     try {
       const failed = await saveProfile(api, {
         license_number: licence,
-        service_city: city,
+        usual_areas: areas,
         country_code: defaults.country_code || "NG",
       });
       setError(failed);
@@ -54,13 +56,7 @@ export function ProfileDetailsForm({
         autoComplete="off"
         autoCorrect={false}
       />
-      <Field
-        label="City you drive in"
-        value={city}
-        onChangeText={setCity}
-        maxLength={128}
-        placeholder="e.g. Abuja"
-      />
+      <UsualAreasField chosen={areas} onChange={setAreas} />
       {error ? (
         <AppText role="alert" style={styles.error}>
           {error}

@@ -13,6 +13,7 @@ export type DriverAction =
   | "edit"
   | "add_car"
   | "suspend"
+  | "turn_down"
   | "restore"
   | "phone_check";
 
@@ -63,6 +64,8 @@ export function driverActions(can: Can, state: DriverState) {
     edit: !rejected && can("drivers.manage"),
     add_car: !rejected && !state.applied && can("drivers.manage"),
     suspend: state.onboardingStatus === "active" && can("drivers.status"),
+    // Any open application can be turned down, also one the driver never finished.
+    turn_down: state.applied && state.onboardingStatus === "pending" && can("drivers.status"),
     restore: state.onboardingStatus === "suspended" && can("drivers.status"),
     phone_check: state.phoneCheckOpen && can("driver_contact.manage"),
   };

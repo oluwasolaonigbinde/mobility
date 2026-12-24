@@ -37,7 +37,6 @@ class DriverProfile(Base):
         UniqueConstraint("user_id", name="uq_driver_profiles_user_id"),
         Index("ix_driver_profiles_user_id", "user_id"),
         Index("ix_driver_profiles_onboarding_status", "onboarding_status"),
-        Index("ix_driver_profiles_country_city", "country_code", "service_city"),
     )
 
     id: Mapped[UUID] = mapped_column(
@@ -51,7 +50,10 @@ class DriverProfile(Base):
     )
     onboarding_status: Mapped[str] = mapped_column(String(32), nullable=False)
     license_number: Mapped[str | None] = mapped_column(String(128))
-    service_city: Mapped[str | None] = mapped_column(String(128))
+    # District ids, sorted; empty until the driver chooses (D229).
+    usual_areas: Mapped[list[str]] = mapped_column(
+        postgresql.ARRAY(String(32)), default=list, server_default=text("'{}'"), nullable=False
+    )
     country_code: Mapped[str | None] = mapped_column(String(2))
     profile_metadata: Mapped[dict[str, Any]] = mapped_column(
         "metadata",

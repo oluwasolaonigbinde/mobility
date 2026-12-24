@@ -274,11 +274,11 @@ def delete_assignment_binding(db_sessionmaker, assignment_id) -> None:
     asyncio.run(delete_binding())
 
 
-def update_driver_city(db_sessionmaker, profile_id, service_city: str) -> None:
+def update_driver_areas(db_sessionmaker, profile_id, usual_areas: list[str]) -> None:
     async def update() -> None:
         async with db_sessionmaker() as session:
             profile = await session.get(DriverProfile, profile_id)
-            profile.service_city = service_city
+            profile.usual_areas = usual_areas
             await session.commit()
 
     asyncio.run(update())
@@ -611,7 +611,7 @@ def test_admin_can_list_ranked_car_recommendations(db_client, db_sessionmaker) -
     response = db_client.get(
         "/api/v1/admin/campaign-assignments/recommendations",
         headers=admin_headers(db_client),
-        params={"campaign_id": str(campaign.id), "service_city": " Lagos "},
+        params={"campaign_id": str(campaign.id), "area": "wuse_ii"},
     )
 
     assert response.status_code == http_status.HTTP_200_OK
@@ -623,9 +623,10 @@ def test_admin_can_list_ranked_car_recommendations(db_client, db_sessionmaker) -
     assert candidate["driver_name"]
     assert candidate["vehicle_id"] == str(vehicle.id)
     assert candidate["vehicle_plate_number"] == vehicle.plate_number
-    assert candidate["service_city"] == "Lagos"
+    assert candidate["usual_areas"] == ["wuse_ii"]
+    assert candidate["near_areas"] == []  # the campaign is in Lagos
     assert candidate["vehicle_type"] == "car"
-    assert candidate["matching_version"] == "matching_v1"
+    assert candidate["matching_version"] == "matching_v2"
     assert candidate["fingerprint"]
     assert candidate["components"] == {
         "vehicle_load": 0,
@@ -633,13 +634,13 @@ def test_admin_can_list_ranked_car_recommendations(db_client, db_sessionmaker) -
         "active_tracking_seconds": 0,
         "latest_computed_at": None,
     }
-    # Without a city the same candidate is listed, with the same snapshot.
-    every_city = db_client.get(
+    # Without an area the same candidate is listed, with the same snapshot.
+    every_area = db_client.get(
         "/api/v1/admin/campaign-assignments/recommendations",
         headers=admin_headers(db_client),
         params={"campaign_id": str(campaign.id)},
     )
-    assert every_city.json()["items"] == body["items"]
+    assert every_area.json()["items"] == body["items"]
 
 
 def test_recommendations_rank_current_car_candidates_and_enforce_rbac(
@@ -656,7 +657,6 @@ def test_recommendations_rank_current_car_candidates_and_enforce_rbac(
         db_sessionmaker,
         user_id=activity_driver.id,
         onboarding_status=DriverOnboardingStatus.ACTIVE,
-        service_city="lagos",
     )
     activity_vehicle = create_test_vehicle(
         db_sessionmaker,
@@ -764,12 +764,12 @@ def test_recommendations_rank_current_car_candidates_and_enforce_rbac(
     response = db_client.get(
         "/api/v1/admin/campaign-assignments/recommendations",
         headers=admin_headers(db_client),
-        params={"campaign_id": str(campaign.id), "service_city": "Lagos", "limit": 3},
+        params={"campaign_id": str(campaign.id), "area": "wuse_ii", "limit": 3},
     )
     forbidden = db_client.get(
         "/api/v1/admin/campaign-assignments/recommendations",
         headers=driver_headers(db_client),
-        params={"campaign_id": str(campaign.id), "service_city": "Lagos"},
+        params={"campaign_id": str(campaign.id), "area": "wuse_ii"},
     )
 
     assert response.status_code == http_status.HTTP_200_OK
@@ -784,7 +784,7 @@ def test_recommendations_rank_current_car_candidates_and_enforce_rbac(
     paginated = db_client.get(
         "/api/v1/admin/campaign-assignments/recommendations",
         headers=admin_headers(db_client),
-        params={"campaign_id": str(campaign.id), "service_city": "Lagos", "limit": 1, "offset": 2},
+        params={"campaign_id": str(campaign.id), "area": "wuse_ii", "limit": 1, "offset": 2},
     )
     assert paginated.status_code == http_status.HTTP_200_OK
     assert paginated.json()["items"][0]["rank"] == 3
@@ -809,7 +809,7 @@ def test_recommendations_exclude_ineligible_and_already_assigned_candidates(
         *,
         plate_number: str,
         driver_status: DriverOnboardingStatus = DriverOnboardingStatus.ACTIVE,
-        service_city: str = "Lagos",
+        usual_areas: tuple[str, ...] = ("wuse_ii",),
         vehicle_status: VehicleStatus = VehicleStatus.ACTIVE,
         vehicle_type: VehicleType = VehicleType.CAR,
     ):
@@ -823,7 +823,7 @@ def test_recommendations_exclude_ineligible_and_already_assigned_candidates(
             db_sessionmaker,
             user_id=user.id,
             onboarding_status=driver_status,
-            service_city=service_city,
+            usual_areas=usual_areas,
         )
         vehicle = create_test_vehicle(
             db_sessionmaker,
@@ -840,7 +840,8 @@ def test_recommendations_exclude_ineligible_and_already_assigned_candidates(
         driver_status=DriverOnboardingStatus.SUSPENDED,
     )
     add_candidate("inactive-vehicle", plate_number="IVE-123", vehicle_status=VehicleStatus.INACTIVE)
-    add_candidate("wrong-city", plate_number="WCT-123", service_city="Abuja")
+    add_candidate("other-area", plate_number="WCT-123", usual_areas=("jabi",))
+    add_candidate("no-area", plate_number="NAR-123", usual_areas=())
     assigned_profile, assigned_vehicle = add_candidate("already-assigned", plate_number="AAS-123")
     create_test_campaign_assignment(
         db_sessionmaker,
@@ -853,7 +854,7 @@ def test_recommendations_exclude_ineligible_and_already_assigned_candidates(
     response = db_client.get(
         "/api/v1/admin/campaign-assignments/recommendations",
         headers=admin_headers(db_client),
-        params={"campaign_id": str(campaign.id), "service_city": "Lagos"},
+        params={"campaign_id": str(campaign.id), "area": "wuse_ii"},
     )
 
     assert response.status_code == http_status.HTTP_200_OK
@@ -864,7 +865,7 @@ def test_recommendations_exclude_ineligible_and_already_assigned_candidates(
 
 @pytest.mark.parametrize(
     "changed_fact",
-    ["driver_status", "service_city", "vehicle_status", "activity"],
+    ["driver_status", "usual_areas", "vehicle_status", "activity"],
 )
 def test_assignment_rejects_each_stale_recommendation_fact(
     db_client, db_sessionmaker, changed_fact
@@ -873,17 +874,17 @@ def test_assignment_rejects_each_stale_recommendation_fact(
     listed = db_client.get(
         "/api/v1/admin/campaign-assignments/recommendations",
         headers=admin_headers(db_client),
-        params={"campaign_id": str(campaign.id), "service_city": "Lagos"},
+        params={"campaign_id": str(campaign.id), "area": "wuse_ii"},
     )
     context = {
         key: listed.json()["items"][0][key]
-        for key in ("service_city", "vehicle_type", "matching_version", "fingerprint")
+        for key in ("vehicle_type", "matching_version", "fingerprint")
     }
 
     if changed_fact == "driver_status":
         update_driver_status(db_sessionmaker, profile.id, DriverOnboardingStatus.SUSPENDED)
-    elif changed_fact == "service_city":
-        update_driver_city(db_sessionmaker, profile.id, "Abuja")
+    elif changed_fact == "usual_areas":
+        update_driver_areas(db_sessionmaker, profile.id, ["wuse_ii", "jabi"])
     elif changed_fact == "vehicle_status":
         update_vehicle_status(db_sessionmaker, vehicle.id, VehicleStatus.INACTIVE)
     else:
@@ -939,11 +940,11 @@ def test_assignment_rejects_stale_recommendation_but_manual_payload_stays_compat
     listed = db_client.get(
         "/api/v1/admin/campaign-assignments/recommendations",
         headers=admin_headers(db_client),
-        params={"campaign_id": str(campaign.id), "service_city": "Lagos"},
+        params={"campaign_id": str(campaign.id), "area": "wuse_ii"},
     )
     context = {
         key: listed.json()["items"][0][key]
-        for key in ("service_city", "vehicle_type", "matching_version", "fingerprint")
+        for key in ("vehicle_type", "matching_version", "fingerprint")
     }
     other_campaign = create_test_campaign(
         db_sessionmaker,

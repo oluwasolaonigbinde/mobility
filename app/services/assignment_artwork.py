@@ -41,7 +41,10 @@ def _deadline(assignment, campaign, *, now):
         "rejected",
     }:
         raise _not_found()
-    if not _offer_terms_complete(assignment.offer_terms, assignment.offer_terms_sha256):
+    # A job that was running before areas replaced the city keeps its artwork.
+    if not _offer_terms_complete(
+        assignment.offer_terms, assignment.offer_terms_sha256, areas_required=False
+    ):
         raise _unavailable()
     terms = assignment.offer_terms
     if terms["branding"]["campaign_id"] != str(campaign.id) or terms["branding"][

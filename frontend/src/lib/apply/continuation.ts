@@ -1,43 +1,37 @@
 import type { components } from "@/lib/api/schema";
 
-/** The same type `lib/api/audit-batch2.ts` exports, read from the schema directly so the driver app can share this file. */
-type ApplicationContinuation = components["schemas"]["ApplicationContinuationRead"];
+/**
+ * Where the applicant is, decided by the server and shared by the website and the driver
+ * app: the part to send next, or `review` once everything is in. Both clients ask again
+ * with the same link after every part they send.
+ */
+export type ApplicationContinuation = components["schemas"]["ApplicationContinuationRead"];
+type ApplicationStep = ApplicationContinuation["step"];
 
-const states: Record<ApplicationContinuation["state"], ApplicationContinuation["step"]> = {
-  details_needed: "details",
-  details_in_review: "details",
-  details_changes_needed: "details",
-  car_needed: "car",
-  car_in_review: "car",
-  car_changes_needed: "car",
-};
+const STEPS: readonly ApplicationStep[] = ["details", "car", "review"];
+
+export const isApplicationStep = (value: unknown): value is ApplicationStep =>
+  STEPS.includes(value as ApplicationStep);
+
+export const APPLICATION_REVIEW_COPY = {
+  title: "We’re checking your application",
+  body: "We’ll email you when we’ve finished.",
+} as const;
 
 /**
  * The continuation answer, or null (shown as an unavailable link) when it is
- * expired or inconsistent. A reason is kept only for a changes-needed state.
+ * expired or inconsistent. A reason comes only with a part to send again.
  */
 export function validContinuation(value: unknown): ApplicationContinuation | null {
   if (!value || typeof value !== "object") return null;
-  const {
-    step,
-    state,
-    changes_reason: reason,
-    expires_at: expiresAt,
-  } = value as Record<string, unknown>;
+  const { step, changes_reason: reason, expires_at: expiresAt } = value as Record<string, unknown>;
   if (
-    typeof state !== "string" ||
-    !Object.hasOwn(states, state) ||
-    states[state as ApplicationContinuation["state"]] !== step ||
+    !isApplicationStep(step) ||
     typeof expiresAt !== "string" ||
     !(Date.parse(expiresAt) > Date.now())
   )
     return null;
-  const changes = state.endsWith("_changes_needed");
-  if (changes ? typeof reason !== "string" || !reason.trim() : reason != null) return null;
-  return {
-    step: step as ApplicationContinuation["step"],
-    state: state as ApplicationContinuation["state"],
-    changes_reason: changes ? (reason as string) : null,
-    expires_at: expiresAt,
-  };
+  if (reason != null && (step === "review" || typeof reason !== "string" || !reason.trim()))
+    return null;
+  return { step, changes_reason: (reason as string | null) ?? null, expires_at: expiresAt };
 }

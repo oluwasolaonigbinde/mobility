@@ -90,7 +90,7 @@ it("saves a driver's details with the country in capitals and blanks as none", a
     await editDriverAction(
       form({
         driver_profile_id: USER,
-        service_city: " Abuja ",
+        usual_areas: "wuse_ii",
         country_code: "ng",
         license_number: "",
       }),
@@ -98,21 +98,21 @@ it("saves a driver's details with the country in capitals and blanks as none", a
   ).toEqual({ done: "Details saved" });
   expect(mocks.patch).toHaveBeenCalledWith("/api/v1/admin/drivers/{driver_profile_id}", {
     params: { path: { driver_profile_id: USER } },
-    body: { service_city: "Abuja", country_code: "NG", license_number: null },
+    body: { usual_areas: ["wuse_ii"], country_code: "NG", license_number: null },
   });
   mocks.patch.mockClear();
-  await editDriverAction(form({ driver_profile_id: USER, service_city: "Abuja" }));
+  await editDriverAction(form({ driver_profile_id: USER, usual_areas: "wuse_ii" }));
   expect(mocks.patch.mock.calls[0]![1].body).toEqual({
-    service_city: "Abuja",
+    usual_areas: ["wuse_ii"],
     country_code: null,
     license_number: null,
   });
 });
 
 it.each([
-  [{ service_city: "" }, "Enter the city this driver drives in."],
+  [{}, "Choose at least one area."],
   [
-    { service_city: "Abuja", country_code: "N" },
+    { usual_areas: "wuse_ii", country_code: "N" },
     "Enter a two-letter country code, e.g. NG for Nigeria.",
   ],
 ])("asks for a usable driver detail before writing (%o)", async (extra, error) => {
@@ -122,9 +122,11 @@ it.each([
 
 it("says a driver edit could not reach the server", async () => {
   mocks.patch.mockRejectedValueOnce(new Error("offline"));
-  expect(await editDriverAction(form({ driver_profile_id: USER, service_city: "Abuja" }))).toEqual({
-    error: UNREACHABLE,
-  });
+  expect(await editDriverAction(form({ driver_profile_id: USER, usual_areas: "wuse_ii" }))).toEqual(
+    {
+      error: UNREACHABLE,
+    },
+  );
 });
 
 it.each([
@@ -144,7 +146,7 @@ it("says a car change could not reach the server", async () => {
 });
 
 const driver = (extra: Record<string, string> = {}) =>
-  form({ full_name: "Chidi Okeke", email: "chidi@example.com", service_city: "Abuja", ...extra });
+  form({ full_name: "Chidi Okeke", email: "chidi@example.com", usual_areas: "wuse_ii", ...extra });
 
 it("asks for a valid email before adding a driver", async () => {
   expect(await addDriverAction(driver({ email: "chidi" }))).toEqual({

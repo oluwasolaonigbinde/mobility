@@ -14,7 +14,9 @@ import { shortDay, waitingFor } from "@/lib/staff/format";
 import { complianceAccess } from "../../access";
 import { EvidenceReview } from "../../evidence-review";
 import { queuePlace } from "../../queue";
+import { ReviewClosed } from "../../review-closed";
 import { backFallback } from "@/lib/staff/back-trail";
+import { areaNames } from "@/lib/driver/usual-areas";
 
 export const metadata: Metadata = { title: "Car review" };
 
@@ -57,7 +59,10 @@ export default async function CarReviewPage({
       .catch(adminValueFailure),
   ]);
   const stage = documents?.vehicles?.find((row) => row.vehicle_id === vehicleId);
-  const waiting = stage?.status === "pending_review" && stage.submission_id ? stage : undefined;
+  const waiting =
+    documents?.review_open && stage?.status === "pending_review" && stage.submission_id
+      ? stage
+      : undefined;
   const person = documents?.person_payee;
   const carName = [vehicle.make, vehicle.model].filter(Boolean).join(" ");
 
@@ -92,6 +97,11 @@ export default async function CarReviewPage({
       />
       {!documents ? (
         <Unavailable retryHref={retry} />
+      ) : !documents.review_open ? (
+        <ReviewClosed
+          turnedDown={driver?.stage === "not_approved"}
+          driverHref={`/admin/drivers/${vehicle.driver_profile_id}?tab=cars`}
+        />
       ) : !waiting ? (
         <section className="staff-surface">
           <Empty>
@@ -129,7 +139,10 @@ export default async function CarReviewPage({
                 </Link>
               ),
             },
-            { label: "City", value: driver?.service_city },
+            {
+              label: "Usual areas",
+              value: driver ? areaNames(driver.usual_areas) || undefined : undefined,
+            },
             {
               label: "Identity",
               value:

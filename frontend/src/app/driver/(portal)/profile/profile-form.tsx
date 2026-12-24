@@ -2,15 +2,17 @@
 
 import { startTransition, useActionState } from "react";
 import { updateProfileAction, type DriverActionState } from "@/app/driver/actions";
+import { UsualAreasField } from "@/components/driver/usual-areas-field";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
+import type { District } from "@/lib/driver/usual-areas";
 
 const initialState: DriverActionState = {};
 
 export function ProfileForm({
   defaults,
 }: {
-  defaults: { license_number: string; service_city: string; country_code: string };
+  defaults: { license_number: string; usual_areas: District[]; country_code: string };
 }) {
   const [state, formAction, pending] = useActionState(updateProfileAction, initialState);
 
@@ -33,14 +35,7 @@ export function ProfileForm({
         placeholder="e.g. ABJ-DL-042931"
         autoComplete="off"
       />
-      <Field
-        label="City you drive in"
-        name="service_city"
-        required
-        maxLength={128}
-        defaultValue={defaults.service_city}
-        placeholder="e.g. Abuja"
-      />
+      <UsualAreasField chosen={defaults.usual_areas} />
       <input type="hidden" name="country_code" value={defaults.country_code || "NG"} />
       {state.error ? (
         <p role="alert" className="text-coral text-xs">

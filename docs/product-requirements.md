@@ -434,7 +434,8 @@ training and handover.
   agreement and consent wording.
 - **D-07** The applicant submits vehicle evidence for a car registered to
   them: registration, insurance and vehicle photos. Pilot vehicles are cars.
-  **Implemented.**
+  Person, payee and vehicle evidence are all sent before staff review any of
+  it (D229). **Implemented.**
 - **D-08** Uploads survive retry: a repeated upload for the same file binds
   to the same evidence and late or stale uploads are rejected. **Implemented.**
 - **D-09** Drivers see their national identification number masked; the full
@@ -604,8 +605,9 @@ training and handover.
 
 - **O-11** An administrator creates an offer by selecting a named campaign,
   driver, vehicle and approved artwork, with an expiry. The system can
-  recommend eligible cars (by city, lower current load and activity) but never
-  assigns on its own. **Implemented.**
+  recommend eligible cars (drivers who usually drive near the campaign first,
+  then lower current load and activity) but never assigns on its own.
+  **Implemented.**
 - **O-12** Before activation, an assignment shows a readiness view built from
   the same checks as activation. Viewing readiness changes nothing: no
   reservation, audit or business record is written. An assignment that is

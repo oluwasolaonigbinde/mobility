@@ -6,7 +6,8 @@ the source has its own list filter) its list, so a menu count, a department's
 
 "Waiting" means a staff action is possible now: a record waiting on the driver,
 the advertiser or another department, or on a cancelled or ended campaign, is
-in no source (REQ-346 round 2).
+in no source (REQ-346 round 2). A first application is in none until both its
+Details and its Car have been sent, nor once it is turned down (D229).
 
 Oldest uses the time the record entered its waiting state where one is stored:
 people and bank checks the identity-and-bank submission's creation time; cars
@@ -76,6 +77,7 @@ from app.services.billing.quotes import open_quote_request_clause
 from app.services.campaign_lifecycle import campaign_status_expression
 from app.services.contacts import list_manual_driver_contact_tasks
 from app.services.disbursements import failed_payment_retry_amounts
+from app.services.driver_applications import evidence_review_closed_clause
 
 D = StaffDepartment
 
@@ -190,7 +192,11 @@ def _person_submission_waiting(*, bank_checked: bool) -> ColumnElement[bool]:
         .correlate(DriverProfile)
         .exists()
     )
-    return and_(DriverProfile.onboarding_status != "rejected", waiting)
+    return and_(
+        DriverProfile.onboarding_status != "rejected",
+        waiting,
+        ~evidence_review_closed_clause(DriverProfile.id),
+    )
 
 
 def person_review_ready_clause() -> ColumnElement[bool]:
@@ -249,6 +255,7 @@ def car_review_ready_clause() -> ColumnElement[bool]:
         _latest_vehicle_submission(VehicleEvidenceSubmission.status)
         == KycSubmissionStatus.PENDING_REVIEW.value,
         driver_not_rejected,
+        ~evidence_review_closed_clause(Vehicle.driver_profile_id),
     )
 
 

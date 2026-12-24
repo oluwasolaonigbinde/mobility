@@ -3,7 +3,7 @@ import asyncio
 import hashlib
 import json
 import os
-from collections.abc import Generator, Iterator
+from collections.abc import Generator, Iterator, Sequence
 from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
@@ -434,17 +434,36 @@ def create_test_driver_profile(
     user_id: UUID,
     onboarding_status: DriverOnboardingStatus = DriverOnboardingStatus.PENDING,
     license_number: str | None = "DRV-123",
-    service_city: str | None = "Lagos",
+    usual_areas: Sequence[str] = ("wuse_ii",),
     country_code: str | None = "NG",
     metadata: dict | None = None,
+    legacy_schema: bool = False,
 ) -> DriverProfile:
+    """`legacy_schema` seeds the 0106 baseline columns for migration tests that stop
+    before the usual areas (0131). That profile is not attached to a session."""
+
     async def create() -> DriverProfile:
         async with db_sessionmaker() as session:
+            if legacy_schema:
+                profile = DriverProfile(id=uuid4(), user_id=user_id)
+                await session.execute(
+                    text(
+                        "INSERT INTO driver_profiles (id, user_id, onboarding_status) "
+                        "VALUES (:id, :user_id, :onboarding_status)"
+                    ),
+                    {
+                        "id": profile.id,
+                        "user_id": user_id,
+                        "onboarding_status": onboarding_status.value,
+                    },
+                )
+                await session.commit()
+                return profile
             profile = DriverProfile(
                 user_id=user_id,
                 onboarding_status=onboarding_status,
                 license_number=license_number,
-                service_city=service_city,
+                usual_areas=list(usual_areas),
                 country_code=country_code,
                 profile_metadata=metadata or {},
             )

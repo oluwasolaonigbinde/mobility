@@ -30,6 +30,7 @@ from app.models.payee import (
 from app.models.user import User, UserRole, UserStatus
 from app.services.admin_authorization import require_active_admin
 from app.services.audit import create_audit_event
+from app.services.driver_applications import require_evidence_review_open
 
 BANK_ACCOUNT_DETAILS_FIELD = "bank_account.details"
 PURPOSE_PATTERN = re.compile(r"^[a-z][a-z0-9_]{2,63}$")
@@ -182,6 +183,9 @@ async def add_verified_bank_account_version(
     """Append an encrypted verified account version under the stable payee lock."""
 
     await require_active_admin(session, actor_user_id, capability=Capability.BANK_MANAGE)
+    driver_profile_id = await session.scalar(select(Payee.subject_id).where(Payee.id == payee_id))
+    if driver_profile_id is not None:
+        await require_evidence_review_open(session, driver_profile_id, lock=True)
     return await _add_verified_bank_account_version_authorized(
         session,
         payee_id=payee_id,
@@ -385,6 +389,7 @@ async def verify_bank_account_version_for_payout(
             status_code=status.HTTP_404_NOT_FOUND,
         )
     version_probe, account_probe, payee_probe = row
+    await require_evidence_review_open(session, payee_probe.subject_id, lock=True)
     await session.scalar(select(Payee).where(Payee.id == payee_probe.id).with_for_update())
     await session.scalar(
         select(PayeeBankAccount).where(PayeeBankAccount.id == account_probe.id).with_for_update()
@@ -460,6 +465,7 @@ async def read_verified_bank_account(
         crypto=crypto,
         purpose=purpose,
         audit_action="admin.bank_account.read",
+        staff=True,
     )
 
 
@@ -593,6 +599,7 @@ async def _read_verified_bank_account_authorized(
     crypto: CryptoProvider,
     purpose: str,
     audit_action: str,
+    staff: bool = False,
 ) -> VerifiedBankAccountDetails:
     purpose = _normalize_purpose(purpose)
     result = await session.execute(
@@ -612,6 +619,8 @@ async def _read_verified_bank_account_authorized(
             status_code=status.HTTP_404_NOT_FOUND,
         )
     account_version, account, payee = row
+    if staff:
+        await require_evidence_review_open(session, payee.subject_id)
     if purpose == "person_payee_approval":
         await session.execute(select(Payee.id).where(Payee.id == payee.id).with_for_update())
         await session.execute(
@@ -725,12 +734,15 @@ async def rewrap_bank_account(
     session.add(new_version)
     await session.flush()
     if payout_verification is not None:
-        await _record_payout_verification(
-            session,
-            account_version=new_version,
-            verification_hash=payout_verification.verification_reference_sha256,
-            actor_user_id=payout_verification.verified_by_user_id,
+        # Re-encrypting carries an earlier check over; it is not a new one.
+        session.add(
+            PayeeBankAccountPayoutVerification(
+                bank_account_version_id=new_version.id,
+                verification_reference_sha256=payout_verification.verification_reference_sha256,
+                verified_by_user_id=payout_verification.verified_by_user_id,
+            )
         )
+        await session.flush()
     await create_audit_event(
         session,
         actor_user_id=actor_user_id,

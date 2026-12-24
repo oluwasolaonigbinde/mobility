@@ -483,7 +483,7 @@ def _seed_baseline_driver_authority(factory, *, suffix: str):
     driver = create_test_user(
         factory, email=f"kyc-driver-{suffix}@example.com", role=UserRole.DRIVER, legacy_schema=True
     )
-    profile = create_test_driver_profile(factory, user_id=driver.id)
+    profile = create_test_driver_profile(factory, user_id=driver.id, legacy_schema=True)
     payee_id, payee_version_id, account_id, version_id = uuid4(), uuid4(), uuid4(), uuid4()
     details = json.dumps(
         {"account_name": "KYC Driver", "account_number": "0123456789", "bank_code": "058"},

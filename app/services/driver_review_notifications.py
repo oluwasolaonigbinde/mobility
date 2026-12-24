@@ -52,8 +52,27 @@ REASONS: dict[str | None, str] = {
 }
 
 
-def applicant_reason(reason_code: str | None) -> str:
-    return REASONS.get(reason_code, "Please check your documents and try again.")
+DOCUMENT_NAMES = {
+    "driver_license": "driver's licence",
+    "driver_photo": "photo of you",
+    "registration": "car registration",
+    "insurance": "car insurance",
+    "vehicle_photo": "car photo",
+}
+
+
+def applicant_reason(decision: ReviewDecision | None) -> str:
+    """Why a part must be sent again, naming the documents the reviewer marked."""
+    reason = REASONS.get(
+        decision.reason_code if decision else None, "Please check your documents and try again."
+    )
+    marked = [
+        name
+        for kind, name in DOCUMENT_NAMES.items()
+        if decision
+        and decision.document_reviews.get(kind, {}).get("status") in {"rejected", "expired"}
+    ]
+    return f"{reason} What to change: {', '.join(marked)}." if marked else reason
 
 
 async def create_driver_review_notices(
@@ -65,13 +84,23 @@ async def create_driver_review_notices(
     decision: str,
     settings: Settings,
 ) -> None:
-    from app.models.driver_application import DriverApplication
+    from app.models.driver_application import DriverApplication, DriverApplicationStatus
     from app.services.driver_applications import issue_driver_application_access
     from app.services.notifications import create_notification
 
     if decision not in {"approved", "rejected"}:
         return
     approved = decision == "approved"
+    application = await session.scalar(
+        select(DriverApplication).where(DriverApplication.driver_profile_id == profile.id)
+    )
+    applying = (
+        application is not None and application.status == DriverApplicationStatus.PENDING.value
+    )
+    if approved and applying:
+        # Approving one part of a first application tells the applicant nothing
+        # (D229): they have nothing to do until the set-up email.
+        return
     type_key = (
         (NotificationType.DRIVER_CAR_APPROVED if approved else NotificationType.DRIVER_CAR_REJECTED)
         if vehicle
@@ -79,25 +108,18 @@ async def create_driver_review_notices(
             NotificationType.DRIVER_ID_APPROVED if approved else NotificationType.DRIVER_ID_REJECTED
         )
     )
-    application = await session.scalar(
-        select(DriverApplication).where(DriverApplication.driver_profile_id == profile.id)
-    )
-    access = (
+    if application is not None and applying:
+        # The correction email carries the link that works when it is sent: normally
+        # the one the applicant already has.
         await issue_driver_application_access(
-            session, application=application, settings=settings, notify=False
+            session, application=application, settings=settings, notify=False, reuse=True
         )
-        if application is not None and not (vehicle and approved)
-        else None
-    )
     for channel in NotificationChannel:
-        payload = {"review_decision_id": str(decision_id)}
-        if access is not None and channel == NotificationChannel.TRANSACTIONAL_EMAIL:
-            payload["driver_application_access_id"] = str(access.id)
         await create_notification(
             session,
             recipient_user_id=profile.user_id,
             type_key=type_key,
-            payload=payload,
+            payload={"review_decision_id": str(decision_id)},
             channel=channel,
             dedupe_key=f"driver-review:{type_key}:{decision_id}:{channel}",
         )
@@ -225,9 +247,7 @@ async def review_notice_context(
         if approved and user.status == UserStatus.ACTIVE
         else "Terrax Media will email you when your account setup link is ready."
         if awaiting_setup
-        else "You can now add your car and its documents."
-        if approved
-        else applicant_reason(decision.reason_code)
+        else applicant_reason(decision)
     )
     path = (
         None
@@ -235,7 +255,7 @@ async def review_notice_context(
         else (
             "/driver/profile"
             if user.status == UserStatus.ACTIVE
-            else ("/apply?step=car" if vehicle or approved else "/apply?step=details")
+            else ("/apply?step=car" if vehicle else "/apply?step=details")
         )
     )
     if user.status == UserStatus.INVITED and not awaiting_setup and not rejected_application:

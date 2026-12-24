@@ -8,8 +8,10 @@ import {
   typedContactValues,
   type ApplicationFieldErrors,
   type ContactField,
+  type TypedContact,
 } from "@web/lib/apply/application-rules";
-import { validContinuation } from "@web/lib/apply/continuation";
+import { validContinuation, type ApplicationContinuation } from "@web/lib/apply/continuation";
+import type { District } from "@web/lib/driver/usual-areas";
 import type { components } from "@web/lib/api/schema";
 import type { ApiClient } from "../api/client";
 import { publicErrorMessage } from "../api/public-error";
@@ -24,7 +26,6 @@ import { call } from "../profile/document-upload";
  * logs or stores it.
  */
 
-export type ApplicationContinuation = components["schemas"]["ApplicationContinuationRead"];
 export type ApplicationCar = { vehicle_id: string; plate_number: string; status: string };
 export type BankCheck = {
   outcome: "resolved" | "unavailable";
@@ -38,14 +39,14 @@ export interface DriverApplicationState {
   error?: string;
   fieldErrors?: ApplicationFieldErrors;
   submitted?: boolean;
-  values?: Partial<Record<ContactField, string>>;
+  values?: TypedContact;
 }
 
-export type ContactInput = Record<ContactField, string> & { country_code: string };
+export type ContactInput = Record<ContactField, string> & { usual_areas: District[]; country_code: string };
 
 /** The website's `submitDriverApplicationAction`. */
 export async function submitApplication(api: ApiClient, input: ContactInput): Promise<DriverApplicationState> {
-  const values = () => typedContactValues((name) => input[name]);
+  const values = () => typedContactValues((name) => input[name], input.usual_areas);
   const parsed = parseApplication(input);
   if (!parsed.success) return { fieldErrors: parsed.fieldErrors, values: values() };
   try {
@@ -99,7 +100,7 @@ export async function continueApplication(
   const continuation = validContinuation(data);
   if (!continuation) throw new Error("unavailable");
   let cars: ApplicationCar[] = [];
-  if (continuation.state === "car_needed" || continuation.state === "car_changes_needed") {
+  if (continuation.step === "car") {
     const { data: carData } = await api.POST("/api/v1/auth/driver-onboarding/vehicles", { body, signal });
     const items = (carData as { items?: unknown } | undefined)?.items;
     if (!Array.isArray(items)) throw new Error("unavailable");

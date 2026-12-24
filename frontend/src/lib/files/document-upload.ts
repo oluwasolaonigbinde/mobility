@@ -76,8 +76,6 @@ const APPLICANT_MESSAGES: Record<string, string> = {
   PERSON_PAYEE_AUTHORITY_INVALID: CODE_NOT_WORKING,
   VEHICLE_ONBOARDING_AUTHORITY_INVALID: CODE_NOT_WORKING,
   FILE_SCOPE_NOT_FOUND: CODE_NOT_WORKING,
-  PERSON_PAYEE_APPROVAL_REQUIRED:
-    "Wait until your ID and bank details are approved, then add your car. We'll email you when it's time.",
   PERSON_PAYEE_RESUBMISSION_NOT_ALLOWED:
     "We already have your ID and bank details. You can send them again only if we ask for changes.",
   PERSON_PAYEE_RETRY_CONFLICT: CHECK_DETAILS,

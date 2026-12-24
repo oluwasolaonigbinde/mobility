@@ -14,6 +14,7 @@ from test_driver_person_payee_onboarding import (
     _person_payee_payload,
     _register,
     _seed_clean_kyc_files,
+    _send_car,
 )
 from test_email_delivery import RecordingEmailAdapter
 from test_stored_files import FakeStorageProvider
@@ -67,6 +68,13 @@ def test_approval_requires_actual_exact_current_review_reads(
             json=_person_payee_payload(reference, files, db_client),
         ).status_code
         == 201
+    )
+    _send_car(
+        db_client,
+        db_sessionmaker,
+        application=application,
+        token=reference,
+        suffix="review-evidence-red",
     )
     admin = create_test_user(
         db_sessionmaker,
@@ -169,6 +177,13 @@ def test_person_payee_approval_rejects_evidence_with_wrong_entity_type(
         ).status_code
         == 201
     )
+    _send_car(
+        db_client,
+        db_sessionmaker,
+        application=application,
+        token=reference,
+        suffix="wrong-entity-type",
+    )
     admin = create_test_user(
         db_sessionmaker,
         email="person-payee-wrong-entity-type-admin@example.com",
@@ -234,6 +249,9 @@ def test_person_payee_approval_rejects_each_other_near_match_evidence(
             json=_person_payee_payload(reference, files, db_client),
         ).status_code
         == 201
+    )
+    _send_car(
+        db_client, db_sessionmaker, application=application, token=reference, suffix="near-match"
     )
     admin = create_test_user(
         db_sessionmaker,
@@ -339,6 +357,13 @@ def test_applicant_capture_is_not_payout_authority(db_client, db_sessionmaker, s
         == 201
     )
 
+    _send_car(
+        db_client,
+        db_sessionmaker,
+        application=application,
+        token=reference,
+        suffix="capture-authority-red",
+    )
     admin = create_test_user(
         db_sessionmaker,
         email="person-payee-capture-authority-red-admin@example.com",
@@ -422,6 +447,13 @@ def test_historical_decision_retry_resolves_original_submission(
         "/api/v1/auth/driver-onboarding/person-payee",
         json=_person_payee_payload(reference, files, db_client),
     )
+    _send_car(
+        db_client,
+        db_sessionmaker,
+        application=application,
+        token=reference,
+        suffix="historical-retry-red",
+    )
     admin = create_test_user(
         db_sessionmaker,
         email="person-payee-historical-retry-red-admin@example.com",
@@ -440,16 +472,11 @@ def test_historical_decision_retry_resolves_original_submission(
         headers=auth_headers(db_client, admin.email, PASSWORD),
         json=decision,
     )
-    # D94 / REQ-277: the decision email replaces the older applicant link.
-    old_access = db_client.post(
-        "/api/v1/auth/driver-onboarding/continue",
-        json={"application_access_token": reference},
-    )
-    assert old_access.status_code == 404
-    access_token = _current_access_token(db_sessionmaker, settings, application)
+    # D229: the rejection email carries the link the applicant already has.
+    assert _current_access_token(db_sessionmaker, settings, application) == reference
     second = db_client.post(
         "/api/v1/auth/driver-onboarding/person-payee",
-        json=_person_payee_payload(access_token, files, db_client),
+        json=_person_payee_payload(reference, files, db_client),
     )
     replay = db_client.post(
         path,
@@ -472,6 +499,13 @@ def test_resubmission_invalidates_every_stale_exact_review_read(
     first = db_client.post(
         "/api/v1/auth/driver-onboarding/person-payee",
         json=_person_payee_payload(access_token, files, db_client),
+    )
+    _send_car(
+        db_client,
+        db_sessionmaker,
+        application=application,
+        token=access_token,
+        suffix="stale-review",
     )
     admin = create_test_user(
         db_sessionmaker,
@@ -496,13 +530,8 @@ def test_resubmission_invalidates_every_stale_exact_review_read(
             "reason_code": "identity_mismatch",
         },
     )
-    # D94 / REQ-277: the decision email replaces the older applicant link.
-    old_access = db_client.post(
-        "/api/v1/auth/driver-onboarding/continue",
-        json={"application_access_token": access_token},
-    )
-    assert old_access.status_code == 404
-    access_token = _current_access_token(db_sessionmaker, settings, application)
+    # D229: the rejection email carries the link the applicant already has.
+    assert _current_access_token(db_sessionmaker, settings, application) == access_token
     second = db_client.post(
         "/api/v1/auth/driver-onboarding/person-payee",
         json=_person_payee_payload(access_token, files, db_client),
@@ -586,7 +615,7 @@ def test_status_references_are_indistinguishable_across_every_mutation_probe(
     duplicate = db_client.post(
         "/api/v1/auth/register-driver",
         json={
-            "service_city": "Abuja",
+            "usual_areas": ["wuse_ii"],
             "email": "person-payee-probe-red@example.com",
             "full_name": "Duplicate probe",
         },
@@ -683,7 +712,7 @@ def test_fresh_and_duplicate_driver_probes_deliver_separate_non_enumerating_auth
     duplicate = db_client.post(
         "/api/v1/auth/register-driver",
         json={
-            "service_city": "Abuja",
+            "usual_areas": ["wuse_ii"],
             "email": "person-payee-access-delivery@example.com",
             "full_name": "Probe must remain generic",
         },

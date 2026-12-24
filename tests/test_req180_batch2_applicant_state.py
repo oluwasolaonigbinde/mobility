@@ -1,10 +1,12 @@
-"""D8 / REQ-195: the continue link says where the applicant stands, and why changes are needed."""
+"""D8 / REQ-195, D229: the application link says what the applicant does next, and
+why when a part must be sent again. Everything is asked for once, on one link."""
 
 import asyncio
-from uuid import uuid4
+from datetime import UTC, datetime, timedelta
+from uuid import UUID, uuid4
 
-from conftest import auth_headers, create_test_user
-from sqlalchemy import delete, select
+from conftest import auth_headers
+from sqlalchemy import select
 from test_driver_person_payee_onboarding import (
     PASSWORD,
     _application,
@@ -13,31 +15,37 @@ from test_driver_person_payee_onboarding import (
     _person_payee_payload,
     _register,
     _seed_clean_kyc_files,
-)
-from test_driver_vehicle_approval import (
-    _approve_vehicle,
-    _approved_applicant,
-    _decision_path,
     _seed_vehicle_files,
+    _send_car,
     _vehicle_payload,
 )
+from test_driver_vehicle_approval import (
+    _applicant_with_details,
+    _approve_details,
+    _approve_vehicle,
+    _decision_path,
+)
 
+from app.models.driver_application import DriverApplicationAccessToken
 from app.models.kyc import (
     DriverKycReviewDecision,
-    DriverKycSubmission,
     VehicleEvidenceSubmission,
 )
-from app.models.payee import PayeeBankAccountPayoutVerification
+from app.models.notification import Notification
 
 CONTINUE = "/api/v1/auth/driver-onboarding/continue"
+DETAILS = "/api/v1/auth/driver-onboarding/person-payee"
+CAR = "/api/v1/auth/driver-onboarding/vehicle"
 EXPIRED = "Some documents have expired. Please send current copies."
+ID_REASON = "Your ID details do not match. Please check them."
+CAR_REASON = "The car did not pass the roadworthiness check."
 
 
-def _state(client, token):
+def _step(client, token):
     response = client.post(CONTINUE, json={"application_access_token": token})
     assert response.status_code == 200, response.text
     body = response.json()
-    return body["step"], body["state"], body["changes_reason"]
+    return body["step"], body["changes_reason"]
 
 
 def _update(maker, model, where, **values):
@@ -51,146 +59,234 @@ def _update(maker, model, where, **values):
     asyncio.run(run())
 
 
-def test_details_states_follow_the_latest_submission_and_its_review(
-    db_client, db_sessionmaker, settings
-):
-    token, _ = _register(db_client, db_sessionmaker, settings, suffix="state-details")
-    assert _state(db_client, token) == ("details", "details_needed", None)
-    email = "person-payee-state-details@example.com"
-    application = _application(db_sessionmaker, email=email)
-    files = _seed_clean_kyc_files(db_sessionmaker, email=email)
-    submitted = db_client.post(
-        "/api/v1/auth/driver-onboarding/person-payee",
-        json=_person_payee_payload(token, files, db_client),
-    )
-    assert submitted.status_code == 201, submitted.text
-    assert _state(db_client, token) == ("details", "details_in_review", None)
-    admin = create_test_user(
-        db_sessionmaker, email="state-details-admin@example.com", password=PASSWORD
-    )
-    rejected = db_client.post(
+def _review_emails(maker, application) -> list[str]:
+    async def run():
+        async with maker() as session:
+            return list(
+                await session.scalars(
+                    select(Notification.type_key)
+                    .where(
+                        Notification.recipient_user_id == application.user_id,
+                        Notification.channel == "transactional_email",
+                        Notification.type_key.like("driver_%"),
+                        Notification.type_key.not_like("driver_onboarding%"),
+                    )
+                    .order_by(Notification.created_at, Notification.id)
+                )
+            )
+
+    return asyncio.run(run())
+
+
+def _reject_details(client, maker, *, application, admin, decision="rejected", reason=None):
+    response = client.post(
         f"/api/v1/admin/drivers/{application.driver_profile_id}/documents/person-payee-decision",
-        headers=auth_headers(db_client, admin.email, PASSWORD),
+        headers=auth_headers(client, admin.email, PASSWORD),
         json={
-            "submission_id": _current_submission_id(db_sessionmaker, application.driver_profile_id),
+            "submission_id": _current_submission_id(maker, application.driver_profile_id),
             "client_request_id": str(uuid4()),
-            "decision": "rejected",
-            "reason_code": "identity_mismatch",
-            "identity_match_confirmed": False,
-            "bank_account_match_confirmed": False,
-            "documents_readable_confirmed": False,
+            "decision": decision,
+            "reason_code": reason or "identity_mismatch",
         },
     )
-    assert rejected.status_code == 200, rejected.text
-    old_link = db_client.post(CONTINUE, json={"application_access_token": token})
-    assert old_link.status_code == 404
-    token = _current_access_token(db_sessionmaker, settings, application)
-    assert _state(db_client, token) == (
-        "details",
-        "details_changes_needed",
-        "Your ID details do not match. Please check them.",
+    assert response.status_code == 200, response.text
+
+
+def _reject_car(client, *, application, admin, car, decision="rejected", reason=None):
+    response = client.post(
+        _decision_path(application.driver_profile_id, car["vehicle_id"], car["submission_id"]),
+        headers=auth_headers(client, admin.email, PASSWORD),
+        json={
+            "client_request_id": str(uuid4()),
+            "decision": decision,
+            "reason_code": reason or "not_roadworthy",
+        },
     )
-    profile = DriverKycSubmission.driver_profile_id == application.driver_profile_id
-    _update(db_sessionmaker, DriverKycSubmission, profile, status="expired")
-    assert _state(db_client, token) == ("details", "details_changes_needed", EXPIRED)
+    assert response.status_code == 200, response.text
 
 
-def test_approved_details_that_expired_or_await_payout_check_stay_on_details(
+def _resend_details(client, maker, *, application, token):
+    files = _seed_clean_kyc_files(maker, email=application.email)
+    response = client.post(DETAILS, json=_person_payee_payload(token, files, client))
+    assert response.status_code == 201, response.text
+
+
+def _resend_car(client, *, token, car, files):
+    response = client.post(
+        CAR, json=_vehicle_payload(token, files, vehicle_id=car["vehicle_id"], color="Silver")
+    )
+    assert response.status_code == 201, response.text
+    return response.json()
+
+
+def test_details_then_car_then_review_in_one_sitting(db_client, db_sessionmaker, settings):
+    token, _ = _register(db_client, db_sessionmaker, settings, suffix="one-sitting")
+    assert _step(db_client, token) == ("details", None)
+    email = "person-payee-one-sitting@example.com"
+    application = _application(db_sessionmaker, email=email)
+    _resend_details(db_client, db_sessionmaker, application=application, token=token)
+    # Nobody has looked at the Details yet; the same link already asks for the car.
+    assert _step(db_client, token) == ("car", None)
+    _send_car(
+        db_client, db_sessionmaker, application=application, token=token, suffix="one-sitting"
+    )
+    assert _step(db_client, token) == ("review", None)
+
+
+def test_details_first_both_rejections_are_corrected_on_the_first_link(
     db_client, db_sessionmaker, settings
 ):
-    token, application, _ = _approved_applicant(
-        db_client, db_sessionmaker, settings, suffix="state-approved"
+    token, application, admin = _applicant_with_details(
+        db_client, db_sessionmaker, settings, suffix="details-first"
     )
-    assert _state(db_client, token) == ("car", "car_needed", None)
-
-    async def submission():
-        async with db_sessionmaker() as session:
-            return await session.scalar(
-                select(DriverKycSubmission).where(
-                    DriverKycSubmission.driver_profile_id == application.driver_profile_id
-                )
-            )
-
-    current = asyncio.run(submission())
-    _update(
-        db_sessionmaker,
-        DriverKycReviewDecision,
-        DriverKycReviewDecision.submission_id == current.id,
-        document_reviews={"driver_license": {"status": "accepted", "expires_on": "2000-01-01"}},
+    car, files = _send_car(
+        db_client, db_sessionmaker, application=application, token=token, suffix="details-first"
     )
-    assert _state(db_client, token) == ("details", "details_changes_needed", EXPIRED)
-    _update(
-        db_sessionmaker,
-        DriverKycReviewDecision,
-        DriverKycReviewDecision.submission_id == current.id,
-        document_reviews={},
-    )
-
-    async def remove_payout_check():
-        async with db_sessionmaker() as session:
-            await session.execute(
-                delete(PayeeBankAccountPayoutVerification).where(
-                    PayeeBankAccountPayoutVerification.bank_account_version_id
-                    == current.bank_account_version_id
-                )
-            )
-            await session.commit()
-
-    asyncio.run(remove_payout_check())
-    assert _state(db_client, token) == ("details", "details_in_review", None)
-
-
-def test_car_states_and_the_link_closes_after_final_approval(db_client, db_sessionmaker, settings):
-    token, application, admin = _approved_applicant(
-        db_client, db_sessionmaker, settings, suffix="state-car"
-    )
-    files = _seed_vehicle_files(db_sessionmaker, application=application, suffix="state-car")
-    submitted = db_client.post(
-        "/api/v1/auth/driver-onboarding/vehicle", json=_vehicle_payload(token, files)
-    ).json()
-    assert _state(db_client, token) == ("car", "car_in_review", None)
-    rejected = db_client.post(
-        _decision_path(
-            application.driver_profile_id, submitted["vehicle_id"], submitted["submission_id"]
-        ),
-        headers=auth_headers(db_client, admin.email, PASSWORD),
-        json={
-            "client_request_id": str(uuid4()),
-            "decision": "rejected",
-            "reason_code": "not_roadworthy",
-        },
-    )
-    assert rejected.status_code == 200, rejected.text
-    old_link = db_client.post(CONTINUE, json={"application_access_token": token})
-    assert old_link.status_code == 404
-    token = _current_access_token(db_sessionmaker, settings, application)
-    assert _state(db_client, token) == (
-        "car",
-        "car_changes_needed",
-        "The car did not pass the roadworthiness check.",
-    )
-    _update(
-        db_sessionmaker,
-        VehicleEvidenceSubmission,
-        VehicleEvidenceSubmission.id == submitted["submission_id"],
-        status="expired",
-    )
-    assert _state(db_client, token) == ("car", "car_changes_needed", EXPIRED)
-    second = db_client.post(
-        "/api/v1/auth/driver-onboarding/vehicle",
-        json=_vehicle_payload(token, files, vehicle_id=submitted["vehicle_id"], color="Silver"),
-    )
-    assert second.status_code == 201, second.text
-    assert _state(db_client, token) == ("car", "car_in_review", None)
+    _reject_details(db_client, db_sessionmaker, application=application, admin=admin)
+    assert _step(db_client, token) == ("details", ID_REASON)
+    _reject_car(db_client, application=application, admin=admin, car=car)
+    # The second rejection neither replaces the link nor changes what comes first.
+    assert _current_access_token(db_sessionmaker, settings, application) == token
+    assert _step(db_client, token) == ("details", ID_REASON)
+    assert _review_emails(db_sessionmaker, application) == [
+        "driver_id_rejected",
+        "driver_car_rejected",
+    ]
+    _resend_details(db_client, db_sessionmaker, application=application, token=token)
+    assert _step(db_client, token) == ("car", CAR_REASON)
+    car = _resend_car(db_client, token=token, car=car, files=files)
+    assert _step(db_client, token) == ("review", None)
     _approve_vehicle(
+        db_client, db_sessionmaker, application=application, admin=admin, submitted=car, files=files
+    )
+    # Approving a part told the applicant nothing; final approval closes the link
+    # and the set-up email takes over.
+    assert _review_emails(db_sessionmaker, application) == [
+        "driver_id_rejected",
+        "driver_car_rejected",
+        "driver_account_setup_requested",
+    ]
+    closed = db_client.post(CONTINUE, json={"application_access_token": token})
+    assert closed.status_code == 404
+    assert closed.json()["error"]["code"] == "ONBOARDING_ACCESS_INVALID"
+
+
+def test_car_first_then_details_rejected_leads_back_to_the_details(
+    db_client, db_sessionmaker, settings
+):
+    token, application, admin = _applicant_with_details(
+        db_client, db_sessionmaker, settings, suffix="car-first"
+    )
+    car, files = _send_car(
+        db_client, db_sessionmaker, application=application, token=token, suffix="car-first"
+    )
+    _reject_car(db_client, application=application, admin=admin, car=car)
+    assert _step(db_client, token) == ("car", CAR_REASON)
+    _reject_details(db_client, db_sessionmaker, application=application, admin=admin)
+    assert _current_access_token(db_sessionmaker, settings, application) == token
+    assert _step(db_client, token) == ("details", ID_REASON)
+    # Whichever part they send first, the link then asks for the other.
+    _resend_car(db_client, token=token, car=car, files=files)
+    assert _step(db_client, token) == ("details", ID_REASON)
+    _resend_details(db_client, db_sessionmaker, application=application, token=token)
+    assert _step(db_client, token) == ("review", None)
+
+
+def test_a_document_that_expires_before_its_first_decision_leads_back_to_its_part(
+    db_client, db_sessionmaker, settings
+):
+    token, application, admin = _applicant_with_details(
+        db_client, db_sessionmaker, settings, suffix="expired-waiting"
+    )
+    car, _ = _send_car(
+        db_client, db_sessionmaker, application=application, token=token, suffix="expired-waiting"
+    )
+    _reject_car(
+        db_client,
+        application=application,
+        admin=admin,
+        car=car,
+        decision="expired",
+        reason="expired_evidence",
+    )
+    assert _step(db_client, token) == ("car", EXPIRED)
+    _reject_details(
         db_client,
         db_sessionmaker,
         application=application,
         admin=admin,
-        submitted=second.json(),
-        files=files,
+        decision="expired",
+        reason="expired_evidence",
     )
-    # Final approval closes the application and its link; the setup email takes over.
-    closed = db_client.post(CONTINUE, json={"application_access_token": token})
-    assert closed.status_code == 404
-    assert closed.json()["error"]["code"] == "ONBOARDING_ACCESS_INVALID"
+    assert _step(db_client, token) == ("details", EXPIRED)
+
+
+def test_an_approved_part_that_lapses_blocks_acceptance_and_is_asked_for_again(
+    db_client, db_sessionmaker, settings
+):
+    token, application, admin = _applicant_with_details(
+        db_client, db_sessionmaker, settings, suffix="lapsed"
+    )
+    car, files = _send_car(
+        db_client, db_sessionmaker, application=application, token=token, suffix="lapsed"
+    )
+    _approve_details(db_client, db_sessionmaker, application=application, admin=admin)
+    assert _step(db_client, token) == ("review", None)
+    _update(
+        db_sessionmaker,
+        DriverKycReviewDecision,
+        DriverKycReviewDecision.submission_id
+        == UUID(_current_submission_id(db_sessionmaker, application.driver_profile_id)),
+        document_reviews={"driver_license": {"status": "accepted", "expires_on": "2000-01-01"}},
+    )
+    assert _step(db_client, token) == ("details", EXPIRED)
+    _approve_vehicle(
+        db_client, db_sessionmaker, application=application, admin=admin, submitted=car, files=files
+    )
+    # Both parts were approved, but the licence has lapsed: still not accepted.
+    assert _application(db_sessionmaker, email=application.email).status == "pending"
+    assert _step(db_client, token) == ("details", EXPIRED)
+    _update(
+        db_sessionmaker,
+        VehicleEvidenceSubmission,
+        VehicleEvidenceSubmission.vehicle_id == car["vehicle_id"],
+        status="expired",
+    )
+    _resend_details(db_client, db_sessionmaker, application=application, token=token)
+    assert _step(db_client, token) == ("car", EXPIRED)
+
+
+def test_a_rejection_email_gets_a_new_link_only_when_none_works(
+    db_client, db_sessionmaker, settings
+):
+    token, application, admin = _applicant_with_details(
+        db_client, db_sessionmaker, settings, suffix="link-gone"
+    )
+    _send_car(db_client, db_sessionmaker, application=application, token=token, suffix="link-gone")
+    _update(
+        db_sessionmaker,
+        DriverApplicationAccessToken,
+        DriverApplicationAccessToken.application_id == application.id,
+        expires_at=datetime.now(UTC) - timedelta(seconds=1),
+    )
+    _reject_details(db_client, db_sessionmaker, application=application, admin=admin)
+    fresh = _current_access_token(db_sessionmaker, settings, application)
+    assert fresh != token
+    assert db_client.post(CONTINUE, json={"application_access_token": token}).status_code == 404
+    assert _step(db_client, fresh) == ("details", ID_REASON)
+
+
+def test_another_waiting_car_keeps_a_rejected_one_from_being_asked_for_again(
+    db_client, db_sessionmaker, settings
+):
+    token, application, admin = _applicant_with_details(
+        db_client, db_sessionmaker, settings, suffix="two-cars"
+    )
+    car, _ = _send_car(
+        db_client, db_sessionmaker, application=application, token=token, suffix="two-cars"
+    )
+    _reject_car(db_client, application=application, admin=admin, car=car)
+    files = _seed_vehicle_files(db_sessionmaker, application=application, suffix="two-cars-b")
+    second = db_client.post(CAR, json=_vehicle_payload(token, files, plate_number="XYZ-987-AB"))
+    assert second.status_code == 201, second.text
+    assert _step(db_client, token) == ("review", None)

@@ -1,5 +1,6 @@
 "use client";
 import { useActionState } from "react";
+import { UsualAreasField } from "@/components/driver/usual-areas-field";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Panel } from "@/components/ui/panel";
@@ -42,25 +43,18 @@ export function DriverApplicationForms() {
               required
               error={state.fieldErrors?.email}
             />
-            <div className="grid gap-4 sm:grid-cols-2">
-              <Field
-                label="Phone (optional)"
-                name="phone"
-                type="tel"
-                autoComplete="tel"
-                defaultValue={state.values?.phone}
-                error={state.fieldErrors?.phone}
-              />
-              <Field
-                label="City you drive in"
-                name="service_city"
-                autoComplete="address-level2"
-                required
-                maxLength={128}
-                defaultValue={state.values?.service_city}
-                error={state.fieldErrors?.service_city}
-              />
-            </div>
+            <Field
+              label="Phone (optional)"
+              name="phone"
+              type="tel"
+              autoComplete="tel"
+              defaultValue={state.values?.phone}
+              error={state.fieldErrors?.phone}
+            />
+            <UsualAreasField
+              chosen={state.values?.usual_areas}
+              error={state.fieldErrors?.usual_areas}
+            />
             <input type="hidden" name="country_code" value="NG" />
             {state.error ? (
               <p role="alert" className="text-coral text-sm">

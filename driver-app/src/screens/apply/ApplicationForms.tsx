@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
+import type { ContactField } from "@web/lib/apply/application-rules";
+import type { District } from "@web/lib/driver/usual-areas";
 import {
   requestOnboardingAccess,
   submitApplication,
@@ -8,6 +10,7 @@ import {
 } from "../../apply/apply-data";
 import { Button } from "../../components/Button";
 import { Disclosure } from "../../components/Disclosure";
+import { UsualAreasField } from "../../components/driver/UsualAreasField";
 import { Field } from "../../components/Field";
 import { Panel } from "../../components/Panel";
 import { AppText } from "../../components/Text";
@@ -25,7 +28,7 @@ function useMounted() {
   return mounted;
 }
 
-const EMPTY = { full_name: "", email: "", phone: "", service_city: "" };
+const EMPTY = { full_name: "", email: "", phone: "", usual_areas: [] as District[] };
 
 /**
  * The website's `app/apply/application-forms.tsx`: "Your contact details", then the
@@ -38,7 +41,7 @@ export function DriverApplicationForms({ between }: { between?: ReactNode }) {
   const [values, setValues] = useState(EMPTY);
   const [state, setState] = useState<DriverApplicationState>({});
   const [pending, setPending] = useState(false);
-  const set = (name: keyof typeof EMPTY) => (value: string) => setValues((current) => ({ ...current, [name]: value }));
+  const set = (name: ContactField) => (value: string) => setValues((current) => ({ ...current, [name]: value }));
 
   async function send() {
     if (pending) return;
@@ -92,13 +95,10 @@ export function DriverApplicationForms({ between }: { between?: ReactNode }) {
               textContentType="telephoneNumber"
               error={state.fieldErrors?.phone}
             />
-            <Field
-              label="City you drive in"
-              value={values.service_city}
-              onChangeText={set("service_city")}
-              autoComplete="postal-address-locality"
-              maxLength={128}
-              error={state.fieldErrors?.service_city}
+            <UsualAreasField
+              chosen={values.usual_areas}
+              onChange={(usual_areas) => setValues((current) => ({ ...current, usual_areas }))}
+              error={state.fieldErrors?.usual_areas}
             />
             {state.error ? (
               <AppText role="alert" style={styles.error}>

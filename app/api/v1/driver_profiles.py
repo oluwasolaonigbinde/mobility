@@ -11,6 +11,7 @@ from app.api.v1.dependencies import (
     SettingsDependency,
     staff,
 )
+from app.core.districts import District
 from app.core.errors import AppError
 from app.core.staff_access import Capability
 from app.models.driver import DriverOnboardingStatus, DriverProfile
@@ -58,7 +59,7 @@ def driver_profile_response(
         phone=user.phone,
         onboarding_status=profile.onboarding_status,
         license_number=profile.license_number,
-        service_city=profile.service_city,
+        usual_areas=[District(area) for area in profile.usual_areas],
         country_code=profile.country_code,
         created_at=profile.created_at,
         updated_at=profile.updated_at,
@@ -192,7 +193,6 @@ async def admin_list_driver_profiles(
     offset: Annotated[int, Query(ge=0)] = 0,
     onboarding_status: DriverOnboardingStatus | None = None,
     country_code: Annotated[str | None, Query(min_length=2, max_length=2)] = None,
-    service_city: str | None = None,
     q: Annotated[str | None, Query(max_length=120)] = None,
     stage: Literal["applied", "approved", "available", "on_a_job", "needs_renewal"] | None = None,
     review: Literal["person", "bank_check"] | None = None,
@@ -207,7 +207,6 @@ async def admin_list_driver_profiles(
         offset=offset,
         onboarding_status=onboarding_status,
         country_code=country_code,
-        service_city=service_city,
         q=q,
         stage=stage,
         review=review,

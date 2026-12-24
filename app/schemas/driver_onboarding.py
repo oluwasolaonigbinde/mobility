@@ -34,15 +34,8 @@ class ApplicantFileUploadConfirm(BaseModel):
 
 
 class ApplicationContinuationRead(BaseModel):
-    step: Literal["details", "car"]
-    state: Literal[
-        "details_needed",
-        "details_in_review",
-        "details_changes_needed",
-        "car_needed",
-        "car_in_review",
-        "car_changes_needed",
-    ]
+    step: Literal["details", "car", "review"]
+    # Set only when the step is a part to send again.
     changes_reason: str | None
     expires_at: datetime
 
@@ -230,6 +223,9 @@ class DriverDocumentsRead(BaseModel):
 
 
 class AdminDriverDocumentsRead(BaseModel):
+    # False while a first application still lacks its Details or its Car, and once
+    # it is turned down: staff decide nothing then, and the parts show only progress.
+    review_open: bool
     person_payee: AdminPersonPayeeStageRead
     vehicles: list[AdminVehicleStageRead] = Field(default_factory=list)
 

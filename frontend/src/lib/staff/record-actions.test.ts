@@ -105,6 +105,15 @@ describe("driverActions", () => {
     });
   });
 
+  it("lets staff turn down an application only while it is open", () => {
+    const status = holding("drivers.status");
+    const open = { ...base, applied: true, onboardingStatus: "pending" };
+    expect(driverActions(status, open).more).toEqual(["turn_down"]);
+    expect(driverActions(holding(), open).more).toEqual([]);
+    expect(driverActions(status, { ...open, applied: false }).more).toEqual([]);
+    expect(driverActions(status, { ...open, onboardingStatus: "rejected" }).more).toEqual([]);
+  });
+
   it("offers the setup link only to an approved driver who has not set up their login", () => {
     const ops = holding("drivers.manage");
     const applicant = {

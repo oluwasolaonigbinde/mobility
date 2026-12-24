@@ -15,6 +15,7 @@ import { DRIVER_STAGE_TONES, DRIVER_STAGE_WORDS, workBlockNote } from "@/lib/sta
 import { NONE } from "@/lib/staff/none";
 import { hrefWith, offsetOf, searchOf } from "@/lib/staff/query";
 import { resendSetupLinkAction } from "./actions";
+import { areaNames } from "@/lib/driver/usual-areas";
 
 export const metadata: Metadata = { title: "Drivers" };
 
@@ -155,7 +156,11 @@ export default async function DriversPage({
       ),
     },
     { key: "phone", header: "Phone", cell: (row) => row.phone ?? NONE },
-    { key: "city", header: "City", cell: (row) => row.service_city ?? NONE },
+    {
+      key: "areas",
+      header: "Usual areas",
+      cell: (row) => areaNames(row.usual_areas) || NONE,
+    },
     {
       key: "status",
       header: "Status",

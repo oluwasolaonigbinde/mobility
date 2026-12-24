@@ -350,7 +350,7 @@ async def process_email_notification(  # noqa: C901
                 from app.services.driver_applications import current_application_step
 
                 step = (
-                    await current_application_step(session, application)
+                    (await current_application_step(session, application))[0]
                     if application
                     else "details"
                 )
@@ -435,34 +435,17 @@ async def process_email_notification(  # noqa: C901
                         if context["action_path"]
                         else None
                     )
-                    if (
-                        "driver_application_access_id" in notice.payload
-                        and user.status == UserStatus.INVITED
-                        and context["action_path"]
-                    ):
+                    if user.status == UserStatus.INVITED and context["action_path"]:
                         from app.services.driver_applications import (
-                            application_from_access_token,
                             current_application_step,
+                            current_driver_application_access,
                             driver_application_access_token_for_delivery,
                         )
 
-                        access = await session.get(
-                            DriverApplicationAccessToken,
-                            UUID(str(notice.payload["driver_application_access_id"])),
-                        )
-                        application = (
-                            await session.get(DriverApplication, access.application_id)
-                            if access is not None
-                            else None
-                        )
-                        if application is not None and application.user_id != user.id:
-                            raise ValueError("driver_review_access_inactive")
-                        if (
-                            access is not None
-                            and application is not None
-                            and access.invalidated_at is None
-                            and _utc(access.expires_at) > _utc(now)
-                        ):
+                        # The link that works now, not the one of the decision: the
+                        # applicant may have asked for another meanwhile.
+                        access = await current_driver_application_access(session, user)
+                        if access is not None:
                             try:
                                 review_token = driver_application_access_token_for_delivery(
                                     access, settings
@@ -471,20 +454,14 @@ async def process_email_notification(  # noqa: C901
                                 raise ValueError(
                                     "driver_onboarding_access_evidence_mismatch"
                                 ) from None
-                            from app.core.errors import AppError
-
-                            try:
-                                application = await application_from_access_token(
-                                    session, token=review_token, settings=settings, lock=False
-                                )
-                            except AppError:
-                                application = None
-                            if application is not None:
-                                step = await current_application_step(session, application)
-                                runtime_payload["action_url"] = public_action_url(
-                                    settings,
-                                    f"/apply?step={step}#application_access_token={quote(review_token)}",
-                                )
+                            application = await session.get_one(
+                                DriverApplication, access.application_id
+                            )
+                            step, _ = await current_application_step(session, application)
+                            runtime_payload["action_url"] = public_action_url(
+                                settings,
+                                f"/apply?step={step}#application_access_token={quote(review_token)}",
+                            )
                 else:
                     context = (
                         await notification_campaign_context(session, notice=notice, user=user)

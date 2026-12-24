@@ -1,7 +1,4 @@
 import type { ApiClient } from "./client";
-import type { components } from "./schema";
-
-export type ApplicationContinuation = components["schemas"]["ApplicationContinuationRead"];
 
 export const readCampaignPerformance = (api: ApiClient, campaignId: string) =>
   api.GET("/api/v1/advertiser/campaigns/{campaign_id}/report", {

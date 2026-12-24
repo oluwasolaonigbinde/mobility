@@ -400,7 +400,7 @@ describe("DriverAssignmentsPage history availability", () => {
           currency: "NGN",
           campaign_window_start_at: "2026-10-01T08:00:00+00:00",
           campaign_window_end_at: "2026-12-01T08:00:00+00:00",
-          service_area: { city: "Abuja" },
+          service_area: { areas: [{ id: "wuse_ii", name: "Wuse II" }] },
           creative: { name: "Launch artwork" },
           zones: { target: [{ id: "z1", name: "Wuse II" }], exclusion: [] },
           payout: {

@@ -19,9 +19,8 @@ const createSchema = z.object({
   expires_at: z.string().datetime({ offset: true }),
   recommendation_context: z
     .object({
-      service_city: z.string().trim().min(1).max(128),
       vehicle_type: z.literal("car"),
-      matching_version: z.literal("matching_v1"),
+      matching_version: z.literal("matching_v2"),
       fingerprint: z.string().regex(/^[0-9a-f]{64}$/),
     })
     .optional(),
@@ -54,7 +53,7 @@ const offerErrors = {
   CREATIVE_CONTENT_IDENTITY_REQUIRED:
     "Upload a new artwork file and have it approved before offering this job.",
   CREATIVE_VERSION_REQUIRED: "Save and approve the artwork before offering this job.",
-  DRIVER_SERVICE_AREA_REQUIRED: "Add the driver’s city before sending a job offer.",
+  DRIVER_SERVICE_AREA_REQUIRED: "Add where the driver usually drives before sending a job offer.",
   FROZEN_PAYOUT_TERMS_REQUIRED: "Set pay terms that are in effect before offering jobs.",
   TARGET_AREA_REQUIRED: "Add a campaign area before offering jobs.",
   CAMPAIGN_ZONE_GEOMETRY_REQUIRED: "Check that all campaign areas are drawn on the map.",
@@ -97,7 +96,6 @@ export async function offerJobAction(form: FormData): Promise<ActionResult> {
   if (!expiresAt || Date.parse(expiresAt) <= Date.now())
     return { error: "Choose an expiry in the future." };
   const recommendation = {
-    service_city: form.get("recommendation_service_city"),
     vehicle_type: form.get("recommendation_vehicle_type"),
     matching_version: form.get("recommendation_matching_version"),
     fingerprint: form.get("recommendation_fingerprint"),

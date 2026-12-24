@@ -8,7 +8,7 @@ describe("offerTermLines", () => {
       offer_terms_version: "offer_terms_v3",
       currency: "NGN",
       campaign_window_start_at: "2026-10-01T08:00:00+00:00",
-      service_area: { city: "Abuja", country_code: "NG" },
+      service_area: { areas: [{ id: "wuse_ii", name: "Wuse II" }], country_code: "NG" },
       branding: { campaign_id: "c1", campaign_name: "Wuse Blitz", brand_name: null },
       payout: {
         revision_id: "r1",
@@ -33,7 +33,7 @@ describe("offerTermLines", () => {
 
     const text = lines.map((line) => `${line.label}: ${line.value}`).join("\n");
     expect(text).toContain("Currency: NGN");
-    expect(text).toContain("Service area · City: Abuja");
+    expect(text).toContain("Service area · Areas: Wuse II");
     expect(text).toContain("Branding · Campaign name: Wuse Blitz");
     expect(dailyRateSentences(terms)).toContain("₦1,500.00 for a full day of 10 miles.");
     expect(text).not.toMatch(/Hourly rate|Daily rate naira|Daily target miles/);

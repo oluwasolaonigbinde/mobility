@@ -42,7 +42,7 @@ const noJob = { assignment: null, counts: COUNTS, photo_status: "unavailable" };
 const base = {
   "/api/v1/driver/profile": {
     onboarding_status: "active",
-    service_city: " Abuja ",
+    usual_areas: ["wuse_ii"],
     work_blocks: [] as string[],
   },
   "/api/v1/driver/current-job": noJob,
@@ -64,7 +64,7 @@ describe("loadCampaignJourney with no current job", () => {
       visualAssignment: null,
       currentTrip: null,
       photoStatus: "unavailable",
-      needsServiceCity: false,
+      needsUsualAreas: false,
     });
     expect(get.mock.calls.map(([path]) => path).sort()).toEqual([
       "/api/v1/driver/current-job",
@@ -115,7 +115,7 @@ describe("loadCampaignJourney with a current job", () => {
       ...job({}),
       "/api/v1/driver/profile": {
         onboarding_status: "active",
-        service_city: "  ",
+        usual_areas: [],
         work_blocks: [],
       },
       "/api/v1/driver/vehicles/car": {
@@ -137,7 +137,7 @@ describe("loadCampaignJourney with a current job", () => {
     });
     expect(result.currentTrip).toEqual({ id: TRIP_ID, startedAt: "2026-11-27T09:00:00Z" });
     expect(result.photoStatus).toBe("installation_required");
-    expect(result.needsServiceCity).toBe(true);
+    expect(result.needsUsualAreas).toBe(true);
     expect(result.visualAssignment?.id).toBe(ASSIGNMENT_ID);
     // A car the server does not call ready cannot start a trip.
     expect(result.trackerAssignment).toBeNull();
@@ -175,7 +175,7 @@ describe("loadCampaignJourney with a current job", () => {
     const result = await loadCampaignJourney(api);
 
     expect(result.currentTrip).toBeNull();
-    expect(result.needsServiceCity).toBeNull();
+    expect(result.needsUsualAreas).toBeNull();
     expect(result.journey.standing).toBe("DEGRADED");
     expect(result.trackerAssignment).toBeNull();
   });

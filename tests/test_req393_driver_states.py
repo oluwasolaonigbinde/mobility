@@ -29,9 +29,11 @@ from test_driver_person_payee_onboarding import (
     _current_submission_id,
     _person_payee_payload,
     _seed_clean_kyc_files,
+    _send_car,
 )
 from test_driver_vehicle_approval import (
-    _approved_applicant,
+    _applicant_with_details,
+    _approve_details,
     _approved_car,
     _lapse_car_approval,
 )
@@ -230,7 +232,7 @@ def test_a_lapsed_car_keeps_the_driver_active_and_needing_renewal(
     async def offered_pairs() -> list[tuple[UUID, UUID]]:
         async with maker() as session:
             rows, _ = await list_assignment_recommendations(
-                session, campaign_id=other_campaign.id, service_city=None, limit=50, offset=0
+                session, campaign_id=other_campaign.id, limit=50, offset=0
             )
             return [(row.driver_profile_id, row.vehicle_id) for row in rows]
 
@@ -422,19 +424,23 @@ def test_person_and_car_events_keep_an_approved_driver_active(
 def test_applicant_replaces_a_licence_that_lapsed_before_first_approval(
     db_client, db_sessionmaker, settings
 ) -> None:
-    """I9 and controller point 1: an applicant whose ID was approved but has no
-    approved car is Waiting with `no_approved_car`. When their licence passes
+    """I9 and controller point 1: an applicant whose ID was approved while their car
+    is still in review is Waiting with `car_in_review`. When their licence passes
     its date before the car is approved, Apply accepts a fresh licence (not the
     expired file) on the same endpoint."""
     client, maker = db_client, db_sessionmaker
-    token, application, admin = _approved_applicant(client, maker, settings, suffix="req393-apply")
+    token, application, admin = _applicant_with_details(
+        client, maker, settings, suffix="req393-apply"
+    )
+    _send_car(client, maker, application=application, token=token, suffix="req393-apply")
+    _approve_details(client, maker, application=application, admin=admin)
     profile_id = application.driver_profile_id
     staff = auth_headers(client, admin.email, PASSWORD)
     record = client.get(f"/api/v1/admin/drivers/{profile_id}", headers=staff).json()
     assert (record["onboarding_status"], record["stage"], record["work_blocks"]) == (
         "pending",
         "applied",
-        ["no_approved_car"],
+        ["car_in_review"],
     )
 
     _set_licence_expiry(maker, profile_id, date.today() - timedelta(days=2))
@@ -467,7 +473,7 @@ def test_applicant_replaces_a_licence_that_lapsed_before_first_approval(
     assert replaced.status_code == 201, replaced.text
     record = client.get(f"/api/v1/admin/drivers/{profile_id}", headers=staff).json()
     assert record["onboarding_status"] == "pending"
-    assert record["work_blocks"] == ["documents_in_review", "no_approved_car"]
+    assert record["work_blocks"] == ["documents_in_review", "car_in_review"]
     _assert_states_clean(maker)
 
 
@@ -507,7 +513,6 @@ def test_demo_drivers_with_no_application_restore_and_activate_by_the_one_rule(
                     email=applicant.email,
                     full_name="Pending Applicant",
                     status_reference_sha256="p" * 64,
-                    service_city="Abuja",
                     country_code="NG",
                     status="pending",
                 )
@@ -738,7 +743,6 @@ def test_data_statement_activates_only_approved_waiting_drivers(db_sessionmaker)
                         email=user.email,
                         full_name="Data Driver",
                         status_reference_sha256=status[0] * 64,
-                        service_city="Abuja",
                         country_code="NG",
                         status=status,
                     )
