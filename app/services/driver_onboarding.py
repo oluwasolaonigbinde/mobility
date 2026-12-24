@@ -712,6 +712,7 @@ async def review_application_person_payee(
             else ("PERSON_PAYEE_INCOMPLETE", "Driver documents are unavailable", 409)
         )
         raise _error(code, message, status_code)
+    await require_evidence_review_open(session, profile.id)
     retry = await session.scalar(
         select(DriverKycReviewDecision).where(
             DriverKycReviewDecision.client_request_id == payload.client_request_id
@@ -759,7 +760,6 @@ async def review_application_person_payee(
                 is not None
             ),
         )
-    await require_evidence_review_open(session, profile.id)
     submission = await session.scalar(
         select(DriverKycSubmission)
         .where(DriverKycSubmission.driver_profile_id == profile_id)

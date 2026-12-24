@@ -111,4 +111,16 @@ describe("PersonPayeeForm", () => {
     );
     expect(mutationBodies.some((body) => "application_reference" in body)).toBe(false);
   });
+
+  it("points out a NIN with a digit missing before anything is uploaded", async () => {
+    render(<PersonPayeeForm accessToken={ACCESS_TOKEN} onSent={vi.fn()} />);
+    fireEvent.change(screen.getByLabelText("NIN (11 digits)"), { target: { value: "1234567890" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send my details" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Your NIN has 11 digits. Type it again.",
+    );
+    expect(
+      vi.mocked(fetch).mock.calls.some(([url]) => /upload|person-payee/.test(String(url))),
+    ).toBe(false);
+  });
 });

@@ -235,7 +235,7 @@ async def _upsert_driver(session: AsyncSession, *, index: int, settings: Setting
             license_number=f"ABJ-2024-{58300 + index}",
             usual_areas=[DRIVER_AREAS[index - 1].lower()],
             country_code="NG",
-            profile_metadata=f7_metadata(service_area=DRIVER_AREAS[index - 1]),
+            profile_metadata=f7_metadata(),
         )
         session.add(profile)
         await session.flush()

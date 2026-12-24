@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
+import { ninProblem } from "@web/lib/apply/application-rules";
 import { DRIVER_AGREEMENT_VERSION } from "@web/lib/driver-agreement";
 import { createDocumentUploads } from "@web/lib/files/document-upload";
 import { sendPersonPayee } from "../../apply/apply-data";
@@ -72,6 +73,8 @@ export function PersonPayeeForm({ accessToken, onSent }: { accessToken: string; 
     const deps = { api: publicApi, storageFetch, fileBody: photoFileBody, sha256: sha256File };
     await chosen.sending(async () => {
       try {
+        const problem = ninProblem(nin);
+        if (problem) throw new Error(problem);
         const license = chosen.files.license;
         const photo = chosen.files.photo;
         if (!license || !photo) throw new Error("Add your driving licence and a photo of you.");

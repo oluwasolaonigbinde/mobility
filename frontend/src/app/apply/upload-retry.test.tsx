@@ -71,6 +71,8 @@ describe.each(cases)("$field upload retry", ({ show, files, field }) => {
     );
     const year = screen.queryByLabelText("Year");
     if (year) fireEvent.change(year, { target: { value: "2015" } });
+    const nin = screen.queryByLabelText("NIN (11 digits)");
+    if (nin) fireEvent.change(nin, { target: { value: "12345678901" } });
     const agreement = screen.queryByLabelText("I agree");
     if (agreement) fireEvent.click(agreement);
     return screen.getByRole("button", { name: /^Send my/ }).closest("form")!;

@@ -34,6 +34,13 @@ export const APPLICATION_COPY = {
   linkFailed: "We couldn't send a new link right now. Try again in a few minutes.",
 } as const;
 
+/** What is wrong with a typed NIN, or nothing: said before anything is uploaded. */
+export const ninProblem = (nin: string): string | undefined =>
+  /^\d{11}$/.test(nin) ? undefined : "Your NIN has 11 digits. Type it again.";
+
+/** The steps' own words under their names. */
+export const CAR_STEP_DETAIL = "Your car (2010 or newer) and its papers";
+
 /** Approved words for a refused application, by error code. */
 export const APPLICATION_ERRORS: Readonly<Record<string, string>> = {
   EMAIL_NOT_CONFIGURED:

@@ -156,8 +156,8 @@ export function VehicleForm({
           <Field label="Plate number" name="plate_number" required />
           <input type="hidden" name="plate_country_code" value="NG" />
           <Field label="Year" name="year" type="number" min={MIN_CAR_YEAR} required />
-          <Field label="Make (optional)" name="make" placeholder="Toyota" />
-          <Field label="Model (optional)" name="model" placeholder="Corolla" />
+          <Field label="Make (optional)" name="make" />
+          <Field label="Model (optional)" name="model" />
           <Field label="Colour (optional)" name="color" />
         </div>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">

@@ -2,6 +2,9 @@
 
 Existing drivers start with no areas and choose them on Home or Profile; the old
 city text says nothing about where in Abuja they drive, so it is not carried over.
+
+Applicants' links are signed differently from now on (their time can be renewed), so
+the ones already sent stop working; Apply sends a new one.
 """
 
 import sqlalchemy as sa
@@ -28,6 +31,10 @@ def upgrade() -> None:
     op.drop_index("ix_driver_profiles_country_city", table_name="driver_profiles")
     op.drop_column("driver_profiles", "service_city")
     op.drop_column("driver_applications", "service_city")
+    op.execute(
+        "UPDATE driver_application_access_tokens SET invalidated_at = now()"
+        " WHERE invalidated_at IS NULL"
+    )
 
 
 def downgrade() -> None:

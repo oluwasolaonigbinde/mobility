@@ -60,7 +60,7 @@ from app.services.advertiser_invites import (
 )
 from app.services.audit import create_audit_event
 from app.services.driver_account_setup import initiate_driver_account_setup, setup_state
-from app.services.driver_applications import list_driver_applications
+from app.services.driver_applications import evidence_review_closed, list_driver_applications
 from app.services.driver_onboarding import (
     application_person_payee_view,
 )
@@ -122,6 +122,17 @@ def _admin_person_payee_response(view, now=None) -> AdminPersonPayeeStageRead:
         encryption_algorithm=submission.encryption_algorithm,
         encryption_key_version=submission.encryption_key_version,
         decided_by_user_id=decision.decided_by_user_id if decision else None,
+    )
+
+
+def _progress_only[Stage: (AdminPersonPayeeStageRead, AdminVehicleStageRead)](
+    stage: Stage,
+) -> Stage:
+    """What staff may see of a part while its evidence is closed to them (D229)."""
+    return type(stage)(
+        **stage.model_dump(
+            include={"status", "created_at", "vehicle_id", "plate_number", "make", "model"}
+        )
     )
 
 
@@ -438,13 +449,19 @@ async def _application_response(
     session: AsyncSession, application: DriverApplication
 ) -> DriverApplicationAdminRead:
     """An application with its two parts, and the areas its driver profile holds."""
-    person_payee = await application_person_payee_view(session, application=application)
-    vehicle = await application_vehicle_view(session, application=application)
+    person_payee = _admin_person_payee_response(
+        await application_person_payee_view(session, application=application)
+    )
+    vehicle = _admin_vehicle_response(
+        await application_vehicle_view(session, application=application)
+    )
+    if await evidence_review_closed(session, application.driver_profile_id):
+        person_payee, vehicle = _progress_only(person_payee), _progress_only(vehicle)
     profile = await session.get(DriverProfile, application.driver_profile_id)
     return DriverApplicationAdminRead.model_validate(application).model_copy(
         update={
-            "person_payee": _admin_person_payee_response(person_payee),
-            "vehicle": _admin_vehicle_response(vehicle),
+            "person_payee": person_payee,
+            "vehicle": vehicle,
             "usual_areas": [District(area) for area in profile.usual_areas] if profile else [],
         }
     )

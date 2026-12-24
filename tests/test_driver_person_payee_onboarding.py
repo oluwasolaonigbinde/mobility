@@ -324,11 +324,11 @@ def _vehicle_payload(token: str, files: dict[str, UUID], **changes):
     return payload
 
 
-def _send_car(db_client, db_sessionmaker, *, application, token: str, suffix: str):
+def _send_car(db_client, db_sessionmaker, *, application, token: str, suffix: str, **changes):
     """The applicant sends their Car, which completes a first application."""
     files = _seed_vehicle_files(db_sessionmaker, application=application, suffix=suffix)
     response = db_client.post(
-        "/api/v1/auth/driver-onboarding/vehicle", json=_vehicle_payload(token, files)
+        "/api/v1/auth/driver-onboarding/vehicle", json=_vehicle_payload(token, files) | changes
     )
     assert response.status_code == 201, response.text
     return response.json(), files

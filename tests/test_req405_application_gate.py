@@ -12,7 +12,9 @@ from test_driver_person_payee_onboarding import (
     PASSWORD,
     _application,
     _current_submission_id,
+    _person_payee_payload,
     _register,
+    _seed_clean_kyc_files,
     _send_car,
 )
 from test_driver_vehicle_approval import (
@@ -102,6 +104,10 @@ def _evidence_requests(maker, application, *, files, car=None, car_files=None):
             f"/api/v1/admin/payees/bank-account-versions/{version}/reveal",
             {"purpose": "bank_check"},
         ),
+        "bank details for another purpose": (
+            f"/api/v1/admin/payees/bank-account-versions/{version}/reveal",
+            {"purpose": "support_question"},
+        ),
         "ID document": (
             f"/api/v1/admin/files/{files['driver_license']}/download",
             {"purpose": "kyc_review", "reason": f"person_payee_approval:{submission}"},
@@ -167,11 +173,32 @@ def _turn_down(client, headers, application) -> None:
 
 
 def _review_open(client, headers, application) -> bool:
+    """Whether staff may review it; while they may not, both staff reads of the
+    application show its progress and none of its evidence."""
     response = client.get(
         f"/api/v1/admin/drivers/{application.driver_profile_id}/documents", headers=headers
     )
     assert response.status_code == 200, response.text
-    return response.json()["review_open"]
+    documents = response.json()
+    if not documents["review_open"]:
+        record = client.get(
+            f"/api/v1/admin/driver-applications/{application.id}", headers=headers
+        ).json()
+        for part in (
+            documents["person_payee"],
+            *documents["vehicles"],
+            record["person_payee"],
+            record["vehicle"],
+        ):
+            assert {key for key, value in part.items() if value} <= {
+                "status",
+                "created_at",
+                "vehicle_id",
+                "plate_number",
+                "make",
+                "model",
+            }
+    return documents["review_open"]
 
 
 def test_details_alone_are_refused_everywhere_then_open_when_the_car_arrives(
@@ -252,6 +279,65 @@ def test_staff_can_turn_down_any_application_and_then_its_evidence_is_closed(
     assert _evidence_written(db_sessionmaker) == [0, 0, 0, 0]
     assert _review_open(db_client, headers, application) is False
     assert _waiting(db_client, headers) == {"people": 0, "bank_checks": 0, "cars": 0}
+
+
+def test_one_finished_application_does_not_open_the_others(
+    db_client, db_sessionmaker, settings
+) -> None:
+    """The queues judge each application by its own parts."""
+    token, whole, admin = _applicant_with_details(
+        db_client, db_sessionmaker, settings, suffix="gate-whole"
+    )
+    _send_car(db_client, db_sessionmaker, application=whole, token=token, suffix="gate-whole")
+    _register(db_client, db_sessionmaker, settings, suffix="gate-none")
+    details_token, _ = _register(db_client, db_sessionmaker, settings, suffix="gate-half")
+    files = _seed_clean_kyc_files(db_sessionmaker, email="person-payee-gate-half@example.com")
+    sent = db_client.post(
+        "/api/v1/auth/driver-onboarding/person-payee",
+        json=_person_payee_payload(details_token, files, db_client) | {"nin": "10987654321"},
+    )
+    assert sent.status_code == 201, sent.text
+    car_token, _ = _register(db_client, db_sessionmaker, settings, suffix="gate-only-car")
+    only_car = _application(db_sessionmaker, email="person-payee-gate-only-car@example.com")
+    _send_car(
+        db_client,
+        db_sessionmaker,
+        application=only_car,
+        token=car_token,
+        suffix="gate-only-car",
+        plate_number="ABJ-404-GC",
+    )
+    headers = auth_headers(db_client, admin.email, PASSWORD)
+    assert _waiting(db_client, headers) == {"people": 0, "bank_checks": 1, "cars": 1}
+
+
+def test_repeating_a_decision_after_the_driver_is_turned_down_shows_nothing(
+    db_client, db_sessionmaker, settings
+) -> None:
+    token, application, admin = _applicant_with_details(
+        db_client, db_sessionmaker, settings, suffix="gate-replay"
+    )
+    car, car_files = _send_car(
+        db_client, db_sessionmaker, application=application, token=token, suffix="gate-replay"
+    )
+    headers = auth_headers(db_client, admin.email, PASSWORD)
+    files = _waiting_details_files(db_sessionmaker, application=application)
+    requests = _evidence_requests(
+        db_sessionmaker, application, files=files, car=car, car_files=car_files
+    )
+    written = {
+        name: request
+        for name, request in requests.items()
+        if name in {"ID decision", "car decision", "bank check"}
+    }
+    assert len(written) == 3
+    for name in ("bank check", "ID decision", "car decision"):
+        path, body = written[name]
+        for _ in range(2):  # an exact repeat answers the same while it is open
+            response = db_client.post(path, headers=headers, json=body)
+            assert response.status_code in {200, 201}, (name, response.text)
+    _turn_down(db_client, headers, application)
+    _all_refused(db_client, headers, written)
 
 
 def test_a_rejected_part_still_counts_as_sent(db_client, db_sessionmaker, settings) -> None:

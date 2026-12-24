@@ -1119,6 +1119,7 @@ async def review_application_vehicle(  # noqa: C901
     )
     if profile is None or vehicle is None or submission is None:
         raise _error("VEHICLE_NOT_FOUND", "Vehicle was not found", status.HTTP_404_NOT_FOUND)
+    await require_evidence_review_open(session, profile.id)
     retry_view = await _decision_retry_view(
         session,
         submission_id=submission_id,
@@ -1136,7 +1137,6 @@ async def review_application_vehicle(  # noqa: C901
             settings=settings,
         )
         return retry_view
-    await require_evidence_review_open(session, profile.id)
     current = await _latest_submission(session, vehicle.id, lock=True)
     if current is None or current.id != submission.id:
         raise _error(

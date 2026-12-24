@@ -1,6 +1,7 @@
 import { useFocusEffect, useNavigation, useRoute, type RouteProp } from "@react-navigation/native";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
+import { CAR_STEP_DETAIL } from "@web/lib/apply/application-rules";
 import {
   APPLICATION_REVIEW_COPY,
   isApplicationStep,
@@ -166,7 +167,7 @@ export function ApplicationJourney({ requestedStep }: { requestedStep?: string }
           items={[
             { key: "apply", title: "Apply", detail: "Your contact details", current: step === "apply" },
             { key: "details", title: "Your details", detail: "Your ID and bank details", current: step === "details" },
-            { key: "car", title: "Your car", detail: "Your car and its papers", current: step === "car" },
+            { key: "car", title: "Your car", detail: CAR_STEP_DETAIL, current: step === "car" },
           ]}
         />
       </View>

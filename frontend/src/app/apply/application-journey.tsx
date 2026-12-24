@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Steps } from "@/components/ui/steps";
 import { Panel } from "@/components/ui/panel";
+import { CAR_STEP_DETAIL } from "@/lib/apply/application-rules";
 import { takeApplicationLink } from "@/lib/apply/application-link";
 import {
   APPLICATION_REVIEW_COPY,
@@ -137,7 +138,7 @@ export function ApplicationJourney({ requestedStep }: { requestedStep?: string }
           {
             key: "car",
             title: "Your car",
-            detail: "Your car and its papers",
+            detail: CAR_STEP_DETAIL,
             current: step === "car",
           },
         ]}

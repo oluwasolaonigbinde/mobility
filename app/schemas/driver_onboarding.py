@@ -224,7 +224,7 @@ class DriverDocumentsRead(BaseModel):
 
 class AdminDriverDocumentsRead(BaseModel):
     # False while a first application still lacks its Details or its Car, and once
-    # it is turned down: staff decide nothing and read no evidence then.
+    # it is turned down: staff decide nothing then, and the parts show only progress.
     review_open: bool
     person_payee: AdminPersonPayeeStageRead
     vehicles: list[AdminVehicleStageRead] = Field(default_factory=list)

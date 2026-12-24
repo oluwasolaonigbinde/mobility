@@ -1190,34 +1190,21 @@ def test_claimed_missing_authority_cannot_send_or_succeed(
     "case,expected",
     [
         ("missing_context", "driver_review_inactive"),
-        ("wrong_owner", "driver_review_access_inactive"),
         ("token_mismatch", "driver_onboarding_access_evidence_mismatch"),
-        ("revoked_during_delivery", None),
+        ("no_working_link", None),
     ],
 )
-def test_review_link_rechecks_never_send_another_persons_authority(
+def test_a_review_email_never_carries_a_link_it_cannot_vouch_for(
     settings, monkeypatch, claimed_delivery, case, expected
 ):
     from types import SimpleNamespace
     from unittest.mock import AsyncMock, Mock
 
-    from app.core.errors import AppError
-    from app.models.driver_application import DriverApplication, DriverApplicationAccessToken
     from app.services import driver_applications, driver_review_notifications
 
-    application = SimpleNamespace(user_id=uuid4())
-    user = SimpleNamespace(id=application.user_id, status=UserStatus.INVITED)
-    if case == "wrong_owner":
-        application.user_id = uuid4()
-    access = SimpleNamespace(
-        application_id=uuid4(),
-        invalidated_at=None,
-        expires_at=datetime.now(UTC) + timedelta(days=1),
-    )
+    user = SimpleNamespace(id=uuid4(), status=UserStatus.INVITED)
     notice, session, adapter, maker = claimed_delivery(
-        "driver_id_rejected",
-        {"driver_application_access_id": str(uuid4())},
-        {User: user, DriverApplicationAccessToken: access, DriverApplication: application},
+        "driver_id_rejected", {"review_decision_id": str(uuid4())}, {User: user}
     )
     notice.recipient_user_id = user.id
     context = {
@@ -1240,10 +1227,8 @@ def test_review_link_rechecks_never_send_another_persons_authority(
     )
     monkeypatch.setattr(
         driver_applications,
-        "application_from_access_token",
-        AsyncMock(
-            side_effect=AppError("ONBOARDING_ACCESS_INVALID", "unavailable", status_code=404)
-        ),
+        "current_driver_application_access",
+        AsyncMock(return_value=None if case == "no_working_link" else SimpleNamespace()),
     )
     settings.public_origin = "https://preview.example.test"
     result = asyncio.run(

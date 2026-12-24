@@ -8,6 +8,7 @@ import { Field } from "@/components/ui/field";
 import { FilePicker } from "@/components/ui/file-picker";
 import { Panel } from "@/components/ui/panel";
 import { onboardingResponseJson, uploadOnboardingFile } from "@/lib/files/onboarding-upload";
+import { ninProblem } from "@/lib/apply/application-rules";
 import { useUploadStates } from "./upload-states";
 import { useDocumentUploads } from "@/lib/files/use-document-uploads";
 
@@ -52,6 +53,9 @@ export function PersonPayeeForm({
     const form = new FormData(formElement);
     const track = uploads.tracker(isCurrent);
     try {
+      const nin = String(form.get("nin") ?? "");
+      const problem = ninProblem(nin);
+      if (problem) throw new Error(problem);
       const license = (formElement.elements.namedItem("driver_license") as HTMLInputElement)
         .files?.[0];
       const photo = (formElement.elements.namedItem("driver_photo") as HTMLInputElement).files?.[0];
@@ -90,7 +94,7 @@ export function PersonPayeeForm({
         body: JSON.stringify({
           application_access_token: accessToken,
           client_request_id: submissionRequestId.current,
-          nin: String(form.get("nin") ?? ""),
+          nin,
           account_name: String(form.get("account_name") ?? ""),
           account_number: String(form.get("account_number") ?? ""),
           bank_code: String(form.get("bank_code") ?? ""),

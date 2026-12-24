@@ -5,7 +5,11 @@ from fastapi import APIRouter, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.v1.admin import _admin_person_payee_response, _admin_vehicle_response
+from app.api.v1.admin import (
+    _admin_person_payee_response,
+    _admin_vehicle_response,
+    _progress_only,
+)
 from app.api.v1.dependencies import (
     DriverUserDependency,
     SessionDependency,
@@ -162,10 +166,14 @@ async def admin_documents(
     if await session.get(DriverProfile, driver_profile_id) is None:
         raise AppError("DRIVER_PROFILE_NOT_FOUND", "Driver profile was not found", status_code=404)
     person, vehicles = await _stages(session, driver_profile_id)
+    person_read = _admin_person_payee_response(person)
+    vehicle_reads = [_admin_vehicle_response(stage) for stage in vehicles]
+    closed = await evidence_review_closed(session, driver_profile_id)
+    if closed:
+        person_read = _progress_only(person_read)
+        vehicle_reads = [_progress_only(stage) for stage in vehicle_reads]
     return AdminDriverDocumentsRead(
-        review_open=not await evidence_review_closed(session, driver_profile_id),
-        person_payee=_admin_person_payee_response(person),
-        vehicles=[_admin_vehicle_response(stage) for stage in vehicles],
+        review_open=not closed, person_payee=person_read, vehicles=vehicle_reads
     )
 
 

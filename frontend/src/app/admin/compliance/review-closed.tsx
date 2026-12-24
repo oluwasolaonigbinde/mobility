@@ -10,7 +10,8 @@ export function ReviewClosed({
   driverHref,
 }: {
   turnedDown: boolean;
-  driverHref: string;
+  /** Left out on the driver's own record. */
+  driverHref?: string;
 }) {
   return (
     <section className="staff-surface">
@@ -18,9 +19,11 @@ export function ReviewClosed({
         {turnedDown
           ? "This application was not approved."
           : "The driver has not sent everything yet."}{" "}
-        <Link href={driverHref} className="staff-link">
-          Open driver
-        </Link>
+        {driverHref ? (
+          <Link href={driverHref} className="staff-link">
+            Open driver
+          </Link>
+        ) : null}
       </Empty>
     </section>
   );

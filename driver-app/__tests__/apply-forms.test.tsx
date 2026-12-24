@@ -518,6 +518,11 @@ describe("Your ID and bank details (website person-payee-form.tsx)", () => {
   });
 
   it.each([
+    [
+      "a digit missing from the NIN",
+      async () => fireEvent.changeText(screen.getByLabelText("NIN (11 digits)"), "1234567890"),
+      "Your NIN has 11 digits. Type it again.",
+    ],
     ["no files", async () => undefined, "Add your driving licence and a photo of you."],
     [
       "no agreement",
@@ -539,6 +544,7 @@ describe("Your ID and bank details (website person-payee-form.tsx)", () => {
   ])("refuses to send with %s, before any upload", async (_name, prepare, message) => {
     answer();
     await show(<UntilSent form={(sent) => <PersonPayeeForm accessToken={ACCESS_TOKEN} onSent={sent} />} />);
+    await fireEvent.changeText(screen.getByLabelText("NIN (11 digits)"), "12345678901");
     await prepare();
     await fireEvent.press(screen.getByRole("button", { name: "Send my details" }));
     expect(await screen.findByRole("alert")).toHaveTextContent(message);
@@ -555,6 +561,7 @@ describe("Your ID and bank details (website person-payee-form.tsx)", () => {
     await fireEvent.press(await screen.findByRole("radio", { name: "GTBank" }));
     await fireEvent.changeText(screen.getByLabelText("Account number (10 digits)"), "0123456789");
     await screen.findByText("Account name: TEST DRIVER. Is this you?");
+    await fireEvent.changeText(screen.getByLabelText("NIN (11 digits)"), "12345678901");
     await choose("Driver's licence");
     await choose("Photo of you");
     await fireEvent.press(screen.getByLabelText("I agree"));
@@ -664,6 +671,8 @@ describe.each(cases)("$name upload retry (website upload-retry.test.tsx)", ({ sh
     for (const label of labels) await choose(label, phoneFile({ name: "same.png" }));
     const year = screen.queryByLabelText("Year");
     if (year) await fireEvent.changeText(year, "2015");
+    const nin = screen.queryByLabelText("NIN (11 digits)");
+    if (nin) await fireEvent.changeText(nin, "12345678901");
     const agreement = screen.queryByRole("checkbox", { name: "I agree" });
     if (agreement) await fireEvent.press(agreement);
   }
@@ -748,6 +757,8 @@ describe.each(cases)("$name upload retry (website upload-retry.test.tsx)", ({ sh
       for (const label of labels) await choose(label, phoneFile({ name: "same.png" }));
       const year = screen.queryByLabelText("Year");
       if (year) await fireEvent.changeText(year, "2015");
+      const nin = screen.queryByLabelText("NIN (11 digits)");
+      if (nin) await fireEvent.changeText(nin, "12345678901");
       const agreement = screen.queryByRole("checkbox", { name: "I agree" });
       if (agreement) await fireEvent.press(agreement);
       return shown;
@@ -841,6 +852,7 @@ describe("leaving during a send (app only)", () => {
     const view = await show(<UntilSent form={(sent) => <PersonPayeeForm accessToken="access" onSent={sent} />} />);
     const camera = await choose("Driver's licence", phoneFile({ temporary: true, uri: "file:///cache/ImagePicker/l.jpg" }), "Take photo");
     await choose("Photo of you");
+    await fireEvent.changeText(screen.getByLabelText("NIN (11 digits)"), "12345678901");
     await fireEvent.press(screen.getByLabelText("I agree"));
     await fireEvent.press(screen.getByRole("button", { name: "Send my details" }));
     await waitFor(() => expect(upload).toHaveBeenCalledTimes(2));

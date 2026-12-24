@@ -3,11 +3,12 @@ import { cx } from "@/lib/cx";
 import {
   DISTRICT_NAMES,
   DISTRICTS,
+  USUAL_AREAS_HINT,
   USUAL_AREAS_LABEL,
   type District,
 } from "@/lib/driver/usual-areas";
 
-/** "Where do you usually drive?": a tick box for each district, in every driver form. */
+/** A driver's usual areas: a tick box for each district, in every form that asks. */
 export function UsualAreasField({
   chosen = [],
   error,
@@ -15,17 +16,24 @@ export function UsualAreasField({
 }: {
   chosen?: readonly District[];
   error?: string;
-  /** The staff pages' look. */
+  /** The staff pages' look and words. */
   staff?: boolean;
 }) {
-  const errorId = useId();
+  const id = useId();
+  const hintId = staff ? undefined : `${id}-hint`;
+  const errorId = error ? `${id}-error` : undefined;
   return (
-    <fieldset aria-describedby={error ? errorId : undefined}>
+    <fieldset aria-describedby={cx(hintId, errorId) || undefined}>
       <legend
         className={staff ? "staff-field-label mb-1.5" : "text-ink mb-1.5 text-sm font-medium"}
       >
-        {USUAL_AREAS_LABEL}
+        {staff ? "Usual areas" : USUAL_AREAS_LABEL}
       </legend>
+      {hintId ? (
+        <p id={hintId} className="text-muted mb-2 text-sm">
+          {USUAL_AREAS_HINT}
+        </p>
+      ) : null}
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
         {DISTRICTS.map((district) => (
           <label

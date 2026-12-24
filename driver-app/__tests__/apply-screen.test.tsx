@@ -94,7 +94,7 @@ describe("Apply page (website app/apply/page.tsx)", () => {
     expect(screen.getByText("Apply form")).toBeTruthy();
     expect(screen.getByText("Your contact details")).toBeTruthy();
     expect(screen.getByText("Your ID and bank details")).toBeTruthy();
-    expect(screen.getByText("Your car and its papers")).toBeTruthy();
+    expect(screen.getByText("Your car (2010 or newer) and its papers")).toBeTruthy();
     expect(screen.queryByText("Drive the city.")).toBeNull();
     await fireEvent.press(screen.getByRole("link", { name: "Already have a driver account? Sign in" }));
     expect(await screen.findByText("route:SignIn")).toBeTruthy();

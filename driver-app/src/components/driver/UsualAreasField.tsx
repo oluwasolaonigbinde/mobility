@@ -1,5 +1,11 @@
 import { Pressable, StyleSheet, View } from "react-native";
-import { DISTRICT_NAMES, DISTRICTS, USUAL_AREAS_LABEL, type District } from "@web/lib/driver/usual-areas";
+import {
+  DISTRICT_NAMES,
+  DISTRICTS,
+  USUAL_AREAS_HINT,
+  USUAL_AREAS_LABEL,
+  type District,
+} from "@web/lib/driver/usual-areas";
 import { colors, radius, text } from "../../theme/tokens";
 import { AppText } from "../Text";
 
@@ -16,6 +22,7 @@ export function UsualAreasField({
   return (
     <View role="group" accessibilityLabel={USUAL_AREAS_LABEL} style={styles.wrap}>
       <AppText variant="label">{USUAL_AREAS_LABEL}</AppText>
+      <AppText variant="muted">{USUAL_AREAS_HINT}</AppText>
       <View style={styles.boxes}>
         {DISTRICTS.map((district) => {
           const checked = chosen.includes(district);

@@ -160,8 +160,8 @@ export function VehicleForm({
         />
         <Field label="Plate number" value={details.plate_number} onChangeText={set("plate_number")} autoCapitalize="characters" autoCorrect={false} />
         <Field label="Year" value={details.year} onChangeText={set("year")} keyboardType="number-pad" maxLength={4} />
-        <Field label="Make (optional)" value={details.make} onChangeText={set("make")} placeholder="Toyota" />
-        <Field label="Model (optional)" value={details.model} onChangeText={set("model")} placeholder="Corolla" />
+        <Field label="Make (optional)" value={details.make} onChangeText={set("make")} />
+        <Field label="Model (optional)" value={details.model} onChangeText={set("model")} />
         <Field label="Colour (optional)" value={details.color} onChangeText={set("color")} />
         <FilePicker
           label="Registration papers"

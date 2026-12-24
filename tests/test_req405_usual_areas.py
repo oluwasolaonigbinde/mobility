@@ -4,6 +4,7 @@ import asyncio
 import copy
 import math
 from datetime import UTC, datetime, timedelta
+from itertools import pairwise
 
 import pytest
 from conftest import (
@@ -64,24 +65,54 @@ def around(district: District, size_km: float) -> str:
     return box(district.longitude, district.latitude, size_km, size_km)
 
 
-def road(start, end, width_km: float) -> str:
-    dx, dy = (end[0] - start[0]) / KM_LONGITUDE, (end[1] - start[1]) / KM_LATITUDE
-    length = math.hypot(dx, dy)
-    ox, oy = -dy / length * width_km / 2 * KM_LONGITUDE, dx / length * width_km / 2 * KM_LATITUDE
-    return outline(
-        [
-            (start[0] + ox, start[1] + oy),
-            (end[0] + ox, end[1] + oy),
-            (end[0] - ox, end[1] - oy),
-            (start[0] - ox, start[1] - oy),
-        ]
-    )
-
-
-BORDER = (
-    (District.JABI.longitude + District.UTAKO.longitude) / 2,
-    (District.JABI.latitude + District.UTAKO.latitude) / 2,
+# Mapped shapes, © OpenStreetMap contributors (ODbL), simplified to about 100 m.
+WUSE_II = outline(  # relation 12200353
+    [
+        (7.4565364, 9.0778786),
+        (7.4654072, 9.0707777),
+        (7.4807037, 9.0672695),
+        (7.4873264, 9.0617703),
+        (7.4900204, 9.0629003),
+        (7.4942602, 9.0699068),
+        (7.4932051, 9.0744964),
+        (7.4856786, 9.0823702),
+        (7.471365, 9.0886314),
+    ]
 )
+JABI = outline(  # relation 12207340
+    [
+        (7.4105157, 9.0755257),
+        (7.4118263, 9.0494428),
+        (7.4171699, 9.0482192),
+        (7.4285492, 9.0505287),
+        (7.4282139, 9.0529926),
+        (7.4312469, 9.0548713),
+        (7.4346679, 9.0768966),
+        (7.4204987, 9.0791311),
+    ]
+)
+AHMADU_BELLO_WAY = [  # ways 368774503, 582886064 and 4863141
+    (7.4295198, 9.0888822),
+    (7.4423456, 9.0865384),
+    (7.4527404, 9.089245),
+    (7.4634922, 9.0830158),
+    (7.4744073, 9.0765451),
+    (7.4872036, 9.0727688),
+    (7.4918716, 9.0666616),
+]
+
+
+def road(points, width_km: float) -> list[tuple[str, str]]:
+    """A road as staff draw it: one narrow target area for each straight part."""
+    zones = []
+    for start, end in pairwise(points):
+        dx, dy = (end[0] - start[0]) / KM_LONGITUDE, (end[1] - start[1]) / KM_LATITUDE
+        length = math.hypot(dx, dy)
+        ox = -dy / length * width_km / 2 * KM_LONGITUDE
+        oy = dx / length * width_km / 2 * KM_LATITUDE
+        corners = [(start, 1), (end, 1), (end, -1), (start, -1)]
+        zones.append(("target", outline([(x + s * ox, y + s * oy) for (x, y), s in corners])))
+    return zones
 
 
 def set_zones(maker, campaign, admin, *zones: tuple[str, str]) -> None:
@@ -145,26 +176,25 @@ def context_of(item: dict) -> dict:
     ("zones", "expected"),
     [
         pytest.param(
-            [("target", around(District.WUSE_II, 2))],
-            ["central_area", "mabushi", "maitama", "wuse", "wuse_ii"],
+            [("target", WUSE_II)],
+            ["central_area", "katampe", "mabushi", "maitama", "utako", "wuse", "wuse_ii"],
             id="one-district",
         ),
         pytest.param(
-            [("target", road((7.4495, 9.0660), (7.3600, 9.1330), 0.2))],
-            ["dutse_alhaji", "gwarinpa", "jabi", "kado", "mabushi", "utako", "wuse", "wuye"],
+            road(AHMADU_BELLO_WAY, 0.2),
+            ["central_area", "kado", "katampe", "mabushi", "maitama", "utako", "wuse", "wuse_ii"],
             id="road",
         ),
+        # Utako starts where Jabi ends: a campaign in Jabi is near it, unless the side
+        # of Jabi towards Utako is left out.
         pytest.param(
-            [("target", box(BORDER[0] + 0.6 * KM_LONGITUDE, BORDER[1], 1, 1))],
-            ["jabi", "mabushi", "utako", "wuye"],
+            [("target", JABI)],
+            ["dakibiyu", "jabi", "kado", "life_camp", "mabushi", "utako", "wuye"],
             id="just-across-a-border",
         ),
         pytest.param(
-            [
-                ("target", box(*BORDER, 5, 2)),
-                ("exclusion", box(BORDER[0] - 1.25 * KM_LONGITUDE, BORDER[1], 2.5, 2.2)),
-            ],
-            ["jabi", "kado", "mabushi", "utako", "wuse", "wuye"],
+            [("target", JABI), ("exclusion", box(7.4352, 9.0635, 2.2, 4))],
+            ["dakibiyu", "jabi", "kado", "life_camp", "wuye"],
             id="near-side-excluded",
         ),
         # Leaving out the middle of Kubwa leaves nothing within 2 km of its centre.

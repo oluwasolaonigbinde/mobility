@@ -1493,7 +1493,7 @@ async def upsert_palmpay_graph(  # noqa: C901
             license_number="ABJ-2023-49158",
             usual_areas=["wuse_ii"],
             country_code="NG",
-            profile_metadata=demo_metadata(service_area="Wuse II"),
+            profile_metadata=demo_metadata(),
         )
         session.add(profile)
     else:
@@ -1501,7 +1501,7 @@ async def upsert_palmpay_graph(  # noqa: C901
         profile.license_number = "ABJ-2023-49158"
         profile.usual_areas = ["wuse_ii"]
         profile.country_code = "NG"
-        profile.profile_metadata = demo_metadata(service_area="Wuse II")
+        profile.profile_metadata = demo_metadata()
     await session.flush()
     normalized_plate = normalize_plate_number("ABJ-715-FM")
     vehicle = await session.scalar(
@@ -1522,7 +1522,7 @@ async def upsert_palmpay_graph(  # noqa: C901
             year=2022,
             color="Silver",
             status=VehicleStatus.ACTIVE.value,
-            vehicle_metadata=demo_metadata(wrap_ready=True, service_area="Wuse II"),
+            vehicle_metadata=demo_metadata(wrap_ready=True),
         )
         session.add(vehicle)
     else:
@@ -1534,7 +1534,7 @@ async def upsert_palmpay_graph(  # noqa: C901
         vehicle.year = 2022
         vehicle.color = "Silver"
         vehicle.status = VehicleStatus.ACTIVE.value
-        vehicle.vehicle_metadata = demo_metadata(wrap_ready=True, service_area="Wuse II")
+        vehicle.vehicle_metadata = demo_metadata(wrap_ready=True)
     await session.flush()
     await upsert_zones(
         session,

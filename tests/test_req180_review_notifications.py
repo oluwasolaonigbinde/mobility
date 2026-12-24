@@ -203,6 +203,13 @@ def test_a_rejected_part_emails_the_reason_and_the_link_the_applicant_has(
             f"/api/v1/admin/drivers/{application.driver_profile_id}/documents/person-payee-decision"
         )
         decision["reason_code"] = "unreadable_evidence"
+        # The reviewer marks the licence only: the photo and the rest stand.
+        decision["document_reviews"] = {
+            kind: {"status": "rejected", "reason_code": "unreadable_evidence"}
+            if kind == "driver_license"
+            else {"status": "on_file"}
+            for kind in _waiting_details_files(db_sessionmaker, application=application)
+        }
         decision["submission_id"] = _current_submission_id(
             db_sessionmaker, application.driver_profile_id
         )
@@ -227,20 +234,21 @@ def test_a_rejected_part_emails_the_reason_and_the_link_the_applicant_has(
     assert f'<a href="http://localhost:3000/apply?step={step}' in message.html_body
     assert "review_decision_id" not in message.text_body
     assert ("roadworthiness" if stage == "car" else "clearer copy") in message.text_body
+    marked = "What to change: driver's licence."
+    assert (marked in message.text_body) == (stage == "id")
     mailed = re.search(r"application_access_token=([^\s\"<]+)", message.text_body)
     if replaced:
-        # Their own request replaced the link, so this email carries none.
-        assert mailed is None
+        # They asked for a new link while this email waited, so it carries that one.
+        assert mailed.group(1) != token
         token = _current_access_token(db_sessionmaker, settings, application)
-    else:
-        assert mailed.group(1) == token
-        left = asyncio.run(_link_time(db_sessionmaker, application))
-        assert left > timedelta(hours=23)
+    assert mailed.group(1) == token
+    assert asyncio.run(_link_time(db_sessionmaker, application)) > timedelta(hours=23)
     continued = db_client.post(
         "/api/v1/auth/driver-onboarding/continue", json={"application_access_token": token}
     )
     assert continued.status_code == 200, continued.text
     assert continued.json()["step"] == step
+    assert (marked in continued.json()["changes_reason"]) == (stage == "id")
 
     async def feed() -> None:
         async with db_sessionmaker() as session:

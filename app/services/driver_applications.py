@@ -38,9 +38,6 @@ from app.services.audit import create_audit_event
 from app.services.users import _lock_users, get_user_by_email
 
 PUBLIC_APPLICATION_MESSAGE = "Application received for review."
-# NIN and bank reads staff make to check an application: Compliance's two reviews
-# and Finance's bank check.
-REVIEW_READ_PURPOSES = frozenset({"person_payee_approval", "vehicle_approval", "bank_check"})
 
 ApplicationStep = Literal["details", "car", "review"]
 
@@ -221,6 +218,25 @@ async def application_from_access_token(
     return application
 
 
+async def current_driver_application_access(
+    session: AsyncSession, user: User
+) -> DriverApplicationAccessToken | None:
+    """The link that works now for a person still applying, if there is one."""
+    application = await _eligible_access_application(session, user)
+    if application is None:
+        return None
+    return await session.scalar(
+        select(DriverApplicationAccessToken)
+        .where(
+            DriverApplicationAccessToken.application_id == application.id,
+            DriverApplicationAccessToken.invalidated_at.is_(None),
+            DriverApplicationAccessToken.expires_at > datetime.now(UTC),
+        )
+        .order_by(DriverApplicationAccessToken.created_at.desc())
+        .limit(1)
+    )
+
+
 async def renew_driver_application_access(
     session: AsyncSession,
     *,
@@ -277,7 +293,9 @@ def evidence_review_closed_clause(driver_profile_id: Any) -> ColumnElement[bool]
             application.status == DriverApplicationStatus.REJECTED.value,
             and_(
                 application.status == DriverApplicationStatus.PENDING.value,
-                _part_missing_clause(driver_profile_id),
+                # The application's own column: the parts are matched to this
+                # application, whatever query the rule is used in.
+                _part_missing_clause(application.driver_profile_id),
             ),
         ),
     )
@@ -287,7 +305,18 @@ async def evidence_review_closed(session: AsyncSession, driver_profile_id: UUID)
     return bool(await session.scalar(select(evidence_review_closed_clause(driver_profile_id))))
 
 
-async def require_evidence_review_open(session: AsyncSession, driver_profile_id: UUID) -> None:
+async def require_evidence_review_open(
+    session: AsyncSession, driver_profile_id: UUID, *, lock: bool = False
+) -> None:
+    """Refuse staff the evidence while the rule keeps it closed. A write that does not
+    hold the application yet passes `lock`, before it locks anything else, so the
+    application cannot be turned down in between."""
+    if lock:
+        await session.execute(
+            select(DriverApplication.id)
+            .where(DriverApplication.driver_profile_id == driver_profile_id)
+            .with_for_update()
+        )
     if await evidence_review_closed(session, driver_profile_id):
         raise AppError(
             "APPLICATION_INCOMPLETE",
@@ -334,7 +363,7 @@ async def _details_correction(session: AsyncSession, submission: DriverKycSubmis
         .limit(1)
     )
     if submission.status == KycSubmissionStatus.REJECTED.value:
-        return applicant_reason(decision.reason_code if decision else None)
+        return applicant_reason(decision)
     outcomes = document_outcomes(
         decision, decision.document_reviews if decision else {}, await database_clock(session)
     )
@@ -367,7 +396,7 @@ async def _car_correction(session: AsyncSession, application: DriverApplication)
         latest = latest or submission
     if latest is not None and latest.status == KycSubmissionStatus.REJECTED.value:
         decision = await _latest_decision(session, latest.id, lock=False)
-        return applicant_reason(decision.reason_code if decision else None)
+        return applicant_reason(decision)
     return REASONS["expired_evidence"]
 
 

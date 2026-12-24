@@ -36,6 +36,7 @@ import { driverActions, type DriverAction } from "@/lib/staff/record-actions";
 import { readDriver } from "../../entity-reads";
 import { deductAction, processTripAction } from "../../payouts/actions";
 import { offerJobAction } from "../../assignments/actions";
+import { ReviewClosed } from "../../compliance/review-closed";
 import { JobCancelDialog } from "../../assignments/job-cancel-dialog";
 import { BankCheckFields } from "./bank-check-fields";
 import { OfferFields } from "../../assignments/offer-fields";
@@ -431,7 +432,11 @@ export default async function DriverPage({
       {tab === "overview" ? (
         <Overview driver={driver} api={api} canComplaints={access.can("complaints.handle")} />
       ) : tab === "documents" ? (
-        <DocumentsTab documents={documents} retry={here} />
+        <DocumentsTab
+          documents={documents}
+          turnedDown={driver.onboarding_status === "rejected"}
+          retry={here}
+        />
       ) : tab === "cars" ? (
         <CarsTab
           api={api}
@@ -592,8 +597,17 @@ async function Overview({
   );
 }
 
-function DocumentsTab({ documents, retry }: { documents: Documents | undefined; retry: string }) {
+function DocumentsTab({
+  documents,
+  turnedDown,
+  retry,
+}: {
+  documents: Documents | undefined;
+  turnedDown: boolean;
+  retry: string;
+}) {
   if (!documents) return <Unavailable retryHref={retry} />;
+  if (!documents.review_open) return <ReviewClosed turnedDown={turnedDown} />;
   const person = documents.person_payee;
   const cars = documents.vehicles ?? [];
   return (

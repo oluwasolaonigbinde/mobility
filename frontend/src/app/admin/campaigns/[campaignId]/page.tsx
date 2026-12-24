@@ -822,6 +822,9 @@ async function Matching({
           ) : null}
         </div>
       </form>
+      <p className="staff-sub px-4 pb-2 sm:px-6">
+        Drivers who usually drive near the campaign come first, then those with fewer jobs now.
+      </p>
       {!page ? (
         <Unavailable retryHref={href(offset)} />
       ) : (

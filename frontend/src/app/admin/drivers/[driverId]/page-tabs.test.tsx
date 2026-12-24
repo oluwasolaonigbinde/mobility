@@ -280,6 +280,24 @@ it("shows each identity document's state and why changes were asked", async () =
   ).toBeVisible();
 });
 
+it.each([
+  ["pending", "The driver has not sent everything yet."],
+  ["rejected", "This application was not approved."],
+])("keeps the documents of a %s application closed", async (onboarding_status, words) => {
+  setup([], {
+    onboarding_status,
+    stage: onboarding_status === "pending" ? "applied" : "not_approved",
+  });
+  mocks.routes["/api/v1/admin/drivers/{driver_profile_id}/documents"] = {
+    review_open: false,
+    person_payee: { status: "pending_review" },
+    vehicles: [],
+  };
+  await page({ tab: "documents" });
+  expect(screen.getByText(words)).toBeVisible();
+  expect(screen.queryByRole("region", { name: "Identity" })).toBeNull();
+});
+
 it("shows each car's documents: approved until a day, or why changes were asked", async () => {
   setup();
   mocks.routes["/api/v1/admin/drivers/{driver_profile_id}/documents"] = {
