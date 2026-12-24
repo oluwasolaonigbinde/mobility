@@ -1,5 +1,6 @@
 """REQ-311 fixed-cell attack and closure regressions."""
 
+from collections import Counter
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from types import SimpleNamespace as NS
@@ -55,7 +56,7 @@ def test_fixed_day_outputs():
     days = campaign_daily_series(cohort, start_day=DAY, end_day=DAY + timedelta(days=1), now=NOW)
     totals = released_totals(days)
     assert totals["distance_m"] == Decimal(303)
-    assert totals["trip_count"] == 3
+    assert totals["trip_count"] == totals["trips_checked"] == 3
     assert totals["average_cars_per_day"] == 3
     assert "cars_driven" not in totals
     assert days[1].status == "not_enough_cars"
@@ -73,6 +74,20 @@ def test_insufficient_data_is_final():
         row.status = "insufficient_data"
     row = series(cohort)[0]
     assert row.status == "released" and row.distance_m == 0
+    # Trips that failed on a day with no passing trip stay unsaid (REQ-414).
+    assert row.trips_checked == row.trip_count == 0
+
+
+@pytest.mark.parametrize("cars,expected", [(3, (3 + 1 + 2, 3)), (2, (None, None)), (0, (0, 0))])
+def test_trips_checked_counts_every_ended_trip_only_beside_passing_ones(cars, expected):
+    unmeasured = fixture(1)
+    unmeasured.analytics[0].status = "insufficient_data"
+    passing = fixture(cars)
+    cohort = ReportCohort(
+        passing.trips + unmeasured.trips, passing.analytics + unmeasured.analytics, (), ()
+    )
+    row = series(cohort, confirmed_trips=Counter({DAY: 2, DAY + timedelta(days=1): 9}))[0]
+    assert (row.trips_checked, row.trip_count) == expected
 
 
 @pytest.mark.parametrize(
@@ -495,7 +510,7 @@ def test_fresh_seed_money_and_exports(postgis_db_sessionmaker, settings, monkeyp
         (root / "seed-snapshot.json").write_text(json.dumps(snapshot, default=str, indent=2))
 
 
-async def _flag_trip(session, trip, status):
+async def _flag_trip(session, trip, status, flag_type="route_replay"):
     from sqlalchemy import select
 
     from app.models.trip_analytics import FraudFlag, TripAnalytics
@@ -510,7 +525,7 @@ async def _flag_trip(session, trip, status):
         campaign_id=trip.campaign_id,
         driver_profile_id=trip.driver_profile_id,
         vehicle_id=trip.vehicle_id,
-        flag_type="route_replay",
+        flag_type=flag_type,
         severity="high",
         status=status,
         description="Synthetic flag",
@@ -580,11 +595,11 @@ def test_confirmed_flag_leaves_only_its_trip_out(db_sessionmaker, settings, cars
             day = await read()
             if cars == 4:
                 assert day.status == "released"
-                assert (day.vehicle_count, day.trip_count) == (3, 3)
+                assert (day.vehicle_count, day.trip_count, day.trips_checked) == (3, 3, 4)
                 assert day.distance_m == 3000
                 assert day.estimated_impressions == 75
             else:
-                assert day.status == "not_enough_cars"
+                assert day.status == "not_enough_cars" and day.trips_checked is None
             await _flag_trip(session, trips[1], "open")
             assert (await read()).status == "not_ready"
 

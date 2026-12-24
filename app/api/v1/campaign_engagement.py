@@ -13,14 +13,8 @@ from app.api.v1.dependencies import AdvertiserUserDependency, SessionDependency,
 from app.core.errors import AppError
 from app.core.qr_privacy import install_scan_privacy
 from app.core.qr_rate_limit import QRRateLimiter
-from app.schemas.campaign_engagement import (
-    ArtworkLinkRead,
-    ArtworkLinkWrite,
-    CampaignScansRead,
-    LivePositionsRead,
-)
+from app.schemas.campaign_engagement import ArtworkLinkRead, ArtworkLinkWrite, LivePositionsRead
 from app.services.campaign_engagement import (
-    campaign_scans,
     read_artwork_link,
     save_artwork_link,
     stored_destination,
@@ -140,17 +134,6 @@ async def download_qr(
             "X-Content-Type-Options": "nosniff",
         },
     )
-
-
-@router.get("/advertiser/campaigns/{campaign_id}/qr-scans", response_model=CampaignScansRead)
-async def get_campaign_scans(
-    campaign_id: UUID,
-    current_user: AdvertiserUserDependency,
-    session: SessionDependency,
-    response: Response,
-):
-    response.headers.update(PRIVATE_HEADERS)
-    return await campaign_scans(session, user_id=current_user.id, campaign_id=campaign_id)
 
 
 @router.get("/advertiser/campaigns/{campaign_id}/live-positions", response_model=LivePositionsRead)

@@ -865,6 +865,202 @@
         "title": "AdminCampaignRecordRead",
         "type": "object"
       },
+      "AdminCreativeListResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AdminCreativeRead"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "AdminCreativeListResponse",
+        "type": "object"
+      },
+      "AdminCreativeRead": {
+        "properties": {
+          "asset_source": {
+            "enum": [
+              "managed_file",
+              "legacy_url"
+            ],
+            "title": "Asset Source",
+            "type": "string"
+          },
+          "asset_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Asset Url"
+          },
+          "campaign_id": {
+            "format": "uuid",
+            "title": "Campaign Id",
+            "type": "string"
+          },
+          "checksum": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Checksum"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "creative_type": {
+            "$ref": "#/components/schemas/CreativeType"
+          },
+          "duration_seconds": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration Seconds"
+          },
+          "height_px": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Height Px"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "metadata": {
+            "additionalProperties": true,
+            "title": "Metadata",
+            "type": "object"
+          },
+          "mime_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mime Type"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "placement": {
+            "$ref": "#/components/schemas/CreativePlacement"
+          },
+          "qr_scans": {
+            "minimum": 0.0,
+            "title": "Qr Scans",
+            "type": "integer"
+          },
+          "scan_status": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FileScanStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "$ref": "#/components/schemas/CreativeStatus"
+          },
+          "stored_file_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stored File Id"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "width_px": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Width Px"
+          }
+        },
+        "required": [
+          "id",
+          "campaign_id",
+          "name",
+          "creative_type",
+          "placement",
+          "stored_file_id",
+          "asset_source",
+          "scan_status",
+          "asset_url",
+          "mime_type",
+          "width_px",
+          "height_px",
+          "duration_seconds",
+          "checksum",
+          "status",
+          "created_at",
+          "updated_at",
+          "qr_scans"
+        ],
+        "title": "AdminCreativeRead",
+        "type": "object"
+      },
       "AdminCreativeReviewItem": {
         "properties": {
           "campaign_name": {
@@ -4556,17 +4752,8 @@
             "$ref": "#/components/schemas/VehicleType"
           },
           "year": {
-            "anyOf": [
-              {
-                "maximum": 2100.0,
-                "minimum": 1980.0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Year"
+            "title": "Year",
+            "type": "integer"
           }
         },
         "required": [
@@ -4575,6 +4762,7 @@
           "plate_number",
           "plate_country_code",
           "vehicle_type",
+          "year",
           "registration_file_id",
           "insurance_file_id",
           "vehicle_photo_file_id"
@@ -4637,13 +4825,6 @@
             "title": "Creative Id",
             "type": "string"
           },
-          "days": {
-            "items": {
-              "$ref": "#/components/schemas/ScanDayRead"
-            },
-            "title": "Days",
-            "type": "array"
-          },
           "destination": {
             "anyOf": [
               {
@@ -4654,11 +4835,6 @@
               }
             ],
             "title": "Destination"
-          },
-          "scans": {
-            "minimum": 0.0,
-            "title": "Scans",
-            "type": "integer"
           },
           "short_path": {
             "anyOf": [
@@ -4675,9 +4851,7 @@
         "required": [
           "creative_id",
           "destination",
-          "short_path",
-          "scans",
-          "days"
+          "short_path"
         ],
         "title": "ArtworkLinkRead",
         "type": "object"
@@ -8926,34 +9100,6 @@
         "title": "CampaignReviewReject",
         "type": "object"
       },
-      "CampaignScansRead": {
-        "properties": {
-          "campaign_id": {
-            "format": "uuid",
-            "title": "Campaign Id",
-            "type": "string"
-          },
-          "days": {
-            "items": {
-              "$ref": "#/components/schemas/ScanDayRead"
-            },
-            "title": "Days",
-            "type": "array"
-          },
-          "scans": {
-            "minimum": 0.0,
-            "title": "Scans",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "campaign_id",
-          "scans",
-          "days"
-        ],
-        "title": "CampaignScansRead",
-        "type": "object"
-      },
       "CampaignStatus": {
         "enum": [
           "draft",
@@ -11138,6 +11284,17 @@
             ],
             "title": "Trip Count"
           },
+          "trips_checked": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trips Checked"
+          },
           "vehicle_count": {
             "anyOf": [
               {
@@ -11154,6 +11311,7 @@
           "date",
           "distance_m",
           "vehicle_count",
+          "trips_checked",
           "trip_count",
           "driving_seconds",
           "estimated_impressions",
@@ -21179,26 +21337,6 @@
         "title": "ReportArtifactFormat",
         "type": "string"
       },
-      "ScanDayRead": {
-        "properties": {
-          "day": {
-            "format": "date",
-            "title": "Day",
-            "type": "string"
-          },
-          "scans": {
-            "minimum": 0.0,
-            "title": "Scans",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "day",
-          "scans"
-        ],
-        "title": "ScanDayRead",
-        "type": "object"
-      },
       "SensitiveRevealRequest": {
         "additionalProperties": false,
         "properties": {
@@ -23269,21 +23407,15 @@
             "$ref": "#/components/schemas/VehicleType"
           },
           "year": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Year"
+            "title": "Year",
+            "type": "integer"
           }
         },
         "required": [
           "plate_number",
           "plate_country_code",
-          "vehicle_type"
+          "vehicle_type",
+          "year"
         ],
         "title": "VehicleCreate",
         "type": "object"
@@ -27101,7 +27233,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/CreativeListResponse"
+                  "$ref": "#/components/schemas/AdminCreativeListResponse"
                 }
               }
             },
@@ -36310,54 +36442,6 @@
           }
         ],
         "summary": "Get Live Positions",
-        "tags": [
-          "Campaign engagement"
-        ]
-      }
-    },
-    "/api/v1/advertiser/campaigns/{campaign_id}/qr-scans": {
-      "get": {
-        "operationId": "get_campaign_scans_api_v1_advertiser_campaigns__campaign_id__qr_scans_get",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "campaign_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "title": "Campaign Id",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CampaignScansRead"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Request validation failed"
-          }
-        },
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ],
-        "summary": "Get Campaign Scans",
         "tags": [
           "Campaign engagement"
         ]

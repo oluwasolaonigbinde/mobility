@@ -10,6 +10,7 @@ import { getSessionToken } from "@/lib/auth/session";
 import { requireRole } from "@/lib/auth/current-user";
 import type { ActionResult } from "@/components/staff/action-dialog";
 import { formProblem } from "@/lib/api/form-problem";
+import { acceptedCarYear, CAR_YEAR_MESSAGE } from "@/lib/apply/car-year";
 
 function toState(error: unknown): { error: string } {
   if (error instanceof ApiError)
@@ -132,8 +133,6 @@ export async function editDriverAction(formData: FormData): Promise<ActionResult
   return { done: "Details saved" };
 }
 
-const YEAR = "Enter the year as four digits, from 1980.";
-
 const createVehicleSchema = z.object({
   user_id: z.string().uuid("Pick the driver"),
   plate_number: z
@@ -159,9 +158,8 @@ const createVehicleSchema = z.object({
     .transform((v) => (v === "" ? null : v)),
   year: z
     .string()
-    .trim()
-    .transform((v) => (v === "" ? null : Number(v)))
-    .pipe(z.number({ error: YEAR }).int(YEAR).min(1980, YEAR).max(2100, YEAR).nullable()),
+    .transform(acceptedCarYear)
+    .pipe(z.number({ error: CAR_YEAR_MESSAGE })),
   color: z
     .string()
     .trim()

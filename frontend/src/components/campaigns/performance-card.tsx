@@ -10,6 +10,8 @@ export function Trend({ value }: { value: number | null }) {
 export function PerformanceCard({
   estimatedViews,
   distance,
+  tripsChecked,
+  tripsPassed,
   cars,
   days,
   viewChange,
@@ -21,6 +23,8 @@ export function PerformanceCard({
 }: {
   estimatedViews: string | null;
   distance: string | null;
+  tripsChecked: number | null;
+  tripsPassed: number | null;
   /** Cars on the road now; left out for a campaign that has ended, which has none live. */
   cars?: number | null;
   days: PerformanceDay[] | null;
@@ -93,6 +97,10 @@ export function PerformanceCard({
         )}
       </dl>
       <p className="text-muted mt-3 text-xs">An estimate, not a count of people</p>
+      <p className="mt-3 text-sm">
+        Trips checked {formatCount(tripsChecked)} · Passed {formatCount(tripsPassed)}
+      </p>
+      <p className="text-muted text-xs">Every trip is checked before it counts.</p>
       {unavailable && (
         <p role="status" className="text-muted mt-3 text-sm">
           Some performance figures couldn&apos;t be loaded. Refresh to try again.

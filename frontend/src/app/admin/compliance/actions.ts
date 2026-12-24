@@ -10,6 +10,7 @@ import { ApiError } from "@/lib/api/errors";
 import { formProblem, STALE } from "@/lib/api/form-problem";
 import { publicActionError } from "@/lib/api/public-action-error";
 import type { components } from "@/lib/api/schema";
+import { CAR_YEAR_MESSAGE } from "@/lib/apply/car-year";
 import { getSessionToken } from "@/lib/auth/session";
 import { bankDisplayName } from "@/lib/driver/bank-name";
 
@@ -29,6 +30,7 @@ const REFUSALS: Record<string, string> = {
   VEHICLE_REVISION_STALE: STALE,
   VEHICLE_ALREADY_DECIDED: STALE,
   VEHICLE_CURRENT_EVIDENCE_MISMATCH: STALE,
+  VEHICLE_YEAR_NOT_ACCEPTED: CAR_YEAR_MESSAGE,
   VEHICLE_APPROVAL_FACTS_REQUIRED: "Enter an expiry date that has not passed.",
   INSTALLATION_EVIDENCE_ALREADY_REVIEWED: STALE,
   DOCUMENT_EXPIRY_INVALID: "An expiry date has already passed.",

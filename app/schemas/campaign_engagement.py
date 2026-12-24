@@ -1,6 +1,5 @@
 import ipaddress
 import re
-from datetime import date
 from urllib.parse import urlsplit, urlunsplit
 from uuid import UUID
 
@@ -47,23 +46,10 @@ class ArtworkLinkWrite(BaseModel):
         return validated_website(value)
 
 
-class ScanDayRead(BaseModel):
-    day: date
-    scans: int = Field(ge=0)
-
-
 class ArtworkLinkRead(BaseModel):
     creative_id: UUID
     destination: str | None
     short_path: str | None
-    scans: int = Field(ge=0)
-    days: list[ScanDayRead]
-
-
-class CampaignScansRead(BaseModel):
-    campaign_id: UUID
-    scans: int = Field(ge=0)
-    days: list[ScanDayRead]
 
 
 class AnonymousPosition(BaseModel):

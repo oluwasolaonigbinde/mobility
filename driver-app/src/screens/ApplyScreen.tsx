@@ -36,6 +36,9 @@ export function ApplyScreen() {
       <AppText variant="muted" style={styles.intro}>
         Tell us about yourself and your car. We’ll guide you through the checks.
       </AppText>
+      <AppText style={styles.intro}>
+        There is no waiting list. We accept you once your details, documents and car pass our checks. You are paid only once a campaign is running on your car.
+      </AppText>
       <TextLink
         title="Already have a driver account? Sign in"
         onPress={() => navigation.navigate("SignIn")}

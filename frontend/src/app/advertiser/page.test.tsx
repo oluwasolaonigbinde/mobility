@@ -172,6 +172,8 @@ it("sums daily performance across exactly the included set and keeps currencies 
             date: `2026-10-${String(i + 6).padStart(2, "0")}`,
             estimated_impressions: i < 7 ? "10" : "20",
             distance_m: i < 7 ? "1000" : "2000",
+            trips_checked: 5,
+            trip_count: 4,
             status: "released" as const,
           })),
         },
@@ -180,6 +182,7 @@ it("sums daily performance across exactly the included set and keeps currencies 
   });
   render(await Home());
   expect(figures()).toHaveTextContent("Campaign performance280↑ 100%");
+  expect(screen.getAllByText("Trips checked 35 · Passed 28")).toHaveLength(2);
   expect(figures()).toHaveTextContent("left of ₦1,000");
   expect(figures()).toHaveTextContent("left of US$2,000");
 });
@@ -197,6 +200,8 @@ it("does not add a fallback campaign to Home views or its percent", async () => 
             date: `2026-10-${String(i + 6).padStart(2, "0")}`,
             estimated_impressions: id === "two" && i === 13 ? null : i < 7 ? "10" : "20",
             distance_m: "1000",
+            trips_checked: 5,
+            trip_count: 4,
             status: "released" as const,
           })),
         },

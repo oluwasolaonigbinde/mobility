@@ -1,5 +1,5 @@
 import asyncio
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from unittest.mock import AsyncMock
 from uuid import uuid4
 
@@ -57,7 +57,11 @@ def test_one_link_per_artwork_stable_code_and_stored_destination_only(
     db_client, db_sessionmaker, qr_graph
 ):
     empty = db_client.get(qr_graph["path"] + "/website", headers=qr_graph["headers"]).json()
-    assert empty["destination"] is None and empty["scans"] == 0
+    assert empty == {
+        "creative_id": str(qr_graph["creative"].id),
+        "destination": None,
+        "short_path": None,
+    }
     first = save(db_client, qr_graph)
     assert first.status_code == 200
     data = first.json()
@@ -83,16 +87,11 @@ def test_one_link_per_artwork_stable_code_and_stored_destination_only(
         == "https://example.org/new"
     )
     assert db_client.head(f"/api/v1/qr/{code}", follow_redirects=False).status_code == 302
-    result = db_client.get(qr_graph["path"] + "/website", headers=qr_graph["headers"]).json()
-    assert result["scans"] == 2 and result["days"] == [{"day": "2026-10-21", "scans": 2}]
-    scans = db_client.get(
-        f"/api/v1/advertiser/campaigns/{qr_graph['campaign'].id}/qr-scans",
-        headers=qr_graph["headers"],
-    ).json()
-    assert scans["scans"] == 2
 
-    async def audit():
+    async def stored():
         async with db_sessionmaker() as session:
+            days = (await session.scalars(select(ArtworkScanDay))).all()
+            assert [(row.day.isoformat(), row.scans) for row in days] == [("2026-10-21", 2)]
             events = (
                 await session.scalars(
                     select(AuditEvent).where(AuditEvent.action == "creative.website_updated")
@@ -105,7 +104,51 @@ def test_one_link_per_artwork_stable_code_and_stored_destination_only(
                 for event in events
             )
 
-    asyncio.run(audit())
+    asyncio.run(stored())
+
+
+def test_scan_totals_reach_staff_per_artwork_and_never_the_advertiser(
+    db_client, db_sessionmaker, qr_graph
+):
+    """REQ-407: staff see one total per artwork; no advertiser response holds one."""
+    unlinked = create_test_campaign_creative(
+        db_sessionmaker,
+        campaign_id=qr_graph["campaign"].id,
+        name="Rear windscreen and both back doors, Harmattan season edition " * 3,
+    )
+    website = save(db_client, qr_graph)
+
+    async def scan_on_two_days():
+        async with db_sessionmaker() as session:
+            session.add_all(
+                ArtworkScanDay(creative_id=qr_graph["creative"].id, day=date(2026, 10, d), scans=n)
+                for d, n in ((19, 1200), (20, 34))
+            )
+            await session.commit()
+
+    asyncio.run(scan_on_two_days())
+    campaign = qr_graph["campaign"].id
+    staff = create_test_user(db_sessionmaker, email="qr-staff@example.com", password=PASSWORD)
+    page = db_client.get(
+        f"/api/v1/admin/campaigns/{campaign}/creatives",
+        headers=auth_headers(db_client, staff.email, PASSWORD),
+    )
+    assert page.status_code == 200, page.text
+    assert {row["id"]: row["qr_scans"] for row in page.json()["items"]} == {
+        str(qr_graph["creative"].id): 1234,
+        str(unlinked.id): 0,
+    }
+    root = f"/api/v1/advertiser/campaigns/{campaign}"
+    owned = [
+        website,
+        db_client.get(qr_graph["path"] + "/website", headers=qr_graph["headers"]),
+        db_client.get(qr_graph["path"], headers=qr_graph["headers"]),
+        db_client.get(f"{root}/creatives", headers=qr_graph["headers"]),
+    ]
+    for response in owned:
+        assert response.status_code == 200, response.text
+        assert "scans" not in response.text and "1234" not in response.text
+    assert db_client.get(f"{root}/qr-scans", headers=qr_graph["headers"]).status_code == 404
 
 
 @pytest.mark.parametrize(
@@ -129,7 +172,7 @@ def test_invalid_links_do_not_overwrite_valid_destination(db_client, qr_graph, d
 
 
 def test_download_encodes_cardvert_short_url_and_never_counts_as_scan(
-    db_client, qr_graph, monkeypatch
+    db_client, db_sessionmaker, qr_graph, monkeypatch
 ):
     from app.api.v1 import campaign_engagement as api
 
@@ -150,10 +193,12 @@ def test_download_encodes_cardvert_short_url_and_never_counts_as_scan(
     assert response.headers["content-type"].startswith("image/svg+xml")
     assert "attachment" in response.headers["content-disposition"]
     assert encoded == ["http://localhost:3220" + data["short_path"]]
-    assert (
-        db_client.get(qr_graph["path"] + "/website", headers=qr_graph["headers"]).json()["scans"]
-        == 0
-    )
+
+    async def scan_days():
+        async with db_sessionmaker() as session:
+            return list(await session.scalars(select(ArtworkScanDay)))
+
+    assert asyncio.run(scan_days()) == []
 
 
 @pytest.mark.parametrize(

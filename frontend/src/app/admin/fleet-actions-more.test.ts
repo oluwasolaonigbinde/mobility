@@ -21,7 +21,13 @@ function form(values: Record<string, string>) {
 }
 
 const car = (extra: Record<string, string> = {}) =>
-  form({ user_id: USER, plate_number: " kja-123 ", plate_country_code: "ng", ...extra });
+  form({
+    user_id: USER,
+    plate_number: " kja-123 ",
+    plate_country_code: "ng",
+    year: "2018",
+    ...extra,
+  });
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -50,8 +56,9 @@ it("adds an active car with empty details left out, and names it", async () => {
 });
 
 it.each([
-  [{ year: "1975" }, "Enter the year as four digits, from 1980."],
-  [{ year: "twenty" }, "Enter the year as four digits, from 1980."],
+  [{ year: "" }, "Cardvert accepts cars from 2010 or newer."],
+  [{ year: "2009" }, "Cardvert accepts cars from 2010 or newer."],
+  [{ year: "twenty" }, "Cardvert accepts cars from 2010 or newer."],
   [{ plate_number: "K" }, "Enter the plate number."],
   [{ make: "x".repeat(81) }, "Keep the make under 80 characters."],
   [{ plate_country_code: "NGA" }, "Enter a two-letter country code, e.g. NG for Nigeria."],
@@ -60,6 +67,11 @@ it.each([
 ])("asks for a usable car detail before writing (%o)", async (extra, error) => {
   expect(await addCarAction(car(extra))).toEqual({ error });
   expect(mocks.post).not.toHaveBeenCalled();
+});
+
+it("adds a 2010 car", async () => {
+  expect(await addCarAction(car({ year: "2010" }))).toEqual({ done: "kja-123 added" });
+  expect(mocks.post.mock.calls[0]![1].body.year).toBe(2010);
 });
 
 it("words a server refusal and a failed request when adding a car", async () => {

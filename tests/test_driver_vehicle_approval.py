@@ -220,7 +220,9 @@ def _decision_path(driver_profile_id, vehicle_id, submission_id) -> str:
     )
 
 
-def _approve_vehicle(db_client, db_sessionmaker, *, application, admin, submitted, files):
+def _approve_vehicle(
+    db_client, db_sessionmaker, *, application, admin, submitted, files, status_code=200
+):
     _review_files(
         db_client,
         db_sessionmaker,
@@ -245,7 +247,7 @@ def _approve_vehicle(db_client, db_sessionmaker, *, application, admin, submitte
             "valid_until": "2099-01-01T00:00:00Z",
         },
     )
-    assert response.status_code == 200, response.text
+    assert response.status_code == status_code, response.text
     return response.json()
 
 
@@ -406,6 +408,61 @@ def test_complete_approval_terminalizes_application_and_revokes_access(
     assert invalid_mutation.json()["error"]["code"] == "ONBOARDING_ACCESS_INVALID"
     assert queue.json()["total"] == 0
     assert terminal_audits == 1
+
+
+def test_only_cars_from_2010_are_submitted_and_approved(
+    db_client, db_sessionmaker, settings
+) -> None:
+    token, application, admin = _approved_applicant(
+        db_client, db_sessionmaker, settings, suffix="car-year"
+    )
+    files = _seed_vehicle_files(db_sessionmaker, application=application, suffix="car-year")
+    path = "/api/v1/auth/driver-onboarding/vehicle"
+    yearless = _vehicle_payload(token, files)
+    del yearless["year"]
+    for payload in (
+        yearless,
+        _vehicle_payload(token, files, year=None),
+        _vehicle_payload(token, files, year=2009),
+        _vehicle_payload(token, files, year=2100),
+    ):
+        refused = db_client.post(path, json=payload)
+        assert refused.status_code == 422, refused.text
+        assert refused.json()["error"]["code"] == "VALIDATION_ERROR"
+    submitted = db_client.post(
+        path, json=_vehicle_payload(token, files, year=2010, make=None, model=None, color=None)
+    )
+    assert submitted.status_code == 201, submitted.text
+    vehicle_id = UUID(submitted.json()["vehicle_id"])
+    submission_id = UUID(submitted.json()["submission_id"])
+
+    async def record_year(year: int | None) -> None:
+        async with db_sessionmaker() as session:
+            vehicle = await session.get(Vehicle, vehicle_id)
+            submission = await session.get(VehicleEvidenceSubmission, submission_id)
+            assert vehicle is not None and submission is not None
+            vehicle.year = submission.year_snapshot = year
+            await session.commit()
+
+    def approve(status_code: int):
+        return _approve_vehicle(
+            db_client,
+            db_sessionmaker,
+            application=application,
+            admin=admin,
+            submitted=submitted.json(),
+            files=files,
+            status_code=status_code,
+        )
+
+    # A car recorded before the rule: the old or missing year is refused at approval.
+    for recorded in (2009, None):
+        asyncio.run(record_year(recorded))
+        error = approve(409)["error"]
+        assert error["code"] == "VEHICLE_YEAR_NOT_ACCEPTED"
+        assert error["message"] == "Cardvert accepts cars from 2010 or newer."
+    asyncio.run(record_year(2010))
+    assert approve(200)["status"] == "approved"
 
 
 def test_vehicle_approval_denies_cross_owner_and_self_approval(

@@ -11,14 +11,12 @@ export function ArtworkWebsite({
   destination,
   linked,
   canWrite,
-  scans,
 }: {
   campaignId: string;
   creativeId: string;
   destination: string | null;
   linked: boolean;
   canWrite: boolean;
-  scans: number;
 }) {
   const [state, action, pending] = useActionState(saveArtworkWebsite, {} as WebsiteState);
   const id = useId();
@@ -96,8 +94,6 @@ export function ArtworkWebsite({
             <a href={`${qr}?download=1`} download className="brand-secondary">
               Download QR code
             </a>
-            <p className="text-muted mt-3 text-sm">QR scans: {scans.toLocaleString("en-NG")}</p>
-            <p className="text-muted mt-1 text-xs">Daily scan totals, without personal data.</p>
           </div>
         </div>
       ) : null}

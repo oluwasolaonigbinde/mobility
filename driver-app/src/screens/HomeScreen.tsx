@@ -199,6 +199,7 @@ function HomeContent({
                 ? "Add the city you drive in so Terrax Media can find a job for you."
                 : "You’re all set. We’ll message you when a job is ready."}
             </AppText>
+            <AppText style={styles.waiting}>You are paid only once a campaign is running on your car.</AppText>
             <View style={styles.done}>
               {work.journey.steps
                 .filter(

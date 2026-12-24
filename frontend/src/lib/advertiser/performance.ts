@@ -6,14 +6,18 @@ export type PerformanceDay = {
   date: string;
   distance_m: string | null;
   estimated_impressions: string | null;
+  trips_checked: number | null;
+  trip_count: number | null;
   status: "released" | "not_ready" | "not_enough_cars";
 };
 type Campaign = { start_at: string | null; end_at: string | null; status: string };
 const DAY = 86400000;
 const valid = (v: unknown): v is string =>
   typeof v === "string" && /^\d+(\.\d+)?$/.test(v) && Number.isFinite(Number(v));
-const sum = (days: PerformanceDay[], field: "estimated_impressions" | "distance_m") =>
-  days.reduce((n, d) => n + Number(d[field]), 0);
+const sum = (
+  days: PerformanceDay[],
+  field: "estimated_impressions" | "distance_m" | "trips_checked" | "trip_count",
+) => days.reduce((n, d) => n + Number(d[field]), 0);
 export function performanceWindow(c: Campaign, now: Date) {
   const today = Number.isFinite(now.getTime()) ? nigeriaDay(now.toISOString()) : null;
   const first = c.start_at ? nigeriaDay(c.start_at) : null;
@@ -67,6 +71,8 @@ export function summarizePerformance(c: Campaign, rows: PerformanceDay[] | null,
   return {
     estimatedViews: fallback || empty ? null : String(sum(latest, "estimated_impressions")),
     distance: fallback || empty ? null : String(sum(latest, "distance_m")),
+    tripsChecked: fallback || empty ? null : sum(latest, "trips_checked"),
+    tripsPassed: fallback || empty ? null : sum(latest, "trip_count"),
     viewChange: percent("estimated_impressions"),
     distanceChange: percent("distance_m"),
     priorViews:

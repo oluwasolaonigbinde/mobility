@@ -299,6 +299,7 @@ describe("refusals", () => {
   it.each([
     ["VEHICLE_DOCUMENT_EXPIRY_REQUIRED", "Enter an expiry date that has not passed."],
     ["VEHICLE_APPROVAL_FACTS_REQUIRED", "Enter an expiry date that has not passed."],
+    ["VEHICLE_YEAR_NOT_ACCEPTED", "Cardvert accepts cars from 2010 or newer."],
   ])("words %s on a car", async (code, error) => {
     refuse(code);
     expect(await decideCarAction(car({ intent: "approve" }))).toEqual({ error });

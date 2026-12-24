@@ -2677,23 +2677,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/advertiser/campaigns/{campaign_id}/qr-scans": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Get Campaign Scans */
-        get: operations["get_campaign_scans_api_v1_advertiser_campaigns__campaign_id__qr_scans_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/advertiser/campaigns/{campaign_id}/quote-request": {
         parameters: {
             query?: never;
@@ -4820,6 +4803,71 @@ export interface components {
              */
             updated_at: string;
         };
+        /** AdminCreativeListResponse */
+        AdminCreativeListResponse: {
+            /** Items */
+            items: components["schemas"]["AdminCreativeRead"][];
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+            /** Total */
+            total: number;
+        };
+        /** AdminCreativeRead */
+        AdminCreativeRead: {
+            /**
+             * Asset Source
+             * @enum {string}
+             */
+            asset_source: "managed_file" | "legacy_url";
+            /** Asset Url */
+            asset_url: string | null;
+            /**
+             * Campaign Id
+             * Format: uuid
+             */
+            campaign_id: string;
+            /** Checksum */
+            checksum: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            creative_type: components["schemas"]["CreativeType"];
+            /** Duration Seconds */
+            duration_seconds: number | null;
+            /** Height Px */
+            height_px: number | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Metadata */
+            metadata?: {
+                [key: string]: unknown;
+            };
+            /** Mime Type */
+            mime_type: string | null;
+            /** Name */
+            name: string;
+            placement: components["schemas"]["CreativePlacement"];
+            /** Qr Scans */
+            qr_scans: number;
+            scan_status: components["schemas"]["FileScanStatus"] | null;
+            status: components["schemas"]["CreativeStatus"];
+            /** Stored File Id */
+            stored_file_id: string | null;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Width Px */
+            width_px: number | null;
+        };
         /** AdminCreativeReviewItem */
         AdminCreativeReviewItem: {
             /** Campaign Name */
@@ -6190,7 +6238,7 @@ export interface components {
             vehicle_photo_file_id: string;
             vehicle_type: components["schemas"]["VehicleType"];
             /** Year */
-            year?: number | null;
+            year: number;
         };
         /** ApplicationContinuationRead */
         ApplicationContinuationRead: {
@@ -6219,12 +6267,8 @@ export interface components {
              * Format: uuid
              */
             creative_id: string;
-            /** Days */
-            days: components["schemas"]["ScanDayRead"][];
             /** Destination */
             destination: string | null;
-            /** Scans */
-            scans: number;
             /** Short Path */
             short_path: string | null;
         };
@@ -7827,18 +7871,6 @@ export interface components {
             /** Reason */
             reason: string;
         };
-        /** CampaignScansRead */
-        CampaignScansRead: {
-            /**
-             * Campaign Id
-             * Format: uuid
-             */
-            campaign_id: string;
-            /** Days */
-            days: components["schemas"]["ScanDayRead"][];
-            /** Scans */
-            scans: number;
-        };
         /**
          * CampaignStatus
          * @enum {string}
@@ -8569,6 +8601,8 @@ export interface components {
             status: "released" | "not_ready" | "not_enough_cars";
             /** Trip Count */
             trip_count: number | null;
+            /** Trips Checked */
+            trips_checked: number | null;
             /** Vehicle Count */
             vehicle_count: number | null;
         };
@@ -12486,16 +12520,6 @@ export interface components {
          * @enum {string}
          */
         ReportArtifactFormat: "csv" | "pdf";
-        /** ScanDayRead */
-        ScanDayRead: {
-            /**
-             * Day
-             * Format: date
-             */
-            day: string;
-            /** Scans */
-            scans: number;
-        };
         /** SensitiveRevealRequest */
         SensitiveRevealRequest: {
             /** Purpose */
@@ -13263,7 +13287,7 @@ export interface components {
             status: components["schemas"]["VehicleStatus"];
             vehicle_type: components["schemas"]["VehicleType"];
             /** Year */
-            year?: number | null;
+            year: number;
         };
         /** VehicleCurrentJobRead */
         VehicleCurrentJobRead: {
@@ -14956,7 +14980,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["CreativeListResponse"];
+                    "application/json": components["schemas"]["AdminCreativeListResponse"];
                 };
             };
             /** @description Request validation failed */
@@ -19392,37 +19416,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LivePositionsRead"];
-                };
-            };
-            /** @description Request validation failed */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    get_campaign_scans_api_v1_advertiser_campaigns__campaign_id__qr_scans_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                campaign_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CampaignScansRead"];
                 };
             };
             /** @description Request validation failed */

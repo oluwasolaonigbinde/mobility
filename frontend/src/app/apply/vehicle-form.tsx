@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { FilePicker } from "@/components/ui/file-picker";
 import { Panel } from "@/components/ui/panel";
+import { acceptedCarYear, CAR_YEAR_MESSAGE, MIN_CAR_YEAR } from "@/lib/apply/car-year";
 import { onboardingResponseJson, uploadOnboardingFile } from "@/lib/files/onboarding-upload";
 import { CarChooser } from "./car-chooser";
 import { useUploadStates } from "./upload-states";
@@ -66,6 +67,8 @@ export function VehicleForm({
     try {
       if (cars.length && !form.has("vehicle_id"))
         throw new Error("Choose the car you are updating.");
+      const year = acceptedCarYear(String(form.get("year") ?? ""));
+      if (year === null) throw new Error(CAR_YEAR_MESSAGE);
       const registration = (formElement.elements.namedItem("registration") as HTMLInputElement)
         .files?.[0];
       const insurance = (formElement.elements.namedItem("insurance") as HTMLInputElement)
@@ -124,7 +127,7 @@ export function VehicleForm({
           vehicle_type: "car",
           make: String(form.get("make") ?? "").trim() || null,
           model: String(form.get("model") ?? "").trim() || null,
-          year: Number(form.get("year")) || null,
+          year,
           color: String(form.get("color") ?? "").trim() || null,
           registration_file_id: registrationId,
           insurance_file_id: insuranceId,
@@ -170,7 +173,7 @@ export function VehicleForm({
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
           <Field label="Plate number" name="plate_number" required />
           <input type="hidden" name="plate_country_code" value="NG" />
-          <Field label="Year (optional)" name="year" type="number" min={1980} max={2100} />
+          <Field label="Year" name="year" type="number" min={MIN_CAR_YEAR} required />
           <Field label="Make (optional)" name="make" placeholder="Toyota" />
           <Field label="Model (optional)" name="model" placeholder="Corolla" />
           <Field label="Colour (optional)" name="color" />

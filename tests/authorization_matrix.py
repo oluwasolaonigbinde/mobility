@@ -296,6 +296,7 @@ def _schema_value(schema: dict[str, Any], root: dict[str, Any], *, field_name: s
         "sha256": "0" * 64,
         "verification_reference": "matrix-verification-reference-0001",
         "destination": "https://example.com/matrix",
+        "year": 2020,
     }
     if field_name in named_values:
         return named_values[field_name]

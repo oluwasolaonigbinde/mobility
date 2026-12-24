@@ -9,6 +9,7 @@ from app.models.kyc import KycReviewReason, KycSubmissionStatus, VehicleReviewRe
 from app.models.vehicle import VehicleType
 from app.schemas.campaigns import ensure_timezone_aware
 from app.schemas.stored_files import FileUploadCreate, PresignedPostRead
+from app.schemas.vehicles import validate_vehicle_year
 
 
 class PersonPayeeStageStatus(StrEnum):
@@ -174,11 +175,16 @@ class ApplicantVehicleSubmissionCreate(BaseModel):
     vehicle_type: VehicleType
     make: str | None = Field(default=None, max_length=128)
     model: str | None = Field(default=None, max_length=128)
-    year: int | None = Field(default=None, ge=1980, le=2100)
+    year: int
     color: str | None = Field(default=None, max_length=64)
     registration_file_id: UUID
     insurance_file_id: UUID
     vehicle_photo_file_id: UUID
+
+    @field_validator("year")
+    @classmethod
+    def year_is_accepted(cls, value: int) -> int:
+        return validate_vehicle_year(value)
 
 
 class VehicleStageRead(BaseModel):
