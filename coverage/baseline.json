@@ -6,12 +6,12 @@
   },
   "critical": {
     "backend": {
-      "branch_covered": 7314,
-      "branch_percent": 86.4539,
-      "branch_total": 8460,
-      "line_covered": 33673,
-      "line_percent": 95.6782,
-      "line_total": 35194,
+      "branch_covered": 7203,
+      "branch_percent": 86.5953,
+      "branch_total": 8318,
+      "line_covered": 33352,
+      "line_percent": 95.7016,
+      "line_total": 34850,
       "paths": [
         "app/__init__.py",
         "app/adapters/banks.py",
@@ -304,12 +304,12 @@
         "app/services/payouts/breakdown.py",
         "app/services/payouts/common.py",
         "app/services/payouts/corrections.py",
-        "app/services/payouts/daily.py",
         "app/services/payouts/engine.py",
         "app/services/payouts/evidence.py",
         "app/services/payouts/ledger.py",
         "app/services/payouts/read.py",
         "app/services/payouts/rules.py",
+        "app/services/payouts/weekly.py",
         "app/services/paystack_disbursements.py",
         "app/services/project_feedback.py",
         "app/services/provenance.py",
@@ -337,12 +337,12 @@
       ]
     },
     "frontend": {
-      "branch_covered": 10917,
-      "branch_percent": 89.4396,
-      "branch_total": 12206,
-      "line_covered": 10586,
-      "line_percent": 95.0611,
-      "line_total": 11136,
+      "branch_covered": 10829,
+      "branch_percent": 89.4885,
+      "branch_total": 12101,
+      "line_covered": 10540,
+      "line_percent": 95.1006,
+      "line_total": 11083,
       "paths": [
         "frontend/src/app/.well-known/assetlinks.json/route.ts",
         "frontend/src/app/admin/administration/access.ts",
@@ -742,7 +742,6 @@
         "frontend/src/lib/apply/car-year.ts",
         "frontend/src/lib/apply/continuation.ts",
         "frontend/src/lib/assignments/installation-views.ts",
-        "frontend/src/lib/assignments/offer-terms.ts",
         "frontend/src/lib/assignments/start-message.ts",
         "frontend/src/lib/auth/account-setup-rules.ts",
         "frontend/src/lib/auth/actions.ts",
@@ -795,6 +794,7 @@
         "frontend/src/lib/driver/profile-views.ts",
         "frontend/src/lib/driver/trip-earnings-loader.ts",
         "frontend/src/lib/driver/usual-areas.ts",
+        "frontend/src/lib/driver/weekly-pay.ts",
         "frontend/src/lib/env.ts",
         "frontend/src/lib/files/artwork-download.ts",
         "frontend/src/lib/files/creative-upload.ts",
@@ -850,33 +850,31 @@
       ]
     }
   },
-  "eligible_inventory_sha256": "67b43c0d4c9dcec20448d57792d12f12639a31a2ded69ab4bd1d4605c7db62d8",
+  "eligible_inventory_sha256": "16516dc4e498189a814408bae380d020d9c2f88d0a108e09cc8e0d2e41d4365c",
   "global": {
-    "branch_covered": 18231,
-    "branch_percent": 88.2174,
-    "branch_total": 20666,
-    "line_covered": 44259,
-    "line_percent": 95.5299,
-    "line_total": 46330
+    "branch_covered": 18032,
+    "branch_percent": 88.3099,
+    "branch_total": 20419,
+    "line_covered": 43892,
+    "line_percent": 95.5566,
+    "line_total": 45933
   },
   "policy_sha256": "1c1b119a95b4eb10cd3b3d060be7063f0ad319ac34c5f54de00997ffed15bf0d",
   "refresh": {
     "inventory_changes": {
       "added": [
-        "app/core/districts.py",
-        "app/services/near_districts.py",
-        "frontend/src/app/admin/compliance/review-closed.tsx",
-        "frontend/src/components/driver/usual-areas-field.tsx",
-        "frontend/src/lib/driver/usual-areas.ts"
+        "app/services/payouts/weekly.py",
+        "frontend/src/lib/driver/weekly-pay.ts"
       ],
       "removed": [
-        "frontend/src/app/apply/application-status.ts"
+        "app/services/payouts/daily.py",
+        "frontend/src/lib/assignments/offer-terms.ts"
       ]
     },
-    "previous_baseline_sha256": "f6f2fe73a4add33675026e942795b5e0edc06b1c1c839f400cdd5c3c7f22be20",
-    "reason": "REQ-405: district list, near districts and one application gate added"
+    "previous_baseline_sha256": "f027a999e6f1ade81dab60e7feb73add72732126ba023a9b8cf7185088b6cd17",
+    "reason": "REQ-408 weekly pay by hours adds and removes source files"
   },
-  "source_parent_sha": "68689fe8fbaac55671cf359cce33299cdd9c7654",
-  "source_sha256": "3e813c369d5f24f5a90c3c0e7bf7733840ec160c1d63615f56b893c81dfb62b5",
+  "source_parent_sha": "76512b9b91fc508467a249e5b4a0cabb54e3a124",
+  "source_sha256": "8ca933cc7a9cb94a42515989847bc07e03c9dec4674ec5c92699a9f4077b641e",
   "version": 3
 }
