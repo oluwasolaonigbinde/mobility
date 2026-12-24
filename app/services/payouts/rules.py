@@ -1,7 +1,6 @@
 """Payouts: rules domain operations."""
 
 from datetime import UTC, datetime
-from decimal import Decimal
 from uuid import UUID
 
 from sqlalchemy import func, select
@@ -17,17 +16,17 @@ from app.models.payout import (
     CampaignPayoutRuleStatus,
 )
 from app.schemas.payouts import (
-    CampaignPayoutV4RevisionCreate,
+    CampaignPayoutRevisionCreate,
 )
 from app.services.payout_eligibility import (
     D39_STOP_OVERLAY,
+    PAYOUT_V5,
 )
 from app.services.payout_rule_serialization import (
     acquire_campaign_terms_lock,
     database_clock,
 )
 from app.services.payouts.common import (
-    PAYOUT_V4,
     RULE_REVISION_UNIQUE_CONSTRAINTS,
     invalid_rule_revision,
     rule_not_found,
@@ -111,19 +110,19 @@ async def latest_payout_rule_revision(
     )
 
 
-async def publish_payout_v4_revision(
+async def publish_payout_revision(
     session: AsyncSession,
     *,
     campaign_id: UUID,
-    payload: CampaignPayoutV4RevisionCreate,
+    payload: CampaignPayoutRevisionCreate,
     actor_user_id: UUID,
 ) -> tuple[
     CampaignPayoutRuleRevision, CampaignPayoutRuleRevision | None, CampaignPayoutRule | None
 ]:
-    """Append one audited daily-rate (payout_v4, D39) revision.
+    """Append one audited weekly-amount (D230) revision.
 
-    A campaign without an active rule gets a rate-less payout_v4 rule in
-    the same transaction. Revisions serialize with acceptance under the campaign
+    A campaign without an active rule gets one in the same transaction.
+    Revisions serialize with acceptance under the campaign
     terms lock. The stop rule is fixed by the server.
     Returns (revision, previous, created_rule).
     """
@@ -137,11 +136,6 @@ async def publish_payout_v4_revision(
             CampaignPayoutRule.status == CampaignPayoutRuleStatus.ACTIVE.value,
         )
     )
-    if rule is not None and rule.formula_version != PAYOUT_V4:
-        raise invalid_rule_revision(
-            f"this campaign is governed by a {rule.formula_version} rule; a daily-rate"
-            " revision cannot extend it"
-        )
     latest = await latest_payout_rule_revision(session, campaign_id)
     if latest is not None and payload.effective_from <= _ensure_utc_aware(latest.effective_from):
         raise invalid_rule_revision(
@@ -156,7 +150,7 @@ async def publish_payout_v4_revision(
         rule = CampaignPayoutRule(
             campaign_id=campaign_id,
             created_by_user_id=actor_user_id,
-            formula_version=PAYOUT_V4,
+            formula_version=PAYOUT_V5,
             status=CampaignPayoutRuleStatus.ACTIVE.value,
             currency=validate_currency_code(campaign.currency),
             rule_metadata={},
@@ -171,15 +165,10 @@ async def publish_payout_v4_revision(
         payout_rule_id=rule.id,
         revision_number=(latest.revision_number + 1) if latest is not None else 1,
         effective_from=payload.effective_from,
-        daily_rate_naira=payload.daily_rate_naira,
-        daily_target_miles=payload.daily_target_miles,
-        shortfall_strategy="proportional",
-        deduction_per_mile_naira=None,
-        minimum_miles=Decimal("0"),
-        outside_area_weight=Decimal("0"),
+        weekly_amount_naira=payload.weekly_amount_naira,
         currency=rule.currency,
         eligibility_params=dict(D39_STOP_OVERLAY),
-        formula_version=PAYOUT_V4,
+        formula_version=PAYOUT_V5,
         reason=payload.reason,
         created_by_user_id=actor_user_id,
     )

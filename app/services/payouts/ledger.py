@@ -1,10 +1,13 @@
 """Payouts: ledger domain operations."""
 
 from collections.abc import Iterable
-from datetime import date, datetime
+from dataclasses import dataclass
+from datetime import date
+from decimal import Decimal
+from typing import Any
 from uuid import UUID
 
-from sqlalchemy import and_, func, or_, select
+from sqlalchemy import Select, exists, func, or_, select, tuple_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette import status
@@ -14,6 +17,7 @@ from app.db.integrity import is_expected_uniqueness_conflict
 from app.models.campaign import Campaign
 from app.models.driver import DriverProfile
 from app.models.payout import (
+    AssignmentRuleBinding,
     EarningsLedgerEntry,
     EarningsLedgerEntryStatus,
     EarningsLedgerEntryType,
@@ -23,13 +27,13 @@ from app.models.payout import (
     PayoutCorrectionOrderStatus,
 )
 from app.models.trip import TripSession
+from app.services.payout_eligibility import lagos_week_start
 from app.services.payouts.common import (
     LEDGER_ENTRY_CONSTRAINTS,
-    PAYOUT_V4,
-    _aware_utc,
-    lagos_day_utc_range,
     logger,
     merge_payout_metadata,
+    trip_touches_week,
+    week_amounts_differ,
 )
 
 
@@ -65,171 +69,171 @@ def latest_payout_calculation_ids(
     return select(ranked.c.calculation_id).where(ranked.c.recency_rank == 1)
 
 
-def _day_trip_overlap(lagos_days: list[date]):
-    clauses = []
-    for day in lagos_days:
-        day_start_utc, day_end_utc = lagos_day_utc_range(day)
-        clauses.append(
-            and_(
-                TripSession.started_at < day_end_utc,
-                func.coalesce(TripSession.ended_at, TripSession.started_at) >= day_start_utc,
+@dataclass(frozen=True)
+class TripPosition:
+    """A priced trip's paid time, distance and pay as they stand now."""
+
+    seconds_by_day: dict[str, int]
+    distance_m_by_day: dict[str, int]
+    amount_by_day: dict[str, Decimal]
+    eligible_seconds: int
+    excluded_seconds_by_reason: dict[str, int]
+    corrected: bool = False
+
+    @property
+    def weeks(self) -> set[date]:
+        return {_week_of(day) for day in self.seconds_by_day.keys() | self.amount_by_day.keys()}
+
+    def week_seconds(self, week: date) -> int:
+        return sum(seconds for day, seconds in self.seconds_by_day.items() if _week_of(day) == week)
+
+    def week_amount(self, week: date) -> Decimal:
+        return sum(
+            (amount for day, amount in self.amount_by_day.items() if _week_of(day) == week),
+            Decimal("0.00"),
+        )
+
+    def as_record(self) -> dict[str, Any]:
+        return {
+            "seconds_by_day": self.seconds_by_day,
+            "distance_m_by_day": self.distance_m_by_day,
+            "amount_by_day": {day: str(amount) for day, amount in self.amount_by_day.items()},
+            "eligible_seconds": self.eligible_seconds,
+            "excluded_seconds_by_reason": self.excluded_seconds_by_reason,
+        }
+
+
+def _week_of(day: str) -> date:
+    return lagos_week_start(date.fromisoformat(day))
+
+
+def _position_from_record(record: dict[str, Any], *, corrected: bool) -> TripPosition:
+    return TripPosition(
+        seconds_by_day=record["seconds_by_day"],
+        distance_m_by_day=record["distance_m_by_day"],
+        amount_by_day={day: Decimal(value) for day, value in record["amount_by_day"].items()},
+        eligible_seconds=record["eligible_seconds"],
+        excluded_seconds_by_reason=record["excluded_seconds_by_reason"],
+        corrected=corrected,
+    )
+
+
+async def trip_positions(
+    session: AsyncSession, calculations: Iterable[PayoutCalculation]
+) -> dict[UUID, TripPosition]:
+    """Each priced trip's position: the newest executed correction order that
+    recorded the trip, also when its pay did not change, else its calculation."""
+    calculations = list(calculations)
+    positions = {
+        calculation.trip_session_id: _position_from_record(
+            {
+                "seconds_by_day": calculation.payout_metadata["seconds_by_day"],
+                "distance_m_by_day": calculation.distance_m_by_day,
+                "amount_by_day": calculation.amount_by_day,
+                "eligible_seconds": calculation.eligible_seconds,
+                "excluded_seconds_by_reason": calculation.excluded_seconds_by_reason,
+            },
+            corrected=False,
+        )
+        for calculation in calculations
+    }
+    results = await session.scalars(
+        select(PayoutCorrectionOrder.execution_result)
+        .where(
+            PayoutCorrectionOrder.driver_profile_id.in_(
+                {calculation.driver_profile_id for calculation in calculations}
+            ),
+            PayoutCorrectionOrder.status == PayoutCorrectionOrderStatus.EXECUTED.value,
+        )
+        .order_by(PayoutCorrectionOrder.executed_at, PayoutCorrectionOrder.id)
+    )
+    for result in results:
+        assert result is not None  # Written with the executed status.
+        for record in result["trips"]:
+            trip_id = UUID(record["trip_session_id"])
+            if trip_id in positions:
+                positions[trip_id] = _position_from_record(record, corrected=True)
+    return positions
+
+
+def counted_calculations(
+    weeks: Iterable[date] | None = None,
+) -> Select[Any]:
+    """Calculations of trips (touching the weeks, when given), with the trip and its
+    job's weekly amount; a trip whose pay was voided counts nothing."""
+    voided = exists().where(
+        EarningsLedgerEntry.trip_session_id == PayoutCalculation.trip_session_id,
+        EarningsLedgerEntry.entry_type == EarningsLedgerEntryType.TRIP_PAYOUT.value,
+        EarningsLedgerEntry.status == EarningsLedgerEntryStatus.VOIDED.value,
+    )
+    counted = (
+        select(PayoutCalculation, TripSession, AssignmentRuleBinding.weekly_amount_naira)
+        .join(TripSession, TripSession.id == PayoutCalculation.trip_session_id)
+        .outerjoin(
+            AssignmentRuleBinding,
+            AssignmentRuleBinding.assignment_id == PayoutCalculation.assignment_id,
+        )
+        .where(~voided)
+    )
+    if weeks is not None:
+        counted = counted.where(or_(*(trip_touches_week(week) for week in weeks)))
+    return counted
+
+
+async def worked_days(
+    session: AsyncSession, entries: Iterable[EarningsLedgerEntry]
+) -> dict[UUID, dict[date, Decimal]]:
+    """Each entry's amount by the Lagos day it was worked for; no days where the
+    stored parts do not add up to the entry."""
+    entries = list(entries)
+    amounts = dict(
+        (
+            await session.execute(
+                select(PayoutCalculation.id, PayoutCalculation.amount_by_day).where(
+                    PayoutCalculation.id.in_({entry.payout_calculation_id for entry in entries})
+                )
             )
         )
-    return or_(*clauses)
-
-
-async def day_credited_distance_m(
-    session: AsyncSession,
-    *,
-    driver_profile_id: UUID,
-    campaign_id: UUID,
-    lagos_day: date,
-    exclude_trip_id: UUID,
-) -> int:
-    """Whole metres already credited to a driver/campaign/Lagos day (payout_v4).
-
-    Sums each earlier v4 calculation's stored per-day distance; the latest
-    non-voided recompute-day breakdown for that calculation supersedes it.
-    Trips whose trip_payout entry is
-    voided credit nothing. Callers hold that day's paycap advisory lock.
-    """
-    day_key = lagos_day.isoformat()
-    voided_trip_payout = (
-        select(EarningsLedgerEntry.id)
-        .where(
-            EarningsLedgerEntry.trip_session_id == PayoutCalculation.trip_session_id,
-            EarningsLedgerEntry.entry_type == EarningsLedgerEntryType.TRIP_PAYOUT.value,
-            EarningsLedgerEntry.status == EarningsLedgerEntryStatus.VOIDED.value,
-        )
-        .correlate(PayoutCalculation)
-        .exists()
+        .tuples()
+        .all()
     )
-    rows = await session.execute(
-        select(PayoutCalculation)
-        .join(TripSession, TripSession.id == PayoutCalculation.trip_session_id)
-        .where(
-            PayoutCalculation.driver_profile_id == driver_profile_id,
-            PayoutCalculation.campaign_id == campaign_id,
-            PayoutCalculation.formula_version == PAYOUT_V4,
-            PayoutCalculation.trip_session_id != exclude_trip_id,
-            _day_trip_overlap([lagos_day]),
-            ~voided_trip_payout,
+    result: dict[UUID, dict[date, Decimal]] = {}
+    for entry in entries:
+        if entry.payout_calculation_id is not None:
+            stored = amounts[entry.payout_calculation_id] or {}
+        elif "amount_by_day" in entry.ledger_metadata:  # A week correction.
+            stored = entry.ledger_metadata["amount_by_day"]
+        elif "lagos_day" in entry.ledger_metadata:  # A recorded deduction.
+            stored = {entry.ledger_metadata["lagos_day"]: entry.amount}
+        else:
+            stored = {}
+        days = {date.fromisoformat(day): Decimal(str(value)) for day, value in stored.items()}
+        result[entry.id] = days if sum(days.values(), Decimal(0)) == entry.amount else {}
+    return result
+
+
+async def paid_seconds_before(
+    session: AsyncSession, *, trip: TripSession, weeks: list[date], weekly_amount: Decimal
+) -> dict[date, int]:
+    """The driver's verified seconds in each week from trips before this one, on
+    every campaign. Callers hold the weeks' locks and have priced those trips."""
+    rows = (
+        await session.execute(
+            counted_calculations(weeks).where(
+                PayoutCalculation.driver_profile_id == trip.driver_profile_id,
+                tuple_(TripSession.started_at, TripSession.id) < (trip.started_at, trip.id),
+            )
         )
-        .order_by(PayoutCalculation.calculated_at, PayoutCalculation.id)
-    )
-    # Latest calculation per trip (write-once rows; one per trip in practice).
-    latest_by_trip = {calc.trip_session_id: calc for calc in rows.scalars().all()}
-    total = 0
-    for calculation in latest_by_trip.values():
-        by_day, _ = await latest_daily_rate_position(session, calculation)
-        total += int(by_day.get(day_key, 0) or 0)
-    return total
-
-
-async def latest_daily_rate_position(
-    session: AsyncSession,
-    calculation: PayoutCalculation,
-) -> tuple[dict, dict]:
-    """A payout_v4 trip's authoritative (distance_m_by_day, amount_by_day);
-    see `daily_rate_position_from` for the rule."""
-    entries = await session.execute(
-        select(EarningsLedgerEntry).where(
-            EarningsLedgerEntry.trip_session_id == calculation.trip_session_id,
-            EarningsLedgerEntry.status != EarningsLedgerEntryStatus.VOIDED.value,
-            EarningsLedgerEntry.entry_type.in_(
-                (
-                    EarningsLedgerEntryType.ADJUSTMENT.value,
-                    EarningsLedgerEntryType.REVERSAL.value,
-                )
-            ),
-        )
-    )
-    orders = await session.execute(
-        select(PayoutCorrectionOrder).where(
-            PayoutCorrectionOrder.campaign_id == calculation.campaign_id,
-            PayoutCorrectionOrder.status == PayoutCorrectionOrderStatus.EXECUTED.value,
-            PayoutCorrectionOrder.executed_at.is_not(None),
-        )
-    )
-    return daily_rate_position_from(calculation, entries.scalars().all(), orders.scalars().all())
-
-
-def daily_rate_position_from(
-    calculation: PayoutCalculation,
-    trip_entries: Iterable[EarningsLedgerEntry],
-    campaign_orders: Iterable[PayoutCorrectionOrder],
-) -> tuple[dict, dict]:
-    """A payout_v4 trip's authoritative (distance_m_by_day, amount_by_day).
-
-    The newest of: the write-once calculation, the latest non-voided
-    recompute-day ledger breakdown, and the latest executed correction order
-    that recorded this trip's position. Orders record the position even when
-    the money delta is zero (a flat stretch of D below the minimum or at the
-    target), so a re-measured distance is never lost for later arrivals.
-    `trip_entries` may hold any of the trip's entries and `campaign_orders`
-    any of the campaign's orders; only the ones the rule names count.
-    """
-    best_at: datetime | None = None
-    distance = dict(calculation.distance_m_by_day or {})
-    amount = dict(calculation.amount_by_day or {})
-    for entry in trip_entries:
-        if (
-            entry.trip_session_id != calculation.trip_session_id
-            or entry.status == EarningsLedgerEntryStatus.VOIDED.value
-            or entry.entry_type not in _RECOMPUTE_ENTRY_TYPES
-        ):
-            continue
-        metadata = entry.ledger_metadata or {}
-        breakdown = metadata.get("breakdown")
-        if (
-            metadata.get("recompute_day")
-            and metadata.get("payout_calculation_id") == str(calculation.id)
-            and metadata.get("formula_version") == PAYOUT_V4
-            and isinstance(breakdown, dict)
-            and isinstance(breakdown.get("distance_m_by_day"), dict)
-        ):
-            at = _aware_utc(entry.occurred_at)
-            if best_at is None or at > best_at:
-                best_at = at
-                distance = dict(breakdown["distance_m_by_day"])
-                amount = dict(breakdown.get("amount_by_day") or {})
-    for order in campaign_orders:
-        if (
-            order.campaign_id != calculation.campaign_id
-            or order.status != PayoutCorrectionOrderStatus.EXECUTED.value
-            or order.executed_at is None
-        ):
-            continue
-        at = _aware_utc(order.executed_at)
-        if best_at is not None and at <= best_at:
-            continue
-        recorded = _order_trip_position(order, calculation)
-        if recorded is not None:
-            best_at = at
-            distance, amount = recorded
-    return distance, amount
-
-
-_RECOMPUTE_ENTRY_TYPES = (
-    EarningsLedgerEntryType.ADJUSTMENT.value,
-    EarningsLedgerEntryType.REVERSAL.value,
-)
-
-
-def _order_trip_position(
-    order: PayoutCorrectionOrder, calculation: PayoutCalculation
-) -> tuple[dict, dict] | None:
-    """The last position an executed correction order recorded for this trip."""
-    found = None
-    for driver in (order.execution_result or {}).get("drivers", []):
-        for trip in driver.get("trips", []):
-            if (
-                trip.get("trip_session_id") == str(calculation.trip_session_id)
-                and trip.get("payout_calculation_id") == str(calculation.id)
-                and isinstance(trip.get("distance_m_by_day"), dict)
-            ):
-                found = (dict(trip["distance_m_by_day"]), dict(trip.get("amount_by_day") or {}))
-    return found
+    ).all()
+    positions = await trip_positions(session, (row[0] for row in rows))
+    before = dict.fromkeys(weeks, 0)
+    for calculation, _, amount in rows:
+        for week in weeks:
+            seconds = positions[calculation.trip_session_id].week_seconds(week)
+            if seconds and amount != weekly_amount:
+                raise week_amounts_differ()
+            before[week] += seconds
+    return before
 
 
 async def ledger_for_calculation(
@@ -286,7 +290,7 @@ async def ensure_ledger_entry(
         .where(
             DriverProfile.id == calculation.driver_profile_id,
         )
-        .with_for_update()
+        .with_for_update(key_share=True)
     )
     if profile is None:
         raise AppError(
@@ -367,23 +371,7 @@ async def repair_missing_ledger_entries(
     return repaired
 
 
-async def existing_payout_calculation(
-    session: AsyncSession,
-    *,
-    trip_id: UUID,
-    formula_version: str,
-    payout_rule_id: UUID,
-) -> PayoutCalculation | None:
-    return await session.scalar(
-        select(PayoutCalculation).where(
-            PayoutCalculation.trip_session_id == trip_id,
-            PayoutCalculation.formula_version == formula_version,
-            PayoutCalculation.payout_rule_id == payout_rule_id,
-        )
-    )
-
-
-async def existing_payout_calculation_for_trip_any_formula(
+async def calculation_for_trip(
     session: AsyncSession,
     *,
     trip_id: UUID,

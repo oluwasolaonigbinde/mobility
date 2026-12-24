@@ -45,9 +45,20 @@ class Repo:
 
     def git(self, *args: str) -> str:
         return subprocess.run(
-            ["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid",
-             "-c", "commit.gpgsign=false", *args],
-            cwd=self.path, capture_output=True, text=True, check=True,
+            [
+                "git",
+                "-c",
+                "user.name=t",
+                "-c",
+                "user.email=t@example.invalid",
+                "-c",
+                "commit.gpgsign=false",
+                *args,
+            ],
+            cwd=self.path,
+            capture_output=True,
+            text=True,
+            check=True,
         ).stdout.strip()
 
     def write(self, relative: str, text: str) -> None:
@@ -96,13 +107,19 @@ def _register(repo: Repo, rows: str, cites: str = "") -> None:
 
 def test_valid_register_passes(repo: Repo) -> None:
     sha = repo.commit("work")
-    _register(repo, "".join([
-        _row("REQ-003", "DONE", f"`{sha[:8]}` (2026-12-01)"),
-        _row("REQ-002", "DONE", "Answered 2026-12-01"),
-        _row("REQ-001", "IN PROGRESS", notes="Branch `req001/thing`."),
-        _row("REQ-004", "DONE", "no repo commit (server change)"),
-        _row("REQ-005", "IN PROGRESS", notes="Local delivery on `codex/x-y`."),
-    ]), cites="See REQ-001 and REQ-003.")
+    _register(
+        repo,
+        "".join(
+            [
+                _row("REQ-003", "DONE", f"`{sha[:8]}` (2026-12-01)"),
+                _row("REQ-002", "DONE", "Answered 2026-12-01"),
+                _row("REQ-001", "IN PROGRESS", notes="Branch `req001/thing`."),
+                _row("REQ-004", "DONE", "no repo commit (server change)"),
+                _row("REQ-005", "IN PROGRESS", notes="Local delivery on `codex/x-y`."),
+            ]
+        ),
+        cites="See REQ-001 and REQ-003.",
+    )
     repo.commit("records")
     assert requests_check.validate(repo.path) == []
 
@@ -144,6 +161,7 @@ def test_requests_main_exit_codes(repo: Repo) -> None:
 
 
 # --- 7b PR request reference ------------------------------------------------
+
 
 def _pr_repo(repo: Repo) -> str:
     repo.write("docs/requests.md", REGISTER_HEAD + _row("REQ-355", "DONE", "x"))
@@ -214,9 +232,7 @@ def test_advanced_pr_base_uses_merge_base(repo: Repo) -> None:
     assert reference_check.check(repo.path, advanced, "Docs", "feature") == []
 
 
-def test_title_edit_is_read_from_environment(
-    repo: Repo, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_title_edit_is_read_from_environment(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
     """A title edit reruns the gate; the new title arrives as PR_TITLE data."""
     base = _pr_repo(repo)
     repo.write("app/main.py", "x = 4\n")
@@ -230,6 +246,7 @@ def test_title_edit_is_read_from_environment(
 
 
 # --- 7c decisions-log append-only ---------------------------------------------
+
 
 def _log(rows: list[str]) -> str:
     return (
@@ -316,15 +333,23 @@ def test_master_merge_push_compares_with_before(repo: Repo) -> None:
     env = {"GITHUB_EVENT_NAME": "push", "PUSH_BEFORE": before}
     assert append_check.base_revision(repo.path, env) == before
     assert append_check.check(repo.path, before)
-    assert append_check.base_revision(repo.path, {"GITHUB_EVENT_NAME": "push",
-                                                  "PUSH_BEFORE": "0" * 40}) is None
+    assert (
+        append_check.base_revision(
+            repo.path, {"GITHUB_EVENT_NAME": "push", "PUSH_BEFORE": "0" * 40}
+        )
+        is None
+    )
 
 
 # --- 7d doc links ---------------------------------------------------------------
 
+
 def _docs(tmp_path: Path, files: dict[str, str]) -> Path:
-    base = {"AGENTS.md": "# Agents\n", "README.md": "# Readme\n",
-            "docs/runbook.md": "# Runbook\n\n## Restore a backup\n"}
+    base = {
+        "AGENTS.md": "# Agents\n",
+        "README.md": "# Readme\n",
+        "docs/runbook.md": "# Runbook\n\n## Restore a backup\n",
+    }
     for relative, text in {**base, **files}.items():
         target = tmp_path / relative
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -333,14 +358,17 @@ def _docs(tmp_path: Path, files: dict[str, str]) -> Path:
 
 
 def test_good_links_pass(tmp_path: Path) -> None:
-    root = _docs(tmp_path, {
-        "AGENTS.md": "See [runbook](docs/runbook.md#restore-a-backup), `docs/runbook.md`, "
-                     "`docs/account-access.md` and [site](https://example.com).\n",
-        "docs/guide.md": "# Guide\n\n[up](../README.md) [here](#guide) "
-                         "[page](../frontend/src/app/%28portal%29/page.tsx)\n",
-        "frontend/src/app/(portal)/page.tsx": "export {};\n",
-        "docs/archive/old.md": "[gone](missing.md) `docs/missing.md`\n",
-    })
+    root = _docs(
+        tmp_path,
+        {
+            "AGENTS.md": "See [runbook](docs/runbook.md#restore-a-backup), `docs/runbook.md`, "
+            "`docs/account-access.md` and [site](https://example.com).\n",
+            "docs/guide.md": "# Guide\n\n[up](../README.md) [here](#guide) "
+            "[page](../frontend/src/app/%28portal%29/page.tsx)\n",
+            "frontend/src/app/(portal)/page.tsx": "export {};\n",
+            "docs/archive/old.md": "[gone](missing.md) `docs/missing.md`\n",
+        },
+    )
     assert links_check.check(root) == []
 
 
@@ -360,40 +388,63 @@ def test_broken_links_fail(tmp_path: Path, files: dict[str, str], expected: str)
 
 
 def test_record_history_is_exempt(tmp_path: Path) -> None:
-    root = _docs(tmp_path, {
-        "docs/requests.md": "# R\n\n| REQ-001 | see `docs/next-steps.md` |\n",
-        "docs/decisions-log.md": "# L\n\n| D1 | [old](build-loop/x.md) |\n",
-        "docs/client-decisions.md": (
-            "# C\n\n### Topic\n\n**Current rule:** see `docs/demo-data.md`.\n\n"
-            "**History:**\n- 2026-10-01 — was in `docs/placeholders.md`.\n\n### Next\n"
-        ),
-    })
+    root = _docs(
+        tmp_path,
+        {
+            "docs/requests.md": "# R\n\n| REQ-001 | see `docs/next-steps.md` |\n",
+            "docs/decisions-log.md": "# L\n\n| D1 | [old](build-loop/x.md) |\n",
+            "docs/client-decisions.md": (
+                "# C\n\n### Topic\n\n**Current rule:** see `docs/demo-data.md`.\n\n"
+                "**History:**\n- 2026-10-01 — was in `docs/placeholders.md`.\n\n### Next\n"
+            ),
+        },
+    )
     errors = links_check.check(root)
     assert errors == ["docs/client-decisions.md:5: path `docs/demo-data.md` does not exist"]
 
 
 def test_heading_slugs_follow_github() -> None:
-    assert links_check.slug("Money in — `payout_v4` (D146)") == "money-in--payout_v4-d146"
+    assert links_check.slug("Money in — `payout_v5` (D230)") == "money-in--payout_v5-d230"
     assert links_check.slug("1. Purpose & scale") == "1-purpose--scale"
 
 
 # --- 7f OpenAPI money -------------------------------------------------------------
 
+
 def _spec(response_props: dict, request_props: dict | None = None) -> dict:
     return {
-        "paths": {"/x": {"post": {
-            "requestBody": {"content": {"application/json": {
-                "schema": {"$ref": "#/components/schemas/In"}}}},
-            "responses": {"200": {"content": {"application/json": {
-                "schema": {"$ref": "#/components/schemas/Page"}}}}},
-        }}},
-        "components": {"schemas": {
-            "Page": {"properties": {"items": {"type": "array",
-                                              "items": {"$ref": "#/components/schemas/Out"}},
-                                    "total": {"type": "integer"}}},
-            "Out": {"properties": response_props},
-            "In": {"properties": request_props or {}},
-        }},
+        "paths": {
+            "/x": {
+                "post": {
+                    "requestBody": {
+                        "content": {
+                            "application/json": {"schema": {"$ref": "#/components/schemas/In"}}
+                        }
+                    },
+                    "responses": {
+                        "200": {
+                            "content": {
+                                "application/json": {
+                                    "schema": {"$ref": "#/components/schemas/Page"}
+                                }
+                            }
+                        }
+                    },
+                }
+            }
+        },
+        "components": {
+            "schemas": {
+                "Page": {
+                    "properties": {
+                        "items": {"type": "array", "items": {"$ref": "#/components/schemas/Out"}},
+                        "total": {"type": "integer"},
+                    }
+                },
+                "Out": {"properties": response_props},
+                "In": {"properties": request_props or {}},
+            }
+        },
     }
 
 
@@ -419,18 +470,43 @@ def test_decimal_string_responses_and_number_request_unions_pass() -> None:
     ],
 )
 def test_numeric_response_money_fails(schema: dict) -> None:
-    spec = _spec({"daily_rate_naira": schema})
+    spec = _spec({"weekly_amount_naira": schema})
     spec["components"]["schemas"]["Naira"] = {"type": "number"}
     assert money_check.check(spec) == [
-        "Out.daily_rate_naira: response money field allows a JSON number or integer; "
+        "Out.weekly_amount_naira: response money field allows a JSON number or integer; "
         "use a decimal string"
     ]
 
 
 def test_inline_response_number_money_fails() -> None:
-    spec = {"paths": {"/x": {"get": {"responses": {"200": {"content": {"application/json": {
-        "schema": {"type": "object", "properties": {"rows": {"type": "array", "items": {
-            "type": "object", "properties": {"amount": {"type": "number"}}}}}}}}}}}}}}
+    spec = {
+        "paths": {
+            "/x": {
+                "get": {
+                    "responses": {
+                        "200": {
+                            "content": {
+                                "application/json": {
+                                    "schema": {
+                                        "type": "object",
+                                        "properties": {
+                                            "rows": {
+                                                "type": "array",
+                                                "items": {
+                                                    "type": "object",
+                                                    "properties": {"amount": {"type": "number"}},
+                                                },
+                                            }
+                                        },
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
     errors = money_check.check(spec)
     assert len(errors) == 1 and ".amount: response money field" in errors[0], errors
 
@@ -443,12 +519,16 @@ def test_referenced_response_integer_money_fails() -> None:
 
 
 def test_pagination_and_count_integers_pass() -> None:
-    spec = _spec({
-        "total": {"type": "integer"}, "limit": {"type": "integer"},
-        "offset": {"type": "integer"}, "payout_count": {"type": "integer"},
-        "settlements": {"type": "array", "items": {"type": "string"}},
-        "settlements_total": {"type": "integer"},
-    })
+    spec = _spec(
+        {
+            "total": {"type": "integer"},
+            "limit": {"type": "integer"},
+            "offset": {"type": "integer"},
+            "payout_count": {"type": "integer"},
+            "settlements": {"type": "array", "items": {"type": "string"}},
+            "settlements_total": {"type": "integer"},
+        }
+    )
     assert money_check.check(spec) == []
     spec = _spec({"settlements_total": {"type": "integer"}})  # no settlements list: money
     assert money_check.check(spec)
@@ -468,13 +548,17 @@ def test_money_total_outside_pagination_fails(kind: str) -> None:
 
 def test_total_is_a_count_only_in_a_page_or_on_the_allowlist() -> None:
     assert money_check.check(_spec({"total": {"type": "integer"}}))  # bare total: money
-    page = {"total": {"type": "integer"}, "limit": {"type": "integer"},
-            "offset": {"type": "integer"}}
+    page = {
+        "total": {"type": "integer"},
+        "limit": {"type": "integer"},
+        "offset": {"type": "integer"},
+    }
     assert money_check.check(_spec(page)) == []
     spec = _spec({"total": {"type": "integer"}})
     spec["components"]["schemas"]["AdminBadgeSummary"] = spec["components"]["schemas"].pop("Out")
     spec["components"]["schemas"]["Page"]["properties"]["items"]["items"] = {
-        "$ref": "#/components/schemas/AdminBadgeSummary"}
+        "$ref": "#/components/schemas/AdminBadgeSummary"
+    }
     assert money_check.check(spec) == []
 
 
@@ -489,6 +573,7 @@ def test_repository_openapi_responses_pass() -> None:
 
 # --- 7h no WebSocket / SSE --------------------------------------------------------
 
+
 @pytest.mark.parametrize(
     "source",
     [
@@ -501,9 +586,21 @@ def test_ruff_bans_push_channel_imports(tmp_path: Path, source: str) -> None:
     target = tmp_path / "push.py"
     target.write_text(source, encoding="utf-8")
     result = subprocess.run(
-        [sys.executable, "-m", "ruff", "check", "--no-cache", "--output-format", "concise",
-         "--config", str(ROOT / "pyproject.toml"), str(target)],
-        capture_output=True, text=True, check=False,
+        [
+            sys.executable,
+            "-m",
+            "ruff",
+            "check",
+            "--no-cache",
+            "--output-format",
+            "concise",
+            "--config",
+            str(ROOT / "pyproject.toml"),
+            str(target),
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
     )
     assert result.returncode == 1 and "TID251" in result.stdout, result.stdout + result.stderr
 
@@ -542,6 +639,7 @@ def test_push_channel_routes_are_reported(tmp_path: Path, source: str) -> None:
 
 
 # --- 7i doc size budget -------------------------------------------------------------
+
 
 def _budget(tmp_path: Path, agents_lines: int, architecture: str) -> Path:
     (tmp_path / "docs").mkdir()

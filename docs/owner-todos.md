@@ -161,19 +161,8 @@ and remind the owner of the open ones at each update. Last updated 24 Dec 2026.
     refused, with no credit: Finance returns the extra from the bank. The
     bank's reason for a failed payment is stored and shown. Payments still
     sending are checked every hour.
-- [ ] **One bank transfer per driver, or one per pay entry? (REQ-361, 7 Dec
-  2026.)** Today each pay entry with money left to send is its own bank
-  transfer, both when Finance pays by hand and in the nightly automatic run.
-  A trip normally has one pay entry; a correction adds another. That is why
-  paying two drivers showed 86 payments (REQ-356): they had 86 unpaid trips,
-  one entry each. Terrax pays
-  the provider's fee on every transfer, and a driver with 43 pay entries that
-  have money left to send (normally 43 trips) gets 43 bank alerts. In normal
-  daily running a driver has one or two trips a day, so the difference is
-  small; it grows when pay has built up.
-  Recommended: one transfer per driver each time, with the trips listed in
-  Cardvert. It changes how failed payments, retries and corrections are
-  tracked, so it is a job of its own. Nothing is built until you say.
+- [x] **One bank transfer per driver, or one per pay entry? (REQ-361.)**
+  Answered 24 Dec 2026: one transfer per driver a week.
 - [ ] **Retry failed driver payments automatically? (REQ-364, 7 Dec
   2026.)** Today a person presses Retry for a transfer the bank returned. A
   transfer the provider refuses is itself never sent again, one whose outcome

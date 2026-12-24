@@ -171,7 +171,14 @@ HEALTH_CHECKS_BY_DEPARTMENT: dict[StaffDepartment, frozenset[str]] = {
     StaffDepartment.OPERATIONS: frozenset({"stale_trips"}),
 }
 _FINANCE_ALERT_KINDS = frozenset(
-    {"failed_payment", "duplicate_payment", "daily_limit", "run_failed", "submission_blocked"}
+    {
+        "failed_payment",
+        "duplicate_payment",
+        "weekly_limit",
+        "run_failed",
+        "submission_blocked",
+        "unpriced_trip",
+    }
 )
 
 

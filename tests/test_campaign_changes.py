@@ -581,15 +581,11 @@ def test_funding_and_change_approval_serialize_without_overauthorization_pg(
                 AssignmentRuleBinding(
                     assignment_id=assignment.id,
                     revision_id=payout_revision.id,
-                    daily_rate_naira="12000.00",
-                    daily_target_miles="70.00",
-                    shortfall_strategy="proportional",
-                    minimum_miles="0.00",
-                    outside_area_weight="0.00",
+                    weekly_amount_naira="12000.00",
                     currency="NGN",
                     eligibility_params={},
                     resolved_eligibility_params={},
-                    formula_version="payout_v4",
+                    formula_version="payout_v5",
                     premium_zone_ids=[],
                     premium_zone_geometry_hash="0" * 64,
                     premium_zone_geometry_wkts=[],
@@ -647,7 +643,7 @@ def test_funding_and_change_approval_serialize_without_overauthorization_pg(
             await session.commit()
 
     asyncio.run(seed_authority())
-    requested_end = campaign.end_at + timedelta(days=1)
+    requested_end = campaign.end_at + timedelta(weeks=1)
 
     async def create_change() -> CampaignChangeRequest:
         async with postgis_db_sessionmaker() as session:
@@ -657,7 +653,7 @@ def test_funding_and_change_approval_serialize_without_overauthorization_pg(
                 campaign_id=campaign.id,
                 client_request_id=uuid4(),
                 end_at=requested_end,
-                reason="One funded additional service day",
+                reason="One funded additional service week",
             )
             request = await request_campaign_change(
                 session,
@@ -679,7 +675,7 @@ def test_funding_and_change_approval_serialize_without_overauthorization_pg(
                 actor_user_id=admin.id,
                 request_id=change_request_id,
                 approve=True,
-                reason="Approve funded additional day",
+                reason="Approve funded additional week",
             )
             assert pending.status == "pending_funding"
             await session.commit()
@@ -689,7 +685,7 @@ def test_funding_and_change_approval_serialize_without_overauthorization_pg(
                 actor_user_id=admin.id,
                 request_id=change_request_id,
                 approve=True,
-                reason="Approve funded additional day",
+                reason="Approve funded additional week",
             )
             assert replay.status == "pending_funding"
             await session.commit()
@@ -704,7 +700,7 @@ def test_funding_and_change_approval_serialize_without_overauthorization_pg(
                 reason="Changed retry reason",
             )
             assert retried.status == "pending_funding"
-            assert retried.review_reason == "Approve funded additional day"
+            assert retried.review_reason == "Approve funded additional week"
             await session.commit()
 
     asyncio.run(record_pending_and_replays())
@@ -725,7 +721,7 @@ def test_funding_and_change_approval_serialize_without_overauthorization_pg(
                 max_driver_liability="20000.00",
                 due_at=datetime.now(UTC) + timedelta(days=30),
                 credit_terms={"synthetic_test": True, "revision": 2},
-                reason="Fund the additional day",
+                reason="Fund the additional week",
             )
             await session.commit()
 
@@ -737,7 +733,7 @@ def test_funding_and_change_approval_serialize_without_overauthorization_pg(
                 actor_user_id=admin.id,
                 request_id=change_request_id,
                 approve=True,
-                reason="Approve funded additional day",
+                reason="Approve funded additional week",
             )
             await session.commit()
 
@@ -754,7 +750,7 @@ def test_funding_and_change_approval_serialize_without_overauthorization_pg(
                     actor_user_id=admin.id,
                     request_id=request.id,
                     approve=True,
-                    reason="Approve funded additional day",
+                    reason="Approve funded additional week",
                 )
                 await session.commit()
             request = await session.get(CampaignChangeRequest, change_request_id)

@@ -1,3 +1,7 @@
+/** The offer, its acceptance and the start share this refusal (D230). */
+export const DRIVER_WEEKLY_AMOUNT_CONFLICT =
+  "This driver's other job pays a different weekly amount. Offer again when that job has ended.";
+
 /** Why a job can't start, as a sentence saying what is missing. */
 export const JOB_START_REFUSALS: Readonly<Record<string, string>> = {
   CAMPAIGN_REVIEW_APPROVAL_REQUIRED: "Approve the campaign first.",
@@ -15,6 +19,7 @@ export const JOB_START_REFUSALS: Readonly<Record<string, string>> = {
   APPROVED_CAMPAIGN_CREATIVE_REQUIRED: "Approve the artwork and send a new offer.",
   OFFER_CREATIVE_CHANGED: "Artwork has changed. Send a new offer.",
   FROZEN_PAYOUT_BINDING_REQUIRED: "Pay terms are missing. Send a new offer.",
+  DRIVER_WEEKLY_AMOUNT_CONFLICT,
   ASSIGNMENT_FUNDING_REQUIRED: "Not enough funding for this job.",
   NEW_WORK_NOT_FINANCIALLY_AUTHORIZED: "Not enough funding for this job.",
   CREDIT_AUTHORITY_EXPIRED: "The approved company credit has expired.",
@@ -55,6 +60,7 @@ export function jobBlocker(
     CAMPAIGN_NOT_ASSIGNABLE: "Campaign not running",
     CAMPAIGN_EXPIRED: "Campaign ended",
     ACTIVE_ASSIGNMENT_EXISTS_FOR_DRIVER: "Driver on another job",
+    DRIVER_WEEKLY_AMOUNT_CONFLICT: "Other job pays differently",
     ACTIVE_ASSIGNMENT_EXISTS_FOR_VEHICLE: "Car on another job",
     MULTIPLE_ACTIVE_ASSIGNMENTS: "Car on another job",
     VEHICLE_DRIVER_PROFILE_MISMATCH: "Car belongs to another driver",

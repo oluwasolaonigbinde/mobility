@@ -133,6 +133,7 @@ def test_money_audit_targets_follow_frozen_line_and_correction_trip_ownership(db
         reserve_payout_batch,
         submit_payout_batch,
     )
+    from app.services.payout_eligibility import lagos_week_start
 
     graph = build_graph(db_sessionmaker, "audit-money")
     checker = create_test_user(db_sessionmaker, email="audit-money-checker@example.test")
@@ -169,8 +170,8 @@ def test_money_audit_targets_follow_frozen_line_and_correction_trip_ownership(db
             payee = await session.scalar(select(Payee))
             account = await session.scalar(select(PayeeBankAccount))
             order = PayoutCorrectionOrder(
-                campaign_id=graph.campaign.id,
-                lagos_day=graph.trip.started_at.date(),
+                driver_profile_id=graph.profile.id,
+                lagos_week_start=lagos_week_start(graph.trip.started_at.date()),
                 status="draft",
                 created_by_user_id=graph.admin.id,
                 reason="Synthetic attribution fixture",

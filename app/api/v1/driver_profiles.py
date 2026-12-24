@@ -196,10 +196,12 @@ async def admin_list_driver_profiles(
     q: Annotated[str | None, Query(max_length=120)] = None,
     stage: Literal["applied", "approved", "available", "on_a_job", "needs_renewal"] | None = None,
     review: Literal["person", "bank_check"] | None = None,
+    correctable: bool = False,
 ) -> DriverProfileListResponse:
     """`stage` totals equal the Overview driver pipeline; `review=person` is
     Compliance's people and `review=bank_check` Finance's bank checks (oldest
-    first, with `waiting_since`)."""
+    first, with `waiting_since`); `correctable` drivers with a calculated trip a
+    pay correction can reprice."""
     del current_user
     profiles, total = await list_driver_profiles(
         session,
@@ -210,6 +212,7 @@ async def admin_list_driver_profiles(
         q=q,
         stage=stage,
         review=review,
+        correctable=correctable,
     )
     return DriverProfileListResponse(
         items=await admin_driver_profile_responses(session, profiles),

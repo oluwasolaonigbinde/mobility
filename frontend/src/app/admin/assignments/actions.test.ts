@@ -96,6 +96,10 @@ describe("offerJobAction", () => {
 
   it.each([
     ["DRIVER_LOGIN_NOT_ACTIVE", "This driver's login isn't active."],
+    [
+      "DRIVER_WEEKLY_AMOUNT_CONFLICT",
+      "This driver's other job pays a different weekly amount. Offer again when that job has ended.",
+    ],
     ["FROZEN_PAYOUT_TERMS_REQUIRED", "Set pay terms that are in effect before offering jobs."],
     [
       "VEHICLE_BOOKED_FOR_THESE_DATES",
@@ -181,6 +185,11 @@ describe("campaignArtworkAction", () => {
     expect(mocks.get).toHaveBeenCalledWith("/api/v1/admin/campaigns/{campaign_id}/creatives", {
       params: { path: { campaign_id: id }, query: { offerable: true, limit: 100 } },
     });
+  });
+
+  it("says so when the artwork cannot be loaded", async () => {
+    mocks.get.mockRejectedValue(new Error("down"));
+    expect(await campaignArtworkAction(id)).toEqual({ error: "Couldn't load the artwork." });
   });
 
   it("returns nothing for an invalid campaign", async () => {

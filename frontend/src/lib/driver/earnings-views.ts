@@ -18,28 +18,56 @@ export type TripEarningsBreakdown = components["schemas"]["DriverTripEarningsBre
 export type DriverFraudHold = components["schemas"]["DriverFraudHoldRead"];
 type DriverFraudPublicStatus = DriverFraudHold["public_status"];
 type NotificationType = components["schemas"]["NotificationType"];
+type EarningsDays = components["schemas"]["DriverEarningsDaysRead"];
 type CurrencySummary = components["schemas"]["DriverEarningsCurrencySummary"];
 
 // --- Earnings page -------------------------------------------------------------
 
-/** The Earnings page: one totals row per currency, then each day with its trips. */
-export function presentEarningsPage(data: { days: EarningsDay[]; totals: EarningsTotals[] }) {
+/**
+ * The Earnings page: the week's hours, one totals row per currency, then each day with
+ * its hours and trips. A day that earned nothing still shows, and says why.
+ */
+export function presentEarningsPage(
+  data: Omit<EarningsDays, "days" | "totals"> & { days: EarningsDay[]; totals: EarningsTotals[] },
+) {
+  const area = new Map(data.area_days.map((day) => [day.day, day]));
+  const fullWeek = data.full_week_seconds / 3600;
+  const paidDays = new Set(data.days.map((day) => day.day));
+  const unpaidDays: EarningsDay[] = data.area_days
+    .filter((day) => !paidDays.has(day.day))
+    .map((day) => ({
+      day: day.day,
+      currency: data.totals[0]?.currency ?? "NGN",
+      amount: "0",
+      status: day.seconds > 0 ? `No extra pay after ${fullWeek} hours` : "No time counted",
+      paidAt: null,
+      tripIds: [],
+    }));
+  const days = [...data.days, ...unpaidDays].sort((a, b) => b.day.localeCompare(a.day));
   return {
+    weekHours:
+      data.week_area_seconds > data.full_week_seconds
+        ? `All ${fullWeek} hours done this week. You drove ${formatDuration(data.week_area_seconds)}.`
+        : `${formatDuration(data.week_area_seconds)} of ${fullWeek} hours this week`,
     totals: data.totals.map((total) => ({
       currency: total.currency,
       thisWeek: formatMoneyExact(total.this_week, total.currency),
       total: formatMoneyExact(total.total, total.currency),
       onHold: formatMoneyExact(total.on_hold, total.currency),
     })),
-    days: data.days.map((day) => ({
+    days: days.map((day) => ({
       key: `${day.day}:${day.currency}`,
       date: formatDate(day.day),
+      /** Time in the campaign area; none on a day with only a deduction. */
+      hours: area.get(day.day)?.seconds ? formatDuration(area.get(day.day)?.seconds) : null,
       amount: formatMoneyExact(day.amount, day.currency),
       status: day.status,
       paid: day.status.startsWith("Paid"),
       /** A held day links to Help. */
       onHold: day.status.startsWith("On hold"),
-      trips: day.tripIds.map((id, index) => ({ id, label: `Trip ${index + 1}` })),
+      trips: [...new Set([...day.tripIds, ...(area.get(day.day)?.trip_ids ?? [])])].map(
+        (id, index) => ({ id, label: `Trip ${index + 1}` }),
+      ),
     })),
   };
 }
@@ -69,6 +97,7 @@ const EXCLUSION_LABELS: Record<string, string> = {
   teleport: "Location jumped too far",
   out_of_window: "Outside campaign window",
   out_of_area: "Outside campaign area",
+  outside_main_area: "Outside campaign area",
   stationary: "Stops longer than 5 minutes",
 };
 
@@ -80,6 +109,16 @@ function formatMiles(metres: number): string {
 
 const own = <T>(map: Partial<Record<string, T>>, key: string): T | undefined =>
   Object.hasOwn(map, key) ? map[key] : undefined;
+
+/** Time that didn't count, one line per label: two reasons can share one. */
+function excludedTime(secondsByReason: Record<string, number>) {
+  const totals = new Map<string, number>();
+  for (const [reason, seconds] of Object.entries(secondsByReason)) {
+    const label = own(EXCLUSION_LABELS, reason) ?? "Other";
+    totals.set(label, (totals.get(label) ?? 0) + seconds);
+  }
+  return [...totals].map(([label, seconds]) => ({ label, duration: formatDuration(seconds) }));
+}
 
 /** The trip page's figures, in the order it shows them. Ledger descriptions never show. */
 export function presentTripEarnings(data: TripEarningsBreakdown) {
@@ -100,17 +139,13 @@ export function presentTripEarnings(data: TripEarningsBreakdown) {
     amount: formatMoneyExact(data.amount, data.currency),
     deductionNote,
     recomputed: data.superseded_by_recompute,
-    days: (data.daily_rate_days ?? []).map((day) => ({
+    days: (data.days ?? []).map((day) => ({
       key: day.lagos_day,
       date: formatDate(day.lagos_day),
-      miles: `${formatMiles(day.distance_m)} miles counted on this trip (Nigeria time, WAT)`,
+      time: `${formatDuration(day.seconds)} in the campaign area · ${formatMiles(day.distance_m)} miles`,
       amount: formatMoneyExact(day.amount, data.currency),
     })),
-    excluded: Object.entries(data.excluded_seconds_by_reason ?? {}).map(([reason, seconds]) => ({
-      reason,
-      label: own(EXCLUSION_LABELS, reason) ?? "Other",
-      duration: formatDuration(seconds),
-    })),
+    excluded: excludedTime(data.excluded_seconds_by_reason ?? {}),
     entries: data.entries.map((e) => {
       const deduction = e.entry_type === "reversal";
       const status = own(driverEarningsStatus, e.status);

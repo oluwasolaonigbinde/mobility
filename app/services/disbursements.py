@@ -2892,6 +2892,7 @@ async def _close_failed_payment_alerts(
     session: AsyncSession, *, line_id: UUID, actor_user_id: UUID
 ) -> None:
     from app.models.disbursement import PayoutAutomaticAlert, PayoutAutomaticAlertKind
+    from app.services.automatic_payouts import close_alert
 
     alerts = (
         await session.scalars(
@@ -2905,18 +2906,7 @@ async def _close_failed_payment_alerts(
         )
     ).all()
     for alert in alerts:
-        alert.resolved_by_user_id = actor_user_id
-        alert.resolved_at = datetime.now(UTC)
-        alert.resolution_note = "Sent again"
-        await session.flush()
-        await create_audit_event(
-            session,
-            actor_user_id=actor_user_id,
-            action="admin.payout_automatic_alert.resolved",
-            entity_type="payout_automatic_alert",
-            entity_id=str(alert.id),
-            metadata={"kind": alert.kind, "note": "Sent again"},
-        )
+        await close_alert(session, alert, actor_user_id=actor_user_id, note="Sent again")
 
 
 def failed_payment_clause() -> ColumnElement[bool]:

@@ -46,9 +46,7 @@ def usable_creative_clause() -> ColumnElement[bool]:
 
 
 def _current_pay_terms_complete(now) -> ColumnElement[bool]:
-    """The revision in effect now is complete daily-rate terms in the campaign's currency."""
-    from app.services.payouts.common import PAYOUT_V4  # imports campaign assignments
-
+    """A weekly amount is in effect now, in the campaign's currency."""
     latest = aliased(CampaignPayoutRuleRevision)
     revision = CampaignPayoutRuleRevision
     in_effect = (
@@ -61,12 +59,6 @@ def _current_pay_terms_complete(now) -> ColumnElement[bool]:
     )
     return exists().where(
         revision.id == in_effect,
-        revision.formula_version == PAYOUT_V4,
-        revision.daily_rate_naira.is_not(None),
-        revision.daily_target_miles.is_not(None),
-        revision.shortfall_strategy.is_not(None),
-        revision.minimum_miles.is_not(None),
-        revision.outside_area_weight.is_not(None),
         revision.currency == Campaign.currency,
         revision.currency.op("~")("^[A-Z]{3}$"),
     )
@@ -115,7 +107,7 @@ def offerable_campaign_checks(now=None) -> list[tuple[ColumnElement[bool], Calla
             _current_pay_terms_complete(now),
             _error(
                 "FROZEN_PAYOUT_TERMS_REQUIRED",
-                "Complete daily-rate terms are required before offering",
+                "A weekly pay amount is required before offering",
             ),
         ),
         (

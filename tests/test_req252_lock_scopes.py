@@ -402,6 +402,8 @@ def test_trip_job_retries_busy_without_reporting_an_error(settings, monkeypatch)
     monkeypatch.setattr(job, "process_ended_trip", busy)
 
     class Session:
+        scanned = False
+
         async def __aenter__(self):
             return self
 
@@ -412,14 +414,18 @@ def test_trip_job_retries_busy_without_reporting_an_error(settings, monkeypatch)
             return None
 
         async def commit(self):
-            raise AssertionError("a busy run must not commit")
+            assert self.scanned, "a busy run must not commit"
 
     due = SimpleNamespace(id=uuid4(), ended_at=REPLAY_TIME)
 
     async def due_page(session, **kwargs):
         return [due]
 
+    async def scan_alerts(session, *, now):
+        session.scanned = True
+
     monkeypatch.setattr(job, "find_unprocessed_trip_page", due_page)
+    monkeypatch.setattr(job, "scan_unpriced_trip_alerts", scan_alerts)
     ctx = {"settings": settings, "sessionmaker": Session}
 
     with pytest.raises(Retry):

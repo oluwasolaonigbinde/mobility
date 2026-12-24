@@ -1,10 +1,9 @@
 import hashlib
 import json
 from datetime import UTC, datetime
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import Decimal
 from typing import cast
 from uuid import UUID
-from zoneinfo import ZoneInfo
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -35,10 +34,10 @@ from app.services.billing.authority import (
 )
 from app.services.campaign_lifecycle import ensure_campaign_not_finished
 from app.services.campaigns import get_required_advertiser_context
+from app.services.payout_eligibility import lagos_weeks
 from app.services.payout_rule_serialization import acquire_campaign_terms_lock, database_clock
 
 MONEY = Decimal("0.01")
-LAGOS_TZ = ZoneInfo("Africa/Lagos")
 
 
 def _aware(value: datetime) -> datetime:
@@ -114,16 +113,10 @@ async def _additional_window_liability(
     current_end = _aware(campaign.end_at)
     proposed_start = _aware(proposed_start_at) if proposed_start_at else current_start
     proposed_end = _aware(proposed_end_at) if proposed_end_at else current_end
-    extra_days = max(
-        0,
-        (
-            current_start.astimezone(LAGOS_TZ).date() - proposed_start.astimezone(LAGOS_TZ).date()
-        ).days,
-    ) + max(
-        0,
-        (proposed_end.astimezone(LAGOS_TZ).date() - current_end.astimezone(LAGOS_TZ).date()).days,
+    extra_weeks = len(lagos_weeks(proposed_start, proposed_end)) - len(
+        lagos_weeks(current_start, current_end)
     )
-    if extra_days <= 0:
+    if extra_weeks <= 0:
         return Decimal("0.00")
     binding_statement = (
         select(AssignmentRuleBinding)
@@ -144,13 +137,8 @@ async def _additional_window_liability(
     )
     if lock_bindings:
         binding_statement = binding_statement.with_for_update()
-    bindings = list(await session.scalars(binding_statement))
-    requested = Decimal("0.00")
-    for binding in bindings:
-        if binding.daily_rate_naira is None:
-            raise _error("FROZEN_PAYOUT_BINDING_REQUIRED", "A frozen daily rate is required")
-        requested += Decimal(binding.daily_rate_naira) * extra_days
-    return requested.quantize(MONEY, rounding=ROUND_HALF_UP)
+    bindings = await session.scalars(binding_statement)
+    return sum((binding.weekly_amount_naira for binding in bindings), Decimal("0.00")) * extra_weeks
 
 
 async def _locked_campaign(

@@ -39,9 +39,9 @@ export const STORAGE_UNAVAILABLE =
 export const END_NOT_POSSIBLE =
   "Cardvert couldn't confirm all saved locations, so the trip couldn't be ended.";
 export const END_CONFIRM_COMPLETE =
-  "End this trip? Tracking stops and your miles are sent to Cardvert.";
+  "End this trip? Tracking stops and your trip is sent to Cardvert.";
 export const END_CONFIRM_INCOMPLETE =
-  "Some trip updates have not reached Cardvert or need checking. End this trip? Some miles may not count.";
+  "Some trip updates have not reached Cardvert or need checking. End this trip? Some of your time may not count.";
 export const END_UNCONFIRMED = "Cardvert could not confirm whether the trip ended.";
 export const END_NOT_CONFIRMED_YET =
   "Cardvert hasn't confirmed the trip ended. Try End again; location recording is stopped.";

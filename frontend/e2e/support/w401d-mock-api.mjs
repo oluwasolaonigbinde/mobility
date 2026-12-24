@@ -291,12 +291,12 @@ const server = createServer(async (request, response) => {
   ) {
     return send(response, 200, {
       trip_session_id: ids.heldTrip,
-      formula_version: "payout_v4",
+      formula_version: "payout_v5",
       amount: "1250.00",
       currency: "NGN",
       eligible_seconds: 4500,
       excluded_seconds_by_reason: { gps_gap: 60 },
-      daily_rate_days: [{ lagos_day: "2026-08-26", distance_m: 20117, amount: "1250.00" }],
+      days: [{ lagos_day: "2026-08-26", seconds: 4500, distance_m: 20117, amount: "1250.00" }],
       entries: [
         ledgerEntry(
           "21000000-0000-4000-8000-000000000001",

@@ -5,7 +5,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from conftest import create_test_installation_evidence
-from payout_fixtures import create_v4_revision, create_v4_rule, insert_v4_binding
+from payout_fixtures import create_payout_revision, create_payout_rule, insert_payout_binding
 from sqlalchemy import select
 from test_campaign_assignments import create_assignment_ready_graph, create_postgres_offer
 from test_financial_authority import _fixture, _funded_terms
@@ -156,14 +156,14 @@ def test_campaign_activation_commits_before_waiting_reversal_cutoff(
 
     rule_id = asyncio.run(current_rule_id())
     assert rule_id is not None
-    create_v4_revision(
+    create_payout_revision(
         postgis_db_sessionmaker,
         campaign_id=campaign.id,
         rule_id=rule_id,
         admin_id=admin.id,
         number=2,
         effective_from=now - timedelta(minutes=30),
-        daily_rate_naira="1.00",
+        weekly_amount_naira="1.00",
     )
     assignment_id = create_postgres_offer(
         postgis_db_sessionmaker, settings, admin, campaign, profile, vehicle
@@ -305,20 +305,20 @@ def test_trip_start_commits_before_waiting_reversal_cutoff(
     )
     owner_id = campaign.created_by_user_id
     organization_id = campaign.organization_id
-    rule = create_v4_rule(
+    rule = create_payout_rule(
         postgis_db_sessionmaker,
         campaign_id=campaign.id,
         admin_id=admin.id,
         rule_status="inactive",
     )
-    revision = create_v4_revision(
+    revision = create_payout_revision(
         postgis_db_sessionmaker,
         campaign_id=campaign.id,
         rule_id=rule.id,
         admin_id=admin.id,
-        daily_rate_naira="1.00",
+        weekly_amount_naira="1.00",
     )
-    insert_v4_binding(
+    insert_payout_binding(
         postgis_db_sessionmaker,
         settings,
         assignment_id=assignment.id,

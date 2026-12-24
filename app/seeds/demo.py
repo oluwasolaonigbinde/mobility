@@ -72,6 +72,7 @@ from app.seeds.driver_story import workday_processing_time
 from app.seeds.rich import F7_DRIVER_PASSWORDS, F7_SEED_VERSION, RichSeedResult, build_rich_seed
 from app.services.campaign_zones import geometry_expression, validate_geometry_with_postgis
 from app.services.impressions import estimate_trip_impressions
+from app.services.payout_eligibility import PAYOUT_V5
 from app.services.payouts.engine import calculate_trip_payout
 from app.services.trip_analytics import recompute_trip_analytics
 from app.services.trip_evidence import (
@@ -570,10 +571,10 @@ async def upsert_assignment(
         )
     )
     if assignment is None:
-        from app.seeds.demo_authority import prepare_daily_offer
+        from app.seeds.demo_authority import prepare_weekly_offer
 
         advertiser = await session.get(User, campaign.created_by_user_id)
-        terms, digest = await prepare_daily_offer(
+        terms, digest = await prepare_weekly_offer(
             session,
             campaign=campaign,
             profile=profile,
@@ -1099,11 +1100,11 @@ async def upsert_driver_story_campaigns(
             if spec["end_at"] > now
             else spec["assignment_status"]
         )
-        from app.seeds.demo_authority import prepare_daily_offer
+        from app.seeds.demo_authority import prepare_weekly_offer
 
         if campaign.start_at is None:
             raise ValueError("Expected demo campaign start date is missing")
-        terms, digest = await prepare_daily_offer(
+        terms, digest = await prepare_weekly_offer(
             session,
             campaign=campaign,
             profile=profile,
@@ -1381,7 +1382,7 @@ async def upsert_payout_rule(
     values = {
         "created_by_user_id": admin.id,
         "updated_by_user_id": admin.id,
-        "formula_version": "payout_v4",
+        "formula_version": PAYOUT_V5,
         "status": CampaignPayoutRuleStatus.ACTIVE.value,
         "currency": "NGN",
         "rule_metadata": demo_metadata(),

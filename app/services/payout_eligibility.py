@@ -1,4 +1,4 @@
-"""Deterministic payable-time classification for daily-rate payouts (D39).
+"""Deterministic payable-time classification for weekly pay by hours (D230).
 
 Pure functions over an ended trip's ordered pings: the session is segmented
 into contiguous intervals between consecutive pings, every interval gets
@@ -13,18 +13,23 @@ Invariant (property-tested): eligible_seconds + sum of every excluded reason
 import math
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time, timedelta
-from decimal import Decimal
 from fractions import Fraction
 from zoneinfo import ZoneInfo
 
-# The payable day is the Africa/Lagos calendar day (D4 cap, D9c). Frozen
-# product rule, not configuration.
+# Pay weeks and days are Africa/Lagos calendar dates. Frozen product rule, not
+# configuration.
 LAGOS_TZ = ZoneInfo("Africa/Lagos")
+PAYOUT_V5 = "payout_v5"
+# A full week: 40 hours in the campaign area. Client rule, not configuration.
+FULL_WEEK_SECONDS = 40 * 60 * 60
 
 REASON_MOVING = "moving"
 REASON_STATIONARY = "stationary"
 REASON_GPS_GAP = "gps_gap"
+# Inside an exclusion zone.
 REASON_OUT_OF_AREA = "out_of_area"
+# Good driving with one or both points outside the campaign's main areas.
+REASON_OUTSIDE_MAIN_AREA = "outside_main_area"
 REASON_OUT_OF_WINDOW = "out_of_window"
 REASON_TELEPORT = "teleport"
 REASON_LOW_ACCURACY = "low_accuracy"
@@ -36,21 +41,20 @@ EXCLUSION_REASONS = (
     REASON_OUT_OF_WINDOW,
     REASON_OUT_OF_AREA,
     REASON_STATIONARY,
+    REASON_OUTSIDE_MAIN_AREA,
 )
 
-# D39(b) stop rule, payout_v4 only: movement continues through each stop of up
+# D39(b) stop rule: movement continues through each stop of up
 # to 5 minutes; a continuous stay LONGER than the frozen window adds nothing.
-# No rolling detector and no whole-trip grace. The server fixes this overlay on
-# every v4 revision; admins cannot change it.
+# No rolling detector. The server fixes this overlay on
+# every revision; admins cannot change it.
 STATIONARY_POLICY_D39 = "d39-stop-5min-v1"
-D39_STOP_OVERLAY = {"stationary_window_min": 5, "stationary_grace_min": 0}
-METRES_PER_MILE = Decimal("1609.344")
+D39_STOP_OVERLAY = {"stationary_window_min": 5}
 
 # Former PAYOUT_ELIGIBILITY_* defaults; frozen accepted snapshots stay authoritative.
 ELIGIBILITY_DEFAULTS = {
     "stationary_radius_m": 200,
     "stationary_window_min": 5,
-    "stationary_grace_min": 4,
     "max_accuracy_m": 75,
     "teleport_kmh": 180,
     "max_ping_gap_seconds": 120,
@@ -63,7 +67,6 @@ EARTH_RADIUS_M = 6371000.0
 class EligibilityParams:
     stationary_radius_m: float
     stationary_window_seconds: int
-    stationary_grace_seconds: int
     max_accuracy_m: float
     teleport_kmh: float
     max_ping_gap_seconds: int
@@ -72,7 +75,6 @@ class EligibilityParams:
         return {
             "stationary_radius_m": self.stationary_radius_m,
             "stationary_window_seconds": self.stationary_window_seconds,
-            "stationary_grace_seconds": self.stationary_grace_seconds,
             "max_accuracy_m": self.max_accuracy_m,
             "teleport_kmh": self.teleport_kmh,
             "max_ping_gap_seconds": self.max_ping_gap_seconds,
@@ -86,7 +88,7 @@ class EligibilityPing:
     longitude: float
     accuracy_m: float | None
     in_area: bool
-    # Membership of the binding's frozen target zones; only in-area distance counts.
+    # Membership of the binding's frozen target zones; only time inside them is paid.
     in_premium: bool = False
 
 
@@ -95,17 +97,15 @@ class EligibleSlice:
     """One eligible elementary slice, in chronological order (MNY-06B).
 
     Slices are already cut at every ping offset, Lagos midnight, window edge,
-    and stay-region boundary, so premium membership — like in_area — is
-    constant within a slice: premium iff both governing pings are inside a
-    frozen target zone, so the slice contributes daily-rate distance.
+    and stay-region boundary, and both governing pings are inside a frozen
+    target zone.
     """
 
     start_offset: int
     end_offset: int
     day: str
-    premium: bool
     # The ping interval the slice belongs to and that interval's whole-second
-    # length (payout_v4 prorates the interval's distance by eligible time).
+    # length (the interval's distance is prorated by eligible time).
     interval_index: int = -1
     interval_length: int = 0
     # The interval's real start (seconds from the trip start; negative when a
@@ -124,19 +124,16 @@ class EligibilityBreakdown:
     eligible_seconds: int
     excluded_seconds_by_reason: dict[str, int]
     teleport_incident_count: int
-    # Eligible seconds split by Africa/Lagos calendar day (ISO date -> seconds).
-    # A trip that crosses midnight contributes to two days; the cap is applied
-    # per day against its own allowance (RM1, D4/D14). Sums to eligible_seconds.
+    # Eligible seconds split by Africa/Lagos calendar day (ISO date -> seconds):
+    # the trip's paid time. Sums to eligible_seconds.
     eligible_seconds_by_day: dict[str, int]
-    # Chronological eligible slices with day and target membership. Slice
-    # lengths always sum to eligible_seconds.
+    # Chronological eligible slices. Lengths always sum to eligible_seconds.
     eligible_slices: tuple[EligibleSlice, ...] = ()
     stationary_detector_evidence: dict = field(default_factory=dict)
     # Ping intervals shorter than one whole second (both pings floor to the
     # same offset) have no slice; those that would be eligible at that instant
-    # are listed as (interval_index, day, premium) so v4 can credit their
-    # distance. Time-based engines ignore them (they carry no seconds).
-    eligible_instant_intervals: tuple[tuple[int, str, bool], ...] = ()
+    # are listed as (interval_index, day) so their distance is still shown.
+    eligible_instant_intervals: tuple[tuple[int, str], ...] = ()
 
     @property
     def total_seconds(self) -> int:
@@ -147,6 +144,26 @@ def _utc(value: datetime) -> datetime:
     if value.tzinfo is None:
         return value.replace(tzinfo=UTC)
     return value.astimezone(UTC)
+
+
+def lagos_week_start(day: date) -> date:
+    """The Monday of a Lagos date's pay week."""
+    return day - timedelta(days=day.weekday())
+
+
+def lagos_week_utc_range(week_start: date) -> tuple[datetime, datetime]:
+    """The half-open UTC range of the pay week that starts on this Lagos Monday."""
+    start = datetime.combine(week_start, time.min, tzinfo=LAGOS_TZ)
+    return start.astimezone(UTC), (start + timedelta(days=7)).astimezone(UTC)
+
+
+def lagos_weeks(start: datetime, end: datetime) -> list[date]:
+    """The Mondays of the pay weeks that [start, end) touches, in order. An end
+    at Monday 00:00 adds no week."""
+    last_moment = max(_utc(start), _utc(end) - timedelta(microseconds=1))
+    week = lagos_week_start(_utc(start).astimezone(LAGOS_TZ).date())
+    last = lagos_week_start(last_moment.astimezone(LAGOS_TZ).date())
+    return [week + timedelta(days=7 * index) for index in range((last - week).days // 7 + 1)]
 
 
 def haversine_m(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
@@ -230,16 +247,17 @@ def lagos_day_at(start: datetime, offset_seconds: int) -> str:
 def _lagos_midnight_offsets(start: datetime, duration: int) -> list[int]:
     """Offsets of every Africa/Lagos midnight strictly inside the session.
 
-    These become slice boundaries so no interval spans two payable days
-    (RM1): the D4 cap is per calendar day, so a cross-midnight trip must
-    charge each day's allowance separately.
+    These become slice boundaries so no interval spans two days, and so two
+    pay weeks. A midnight between two whole seconds of the trip cuts at the
+    next one: a slice never starts a day early, and at most one second falls
+    to the earlier day.
     """
     offsets: list[int] = []
     day: date = _utc(start).astimezone(LAGOS_TZ).date()
     while True:
         day = day + timedelta(days=1)
         boundary = datetime.combine(day, time.min, tzinfo=LAGOS_TZ).astimezone(UTC)
-        offset = math.floor((boundary - _utc(start)).total_seconds())
+        offset = math.ceil((boundary - _utc(start)).total_seconds())
         if offset >= duration:
             return offsets
         if offset > 0:
@@ -257,7 +275,7 @@ def classify_session(  # noqa: C901
     stationary_policy_marker: str = STATIONARY_POLICY_D39,
 ) -> EligibilityBreakdown:
     if stationary_policy_marker != STATIONARY_POLICY_D39:
-        raise ValueError("Only the frozen daily-rate stop policy is supported")
+        raise ValueError("Only the frozen stop policy is supported")
     start = _utc(session_started_at)
     end = _utc(session_ended_at)
     duration = max(0, math.floor((end - start).total_seconds()))
@@ -312,7 +330,7 @@ def classify_session(  # noqa: C901
             interval_reason.append(None)  # moving/stationary decided per slice
 
     # Elementary slice boundaries: session edges, ping offsets, window edges,
-    # and stationary-region/grace boundaries — classification is constant.
+    # and stationary-region boundaries — classification is constant.
     cuts = {0, duration, window_from, window_to}
     cuts.update(offsets)
     cuts.update(_lagos_midnight_offsets(start, duration))
@@ -335,6 +353,9 @@ def classify_session(  # noqa: C901
                 low = mid + 1
         return None
 
+    def in_main_area(index: int) -> bool:
+        return ordered[index].in_premium and ordered[index + 1].in_premium
+
     def stationary_reason_at(point: int) -> str | None:
         return next(
             (
@@ -345,7 +366,7 @@ def classify_session(  # noqa: C901
             None,
         )
 
-    eligible_instants: list[tuple[int, str, bool]] = []
+    eligible_instants: list[tuple[int, str]] = []
     for index in range(len(ordered) - 1):
         point = offsets[index]
         if (
@@ -355,14 +376,9 @@ def classify_session(  # noqa: C901
             and window_from <= point < window_to
             and point < duration
             and stationary_reason_at(point) is None
+            and in_main_area(index)
         ):
-            eligible_instants.append(
-                (
-                    index,
-                    lagos_day_at(start, point),
-                    ordered[index].in_premium and ordered[index + 1].in_premium,
-                )
-            )
+            eligible_instants.append((index, lagos_day_at(start, point)))
 
     eligible = 0
     eligible_by_day: dict[str, int] = {}
@@ -395,19 +411,19 @@ def classify_session(  # noqa: C901
         if stationary_reason is not None:
             excluded[stationary_reason] += length
             continue
+        if not in_main_area(index):
+            excluded[REASON_OUTSIDE_MAIN_AREA] += length
+            continue
         eligible += length
         # Slices never span a Lagos midnight (boundary is a cut), so the
         # slice start's day owns the whole slice.
         day_key = lagos_day_at(start, slice_start)
         eligible_by_day[day_key] = eligible_by_day.get(day_key, 0) + length
-        # Tier resolution (MNY-06B): like in_area, premium requires both
-        # governing pings inside the frozen premium area.
         eligible_slices.append(
             EligibleSlice(
                 start_offset=slice_start,
                 end_offset=slice_end,
                 day=day_key,
-                premium=ordered[index].in_premium and ordered[index + 1].in_premium,
                 interval_index=index,
                 interval_length=offsets[index + 1] - offsets[index],
                 interval_start_seconds=raw_seconds[index],
@@ -441,15 +457,11 @@ def credited_distance_m_by_day(
     pings: list[EligibilityPing],
     breakdown: EligibilityBreakdown,
 ) -> dict[str, int]:
-    """payout_v4 (D39) distance: whole metres credited to each Lagos day.
+    """Whole metres driven in eligible time on each Lagos day: shown, never priced.
 
     Each eligible slice credits its ping interval's great-circle distance in
     proportion to the slice's share of that interval's seconds; a sub-second
-    interval that is eligible at its instant credits its whole distance. Miles
-    inside the frozen target zones count in full; others count zero (D43).
-    Excluded time (GPS gaps, low accuracy, teleports,
-    out of window or area, long stops) credits nothing. Sums are exact
-    fractions, rounded DOWN to whole metres per day before any pricing.
+    interval that is eligible at its instant credits its whole distance.
     ``pings`` must be the same list given to ``classify_session``.
     """
     ordered = sorted(pings, key=lambda ping: _utc(ping.recorded_at))
@@ -473,9 +485,7 @@ def credited_distance_m_by_day(
             * Fraction(eligible_slice.length, eligible_slice.interval_length)
             * in_trip
         )
-        weight = 1 if eligible_slice.premium else 0
-        totals[eligible_slice.day] = totals.get(eligible_slice.day, Fraction(0)) + share * weight
-    for index, day, premium in breakdown.eligible_instant_intervals:
-        weight = 1 if premium else 0
-        totals[day] = totals.get(day, Fraction(0)) + interval_metres(index) * weight
+        totals[eligible_slice.day] = totals.get(eligible_slice.day, Fraction(0)) + share
+    for index, day in breakdown.eligible_instant_intervals:
+        totals[day] = totals.get(day, Fraction(0)) + interval_metres(index)
     return {day: math.floor(total) for day, total in sorted(totals.items())}

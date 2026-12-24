@@ -180,14 +180,13 @@ STAFF_ROUTE_CAPABILITIES: dict[tuple[str, str], frozenset[str]] = {
     ("POST", P + "/payees/bank-accounts/{bank_account_id}/rewrap"): frozenset({"system.tools"}),
     ("GET", P + "/campaigns/{campaign_id}/payout-rules"): frozenset({"staff.read"}),
     ("GET", P + "/campaigns/{campaign_id}/payout-rules/{rule_id}"): frozenset({"staff.read"}),
-    ("POST", P + "/campaigns/{campaign_id}/payout-v4-revisions"): frozenset({"pay_terms.manage"}),
+    ("POST", P + "/campaigns/{campaign_id}/payout-revisions"): frozenset({"pay_terms.manage"}),
     ("GET", P + "/campaigns/{campaign_id}/payout-rules/{rule_id}/revisions"): frozenset(
         {"staff.read"}
     ),
     ("POST", P + "/trips/{trip_id}/calculate-payout"): frozenset({"pay_corrections.manage"}),
     ("GET", P + "/payout-calculations"): frozenset({"staff.read"}),
-    ("POST", P + "/payouts/recompute-day"): frozenset({"pay_corrections.manage"}),
-    ("GET", P + "/payouts/day-projection"): frozenset({"staff.read"}),
+    ("GET", P + "/payouts/week-projection"): frozenset({"staff.read"}),
     ("POST", P + "/payouts/correction-orders"): frozenset({"pay_corrections.manage"}),
     ("GET", P + "/payouts/correction-orders"): frozenset({"staff.read"}),
     ("GET", P + "/payouts/correction-orders/{order_id}"): frozenset({"staff.read"}),

@@ -10,7 +10,7 @@ from datetime import UTC, datetime, time, timedelta
 from uuid import uuid4
 
 from conftest import auth_headers, create_test_trip_session
-from payout_fixtures import build_v4_graph, calculations_by_trip, moving_points
+from payout_fixtures import build_payout_graph, calculations_by_trip, moving_points
 from test_req379_refused_batch import batch, end, post, reconcile, stored_batches
 from test_trip_processing import PASSWORD, run_pipeline
 
@@ -35,7 +35,7 @@ def second_trip_of_the_day(db, client, settings, monkeypatch, *, delivered_after
     """A paid first trip, then a second one whose last upload may arrive after End."""
     clock = {"now": FIRST_START}
     monkeypatch.setattr(trips_service, "utc_now", lambda: clock["now"])
-    graph = build_v4_graph(db, settings, f"{uuid4().hex[:10]}-req383")
+    graph = build_payout_graph(db, settings, f"{uuid4().hex[:10]}-req383")
     headers = auth_headers(client, graph.driver.email, PASSWORD)
 
     def start(started_at):

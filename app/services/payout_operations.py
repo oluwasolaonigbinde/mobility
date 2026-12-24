@@ -40,6 +40,7 @@ from app.services.payout_balances import (
     trip_money_positions,
 )
 from app.services.payouts.common import lagos_day_for
+from app.services.payouts.ledger import worked_days
 
 
 def _page(limit: int, offset: int) -> None:
@@ -136,7 +137,6 @@ async def _payable_entries(  # noqa: C901
     )
     positions = await trip_money_positions(session, trip_entries)
     remaining: dict[tuple[UUID, str], Decimal] = {}
-    day_positions: dict = {}
     payable: list[_Payable] = []
     for entry, driver_name in rows:
         trip_id = entry.trip_session_id
@@ -158,7 +158,6 @@ async def _payable_entries(  # noqa: C901
             entry=entry,
             payee=payee,
             paused=paused,
-            day_positions=day_positions,
             facts=facts,
         )
         new_account = not await facts.paid_before(authority[1].id)
@@ -221,6 +220,7 @@ async def payable_driver_rows(session: AsyncSession, *, manual: bool | None = Tr
     recovery = await drivers_recovery_positions(
         session, {(driver_profile_id, currency) for driver_profile_id, _, currency in groups}
     )
+    days = await worked_days(session, [item.entry for item in payable])
     rows = []
     for (driver_profile_id, kind, currency), items in groups.items():
         items = sorted(items, key=lambda item: (item.entry.occurred_at, str(item.entry.id)))
@@ -241,7 +241,7 @@ async def payable_driver_rows(session: AsyncSession, *, manual: bool | None = Tr
                 "amount": amount,
                 "payment_count": payment_count,
                 "currency": currency,
-                "day_count": len({lagos_day_for(item.entry.occurred_at) for item in items}),
+                "day_count": len({day for item in items for day in days[item.entry.id]}),
                 "oldest_at": min(item.entry.occurred_at for item in items),
                 "reason": next((code for code in TO_PAY_REASONS if code in reasons), None),
                 "kind": kind,
@@ -462,6 +462,7 @@ async def payout_line_rows(  # noqa: C901
             .order_by(PayoutLineReconciliationEvent.created_at, PayoutLineReconciliationEvent.id)
         ):
             reasons[line_id] = reason
+    days = await worked_days(session, [entry for _, entry, _, _, _ in rows])
     items = []
     for line, entry, batch, driver_name, campaign_name in rows:
         failed = line.status == PayoutBatchLineStatus.FAILED.value
@@ -495,7 +496,7 @@ async def payout_line_rows(  # noqa: C901
                 "currency": line.currency,
                 "status": _status_label(line.status),
                 "campaign_name": campaign_name,
-                "trip_day": lagos_day_for(entry.occurred_at),
+                "trip_day": min(days[entry.id], default=lagos_day_for(entry.occurred_at)),
                 "automatic": batch.approval_mode == PayoutBatchApprovalMode.AUTOMATIC.value,
                 "by_name": approvers.get(batch.approved_by_user_id),
                 "sent_at": batch.approved_at,

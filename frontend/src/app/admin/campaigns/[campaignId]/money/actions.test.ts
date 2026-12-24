@@ -546,23 +546,21 @@ describe("creditSettlementAction", () => {
 });
 
 describe("changePayTermsAction", () => {
-  it("publishes new daily pay from a future time", async () => {
+  it("publishes a new weekly amount from a future time", async () => {
     vi.useFakeTimers({ now: new Date("2026-12-03T09:00:00Z"), toFake: ["Date"] });
     const data = form({
       campaign_id: CAMPAIGN,
-      daily_rate_naira: "10000",
-      daily_target_miles: "70",
+      weekly_amount_naira: "61500",
       effective_from: "2026-12-10T08:00",
       reason: "Fuel price",
     });
     expect(await changePayTermsAction(data)).toEqual({ done: "Pay terms changed" });
     expect(mocks.post).toHaveBeenCalledWith(
-      "/api/v1/admin/campaigns/{campaign_id}/payout-v4-revisions",
+      "/api/v1/admin/campaigns/{campaign_id}/payout-revisions",
       {
         params: { path: { campaign_id: CAMPAIGN } },
         body: {
-          daily_rate_naira: "10000",
-          daily_target_miles: "70",
+          weekly_amount_naira: "61500",
           effective_from: "2026-12-10T07:00:00.000Z",
           reason: "Fuel price",
         },
@@ -573,9 +571,9 @@ describe("changePayTermsAction", () => {
       error: "A pay change is already scheduled. New pay must start after it.",
     });
     expect(
-      await changePayTermsAction(form({ campaign_id: CAMPAIGN, daily_rate_naira: "0" })),
+      await changePayTermsAction(form({ campaign_id: CAMPAIGN, weekly_amount_naira: "0" })),
     ).toEqual({
-      error: "The day rate must be more than 0",
+      error: "The weekly amount must be more than 0",
     });
   });
 });

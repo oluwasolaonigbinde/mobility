@@ -126,10 +126,9 @@ const receipt = (over: Record<string, unknown> = {}) => ({
 });
 const revision = (over: Record<string, unknown> = {}) => ({
   id: "pay-1",
-  formula_version: "payout_v4",
+  formula_version: "payout_v5",
   currency: "NGN",
-  daily_rate_naira: "10000",
-  daily_target_miles: "70",
+  weekly_amount_naira: "61500",
   effective_from: "2026-11-01T07:00:00Z",
   reason: "Launch rate",
   ...over,
@@ -806,7 +805,7 @@ describe("Money tab: pay terms, pauses and other logins", () => {
         revision(),
         revision({
           id: "pay-2",
-          daily_rate_naira: "12000",
+          weekly_amount_naira: "72000",
           effective_from: "2099-01-01T07:00:00Z",
           reason: "Fuel",
         }),
@@ -815,12 +814,19 @@ describe("Money tab: pay terms, pauses and other logins", () => {
     });
     await open({ commercialOver: { revisions: [quote], terms } });
     const pay = section("Pay terms");
-    expect(pay.getByText("₦10,000.00 a day for 70 miles.")).toBeVisible();
+    expect(pay.getByText("₦61,500.00 a week for 40 hours in the campaign area.")).toBeVisible();
+    expect(pay.getAllByRole("columnheader").map((th) => th.textContent)).toEqual([
+      "From",
+      "Weekly amount",
+      "Reason",
+    ]);
     expect(pay.getByText("Fuel")).toBeVisible();
     fireEvent.click(pay.getByRole("button", { name: "Change pay terms" }));
     expect(screen.getByRole("dialog", { name: "Change pay terms" })).toHaveTextContent(
       "Drivers keep the pay they accepted.",
     );
+    // Nothing is filled in for staff: the amount is theirs to enter.
+    expect(screen.getByLabelText(/^Weekly amount \(₦\)/)).toHaveValue("");
   });
 
   it("says when pay terms can't be read, and when there are none", async () => {

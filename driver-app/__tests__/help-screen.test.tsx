@@ -23,6 +23,8 @@ const JOB = "00000000-0000-4000-8000-0000000000cc";
 const REQUEST = "00000000-0000-4000-8000-0000000000ee";
 const LIST = "/api/v1/driver/complaints";
 const OPTIONS = "/api/v1/driver/complaints/reference-options";
+const NO_AMOUNT =
+  "Each job pays a weekly amount for 40 hours in the campaign area. Fewer hours pay a share. More hours pay nothing extra. Open Jobs to see your job's amount.";
 const ACTIVE = "/api/v1/driver/campaign-assignments/active";
 const DETAIL = "/api/v1/driver/complaints/{complaint_id}";
 const MESSAGES = "/api/v1/driver/complaints/{complaint_id}/messages";
@@ -148,22 +150,17 @@ describe("driver Help page", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "Two jobs are live on your account. Please contact support so we can fix it.",
     );
-    expect(screen.getByText(/Your accepted job keeps its agreed pay terms/)).toBeTruthy();
-    expect(screen.queryByText(/Your day rate is/)).toBeNull();
+    expect(screen.getByText(NO_AMOUNT)).toBeTruthy();
+    expect(screen.queryByText(/₦/)).toBeNull();
   });
 
-  it("explains the accepted proportional in-area job rate", async () => {
+  it("explains the running job's weekly pay", async () => {
     answer({
       [ACTIVE]: {
         assignment: {
           offer_terms: {
-            payout: {
-              formula_version: "payout_v4",
-              shortfall_strategy: "proportional",
-              daily_rate_naira: "10000.00",
-              daily_target_miles: "70",
-              outside_area_weight: "0.0000",
-            },
+            currency: "NGN",
+            payout: { formula_version: "payout_v5", weekly_amount_naira: "61500.00" },
           },
         },
       },
@@ -171,7 +168,7 @@ describe("driver Help page", () => {
     await renderScreen(HelpTab);
     expect(
       await screen.findByText(
-        "Your day rate is ₦10,000.00 for 70 miles inside the campaign area; shorter days earn a proportional share, up to the day rate.",
+        "Your job pays ₦61,500.00 a week for 40 hours in the campaign area. Fewer hours pay a share. More hours pay nothing extra.",
       ),
     ).toBeTruthy();
   });
@@ -180,18 +177,17 @@ describe("driver Help page", () => {
     {},
     { assignment: null },
     { assignment: { offer_terms: {} } },
-    { assignment: { offer_terms: { payout: { formula_version: "unknown" } } } },
-    { assignment: { offer_terms: { payout: { formula_version: "payout_v4" } } } },
-  ])("does not invent pay values without an accepted daily-rate offer: %j", async (data) => {
+    { assignment: { offer_terms: { currency: "NGN", payout: { weekly_amount_naira: "" } } } },
+  ])("gives the rule without an amount when there is no agreed one: %j", async (data) => {
     api.GET.mockImplementation(async (path: string) => ({ data: path === ACTIVE ? data : { items: [] } }));
     const help = await loadHelp(api as never);
-    expect(help.payText).toMatch(/Your accepted job keeps its agreed pay terms/);
+    expect(help.payText).toBe(NO_AMOUNT);
   });
 
-  it("keeps support available when the pay read fails, without a fabricated rate", async () => {
+  it("keeps support available when the pay read fails, without inventing an amount", async () => {
     answer({ [ACTIVE]: apiError(503, "UNAVAILABLE") });
     await renderScreen(HelpTab);
-    expect(await screen.findByText(/contact support for help with your calculation/)).toBeTruthy();
+    expect(await screen.findByText(NO_AMOUNT)).toBeTruthy();
     expect(screen.queryByRole("alert")).toBeNull();
   });
 

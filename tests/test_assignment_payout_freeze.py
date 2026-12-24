@@ -1,4 +1,4 @@
-"""Daily-rate acceptance identity, snapshot and concurrency authority."""
+"""Acceptance identity, snapshot and concurrency authority."""
 
 import asyncio
 from datetime import timedelta
@@ -13,8 +13,8 @@ from payout_fixtures import (
     accept_assignment,
     add_target_zone,
     build_offered_graph,
-    create_v4_revision,
-    create_v4_rule,
+    create_payout_revision,
+    create_payout_rule,
     fetch_bindings,
     materialize_offer,
 )
@@ -27,36 +27,33 @@ from app.models.payout import (
     CampaignPayoutRuleRevision,
 )
 from app.schemas.campaign_assignments import CampaignAssignmentCreate, CampaignAssignmentTransition
-from app.schemas.payouts import CampaignPayoutV4RevisionCreate
+from app.schemas.payouts import CampaignPayoutRevisionCreate
 from app.services.campaign_assignments import (
     accept_driver_assignment,
     create_campaign_assignment,
     frozen_zone_geometry_hash,
 )
-from app.services.payout_eligibility import (
-    STATIONARY_POLICY_D39,
-)
+from app.services.payout_eligibility import PAYOUT_V5, STATIONARY_POLICY_D39
 from app.services.payout_rule_serialization import acquire_campaign_terms_lock, database_clock
-from app.services.payouts.common import PAYOUT_V4
-from app.services.payouts.rules import publish_payout_v4_revision
+from app.services.payouts.rules import publish_payout_revision
 
 
 def test_accept_freezes_effective_revision_with_zone_snapshot(
     postgis_db_sessionmaker,
     settings,
 ) -> None:
-    graph = build_offered_graph(postgis_db_sessionmaker, "v3-accept")
-    rule = create_v4_rule(
+    graph = build_offered_graph(postgis_db_sessionmaker, "freeze-accept")
+    rule = create_payout_rule(
         postgis_db_sessionmaker,
         campaign_id=graph.campaign.id,
         admin_id=graph.admin.id,
     )
-    revision = create_v4_revision(
+    revision = create_payout_revision(
         postgis_db_sessionmaker,
         campaign_id=graph.campaign.id,
         rule_id=rule.id,
         admin_id=graph.admin.id,
-        daily_rate_naira="15000.00",
+        weekly_amount_naira="15000.00",
     )
     zone = add_target_zone(
         postgis_db_sessionmaker,
@@ -83,10 +80,9 @@ def test_accept_freezes_effective_revision_with_zone_snapshot(
     assert binding.assignment_id == graph.assignment.id
     assert binding.revision_id == revision.id
     assert binding.currency == revision.currency == "NGN"
-    assert binding.daily_rate_naira == Decimal("15000.00")
-    assert binding.daily_target_miles == Decimal("8.000")
-    assert binding.eligibility_params == {"stationary_window_min": 5, "stationary_grace_min": 0}
-    assert binding.formula_version == PAYOUT_V4
+    assert binding.weekly_amount_naira == Decimal("15000.00")
+    assert binding.eligibility_params == {"stationary_window_min": 5}
+    assert binding.formula_version == PAYOUT_V5
     assert set(binding.premium_zone_ids) == {str(zone.id), str(graph.target_zone.id)}
     assert binding.stationary_policy_marker == STATIONARY_POLICY_D39
     assert binding.campaign_window_start_at == graph.campaign.start_at
@@ -96,7 +92,6 @@ def test_accept_freezes_effective_revision_with_zone_snapshot(
     assert binding.resolved_eligibility_params == {
         "stationary_radius_m": 200.0,
         "stationary_window_seconds": 300,
-        "stationary_grace_seconds": 0,
         "max_accuracy_m": 75.0,
         "teleport_kmh": 180.0,
         "max_ping_gap_seconds": 120,
@@ -127,13 +122,13 @@ def test_accept_legacy_offer_binds_its_frozen_top_level_currency(
     postgis_db_sessionmaker,
     settings,
 ) -> None:
-    graph = build_offered_graph(postgis_db_sessionmaker, "v3-legacy-offer-currency")
-    rule = create_v4_rule(
+    graph = build_offered_graph(postgis_db_sessionmaker, "freeze-legacy-offer-currency")
+    rule = create_payout_rule(
         postgis_db_sessionmaker,
         campaign_id=graph.campaign.id,
         admin_id=graph.admin.id,
     )
-    revision = create_v4_revision(
+    revision = create_payout_revision(
         postgis_db_sessionmaker,
         campaign_id=graph.campaign.id,
         rule_id=rule.id,
@@ -162,13 +157,13 @@ def test_accept_rejects_explicitly_null_nested_offer_currency(
     postgis_db_sessionmaker,
     settings,
 ) -> None:
-    graph = build_offered_graph(postgis_db_sessionmaker, "v3-null-offer-currency")
-    rule = create_v4_rule(
+    graph = build_offered_graph(postgis_db_sessionmaker, "freeze-null-offer-currency")
+    rule = create_payout_rule(
         postgis_db_sessionmaker,
         campaign_id=graph.campaign.id,
         admin_id=graph.admin.id,
     )
-    create_v4_revision(
+    create_payout_revision(
         postgis_db_sessionmaker,
         campaign_id=graph.campaign.id,
         rule_id=rule.id,
@@ -197,13 +192,13 @@ def test_accept_rejects_nested_offer_currency_that_disagrees_with_top_level(
     postgis_db_sessionmaker,
     settings,
 ) -> None:
-    graph = build_offered_graph(postgis_db_sessionmaker, "v3-nested-currency-mismatch")
-    rule = create_v4_rule(
+    graph = build_offered_graph(postgis_db_sessionmaker, "freeze-nested-currency-mismatch")
+    rule = create_payout_rule(
         postgis_db_sessionmaker,
         campaign_id=graph.campaign.id,
         admin_id=graph.admin.id,
     )
-    create_v4_revision(
+    create_payout_revision(
         postgis_db_sessionmaker,
         campaign_id=graph.campaign.id,
         rule_id=rule.id,
@@ -232,13 +227,13 @@ def test_accept_rejects_legacy_offer_currency_that_disagrees_with_revision(
     postgis_db_sessionmaker,
     settings,
 ) -> None:
-    graph = build_offered_graph(postgis_db_sessionmaker, "v3-legacy-currency-drift")
-    rule = create_v4_rule(
+    graph = build_offered_graph(postgis_db_sessionmaker, "freeze-legacy-currency-drift")
+    rule = create_payout_rule(
         postgis_db_sessionmaker,
         campaign_id=graph.campaign.id,
         admin_id=graph.admin.id,
     )
-    revision = create_v4_revision(
+    revision = create_payout_revision(
         postgis_db_sessionmaker,
         campaign_id=graph.campaign.id,
         rule_id=rule.id,
@@ -274,9 +269,9 @@ def test_accept_rejects_legacy_offer_currency_that_disagrees_with_revision(
 def test_offer_without_frozen_terms_rejects_acceptance_without_binding(
     postgis_db_sessionmaker, settings
 ) -> None:
-    graph = build_offered_graph(postgis_db_sessionmaker, "v3-none")
+    graph = build_offered_graph(postgis_db_sessionmaker, "freeze-none")
     # Rule row inserted directly (no revision chain): legacy campaign shape.
-    create_v4_rule(
+    create_payout_rule(
         postgis_db_sessionmaker,
         campaign_id=graph.campaign.id,
         admin_id=graph.admin.id,
@@ -293,13 +288,13 @@ def test_offer_without_frozen_terms_rejects_acceptance_without_binding(
 
 
 def test_concurrent_accepts_yield_exactly_one_binding(postgis_db_sessionmaker, settings) -> None:
-    graph = build_offered_graph(postgis_db_sessionmaker, "v3-race")
-    rule = create_v4_rule(
+    graph = build_offered_graph(postgis_db_sessionmaker, "freeze-race")
+    rule = create_payout_rule(
         postgis_db_sessionmaker,
         campaign_id=graph.campaign.id,
         admin_id=graph.admin.id,
     )
-    create_v4_revision(
+    create_payout_revision(
         postgis_db_sessionmaker,
         campaign_id=graph.campaign.id,
         rule_id=rule.id,
@@ -338,13 +333,13 @@ def test_revision_publication_before_accept_binds_from_shared_lock_and_db_clock(
     postgis_db_sessionmaker,
     settings,
 ) -> None:
-    graph = build_offered_graph(postgis_db_sessionmaker, "v3-sup-race")
-    rule = create_v4_rule(
+    graph = build_offered_graph(postgis_db_sessionmaker, "freeze-sup-race")
+    rule = create_payout_rule(
         postgis_db_sessionmaker,
         campaign_id=graph.campaign.id,
         admin_id=graph.admin.id,
     )
-    revision1 = create_v4_revision(
+    revision1 = create_payout_revision(
         postgis_db_sessionmaker,
         campaign_id=graph.campaign.id,
         rule_id=rule.id,
@@ -374,13 +369,12 @@ def test_revision_publication_before_accept_binds_from_shared_lock_and_db_clock(
             await acquire_campaign_terms_lock(session, graph.campaign.id)
             effective_from = await database_clock(session) + timedelta(seconds=2)
             revision_has_lock.set()
-            revision, previous, _ = await publish_payout_v4_revision(
+            revision, previous, _ = await publish_payout_revision(
                 session,
                 campaign_id=graph.campaign.id,
-                payload=CampaignPayoutV4RevisionCreate(
+                payload=CampaignPayoutRevisionCreate(
                     effective_from=effective_from,
-                    daily_rate_naira=Decimal("9999.00"),
-                    daily_target_miles=Decimal("8.00"),
+                    weekly_amount_naira=Decimal("9999.00"),
                     reason="publication wins shared serialization",
                 ),
                 actor_user_id=graph.admin.id,
@@ -407,8 +401,7 @@ def test_revision_publication_before_accept_binds_from_shared_lock_and_db_clock(
     # publishes before the decision commits; mutable producer edits never
     # reprice an already-offered assignment.
     assert bindings[0].revision_id == revision1.id
-    assert bindings[0].daily_rate_naira == revision1.daily_rate_naira
-    assert bindings[0].daily_target_miles == revision1.daily_target_miles
+    assert bindings[0].weekly_amount_naira == revision1.weekly_amount_naira
     assert bindings[0].bound_at is not None
 
 
@@ -416,13 +409,13 @@ def test_offer_creation_after_revision_publication_freezes_new_revision_postgres
     postgis_db_sessionmaker,
     settings,
 ) -> None:
-    graph = build_offered_graph(postgis_db_sessionmaker, "v3-offer-pub-race")
-    rule = create_v4_rule(
+    graph = build_offered_graph(postgis_db_sessionmaker, "freeze-offer-pub-race")
+    rule = create_payout_rule(
         postgis_db_sessionmaker,
         campaign_id=graph.campaign.id,
         admin_id=graph.admin.id,
     )
-    revision1 = create_v4_revision(
+    revision1 = create_payout_revision(
         postgis_db_sessionmaker,
         campaign_id=graph.campaign.id,
         rule_id=rule.id,
@@ -444,13 +437,12 @@ def test_offer_creation_after_revision_publication_freezes_new_revision_postgres
             await acquire_campaign_terms_lock(session, graph.campaign.id)
             effective_from = await database_clock(session) + timedelta(seconds=2)
             publication_has_lock.set()
-            revision2, _, _ = await publish_payout_v4_revision(
+            revision2, _, _ = await publish_payout_revision(
                 session,
                 campaign_id=graph.campaign.id,
-                payload=CampaignPayoutV4RevisionCreate(
+                payload=CampaignPayoutRevisionCreate(
                     effective_from=effective_from,
-                    daily_rate_naira=Decimal("9999.00"),
-                    daily_target_miles=Decimal("8.00"),
+                    weekly_amount_naira=Decimal("9999.00"),
                     reason="offer publication race",
                 ),
                 actor_user_id=graph.admin.id,
@@ -484,5 +476,6 @@ def test_offer_creation_after_revision_publication_freezes_new_revision_postgres
     assert revision1.id != revision2.id
     assert offered.offer_terms is not None
     assert offered.offer_terms["payout"]["revision_id"] == str(revision2.id)
-    assert offered.offer_terms["payout"]["daily_rate_naira"] == str(revision2.daily_rate_naira)
-    assert offered.offer_terms["payout"]["daily_target_miles"] == str(revision2.daily_target_miles)
+    assert offered.offer_terms["payout"]["weekly_amount_naira"] == str(
+        revision2.weekly_amount_naira
+    )

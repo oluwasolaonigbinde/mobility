@@ -80,6 +80,7 @@ async def list_driver_profiles(
     q: str | None = None,
     stage: str | None = None,
     review: str | None = None,
+    correctable: bool = False,
 ) -> tuple[list[tuple[DriverProfile, User, datetime | None]], int]:
     """`stage` and `review` use the shared work predicates, so a stage total
     equals the Overview pipeline and a review total its work source."""
@@ -97,6 +98,11 @@ async def list_driver_profiles(
         filters.append(
             person_review_ready_clause() if review == "person" else bank_check_waiting_clause()
         )
+    if correctable:
+        # The drivers a pay correction can be raised for (REQ-358, D187).
+        from app.services.payout_corrections import correctable_trip_exists
+
+        filters.append(correctable_trip_exists(DriverProfile.id))
     if q and q.strip():
         from app.services.operator_search import operator_search
 

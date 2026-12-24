@@ -35,7 +35,7 @@ function realNonNegative(value: number | null | undefined): number | null {
 /**
  * Android reports "no accuracy estimate" as exactly 0 (`Location.getAccuracy()`, which
  * expo-location passes on unchanged), and no real fix is accurate to 0 metres. Sent
- * as 0 it would count as a perfect fix and those miles would be paid; sent as null
+ * as 0 it would count as a perfect fix and that driving would be paid; sent as null
  * the server treats the fix as it treats a poor one (payout_eligibility
  * `_accuracy_fails`), so unknown accuracy can never earn more than known accuracy.
  * Speed 0 and heading 0 are real values (standing still, facing north) and are kept.

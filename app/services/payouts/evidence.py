@@ -4,14 +4,12 @@ from dataclasses import dataclass
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import Text as SQLText
-from sqlalchemy import cast, false, func, or_, select
+from sqlalchemy import false, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette import status
 
 from app.core.config import Settings
 from app.core.errors import AppError
-from app.models.campaign_zone import CampaignZone
 from app.models.impression import ImpressionEstimate
 from app.models.payout import (
     AssignmentRuleBinding,
@@ -149,21 +147,13 @@ class EligibilityPingRow:
     ping: EligibilityPing
 
 
-@dataclass(frozen=True)
-class CampaignZoneState:
-    fingerprint: str
-    zone_count: int
-    max_updated_at: datetime | None
-
-
 def frozen_eligibility_params(binding: AssignmentRuleBinding) -> EligibilityParams:
     """Read the complete acceptance-time classifier values, never Settings.
 
     An incomplete binding cannot prove the accepted snapshot; fail closed
     rather than silently filling its gaps from mutable runtime configuration.
     """
-    expected_marker = STATIONARY_POLICY_D39
-    if binding.stationary_policy_marker != expected_marker:
+    if binding.stationary_policy_marker != STATIONARY_POLICY_D39:
         raise AppError(
             "PAYOUT_STATIONARY_POLICY_UNRESOLVED",
             f"The {binding.formula_version} assignment binding does not contain the approved"
@@ -174,14 +164,13 @@ def frozen_eligibility_params(binding: AssignmentRuleBinding) -> EligibilityPara
     if set(snapshot) != RESOLVED_ELIGIBILITY_PARAM_KEYS:
         raise AppError(
             "PAYOUT_BINDING_INCOMPLETE",
-            "The daily-rate assignment binding does not contain a complete"
+            "The assignment binding does not contain a complete"
             " frozen eligibility snapshot; resolve manually",
             status_code=status.HTTP_409_CONFLICT,
         )
     return EligibilityParams(
         stationary_radius_m=float(snapshot["stationary_radius_m"]),
         stationary_window_seconds=int(snapshot["stationary_window_seconds"]),
-        stationary_grace_seconds=int(snapshot["stationary_grace_seconds"]),
         max_accuracy_m=float(snapshot["max_accuracy_m"]),
         teleport_kmh=float(snapshot["teleport_kmh"]),
         max_ping_gap_seconds=int(snapshot["max_ping_gap_seconds"]),
@@ -192,7 +181,6 @@ async def load_eligibility_pings(
     session: AsyncSession,
     *,
     trip_id: UUID,
-    campaign_id: UUID,
     frozen_premium_zone_wkts: list[str],
     frozen_exclusion_zone_wkts: list[str],
     recorded_through: datetime | None = None,
@@ -242,35 +230,6 @@ async def load_eligibility_pings(
         )
         for row in result.all()
     ]
-
-
-async def campaign_zone_state(
-    session: AsyncSession,
-    campaign_id: UUID,
-) -> CampaignZoneState:
-    result = await session.execute(
-        select(
-            CampaignZone.id,
-            cast(CampaignZone.geom, SQLText).label("geom_wkb"),
-            CampaignZone.updated_at,
-        )
-        .where(CampaignZone.campaign_id == campaign_id)
-        .order_by(CampaignZone.id)
-    )
-    rows = result.all()
-    fingerprint = stable_source_fingerprint(
-        {
-            "zones": [
-                {"id": row.id, "geom": row.geom_wkb, "updated_at": row.updated_at} for row in rows
-            ]
-        }
-    )
-    max_updated_at = max((row.updated_at for row in rows), default=None)
-    return CampaignZoneState(
-        fingerprint=fingerprint,
-        zone_count=len(rows),
-        max_updated_at=max_updated_at,
-    )
 
 
 def ping_set_fingerprint(rows: list[EligibilityPingRow]) -> str:

@@ -572,6 +572,24 @@ describe("Problems", () => {
     expect(screen.queryByText(/paystack|batch|intent/i)).toBeNull();
   });
 
+  it("leaves an unpriced trip's alert to close by itself", async () => {
+    replies["/automatic/alerts"] = () => ({
+      items: [
+        {
+          id: "a1",
+          kind: "unpriced_trip",
+          driver_name: "Tunde Bakare",
+          created_at: "2026-11-30T10:00:00Z",
+          detail: {},
+        },
+      ],
+      total: 1,
+    });
+    await open({ tab: "problems" });
+    expect(screen.getByText("Trip pay not worked out")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Mark followed up" })).toBeNull();
+  });
+
   it("makes the tab's number the two lists' totals together", async () => {
     mocks.counts = { ...mocks.counts, failed_payments: 2, payment_alerts: 1 };
     await open({ tab: "problems" });
@@ -808,36 +826,35 @@ describe("Problems", () => {
 describe("Corrections", () => {
   const order = (over: Record<string, unknown> = {}) => ({
     id: "o1",
-    campaign_id: "c1",
-    campaign_name: "Marula Kitchens",
-    lagos_day: "2026-11-28",
-    reason: "Rate was wrong",
+    driver_profile_id: "d1",
+    driver_name: "Bayo Ade",
+    lagos_week_start: "2026-11-23",
+    reason: "Weekly amount was wrong",
     status: "draft",
-    created_at: "2026-11-29T08:00:00Z",
+    created_at: "2026-11-30T08:00:00Z",
     executed_at: null,
     projected_delta: {
       currencies: ["NGN"],
-      day_totals: {
-        previous_posted_amount: "1000.00",
-        target_amount: "2200.00",
-        delta_amount: "1200.00",
-        projected_adjustment_count: 2,
-      },
+      week_totals: { delta_amount: "1200.00", projected_adjustment_count: 1 },
       trips: [
         {
           trip_session_id: "4b8e2c55-8a8b-4c8f-9f15-1d2f1a4f7a10",
-          driver_profile_id: "0f8e2c55-8a8b-4c8f-9f15-1d2f1a4f7a11",
-          previous_posted_amount: "500",
-          target_amount: "1100",
-          delta_amount: "600",
+          campaign_name: "Marula Kitchens",
+          started_at: "2026-11-23T08:00:00+00:00",
+          previous_eligible_seconds: 7200,
+          eligible_seconds: 9000,
+          previous_posted_amount: "4800.00",
+          delta_amount: "1200.00",
           currency: "NGN",
         },
         {
           trip_session_id: "1f8e2c55-8a8b-4c8f-9f15-1d2f1a4f7a12",
-          driver_profile_id: "2f8e2c55-8a8b-4c8f-9f15-1d2f1a4f7a13",
-          previous_posted_amount: "500",
-          target_amount: "1100",
-          delta_amount: "600",
+          campaign_name: "Wuse Blitz",
+          started_at: "2026-11-24T08:00:00+00:00",
+          previous_eligible_seconds: 3600,
+          eligible_seconds: 3600,
+          previous_posted_amount: "2400.00",
+          delta_amount: "0.00",
           currency: "NGN",
         },
       ],
@@ -848,12 +865,31 @@ describe("Corrections", () => {
   it("lists corrections to apply with their change, and Apply asks when extra pay may be paid", async () => {
     replies["/correction-orders"] = () => ({ items: [order()], total: 1 });
     await open({ tab: "corrections" });
-    expect(screen.getAllByText("+₦1,200.00 for 2 drivers")[0]).toBeVisible();
+    expect(screen.getByRole("link", { name: "Bayo Ade" })).toHaveAttribute(
+      "href",
+      "/admin/drivers/d1",
+    );
+    expect(screen.getByText("Mon 23 Nov to Sun 29 Nov")).toBeVisible();
+    expect(screen.getAllByText("+₦1,200.00 on 1 trip")[0]).toBeVisible();
     expect(screen.getByRole("button", { name: "New correction" })).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Apply" }));
     const dialog = within(screen.getByRole("dialog", { name: "Apply this correction?" }));
+    expect(
+      dialog.getByText("Bayo Ade, Mon 23 Nov to Sun 29 Nov: +₦1,200.00 on 1 trip"),
+    ).toBeVisible();
+    expect(dialog.getAllByRole("listitem").map((item) => item.textContent)).toEqual([
+      "Mon 23 Nov · Marula KitchensHours 2 h → 2 h 30 minPay ₦4,800.00 → ₦6,000.00",
+      "Tue 24 Nov · Wuse BlitzHours 1 hPay ₦2,400.00",
+    ]);
     expect(dialog.getByLabelText("Extra pay can be paid from")).toBeVisible();
     expect(dialog.getByLabelText("Reason")).toBeVisible();
+  });
+
+  it("offers no Apply when a correction's change cannot be read", async () => {
+    replies["/correction-orders"] = () => ({ items: [order({ projected_delta: {} })], total: 1 });
+    await open({ tab: "corrections" });
+    expect(screen.getByRole("link", { name: "Bayo Ade" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Apply" })).toBeNull();
   });
 
   it("does not ask for a pay-from time when the correction only takes pay away", async () => {
@@ -861,11 +897,7 @@ describe("Corrections", () => {
       items: [
         order({
           projected_delta: {
-            day_totals: {
-              previous_posted_amount: "1000",
-              target_amount: "400",
-              delta_amount: "-600",
-            },
+            week_totals: { delta_amount: "-600", projected_adjustment_count: 0 },
             trips: [],
           },
         }),
@@ -917,8 +949,8 @@ describe("Corrections", () => {
     ]);
     const table = within(screen.getByRole("table"));
     expect(table.getAllByRole("columnheader").map((th) => th.textContent)).toEqual([
-      "Campaign",
-      "Day",
+      "Driver",
+      "Week",
       "Change",
       "Reason",
       "Status",

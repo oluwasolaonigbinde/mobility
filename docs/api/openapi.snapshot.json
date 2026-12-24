@@ -5507,7 +5507,7 @@
           "kind": {
             "$ref": "#/components/schemas/PayoutAutomaticAlertKind"
           },
-          "lagos_day": {
+          "lagos_week_start": {
             "anyOf": [
               {
                 "format": "date",
@@ -5517,7 +5517,7 @@
                 "type": "null"
               }
             ],
-            "title": "Lagos Day"
+            "title": "Lagos Week Start"
           },
           "line_id": {
             "anyOf": [
@@ -5594,7 +5594,7 @@
           "kind",
           "created_at",
           "driver_name",
-          "lagos_day",
+          "lagos_week_start",
           "amount",
           "currency",
           "batch_id",
@@ -8331,6 +8331,41 @@
         "title": "CampaignMoneyPositionRead",
         "type": "object"
       },
+      "CampaignPayoutRevisionCreate": {
+        "additionalProperties": false,
+        "description": "The weekly amount for 40 hours in the campaign area, from a start date (D230).",
+        "properties": {
+          "effective_from": {
+            "format": "date-time",
+            "title": "Effective From",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "weekly_amount_naira": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,12}|(?=[\\d.]{1,15}0*$)\\d{0,12}\\.\\d{0,2}0*$)",
+                "type": "string"
+              }
+            ],
+            "title": "Weekly Amount Naira"
+          }
+        },
+        "required": [
+          "effective_from",
+          "weekly_amount_naira",
+          "reason"
+        ],
+        "title": "CampaignPayoutRevisionCreate",
+        "type": "object"
+      },
       "CampaignPayoutRuleListResponse": {
         "properties": {
           "items": {
@@ -8484,39 +8519,6 @@
             "title": "Currency",
             "type": "string"
           },
-          "daily_rate_naira": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Daily Rate Naira"
-          },
-          "daily_target_miles": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Daily Target Miles"
-          },
-          "deduction_per_mile_naira": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Deduction Per Mile Naira"
-          },
           "effective_from": {
             "format": "date-time",
             "title": "Effective From",
@@ -8536,28 +8538,6 @@
             "title": "Id",
             "type": "string"
           },
-          "minimum_miles": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Minimum Miles"
-          },
-          "outside_area_weight": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Outside Area Weight"
-          },
           "payout_rule_id": {
             "format": "uuid",
             "title": "Payout Rule Id",
@@ -8571,7 +8551,7 @@
             "title": "Revision Number",
             "type": "integer"
           },
-          "shortfall_strategy": {
+          "weekly_amount_naira": {
             "anyOf": [
               {
                 "type": "string"
@@ -8580,7 +8560,7 @@
                 "type": "null"
               }
             ],
-            "title": "Shortfall Strategy"
+            "title": "Weekly Amount Naira"
           }
         },
         "required": [
@@ -8589,6 +8569,7 @@
           "payout_rule_id",
           "revision_number",
           "effective_from",
+          "weekly_amount_naira",
           "currency",
           "eligibility_params",
           "formula_version",
@@ -8606,55 +8587,6 @@
         ],
         "title": "CampaignPayoutRuleStatus",
         "type": "string"
-      },
-      "CampaignPayoutV4RevisionCreate": {
-        "additionalProperties": false,
-        "description": "Staff set the day rate and target; D43 fixes the remaining pay rules.",
-        "properties": {
-          "daily_rate_naira": {
-            "anyOf": [
-              {
-                "exclusiveMinimum": 0.0,
-                "type": "number"
-              },
-              {
-                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,12}|(?=[\\d.]{1,15}0*$)\\d{0,12}\\.\\d{0,2}0*$)",
-                "type": "string"
-              }
-            ],
-            "title": "Daily Rate Naira"
-          },
-          "daily_target_miles": {
-            "anyOf": [
-              {
-                "exclusiveMinimum": 0.0,
-                "type": "number"
-              },
-              {
-                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,7}|(?=[\\d.]{1,11}0*$)\\d{0,7}\\.\\d{0,3}0*$)",
-                "type": "string"
-              }
-            ],
-            "title": "Daily Target Miles"
-          },
-          "effective_from": {
-            "format": "date-time",
-            "title": "Effective From",
-            "type": "string"
-          },
-          "reason": {
-            "title": "Reason",
-            "type": "string"
-          }
-        },
-        "required": [
-          "effective_from",
-          "daily_rate_naira",
-          "daily_target_miles",
-          "reason"
-        ],
-        "title": "CampaignPayoutV4RevisionCreate",
-        "type": "object"
       },
       "CampaignPerformanceArea": {
         "properties": {
@@ -11799,6 +11731,35 @@
         "title": "DriverApplicationSubmitResponse",
         "type": "object"
       },
+      "DriverAreaDayRead": {
+        "description": "Verified time in the campaign area on one Lagos day and its trips, also where\nthey earned nothing.",
+        "properties": {
+          "day": {
+            "format": "date",
+            "title": "Day",
+            "type": "string"
+          },
+          "seconds": {
+            "title": "Seconds",
+            "type": "integer"
+          },
+          "trip_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Trip Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "day",
+          "seconds",
+          "trip_ids"
+        ],
+        "title": "DriverAreaDayRead",
+        "type": "object"
+      },
       "DriverCampaignActivationEventRead": {
         "description": "A job event as the driver sees it: no staff actor or internal metadata.",
         "properties": {
@@ -12441,8 +12402,15 @@
         "type": "object"
       },
       "DriverEarningsDaysRead": {
-        "description": "REQ-208: the driver's daily earnings and headline totals in one read.",
+        "description": "REQ-208: the driver's daily earnings and headline totals in one read, with\nthe time in the campaign area behind them (D230).",
         "properties": {
+          "area_days": {
+            "items": {
+              "$ref": "#/components/schemas/DriverAreaDayRead"
+            },
+            "title": "Area Days",
+            "type": "array"
+          },
           "days": {
             "items": {
               "$ref": "#/components/schemas/DriverEarningsDayRead"
@@ -12450,17 +12418,30 @@
             "title": "Days",
             "type": "array"
           },
+          "full_week_seconds": {
+            "description": "The time that earns the whole weekly amount",
+            "title": "Full Week Seconds",
+            "type": "integer"
+          },
           "totals": {
             "items": {
               "$ref": "#/components/schemas/DriverEarningsTotalsRead"
             },
             "title": "Totals",
             "type": "array"
+          },
+          "week_area_seconds": {
+            "description": "Time in the area this Monday-to-Sunday week",
+            "title": "Week Area Seconds",
+            "type": "integer"
           }
         },
         "required": [
           "totals",
-          "days"
+          "days",
+          "area_days",
+          "week_area_seconds",
+          "full_week_seconds"
         ],
         "title": "DriverEarningsDaysRead",
         "type": "object"
@@ -13794,8 +13775,8 @@
         "title": "DriverTripAnalyticsSummary",
         "type": "object"
       },
-      "DriverTripDailyRateDay": {
-        "description": "payout_v4: one Nigeria-time day of a trip \u2014 metres counted and the pay\nthis trip added to that day.",
+      "DriverTripDay": {
+        "description": "One Nigeria-time day of a trip: time and metres in the campaign area, and\nthe pay this trip added to the driver's week.",
         "properties": {
           "amount": {
             "anyOf": [
@@ -13816,14 +13797,19 @@
             "format": "date",
             "title": "Lagos Day",
             "type": "string"
+          },
+          "seconds": {
+            "title": "Seconds",
+            "type": "integer"
           }
         },
         "required": [
           "lagos_day",
+          "seconds",
           "distance_m",
           "amount"
         ],
-        "title": "DriverTripDailyRateDay",
+        "title": "DriverTripDay",
         "type": "object"
       },
       "DriverTripEarningsBreakdown": {
@@ -13854,11 +13840,11 @@
             "title": "Currency",
             "type": "string"
           },
-          "daily_rate_days": {
+          "days": {
             "anyOf": [
               {
                 "items": {
-                  "$ref": "#/components/schemas/DriverTripDailyRateDay"
+                  "$ref": "#/components/schemas/DriverTripDay"
                 },
                 "type": "array"
               },
@@ -13866,7 +13852,7 @@
                 "type": "null"
               }
             ],
-            "title": "Daily Rate Days"
+            "title": "Days"
           },
           "eligible_seconds": {
             "anyOf": [
@@ -18521,12 +18507,11 @@
                   "flagged",
                   "open_dispute",
                   "adjusted",
-                  "not_daily_rate",
+                  "not_weekly_pay",
                   "not_naira",
-                  "rates_differ",
-                  "other_pay_type",
-                  "no_day_rate",
-                  "over_daily_limit"
+                  "weekly_amounts_differ",
+                  "no_weekly_amount",
+                  "over_weekly_limit"
                 ],
                 "type": "string"
               },
@@ -18690,10 +18675,11 @@
         "enum": [
           "failed_payment",
           "duplicate_payment",
-          "daily_limit",
+          "weekly_limit",
           "run_failed",
           "submission_blocked",
-          "business_health"
+          "business_health",
+          "unpriced_trip"
         ],
         "title": "PayoutAutomaticAlertKind",
         "type": "string"
@@ -18946,14 +18932,15 @@
       "PayoutCorrectionOrderCreate": {
         "additionalProperties": false,
         "properties": {
-          "campaign_id": {
+          "driver_profile_id": {
             "format": "uuid",
-            "title": "Campaign Id",
+            "title": "Driver Profile Id",
             "type": "string"
           },
-          "lagos_day": {
+          "lagos_week_start": {
+            "description": "The Monday the pay week starts on",
             "format": "date",
-            "title": "Lagos Day",
+            "title": "Lagos Week Start",
             "type": "string"
           },
           "reason": {
@@ -18962,8 +18949,8 @@
           }
         },
         "required": [
-          "campaign_id",
-          "lagos_day",
+          "driver_profile_id",
+          "lagos_week_start",
           "reason"
         ],
         "title": "PayoutCorrectionOrderCreate",
@@ -19014,22 +19001,6 @@
             ],
             "title": "Approved By User Id"
           },
-          "campaign_id": {
-            "format": "uuid",
-            "title": "Campaign Id",
-            "type": "string"
-          },
-          "campaign_name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Campaign Name"
-          },
           "created_at": {
             "format": "date-time",
             "title": "Created At",
@@ -19051,6 +19022,22 @@
               }
             ],
             "title": "Decided At"
+          },
+          "driver_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Driver Name"
+          },
+          "driver_profile_id": {
+            "format": "uuid",
+            "title": "Driver Profile Id",
+            "type": "string"
           },
           "executed_at": {
             "anyOf": [
@@ -19093,9 +19080,9 @@
             "title": "Id",
             "type": "string"
           },
-          "lagos_day": {
+          "lagos_week_start": {
             "format": "date",
-            "title": "Lagos Day",
+            "title": "Lagos Week Start",
             "type": "string"
           },
           "projected_at": {
@@ -19143,8 +19130,8 @@
         },
         "required": [
           "id",
-          "campaign_id",
-          "lagos_day",
+          "driver_profile_id",
+          "lagos_week_start",
           "status",
           "created_by_user_id",
           "approved_by_user_id",
@@ -19169,37 +19156,6 @@
         ],
         "title": "PayoutCorrectionOrderStatus",
         "type": "string"
-      },
-      "PayoutDayProjection": {
-        "properties": {
-          "campaign_id": {
-            "format": "uuid",
-            "title": "Campaign Id",
-            "type": "string"
-          },
-          "lagos_day": {
-            "format": "date",
-            "title": "Lagos Day",
-            "type": "string"
-          },
-          "projected_delta": {
-            "additionalProperties": true,
-            "title": "Projected Delta",
-            "type": "object"
-          },
-          "projection_fingerprint": {
-            "title": "Projection Fingerprint",
-            "type": "string"
-          }
-        },
-        "required": [
-          "campaign_id",
-          "lagos_day",
-          "projected_delta",
-          "projection_fingerprint"
-        ],
-        "title": "PayoutDayProjection",
-        "type": "object"
       },
       "PayoutLedgerEntrySummary": {
         "properties": {
@@ -19576,6 +19532,37 @@
           "currency"
         ],
         "title": "PayoutPay",
+        "type": "object"
+      },
+      "PayoutWeekProjection": {
+        "properties": {
+          "driver_profile_id": {
+            "format": "uuid",
+            "title": "Driver Profile Id",
+            "type": "string"
+          },
+          "lagos_week_start": {
+            "format": "date",
+            "title": "Lagos Week Start",
+            "type": "string"
+          },
+          "projected_delta": {
+            "additionalProperties": true,
+            "title": "Projected Delta",
+            "type": "object"
+          },
+          "projection_fingerprint": {
+            "title": "Projection Fingerprint",
+            "type": "string"
+          }
+        },
+        "required": [
+          "driver_profile_id",
+          "lagos_week_start",
+          "projected_delta",
+          "projection_fingerprint"
+        ],
+        "title": "PayoutWeekProjection",
         "type": "object"
       },
       "PaystackWebhookReceipt": {
@@ -20914,158 +20901,6 @@
           "reason"
         ],
         "title": "ReceiptReverse",
-        "type": "object"
-      },
-      "RecomputeDayTripResult": {
-        "properties": {
-          "delta_amount": {
-            "title": "Delta Amount",
-            "type": "string"
-          },
-          "eligible_seconds": {
-            "title": "Eligible Seconds",
-            "type": "integer"
-          },
-          "entry_id": {
-            "anyOf": [
-              {
-                "format": "uuid",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Entry Id"
-          },
-          "entry_type": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/EarningsLedgerEntryType"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "payout_calculation_id": {
-            "anyOf": [
-              {
-                "format": "uuid",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Payout Calculation Id"
-          },
-          "previous_posted_amount": {
-            "title": "Previous Posted Amount",
-            "type": "string"
-          },
-          "target_amount": {
-            "title": "Target Amount",
-            "type": "string"
-          },
-          "trip_session_id": {
-            "format": "uuid",
-            "title": "Trip Session Id",
-            "type": "string"
-          },
-          "voided": {
-            "title": "Voided",
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "trip_session_id",
-          "payout_calculation_id",
-          "previous_posted_amount",
-          "target_amount",
-          "delta_amount",
-          "eligible_seconds",
-          "entry_id",
-          "entry_type",
-          "voided"
-        ],
-        "title": "RecomputeDayTripResult",
-        "type": "object"
-      },
-      "RecomputePayoutDayRequest": {
-        "additionalProperties": false,
-        "properties": {
-          "campaign_id": {
-            "format": "uuid",
-            "title": "Campaign Id",
-            "type": "string"
-          },
-          "driver_profile_id": {
-            "format": "uuid",
-            "title": "Driver Profile Id",
-            "type": "string"
-          },
-          "lagos_date": {
-            "format": "date",
-            "title": "Lagos Date",
-            "type": "string"
-          },
-          "metadata": {
-            "additionalProperties": true,
-            "title": "Metadata",
-            "type": "object"
-          }
-        },
-        "required": [
-          "campaign_id",
-          "driver_profile_id",
-          "lagos_date"
-        ],
-        "title": "RecomputePayoutDayRequest",
-        "type": "object"
-      },
-      "RecomputePayoutDayResult": {
-        "properties": {
-          "adjustment_count": {
-            "title": "Adjustment Count",
-            "type": "integer"
-          },
-          "campaign_id": {
-            "format": "uuid",
-            "title": "Campaign Id",
-            "type": "string"
-          },
-          "driver_profile_id": {
-            "format": "uuid",
-            "title": "Driver Profile Id",
-            "type": "string"
-          },
-          "lagos_date": {
-            "format": "date",
-            "title": "Lagos Date",
-            "type": "string"
-          },
-          "reversal_count": {
-            "title": "Reversal Count",
-            "type": "integer"
-          },
-          "trips": {
-            "items": {
-              "$ref": "#/components/schemas/RecomputeDayTripResult"
-            },
-            "title": "Trips",
-            "type": "array"
-          }
-        },
-        "required": [
-          "campaign_id",
-          "driver_profile_id",
-          "lagos_date",
-          "trips",
-          "adjustment_count",
-          "reversal_count"
-        ],
-        "title": "RecomputePayoutDayResult",
         "type": "object"
       },
       "RecordActivityActor": {
@@ -26744,7 +26579,7 @@
     },
     "/api/v1/admin/campaigns": {
       "get": {
-        "description": "`pause=budget` is Finance's budget pauses; `assignable` the campaigns a\njob can be offered on; `correctable` the campaigns with a calculated trip a\npay correction can reprice; `starts_or_ends_within_days` approved, active or\npaused campaigns whose start or end falls within that many days from now.",
+        "description": "`pause=budget` is Finance's budget pauses; `assignable` the campaigns a\njob can be offered on; `starts_or_ends_within_days` approved, active or\npaused campaigns whose start or end falls within that many days from now.",
         "operationId": "admin_list_campaigns_endpoint_api_v1_admin_campaigns_get",
         "parameters": [
           {
@@ -26858,16 +26693,6 @@
             "schema": {
               "default": false,
               "title": "Assignable",
-              "type": "boolean"
-            }
-          },
-          {
-            "in": "query",
-            "name": "correctable",
-            "required": false,
-            "schema": {
-              "default": false,
-              "title": "Correctable",
               "type": "boolean"
             }
           },
@@ -27442,6 +27267,64 @@
         ]
       }
     },
+    "/api/v1/admin/campaigns/{campaign_id}/payout-revisions": {
+      "post": {
+        "operationId": "admin_publish_payout_revision_api_v1_admin_campaigns__campaign_id__payout_revisions_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "campaign_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Campaign Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CampaignPayoutRevisionCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CampaignPayoutRuleRevisionRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request validation failed"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Publish a weekly pay amount from a start date",
+        "tags": [
+          "Payouts"
+        ]
+      }
+    },
     "/api/v1/admin/campaigns/{campaign_id}/payout-rules": {
       "get": {
         "operationId": "admin_list_campaign_payout_rules_api_v1_admin_campaigns__campaign_id__payout_rules_get",
@@ -27680,64 +27563,6 @@
           }
         ],
         "summary": "List a campaign's payout-rule revisions",
-        "tags": [
-          "Payouts"
-        ]
-      }
-    },
-    "/api/v1/admin/campaigns/{campaign_id}/payout-v4-revisions": {
-      "post": {
-        "operationId": "admin_publish_payout_v4_revision_api_v1_admin_campaigns__campaign_id__payout_v4_revisions_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "campaign_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "title": "Campaign Id",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CampaignPayoutV4RevisionCreate"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "201": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CampaignPayoutRuleRevisionRead"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Request validation failed"
-          }
-        },
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ],
-        "summary": "Publish an effective-dated daily-rate (payout_v4) revision",
         "tags": [
           "Payouts"
         ]
@@ -29003,7 +28828,7 @@
     },
     "/api/v1/admin/drivers": {
       "get": {
-        "description": "`stage` totals equal the Overview driver pipeline; `review=person` is\nCompliance's people and `review=bank_check` Finance's bank checks (oldest\nfirst, with `waiting_since`).",
+        "description": "`stage` totals equal the Overview driver pipeline; `review=person` is\nCompliance's people and `review=bank_check` Finance's bank checks (oldest\nfirst, with `waiting_since`); `correctable` drivers with a calculated trip a\npay correction can reprice.",
         "operationId": "admin_list_driver_profiles_api_v1_admin_drivers_get",
         "parameters": [
           {
@@ -29121,6 +28946,16 @@
                 }
               ],
               "title": "Review"
+            }
+          },
+          {
+            "in": "query",
+            "name": "correctable",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Correctable",
+              "type": "boolean"
             }
           }
         ],
@@ -33119,7 +32954,7 @@
           },
           {
             "in": "query",
-            "name": "campaign_id",
+            "name": "driver_profile_id",
             "required": false,
             "schema": {
               "anyOf": [
@@ -33131,7 +32966,7 @@
                   "type": "null"
                 }
               ],
-              "title": "Campaign Id"
+              "title": "Driver Profile Id"
             }
           },
           {
@@ -33232,7 +33067,7 @@
             "OAuth2PasswordBearer": []
           }
         ],
-        "summary": "Project a campaign/Lagos-day correction into a draft order",
+        "summary": "Save the correction of one driver's pay week as a draft order",
         "tags": [
           "Payouts"
         ]
@@ -33344,28 +33179,28 @@
         ]
       }
     },
-    "/api/v1/admin/payouts/day-projection": {
+    "/api/v1/admin/payouts/week-projection": {
       "get": {
-        "description": "Side-effect-free replacement for the retired direct recompute: the PR6\ncore in dry-run mode. Writes nothing and changes no order state.",
-        "operationId": "admin_project_payout_day_api_v1_admin_payouts_day_projection_get",
+        "description": "The correction computed without writing anything or changing any order.",
+        "operationId": "admin_project_payout_week_api_v1_admin_payouts_week_projection_get",
         "parameters": [
           {
             "in": "query",
-            "name": "campaign_id",
+            "name": "driver_profile_id",
             "required": true,
             "schema": {
               "format": "uuid",
-              "title": "Campaign Id",
+              "title": "Driver Profile Id",
               "type": "string"
             }
           },
           {
             "in": "query",
-            "name": "lagos_day",
+            "name": "lagos_week_start",
             "required": true,
             "schema": {
               "format": "date",
-              "title": "Lagos Day",
+              "title": "Lagos Week Start",
               "type": "string"
             }
           }
@@ -33375,7 +33210,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PayoutDayProjection"
+                  "$ref": "#/components/schemas/PayoutWeekProjection"
                 }
               }
             },
@@ -33397,54 +33232,7 @@
             "OAuth2PasswordBearer": []
           }
         ],
-        "summary": "Dry-run projection of one campaign/Lagos-day recompute",
-        "tags": [
-          "Payouts"
-        ]
-      }
-    },
-    "/api/v1/admin/payouts/recompute-day": {
-      "post": {
-        "description": "PR7: the direct execute path is retired. Every retroactive recompute \u2014\nregardless of delta sign \u2014 runs through an approved reasoned manual\ncorrection order. The route stays registered so the contract and the\naudit-coverage table remain consistent; it always answers 409.",
-        "operationId": "admin_recompute_payout_day_api_v1_admin_payouts_recompute_day_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/RecomputePayoutDayRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/RecomputePayoutDayResult"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Request validation failed"
-          }
-        },
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ],
-        "summary": "Retired: direct day recompute now requires a correction order",
+        "summary": "Preview the correction of one driver's pay week",
         "tags": [
           "Payouts"
         ]

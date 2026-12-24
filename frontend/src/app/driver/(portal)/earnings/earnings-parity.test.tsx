@@ -130,7 +130,15 @@ describe("Earnings page parity", () => {
   });
 
   it("shows the empty and unavailable states as the app does", async () => {
-    answer({ [DAYS]: { days: [], totals: [] } });
+    answer({
+      [DAYS]: {
+        days: [],
+        totals: [],
+        area_days: [],
+        week_area_seconds: 0,
+        full_week_seconds: 144_000,
+      },
+    });
     const empty = render(await DriverEarningsPage());
     expectInOrder(pageText(empty.container), PARITY_EARNINGS_EMPTY_TEXT);
     empty.unmount();

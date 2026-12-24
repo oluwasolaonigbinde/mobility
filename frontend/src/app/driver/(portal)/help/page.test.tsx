@@ -17,6 +17,9 @@ vi.mock("@/components/complaints/complainant-pages", () => ({
 }));
 import Help from "./page";
 
+const NO_AMOUNT =
+  "Each job pays a weekly amount for 40 hours in the campaign area. Fewer hours pay a share. More hours pay nothing extra. Open Jobs to see your job's amount.";
+
 beforeEach(() => {
   mocks.get.mockReset();
 });
@@ -31,28 +34,23 @@ it("explains two live jobs while keeping support available", async () => {
     "Two jobs are live on your account. Please contact support so we can fix it.",
   );
   expect(screen.getByRole("region", { name: "driver help" })).toBeVisible();
-  expect(screen.queryByText(/Your day rate is/)).not.toBeInTheDocument();
+  expect(screen.queryByText(/₦/)).not.toBeInTheDocument();
 });
 
-it("explains the accepted proportional in-area job rate", async () => {
+it("explains the running job's weekly pay", async () => {
   mocks.get.mockResolvedValue({
     data: {
       assignment: {
         offer_terms: {
-          payout: {
-            formula_version: "payout_v4",
-            shortfall_strategy: "proportional",
-            daily_rate_naira: "10000.00",
-            daily_target_miles: "70",
-            outside_area_weight: "0.0000",
-          },
+          currency: "NGN",
+          payout: { formula_version: "payout_v5", weekly_amount_naira: "61500.00" },
         },
       },
     },
   });
   render(await Help());
   expect(screen.getByRole("region", { name: "driver help" })).toHaveTextContent(
-    `Your day rate is ₦10,000.00 for 70 miles inside the campaign area; shorter days earn a proportional share, up to the day rate.`,
+    "Your job pays ₦61,500.00 a week for 40 hours in the campaign area. Fewer hours pay a share. More hours pay nothing extra.",
   );
   expect(mocks.get).toHaveBeenCalledWith("/api/v1/driver/campaign-assignments/active");
 });
@@ -61,26 +59,17 @@ it.each([
   {},
   { assignment: null },
   { assignment: { offer_terms: {} } },
-  { assignment: { offer_terms: { payout: { formula_version: "unknown" } } } },
-  {
-    assignment: {
-      offer_terms: {
-        payout: { formula_version: "payout_v4" },
-      },
-    },
-  },
-])("does not invent pay values when there is no accepted daily-rate offer: %j", async (data) => {
+  { assignment: { offer_terms: { currency: "NGN", payout: { weekly_amount_naira: "" } } } },
+])("gives the rule without an amount when there is no agreed one: %j", async (data) => {
   mocks.get.mockResolvedValue({ data });
   render(await Help());
-  expect(screen.getByText(/Your accepted job keeps its agreed pay terms/)).toBeVisible();
-  expect(screen.queryByText(/Your day rate is/)).not.toBeInTheDocument();
+  expect(screen.getByText(NO_AMOUNT)).toBeVisible();
 });
 
-it("keeps support available when the pay read fails, without presenting a fabricated rate", async () => {
+it("keeps support available when the pay read fails, without inventing an amount", async () => {
   mocks.get.mockRejectedValue(new ApiError(503, { code: "UNAVAILABLE", message: "Unavailable" }));
   render(await Help());
-  expect(screen.getByText(/contact support for help with your calculation/)).toBeVisible();
-  expect(screen.queryByText(/Your day rate is/)).not.toBeInTheDocument();
+  expect(screen.getByText(NO_AMOUNT)).toBeVisible();
 });
 
 it("redirects an expired session before returning driver help", async () => {

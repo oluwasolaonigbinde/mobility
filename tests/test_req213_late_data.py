@@ -1,48 +1,60 @@
-"""REQ-213: late GPS never changes any calculated driver/campaign day."""
+"""Late GPS never changes a trip already priced (D114), and still counts for one
+that is not (D230)."""
 
 import asyncio
-from datetime import timedelta
+from datetime import datetime, timedelta
 from decimal import Decimal
-from uuid import uuid4
 
 import pytest
-from conftest import auth_headers, create_test_trip_session
-from payout_fixtures import PASSWORD, build_v4_graph, drive
+from conftest import auth_headers
+from payout_fixtures import (
+    PASSWORD,
+    TRIP_START,
+    add_trip,
+    area_points,
+    build_job,
+    build_payout_graph,
+    calculations_by_trip,
+    drive,
+    work,
+)
 from sqlalchemy import func, select
+from test_trip_processing import add_pings, run_pipeline
 
+from app.core.errors import AppError
 from app.models.audit import AuditEvent
 from app.models.payout import EarningsLedgerEntry, PayoutCalculation
-from app.models.trip import LocationPing, LocationPingBatch, TripSession, TripSessionStatus
+from app.models.trip import LocationPing, LocationPingBatch, TripSession
+from app.schemas.trips import LocationPingBatchCreate
+from app.services import trip_processing
+from app.services.payouts import engine
 from app.services.trip_evidence import verify_batch_receipt
+from app.services.trips import ingest_location_ping_batch
 
 
-@pytest.mark.parametrize("other_trip,cross_midnight", [(False, False), (True, False), (True, True)])
-def test_any_calculated_day_drops_late_gps_with_stable_signed_receipt(
-    db_client, db_sessionmaker, settings, other_trip, cross_midnight
+def late_payload(points: list[tuple[datetime, float, float, float]]) -> dict:
+    return {
+        "idempotency_key": "late-upload",
+        "batch_sequence": 99,
+        "pings": [
+            {
+                "recorded_at": recorded_at.isoformat(),
+                "lat": lat,
+                "lon": lon,
+                "accuracy_m": accuracy,
+                "sequence_number": 900 + index,
+            }
+            for index, (recorded_at, lat, lon, accuracy) in enumerate(points)
+        ],
+    }
+
+
+def test_late_gps_for_a_priced_trip_is_dropped_with_a_stable_signed_receipt(
+    db_client, db_sessionmaker, settings
 ):
-    graph = build_v4_graph(
-        db_sessionmaker,
-        settings,
-        "late-day-" + uuid4().hex[:8],
-        daily_rate_naira="0.01",
-        daily_target_miles="1000.000",
-    )
+    graph = build_payout_graph(db_sessionmaker, settings, "late-priced")
     drive(db_sessionmaker, settings, graph.trip)
     target = graph.trip
-    if other_trip:
-        target = create_test_trip_session(
-            db_sessionmaker,
-            assignment_id=graph.assignment.id,
-            campaign_id=graph.campaign.id,
-            driver_profile_id=graph.profile.id,
-            vehicle_id=graph.vehicle.id,
-            started_by_user_id=graph.driver.id,
-            trip_status=TripSessionStatus.SEALED,
-            started_at=graph.trip.started_at - timedelta(hours=10)
-            if cross_midnight
-            else graph.trip.started_at,
-            ended_at=graph.trip.ended_at,
-        )
     headers = auth_headers(db_client, graph.driver.email, PASSWORD)
     captured = graph.trip.started_at.replace(microsecond=0)
     payload = {
@@ -72,7 +84,7 @@ def test_any_calculated_day_drops_late_gps_with_stable_signed_receipt(
             )
 
     before = asyncio.run(facts())
-    assert before[1][0][1] == Decimal("0.00")
+    assert before[1][0][1] == Decimal("900.00")
     path = f"/api/v1/driver/trips/{target.id}/pings"
     response = db_client.post(path, headers=headers, json=payload)
     assert response.status_code == 200, response.text
@@ -109,144 +121,76 @@ def test_any_calculated_day_drops_late_gps_with_stable_signed_receipt(
     asyncio.run(verify())
 
 
+def test_late_gps_for_an_unpriced_friday_counts_after_monday_was_priced(
+    db_client, db_sessionmaker, settings
+):
+    db = db_sessionmaker
+    graph = build_job(db, settings, "late-friday")
+    work(db, settings, graph, TRIP_START, 1800)
+    started = TRIP_START + timedelta(days=4)
+    friday = add_trip(db, settings, graph, started_at=started, minutes=60)
+    points = area_points(started, 3600)
+    add_pings(db, trip_id=friday.id, points=points[:16], idempotency_key="friday-first-half")
+
+    headers = auth_headers(db_client, graph.driver.email, PASSWORD)
+    path = f"/api/v1/driver/trips/{friday.id}/pings"
+    response = db_client.post(path, headers=headers, json=late_payload(points[16:]))
+    assert response.status_code == 200, response.text
+    assert (response.json()["evidence_scope"], response.json()["outcome"]) == ("late", "accepted")
+
+    assert run_pipeline(db, friday.id, settings).overall == "completed"
+    calc = calculations_by_trip(db)[friday.id]
+    assert calc.payout_metadata["seconds_by_day"] == {"2026-07-24": 3600}
+    assert calc.payout_metadata["seconds_before_by_week"] == {"2026-07-20": 1800}
+    assert calc.final_payout == Decimal("1800.00")
+
+
 @pytest.mark.parametrize("upload_first", [False, True])
-def test_late_upload_and_initial_calculation_serialize_both_orders(
+def test_a_late_upload_and_the_trips_pricing_wait_for_each_other(
     postgis_db_sessionmaker, settings, monkeypatch, upload_first
 ):
-    from datetime import UTC, date, datetime
-
-    from payout_fixtures import moving_points
-    from test_trip_processing import add_pings, run_pipeline
-
-    from app.core.errors import AppError
-    from app.schemas.trips import LocationPingBatchCreate
-    from app.services import trip_processing
-    from app.services.payouts import common, engine
-    from app.services.trips import ingest_location_ping_batch
-
     db = postgis_db_sessionmaker
-    # No eligible points on the second Nigeria day, but the full trip overlaps it.
-    start = datetime(2026, 7, 20, 21, 50, tzinfo=UTC)
-    graph = build_v4_graph(
-        db,
-        settings,
-        "late-race-" + uuid4().hex[:8],
-        started_at=start,
-        ended_at=start + timedelta(hours=3),
-    )
-    add_pings(
-        db,
-        trip_id=graph.trip.id,
-        points=moving_points(start, minutes=30),
-        idempotency_key="before-calculation",
-    )
+    graph = build_job(db, settings, f"late-race-{upload_first}")
+    trip = add_trip(db, settings, graph, started_at=TRIP_START, minutes=60)
+    points = area_points(TRIP_START, 3600)
+    add_pings(db, trip_id=trip.id, points=points[:16], idempotency_key="first-half")
 
     async def stop_before_money(*args, **kwargs):
-        raise AppError(
-            "PAYOUT_BINDING_NOT_FOUND", "Pause the synthetic pipeline before money", status_code=409
-        )
+        raise AppError("PAYOUT_BINDING_NOT_FOUND", "Stop before money", status_code=409)
 
     with monkeypatch.context() as prepare:
         prepare.setattr(trip_processing, "calculate_trip_payout", stop_before_money)
-        assert run_pipeline(db, graph.trip.id, settings).overall == "partial"
-    recorded = datetime(2026, 7, 20, 23, 10, tzinfo=UTC)
-    target = create_test_trip_session(
-        db,
-        assignment_id=graph.assignment.id,
-        campaign_id=graph.campaign.id,
-        driver_profile_id=graph.profile.id,
-        vehicle_id=graph.vehicle.id,
-        started_by_user_id=graph.driver.id,
-        trip_status=TripSessionStatus.SEALED,
-        started_at=recorded,
-        ended_at=recorded + timedelta(minutes=5),
-    )
-    payload = LocationPingBatchCreate.model_validate(
-        {
-            "idempotency_key": "racing-late",
-            "batch_sequence": 0,
-            "pings": [
-                {
-                    "recorded_at": recorded.isoformat(),
-                    "lat": 6.45,
-                    "lon": 3.4,
-                    "accuracy_m": 5,
-                    "sequence_number": 1,
-                }
-            ],
-        }
-    )
+        assert run_pipeline(db, trip.id, settings).overall == "partial"
+
+    async def upload(session):
+        outcome = await ingest_location_ping_batch(
+            session,
+            user_id=graph.driver.id,
+            trip_id=trip.id,
+            payload=LocationPingBatchCreate.model_validate(late_payload(points[16:])),
+            settings=settings,
+        )
+        return outcome.batch.evidence_scope
+
+    async def price(session):
+        calculation, _, _ = await engine.calculate_trip_payout(
+            session, trip_id=trip.id, payout_rule_id=None, metadata={}, settings=settings
+        )
+        return calculation.final_payout
 
     async def race():
-        acquired = asyncio.Event()
-        release = asyncio.Event()
-        leader = None
-        actual = common.acquire_paycap_lock
-        calculator_keys = []
-
-        async def controlled(session, key):
-            await actual(session, key)
-            if asyncio.current_task().get_name() == "calculator":
-                calculator_keys.append(key)
-            if asyncio.current_task() is leader and not acquired.is_set():
-                acquired.set()
-                await release.wait()
-
-        monkeypatch.setattr(common, "acquire_paycap_lock", controlled)
-        monkeypatch.setattr(engine, "acquire_paycap_lock", controlled)
-
-        async def upload():
-            async with db() as session:
-                outcome = await ingest_location_ping_batch(
-                    session,
-                    user_id=graph.driver.id,
-                    trip_id=target.id,
-                    payload=payload,
-                    settings=settings,
-                )
-                scope = outcome.batch.evidence_scope
-                await session.commit()
-                return scope
-
-        async def calculate():
-            async with db() as session:
-                outcome = await engine.calculate_trip_payout(
-                    session,
-                    trip_id=graph.trip.id,
-                    payout_rule_id=None,
-                    metadata={},
-                    settings=settings,
-                )
-                await session.commit()
-                return outcome[0].id
-
-        first = asyncio.create_task(
-            upload() if upload_first else calculate(),
-            name="upload" if upload_first else "calculator",
-        )
-        leader = first
-        await asyncio.wait_for(acquired.wait(), 10)
-        second = asyncio.create_task(
-            calculate() if upload_first else upload(),
-            name="calculator" if upload_first else "upload",
-        )
-        try:
+        async with db() as first, db() as second:
+            leader, follower = (upload, price) if upload_first else (price, upload)
+            led = await leader(first)
+            waiting = asyncio.create_task(follower(second))
             with pytest.raises(TimeoutError):
-                await asyncio.wait_for(asyncio.shield(second), 0.1)
-        finally:
-            release.set()
-        results = await asyncio.wait_for(asyncio.gather(first, second), 15)
-        scope = results[0] if upload_first else results[1]
-        assert scope == ("late" if upload_first else "late_dropped")
-        assert (
-            common.paycap_lock_key(graph.profile.id, graph.campaign.id, date(2026, 7, 21))
-            in calculator_keys
-        )
-        async with db() as session:
-            count = await session.scalar(
-                select(func.count(LocationPing.id)).where(LocationPing.trip_session_id == target.id)
-            )
-            assert count == (1 if upload_first else 0)
-            assert await session.scalar(select(func.count(PayoutCalculation.id))) == 1
+                await asyncio.wait_for(asyncio.shield(waiting), 0.5)
+            await first.commit()
+            followed = await asyncio.wait_for(waiting, 15)
+            await second.commit()
+            return (led, followed) if upload_first else (followed, led)
 
-    asyncio.run(race())
+    scope, paid = asyncio.run(race())
+    assert (scope, paid) == (
+        ("late", Decimal("1800.00")) if upload_first else ("late_dropped", Decimal("900.00"))
+    )

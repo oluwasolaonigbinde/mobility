@@ -10,7 +10,7 @@ export function GET() {
     {
       name: "Cardvert Driver",
       short_name: "Cardvert",
-      description: "Your Cardvert driving jobs, trips and daily earnings.",
+      description: "Your Cardvert driving jobs, trips and earnings.",
       id: "/driver",
       start_url: "/driver",
       scope: "/driver",

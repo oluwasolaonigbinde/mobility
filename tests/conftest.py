@@ -81,7 +81,9 @@ from app.models.trip import (
 from app.models.trip_analytics import TripAnalytics
 from app.models.user import User, UserRole, UserStatus
 from app.models.vehicle import Vehicle, VehicleStatus, VehicleType
+from app.seeds.demo_authority import DEMO_WEEKLY_AMOUNT_NAIRA
 from app.services.campaign_zones import geometry_expression
+from app.services.payout_eligibility import PAYOUT_V5
 from app.services.users import normalize_email
 from app.services.vehicles import normalize_plate_number
 
@@ -1037,7 +1039,7 @@ def create_test_payout_rule(
             rule = CampaignPayoutRule(
                 campaign_id=campaign_id,
                 created_by_user_id=created_by_user_id,
-                formula_version="payout_v4",
+                formula_version=PAYOUT_V5,
                 status=status,
                 currency=currency,
                 rule_metadata=metadata or {},
@@ -1050,16 +1052,14 @@ def create_test_payout_rule(
     return asyncio.run(create())
 
 
-def create_test_daily_payout_authority(
-    db_sessionmaker, *, campaign_id, created_by_user_id, zone_ids=()
-):
+def create_test_payout_authority(db_sessionmaker, *, campaign_id, created_by_user_id, zone_ids=()):
     """Seed complete current terms for worker fixtures' existing assignments."""
-    from payout_fixtures import create_v4_revision, insert_v4_binding
+    from payout_fixtures import create_payout_revision, insert_payout_binding
 
     rule = create_test_payout_rule(
         db_sessionmaker, campaign_id=campaign_id, created_by_user_id=created_by_user_id
     )
-    revision = create_v4_revision(
+    revision = create_payout_revision(
         db_sessionmaker, campaign_id=campaign_id, rule_id=rule.id, admin_id=created_by_user_id
     )
 
@@ -1079,7 +1079,7 @@ def create_test_daily_payout_authority(
             )
 
     for assignment_id in asyncio.run(unbound_assignments()):
-        insert_v4_binding(
+        insert_payout_binding(
             db_sessionmaker,
             Settings(environment="test"),
             assignment_id=assignment_id,
@@ -1095,8 +1095,7 @@ def create_test_campaign_payout_revision(
     campaign_id: UUID,
     created_by_user_id: UUID,
     effective_from: datetime | None = None,
-    daily_rate_naira=8000,
-    daily_target_miles=8,
+    weekly_amount_naira=DEMO_WEEKLY_AMOUNT_NAIRA,
 ) -> CampaignPayoutRuleRevision:
     rule = create_test_payout_rule(
         db_sessionmaker,
@@ -1111,14 +1110,10 @@ def create_test_campaign_payout_revision(
                 payout_rule_id=rule.id,
                 revision_number=1,
                 effective_from=effective_from or datetime.now(UTC) - timedelta(days=1),
-                daily_rate_naira=daily_rate_naira,
-                daily_target_miles=daily_target_miles,
-                shortfall_strategy="proportional",
-                minimum_miles=0,
-                outside_area_weight=0,
+                weekly_amount_naira=weekly_amount_naira,
                 currency="NGN",
                 eligibility_params={},
-                formula_version="payout_v4",
+                formula_version=PAYOUT_V5,
                 reason="test offer terms",
                 created_by_user_id=created_by_user_id,
             )
@@ -1136,6 +1131,7 @@ def create_test_frozen_payout_binding(
     campaign: Campaign,
     assignment: CampaignAssignment,
     admin: User,
+    weekly_amount_naira: Decimal = DEMO_WEEKLY_AMOUNT_NAIRA,
 ) -> None:
     async def latest_revision() -> CampaignPayoutRuleRevision | None:
         async with db_sessionmaker() as session:
@@ -1152,7 +1148,7 @@ def create_test_frozen_payout_binding(
             db_sessionmaker,
             campaign_id=campaign.id,
             created_by_user_id=admin.id,
-            daily_rate_naira=1,
+            weekly_amount_naira=weekly_amount_naira,
         )
 
     async def bind() -> None:
@@ -1161,12 +1157,7 @@ def create_test_frozen_payout_binding(
                 AssignmentRuleBinding(
                     assignment_id=assignment.id,
                     revision_id=revision.id,
-                    daily_rate_naira=revision.daily_rate_naira,
-                    daily_target_miles=revision.daily_target_miles,
-                    shortfall_strategy=revision.shortfall_strategy,
-                    deduction_per_mile_naira=revision.deduction_per_mile_naira,
-                    minimum_miles=revision.minimum_miles,
-                    outside_area_weight=revision.outside_area_weight,
+                    weekly_amount_naira=revision.weekly_amount_naira,
                     currency=revision.currency,
                     eligibility_params=revision.eligibility_params or {},
                     resolved_eligibility_params={},

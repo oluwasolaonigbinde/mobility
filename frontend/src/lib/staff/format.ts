@@ -15,6 +15,20 @@ export function shortDay(iso: string | null | undefined): string | undefined {
   return Number.isNaN(date.getTime()) ? undefined : day.format(date);
 }
 
+/** The Monday that starts a Nigeria day's pay week; undefined for a broken date. */
+export function payWeekStart(day: string): string | undefined {
+  const date = lagosDayBounds(day) && new Date(`${day}T00:00:00Z`);
+  if (!date) return undefined;
+  date.setUTCDate(date.getUTCDate() - ((date.getUTCDay() + 6) % 7));
+  return date.toISOString().slice(0, 10);
+}
+
+/** "Mon 23 Nov to Sun 29 Nov" for the pay week starting on that Monday. */
+export function payWeek(monday: string): string {
+  const start = Date.parse(`${monday}T12:00:00+01:00`);
+  return [start, start + 6 * 86_400_000].map((at) => day.format(new Date(at))).join(" to ");
+}
+
 /** How long something has waited: "Under an hour", "5 hours", "1 day", "12 days". */
 export function waitingFor(
   iso: string | null | undefined,

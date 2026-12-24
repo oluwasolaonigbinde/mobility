@@ -18,7 +18,7 @@ from test_trip_processing import (
     BASE_TIME,
     add_pings,
     build_graph,
-    create_test_daily_payout_authority,
+    create_test_payout_authority,
     moving_points,
     seed_analytics,
     table_counts,
@@ -727,7 +727,7 @@ def test_process_trip_logs_outcome_and_never_secrets(db_sessionmaker, settings, 
         campaign_id=graph.campaign.id,
         created_by_user_id=graph.admin.id,
     )
-    create_test_daily_payout_authority(
+    create_test_payout_authority(
         db_sessionmaker,
         campaign_id=graph.campaign.id,
         created_by_user_id=graph.admin.id,
@@ -762,7 +762,7 @@ def test_sweep_recovers_lost_queue_and_second_pass_is_empty(
         campaign_id=graph.campaign.id,
         created_by_user_id=graph.admin.id,
     )
-    create_test_daily_payout_authority(
+    create_test_payout_authority(
         postgis_db_sessionmaker,
         campaign_id=graph.campaign.id,
         created_by_user_id=graph.admin.id,
@@ -816,7 +816,7 @@ def test_sweep_isolates_per_trip_failures_and_continues(
         campaign_id=graph_good.campaign.id,
         created_by_user_id=graph_good.admin.id,
     )
-    create_test_daily_payout_authority(
+    create_test_payout_authority(
         db_sessionmaker,
         campaign_id=graph_good.campaign.id,
         created_by_user_id=graph_good.admin.id,
@@ -954,7 +954,7 @@ def test_burst_worker_runs_enqueued_trip_end_to_end(
         campaign_id=graph.campaign.id,
         created_by_user_id=graph.admin.id,
     )
-    create_test_daily_payout_authority(
+    create_test_payout_authority(
         postgis_db_sessionmaker,
         campaign_id=graph.campaign.id,
         created_by_user_id=graph.admin.id,

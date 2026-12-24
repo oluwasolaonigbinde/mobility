@@ -151,7 +151,6 @@ def test_demo_seed_frontend_smoke_paths(
         days[work_day] = days.get(work_day, Decimal(0)) + Decimal(allocation["amount"])
     assert len(days) == 14
     assert all(Decimal("7000") <= amount <= Decimal("10000") for amount in days.values())
-    assert sum(amount == Decimal("10000") for amount in days.values()) >= 10
     current = postgis_db_client.get("/api/v1/driver/trips/current", headers=driver_headers)
     assert current.status_code == 200
     assert current.json()["trip"] is None

@@ -11,7 +11,7 @@ from conftest import (
     fetch_location_ping_batches,
     fetch_payout_calculations,
 )
-from payout_fixtures import build_v4_graph, drive
+from payout_fixtures import build_payout_graph, drive
 from sqlalchemy import func, select
 from test_campaign_assignments import create_assignment_ready_graph
 from test_financial_authority import _fixture, _funded_terms
@@ -376,12 +376,10 @@ def test_pre_cutoff_time_pays_and_post_cutoff_time_never_enters_payout(
     settings,
     monkeypatch,
 ) -> None:
-    graph = build_v4_graph(
+    graph = build_payout_graph(
         postgis_db_sessionmaker,
         settings,
-        "cancel-daily",
-        daily_rate_naira=Decimal("600.00"),
-        daily_target_miles=Decimal("10.00"),
+        "cancel-weekly",
     )
     cutoff = graph.trip.started_at + timedelta(minutes=15)
 
@@ -404,15 +402,10 @@ def test_pre_cutoff_time_pays_and_post_cutoff_time_never_enters_payout(
     asyncio.run(cancel())
     drive(postgis_db_sessionmaker, settings, graph.trip)
     calculation = fetch_payout_calculations(postgis_db_sessionmaker)[0]
-    assert calculation.formula_version == "payout_v4"
+    assert calculation.formula_version == "payout_v5"
     assert calculation.eligible_seconds == 900
-    # 30 accepted segments of approximately 89.57 m precede the cutoff;
-    # only those metres may contribute to the proportional daily rate.
-    distance = sum(calculation.distance_m_by_day.values())
-    assert 2600 <= distance <= 2750
-    assert calculation.final_payout == (
-        Decimal(distance) / Decimal("1609.344") / Decimal("10") * Decimal("600")
-    ).quantize(Decimal("0.01"))
+    # Fifteen minutes at 50 kobo a second.
+    assert calculation.final_payout == Decimal("450.00")
     assert calculation.payout_metadata["financial_cutoff_at"] == cutoff.isoformat()
     assert calculation.payout_metadata["recorded_trip_end_at"] == graph.trip.ended_at.isoformat()
 

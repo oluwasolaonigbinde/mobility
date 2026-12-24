@@ -6,8 +6,6 @@ import { presentEarningsDay } from "./daily-earnings";
 export async function loadDailyEarnings(api: ApiClient) {
   const result = await readDriverApi(() => api.GET("/api/v1/driver/earnings/days"));
   if (result.state !== "ready") return result;
-  return {
-    state: "ready" as const,
-    data: { days: result.data.days.map(presentEarningsDay), totals: result.data.totals },
-  };
+  const { days, ...rest } = result.data;
+  return { state: "ready" as const, data: { ...rest, days: days.map(presentEarningsDay) } };
 }

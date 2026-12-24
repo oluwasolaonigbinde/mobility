@@ -696,7 +696,7 @@ def test_problems_lists_page_apart_and_their_totals_equal_the_counts(db_client, 
             session.add_all(
                 [
                     PayoutAutomaticAlert(kind=kind, dedupe_key=f"{kind}-{i}", detail={})
-                    for kind in ("daily_limit", "business_health")
+                    for kind in ("weekly_limit", "business_health")
                     for i in range(3)
                 ]
             )
