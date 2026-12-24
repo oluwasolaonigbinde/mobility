@@ -187,6 +187,11 @@ describe("campaignArtworkAction", () => {
     });
   });
 
+  it("says so when the artwork cannot be loaded", async () => {
+    mocks.get.mockRejectedValue(new Error("down"));
+    expect(await campaignArtworkAction(id)).toEqual({ error: "Couldn't load the artwork." });
+  });
+
   it("returns nothing for an invalid campaign", async () => {
     expect(await campaignArtworkAction("nope")).toEqual({ items: [] });
     expect(mocks.get).not.toHaveBeenCalled();

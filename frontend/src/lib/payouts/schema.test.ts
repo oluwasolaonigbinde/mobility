@@ -34,5 +34,6 @@ describe("payTermsFormSchema", () => {
       "Enter the weekly amount in naira, digits only",
     );
     expect(firstError({ effective_from: "2020-01-01T00:00" })).toMatch(/must be in the future/);
+    expect(firstError({ effective_from: "soon" })).toBe("Enter a valid date and time");
   });
 });
