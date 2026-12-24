@@ -622,6 +622,7 @@ areas are listed first, then the others; staff can also list one district. It
 only orders the list: any eligible driver can still be offered the job, and pay
 does not change. A driver with no districts cannot be offered a job. No trial
 period. Previously drivers typed a city.
+Built in `030e7f7f`.
 
 **Driver current job (owner, 27–29 October 2026, REQ-261):** Two live jobs
 show "Two jobs are live on your account. Please contact support so we can fix
@@ -670,6 +671,7 @@ its parts in any order. The applicant hears nothing when one part passes; if a
 part needs a change, one email gives the reason and a link to send it again.
 Renewals and weekly photos are unchanged. Previously the car could be sent only
 after the ID and bank details were approved.
+Built in `030e7f7f`.
 
 **Agreed, not built yet (client, 23 December 2026; D224):** Fleet owners can join with several cars
 and drivers, and the owner is paid ([REQ-409](requests.md), reversing Q23). A driver earns
