@@ -240,7 +240,9 @@ def test_endpoint_matches_the_ledger_and_summary(db_client, db_sessionmaker, set
     )
     assert Decimal(totals["this_week"]) >= Decimal("12.34")
     # Half an hour in the area on the trip's own day; none of it this week.
-    assert body["area_days"] == [{"day": "2026-07-20", "seconds": 1800}]
+    assert body["area_days"] == [
+        {"day": "2026-07-20", "seconds": 1800, "trip_ids": [str(graph.trip.id)]}
+    ]
     assert (body["week_area_seconds"], body["full_week_seconds"]) == (0, 144000)
     assert all(day["trip_ids"] in ([], [str(graph.trip.id)]) for day in body["days"])
 

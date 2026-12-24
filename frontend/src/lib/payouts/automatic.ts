@@ -38,7 +38,7 @@ const ALERT_LABELS: Record<string, string> = {
   business_health: "System check needs attention",
   failed_payment: "A payment failed",
   duplicate_payment: "A possible duplicate payment",
-  weekly_limit: "Above one week's pay — kept for a person to check",
+  weekly_limit: "Weekly pay kept for a person to check",
   unpriced_trip: "Trip pay not worked out after 24 hours",
   run_failed: "Automatic payouts could not run",
   submission_blocked: "A payment could not be sent",

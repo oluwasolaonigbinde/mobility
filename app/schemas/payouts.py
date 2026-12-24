@@ -209,10 +209,12 @@ class DriverEarningsTotalsRead(DriverMoneyMixin):
 
 
 class DriverAreaDayRead(BaseModel):
-    """Verified time in the campaign area on one Lagos day, also where it earned nothing."""
+    """Verified time in the campaign area on one Lagos day and its trips, also where
+    they earned nothing."""
 
     day: date
     seconds: int
+    trip_ids: list[UUID]
 
 
 class DriverEarningsDaysRead(BaseModel):

@@ -97,11 +97,11 @@ export const PARITY_EARNINGS_DAYS: S["DriverEarningsDaysRead"] = {
     },
   ],
   area_days: [
-    { day: "2026-10-13", seconds: 45_000 },
-    { day: "2026-10-11", seconds: 59 },
-    { day: "2026-10-09", seconds: 9_000 },
+    { day: "2026-10-13", seconds: 45_000, trip_ids: [] },
+    { day: "2026-10-11", seconds: 59, trip_ids: [] },
+    { day: "2026-10-09", seconds: 9_000, trip_ids: [PARITY_TRIP_ID, OTHER_TRIP_ID] },
     // Driven after the week's 40 hours: no pay entry, so no row in `days`.
-    { day: "2026-10-08", seconds: 3_600 },
+    { day: "2026-10-08", seconds: 3_600, trip_ids: [] },
   ],
   week_area_seconds: 45_000,
   full_week_seconds: 144_000,
@@ -144,7 +144,7 @@ export const PARITY_EARNINGS_TEXT = [
   "8 Oct 2026",
   "₦0.00",
   "1 h",
-  "No extra pay",
+  "No extra pay after 40 hours",
 ];
 
 /** The paid day's trips, once its "Trips" list is opened. */
@@ -409,6 +409,7 @@ export const PARITY_TRIP_TEXT = [
   "10 Oct 2026",
   "1 h in the campaign area · 5.0 miles",
   "₦700.00",
+  "Only the first 40 hours in a week, Monday to Sunday, are paid.",
   "Time that didn't count",
   "Stops longer than 5 minutes",
   "7 min",

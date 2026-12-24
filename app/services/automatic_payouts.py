@@ -925,7 +925,7 @@ async def to_pay_reason(
     if entry.currency != AUTOMATIC_CURRENCY:
         return "not_naira"
     if entry.entry_type != EarningsLedgerEntryType.TRIP_PAYOUT.value:
-        return "not_weekly_pay"
+        return "adjusted"
     if await facts.released_earlier(entry):
         return "released_earlier"
     reason, weeks, _ = await _clean_reason_with(facts, entry=entry, payee=payee)

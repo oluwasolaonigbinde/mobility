@@ -25,26 +25,30 @@ type CurrencySummary = components["schemas"]["DriverEarningsCurrencySummary"];
 
 /**
  * The Earnings page: the week's hours, one totals row per currency, then each day with
- * its hours and trips. A day driven after the full week earned nothing, but still shows.
+ * its hours and trips. A day that earned nothing still shows, and says why.
  */
 export function presentEarningsPage(
   data: Omit<EarningsDays, "days" | "totals"> & { days: EarningsDay[]; totals: EarningsTotals[] },
 ) {
-  const seconds = new Map(data.area_days.map((day) => [day.day, day.seconds]));
+  const area = new Map(data.area_days.map((day) => [day.day, day]));
+  const fullWeek = data.full_week_seconds / 3600;
   const paidDays = new Set(data.days.map((day) => day.day));
   const unpaidDays: EarningsDay[] = data.area_days
-    .filter((day) => day.seconds > 0 && !paidDays.has(day.day))
+    .filter((day) => !paidDays.has(day.day))
     .map((day) => ({
       day: day.day,
       currency: data.totals[0]?.currency ?? "NGN",
       amount: "0",
-      status: "No extra pay",
+      status: day.seconds > 0 ? `No extra pay after ${fullWeek} hours` : "No time counted",
       paidAt: null,
       tripIds: [],
     }));
   const days = [...data.days, ...unpaidDays].sort((a, b) => b.day.localeCompare(a.day));
   return {
-    weekHours: `${formatDuration(data.week_area_seconds)} of ${data.full_week_seconds / 3600} hours this week`,
+    weekHours:
+      data.week_area_seconds > data.full_week_seconds
+        ? `All ${fullWeek} hours done this week. You drove ${formatDuration(data.week_area_seconds)}.`
+        : `${formatDuration(data.week_area_seconds)} of ${fullWeek} hours this week`,
     totals: data.totals.map((total) => ({
       currency: total.currency,
       thisWeek: formatMoneyExact(total.this_week, total.currency),
@@ -55,13 +59,15 @@ export function presentEarningsPage(
       key: `${day.day}:${day.currency}`,
       date: formatDate(day.day),
       /** Time in the campaign area; none on a day with only a deduction. */
-      hours: seconds.get(day.day) ? formatDuration(seconds.get(day.day)) : null,
+      hours: area.get(day.day)?.seconds ? formatDuration(area.get(day.day)?.seconds) : null,
       amount: formatMoneyExact(day.amount, day.currency),
       status: day.status,
       paid: day.status.startsWith("Paid"),
       /** A held day links to Help. */
       onHold: day.status.startsWith("On hold"),
-      trips: day.tripIds.map((id, index) => ({ id, label: `Trip ${index + 1}` })),
+      trips: [...new Set([...day.tripIds, ...(area.get(day.day)?.trip_ids ?? [])])].map(
+        (id, index) => ({ id, label: `Trip ${index + 1}` }),
+      ),
     })),
   };
 }

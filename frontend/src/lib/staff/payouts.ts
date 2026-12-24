@@ -128,7 +128,7 @@ export function payPlan(rows: readonly PayRow[]) {
 
 const ALERT_WORDS: Record<string, string> = {
   duplicate_payment: "Paid twice",
-  weekly_limit: "Over the weekly limit",
+  weekly_limit: "Weekly pay to check",
   unpriced_trip: "Trip pay not worked out",
   run_failed: "Automatic payouts didn't finish",
   submission_blocked: "Couldn't be sent",

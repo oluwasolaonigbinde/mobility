@@ -1,6 +1,7 @@
 import { useNavigation, useRoute, type NavigationProp, type RouteProp } from "@react-navigation/native";
 import { StyleSheet, View } from "react-native";
 import { presentFraudHold, presentTripEarnings } from "@web/lib/driver/earnings-views";
+import { FULL_WEEK_NOTE } from "@web/lib/driver/weekly-pay";
 import { Button } from "../components/Button";
 import { Notice } from "../components/Notice";
 import { Panel } from "../components/Panel";
@@ -204,6 +205,7 @@ function TripContent({
       <Panel>
         <AppText style={[styles.micro, styles.panelTitle]}>Time counted</AppText>
         {trip.days.length > 0 ? (
+          <>
           <View role="list">
             {trip.days.map((day, index) => (
               <View key={day.key} role="listitem" style={[styles.timeRow, index > 0 ? styles.divider : null]}>
@@ -215,6 +217,10 @@ function TripContent({
               </View>
             ))}
           </View>
+          <AppText variant="muted" style={styles.gapHalf}>
+            {FULL_WEEK_NOTE}
+          </AppText>
+          </>
         ) : (
           <AppText variant="muted">No time counted on this trip.</AppText>
         )}

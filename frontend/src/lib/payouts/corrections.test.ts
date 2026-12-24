@@ -25,16 +25,21 @@ describe("readCorrection", () => {
 
   it("asks for no pay-from time when no trip gains pay", () => {
     const week_totals = { delta_amount: "-50.00", projected_adjustment_count: 0 };
-    expect(readCorrection({ week_totals })).toMatchObject({ addsPay: false, trips: [] });
+    expect(readCorrection({ trips: [], week_totals })).toMatchObject({ addsPay: false });
   });
 
-  it.each([null, undefined, {}, { week_totals: { delta_amount: 850 } }])(
-    "has nothing to show for a missing or malformed projection: %j",
-    (projection) => expect(readCorrection(projection)).toBeUndefined(),
+  it.each([
+    null,
+    undefined,
+    {},
+    { week_totals: totals },
+    { trips: [], week_totals: { delta_amount: 850 } },
+  ])("has nothing to show for a missing or malformed projection: %j", (projection) =>
+    expect(readCorrection(projection)).toBeUndefined(),
   );
 
-  it.each(Object.keys(trip))("leaves out a trip whose %s is malformed", (field) => {
-    const trips = [{ ...trip, [field]: field.endsWith("seconds") ? "1" : 1 }, null];
-    expect(readCorrection({ trips, week_totals: totals })?.trips).toEqual([]);
+  it.each(Object.keys(trip))("is unreadable when a trip's %s is malformed", (field) => {
+    const trips = [trip, { ...trip, [field]: field.endsWith("seconds") ? "1" : 1 }];
+    expect(readCorrection({ trips, week_totals: totals })).toBeUndefined();
   });
 });

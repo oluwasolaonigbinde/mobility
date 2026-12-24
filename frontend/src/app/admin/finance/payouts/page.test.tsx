@@ -870,12 +870,12 @@ describe("Corrections", () => {
       "/admin/drivers/d1",
     );
     expect(screen.getByText("Mon 23 Nov to Sun 29 Nov")).toBeVisible();
-    expect(screen.getAllByText("+₦1,200.00 on 2 trips")[0]).toBeVisible();
+    expect(screen.getAllByText("+₦1,200.00 on 1 trip")[0]).toBeVisible();
     expect(screen.getByRole("button", { name: "New correction" })).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Apply" }));
     const dialog = within(screen.getByRole("dialog", { name: "Apply this correction?" }));
     expect(
-      dialog.getByText("Bayo Ade, Mon 23 Nov to Sun 29 Nov: +₦1,200.00 on 2 trips"),
+      dialog.getByText("Bayo Ade, Mon 23 Nov to Sun 29 Nov: +₦1,200.00 on 1 trip"),
     ).toBeVisible();
     expect(dialog.getAllByRole("listitem").map((item) => item.textContent)).toEqual([
       "Mon 23 Nov · Marula KitchensHours 2 h → 2 h 30 minPay ₦4,800.00 → ₦6,000.00",

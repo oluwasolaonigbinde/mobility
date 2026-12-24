@@ -32,12 +32,13 @@ const STATUS_CHIP: Record<Order["status"], { label: string; tone?: ChipTone }> =
   stale: { label: "Out of date", tone: "red" },
 };
 
-/** The week's pay change in one line: "+₦1,200.00 on 2 trips". */
+/** The week's pay change in one line: "+₦1,200.00 on 1 trip". */
 function changeLine(correction: ReturnType<typeof readCorrection>): string | undefined {
   if (!correction) return undefined;
   const { delta, currency, trips } = correction;
   const amount = `${Number(delta) > 0 ? "+" : ""}${formatMoney(delta, currency)}`;
-  return trips.length ? `${amount} on ${plural(trips.length, "trip", "trips")}` : amount;
+  const changed = trips.filter((trip) => Number(trip.delta_amount) !== 0).length;
+  return changed ? `${amount} on ${plural(changed, "trip", "trips")}` : amount;
 }
 
 const beforeAfter = (before: string, after: string) =>

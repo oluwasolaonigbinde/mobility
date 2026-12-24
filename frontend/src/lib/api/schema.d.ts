@@ -8777,7 +8777,8 @@ export interface components {
         };
         /**
          * DriverAreaDayRead
-         * @description Verified time in the campaign area on one Lagos day, also where it earned nothing.
+         * @description Verified time in the campaign area on one Lagos day and its trips, also where
+         *     they earned nothing.
          */
         DriverAreaDayRead: {
             /**
@@ -8787,6 +8788,8 @@ export interface components {
             day: string;
             /** Seconds */
             seconds: number;
+            /** Trip Ids */
+            trip_ids: string[];
         };
         /**
          * DriverCampaignActivationEventRead

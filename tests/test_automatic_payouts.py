@@ -3126,7 +3126,7 @@ def test_to_pay_read_an_adjusted_trip_stays_to_pay(postgis_db_sessionmaker, sett
     reasons, _, manual = to_pay_read(db)
     assert reasons == {
         entry.id: "adjusted",
-        adjustment_id: "not_weekly_pay",
+        adjustment_id: "adjusted",
         dollars_id: "not_naira",
     }
     rows = {row["currency"]: row for row in manual}

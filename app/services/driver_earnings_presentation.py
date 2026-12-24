@@ -6,7 +6,7 @@ from decimal import Decimal
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import exists, or_, select
+from sqlalchemy import select
 from starlette import status
 
 from app.adapters.disbursement.paystack import build_disbursement_adapter
@@ -14,13 +14,15 @@ from app.core.errors import AppError
 from app.models.disbursement import PayoutAutomaticRun, PayoutBatch, PayoutBatchLine
 from app.models.payee import Payee
 from app.models.payout import EarningsLedgerEntry, PayoutCalculation
+from app.models.trip import TripSession
 from app.models.trip_analytics import FraudFlag
-from app.schemas.payouts import EarningsWorkDayRead
+from app.schemas.payouts import DriverAreaDayRead, EarningsWorkDayRead
 from app.services.automatic_payouts import _clean_reason, automatic_payout_status
 from app.services.drivers import get_required_driver_profile_with_user_by_user_id
 from app.services.payout_balances import trip_money_positions
 from app.services.payout_eligibility import FULL_WEEK_SECONDS, lagos_week_start
 from app.services.payouts.breakdown import overpaid_deductions
+from app.services.payouts.common import lagos_day_for
 from app.services.payouts.ledger import counted_calculations, trip_positions, worked_days
 from app.services.payouts.read import driver_earnings_summary
 
@@ -300,34 +302,47 @@ async def driver_earnings_days(session, *, user_id: UUID, settings, respond) -> 
     for row in days:
         lifetime.setdefault(row["currency"], Decimal(0))
     today = datetime.now(UTC).astimezone(LAGOS).date()
-    area_days = await _area_seconds_by_day(session, profile.id)
+    area_days = await _area_days(
+        session, profile.id, posted={entry.payout_calculation_id for entry in entries}
+    )
     return {
         "totals": earnings_totals(days, lifetime, today, held_amounts),
         "days": days,
-        "area_days": [{"day": day, "seconds": area_days[day]} for day in sorted(area_days)][::-1],
+        "area_days": area_days,
         "week_area_seconds": sum(
-            seconds
-            for day, seconds in area_days.items()
-            if lagos_week_start(day) == lagos_week_start(today)
+            row.seconds for row in area_days if lagos_week_start(row.day) == lagos_week_start(today)
         ),
         "full_week_seconds": FULL_WEEK_SECONDS,
     }
 
 
-async def _area_seconds_by_day(session, driver_profile_id: UUID) -> dict[date, int]:
-    """The driver's paid time on every campaign, by Lagos day, as pricing counts it.
+async def _area_days(
+    session, driver_profile_id: UUID, *, posted: set[UUID | None]
+) -> list[DriverAreaDayRead]:
+    """The driver's paid time and its trips on every campaign, by Lagos day, newest
+    first, as pricing counts it. A trip with no counted time shows on the day it began.
 
-    A trip whose pay is not posted yet waits, so its hours never show without it."""
-    posted = exists().where(EarningsLedgerEntry.payout_calculation_id == PayoutCalculation.id)
-    calculations = await session.scalars(
-        counted_calculations().where(
-            PayoutCalculation.driver_profile_id == driver_profile_id,
-            or_(PayoutCalculation.final_payout == 0, posted),
-        )
+    A trip whose pay is not among the ``posted`` entries of the same read waits, so
+    its hours never show without it."""
+    rows = await session.execute(
+        counted_calculations()
+        .where(PayoutCalculation.driver_profile_id == driver_profile_id)
+        .order_by(TripSession.started_at, TripSession.id)
     )
-    seconds: dict[date, int] = {}
-    for position in (await trip_positions(session, calculations)).values():
-        for day, value in position.seconds_by_day.items():
-            key = date.fromisoformat(day)
-            seconds[key] = seconds.get(key, 0) + value
-    return seconds
+    trips = {
+        calculation.trip_session_id: (calculation, trip)
+        for calculation, trip, _ in rows
+        if calculation.final_payout == 0 or calculation.id in posted
+    }
+    positions = await trip_positions(session, (calculation for calculation, _ in trips.values()))
+    days: dict[date, DriverAreaDayRead] = {}
+    for trip_id, (_, trip) in trips.items():
+        counted = positions[trip_id].seconds_by_day or {
+            lagos_day_for(trip.started_at).isoformat(): 0
+        }
+        for key, seconds in counted.items():
+            day = date.fromisoformat(key)
+            row = days.setdefault(day, DriverAreaDayRead(day=day, seconds=0, trip_ids=[]))
+            row.seconds += seconds
+            row.trip_ids.append(trip_id)
+    return [days[day] for day in sorted(days, reverse=True)]
