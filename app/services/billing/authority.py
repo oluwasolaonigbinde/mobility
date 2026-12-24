@@ -4,6 +4,7 @@ from copy import deepcopy
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from decimal import Decimal
+from typing import Literal
 from uuid import UUID
 
 from sqlalchemy import exists, func, or_, select
@@ -876,6 +877,9 @@ async def _fully_funded_at(session: AsyncSession, terms: CommercialTerms) -> dat
     return None
 
 
+ProductionBlock = Literal["payment", "credit", "cancellation_window"]
+
+
 @dataclass(frozen=True)
 class ProductionAuthority:
     checked_at: datetime
@@ -972,28 +976,58 @@ async def _production_authority(
     )
 
 
-async def production_can_start(session: AsyncSession, *, campaign_id: UUID) -> bool:
-    """Whether the start-production command would succeed now. The recorded
+async def _production_started(session: AsyncSession, campaign_id: UUID) -> bool:
+    return (
+        await session.scalar(
+            select(ProductionStart.id).where(ProductionStart.campaign_id == campaign_id)
+        )
+        is not None
+    )
+
+
+async def _production_refusal(session: AsyncSession, campaign_id: UUID) -> AppError | None:
+    """What the start-production command would refuse with now. The recorded
     waiver counts for prepaid campaigns only, as in the command."""
-    if await session.scalar(
-        select(ProductionStart.id).where(ProductionStart.campaign_id == campaign_id)
-    ):
-        return False
     waiver_id = await session.scalar(
         select(ExpeditedProductionWaiver.id).where(
             ExpeditedProductionWaiver.campaign_id == campaign_id
         )
     )
-    for candidate in {None, waiver_id}:
+    refusal = None
+    # Without the waiver last: its refusal is the one that says what is missing.
+    for candidate in dict.fromkeys((waiver_id, None)):
         try:
             await _refuse_cancelled_production(session, campaign_id)
             await _production_authority(
                 session, campaign_id=campaign_id, waiver_id=candidate, lock=False
             )
-        except AppError:
+        except AppError as error:
+            refusal = error
             continue
-        return True
-    return False
+        return None
+    return refusal
+
+
+async def production_can_start(session: AsyncSession, *, campaign_id: UUID) -> bool:
+    """Whether the start-production command would succeed and start it now."""
+    return (
+        not await _production_started(session, campaign_id)
+        and await _production_refusal(session, campaign_id) is None
+    )
+
+
+async def production_block(session: AsyncSession, *, campaign_id: UUID) -> ProductionBlock | None:
+    """What production waits for; none once it has started or may start."""
+    if await _production_started(session, campaign_id):
+        return None
+    refusal = await _production_refusal(session, campaign_id)
+    if refusal is None:
+        return None
+    if refusal.code == "PRODUCTION_WAIT_ACTIVE":
+        return "cancellation_window"
+    terms = await _commercial_terms_for_campaign(session, campaign_id, lock=False)
+    on_credit = terms is not None and terms.payment_class == PaymentClass.APPROVED_CORPORATE_CREDIT
+    return "credit" if on_credit else "payment"
 
 
 async def record_production_start(

@@ -15,7 +15,8 @@ export type DriverAction =
   | "suspend"
   | "turn_down"
   | "restore"
-  | "phone_check";
+  | "phone_check"
+  | "painting_done";
 
 export interface DriverState {
   onboardingStatus: string;
@@ -32,6 +33,8 @@ export interface DriverState {
   setupLinkOpen: boolean;
   /** A phone check is waiting to be recorded. */
   phoneCheckOpen: boolean;
+  /** A free car painting is earned and not yet recorded as done. */
+  paintingDue: boolean;
   /**
    * The driver came through an application: their cars become active only through the car
    * document review, so the server refuses an added or restored active car.
@@ -68,6 +71,7 @@ export function driverActions(can: Can, state: DriverState) {
     turn_down: state.applied && state.onboardingStatus === "pending" && can("drivers.status"),
     restore: state.onboardingStatus === "suspended" && can("drivers.status"),
     phone_check: state.phoneCheckOpen && can("driver_contact.manage"),
+    painting_done: state.paintingDue && can("drivers.manage"),
   };
   const primary = MAIN.find(
     (action) => applies[action] && !(action === "offer_job" && state.onJob),

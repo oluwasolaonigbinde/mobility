@@ -4,6 +4,7 @@ import { lifetimeEarnedLines, profileHistoryTiles } from "@web/lib/driver/earnin
 import {
   ACCOUNT_LABELS,
   accountTone,
+  paintingLines,
   vehicleBadge,
   vehicleDescription,
   workBlockLine,
@@ -122,6 +123,11 @@ function ProfileContent({ profile, history, reload }: LoadedProfile & { reload: 
           {lifetimeEarnedLines(history.lifetime).map((line) => (
             <AppText key={line.currency} variant="muted" style={styles.earned}>
               {line.text}
+            </AppText>
+          ))}
+          {paintingLines(profile.painting).map((line) => (
+            <AppText key={line} variant="muted" style={styles.earned}>
+              {line}
             </AppText>
           ))}
 

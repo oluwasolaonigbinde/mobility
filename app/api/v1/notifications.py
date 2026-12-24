@@ -133,6 +133,11 @@ def notification_feed_response(
             "No trips for 7 days",
             "No verified trips were recorded for this job for 7 days. Follow up with the driver.",
         ),
+        NotificationType.DRIVER_PAINTING_EARNED.value: (
+            "Free car painting earned",
+            "A driver completed enough campaigns for a free car painting. "
+            "Arrange it, then record it on the driver's page once it is done.",
+        ),
         NotificationType.PAYOUT_AUTOMATIC_ALERT.value: (
             "Automatic payout needs attention",
             "Cardvert found a problem with automatic driver payouts. "
@@ -285,6 +290,9 @@ async def current_feed_item(session, notice, user) -> NotificationFeedItemRead:
                 ALERT_VIEW_BY_DEPARTMENT[StaffDepartment.SUPER_ADMIN.value],
             )
             return item.model_copy(update={"action_url": view})
+        elif notice.type_key == NotificationType.DRIVER_PAINTING_EARNED:
+            driver = notice.payload["driver_profile_id"]
+            return item.model_copy(update={"action_url": f"/admin/drivers/{driver}"})
         elif notice.type_key in {
             NotificationType.PAYOUT_AUTOMATIC_PAUSED,
             NotificationType.PAYOUT_AUTOMATIC_RESUMED,

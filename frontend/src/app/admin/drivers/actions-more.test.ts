@@ -11,6 +11,7 @@ import { ApiError } from "@/lib/api/errors";
 import {
   checkBankAction,
   driverStatusAction,
+  paintingDoneAction,
   resendSetupLinkAction,
   revealBankAction,
 } from "./actions";
@@ -73,6 +74,39 @@ it("treats a malformed status form as a stale page and an offline server as unre
     await driverStatusAction(form({ driver_id: DRIVER, status: "active", name: "Ada Obi" })),
   ).toEqual({ error: "Couldn't reach the server. Try again." });
   expect(mocks.revalidatePath).not.toHaveBeenCalled();
+});
+
+const painting = { driver_id: DRIVER, milestone: "12", done_on: "2026-12-01", name: "Ada Obi" };
+
+it("records a painting against the milestone staff were shown", async () => {
+  expect(await paintingDoneAction(form(painting))).toEqual({
+    done: "Free car painting recorded for Ada Obi",
+  });
+  expect(mocks.post).toHaveBeenCalledWith("/api/v1/admin/drivers/{driver_profile_id}/paintings", {
+    params: { path: { driver_profile_id: DRIVER } },
+    body: { milestone: 12, done_on: "2026-12-01" },
+  });
+  expect(mocks.revalidatePath).toHaveBeenCalledTimes(4);
+});
+
+it.each([
+  ["PAINTING_ALREADY_RECORDED", "This painting is already recorded.", true],
+  ["PAINTING_NOT_DUE", STALE, true],
+  ["PAINTING_DATE_IN_FUTURE", "Choose today or an earlier date.", false],
+])("explains a refused painting (%s)", async (code, error, ended) => {
+  mocks.post.mockRejectedValueOnce(new ApiError(409, { code, message: "internal" }));
+  expect(await paintingDoneAction(form(painting))).toEqual({
+    error,
+    ...(ended ? { final: true, refresh: true } : {}),
+  });
+  expect(mocks.revalidatePath).not.toHaveBeenCalled();
+});
+
+it("treats a malformed painting form as a stale page", async () => {
+  expect(await paintingDoneAction(form({ ...painting, done_on: "soon" }))).toEqual({
+    error: STALE,
+  });
+  expect(mocks.post).not.toHaveBeenCalled();
 });
 
 it("sends a new setup link with its request id and names who it went to", async () => {

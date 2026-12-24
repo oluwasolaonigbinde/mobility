@@ -35,6 +35,7 @@ from app.jobs import campaign_assignments as campaign_assignment_jobs
 from app.jobs import data_lifecycle as data_lifecycle_jobs
 from app.jobs import demo_live_car as demo_live_car_jobs
 from app.jobs import disbursements as disbursement_jobs
+from app.jobs import driver_paintings as driver_painting_jobs
 from app.jobs import earnings_release as earnings_release_jobs
 from app.jobs import email_delivery as email_delivery_jobs
 from app.jobs import file_lifecycle as file_lifecycle_jobs
@@ -98,7 +99,7 @@ def test_worker_settings_registers_process_trip_and_sweep_cron() -> None:
     assert payout_event.coroutine is disbursement_jobs.process_payout_provider_event_job
     assert payout_event.keep_result_s == 0
 
-    assert len(WorkerSettings.cron_jobs) == 25
+    assert len(WorkerSettings.cron_jobs) == 26
     # REQ-353: payments still sending an hour after Pay are checked once an hour.
     stuck_crons = [
         job
@@ -130,7 +131,7 @@ def test_worker_settings_registers_process_trip_and_sweep_cron() -> None:
         for job in WorkerSettings.cron_jobs
         if job not in health_crons and job not in live_car_crons and job not in stuck_crons
     ]
-    assert len(existing_crons) == 22
+    assert len(existing_crons) == 23
     cron_job = existing_crons[0]
     assert isinstance(cron_job, CronJob)
     assert inspect.unwrap(cron_job.coroutine) is jobs.process_unprocessed_trips
@@ -208,7 +209,7 @@ def test_worker_settings_registers_process_trip_and_sweep_cron() -> None:
     assert scheduled.unique is True
 
     lifecycle_crons = {
-        inspect.unwrap(cron_job.coroutine): cron_job for cron_job in existing_crons[11:-4]
+        inspect.unwrap(cron_job.coroutine): cron_job for cron_job in existing_crons[11:-5]
     }
     assert set(lifecycle_crons) == {
         data_lifecycle_jobs.premake_ping_partitions,
@@ -227,7 +228,7 @@ def test_worker_settings_registers_process_trip_and_sweep_cron() -> None:
         # Daily, staggered hours so lifecycle DDL never stacks.
         assert len(cron_job.hour) == 1
     assert len({next(iter(job.hour)) for job in lifecycle_crons.values()}) == 6
-    disbursement_sweep = existing_crons[-4]
+    disbursement_sweep = existing_crons[-5]
     assert (
         inspect.unwrap(disbursement_sweep.coroutine) is disbursement_jobs.sweep_disbursement_intents
     )
@@ -235,21 +236,21 @@ def test_worker_settings_registers_process_trip_and_sweep_cron() -> None:
     assert disbursement_sweep.minute == sweep_cron_minutes(
         get_settings().worker_sweep_interval_minutes
     )
-    provider_event_sweep = existing_crons[-3]
+    provider_event_sweep = existing_crons[-4]
     assert (
         inspect.unwrap(provider_event_sweep.coroutine)
         is disbursement_jobs.sweep_payout_provider_events
     )
     assert provider_event_sweep.unique is True
     assert provider_event_sweep.minute == disbursement_sweep.minute
-    automatic_sweep = existing_crons[-2]
+    automatic_sweep = existing_crons[-3]
     assert (
         inspect.unwrap(automatic_sweep.coroutine) is automatic_payout_jobs.sweep_automatic_payouts
     )
     assert automatic_sweep.unique is True
     assert automatic_sweep.minute == disbursement_sweep.minute
     # REQ-346 round 2: ready jobs start automatically at the campaign start.
-    job_start_sweep = existing_crons[-1]
+    job_start_sweep = existing_crons[-2]
     assert (
         inspect.unwrap(job_start_sweep.coroutine)
         is campaign_assignment_jobs.sweep_ready_assignment_starts
@@ -258,6 +259,11 @@ def test_worker_settings_registers_process_trip_and_sweep_cron() -> None:
     assert job_start_sweep.minute == sweep_cron_minutes(
         get_settings().worker_sweep_interval_minutes
     )
+    # REQ-410: Operations is told about each free car painting a driver earns.
+    painting_sweep = existing_crons[-1]
+    assert inspect.unwrap(painting_sweep.coroutine) is driver_painting_jobs.sweep_earned_paintings
+    assert painting_sweep.unique is True
+    assert painting_sweep.minute == job_start_sweep.minute
 
     registered_recovery = registered_recovery_jobs()
     assert {

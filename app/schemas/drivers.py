@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any, Literal
 from uuid import UUID
 
@@ -90,6 +90,25 @@ DriverWorkBlock = Literal[
 ]
 
 
+class PaintingProgressRead(BaseModel):
+    """Completed campaigns towards the next free car painting (D234)."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    # Not yet used by a painting: passes `needed` while one is owed.
+    campaigns: int
+    needed: int
+    # The lowest milestone reached (12, 24, ...) whose painting is not done.
+    due_milestone: int | None
+
+
+class DriverPaintingRecord(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    milestone: int = Field(gt=0, multiple_of=12)
+    done_on: date
+
+
 class DriverProfileRead(BaseModel):
     id: UUID
     user_id: UUID
@@ -103,6 +122,7 @@ class DriverProfileRead(BaseModel):
     created_at: datetime
     updated_at: datetime
     work_blocks: list[DriverWorkBlock]
+    painting: PaintingProgressRead
 
 
 DriverStage = Literal[

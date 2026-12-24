@@ -67,6 +67,27 @@ export function formatDateTime(iso: string | null | undefined): string {
   return Number.isNaN(d.getTime()) ? "—" : dateTimeFmt.format(d);
 }
 
+/** "Mon 28 Dec" in Nigeria time. */
+export const weekdayFmt = new Intl.DateTimeFormat("en-GB", {
+  timeZone: "Africa/Lagos",
+  weekday: "short",
+  day: "numeric",
+  month: "short",
+});
+
+const clockFmt = new Intl.DateTimeFormat("en-GB", {
+  timeZone: "Africa/Lagos",
+  hourCycle: "h23",
+  hour: "2-digit",
+  minute: "2-digit",
+});
+
+/** "Mon 28 Dec, 14:05" in Nigeria time, for a time a few days away. */
+export function formatDayTime(iso: string): string {
+  const at = new Date(iso);
+  return `${weekdayFmt.format(at)}, ${clockFmt.format(at)}`;
+}
+
 export function formatDateRange(
   start: string | null | undefined,
   end: string | null | undefined,

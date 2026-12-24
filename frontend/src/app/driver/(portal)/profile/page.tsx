@@ -20,6 +20,7 @@ import {
 import {
   ACCOUNT_LABELS as accountLabel,
   accountTone,
+  paintingLines,
   vehicleBadge,
   vehicleDescription,
   workBlockLine,
@@ -127,6 +128,11 @@ export default async function DriverProfilePage() {
               {lifetime.map((line) => (
                 <p key={line.currency} className="text-muted -mt-1 text-sm">
                   {line.text}
+                </p>
+              ))}
+              {paintingLines(p.painting).map((line) => (
+                <p key={line} className="text-muted -mt-1 text-sm">
+                  {line}
                 </p>
               ))}
 

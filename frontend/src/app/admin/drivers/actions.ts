@@ -22,6 +22,9 @@ const REFUSALS: Record<string, string> = {
   INVALID_ONBOARDING_STATUS: STALE,
   DRIVER_PROFILE_NOT_FOUND: STALE,
   BANK_ACCOUNT_VERSION_STALE: STALE,
+  PAINTING_ALREADY_RECORDED: "This painting is already recorded.",
+  PAINTING_NOT_DUE: STALE,
+  PAINTING_DATE_IN_FUTURE: "Choose today or an earlier date.",
   BANK_ACCOUNT_DECRYPTION_FAILED: "These details can't be read. Ask for new ones.",
 };
 
@@ -75,6 +78,34 @@ export async function driverStatusAction(form: FormData): Promise<ActionResult> 
           ? `${name} suspended`
           : `${name} not approved`,
   };
+}
+
+const paintingSchema = z.object({
+  driver_id: z.string().uuid(),
+  milestone: z.coerce.number().int().positive(),
+  done_on: z.iso.date(),
+  name: z.string().max(200),
+});
+
+/** Record that the free car painting for the milestone staff were shown is done. */
+export async function paintingDoneAction(form: FormData): Promise<ActionResult> {
+  const parsed = paintingSchema.safeParse(Object.fromEntries(form));
+  if (!parsed.success) return { error: STALE };
+  const { driver_id, name, ...body } = parsed.data;
+  try {
+    await createApiClient(await getSessionToken()).POST(
+      "/api/v1/admin/drivers/{driver_profile_id}/paintings",
+      { params: { path: { driver_profile_id: driver_id } }, body },
+    );
+  } catch (error) {
+    // Someone else recorded it, or the count changed: only the reloaded page can help.
+    const ended =
+      error instanceof ApiError &&
+      ["PAINTING_ALREADY_RECORDED", "PAINTING_NOT_DUE"].includes(error.code);
+    return { error: refusal(error), ...(ended ? { final: true, refresh: true } : {}) };
+  }
+  refresh();
+  return { done: `Free car painting recorded for ${name}` };
 }
 
 const resendSchema = z.object({

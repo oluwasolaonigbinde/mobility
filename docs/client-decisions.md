@@ -674,9 +674,15 @@ after the ID and bank details were approved.
 Built in `030e7f7f`.
 
 **Agreed, not built yet (client, 23 December 2026; D224):** Fleet owners can join with several cars
-and drivers, and the owner is paid ([REQ-409](requests.md), reversing Q23). A driver earns
-a free car painting after 12 completed campaigns ([REQ-410](requests.md)). Cardvert owns,
+and drivers, and the owner is paid ([REQ-409](requests.md), reversing Q23). Cardvert owns,
 fits and repairs the wraps.
+
+**Free car painting (client, 23 December 2026; D224, D234, REQ-410):** A driver
+earns a free car painting for every 12 completed campaigns. A campaign counts
+once it has ended, if it was not cancelled and the driver's job on it started
+and was not cancelled; two jobs in one campaign count once. The driver and staff
+see the count. Operations is told at each twelfth campaign and records the date
+when the painting is done. Previously campaigns were not counted.
 
 **Approval, set-up and suspension (client, via owner, 2 December 2026, REQ-346
 round 2, D182):** When the last required check is approved, the driver's
@@ -780,8 +786,13 @@ renewal periods stay unset (D69, REQ-137). Mark expired retains the recorded out
 
 ### Installation photos
 
-**Agreed, not built yet (client, 23 December 2026; D224):** the wrap is
-fitted within 72 hours of the driver accepting the campaign ([REQ-413](requests.md)).
+**Fitting within 72 hours (client, 23 December 2026; D224, D233, REQ-413):**
+The wrap is fitted within 72 hours of the driver accepting the campaign, and
+nothing moves that time. Operations sees the accepted jobs still to be fitted,
+late ones first, with what holds each one up; sending the installation photos
+counts as fitted. The driver sees the time, that the fitting is late, or that
+the campaign isn't ready yet, but never that the advertiser has not paid.
+Previously there was no fitting time.
 
 **Current rule:** D108 removes all daily display proof; keep weekly five-view seven-day approved installation photos. D116 auto-activates on approval only when every existing check passes, otherwise show missing checks. Owner-approved 20 October 2026, REQ-210–218; implemented locally. See the REQ-210 verification receipt; full CI and merge remain pending.
 

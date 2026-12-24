@@ -110,6 +110,24 @@ class AssignmentReadinessRead(BaseModel):
     message: str
 
 
+class AssignmentFittingRead(BaseModel):
+    """When the wrap is due on the car, and what production waits for, if anything."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    fit_by: datetime
+    late: bool
+    block: Literal["payment", "credit", "cancellation_window"] | None
+
+
+class DriverFittingRead(BaseModel):
+    """The fitting as the driver sees it. `not_ready` says only that the campaign
+    is not ready, never why; `fit_by` is there only while it is `waiting`."""
+
+    state: Literal["waiting", "late", "not_ready"]
+    fit_by: datetime | None
+
+
 class AssignmentVehicleSummary(BaseModel):
     id: UUID
     plate_number: str
@@ -171,6 +189,8 @@ class CampaignAssignmentRead(AssignmentLifecycleReadMixin, BaseModel):
     events: list[CampaignActivationEventRead] | None = None
     activity_flags: list["AssignmentActivityFlagRead"] | None = None
     readiness: AssignmentReadinessRead | None = None
+    # `attention=jobs_to_fit` only.
+    fitting: AssignmentFittingRead | None = None
     # `attention=jobs_to_start` only: when the job's newest approved photos
     # were approved (the order that list uses).
     photos_approved_at: datetime | None = None
@@ -205,11 +225,8 @@ class DriverCampaignAssignmentRead(BaseModel):
     driver_profile: AssignmentDriverProfileSummary | None = None
     vehicle: AssignmentVehicleSummary | None = None
     events: list[DriverCampaignActivationEventRead] | None = None
-
-    @classmethod
-    def from_staff(cls, read: CampaignAssignmentRead) -> "DriverCampaignAssignmentRead":
-        # The staff read already derived the display status; copy only driver-safe fields.
-        return cls.model_validate(read, from_attributes=True)
+    # Only while the job waits for its wrap.
+    fitting: DriverFittingRead | None = None
 
 
 class AssignmentActivityFlagRead(BaseModel):

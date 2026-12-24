@@ -39,6 +39,7 @@ from app.jobs.disbursements import (
     sweep_payout_provider_events,
     sweep_stuck_payout_lines,
 )
+from app.jobs.driver_paintings import sweep_earned_paintings
 from app.jobs.earnings_release import sweep_earnings_release_reviews
 from app.jobs.email_delivery import deliver_email, enqueue_pending_email
 from app.jobs.file_lifecycle import (
@@ -242,6 +243,11 @@ class WorkerSettings:
         # REQ-346 round 2: ready jobs start at the campaign start without staff.
         cron(
             sweep_ready_assignment_starts,
+            minute=sweep_cron_minutes(get_settings().worker_sweep_interval_minutes),
+            unique=True,
+        ),
+        cron(
+            sweep_earned_paintings,
             minute=sweep_cron_minutes(get_settings().worker_sweep_interval_minutes),
             unique=True,
         ),

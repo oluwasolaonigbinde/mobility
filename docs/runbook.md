@@ -484,6 +484,8 @@ docker compose stop worker
 
 The same worker runs `sweep_ready_assignment_starts` every `WORKER_SWEEP_INTERVAL_MINUTES` (REQ-346 round 2, amends D116): it starts each accepted job whose campaign has started (not cancelled or ended) and that has approved installation photos (its newest approved revision, even while replacements are in review), through the same transaction as a staff activation with no staff actor (audit actions `system.campaign_assignment.activated` and `system.campaign.activated`). Each job runs in its own transaction; a job refused by any activation check (funding, production, eligibility, a suspended or disabled driver login, exclusivity) rolls back with no reservation and stays on Operations' Jobs to start list. Each run walks the list oldest photo approval first in pages of 100, past blocked jobs, and stops after 1,000 attempts; the rest wait for the next run. The job result reports `started` and `blocked` counts; a persistent `blocked` count is work for Operations or Finance, not a worker fault.
 
+`sweep_earned_paintings` runs at the same interval (REQ-410, D234): it sends Operations one notice for each twelfth campaign a driver completes and reports `milestones_noticed`. A milestone nobody could be told about is sent on a later run.
+
 The worker publishes no host port. Settings: `WORKER_SWEEP_INTERVAL_MINUTES` (default `5`; must be a divisor of 60 between 1 and 60 — anything else fails Settings validation at startup), `WORKER_SWEEP_BATCH_SIZE` (default `25` trips per sweep), and `TRIP_SEAL_GRACE_SECONDS` (default `600` — how long an incomplete/legacy trip end waits for late GPS batches before the seal sweep finalizes it).
 
 REQ-180 adds immediate `scan_file` and `deliver_email` jobs after successful outer

@@ -192,12 +192,13 @@ export interface paths {
         };
         /**
          * List campaign assignments
-         * @description `attention` totals equal their counts: `jobs_to_start` the Operations
-         *     source (each row with its readiness), `inactive_car` and
-         *     `car_approval_expired` the Overview attention figures. `scope` totals
-         *     equal their figures too: `running` the cars on running jobs (one job per
-         *     car and campaign), `open_offers` "Offers waiting"; `current` is a campaign
-         *     record's Current cars (offered, accepted or active on an open campaign).
+         * @description `attention` totals equal their counts: `jobs_to_fit` (each row with its
+         *     fitting) and `jobs_to_start` (each with its readiness) the Operations
+         *     sources, `inactive_car` and `car_approval_expired` the Overview attention
+         *     figures. `scope` totals equal their figures too: `running` the cars on
+         *     running jobs (one job per car and campaign), `open_offers` "Offers waiting";
+         *     `current` is a campaign record's Current cars (offered, accepted or active
+         *     on an open campaign).
          */
         get: operations["admin_list_campaign_assignments_api_v1_admin_campaign_assignments_get"];
         put?: never;
@@ -1078,6 +1079,23 @@ export interface paths {
         put?: never;
         /** Admin Person Decision */
         post: operations["admin_person_decision_api_v1_admin_drivers__driver_profile_id__documents_person_payee_decision_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/drivers/{driver_profile_id}/paintings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Record a driver's free car painting as done */
+        post: operations["admin_record_driver_painting_api_v1_admin_drivers__driver_profile_id__paintings_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4937,6 +4955,7 @@ export interface components {
                 [key: string]: unknown;
             };
             onboarding_status: components["schemas"]["DriverOnboardingStatus"];
+            painting: components["schemas"]["PaintingProgressRead"];
             /** Phone */
             phone: string | null;
             /**
@@ -6408,6 +6427,21 @@ export interface components {
              */
             user_id: string;
         };
+        /**
+         * AssignmentFittingRead
+         * @description When the wrap is due on the car, and what production waits for, if anything.
+         */
+        AssignmentFittingRead: {
+            /** Block */
+            block: ("payment" | "credit" | "cancellation_window") | null;
+            /**
+             * Fit By
+             * Format: date-time
+             */
+            fit_by: string;
+            /** Late */
+            late: boolean;
+        };
         /** AssignmentReadinessRead */
         AssignmentReadinessRead: {
             /**
@@ -7020,6 +7054,7 @@ export interface components {
             expired_at: string | null;
             /** Expires At */
             expires_at: string | null;
+            fitting?: components["schemas"]["AssignmentFittingRead"] | null;
             /**
              * Id
              * Format: uuid
@@ -8868,6 +8903,7 @@ export interface components {
             expired_at: string | null;
             /** Expires At */
             expires_at: string | null;
+            fitting?: components["schemas"]["DriverFittingRead"] | null;
             /**
              * Id
              * Format: uuid
@@ -9102,6 +9138,20 @@ export interface components {
             today: string;
             /** Total */
             total: string;
+        };
+        /**
+         * DriverFittingRead
+         * @description The fitting as the driver sees it. `not_ready` says only that the campaign
+         *     is not ready, never why; `fit_by` is there only while it is `waiting`.
+         */
+        DriverFittingRead: {
+            /** Fit By */
+            fit_by: string | null;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "waiting" | "late" | "not_ready";
         };
         /** DriverFraudDisputeRead */
         DriverFraudDisputeRead: {
@@ -9366,6 +9416,16 @@ export interface components {
          * @enum {string}
          */
         DriverOnboardingStatus: "pending" | "active" | "suspended" | "rejected";
+        /** DriverPaintingRecord */
+        DriverPaintingRecord: {
+            /**
+             * Done On
+             * Format: date
+             */
+            done_on: string;
+            /** Milestone */
+            milestone: number;
+        };
         /** DriverPhoneChallengeRead */
         DriverPhoneChallengeRead: {
             /** Attempt Count */
@@ -9479,6 +9539,7 @@ export interface components {
             /** License Number */
             license_number: string | null;
             onboarding_status: components["schemas"]["DriverOnboardingStatus"];
+            painting: components["schemas"]["PaintingProgressRead"];
             /** Phone */
             phone: string | null;
             /**
@@ -11127,7 +11188,7 @@ export interface components {
          * NotificationType
          * @enum {string}
          */
-        NotificationType: "driver_id_approved" | "driver_id_rejected" | "driver_car_approved" | "driver_car_rejected" | "assignment_offered" | "assignment_accepted" | "campaign_approved" | "campaign_rejected" | "creative_approved" | "creative_rejected" | "quotation_ready" | "report_ready" | "funding_confirmed" | "budget_alert" | "budget_urgent_alert" | "campaign_budget_paused" | "campaign_budget_resumed" | "campaign_cancelled" | "payout_released" | "password_reset_requested" | "advertiser_login_invite" | "advertiser_registration" | "driver_onboarding_access_requested" | "driver_account_setup_requested" | "fraud_hold_raised" | "fraud_review_resolved" | "fraud_dispute_replied" | "assignment_inactive" | "payout_automatic_alert" | "payout_automatic_paused" | "payout_automatic_resumed" | "complaint_received" | "complaint_replied" | "complaint_resolved";
+        NotificationType: "driver_id_approved" | "driver_id_rejected" | "driver_car_approved" | "driver_car_rejected" | "assignment_offered" | "assignment_accepted" | "campaign_approved" | "campaign_rejected" | "creative_approved" | "creative_rejected" | "quotation_ready" | "report_ready" | "funding_confirmed" | "budget_alert" | "budget_urgent_alert" | "campaign_budget_paused" | "campaign_budget_resumed" | "campaign_cancelled" | "payout_released" | "password_reset_requested" | "advertiser_login_invite" | "advertiser_registration" | "driver_onboarding_access_requested" | "driver_account_setup_requested" | "fraud_hold_raised" | "fraud_review_resolved" | "fraud_dispute_replied" | "assignment_inactive" | "driver_painting_earned" | "payout_automatic_alert" | "payout_automatic_paused" | "payout_automatic_resumed" | "complaint_received" | "complaint_replied" | "complaint_resolved";
         /** NotificationUnreadCountRead */
         NotificationUnreadCountRead: {
             /** Unread Count */
@@ -11258,6 +11319,18 @@ export interface components {
             pipelines: components["schemas"]["OverviewPipelines"];
             /** Sources */
             sources: components["schemas"]["OverviewSource"][];
+        };
+        /**
+         * PaintingProgressRead
+         * @description Completed campaigns towards the next free car painting (D234).
+         */
+        PaintingProgressRead: {
+            /** Campaigns */
+            campaigns: number;
+            /** Due Milestone */
+            due_milestone: number | null;
+            /** Needed */
+            needed: number;
         };
         /** PasswordResetComplete */
         PasswordResetComplete: {
@@ -14107,7 +14180,7 @@ export interface operations {
                 vehicle_id?: string | null;
                 q?: string | null;
                 oldest_first?: boolean;
-                attention?: ("jobs_to_start" | "inactive_car" | "car_approval_expired") | null;
+                attention?: ("jobs_to_fit" | "jobs_to_start" | "inactive_car" | "car_approval_expired") | null;
                 scope?: ("running" | "open_offers" | "current") | null;
             };
             header?: never;
@@ -15992,6 +16065,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AdminPersonPayeeStageRead"];
+                };
+            };
+            /** @description Request validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    admin_record_driver_painting_api_v1_admin_drivers__driver_profile_id__paintings_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                driver_profile_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DriverPaintingRecord"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminDriverProfileRead"];
                 };
             };
             /** @description Request validation failed */

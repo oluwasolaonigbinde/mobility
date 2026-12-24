@@ -452,6 +452,7 @@ export class FakeBackend {
         country_code: "NG",
         onboarding_status: "active",
         work_blocks: [],
+        painting: { campaigns: 0, needed: 12, due_milestone: null },
       });
     if (method === "GET" && path === "/api/v1/driver/documents")
       return json(200, { person_payee: { status: "not_submitted" }, vehicles: [] });

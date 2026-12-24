@@ -104,6 +104,7 @@ ACTIVITY_ACTIONS: dict[str, dict[str, frozenset[str]]] = {
     "admin.driver_profile.updated": {STATUS: _PROFILE_STATUSES},
     "driver.profile.updated": {},
     "admin.phone_verification.recorded": {},
+    "admin.driver_painting.recorded": {},
     # Jobs, photos and trips.
     "admin.campaign_assignment.created": {},
     "admin.campaign_assignment.withdrawn": {STATUS: _ASSIGNMENT_STATUSES},

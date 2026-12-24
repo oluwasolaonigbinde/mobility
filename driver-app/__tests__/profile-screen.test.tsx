@@ -29,6 +29,7 @@ const PROFILE = {
   country_code: "NG",
   phone: "+2348000000001",
   work_blocks: [] as string[],
+  painting: { campaigns: 7, needed: 12, due_milestone: null as number | null },
 };
 const CAR = {
   id: "11111111-1111-4111-8111-111111111111",
@@ -92,6 +93,21 @@ describe("Profile (website driver/(portal)/profile/page.tsx)", () => {
         "You can't take jobs right now: your licence has expired and your car's approval has expired. Renew in Profile.",
       ),
     ).toBeTruthy();
+  });
+
+  it("counts completed campaigns towards a free car painting and says when one is earned", async () => {
+    await renderScreen(ProfileScreen);
+    expect(await screen.findByText("Completed campaigns: 7 of 12 for a free car painting")).toBeTruthy();
+    expect(screen.queryByText(/painting earned/)).toBeNull();
+  });
+
+  it("says what happens next once a painting is earned", async () => {
+    answer({
+      "/api/v1/driver/profile": { ...PROFILE, painting: { campaigns: 13, needed: 12, due_milestone: 12 } },
+    });
+    await renderScreen(ProfileScreen);
+    expect(await screen.findByText("Completed campaigns: 13 of 12 for a free car painting")).toBeTruthy();
+    expect(screen.getByText("Free car painting earned. We'll contact you to arrange it.")).toBeTruthy();
   });
 
   it("shows server totals rather than the length of each limited page", async () => {

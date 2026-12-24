@@ -24,6 +24,7 @@ import { readActivity } from "@/lib/staff/activity";
 import { documentKinds, documentLabel, reasonWords } from "@/lib/staff/documents";
 import { moneyFigure, shortDay } from "@/lib/staff/format";
 import { NONE } from "@/lib/staff/none";
+import { todayInWat } from "@/lib/payouts/automatic";
 import { oneOf } from "@/lib/staff/query";
 import {
   DRIVER_STAGE_TONES,
@@ -41,9 +42,15 @@ import { JobCancelDialog } from "../../assignments/job-cancel-dialog";
 import { BankCheckFields } from "./bank-check-fields";
 import { OfferFields } from "../../assignments/offer-fields";
 import { addCarAction, carStatusAction, editDriverAction } from "../../fleet-actions";
-import { checkBankAction, driverStatusAction, resendSetupLinkAction } from "../actions";
+import {
+  checkBankAction,
+  driverStatusAction,
+  paintingDoneAction,
+  resendSetupLinkAction,
+} from "../actions";
 import { phoneCheckAction } from "../phone-verification-actions";
 import { backFallback } from "@/lib/staff/back-trail";
+import { PAINTING_EARNED, paintingCount } from "@/lib/driver/profile-views";
 import { areaNames } from "@/lib/driver/usual-areas";
 import { UsualAreasField } from "@/components/driver/usual-areas-field";
 
@@ -210,11 +217,13 @@ export default async function DriverPage({
       driver.application_id && driver.account_setup && driver.account_setup.state !== "used",
     ),
     phoneCheckOpen: Boolean(phone),
+    paintingDue: Boolean(driver.painting.due_milestone),
     applied: Boolean(driver.application_id),
     workBlocked: driver.work_blocks.length > 0,
   });
 
   const name = driver.full_name;
+  const today = todayInWat();
   const reviewHref =
     personPending && access.can("identity.decide")
       ? `/admin/compliance/drivers/${driverId}`
@@ -349,6 +358,23 @@ export default async function DriverPage({
             <input name="sender_phone" type="tel" required maxLength={32} autoComplete="off" />
           </DialogField>
         </>
+      ),
+    },
+    painting_done: {
+      label: "Painting done",
+      title: `Record ${name}'s free car painting?`,
+      description: `Earned by completing ${driver.painting.due_milestone} campaigns.`,
+      confirmLabel: "Record painting",
+      action: paintingDoneAction,
+      hidden: {
+        driver_id: driverId,
+        milestone: String(driver.painting.due_milestone),
+        name,
+      },
+      children: (
+        <DialogField label="Date done">
+          <input name="done_on" type="date" required max={today} defaultValue={today} />
+        </DialogField>
       ),
     },
   };
@@ -549,6 +575,17 @@ async function Overview({
     { label: "Usual areas", value: areaNames(driver.usual_areas) || undefined },
     { label: "Licence number", value: driver.license_number },
     { label: "Login", value: login },
+    {
+      label: "Completed campaigns",
+      value: (
+        <>
+          {paintingCount(driver.painting)}
+          {driver.painting.due_milestone ? (
+            <span className="staff-sub">{PAINTING_EARNED}</span>
+          ) : null}
+        </>
+      ),
+    },
     {
       // The Inbox calls them messages; the link still opens the person's Inbox list.
       label: "Open messages",

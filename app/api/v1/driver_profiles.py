@@ -19,14 +19,17 @@ from app.models.user import User, UserStatus
 from app.schemas.driver_applications import DriverApplicationCreate
 from app.schemas.drivers import (
     AdminDriverProfileRead,
+    DriverPaintingRecord,
     DriverProfileAdminUpdate,
     DriverProfileListResponse,
     DriverProfileRead,
     DriverProfileSelfUpdate,
     DriverWorkBlock,
+    PaintingProgressRead,
 )
 from app.services.admin_authorization import require_active_admin
 from app.services.audit import create_audit_event
+from app.services.driver_paintings import PaintingProgress, painting_progress, record_painting
 from app.services.drivers import (
     driver_row_context,
     get_driver_profile_with_user,
@@ -44,12 +47,19 @@ async def own_driver_profile_response(
     session: AsyncSession, profile: DriverProfile, user: User
 ) -> DriverProfileRead:
     return driver_profile_response(
-        profile, user, work_blocks=await driver_work_blocks(session, driver_profile_id=profile.id)
+        profile,
+        user,
+        work_blocks=await driver_work_blocks(session, driver_profile_id=profile.id),
+        painting=(await painting_progress(session, [profile.id]))[profile.id],
     )
 
 
 def driver_profile_response(
-    profile: DriverProfile, user: User, *, work_blocks: list[DriverWorkBlock] | None = None
+    profile: DriverProfile,
+    user: User,
+    *,
+    work_blocks: list[DriverWorkBlock],
+    painting: PaintingProgress,
 ) -> DriverProfileRead:
     return DriverProfileRead(
         id=profile.id,
@@ -63,7 +73,8 @@ def driver_profile_response(
         country_code=profile.country_code,
         created_at=profile.created_at,
         updated_at=profile.updated_at,
-        work_blocks=work_blocks or [],
+        work_blocks=work_blocks,
+        painting=PaintingProgressRead.model_validate(painting),
     )
 
 
@@ -78,7 +89,12 @@ async def admin_driver_profile_responses(
     )
     return [
         AdminDriverProfileRead(
-            **driver_profile_response(profile, user).model_dump(exclude={"work_blocks"}),
+            **driver_profile_response(
+                profile,
+                user,
+                work_blocks=context[profile.id].pop("work_blocks"),
+                painting=context[profile.id].pop("painting"),
+            ).model_dump(),
             metadata=profile.profile_metadata,
             login_status=UserStatus(user.status),
             waiting_since=waiting_since,
@@ -289,3 +305,28 @@ async def admin_update_driver_profile(
     )
     await session.commit()
     return await admin_driver_profile_response(session, profile, user)
+
+
+@router.post(
+    "/admin/drivers/{driver_profile_id}/paintings",
+    response_model=AdminDriverProfileRead,
+    status_code=status.HTTP_201_CREATED,
+    summary="Record a driver's free car painting as done",
+)
+async def admin_record_driver_painting(
+    driver_profile_id: UUID,
+    payload: DriverPaintingRecord,
+    current_user: Annotated[User, staff(Capability.DRIVERS_MANAGE)],
+    session: SessionDependency,
+) -> AdminDriverProfileRead:
+    await record_painting(
+        session,
+        driver_profile_id=driver_profile_id,
+        milestone=payload.milestone,
+        done_on=payload.done_on,
+        actor_user_id=current_user.id,
+    )
+    await session.commit()
+    row = await get_driver_profile_with_user(session, driver_profile_id)
+    assert row is not None
+    return await admin_driver_profile_response(session, *row)
