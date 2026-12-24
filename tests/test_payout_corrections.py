@@ -38,9 +38,9 @@ from payout_fixtures import (
     second_campaign,
     work,
 )
-from sqlalchemy import select, text, update
+from sqlalchemy import delete, select, text, update
 from starlette import status as http_status
-from test_trip_processing import PASSWORD
+from test_trip_processing import PASSWORD, run_pipeline
 
 from app.core.errors import AppError
 from app.models.campaign import Campaign
@@ -53,6 +53,7 @@ from app.models.payout import (
     EarningsLedgerEntryType,
     PayoutCorrectionOrderStatus,
 )
+from app.models.trip import TripSession
 from app.services import payout_corrections
 from app.services.payout_corrections import approve_correction_order
 from app.services.payouts import corrections, engine
@@ -245,10 +246,39 @@ def test_a_new_trip_in_the_week_makes_the_preview_stale(postgis_db_sessionmaker,
     drive(db, settings, graph.trip)
     order = create_order(db, settings, graph)
     # Never priced, so not in the preview, but it changes the week.
-    add_trip(db, settings, graph, started_at=TRIP_START + timedelta(hours=1))
+    unpriced = add_trip(db, settings, graph, started_at=TRIP_START + timedelta(hours=1))
     with pytest.raises(AppError) as stale:
         execute(db, settings, order.id, graph.admin.id)
     assert stale.value.code == "CORRECTION_ORDER_STALE"
+
+    # So does that trip closing on other GPS evidence, still unpriced.
+    order = create_order(db, settings, graph)
+    service(
+        db,
+        lambda session: session.execute(
+            update(TripSession)
+            .where(TripSession.id == unpriced.id)
+            .values(evidence_manifest_root_sha256="f" * 64)
+        ),
+    )
+    with pytest.raises(AppError) as stale:
+        execute(db, settings, order.id, graph.admin.id)
+    assert stale.value.code == "CORRECTION_ORDER_STALE"
+
+
+def test_a_trip_whose_own_pay_is_not_posted_yet_is_not_corrected(
+    postgis_db_sessionmaker, settings
+) -> None:
+    """The sweep still posts it; a correction first would pay the trip twice."""
+    db = postgis_db_sessionmaker
+    graph = build_correction_graph(db, settings, "co-unposted")
+    drive(db, settings, graph.trip)
+    service(db, lambda session: session.execute(delete(EarningsLedgerEntry)))
+    with pytest.raises(AppError) as refused:
+        create_order(db, settings, graph)
+    assert refused.value.code == "PAYOUT_WEEK_ENTRY_MISSING"
+    run_pipeline(db, graph.trip.id, settings)
+    assert project(db, settings, graph).projected_delta["week_totals"]["delta_amount"] == "0.00"
 
 
 @pytest.mark.parametrize(

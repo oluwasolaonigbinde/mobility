@@ -181,7 +181,6 @@ async def load_eligibility_pings(
     session: AsyncSession,
     *,
     trip_id: UUID,
-    campaign_id: UUID,
     frozen_premium_zone_wkts: list[str],
     frozen_exclusion_zone_wkts: list[str],
     recorded_through: datetime | None = None,

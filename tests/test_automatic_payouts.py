@@ -2448,6 +2448,16 @@ def test_a_trip_unpriced_for_a_day_is_alerted_once_and_closed_when_priced(
     assert alert.detail["trip_session_id"] == str(graph.trip.id)
     assert alert.resolved_at is None
 
+    async def close_by_hand():
+        async with db() as session:
+            await automatic.resolve_automatic_payout_alert(
+                session, alert_id=alert.id, note="Looked at it", actor_user_id=graph.admin.id
+            )
+
+    with pytest.raises(AppError) as refused:
+        asyncio.run(close_by_hand())
+    assert refused.value.code == "PAYOUT_AUTOMATIC_ALERT_CLOSES_ITSELF"
+
     drive(db, settings, graph.trip)
     assert scan(26) == 0
     (alert,) = fetch(db, PayoutAutomaticAlert)

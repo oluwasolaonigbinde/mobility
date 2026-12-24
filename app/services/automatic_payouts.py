@@ -1593,6 +1593,11 @@ async def resolve_automatic_payout_alert(
         raise department_refusal((capability,))
     if alert.resolved_at is not None:
         raise _error("PAYOUT_AUTOMATIC_ALERT_RESOLVED", "This alert is already followed up")
+    if alert.kind == PayoutAutomaticAlertKind.UNPRICED_TRIP.value:
+        raise _error(
+            "PAYOUT_AUTOMATIC_ALERT_CLOSES_ITSELF",
+            "This alert closes by itself once the trip's pay is worked out",
+        )
     await close_alert(session, alert, actor_user_id=actor_user_id, note=note)
     return alert
 
