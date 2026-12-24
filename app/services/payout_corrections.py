@@ -148,8 +148,8 @@ async def _projection_payload(session: AsyncSession, computation: WeekComputatio
 
 
 async def _projection_fingerprint(session: AsyncSession, computation: WeekComputation) -> str:
-    """PR12 inputs hash: every trip of the driver touching the week, also one never
-    priced; per priced trip its stored inputs, CURRENT ping set, status gate, frozen
+    """PR12 inputs hash: every trip of the driver touching the week and its evidence,
+    also one never priced; per priced trip its stored inputs, CURRENT ping set, status gate, frozen
     terms and resulting position; and the trips' posted ledger entries. Any drift at
     approval marks the order stale."""
     ledger_entries = await session.scalars(
@@ -164,7 +164,18 @@ async def _projection_fingerprint(session: AsyncSession, computation: WeekComput
         {
             "driver_profile_id": computation.driver_profile_id,
             "lagos_week_start": computation.week.isoformat(),
-            "trip_ids": [trip.id for trip in computation.trips],
+            "trips": [
+                {
+                    "id": trip.id,
+                    "assignment_id": trip.assignment_id,
+                    "status": trip.status,
+                    "started_at": trip.started_at,
+                    "ended_at": trip.ended_at,
+                    "evidence_root_sha256": trip.evidence_manifest_root_sha256,
+                    "evidence_adjudicated_at": trip.evidence_adjudicated_at,
+                }
+                for trip in computation.trips
+            ],
             "targets": [
                 {
                     **target.as_record(),

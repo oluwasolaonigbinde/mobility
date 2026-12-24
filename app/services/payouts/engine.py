@@ -121,7 +121,6 @@ async def classify_trip(
     ping_rows = await load_eligibility_pings(
         session,
         trip_id=trip.id,
-        campaign_id=trip.campaign_id,
         frozen_premium_zone_wkts=list(binding.premium_zone_geometry_wkts or []),
         frozen_exclusion_zone_wkts=list(binding.exclusion_zone_geometry_wkts or []),
         recorded_through=economic_end,

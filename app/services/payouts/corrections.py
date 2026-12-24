@@ -91,6 +91,16 @@ def payout_week_currency_mismatch() -> AppError:
     )
 
 
+def payout_week_entry_missing() -> AppError:
+    # The sweep still has to post this trip's own pay; a correction first would
+    # pay it twice.
+    return AppError(
+        "PAYOUT_WEEK_ENTRY_MISSING",
+        "A trip's pay in this week is still being recorded. Try again in a few minutes.",
+        status_code=status.HTTP_409_CONFLICT,
+    )
+
+
 async def _lock_week_trips(
     session: AsyncSession, *, driver_profile_id: UUID, week: date
 ) -> list[TripSession]:
@@ -171,11 +181,17 @@ async def compute_week_targets(
         ]
         if {calculation.currency, *(entry.currency for entry in live)} != {binding.currency}:
             raise payout_week_currency_mismatch()
-        voided = any(
-            entry.entry_type == EarningsLedgerEntryType.TRIP_PAYOUT.value
-            and entry.status == EarningsLedgerEntryStatus.VOIDED.value
-            for entry in entries[trip.id]
+        base = next(
+            (
+                entry
+                for entry in entries[trip.id]
+                if entry.entry_type == EarningsLedgerEntryType.TRIP_PAYOUT.value
+            ),
+            None,
         )
+        if base is None and calculation.final_payout > 0:
+            raise payout_week_entry_missing()
+        voided = base is not None and base.status == EarningsLedgerEntryStatus.VOIDED.value
         classified = await classify_trip(session, trip=trip, binding=binding)
         analytics, estimate, _ = await load_payout_sources(session, trip=trip, settings=settings)
         source_status = payout_status(analytics, estimate)
