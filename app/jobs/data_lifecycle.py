@@ -12,6 +12,7 @@ from app.core.observability import capture_exception
 from app.services.data_lifecycle import (
     check_partition_coverage,
     premake_partitions,
+    purge_expired_registrations,
     run_ping_retention,
 )
 
@@ -71,3 +72,15 @@ async def purge_expired_ping_partitions(ctx: dict[str, Any]) -> dict[str, Any]:
     duration_ms = int((time.monotonic() - started) * 1000)
     logger.info("job=purge_expired_ping_partitions duration_ms=%d", duration_ms)
     return {**result, "duration_ms": duration_ms}
+
+
+async def purge_expired_advertiser_registrations(ctx: dict[str, Any]) -> dict[str, int]:
+    started = time.monotonic()
+    async with ctx["sessionmaker"]() as session:
+        purged = await purge_expired_registrations(session)
+    logger.info(
+        "job=purge_expired_advertiser_registrations purged=%d duration_ms=%d",
+        purged,
+        int((time.monotonic() - started) * 1000),
+    )
+    return {"purged": purged}

@@ -9,9 +9,9 @@ describe("Terrax marketing header", () => {
     render(<SiteHeader />);
     expect(screen.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/login");
     expect(screen.getByRole("link", { name: "Apply to drive" })).toHaveAttribute("href", "/apply");
-    expect(screen.getByRole("link", { name: "Request a Quote" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Register your company" })).toHaveAttribute(
       "href",
-      "#campaign-enquiry",
+      "/register",
     );
     await user.click(screen.getByRole("button", { name: /open menu/i }));
     const menu = document.getElementById("primary-menu")!;

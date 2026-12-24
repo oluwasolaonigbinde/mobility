@@ -55,6 +55,18 @@ describe("sign-in page", () => {
     expect(backdrop?.querySelector("a, button, input")).toBeNull();
   });
 
+  it("shows drivers and companies where to join", async () => {
+    await open();
+    expect(screen.getByRole("link", { name: /start an application/i })).toHaveAttribute(
+      "href",
+      "/apply",
+    );
+    expect(screen.getByRole("link", { name: /register your company/i })).toHaveAttribute(
+      "href",
+      "/register",
+    );
+  });
+
   it("drives every vehicle along a drawn road, both ways, and stops them for reduced motion", async () => {
     const { container } = await open();
 

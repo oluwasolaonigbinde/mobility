@@ -28,6 +28,7 @@ from app.jobs.campaign_reports import generate_campaign_report
 from app.jobs.data_lifecycle import (
     check_ping_partition_coverage,
     premake_ping_partitions,
+    purge_expired_advertiser_registrations,
     purge_expired_ping_partitions,
 )
 from app.jobs.demo_live_car import refresh_demo_live_cars_job
@@ -211,6 +212,7 @@ class WorkerSettings:
         cron(premake_ping_partitions, hour={1}, minute={10}, unique=True),
         cron(check_ping_partition_coverage, hour={7}, minute={20}, unique=True),
         cron(purge_expired_ping_partitions, hour={3}, minute={30}, unique=True),
+        cron(purge_expired_advertiser_registrations, hour={4}, minute={40}, unique=True),
         cron(
             recover_stored_object_deletions,
             minute=sweep_cron_minutes(get_settings().worker_sweep_interval_minutes),

@@ -45,6 +45,7 @@ class NotificationType(StrEnum):
     PAYOUT_RELEASED = "payout_released"
     PASSWORD_RESET_REQUESTED = "password_reset_requested"
     ADVERTISER_LOGIN_INVITE = "advertiser_login_invite"
+    ADVERTISER_REGISTRATION = "advertiser_registration"
     DRIVER_ONBOARDING_ACCESS_REQUESTED = "driver_onboarding_access_requested"
     DRIVER_ACCOUNT_SETUP_REQUESTED = "driver_account_setup_requested"
     FRAUD_HOLD_RAISED = "fraud_hold_raised"
@@ -96,11 +97,24 @@ class Notification(Base):
             "'compliance', 'finance', 'customer_service', 'all_staff')",
             name="ck_notifications_staff_department",
         ),
+        # Only a registration's email goes out before its user exists (REQ-406).
+        CheckConstraint(
+            "(recipient_user_id IS NULL) = "
+            "(type_key = 'advertiser_registration' AND channel = 'transactional_email')",
+            name="ck_notifications_recipient_required",
+        ),
         UniqueConstraint(
             "recipient_user_id",
             "channel",
             "dedupe_key",
             name="uq_notifications_recipient_channel_dedupe_key",
+        ),
+        # The constraint above never matches a null recipient.
+        Index(
+            "uq_notifications_advertiser_registration_dedupe_key",
+            "dedupe_key",
+            unique=True,
+            postgresql_where=text("type_key = 'advertiser_registration'"),
         ),
         UniqueConstraint(
             "provider_message_id",
@@ -126,8 +140,8 @@ class Notification(Base):
     id: Mapped[UUID] = mapped_column(
         primary_key=True, default=uuid4, server_default=text("gen_random_uuid()")
     )
-    recipient_user_id: Mapped[UUID] = mapped_column(
-        ForeignKey("users.id", ondelete="RESTRICT"), nullable=False
+    recipient_user_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="RESTRICT")
     )
     type_key: Mapped[str] = mapped_column(String(64), nullable=False)
     template_version: Mapped[str] = mapped_column(

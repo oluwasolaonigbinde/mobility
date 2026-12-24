@@ -55,6 +55,7 @@ function fragmentTokenLink(pathname: string): FragmentTokenLink {
 }
 
 export const advertiserInviteLink = fragmentTokenLink("/advertiser-invite");
+export const registrationLink = fragmentTokenLink("/register/password");
 export const passwordResetLink = fragmentTokenLink("/reset-password");
 export const driverAccountSetupLink = fragmentTokenLink("/driver-account-setup");
 

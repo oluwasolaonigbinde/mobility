@@ -9,6 +9,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import AppError
+from app.models.audit import AuditEvent
 from app.models.billing import CommercialQuoteRequest, CommercialTerms
 from app.models.campaign import Campaign
 from app.models.complaint import Complaint
@@ -117,6 +118,7 @@ def login_filter(login: str) -> Any:
 
 
 async def company_record(session: AsyncSession, organization_id: UUID) -> dict[str, Any]:
+    from app.services.advertiser_registrations import SELF_REGISTRATION
     from app.services.billing.invoices import outstanding_invoice_totals
     from app.services.billing.quotes import open_quote_request_clause
     from app.services.campaign_lifecycle import campaign_status_expression
@@ -132,6 +134,16 @@ async def company_record(session: AsyncSession, organization_id: UUID) -> dict[s
     organization = await session.get(AdvertiserOrganization, organization_id)
     if organization is None:
         raise AppError("ORGANIZATION_NOT_FOUND", "Company was not found.", status_code=404)
+    registered_online = await session.scalar(
+        select(AuditEvent.id)
+        .where(
+            AuditEvent.entity_type == "advertiser_organization",
+            AuditEvent.entity_id == str(organization_id),
+            AuditEvent.action == "advertiser_organization.created",
+            AuditEvent.event_metadata["source"].as_string() == SELF_REGISTRATION,
+        )
+        .limit(1)
+    )
     state = campaign_status_expression()
     counts = dict(
         (
@@ -219,6 +231,7 @@ async def company_record(session: AsyncSession, organization_id: UUID) -> dict[s
         "name": organization.name,
         "status": organization.status,
         "created_at": organization.created_at,
+        "joined": "registered_online" if registered_online else "added_by_staff",
         "login": (await company_logins(session, [organization_id]))[organization_id],
         "campaigns": campaigns,
         "owing": (await outstanding_invoice_totals(session, [organization_id]))[organization_id],

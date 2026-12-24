@@ -7,16 +7,51 @@ import { PasswordField } from "@/components/ui/password-field";
 import {
   completeAdvertiserInviteAction,
   completePasswordResetAction,
+  completeRegistrationAction,
   type PasswordResetCompleteState,
 } from "./actions";
 
 const initialState: PasswordResetCompleteState = {};
 
-export function PasswordResetForm({ token, invite = false }: { token: string; invite?: boolean }) {
-  const [state, action, pending] = useActionState(
-    invite ? completeAdvertiserInviteAction : completePasswordResetAction,
-    initialState,
-  );
+/** What the emailed link is for: its action, its button and where a dead link leads. */
+const PURPOSES = {
+  reset: {
+    action: completePasswordResetAction,
+    submit: "Reset password",
+    whenDead: [{ href: "/forgot-password", label: "Send a new link" }],
+  },
+  invite: { action: completeAdvertiserInviteAction, submit: "Set password", whenDead: [] },
+  registration: {
+    action: completeRegistrationAction,
+    submit: "Set password",
+    whenDead: [
+      { href: "/register", label: "Register again" },
+      { href: "/login", label: "Already finished? Sign in" },
+    ],
+  },
+};
+
+export function PasswordResetForm({
+  token,
+  purpose = "reset",
+}: {
+  token: string;
+  purpose?: keyof typeof PURPOSES;
+}) {
+  const { action: complete, submit, whenDead } = PURPOSES[purpose];
+  const [state, action, pending] = useActionState(complete, initialState);
+  if (state.done)
+    return (
+      <div
+        role="status"
+        className="border-green/40 bg-green/10 text-green rounded-lg border p-3 text-sm"
+      >
+        <p>{state.done}</p>
+        <Link href="/login" className="mt-2 inline-block underline">
+          Continue to sign in
+        </Link>
+      </div>
+    );
   return (
     <form action={action} className="flex flex-col gap-5" noValidate>
       <input type="hidden" name="token" value={token} />
@@ -38,29 +73,18 @@ export function PasswordResetForm({ token, invite = false }: { token: string; in
           className="border-coral/40 bg-coral/10 text-coral rounded-lg border p-3 text-sm"
         >
           {state.error}
-          {!invite && state.requestNewLink ? (
-            <Link href="/forgot-password" className="mt-2 block underline">
-              Send a new link
-            </Link>
-          ) : null}
+          {state.requestNewLink
+            ? whenDead.map(({ href, label }) => (
+                <Link key={href} href={href} className="mt-2 block underline">
+                  {label}
+                </Link>
+              ))
+            : null}
         </p>
       ) : null}
-      {state.done ? (
-        <div
-          role="status"
-          className="border-green/40 bg-green/10 text-green rounded-lg border p-3 text-sm"
-        >
-          <p>{state.done}</p>
-          <Link href="/login" className="mt-2 inline-block underline">
-            Continue to sign in
-          </Link>
-        </div>
-      ) : null}
-      {!state.done ? (
-        <Button type="submit" disabled={pending} className="w-full">
-          {pending ? "Saving…" : invite ? "Set password" : "Reset password"}
-        </Button>
-      ) : null}
+      <Button type="submit" disabled={pending} className="w-full">
+        {pending ? "Saving…" : submit}
+      </Button>
     </form>
   );
 }

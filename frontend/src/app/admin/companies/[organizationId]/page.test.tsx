@@ -68,6 +68,7 @@ beforeEach(() => {
     name: "Marula Foods",
     status: "active",
     created_at: "2026-11-01T00:00:00Z",
+    joined: "added_by_staff",
     login: {
       status: "active",
       company_status: "active",
@@ -131,6 +132,14 @@ describe("Company page", () => {
     expect(overview.getByText("Bola Ade · billing@marula.ng")).toBeVisible();
     expect(overview.getByText("1 Marina · Lagos · NG")).toBeVisible();
     expect(overview.getByText("Pays on the 5th.")).toBeVisible();
+    expect(overview.getByText("Joined")).toBeVisible();
+    expect(overview.getByText("Added by staff")).toBeVisible();
+  });
+
+  it("says when a company registered itself online", async () => {
+    (record as Record<string, unknown>).joined = "registered_online";
+    await open();
+    expect(screen.getByText("Registered online")).toBeVisible();
   });
 
   it("names the page after the company", async () => {

@@ -22,6 +22,10 @@ a staff procedure, not a new case-management workflow or approval for live use.
    related records in the table list. Export to protected operations storage,
    inspect for other people's data and secrets, and deliver only to the verified
    requester. Never attach the export to a public ticket or ordinary audit note.
+   Someone who started registering a company but never finished has no user ID:
+   once the email is verified, use the registration query below. The row deletes
+   itself within about 7 days, so there is nothing to delete by hand; the email
+   queue and audit records hold only its ID.
 5. Correct fields through existing admin tools, which record their own audit.
    Disable access/stop collection where appropriate. There is **no verified
    general-purpose safe erasure/anonymisation tool**: do not run cascading deletes,
@@ -56,6 +60,16 @@ SELECT p.* FROM location_pings p JOIN trip_sessions t ON t.id=p.trip_session_id
   JOIN driver_profiles d ON d.id=t.driver_profile_id
   WHERE d.user_id = :'subject_user_id'::uuid;
 SELECT * FROM notifications WHERE recipient_user_id = :'subject_user_id'::uuid;
+COMMIT;
+```
+
+For an unfinished company registration, supply the verified email in lower case
+as `subject_email`. The link's hash is left out on purpose.
+
+```sql
+BEGIN READ ONLY;
+SELECT id, email, company_name, contact_name, phone, created_at, expires_at
+  FROM advertiser_registrations WHERE email = :'subject_email';
 COMMIT;
 ```
 

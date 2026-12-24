@@ -3,7 +3,7 @@ import { Icon } from "./icon";
 import { Reveal } from "./reveal";
 
 /**
- * The closing call repeats the enquiry and driver-application paths, with
+ * The closing call repeats the registration and driver-application paths, with
  * the official email address available as an alternative contact method.
  */
 export function ContactBand() {

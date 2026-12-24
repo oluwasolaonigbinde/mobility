@@ -475,6 +475,8 @@ NOT_NATIVE: tuple[tuple[str, str], ...] = (
     ("GET", f"/api/v1/admin/drivers/{SAMPLE_ID}/documents"),
     ("GET", "/api/v1/admin/manual-driver-contact-tasks"),
     ("POST", "/api/v1/auth/advertiser-invite/complete"),
+    ("POST", "/api/v1/auth/register-advertiser"),
+    ("POST", "/api/v1/auth/advertiser-registration/complete"),
     ("GET", "/api/v1/auth/login"),
     ("GET", "/api/v1/advertiser/campaigns"),
     ("GET", "/api/v1"),

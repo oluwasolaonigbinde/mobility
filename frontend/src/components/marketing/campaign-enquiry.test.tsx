@@ -11,7 +11,7 @@ async function fill() {
   await user.type(screen.getByLabelText("Company"), "Test brand");
   await user.type(screen.getByLabelText("Contact name"), "Test contact");
   await user.type(screen.getByLabelText("Email address"), "contact@example.test");
-  await user.type(screen.getByLabelText("Tell us about your campaign"), "Abuja next month");
+  await user.type(screen.getByLabelText("Your question"), "Abuja next month");
   return user;
 }
 
@@ -20,10 +20,7 @@ describe("campaign enquiry form", () => {
   it("provides required labelled fields, limits and an email alternative", () => {
     render(<CampaignEnquiry />);
     expect(screen.getByLabelText("Company")).toBeRequired();
-    expect(screen.getByLabelText("Tell us about your campaign")).toHaveAttribute(
-      "maxlength",
-      "2000",
-    );
+    expect(screen.getByLabelText("Your question")).toHaveAttribute("maxlength", "2000");
     expect(screen.getByLabelText("Phone number (optional)")).not.toBeRequired();
     expect(screen.getByRole("link", { name: "terraxmediacompany@gmail.com" })).toHaveAttribute(
       "href",

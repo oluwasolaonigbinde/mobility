@@ -589,7 +589,7 @@ Each journey below follows one piece of work from start to finish, in the order 
 
 Active users of an active company get campaign notices in the app and by email if the company allows notice emails. Where a step below says "in the app and by email" for the company's users, the email depends on that setting.
 
-1. **Advertiser.** A business fills in the enquiry form on the public website. It arrives in Customer Service's **Inbox**, under Type **Enquiries** and Status **Open**, and adds one to the number beside Inbox. Nobody is sent a notice.
+1. **Advertiser.** A business presses **Register your company** on the public website, gives its company name, a name, an email and a phone number, and is emailed a link ("Finish registering your company", valid for 7 days). Choosing a password from that link creates the company and its login, both active, with no staff step; go to step 4. If the link has expired, the business registers again. Staff do not see a registration until it is finished. A business that only has a question uses the enquiry form lower on the page. It arrives in Customer Service's **Inbox**, under Type **Enquiries** and Status **Open**, and adds one to the number beside Inbox. Nobody is sent a notice.
 2. **Customer Service, Inbox (Type Enquiries).** Opens the enquiry with **View**, presses **Add as company** and confirms the login email. The company is created with an invited login, and the 7-day login invite is emailed at once ("Your Cardvert login invite"). The enquiry becomes **Closed**, "Added as a company". A company created without an enquiry is added the same way with **Add company** on **Companies**.
 3. **Advertiser.** Opens the invite link and chooses a password. The login becomes active, the company record's chip changes to **Active** and the company leaves **Needs an invite**. If the link lapses first and the company has no other usable link, it returns to Needs an invite and Customer Service presses **Send invite again**.
 4. **Advertiser.** Writes the campaign on their own site (status **Draft**) and asks for a quotation with "Request custom quotation". The request appears on Finance's **Advertiser payments**, **Quotations** tab and in the Dashboard's **Advertiser payments** list. Staff get no notice.
@@ -861,7 +861,7 @@ These four tables are the reference for every status word in this part. "Who is 
 
 | Status on screen | What it means | What moves it here | Person or system | Who is told |
 |---|---|---|---|---|
-| **Draft** | The advertiser is still writing the campaign. | The advertiser creates it on their site. (An enquiry is not a campaign: Customer Service turns an enquiry into a company, and the company's user then writes the draft.) | Advertiser | Nobody. |
+| **Draft** | The advertiser is still writing the campaign. | The advertiser creates it on their site. (An enquiry is not a campaign: the business registers its company, or Customer Service turns the enquiry into one, and the company's user then writes the draft.) | Advertiser | Nobody. |
 | **In review** | Sent to Terrax for a decision. | The advertiser submits it, or resubmits after changes were asked. | Advertiser | No notice to staff. It appears on the Operations Dashboard's To do list as **Campaigns to approve**, on Campaigns > **To decide**, and in the number beside Dashboard in the menu. |
 | **Changes asked** | Operations sent it back with a note. | Operations presses **Ask for changes**. | Person (Operations) | Every active user of the company: in-app "Campaign needs changes" and an email "Campaign needs changes" (the email only if the company allows notice emails). The note itself is read on the advertiser's campaign page. |
 | **Approved** | Accepted by Terrax. Money, production and cars are being arranged. | Operations presses **Approve**. | Person (Operations) | Every active user of an active company: in-app "Campaign approved", and the same by email if the company allows notice emails. |
@@ -2261,7 +2261,7 @@ The main button is **Send invite** (or **Send invite again**) when it applies, o
 
 #### Overview tab
 
-**Login** (the login's email), **Billing contact** (name · email · phone), **Operations contact** (name · email · phone), **Address**, **Industry**, **Notes**. An empty field shows a dash.
+**Login** (the login's email), **Billing contact** (name · email · phone), **Operations contact** (name · email · phone), **Address**, **Industry**, **Notes**, **Joined** (**Registered online** when the business registered itself, **Added by staff** otherwise). An empty field shows a dash. A company that registered itself starts with the name, email and phone it gave as its operations contact, and the email as its billing email.
 
 #### Campaigns tab
 

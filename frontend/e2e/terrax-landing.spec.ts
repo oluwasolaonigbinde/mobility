@@ -53,7 +53,7 @@ test("every call to action resolves", async ({ page }) => {
     } else if (href.startsWith("mailto:")) {
       expect(href.startsWith(`mailto:${EMAIL}`)).toBe(true);
     } else {
-      expect(["/apply", "/login", "https://terraxmedia.com"]).toContain(href);
+      expect(["/apply", "/login", "/register", "https://terraxmedia.com"]).toContain(href);
     }
   }
 });
@@ -83,9 +83,9 @@ test("the mobile menu exposes both acquisition actions", async ({ page }) => {
     "href",
     "/apply",
   );
-  await menu.getByRole("link", { name: "Request a Quote" }).click();
-  await expect(page.getByLabel("Company")).toBeVisible();
-  await expect(menu).toHaveCount(0);
+  await menu.getByRole("link", { name: "Register your company" }).click();
+  await expect(page).toHaveURL(/\/register$/);
+  await expect(page.getByLabel("Company name")).toBeVisible();
 });
 
 test("synthetic enquiry reaches the local Mailpit inbox", async ({ page, request }) => {
@@ -98,9 +98,7 @@ test("synthetic enquiry reaches the local Mailpit inbox", async ({ page, request
   await page.getByLabel("Company").fill(marker);
   await page.getByLabel("Contact name").fill("Synthetic contact");
   await page.getByLabel("Email address").fill("contact@example.test");
-  await page
-    .getByLabel("Tell us about your campaign")
-    .fill("Synthetic Abuja vehicle campaign next month");
+  await page.getByLabel("Your question").fill("Synthetic Abuja vehicle campaign next month");
   await page.getByRole("button", { name: "Send enquiry" }).click();
   await expect(page.getByRole("status")).toContainText("Your enquiry has been sent");
   const inbox = await request.get("http://127.0.0.1:8025/api/v1/messages");
@@ -154,8 +152,8 @@ test("brand and driver paths resolve to their distinct entry points", async ({ p
   await page.goto(PATH);
 
   await expect(
-    page.locator("#for-brands").getByRole("link", { name: "Request a Quote" }),
-  ).toHaveAttribute("href", "#campaign-enquiry");
+    page.locator("#for-brands").getByRole("link", { name: "Register your company" }),
+  ).toHaveAttribute("href", "/register");
   await expect(
     page.locator("#for-drivers").getByRole("link", { name: "Apply to drive" }),
   ).toHaveAttribute("href", "/apply");

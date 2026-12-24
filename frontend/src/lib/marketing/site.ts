@@ -51,17 +51,18 @@ export const TAGLINE = "Transforming City Movement into Brand Impact";
 export const META_DESCRIPTION =
   "Terrax Media is an out-of-home advertising company that turns everyday city journeys into real-world brand visibility — and lets drivers earn from the miles they already drive.";
 
-/** Product entry points. Advertiser organisations remain operator-provisioned,
- * so prospective brands contact Terrax while drivers may apply directly. */
+/** Product entry points. Brands register their company and drivers apply, both
+ * directly (REQ-406); the enquiry form is for questions. */
 export const ROUTES = {
-  campaignEnquiry: "#campaign-enquiry",
+  registerCompany: "/register",
   driverApplication: "/apply",
   signIn: "/login",
 } as const;
 
-/** OWNER — REQ-070: labels describe the next step consistently. */
+/** OWNER — REQ-070, REQ-406: labels describe the next step consistently. */
 export const CTA = {
-  campaign: "Request a Quote",
+  register: "Register your company",
+  enquiry: "Ask a question",
   driver: "Apply to drive",
   signIn: "Sign in",
 } as const;
@@ -179,7 +180,7 @@ export const PATHWAYS: readonly [Pathway, Pathway] = [
       "Build repeated visibility across real city routes",
       "Create location-aware brand experiences",
     ],
-    cta: { label: CTA.campaign, href: ROUTES.campaignEnquiry },
+    cta: { label: CTA.register, href: ROUTES.registerCompany },
   },
   {
     id: "for-drivers",
@@ -256,8 +257,9 @@ export const WHY = {
 
 export const CONTACT_BAND = {
   title: "Ready to put your brand in motion?",
-  lead: "Tell us about your campaign or your vehicle, and we'll take it from there.",
-  primary: { label: CTA.campaign, href: ROUTES.campaignEnquiry },
+  /** OWNER — REQ-406: both start online; the enquiry form below is for questions. */
+  lead: "Register your company or apply to drive. If you have a question first, ask us below.",
+  primary: { label: CTA.register, href: ROUTES.registerCompany },
   secondary: { label: CTA.driver, href: ROUTES.driverApplication },
   emailPrefix: "Or email us directly at",
 } as const;

@@ -151,6 +151,7 @@ ACTIVITY_ACTIONS: dict[str, dict[str, frozenset[str]]] = {
     "billing.credit_settlement.recorded": {},
     # Company.
     "admin.advertiser_organization.created": {},
+    "advertiser_organization.created": {},
     "advertiser_company_profile.updated": {},
     "advertiser.login_invite.sent": {},
     "advertiser.login_invite.replaced": {},

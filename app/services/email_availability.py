@@ -6,6 +6,7 @@ from app.core.errors import AppError
 
 INVITE_UNAVAILABLE = "Emails aren't connected yet, so this invite can't be sent."
 RESET_UNAVAILABLE = "Password reset isn't available right now. Please contact Terrax Media."
+REGISTRATION_UNAVAILABLE = "Registration isn't available right now. Please contact Terrax Media."
 APPLICATION_UNAVAILABLE = (
     "Driver applications aren't available right now. Please contact Terrax Media."
 )

@@ -4,11 +4,13 @@ import {
   advertiserInviteLink,
   driverAccountSetupLink,
   passwordResetLink,
+  registrationLink,
 } from "@/lib/auth/invite-link";
 
 if (
   captureApplicationLink() &&
   advertiserInviteLink.capture() &&
+  registrationLink.capture() &&
   passwordResetLink.capture() &&
   driverAccountSetupLink.capture()
 )

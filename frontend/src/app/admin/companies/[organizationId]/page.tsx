@@ -334,6 +334,10 @@ function Overview({
   const items: { label: string; value: ReactNode; private?: boolean }[] = [
     // The login's state is the page's status; its email is here.
     { label: "Login", value: record.login.email },
+    {
+      label: "Joined",
+      value: record.joined === "registered_online" ? "Registered online" : "Added by staff",
+    },
   ];
   return (
     <section className="staff-surface staff-section-pad pb-3" aria-label="Overview">

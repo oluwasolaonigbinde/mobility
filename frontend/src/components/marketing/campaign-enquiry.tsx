@@ -8,7 +8,7 @@ import {
 } from "@/app/campaign-enquiry-actions";
 import { CONTACT, CTA } from "@/lib/marketing/site";
 
-// OWNER — REQ-070: enquire on-site; Terrax still provisions advertiser accounts.
+// OWNER — REQ-070, REQ-406: questions on-site; a company registers itself at /register.
 const fields: {
   name: EnquiryField;
   label: string;
@@ -20,7 +20,7 @@ const fields: {
   { name: "contact_name", label: "Contact name", max: 160, type: "text" },
   { name: "email", label: "Email address", max: 254, type: "email" },
   { name: "phone", label: "Phone number (optional)", max: 32, type: "tel", optional: true },
-  { name: "brief", label: "Tell us about your campaign", max: 2000 },
+  { name: "brief", label: "Your question", max: 2000 },
 ];
 
 export function CampaignEnquiry() {
@@ -32,11 +32,10 @@ export function CampaignEnquiry() {
     <section id="campaign-enquiry" aria-labelledby="campaign-enquiry-title">
       <div className="mx-auto max-w-3xl px-5 py-16 md:px-8">
         <h2 id="campaign-enquiry-title" className="font-terrax-display text-3xl font-extrabold">
-          {CTA.campaign}
+          {CTA.enquiry}
         </h2>
         <p className="text-terrax-ink-soft mt-4">
-          Tell Terrax Media what you have in mind, including your target areas and preferred dates.
-          Our team will discuss your campaign and prepare a quotation.
+          Want to know something before you register? Write to Terrax Media and our team will reply.
         </p>
         {state.submitted ? (
           <p role="status" className="border-terrax-green mt-6 rounded-xl border p-5">

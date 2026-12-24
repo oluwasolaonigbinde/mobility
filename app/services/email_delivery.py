@@ -99,9 +99,17 @@ async def _driver_business_email_allowed(session: AsyncSession, notice: Notifica
 
 
 async def _preference_allows_delivery(
-    session: AsyncSession, notice: Notification
+    session: AsyncSession, notice: Notification, now: datetime
 ) -> tuple[bool, str | None]:
     from app.services.driver_review_notifications import REVIEW_TYPES
+
+    if notice.type_key == NotificationType.ADVERTISER_REGISTRATION:
+        from app.services.advertiser_registrations import registration_for_notice
+
+        registration = await registration_for_notice(session, notice, now)
+        if registration is None:
+            return False, "registration_inactive"
+        return True, registration.email
 
     if notice.type_key in REVIEW_TYPES or notice.type_key == NotificationType.ASSIGNMENT_OFFERED:
         return await _driver_business_email_allowed(session, notice)
@@ -212,7 +220,7 @@ async def _claim(
             notice.delivery_claim_expires_at = None
             await session.commit()
             return None
-        allowed, recipient_or_error = await _preference_allows_delivery(session, notice)
+        allowed, recipient_or_error = await _preference_allows_delivery(session, notice, now)
         if not allowed:
             notice.status = NotificationStatus.FAILED.value
             notice.failed_at = now
@@ -307,6 +315,25 @@ async def process_email_notification(  # noqa: C901
                 )
             else:
                 raise ValueError("password_reset_public_url_missing")
+        elif notice.type_key == NotificationType.ADVERTISER_REGISTRATION:
+            from app.services.advertiser_registrations import (
+                registration_for_notice,
+                registration_token_for_delivery,
+            )
+
+            async with sessionmaker() as session:
+                registration = await registration_for_notice(session, notice, now)
+            if registration is None:
+                raise ValueError("registration_inactive")
+            try:
+                registration_token = registration_token_for_delivery(registration, settings)
+            except RuntimeError:
+                raise ValueError("registration_evidence_mismatch") from None
+            runtime_payload["action_url"] = _fragment_token_url(
+                public_action_url(settings, "/register/password"),
+                registration_token,
+                setting="public_origin",
+            )
         elif notice.type_key == NotificationType.DRIVER_ONBOARDING_ACCESS_REQUESTED.value:
             try:
                 access_id = UUID(str(notice.payload["driver_application_access_id"]))

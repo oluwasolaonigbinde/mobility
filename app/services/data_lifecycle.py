@@ -1,4 +1,5 @@
-"""Data lifecycle for location_pings: partition premake, coverage, retention.
+"""Data lifecycle: location_pings partition premake, coverage and retention, and
+the purge of expired company registrations.
 
 All logic lives here per architecture.md section 10, rule 3 — the arq jobs in
 app/jobs/data_lifecycle.py are thin wrappers, and the partition-coverage
@@ -18,16 +19,19 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from uuid import uuid4
 
-from sqlalchemy import text
+from sqlalchemy import delete, select, text
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine, AsyncSession
 
 from app.core.config import Settings
 from app.core.observability import capture_exception
+from app.models.advertiser_registration import AdvertiserRegistration
 from app.models.data_purge import DataPurgeAudit, DataPurgeEvent
 
 logger = logging.getLogger(__name__)
 
 PARENT_TABLE = "location_pings"
+# One daily run's bound, far above a day of real sign-ups.
+REGISTRATION_PURGE_LIMIT = 10_000
 PARTITION_NAME_PATTERN = re.compile(r"^location_pings_p\d{4}_\d{2}$|^location_pings_legacy$")
 
 # Session-scoped advisory lock key: same derivation scheme as the S1 paycap
@@ -234,6 +238,32 @@ async def _record_purge_event(
         )
     )
     await session.commit()
+
+
+async def purge_expired_registrations(session: AsyncSession) -> int:
+    """Delete company registrations whose link expired unused, with their count as evidence."""
+    expired = (
+        select(AdvertiserRegistration.id)
+        .where(AdvertiserRegistration.expires_at <= await db_now(session))
+        .order_by(AdvertiserRegistration.expires_at)
+        .limit(REGISTRATION_PURGE_LIMIT)
+        .with_for_update(skip_locked=True)
+    )
+    result = await session.execute(
+        delete(AdvertiserRegistration).where(AdvertiserRegistration.id.in_(expired))
+    )
+    purged = result.rowcount or 0
+    if purged:
+        await _record_purge_event(
+            session,
+            partition=None,
+            event=DataPurgeEvent.ADVERTISER_REGISTRATIONS_PURGED,
+            row_count=purged,
+            # Kept for the link's 7 days, not for months.
+            retention_months=0,
+            job_run_id=uuid4().hex,
+        )
+    return purged
 
 
 async def _orphan_partition(session: AsyncSession, name: str) -> PartitionInfo | None:

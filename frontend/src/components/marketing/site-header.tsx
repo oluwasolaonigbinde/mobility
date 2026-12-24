@@ -75,10 +75,10 @@ export function SiteHeader() {
             {CTA.driver}
           </a>
           <a
-            href={ROUTES.campaignEnquiry}
+            href={ROUTES.registerCompany}
             className="bg-terrax-gold font-terrax-display text-terrax-ink hover:bg-terrax-crimson-ink hover:text-terrax-card hidden items-center gap-2 rounded-full px-5 py-2.5 text-sm font-extrabold transition-colors md:inline-flex"
           >
-            {CTA.campaign}
+            {CTA.register}
             <Icon name="arrowRight" className="size-4" />
           </a>
 
@@ -131,11 +131,11 @@ export function SiteHeader() {
                 {CTA.driver}
               </a>
               <a
-                href={ROUTES.campaignEnquiry}
+                href={ROUTES.registerCompany}
                 onClick={() => setOpen(false)}
                 className="bg-terrax-gold font-terrax-display text-terrax-ink inline-flex items-center gap-2 rounded-full px-5 py-2.5 text-sm font-extrabold"
               >
-                {CTA.campaign}
+                {CTA.register}
                 <Icon name="arrowRight" className="size-4" />
               </a>
             </li>

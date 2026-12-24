@@ -46,6 +46,12 @@ export default async function LoginPage({
             Start an application →
           </Link>
         </p>
+        <p className="text-muted mt-2 text-center text-sm">
+          Want to advertise with us?{" "}
+          <Link href="/register" className="text-amber hover:text-amber-soft transition-colors">
+            Register your company →
+          </Link>
+        </p>
 
         <p className="micro text-faint mt-6 flex items-center gap-2">Terrax Media · Abuja</p>
       </div>

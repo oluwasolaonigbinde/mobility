@@ -61,6 +61,21 @@ def _advertiser_login_invite(payload: dict[str, Any]) -> RenderedEmail:
     )
 
 
+def _advertiser_registration(payload: dict[str, Any]) -> RenderedEmail:
+    action = payload.get("action_url")
+    if not isinstance(action, str) or not action:
+        raise ValueError("advertiser_registration_link_missing")
+    # Anyone can type anyone's email, so nothing the visitor typed appears here.
+    return _linked(
+        "Finish registering your company",
+        "Use this link to choose a password and finish registering your company with "
+        "Terrax Media. It works once, for 7 days. After that, register again on our website. "
+        "If you didn't ask for this, you can ignore this email.",
+        action,
+        "Choose password",
+    )
+
+
 def _report_ready(payload: dict[str, Any]) -> RenderedEmail:
     kind = payload.get("report_kind")
     name = payload.get("campaign_name")
@@ -123,6 +138,7 @@ _TEMPLATES: dict[NotificationType, Callable[[dict[str, Any]], RenderedEmail]] = 
     ),
     NotificationType.PASSWORD_RESET_REQUESTED: _password_reset,
     NotificationType.ADVERTISER_LOGIN_INVITE: _advertiser_login_invite,
+    NotificationType.ADVERTISER_REGISTRATION: _advertiser_registration,
     NotificationType.DRIVER_ONBOARDING_ACCESS_REQUESTED: _driver_onboarding_access,
     NotificationType.DRIVER_ACCOUNT_SETUP_REQUESTED: _driver_account_setup,
     NotificationType.CAMPAIGN_APPROVED: _static(

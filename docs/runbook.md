@@ -447,8 +447,8 @@ directly). `LOGIN_RATE_LIMIT_TRUSTED_PROXY_CIDRS` must be exactly
 `10.255.254.10/32,10.255.254.20/32`; update a host's environment file to that
 value in the same deploy that ships the native route. Release preflight rejects
 disabling the relay/trust pair, any other CIDR list, or moving either address.
-Driver registration trusts the same two peers, so each website or app applicant
-is limited by their own address (D216): set
+Driver sign-up and company registration trust the same two peers, so each
+visitor is limited by their own address (D216); both read these settings: set
 `DRIVER_REGISTRATION_RATE_LIMIT_TRUST_CLIENT_IP_HEADER=true` and
 `DRIVER_REGISTRATION_RATE_LIMIT_TRUSTED_PROXY_CIDRS=10.255.254.10/32,10.255.254.20/32`.
 Preflight rejects any other value, including in `PREVIOUS_ENV_FILE`, so update a
@@ -768,6 +768,11 @@ Confirm an inert build before enabling a real DSN, use a non-production/dummy DS
 Production storage, malware scanner and key-custody selections remain external
 deployment inputs. The local MinIO, ClamAV and keyring adapters prove the
 provider-neutral contracts; they are not production-provider approval.
+
+Unfinished company registrations are deleted by the daily
+`purge_expired_advertiser_registrations` worker cron once their 7 days are up.
+A run that deletes any appends one `advertiser_registrations_purged` row with
+the count to `data_purge_audit`.
 
 KYC file retention is fixed at six calendar months in code (D119 / REQ-218,
 client item 17, owner confirmed 20 October); there is no setting to configure.

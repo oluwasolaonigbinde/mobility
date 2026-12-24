@@ -1,11 +1,12 @@
 from datetime import datetime
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.models.organization import MembershipRole, MembershipStatus, OrganizationStatus
 from app.schemas.users import MeStaffAccess, UserRead
+from app.services.users import normalize_email
 
 
 class AdvertiserOrganizationCreate(BaseModel):
@@ -43,6 +44,32 @@ class AdminOrganizationCreate(BaseModel):
     name: str = Field(min_length=1, max_length=255)
     email: str = Field(min_length=3, max_length=254, pattern=r"^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$")
     currency: str | None = Field(default=None, min_length=3, max_length=3)
+
+
+# One line of text: control characters have no place in a name or phone number.
+_OneLine = Annotated[str, Field(min_length=1, max_length=255, pattern=r"^[^\x00-\x1f\x7f]+$")]
+
+
+class AdvertiserRegistrationCreate(BaseModel):
+    """What a visitor gives to register their company (REQ-406)."""
+
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    company_name: _OneLine
+    contact_name: _OneLine
+    # Exactly one plain address: a comma or quote could smuggle a second recipient
+    # past the per-email limit.
+    email: str = Field(
+        max_length=254,
+        pattern=r"^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$",
+    )
+    # Written any usual way, local or international, as long as it can be called.
+    phone: str = Field(max_length=32, pattern=r"^\+?([ ()./-]*[0-9]){7,15}$")
+
+    @field_validator("email")
+    @classmethod
+    def normalize(cls, value: str) -> str:
+        return normalize_email(value)
 
 
 class OrganizationMembershipRead(BaseModel):
@@ -101,6 +128,7 @@ class CompanyRecordRead(BaseModel):
     name: str
     status: OrganizationStatus
     created_at: datetime
+    joined: Literal["registered_online", "added_by_staff"]
     login: CompanyLoginRead
     campaigns: CompanyCampaignCounts
     owing: list[OutstandingInvoiceAmountRead]

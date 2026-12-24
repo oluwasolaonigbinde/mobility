@@ -1,0 +1,43 @@
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { expect, it, vi } from "vitest";
+
+const register = vi.hoisted(() => vi.fn());
+vi.mock("./actions", () => ({ registerCompanyAction: register }));
+import RegisterCompanyPage from "./page";
+
+it("asks for the four details, then only says to check the email", async () => {
+  register.mockResolvedValue({ sentTo: "ada@sunrise.example" });
+  render(<RegisterCompanyPage />);
+  expect(screen.getByRole("heading", { name: "Register your company" })).toBeVisible();
+  expect(screen.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/login");
+  for (const label of ["Company name", "Your name", "Email", "Phone"]) {
+    expect(screen.getByLabelText(label)).toBeRequired();
+    // Preview feedback screenshots are readable without signing in.
+    expect(screen.getByLabelText(label).closest("[data-feedback-private]")).not.toBeNull();
+  }
+  await userEvent.click(screen.getByRole("button", { name: "Register" }));
+  expect(await screen.findByRole("status")).toHaveTextContent(
+    "Check ada@sunrise.example for a link to finish.",
+  );
+  // No email goes to someone who already has an account, so everyone is told where to go.
+  expect(screen.getByRole("link", { name: "sign in" })).toHaveAttribute("href", "/login");
+  expect(screen.getByRole("link", { name: "reset your password" })).toHaveAttribute(
+    "href",
+    "/forgot-password",
+  );
+  expect(screen.getByRole("button", { name: "Use a different email" })).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Register" })).toBeNull();
+});
+
+it("keeps what was typed beside each problem", async () => {
+  register.mockResolvedValue({
+    values: { company_name: "Sunrise Foods", email: "nope" },
+    fieldErrors: { email: "Enter a valid email address" },
+  });
+  render(<RegisterCompanyPage />);
+  await userEvent.click(screen.getByRole("button", { name: "Register" }));
+  expect(await screen.findByText("Enter a valid email address")).toBeVisible();
+  expect(screen.getByLabelText("Company name")).toHaveValue("Sunrise Foods");
+  expect(screen.getByLabelText("Email")).toHaveAttribute("aria-invalid", "true");
+});

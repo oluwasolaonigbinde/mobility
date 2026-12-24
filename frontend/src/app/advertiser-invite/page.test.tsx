@@ -6,6 +6,7 @@ const complete = vi.hoisted(() => vi.fn());
 vi.mock("../reset-password/actions", () => ({
   completeAdvertiserInviteAction: complete,
   completePasswordResetAction: vi.fn(),
+  completeRegistrationAction: vi.fn(),
 }));
 import Page from "./page";
 
