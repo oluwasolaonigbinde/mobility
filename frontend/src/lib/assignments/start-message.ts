@@ -5,12 +5,12 @@ type Fitting = components["schemas"]["AssignmentFittingRead"];
 
 /** Why an accepted job's wrap can't be fitted yet. */
 const FITTING_BLOCKS: Record<NonNullable<Fitting["block"]>, string> = {
-  payment: "Waiting for payment",
+  payment: "Waiting for payment or funding approval",
   credit: "Waiting for company credit approval",
   cancellation_window: "Waiting for the 24-hour cancellation window",
 };
 
-/** "Fit by Mon 28 Dec, 14:05 · Waiting for payment": the time, and what holds the fitting up. */
+/** "Fit by Mon 28 Dec, 14:05 · Waiting for payment or funding approval": the time, and what holds the fitting up. */
 export function fittingLine({ fit_by, block }: Fitting): string {
   return [`Fit by ${formatDayTime(fit_by)}`, block && FITTING_BLOCKS[block]]
     .filter(Boolean)

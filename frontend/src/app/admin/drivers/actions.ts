@@ -24,7 +24,7 @@ const REFUSALS: Record<string, string> = {
   BANK_ACCOUNT_VERSION_STALE: STALE,
   PAINTING_ALREADY_RECORDED: "This painting is already recorded.",
   PAINTING_NOT_DUE: STALE,
-  PAINTING_DATE_IN_FUTURE: "Choose today or an earlier date.",
+  PAINTING_DATE_INVALID: "Choose a date between the day this driver joined and today.",
   BANK_ACCOUNT_DECRYPTION_FAILED: "These details can't be read. Ask for new ones.",
 };
 

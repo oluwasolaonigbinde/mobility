@@ -105,12 +105,12 @@ async def record_painting(
     """Record the painting for the milestone staff were shown. The driver row
     lock makes a second submission of it wait, then find it recorded."""
     await require_active_admin(session, actor_user_id, capability=Capability.DRIVERS_MANAGE)
-    if (
-        await session.scalar(
-            select(DriverProfile.id).where(DriverProfile.id == driver_profile_id).with_for_update()
-        )
-        is None
-    ):
+    joined_at = await session.scalar(
+        select(DriverProfile.created_at)
+        .where(DriverProfile.id == driver_profile_id)
+        .with_for_update()
+    )
+    if joined_at is None:
         raise AppError(
             "DRIVER_PROFILE_NOT_FOUND",
             "Driver profile was not found",
@@ -129,10 +129,10 @@ async def record_painting(
             "The driver has not earned this painting yet",
             status_code=status.HTTP_409_CONFLICT,
         )
-    if done_on > lagos_day_for(await database_clock(session)):
+    if not lagos_day_for(joined_at) <= done_on <= lagos_day_for(await database_clock(session)):
         raise AppError(
-            "PAINTING_DATE_IN_FUTURE",
-            "The painting date cannot be in the future",
+            "PAINTING_DATE_INVALID",
+            "The painting date must be between the day the driver joined and today",
             status_code=status.HTTP_400_BAD_REQUEST,
         )
     painting = DriverPainting(
@@ -154,7 +154,7 @@ async def record_painting(
 
 
 async def notify_earned_paintings(session: AsyncSession) -> int:
-    """Tell Operations about every milestone reached and not yet noticed. A
+    """Tell Operations about every painting owed and not yet noticed. A
     noticed milestone is skipped here, not left to the notice's own duplicate
     check, which is per recipient and would send old ones to new staff."""
     noticed = set(
@@ -169,9 +169,11 @@ async def notify_earned_paintings(session: AsyncSession) -> int:
             func.count(func.distinct(CampaignAssignment.campaign_id)) >= CAMPAIGNS_PER_PAINTING
         )
     )
+    drivers = await painting_progress(session, [row.driver_profile_id for row in reached])
     sent = 0
-    for driver_id, completed in reached.tuples().all():
-        for milestone in range(CAMPAIGNS_PER_PAINTING, completed + 1, CAMPAIGNS_PER_PAINTING):
+    for driver_id, driver in drivers.items():
+        first_owed = CAMPAIGNS_PER_PAINTING * (driver.painted + 1)
+        for milestone in range(first_owed, driver.completed + 1, CAMPAIGNS_PER_PAINTING):
             event_key = f"driver-painting:{driver_id}:{milestone}"
             if f"{event_key}:in_app" in noticed:
                 continue

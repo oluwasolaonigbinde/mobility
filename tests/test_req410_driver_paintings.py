@@ -4,6 +4,7 @@ import asyncio
 from datetime import UTC, date, datetime, timedelta
 from types import SimpleNamespace
 from uuid import UUID, uuid4
+from zoneinfo import ZoneInfo
 
 import pytest
 from conftest import (
@@ -27,7 +28,7 @@ from app.services.driver_paintings import record_painting
 
 PASSWORD = "long-secure-password"
 LONG_AGO = datetime(2026, 1, 5, tzinfo=UTC)
-TODAY = date.today().isoformat()
+TODAY = datetime.now(ZoneInfo("Africa/Lagos")).date()
 
 
 def _staff(maker, name: str, department: str):
@@ -117,11 +118,11 @@ def _progress(world) -> tuple[int, int | None]:
     return own["campaigns"], own["due_milestone"]
 
 
-def _record(world, milestone: int, *, headers=None, done_on: str = TODAY):
+def _record(world, milestone: int, *, headers=None, done_on: date = TODAY):
     return world.client.post(
         f"/api/v1/admin/drivers/{world.profile.id}/paintings",
         headers=headers or world.ops,
-        json={"milestone": milestone, "done_on": done_on},
+        json={"milestone": milestone, "done_on": done_on.isoformat()},
     )
 
 
@@ -195,7 +196,7 @@ def test_eleven_twelve_and_twenty_four(world) -> None:
     # The lowest one first, and never one the driver has not reached.
     for milestone in (24, 36):
         assert _record(world, milestone).json()["error"]["code"] == "PAINTING_NOT_DUE"
-    done = _record(world, 12, done_on="2026-12-01")
+    done = _record(world, 12)
     assert done.status_code == 201, done.text
     assert done.json()["painting"] == {"campaigns": 12, "needed": 12, "due_milestone": 24}
     assert _progress(world) == (12, 24)
@@ -224,15 +225,16 @@ def test_eleven_twelve_and_twenty_four(world) -> None:
 
 def test_a_painting_that_cannot_be_recorded_leaves_nothing(world) -> None:
     _campaigns(world, 12)
-    tomorrow = (datetime.now(UTC) + timedelta(days=2)).date().isoformat()
-    future = _record(world, 12, done_on=tomorrow)
-    assert (future.status_code, future.json()["error"]["code"]) == (400, "PAINTING_DATE_IN_FUTURE")
-    assert _record(world, 13).status_code == 422
+    # In the future, or before the driver joined.
+    for days in (2, -2):
+        wrong = _record(world, 12, done_on=TODAY + timedelta(days=days))
+        assert (wrong.status_code, wrong.json()["error"]["code"]) == (400, "PAINTING_DATE_INVALID")
+    assert _record(world, 13).json()["error"]["code"] == "PAINTING_NOT_DUE"
     assert _record(world, 0).status_code == 422
     unknown = world.client.post(
         f"/api/v1/admin/drivers/{uuid4()}/paintings",
         headers=world.ops,
-        json={"milestone": 12, "done_on": TODAY},
+        json={"milestone": 12, "done_on": TODAY.isoformat()},
     )
     assert unknown.status_code == 404
     for department in ("compliance", "finance", "customer_service"):
@@ -260,7 +262,7 @@ def test_the_same_milestone_recorded_twice_at_once_is_one_painting(world) -> Non
                     session,
                     driver_profile_id=world.profile.id,
                     milestone=12,
-                    done_on=date(2026, 12, 1),
+                    done_on=TODAY,
                     actor_user_id=actor_id,
                 )
                 await asyncio.sleep(0.2)  # hold the row while the other one waits
@@ -301,9 +303,13 @@ def test_operations_is_told_once_about_each_milestone(world) -> None:
     assert _sweep(world) == 0
     assert _notices(world) == sent
 
-    _campaigns(world, 12)
+    # A painting recorded before the run that would announce it is not announced.
+    _campaigns(world, 24)
+    for milestone in (24, 36):
+        assert _record(world, milestone).status_code == 201
     assert _sweep(world) == 1
-    assert set(_notices(world)["36"]) == {world.operations.id, late_joiner.id}
+    assert "36" not in _notices(world)
+    assert set(_notices(world)["48"]) == {world.operations.id, late_joiner.id}
 
     feed = world.client.get("/api/v1/notifications", headers=world.ops).json()["items"]
     assert {(item["title"], item["action_url"]) for item in feed} == {

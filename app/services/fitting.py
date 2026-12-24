@@ -29,7 +29,7 @@ async def jobs_fitting(session: AsyncSession, assignment_ids: list[UUID]) -> dic
             ).where(CampaignAssignment.id.in_(assignment_ids), jobs_to_fit_clause())
         )
     ).all()
-    blocks = {
+    blocks: dict[UUID, ProductionBlock | None] = {
         campaign_id: await production_block(session, campaign_id=campaign_id)
         for campaign_id in {row.campaign_id for row in rows}
     }

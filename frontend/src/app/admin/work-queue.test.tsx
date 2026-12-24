@@ -245,7 +245,7 @@ describe("work sources", () => {
       href: "/admin/campaigns/c1?tab=cars",
     });
     expect(described.map(({ reason }) => reason)).toEqual([
-      "Late · Fit by Mon 28 Dec, 14:05 · Waiting for payment",
+      "Late · Fit by Mon 28 Dec, 14:05 · Waiting for payment or funding approval",
       "Fit by Mon 28 Dec, 14:05",
       "",
     ]);

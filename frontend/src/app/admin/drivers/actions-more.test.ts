@@ -92,7 +92,7 @@ it("records a painting against the milestone staff were shown", async () => {
 it.each([
   ["PAINTING_ALREADY_RECORDED", "This painting is already recorded.", true],
   ["PAINTING_NOT_DUE", STALE, true],
-  ["PAINTING_DATE_IN_FUTURE", "Choose today or an earlier date.", false],
+  ["PAINTING_DATE_INVALID", "Choose a date between the day this driver joined and today.", false],
 ])("explains a refused painting (%s)", async (code, error, ended) => {
   mocks.post.mockRejectedValueOnce(new ApiError(409, { code, message: "internal" }));
   expect(await paintingDoneAction(form(painting))).toEqual({

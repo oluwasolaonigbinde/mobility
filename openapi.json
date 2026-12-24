@@ -13383,7 +13383,6 @@
           },
           "milestone": {
             "exclusiveMinimum": 0.0,
-            "multipleOf": 12.0,
             "title": "Milestone",
             "type": "integer"
           }

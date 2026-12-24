@@ -105,7 +105,7 @@ class PaintingProgressRead(BaseModel):
 class DriverPaintingRecord(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    milestone: int = Field(gt=0, multiple_of=12)
+    milestone: int = Field(gt=0)
     done_on: date
 
 

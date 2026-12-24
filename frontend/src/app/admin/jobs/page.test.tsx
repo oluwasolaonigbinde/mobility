@@ -201,7 +201,7 @@ it("says when each job must be fitted, what holds it up, and which are late", as
   await page({ status: "to_fit" });
   expect(screen.getByRole("option", { name: "To fit (5)" })).toBeVisible();
   expect(rows().map((row) => cells(row)[3]!.textContent)).toEqual([
-    "LateFit by Mon 28 Dec, 14:05 · Waiting for payment",
+    "LateFit by Mon 28 Dec, 14:05 · Waiting for payment or funding approval",
     "To fitFit by Mon 28 Dec, 14:05 · Waiting for the 24-hour cancellation window",
     "To fitFit by Mon 28 Dec, 14:05 · Waiting for company credit approval",
     "To fitFit by Mon 28 Dec, 14:05",
