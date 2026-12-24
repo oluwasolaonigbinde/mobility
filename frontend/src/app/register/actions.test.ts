@@ -85,3 +85,14 @@ it.each([
   expect(state.error).toBe(words);
   expect(state.values?.phone).toBe(typed.phone);
 });
+
+it("refuses a request that holds none of the form's fields", async () => {
+  const state = await registerCompanyAction({}, new FormData());
+  expect(Object.keys(state.fieldErrors ?? {})).toEqual([
+    "company_name",
+    "contact_name",
+    "email",
+    "phone",
+  ]);
+  expect(mocks.post).not.toHaveBeenCalled();
+});

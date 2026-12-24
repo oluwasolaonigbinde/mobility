@@ -42,6 +42,7 @@ from app.services.advertiser_registrations import (
 )
 from app.services.email_availability import REGISTRATION_UNAVAILABLE
 from app.services.email_delivery import process_email_notification
+from app.services.email_templates import render_email_template
 
 REGISTER = "/api/v1/auth/register-advertiser"
 FINISH = "/api/v1/auth/advertiser-registration/complete"
@@ -340,6 +341,25 @@ def test_mail_replaced_between_claim_and_render_is_dropped(
     assert deliver(db_sessionmaker, settings, notice.id) == ("failed", [])
     [dropped] = rows(db_sessionmaker, Notification)
     assert dropped.last_error_code == "registration_inactive"
+
+
+def test_no_mail_leaves_for_a_row_whose_link_does_not_match_its_stored_hash(
+    web, db_sessionmaker, settings
+):
+    assert web.post(REGISTER, json=DETAILS).status_code == 202
+    run(
+        db_sessionmaker,
+        lambda session: session.execute(update(AdvertiserRegistration).values(token_hash="0" * 64)),
+    )
+    [notice] = rows(db_sessionmaker, Notification)
+    assert deliver(db_sessionmaker, settings, notice.id) == ("failed", [])
+    [dropped] = rows(db_sessionmaker, Notification)
+    assert dropped.last_error_code == "registration_evidence_mismatch"
+
+
+def test_the_email_is_never_written_without_its_link():
+    with pytest.raises(ValueError, match="advertiser_registration_link_missing"):
+        render_email_template(NotificationType.ADVERTISER_REGISTRATION.value, "v1", {})
 
 
 def test_an_expired_link_is_refused_and_registering_again_needs_no_staff(

@@ -41,3 +41,21 @@ it("keeps what was typed beside each problem", async () => {
   expect(screen.getByLabelText("Company name")).toHaveValue("Sunrise Foods");
   expect(screen.getByLabelText("Email")).toHaveAttribute("aria-invalid", "true");
 });
+
+it("cannot be sent twice while the first try is on its way", async () => {
+  let answer: (state: object) => void = () => {};
+  register.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+  render(<RegisterCompanyPage />);
+  await userEvent.click(screen.getByRole("button", { name: "Register" }));
+  expect(await screen.findByRole("button", { name: "Sending…" })).toBeDisabled();
+  answer({ sentTo: "ada@sunrise.example" });
+  expect(await screen.findByRole("status")).toBeVisible();
+});
+
+it("says why registering failed and leaves the form to try again", async () => {
+  register.mockResolvedValue({ error: "Too many tries. Please try again in an hour." });
+  render(<RegisterCompanyPage />);
+  await userEvent.click(screen.getByRole("button", { name: "Register" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("Too many tries.");
+  expect(screen.getByRole("button", { name: "Register" })).toBeEnabled();
+});

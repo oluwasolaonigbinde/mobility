@@ -31,6 +31,8 @@ describe("Terrax marketing header", () => {
       "true",
     );
 
+    await user.keyboard("{Shift}");
+    expect(screen.getByRole("button", { name: /close menu/i })).toBeVisible();
     await user.keyboard("{Escape}");
     expect(screen.getByRole("button", { name: /open menu/i })).toHaveFocus();
   });

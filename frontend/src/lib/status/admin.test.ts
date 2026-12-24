@@ -216,3 +216,7 @@ it("keeps internal steps off a record's activity, but in the full log", () => {
   );
   expect(knownActivity("billing.receipt.reversed")).toBe("Payment reversed");
 });
+
+it("shows plain words for an activity it doesn't know, never the code", () => {
+  expect(adminActivity("something.new")).toBe("Activity recorded");
+});
