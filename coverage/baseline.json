@@ -859,24 +859,16 @@
     "line_percent": 95.5299,
     "line_total": 46330
   },
-  "policy_sha256": "1c1b119a95b4eb10cd3b3d060be7063f0ad319ac34c5f54de00997ffed15bf0d",
+  "policy_sha256": "5ab6266bfd1278a963d53a2a8d03ac1fcd9fda3416d447279a1b86bad603062d",
   "refresh": {
     "inventory_changes": {
-      "added": [
-        "app/core/districts.py",
-        "app/services/near_districts.py",
-        "frontend/src/app/admin/compliance/review-closed.tsx",
-        "frontend/src/components/driver/usual-areas-field.tsx",
-        "frontend/src/lib/driver/usual-areas.ts"
-      ],
-      "removed": [
-        "frontend/src/app/apply/application-status.ts"
-      ]
+      "added": [],
+      "removed": []
     },
-    "previous_baseline_sha256": "f6f2fe73a4add33675026e942795b5e0edc06b1c1c839f400cdd5c3c7f22be20",
-    "reason": "REQ-405: district list, near districts and one application gate added"
+    "previous_baseline_sha256": "f027a999e6f1ade81dab60e7feb73add72732126ba023a9b8cf7185088b6cd17",
+    "reason": "REQ-426 (D232): thirty backend shards on ten runners; same tests and sources, measured by CI run 51656425468"
   },
-  "source_parent_sha": "68689fe8fbaac55671cf359cce33299cdd9c7654",
+  "source_parent_sha": "76512b9b91fc508467a249e5b4a0cabb54e3a124",
   "source_sha256": "3e813c369d5f24f5a90c3c0e7bf7733840ec160c1d63615f56b893c81dfb62b5",
   "version": 3
 }
