@@ -4,6 +4,8 @@ import { PerformanceCard } from "./performance-card";
 const data = {
   estimatedViews: "140",
   distance: "14000",
+  tripsChecked: 1120,
+  tripsPassed: 1117,
   cars: 3,
   viewChange: 100,
   distanceChange: -20,
@@ -14,6 +16,8 @@ const data = {
       date: "2026-11-14",
       estimated_impressions: "140",
       distance_m: "14000",
+      trips_checked: 1120,
+      trip_count: 1117,
       status: "released" as const,
     },
   ],
@@ -24,6 +28,8 @@ it.each([true, false])(
     const { container } = render(<PerformanceCard {...data} compact={compact} />);
     expect(screen.getByText("Estimated views")).toBeVisible();
     expect(screen.getByText("14 km")).toBeVisible();
+    expect(screen.getByText("Trips checked 1,120 · Passed 1,117")).toBeVisible();
+    expect(screen.getByText("Every trip is checked before it counts.")).toBeVisible();
     expect(screen.getByText("↑ 100%")).toBeVisible();
     expect(screen.getByText("↓ 20%")).toBeVisible();
     expect(screen.getByText("About 15 minutes ago")).toBeVisible();
@@ -40,6 +46,8 @@ it("replaces chart for unreleased days", () => {
       days={null}
       estimatedViews={null}
       distance={null}
+      tripsChecked={null}
+      tripsPassed={null}
       dailyMessage="Not enough cars yet to show daily figures."
       windowLabel="Last 7 days"
       viewChange={null}
@@ -58,6 +66,8 @@ it.each([true, false])(
       date: `2026-11-${String(i + 2).padStart(2, "0")}`,
       estimated_impressions: String(80000 + i * 10000),
       distance_m: "1000",
+      trips_checked: 5,
+      trip_count: 4,
       status: "released" as const,
     }));
     const { container } = render(<PerformanceCard {...data} days={days} compact={compact} />);
@@ -106,6 +116,8 @@ it.each([true, false])("renders only dashes for every fallback, compact %s", asy
     date: `2026-11-${String(i + 1).padStart(2, "0")}`,
     estimated_impressions: "1000",
     distance_m: "10000",
+    trips_checked: 1120,
+    trip_count: 1117,
     status: "released" as const,
   }));
   for (const [status, days] of [
@@ -118,6 +130,8 @@ it.each([true, false])("renders only dashes for every fallback, compact %s", asy
               status: "not_enough_cars" as const,
               estimated_impressions: null,
               distance_m: null,
+              trips_checked: null,
+              trip_count: null,
             }
           : d,
       ),
@@ -137,7 +151,8 @@ it.each([true, false])("renders only dashes for every fallback, compact %s", asy
       "3",
     ]);
     expect(screen.queryByRole("img")).toBeNull();
-    expect(container).not.toHaveTextContent(/%|So far|1,000|10 km/);
+    expect(screen.getByText("Trips checked — · Passed —")).toBeVisible();
+    expect(container).not.toHaveTextContent(/%|So far|1,000|10 km|1,1\d\d/);
     expect(
       screen.getByText(
         status === "cancelled"

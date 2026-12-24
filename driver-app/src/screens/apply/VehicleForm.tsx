@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
+import { acceptedCarYear, CAR_YEAR_MESSAGE } from "@web/lib/apply/car-year";
 import { createDocumentUploads } from "@web/lib/files/document-upload";
 import { sendVehicle, type ApplicationCar } from "../../apply/apply-data";
 import { Button } from "../../components/Button";
@@ -79,6 +80,8 @@ export function VehicleForm({ accessToken, cars }: { accessToken: string; cars: 
     await chosen.sending(async () => {
       try {
         if (cars.length && vehicleId === undefined) throw new Error("Choose the car you are updating.");
+        const year = acceptedCarYear(details.year);
+        if (year === null) throw new Error(CAR_YEAR_MESSAGE);
         const { registration, insurance, photo } = chosen.files;
         if (!registration || !insurance || !photo) {
           throw new Error(
@@ -110,7 +113,7 @@ export function VehicleForm({ accessToken, cars }: { accessToken: string; cars: 
           vehicle_type: "car",
           make: details.make.trim() || null,
           model: details.model.trim() || null,
-          year: Number(details.year) || null,
+          year,
           color: details.color.trim() || null,
           registration_file_id: registrationId,
           insurance_file_id: insuranceId,
@@ -161,7 +164,7 @@ export function VehicleForm({ accessToken, cars }: { accessToken: string; cars: 
           }}
         />
         <Field label="Plate number" value={details.plate_number} onChangeText={set("plate_number")} autoCapitalize="characters" autoCorrect={false} />
-        <Field label="Year (optional)" value={details.year} onChangeText={set("year")} keyboardType="number-pad" maxLength={4} />
+        <Field label="Year" value={details.year} onChangeText={set("year")} keyboardType="number-pad" maxLength={4} />
         <Field label="Make (optional)" value={details.make} onChangeText={set("make")} placeholder="Toyota" />
         <Field label="Model (optional)" value={details.model} onChangeText={set("model")} placeholder="Corolla" />
         <Field label="Colour (optional)" value={details.color} onChangeText={set("color")} />

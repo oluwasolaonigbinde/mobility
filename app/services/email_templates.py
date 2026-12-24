@@ -96,12 +96,14 @@ def _driver_account_setup(payload: dict[str, Any]) -> RenderedEmail:
     action = payload.get("setup_action")
     return _linked(
         "Set up your Terrax Media driver account",
-        (
+        "You have been accepted. There is no waiting list. "
+        "You are paid only once a campaign is running on your car. "
+        + (
             "Choose a password to finish setting up your driver account. "
             "This link works once, for 24 hours."
-        )
-        if action
-        else "Ask Terrax Media to resend your account setup link.",
+            if action
+            else "Ask Terrax Media to resend your account setup link."
+        ),
         action,
         "Choose password",
     )

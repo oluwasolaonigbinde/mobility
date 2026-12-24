@@ -235,6 +235,10 @@ it.each([
   render(await Home());
   expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(heading);
   expect(document.body).not.toHaveTextContent(/make today count/i);
+  // Only a driver with no job is told when pay starts.
+  expect(
+    screen.queryAllByText("You are paid only once a campaign is running on your car."),
+  ).toHaveLength(heading === "No job yet." ? 1 : 0);
 });
 it("fails closed for unavailable photo authority", async () => {
   mocks.journey.mockResolvedValue({ ...ready, photoStatus: "unavailable" });

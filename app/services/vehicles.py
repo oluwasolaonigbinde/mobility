@@ -438,7 +438,7 @@ async def update_vehicle(
     if restore:
         update_values.pop("status")
 
-    for required_field in ["plate_number", "plate_country_code", "vehicle_type", "status"]:
+    for required_field in ["plate_number", "plate_country_code", "vehicle_type", "year", "status"]:
         if required_field in update_values and update_values[required_field] is None:
             raise AppError(
                 "INVALID_VEHICLE_UPDATE",

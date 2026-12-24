@@ -249,6 +249,10 @@ def test_driver_account_setup_supersedes_replays_and_activates_atomically(
     assert messages[0].recipient == application.email
     assert messages[0].subject == "Set up your Terrax Media driver account"
     assert tokens[2] in messages[0].text_body
+    assert (
+        "You have been accepted. There is no waiting list. "
+        "You are paid only once a campaign is running on your car." in messages[0].text_body
+    )
     assert "This link works once, for 24 hours." in messages[0].text_body
     assert tokens[0] not in messages[0].text_body and tokens[1] not in messages[0].text_body
 

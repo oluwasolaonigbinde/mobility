@@ -485,7 +485,7 @@ function CarFields() {
       </div>
       <div className="staff-two">
         <DialogField label="Year">
-          <input name="year" inputMode="numeric" pattern="[0-9]{4}" maxLength={4} />
+          <input name="year" required inputMode="numeric" pattern="[0-9]{4}" maxLength={4} />
         </DialogField>
         <DialogField label="Colour">
           <input name="color" maxLength={40} />

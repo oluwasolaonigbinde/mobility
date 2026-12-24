@@ -643,9 +643,13 @@ flagged after seven inactive days (Q20).
 
 ### Drivers and vehicles
 
-**Agreed, not built yet (client, 23 December 2026; D224):** cars are from
-2010 or newer ([REQ-403](requests.md)). Drivers are told there is no waiting list and that
-pay starts only once a campaign is running on their car ([REQ-404](requests.md)). Every
+**Cars, acceptance and pay (client, 23 December 2026; D226 / REQ-403,
+REQ-404):** Only cars from 2010 or newer are accepted, and the year is required.
+Drivers are told, when they apply and when they are accepted, that there is no
+waiting list and that pay starts only once a campaign is running on their car.
+Previously the year was optional and cars from 1980 were allowed.
+
+**Agreed, not built yet (client, 23 December 2026; D224):** every
 question and document, the car included, comes before acceptance; renewals and
 weekly photos continue ([REQ-405](requests.md)). Fleet owners can join with several cars
 and drivers, and the owner is paid ([REQ-409](requests.md), reversing Q23). A driver earns
@@ -1111,13 +1115,17 @@ Built locally in `f85ffbb8`; final integrated delivery review and merge remain p
 
 ### Advertiser reporting and privacy
 
-**Agreed, not built yet (client, 23 December 2026; D224):** only staff see
-QR scan numbers ([REQ-407](requests.md)). Advertisers see how many trips were checked and
-how many passed, never how or what drivers earn ([REQ-414](requests.md)). Counting viewers
-by Bluetooth or dash cam waits for the client; the estimate stays
-([REQ-419](requests.md)).
+**QR scans and trip checks (client, 23 December 2026; D227 / REQ-407,
+REQ-414):** Only staff see QR scan numbers, per artwork. Advertisers see how
+many trips were checked and how many passed, on the performance card and in new
+reports, never how trips are checked, why one did not pass or what drivers earn.
+Checked counts every ended trip on a released day that has a passing trip.
+Previously advertisers saw scan totals per artwork and only "Verified trips".
 
-**Owner, 10 Nov 2026 - D160 / REQ-311:** Advertiser figures sum released closed Lagos-day cells. Closure requires the database clock at the next midnight, no active trip with last server batch receipt (or start) before that midnight, every ended trip finally incomplete or sealed with current-formula analytics computed at or after seal, and no open fraud flag on a trip that ended that day. A trip with a confirmed fraud flag is left out of every advertiser figure, so its day releases with the other cars' figures (D211). Every analytics status counts as final; payout status is ignored. Closed days with zero or at least three distinct cars release; the others are not_enough_cars, and unclosed days are not_ready. Only released days carry figures. Totals sum released days; any missing released-day views makes period views unavailable. Remove period/per-area distinct cars; Average cars per day is car-days divided by released days. Cars deployed remains assignment data. The single hidden-day note is Some days hidden.
+**Waiting for the client (23 December 2026; D224):** counting viewers by
+Bluetooth or dash cam; the estimate stays ([REQ-419](requests.md)).
+
+**Owner, 10 Nov 2026 - D160 / REQ-311:** Advertiser figures sum released closed Lagos-day cells. Closure requires the database clock at the next midnight, no active trip with last server batch receipt (or start) before that midnight, every ended trip finally incomplete or sealed with current-formula analytics computed at or after seal, and no open fraud flag on a trip that ended that day. A trip with a confirmed fraud flag is left out of every advertiser figure except trips checked (D227), so its day releases with the other cars' figures (D211). Every analytics status counts as final; payout status is ignored. Closed days with zero or at least three distinct cars release; the others are not_enough_cars, and unclosed days are not_ready. Only released days carry figures. Totals sum released days; any missing released-day views makes period views unavailable. Remove period/per-area distinct cars; Average cars per day is car-days divided by released days. Cars deployed remains assignment data. The single hidden-day note is Some days hidden.
 
 Areas sum complete Monday-Sunday weeks fully inside the range, labelled Full weeks only. All seven days must be closed; trips from released days are partitioned by exact touched-area set including touched none, and each nonempty partition needs three distinct cars. Retention gaps withhold per week. Area figures are trips and estimated views only. No cross-output reservation state. Whole-day windows only; scheduling/re-runs wait for closure and final/cancelled windows end after the terminal Lagos day. Dots use five-minute clock buckets and three-decimal coordinates after clipping, retaining delay, freshness and park-hide.
 
@@ -1138,8 +1146,8 @@ the current thumbnail, upload date, approval status and rejection reason,
 Upload/Replace and See it on a car. Once printed or running, replacement asks
 Terrax through existing support; it never swaps the fitted design. Each artwork
 may have one validated https website URL with a downloadable QR through a
-rate-limited Cardvert short redirect. Count scans per day without retaining IP,
-user agent or other personal scan data. **Current campaign performance (Owner, 9 Nov 2026; D159 / REQ-310):** Home has Running campaigns, Cars on the road, Campaign budget and Campaign performance. Performance shows estimated views, distance driven and live cars, with a per-day estimated-views line chart and Daily figures text alternative. Owner screenshot correction, 9 Nov 2026: rounded horizontal gridlines, a dot and date for every day, and the window label in a heading pill; both running Marula demo campaigns must show varied daily results, believable weekly changes (roughly -15% to +35%) and live cars without changing seeded money. Fetch fourteen complete Nigeria days ending yesterday (or the campaign's last day), clamp to the campaign start and use released days only. Sum the latest up-to-seven days; compare only a full valid prior seven with positive sum. Before the first complete day show No results yet. Every fallback, including suppressed/not-ready daily figures, failed loads and cancellation, shows dashes for views and distance, with no total, arrow or chart. The portal does not request whole-campaign totals for these cards. Keep Last 7 days for suppressed/not-ready windows and campaigns with fewer than seven complete days; finished campaigns use Final 7 days, cancelled campaigns use Cancelled, and No results yet remains unchanged. Cars on the road is unchanged. Reporting and live demo trips use dedicated drivers without assignment rule bindings, so worker sweeps and auto-end cannot create pay, invoices or payouts. Home excludes fallback campaigns and shows a dash if none qualifies or campaign loading fails; percent uses the same included set and requires every campaign's valid comparison. QR scans leave performance, but per-artwork QR scans remain. No CTR, website visits or ROI.
+rate-limited Cardvert short redirect. Count scans per day, for staff only (D227), without retaining IP,
+user agent or other personal scan data. **Current campaign performance (Owner, 9 Nov 2026; D159 / REQ-310):** Home has Running campaigns, Cars on the road, Campaign budget and Campaign performance. Performance shows estimated views, distance driven and live cars, with a per-day estimated-views line chart and Daily figures text alternative. Owner screenshot correction, 9 Nov 2026: rounded horizontal gridlines, a dot and date for every day, and the window label in a heading pill; both running Marula demo campaigns must show varied daily results, believable weekly changes (roughly -15% to +35%) and live cars without changing seeded money. Fetch fourteen complete Nigeria days ending yesterday (or the campaign's last day), clamp to the campaign start and use released days only. Sum the latest up-to-seven days; compare only a full valid prior seven with positive sum. Before the first complete day show No results yet. Every fallback, including suppressed/not-ready daily figures, failed loads and cancellation, shows dashes for views and distance, with no total, arrow or chart. The portal does not request whole-campaign totals for these cards. Keep Last 7 days for suppressed/not-ready windows and campaigns with fewer than seven complete days; finished campaigns use Final 7 days, cancelled campaigns use Cancelled, and No results yet remains unchanged. Cars on the road is unchanged. Reporting and live demo trips use dedicated drivers without assignment rule bindings, so worker sweeps and auto-end cannot create pay, invoices or payouts. Home excludes fallback campaigns and shows a dash if none qualifies or campaign loading fails; percent uses the same included set and requires every campaign's valid comparison. QR scans are for staff only (D227). The card also shows trips checked and passed. No CTR, website visits or ROI.
 
 **History - 2026-11-10:** REQ-310 performance is Built in `0fe8cf9d`. Owner chose a local commit with no push; full CI has not run (owner-directed D41 departure).
 

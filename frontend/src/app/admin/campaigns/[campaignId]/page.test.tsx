@@ -427,8 +427,8 @@ it("shows each artwork itself on the Artwork tab", async () => {
       ? {
           data: {
             items: [
-              { ...art, id: "a1", status: "approved" },
-              { ...art, id: "a2", status: "pending_review" },
+              { ...art, id: "a1", status: "approved", qr_scans: 1234 },
+              { ...art, id: "a2", status: "pending_review", qr_scans: 0 },
             ],
             total: 2,
           },
@@ -437,6 +437,8 @@ it("shows each artwork itself on the Artwork tab", async () => {
   );
   await page({ tab: "artwork" });
   expect(screen.getAllByText("Artwork image")).toHaveLength(2);
+  expect(screen.getByText("QR scans: 1,234")).toBeVisible();
+  expect(screen.getByText("QR scans: 0")).toBeVisible();
   expect(screen.getByRole("link", { name: "Review" })).toHaveAttribute(
     "href",
     `/admin/compliance/artwork/a2?campaign=${id}`,

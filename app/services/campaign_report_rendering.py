@@ -25,14 +25,15 @@ from reportlab.platypus import (
     TableStyle,
 )
 
-RENDERER_VERSION = "campaign-report-d160-v5"
+RENDERER_VERSION = "campaign-report-d160-v6"
 MAX_ARTIFACT_BYTES = 8 * 1024 * 1024
 MEASURED = (
     ("cars_deployed", "Cars deployed", "cars"),
     ("average_cars_per_day", "Average cars per day", "cars per day"),
     ("distance_m", "Verified driving distance", "metres"),
     ("driving_days", "Driving days", "days"),
-    ("trip_count", "Verified trips", "trips"),
+    ("trips_checked", "Trips checked", "trips"),
+    ("trip_count", "Trips passed", "trips"),
     ("driving_seconds", "Driving time", "seconds"),
 )
 UNCERTAINTY = "Views are estimates, not a count of people."
@@ -122,13 +123,14 @@ def render_campaign_csv(snapshot: dict) -> bytes:
             for key, label, unit in (
                 ("distance_m", "Verified distance", "metres"),
                 ("vehicle_count", "Cars that drove", "cars"),
-                ("trip_count", "Verified trips", "trips"),
+                ("trips_checked", "Trips checked", "trips"),
+                ("trip_count", "Trips passed", "trips"),
                 ("driving_seconds", "Driving time", "seconds"),
                 ("estimated_impressions", "Estimated views", "estimated views"),
             ):
                 row("Daily chart data", *_csv_measure(label, item[key], unit), day=item["date"])
         for area in campaign["areas"]:
-            row("Campaign areas", "Verified trips", area["trip_count"], "trips", area=area["name"])
+            row("Campaign areas", "Trips passed", area["trip_count"], "trips", area=area["name"])
             row(
                 "Estimates",
                 *_csv_measure(
@@ -315,7 +317,7 @@ def render_campaign_pdf(snapshot: dict) -> bytes:
         )
         for area in campaign["areas"]:
             detail = (
-                f"{area['trip_count']} verified trips"
+                f"Trips passed {area['trip_count']}"
                 if area["trip_count"] is not None
                 else "Area results unavailable"
             )

@@ -353,6 +353,18 @@ class CreativeListResponse(BaseModel):
     offset: int
 
 
+class AdminCreativeRead(CreativeRead):
+    # Staff only: advertisers never see a scan number (D227).
+    qr_scans: int = Field(ge=0)
+
+
+class AdminCreativeListResponse(BaseModel):
+    items: list[AdminCreativeRead]
+    total: int
+    limit: int
+    offset: int
+
+
 class CreativeReviewReject(BaseModel):
     model_config = ConfigDict(extra="forbid")
 

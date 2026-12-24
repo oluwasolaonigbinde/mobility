@@ -12,6 +12,7 @@ const SHARED = [
   "lib/api/errors.ts",
   "lib/api/public-action-message.ts",
   "lib/apply/application-rules.ts",
+  "lib/apply/car-year.ts",
   "lib/apply/continuation.ts",
   "lib/assignments/installation-views.ts",
   "lib/auth/account-setup-rules.ts",

@@ -38,6 +38,7 @@ class DailyMetricItem(DecimalStringMixin):
     date: date
     distance_m: Decimal | None
     vehicle_count: int | None
+    trips_checked: int | None
     trip_count: int | None
     driving_seconds: int | None
     estimated_impressions: Decimal | None

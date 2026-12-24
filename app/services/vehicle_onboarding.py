@@ -52,7 +52,7 @@ from app.schemas.driver_onboarding import (
     VehicleReviewDecisionCreate,
 )
 from app.schemas.drivers import DriverWorkBlock
-from app.schemas.vehicles import VehicleWorkBlock
+from app.schemas.vehicles import CAR_YEAR_MESSAGE, MIN_CAR_YEAR, VehicleWorkBlock
 from app.services.audit import create_audit_event
 from app.services.driver_applications import (
     application_from_access_token,
@@ -1182,6 +1182,9 @@ async def review_application_vehicle(  # noqa: C901
                 "Approval requires the current owned pilot car revision",
                 status.HTTP_409_CONFLICT,
             )
+        # D226: a car recorded before the year rule cannot be approved.
+        if vehicle.year is None or vehicle.year < MIN_CAR_YEAR:
+            raise _error("VEHICLE_YEAR_NOT_ACCEPTED", CAR_YEAR_MESSAGE, status.HTTP_409_CONFLICT)
         await _require_files(
             session,
             file_ids=documents,

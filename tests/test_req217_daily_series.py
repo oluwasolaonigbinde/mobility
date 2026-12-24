@@ -56,14 +56,14 @@ def test_end_time_is_assigned_to_nigeria_day_and_empty_days_are_zero():
     assert len(rows) == 7
     assert [row.date for row in rows] == [date(2026, 10, day) for day in range(15, 22)]
     assert rows[-1].vehicle_count == 3
-    assert rows[-1].trip_count == 3
+    assert rows[-1].trip_count == rows[-1].trips_checked == 3
     assert rows[-1].distance_m == Decimal("3000")
     assert rows[-1].driving_seconds == 360
     assert rows[-1].estimated_impressions == Decimal("75")
     assert rows[-1].status == "released"
     for row in rows[:-1]:
         assert row.distance_m == row.vehicle_count == row.trip_count == row.driving_seconds == 0
-        assert row.estimated_impressions == 0
+        assert row.estimated_impressions == row.trips_checked == 0
         assert row.status == "released"
 
 
@@ -85,6 +85,7 @@ def test_two_car_day_is_withheld_and_cannot_be_unlocked_by_another_day():
     )
     assert rows[0].status != "released"
     assert rows[0].vehicle_count is rows[0].trip_count is rows[0].distance_m is None
+    assert rows[0].trips_checked is None
     assert rows[0].driving_seconds is rows[0].estimated_impressions is None
     assert rows[1].distance_m == 3000
 

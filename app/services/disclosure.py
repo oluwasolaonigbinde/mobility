@@ -385,6 +385,7 @@ def released_totals(days):
 
     return {
         "distance_m": total("distance_m").quantize(Decimal("0.01")),
+        "trips_checked": int(total("trips_checked")),
         "trip_count": int(total("trip_count")),
         "driving_seconds": int(total("driving_seconds")),
         "driving_days": sum(d.trip_count > 0 for d in released),
@@ -461,6 +462,22 @@ async def blocked_days(session, *, campaign_id, start, end, now):
     return frozenset(blocked)
 
 
+async def confirmed_trips_by_day(session, *, campaign_id, start, end):
+    """D227: a confirmed trip was checked, though it is in no other advertiser figure."""
+    from app.services.report_cohorts import confirmed_fraud_clause
+
+    ended = await session.scalars(
+        select(TripSession.ended_at).where(
+            TripSession.campaign_id == campaign_id,
+            TripSession.status.in_(("ended", "sealed")),
+            TripSession.ended_at >= start,
+            TripSession.ended_at < end,
+            confirmed_fraud_clause(),
+        )
+    )
+    return Counter(aware(at).astimezone(LAGOS).date() for at in ended)
+
+
 async def load_cells(session, *, campaign_id, start, end, settings, now):
     from app.services.report_cohorts import select_report_cohort
     from app.services.reports import campaign_daily_series
@@ -476,11 +493,13 @@ async def load_cells(session, *, campaign_id, start, end, settings, now):
         include_money=False,
     )
     blocked = await blocked_days(session, campaign_id=campaign_id, start=start, end=end, now=now)
+    confirmed = await confirmed_trips_by_day(session, campaign_id=campaign_id, start=start, end=end)
     days = campaign_daily_series(
         cohort,
         start_day=start.astimezone(LAGOS).date(),
         end_day=(end - timedelta(microseconds=1)).astimezone(LAGOS).date(),
         now=now,
         blocked_days=blocked,
+        confirmed_trips=confirmed,
     )
     return cohort, days

@@ -26,6 +26,8 @@ from app.schemas.campaigns import (
     AdminCampaignPauseRead,
     AdminCampaignRead,
     AdminCampaignRecordRead,
+    AdminCreativeListResponse,
+    AdminCreativeRead,
     AdminCreativeReviewItem,
     AdminCreativeReviewListResponse,
     AdvertiserCampaignRead,
@@ -51,6 +53,7 @@ from app.schemas.campaigns import (
     ensure_timezone_aware,
 )
 from app.services.audit import create_audit_event
+from app.services.campaign_engagement import artwork_scan_totals
 from app.services.campaigns import (
     create_campaign,
     create_campaign_creative,
@@ -693,7 +696,7 @@ async def admin_list_campaigns_endpoint(
     )
 
 
-@router.get("/admin/campaigns/{campaign_id}/creatives", response_model=CreativeListResponse)
+@router.get("/admin/campaigns/{campaign_id}/creatives", response_model=AdminCreativeListResponse)
 async def admin_list_campaign_creatives(
     campaign_id: UUID,
     user: Annotated[User, staff(Capability.STAFF_READ)],
@@ -701,7 +704,7 @@ async def admin_list_campaign_creatives(
     limit: Annotated[int, Query(ge=1, le=100)] = 25,
     offset: Annotated[int, Query(ge=0)] = 0,
     offerable: bool = False,
-) -> CreativeListResponse:
+) -> AdminCreativeListResponse:
     """`offerable` is the artwork a job offer can carry, by the offer write's rule."""
     if await get_admin_campaign(session, campaign_id) is None:
         raise AppError(
@@ -715,13 +718,22 @@ async def admin_list_campaign_creatives(
 
         query = query.where(usable_creative_clause())
     total = int(await session.scalar(select(func.count()).select_from(query.subquery())) or 0)
-    rows = await session.scalars(
-        query.order_by(CampaignCreative.created_at.desc(), CampaignCreative.id)
-        .limit(limit)
-        .offset(offset)
+    rows = list(
+        await session.scalars(
+            query.order_by(CampaignCreative.created_at.desc(), CampaignCreative.id)
+            .limit(limit)
+            .offset(offset)
+        )
     )
-    return CreativeListResponse(
-        items=[creative_response(row) for row in rows], total=total, limit=limit, offset=offset
+    scans = await artwork_scan_totals(session, [row.id for row in rows])
+    return AdminCreativeListResponse(
+        items=[
+            AdminCreativeRead(**creative_response(row).model_dump(), qr_scans=scans.get(row.id, 0))
+            for row in rows
+        ],
+        total=total,
+        limit=limit,
+        offset=offset,
     )
 
 

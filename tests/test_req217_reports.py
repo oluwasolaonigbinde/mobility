@@ -6,6 +6,7 @@ import copy
 import csv
 import hashlib
 import io
+import json
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 from zoneinfo import ZoneInfo
@@ -160,6 +161,7 @@ def snapshot():
                     "average_cars_per_day": "3",
                     "distance_m": "3000.00",
                     "driving_days": 1,
+                    "trips_checked": 4,
                     "trip_count": 3,
                     "driving_seconds": 1800,
                 },
@@ -169,6 +171,7 @@ def snapshot():
                         "date": "2020-01-01",
                         "distance_m": "0",
                         "vehicle_count": 0,
+                        "trips_checked": 0,
                         "trip_count": 0,
                         "driving_seconds": 0,
                         "estimated_impressions": "0",
@@ -177,6 +180,7 @@ def snapshot():
                         "date": "2020-01-02",
                         "distance_m": "3000",
                         "vehicle_count": 3,
+                        "trips_checked": 4,
                         "trip_count": 3,
                         "driving_seconds": 1800,
                         "estimated_impressions": "75",
@@ -232,6 +236,11 @@ def test_renderer_is_deterministic_allowlisted_and_csv_is_safe():
     assert "Preview app path" not in content
     assert "Driving time (hours),0.50,hours" in content
     assert "Estimated views,75,views" in content
+    assert "Measured results,Trips checked,4,trips" in content
+    assert "Measured results,Trips passed,3,trips" in content
+    assert "Daily chart data,Trips checked,4,trips,2020-01-02" in content
+    assert "Campaign areas,Trips passed,3,trips" in content
+    assert "verified trips" not in content.lower()
     assert rows[1][0].startswith("'  =")
     assert (
         "Estimated views" in content
@@ -264,6 +273,8 @@ def test_pdf_headings_use_readable_calendar_dates(monkeypatch):
     assert rendering.render_campaign_pdf(frozen).startswith(b"%PDF-")
     assert "3 Nov 2026 to 17 Nov 2026 | Nigeria time (WAT)" in paragraphs
     assert "Campaign dates: 01 Jan 2020 00:00 WAT to 03 Jan 2020 00:00 WAT" in paragraphs
+    assert "Trips checked" in paragraphs and "Trips passed" in paragraphs
+    assert "Wuse: Trips passed 3" in paragraphs
 
 
 def test_artwork_without_a_picture_says_why(monkeypatch):
@@ -352,10 +363,122 @@ def test_terminal_trip_after_campaign_end_uses_same_requested_period_everywhere(
             assert item["daily"][0] == daily.json()["items"][0]
             csv_text = render_campaign_csv(report.snapshot).decode("utf-8-sig")
             assert "Verified driving distance (km),3.00,km" in csv_text
-            assert "Verified trips,3,trips" in csv_text
+            assert "Trips checked,3,trips" in csv_text and "Trips passed,3,trips" in csv_text
             assert render_campaign_pdf(report.snapshot).startswith(b"%PDF-")
 
     asyncio.run(inspect())
+
+
+def test_new_report_counts_trips_checked_and_holds_no_scan_number(
+    db_client, db_sessionmaker, report_storage, monkeypatch
+):
+    """REQ-407 and REQ-414: the report and daily figures agree, and never mention scans."""
+    from conftest import create_test_campaign_creative
+    from test_req311_cells import _flag_trip
+
+    from app.models.campaign import Campaign, CreativeStatus
+    from app.models.campaign_engagement import ArtworkLink, ArtworkScanDay
+    from app.models.trip import TripSession
+    from app.models.trip_analytics import TripAnalytics
+    from app.services import campaign_report_rendering as rendering
+
+    owner, _, campaign = owner_graph(db_sessionmaker, "checked")
+    creative = create_test_campaign_creative(
+        db_sessionmaker,
+        campaign_id=campaign.id,
+        name="Full wrap",
+        mime_type="application/pdf",
+        creative_status=CreativeStatus.APPROVED,
+    )
+    noon = START + timedelta(days=1, hours=12)
+    first_day = [
+        driving_trip(db_sessionmaker, campaign=campaign, suffix=f"checked-{i}", ended_at=noon)
+        for i in range(5)
+    ]
+    # One failed trip alone on its day, then two passing cars on theirs.
+    alone = driving_trip(
+        db_sessionmaker,
+        campaign=campaign,
+        suffix="checked-alone",
+        ended_at=noon + timedelta(days=1),
+    )
+    for i in range(2):
+        driving_trip(
+            db_sessionmaker,
+            campaign=campaign,
+            suffix=f"checked-two-{i}",
+            ended_at=noon + timedelta(days=2),
+        )
+
+    async def seed():
+        async with db_sessionmaker() as session:
+            row = await session.get(Campaign, campaign.id)
+            row.name = "Ìkẹjà & Victoria Island dry-season launch for Adébáyọ̀ Foods " * 2
+            session.add(
+                ArtworkLink(creative_id=creative.id, code="c" * 32, destination="https://x")
+            )
+            await session.flush()
+            session.add(ArtworkScanDay(creative_id=creative.id, day=noon.date(), scans=48613))
+            await session.commit()
+            # Two confirmed flags on one trip still make one checked trip.
+            for trip, flag_type in (
+                (first_day[0], "route_replay"),
+                (first_day[0], "impossible_speed"),
+                (alone, "route_replay"),
+            ):
+                row = await session.get(TripSession, trip.id)
+                await _flag_trip(session, row, "confirmed", flag_type)
+            unmeasured = await session.scalar(
+                select(TripAnalytics).where(TripAnalytics.trip_session_id == first_day[1].id)
+            )
+            unmeasured.status = "insufficient_data"
+            await session.commit()
+
+    asyncio.run(seed())
+    headers = auth_headers(db_client, owner.email, PASSWORD)
+    daily = db_client.get(
+        f"/api/v1/advertiser/campaigns/{campaign.id}/daily-metrics",
+        headers=headers,
+        params={"start_at": "2020-01-02T00:00:00+01:00", "end_at": "2020-01-05T00:00:00+01:00"},
+    )
+    assert daily.status_code == 200, daily.text
+    assert [
+        (row["status"], row["trips_checked"], row["trip_count"]) for row in daily.json()["items"]
+    ] == [("released", 5, 3), ("released", 0, 0), ("not_enough_cars", None, None)]
+    requested = db_client.post(
+        "/api/v1/advertiser/reports",
+        headers=headers,
+        json={
+            "client_request_id": str(uuid4()),
+            "campaign_id": str(campaign.id),
+            "start_date": "2020-01-02",
+            "end_date": "2020-01-04",
+        },
+    )
+    assert requested.status_code == 202, requested.text
+
+    async def frozen():
+        async with db_sessionmaker() as session:
+            return (await session.get(CampaignReport, requested.json()["id"])).snapshot
+
+    snapshot = asyncio.run(frozen())
+    (item,) = snapshot["campaigns"]
+    assert item["daily"] == daily.json()["items"]
+    assert (item["measured"]["trips_checked"], item["measured"]["trip_count"]) == (5, 3)
+    assert [row["label"] for row in item["creatives"]] == ["Full wrap"]
+    printed = []
+    original = rendering.Paragraph
+
+    def capture(text, style):
+        printed.append(text)
+        return original(text, style)
+
+    monkeypatch.setattr(rendering, "Paragraph", capture)
+    assert render_campaign_pdf(snapshot).startswith(b"%PDF-")
+    printed.append(render_campaign_csv(snapshot).decode("utf-8-sig"))
+    assert "Trips checked,5,trips" in printed[-1] and "Trips passed,3,trips" in printed[-1]
+    assert "scan" not in json.dumps(snapshot).lower()
+    assert not any(word in "\n".join(printed).lower() for word in ("scan", "48613", "48,613"))
 
 
 def test_chosen_period_one_or_all_campaigns_is_owned_frozen_and_has_wat_cells(
@@ -428,6 +551,7 @@ def test_chosen_period_one_or_all_campaigns_is_owned_frozen_and_has_wat_cells(
                 "cars_deployed": 3,
                 "average_cars_per_day": "3",
                 "distance_m": "3000.00",
+                "trips_checked": 3,
                 "trip_count": 3,
                 "driving_days": 1,
                 "driving_seconds": 1800,
@@ -927,6 +1051,8 @@ def test_confirmed_flag_does_not_stop_later_scheduled_reports(
                 ]
                 # The confirmed trip is left out; the one car left is too few.
                 assert day["status"] == "released" and day["trip_count"] == 0
+                # Nor does the report say that a trip was checked and failed (REQ-414).
+                assert day["trips_checked"] == 0
 
     asyncio.run(exercise())
 
