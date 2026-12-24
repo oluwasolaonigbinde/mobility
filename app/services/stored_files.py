@@ -42,6 +42,7 @@ from app.models.user import User, UserRole, UserStatus
 from app.schemas.stored_files import FileUploadCreate
 from app.services.admin_authorization import require_active_admin
 from app.services.audit import create_audit_event
+from app.services.driver_applications import require_evidence_review_open
 from app.services.organizations import get_advertiser_organization_for_user
 from app.services.stored_object_deletions import (
     delete_stored_object,
@@ -1054,6 +1055,16 @@ async def _require_current_kyc_review_file(
                     document_model.stored_file_id == stored_file.id,
                 )
             ):
+                await require_evidence_review_open(
+                    session,
+                    parent_id
+                    if parent_model is DriverProfile
+                    else (
+                        await session.scalars(
+                            select(Vehicle.driver_profile_id).where(Vehicle.id == parent_id)
+                        )
+                    ).one(),
+                )
                 return
     raise _error(
         "KYC_REVIEW_STALE",

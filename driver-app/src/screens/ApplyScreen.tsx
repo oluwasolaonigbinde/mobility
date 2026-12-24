@@ -1,7 +1,12 @@
 import { useFocusEffect, useNavigation, useRoute, type RouteProp } from "@react-navigation/native";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
-import { continueApplication, type ApplicationCar, type ApplicationContinuation } from "../apply/apply-data";
+import {
+  APPLICATION_REVIEW_COPY,
+  isApplicationStep,
+  type ApplicationContinuation,
+} from "@web/lib/apply/continuation";
+import { continueApplication, type ApplicationCar } from "../apply/apply-data";
 import {
   APPLY_LINK_COPY,
   onApplicationLink,
@@ -50,7 +55,7 @@ export function ApplyScreen() {
   );
 }
 
-type Continuation = Pick<ApplicationContinuation, "step" | "state" | "changes_reason"> & {
+type Continuation = Pick<ApplicationContinuation, "step" | "changes_reason"> & {
   token: string;
   cars: ApplicationCar[];
   generation: number;
@@ -67,7 +72,7 @@ type Continuation = Pick<ApplicationContinuation, "step" | "state" | "changes_re
 export function ApplicationJourney({ requestedStep }: { requestedStep?: string }) {
   const { publicApi } = useApiClients();
   const [current, setCurrent] = useState<Continuation>();
-  const [checking, setChecking] = useState(requestedStep === "details" || requestedStep === "car");
+  const [checking, setChecking] = useState(isApplicationStep(requestedStep));
   const [failed, setFailed] = useState(false);
   const [linkNeeded, setLinkNeeded] = useState(false);
   const link = useRef<ApplicationLink | null>(null);
@@ -88,7 +93,7 @@ export function ApplicationJourney({ requestedStep }: { requestedStep?: string }
         setChecking(false);
         setFailed(invalid);
         // A missing link can be replaced through the same mailbox recovery flow.
-        setLinkNeeded(!invalid && (requestedStep === "details" || requestedStep === "car"));
+        setLinkNeeded(!invalid && isApplicationStep(requestedStep));
         return;
       }
       const abort = new AbortController();
@@ -103,7 +108,6 @@ export function ApplicationJourney({ requestedStep }: { requestedStep?: string }
         setCurrent({
           token,
           step: data.step,
-          state: data.state,
           changes_reason: data.changes_reason,
           cars,
           generation: selected,
@@ -151,6 +155,8 @@ export function ApplicationJourney({ requestedStep }: { requestedStep?: string }
   );
 
   const paste = <PasteLink onLink={(next) => void continueLink(next, true)} />;
+  // After a part is sent, the same link is asked where the applicant is now.
+  const onSent = () => void continueLink(null, false);
   const step = current?.step ?? "apply";
   return (
     <>
@@ -169,12 +175,12 @@ export function ApplicationJourney({ requestedStep }: { requestedStep?: string }
           <AppText role="status">Opening your application…</AppText>
         </Panel>
       ) : current ? (
-        current.state.endsWith("_in_review") ? (
+        current.step === "review" ? (
           <Panel style={styles.panel}>
-            <AppText variant="h2">
-              {current.step === "details" ? "We’re checking your details" : "We’re checking your car"}
+            <AppText variant="h2">{APPLICATION_REVIEW_COPY.title}</AppText>
+            <AppText role="status" style={styles.body}>
+              {APPLICATION_REVIEW_COPY.body}
             </AppText>
-            <AppText style={styles.body}>We’ll email you when we’ve finished.</AppText>
           </Panel>
         ) : (
           <>
@@ -185,9 +191,9 @@ export function ApplicationJourney({ requestedStep }: { requestedStep?: string }
               </Panel>
             ) : null}
             {current.step === "details" ? (
-              <PersonPayeeForm key={current.generation} accessToken={current.token} />
+              <PersonPayeeForm key={current.generation} accessToken={current.token} onSent={onSent} />
             ) : (
-              <VehicleForm key={current.generation} accessToken={current.token} cars={current.cars} />
+              <VehicleForm key={current.generation} accessToken={current.token} cars={current.cars} onSent={onSent} />
             )}
           </>
         )

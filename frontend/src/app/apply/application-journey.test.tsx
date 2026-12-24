@@ -1,17 +1,27 @@
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 vi.mock("./application-forms", () => ({
   DriverApplicationForms: () => <p>Apply form</p>,
   NewCodePanel: () => <p>New link form</p>,
 }));
 vi.mock("./person-payee-form", () => ({
-  PersonPayeeForm: ({ accessToken }: { accessToken: string }) => <p>Details form {accessToken}</p>,
+  PersonPayeeForm: ({ accessToken, onSent }: { accessToken: string; onSent: () => void }) => (
+    <button onClick={onSent}>Details form {accessToken}</button>
+  ),
 }));
 vi.mock("./vehicle-form", () => ({
-  VehicleForm: ({ accessToken, cars }: { accessToken: string; cars: unknown[] }) => (
-    <p>
+  VehicleForm: ({
+    accessToken,
+    cars,
+    onSent,
+  }: {
+    accessToken: string;
+    cars: unknown[];
+    onSent: () => void;
+  }) => (
+    <button onClick={onSent}>
       Car form {accessToken} {cars.length}
-    </p>
+    </button>
   ),
 }));
 const later = () => new Date(Date.now() + 3_600_000).toISOString();
@@ -33,9 +43,7 @@ it("opens the details step, sending the link only in the request body and storin
   const storage = vi.spyOn(Storage.prototype, "setItem");
   const fetch = vi
     .spyOn(window, "fetch")
-    .mockResolvedValue(
-      json({ step: "details", state: "details_needed", changes_reason: null, expires_at: later() }),
-    );
+    .mockResolvedValue(json({ step: "details", changes_reason: null, expires_at: later() }));
   await journey("/apply?step=details#application_access_token=private-capability", "details");
   expect(await screen.findByText("Details form private-capability")).toBeInTheDocument();
   expect(window.location.href).not.toContain("private-capability");
@@ -51,26 +59,64 @@ it("opens the details step, sending the link only in the request body and storin
 it("loads the applicant's cars for the car step", async () => {
   vi.spyOn(window, "fetch").mockImplementation(async (path) =>
     String(path).endsWith("/continue")
-      ? json({ step: "car", state: "car_needed", changes_reason: null, expires_at: later() })
+      ? json({ step: "car", changes_reason: null, expires_at: later() })
       : json({ items: [{ vehicle_id: "car", plate_number: "ABC123", status: "submitted" }] }),
   );
   await journey("/apply?step=car#application_access_token=private-capability", "car");
   expect(await screen.findByText("Car form private-capability 1")).toBeInTheDocument();
 });
+it("shows one waiting message, not a form, while the whole application is in review", async () => {
+  const fetch = vi
+    .spyOn(window, "fetch")
+    .mockResolvedValue(json({ step: "review", changes_reason: null, expires_at: later() }));
+  await journey("/apply?step=review#application_access_token=waiting", "review");
+  expect(
+    await screen.findByRole("heading", { name: "We’re checking your application" }),
+  ).toBeInTheDocument();
+  expect(screen.getByRole("status")).toHaveTextContent("We’ll email you when we’ve finished.");
+  expect(screen.queryByText(/Details form|Car form/)).toBeNull();
+  expect(fetch).toHaveBeenCalledTimes(1);
+});
+/** Answers each continuation in turn, and records the link every request carried. */
+function answers(...steps: { step: string; changes_reason?: string }[]) {
+  const tokens: string[] = [];
+  vi.spyOn(window, "fetch").mockImplementation(async (path, init) => {
+    tokens.push(JSON.parse(String(init?.body)).application_access_token);
+    if (!String(path).endsWith("/continue")) return json({ items: [] });
+    return json({ changes_reason: null, expires_at: later(), ...steps.shift() });
+  });
+  return tokens;
+}
+it("goes from Details to Car to the check in one sitting, on the same link", async () => {
+  const tokens = answers({ step: "details" }, { step: "car" }, { step: "review" });
+  await journey("/apply#application_access_token=one-link");
+  fireEvent.click(await screen.findByRole("button", { name: "Details form one-link" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Car form one-link 0" }));
+  expect(
+    await screen.findByRole("heading", { name: "We’re checking your application" }),
+  ).toBeInTheDocument();
+  expect(new Set(tokens)).toEqual(new Set(["one-link"]));
+});
 it.each([
-  ["details", "details_in_review", "We’re checking your details"],
-  ["car", "car_in_review", "We’re checking your car"],
+  ["details", "Details form both", "car", "Car form both 0"],
+  ["car", "Car form both 0", "details", "Details form both"],
 ])(
-  "shows a waiting message, not a form, while the %s step is in review",
-  async (step, state, heading) => {
-    const fetch = vi
-      .spyOn(window, "fetch")
-      .mockResolvedValue(json({ step, state, changes_reason: null, expires_at: later() }));
-    await journey(`/apply?step=${step}#application_access_token=waiting`, step);
-    expect(await screen.findByRole("heading", { name: heading })).toBeInTheDocument();
-    expect(screen.getByText("We’ll email you when we’ve finished.")).toBeInTheDocument();
-    expect(screen.queryByText(/Details form|Car form/)).toBeNull();
-    expect(fetch).toHaveBeenCalledTimes(1);
+  "goes from a corrected %s part straight to the other part that needs a change",
+  async (first, firstForm, second, secondForm) => {
+    answers(
+      { step: first, changes_reason: "Fix the first." },
+      { step: second, changes_reason: "Fix the second." },
+      { step: "review" },
+    );
+    await journey("/apply#application_access_token=both");
+    expect(await screen.findByText("Fix the first.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: firstForm }));
+    expect(await screen.findByText("Fix the second.")).toBeInTheDocument();
+    expect(screen.queryByText("Fix the first.")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: secondForm }));
+    expect(
+      await screen.findByRole("heading", { name: "We’re checking your application" }),
+    ).toBeInTheDocument();
   },
 );
 it("shows the reviewer's reason as given above the form when changes are needed", async () => {
@@ -79,7 +125,6 @@ it("shows the reviewer's reason as given above the form when changes are needed"
     String(path).endsWith("/continue")
       ? json({
           step: "car",
-          state: "car_changes_needed",
           changes_reason: reason,
           expires_at: later(),
         })
@@ -90,9 +135,9 @@ it("shows the reviewer's reason as given above the form when changes are needed"
   expect(screen.getByRole("heading", { name: "Please make a change" })).toBeInTheDocument();
   expect(screen.getByText(reason)).toBeInTheDocument();
 });
-it("treats a state that does not match its step as an unavailable link", async () => {
+it("treats a step it does not know as an unavailable link", async () => {
   vi.spyOn(window, "fetch").mockResolvedValue(
-    json({ step: "details", state: "car_needed", changes_reason: null, expires_at: later() }),
+    json({ step: "approved", changes_reason: null, expires_at: later() }),
   );
   await journey("/apply?step=details#application_access_token=odd", "details");
   expect(await screen.findByRole("alert")).toBeInTheDocument();
@@ -113,7 +158,7 @@ it.each([404, 410])(
     expect(screen.queryByText(/Details form/)).toBeNull();
   },
 );
-it.each(["details", "car"])(
+it.each(["details", "car", "review"])(
   "asks for a new link, without an error or request, when a review email opens the %s step",
   async (step) => {
     const fetch = vi.spyOn(window, "fetch");
@@ -143,7 +188,6 @@ it("ignores a stale answer once a newer link arrives", async () => {
       });
     return json({
       step: "details",
-      state: "details_needed",
       changes_reason: null,
       expires_at: later(),
     });
@@ -156,9 +200,7 @@ it("ignores a stale answer once a newer link arrives", async () => {
   });
   expect(await screen.findByText("Details form second")).toBeInTheDocument();
   await act(async () =>
-    releaseFirst(
-      json({ step: "details", state: "details_needed", changes_reason: null, expires_at: later() }),
-    ),
+    releaseFirst(json({ step: "details", changes_reason: null, expires_at: later() })),
   );
   expect(screen.getByText("Details form second")).toBeInTheDocument();
   expect(screen.queryByText(/first/)).toBeNull();
@@ -167,7 +209,6 @@ it("rejects an answer that has already expired", async () => {
   vi.spyOn(window, "fetch").mockResolvedValue(
     json({
       step: "details",
-      state: "details_needed",
       changes_reason: null,
       expires_at: new Date(Date.now() - 1000).toISOString(),
     }),

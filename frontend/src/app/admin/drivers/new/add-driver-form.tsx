@@ -2,11 +2,12 @@
 
 import { useRouter } from "next/navigation";
 import { useRef, useState, useTransition } from "react";
+import { UsualAreasField } from "@/components/driver/usual-areas-field";
 import { DialogField, type ActionResult } from "@/components/staff/action-dialog";
 import { useToast } from "@/components/staff/toast";
 import { addDriverAction } from "../../fleet-actions";
 
-/** Name, email, phone and city: the driver finishes the rest through Apply. */
+/** Name, email, phone and usual areas: the driver finishes the rest through Apply. */
 export function AddDriverForm() {
   const [error, setError] = useState<string>();
   const [pending, start] = useTransition();
@@ -51,14 +52,10 @@ export function AddDriverForm() {
           <input name="email" type="email" required autoComplete="off" />
         </DialogField>
       </div>
-      <div className="staff-two">
-        <DialogField label="Phone">
-          <input name="phone" type="tel" maxLength={32} autoComplete="off" />
-        </DialogField>
-        <DialogField label="City">
-          <input name="service_city" required maxLength={128} />
-        </DialogField>
-      </div>
+      <DialogField label="Phone">
+        <input name="phone" type="tel" maxLength={32} autoComplete="off" />
+      </DialogField>
+      <UsualAreasField staff />
       {error ? (
         <p role="alert" className="staff-dialog-error mt-0">
           {error}

@@ -4599,13 +4599,13 @@ export interface components {
             kind: "application" | "staff_added";
             /** Phone */
             phone: string | null;
-            /** Service City */
-            service_city: string | null;
             /**
              * User Id
              * Format: uuid
              */
             user_id: string;
+            /** Usual Areas */
+            usual_areas: components["schemas"]["District"][];
         };
         /**
          * AdminBadgeSummary
@@ -4926,6 +4926,8 @@ export interface components {
         /** AdminDriverDocumentsRead */
         AdminDriverDocumentsRead: {
             person_payee: components["schemas"]["AdminPersonPayeeStageRead"];
+            /** Review Open */
+            review_open: boolean;
             /** Vehicles */
             vehicles?: components["schemas"]["AdminVehicleStageRead"][];
         };
@@ -4961,8 +4963,6 @@ export interface components {
             onboarding_status: components["schemas"]["DriverOnboardingStatus"];
             /** Phone */
             phone: string | null;
-            /** Service City */
-            service_city: string | null;
             /**
              * Stage
              * @enum {string}
@@ -4978,6 +4978,8 @@ export interface components {
              * Format: uuid
              */
             user_id: string;
+            /** Usual Areas */
+            usual_areas: components["schemas"]["District"][];
             /** Waiting Since */
             waiting_since?: string | null;
             /** Work Blocks */
@@ -6301,15 +6303,10 @@ export interface components {
              */
             expires_at: string;
             /**
-             * State
-             * @enum {string}
-             */
-            state: "details_needed" | "details_in_review" | "details_changes_needed" | "car_needed" | "car_in_review" | "car_changes_needed";
-            /**
              * Step
              * @enum {string}
              */
-            step: "details" | "car";
+            step: "details" | "car" | "review";
         };
         /** ArtworkLinkRead */
         ArtworkLinkRead: {
@@ -7099,11 +7096,13 @@ export interface components {
              * Matching Version
              * @constant
              */
-            matching_version: "matching_v1";
+            matching_version: "matching_v2";
+            /** Near Areas */
+            near_areas: components["schemas"]["District"][];
             /** Rank */
             rank: number;
-            /** Service City */
-            service_city: string;
+            /** Usual Areas */
+            usual_areas: components["schemas"]["District"][];
             /**
              * Vehicle Id
              * Format: uuid
@@ -7143,9 +7142,7 @@ export interface components {
              * Matching Version
              * @constant
              */
-            matching_version: "matching_v1";
-            /** Service City */
-            service_city: string;
+            matching_version: "matching_v2";
             /**
              * Vehicle Type
              * @constant
@@ -8687,6 +8684,11 @@ export interface components {
             /** Total */
             total: number;
         };
+        /**
+         * District
+         * @enum {string}
+         */
+        District: "apo" | "asokoro" | "central_area" | "dakibiyu" | "durumi" | "dutse_alhaji" | "galadimawa" | "garki" | "garki_ii" | "gudu" | "guzape" | "gwagwalada" | "gwarinpa" | "jabi" | "jahi" | "kado" | "katampe" | "kaura" | "kubwa" | "kuje" | "kukwaba" | "life_camp" | "lokogoma" | "lugbe" | "mabushi" | "maitama" | "nyanya" | "utako" | "wuse" | "wuse_ii" | "wuye";
         /** DocumentReviewRead */
         DocumentReviewRead: {
             /** Expires On */
@@ -8763,8 +8765,6 @@ export interface components {
             person_payee?: components["schemas"]["AdminPersonPayeeStageRead"];
             /** Phone */
             phone: string | null;
-            /** Service City */
-            service_city: string | null;
             status: components["schemas"]["DriverApplicationStatus"];
             /**
              * Updated At
@@ -8776,6 +8776,8 @@ export interface components {
              * Format: uuid
              */
             user_id: string;
+            /** Usual Areas */
+            usual_areas?: components["schemas"]["District"][];
             vehicle?: components["schemas"]["AdminVehicleStageRead"];
         };
         /** DriverApplicationCreate */
@@ -8788,8 +8790,8 @@ export interface components {
             full_name: string;
             /** Phone */
             phone?: string | null;
-            /** Service City */
-            service_city: string;
+            /** Usual Areas */
+            usual_areas: components["schemas"]["District"][];
         };
         /**
          * DriverApplicationStatus
@@ -9449,8 +9451,8 @@ export interface components {
                 [key: string]: unknown;
             } | null;
             onboarding_status?: components["schemas"]["DriverOnboardingStatus"] | null;
-            /** Service City */
-            service_city?: string | null;
+            /** Usual Areas */
+            usual_areas?: components["schemas"]["District"][] | null;
         };
         /** DriverProfileListResponse */
         DriverProfileListResponse: {
@@ -9486,8 +9488,6 @@ export interface components {
             onboarding_status: components["schemas"]["DriverOnboardingStatus"];
             /** Phone */
             phone: string | null;
-            /** Service City */
-            service_city: string | null;
             /**
              * Updated At
              * Format: date-time
@@ -9498,6 +9498,8 @@ export interface components {
              * Format: uuid
              */
             user_id: string;
+            /** Usual Areas */
+            usual_areas: components["schemas"]["District"][];
             /** Work Blocks */
             work_blocks: ("documents_in_review" | "documents_rejected" | "licence_expired" | "documents_expired" | "documents_not_approved" | "car_in_review" | "car_approval_expired" | "car_rejected" | "no_approved_car")[];
         };
@@ -9507,8 +9509,8 @@ export interface components {
             country_code?: string | null;
             /** License Number */
             license_number?: string | null;
-            /** Service City */
-            service_city?: string | null;
+            /** Usual Areas */
+            usual_areas?: components["schemas"]["District"][] | null;
         };
         /** DriverPublicCommandResponse */
         DriverPublicCommandResponse: {
@@ -14244,7 +14246,7 @@ export interface operations {
         parameters: {
             query: {
                 campaign_id: string;
-                service_city?: string | null;
+                area?: components["schemas"]["District"] | null;
                 limit?: number;
                 offset?: number;
             };
@@ -15881,7 +15883,6 @@ export interface operations {
                 offset?: number;
                 onboarding_status?: components["schemas"]["DriverOnboardingStatus"] | null;
                 country_code?: string | null;
-                service_city?: string | null;
                 q?: string | null;
                 stage?: ("applied" | "approved" | "available" | "on_a_job" | "needs_renewal") | null;
                 review?: ("person" | "bank_check") | null;

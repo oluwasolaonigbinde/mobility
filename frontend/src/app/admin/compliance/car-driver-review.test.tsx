@@ -95,10 +95,10 @@ function setup(caps: string[]) {
       stage: "applied",
       phone: "+2348030000000",
       email: "emeka@example.com",
-      service_city: "Abuja",
+      usual_areas: ["jabi", "wuse_ii"],
       created_at: "2026-11-02T09:00:00Z",
     },
-    [DOCUMENTS]: { person_payee: person(), vehicles: [carStage()] },
+    [DOCUMENTS]: { review_open: true, person_payee: person(), vehicles: [carStage()] },
   };
 }
 
@@ -128,7 +128,7 @@ it("shows a waiting car with its documents, car and driver facts, and both decis
   expect(fact("Car", "Make and model")).toHaveTextContent("Toyota Corolla");
   expect(fact("Car", "Colour")).toHaveTextContent("Silver");
   expect(fact("Driver", "Identity")).toHaveTextContent("In review");
-  expect(fact("Driver", "City")).toHaveTextContent("Abuja");
+  expect(fact("Driver", "Usual areas")).toHaveTextContent("Jabi, Wuse II");
   expect(screen.getByRole("link", { name: "Emeka Nwankwo" })).toHaveAttribute(
     "href",
     `/admin/drivers/${DRIVER}`,
@@ -143,7 +143,11 @@ it.each([
   [{ status: "rejected" }, "Not approved"],
 ])("says whether the driver's identity is approved (%o)", async (payee, words) => {
   setup(["vehicle_documents.decide"]);
-  mocks.routes[DOCUMENTS] = { person_payee: payee, vehicles: [carStage({ version: 2 })] };
+  mocks.routes[DOCUMENTS] = {
+    review_open: true,
+    person_payee: payee,
+    vehicles: [carStage({ version: 2 })],
+  };
   await carPage();
   expect(fact("Driver", "Identity")).toHaveTextContent(words);
   expect(screen.getByText(/^Renewal · Waiting/)).toBeVisible();
@@ -159,6 +163,7 @@ it("shows a car's review without decisions to staff who cannot decide", async ()
 it("says there is nothing to review for a car that is not waiting", async () => {
   setup(["vehicle_documents.decide"]);
   mocks.routes[DOCUMENTS] = {
+    review_open: true,
     person_payee: person(),
     vehicles: [carStage({ status: "approved" }), carStage({ vehicle_id: "other" })],
   };
@@ -204,7 +209,7 @@ it("shows an applicant Finance has checked with the application line and both de
   await driverPage();
   expect(screen.getByRole("list", { name: "Application" })).toBeVisible();
   expect(fact("Person", "Driver agreement")).toHaveTextContent(/^Version 2026-10 · /);
-  expect(fact("Person", "City")).toHaveTextContent("Abuja");
+  expect(fact("Person", "Usual areas")).toHaveTextContent("Jabi, Wuse II");
   expect(screen.getByRole("button", { name: "Ask for changes" })).toBeDisabled();
   fireEvent.click(screen.getByRole("button", { name: "More actions" }));
   fireEvent.click(screen.getByRole("menuitem", { name: "Don't approve" }));
@@ -215,6 +220,7 @@ it("marks a renewal, an agreement not recorded, and offers no rejection to other
   setup(["identity.decide"]);
   mocks.routes[PROFILE] = { ...(mocks.routes[PROFILE] as object), stage: "available" };
   mocks.routes[DOCUMENTS] = {
+    review_open: true,
     person_payee: person({ agreement_accepted_at: null }),
     vehicles: [],
   };
@@ -227,7 +233,11 @@ it("marks a renewal, an agreement not recorded, and offers no rejection to other
 
 it("says there is nothing to review for a driver who is not waiting", async () => {
   setup(["identity.decide"]);
-  mocks.routes[DOCUMENTS] = { person_payee: person({ status: "approved" }), vehicles: [] };
+  mocks.routes[DOCUMENTS] = {
+    review_open: true,
+    person_payee: person({ status: "approved" }),
+    vehicles: [],
+  };
   await driverPage();
   expect(screen.getByText(/Nothing to review for this driver\./)).toBeVisible();
   expect(screen.queryByText("Driver", { selector: ".staff-chip" })).toBeNull();
@@ -250,4 +260,25 @@ it("is not found for a malformed driver id or a driver the server does not know"
   await expect(driverPage("nope")).rejects.toThrow("not found");
   mocks.routes[PROFILE] = new ApiError(422, { code: "INVALID", message: "Invalid" });
   await expect(driverPage()).rejects.toThrow("not found");
+});
+
+it.each([
+  ["applied", "The driver has not sent everything yet."],
+  ["not_approved", "This application was not approved."],
+])("shows no evidence, decision or read while the review is closed (%s)", async (stage, words) => {
+  setup(["identity.decide", "vehicle_documents.decide", "drivers.status"]);
+  mocks.routes[PROFILE] = { ...(mocks.routes[PROFILE] as object), stage };
+  mocks.routes[DOCUMENTS] = {
+    review_open: false,
+    person_payee: person(),
+    vehicles: [carStage()],
+  };
+  for (const open of [driverPage, carPage]) {
+    const { container, unmount } = await open();
+    expect(container).toHaveTextContent(words);
+    expect(screen.getByRole("link", { name: "Open driver" })).toBeVisible();
+    expect(screen.queryAllByRole("button")).toHaveLength(0);
+    expect(screen.queryByText(/^Waiting/)).toBeNull();
+    unmount();
+  }
 });

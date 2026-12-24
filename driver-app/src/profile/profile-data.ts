@@ -3,6 +3,7 @@ import type { Bank, DriverDocuments, RenewalTarget } from "@web/lib/driver/docum
 import { readDriverApi } from "@web/lib/driver/driver-read";
 import { profileSchema, type DriverContact, type PhoneChallenge } from "@web/lib/driver/profile-views";
 import { DRIVER_ACTION_MESSAGES, SERVER_UNREACHABLE_MESSAGE } from "@web/lib/trips/trip-protocol";
+import type { District } from "@web/lib/driver/usual-areas";
 import type { ApiClient } from "../api/client";
 import { publicErrorMessage } from "../api/public-error";
 import { loadProfileHistory } from "../earnings/earnings-data";
@@ -34,7 +35,7 @@ export type LoadedProfile = Awaited<ReturnType<typeof loadProfile>>;
 /** `updateProfileAction`: the same checks and messages; resolves to an error or nothing. */
 export async function saveProfile(
   api: ApiClient,
-  input: { license_number: string; service_city: string; country_code: string },
+  input: { license_number: string; usual_areas: District[]; country_code: string },
 ): Promise<string | undefined> {
   const parsed = profileSchema.safeParse(input);
   if (!parsed.success)

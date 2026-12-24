@@ -1,5 +1,6 @@
 import asyncio
 import json
+from datetime import UTC, datetime
 from uuid import UUID, uuid4
 
 import pytest
@@ -24,6 +25,7 @@ from app.models.stored_file import FileScanStatus, FileUploadIntent, StoredFile
 from app.models.user import UserRole
 from app.schemas.driver_applications import DriverApplicationCreate
 from app.schemas.driver_onboarding import (
+    ApplicantVehicleSubmissionCreate,
     PersonPayeeReviewDecisionCreate,
     PersonPayeeSubmissionCreate,
 )
@@ -39,6 +41,7 @@ from app.services.driver_onboarding import (
     submit_application_person_payee,
 )
 from app.services.kyc import reveal_driver_nin, rewrap_driver_nin
+from app.services.vehicle_onboarding import submit_application_vehicle
 
 PASSWORD = "long-secure-password"
 NIN = "12345678901"
@@ -122,7 +125,7 @@ def _register(db_client, db_sessionmaker, settings, *, suffix: str) -> tuple[str
         json={
             "email": f"person-payee-{suffix}@example.com",
             "full_name": "Person Payee Driver",
-            "service_city": "Abuja",
+            "usual_areas": ["wuse_ii"],
             "country_code": "NG",
         },
     )
@@ -201,7 +204,7 @@ def _seed_clean_kyc_files(db_sessionmaker, *, email: str) -> dict[str, UUID]:
                     declared_size_bytes=68,
                     declared_sha256=f"{index}" * 64,
                     object_key=f"unconfirmed/subject/{application.user_id}/{uuid4()}",
-                    expires_at=__import__("datetime").datetime.now(__import__("datetime").UTC),
+                    expires_at=datetime.now(UTC),
                     status="confirmed",
                 )
                 session.add(intent)
@@ -258,6 +261,79 @@ def _person_payee_payload(
     }
 
 
+def _seed_vehicle_files(db_sessionmaker, *, application, suffix: str) -> dict[str, UUID]:
+    async def seed() -> dict[str, UUID]:
+        async with db_sessionmaker() as session:
+            result: dict[str, UUID] = {}
+            for index, name in enumerate(("registration", "insurance", "vehicle_photo"), 4):
+                intent = FileUploadIntent(
+                    organization_id=None,
+                    subject_user_id=application.user_id,
+                    uploader_user_id=application.user_id,
+                    client_request_id=uuid4(),
+                    request_fingerprint=f"{index}" * 64,
+                    purpose="vehicle_evidence",
+                    original_filename=f"{suffix}-{name}.png",
+                    declared_content_type="image/png",
+                    declared_size_bytes=68,
+                    declared_sha256=f"{index}" * 64,
+                    object_key=f"unconfirmed/subject/{application.user_id}/{uuid4()}",
+                    expires_at=datetime.now(UTC),
+                    status="confirmed",
+                )
+                session.add(intent)
+                await session.flush()
+                stored = StoredFile(
+                    upload_intent_id=intent.id,
+                    organization_id=None,
+                    subject_user_id=application.user_id,
+                    uploader_user_id=application.user_id,
+                    purpose="vehicle_evidence",
+                    original_filename=f"{suffix}-{name}.png",
+                    storage_key=f"managed/subject/{application.user_id}/{intent.id}",
+                    content_type="image/png",
+                    size_bytes=68,
+                    checksum_sha256=f"{index}" * 64,
+                    scan_status=FileScanStatus.CLEAN,
+                )
+                session.add(stored)
+                await session.flush()
+                result[name] = stored.id
+            await session.commit()
+            return result
+
+    return asyncio.run(seed())
+
+
+def _vehicle_payload(token: str, files: dict[str, UUID], **changes):
+    payload = {
+        "application_access_token": token,
+        "client_request_id": str(uuid4()),
+        "plate_number": "ABC-123-XY",
+        "plate_country_code": "NG",
+        "vehicle_type": "car",
+        "make": "Toyota",
+        "model": "Corolla",
+        "year": 2021,
+        "color": "White",
+        "registration_file_id": str(files["registration"]),
+        "insurance_file_id": str(files["insurance"]),
+        "vehicle_photo_file_id": str(files["vehicle_photo"]),
+    }
+    payload.update(changes)
+    return payload
+
+
+def _send_car(db_client, db_sessionmaker, *, application, token: str, suffix: str):
+    """The applicant sends their Car, which completes a first application."""
+    files = _seed_vehicle_files(db_sessionmaker, application=application, suffix=suffix)
+    response = db_client.post(
+        "/api/v1/auth/driver-onboarding/vehicle", json=_vehicle_payload(token, files)
+    )
+    assert response.status_code == 201, response.text
+    return response.json(), files
+
+
 def _complete_admin_review(
     db_client,
     db_sessionmaker,
@@ -267,7 +343,7 @@ def _complete_admin_review(
     files: dict[str, UUID],
     verification_reference: str | None = None,
 ) -> None:
-    storage = FakeStorageProvider()
+    storage = db_client.app.dependency_overrides.get(get_storage_provider, FakeStorageProvider)()
     db_client.app.dependency_overrides[get_storage_provider] = lambda: storage
 
     async def seed_review_objects() -> None:
@@ -491,7 +567,7 @@ def test_incomplete_person_payee_cannot_be_approved(db_client, db_sessionmaker, 
     )
 
     assert response.status_code == 409
-    assert response.json()["error"]["code"] == "PERSON_PAYEE_INCOMPLETE"
+    assert response.json()["error"]["code"] == "APPLICATION_INCOMPLETE"
 
 
 def test_admin_approval_is_idempotent_audited_safe_and_non_work_eligible(
@@ -505,6 +581,9 @@ def test_admin_approval_is_idempotent_audited_safe_and_non_work_eligible(
         json=_person_payee_payload(reference, files, db_client),
     )
     assert submitted.status_code == 201
+    _send_car(
+        db_client, db_sessionmaker, application=application, token=reference, suffix="approval"
+    )
     admin = create_test_user(
         db_sessionmaker,
         email="person-payee-approval-admin@example.com",
@@ -703,6 +782,9 @@ def test_approval_fails_closed_for_unsafe_evidence_and_unavailable_key(
         json=_person_payee_payload(reference, files, db_client),
     )
     assert submitted.status_code == 201
+    _send_car(
+        db_client, db_sessionmaker, application=application, token=reference, suffix="fail-closed"
+    )
     admin = create_test_user(
         db_sessionmaker,
         email="person-payee-fail-closed-admin@example.com",
@@ -829,6 +911,7 @@ def test_rejected_or_expired_submission_resubmits_as_new_truthful_version(
         "/api/v1/auth/driver-onboarding/person-payee",
         json=_person_payee_payload(reference, files, db_client, request_id=first_request),
     )
+    _send_car(db_client, db_sessionmaker, application=application, token=reference, suffix=suffix)
     admin = create_test_user(
         db_sessionmaker,
         email=f"person-payee-{suffix}-admin@example.com",
@@ -917,7 +1000,7 @@ def test_postgres_concurrent_conflicting_decisions_serialize_once(
                 DriverApplicationCreate(
                     email="person-payee-concurrent@example.com",
                     full_name="Concurrent Driver",
-                    service_city="Abuja",
+                    usual_areas=["wuse_ii"],
                     country_code="NG",
                 ),
             )
@@ -941,6 +1024,9 @@ def test_postgres_concurrent_conflicting_decisions_serialize_once(
     files = _seed_clean_kyc_files(
         postgis_db_sessionmaker, email="person-payee-concurrent@example.com"
     )
+    car_files = _seed_vehicle_files(
+        postgis_db_sessionmaker, application=application, suffix="concurrent"
+    )
     crypto = EnvelopeCryptoProvider(keys={1: bytes(range(32))}, active_key_version=1)
 
     async def submit_stage() -> None:
@@ -961,6 +1047,13 @@ def test_postgres_concurrent_conflicting_decisions_serialize_once(
                     }
                 ),
                 crypto=crypto,
+                settings=settings,
+            )
+            await submit_application_vehicle(
+                session,
+                payload=ApplicantVehicleSubmissionCreate.model_validate(
+                    _vehicle_payload(reference, car_files)
+                ),
                 settings=settings,
             )
             await session.commit()

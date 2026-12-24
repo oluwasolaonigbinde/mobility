@@ -14,6 +14,7 @@ from starlette import status
 
 from app.core import clock
 from app.core.config import Settings, get_settings
+from app.core.districts import District
 from app.core.errors import LOCK_NOT_AVAILABLE, AppError
 from app.core.staff_access import Capability
 from app.db.integrity import database_sqlstate, integrity_constraint_name
@@ -45,8 +46,8 @@ from app.schemas.campaign_assignments import (
     CampaignAssignmentRecommendation,
     CampaignAssignmentRecommendationComponents,
     CampaignAssignmentTransition,
+    MatchingVersion,
 )
-from app.schemas.drivers import normalize_optional_text
 from app.services.admin_authorization import require_active_admin
 from app.services.audit import create_audit_event
 from app.services.billing.authority import (
@@ -58,6 +59,7 @@ from app.services.campaign_lifecycle import assignment_status_expression, assign
 from app.services.campaigns import comparable_campaign_datetime
 from app.services.drivers import get_driver_profile_by_user_id
 from app.services.installation_evidence import ensure_current_approved_installation_evidence
+from app.services.near_districts import campaign_near_districts
 from app.services.offer_eligibility import creative_offerable, ensure_campaign_offerable
 from app.services.payout_eligibility import (
     ELIGIBILITY_DEFAULTS,
@@ -127,7 +129,7 @@ class OfferExpiredError(AppError):
         )
 
 
-MATCHING_VERSION = "matching_v1"
+MATCHING_VERSION: MatchingVersion = "matching_v2"
 
 
 def utc_now() -> datetime:
@@ -644,20 +646,12 @@ async def create_campaign_assignment(
     return assignment
 
 
-def normalized_service_city(value: str) -> str:
-    """Compare city values case-insensitively after the public trim normalization."""
-    normalized = normalize_optional_text(value)
-    if normalized is None:
-        raise ValueError("service city must be non-empty")
-    return normalized.casefold()
-
-
 def recommendation_fingerprint(
     *,
     campaign: Campaign,
     driver_profile: DriverProfile,
     vehicle: Vehicle,
-    service_city: str,
+    near_districts: list[District],
     vehicle_load: int,
     driver_load: int,
     active_tracking_seconds: int,
@@ -669,7 +663,8 @@ def recommendation_fingerprint(
         "campaign_status": campaign.status,
         "driver_profile_id": str(driver_profile.id),
         "driver_onboarding_status": driver_profile.onboarding_status,
-        "service_city": service_city,
+        "usual_areas": driver_profile.usual_areas,
+        "near_districts": near_districts,
         "vehicle_id": str(vehicle.id),
         "vehicle_status": vehicle.status,
         "vehicle_type": vehicle.vehicle_type,
@@ -688,20 +683,20 @@ async def list_assignment_recommendations(
     session: AsyncSession,
     *,
     campaign_id: UUID,
-    service_city: str | None,
+    area: District | None = None,
     limit: int,
     offset: int,
     driver_profile_id: UUID | None = None,
     vehicle_id: UUID | None = None,
     now: datetime | None = None,
 ) -> tuple[list[CampaignAssignmentRecommendation], int]:
-    """Read-only, deterministic current-assignment candidates for an admin choice.
+    """Read-only, deterministic current-assignment candidates for an admin choice:
+    drivers who usually drive near the campaign first, then the others.
 
-    Without a city, every eligible driver who has one: an offer needs the
-    driver's city."""
+    Drivers with no usual areas are left out, because an offer needs them."""
     now = now or utc_now()
-    driver_city = func.lower(func.trim(DriverProfile.service_city))
-    city = normalize_optional_text(service_city)
+    near_districts = await campaign_near_districts(session, campaign_id)
+    usual_areas = DriverProfile.usual_areas
     vehicle_loads = (
         select(
             CampaignAssignment.vehicle_id.label("vehicle_id"),
@@ -760,7 +755,7 @@ async def list_assignment_recommendations(
         DriverProfile.onboarding_status == DriverOnboardingStatus.ACTIVE.value,
         User.status == UserStatus.ACTIVE.value,
         User.role == UserRole.DRIVER.value,
-        driver_city != "" if city is None else driver_city == normalized_service_city(city),
+        func.cardinality(usual_areas) > 0,
         Vehicle.status == VehicleStatus.ACTIVE.value,
         Vehicle.vehicle_type == VehicleType.CAR.value,
         # D221: the work gate's own approvals, so a lapsed driver or car is not offered.
@@ -773,6 +768,8 @@ async def list_assignment_recommendations(
         # A car the acceptance rule would refuse for these dates is left out.
         ~vehicle_booked_clause(Vehicle.id, Campaign.start_at, Campaign.end_at),
     ]
+    if area is not None:
+        filters.append(usual_areas.contains([area.value]))
     if driver_profile_id is not None:
         filters.append(DriverProfile.id == driver_profile_id)
     if vehicle_id is not None:
@@ -805,6 +802,7 @@ async def list_assignment_recommendations(
     rows = (
         await session.execute(
             statement.order_by(
+                usual_areas.overlap([item.value for item in near_districts]).desc(),
                 vehicle_load,
                 driver_load,
                 active_tracking_seconds.desc(),
@@ -828,7 +826,7 @@ async def list_assignment_recommendations(
             signal,
             latest,
         ) = row
-        own_city = driver_profile.service_city or ""
+        own_areas = [District(item) for item in driver_profile.usual_areas]
         candidates.append(
             CampaignAssignmentRecommendation(
                 rank=index,
@@ -838,14 +836,15 @@ async def list_assignment_recommendations(
                 vehicle_plate_number=vehicle.plate_number,
                 vehicle_make=vehicle.make,
                 vehicle_model=vehicle.model,
-                service_city=own_city.strip(),
+                usual_areas=own_areas,
+                near_areas=[item for item in own_areas if item in near_districts],
                 vehicle_type=VehicleType.CAR.value,
                 matching_version=MATCHING_VERSION,
                 fingerprint=recommendation_fingerprint(
                     campaign=candidate_campaign,
                     driver_profile=driver_profile,
                     vehicle=vehicle,
-                    service_city=normalized_service_city(own_city),
+                    near_districts=near_districts,
                     vehicle_load=int(vehicle_count),
                     driver_load=int(driver_count),
                     active_tracking_seconds=int(signal),
@@ -904,7 +903,6 @@ async def ensure_recommendation_context_current(
     candidates, _ = await list_assignment_recommendations(
         session,
         campaign_id=payload.campaign_id,
-        service_city=context.service_city,
         limit=1,
         offset=0,
         driver_profile_id=payload.driver_profile_id,
@@ -1328,7 +1326,20 @@ def _valid_frozen_currency(value: object) -> bool:
     )
 
 
-def _offer_terms_complete(terms: dict | None, terms_sha256: str | None) -> bool:  # noqa: C901
+def _frozen_areas_complete(service_area: dict) -> bool:
+    areas = service_area.get("areas")
+    return (
+        isinstance(areas, list)
+        and bool(areas)
+        and all(isinstance(item, dict) and item.get("id") and item.get("name") for item in areas)
+    )
+
+
+def _offer_terms_complete(  # noqa: C901
+    terms: dict | None, terms_sha256: str | None, *, areas_required: bool = True
+) -> bool:
+    """Whether these are whole, unchanged offer terms. The driver's areas are needed to
+    make, accept and start a job; only reading a job's artwork goes without them."""
     if terms is None or terms_sha256 is None:
         return False
     required = {
@@ -1356,7 +1367,7 @@ def _offer_terms_complete(terms: dict | None, terms_sha256: str | None) -> bool:
     branding = terms.get("branding")
     if (
         not isinstance(service_area, dict)
-        or not str(service_area.get("city", "")).strip()
+        or (areas_required and not _frozen_areas_complete(service_area))
         or not isinstance(branding, dict)
         or not branding.get("campaign_id")
         or not branding.get("organization_id")
@@ -1502,14 +1513,12 @@ async def build_offer_terms(
             "A complete campaign window is required before offering",
             status_code=status.HTTP_409_CONFLICT,
         )
-    try:
-        normalized_city = normalized_service_city(driver_profile.service_city or "")
-    except ValueError as exc:
+    if not driver_profile.usual_areas:
         raise AppError(
             "DRIVER_SERVICE_AREA_REQUIRED",
-            "Add the driver's city before sending a job offer",
+            "Add where the driver usually drives before sending a job offer",
             status_code=status.HTTP_409_CONFLICT,
-        ) from exc
+        )
     creative_snapshot = _creative_snapshot(creative)
     revision = await session.scalar(
         select(CampaignPayoutRuleRevision)
@@ -1583,7 +1592,10 @@ async def build_offer_terms(
         "campaign_window_start_at": as_aware_utc(campaign.start_at).isoformat(),
         "campaign_window_end_at": as_aware_utc(campaign.end_at).isoformat(),
         "service_area": {
-            "city": normalized_city,
+            "areas": [
+                {"id": area.value, "name": area.label}
+                for area in map(District, driver_profile.usual_areas)
+            ],
             "country_code": driver_profile.country_code.upper()
             if driver_profile.country_code
             else None,

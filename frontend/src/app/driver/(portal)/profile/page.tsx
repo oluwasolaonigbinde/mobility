@@ -141,7 +141,7 @@ export default async function DriverProfilePage() {
                 <ProfileForm
                   defaults={{
                     license_number: p.license_number ?? "",
-                    service_city: p.service_city ?? "",
+                    usual_areas: p.usual_areas,
                     country_code: p.country_code ?? "",
                   }}
                 />

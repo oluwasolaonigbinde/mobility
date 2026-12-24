@@ -14,7 +14,7 @@ import {
   parseOnboardingAccess,
   typedContactValues,
   type ApplicationFieldErrors,
-  type ContactField,
+  type TypedContact,
 } from "@/lib/apply/application-rules";
 import { loginClientIpHeader } from "@/lib/auth/client-ip";
 import { env } from "@/lib/env";
@@ -24,11 +24,11 @@ export interface DriverApplicationState {
   fieldErrors?: ApplicationFieldErrors;
   submitted?: boolean;
   /** Typed contact details kept after a failed send so the form doesn't clear. */
-  values?: Partial<Record<ContactField, string>>;
+  values?: TypedContact;
 }
 
 function typedValues(formData: FormData): DriverApplicationState["values"] {
-  return typedContactValues((name) => formData.get(name));
+  return typedContactValues((name) => formData.get(name), formData.getAll("usual_areas"));
 }
 
 export interface DriverOnboardingAccessState {
@@ -45,7 +45,7 @@ export async function submitDriverApplicationAction(
     email: formData.get("email"),
     full_name: formData.get("full_name"),
     phone: formData.get("phone"),
-    service_city: formData.get("service_city"),
+    usual_areas: formData.getAll("usual_areas"),
     country_code: formData.get("country_code"),
   });
   if (!parsed.success) {

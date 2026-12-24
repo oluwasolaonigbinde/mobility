@@ -7,7 +7,7 @@ from urllib.parse import parse_qs, urlsplit
 import pytest
 from sqlalchemy import select
 from test_driver_person_payee_onboarding import _current_access_token, _register
-from test_driver_vehicle_approval import _approved_applicant
+from test_driver_vehicle_approval import _applicant_with_details
 from test_email_delivery import RecordingEmailAdapter
 
 from app.core.observability import redact_log_message, scrub_observability_value
@@ -17,9 +17,9 @@ from app.services import driver_applications
 from app.services.email_delivery import process_email_notification
 
 
-@pytest.mark.parametrize("approved", [False, True])
+@pytest.mark.parametrize("details_sent", [False, True])
 def test_continuation_email_resolves_current_step_and_body_capability(
-    db_client, db_sessionmaker, settings, approved, monkeypatch
+    db_client, db_sessionmaker, settings, details_sent, monkeypatch
 ):
     issued_at = datetime.now(UTC).replace(microsecond=0)
 
@@ -29,11 +29,11 @@ def test_continuation_email_resolves_current_step_and_body_capability(
             return issued_at
 
     monkeypatch.setattr(driver_applications, "datetime", IssuanceClock)
-    if approved:
-        token, application, _ = _approved_applicant(
-            db_client, db_sessionmaker, settings, suffix="continue-approved"
+    if details_sent:
+        token, application, _ = _applicant_with_details(
+            db_client, db_sessionmaker, settings, suffix="continue-sent"
         )
-        # Approval replaces the original link; test the explicit recovery email.
+        # The applicant asks for a new link before sending their car.
         response = db_client.post(
             "/api/v1/auth/driver-onboarding-access/request", json={"email": application.email}
         )
@@ -42,7 +42,7 @@ def test_continuation_email_resolves_current_step_and_body_capability(
     else:
         token, response = _register(db_client, db_sessionmaker, settings, suffix="continue-new")
         assert token not in response.text
-    expected = "car" if approved else "details"
+    expected = "car" if details_sent else "details"
 
     async def deliver():
         async with db_sessionmaker() as session:
@@ -81,8 +81,7 @@ def test_continuation_email_resolves_current_step_and_body_capability(
         json={"application_access_token": token},
     )
     assert continuation.status_code == 200 and continuation.json()["step"] == expected
-    assert set(continuation.json()) == {"step", "state", "changes_reason", "expires_at"}
-    assert continuation.json()["state"] == ("car_needed" if approved else "details_needed")
+    assert set(continuation.json()) == {"step", "changes_reason", "expires_at"}
     assert continuation.json()["changes_reason"] is None and token not in continuation.text
     assert token not in redact_log_message("action " + url)
     assert parts.netloc not in redact_log_message("action " + url)

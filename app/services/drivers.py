@@ -14,7 +14,6 @@ from app.schemas.drivers import (
     DriverProfileAdminUpdate,
     DriverProfileSelfUpdate,
     normalize_optional_country_code,
-    normalize_optional_text,
 )
 from app.services.driver_applications import terminalize_driver_application
 
@@ -78,7 +77,6 @@ async def list_driver_profiles(
     offset: int,
     onboarding_status: str | None,
     country_code: str | None,
-    service_city: str | None,
     q: str | None = None,
     stage: str | None = None,
     review: str | None = None,
@@ -102,17 +100,12 @@ async def list_driver_profiles(
     if q and q.strip():
         from app.services.operator_search import operator_search
 
-        filters.append(
-            operator_search(q, User.full_name, User.email, User.phone, DriverProfile.service_city)
-        )
+        filters.append(operator_search(q, User.full_name, User.email, User.phone))
     if onboarding_status is not None:
         filters.append(DriverProfile.onboarding_status == onboarding_status)
     normalized_country_code = normalize_optional_country_code(country_code)
     if normalized_country_code is not None:
         filters.append(DriverProfile.country_code == normalized_country_code)
-    normalized_service_city = normalize_optional_text(service_city)
-    if normalized_service_city is not None:
-        filters.append(DriverProfile.service_city == normalized_service_city)
 
     waiting_since = person_waiting_since() if review is not None else null()
     statement = select(DriverProfile, User, waiting_since).join(

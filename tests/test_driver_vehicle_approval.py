@@ -23,7 +23,10 @@ from test_driver_person_payee_onboarding import (
     _person_payee_payload,
     _register,
     _seed_clean_kyc_files,
+    _seed_vehicle_files,
+    _vehicle_payload,
 )
+from test_stored_files import FakeStorageProvider
 
 from app.adapters.crypto import EnvelopeCryptoProvider
 from app.adapters.storage import ObjectMetadata
@@ -34,11 +37,12 @@ from app.models.audit import AuditEvent
 from app.models.driver import DriverProfile
 from app.models.driver_application import DriverApplication, DriverApplicationAccessToken
 from app.models.kyc import (
+    DriverKycDocument,
     DriverKycSubmission,
     VehicleEvidenceReviewDecision,
     VehicleEvidenceSubmission,
 )
-from app.models.stored_file import FileScanStatus, FileUploadIntent, StoredFile
+from app.models.stored_file import FileScanStatus, StoredFile
 from app.models.user import User, UserRole
 from app.models.vehicle import Vehicle
 from app.schemas.driver_onboarding import (
@@ -75,7 +79,8 @@ def review_reference_uuid(request):
                 event.remove(model, "before_insert", set_submission_id)
 
 
-def _approved_applicant(db_client, db_sessionmaker, settings, *, suffix: str):
+def _applicant_with_details(db_client, db_sessionmaker, settings, *, suffix: str):
+    """An applicant who has sent their Details and is asked for their car next."""
     token, _ = _register(db_client, db_sessionmaker, settings, suffix=suffix)
     email = f"person-payee-{suffix}@example.com"
     application = _application(db_sessionmaker, email=email)
@@ -90,12 +95,43 @@ def _approved_applicant(db_client, db_sessionmaker, settings, *, suffix: str):
         email=f"vehicle-{suffix}-admin@example.com",
         password=PASSWORD,
     )
+    storage = FakeStorageProvider()
+    db_client.app.dependency_overrides[get_storage_provider] = lambda: storage
+    return token, application, admin
+
+
+def _waiting_details_files(db_sessionmaker, *, application) -> dict[str, UUID] | None:
+    """The files of the Details waiting for review, or None when none wait."""
+
+    async def read() -> dict[str, UUID] | None:
+        async with db_sessionmaker() as session:
+            submission = await session.scalar(
+                select(DriverKycSubmission)
+                .where(DriverKycSubmission.driver_profile_id == application.driver_profile_id)
+                .order_by(DriverKycSubmission.version.desc())
+                .limit(1)
+            )
+            if submission.status != "pending_review":
+                return None
+            return {
+                row.document_type: row.stored_file_id
+                for row in await session.scalars(
+                    select(DriverKycDocument).where(
+                        DriverKycDocument.submission_id == submission.id
+                    )
+                )
+            }
+
+    return asyncio.run(read())
+
+
+def _approve_details(db_client, db_sessionmaker, *, application, admin) -> None:
+    """Finance's bank check, then Compliance's approval, of the Details still waiting."""
+    files = _waiting_details_files(db_sessionmaker, application=application)
+    if files is None:
+        return
     _complete_admin_review(
-        db_client,
-        db_sessionmaker,
-        admin=admin,
-        application=application,
-        files=files,
+        db_client, db_sessionmaker, admin=admin, application=application, files=files
     )
     decision = db_client.post(
         f"/api/v1/admin/drivers/{application.driver_profile_id}/documents/person-payee-decision",
@@ -111,71 +147,6 @@ def _approved_applicant(db_client, db_sessionmaker, settings, *, suffix: str):
         },
     )
     assert decision.status_code == 200, decision.text
-
-    return _current_access_token(db_sessionmaker, settings, application), application, admin
-
-
-def _seed_vehicle_files(db_sessionmaker, *, application, suffix: str) -> dict[str, UUID]:
-    async def seed() -> dict[str, UUID]:
-        async with db_sessionmaker() as session:
-            result: dict[str, UUID] = {}
-            for index, name in enumerate(("registration", "insurance", "vehicle_photo"), 4):
-                intent = FileUploadIntent(
-                    organization_id=None,
-                    subject_user_id=application.user_id,
-                    uploader_user_id=application.user_id,
-                    client_request_id=uuid4(),
-                    request_fingerprint=f"{index}" * 64,
-                    purpose="vehicle_evidence",
-                    original_filename=f"{suffix}-{name}.png",
-                    declared_content_type="image/png",
-                    declared_size_bytes=68,
-                    declared_sha256=f"{index}" * 64,
-                    object_key=f"unconfirmed/subject/{application.user_id}/{uuid4()}",
-                    expires_at=datetime.now(UTC),
-                    status="confirmed",
-                )
-                session.add(intent)
-                await session.flush()
-                stored = StoredFile(
-                    upload_intent_id=intent.id,
-                    organization_id=None,
-                    subject_user_id=application.user_id,
-                    uploader_user_id=application.user_id,
-                    purpose="vehicle_evidence",
-                    original_filename=f"{suffix}-{name}.png",
-                    storage_key=f"managed/subject/{application.user_id}/{intent.id}",
-                    content_type="image/png",
-                    size_bytes=68,
-                    checksum_sha256=f"{index}" * 64,
-                    scan_status=FileScanStatus.CLEAN,
-                )
-                session.add(stored)
-                await session.flush()
-                result[name] = stored.id
-            await session.commit()
-            return result
-
-    return asyncio.run(seed())
-
-
-def _vehicle_payload(token: str, files: dict[str, UUID], **changes):
-    payload = {
-        "application_access_token": token,
-        "client_request_id": str(uuid4()),
-        "plate_number": "ABC-123-XY",
-        "plate_country_code": "NG",
-        "vehicle_type": "car",
-        "make": "Toyota",
-        "model": "Corolla",
-        "year": 2021,
-        "color": "White",
-        "registration_file_id": str(files["registration"]),
-        "insurance_file_id": str(files["insurance"]),
-        "vehicle_photo_file_id": str(files["vehicle_photo"]),
-    }
-    payload.update(changes)
-    return payload
 
 
 def _review_files(
@@ -223,6 +194,8 @@ def _decision_path(driver_profile_id, vehicle_id, submission_id) -> str:
 def _approve_vehicle(
     db_client, db_sessionmaker, *, application, admin, submitted, files, status_code=200
 ):
+    """Staff check the whole application: the Details first if they still wait, then the car."""
+    _approve_details(db_client, db_sessionmaker, application=application, admin=admin)
     _review_files(
         db_client,
         db_sessionmaker,
@@ -254,7 +227,7 @@ def _approve_vehicle(
 def test_expired_onboarding_code_can_be_reissued_after_details_approval(
     db_client, db_sessionmaker, settings
 ) -> None:
-    token, application, admin = _approved_applicant(
+    token, application, admin = _applicant_with_details(
         db_client, db_sessionmaker, settings, suffix="expired-code-walkthrough"
     )
     files = _seed_vehicle_files(
@@ -326,7 +299,7 @@ def test_expired_onboarding_code_can_be_reissued_after_details_approval(
 def test_complete_approval_terminalizes_application_and_revokes_access(
     db_client, db_sessionmaker, settings, review_reference_uuid
 ) -> None:
-    token, application, admin = _approved_applicant(
+    token, application, admin = _applicant_with_details(
         db_client, db_sessionmaker, settings, suffix="terminal-approval"
     )
     files = _seed_vehicle_files(
@@ -363,7 +336,7 @@ def test_complete_approval_terminalizes_application_and_revokes_access(
     duplicate = db_client.post(
         "/api/v1/auth/register-driver",
         json={
-            "service_city": "Abuja",
+            "usual_areas": ["wuse_ii"],
             "email": application.email,
             "full_name": "Generic Duplicate",
         },
@@ -413,7 +386,7 @@ def test_complete_approval_terminalizes_application_and_revokes_access(
 def test_only_cars_from_2010_are_submitted_and_approved(
     db_client, db_sessionmaker, settings
 ) -> None:
-    token, application, admin = _approved_applicant(
+    token, application, admin = _applicant_with_details(
         db_client, db_sessionmaker, settings, suffix="car-year"
     )
     files = _seed_vehicle_files(db_sessionmaker, application=application, suffix="car-year")
@@ -468,7 +441,7 @@ def test_only_cars_from_2010_are_submitted_and_approved(
 def test_vehicle_approval_denies_cross_owner_and_self_approval(
     db_client, db_sessionmaker, settings
 ) -> None:
-    token, application, admin = _approved_applicant(
+    token, application, admin = _applicant_with_details(
         db_client, db_sessionmaker, settings, suffix="owner-a"
     )
     files = _seed_vehicle_files(db_sessionmaker, application=application, suffix="owner-a")
@@ -477,7 +450,7 @@ def test_vehicle_approval_denies_cross_owner_and_self_approval(
     )
     assert submitted.status_code == 201
 
-    other_token, other_application, _ = _approved_applicant(
+    other_token, other_application, _ = _applicant_with_details(
         db_client, db_sessionmaker, settings, suffix="owner-b"
     )
     other_files = _seed_vehicle_files(
@@ -532,7 +505,7 @@ def test_vehicle_approval_denies_cross_owner_and_self_approval(
 def test_vehicle_approval_fails_closed_for_unsafe_and_unread_evidence(
     db_client, db_sessionmaker, settings, review_reference_uuid
 ) -> None:
-    token, application, admin = _approved_applicant(
+    token, application, admin = _applicant_with_details(
         db_client, db_sessionmaker, settings, suffix="unsafe"
     )
     files = _seed_vehicle_files(db_sessionmaker, application=application, suffix="unsafe")
@@ -588,7 +561,7 @@ def test_vehicle_approval_fails_closed_for_unsafe_and_unread_evidence(
 def test_vehicle_approval_rejects_reads_with_wrong_entity_type(
     db_client, db_sessionmaker, settings, review_reference_uuid
 ) -> None:
-    token, application, admin = _approved_applicant(
+    token, application, admin = _applicant_with_details(
         db_client, db_sessionmaker, settings, suffix="wrong-entity-type"
     )
     files = _seed_vehicle_files(
@@ -650,7 +623,7 @@ def test_vehicle_approval_rejects_reads_with_wrong_entity_type(
 def test_missing_vehicle_object_cannot_create_qualifying_read_or_approval(
     db_client, db_sessionmaker, settings
 ) -> None:
-    token, application, admin = _approved_applicant(
+    token, application, admin = _applicant_with_details(
         db_client, db_sessionmaker, settings, suffix="missing-object"
     )
     files = _seed_vehicle_files(db_sessionmaker, application=application, suffix="missing-object")
@@ -726,7 +699,7 @@ def test_missing_vehicle_object_cannot_create_qualifying_read_or_approval(
 def test_terminal_application_blocks_material_vehicle_revision_without_rewriting_history(
     db_client, db_sessionmaker, settings
 ) -> None:
-    token, application, admin = _approved_applicant(
+    token, application, admin = _applicant_with_details(
         db_client, db_sessionmaker, settings, suffix="revision"
     )
     files = _seed_vehicle_files(db_sessionmaker, application=application, suffix="revision")
@@ -778,7 +751,7 @@ def test_terminal_application_blocks_material_vehicle_revision_without_rewriting
 def test_rejected_vehicle_can_resubmit_as_a_new_immutable_revision(
     db_client, db_sessionmaker, settings
 ) -> None:
-    token, application, admin = _approved_applicant(
+    token, application, admin = _applicant_with_details(
         db_client, db_sessionmaker, settings, suffix="resubmit"
     )
     files = _seed_vehicle_files(db_sessionmaker, application=application, suffix="resubmit")
@@ -850,10 +823,10 @@ def test_rejected_vehicle_can_resubmit_as_a_new_immutable_revision(
 def test_applicant_car_list_shows_only_their_own_cars_by_plate(
     db_client, db_sessionmaker, settings
 ) -> None:
-    token, application, _ = _approved_applicant(
+    token, application, _ = _applicant_with_details(
         db_client, db_sessionmaker, settings, suffix="list-owner"
     )
-    other_token, other_application, _ = _approved_applicant(
+    other_token, other_application, _ = _applicant_with_details(
         db_client, db_sessionmaker, settings, suffix="list-other"
     )
     empty = db_client.post(
@@ -902,7 +875,7 @@ def test_applicant_car_list_shows_only_their_own_cars_by_plate(
 
 
 def test_staff_car_view_prefers_a_car_awaiting_review(db_client, db_sessionmaker, settings) -> None:
-    token, application, admin = _approved_applicant(
+    token, application, admin = _applicant_with_details(
         db_client, db_sessionmaker, settings, suffix="two-cars"
     )
     first_files = _seed_vehicle_files(db_sessionmaker, application=application, suffix="car-one")
@@ -943,7 +916,7 @@ def test_staff_car_view_prefers_a_car_awaiting_review(db_client, db_sessionmaker
 def test_vehicle_eligibility_opens_and_expiry_closes_assignment_and_trip(
     db_client, db_sessionmaker, settings
 ) -> None:
-    token, application, admin = _approved_applicant(
+    token, application, admin = _applicant_with_details(
         db_client, db_sessionmaker, settings, suffix="eligibility"
     )
     files = _seed_vehicle_files(db_sessionmaker, application=application, suffix="eligibility")
@@ -1063,7 +1036,9 @@ def test_vehicle_eligibility_opens_and_expiry_closes_assignment_and_trip(
 
 def _approved_car(client, sessionmaker, settings, *, suffix: str, **vehicle):
     """An approved applicant whose one car is approved: driver and car active."""
-    token, application, admin = _approved_applicant(client, sessionmaker, settings, suffix=suffix)
+    token, application, admin = _applicant_with_details(
+        client, sessionmaker, settings, suffix=suffix
+    )
     files = _seed_vehicle_files(sessionmaker, application=application, suffix=suffix)
     submitted = client.post(
         "/api/v1/auth/driver-onboarding/vehicle", json=_vehicle_payload(token, files, **vehicle)
@@ -1217,7 +1192,9 @@ def test_postgres_restore_completing_an_application_locks_logins_first_and_sends
     from app.services.vehicles import update_vehicle
 
     client, maker = postgis_db_client, postgis_db_sessionmaker
-    token, application, admin = _approved_applicant(client, maker, settings, suffix="restore-app")
+    token, application, admin = _applicant_with_details(
+        client, maker, settings, suffix="restore-app"
+    )
     files = _seed_vehicle_files(maker, application=application, suffix="restore-app")
     submitted = client.post(
         "/api/v1/auth/driver-onboarding/vehicle", json=_vehicle_payload(token, files)
@@ -1234,6 +1211,7 @@ def test_postgres_restore_completing_an_application_locks_logins_first_and_sends
             person.status = value
             await session.commit()
 
+    _approve_details(client, maker, application=application, admin=admin)
     # The person's approval lapses before the car is approved, so the car's
     # approval leaves the application pending; staff then suspend the car, and
     # the person is approved again. (Stands in for expiry and a renewal review.)
@@ -1304,7 +1282,7 @@ def test_postgres_restore_completing_an_application_locks_logins_first_and_sends
 def test_vehicle_submission_and_decision_exact_retries_converge_changed_retries_conflict(
     db_client, db_sessionmaker, settings
 ) -> None:
-    token, application, admin = _approved_applicant(
+    token, application, admin = _applicant_with_details(
         db_client, db_sessionmaker, settings, suffix="retries"
     )
     files = _seed_vehicle_files(db_sessionmaker, application=application, suffix="retries")
@@ -1383,13 +1361,14 @@ def test_vehicle_review_valid_until_needs_a_timezone() -> None:
 def test_vehicle_expiry_worker_appends_history_and_closes_eligibility(
     db_client, db_sessionmaker, settings, run_worker
 ) -> None:
-    token, application, admin = _approved_applicant(
+    token, application, admin = _applicant_with_details(
         db_client, db_sessionmaker, settings, suffix="expiry-worker"
     )
     files = _seed_vehicle_files(db_sessionmaker, application=application, suffix="expiry-worker")
     submitted = db_client.post(
         "/api/v1/auth/driver-onboarding/vehicle", json=_vehicle_payload(token, files)
     ).json()
+    _approve_details(db_client, db_sessionmaker, application=application, admin=admin)
     _review_files(
         db_client,
         db_sessionmaker,
@@ -1495,7 +1474,7 @@ def test_vehicle_expiry_worker_appends_history_and_closes_eligibility(
 def test_postgres_concurrent_identical_vehicle_decisions_converge_after_lock(
     postgis_db_client, postgis_db_sessionmaker, settings
 ) -> None:
-    token, application, admin = _approved_applicant(
+    token, application, admin = _applicant_with_details(
         postgis_db_client, postgis_db_sessionmaker, settings, suffix="pg-decision-retry"
     )
     files = _seed_vehicle_files(
@@ -1610,7 +1589,7 @@ def test_postgres_concurrent_applicant_plate_conflict_preserves_outer_write(
     postgis_db_client, postgis_db_sessionmaker, settings, monkeypatch
 ) -> None:
     applicants = [
-        _approved_applicant(
+        _applicant_with_details(
             postgis_db_client,
             postgis_db_sessionmaker,
             settings,
@@ -1712,7 +1691,7 @@ def test_postgres_concurrent_applicant_plate_conflict_preserves_outer_write(
 def test_postgres_nin_rewrap_and_trip_share_eligibility_before_profile_order(
     postgis_db_client, postgis_db_sessionmaker, settings, monkeypatch
 ) -> None:
-    token, application, admin = _approved_applicant(
+    token, application, admin = _applicant_with_details(
         postgis_db_client, postgis_db_sessionmaker, settings, suffix="pg-rewrap-trip"
     )
     files = _seed_vehicle_files(
@@ -1874,7 +1853,7 @@ def test_postgres_nin_rewrap_and_trip_share_eligibility_before_profile_order(
 def test_postgres_terminal_application_fences_revision_while_expiry_serializes(
     postgis_db_client, postgis_db_sessionmaker, settings
 ) -> None:
-    token, application, admin = _approved_applicant(
+    token, application, admin = _applicant_with_details(
         postgis_db_client, postgis_db_sessionmaker, settings, suffix="pg-race"
     )
     files = _seed_vehicle_files(postgis_db_sessionmaker, application=application, suffix="pg-race")

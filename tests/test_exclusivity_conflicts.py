@@ -956,7 +956,6 @@ def test_recommendation_create_locks_selected_facts_postgis(
             candidates, _ = await assignments_service.list_assignment_recommendations(
                 session,
                 campaign_id=campaigns[0].id,
-                service_city="Lagos",
                 limit=1,
                 offset=0,
             )
@@ -968,7 +967,6 @@ def test_recommendation_create_locks_selected_facts_postgis(
             creative_id=UUID(campaigns[0].campaign_metadata["_test_creative_id"]),
             expires_at=datetime.now(UTC) + timedelta(days=1),
             recommendation_context={
-                "service_city": candidate.service_city,
                 "vehicle_type": candidate.vehicle_type,
                 "matching_version": candidate.matching_version,
                 "fingerprint": candidate.fingerprint,
@@ -1060,7 +1058,6 @@ def test_recommendation_create_locks_aggregate_inputs_postgis(
             candidates, _ = await assignments_service.list_assignment_recommendations(
                 session,
                 campaign_id=campaigns[0].id,
-                service_city="Lagos",
                 limit=1,
                 offset=0,
             )
@@ -1072,7 +1069,6 @@ def test_recommendation_create_locks_aggregate_inputs_postgis(
             creative_id=UUID(campaigns[0].campaign_metadata["_test_creative_id"]),
             expires_at=datetime.now(UTC) + timedelta(days=1),
             recommendation_context={
-                "service_city": candidate.service_city,
                 "vehicle_type": candidate.vehicle_type,
                 "matching_version": candidate.matching_version,
                 "fingerprint": candidate.fingerprint,
@@ -1181,7 +1177,7 @@ def test_q16_car_cannot_accept_a_second_campaign_with_overlapping_dates(
     async def recommended(campaign_id) -> set:
         async with postgis_db_sessionmaker() as session:
             rows, _ = await list_assignment_recommendations(
-                session, campaign_id=campaign_id, service_city=None, limit=50, offset=0
+                session, campaign_id=campaign_id, limit=50, offset=0
             )
             return {row.vehicle_id for row in rows}
 

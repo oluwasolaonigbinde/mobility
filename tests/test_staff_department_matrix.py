@@ -314,18 +314,20 @@ def test_mixed_m3_driver_profile_status_versus_profile(
     path = f"/api/v1/admin/drivers/{profile.id}"
     before = _fingerprint(maker)
     _assert_department_refusal(
-        client.patch(path, headers=compliance, json={"service_city": "Kano"}), "com city"
+        client.patch(path, headers=compliance, json={"usual_areas": ["wuse_ii"]}), "com city"
     )
     _assert_department_refusal(
         client.patch(
             path,
             headers=compliance,
-            json={"service_city": "Kano", "onboarding_status": "suspended"},
+            json={"usual_areas": ["wuse_ii"], "onboarding_status": "suspended"},
         ),
         "com both",
     )
     assert _fingerprint(maker) == before
-    assert client.patch(path, headers=operations, json={"service_city": "Kano"}).status_code == 200
+    assert (
+        client.patch(path, headers=operations, json={"usual_areas": ["wuse_ii"]}).status_code == 200
+    )
     response = client.patch(path, headers=compliance, json={"onboarding_status": "suspended"})
     assert response.status_code == 200, response.text
 

@@ -146,7 +146,7 @@ it("welcomes a waiting driver with only confirmed completed steps", async () => 
   const waiting = (personPayee: string) => ({
     ...ready,
     activationAssignment: null,
-    needsServiceCity: false,
+    needsUsualAreas: false,
     journey: {
       canStart: false,
       steps: [
@@ -180,12 +180,12 @@ it("asks a waiting driver without a city to add one", async () => {
   journey.mockResolvedValue({
     ...ready,
     activationAssignment: null,
-    needsServiceCity: true,
+    needsUsualAreas: true,
     journey: { canStart: false, steps: [{ id: "offer", state: "current", title: "No campaign offers", href: "/driver/assignments" }] },
   });
   await open();
-  expect(screen.getByText("Add the city you drive in so Terrax Media can find a job for you.")).toBeTruthy();
-  await fireEvent.press(screen.getByRole("link", { name: "Add your city" }));
+  expect(screen.getByText("Add where you usually drive so Terrax Media can find a job for you.")).toBeTruthy();
+  await fireEvent.press(screen.getByRole("link", { name: "Add where you drive" }));
   expect(await screen.findByText("route:Portal/Profile")).toBeTruthy();
   expect(openURL).not.toHaveBeenCalled();
 });

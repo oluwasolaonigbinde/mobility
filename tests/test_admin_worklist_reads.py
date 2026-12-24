@@ -179,7 +179,6 @@ def test_applicant_list_shows_the_account_phone_the_driver_page_shows(db_client,
                     status_reference_sha256="a" * 64,
                     email=driver.email,
                     full_name="Phone List Applicant",
-                    service_city="Abuja",
                     country_code="NG",
                 )
             )

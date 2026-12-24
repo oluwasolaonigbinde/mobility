@@ -119,7 +119,7 @@ it("welcomes a waiting driver with the Terrax van and only confirmed completed s
   mocks.journey.mockResolvedValue({
     ...ready,
     activationAssignment: null,
-    needsServiceCity: false,
+    needsUsualAreas: false,
     journey: {
       canStart: false,
       steps: [
@@ -137,7 +137,7 @@ it("welcomes a waiting driver with the Terrax van and only confirmed completed s
   mocks.journey.mockResolvedValue({
     ...ready,
     activationAssignment: null,
-    needsServiceCity: false,
+    needsUsualAreas: false,
     journey: {
       canStart: false,
       steps: [

@@ -4,6 +4,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from app.core.districts import District, UsualAreas
 from app.models.driver_application import DriverApplicationStatus
 from app.schemas.driver_onboarding import (
     AdminPersonPayeeStageRead,
@@ -25,7 +26,7 @@ class DriverApplicationCreate(BaseModel):
     email: str = Field(min_length=3, max_length=255)
     full_name: str = Field(min_length=1, max_length=255)
     phone: str | None = Field(default=None, max_length=32)
-    service_city: str = Field(min_length=1, max_length=128)
+    usual_areas: UsualAreas
     country_code: str | None = Field(default=None, min_length=2, max_length=2)
 
     @field_validator("email")
@@ -42,14 +43,6 @@ class DriverApplicationCreate(BaseModel):
         normalized = value.strip()
         if not normalized:
             raise ValueError("Full name is required")
-        return normalized
-
-    @field_validator("service_city")
-    @classmethod
-    def require_city(cls, value: str) -> str:
-        normalized = value.strip()
-        if not normalized:
-            raise ValueError("Choose the city you drive in")
         return normalized
 
     @field_validator("phone")
@@ -80,7 +73,7 @@ class DriverApplicationAdminRead(BaseModel):
     email: str
     full_name: str
     phone: str | None
-    service_city: str | None
+    usual_areas: list[District] = Field(default_factory=list)
     country_code: str | None
     created_at: datetime
     updated_at: datetime
@@ -99,7 +92,7 @@ class AdminApplicantRead(BaseModel):
     full_name: str
     email: str
     phone: str | None
-    service_city: str | None
+    usual_areas: list[District]
     created_at: datetime
 
 

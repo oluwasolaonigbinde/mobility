@@ -18,7 +18,7 @@ const driver = {
   full_name: "Ada Obi",
   phone: "+2348030000000",
   email: "ada@example.com",
-  service_city: "Lagos",
+  usual_areas: ["jabi", "wuse_ii"],
   created_at: "2026-11-20T09:00:00Z",
   updated_at: "2026-11-21T09:00:00Z",
   login_status: "invited",
@@ -57,7 +57,7 @@ it("shows one column set, with the action last", async () => {
   expect(screen.getAllByRole("columnheader").map((th) => th.textContent)).toEqual([
     "Driver",
     "Phone",
-    "City",
+    "Usual areas",
     "Status",
     "Campaign",
     "Action",

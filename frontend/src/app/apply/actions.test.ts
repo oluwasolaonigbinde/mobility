@@ -39,7 +39,8 @@ describe("driver application actions", () => {
     form.set("email", " Driver@Example.com ");
     form.set("full_name", " Driver Name ");
     form.set("phone", "+2348000000000");
-    form.set("service_city", " Lagos ");
+    form.append("usual_areas", "wuse_ii");
+    form.append("usual_areas", "jabi");
     form.set("country_code", "ng");
 
     await expect(submitDriverApplicationAction({}, form)).resolves.toEqual({
@@ -52,7 +53,7 @@ describe("driver application actions", () => {
         email: "driver@example.com",
         full_name: "Driver Name",
         phone: "+2348000000000",
-        service_city: "Lagos",
+        usual_areas: ["wuse_ii", "jabi"],
         country_code: "NG",
       },
     });
@@ -63,7 +64,7 @@ describe("driver application actions", () => {
     const form = new FormData();
     form.set("email", "driver@example.com");
     form.set("full_name", "Driver Name");
-    form.set("service_city", "Lagos");
+    form.set("usual_areas", "jabi");
 
     await expect(submitDriverApplicationAction({}, form)).resolves.toEqual({
       error: "We couldn't send your application right now. Please try again later.",
@@ -71,7 +72,7 @@ describe("driver application actions", () => {
         email: "driver@example.com",
         full_name: "Driver Name",
         phone: "",
-        service_city: "Lagos",
+        usual_areas: ["jabi"],
       },
     });
   });
@@ -81,7 +82,7 @@ describe("driver application actions", () => {
     form.set("email", "not-an-email");
     form.set("full_name", "Ada Driver");
     form.set("phone", "+2348000000000");
-    form.set("service_city", "Abuja");
+    form.set("usual_areas", "garki_ii");
     form.set("nin", "12345678901");
     form.set("account_number", "0123456789");
     const result = await submitDriverApplicationAction({}, form);
@@ -90,22 +91,23 @@ describe("driver application actions", () => {
       email: "not-an-email",
       full_name: "Ada Driver",
       phone: "+2348000000000",
-      service_city: "Abuja",
+      usual_areas: ["garki_ii"],
     });
     expect(JSON.stringify(result)).not.toContain("12345678901");
     expect(JSON.stringify(result)).not.toContain("0123456789");
     expect(mocks.post).not.toHaveBeenCalled();
   });
 
-  it.each([null, "", "   ", "a".repeat(129)])(
-    "refuses missing, blank or oversized city before calling the API: %s",
-    async (city) => {
+  it.each([null, "", "Wuse II", "lagos"])(
+    "refuses no area or an unknown one before calling the API: %s",
+    async (area) => {
       const form = new FormData();
       form.set("email", "driver@example.com");
       form.set("full_name", "Driver Name");
-      if (city !== null) form.set("service_city", city);
+      if (area !== null) form.set("usual_areas", area);
       const result = await submitDriverApplicationAction({}, form);
-      expect(result.fieldErrors?.service_city).toBeTruthy();
+      expect(result.fieldErrors?.usual_areas).toBeTruthy();
+      expect(result.values?.usual_areas).toEqual([]);
       expect(mocks.post).not.toHaveBeenCalled();
     },
   );
@@ -154,7 +156,7 @@ it("refuses both application entry points with fixed text when email is off", as
   const form = new FormData();
   form.set("email", "driver@example.test");
   form.set("full_name", "Driver");
-  form.set("service_city", "Abuja");
+  form.set("usual_areas", "garki_ii");
   expect((await submitDriverApplicationAction({}, form)).error).toBe(
     "Driver applications aren't available right now. Please contact Terrax Media.",
   );

@@ -14,7 +14,8 @@ const id = "00000000-0000-4000-8000-000000000001";
 function form() {
   const data = new FormData();
   data.set("driver_profile_id", id);
-  data.set("service_city", " Abuja ");
+  data.append("usual_areas", "jabi");
+  data.append("usual_areas", "wuse_ii");
   data.set("country_code", "ng");
   return data;
 }
@@ -24,7 +25,7 @@ it("edits profile details through the existing PATCH without status or account c
   expect(mocks.guard).toHaveBeenCalledWith("admin");
   expect(mocks.patch).toHaveBeenCalledExactlyOnceWith("/api/v1/admin/drivers/{driver_profile_id}", {
     params: { path: { driver_profile_id: id } },
-    body: { service_city: "Abuja", country_code: "NG", license_number: null },
+    body: { usual_areas: ["jabi", "wuse_ii"], country_code: "NG", license_number: null },
   });
   expect(mocks.revalidatePath).toHaveBeenCalledWith("/admin/drivers", "layout");
 });
@@ -34,17 +35,15 @@ it("rejects invalid selection before attempting a write", async () => {
   expect(await editDriverAction(data)).toHaveProperty("error");
   expect(mocks.patch).not.toHaveBeenCalled();
 });
-it("allows existing 128-character profile values without truncation", async () => {
+it("allows an existing 128-character licence number without truncation", async () => {
   const data = form();
   data.set("license_number", "L".repeat(128));
-  data.set("service_city", "C".repeat(128));
   expect(await editDriverAction(data)).toEqual({ done: "Details saved" });
   expect(mocks.patch).toHaveBeenCalledWith(
     expect.any(String),
     expect.objectContaining({
       body: expect.objectContaining({
         license_number: "L".repeat(128),
-        service_city: "C".repeat(128),
       }),
     }),
   );

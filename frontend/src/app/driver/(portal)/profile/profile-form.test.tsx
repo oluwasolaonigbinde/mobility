@@ -17,29 +17,32 @@ describe("ProfileForm", () => {
     const user = userEvent.setup();
     render(
       <ProfileForm
-        defaults={{ license_number: "ABJ-OLD-1", service_city: "Abuja", country_code: "NG" }}
+        defaults={{ license_number: "ABJ-OLD-1", usual_areas: ["wuse_ii"], country_code: "NG" }}
       />,
     );
 
     const licence = screen.getByLabelText("Licence number");
-    const city = screen.getByLabelText("City you drive in");
+    const wuse = screen.getByRole("checkbox", { name: "Wuse II" });
+    const jabi = screen.getByRole("checkbox", { name: "Jabi" });
+    expect(wuse).toBeChecked();
     await user.clear(licence);
     await user.type(licence, "ABJ-NEW-2");
-    await user.clear(city);
-    await user.type(city, "Lagos");
+    await user.click(wuse);
+    await user.click(jabi);
     await user.click(screen.getByRole("button", { name: "Save details" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "We couldn't save your details. Try again.",
     );
     expect(licence).toHaveValue("ABJ-NEW-2");
-    expect(city).toHaveValue("Lagos");
+    expect(jabi).toBeChecked();
+    expect(wuse).not.toBeChecked();
     expect(actionMock).toHaveBeenCalledTimes(1);
     // Without its script the form must still post to the action, never fall back to a GET.
-    expect(city.closest("form")).toHaveAttribute("action");
+    expect(jabi.closest("form")).toHaveAttribute("action");
     const sent = actionMock.mock.calls[0]![1] as FormData;
     expect(sent.get("license_number")).toBe("ABJ-NEW-2");
-    expect(sent.get("service_city")).toBe("Lagos");
+    expect(sent.getAll("usual_areas")).toEqual(["jabi"]);
     expect(sent.get("country_code")).toBe("NG");
   });
 });

@@ -13,6 +13,7 @@ from app.api.v1.dependencies import (
     staff,
 )
 from app.core.config import Settings
+from app.core.districts import District
 from app.core.errors import AppError
 from app.core.staff_access import Capability
 from app.models.assignment_activity import AssignmentActivityFlag, AssignmentActivityFlagEvent
@@ -417,7 +418,7 @@ async def admin_list_assignment_recommendations(
     campaign_id: UUID,
     current_user: Annotated[User, staff(Capability.STAFF_READ)],
     session: SessionDependency,
-    service_city: str | None = None,
+    area: District | None = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> CampaignAssignmentRecommendationListResponse:
@@ -425,7 +426,7 @@ async def admin_list_assignment_recommendations(
     candidates, total = await list_assignment_recommendations(
         session,
         campaign_id=campaign_id,
-        service_city=service_city,
+        area=area,
         limit=limit,
         offset=offset,
     )

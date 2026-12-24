@@ -10,7 +10,10 @@ import { getSessionToken } from "@/lib/auth/session";
 import { requireRole } from "@/lib/auth/current-user";
 import type { ActionResult } from "@/components/staff/action-dialog";
 import { formProblem } from "@/lib/api/form-problem";
+import { DISTRICTS } from "@/lib/driver/usual-areas";
 import { acceptedCarYear, CAR_YEAR_MESSAGE } from "@/lib/apply/car-year";
+
+const usualAreas = z.array(z.enum(DISTRICTS)).min(1, "Choose at least one area.");
 
 function toState(error: unknown): { error: string } {
   if (error instanceof ApiError)
@@ -31,11 +34,7 @@ const createDriverSchema = z.object({
     .trim()
     .max(64, "Keep the licence number under 64 characters.")
     .transform((v) => (v === "" ? null : v)),
-  service_city: z
-    .string()
-    .trim()
-    .min(1, "Enter the city this driver drives in.")
-    .max(128, "Keep the city under 128 characters."),
+  usual_areas: usualAreas,
   country_code: z
     .string()
     .trim()
@@ -52,7 +51,7 @@ const addDriverSchema = z.object({
     .trim()
     .max(32, "Enter a phone number of up to 32 characters.")
     .transform((v) => (v === "" ? null : v)),
-  service_city: z.string().trim().min(1, "Enter a city.").max(128, "Keep the city shorter."),
+  usual_areas: usualAreas,
 });
 
 /**
@@ -65,10 +64,10 @@ export async function addDriverAction(formData: FormData): Promise<ActionResult>
     full_name: field("full_name"),
     email: field("email"),
     phone: field("phone"),
-    service_city: field("service_city"),
+    usual_areas: formData.getAll("usual_areas"),
   });
   if (!parsed.success)
-    return { error: formProblem(parsed.error, ["full_name", "email", "phone", "service_city"]) };
+    return { error: formProblem(parsed.error, ["full_name", "email", "phone", "usual_areas"]) };
   let driverId: string | undefined;
   try {
     const { data } = await createApiClient(await getSessionToken()).POST("/api/v1/admin/drivers", {
@@ -95,7 +94,7 @@ export async function addDriverAction(formData: FormData): Promise<ActionResult>
 
 // --- vehicles ------------------------------------------------------------------
 
-/** Edit a driver's city, country and licence number. */
+/** Edit a driver's usual areas, country and licence number. */
 export async function editDriverAction(formData: FormData): Promise<ActionResult> {
   await requireRole("admin");
   const parsed = createDriverSchema
@@ -109,12 +108,12 @@ export async function editDriverAction(formData: FormData): Promise<ActionResult
     .safeParse({
       user_id: formData.get("driver_profile_id"),
       license_number: formData.get("license_number") ?? "",
-      service_city: formData.get("service_city") ?? "",
+      usual_areas: formData.getAll("usual_areas"),
       country_code: formData.get("country_code") ?? "",
     });
   if (!parsed.success)
     return {
-      error: formProblem(parsed.error, ["license_number", "service_city", "country_code"]),
+      error: formProblem(parsed.error, ["license_number", "usual_areas", "country_code"]),
     };
   const { user_id: driver_profile_id, ...body } = parsed.data;
   try {

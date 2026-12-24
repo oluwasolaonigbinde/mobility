@@ -350,7 +350,7 @@ async def process_email_notification(  # noqa: C901
                 from app.services.driver_applications import current_application_step
 
                 step = (
-                    await current_application_step(session, application)
+                    (await current_application_step(session, application))[0]
                     if application
                     else "details"
                 )
@@ -480,7 +480,7 @@ async def process_email_notification(  # noqa: C901
                             except AppError:
                                 application = None
                             if application is not None:
-                                step = await current_application_step(session, application)
+                                step, _ = await current_application_step(session, application)
                                 runtime_payload["action_url"] = public_action_url(
                                     settings,
                                     f"/apply?step={step}#application_access_token={quote(review_token)}",

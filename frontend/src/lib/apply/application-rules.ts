@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { districtOf, usualAreasSchema, type District } from "@/lib/driver/usual-areas";
 
 /**
  * The driver application's rules and wording, shared by the website's server actions
@@ -17,11 +18,7 @@ export const applicationSchema = z.object({
   email: z.string().trim().toLowerCase().email("Enter a valid email address"),
   full_name: z.string().trim().min(1, "Enter your full name").max(255),
   phone: optionalText(32),
-  service_city: z
-    .string({ error: "Enter the city you drive in" })
-    .trim()
-    .min(1, "Enter the city you drive in")
-    .max(128, "Use 128 characters or fewer for your city"),
+  usual_areas: usualAreasSchema,
   country_code: optionalText(2).transform((value) => value?.toUpperCase()),
 });
 
@@ -50,27 +47,32 @@ export const ONBOARDING_ACCESS_ERRORS: Readonly<Record<string, string>> = {
 };
 
 export type ApplicationFieldErrors = Partial<
-  Record<"email" | "full_name" | "phone" | "service_city" | "country_code", string>
+  Record<"email" | "full_name" | "phone" | "usual_areas" | "country_code", string>
 >;
 
-export const CONTACT_FIELDS = ["full_name", "email", "phone", "service_city"] as const;
+export const CONTACT_FIELDS = ["full_name", "email", "phone"] as const;
 export type ContactField = (typeof CONTACT_FIELDS)[number];
+export type TypedContact = Partial<Record<ContactField, string>> & { usual_areas?: District[] };
 
-/** The typed contact details, kept after a failed send so the form doesn't clear. */
+/** The typed contact details and ticked areas, kept after a failed send so the form doesn't clear. */
 export function typedContactValues(
   get: (name: ContactField) => unknown,
-): Partial<Record<ContactField, string>> {
-  return Object.fromEntries(
-    CONTACT_FIELDS.map((name) => {
-      const value = get(name);
-      return [name, typeof value === "string" ? value.slice(0, 255) : ""];
-    }),
-  );
+  areas: readonly unknown[],
+): TypedContact {
+  return {
+    ...Object.fromEntries(
+      CONTACT_FIELDS.map((name) => {
+        const value = get(name);
+        return [name, typeof value === "string" ? value.slice(0, 255) : ""];
+      }),
+    ),
+    usual_areas: areas.flatMap((area) => districtOf(area) ?? []),
+  };
 }
 
 /** The application's checked body, or the first message for each field that failed. */
 export function parseApplication(
-  input: Record<"email" | "full_name" | "phone" | "service_city" | "country_code", unknown>,
+  input: Record<"email" | "full_name" | "phone" | "usual_areas" | "country_code", unknown>,
 ):
   | { success: true; data: z.infer<typeof applicationSchema> }
   | { success: false; fieldErrors: ApplicationFieldErrors } {
@@ -83,7 +85,7 @@ export function parseApplication(
       email: fields.email?.[0],
       full_name: fields.full_name?.[0],
       phone: fields.phone?.[0],
-      service_city: fields.service_city?.[0],
+      usual_areas: fields.usual_areas?.[0],
       country_code: fields.country_code?.[0],
     },
   };

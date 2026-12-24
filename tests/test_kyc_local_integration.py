@@ -19,7 +19,6 @@ import httpx
 import pytest
 from conftest import auth_headers, create_test_user
 from sqlalchemy import select
-from test_driver_person_payee_onboarding import _complete_admin_review, _current_submission_id
 from test_driver_vehicle_approval import _approve_vehicle
 from test_email_delivery import RecordingEmailAdapter
 from test_file_scanning import scan_file
@@ -528,9 +527,9 @@ def test_driver_app_apply_and_onboarding_round_trip(
     bank account name and confirm it, upload the licence (a PDF) and photo the way
     the app does (create with the application token in the body, storage POST with
     no bearer and no token, confirm, pending then clean status), send the details.
-    Another application's file is refused. After the staff approval email, continue
-    on the car step, list the cars, upload the three car files and send the car;
-    the link then shows the car in review. No call carries a bearer.
+    Another application's file is refused. The same link then asks for the car: list
+    the cars, upload the three car files and send the car; the link then shows the
+    application in review. No call carries a bearer.
     """
     native = {NATIVE_CLIENT_HEADER: "1"}
     configured = settings.model_copy(
@@ -600,7 +599,7 @@ def test_driver_app_apply_and_onboarding_round_trip(
             {
                 "email": email,
                 "full_name": "App Applicant",
-                "service_city": "Abuja",
+                "usual_areas": ["wuse_ii"],
                 "country_code": "NG",
             },
         )
@@ -614,7 +613,6 @@ def test_driver_app_apply_and_onboarding_round_trip(
         )
         assert continued.status_code == 200, continued.text
         assert continued.json()["step"] == "details"
-        assert continued.json()["state"] == "details_needed"
         banks = db_client.get("/api/v1/auth/driver-onboarding/banks", headers=native)
         assert banks.status_code == 200
         bank_code = banks.json()[0]["code"]
@@ -656,7 +654,7 @@ def test_driver_app_apply_and_onboarding_round_trip(
             {
                 "email": "app-other-applicant@example.com",
                 "full_name": "Other",
-                "service_city": "Abuja",
+                "usual_areas": ["wuse_ii"],
             },
         )
         other = _mailed_application_link(
@@ -699,72 +697,22 @@ def test_driver_app_apply_and_onboarding_round_trip(
         assert "12345678901" not in sent.text and "0123456789" not in sent.text
         retry = post("/api/v1/auth/driver-onboarding/person-payee", details)
         assert retry.status_code == 201, retry.text
-        in_review = post(
-            "/api/v1/auth/driver-onboarding/continue", {"application_access_token": token}
-        )
-        assert in_review.json()["state"] == "details_in_review"
-
-        # Staff approve the details (on the website); the approval email carries the car link.
-        async def application_row() -> DriverApplication:
-            async with db_sessionmaker() as session:
-                row = await session.scalar(
-                    select(DriverApplication).where(DriverApplication.email == email)
-                )
-                assert row is not None
-                return row
-
-        application = asyncio.run(application_row())
-        admin = create_test_user(
-            db_sessionmaker, email="app-apply-admin@example.com", password=PASSWORD
-        )
-        _complete_admin_review(
-            db_client,
-            db_sessionmaker,
-            admin=admin,
-            application=application,
-            files={"driver_license": UUID(licence), "driver_photo": UUID(photo)},
-        )
-        overrides[get_storage_provider] = lambda: storage
-        decision = db_client.post(
-            f"/api/v1/admin/drivers/{application.driver_profile_id}/documents/person-payee-decision",
-            headers=auth_headers(db_client, admin.email, PASSWORD),
-            json={
-                "submission_id": _current_submission_id(
-                    db_sessionmaker, application.driver_profile_id
-                ),
-                "client_request_id": str(uuid4()),
-                "decision": "approved",
-                "reason_code": "complete_current_evidence",
-                "identity_match_confirmed": True,
-                "bank_account_match_confirmed": True,
-                "documents_readable_confirmed": True,
-            },
-        )
-        assert decision.status_code == 200, decision.text
-        car_token = _mailed_application_link(
-            db_sessionmaker, configured, mail, email=email, step="car"
-        )
-
+        # The same link goes straight on to the car: no wait, no second email.
         car_step = post(
-            "/api/v1/auth/driver-onboarding/continue", {"application_access_token": car_token}
+            "/api/v1/auth/driver-onboarding/continue", {"application_access_token": token}
         )
         assert car_step.status_code == 200, car_step.text
         assert car_step.json()["step"] == "car"
-        assert car_step.json()["state"] == "car_needed"
-        cars = post(
-            "/api/v1/auth/driver-onboarding/vehicles", {"application_access_token": car_token}
-        )
+        cars = post("/api/v1/auth/driver-onboarding/vehicles", {"application_access_token": token})
         assert cars.status_code == 200, cars.text
         assert cars.json()["items"] == []
-        registration = upload(
-            car_token, "vehicle_evidence", "registration.pdf", pdf, "application/pdf"
-        )
+        registration = upload(token, "vehicle_evidence", "registration.pdf", pdf, "application/pdf")
         insurance = upload(
-            car_token, "vehicle_evidence", "insurance.pdf", pdf + b" ", "application/pdf"
+            token, "vehicle_evidence", "insurance.pdf", pdf + b" ", "application/pdf"
         )
-        car_photo = upload(car_token, "vehicle_evidence", "car.png", png + b"car", "image/png")
+        car_photo = upload(token, "vehicle_evidence", "car.png", png + b"car", "image/png")
         car = {
-            "application_access_token": car_token,
+            "application_access_token": token,
             "client_request_id": str(uuid4()),
             "vehicle_id": None,
             "plate_number": "ABJ-714-KM",
@@ -782,22 +730,33 @@ def test_driver_app_apply_and_onboarding_round_trip(
         assert car_sent.status_code == 201, car_sent.text
         assert car_sent.json()["status"] == "pending_review"
         car_review = post(
-            "/api/v1/auth/driver-onboarding/continue", {"application_access_token": car_token}
+            "/api/v1/auth/driver-onboarding/continue", {"application_access_token": token}
         )
         assert car_review.json() | {"expires_at": None} == {
-            "step": "car",
-            "state": "car_in_review",
+            "step": "review",
             "changes_reason": None,
             "expires_at": None,
         }
         listed = post(
-            "/api/v1/auth/driver-onboarding/vehicles", {"application_access_token": car_token}
+            "/api/v1/auth/driver-onboarding/vehicles", {"application_access_token": token}
         )
         assert [item["plate_number"] for item in listed.json()["items"]] == ["ABJ-714-KM"]
         # The tokens travel only in request bodies: never in a log line.
 
-        # Staff approve the car and send the account set-up link; the app sets the
-        # password with the emailed token and signs in, all with no bearer.
+        # Staff check the whole application and send the account set-up link; the app
+        # sets the password with the emailed token and signs in, all with no bearer.
+        async def application_row() -> DriverApplication:
+            async with db_sessionmaker() as session:
+                row = await session.scalar(
+                    select(DriverApplication).where(DriverApplication.email == email)
+                )
+                assert row is not None
+                return row
+
+        application = asyncio.run(application_row())
+        admin = create_test_user(
+            db_sessionmaker, email="app-apply-admin@example.com", password=PASSWORD
+        )
         review_storage = FakeStorageProvider()
         overrides[get_storage_provider] = lambda: review_storage
         files = {"registration": registration, "insurance": insurance, "photo": car_photo}
@@ -833,7 +792,7 @@ def test_driver_app_apply_and_onboarding_round_trip(
         login = post("/api/v1/auth/login", {"email": email, "password": password["new_password"]})
         assert login.status_code == 200, login.text
         assert login.json()["user"]["role"] == "driver" and login.json()["access_token"]
-        assert all(secret not in caplog.text for secret in (token, car_token, setup))
+        assert all(secret not in caplog.text for secret in (token, setup))
     finally:
         for dependency in (
             get_storage_provider,

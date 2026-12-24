@@ -56,6 +56,7 @@ from app.schemas.vehicles import CAR_YEAR_MESSAGE, MIN_CAR_YEAR, VehicleWorkBloc
 from app.services.audit import create_audit_event
 from app.services.driver_applications import (
     application_from_access_token,
+    require_evidence_review_open,
     terminalize_driver_application,
 )
 from app.services.kyc import _require_files, require_submission_payload
@@ -699,12 +700,6 @@ async def submit_application_vehicle(  # noqa: C901
             "Vehicle onboarding authority is unavailable",
             status.HTTP_409_CONFLICT,
         )
-    if not await _current_person_payee_approved(session, driver_profile_id=profile.id, lock=True):
-        raise _error(
-            "PERSON_PAYEE_APPROVAL_REQUIRED",
-            "Person and payee approval is required before vehicle onboarding",
-            status.HTTP_409_CONFLICT,
-        )
     documents = {
         VehicleEvidenceDocumentType.REGISTRATION.value: payload.registration_file_id,
         VehicleEvidenceDocumentType.INSURANCE.value: payload.insurance_file_id,
@@ -882,10 +877,7 @@ async def submit_application_vehicle(  # noqa: C901
 async def application_vehicle_view(
     session: AsyncSession, *, application: DriverApplication
 ) -> VehicleStageView:
-    """The car to show: one awaiting review first, else the latest changed.
-
-    Drives the staff queue and the applicant's capability status read.
-    """
+    """The car staff see: one awaiting review first, else the latest changed."""
     vehicles = list(
         (
             await session.scalars(
@@ -1144,6 +1136,7 @@ async def review_application_vehicle(  # noqa: C901
             settings=settings,
         )
         return retry_view
+    await require_evidence_review_open(session, profile.id)
     current = await _latest_submission(session, vehicle.id, lock=True)
     if current is None or current.id != submission.id:
         raise _error(

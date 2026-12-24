@@ -136,7 +136,7 @@ async def create_fixture(sessionmaker, settings) -> DriverApplication:
             DriverApplicationCreate(
                 email=FIXTURE_EMAIL,
                 full_name="Provider Neutral Applicant",
-                service_city="Abuja",
+                usual_areas=["wuse_ii"],
                 country_code="NG",
             ),
         )

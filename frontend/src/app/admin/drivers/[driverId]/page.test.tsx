@@ -48,7 +48,7 @@ const driver = {
   full_name: "Ada Obi",
   phone: "+2348030000000",
   email: "ada@example.com",
-  service_city: "Abuja",
+  usual_areas: ["wuse_ii"],
   license_number: "LIC-1",
   onboarding_status: "active",
   login_status: "active",
@@ -68,7 +68,7 @@ const driver = {
 
 function setup(caps: string[] = []) {
   mocks.caps = caps;
-  mocks.documents = { person_payee: { status: "approved" }, vehicles: [] };
+  mocks.documents = { review_open: true, person_payee: { status: "approved" }, vehicles: [] };
   mocks.driver.mockResolvedValue({ data: driver });
   mocks.get.mockImplementation(async (path: string) => {
     if (path.endsWith("/documents")) return { data: mocks.documents };
@@ -186,6 +186,7 @@ it.each([
 ])("leads a Compliance and Finance login to %s", async (_, bankChecked, carWaiting, href) => {
   setup(["identity.decide", "vehicle_documents.decide", "bank.manage"]);
   mocks.documents = {
+    review_open: true,
     person_payee: {
       status: "pending_review",
       bank_account_version_id: "b1",
@@ -204,6 +205,7 @@ it.each([
 it("lets Finance see the account through one Show before entering the reference", async () => {
   setup(["bank.manage"]);
   mocks.documents = {
+    review_open: true,
     person_payee: {
       status: "pending_review",
       bank_account_version_id: "00000000-0000-4000-8000-0000000000b1",
@@ -263,4 +265,40 @@ it("names each car's buttons by its plate, and leaves Add car to the Cars tab's 
   );
   fireEvent.click(screen.getByRole("button", { name: "Retire ABJ-482-KD" }));
   expect(screen.getByRole("dialog", { name: "Retire ABJ-482-KD?" })).toBeInTheDocument();
+});
+
+it("says an application is not all in yet: nothing to review or check, but it can be turned down", async () => {
+  setup(["identity.decide", "vehicle_documents.decide", "bank.manage", "drivers.status"]);
+  mocks.driver.mockResolvedValue({
+    data: {
+      ...driver,
+      onboarding_status: "pending",
+      login_status: "invited",
+      stage: "applied",
+      application_id: "a1",
+      current_job: null,
+    },
+  });
+  const documents = {
+    person_payee: {
+      status: "pending_review",
+      submission_id: "s1",
+      bank_account_version_id: "b1",
+      bank_account_verified: false,
+    },
+    vehicles: [],
+  };
+  mocks.documents = { ...documents, review_open: false };
+  const { unmount } = await page();
+  expect(screen.getByText("The driver has not sent everything yet")).toBeVisible();
+  expect(screen.queryByRole("link", { name: "Review" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Check bank details" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Don't approve" }));
+  expect(screen.getByRole("dialog", { name: "Don't approve Ada Obi?" })).toBeVisible();
+  unmount();
+
+  mocks.documents = { ...documents, review_open: true };
+  await page();
+  expect(screen.queryByText("The driver has not sent everything yet")).toBeNull();
+  expect(screen.getByRole("button", { name: "Check bank details" })).toBeVisible();
 });

@@ -35,7 +35,10 @@ from app.services.admin_authorization import require_active_admin
 from app.services.audit import create_audit_event
 from app.services.bank_capture import digest, require_bank_check
 from app.services.driver_agreement import require_agreement, require_recorded_agreement
-from app.services.driver_applications import application_from_access_token
+from app.services.driver_applications import (
+    application_from_access_token,
+    require_evidence_review_open,
+)
 from app.services.kyc import (
     require_submission_payload,
     submit_driver_kyc,
@@ -756,6 +759,7 @@ async def review_application_person_payee(
                 is not None
             ),
         )
+    await require_evidence_review_open(session, profile.id)
     submission = await session.scalar(
         select(DriverKycSubmission)
         .where(DriverKycSubmission.driver_profile_id == profile_id)

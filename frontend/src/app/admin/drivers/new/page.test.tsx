@@ -34,7 +34,7 @@ it("is one short form: name, email, phone and city, with no password and no tabs
   expect(screen.getByLabelText("Full name")).toBeRequired();
   expect(screen.getByLabelText("Email")).toBeRequired();
   expect(screen.getByLabelText("Phone")).not.toBeRequired();
-  expect(screen.getByLabelText("City")).toBeRequired();
+  expect(screen.getByRole("group", { name: "Where do you usually drive?" })).toBeVisible();
   expect(screen.queryByLabelText(/password/i)).toBeNull();
   expect(screen.queryByLabelText("Licence number")).toBeNull();
   expect(screen.queryByRole("link", { name: "Has a login" })).toBeNull();
@@ -49,13 +49,14 @@ it("lands on the new driver with a short confirmation", async () => {
   render(await AddDriverPage());
   fireEvent.change(screen.getByLabelText("Full name"), { target: { value: "Ada Obi" } });
   fireEvent.change(screen.getByLabelText("Email"), { target: { value: "ada@example.com" } });
-  fireEvent.change(screen.getByLabelText("City"), { target: { value: "Abuja" } });
+  fireEvent.click(screen.getByRole("checkbox", { name: "Wuse II" }));
+  fireEvent.click(screen.getByRole("checkbox", { name: "Kubwa" }));
   fireEvent.click(screen.getByRole("button", { name: "Add driver" }));
   await waitFor(() => expect(mocks.push).toHaveBeenCalledWith("/admin/drivers/d9"));
   expect(mocks.toast).toHaveBeenCalledWith("Application link sent to ada@example.com");
   const sent = mocks.add.mock.calls[0]![0] as FormData;
   expect(sent.get("email")).toBe("ada@example.com");
-  expect(sent.get("service_city")).toBe("Abuja");
+  expect(sent.getAll("usual_areas")).toEqual(["kubwa", "wuse_ii"]);
 });
 
 it("shows a refusal in the form and stays", async () => {

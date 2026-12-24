@@ -162,12 +162,13 @@ def applicant_population(q: str | None = None) -> Any:
                 func.coalesce(User.phone, model.phone) if model is DriverApplication else User.phone
             ).label("phone"),
             (model.email if model is DriverApplication else User.email).label("email"),
-            model.service_city,
+            DriverProfile.usual_areas,
             model.created_at,
         )
 
     submitted = (
         select(*columns(DriverApplication, "application", DriverApplication.id))
+        .join(DriverProfile, DriverProfile.id == DriverApplication.driver_profile_id)
         .outerjoin(User, DriverApplication.user_id == User.id)
         .where(DriverApplication.status == "pending")
     )
@@ -190,12 +191,9 @@ def applicant_population(q: str | None = None) -> Any:
                 DriverApplication.email,
                 DriverApplication.phone,
                 User.phone,
-                DriverApplication.service_city,
             )
         )
-        added = added.where(
-            operator_search(q, User.full_name, User.email, User.phone, DriverProfile.service_city)
-        )
+        added = added.where(operator_search(q, User.full_name, User.email, User.phone))
     return union_all(submitted, added)
 
 

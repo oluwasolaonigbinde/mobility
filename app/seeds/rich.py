@@ -233,7 +233,7 @@ async def _upsert_driver(session: AsyncSession, *, index: int, settings: Setting
             user_id=user.id,
             onboarding_status=onboarding_status.value,
             license_number=f"ABJ-2024-{58300 + index}",
-            service_city="Abuja",
+            usual_areas=[DRIVER_AREAS[index - 1].lower()],
             country_code="NG",
             profile_metadata=f7_metadata(service_area=DRIVER_AREAS[index - 1]),
         )
@@ -1158,7 +1158,7 @@ async def ensure_portal_people(session, *, graph, settings):
             profile = DriverProfile(
                 user_id=person.id,
                 onboarding_status="pending",
-                service_city="Abuja",
+                usual_areas=["jabi", "utako"],
                 country_code="NG",
             )
             session.add(profile)
@@ -1174,7 +1174,6 @@ async def ensure_portal_people(session, *, graph, settings):
                 status_reference_sha256=hashlib.sha256(email.encode()).hexdigest(),
                 email=email,
                 full_name=name,
-                service_city="Abuja",
                 country_code="NG",
             )
             session.add(application)
@@ -1407,7 +1406,7 @@ async def ensure_golden_contributors(session, *, graph, settings):
             profile = DriverProfile(
                 user_id=driver.id,
                 onboarding_status="active",
-                service_city="Abuja",
+                usual_areas=["garki", "wuse"],
                 country_code="NG",
             )
             session.add(profile)
@@ -2586,7 +2585,7 @@ async def ensure_reporting_contributors(
             profile = DriverProfile(
                 user_id=driver.id,
                 onboarding_status="active",
-                service_city="Abuja",
+                usual_areas=["garki", "wuse"],
                 country_code="NG",
             )
             session.add(profile)

@@ -62,7 +62,7 @@ def test_public_registration_rate_limit_is_stable_and_does_not_write(
         response = db_client.post(
             "/api/v1/auth/register-driver",
             json={
-                "service_city": "Abuja",
+                "usual_areas": ["wuse_ii"],
                 "email": "limited-driver@example.com",
                 "full_name": "Limited Driver",
             },
@@ -86,7 +86,7 @@ def test_repeated_registration_blocks_emit_one_transition_audit(
     db_client.app.dependency_overrides[get_registration_rate_limiter] = lambda: limiter
 
     payload = {
-        "service_city": "Abuja",
+        "usual_areas": ["wuse_ii"],
         "email": "audit-limited@example.com",
         "full_name": "Limited Driver",
     }
@@ -117,7 +117,7 @@ def test_registration_fails_closed_without_rate_limit_storage(
     response = db_client.post(
         "/api/v1/auth/register-driver",
         json={
-            "service_city": "Abuja",
+            "usual_areas": ["wuse_ii"],
             "email": "unavailable-driver@example.com",
             "full_name": "Unavailable Driver",
         },
@@ -141,7 +141,7 @@ def test_public_registration_creates_pending_graph_and_returns_reference(
             "email": " New.Driver@Example.com ",
             "full_name": " New Driver ",
             "phone": "+234 800 000 0000",
-            "service_city": " Lagos ",
+            "usual_areas": ["wuse_ii"],
             "country_code": "ng",
         },
     )
@@ -175,7 +175,7 @@ def test_public_registration_creates_pending_graph_and_returns_reference(
     assert user.password_hash != "new-driver-password"
     assert profile is not None
     assert profile.onboarding_status == "pending"
-    assert profile.service_city == "Lagos"
+    assert profile.usual_areas == ["wuse_ii"]
     assert profile.country_code == "NG"
     assert application is not None
     assert application.status == "pending"
@@ -216,12 +216,12 @@ def test_duplicate_normalized_email_is_generic_and_does_not_mutate_existing_user
 
     first = db_client.post(
         "/api/v1/auth/register-driver",
-        json={"service_city": "Abuja", "email": "new@example.com", "full_name": "New Driver"},
+        json={"usual_areas": ["wuse_ii"], "email": "new@example.com", "full_name": "New Driver"},
     )
     duplicate = db_client.post(
         "/api/v1/auth/register-driver",
         json={
-            "service_city": "Abuja",
+            "usual_areas": ["wuse_ii"],
             "email": " EXISTING@Example.com ",
             "full_name": "Attacker Name",
         },
@@ -263,7 +263,7 @@ def test_postgres_same_email_race_creates_one_pending_graph_and_generic_results(
     payload = DriverApplicationCreate(
         email="race-driver@example.com",
         full_name="Race Driver",
-        service_city="Lagos",
+        usual_areas=["wuse_ii"],
         country_code="NG",
     )
 
@@ -293,7 +293,7 @@ def test_postgres_same_email_race_creates_one_pending_graph_and_generic_results(
 
 def test_non_email_integrity_error_is_not_hidden_as_duplicate(db_sessionmaker):
     payload = DriverApplicationCreate(
-        service_city="Abuja",
+        usual_areas=["wuse_ii"],
         email="integrity-driver@example.com",
         full_name="Integrity Driver",
     )
@@ -338,7 +338,11 @@ def test_postgres_http_same_email_race_has_generic_responses_and_one_graph(
         return result
 
     monkeypatch.setattr(application_service, "get_user_by_email", synchronized_lookup)
-    payload = {"service_city": "Abuja", "email": "http-race@example.com", "full_name": "HTTP Race"}
+    payload = {
+        "usual_areas": ["wuse_ii"],
+        "email": "http-race@example.com",
+        "full_name": "HTTP Race",
+    }
     with ThreadPoolExecutor(max_workers=2) as executor:
         responses = list(
             executor.map(
@@ -446,7 +450,7 @@ def test_admin_queue_is_sanitized_and_requires_admin(db_client, db_sessionmaker,
             "email": "queue-driver@example.com",
             "full_name": "Queue Driver",
             "phone": "+2348000000000",
-            "service_city": "Abuja",
+            "usual_areas": ["wuse_ii"],
             "country_code": "NG",
         },
     )
@@ -488,7 +492,7 @@ def test_explicit_public_applicant_rejection_is_terminal_and_revokes_access(
     registration = db_client.post(
         "/api/v1/auth/register-driver",
         json={
-            "service_city": "Abuja",
+            "usual_areas": ["wuse_ii"],
             "email": "rejected-applicant@example.com",
             "full_name": "Rejected Applicant",
         },
@@ -540,7 +544,7 @@ def test_explicit_public_applicant_rejection_is_terminal_and_revokes_access(
     duplicate = db_client.post(
         "/api/v1/auth/register-driver",
         json={
-            "service_city": "Abuja",
+            "usual_areas": ["wuse_ii"],
             "email": application.email,
             "full_name": "Generic Duplicate",
         },
@@ -596,7 +600,7 @@ def test_onboarding_access_renewal_is_non_enumerating_and_uses_stored_recipient(
     registered = db_client.post(
         "/api/v1/auth/register-driver",
         json={
-            "service_city": "Abuja",
+            "usual_areas": ["wuse_ii"],
             "email": "renew-driver@example.com",
             "full_name": "Stored Recipient",
         },
@@ -714,7 +718,7 @@ def test_onboarding_access_renewal_obeys_rate_limit_and_terminal_denial(
         db_client.post(
             "/api/v1/auth/register-driver",
             json={
-                "service_city": "Abuja",
+                "usual_areas": ["wuse_ii"],
                 "email": "terminal-renew@example.com",
                 "full_name": "Terminal Driver",
             },

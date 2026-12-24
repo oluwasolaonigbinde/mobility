@@ -79,7 +79,7 @@ const newDriver = (values: Record<string, string> = {}) =>
     full_name: "Nneka Addtest",
     email: "Nneka@Example.com",
     phone: "",
-    service_city: "Abuja",
+    usual_areas: "wuse_ii",
     ...values,
   });
 
@@ -96,16 +96,16 @@ it("adds a driver by starting their application, in one call, landing on the dri
       full_name: "Nneka Addtest",
       email: "nneka@example.com",
       phone: null,
-      service_city: "Abuja",
+      usual_areas: ["wuse_ii"],
     },
   });
 });
 
-it("asks for a missing city before calling the server", async () => {
+it("asks for at least one area before calling the server", async () => {
   post.mockReset();
-  expect(await addDriverAction(newDriver({ service_city: " " }))).toEqual({
-    error: "Enter a city.",
-  });
+  const none = newDriver();
+  none.delete("usual_areas");
+  expect(await addDriverAction(none)).toEqual({ error: "Choose at least one area." });
   expect(post).not.toHaveBeenCalled();
 });
 

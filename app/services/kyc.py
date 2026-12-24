@@ -32,6 +32,7 @@ from app.models.user import User, UserRole, UserStatus
 from app.models.vehicle import Vehicle
 from app.services.admin_authorization import require_active_admin
 from app.services.audit import create_audit_event
+from app.services.driver_applications import REVIEW_READ_PURPOSES, require_evidence_review_open
 from app.services.payout_rule_serialization import database_clock
 
 DRIVER_NIN_FIELD = "driver_kyc.nin"
@@ -730,6 +731,8 @@ async def reveal_driver_nin(
                 "Evidence changed. Reopen the current application before reviewing.",
                 status.HTTP_409_CONFLICT,
             )
+    if purpose in REVIEW_READ_PURPOSES:
+        await require_evidence_review_open(session, submission.driver_profile_id)
     require_submission_payload(submission)
     profile = await session.get(DriverProfile, submission.driver_profile_id)
     if profile is None:  # pragma: no cover

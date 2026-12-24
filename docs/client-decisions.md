@@ -615,9 +615,13 @@ advertiser or campaign information. Screens belong to Worker B.
 
 ### Matching, offers and activity
 
-**Agreed, not built yet (client, 23 December 2026; D224):** drivers are
-matched to campaigns in the areas where they usually drive, with no trial
-period ([REQ-405](requests.md)).
+**Where drivers usually drive (client, 23 December 2026; D224, D229,
+REQ-405):** Drivers tick the Abuja districts they usually drive in. When staff
+look for cars, drivers who usually drive within about 2 km of the campaign's
+areas are listed first, then the others; staff can also list one district. It
+only orders the list: any eligible driver can still be offered the job, and pay
+does not change. A driver with no districts cannot be offered a job. No trial
+period. Previously drivers typed a city.
 
 **Driver current job (owner, 27–29 October 2026, REQ-261):** Two live jobs
 show "Two jobs are live on your account. Please contact support so we can fix
@@ -659,9 +663,15 @@ waiting list and that pay starts only once a campaign is running on their car.
 Previously the year was optional and cars from 1980 were allowed.
 Built in `91b5b5ea`.
 
-**Agreed, not built yet (client, 23 December 2026; D224):** every
-question and document, the car included, comes before acceptance; renewals and
-weekly photos continue ([REQ-405](requests.md)). Fleet owners can join with several cars
+**Everything at once (client, 23 December 2026; D224, D229, REQ-405):** An
+applicant sends their ID, bank details and car in one sitting, before staff
+check anything. Staff see an application only when it is complete, and can check
+its parts in any order. The applicant hears nothing when one part passes; if a
+part needs a change, one email gives the reason and a link to send it again.
+Renewals and weekly photos are unchanged. Previously the car could be sent only
+after the ID and bank details were approved.
+
+**Agreed, not built yet (client, 23 December 2026; D224):** Fleet owners can join with several cars
 and drivers, and the owner is paid ([REQ-409](requests.md), reversing Q23). A driver earns
 a free car painting after 12 completed campaigns ([REQ-410](requests.md)). Cardvert owns,
 fits and repairs the wraps.
@@ -724,10 +734,11 @@ uses a local vehicle illustration; scoped real artwork follows in Phase 2.
 
 Application emails use a 24-hour continuation link to the current details/car
 step, replacing the pasted code. Expiry, revocation, current approval and
-application ownership remain authoritative (D94, REQ-192). The link also tells
-the applicant whether that step is needed, in review or needs changes, with a
-plain reason when changes are needed (REQ-195). When a new link is sent, only
-the newest one works (D131, REQ-233).
+application ownership remain authoritative (D94, REQ-192). The link opens the
+part to send next, the part that needs a change with a plain reason (REQ-195),
+or a note that the application is being checked. When a new link is sent, only
+the newest one works (D131, REQ-233); an email asking for a change carries the
+link the applicant already has, valid again for 24 hours (D229).
 Apply is always open: there is no deployment switch, and the existing rate
 limits still apply (REQ-208). An approved driver's account set-up link works
 once, for 24 hours (D106).

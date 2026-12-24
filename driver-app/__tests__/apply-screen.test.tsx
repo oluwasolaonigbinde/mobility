@@ -13,13 +13,17 @@ jest.mock("../src/screens/apply/ApplicationForms", () => {
 });
 jest.mock("../src/screens/apply/PersonPayeeForm", () => {
   const { Text } = jest.requireActual<typeof import("react-native")>("react-native");
-  return { PersonPayeeForm: ({ accessToken }: { accessToken: string }) => <Text>Details form {accessToken}</Text> };
+  return {
+    PersonPayeeForm: ({ accessToken, onSent }: { accessToken: string; onSent: () => void }) => (
+      <Text onPress={onSent}>Details form {accessToken}</Text>
+    ),
+  };
 });
 jest.mock("../src/screens/apply/VehicleForm", () => {
   const { Text } = jest.requireActual<typeof import("react-native")>("react-native");
   return {
-    VehicleForm: ({ accessToken, cars }: { accessToken: string; cars: unknown[] }) => (
-      <Text>
+    VehicleForm: ({ accessToken, cars, onSent }: { accessToken: string; cars: unknown[]; onSent: () => void }) => (
+      <Text onPress={onSent}>
         Car form {accessToken} {cars.length}
       </Text>
     ),
@@ -45,7 +49,6 @@ import { SITE, clipboard, publicApi, renderScreen, resetHooks, setSession } from
 const later = () => new Date(Date.now() + 3_600_000).toISOString();
 const continuation = (patch: Record<string, unknown> = {}) => ({
   step: "details",
-  state: "details_needed",
   changes_reason: null,
   expires_at: later(),
   ...patch,
@@ -118,7 +121,7 @@ describe("Application journey (website application-journey.tsx)", () => {
   it("loads the applicant's cars for the car step", async () => {
     publicApi.POST.mockImplementation(async (path: string) =>
       path === CONTINUE
-        ? { data: continuation({ step: "car", state: "car_needed" }) }
+        ? { data: continuation({ step: "car" }) }
         : { data: { items: [{ vehicle_id: "car", plate_number: "ABC123", status: "submitted" }] } },
     );
     await open("car");
@@ -129,22 +132,63 @@ describe("Application journey (website application-journey.tsx)", () => {
     expect(publicApi.POST.mock.calls[1]![1].body).toEqual({ application_access_token: "private-capability" });
   });
 
-  it.each([
-    ["details", "details_in_review", "We’re checking your details"],
-    ["car", "car_in_review", "We’re checking your car"],
-  ])("shows a waiting message, not a form, while the %s step is in review", async (step, state, heading) => {
-    continueAnswer(continuation({ step, state }));
-    await open(step);
-    await paste(linkFor("waiting", step));
-    expect(await screen.findByRole("header", { name: heading })).toBeTruthy();
-    expect(screen.getByText("We’ll email you when we’ve finished.")).toBeTruthy();
+  it("shows one waiting message, not a form, while the whole application is in review", async () => {
+    continueAnswer(continuation({ step: "review" }));
+    await open("review");
+    await paste(linkFor("waiting", "review"));
+    expect(await screen.findByRole("header", { name: "We’re checking your application" })).toBeTruthy();
+    expect(screen.getByRole("status")).toHaveTextContent("We’ll email you when we’ve finished.");
     expect(screen.queryByText(/Details form|Car form/)).toBeNull();
     expect(publicApi.POST).toHaveBeenCalledTimes(1);
   });
 
+  /** Answers each continuation in turn, and records the link every request carried. */
+  function answers(...steps: Record<string, unknown>[]) {
+    const tokens: string[] = [];
+    publicApi.POST.mockImplementation(
+      async (path: string, init: { body: { application_access_token: string } }) => {
+        tokens.push(init.body.application_access_token);
+        return { data: path === CONTINUE ? continuation(steps.shift()) : { items: [] } };
+      },
+    );
+    return tokens;
+  }
+
+  it("goes from Details to Car to the check in one sitting, on the same link", async () => {
+    const tokens = answers({ step: "details" }, { step: "car" }, { step: "review" });
+    await open();
+    await paste(linkFor("one-link"));
+    await fireEvent.press(await screen.findByText("Details form one-link"));
+    await fireEvent.press(await screen.findByText("Car form one-link 0"));
+    expect(await screen.findByRole("header", { name: "We’re checking your application" })).toBeTruthy();
+    expect(new Set(tokens)).toEqual(new Set(["one-link"]));
+  });
+
+  it.each([
+    ["details", "Details form both", "car", "Car form both 0"],
+    ["car", "Car form both 0", "details", "Details form both"],
+  ])(
+    "goes from a corrected %s part straight to the other part that needs a change",
+    async (first, firstForm, second, secondForm) => {
+      answers(
+        { step: first, changes_reason: "Fix the first." },
+        { step: second, changes_reason: "Fix the second." },
+        { step: "review" },
+      );
+      await open();
+      await paste(linkFor("both"));
+      expect(await screen.findByText("Fix the first.")).toBeTruthy();
+      await fireEvent.press(screen.getByText(firstForm));
+      expect(await screen.findByText("Fix the second.")).toBeTruthy();
+      expect(screen.queryByText("Fix the first.")).toBeNull();
+      await fireEvent.press(screen.getByText(secondForm));
+      expect(await screen.findByRole("header", { name: "We’re checking your application" })).toBeTruthy();
+    },
+  );
+
   it("shows the reviewer's reason as given above the form when changes are needed", async () => {
     const reason = "Your ID details do not match. Please check them.";
-    continueAnswer(continuation({ step: "car", state: "car_changes_needed", changes_reason: reason }));
+    continueAnswer(continuation({ step: "car", changes_reason: reason }));
     await open("car");
     await paste(linkFor("fix-it", "car"));
     expect(await screen.findByText("Car form fix-it 0")).toBeTruthy();
@@ -152,8 +196,8 @@ describe("Application journey (website application-journey.tsx)", () => {
     expect(screen.getByText(reason)).toBeTruthy();
   });
 
-  it("treats a state that does not match its step as an unavailable link", async () => {
-    continueAnswer(continuation({ step: "details", state: "car_needed" }));
+  it("treats a step it does not know as an unavailable link", async () => {
+    continueAnswer(continuation({ step: "approved" }));
     await open("details");
     await paste(linkFor("odd"));
     expect(await screen.findByRole("alert")).toBeTruthy();
@@ -177,7 +221,7 @@ describe("Application journey (website application-journey.tsx)", () => {
     },
   );
 
-  it.each(["details", "car"])(
+  it.each(["details", "car", "review"])(
     "asks for a new link, without an error or request, when a review email opens the %s step",
     async (step) => {
       await open(step);

@@ -3,24 +3,30 @@ import { useEffect, useRef, useState } from "react";
 import { Steps } from "@/components/ui/steps";
 import { Panel } from "@/components/ui/panel";
 import { takeApplicationLink } from "@/lib/apply/application-link";
-import { validContinuation } from "@/lib/apply/continuation";
-import type { ApplicationContinuation } from "@/lib/api/audit-batch2";
+import {
+  APPLICATION_REVIEW_COPY,
+  isApplicationStep,
+  validContinuation,
+  type ApplicationContinuation,
+} from "@/lib/apply/continuation";
 import { DriverApplicationForms, NewCodePanel } from "./application-forms";
 import { PersonPayeeForm } from "./person-payee-form";
 import { VehicleForm } from "./vehicle-form";
 
 export type ApplicationCar = { vehicle_id: string; plate_number: string; status: string };
-type Continuation = Pick<ApplicationContinuation, "step" | "state" | "changes_reason"> & {
+type Continuation = Pick<ApplicationContinuation, "step" | "changes_reason"> & {
   token: string;
   cars: ApplicationCar[];
   generation: number;
 };
 export function ApplicationJourney({ requestedStep }: { requestedStep?: string }) {
   const [current, setCurrent] = useState<Continuation>();
-  const [checking, setChecking] = useState(requestedStep === "details" || requestedStep === "car");
+  const [checking, setChecking] = useState(isApplicationStep(requestedStep));
   const [failed, setFailed] = useState(false);
   const [linkNeeded, setLinkNeeded] = useState(false);
   const link = useRef<ReturnType<typeof takeApplicationLink>>(null);
+  /** Asks the server for the next step with the link already in use. */
+  const reload = useRef(() => {});
   const generation = useRef(0);
   useEffect(() => {
     const activeGeneration = generation;
@@ -39,7 +45,7 @@ export function ApplicationJourney({ requestedStep }: { requestedStep?: string }
         setChecking(false);
         setFailed(invalid);
         // A missing link can be replaced through the same mailbox recovery flow.
-        setLinkNeeded(!invalid && (requestedStep === "details" || requestedStep === "car"));
+        setLinkNeeded(!invalid && isApplicationStep(requestedStep));
         return;
       }
       controller = new AbortController();
@@ -59,7 +65,7 @@ export function ApplicationJourney({ requestedStep }: { requestedStep?: string }
         const data = validContinuation(await response.json());
         if (!data) throw new Error("unavailable");
         let cars: ApplicationCar[] = [];
-        if (data.state === "car_needed" || data.state === "car_changes_needed") {
+        if (data.step === "car") {
           const carResponse = await fetch("/api/apply/onboarding/vehicles", {
             method: "POST",
             headers: { "content-type": "application/json" },
@@ -77,7 +83,6 @@ export function ApplicationJourney({ requestedStep }: { requestedStep?: string }
         setCurrent({
           token,
           step: data.step,
-          state: data.state,
           changes_reason: data.changes_reason,
           cars,
           generation: selected,
@@ -97,6 +102,7 @@ export function ApplicationJourney({ requestedStep }: { requestedStep?: string }
         setFailed(true);
       }
     }
+    reload.current = () => void continueLink();
     void continueLink();
     const hashChanged = () => {
       void continueLink(true);
@@ -141,14 +147,12 @@ export function ApplicationJourney({ requestedStep }: { requestedStep?: string }
           <p role="status">Opening your application…</p>
         </Panel>
       ) : current ? (
-        current.state.endsWith("_in_review") ? (
+        current.step === "review" ? (
           <Panel className="mt-5 p-6">
-            <h2 className="font-display text-xl font-semibold">
-              {current.step === "details"
-                ? "We’re checking your details"
-                : "We’re checking your car"}
-            </h2>
-            <p className="text-ink mt-2 text-base">We’ll email you when we’ve finished.</p>
+            <h2 className="font-display text-xl font-semibold">{APPLICATION_REVIEW_COPY.title}</h2>
+            <p role="status" className="text-ink mt-2 text-base">
+              {APPLICATION_REVIEW_COPY.body}
+            </p>
           </Panel>
         ) : (
           <>
@@ -159,12 +163,17 @@ export function ApplicationJourney({ requestedStep }: { requestedStep?: string }
               </Panel>
             ) : null}
             {current.step === "details" ? (
-              <PersonPayeeForm key={current.generation} accessToken={current.token} />
+              <PersonPayeeForm
+                key={current.generation}
+                accessToken={current.token}
+                onSent={() => reload.current()}
+              />
             ) : (
               <VehicleForm
                 key={current.generation}
                 accessToken={current.token}
                 cars={current.cars}
+                onSent={() => reload.current()}
               />
             )}
           </>

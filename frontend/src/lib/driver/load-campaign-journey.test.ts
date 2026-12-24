@@ -25,7 +25,7 @@ const COUNTS = {
 function installReadyResponses() {
   mocks.get.mockImplementation(async (path: string) => {
     if (path === "/api/v1/driver/profile") {
-      return { data: { onboarding_status: "active", work_blocks: [] } };
+      return { data: { onboarding_status: "active", usual_areas: ["wuse_ii"], work_blocks: [] } };
     }
     if (path === "/api/v1/driver/current-job") {
       return {
@@ -254,7 +254,13 @@ describe("loadDriverCampaignJourney", () => {
     const ready = mocks.get.getMockImplementation();
     mocks.get.mockImplementation(async (path: string, options?: Record<string, unknown>) => {
       if (path === "/api/v1/driver/profile")
-        return { data: { onboarding_status: "active", work_blocks: ["licence_expired"] } };
+        return {
+          data: {
+            onboarding_status: "active",
+            usual_areas: ["wuse_ii"],
+            work_blocks: ["licence_expired"],
+          },
+        };
       return ready?.(path, options);
     });
 

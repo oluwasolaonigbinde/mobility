@@ -344,7 +344,7 @@ def test_driver_onboarding_email_is_not_delivered_after_terminal_application(
             submission = await submit_driver_application(
                 session,
                 DriverApplicationCreate(
-                    service_city="Abuja",
+                    usual_areas=["wuse_ii"],
                     email=f"terminal-email-{terminal_status.value}@example.test",
                     full_name="Terminal Email Applicant",
                 ),
@@ -1215,15 +1215,15 @@ def test_review_link_rechecks_never_send_another_persons_authority(
         expires_at=datetime.now(UTC) + timedelta(days=1),
     )
     notice, session, adapter, maker = claimed_delivery(
-        "driver_id_approved",
+        "driver_id_rejected",
         {"driver_application_access_id": str(uuid4())},
         {User: user, DriverApplicationAccessToken: access, DriverApplication: application},
     )
     notice.recipient_user_id = user.id
     context = {
-        "action_path": "/apply?step=car",
-        "title": "Driver details approved",
-        "body": "Your details are approved. Continue with your car documents.",
+        "action_path": "/apply?step=details",
+        "title": "Your details need changes",
+        "body": "Your details need changes. Open your application to continue.",
     }
     monkeypatch.setattr(
         driver_review_notifications,
@@ -1260,7 +1260,7 @@ def test_review_link_rechecks_never_send_another_persons_authority(
         assert notice.last_error_code == expected and notice.status == "failed"
     else:
         assert result == "sent" and len(adapter.messages) == 1
-        assert "/apply?step=car" in adapter.messages[0].text_body
+        assert "/apply?step=details" in adapter.messages[0].text_body
         assert "secret-link-token" not in adapter.messages[0].text_body
         assert "secret-link-token" not in adapter.messages[0].html_body
     session.commit.assert_awaited_once()

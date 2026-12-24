@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { PersonPayeeForm } from "./person-payee-form";
@@ -56,7 +56,8 @@ describe("PersonPayeeForm", () => {
   });
 
   it("uploads two private files and records consent, waits for clean scans and never echoes identity", async () => {
-    render(<PersonPayeeForm accessToken={ACCESS_TOKEN} />);
+    const onSent = vi.fn();
+    render(<PersonPayeeForm accessToken={ACCESS_TOKEN} onSent={onSent} />);
     expect(screen.queryByLabelText("Signed agreement")).not.toBeInTheDocument();
     expect(screen.queryByLabelText("Code from your email")).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Read the full agreement" })).toHaveAttribute(
@@ -89,11 +90,8 @@ describe("PersonPayeeForm", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Send my details" }));
 
-    expect(await screen.findByRole("status")).toHaveTextContent(
-      "Terrax Media will check your details. We’ll email you when it’s time to add your car.",
-    );
-    expect(screen.getByRole("heading", { name: "Details sent" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Send my details" })).toBeNull();
+    await waitFor(() => expect(onSent).toHaveBeenCalledTimes(1));
+    expect(screen.queryByText(/email you when/)).toBeNull();
     expect(screen.queryByText(/\*{7}8901/)).not.toBeInTheDocument();
     expect(screen.queryByText("12345678901")).not.toBeInTheDocument();
     expect(screen.queryByText("0123456789")).not.toBeInTheDocument();

@@ -33,9 +33,8 @@ describe("offerJobAction", () => {
       creative_id: id,
       expires_at: expiry,
       name: "Ada Obi",
-      recommendation_service_city: "Lagos",
       recommendation_vehicle_type: "car",
-      recommendation_matching_version: "matching_v1",
+      recommendation_matching_version: "matching_v2",
       recommendation_fingerprint: "a".repeat(64),
     });
   }
@@ -57,9 +56,8 @@ describe("offerJobAction", () => {
         creative_id: id,
         expires_at: "2026-11-18T23:00:00.000Z",
         recommendation_context: {
-          service_city: "Lagos",
           vehicle_type: "car",
-          matching_version: "matching_v1",
+          matching_version: "matching_v2",
           fingerprint: "a".repeat(64),
         },
       },

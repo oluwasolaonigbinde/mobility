@@ -59,7 +59,7 @@ export const DRIVER_STAGES = [
 /**
  * A driver's step bar: each stage done, current or later.
  * `stage` is the server's driver stage; `bankChecked` says Finance has checked the account;
- * `submitted` is false while the driver has not yet sent their details.
+ * `submitted` is false while the driver has not yet sent everything we ask for.
  */
 export function driverStops(
   stage: string,

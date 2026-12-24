@@ -24,13 +24,21 @@ const EMPTY = { plate_number: "", year: "", make: "", model: "", color: "" };
  * The website's `app/apply/vehicle-form.tsx`: which car (when the applicant has some),
  * its details and three files, sent with the application token. Choosing another car
  * drops the uploads made for the last one, as on the website; a camera photo already
- * deleted after its upload is then chosen again.
+ * deleted after its upload is then chosen again. `onSent` runs once the server has the
+ * car; the journey then shows the next step.
  */
-export function VehicleForm({ accessToken, cars }: { accessToken: string; cars: ApplicationCar[] }) {
+export function VehicleForm({
+  accessToken,
+  cars,
+  onSent,
+}: {
+  accessToken: string;
+  cars: ApplicationCar[];
+  onSent: () => void;
+}) {
   const { publicApi } = useApiClients();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string>();
-  const [result, setResult] = useState<unknown>();
   const [details, setDetails] = useState(EMPTY);
   // undefined: no car chosen yet; "": "A different car".
   const [vehicleId, setVehicleId] = useState<string | undefined>(
@@ -54,7 +62,6 @@ export function VehicleForm({ accessToken, cars }: { accessToken: string; cars: 
     }
     generation.current += 1;
     submissionRequestId.current = expoRandom.randomUUID();
-    setResult(undefined);
   }
   function fileChanged(key: FileKey, document: PickedDocument | undefined) {
     fileUploads.remove(key);
@@ -74,7 +81,6 @@ export function VehicleForm({ accessToken, cars }: { accessToken: string; cars: 
     const isCurrent = () => active() && selectedGeneration === generation.current;
     setPending(true);
     setError(undefined);
-    setResult(undefined);
     const track = uploads.tracker(isCurrent);
     const deps = { api: publicApi, storageFetch, fileBody: photoFileBody, sha256: sha256File };
     await chosen.sending(async () => {
@@ -104,7 +110,7 @@ export function VehicleForm({ accessToken, cars }: { accessToken: string; cars: 
         ]);
         if (!isCurrent()) return;
         chosen.discardUploaded();
-        const nextResult = await sendVehicle(publicApi, {
+        await sendVehicle(publicApi, {
           application_access_token: accessToken,
           client_request_id: submissionRequestId.current,
           vehicle_id: (vehicleId ?? "").trim() || null,
@@ -120,11 +126,9 @@ export function VehicleForm({ accessToken, cars }: { accessToken: string; cars: 
           vehicle_photo_file_id: photoId,
         });
         if (!isCurrent()) return;
-        setResult(nextResult);
         chosen.clear();
-        submissionRequestId.current = expoRandom.randomUUID();
-        setPending(false);
         fileUploads.clear();
+        onSent();
       } catch (caught) {
         if (!isCurrent()) return;
         setError(caught instanceof Error ? caught.message : "Something went wrong. Please try again.");
@@ -137,15 +141,6 @@ export function VehicleForm({ accessToken, cars }: { accessToken: string; cars: 
     });
   }
 
-  if (result)
-    return (
-      <Panel style={styles.panel}>
-        <AppText variant="h1">Car details sent</AppText>
-        <AppText role="status" variant="muted" style={styles.sent}>
-          Terrax Media will check your car and email you about the next step.
-        </AppText>
-      </Panel>
-    );
   return (
     <Panel style={styles.panel}>
       <AppText variant="h1">Your car</AppText>
@@ -244,7 +239,6 @@ export function CarChooser({
 const styles = StyleSheet.create({
   panel: { marginTop: 20, padding: 24 },
   intro: { marginTop: 8 },
-  sent: { marginTop: 12 },
   form: { marginTop: 24, gap: 16 },
   error: { ...text.sm, color: colors.coral },
   chooser: { borderWidth: 1, borderColor: colors.edge, borderRadius: radius.lg, padding: 16, gap: 4 },

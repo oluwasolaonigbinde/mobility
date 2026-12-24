@@ -293,7 +293,7 @@ const server = createServer(async (request, response) => {
       full_name: "Synthetic Driver",
       email: "synthetic-driver@example.invalid",
       license_number: "SYNTHETIC",
-      service_city: w403bSynthetic ? "Abuja" : "Lagos",
+      usual_areas: ["wuse_ii"],
       country_code: "NG",
       onboarding_status: "active",
       // D221: approvals current, so nothing blocks work.

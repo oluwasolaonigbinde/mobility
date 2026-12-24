@@ -43,6 +43,8 @@ import { addCarAction, carStatusAction, editDriverAction } from "../../fleet-act
 import { checkBankAction, driverStatusAction, resendSetupLinkAction } from "../actions";
 import { phoneCheckAction } from "../phone-verification-actions";
 import { backFallback } from "@/lib/staff/back-trail";
+import { areaNames } from "@/lib/driver/usual-areas";
+import { UsualAreasField } from "@/components/driver/usual-areas-field";
 
 type Driver = components["schemas"]["AdminDriverProfileRead"];
 type Documents = components["schemas"]["AdminDriverDocumentsRead"];
@@ -177,9 +179,10 @@ export default async function DriverPage({
   ]);
 
   const person = documents?.person_payee;
-  // The same tests as Compliance's queues: neither holds a driver who was not approved, and
-  // a person waits there only once Finance has checked the bank account.
-  const reviewable = driver.onboarding_status !== "rejected";
+  // The same tests as the staff queues: none holds a driver who was not approved or a first
+  // application that is not all in yet, and a person waits for Compliance only once Finance
+  // has checked the bank account.
+  const reviewable = driver.onboarding_status !== "rejected" && documents?.review_open === true;
   const pendingCar = reviewable
     ? documents?.vehicles?.find((stage) => stage.status === "pending_review" && stage.vehicle_id)
     : undefined;
@@ -199,7 +202,9 @@ export default async function DriverPage({
     personPending,
     onJob: driver.stage === "on_a_job",
     carPending: Boolean(pendingCar),
-    bankUnchecked: Boolean(person?.bank_account_version_id && !person.bank_account_verified),
+    bankUnchecked: Boolean(
+      reviewable && person?.bank_account_version_id && !person.bank_account_verified,
+    ),
     setupLinkOpen: Boolean(
       driver.application_id && driver.account_setup && driver.account_setup.state !== "used",
     ),
@@ -274,14 +279,7 @@ export default async function DriverPage({
       hidden: { driver_profile_id: driverId },
       children: (
         <>
-          <DialogField label="City">
-            <input
-              name="service_city"
-              required
-              maxLength={128}
-              defaultValue={driver.service_city ?? ""}
-            />
-          </DialogField>
+          <UsualAreasField staff chosen={driver.usual_areas} />
           <div className="staff-two">
             <DialogField label="Country code">
               <input name="country_code" maxLength={2} defaultValue={driver.country_code ?? ""} />
@@ -312,6 +310,14 @@ export default async function DriverPage({
       tone: "danger",
       action: driverStatusAction,
       hidden: { driver_id: driverId, status: "suspended", name },
+    },
+    turn_down: {
+      label: "Don't approve",
+      title: `Don't approve ${name}?`,
+      confirmLabel: "Don't approve",
+      tone: "danger",
+      action: driverStatusAction,
+      hidden: { driver_id: driverId, status: "rejected", name },
     },
     restore: {
       label: "Restore driver",
@@ -368,6 +374,7 @@ export default async function DriverPage({
   const stage = DRIVER_STAGE_WORDS[driver.stage] ? driver.stage : "other";
   const onRoute = driver.stage !== "suspended" && driver.stage !== "not_approved";
   const renewal = driver.stage === "needs_renewal" ? workBlockNote(driver.work_blocks) : null;
+  const unfinished = driver.stage === "applied" && documents?.review_open === false;
 
   return (
     <>
@@ -376,14 +383,18 @@ export default async function DriverPage({
         title={name}
         // The progress line shows the stage; the chip only for a state off that line.
         status={
-          onRoute && driver.stage !== "other" && driver.stage !== "needs_renewal" ? undefined : (
+          unfinished ? (
+            <span className="staff-sub">The driver has not sent everything yet</span>
+          ) : onRoute &&
+            driver.stage !== "other" &&
+            driver.stage !== "needs_renewal" ? undefined : (
             <>
               <Chip tone={DRIVER_STAGE_TONES[stage]}>{DRIVER_STAGE_WORDS[stage]}</Chip>
               {renewal ? <span className="staff-sub">{renewal}</span> : null}
             </>
           )
         }
-        sub={[driver.service_city, driver.phone].filter(Boolean).join(" · ") || undefined}
+        sub={driver.phone ?? undefined}
         primary={
           primaryControl || moreItems.length ? (
             <>
@@ -411,7 +422,8 @@ export default async function DriverPage({
               driver.stage,
               Boolean(documents?.person_payee.bank_account_verified),
               undefined,
-              !documents || Boolean(documents.person_payee.submission_id),
+              !documents ||
+                (documents.review_open && Boolean(documents.person_payee.submission_id)),
             )}
           />
         ) : null}
@@ -529,7 +541,7 @@ async function Overview({
   const items: { label: string; value: ReactNode }[] = [
     { label: "Phone", value: driver.phone },
     { label: "Email", value: <span className="break-all">{driver.email}</span> },
-    { label: "City", value: driver.service_city },
+    { label: "Usual areas", value: areaNames(driver.usual_areas) || undefined },
     { label: "Licence number", value: driver.license_number },
     { label: "Login", value: login },
     {

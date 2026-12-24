@@ -20,7 +20,8 @@ from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import create_async_engine
 from sqlalchemy.pool import NullPool
 from test_driver_vehicle_approval import (
-    _approved_applicant,
+    _applicant_with_details,
+    _approve_details,
     _review_files,
     _seed_vehicle_files,
     _vehicle_payload,
@@ -59,7 +60,7 @@ async def _seed_application(sessionmaker, settings, *, suffix: str):
         submission = await submit_driver_application(
             session,
             DriverApplicationCreate(
-                service_city="Abuja",
+                usual_areas=["wuse_ii"],
                 email=f"r32-{suffix}@example.test",
                 full_name="R32 Applicant",
             ),
@@ -129,7 +130,6 @@ async def _assert_terminal_evidence(
     *,
     application_id,
     terminal_status,
-    expected_access_count=1,
 ) -> None:
     async with sessionmaker() as session:
         application = await session.get(DriverApplication, application_id)
@@ -141,7 +141,7 @@ async def _assert_terminal_evidence(
                     DriverApplicationAccessToken.application_id == application_id
                 )
             )
-            == expected_access_count
+            == 1
         )
         assert (
             await session.scalar(
@@ -240,7 +240,7 @@ def test_r32_full_approval_entry_point_fences_racing_authority(
     monkeypatch,
     operation,
 ) -> None:
-    token, application, admin = _approved_applicant(
+    token, application, admin = _applicant_with_details(
         postgis_db_client,
         postgis_db_sessionmaker,
         settings,
@@ -256,6 +256,9 @@ def test_r32_full_approval_entry_point_fences_racing_authority(
         json=_vehicle_payload(token, files),
     )
     assert submitted.status_code == 201
+    _approve_details(
+        postgis_db_client, postgis_db_sessionmaker, application=application, admin=admin
+    )
     _review_files(
         postgis_db_client,
         postgis_db_sessionmaker,
@@ -335,7 +338,6 @@ def test_r32_full_approval_entry_point_fences_racing_authority(
             postgis_db_sessionmaker,
             application_id=application.id,
             terminal_status=DriverApplicationStatus.APPROVED,
-            expected_access_count=2,
         )
 
     asyncio.run(run())

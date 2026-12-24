@@ -205,7 +205,7 @@ def test_driver_application_history_and_detail_serialize_terminal_rows_without_w
         response = db_client.post(
             "/api/v1/auth/register-driver",
             json={
-                "service_city": "Abuja",
+                "usual_areas": ["wuse_ii"],
                 "email": f"{suffix}@example.test",
                 "full_name": f"{suffix} driver",
             },

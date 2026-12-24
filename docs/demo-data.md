@@ -226,14 +226,13 @@ This one table lists persisted names and human-written fields, including frozen 
 | `disclosure_query_decisions.reason` | privacy_floor_passed |
 | `driver_applications.email` | abdulrahman.yusuf@mail.ng<br>ayodele.bakare@mail.ng<br>nneka.umeh@mail.ng<br>suleiman.idris@mail.ng |
 | `driver_applications.full_name` | Abdulrahman Yusuf<br>Ayodele Bakare<br>Nneka Umeh<br>Suleiman Idris |
-| `driver_applications.service_city` | Abuja |
 | `driver_phone_versions.masked_phone` | 000••••0000 |
 | `driver_profiles.license_number` | ABJ-2023-49158<br>LAG-2024-58219<br>LAG-2024-58301<br>LAG-2024-58302<br>LAG-2024-58303<br>LAG-2024-58304<br>LAG-2024-58305<br>LAG-2024-58306<br>LAG-2024-58307<br>LAG-2024-58308<br>LAG-2024-58309 |
-| `driver_profiles.service_city` | Abuja |
+| `driver_profiles.usual_areas` | asokoro<br>garki, wuse<br>garki<br>gwarinpa<br>jabi<br>jabi, utako<br>kubwa<br>lugbe<br>maitama<br>utako<br>wuse<br>wuse, wuse_ii<br>wuse_ii |
 | `earnings_ledger_entries.description` | No earnings for this route<br>Trip payout |
 | `evidence_verifications.result_note` | All panels are secure and the phone number is readable.<br>Meet the driver near Wuse II market after the morning route.<br>Please check the rear panel at the Wuse office.<br>The rear panel is peeling; arrange a replacement before the next route. |
 | `exposure_scores.result_snapshot.label` | Exposure score |
-| `file_upload_intents.original_filename` | aster-vale-foods.png<br>ayodele-bakare-driver-license.png<br>ayodele-bakare-driver-photo.png<br>ayodele-bakare-insurance.png<br>ayodele-bakare-registration.png<br>ayodele-bakare-signed-agreement.png<br>ayodele-bakare-vehicle-photo.png<br>back.png<br>beryl-lane-grocers.png<br>cedar-bay-furnishings.png<br>close_up.png<br>copper-finch-bakery.png<br>dove-crescent-laundry.png<br>front.png<br>juniper-court-pharmacy.png<br>left.png<br>linden-harbour-clothing.png<br>mango-grove-interiors.png<br>marula-kitchens.png<br>nneka-umeh-driver-license.png<br>nneka-umeh-driver-photo.png<br>nneka-umeh-signed-agreement.png<br>oriole-books.png<br>right.png<br>sable-ridge-travel.png<br>suleiman-idris-driver-license.png<br>suleiman-idris-driver-photo.png<br>suleiman-idris-signed-agreement.png |
+| `file_upload_intents.original_filename` | aster-vale-foods.png<br>ayodele-bakare-driver-license.png<br>ayodele-bakare-driver-photo.png<br>ayodele-bakare-insurance.png<br>ayodele-bakare-registration.png<br>ayodele-bakare-signed-agreement.png<br>ayodele-bakare-vehicle-photo.png<br>back.png<br>beryl-lane-grocers.png<br>cedar-bay-furnishings.png<br>close_up.png<br>copper-finch-bakery.png<br>dove-crescent-laundry.png<br>front.png<br>juniper-court-pharmacy.png<br>left.png<br>linden-harbour-clothing.png<br>mango-grove-interiors.png<br>marula-kitchens.png<br>nneka-umeh-driver-license.png<br>nneka-umeh-driver-photo.png<br>nneka-umeh-insurance.png<br>nneka-umeh-registration.png<br>nneka-umeh-signed-agreement.png<br>nneka-umeh-vehicle-photo.png<br>oriole-books.png<br>right.png<br>sable-ridge-travel.png<br>suleiman-idris-driver-license.png<br>suleiman-idris-driver-photo.png<br>suleiman-idris-insurance.png<br>suleiman-idris-registration.png<br>suleiman-idris-signed-agreement.png<br>suleiman-idris-vehicle-photo.png |
 | `file_upload_intents.purpose` | creative<br>driver_kyc<br>installation_evidence<br>vehicle_evidence |
 | `fraud_flags.description` | A physical display spot check failed and requires staff review.<br>Consecutive location pings had an excessive time gap.<br>Observed speed exceeded configured threshold.<br>Poor GPS accuracy ratio exceeded configured threshold.<br>Stationary time ratio exceeded configured threshold.<br>Trip route ended close to its start after significant distance.<br>Trip route intersected an exclusion zone. |
 | `fraud_flags.resolution_note` | The car remained at the depot during the recorded trip.<br>The driver was waiting at the market entrance; the route checks out. |
@@ -259,7 +258,7 @@ This one table lists persisted names and human-written fields, including frozen 
 | `refund_settlements.reason` | Returned the full payment before printing began. |
 | `report_issuances.snapshot.metrics[].label` | Driver campaign cost<br>Modelled potential contacts<br>Verified vehicle movement |
 | `report_issuances.snapshot.metrics[].values[].label` | Active tracking time<br>Distance<br>NGN<br>Trip count<br>Value |
-| `stored_files.original_filename` | aster-vale-foods.png<br>ayodele-bakare-driver-license.png<br>ayodele-bakare-driver-photo.png<br>ayodele-bakare-insurance.png<br>ayodele-bakare-registration.png<br>ayodele-bakare-signed-agreement.png<br>ayodele-bakare-vehicle-photo.png<br>back.png<br>beryl-lane-grocers.png<br>cardvert-campaign-performance-analysis-v1.csv<br>cardvert-campaign-performance-analysis-v1.pdf<br>cedar-bay-furnishings.png<br>close_up.png<br>copper-finch-bakery.png<br>dove-crescent-laundry.png<br>front.png<br>juniper-court-pharmacy.png<br>left.png<br>linden-harbour-clothing.png<br>mango-grove-interiors.png<br>marula-kitchens.png<br>nneka-umeh-driver-license.png<br>nneka-umeh-driver-photo.png<br>nneka-umeh-signed-agreement.png<br>oriole-books.png<br>right.png<br>sable-ridge-travel.png<br>suleiman-idris-driver-license.png<br>suleiman-idris-driver-photo.png<br>suleiman-idris-signed-agreement.png |
+| `stored_files.original_filename` | aster-vale-foods.png<br>ayodele-bakare-driver-license.png<br>ayodele-bakare-driver-photo.png<br>ayodele-bakare-insurance.png<br>ayodele-bakare-registration.png<br>ayodele-bakare-signed-agreement.png<br>ayodele-bakare-vehicle-photo.png<br>back.png<br>beryl-lane-grocers.png<br>cardvert-campaign-performance-analysis-v1.csv<br>cardvert-campaign-performance-analysis-v1.pdf<br>cedar-bay-furnishings.png<br>close_up.png<br>copper-finch-bakery.png<br>dove-crescent-laundry.png<br>front.png<br>juniper-court-pharmacy.png<br>left.png<br>linden-harbour-clothing.png<br>mango-grove-interiors.png<br>marula-kitchens.png<br>nneka-umeh-driver-license.png<br>nneka-umeh-driver-photo.png<br>nneka-umeh-insurance.png<br>nneka-umeh-registration.png<br>nneka-umeh-signed-agreement.png<br>nneka-umeh-vehicle-photo.png<br>oriole-books.png<br>right.png<br>sable-ridge-travel.png<br>suleiman-idris-driver-license.png<br>suleiman-idris-driver-photo.png<br>suleiman-idris-insurance.png<br>suleiman-idris-registration.png<br>suleiman-idris-signed-agreement.png<br>suleiman-idris-vehicle-photo.png |
 | `stored_files.purpose` | creative<br>driver_kyc<br>installation_evidence<br>report_export<br>vehicle_evidence |
 | `traffic_density_profiles.description` | Weekday traffic around Abuja offices and markets.<br>Weekday traffic around Wuse and Garki offices.<br>Weekend traffic around Abuja shopping streets. |
 | `traffic_density_profiles.name` | Abuja office traffic<br>Abuja weekday traffic<br>Abuja weekend traffic |
@@ -270,7 +269,7 @@ This one table lists persisted names and human-written fields, including frozen 
 | `vehicles.color` | Black<br>Blue<br>Grey<br>Red<br>Silver<br>White |
 | `vehicles.make` | Honda<br>Hyundai<br>Kia<br>Nissan<br>Suzuki<br>Toyota |
 | `vehicles.model` | Accord<br>Camry<br>Civic<br>Corolla<br>Elantra<br>Every<br>Rio<br>Sienna<br>Urvan |
-| `vehicles.plate_number` | ABC-926-KL<br>ABJ-219-XY<br>ABJ-347-JM<br>ABJ-482-KD<br>ABJ-603-MR<br>ABJ-715-FM<br>ABJ-763-RS<br>BWR-315-HG<br>BWR-528-HP<br>BWR-681-WZ<br>GWA-204-NP<br>GWA-592-TV<br>GWA-824-CN<br>KUJ-637-BD<br>KUJ-916-NB<br>KWL-458-PQ |
+| `vehicles.plate_number` | ABC-926-KL<br>ABJ-219-XY<br>ABJ-347-JM<br>ABJ-482-KD<br>ABJ-603-MR<br>ABJ-604-NU<br>ABJ-605-SI<br>ABJ-715-FM<br>ABJ-763-RS<br>BWR-315-HG<br>BWR-528-HP<br>BWR-681-WZ<br>GWA-204-NP<br>GWA-592-TV<br>GWA-824-CN<br>KUJ-637-BD<br>KUJ-916-NB<br>KWL-458-PQ |
 | `whatsapp_consents.purpose` | Installation and trip updates |
 | Artwork and installation photo text | Marula Kitchens; Lunch delivered.; Good Food Brighter Days; each fictional business name above; Closer to your neighbourhood; Lagos • Abuja |
 | Applicant document artwork | Driver licence; Portrait; Vehicle advertising agreement; Vehicle registration; Insurance; Vehicle photo; each applicant's full name above; Abuja; I agree to keep the panels fitted and report any damage promptly.; Signed; ABJ-2024-58219; ABJ-603-MR; Toyota Corolla White 2020 |
@@ -304,7 +303,8 @@ No WhatsApp/SMS is sent by the application or seed.
 Abdulrahman Yusuf, Nneka Umeh, Ayodele Bakare and Suleiman Idris are applicant
 drivers whose logins are invited, not active. They have a seeded password, but
 since D162/REQ-315 (13 Nov 2026) only active users can sign in, so these four
-are refused at login. Show their applications from the admin side.
+are refused at login. Show their applications from the admin side. Abdulrahman has
+sent nothing yet; the other three sent both their details and their car.
 
 Damilola Akinwale (`LagosRoutes2026!`) has an active login, a readable
 renewal example with only the driving licence rejected as unreadable, and only

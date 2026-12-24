@@ -55,7 +55,7 @@ def test_staff_add_a_driver_by_starting_their_application(
         "email": " New.Driver@Example.com ",
         "full_name": "New Driver",
         "phone": "+2348000000000",
-        "service_city": "Lagos",
+        "usual_areas": ["wuse_ii"],
         "country_code": "NG",
     }
 
@@ -63,10 +63,10 @@ def test_staff_add_a_driver_by_starting_their_application(
 
     assert response.status_code == http_status.HTTP_201_CREATED, response.text
     data = response.json()
-    assert (data["email"], data["full_name"], data["service_city"]) == (
+    assert (data["email"], data["full_name"], data["usual_areas"]) == (
         "new.driver@example.com",
         "New Driver",
-        "Lagos",
+        ["wuse_ii"],
     )
     assert (data["onboarding_status"], data["stage"], data["login_status"]) == (
         "pending",
@@ -132,7 +132,7 @@ def test_driver_can_retrieve_and_update_own_profile(db_client, db_sessionmaker) 
         headers=headers,
         json={
             "license_number": " NEW-456 ",
-            "service_city": " Abuja ",
+            "usual_areas": ["jabi", "garki", "jabi"],
             "country_code": "ng",
         },
     )
@@ -143,7 +143,8 @@ def test_driver_can_retrieve_and_update_own_profile(db_client, db_sessionmaker) 
     assert patch_response.status_code == http_status.HTTP_200_OK
     data = patch_response.json()
     assert data["license_number"] == "NEW-456"
-    assert data["service_city"] == "Abuja"
+    # Each area once, always in one order.
+    assert data["usual_areas"] == ["garki", "jabi"]
     assert data["country_code"] == "NG"
     assert data["onboarding_status"] == "active"
     assert "password_hash" not in patch_response.text
@@ -241,7 +242,7 @@ def test_admin_can_list_and_update_driver_profiles(db_client, db_sessionmaker) -
     update_response = db_client.patch(
         f"/api/v1/admin/drivers/{profile.id}",
         headers=headers,
-        json={"service_city": "Abuja", "metadata": {"reviewed": True}},
+        json={"usual_areas": ["wuse_ii"], "metadata": {"reviewed": True}},
     )
     # No documents and no car: becoming active is refused (walk fault 1).
     refused = db_client.patch(

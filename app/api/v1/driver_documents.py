@@ -29,6 +29,7 @@ from app.schemas.driver_onboarding import (
     VehicleReviewDecisionCreate,
     VehicleStageRead,
 )
+from app.services.driver_applications import evidence_review_closed
 from app.services.driver_onboarding import (
     PersonPayeeView,
     _view_for_profile,
@@ -162,6 +163,7 @@ async def admin_documents(
         raise AppError("DRIVER_PROFILE_NOT_FOUND", "Driver profile was not found", status_code=404)
     person, vehicles = await _stages(session, driver_profile_id)
     return AdminDriverDocumentsRead(
+        review_open=not await evidence_review_closed(session, driver_profile_id),
         person_payee=_admin_person_payee_response(person),
         vehicles=[_admin_vehicle_response(stage) for stage in vehicles],
     )

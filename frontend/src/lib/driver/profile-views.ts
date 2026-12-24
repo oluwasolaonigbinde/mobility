@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { components } from "@/lib/api/schema";
+import { usualAreasSchema } from "@/lib/driver/usual-areas";
 
 /**
  * The driver Profile's labels and rules (REQ-343 stage 4), shared by the website's
@@ -94,14 +95,14 @@ export function vehicleDescription(vehicle: {
   );
 }
 
-/** The "Your details" form: licence number and city, with the country kept as saved. */
+/** The "Your details" form: licence number and usual areas, with the country kept as saved. */
 export const profileSchema = z.object({
   license_number: z
     .string()
     .trim()
     .max(64)
     .transform((v) => (v === "" ? null : v)),
-  service_city: z.string().trim().min(1, "Enter the city you drive in").max(128),
+  usual_areas: usualAreasSchema,
   country_code: z
     .string()
     .trim()

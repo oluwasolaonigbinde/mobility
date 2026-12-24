@@ -30,6 +30,7 @@ from app.models.payee import (
 from app.models.user import User, UserRole, UserStatus
 from app.services.admin_authorization import require_active_admin
 from app.services.audit import create_audit_event
+from app.services.driver_applications import REVIEW_READ_PURPOSES, require_evidence_review_open
 
 BANK_ACCOUNT_DETAILS_FIELD = "bank_account.details"
 PURPOSE_PATTERN = re.compile(r"^[a-z][a-z0-9_]{2,63}$")
@@ -311,6 +312,7 @@ async def _add_verified_bank_account_version_authorized(
     if payout_authoritative:
         await _record_payout_verification(
             session,
+            driver_profile_id=payee.subject_id,
             account_version=account_version,
             verification_hash=verification_hash,
             actor_user_id=actor_user_id,
@@ -334,10 +336,12 @@ async def _add_verified_bank_account_version_authorized(
 async def _record_payout_verification(
     session: AsyncSession,
     *,
+    driver_profile_id: UUID,
     account_version: PayeeBankAccountVersion,
     verification_hash: str,
     actor_user_id: UUID,
 ) -> tuple[PayeeBankAccountPayoutVerification, bool]:
+    """The one writer of Finance's bank check, held by the application rule."""
     existing = await session.scalar(
         select(PayeeBankAccountPayoutVerification).where(
             PayeeBankAccountPayoutVerification.bank_account_version_id == account_version.id
@@ -351,6 +355,7 @@ async def _record_payout_verification(
                 status_code=status.HTTP_409_CONFLICT,
             )
         return existing, False
+    await require_evidence_review_open(session, driver_profile_id)
     verification = PayeeBankAccountPayoutVerification(
         bank_account_version_id=account_version.id,
         verification_reference_sha256=verification_hash,
@@ -398,6 +403,7 @@ async def verify_bank_account_version_for_payout(
         raise RuntimeError("Bank-account version disappeared while locked")
     verification, created = await _record_payout_verification(
         session,
+        driver_profile_id=payee_probe.subject_id,
         account_version=account_version,
         verification_hash=verification_reference_hash(verification_reference),
         actor_user_id=actor_user_id,
@@ -612,6 +618,8 @@ async def _read_verified_bank_account_authorized(
             status_code=status.HTTP_404_NOT_FOUND,
         )
     account_version, account, payee = row
+    if purpose in REVIEW_READ_PURPOSES:
+        await require_evidence_review_open(session, payee.subject_id)
     if purpose == "person_payee_approval":
         await session.execute(select(Payee.id).where(Payee.id == payee.id).with_for_update())
         await session.execute(
@@ -725,12 +733,15 @@ async def rewrap_bank_account(
     session.add(new_version)
     await session.flush()
     if payout_verification is not None:
-        await _record_payout_verification(
-            session,
-            account_version=new_version,
-            verification_hash=payout_verification.verification_reference_sha256,
-            actor_user_id=payout_verification.verified_by_user_id,
+        # Re-encrypting carries an earlier check over; it is not a new one.
+        session.add(
+            PayeeBankAccountPayoutVerification(
+                bank_account_version_id=new_version.id,
+                verification_reference_sha256=payout_verification.verification_reference_sha256,
+                verified_by_user_id=payout_verification.verified_by_user_id,
+            )
         )
+        await session.flush()
     await create_audit_event(
         session,
         actor_user_id=actor_user_id,

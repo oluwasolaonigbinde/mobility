@@ -2,6 +2,7 @@ from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Query, Request, status
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.adapters.messaging.email import email_is_available
 from app.api.v1.dependencies import (
@@ -10,9 +11,11 @@ from app.api.v1.dependencies import (
     SettingsDependency,
     staff,
 )
+from app.core.districts import District
 from app.core.errors import AppError
 from app.core.rate_limit import login_client_ip
 from app.core.staff_access import Capability, StaffDepartment, holds
+from app.models.driver import DriverProfile
 from app.models.driver_application import DriverApplication
 from app.models.kyc import VehicleReviewReason
 from app.models.user import User, UserRole, UserStatus
@@ -431,6 +434,22 @@ async def admin_set_temporary_password(
     return AdminUserRead.model_validate(user)
 
 
+async def _application_response(
+    session: AsyncSession, application: DriverApplication
+) -> DriverApplicationAdminRead:
+    """An application with its two parts, and the areas its driver profile holds."""
+    person_payee = await application_person_payee_view(session, application=application)
+    vehicle = await application_vehicle_view(session, application=application)
+    profile = await session.get(DriverProfile, application.driver_profile_id)
+    return DriverApplicationAdminRead.model_validate(application).model_copy(
+        update={
+            "person_payee": _admin_person_payee_response(person_payee),
+            "vehicle": _admin_vehicle_response(vehicle),
+            "usual_areas": [District(area) for area in profile.usual_areas] if profile else [],
+        }
+    )
+
+
 @router.get(
     "/driver-applications",
     response_model=DriverApplicationAdminListResponse,
@@ -479,18 +498,7 @@ async def admin_list_driver_applications(
         user_id=user_id,
         driver_profile_id=driver_profile_id,
     )
-    items = []
-    for application in applications:
-        person_payee = await application_person_payee_view(session, application=application)
-        vehicle = await application_vehicle_view(session, application=application)
-        items.append(
-            DriverApplicationAdminRead.model_validate(application).model_copy(
-                update={
-                    "person_payee": _admin_person_payee_response(person_payee),
-                    "vehicle": _admin_vehicle_response(vehicle),
-                }
-            )
-        )
+    items = [await _application_response(session, application) for application in applications]
     return DriverApplicationAdminListResponse(
         items=items,
         total=total,
@@ -508,14 +516,7 @@ async def admin_get_driver_application(
     application = await session.get(DriverApplication, application_id)
     if application is None:
         raise AppError("DRIVER_APPLICATION_NOT_FOUND", "Application was not found", status_code=404)
-    person_payee = await application_person_payee_view(session, application=application)
-    vehicle = await application_vehicle_view(session, application=application)
-    return DriverApplicationAdminRead.model_validate(application).model_copy(
-        update={
-            "person_payee": _admin_person_payee_response(person_payee),
-            "vehicle": _admin_vehicle_response(vehicle),
-        }
-    )
+    return await _application_response(session, application)
 
 
 @router.post(

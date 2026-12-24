@@ -4,6 +4,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from app.core.districts import District, UsualAreas
 from app.models.driver import DriverOnboardingStatus
 from app.models.user import UserStatus
 
@@ -25,16 +26,28 @@ def normalize_optional_country_code(value: str | None) -> str | None:
     return normalized
 
 
-class DriverProfileAdminUpdate(BaseModel):
+class _UsualAreasUpdate(BaseModel):
+    """Leaving the areas out keeps them; there is no clearing them."""
+
+    usual_areas: UsualAreas | None = None
+
+    @field_validator("usual_areas")
+    @classmethod
+    def require_an_area(cls, value: list[District] | None) -> list[District]:
+        if value is None:
+            raise ValueError("Choose at least one area")
+        return value
+
+
+class DriverProfileAdminUpdate(_UsualAreasUpdate):
     model_config = ConfigDict(extra="forbid")
 
     onboarding_status: DriverOnboardingStatus | None = None
     license_number: str | None = Field(default=None, max_length=128)
-    service_city: str | None = Field(default=None, max_length=128)
     country_code: str | None = Field(default=None, min_length=2, max_length=2)
     metadata: dict[str, Any] | None = None
 
-    @field_validator("license_number", "service_city")
+    @field_validator("license_number")
     @classmethod
     def trim_optional_text(cls, value: str | None) -> str | None:
         return normalize_optional_text(value)
@@ -45,14 +58,13 @@ class DriverProfileAdminUpdate(BaseModel):
         return normalize_optional_country_code(value)
 
 
-class DriverProfileSelfUpdate(BaseModel):
+class DriverProfileSelfUpdate(_UsualAreasUpdate):
     model_config = ConfigDict(extra="forbid")
 
     license_number: str | None = Field(default=None, max_length=128)
-    service_city: str | None = Field(default=None, max_length=128)
     country_code: str | None = Field(default=None, min_length=2, max_length=2)
 
-    @field_validator("license_number", "service_city")
+    @field_validator("license_number")
     @classmethod
     def trim_optional_text(cls, value: str | None) -> str | None:
         return normalize_optional_text(value)
@@ -86,7 +98,7 @@ class DriverProfileRead(BaseModel):
     phone: str | None
     onboarding_status: DriverOnboardingStatus
     license_number: str | None
-    service_city: str | None
+    usual_areas: list[District]
     country_code: str | None
     created_at: datetime
     updated_at: datetime

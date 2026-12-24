@@ -436,7 +436,7 @@ export async function updateProfileAction(
 ): Promise<DriverActionState> {
   const parsed = profileSchema.safeParse({
     license_number: formData.get("license_number") ?? "",
-    service_city: formData.get("service_city") ?? "",
+    usual_areas: formData.getAll("usual_areas"),
     country_code: formData.get("country_code") ?? "",
   });
   if (!parsed.success) {

@@ -121,6 +121,7 @@ beforeEach(() => {
     if (path === "/api/v1/admin/drivers/{driver_profile_id}/documents")
       return {
         data: {
+          review_open: true,
           person_payee: {
             status: "pending_review",
             submission_id: "s1",

@@ -51,17 +51,14 @@ def _operator_graph(db_sessionmaker):
         name="Refusal Search Campaign",
     )
     rows = []
-    for name, plate, city in (
-        ("Chinedu Okafor", "OKA-101", "Abuja"),
-        ("Ngozi Eze", "EZE-202", "Lagos"),
-    ):
+    for name, plate in (("Chinedu Okafor", "OKA-101"), ("Ngozi Eze", "EZE-202")):
         driver = create_test_user(
             db_sessionmaker,
             email=f"{plate.lower()}@example.com",
             full_name=name,
             role=UserRole.DRIVER,
         )
-        profile = create_test_driver_profile(db_sessionmaker, user_id=driver.id, service_city=city)
+        profile = create_test_driver_profile(db_sessionmaker, user_id=driver.id)
         vehicle = create_test_vehicle(
             db_sessionmaker, driver_profile_id=profile.id, plate_number=plate
         )
@@ -88,7 +85,6 @@ def test_named_search_narrows_driver_vehicle_and_assignment_lists(db_sessionmake
                 offset=0,
                 onboarding_status=None,
                 country_code=None,
-                service_city=None,
                 q="okafor",
             )
             vehicles, vehicle_total = await list_admin_vehicles(
@@ -117,7 +113,6 @@ def test_named_search_narrows_driver_vehicle_and_assignment_lists(db_sessionmake
                 offset=0,
                 onboarding_status=None,
                 country_code=None,
-                service_city=None,
                 q="   ",
             )
             return (

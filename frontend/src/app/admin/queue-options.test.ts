@@ -24,7 +24,7 @@ describe("searchOperatorOptions", () => {
             id: DRIVER,
             full_name: "Ada",
             email: "ada@example.test",
-            service_city: "Abuja",
+            usual_areas: ["kubwa"],
             onboarding_status: "suspended",
           },
         ],
@@ -81,7 +81,7 @@ describe("searchOperatorOptions", () => {
     ]);
   });
 
-  it("lists drivers with their city and blocks drivers that are not active", async () => {
+  it("lists drivers with their usual areas and blocks drivers that are not active", async () => {
     mocks.GET.mockResolvedValue({
       data: {
         total: 2,
@@ -90,21 +90,21 @@ describe("searchOperatorOptions", () => {
             id: DRIVER,
             full_name: "Ada Active",
             email: "ada@example.test",
-            service_city: "Lagos",
+            usual_areas: ["jabi", "wuse_ii"],
             onboarding_status: "active",
           },
           {
             id: "44444444-4444-4444-8444-444444444444",
             full_name: "Pending Pat",
             email: "pat@example.test",
-            service_city: null,
+            usual_areas: [],
             onboarding_status: "pending",
           },
           {
             id: "55555555-5555-4555-8555-555555555555",
             full_name: "Renewing Ray",
             email: "ray@example.test",
-            service_city: "Abuja",
+            usual_areas: ["kubwa"],
             onboarding_status: "active",
             stage: "needs_renewal",
           },
@@ -119,19 +119,19 @@ describe("searchOperatorOptions", () => {
       {
         id: DRIVER,
         label: "Ada Active",
-        detail: "ada@example.test · Lagos",
+        detail: "ada@example.test · Jabi, Wuse II",
         unavailable: undefined,
       },
       {
         id: "44444444-4444-4444-8444-444444444444",
         label: "Pending Pat",
-        detail: "pat@example.test · No city",
+        detail: "pat@example.test · No usual areas",
         unavailable: "Driver: Applicant",
       },
       {
         id: "55555555-5555-4555-8555-555555555555",
         label: "Renewing Ray",
-        detail: "ray@example.test · Abuja",
+        detail: "ray@example.test · Kubwa",
         unavailable: "Driver: Needs renewal",
       },
     ]);

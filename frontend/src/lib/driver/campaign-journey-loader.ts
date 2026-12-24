@@ -28,7 +28,7 @@ export interface LoadedDriverCampaignJourney {
   trackerAssignment: DriverTrackerAssignment | null;
   /** Optional presentation context from the same authoritative current-job read. */
   visualAssignment: { id: string; job: ReturnType<typeof frozenJob> } | null;
-  needsServiceCity: boolean | null;
+  needsUsualAreas: boolean | null;
   currentJobError?: string;
 }
 
@@ -182,6 +182,6 @@ export async function loadCampaignJourney(api: ApiClient): Promise<LoadedDriverC
             job: frozenJob(activeAssignment.value.assignment.offer_terms),
           }
         : null,
-    needsServiceCity: profile.state === "available" ? !profile.value.service_city?.trim() : null,
+    needsUsualAreas: profile.state === "available" ? !profile.value.usual_areas.length : null,
   };
 }

@@ -255,7 +255,6 @@ def test_only_a_driver_who_is_still_applying_can_be_turned_down(db_client, db_se
                             status_reference_sha256=name[0] * 64,
                             email=user.email,
                             full_name="Reject Applicant",
-                            service_city="Abuja",
                             country_code="NG",
                         )
                     )
@@ -343,7 +342,6 @@ def test_restore_returns_an_approved_driver_to_active_and_refuses_an_applicant(
                         status_reference_sha256=value[0] * 64,
                         email=user.email,
                         full_name="Restore Applicant",
-                        service_city="Abuja",
                         country_code="NG",
                     )
                 )
@@ -1164,9 +1162,7 @@ def test_counts_lists_and_overview_agree_and_leave_out_work_waiting_elsewhere(
     assert car_jobs[str(working_car.id)] == str(working_job.id)
     assert car_jobs[str(stale_car.id)] is None
 
-    recommended = total(
-        "/campaign-assignments/recommendations", campaign_id=str(open_.id), service_city="Lagos"
-    )
+    recommended = total("/campaign-assignments/recommendations", campaign_id=str(open_.id))
     assert str(invited.id) not in {row["driver_profile_id"] for row in recommended["items"]}
     assert str(invited_car.id) not in str(recommended)
 

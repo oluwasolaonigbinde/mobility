@@ -327,7 +327,7 @@ async def upsert_driver_profile(session: AsyncSession, *, driver: User) -> Drive
             user_id=driver.id,
             onboarding_status=DriverOnboardingStatus.ACTIVE.value,
             license_number="ABJ-2024-58219",
-            service_city="Abuja",
+            usual_areas=["wuse", "wuse_ii"],
             country_code="NG",
             profile_metadata=demo_metadata(persona="demo_driver"),
         )
@@ -335,7 +335,7 @@ async def upsert_driver_profile(session: AsyncSession, *, driver: User) -> Drive
     else:
         profile.onboarding_status = DriverOnboardingStatus.ACTIVE.value
         profile.license_number = "ABJ-2024-58219"
-        profile.service_city = "Abuja"
+        profile.usual_areas = ["wuse", "wuse_ii"]
         profile.country_code = "NG"
         profile.profile_metadata = demo_metadata(persona="demo_driver")
     await session.flush()
@@ -1491,7 +1491,7 @@ async def upsert_palmpay_graph(  # noqa: C901
             user_id=driver.id,
             onboarding_status=DriverOnboardingStatus.ACTIVE.value,
             license_number="ABJ-2023-49158",
-            service_city="Abuja",
+            usual_areas=["wuse_ii"],
             country_code="NG",
             profile_metadata=demo_metadata(service_area="Wuse II"),
         )
@@ -1499,7 +1499,7 @@ async def upsert_palmpay_graph(  # noqa: C901
     else:
         profile.onboarding_status = DriverOnboardingStatus.ACTIVE.value
         profile.license_number = "ABJ-2023-49158"
-        profile.service_city = "Abuja"
+        profile.usual_areas = ["wuse_ii"]
         profile.country_code = "NG"
         profile.profile_metadata = demo_metadata(service_area="Wuse II")
     await session.flush()
