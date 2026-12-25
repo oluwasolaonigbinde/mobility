@@ -2,7 +2,7 @@
 
 import hashlib
 from copy import deepcopy
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from uuid import UUID
 from zoneinfo import ZoneInfo
@@ -162,6 +162,15 @@ def _campaign_period(production_scope: dict) -> int | None:
             status_code=status.HTTP_400_BAD_REQUEST,
         )
     return (end_date - start_date).days + 1
+
+
+def campaign_days(start_at: datetime, end_at: datetime) -> int:
+    """The Nigeria days between a campaign's dates, its last moment's day included."""
+    last_moment = _stored_aware_utc(end_at) - timedelta(microseconds=1)
+    first, last = (
+        moment.astimezone(LAGOS_TZ).date() for moment in (_stored_aware_utc(start_at), last_moment)
+    )
+    return (last - first).days + 1
 
 
 def _canonical_line_items(

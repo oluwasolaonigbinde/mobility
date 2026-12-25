@@ -53,7 +53,9 @@ export const MONEY_REFUSALS: Record<string, string> = {
   CAMPAIGN_NOT_OPEN_FOR_QUOTATION:
     "This campaign can no longer take a quotation. It has not been approved yet, or it has finished or been cancelled.",
   INVALID_GUARANTEE_DAYS:
-    "The guaranteed days can't be more than the days between the start and end dates.",
+    "The guaranteed days can't be more than the days between the start and end dates, or the campaign's own.",
+  GUARANTEE_NO_LONGER_FITS:
+    "The campaign's dates changed, so it is now shorter than the guaranteed days. Send a new quotation.",
   GUARANTEE_NOT_ALLOWED: STALE,
   INVALID_DESIGN_CHANGE_PRICE: "Enter a price above zero for printing, fitting or both.",
   DESIGN_CHANGE_CLOSED:

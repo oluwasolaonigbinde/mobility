@@ -68,7 +68,7 @@ def test_custom_quote_acceptance_freezes_exact_commercial_snapshot(db_sessionmak
                         "metadata": {"vendor_managed": True},
                     },
                 ],
-                production_scope={"vehicle_count": 10, "city": "Abuja"},
+                production_scope={"city": "Abuja"},
                 payment_class=PaymentClass.STANDARD_PREPAID,
                 payment_terms={"due": "before_production"},
                 tax_rate="0.075",
@@ -146,7 +146,7 @@ def test_only_latest_quotation_revision_can_bind_and_exact_retry_converges(
                                 "amount": amount,
                             }
                         ],
-                        production_scope={"vehicle_count": 1},
+                        production_scope={"wrap": "full"},
                         payment_class=PaymentClass.STANDARD_PREPAID,
                         payment_terms={},
                         tax_rate="0",
@@ -222,7 +222,7 @@ def test_concurrent_latest_quotation_acceptance_converges_on_postgresql(
                         "amount": "100.00",
                     }
                 ],
-                production_scope={"vehicle_count": 1},
+                production_scope={"wrap": "full"},
                 payment_class=PaymentClass.STANDARD_PREPAID,
                 payment_terms={},
                 tax_rate="0",
@@ -379,7 +379,7 @@ def test_quote_request_and_acceptance_are_tenant_safe(db_sessionmaker) -> None:
                 line_items=[
                     {"code": "M", "description": "Media", "kind": "media", "amount": "1.00"}
                 ],
-                production_scope={"vehicle_count": 1},
+                production_scope={"wrap": "full"},
                 payment_class=PaymentClass.STANDARD_PREPAID,
                 payment_terms={},
                 tax_rate="0",
@@ -440,7 +440,7 @@ def test_invalid_quotation_arithmetic_fails_closed(
                     quote_reference="BAD",
                     currency="NGN",
                     line_items=line_items,
-                    production_scope={"vehicle_count": 1},
+                    production_scope={"wrap": "full"},
                     payment_class=PaymentClass.STANDARD_PREPAID,
                     payment_terms={},
                     tax_rate=tax_rate,
@@ -478,7 +478,7 @@ def test_acceptance_method_must_match_quote_request_provenance(db_sessionmaker) 
                 line_items=[
                     {"code": "M", "description": "Media", "kind": "media", "amount": "10.00"}
                 ],
-                production_scope={"vehicle_count": 1},
+                production_scope={"wrap": "full"},
                 payment_class=PaymentClass.STANDARD_PREPAID,
                 payment_terms={},
                 tax_rate="0",
@@ -510,7 +510,7 @@ def test_acceptance_method_must_match_quote_request_provenance(db_sessionmaker) 
                 line_items=[
                     {"code": "M", "description": "Media", "kind": "media", "amount": "10.00"}
                 ],
-                production_scope={"vehicle_count": 1},
+                production_scope={"wrap": "full"},
                 payment_class=PaymentClass.STANDARD_PREPAID,
                 payment_terms={},
                 tax_rate="0",

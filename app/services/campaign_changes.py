@@ -94,9 +94,11 @@ def _is_open(campaign: Campaign, now: datetime) -> bool:
 
 
 def _out_of_date(request: CampaignChangeRequest, campaign: Campaign) -> bool:
-    """The campaign changed after the request, so it can never apply."""
-    before = request.impact_preview.get("before_sha256")
-    return before != _digest(campaign_change_snapshot(campaign))
+    """The campaign changed after the request, so it can never apply. Free extra time
+    depends on the campaign's dates alone."""
+    before, now = request.impact_preview["before"], campaign_change_snapshot(campaign)
+    facts = ("start_at", "end_at") if FREE_EXTENSION in request.classifications else tuple(now)
+    return any(before[fact] != now[fact] for fact in facts)
 
 
 def _error(code: str, message: str, status_code: int = 409) -> AppError:
@@ -592,7 +594,6 @@ async def _save_request(
         impact_preview={
             "before": preview.before,
             "after": preview.after,
-            "before_sha256": preview.source_sha256,
             "preview_sha256": preview.preview_sha256,
             "request_reason": reason,
             "requested_liability_amount": str(preview.requested_liability_amount),
@@ -714,12 +715,15 @@ async def give_free_extension(
     now = await database_clock(session)
     ensure_campaign_not_finished(campaign, now=now, action="changed")
     waiting = await session.scalars(
-        select(CampaignChangeRequest.classifications).where(
+        select(CampaignChangeRequest).where(
             CampaignChangeRequest.campaign_id == campaign.id,
             CampaignChangeRequest.status == CampaignChangeStatus.PENDING_FUNDING.value,
         )
     )
-    if any(FREE_EXTENSION in classifications for classifications in waiting):
+    if any(
+        FREE_EXTENSION in change.classifications and not _out_of_date(change, campaign)
+        for change in waiting
+    ):
         raise _error(
             "FREE_EXTENSION_WAITING",
             "Free extra time is already waiting for this campaign. To give different extra "
@@ -828,8 +832,9 @@ async def list_advertiser_campaign_changes(
     actor_user_id: UUID,
     campaign_id: UUID,
 ) -> list[AdvertiserCampaignChangeRead]:
-    """The advertiser's changes. Free extra time appears only once it is applied, without
-    the reason staff wrote for themselves."""
+    """The advertiser's changes, newest first. Free extra time appears only once it is
+    applied, dated that moment, so nothing tells that it waited, and without the reason
+    staff wrote for themselves."""
     organization, _ = await get_required_advertiser_context(session, actor_user_id)
     campaign_organization_id = await session.scalar(
         select(Campaign.organization_id).where(Campaign.id == campaign_id)
@@ -837,12 +842,10 @@ async def list_advertiser_campaign_changes(
     if campaign_organization_id != organization.id:
         raise _error("CAMPAIGN_NOT_FOUND", "Campaign was not found", 404)
     changes = await session.scalars(
-        select(CampaignChangeRequest)
-        .where(
+        select(CampaignChangeRequest).where(
             CampaignChangeRequest.campaign_id == campaign_id,
             CampaignChangeRequest.organization_id == organization.id,
         )
-        .order_by(CampaignChangeRequest.created_at.desc(), CampaignChangeRequest.id.desc())
     )
     shown = [
         change
@@ -857,8 +860,10 @@ async def list_advertiser_campaign_changes(
     ]
     for read in reads:
         if FREE_EXTENSION in read.classifications:
-            read.review_reason = None
-    return reads
+            assert read.applied_at is not None
+            read.created_at = read.reviewed_at = read.applied_at
+            read.authorization_id = read.review_reason = None
+    return sorted(reads, key=lambda read: (read.created_at, read.id), reverse=True)
 
 
 async def resolve_campaign_change_snapshot(

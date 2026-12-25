@@ -530,7 +530,7 @@ def test_approved_credit_snapshots_limit_due_date_approver_and_terms(db_sessionm
                         "amount": "500.00",
                     }
                 ],
-                production_scope={"vehicle_count": 1},
+                production_scope={"wrap": "full"},
                 payment_class=PaymentClass.APPROVED_CORPORATE_CREDIT,
                 payment_terms={"net_days": 30},
                 tax_rate="0",
@@ -591,7 +591,7 @@ def test_credit_approver_is_always_the_signed_in_person(db_client, db_sessionmak
                 line_items=[
                     {"code": "MEDIA", "description": "Media", "kind": "media", "amount": "500.00"}
                 ],
-                production_scope={"vehicle_count": 1},
+                production_scope={"wrap": "full"},
                 payment_class=PaymentClass.APPROVED_CORPORATE_CREDIT,
                 payment_terms={"net_days": 30},
                 tax_rate="0",
@@ -708,7 +708,7 @@ def test_new_work_revalidates_reversed_cash_and_expired_credit(
                         "amount": "100.00",
                     }
                 ],
-                production_scope={"vehicle_count": 1},
+                production_scope={"wrap": "full"},
                 payment_class=PaymentClass.APPROVED_CORPORATE_CREDIT,
                 payment_terms={"net_days": 1},
                 tax_rate="0",
@@ -908,7 +908,6 @@ def test_quote_unrelated_database_failure_is_not_reported_as_duplicate(monkeypat
                     }
                 ],
                 production_scope={
-                    "vehicle_count": 1,
                     "campaign_start_date": "2026-11-03",
                     "campaign_end_date": "2026-11-04",
                 },

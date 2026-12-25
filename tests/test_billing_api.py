@@ -128,7 +128,7 @@ def test_commercial_api_journey_is_tenant_scoped_and_uses_canonical_cash(
     request = db_client.post(
         f"/api/v1/advertiser/campaigns/{campaign.id}/quote-request",
         headers=owner_headers,
-        json={"request_details": {"vehicle_count": 1}},
+        json={"request_details": {"notes": "Soon"}},
     )
     assert request.status_code == 201, request.text
     assert "requested_by_user_id" not in request.json()
@@ -148,7 +148,7 @@ def test_commercial_api_journey_is_tenant_scoped_and_uses_canonical_cash(
                     "amount": "100.00",
                 }
             ],
-            "production_scope": {"vehicle_count": 1},
+            "production_scope": {"wrap": "full"},
             "payment_class": "standard_prepaid",
             "payment_terms": {},
             "tax_rate": "0.00",
@@ -170,7 +170,7 @@ def test_commercial_api_journey_is_tenant_scoped_and_uses_canonical_cash(
                     "amount": "100.00",
                 }
             ],
-            "production_scope": {"vehicle_count": 1},
+            "production_scope": {"wrap": "full"},
             "payment_class": "standard_prepaid",
             "payment_terms": {},
             "tax_rate": "0.00",
@@ -345,7 +345,7 @@ def test_advertiser_quote_request_read_carries_no_staff_user_id(db_client, db_se
     recorded = db_client.post(
         f"/api/v1/admin/campaigns/{campaign.id}/quote-request",
         headers=admin_headers,
-        json={"request_details": {"vehicle_count": 1}},
+        json={"request_details": {"notes": "Soon"}},
     )
     assert recorded.status_code == 201, recorded.text
     assert recorded.json()["requested_by_user_id"] == str(admin.id)
@@ -385,7 +385,7 @@ def test_payment_webhook_commits_then_enqueues_and_duplicate_reenqueues(
             "line_items": [
                 {"code": "MEDIA", "description": "Media", "kind": "media", "amount": "100.00"}
             ],
-            "production_scope": {"vehicle_count": 1},
+            "production_scope": {"wrap": "full"},
             "payment_class": "standard_prepaid",
             "payment_terms": {},
             "tax_rate": "0.00",
@@ -617,7 +617,7 @@ def test_duplicate_quote_reference_returns_conflict_without_losing_saved_revisio
         "line_items": [
             {"code": "MEDIA", "description": "Media campaign", "kind": "media", "amount": "100.00"}
         ],
-        "production_scope": {"vehicle_count": 1},
+        "production_scope": {"wrap": "full"},
         "payment_class": "standard_prepaid",
         "payment_terms": {},
         "tax_rate": "0.075",
@@ -627,7 +627,7 @@ def test_duplicate_quote_reference_returns_conflict_without_losing_saved_revisio
         requested = db_client.post(
             f"/api/v1/advertiser/campaigns/{campaign.id}/quote-request",
             headers=owner_headers,
-            json={"request_details": {"vehicle_count": 1}},
+            json={"request_details": {"notes": "Soon"}},
         )
         assert requested.status_code == 201, requested.text
         paths.append(f"/api/v1/admin/quote-requests/{requested.json()['id']}/revisions")

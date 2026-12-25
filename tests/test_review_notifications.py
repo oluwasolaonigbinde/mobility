@@ -270,7 +270,7 @@ def test_only_in_platform_quotations_ask_the_advertiser_to_review(db_sessionmake
                         "amount": "100000.00",
                     }
                 ],
-                production_scope={"vehicle_count": 10},
+                production_scope={"wrap": "full"},
                 payment_class=PaymentClass.STANDARD_PREPAID,
                 payment_terms={},
                 tax_rate="0.075",

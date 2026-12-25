@@ -266,14 +266,18 @@ Built in `3a9c8775`.
 quotation promises no number of cars or days, and says so, unless the
 advertiser chooses a guarantee. The guarantee doubles the whole price before
 VAT and shows as its own line. Finance sets the cars, at least 3, and the days,
-no more than the quotation's own. The promise is a total: 10 cars for 20 days
-is 200 car-days, and a car counts once for each day it drove. If fewer run,
-Operations gives free extra time before the campaign ends. The advertiser sees
-the promise and how much has run. A day when only one or two cars drove, or
-that is still being checked, is left out of their number, and the page says
-some days are hidden. A shortfall left when the campaign has ended is settled
-by hand. Previously a quotation named a number of cars without saying whether
-it was a promise.
+no more than the quotation's own or the campaign's; if the campaign got too
+short before the quotation is accepted, the advertiser asks for a new one. The
+price of a new design covers printing and fitting only, so it carries no
+guarantee and says nothing about one. The promise is a total: 10 cars for 20
+days is 200 car-days, and a car counts once for each day it drove. If fewer
+run, Operations gives free extra time before the campaign ends. The advertiser
+sees the promise and how much has run. A day when only one or two cars drove,
+or that is still being checked, is left out of their number, and the page says
+some days are hidden and still count. A shortfall left when the campaign has
+ended is settled by hand; the page asks the advertiser to contact Terrax Media.
+Previously a quotation named a number of cars without saying whether it was a
+promise.
 
 **Agreed, not built yet (client, 23 December 2026; D224):** booking without a
 staff quotation waits for the client's price list ([REQ-416](requests.md)).
@@ -536,13 +540,15 @@ and its car had to be offered a new job. Built in `3455e3ba`.
 2026; D238, REQ-412):** while a guaranteed campaign is short of its car-days,
 Operations can give it a later last day, with a reason. Nothing is charged and
 its jobs carry on as in any extension. If approved driver pay can't cover them,
-it waits for Finance to raise the limit and then applies by itself. While it
-waits, no other free time can be given until Operations rejects it. The
-advertiser sees "Extra time, free" once it is applied, never the reason, that
-it waited or that it was never applied. An advertiser who shortens the campaign after accepting the
-quotation is guaranteed only the days of the shortest period they asked for, at
-the same price; making it longer again doesn't raise that. The change form says
-so.
+it waits for Finance to raise the limit and then applies by itself. Time given
+stands even if the shortfall closes meanwhile; Operations can reject it until
+it applies, and can't give more while it waits. A new budget doesn't affect it.
+If the campaign's dates change first, it can't be applied and Operations can
+give it again. The advertiser sees "Extra time, free" once it is applied, with
+that day's date, never the reason, that it waited or that it was never applied.
+An advertiser who shortens the campaign after accepting the quotation is
+guaranteed only the days of the shortest period they asked for, at the same
+price; making it longer again doesn't raise that. The change form says so.
 
 **Implementation checkpoint (REQ-215):** photo approval runs the full funded
 activation check automatically. Staff see a missing prerequisite and may retry

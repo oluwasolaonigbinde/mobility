@@ -565,7 +565,7 @@ async function Overview({
           <GuaranteePanel
             campaign={campaign}
             count={count}
-            waiting={funding?.items.find(isFreeExtension)}
+            given={funding?.items.filter(isFreeExtension)}
             canGive={canOperate}
             retryHref={`/admin/campaigns/${campaign.id}`}
           />
@@ -1137,11 +1137,9 @@ async function ChangesTab({
                 </p>
               ) : change.out_of_date ? (
                 <p className="staff-note">
-                  The campaign changed after this request, so it can no longer be applied. Once it
-                  is rejected,{" "}
                   {isFreeExtension(change)
-                    ? "Operations can give extra time again on the Overview tab."
-                    : "the advertiser can send a new one."}
+                    ? "The campaign's dates changed after this time was given, so it can no longer be applied. Operations can give extra time again on the Overview tab."
+                    : "The campaign changed after this request, so it can no longer be applied. Once it is rejected, the advertiser can send a new one."}
                 </p>
               ) : funding ? (
                 <p className="staff-note">

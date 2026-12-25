@@ -2770,7 +2770,7 @@ def test_admin_activation_then_driver_trip_uses_real_synthetic_authorities(
                         "amount": "1000000.00",
                     }
                 ],
-                production_scope={"vehicle_count": 1},
+                production_scope={"wrap": "full"},
                 payment_class=PaymentClass.APPROVED_CORPORATE_CREDIT,
                 payment_terms={"synthetic_test": True},
                 tax_rate="0",

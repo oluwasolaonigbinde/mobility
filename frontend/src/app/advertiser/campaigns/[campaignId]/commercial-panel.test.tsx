@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { components } from "@/lib/api/schema";
@@ -134,6 +134,7 @@ describe("CommercialPanel copy", () => {
           commercial={commercial({
             quote_request: {
               id: "00000000-0000-4000-8000-000000000003",
+              request_details: {},
             } as Commercial["quote_request"],
           })}
         />,
@@ -207,7 +208,9 @@ describe("CommercialPanel copy", () => {
       <CommercialPanel
         campaignId={CAMPAIGN_ID}
         campaignStatus="approved"
-        commercial={commercial({ quote_request: { id: "q1" } as Commercial["quote_request"] })}
+        commercial={commercial({
+          quote_request: { id: "q1", request_details: {} } as Commercial["quote_request"],
+        })}
       />,
     );
     expect(screen.getByRole("status")).toHaveTextContent("Quotation requested");
@@ -247,7 +250,9 @@ describe("CommercialPanel copy", () => {
       <CommercialPanel
         campaignId={CAMPAIGN_ID}
         campaignStatus="approved"
-        commercial={commercial({ quote_request: { id: "q1" } as Commercial["quote_request"] })}
+        commercial={commercial({
+          quote_request: { id: "q1", request_details: {} } as Commercial["quote_request"],
+        })}
       />,
     );
 
@@ -266,7 +271,7 @@ describe("CommercialPanel copy", () => {
         campaignId={CAMPAIGN_ID}
         campaignStatus="approved"
         commercial={commercial({
-          quote_request: { id: "q1" } as Commercial["quote_request"],
+          quote_request: { id: "q1", request_details: {} } as Commercial["quote_request"],
           revisions: [revision()],
         })}
       />,
@@ -292,7 +297,7 @@ describe("CommercialPanel copy", () => {
         campaignId={CAMPAIGN_ID}
         campaignStatus="approved"
         commercial={commercial({
-          quote_request: { id: "q1" } as Commercial["quote_request"],
+          quote_request: { id: "q1", request_details: {} } as Commercial["quote_request"],
           revisions: [
             revision({
               production_scope: {
@@ -405,6 +410,9 @@ describe("CommercialPanel copy", () => {
 
 describe("CommercialPanel guarantee", () => {
   const guarantee = { cars: 10, days: 20 };
+  const asked = (guarantee: boolean) =>
+    ({ id: "q1", request_details: { guarantee } }) as unknown as Commercial["quote_request"];
+  const contact = () => screen.queryByRole("link", { name: "Contact Terrax Media" });
   const guaranteed = (over = {}) => revision({ production_scope: { guarantee }, ...over });
   const count = {
     cars: 10,
@@ -429,7 +437,7 @@ describe("CommercialPanel guarantee", () => {
     const user = userEvent.setup();
     show({ commercial: commercial() });
     const tick = screen.getByRole("checkbox", {
-      name: "Guarantee the number of cars and days. This doubles the price.",
+      name: "Guarantee the number of cars and days. At least 3 cars. This doubles the price.",
     });
     expect(tick).not.toBeChecked();
     await user.click(tick);
@@ -440,12 +448,26 @@ describe("CommercialPanel guarantee", () => {
   });
 
   it("says when a quotation promises no cars or days", () => {
-    const quote_request = { id: "q1" } as Commercial["quote_request"];
-    show({ commercial: commercial({ quote_request, revisions: [revision()] }) });
+    show({ commercial: commercial({ quote_request: asked(false), revisions: [revision()] }) });
     expect(
       screen.getByText("This quotation does not promise a number of cars or days."),
     ).toBeVisible();
     expect(document.body).not.toHaveTextContent(/guarantee/i);
+  });
+
+  it("says when the guarantee asked for isn't in the quotation, until it is accepted", () => {
+    const quote_request = asked(true);
+    show({ commercial: commercial({ quote_request, revisions: [revision()] }) });
+    expect(screen.getByText(/You asked for a guarantee, but this quotation/)).toBeVisible();
+    expect(contact()).toHaveAttribute("href", "/advertiser/help");
+    cleanup();
+    show({ commercial: commercial({ quote_request, revisions: [guaranteed()] }) });
+    expect(document.body).not.toHaveTextContent(/You asked for a guarantee/);
+    cleanup();
+    const terms = revision() as unknown as Commercial["terms"];
+    show({ commercial: commercial({ quote_request, terms }) });
+    expect(screen.getByText(/does not promise a number of cars/)).toBeVisible();
+    expect(contact()).toBeNull();
   });
 
   it("says what a quotation guarantees before it is accepted, once and in words", () => {
@@ -465,6 +487,9 @@ describe("CommercialPanel guarantee", () => {
   ])("counts what has run once accepted, hidden days %s", (some_days_hidden, text) => {
     show({ guarantee: { ...count, some_days_hidden } });
     expect(screen.getByText(text)).toBeVisible();
+    const hidden = screen.queryByText(/Hidden days still count towards the guarantee\./);
+    expect(Boolean(hidden)).toBe(some_days_hidden);
+    expect(contact()).toBeNull();
     expect(document.body).not.toHaveTextContent(/You shortened/);
   });
 
@@ -484,6 +509,32 @@ describe("CommercialPanel guarantee", () => {
     expect(screen.getByText("180 of 200 car-days.")).toBeVisible();
     expect(document.body).not.toHaveTextContent(/runs longer|so far/);
   });
+
+  it.each([
+    ["finished", 199, false, /^That is less than we guaranteed\. Contact Terrax Media to settle/],
+    ["finished", 150, true, /^The days shown come to less than we guaranteed\. Contact Terrax/],
+    ["finished", 200, false, null],
+    ["cancelled", 150, false, null],
+  ])("once %s with %i car-days shown, says what to do", (campaignStatus, shown, hidden, text) => {
+    const guarantee = { ...count, delivered_car_days: shown, some_days_hidden: hidden };
+    show({ campaignStatus, guarantee });
+    if (!text) return expect(contact()).toBeNull();
+    expect(contact()).toHaveAttribute("href", "/advertiser/help");
+    expect(contact()!.closest("p")).toHaveTextContent(text);
+  });
+
+  it.each(["finished", "cancelled"])(
+    "claims no guarantee when a %s campaign never took it",
+    (at) => {
+      show({ campaignStatus: at, commercial: commercial({ revisions: [guaranteed()] }) });
+      expect(
+        screen.getByText(
+          "This quotation offered to guarantee 10 cars for 20 days (200 car-days). It wasn't accepted, so nothing was guaranteed.",
+        ),
+      ).toBeVisible();
+      expect(document.body).not.toHaveTextContent(/We guarantee/);
+    },
+  );
 
   it("says when the count can't be read", () => {
     show();

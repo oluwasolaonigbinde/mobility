@@ -1,5 +1,6 @@
 """A quotation's guarantee: its price, what was delivered, and free extra time (D238)."""
 
+import asyncio
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 from types import SimpleNamespace
@@ -43,6 +44,7 @@ from app.services.payout_eligibility import LAGOS_TZ
 
 CARS, DAYS = 3, 4
 PERIOD = {"campaign_start_date": "2026-12-01", "campaign_end_date": "2026-12-20"}
+LONG_PERIOD = PERIOD | {"campaign_end_date": "2027-01-31"}
 WHY = "Two cars broke down"
 
 
@@ -185,8 +187,10 @@ def test_nobody_writes_the_guarantee_into_the_scope(quote, guarantee) -> None:
         ({"cars": 2, "days": 1}, PERIOD, 422),
         ({"cars": 3, "days": 0}, PERIOD, 422),
         ({"cars": 3}, PERIOD, 422),
-        # A quotation from before keeps its other scope when it is sent again.
-        ({"cars": 3, "days": 2}, PERIOD | {"vehicle_count": 10}, 201),
+        ({"cars": 3, "days": 2}, PERIOD | {"wrap": "full"}, 201),
+        # Longer than the campaign's own 28 days.
+        ({"cars": 3, "days": 28}, LONG_PERIOD, 201),
+        ({"cars": 3, "days": 29}, LONG_PERIOD, 400),
     ],
 )
 def test_what_can_be_guaranteed(quote, guarantee, scope, status) -> None:
@@ -194,6 +198,26 @@ def test_what_can_be_guaranteed(quote, guarantee, scope, status) -> None:
     assert sent.status_code == status, sent.text
     if status == 400:
         assert code_of(sent) == "INVALID_GUARANTEE_DAYS"
+
+
+def test_a_guarantee_longer_than_a_shortened_campaign_is_not_accepted(
+    quote, db_sessionmaker
+) -> None:
+    sent = quote.send({"cars": 3, "days": 11}).json()
+
+    async def shorten():
+        async with db_sessionmaker() as session:
+            campaign = await session.get(Campaign, quote.campaign.id)
+            campaign.end_at = monday(0) + timedelta(days=10)
+            await session.commit()
+
+    asyncio.run(shorten())
+    refused = quote.accept(sent)
+    assert (refused.status_code, code_of(refused)) == (409, "GUARANTEE_NO_LONGER_FITS")
+    assert "dates changed" in refused.text and "new quotation" in refused.text
+    assert code_of(quote.send({"cars": 3, "days": 11})) == "INVALID_GUARANTEE_DAYS"
+    accepted = quote.accept(quote.send({"cars": 3, "days": 10}).json())
+    assert accepted.status_code == 200, accepted.text
 
 
 # --- a running campaign with a guarantee -----------------------------------------------
@@ -485,11 +509,12 @@ def test_dates_changed_before_the_quotation_was_accepted_promise_nothing_less(
     world,
 ) -> None:
     world.move_end(_last_day(world, 2))
+    world.move_end(_last_day(world, 25))
 
     async def before_acceptance(session):
-        change = await session.scalar(select(CampaignChangeRequest))
         accepted = await session.scalar(select(CommercialTerms.accepted_at))
-        change.applied_at = accepted - timedelta(minutes=1)
+        for change in await session.scalars(select(CampaignChangeRequest)):
+            change.applied_at = accepted - timedelta(minutes=1)
 
     world.run(before_acceptance)
     assert world.promised() == (DAYS, 12)
@@ -498,16 +523,16 @@ def test_dates_changed_before_the_quotation_was_accepted_promise_nothing_less(
 def test_a_change_that_leaves_the_dates_alone_leaves_the_promise_alone(
     db_client, db_sessionmaker, settings
 ) -> None:
-    world = Guaranteed(db_client, db_sessionmaker, settings, days=31)
+    world = Guaranteed(db_client, db_sessionmaker, settings, days=20)
 
-    async def start_late(session):
+    async def end_early(session):
         campaign = await session.get(Campaign, world.campaign.id)
-        campaign.start_at = datetime.now(LAGOS_TZ) - timedelta(days=1)
+        campaign.end_at = datetime.now(LAGOS_TZ) + timedelta(days=10)
 
-    world.run(start_late)  # the campaign now has fewer days than were promised
+    world.run(end_early)  # the campaign now has fewer days than were promised
     _, sent = _budget_change(world)
     assert sent.json()["status"] == "applied", sent.text
-    assert world.promised() == (31, 93)
+    assert world.promised() == (20, 60)
 
 
 def _budget_change(world):
@@ -590,6 +615,7 @@ def _waiting(world) -> list[dict]:
 SHOWN = {
     "id",
     "campaign_id",
+    "campaign_name",
     "organization_id",
     "client_request_id",
     "proposed_changes",
@@ -627,10 +653,16 @@ def test_the_advertiser_reads_only_their_own_changes_while_free_time_waits(world
     assert WHY not in str(seen) and str(world.admin.id) not in str(seen)
 
     world.run(world.raising_driver_pay(str(limit + weeks - WEEK)))
+    later = world.ask_end(monday(8))
     seen = world.owner_changes()
-    assert [row["id"] for row in seen] == [free["id"], own]
-    assert [set(row) for row in seen] == [SHOWN, SHOWN]
-    assert WHY not in str(seen) and str(world.admin.id) not in str(seen)
+    # Free time is dated the moment it applied, so nothing tells how long it waited.
+    assert [row["id"] for row in seen] == [later, free["id"], own]
+    assert [set(row) for row in seen] == [SHOWN] * 3
+    applied = seen[1]
+    assert applied["created_at"] == applied["reviewed_at"] == applied["applied_at"] is not None
+    assert (applied["review_reason"], applied["authorization_id"]) == (None, None)
+    for hidden in (WHY, str(world.admin.id), free["created_at"], free["reviewed_at"]):
+        assert hidden not in str(seen)
 
 
 @pytest.mark.parametrize("cancelled", [False, True])
@@ -649,7 +681,24 @@ def test_free_time_the_campaign_ended_before_stays_with_staff(world, cancelled) 
     assert world.owner_changes() == []
 
 
-def test_free_time_the_campaign_overtook_asks_for_no_money(world) -> None:
+def test_free_time_still_applies_after_the_budget_changed(world) -> None:
+    world.leave_driver_pay(WEEK)
+    last_day = monday(6).date()
+    given = world.ok(world.give(last_day), 201)
+    _, raised = _budget_change(world)
+    assert raised.json()["status"] == "applied", raised.text
+    [row] = _waiting(world)
+    assert (row["id"], row["out_of_date"]) == (given["id"], False)
+    assert Decimal(row["driver_pay"]["short_amount"]) == WEEK
+    assert code_of(world.give(last_day)) == "FREE_EXTENSION_WAITING"
+
+    world.run(world.raising_driver_pay(str(world.held() + 2 * WEEK)))
+    assert _waiting(world) == []
+    assert world.end_at() == datetime.combine(last_day, time(23, 59), LAGOS_TZ)
+    assert world.run(lambda s: s.scalar(select(Campaign.budget_amount))) == 3_000_000
+
+
+def test_free_time_can_be_given_again_once_the_dates_changed(world) -> None:
     world.leave_driver_pay(WEEK)
     given = world.ok(world.give(monday(6).date()), 201)
     [row] = _waiting(world)
@@ -659,11 +708,13 @@ def test_free_time_the_campaign_overtook_asks_for_no_money(world) -> None:
     assert (row["id"], row["out_of_date"], row["driver_pay"]) == (given["id"], True, None)
     assert [change["id"] for change in world.owner_changes()] == [own["id"]]
 
-    # It still has to be rejected before Operations can give other time.
-    later = monday(7).date()
-    assert code_of(world.give(later)) == "FREE_EXTENSION_WAITING"
-    _take_back(world, given)
-    world.ok(world.give(later), 201)
+    again = world.ok(world.give(monday(7).date()), 201)
+    assert [row["out_of_date"] for row in _waiting(world)] == [True, False]
+    # Now one does wait, so a third is refused.
+    assert code_of(world.give(monday(8).date())) == "FREE_EXTENSION_WAITING"
+    world.run(world.raising_driver_pay(str(world.held() + 2 * WEEK)))
+    assert world.end_at() == datetime.combine(monday(7).date(), time(23, 59), LAGOS_TZ)
+    assert [change["id"] for change in world.owner_changes()] == [again["id"], own["id"]]
 
 
 def _take_back(world, given: dict) -> None:

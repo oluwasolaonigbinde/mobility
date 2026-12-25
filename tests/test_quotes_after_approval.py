@@ -49,7 +49,7 @@ QUOTE = {
     "quote_reference": "D220-Q",
     "currency": "NGN",
     "line_items": [{"code": "MEDIA", "description": "Media", "kind": "media", "amount": "100.00"}],
-    "production_scope": {"vehicle_count": 1},
+    "production_scope": {"wrap": "full"},
     "payment_class": "standard_prepaid",
     "payment_terms": {},
     "tax_rate": "0",
@@ -121,7 +121,7 @@ def test_no_quotation_is_requested_before_approval(db_client, db_sessionmaker, s
     quotation on a campaign staff have not approved; nothing is saved."""
     admin, owner, organization = _people(db_sessionmaker, status.value)
     campaign = _campaign(db_sessionmaker, admin, organization, status)
-    body = {"request_details": {"vehicle_count": 1}}
+    body = {"request_details": {"notes": "Soon"}}
     for path, email in (
         (f"/api/v1/advertiser/campaigns/{campaign.id}/quote-request", owner.email),
         (f"/api/v1/admin/campaigns/{campaign.id}/quote-request", admin.email),

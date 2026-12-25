@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { DialogField } from "@/components/staff/action-dialog";
-import type { Guarantee } from "@/lib/campaigns/guarantee";
+import { MIN_GUARANTEED_CARS, type Guarantee } from "@/lib/campaigns/guarantee";
 import { formatMoney } from "@/lib/format";
 
 /** The typed prices with their guarantee and VAT, in naira; nothing until they can be read. */
@@ -46,11 +46,11 @@ export function GuaranteeFields({ asked, guarantee }: { asked: boolean; guarante
       </label>
       {on ? (
         <>
-          <DialogField label="Guaranteed cars" hint="At least 3.">
+          <DialogField label="Guaranteed cars" hint={`At least ${MIN_GUARANTEED_CARS}.`}>
             <input
               name="guarantee_cars"
               type="number"
-              min={3}
+              min={MIN_GUARANTEED_CARS}
               required
               defaultValue={guarantee?.cars}
             />

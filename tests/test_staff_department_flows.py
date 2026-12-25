@@ -655,7 +655,7 @@ def _paid_campaign(client, maker, staff, boundaries, company, name: str) -> Simp
         "quote_reference": f"FLOW-{campaign['id'][:8]}",
         "currency": "NGN",
         "line_items": [{"code": "MEDIA", "description": "Media", "kind": "media", "amount": PRICE}],
-        "production_scope": {"vehicle_count": 1},
+        "production_scope": {"wrap": "full"},
         "payment_class": "standard_prepaid",
         "payment_terms": {},
         "tax_rate": "0",

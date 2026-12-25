@@ -8,7 +8,12 @@ import { Button } from "@/components/ui/button";
 import { Panel } from "@/components/ui/panel";
 import { StatusChip } from "@/components/ui/status-chip";
 import { formatVatRate } from "@/lib/billing/invoice-document";
-import { carDays, guaranteeWords, quotedGuarantee } from "@/lib/campaigns/guarantee";
+import {
+  carDays,
+  guaranteeWords,
+  MIN_GUARANTEED_CARS,
+  quotedGuarantee,
+} from "@/lib/campaigns/guarantee";
 import {
   acceptExpeditedWaiverAction,
   acceptQuoteAction,
@@ -89,28 +94,56 @@ function TermsValue({ value }: { value: unknown }) {
   );
 }
 
+const closed = (status: string) => ["finished", "cancelled"].includes(status);
+
+const contactUs = (
+  <Link href="/advertiser/help" className="underline">
+    Contact Terrax Media
+  </Link>
+);
+
 /** What the quotation promises and, once it is accepted, how much of that has run. */
 function GuaranteeFacts({
   quotation,
+  asked,
   accepted,
-  ended,
+  status,
   count,
 }: {
   quotation: Quotation;
+  /** The advertiser asked for a guarantee. */
+  asked: boolean;
   accepted: boolean;
-  ended: boolean;
+  /** The campaign's shown status. */
+  status: string;
   count?: GuaranteeCount;
 }) {
   const guarantee = quotedGuarantee(quotation);
+  const ended = closed(status);
   if (!guarantee)
     return (
-      <p className="mt-4 text-sm">This quotation does not promise a number of cars or days.</p>
+      <div className="mt-4 grid gap-2 text-sm">
+        <p>This quotation does not promise a number of cars or days.</p>
+        {asked && !accepted && !ended ? (
+          <p>
+            You asked for a guarantee, but this quotation comes without one. {contactUs} if you
+            still want it.
+          </p>
+        ) : null}
+      </div>
+    );
+  const promised = `${guaranteeWords(guarantee)} (${carDays(guarantee.cars * guarantee.days)})`;
+  if (ended && !accepted)
+    return (
+      <p className="mt-4 text-sm">
+        This quotation offered to guarantee {promised}. It wasn&apos;t accepted, so nothing was
+        guaranteed.
+      </p>
     );
   return (
     <div className="mt-4 grid gap-2 text-sm">
       <p>
-        {ended ? "We guaranteed" : "We guarantee"} {guaranteeWords(guarantee)} (
-        {carDays(guarantee.cars * guarantee.days)}).
+        {ended ? "We guaranteed" : "We guarantee"} {promised}.
         {ended ? "" : " If fewer run, your campaign runs longer at no extra cost."}
       </p>
       <p className="text-muted">A car-day is one car that drove for your campaign on one day.</p>
@@ -129,19 +162,35 @@ function GuaranteeFacts({
       ) : accepted ? (
         <p>We couldn&apos;t load how many have run. Refresh the page to try again.</p>
       ) : null}
+      {count?.some_days_hidden ? (
+        <p className="text-muted">
+          To protect drivers&apos; privacy, we only show a result when at least three cars drove,
+          and only for finished days. Hidden days still count towards the guarantee.
+        </p>
+      ) : null}
+      {count && status === "finished" && count.delivered_car_days < count.promised_car_days ? (
+        <p>
+          {count.some_days_hidden
+            ? "The days shown come to less than we guaranteed. "
+            : "That is less than we guaranteed. "}
+          {contactUs} to settle this.
+        </p>
+      ) : null}
     </div>
   );
 }
 
 function QuotationFacts({
   quotation,
+  asked,
   accepted,
-  ended,
+  status,
   count,
 }: {
   quotation: Quotation;
+  asked: boolean;
   accepted: boolean;
-  ended: boolean;
+  status: string;
   count?: GuaranteeCount;
 }) {
   const scope = Object.fromEntries(
@@ -209,7 +258,13 @@ function QuotationFacts({
           </dd>
         </div>
       </dl>
-      <GuaranteeFacts quotation={quotation} accepted={accepted} ended={ended} count={count} />
+      <GuaranteeFacts
+        quotation={quotation}
+        asked={asked}
+        accepted={accepted}
+        status={status}
+        count={count}
+      />
       <div className="mt-4 grid gap-4 md:grid-cols-3">
         <div>
           <p className="micro text-muted">Payment arrangement</p>
@@ -262,7 +317,7 @@ export function CommercialPanel({
   error?: string;
 }) {
   const open = ["approved", "active", "paused"].includes(campaignStatus);
-  const ended = ["finished", "cancelled"].includes(campaignStatus);
+  const asked = commercial.quote_request?.request_details.guarantee === true;
   const latest = commercial.revisions.at(-1);
   const [requestState, requestAction, requesting] = useActionState(
     requestQuoteAction,
@@ -324,7 +379,10 @@ export function CommercialPanel({
             />
             <label className="flex items-start gap-3 text-sm">
               <input type="checkbox" name="guarantee" className="mt-1" />
-              <span>Guarantee the number of cars and days. This doubles the price.</span>
+              <span>
+                Guarantee the number of cars and days. At least {MIN_GUARANTEED_CARS} cars. This
+                doubles the price.
+              </span>
             </label>
             <Button type="submit" className="justify-self-start" disabled={requesting}>
               {requesting ? "Requesting…" : "Request custom quotation"}
@@ -332,10 +390,21 @@ export function CommercialPanel({
           </form>
         ) : null}
         {acceptedTerms ? (
-          <QuotationFacts quotation={acceptedTerms} accepted ended={ended} count={guarantee} />
+          <QuotationFacts
+            quotation={acceptedTerms}
+            asked={asked}
+            accepted
+            status={campaignStatus}
+            count={guarantee}
+          />
         ) : latest ? (
           <>
-            <QuotationFacts quotation={latest} accepted={false} ended={ended} />
+            <QuotationFacts
+              quotation={latest}
+              asked={asked}
+              accepted={false}
+              status={campaignStatus}
+            />
             {open ? (
               <form action={acceptAction} className="border-edge mt-4 border-t pt-4">
                 <input type="hidden" name="campaign_id" value={campaignId} />

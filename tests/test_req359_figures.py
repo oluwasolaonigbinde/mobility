@@ -37,6 +37,7 @@ from app.models.organization import (
 from app.models.trip import TripSessionStatus
 from app.models.user import UserRole, UserStatus
 from app.services import staff_overview
+from app.services.campaign_changes import campaign_change_snapshot
 from app.services.finance_reads import receipt_rows
 from app.services.staff_overview import lagos_month_utc_range
 
@@ -523,7 +524,7 @@ def test_changes_waiting_for_a_decision_are_counted_apart_from_funding(db_client
                         request_fingerprint=hashlib.sha256(status.encode()).hexdigest(),
                         proposed_changes={},
                         classifications=[],
-                        impact_preview={},
+                        impact_preview={"before": campaign_change_snapshot(campaign)},
                         status=status,
                         requested_liability_amount=Decimal("0"),
                     )

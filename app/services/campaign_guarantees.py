@@ -13,6 +13,7 @@ from app.core.errors import AppError
 from app.models.campaign_change import CampaignChangeRequest, CampaignChangeStatus
 from app.models.trip import TripSession
 from app.schemas.campaign_guarantees import CampaignGuaranteeRead, StaffCampaignGuaranteeRead
+from app.services.billing.common import campaign_days
 from app.services.billing.queries import _commercial_terms_for_campaign
 from app.services.campaigns import get_advertiser_campaign
 from app.services.disclosure import (
@@ -52,10 +53,7 @@ class GuaranteeCount:
 
 
 def _period_days(dates: dict) -> int:
-    """The Nigeria days between a campaign's dates, its last moment's day included."""
-    start, end = (datetime.fromisoformat(dates[name]) for name in ("start_at", "end_at"))
-    last_moment = end - timedelta(microseconds=1)
-    return (midnight(last_moment).date() - midnight(start).date()).days + 1
+    return campaign_days(*(datetime.fromisoformat(dates[name]) for name in ("start_at", "end_at")))
 
 
 async def _promise(session: AsyncSession, campaign_id: UUID) -> Promise:

@@ -150,7 +150,7 @@ describe("CampaignChangePanel", () => {
         currency="NGN"
         requests={[
           {
-            classifications: ["date_change", "free_extension"],
+            classifications: ["free_extension"],
             created_at: "2026-09-14T12:00:00Z",
             id: FIRST_REQUEST_ID,
             review_reason: null,

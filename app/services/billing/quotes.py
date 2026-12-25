@@ -33,6 +33,7 @@ from app.services.billing.common import (
     _canonical_line_items,
     _stored_aware_utc,
     _tax_rate,
+    campaign_days,
     vat_half_up,
 )
 from app.services.billing.invoices import issue_invoice_on_acceptance
@@ -140,9 +141,16 @@ def _refuse_guarantee(code: str, message: str) -> AppError:
     return AppError(code, message, status_code=status.HTTP_400_BAD_REQUEST)
 
 
+def _guaranteed_days_fit(guarantee: dict, campaign: Campaign) -> bool:
+    if campaign.start_at is None or campaign.end_at is None:
+        return False
+    return guarantee["days"] <= campaign_days(campaign.start_at, campaign.end_at)
+
+
 def _guarantee_line(
     guarantee: dict | None,
     *,
+    campaign: Campaign,
     lines: list[dict],
     production_scope: dict,
     period_days: int | None,
@@ -164,10 +172,11 @@ def _guarantee_line(
             "GUARANTEE_NOT_ALLOWED", "The price of a new design can't carry a guarantee"
         )
     cars, days = guarantee["cars"], guarantee["days"]
-    if period_days is None or days > period_days:
+    if period_days is None or days > period_days or not _guaranteed_days_fit(guarantee, campaign):
         raise _refuse_guarantee(
             "INVALID_GUARANTEE_DAYS",
-            "Guaranteed days can't be more than the days between the quotation's dates",
+            "Guaranteed days can't be more than the days between the quotation's dates, or "
+            "the campaign's",
         )
     return [
         {
@@ -337,6 +346,7 @@ async def record_quotation_revision(
     canonical_lines, net_amount, production_cost = _canonical_line_items(line_items)
     guarantee_line = _guarantee_line(
         guarantee,
+        campaign=campaign,
         lines=canonical_lines,
         production_scope=production_scope,
         period_days=period_days,
@@ -541,6 +551,14 @@ async def accept_quotation_revision(  # noqa: C901
         raise AppError(
             "QUOTATION_REVISION_SUPERSEDED",
             "Only the latest quotation revision can be accepted",
+            status_code=status.HTTP_409_CONFLICT,
+        )
+    guarantee = revision.production_scope.get("guarantee")
+    if guarantee is not None and not _guaranteed_days_fit(guarantee, campaign):
+        raise AppError(
+            "GUARANTEE_NO_LONGER_FITS",
+            "The campaign's dates changed, so it is now shorter than the guaranteed days. Ask "
+            "Terrax Media for a new quotation",
             status_code=status.HTTP_409_CONFLICT,
         )
     terms = CommercialTerms(

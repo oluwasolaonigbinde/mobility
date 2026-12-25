@@ -14,6 +14,7 @@ import {
   vatPercentageToRate,
   VAT_PERCENTAGE_ERROR,
 } from "@/lib/billing/vat-percentage";
+import { MIN_GUARANTEED_CARS } from "@/lib/campaigns/guarantee";
 import { lagosLocalToApi } from "@/lib/campaigns/schema";
 import { formatMoney } from "@/lib/format";
 import { payTermsFormSchema } from "@/lib/payouts/schema";
@@ -97,7 +98,10 @@ const QUOTATION_TYPED = [
 const wholeFrom = (least: number, message: string) =>
   z.coerce.number({ error: message }).int(message).min(least, message);
 const guaranteeSchema = z.object({
-  guarantee_cars: wholeFrom(3, "Enter the guaranteed cars, from 3."),
+  guarantee_cars: wholeFrom(
+    MIN_GUARANTEED_CARS,
+    `Enter the guaranteed cars, from ${MIN_GUARANTEED_CARS}.`,
+  ),
   guarantee_days: wholeFrom(1, "Enter the guaranteed days, from 1."),
 });
 
