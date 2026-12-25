@@ -18,7 +18,7 @@ import {
   overpaidNote,
   owedLines,
   PART_WORDS,
-  payeeNote,
+  payNotes,
   paymentStatus,
   type EarningsDay,
   type EarningsTotals,
@@ -73,7 +73,7 @@ export function presentEarningsPage(
       onHold: formatMoneyExact(total.on_hold, total.currency),
     })),
     owed: owedLines(data.owed),
-    payeeNote: payeeNote(data.payees),
+    payNotes: payNotes(data.payees, data.own_pay_waits),
     payments: data.payments.map((payment) => ({
       id: payment.id,
       amount: formatMoneyExact(payment.amount, payment.currency),

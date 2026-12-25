@@ -1,6 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { ConfirmationDialog } from "@/components/ui/confirmation-dialog";
+import { leaveFleetQuestion } from "@/lib/apply/application-rules";
 import { onboardingResponseJson } from "@/lib/files/onboarding-upload";
 
 /** Anyone can type an email with a fleet's code, so the person it reaches can say no. */
@@ -13,6 +15,8 @@ export function LeaveFleet({
   fleetName: string;
   onLeft: () => void;
 }) {
+  const button = useRef<HTMLButtonElement>(null);
+  const [asking, setAsking] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string>();
   async function leave() {
@@ -35,21 +39,29 @@ export function LeaveFleet({
   return (
     <div className="mt-3 text-sm">
       <button
+        ref={button}
         type="button"
-        className="text-green underline disabled:opacity-60"
-        disabled={pending}
-        onClick={leave}
+        className="text-green underline"
+        onClick={() => {
+          setError(undefined);
+          setAsking(true);
+        }}
       >
-        {pending ? "Saving…" : `I don’t drive for ${fleetName}`}
+        I don’t drive for {fleetName}
       </button>
       <p className="text-muted mt-1">
         Then you’re paid yourself, and we’ll ask for your bank details.
       </p>
-      {error ? (
-        <p role="alert" className="text-coral mt-2">
-          {error}
-        </p>
-      ) : null}
+      <ConfirmationDialog
+        {...leaveFleetQuestion(fleetName)}
+        open={asking}
+        onOpenChange={setAsking}
+        onConfirm={leave}
+        returnFocusRef={button}
+        pending={pending}
+        error={error}
+        tone="primary"
+      />
     </div>
   );
 }

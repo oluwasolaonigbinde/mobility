@@ -11,13 +11,12 @@ import type { components } from "@/lib/api/schema";
 import { getSessionToken } from "@/lib/auth/session";
 import { requireStaff } from "@/lib/staff/access";
 import { shortDay } from "@/lib/staff/format";
-import { completePages } from "@/lib/complete-pages";
 import { DRIVER_STAGE_TONES, DRIVER_STAGE_WORDS, workBlockNote } from "@/lib/staff/driver-stages";
 import { NONE } from "@/lib/staff/none";
 import { hrefWith, offsetOf, searchOf } from "@/lib/staff/query";
 import { resendSetupLinkAction } from "./actions";
 import { areaNames } from "@/lib/driver/usual-areas";
-import { SuspendedFleets } from "./suspended-fleets";
+import { Fleets } from "./fleets";
 
 export const metadata: Metadata = { title: "Drivers" };
 
@@ -126,7 +125,12 @@ async function readWaiting(
 export default async function DriversPage({
   searchParams,
 }: {
-  searchParams: Promise<{ status?: string; q?: string; offset?: string }>;
+  searchParams: Promise<{
+    status?: string;
+    q?: string;
+    offset?: string;
+    fleets_offset?: string;
+  }>;
 }) {
   const access = await requireStaff();
   const params = await searchParams;
@@ -143,16 +147,19 @@ export default async function DriversPage({
   const waiting = page?.items.some((row) => shownStage(row) === "applied")
     ? await readWaiting(api, q)
     : undefined;
-  const canRestore = access.can("drivers.status");
-  const suspendedFleets = canRestore
-    ? await completePages((from) =>
-        api.GET("/api/v1/admin/fleets", {
-          params: { query: { status: "suspended", limit: 100, offset: from } },
-        }),
-      ).catch(adminValueFailure)
-    : undefined;
-  const href = (next: { offset?: number }) =>
-    hrefWith("/admin/drivers", { status: status?.id, q, offset: next.offset });
+  const fleetsOffset = offsetOf(params.fleets_offset);
+  const fleets = await api
+    .GET("/api/v1/admin/fleets", { params: { query: { limit: PAGE, offset: fleetsOffset } } })
+    .then(({ data }) => data)
+    .catch(adminValueFailure);
+  // Moving one list's page leaves the other where it was.
+  const href = (next: { offset?: number; fleets_offset?: number }) =>
+    hrefWith("/admin/drivers", {
+      status: status?.id,
+      q,
+      offset: next.offset ?? offset,
+      fleets_offset: next.fleets_offset ?? fleetsOffset,
+    });
   const canResend = access.can("drivers.manage");
 
   const columns: Column<Driver>[] = [
@@ -249,7 +256,7 @@ export default async function DriversPage({
       <TableToolbar
         label="Find drivers"
         q={q ?? ""}
-        searchLabel="Name, phone or email"
+        searchLabel="Name, phone, email or fleet"
         autoApply
         filters={[
           {
@@ -288,9 +295,13 @@ export default async function DriversPage({
           </>
         )}
       </section>
-      {canRestore ? (
-        <SuspendedFleets fleets={suspendedFleets} retryHref={href({ offset })} />
-      ) : null}
+      <Fleets
+        page={fleets}
+        limit={PAGE}
+        offset={fleetsOffset}
+        hrefFor={(next) => href({ fleets_offset: next })}
+        canChange={access.can("drivers.status")}
+      />
     </>
   );
 }

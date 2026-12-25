@@ -6,7 +6,7 @@ from decimal import Decimal
 from uuid import uuid4
 
 import pytest
-from conftest import auth_headers
+from conftest import auth_headers, create_test_user
 from fleet_fixtures import (
     CRYPTO,
     PASSWORD,
@@ -16,6 +16,7 @@ from fleet_fixtures import (
     emails,
     put_in_fleet,
     rows,
+    set_fleet,
     staff,
 )
 from payout_fixtures import (
@@ -48,21 +49,26 @@ from payout_fixtures import (
     trip_money_position,
     work,
 )
-from sqlalchemy import delete, update
+from sqlalchemy import delete, select, update
 
+from app.adapters.crypto import EnvelopeCryptoProvider
 from app.adapters.disbursement import FakeDisbursementAdapter, ProviderLookup, ProviderLookupStatus
 from app.api.v1.disbursements import get_disbursement_adapter
 from app.core import clock
 from app.core.errors import AppError
 from app.models.disbursement import PayoutAutomaticAlert, PayoutRecoveryOffset
 from app.models.notification import NotificationType
-from app.models.payee import Payee, PayeeType
+from app.models.payee import Payee, PayeeBankAccount, PayeeType
 from app.models.payout import AssignmentRuleBinding
-from app.models.user import User
+from app.models.user import User, UserRole
 from app.services import payout_selection
 from app.services.automatic_payouts import run_automatic_payouts
 from app.services.disbursements import claim_payout_submission_intent
-from app.services.payees import VerifiedBankAccountDetails, add_own_bank_account_version
+from app.services.payees import (
+    VerifiedBankAccountDetails,
+    add_own_bank_account_version,
+    rewrap_bank_account,
+)
 from app.services.payout_operations import payable_driver_rows
 
 ADDED = NotificationType.DRIVER_BANK_ACCOUNT_ADDED
@@ -586,6 +592,7 @@ def test_a_fleet_reads_its_drivers_weeks_and_money_and_nothing_else(
             "seconds": 1800,
             "currency": "NGN",
             "transfers": [],
+            "returned": "0.00",
             "not_sent": "0.00",
             "went_to_overpaid": "0.00",
         } | changes
@@ -612,7 +619,7 @@ def test_a_fleet_reads_its_drivers_weeks_and_money_and_nothing_else(
     send_due(db, settings, fake)
     provider_says(db, fake, lines(db)[0].id, "failed")
     # The bank gave it back. The fleet reads why in one place, and only for its account.
-    assert weeks()[this] == week(graph, not_sent="1000.00")
+    assert weeks()[this] == week(graph, returned="1000.00")
     assert shown(client, db, a.email, "fleet")["payment_returned"] is True
     assert shown(client, db, b.email, "fleet")["payment_returned"] is False
     [refused] = [
@@ -695,9 +702,11 @@ def test_a_driver_reads_who_each_payment_goes_to_and_who_owes(
     own = next_job(db, settings, graph, day=1)
     pay(db, graph)
     send_due(db, settings, fake)
+    assert earnings()["payees"] == [fleet.name, None]
     for line in lines(db)[1:]:
         provider_says(db, fake, line.id, "succeeded", at=PAY_DAY + MINUTE)
-    assert earnings()["payees"] == [fleet.name, None]
+    # The fleet they left has all its pay: only their own new pay is left to name.
+    assert earnings()["payees"] == [None]
     assert sorted(
         (payment["status"], payment["paid_to"] or "") for payment in earnings()["payments"]
     ) == [("paid", ""), ("paid", fleet.name), ("returned", fleet.name)]
@@ -825,3 +834,200 @@ def test_a_fleet_owner_reaches_no_drivers_own_pages(
     for path in ("driver/earnings/summary", "driver/earnings/ledger", "admin/drivers"):
         answer = client.get(f"/api/v1/{path}", headers=owner)
         assert (answer.status_code, code_of(answer)) == (403, "FORBIDDEN_ROLE"), path
+
+
+# --- pay a bank account holds up ----------------------------------------------------------
+
+
+def test_pay_waiting_for_a_bank_account_is_listed_with_its_reason_and_never_sent(
+    postgis_db_client, postgis_db_sessionmaker, settings, accounts_paid_before
+):
+    client, db = postgis_db_client, postgis_db_sessionmaker
+    install_automatic(db)
+    waiting, without = add_fleet(db), add_fleet(db, "Harbour Cars")
+    add_fleet_account(db, waiting, checked=False)
+    first, second = (
+        driver(db, settings, tag, fleet=fleet, member=True)
+        for tag, fleet in (("waits", waiting), ("without", without))
+    )
+    with clock.use_clock(lambda: PAY_DAY):
+        finance = staff(client, db, "finance")
+
+    def listed():
+        with clock.use_clock(lambda: PAY_DAY):
+            page = client.get("/api/v1/admin/payout-batches/eligible", headers=finance).json()
+            badges = client.get("/api/v1/admin/badge-summary", headers=finance).json()
+        assert badges["source_counts"]["to_pay"] == page["total"] == len(page["items"])
+        return {row["driver_profile_id"]: row for row in page["items"]}
+
+    def blocked(graph):
+        row = listed()[str(graph.profile.id)]
+        assert (row["kind"], row["payee_id"], row["bank_account_version_id"]) == (
+            "blocked",
+            None,
+            None,
+        )
+        return row["reason"], row["amount"], row["fleet_name"]
+
+    assert blocked(first) == ("bank_details_checking", "1000.00", waiting.name)
+    assert blocked(second) == ("bank_details_needed", "1000.00", without.name)
+    # Neither the automatic run nor Pay can send it.
+    assert run_week(db, settings)["line_count"] == 0
+    assert refused_pay(db, first, finance_row(db, first, "1000.00", waiting))
+    assert lines(db) == []
+    # The driver is told nothing about the fleet's account.
+    for graph in (first, second):
+        read = shown(client, db, graph.driver.email, "driver/earnings/days")
+        assert read["own_pay_waits"] is None
+
+    # Refused details are needed again; checked ones are ordinary pay the next run sends.
+    account = add_fleet_account(db, waiting, number="0987654321", checked=False)
+    set_fleet(db, waiting.id, refused_bank_version_id=account.account)
+    assert blocked(first)[0] == "bank_details_needed"
+    checked = add_fleet_account(db, waiting)
+    assert str(first.profile.id) not in listed()
+    assert run_week(db, settings)["line_count"] == 1
+    assert sent(db) == [(checked.payee, THOUSAND, "reserved")]
+
+
+def test_pay_waiting_for_one_payees_account_holds_up_no_other_payees(
+    postgis_db_sessionmaker, settings, accounts_paid_before
+):
+    """A's 40,000 waits for its account. B's 40,000, the rest of the week, still goes."""
+    db = postgis_db_sessionmaker
+    a, b = add_fleet(db), checked_fleet(db, "Harbour Cars")
+    install_automatic(db)
+    graph = driver(db, settings, "blocked", fleet=a)
+    copy_trips(db, graph, [TRIP_START + timedelta(days=1)], amount="39000.00")
+    in_b = next_job(db, settings, graph, b, day=2)
+    copy_trips(db, in_b, [TRIP_START + timedelta(days=3)], amount="39000.00")
+    assert run_week(db, settings)["line_count"] == 1
+    assert sent(db) == [(b.payee, Decimal("40000.00"), "reserved")]
+
+
+def test_a_driver_is_told_their_own_pay_waits_for_their_bank_account(
+    postgis_db_client, postgis_db_sessionmaker, settings
+):
+    client, db = postgis_db_client, postgis_db_sessionmaker
+    graph = clean_graph(db, settings, "told")
+    [payee] = rows(db, Payee, Payee.subject_id == graph.profile.id)
+
+    def waits():
+        return shown(client, db, graph.driver.email, "driver/earnings/days")["own_pay_waits"]
+
+    def reason():
+        [row] = in_session(db, payable_driver_rows, now=PAY_DAY)
+        return row["reason"]
+
+    async def new_details(session):
+        await add_own_bank_account_version(
+            session,
+            payee_id=payee.id,
+            details=VerifiedBankAccountDetails(
+                account_name="Ada Batch", account_number="0987654321", bank_code="058"
+            ),
+            verification_reference="sent-by-the-driver",
+            actor_user_id=graph.driver.id,
+            crypto=CRYPTO,
+        )
+
+    assert waits() is None
+    in_session(db, new_details)
+    assert (waits(), reason()) == ("bank_details_needed",) * 2
+    # In a fleet, their old pay of their own is in Finance's bank checks.
+    fleet = add_fleet(db)
+    put_in_fleet(db, graph.profile.id, fleet.id)
+    assert (waits(), reason()) == ("bank_details_checking",) * 2
+    # Pay that is the fleet's waits for the fleet's account, which the driver never reads.
+    set_job_fleet(db, graph, fleet)
+    assert (waits(), reason()) == (None, "bank_details_needed")
+
+
+def test_a_returned_payment_says_when_a_newer_account_was_sent(
+    postgis_db_client, postgis_db_sessionmaker, settings, accounts_paid_before
+):
+    client, db = postgis_db_client, postgis_db_sessionmaker
+    fleet = checked_fleet(db)
+    graph = driver(db, settings, "newer", fleet=fleet, member=True)
+    fake = FakeDisbursementAdapter()
+    pay(db, graph)
+    send_due(db, settings, fake)
+    provider_says(db, fake, lines(db)[0].id, "failed")
+    finance = staff(client, db, "finance")
+
+    def newer():
+        answer = client.get("/api/v1/admin/payout-lines?state=failed", headers=finance).json()
+        [line] = answer["items"]
+        assert line["still_owed"] == "1000.00"
+        return line["newer_account"]
+
+    assert newer() is None
+    # Encrypted again it is the same account: not a newer one, and still the one that refused.
+    tools = create_test_user(db, email="tools@example.com", role=UserRole.ADMIN)
+
+    async def rewrap(session):
+        return await rewrap_bank_account(
+            session,
+            bank_account_id=await session.scalar(
+                select(PayeeBankAccount.id)
+                .join(Payee, Payee.id == PayeeBankAccount.payee_id)
+                .where(Payee.subject_id == fleet.id)
+            ),
+            actor_user_id=tools.id,
+            crypto=EnvelopeCryptoProvider(
+                keys={1: bytes(range(32)), 2: b"h" * 32}, active_key_version=2
+            ),
+        )
+
+    in_session(db, rewrap)
+    assert newer() is None
+    [owed] = in_session(db, payable_driver_rows, now=PAY_DAY)
+    assert (owed["refused_account"], owed["payee_subject_id"]) == (True, fleet.id)
+    account = add_fleet_account(db, fleet, number="0987654321", checked=False)
+    assert newer() == "checking"
+    set_fleet(db, fleet.id, refused_bank_version_id=account.account)
+    assert newer() is None
+    add_fleet_account(db, fleet, number="0987654322")
+    assert newer() == "checked"
+
+    # The owner reads as returned only what the trip is still owed.
+    deduct(db, graph, "300.00")
+    [week] = shown(client, db, fleet.email, "fleet/pay")["weeks"]
+    assert (week["returned"], week["not_sent"]) == ("700.00", "0.00")
+
+
+def test_staff_see_what_was_deducted_and_who_was_overpaid(
+    postgis_db_client, postgis_db_sessionmaker, settings, accounts_paid_before
+):
+    client, db = postgis_db_client, postgis_db_sessionmaker
+    fleet = checked_fleet(db)
+    graph = driver(db, settings, "deducted", fleet=fleet)
+    own = next_job(db, settings, graph, day=1)
+    fake = FakeDisbursementAdapter()
+    pay(db, graph)
+    send_due(db, settings, fake)
+    for line in lines(db):
+        provider_says(db, fake, line.id, "succeeded")
+    finance = staff(client, db, "finance")
+    query = f"driver_profile_id={graph.profile.id}"
+
+    def deducted():
+        page = client.get(f"/api/v1/admin/payout-calculations?{query}", headers=finance).json()
+        return {row["trip_session_id"]: row["deducted"] for row in page["items"]}
+
+    def overpaid():
+        path = f"/api/v1/admin/payout-batches/money-balances/{graph.profile.id}"
+        balance = client.get(path, headers=finance, params={"currency": "NGN"})
+        return sorted((row["paid_to"] or "", row["amount"]) for row in balance.json()["overpaid"])
+
+    trips = str(graph.trip.id), str(own.trip.id)
+    assert deducted() == dict.fromkeys(trips, "0.00") and overpaid() == []
+    deduct(db, graph, "400.00")
+    deduct(db, graph, "100.00")
+    deduct(db, own, "300.00")
+    assert deducted() == dict(zip(trips, ("500.00", "300.00"), strict=True))
+    assert overpaid() == [("", "300.00"), (fleet.name, "500.00")]
+    # Pay worked out again is not staff's deduction, but it was overpaid too.
+    add_adjustment(db, own, "50.00", entry_type="reversal")
+    assert deducted()[trips[1]] == "300.00"
+    assert overpaid()[0] == ("", "350.00")

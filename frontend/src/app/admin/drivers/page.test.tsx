@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -46,33 +46,63 @@ beforeEach(() => {
   mocks.can.mockReset().mockReturnValue(true);
 });
 
-it("lists suspended fleets to restore, only when there are any (D235)", async () => {
+const fleet = {
+  id: "f1",
+  name: "Eko Cabs",
+  status: "suspended",
+  contact_name: "Bola Ade",
+  contact_email: "bola@eko.example",
+  contact_phone: "+2348031111111",
+};
+const running = { ...fleet, id: "f2", name: "Sunrise Cabs", status: "active" };
+
+it("lists every fleet with its contact and status, to suspend or restore (D235)", async () => {
   const { unmount } = render(await page({}));
-  expect(mocks.fleets.mock.calls[0]![0].params.query).toMatchObject({ status: "suspended" });
-  expect(screen.queryByRole("region", { name: "Suspended fleets" })).toBeNull();
+  expect(mocks.fleets.mock.calls[0]![0].params.query).toEqual({ limit: 25, offset: 0 });
+  expect(screen.queryByRole("region", { name: "Fleets" })).toBeNull();
   unmount();
 
-  const fleet = { id: "f1", name: "Eko Cabs", status: "suspended", contact_name: "Bola Ade" };
-  mocks.fleets.mockResolvedValue({ data: { items: [fleet], total: 1 } });
+  const applied = { ...fleet, id: "f3", name: "Abuja Rides", status: "pending" };
+  mocks.fleets.mockResolvedValue({ data: { items: [fleet, running, applied], total: 3 } });
   render(await page({}));
-  const region = within(screen.getByRole("region", { name: "Suspended fleets" }));
-  expect(region.getByText("Eko Cabs")).toBeVisible();
-  region.getByRole("button", { name: "Restore fleet" }).click();
-  expect(await screen.findByRole("dialog", { name: "Restore Eko Cabs?" })).toBeVisible();
+  const [, eko, sunrise, abuja] = within(
+    screen.getByRole("table", { name: "Fleets" }),
+  ).getAllByRole("row");
+  expect(eko).toHaveTextContent(/Eko Cabs.*Bola Ade.*bola@eko\.example.*\+2348031111111/);
+  expect(within(eko!).getByText("Suspended")).toBeVisible();
+  expect(within(abuja!).queryByRole("button")).toBeNull();
+  fireEvent.click(within(sunrise!).getByRole("button", { name: "Suspend fleet" }));
+  const suspend = within(screen.getByRole("dialog", { name: "Suspend Sunrise Cabs?" }));
+  expect(suspend.getByText(/We email the owner\.$/)).toBeVisible();
+  fireEvent.click(suspend.getByRole("button", { name: "Cancel" }));
+  fireEvent.click(within(eko!).getByRole("button", { name: "Restore fleet" }));
+  expect(screen.getByRole("dialog", { name: "Restore Eko Cabs?" })).toBeVisible();
 });
 
-it("says when the suspended fleets couldn't be read, never that there are none", async () => {
+it("pages the fleets on their own, leaving the drivers where they were", async () => {
+  mocks.fleets.mockResolvedValue({ data: { items: [fleet], total: 60 } });
+  render(await page({ q: "Ada", offset: "25", fleets_offset: "25" }));
+  expect(mocks.fleets.mock.calls[0]![0].params.query).toEqual({ limit: 25, offset: 25 });
+  const [drivers, fleets] = screen.getAllByRole("link", { name: /Next/ });
+  expect(drivers).toHaveAttribute("href", "/admin/drivers?q=Ada&offset=50&fleets_offset=25");
+  expect(fleets).toHaveAttribute("href", "/admin/drivers?q=Ada&offset=25&fleets_offset=50");
+});
+
+it("says when the fleets couldn't be read, never that there are none", async () => {
   mocks.fleets.mockRejectedValue(new Error("offline"));
   render(await page({}));
-  const region = within(screen.getByRole("region", { name: "Suspended fleets" }));
+  const region = within(screen.getByRole("region", { name: "Fleets" }));
   expect(region.getByRole("link")).toHaveAttribute("href", "/admin/drivers");
   expect(screen.getByRole("link", { name: "Ada Obi" })).toBeVisible();
 });
 
-it("doesn't read suspended fleets for staff who can't restore them", async () => {
+it("shows fleets without actions to staff who can't suspend or restore them", async () => {
   mocks.can.mockImplementation((capability) => capability !== "drivers.status");
+  mocks.fleets.mockResolvedValue({ data: { items: [fleet, running], total: 2 } });
   render(await page({}));
-  expect(mocks.fleets).not.toHaveBeenCalled();
+  const region = within(screen.getByRole("region", { name: "Fleets" }));
+  expect(region.getByText("Sunrise Cabs")).toBeVisible();
+  expect(region.queryByRole("button")).toBeNull();
 });
 
 it("opens on All drivers and keeps the search in paging", async () => {

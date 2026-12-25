@@ -30,7 +30,7 @@ from app.services.payees import (
     read_verified_bank_account,
     rewrap_bank_account,
 )
-from app.services.payout_selection import _payout_accounts
+from app.services.payout_selection import payout_accounts
 
 DETAILS = VerifiedBankAccountDetails(
     account_name="Ada Driver",
@@ -312,7 +312,7 @@ def test_rewrap_is_append_only_and_exact_retry_converges(db_sessionmaker) -> Non
             )
             source_verification = await bank_account_payout_verification(session, original.id)
             rotated_verification = await bank_account_payout_verification(session, rotated.id)
-            accounts = await _payout_accounts(session, {(profile.id, driver.id)})
+            accounts = await payout_accounts(session, {(profile.id, driver.id)})
             _, payout_version = accounts[profile.id]
             await session.commit()
             versions = list(
@@ -419,7 +419,7 @@ def test_unverified_applicant_account_stays_payout_blocked_after_rewrap(db_sessi
                 actor_user_id=admin.id,
                 crypto=rotating_crypto,
             )
-            accounts = await _payout_accounts(session, {(profile.id, driver.id)})
+            accounts = await payout_accounts(session, {(profile.id, driver.id)})
             verification_count = int(
                 await session.scalar(
                     select(func.count(PayeeBankAccountPayoutVerification.id)).where(

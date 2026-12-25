@@ -8,6 +8,7 @@ import {
   type DriverInstallationEvidence,
   type InstallationEvidencePolicy,
 } from "@web/lib/driver/assignments";
+import { fleetNote } from "@web/lib/driver/profile-views";
 import { isUuidParam } from "@web/lib/api/route-params";
 import { ApiError, type ApiClient } from "../api/client";
 import { publicErrorMessage } from "../api/public-error";
@@ -15,8 +16,9 @@ import { publicErrorMessage } from "../api/public-error";
 /**
  * The website Jobs page's reads (`driver/(portal)/assignments/page.tsx`), in the same
  * order and with the same stops: the jobs (or the one job a link names), the photo
- * policy, every job's photo history, then the current photo task. Each failure gives
- * the page's own wording; the session handles a refused token itself.
+ * policy, every job's photo history, the current photo task, then the driver's fleet
+ * note. Each failure but the note's gives the page's own wording; the session handles a
+ * refused token itself.
  */
 
 export type JobsView =
@@ -30,6 +32,8 @@ export type JobsView =
       evidence: ReadonlyMap<string, DriverInstallationEvidence | undefined>;
       activeId?: string;
       photoStatus?: string;
+      /** Why no job can be taken, when it is the driver's fleet (D235). */
+      fleetNote: string | null;
       now: number;
     };
 
@@ -91,6 +95,9 @@ export async function loadJobs(api: ApiClient, selectedAssignmentId?: string): P
       detail: "Cardvert couldn't check your current photo task. Try again shortly.",
     };
 
+  // Only a note: the jobs stay readable when it can't be read.
+  const profile = await readDriverApi(() => api.GET("/api/v1/driver/profile"));
+
   return {
     state: "ready",
     items,
@@ -100,6 +107,7 @@ export async function loadJobs(api: ApiClient, selectedAssignmentId?: string): P
     ),
     activeId: active.data.assignment?.id,
     photoStatus: active.data.photo_status,
+    fleetNote: profile.state === "ready" ? fleetNote(profile.data.work_blocks) : null,
     now: Date.now(),
   };
 }

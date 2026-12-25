@@ -33,12 +33,15 @@ from app.models.user import User, UserRole, UserStatus
 from app.services.audit import create_audit_event
 from app.services.email_templates import render_email_template
 from app.services.unexpected_errors import report_unexpected
+from app.services.users import get_user_by_email
 
 # Emails about the reader's own account, and the page each one opens (D235).
 _ACCOUNT_EMAIL_PATHS: dict[str, str] = {
     NotificationType.FLEET_BANK_ACCOUNT_CHANGED: "/fleet/bank-account",
     NotificationType.FLEET_BANK_ACCOUNT_REFUSED: "/fleet/bank-account",
     NotificationType.FLEET_READY: "/fleet",
+    NotificationType.FLEET_SUSPENDED: "/fleet",
+    NotificationType.FLEET_RESTORED: "/fleet",
     NotificationType.DRIVER_FLEET_CHANGED: "/driver/profile",
     NotificationType.DRIVER_BANK_ACCOUNT_ADDED: "/driver/profile",
 }
@@ -344,16 +347,25 @@ async def process_email_notification(  # noqa: C901
 
             async with sessionmaker() as session:
                 registration = await registration_for_notice(session, notice, now)
+                has_account = (
+                    registration is not None
+                    and await get_user_by_email(session, registration.email) is not None
+                )
             if registration is None:
                 raise ValueError("registration_inactive")
             try:
                 registration_token = registration_token_for_delivery(registration, settings)
             except RuntimeError:
                 raise ValueError("registration_evidence_mismatch") from None
-            runtime_payload["action_url"] = _fragment_token_url(
-                public_action_url(settings, "/register/password"),
-                registration_token,
-                setting="public_origin",
+            runtime_payload["has_account"] = has_account
+            runtime_payload["action_url"] = (
+                public_action_url(settings, "/login")
+                if has_account
+                else _fragment_token_url(
+                    public_action_url(settings, "/register/password"),
+                    registration_token,
+                    setting="public_origin",
+                )
             )
         elif notice.type_key == NotificationType.DRIVER_ONBOARDING_ACCESS_REQUESTED.value:
             try:

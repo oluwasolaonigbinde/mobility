@@ -759,3 +759,85 @@ def test_a_restore_leaves_a_driver_who_moved_before_their_turn(
     )
     assert restored.status_code == 200, restored.text
     assert standing(db_sessionmaker, driver) == ("pending", "pending", 0)
+
+
+def test_a_retired_car_restored_after_a_move_works_again_with_new_papers(
+    db_client, db_sessionmaker, settings
+):
+    fleet = add_fleet(db_sessionmaker)
+    application, admin, car = _approved_car(db_client, db_sessionmaker, settings, suffix="restores")
+    headers = auth_headers(db_client, admin.email, PASSWORD)
+    moved = move(db_client, headers, application.driver_profile_id, fleet.id)
+    assert moved.json()["work_blocks"] == ["no_approved_car"]
+    restored = db_client.patch(
+        f"/api/v1/admin/vehicles/{car}", headers=headers, json={"status": "active"}
+    )
+    assert restored.json()["status"] == "pending", restored.text
+
+    _open_login(db_sessionmaker, application.user_id)
+    driver = auth_headers(db_client, "person-payee-restores@example.com", PASSWORD)
+    path = f"/api/v1/driver/vehicles/{car}"
+    current = db_client.get(f"{path}/evidence-current", headers=driver)
+    assert current.status_code == 200, current.text
+    files = _seed_vehicle_files(db_sessionmaker, application=application, suffix="restored")
+    sent = db_client.post(
+        f"{path}/evidence-submissions",
+        headers=driver,
+        json={
+            "client_request_id": str(uuid4()),
+            "expected_submission_id": current.json()["id"],
+            **{f"{name}_file_id": str(file_id) for name, file_id in files.items()},
+        },
+    )
+    assert sent.status_code == 201, sent.text
+    _approve_vehicle(
+        db_client,
+        db_sessionmaker,
+        application=application,
+        admin=admin,
+        submitted={"vehicle_id": car, "submission_id": sent.json()["id"]},
+        files=files,
+    )
+    own = db_client.get("/api/v1/driver/profile", headers=driver).json()
+    assert (own["work_blocks"], own["fleet_name"]) == ([], fleet.name)
+
+
+def test_the_owner_is_emailed_when_the_fleet_is_suspended_and_restored(db_client, db_sessionmaker):
+    fleet = add_fleet(db_sessionmaker)
+    headers = staff(db_client, db_sessionmaker, "operations")
+    said = {
+        "suspend": (
+            NotificationType.FLEET_SUSPENDED,
+            "Terrax Media has suspended your fleet. Your drivers can't take jobs or start trips, "
+            "and your joining link doesn't work. A trip already running can finish, and pay "
+            "already earned is still sent. If you have a question, contact Terrax Media.",
+        ),
+        "restore": (
+            NotificationType.FLEET_RESTORED,
+            "Your fleet is active again. Drivers whose papers are approved can take jobs and "
+            "start trips, and your joining link works. Pay already earned was not affected. If "
+            "you have a question, contact Terrax Media.",
+        ),
+    }
+    for change, (kind, words) in said.items():
+        # Restoring again only finishes drivers; suspending again is refused.
+        for _ in range(2):
+            db_client.post(
+                f"/api/v1/admin/fleets/{fleet.id}/{change}",
+                headers=headers,
+                json={"reason": "Unpaid drivers"},
+            )
+        [notice] = emails(db_sessionmaker, kind)
+        assert notice.recipient_user_id == fleet.owner.id
+        assert set(notice.payload) == {"event_id"}
+        # The staff member's reason stays with staff.
+        assert render_email_template(kind, "v1", notice.payload).text_body == words
+
+
+def test_staff_find_a_fleets_drivers_by_its_name(db_client, db_sessionmaker):
+    fleet = add_fleet(db_sessionmaker, "Harbour Cars")
+    member, _ = another_driver(db_sessionmaker, "member"), another_driver(db_sessionmaker, "alone")
+    put_in_fleet(db_sessionmaker, member.profile.id, fleet.id)
+    headers = staff(db_client, db_sessionmaker, "operations")
+    found = db_client.get("/api/v1/admin/drivers", headers=headers, params={"q": "harbour"}).json()
+    assert ([row["id"] for row in found["items"]], found["total"]) == ([str(member.profile.id)], 1)

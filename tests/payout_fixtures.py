@@ -105,7 +105,7 @@ from app.services.payout_rule_serialization import (
 from app.services.payout_selection import (
     DriverPay,
     ReadyEntry,
-    _payout_accounts,
+    payout_accounts,
     ready_driver_pay,
 )
 from app.services.payouts.common import lagos_day_for
@@ -1370,7 +1370,7 @@ async def seed_debt(
         session, graph, funding, days=2, status="paid", amount=Decimal("10000.00")
     )
     trip = await session.get(TripSession, credit.trip_session_id)
-    version, account = (await _payout_accounts(session, {(graph.profile.id, graph.driver.id)}))[
+    version, account = (await payout_accounts(session, {(graph.profile.id, graph.driver.id)}))[
         graph.profile.id
     ]
     batch = PayoutBatch(
@@ -1387,6 +1387,7 @@ async def seed_debt(
         pays=[
             DriverPay(
                 driver_profile_id=graph.profile.id,
+                payee_subject_id=graph.profile.id,
                 currency="NGN",
                 fleet_name=None,
                 payee_version=version,

@@ -3,6 +3,7 @@ import type { components } from "@/lib/api/schema";
 import {
   owedLines,
   payeeNote,
+  payNotes,
   paymentStatus,
   presentEarningsDay,
   presentHomeEarnings,
@@ -38,7 +39,11 @@ describe("daily earnings words", () => {
     [part("being_checked", "10.01"), "Being checked", "plain"],
     [part("ready", "10.01"), "Ready", "plain"],
     [part("went_to_debt", "10.01"), "Went to money you owed", "plain"],
-    [part("returned", "10.01"), "Returned by the bank – check your bank details", "held"],
+    [
+      part("returned", "10.01"),
+      "Returned by the bank – check your bank details or contact support",
+      "held",
+    ],
     [part("fleet_went_to_debt", "10.01"), "Went to money your fleet owed", "plain"],
     [
       part("fleet_returned", "10.01"),
@@ -131,7 +136,7 @@ describe("Home earnings card", () => {
     at = now,
   ) =>
     presentHomeEarnings(
-      { days, totals: [], payments: [], owed: [], payees: [null], ...changes },
+      { days, totals: [], payments: [], owed: [], payees: [null], own_pay_waits: null, ...changes },
       at,
     );
 
@@ -253,6 +258,7 @@ describe("Home earnings card", () => {
     const paid = home([], {
       payments: [payment({ ...fleet, paid_at: at })],
       payees: ["Sunrise Cabs"],
+      own_pay_waits: null,
     });
     expect(paid.headlines).toEqual(["₦50,000.00 · Paid to Sunrise Cabs yesterday"]);
     expect(paid.notes).toEqual(["Your pay goes to Sunrise Cabs. Ask them for your share."]);
@@ -263,8 +269,26 @@ describe("Home earnings card", () => {
     expect(payeeNote(["Eko Cabs", "Sunrise Cabs"])).toBe(
       "Your pay goes to Eko Cabs and Sunrise Cabs. Ask them for your share.",
     );
-    expect(payeeNote(["Abuja Rides", "Eko Cabs", "Sunrise Cabs", null])).toBe(
-      "Some of your pay goes to Abuja Rides, Eko Cabs and Sunrise Cabs. Ask them for your share.",
+    // A mix says which pay goes where.
+    expect(payeeNote(["Eko Cabs", null])).toBe(
+      "Pay for jobs you accept while in Eko Cabs goes to them. Ask them for your share. Pay for your other jobs comes to you.",
     );
+    expect(payeeNote(["Abuja Rides", "Eko Cabs", "Sunrise Cabs", null])).toBe(
+      "Pay for jobs you accept while in Abuja Rides, Eko Cabs or Sunrise Cabs goes to that fleet. Ask them for your share. Pay for your other jobs comes to you.",
+    );
+  });
+
+  it("says why the driver's own pay can't be sent yet, after who is paid", () => {
+    expect(payNotes([null], null)).toEqual([]);
+    expect(payNotes([null], "bank_details_checking")).toEqual([
+      "We're checking your bank details. We can't pay you until that's done.",
+    ]);
+    const needed =
+      "We need your bank details before we can pay you. Open Profile, or contact Terrax Media.";
+    expect(payNotes(["Eko Cabs", null], "bank_details_needed")).toEqual([
+      expect.stringMatching(/^Pay for jobs you accept while in Eko Cabs/),
+      needed,
+    ]);
+    expect(home([], { own_pay_waits: "bank_details_needed" }).notes).toEqual([needed]);
   });
 });

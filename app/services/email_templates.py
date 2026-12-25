@@ -65,7 +65,19 @@ def _company_registration(payload: dict[str, Any]) -> RenderedEmail:
     action = payload.get("action_url")
     if not isinstance(action, str) or not action:
         raise ValueError("company_registration_link_missing")
-    # Anyone can type anyone's email, so nothing the visitor typed appears here.
+    # Anyone can type anyone's email, so nothing the visitor typed appears here, nor what
+    # kind of account the address has.
+    if payload["has_account"]:
+        return _linked(
+            "You already have a Terrax Media account",
+            "Someone used this email address to register with Terrax Media, but it already "
+            "has an account. Sign in, or reset your password from the sign-in page. To "
+            "register a company or fleet as well, use a different email address. If you "
+            "can't sign in, contact Terrax Media. If this wasn't you, you can ignore this "
+            "email.",
+            action,
+            "Sign in",
+        )
     return _linked(
         "Finish registering your company",
         "Use this link to choose a password and finish registering your company with "
@@ -112,7 +124,7 @@ def _driver_account_setup(payload: dict[str, Any]) -> RenderedEmail:
     return _linked(
         "Set up your Terrax Media driver account",
         "You have been accepted. There is no waiting list. "
-        "You are paid only once a campaign is running on your car. "
+        "Pay starts only once a campaign is running on your car. "
         + (
             "Choose a password to finish setting up your driver account. "
             "This link works once, for 24 hours."
@@ -233,9 +245,9 @@ _TEMPLATES: dict[NotificationType, Callable[[dict[str, Any]], RenderedEmail]] = 
         "or reply if you still need help.",
     ),
     NotificationType.FLEET_BANK_ACCOUNT_CHANGED: _static(
-        "Your fleet's bank details were changed",
-        "We received new bank details for your fleet and will check them before we pay "
-        "into that account. If you didn't send them, contact Terrax Media now.",
+        "We received your fleet's bank details",
+        "We received bank details for your fleet and will check them before we pay into "
+        "that account. If you didn't send them, contact Terrax Media now.",
     ),
     NotificationType.FLEET_BANK_ACCOUNT_REFUSED: _static(
         "We couldn't confirm your fleet's bank account",
@@ -244,6 +256,18 @@ _TEMPLATES: dict[NotificationType, Callable[[dict[str, Any]], RenderedEmail]] = 
     NotificationType.FLEET_READY: _static(
         "Your fleet is ready",
         "Your fleet is ready. Share your joining link with your drivers.",
+    ),
+    NotificationType.FLEET_SUSPENDED: _static(
+        "Your fleet is suspended",
+        "Terrax Media has suspended your fleet. Your drivers can't take jobs or start "
+        "trips, and your joining link doesn't work. A trip already running can finish, and "
+        "pay already earned is still sent. If you have a question, contact Terrax Media.",
+    ),
+    NotificationType.FLEET_RESTORED: _static(
+        "Your fleet is active again",
+        "Your fleet is active again. Drivers whose papers are approved can take jobs and "
+        "start trips, and your joining link works. Pay already earned was not affected. If "
+        "you have a question, contact Terrax Media.",
     ),
     NotificationType.DRIVER_FLEET_CHANGED: _driver_fleet_changed,
     NotificationType.DRIVER_BANK_ACCOUNT_ADDED: _static(

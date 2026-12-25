@@ -33,7 +33,13 @@ from app.services.payout_balances import (
     trip_money_positions,
 )
 from app.services.payout_eligibility import FULL_WEEK_SECONDS, lagos_week_start
-from app.services.payout_operations import line_trip_parts, paid_fleet_name, pay_weeks
+from app.services.payout_operations import (
+    bank_checks_waiting,
+    line_trip_parts,
+    paid_fleet_name,
+    pay_weeks,
+)
+from app.services.payout_selection import payout_accounts
 from app.services.payouts.breakdown import overpaid_deductions
 from app.services.payouts.common import lagos_day_for
 from app.services.payouts.ledger import counted_calculations, trip_positions, worked_days
@@ -430,7 +436,8 @@ async def driver_earnings_days(session, *, user_id: UUID, settings, respond) -> 
         "days": days,
         "payments": await _driver_payments(session, profile.id),
         "owed": _owed_by_payee(positions, fleets),
-        "payees": await _payees(session, profile, entries, fleets),
+        "payees": await _payees(session, profile, positions, fleets),
+        "own_pay_waits": await _own_pay_waits(session, profile, positions, fleets),
         "area_days": area_days,
         "week_area_seconds": sum(
             row.seconds for row in area_days if lagos_week_start(row.day) == lagos_week_start(today)
@@ -458,13 +465,28 @@ def _payee_order(row: dict) -> tuple[bool, str]:
     return row["paid_to"] is None, row["paid_to"] or ""
 
 
-async def _payees(session, profile, entries, fleets: dict[UUID, Fleet]) -> list[str | None]:
-    paid = {
-        fleets[entry.trip_session_id].name if entry.trip_session_id in fleets else None
-        for entry in entries
+async def _payees(session, profile, positions, fleets: dict[UUID, Fleet]) -> list[str | None]:
+    unpaid = {
+        fleets[trip_id].name if trip_id in fleets else None
+        for (trip_id, _), position in positions.items()
+        if position.earned_net > position.settled
     }
     current = await session.get(Fleet, profile.fleet_id) if profile.fleet_id else None
-    return sorted(paid | {current.name if current else None}, key=lambda n: (n is None, n or ""))
+    return sorted(unpaid | {current.name if current else None}, key=lambda n: (n is None, n or ""))
+
+
+async def _own_pay_waits(session, profile, positions, fleets: dict[UUID, Fleet]) -> str | None:
+    """Whether pay to the driver themselves waits for their bank account, as To pay
+    tells Finance (`payable_driver_rows`)."""
+    unsent = any(
+        trip_id not in fleets
+        and position.earned_net > position.settled + position.reserved + position.in_flight
+        for (trip_id, _), position in positions.items()
+    )
+    if not unsent or await payout_accounts(session, {(profile.id, profile.user_id)}):
+        return None
+    checking = await bank_checks_waiting(session, {profile.id})
+    return "bank_details_checking" if checking else "bank_details_needed"
 
 
 async def _driver_payments(session, driver_profile_id: UUID) -> list[dict]:

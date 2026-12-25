@@ -115,7 +115,13 @@ async def list_driver_profiles(
     if q and q.strip():
         from app.services.operator_search import operator_search
 
-        filters.append(operator_search(q, User.full_name, User.email, User.phone))
+        fleet_name = (
+            select(Fleet.name)
+            .where(Fleet.id == DriverProfile.fleet_id)
+            .correlate(DriverProfile)
+            .scalar_subquery()
+        )
+        filters.append(operator_search(q, User.full_name, User.email, User.phone, fleet_name))
     if onboarding_status is not None:
         filters.append(DriverProfile.onboarding_status == onboarding_status)
     normalized_country_code = normalize_optional_country_code(country_code)

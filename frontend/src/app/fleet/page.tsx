@@ -6,6 +6,7 @@ import { StatusChip } from "@/components/ui/status-chip";
 import {
   bankAccountText,
   FLEET_DRIVER_STANDING,
+  FLEET_HOURS_NOTE,
   FLEET_SUSPENDED_TEXT,
   PAYMENT_RETURNED_TEXT,
   presentFleetPay,
@@ -92,7 +93,9 @@ function Money({ pay }: { pay: ReturnType<typeof presentFleetPay> }) {
   return (
     <Panel className="p-6">
       <h2 className="font-display text-xl font-semibold">Your pay</h2>
-      <p className="text-muted mt-2">{PAY_DAY} You get one transfer for each driver.</p>
+      <p className="text-muted mt-2">
+        {PAY_DAY} You get one transfer for each driver. {FLEET_HOURS_NOTE}
+      </p>
       {pay.overpaid.map((row) => (
         <p key={row.key} className="mt-3">
           {row.text}
@@ -108,7 +111,7 @@ function Money({ pay }: { pay: ReturnType<typeof presentFleetPay> }) {
                   <li key={driver.key}>
                     <div className="flex justify-between gap-4">
                       <p className="min-w-0 wrap-anywhere">{driver.name}</p>
-                      <p className="shrink-0">{driver.hours}</p>
+                      <p className="shrink-0">{driver.hours} in the campaign area</p>
                     </div>
                     {driver.lines.map((line) => (
                       <p key={line} className="text-muted mt-0.5 text-sm">

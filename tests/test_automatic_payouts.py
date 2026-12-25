@@ -330,7 +330,7 @@ def test_the_first_payment_to_an_account_is_a_persons_and_later_ones_are_automat
     assert run_week(db, settings, now=NEXT_PAY_DAY + timedelta(days=7))["line_count"] == 0
 
 
-def test_a_driver_without_a_checked_account_is_on_no_list(
+def test_a_driver_without_a_checked_account_is_listed_but_never_paid(
     postgis_db_sessionmaker, settings
 ) -> None:
     db = postgis_db_sessionmaker
@@ -344,7 +344,12 @@ def test_a_driver_without_a_checked_account_is_on_no_list(
                     session, driver_profile_id=graph.profile.id, actor_user_id=graph.admin.id
                 ),
             )
-        assert in_session(db, payable_driver_rows, now=PAY_DAY) == []
+        [row] = in_session(db, payable_driver_rows, now=PAY_DAY)
+        assert (row["kind"], row["reason"], row["bank_account_version_id"]) == (
+            "blocked",
+            "bank_details_needed",
+            None,
+        )
         assert run_week(db, settings)["line_count"] == 0
 
 

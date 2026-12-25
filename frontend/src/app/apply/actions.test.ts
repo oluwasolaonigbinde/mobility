@@ -45,7 +45,7 @@ describe("driver application actions", () => {
       new ApiError(404, { code: "FLEET_LINK_INVALID", message: "raw" }),
     );
     const state = await submitDriverApplicationAction({}, form);
-    expect(state.error).toMatch(/^This joining link no longer works\./);
+    expect(state.error).toMatch(/^This joining link doesn't work\. Check it with the fleet,/);
   });
 
   it("submits allowlisted fields without returning the private application reference", async () => {

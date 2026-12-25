@@ -38,8 +38,12 @@ describe("DriverAssignmentsPage history availability", () => {
     expect(screen.queryByText("No jobs yet")).not.toBeInTheDocument();
   });
 
-  function mockJobs(items: unknown[]) {
+  function mockJobs(items: unknown[], work_blocks: string[] | Error = []) {
     mocks.get.mockImplementation(async (path?: string) => {
+      if (path === "/api/v1/driver/profile") {
+        if (work_blocks instanceof Error) throw work_blocks;
+        return { data: { work_blocks } };
+      }
       if (path === "/api/v1/driver/campaign-assignments/active")
         return { data: { assignment: null, photo_status: "ready" } };
       if (path === "/api/v1/driver/campaign-assignments") return { data: { items } };
@@ -83,6 +87,19 @@ describe("DriverAssignmentsPage history availability", () => {
     expect(
       screen.getByText("Job offers appear here once Terrax Media assigns your car."),
     ).toBeInTheDocument();
+  });
+
+  it("says when the driver's fleet isn't active, and never hides jobs over that read", async () => {
+    const note = /^Your fleet isn't active right now, so you can't take jobs or start trips\./;
+    const empty = "Job offers appear here once Terrax Media assigns your car.";
+    mockJobs([], ["fleet_not_active"]);
+    const first = render(await DriverAssignmentsPage({}));
+    expect(screen.getByText(note)).toBeVisible();
+    first.unmount();
+    mockJobs([], new Error("down"));
+    render(await DriverAssignmentsPage({}));
+    expect(screen.queryByText(note)).toBeNull();
+    expect(screen.getByText(empty)).toBeVisible();
   });
 
   it("passes the latest owned rejection reason through to the photo task", async () => {

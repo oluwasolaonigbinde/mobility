@@ -137,6 +137,7 @@ describe("Earnings page parity", () => {
         days: [],
         owed: [],
         payees: [null],
+        own_pay_waits: null,
         payments: [],
         totals: [],
         area_days: [],

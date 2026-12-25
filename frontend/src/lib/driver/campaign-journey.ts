@@ -134,7 +134,7 @@ function profileStep(source: DriverJourneyFacts["profile"]): DriverJourneyStep {
 }
 
 const PERSON_BLOCK_NEXT: Partial<Record<PersonBlock, string>> = {
-  fleet_not_active: "You can't take jobs or start trips. Ask them.",
+  fleet_not_active: "You can't take jobs or start trips. Ask them about it.",
   bank_details_missing: "You can't take jobs until we've checked them. Send them in Profile.",
 };
 

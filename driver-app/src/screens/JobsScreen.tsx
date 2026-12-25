@@ -102,6 +102,11 @@ function JobsContent({ view, reload }: { view: JobsView; reload: () => void }) {
   return (
     <>
       <AppText variant="h1">Jobs</AppText>
+      {view.fleetNote ? (
+        <Panel>
+          <AppText>{view.fleetNote}</AppText>
+        </Panel>
+      ) : null}
       {view.items.length === 0 ? (
         <Panel style={styles.empty}>
           <AppText variant="label" style={styles.center}>

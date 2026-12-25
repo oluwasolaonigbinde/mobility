@@ -1,5 +1,7 @@
 """What a fleet owner reads of the money their drivers earn them (D235)."""
 
+from collections.abc import Collection
+from decimal import Decimal
 from itertools import batched
 from uuid import UUID
 
@@ -64,17 +66,20 @@ async def fleet_pay(session: AsyncSession, fleet_id: UUID) -> dict[str, list[dic
                     "seconds": 0,
                     "currency": currency,
                     "transfers": {},
+                    "returned": ZERO,
                     "not_sent": ZERO,
                     "went_to_overpaid": ZERO,
                 },
             )
 
+        sent_back = await _returned_by_trip(session, trip_ids)
         for (trip_id, currency), money in (await trip_money_positions(session, entries)).items():
             week = week_of(trip_id, currency)
             week["seconds"] += facts[trip_id]["seconds"]
-            week["not_sent"] += max(
-                money.earned_net - money.settled - money.reserved - money.in_flight, ZERO
-            )
+            unsent = max(money.earned_net - money.settled - money.reserved - money.in_flight, ZERO)
+            returned = min(sent_back.get((trip_id, currency), ZERO), unsent)
+            week["returned"] += returned
+            week["not_sent"] += unsent - returned
             week["went_to_overpaid"] += money.offsets_funded
             if money.debt > ZERO:
                 row = overpaid.setdefault(
@@ -125,7 +130,7 @@ async def fleet_pay(session: AsyncSession, fleet_id: UUID) -> dict[str, list[dic
     shown = [
         {**week, "transfers": list(week["transfers"].values())}
         for week in weeks.values()
-        if week["transfers"] or week["not_sent"] or week["went_to_overpaid"]
+        if week["transfers"] or week["returned"] or week["not_sent"] or week["went_to_overpaid"]
     ]
     shown.sort(key=lambda week: (week["full_name"].casefold(), str(week["driver_profile_id"])))
     shown.sort(key=lambda week: week["week_start"], reverse=True)
@@ -133,3 +138,34 @@ async def fleet_pay(session: AsyncSession, fleet_id: UUID) -> dict[str, list[dic
         "weeks": shown,
         "overpaid": sorted(overpaid.values(), key=lambda row: row["full_name"].casefold()),
     }
+
+
+async def _returned_by_trip(
+    session: AsyncSession, trip_ids: Collection[UUID]
+) -> dict[tuple[UUID | None, str], Decimal]:
+    """What the bank gave back of each trip's pay and no later payment carries."""
+    latest: dict[UUID, tuple] = {}
+    for entry_id, trip_id, currency, line_status, amount in (
+        await session.execute(
+            select(
+                EarningsLedgerEntry.id,
+                EarningsLedgerEntry.trip_session_id,
+                EarningsLedgerEntry.currency,
+                PayoutBatchLine.status,
+                PayoutLineEntry.amount,
+            )
+            .join(PayoutLineEntry, PayoutLineEntry.ledger_entry_id == EarningsLedgerEntry.id)
+            .join(PayoutBatchLine, PayoutBatchLine.id == PayoutLineEntry.line_id)
+            .where(
+                EarningsLedgerEntry.trip_session_id.in_(trip_ids),
+                PayoutBatchLine.status != PayoutBatchLineStatus.VOID.value,
+            )
+            .order_by(PayoutBatchLine.created_at, PayoutBatchLine.id)
+        )
+    ).tuples():
+        latest[entry_id] = ((trip_id, currency), line_status, amount)
+    returned: dict[tuple[UUID | None, str], Decimal] = {}
+    for scope, line_status, amount in latest.values():
+        if line_status == PayoutBatchLineStatus.FAILED.value:
+            returned[scope] = returned.get(scope, ZERO) + amount
+    return returned

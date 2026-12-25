@@ -51,7 +51,7 @@ beforeEach(() => {
   localStorage.setItem("cardvert-phone-intro:driver", "seen");
   mocks.earnings.mockResolvedValue({
     state: "ready",
-    data: { totals: [], days: [], owed: [], payees: [null], payments: [] },
+    data: { totals: [], days: [], owed: [], payees: [null], own_pay_waits: null, payments: [] },
   });
   mocks.journey.mockResolvedValue(ready);
   mocks.visual.mockResolvedValue({
@@ -72,6 +72,35 @@ it("places the existing safe Start control under today's job and car", async () 
     expect.objectContaining({ compact: true, assignment, driverId: "driver" }),
   );
   expect(screen.queryByText("Go to Start")).not.toBeInTheDocument();
+});
+
+it("says the fleet isn't active, and points to Jobs instead of Profile", async () => {
+  const fleetNote =
+    "Your fleet isn't active right now, so you can't take jobs or start trips. Ask them about it.";
+  mocks.journey.mockResolvedValue({
+    ...ready,
+    activationAssignment: null,
+    trackerAssignment: null,
+    fleetNote,
+    journey: {
+      canStart: false,
+      steps: [
+        {
+          id: "person_payee",
+          state: "current",
+          title: "Your fleet isn't active right now",
+          href: "/driver/profile",
+        },
+      ],
+    },
+  });
+  render(await Home());
+  expect(screen.getByText(fleetNote)).toBeVisible();
+  expect(screen.getByRole("link", { name: "See jobs" })).toHaveAttribute(
+    "href",
+    "/driver/assignments",
+  );
+  expect(screen.queryByRole("link", { name: "Your fleet isn't active right now" })).toBeNull();
 });
 
 it("shows the support message for two live jobs without offering Start", async () => {
@@ -268,6 +297,7 @@ it("shows the last payment and when money comes, without payment-operation copy"
       days: [],
       owed: [],
       payees: [null],
+      own_pay_waits: null,
       payments: [payment({ paid_at: "2026-09-09T01:00:00Z" })],
     },
   });
@@ -295,6 +325,7 @@ it("leads with the last payment when today's amount is zero", async () => {
       ],
       owed: [],
       payees: [null],
+      own_pay_waits: null,
       payments: [payment({ status: "being_sent" })],
     },
   });
@@ -326,6 +357,7 @@ it.each(["Being checked", "On hold – contact support", "Being sent"])(
         ],
         owed: [],
         payees: [null],
+        own_pay_waits: null,
         payments: [],
       },
     });
@@ -351,6 +383,7 @@ it("keeps the last payment under today's earnings", async () => {
       ],
       owed: [],
       payees: [null],
+      own_pay_waits: null,
       payments: [payment({ paid_at: "2026-09-09T01:00:00Z" })],
     },
   });
@@ -383,6 +416,7 @@ it("adds this week's earnings under today's", async () => {
       ],
       owed: [],
       payees: [null],
+      own_pay_waits: null,
       payments: [],
     },
   });
@@ -410,6 +444,7 @@ it("leads with pay from earlier weeks, then the last payment and money owed", as
         { paid_to: "Sunrise Cabs", amount: "300.00", currency: "NGN" },
       ],
       payees: ["Sunrise Cabs", null],
+      own_pay_waits: null,
       payments: [payment({ status: "returned", returned_at: "2026-09-09T01:00:00Z" })],
     },
   });
@@ -419,7 +454,7 @@ it("leads with pay from earlier weeks, then the last payment and money owed", as
     "₦50,000.00 · Returned by the bank 9 Sept",
     "You still owe ₦12,200.00 from corrected pay. It comes off the next pay sent to you.",
     "Sunrise Cabs was paid ₦300.00 too much for your jobs. It comes off their next pay for your jobs.",
-    "Some of your pay goes to Sunrise Cabs. Ask them for your share.",
+    "Pay for jobs you accept while in Sunrise Cabs goes to them. Ask them for your share. Pay for your other jobs comes to you.",
   ].map((text) => screen.getByText(text));
   expect(lines[0]).toHaveClass("text-2xl");
   expect(lines[0]!.nextElementSibling).toBe(lines[1]);

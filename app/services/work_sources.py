@@ -7,9 +7,10 @@ the source has its own list filter) its list, so a menu count, a department's
 "Waiting" means a staff action is possible now: a record waiting on the driver,
 the advertiser or another department, or on a cancelled or ended campaign, is
 in no source (REQ-346 round 2). A first application is in none until both its
-Details and its Car have been sent, nor once it is turned down (D229). First jobs
-to fit are the exception: their 72 hours run while production is blocked, so a
-blocked job is listed with its block (D233).
+Details and its Car have been sent, nor once it is turned down (D229). First jobs to
+fit are the exception: their 72 hours run while production is blocked, so a
+blocked job is listed with its block (D233). Pay that only a bank account holds up is
+listed in To pay with that reason, so it is never unpaid without a word (D235).
 
 Oldest uses the time the record entered its waiting state where one is stored:
 people and bank checks the identity-and-bank submission's creation time; cars
@@ -22,6 +23,7 @@ the flag's detection time; quotes the request time; budget pauses the pause
 transition's time; campaigns in review their latest submission for review.
 """
 
+from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any
@@ -225,12 +227,15 @@ def person_waiting_since() -> Any:
     )
 
 
-async def driver_bank_checks(session: AsyncSession) -> tuple[ColumnElement[bool], Any]:
+async def driver_bank_checks(
+    session: AsyncSession, *, driver_ids: Collection[UUID] | None = None
+) -> tuple[ColumnElement[bool], Any]:
     """Finance's bank checks (DriverProfile rows) and since when: the latest submission
     awaits review and its bank account has no payout check yet, or a fleet driver is
-    still owed pay of their own and their newest account is unchecked."""
+    still owed pay of their own and their newest account is unchecked. `driver_ids`: when
+    only these drivers are asked about."""
     waiting, since = _person_submission_waiting(bank_checked=False), person_waiting_since()
-    if own := await own_accounts_still_owed(session, unchecked=True):
+    if own := await own_accounts_still_owed(session, driver_ids=driver_ids, unchecked=True):
         waiting = or_(waiting, DriverProfile.id.in_(own))
         since = case(
             {driver_id: account.sent_at for driver_id, account in own.items()},

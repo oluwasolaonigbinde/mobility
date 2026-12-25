@@ -24,6 +24,15 @@ export default function RegisterCompanyPage() {
             Sign in
           </Link>
         </p>
+        <p className="text-muted mt-3 text-center text-sm">
+          Do you own a fleet?{" "}
+          <Link
+            href="/register/fleet"
+            className="text-amber hover:text-amber-soft transition-colors"
+          >
+            Register it here
+          </Link>
+        </p>
       </div>
     </main>
   );

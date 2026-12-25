@@ -254,7 +254,7 @@ describe("DriverTripEarningsPage", () => {
     ["being_sent", "Being sent"],
     ["paid", "Paid"],
     ["went_to_debt", "Went to money you owed"],
-    ["returned", "Returned by the bank – check your bank details"],
+    ["returned", "Returned by the bank – check your bank details or contact support"],
     ["on_hold", "On hold – contact support"],
   ] as const)("shows pay that is %s in the same words as its day", async (status, label) => {
     const entry = await openPay({ parts: [{ status, amount: "750.00", paid_at: null }] });

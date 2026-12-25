@@ -60,10 +60,13 @@ class FleetDriverWeekRead(BaseModel):
     week_start: date
     driver_profile_id: UUID
     full_name: str
-    seconds: int = Field(description="Paid time in the campaign area")
+    seconds: int = Field(
+        description="Time in the campaign area, also beyond the hours a week pays for"
+    )
     currency: str
     transfers: list[FleetTransferRead]
-    not_sent: Money
+    returned: Money = Field(description="Pay the bank returned and nothing has sent since")
+    not_sent: Money = Field(description="Pay not sent yet, without the returned part")
     went_to_overpaid: Money = Field(
         description="Pay kept back against money the fleet was overpaid for this driver"
     )

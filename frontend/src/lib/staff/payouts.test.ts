@@ -4,6 +4,7 @@ import {
   financeAlertWords,
   payPlan,
   payReason,
+  returnedNext,
   sumMoney,
   switchSentence,
   type PayRow,
@@ -12,6 +13,7 @@ import {
 const row = (over: Partial<PayRow> = {}): PayRow => ({
   driver_profile_id: "d1",
   driver_name: "Emeka Nwankwo",
+  payee_subject_id: "d1",
   payee_id: "p1",
   fleet_name: null,
   bank_account_version_id: "b1",
@@ -41,12 +43,33 @@ describe("To pay reasons", () => {
         payReason({ kind: "to_pay", reason }),
       ),
     ).toEqual(["Over the weekly limit", "Weekly amounts differ", "No weekly amount"]);
+    expect(payReason({ kind: "blocked", reason: "bank_details_checking" })).toBe(
+      "New bank details waiting for a check",
+    );
+    expect(payReason({ kind: "blocked", reason: "bank_details_needed" })).toBe(
+      "Bank details needed",
+    );
   });
 
   it("labels automatic rows Automatic and an unknown code plainly", () => {
     expect(payReason({ kind: "automatic", reason: null })).toBe("Automatic");
     expect(payReason({ kind: "to_pay", reason: "something_new" })).toBe("Needs a person");
     expect(payReason({ kind: "to_pay", reason: null })).toBe("Needs a person");
+  });
+});
+
+describe("returnedNext", () => {
+  it("sends Finance to where the money waits", () => {
+    const next = (newer_account: "checking" | "checked" | null, fleet_name: string | null = null) =>
+      returnedNext({ newer_account, fleet_name });
+    expect(next("checking")).toBe(
+      "New bank details are waiting for a check. Check them in Bank checks, then pay it from To pay.",
+    );
+    expect(next("checked")).toBe("New bank details are checked. Pay it from To pay.");
+    expect(next(null)).toBe("Ask the driver to check their bank details, then pay it from To pay.");
+    expect(next(null, "Eko Cabs")).toBe(
+      "Ask the fleet to check its bank details, then pay it from To pay.",
+    );
   });
 });
 

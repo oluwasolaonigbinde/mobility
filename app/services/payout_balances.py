@@ -15,6 +15,7 @@ from app.models.disbursement import (
     PayoutSubmissionIntent,
 )
 from app.models.driver import DriverProfile
+from app.models.fleet import Fleet
 from app.models.payout import AssignmentRuleBinding, EarningsLedgerEntry
 from app.models.trip import TripSession
 
@@ -273,6 +274,26 @@ async def driver_debts(
         if position.debt > ZERO:
             debts.setdefault((*owners[trip_id], currency), []).append((trip_id, position.debt))
     return debts
+
+
+async def driver_overpaid(
+    session: AsyncSession, *, driver_profile_id: UUID, currency: str
+) -> list[dict]:
+    """What each payee of the driver's jobs was overpaid: a fleet by name, or None for the
+    driver."""
+    debts = await driver_debts(session, {(driver_profile_id, currency)})
+    fleets = {
+        fleet_id: name
+        for fleet_id, name in (
+            await session.execute(
+                select(Fleet.id, Fleet.name).where(Fleet.id.in_({payee for _, payee, _ in debts}))
+            )
+        ).tuples()
+    }
+    return [
+        {"paid_to": fleets.get(payee), "amount": sum((amount for _, amount in trips), ZERO)}
+        for (_, payee, _), trips in debts.items()
+    ]
 
 
 async def drivers_owed_own_pay(session: AsyncSession, driver_ids: Collection[UUID]) -> set[UUID]:

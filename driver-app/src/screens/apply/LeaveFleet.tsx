@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
+import { leaveFleetQuestion } from "@web/lib/apply/application-rules";
 import { leaveFleet } from "../../apply/apply-data";
+import { ConfirmationDialog } from "../../components/ConfirmationDialog";
 import { AppText } from "../../components/Text";
 import { TextLink } from "../../components/TextLink";
 import { useApiClients } from "../../runtime/hooks";
@@ -17,6 +19,7 @@ export function LeaveFleet({
   onLeft: () => void;
 }) {
   const { publicApi } = useApiClients();
+  const [asking, setAsking] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string>();
   async function leave() {
@@ -29,14 +32,15 @@ export function LeaveFleet({
     } catch (caught) {
       setError((caught as Error).message);
       setPending(false);
+      setAsking(false);
     }
   }
   return (
     <View>
       <TextLink
         role="button"
-        title={pending ? "Saving…" : `I don’t drive for ${fleetName}`}
-        onPress={() => void leave()}
+        title={`I don’t drive for ${fleetName}`}
+        onPress={() => setAsking(true)}
       />
       <AppText variant="muted">Then you’re paid yourself, and we’ll ask for your bank details.</AppText>
       {error ? (
@@ -44,6 +48,13 @@ export function LeaveFleet({
           {error}
         </AppText>
       ) : null}
+      <ConfirmationDialog
+        {...leaveFleetQuestion(fleetName)}
+        open={asking}
+        onOpenChange={setAsking}
+        onConfirm={() => void leave()}
+        pending={pending}
+      />
     </View>
   );
 }

@@ -304,7 +304,11 @@ def _validate_wrapped_key(
     *,
     expected_version: int,
 ) -> None:
-    if key_version != expected_version or len(nonce) != NONCE_BYTES or not wrapped_key:
+    if (
+        key_version != expected_version
+        or len(nonce) != NONCE_BYTES
+        or not wrapped_key
+    ):
         raise CryptoOperationError("Encryption key custody returned invalid wrapped key data")
 
 

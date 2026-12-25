@@ -1,5 +1,6 @@
 """Payouts: read domain operations."""
 
+from collections.abc import Collection
 from datetime import datetime
 from decimal import Decimal
 from uuid import UUID
@@ -12,6 +13,7 @@ from app.models.campaign import Campaign
 from app.models.payout import (
     EarningsLedgerEntry,
     EarningsLedgerEntryStatus,
+    EarningsLedgerEntryType,
     PayoutCalculation,
 )
 from app.models.trip import TripSession
@@ -23,6 +25,7 @@ from app.services.payout_balances import driver_money_balance
 from app.services.payouts.common import (
     DriverCurrencyEarnings,
     DriverEarnings,
+    is_manual_deduction,
     signed_ledger_amount_expression,
     validate_currency_code,
 )
@@ -72,6 +75,24 @@ async def list_payout_calculations(
         .offset(offset)
     )
     return [(row[0], row[1], row[2]) for row in result.all()], int(total or 0)
+
+
+async def staff_deductions(
+    session: AsyncSession, trip_ids: Collection[UUID]
+) -> dict[UUID, Decimal]:
+    """What staff took off each trip's pay, whether or not it was paid by then."""
+    deducted: dict[UUID, Decimal] = {}
+    for entry in await session.scalars(
+        select(EarningsLedgerEntry).where(
+            EarningsLedgerEntry.trip_session_id.in_(trip_ids),
+            EarningsLedgerEntry.entry_type == EarningsLedgerEntryType.REVERSAL.value,
+            EarningsLedgerEntry.status != EarningsLedgerEntryStatus.VOIDED.value,
+        )
+    ):
+        if is_manual_deduction(entry) and entry.trip_session_id is not None:
+            taken = deducted.get(entry.trip_session_id, Decimal(0))
+            deducted[entry.trip_session_id] = taken + entry.amount
+    return deducted
 
 
 async def driver_earnings_summary(

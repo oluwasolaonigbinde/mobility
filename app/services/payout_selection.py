@@ -13,6 +13,7 @@ from uuid import UUID
 
 from sqlalchemy import ColumnElement, Select, and_, case, exists, func, or_, select, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
 from app.core.config import Settings
 from app.models.disbursement import (
@@ -110,18 +111,15 @@ class ReadyEntry:
 
 
 @dataclass(frozen=True)
-class DriverPay:
-    """Everything one payee can be sent now for one driver's jobs, before what is owed
-    back out of it."""
+class PayeePay:
+    """One payee's pay for one driver's jobs, before what is owed back out of it."""
 
     driver_profile_id: UUID
+    # `job_payee`: the fleet or the driver profile.
+    payee_subject_id: UUID
     currency: str
     # The fleet that is paid; None when it is the driver.
     fleet_name: str | None
-    payee_version: PayeeVersion
-    account_version: PayeeBankAccountVersion
-    new_bank_account: bool
-    refused_account: bool
     entries: tuple[ReadyEntry, ...]
     debts: tuple[tuple[UUID, Decimal], ...]
 
@@ -129,6 +127,22 @@ class DriverPay:
     def amount(self) -> Decimal:
         """What the transfer comes to, after debts."""
         return sum((part.cash for part in take_debts(self.entries, self.debts)), ZERO)
+
+
+@dataclass(frozen=True)
+class DriverPay(PayeePay):
+    """Pay that can be sent now, and the checked account it goes to."""
+
+    payee_version: PayeeVersion
+    account_version: PayeeBankAccountVersion
+    new_bank_account: bool
+    refused_account: bool
+
+
+@dataclass(frozen=True)
+class BlockedPay(PayeePay):
+    """Pay ready but for its payee's bank account: the newest one isn't checked, or there
+    is none. Nothing can send it, and it uses none of the driver's weekly limits."""
 
 
 @dataclass(frozen=True)
@@ -291,7 +305,7 @@ def _owed_trips(now: datetime, driver_ids: Collection[UUID] | None) -> Select[An
 # --- the bank account -------------------------------------------------------------
 
 
-async def _payout_accounts(
+async def payout_accounts(
     session: AsyncSession, subjects: set[tuple[UUID, UUID]]
 ) -> dict[UUID, tuple[PayeeVersion, PayeeBankAccountVersion]]:
     """The current payee version and checked bank account of each (driver profile, driver
@@ -353,28 +367,37 @@ async def accounts_paid_before(session: AsyncSession, account_ids: Collection[UU
 
 
 async def accounts_that_refused(session: AsyncSession, account_ids: Collection[UUID]) -> set[UUID]:
-    """The accounts whose last answer from the bank was a returned payment."""
+    """The accounts whose last answer from the bank was a returned payment. Encrypting an
+    account again makes a new version of the same account, with the same reference."""
+    account = PayeeBankAccountVersion
+    paid = aliased(PayeeBankAccountVersion)
     last = (
-        select(PayoutBatchLine.bank_account_version_id, PayoutBatchLine.status)
+        select(account.id, PayoutBatchLine.status)
+        .join(
+            paid,
+            and_(
+                paid.bank_account_id == account.bank_account_id,
+                paid.verification_reference_sha256 == account.verification_reference_sha256,
+            ),
+        )
+        .join(PayoutBatchLine, PayoutBatchLine.bank_account_version_id == paid.id)
         .where(
-            PayoutBatchLine.bank_account_version_id.in_(account_ids),
+            account.id.in_(account_ids),
             PayoutBatchLine.status.in_(
                 (PayoutBatchLineStatus.SUCCEEDED.value, PayoutBatchLineStatus.FAILED.value)
             ),
         )
         .order_by(
-            PayoutBatchLine.bank_account_version_id,
+            account.id,
             PayoutBatchLine.last_provider_evidence_at.desc().nulls_last(),
             PayoutBatchLine.id,
         )
-        .distinct(PayoutBatchLine.bank_account_version_id)
+        .distinct(account.id)
         .subquery()
     )
     return set(
         await session.scalars(
-            select(last.c.bank_account_version_id).where(
-                last.c.status == PayoutBatchLineStatus.FAILED.value
-            )
+            select(last.c.id).where(last.c.status == PayoutBatchLineStatus.FAILED.value)
         )
     )
 
@@ -672,6 +695,21 @@ async def ready_driver_pay(
     """What can be sent now for every driver, or these drivers, by driver, payee and
     currency. `leave_out`: the (driver, payee id)s already paid for the week, whose pay
     then uses none of the driver's weekly limits."""
+    ready, _ = await ready_and_blocked_pay(
+        session, now=now, settings=settings, driver_ids=driver_ids, leave_out=leave_out
+    )
+    return ready
+
+
+async def ready_and_blocked_pay(
+    session: AsyncSession,
+    *,
+    now: datetime,
+    settings: Settings,
+    driver_ids: Collection[UUID] | None = None,
+    leave_out: Collection[tuple[UUID, UUID]] = (),
+) -> tuple[list[DriverPay], list[BlockedPay]]:
+    """`ready_driver_pay`, and the pay only a bank account holds up, for Finance to read."""
     trips_by_driver: dict[UUID, list[UUID]] = {}
     without_terms = []
     for driver_id, trip_id, payee in (await session.execute(_owed_trips(now, driver_ids))).tuples():
@@ -684,24 +722,27 @@ async def ready_driver_pay(
             RuntimeError(f"Pay is owed on trips whose job has no terms: {without_terms}")
         )
     drivers = list(trips_by_driver)
-    ready = []
+    ready: list[DriverPay] = []
+    blocked: list[BlockedPay] = []
     for start in range(0, len(drivers), DRIVERS_PER_READ):
         some = drivers[start : start + DRIVERS_PER_READ]
-        ready += await _drivers_ready_pay(
+        some_ready, some_blocked = await _drivers_pay(
             session,
             {trip_id for driver in some for trip_id in trips_by_driver[driver]},
             settings,
             leave_out,
         )
-    return ready
+        ready += some_ready
+        blocked += some_blocked
+    return ready, blocked
 
 
-async def _drivers_ready_pay(
+async def _drivers_pay(
     session: AsyncSession,
     trip_ids: set[UUID],
     settings: Settings,
     leave_out: Collection[tuple[UUID, UUID]],
-) -> list[DriverPay]:
+) -> tuple[list[DriverPay], list[BlockedPay]]:
     rows = (
         await session.execute(
             entries_with_payee()
@@ -722,7 +763,7 @@ async def _drivers_ready_pay(
         fleet.id: fleet
         for fleet in await session.scalars(select(Fleet).where(Fleet.id.in_(payees.values())))
     }
-    accounts = await _payout_accounts(
+    accounts = await payout_accounts(
         session,
         {(entry.driver_profile_id, entry.driver_user_id) for entry in entries}
         | {(fleet.id, fleet.owner_user_id) for fleet in fleets.values()},
@@ -753,8 +794,7 @@ async def _drivers_ready_pay(
         payee = payees[entry.trip_session_id]
         account = accounts.get(payee)
         if (
-            account is None
-            or (entry.driver_profile_id, account[0].payee_id) in leave_out
+            (account is not None and (entry.driver_profile_id, account[0].payee_id) in leave_out)
             or not assessments[entry.trip_session_id].current
             or entry.id in reserved
             or entry.entry_type == EarningsLedgerEntryType.REVERSAL.value
@@ -776,16 +816,17 @@ async def _drivers_ready_pay(
                 entry,
                 trips[entry.trip_session_id],
                 amount,
-                _person_reason(facts, entry, account[1]),
+                _person_reason(facts, entry, account[1]) if account else None,
             )
         )
     debts = await driver_debts(session, {(driver, currency) for driver, _, currency in by_payee})
     refused_accounts = await accounts_that_refused(
-        session, {accounts[payee][1].id for _, payee, _ in by_payee}
+        session, {accounts[payee][1].id for _, payee, _ in by_payee if payee in accounts}
     )
-    return [
+    ready = [
         DriverPay(
             driver_profile_id=driver_id,
+            payee_subject_id=payee,
             currency=currency,
             fleet_name=fleets[payee].name if payee in fleets else None,
             payee_version=accounts[payee][0],
@@ -796,7 +837,21 @@ async def _drivers_ready_pay(
             debts=tuple(debts.get((driver_id, payee, currency), ())),
         )
         for (driver_id, payee, currency), items in by_payee.items()
+        if payee in accounts
     ]
+    blocked = [
+        BlockedPay(
+            driver_profile_id=driver_id,
+            payee_subject_id=payee,
+            currency=currency,
+            fleet_name=fleets[payee].name if payee in fleets else None,
+            entries=tuple(items),
+            debts=tuple(debts.get((driver_id, payee, currency), ())),
+        )
+        for (driver_id, payee, currency), items in by_payee.items()
+        if payee not in accounts
+    ]
+    return ready, blocked
 
 
 async def lock_ready_driver_pay(

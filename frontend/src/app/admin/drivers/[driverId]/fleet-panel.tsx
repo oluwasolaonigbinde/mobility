@@ -8,8 +8,8 @@ import type { createApiClient } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
 import { completePages } from "@/lib/complete-pages";
 import { FLEET_STATUS } from "@/lib/staff/fleets";
-import { addBankAction, changeFleetAction, fleetStatusAction } from "../fleet-owner-actions";
-import { RestoreFleet } from "../restore-fleet";
+import { addBankAction, changeFleetAction } from "../fleet-owner-actions";
+import { RestoreFleet, SuspendFleet } from "../fleet-status-dialogs";
 
 type Driver = components["schemas"]["AdminDriverProfileRead"];
 
@@ -100,20 +100,7 @@ export async function FleetPanel({
             )}
           </ActionDialog>
         ) : null}
-        {fleet && canSuspend && fleet.status === "active" ? (
-          <ActionDialog
-            label="Suspend fleet"
-            variant="danger"
-            tone="danger"
-            title={`Suspend ${fleet.name}?`}
-            description="This is for the whole fleet: none of its drivers can take jobs or start trips. A running trip can finish, and earned pay is still sent."
-            confirmLabel="Suspend fleet"
-            action={fleetStatusAction}
-            hidden={{ fleet_id: fleet.id, intent: "suspend", name: fleet.name }}
-          >
-            {reason}
-          </ActionDialog>
-        ) : null}
+        {fleet && canSuspend && fleet.status === "active" ? <SuspendFleet fleet={fleet} /> : null}
         {fleet && canSuspend && (fleet.status === "suspended" || fleet.restore_unfinished) ? (
           <RestoreFleet fleet={fleet} />
         ) : null}

@@ -89,6 +89,7 @@ const line = (over: Record<string, unknown> = {}) => ({
   failed_at: null,
   failure_reason: null,
   still_owed: null,
+  newer_account: null,
   check_available: false,
   ...over,
 });
@@ -176,6 +177,7 @@ describe("To pay", () => {
     {
       driver_profile_id: "d1",
       driver_name: "Emeka Nwankwo",
+      payee_subject_id: "d1",
       payee_id: "p1",
       fleet_name: null,
       bank_account_version_id: "b1",
@@ -192,6 +194,7 @@ describe("To pay", () => {
     {
       driver_profile_id: "d2",
       driver_name: "Ada Obi",
+      payee_subject_id: "d2",
       payee_id: "p2",
       fleet_name: null,
       bank_account_version_id: "b2",
@@ -223,6 +226,7 @@ describe("To pay", () => {
     const bola = {
       ...rows[0]!,
       driver_profile_id: "d3",
+      payee_subject_id: "d3",
       driver_name: "Bola Ade",
       amount: "5000.00",
       trip_count: 1,
@@ -306,6 +310,7 @@ describe("To pay", () => {
     const bola = {
       ...rows[0]!,
       driver_profile_id: "d3",
+      payee_subject_id: "d3",
       driver_name: "Bola Ade",
       amount: "5000.00",
       oldest_at: null,
@@ -356,9 +361,8 @@ describe("To pay", () => {
   it("offers no choosing at all when only automatic rows are listed", async () => {
     replies["/payout-batches/eligible"] = () => ({ items: rows.slice(1), total: 1 });
     await open({ show: "all" });
-    const all = screen.getByRole("checkbox", { name: "Choose every payment on this page" });
-    fireEvent.click(all);
-    expect(screen.queryByRole("region", { name: "Chosen pay" })).toBeNull();
+    expect(screen.getByText("Ada Obi")).toBeVisible();
+    expect(screen.queryByRole("checkbox")).toBeNull();
   });
 
   it("pays one driver from the row", async () => {
@@ -375,7 +379,13 @@ describe("To pay", () => {
 
   it("lists a driver once for each payee, and pays either alone", async () => {
     const own = { ...rows[0]!, new_bank_account: false, reason: null };
-    const fleet = { ...own, payee_id: "p9", fleet_name: "Sunrise Cabs", amount: "4000.00" };
+    const fleet = {
+      ...own,
+      payee_subject_id: "f9",
+      payee_id: "p9",
+      fleet_name: "Sunrise Cabs",
+      amount: "4000.00",
+    };
     replies["/payout-batches/eligible"] = () => ({ items: [own, fleet], total: 2 });
     await open();
     const [, first, second] = screen.getAllByRole("row");
@@ -392,6 +402,27 @@ describe("To pay", () => {
     expect(
       screen.getByRole("heading", { name: "Pay ₦4,000.00 to Sunrise Cabs for Emeka Nwankwo?" }),
     ).toBeVisible();
+  });
+
+  it("says why pay waiting on a bank account can't be paid, and offers no Pay for it", async () => {
+    const none = { payee_id: null, bank_account_version_id: null, kind: "blocked" };
+    const own = { ...rows[0]!, ...none, reason: "bank_details_checking", new_bank_account: false };
+    const reason = "bank_details_needed";
+    const fleet = { ...own, payee_subject_id: "f1", fleet_name: "Eko Cabs", reason };
+    const other = { ...fleet, payee_subject_id: "f2", fleet_name: "Sunrise Cabs" };
+    replies["/payout-batches/eligible"] = () => ({ items: [own, fleet, other], total: 3 });
+    await open();
+    const [, first, second, third] = screen.getAllByRole("row");
+    expect(within(first!).getByText("New bank details waiting for a check")).toBeVisible();
+    expect(within(first!).getByRole("link", { name: "Bank checks" })).toHaveAttribute(
+      "href",
+      "/admin/finance/payouts?tab=bank-checks",
+    );
+    expect(within(second!).getByText("Bank details needed")).toBeVisible();
+    expect(within(second!).queryByRole("link", { name: "Bank checks" })).toBeNull();
+    expect(third).toHaveTextContent("to Sunrise Cabs");
+    expect(screen.queryByRole("checkbox")).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Pay/ })).toBeNull();
   });
 
   it("says when a Pay sends nothing, and adds nothing to an ordinary one", async () => {
@@ -723,6 +754,32 @@ describe("Problems", () => {
       "href",
       "/admin/finance/payouts?tab=problems",
     );
+  });
+
+  it("points to Bank checks while the new bank details wait", async () => {
+    replies["/payout-lines"] = () => ({
+      items: ["checking", "checked"].map((newer_account) =>
+        line({
+          id: newer_account,
+          status: "failed",
+          failed_at: "2026-11-30T10:00:00Z",
+          still_owed: "6000.00",
+          newer_account,
+        }),
+      ),
+      total: 2,
+    });
+    await open({ tab: "problems" });
+    const failed = within(screen.getByRole("table", { name: "Failed payments" }));
+    expect(
+      failed.getByText(/is still owed\. New bank details are waiting for a check\./),
+    ).toBeVisible();
+    expect(failed.getByRole("link", { name: "Bank checks" })).toHaveAttribute(
+      "href",
+      "/admin/finance/payouts?tab=bank-checks",
+    );
+    expect(failed.getByText(/New bank details are checked\. Pay it from To pay\./)).toBeVisible();
+    expect(failed.getAllByRole("link", { name: "Find in To pay" })).toHaveLength(1);
   });
 
   it("shows the bank's reason and the provider's message where they were given", async () => {

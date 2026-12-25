@@ -12,6 +12,11 @@ it("asks for the four details, then only says to check the email", async () => {
   render(<RegisterCompanyPage />);
   expect(screen.getByRole("heading", { name: "Register your company" })).toBeVisible();
   expect(screen.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/login");
+  expect(screen.getByText(/Do you own a fleet\?/)).toBeVisible();
+  expect(screen.getByRole("link", { name: "Register it here" })).toHaveAttribute(
+    "href",
+    "/register/fleet",
+  );
   for (const label of ["Company name", "Your name", "Email", "Phone"]) {
     expect(screen.getByLabelText(label)).toBeRequired();
     // Preview feedback screenshots are readable without signing in.
@@ -19,9 +24,9 @@ it("asks for the four details, then only says to check the email", async () => {
   }
   await userEvent.click(screen.getByRole("button", { name: "Register" }));
   expect(await screen.findByRole("status")).toHaveTextContent(
-    "Check ada@sunrise.example for a link to finish.",
+    "Check ada@sunrise.example. We've emailed you what to do next.",
   );
-  // No email goes to someone who already has an account, so everyone is told where to go.
+  // The same answer whoever the email belongs to.
   expect(screen.getByRole("link", { name: "sign in" })).toHaveAttribute("href", "/login");
   expect(screen.getByRole("link", { name: "reset your password" })).toHaveAttribute(
     "href",
