@@ -6,12 +6,12 @@
   },
   "critical": {
     "backend": {
-      "branch_covered": 7235,
-      "branch_percent": 86.6467,
-      "branch_total": 8350,
-      "line_covered": 33551,
-      "line_percent": 95.726,
-      "line_total": 35049,
+      "branch_covered": 7043,
+      "branch_percent": 86.9292,
+      "branch_total": 8102,
+      "line_covered": 33189,
+      "line_percent": 95.8527,
+      "line_total": 34625,
       "paths": [
         "app/__init__.py",
         "app/adapters/banks.py",
@@ -302,8 +302,10 @@
         "app/services/payout_balances.py",
         "app/services/payout_corrections.py",
         "app/services/payout_eligibility.py",
+        "app/services/payout_lines.py",
         "app/services/payout_operations.py",
         "app/services/payout_rule_serialization.py",
+        "app/services/payout_selection.py",
         "app/services/payouts/__init__.py",
         "app/services/payouts/breakdown.py",
         "app/services/payouts/common.py",
@@ -341,12 +343,12 @@
       ]
     },
     "frontend": {
-      "branch_covered": 10872,
-      "branch_percent": 89.5331,
-      "branch_total": 12143,
-      "line_covered": 10572,
-      "line_percent": 95.1062,
-      "line_total": 11116,
+      "branch_covered": 10849,
+      "branch_percent": 89.5575,
+      "branch_total": 12114,
+      "line_covered": 10558,
+      "line_percent": 95.1085,
+      "line_total": 11101,
       "paths": [
         "frontend/src/app/.well-known/assetlinks.json/route.ts",
         "frontend/src/app/admin/administration/access.ts",
@@ -697,6 +699,7 @@
         "frontend/src/components/staff/states.tsx",
         "frontend/src/components/staff/toast.tsx",
         "frontend/src/components/staff/toolbar-more.tsx",
+        "frontend/src/components/staff/transfer-trips.tsx",
         "frontend/src/components/staff/workspace-access.tsx",
         "frontend/src/components/ui/button.tsx",
         "frontend/src/components/ui/confirmation-dialog.tsx",
@@ -817,6 +820,7 @@
         "frontend/src/lib/payouts/automatic.ts",
         "frontend/src/lib/payouts/corrections.ts",
         "frontend/src/lib/payouts/schema.ts",
+        "frontend/src/lib/payouts/transfer-weeks.ts",
         "frontend/src/lib/pwa/capability-contract.ts",
         "frontend/src/lib/pwa/readiness-rows.ts",
         "frontend/src/lib/qr/privacy.ts",
@@ -854,30 +858,30 @@
       ]
     }
   },
-  "eligible_inventory_sha256": "09b667b2a57f9646a5fe74a1124cc846eb263d82c2673c9aeb9e2f00fda49fc1",
+  "eligible_inventory_sha256": "1613cc529c3a17bd99522a58195c0ff3397d5d3be9acd712c4fbf8890434204c",
   "global": {
-    "branch_covered": 18107,
-    "branch_percent": 88.357,
-    "branch_total": 20493,
-    "line_covered": 44123,
-    "line_percent": 95.5767,
-    "line_total": 46165
+    "branch_covered": 17892,
+    "branch_percent": 88.5042,
+    "branch_total": 20216,
+    "line_covered": 43747,
+    "line_percent": 95.672,
+    "line_total": 45726
   },
-  "policy_sha256": "ba011633d6b9f6a54dcc12cdce5897b8be020ce0a56607964de5080ec6bf1d3f",
+  "policy_sha256": "fe26f8d8e767f1bff9922109557a012e4b694a363478b6cd8ad5e880755aaa7c",
   "refresh": {
     "inventory_changes": {
       "added": [
-        "app/jobs/driver_paintings.py",
-        "app/models/driver_painting.py",
-        "app/services/driver_paintings.py",
-        "app/services/fitting.py"
+        "app/services/payout_lines.py",
+        "app/services/payout_selection.py",
+        "frontend/src/components/staff/transfer-trips.tsx",
+        "frontend/src/lib/payouts/transfer-weeks.ts"
       ],
       "removed": []
     },
-    "previous_baseline_sha256": "764ac72f5de82cbbd99fc53de20923045cdf89f95d01808770c9974f10b6c2d7",
-    "reason": "PR #129: fitting deadline, driver paintings and demo dates; measured on run 51699284605"
+    "previous_baseline_sha256": "931c1cd954440e4e7c9343fa26b836aa724c05795b6e7ea4afbbaa71d2c77824",
+    "reason": "REQ-361: one bank transfer per driver a week (D231)"
   },
-  "source_parent_sha": "6bc23179858da0bc1ca16e9f4e7715487d937b1c",
-  "source_sha256": "bd7f70f1db08d1f66bf9452ae9d8a13485770b414652de03da101bb59fbc8d73",
+  "source_parent_sha": "0545948ece519afc29b9f497d20957d3abddedb2",
+  "source_sha256": "fb14408b0a02b38c150f38e95cca5705ef1131b73a9b6c54631eae3b74fb0d91",
   "version": 3
 }

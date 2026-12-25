@@ -1034,7 +1034,7 @@ dashboard and statements show fees. Accepted work and the short-day calculation
 remain unchanged. Requested hardening: [REQ-036](requests.md), [REQ-040](requests.md).
 
 **History:**
-- **2026-12-25** — Client and owner (D231, REQ-361, REQ-408): one bank transfer per driver a week, and no Retry. Before, the automatic run went out every day (D43e, D111), every pay entry was its own transfer (REQ-356), and Finance pressed Retry on a returned payment (D183).
+- **2026-12-25** — Client and owner (D231, REQ-361, REQ-408): one bank transfer per driver a week, and no Retry. Before, the automatic run went out every day (D43e, D111), every pay entry was its own transfer (REQ-356), and Finance pressed Retry on a returned payment (D183). Built in `6920772b`.
 - **2026-12-13** — Owner (D205, REQ-388): a queued payment never sent goes back to To pay when the driver's bank account is replaced, and the next Pay uses the new account. Previously a late payment went to the old account. Built in `e26b8cf3`.
 - **2026-12-13** — Owner (D204, REQ-388): a payment stopped by a review flag, never sent, goes back to To pay and the rest of its Pay is still sent. Previously one flagged payment held back every unsent payment of the same Pay. Built in `e26b8cf3`.
 - **2026-12-13** — Owner (D203, REQ-388): a payment Paystack reports as abandoned, blocked or rejected is a failed payment with Retry, on condition the owner confirms in test mode that these statuses are final. Previously such a payment showed as sending for ever with the pay reserved. Built in `e26b8cf3`.
