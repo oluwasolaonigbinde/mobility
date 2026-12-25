@@ -14,7 +14,7 @@ export const DRIVER_STAGE_WORDS: Record<Stage, string> = {
   needs_renewal: "Needs renewal",
   suspended: "Suspended",
   not_approved: "Not approved",
-  // The server's "other": an approved driver whose login is suspended or disabled.
+  // The server's "other": an approved driver whose fleet isn't active, or whose login is off.
   other: "Can't take jobs",
 };
 
@@ -27,6 +27,7 @@ export const WORK_BLOCK_WORDS: Record<WorkBlock, string> = {
   documents_expired: "Document expired",
   documents_in_review: "New documents waiting for review",
   documents_rejected: "New documents not accepted",
+  bank_details_missing: "Bank details missing",
   documents_not_approved: "Checks incomplete",
   car_approval_expired: "Car approval expired",
   car_in_review: "Car waiting for review",

@@ -22,6 +22,7 @@ export type PersonBlock = Extract<
   | "documents_rejected"
   | "licence_expired"
   | "documents_expired"
+  | "bank_details_missing"
   | "documents_not_approved"
   | "fleet_not_active"
 >;
@@ -132,6 +133,11 @@ function profileStep(source: DriverJourneyFacts["profile"]): DriverJourneyStep {
   };
 }
 
+const PERSON_BLOCK_NEXT: Partial<Record<PersonBlock, string>> = {
+  fleet_not_active: "You can't take jobs or start trips. Ask them.",
+  bank_details_missing: "You can't take jobs until we've checked them. Send them in Profile.",
+};
+
 function personPayeeStep(source: DriverJourneyFacts["personPayee"]): DriverJourneyStep {
   const base = {
     id: "person_payee" as const,
@@ -171,10 +177,7 @@ function personPayeeStep(source: DriverJourneyFacts["personPayee"]): DriverJourn
     ...base,
     state: "blocked",
     title,
-    detail:
-      source.value === "fleet_not_active"
-        ? "You can't take jobs or start trips. Ask them."
-        : "Renew in Profile.",
+    detail: PERSON_BLOCK_NEXT[source.value] ?? "Renew in Profile.",
   };
 }
 

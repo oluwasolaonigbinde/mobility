@@ -12,6 +12,7 @@ from app.core.errors import AppError
 from app.core.staff_access import Capability
 from app.models.campaign_assignment import CampaignAssignment
 from app.models.driver import DriverOnboardingStatus, DriverProfile
+from app.models.driver_application import DriverApplicationStatus
 from app.models.fleet import Fleet, FleetStatus
 from app.models.kyc import DriverKycSubmission, KycSubmissionStatus
 from app.models.notification import NotificationType
@@ -21,6 +22,7 @@ from app.models.vehicle import Vehicle, VehicleStatus
 from app.services.audit import create_audit_event
 from app.services.campaign_assignments import NON_TERMINAL_ASSIGNMENT_STATUSES
 from app.services.campaign_lifecycle import assignment_window_open
+from app.services.driver_applications import evidence_review_closed
 from app.services.drivers import lock_driver_for_staff
 from app.services.fleets import fleet_not_found, lock_fleet_for_staff
 from app.services.notifications import create_account_email
@@ -49,7 +51,7 @@ async def change_driver_fleet(
     """Move a driver to another active fleet or to none. Only jobs accepted afterwards
     are paid differently. The driver's cars are retired and their approvals ended,
     because their papers name the earlier owner."""
-    profile, user, _application = await lock_driver_for_staff(
+    profile, user, application = await lock_driver_for_staff(
         session,
         driver_profile_id,
         actor_user_id=actor_user_id,
@@ -77,7 +79,8 @@ async def change_driver_fleet(
             raise fleet_not_found()
         if fleet_status != FleetStatus.ACTIVE:
             raise _conflict("FLEET_NOT_ACTIVE", "Choose a fleet that is active")
-    await _require_nothing_open(session, profile.id)
+    applying = application is not None and application.status == DriverApplicationStatus.PENDING
+    await _require_nothing_open(session, profile.id, applying=applying)
     for car in cars:
         submission = await _latest_submission(session, car.id, lock=True)
         decision = await _latest_decision(session, submission.id, lock=True) if submission else None
@@ -122,12 +125,14 @@ async def change_driver_fleet(
         recipient_user_id=profile.user_id,
         type_key=NotificationType.DRIVER_FLEET_CHANGED,
         event_id=event.id,
-        facts={"in_fleet": fleet_id is not None},
+        facts={"in_fleet": fleet_id is not None, "applying": applying},
     )
     return profile, user
 
 
-async def _require_nothing_open(session: AsyncSession, driver_profile_id: UUID) -> None:
+async def _require_nothing_open(
+    session: AsyncSession, driver_profile_id: UUID, *, applying: bool
+) -> None:
     if await session.scalar(
         select(
             exists().where(
@@ -157,6 +162,11 @@ async def _require_nothing_open(session: AsyncSession, driver_profile_id: UUID) 
             )
         )
     ):
+        if applying and await evidence_review_closed(session, driver_profile_id):
+            raise _conflict(
+                "DRIVER_CAR_NOT_SENT",
+                "The driver has not sent their car yet. Decide their papers once they have.",
+            )
         raise _conflict(
             "DRIVER_DETAILS_IN_REVIEW",
             "The driver's ID papers are in review. Decide first.",

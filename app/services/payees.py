@@ -21,6 +21,7 @@ from app.adapters.crypto import (
 from app.core.errors import AppError
 from app.core.staff_access import Capability, department_refusal
 from app.models.driver import DriverProfile
+from app.models.fleet import Fleet
 from app.models.kyc import DriverKycSubmission, KycSubmissionStatus
 from app.models.notification import NotificationType
 from app.models.payee import (
@@ -37,6 +38,7 @@ from app.services.audit import create_audit_event
 from app.services.driver_applications import require_evidence_review_open
 from app.services.notifications import create_account_email
 from app.services.payout_balances import drivers_owed_own_pay
+from app.services.users import _lock_users
 
 BANK_ACCOUNT_DETAILS_FIELD = "bank_account.details"
 PURPOSE_PATTERN = re.compile(r"^[a-z][a-z0-9_]{2,63}$")
@@ -184,8 +186,10 @@ async def add_verified_bank_account_version(
 ) -> PayeeBankAccountVersion:
     """Append an encrypted verified account version under the stable payee lock."""
 
-    await require_active_admin(session, actor_user_id, capability=Capability.BANK_MANAGE)
     payee = await session.get(Payee, payee_id)
+    if payee is not None:
+        await _lock_users(session, {actor_user_id, payee.tenant_id})
+    await require_active_admin(session, actor_user_id, capability=Capability.BANK_MANAGE)
     if payee is not None:
         await _require_driver_payee_open(session, payee)
     version = await _add_verified_bank_account_version_authorized(
@@ -741,16 +745,26 @@ async def rewrap_bank_account(
 ) -> PayeeBankAccountVersion:
     """Append one rewrapped version; exact retries converge on the active key."""
 
-    await require_active_admin(session, actor_user_id, capability=Capability.SYSTEM_TOOLS)
     account_probe = await session.scalar(
         select(PayeeBankAccount).where(PayeeBankAccount.id == bank_account_id)
     )
+    if account_probe is not None:
+        payee_probe = await session.get_one(Payee, account_probe.payee_id)
+        await _lock_users(session, {actor_user_id, payee_probe.tenant_id})
+    await require_active_admin(session, actor_user_id, capability=Capability.SYSTEM_TOOLS)
     if account_probe is None:
         raise AppError(
             "BANK_ACCOUNT_NOT_FOUND",
             "Bank account was not found",
             status_code=status.HTTP_404_NOT_FOUND,
         )
+    fleet = await session.scalar(
+        select(Fleet)
+        .join(Payee, Payee.subject_id == Fleet.id)
+        .where(Payee.id == account_probe.payee_id)
+        .with_for_update(of=Fleet)
+        .execution_options(populate_existing=True)
+    )
     payee = await session.scalar(
         select(Payee).where(Payee.id == account_probe.payee_id).with_for_update()
     )
@@ -807,6 +821,9 @@ async def rewrap_bank_account(
             )
         )
         await session.flush()
+    if fleet is not None and fleet.refused_bank_version_id == current.id:
+        # The same details stay refused: Finance does not check them again.
+        fleet.refused_bank_version_id = new_version.id
     await create_audit_event(
         session,
         actor_user_id=actor_user_id,

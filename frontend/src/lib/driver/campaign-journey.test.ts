@@ -4,6 +4,7 @@ import {
   type DriverJourneyFacts,
   type OfferAuthority,
 } from "./campaign-journey";
+import { workBlockLine } from "./profile-views";
 
 const assignment = {
   id: "22222222-2222-4222-8222-222222222222",
@@ -63,6 +64,23 @@ describe("driver campaign journey authority projection", () => {
     expect(journey.standing).toBe("BLOCKED");
     expect(journey.canStart).toBe(false);
     expect(step).toMatchObject({ state: "blocked", title, detail: "Renew in Profile." });
+  });
+
+  it("asks a driver who left their fleet for bank details, not for a renewal", () => {
+    const facts = readyFacts();
+    facts.personPayee = { state: "available", value: "bank_details_missing" };
+
+    const journey = projectDriverCampaignJourney(facts);
+
+    expect(journey.canStart).toBe(false);
+    expect(journey.steps.find((step) => step.id === "person_payee")).toMatchObject({
+      state: "blocked",
+      title: "We need your bank details",
+      detail: "You can't take jobs until we've checked them. Send them in Profile.",
+    });
+    expect(workBlockLine(["bank_details_missing", "no_approved_car"])).toBe(
+      "You can't take jobs right now: we need your bank details and you have no approved car. Send them in Profile.",
+    );
   });
 
   it("waits, without asking the driver to act, while new documents are checked", () => {

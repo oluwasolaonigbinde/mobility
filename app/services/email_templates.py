@@ -125,7 +125,22 @@ def _driver_account_setup(payload: dict[str, Any]) -> RenderedEmail:
 
 
 def _driver_fleet_changed(payload: dict[str, Any]) -> RenderedEmail:
-    # Never names a fleet: the reader sees it on their own profile.
+    # Never names a fleet: the reader sees it on their own profile or application.
+    if payload["applying"]:
+        return _linked(
+            "Your driver application has changed",
+            (
+                "Terrax Media has moved you to a fleet. Pay from your jobs goes to your fleet. "
+                "Ask them for your share. "
+                if payload["in_fleet"]
+                else "You are no longer in a fleet. Pay from your jobs goes to you. "
+            )
+            + "Open the link we sent you for your application: it shows what we still need. "
+            "If you sent a car before, send it again. If the link has expired, request a new "
+            "one on Apply.",
+            None,
+            "",
+        )
     return _linked(
         "Who gets paid for your new jobs has changed",
         (

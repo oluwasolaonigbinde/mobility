@@ -257,5 +257,16 @@ def test_migration_0135_goes_up_down_and_up(monkeypatch, seeded):
         with pytest.raises(RuntimeError, match="Fleets exist"):
             command.downgrade(Config("alembic.ini"), BEFORE)
         assert values("SELECT name FROM fleets") == ["Sunrise Cabs"]
+
+        # A plate a retired car gave up can't be held twice before.
+        cars = [
+            "INSERT INTO vehicles (id, driver_profile_id, plate_number, plate_number_normalized, "
+            f"plate_country_code, vehicle_type, status) VALUES (gen_random_uuid(), {ANY}, "
+            f"'ABC-123', 'ABC123', 'NG', 'car', '{standing}')"
+            for standing in ("inactive", "active")
+        ]
+        asyncio.run(execute_sql(url, (UNGUARDED, "DELETE FROM fleets", *cars)))
+        with pytest.raises(RuntimeError, match="share a plate"):
+            command.downgrade(Config("alembic.ini"), BEFORE)
     finally:
         asyncio.run(drop_database(url))

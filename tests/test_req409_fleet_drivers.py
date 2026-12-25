@@ -69,6 +69,7 @@ from app.services.campaign_assignments import (
     create_campaign_assignment,
     list_assignment_recommendations,
 )
+from app.services.email_templates import render_email_template
 from app.services.fleet_changes import change_driver_fleet, restore_fleet, suspend_fleet
 from app.services.payout_rule_serialization import database_clock
 from app.services.trips import start_driver_trip
@@ -371,6 +372,9 @@ def test_a_move_retires_the_cars_and_ends_their_approvals(
     assert (ended.reason_code, ended.decided_by_user_id) == ("expired_evidence", admin.id)
     [email] = emails(db_sessionmaker, MOVED)
     assert email.recipient_user_id == application.user_id
+    assert (
+        "Your car needs new papers" in render_email_template(MOVED, "v1", email.payload).text_body
+    )
     assert fleet.name not in str(email.payload)
     assert refused_move(db_client, headers, driver_id, fleet.id) == "DRIVER_FLEET_UNCHANGED"
 
@@ -430,8 +434,11 @@ def test_a_move_retires_the_cars_and_ends_their_approvals(
     set_fleet(db_sessionmaker, fleet.id, status="suspended")
     own = db_client.get("/api/v1/driver/profile", headers=driver).json()
     assert own["work_blocks"] == ["fleet_not_active"]
-    stopped = db_client.get("/api/v1/admin/drivers?stage=needs_renewal", headers=headers).json()
-    assert [driver["id"] for driver in stopped["items"]] == [str(driver_id)]
+    # Nothing of the driver's needs renewing: they are listed as unable to take jobs.
+    lapsed = db_client.get("/api/v1/admin/drivers?stage=needs_renewal", headers=headers).json()
+    assert lapsed["items"] == []
+    [stopped] = db_client.get("/api/v1/admin/drivers", headers=headers).json()["items"]
+    assert (stopped["stage"], stopped["work_blocks"]) == ("other", ["fleet_not_active"])
 
     # Leaving a suspended fleet is allowed; the driver's own checked account still stands.
     left = move(db_client, headers, driver_id, None)
@@ -465,7 +472,7 @@ def test_a_driver_who_leaves_a_fleet_adds_their_bank_details(db_client, db_sessi
         assert db_client.post(path, headers=driver, json=body).status_code in {409, 422}
 
     left = move(db_client, headers, driver_id, None)
-    assert left.json()["work_blocks"] == ["documents_not_approved", "no_approved_car"]
+    assert left.json()["work_blocks"] == ["bank_details_missing", "no_approved_car"]
     person = db_client.get("/api/v1/driver/documents", headers=driver).json()["person_payee"]
     assert (person["status"], person["replace_bank"]) == ("approved", True)
     refused = db_client.post(path, headers=driver, json=renewal)

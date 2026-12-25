@@ -5198,7 +5198,7 @@ export interface components {
             /** Waiting Since */
             waiting_since?: string | null;
             /** Work Blocks */
-            work_blocks: ("fleet_not_active" | "documents_in_review" | "documents_rejected" | "licence_expired" | "documents_expired" | "documents_not_approved" | "car_in_review" | "car_approval_expired" | "car_rejected" | "no_approved_car")[];
+            work_blocks: ("fleet_not_active" | "documents_in_review" | "documents_rejected" | "licence_expired" | "documents_expired" | "bank_details_missing" | "documents_not_approved" | "car_in_review" | "car_approval_expired" | "car_rejected" | "no_approved_car")[];
         };
         /** AdminEvidenceVerificationList */
         AdminEvidenceVerificationList: {
@@ -9854,7 +9854,7 @@ export interface components {
             /** Usual Areas */
             usual_areas: components["schemas"]["District"][];
             /** Work Blocks */
-            work_blocks: ("fleet_not_active" | "documents_in_review" | "documents_rejected" | "licence_expired" | "documents_expired" | "documents_not_approved" | "car_in_review" | "car_approval_expired" | "car_rejected" | "no_approved_car")[];
+            work_blocks: ("fleet_not_active" | "documents_in_review" | "documents_rejected" | "licence_expired" | "documents_expired" | "bank_details_missing" | "documents_not_approved" | "car_in_review" | "car_approval_expired" | "car_rejected" | "no_approved_car")[];
         };
         /** DriverProfileSelfUpdate */
         DriverProfileSelfUpdate: {
@@ -16996,7 +16996,6 @@ export interface operations {
                 offset?: number;
                 status?: components["schemas"]["FleetStatus"] | null;
                 bank_check?: boolean;
-                q?: string | null;
             };
             header?: never;
             path?: never;

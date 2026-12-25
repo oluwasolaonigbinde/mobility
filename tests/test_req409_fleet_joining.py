@@ -42,6 +42,7 @@ from app.models.payee import Payee
 from app.models.user import UserRole
 from app.schemas.driver_applications import DriverApplicationCreate
 from app.services.driver_applications import submit_driver_application
+from app.services.email_templates import render_email_template
 
 
 def carry_on(client, token):
@@ -305,6 +306,20 @@ def test_staff_who_add_a_driver_name_no_fleet_code(db_client, db_sessionmaker):
     assert listed(db_client, fleet) == []
 
 
+def test_an_applicant_who_sent_no_car_yet_is_not_moved(db_client, db_sessionmaker, settings):
+    """Nobody can decide their papers yet, so the refusal says what is missing."""
+    _token, application, admin = _applicant_with_details(
+        db_client, db_sessionmaker, settings, suffix="early"
+    )
+    fleet = add_fleet(db_sessionmaker)
+    refused = db_client.post(
+        f"/api/v1/admin/drivers/{application.driver_profile_id}/fleet",
+        headers=auth_headers(db_client, admin.email, PASSWORD),
+        json={"fleet_id": str(fleet.id), "reason": "Drives for Sunrise"},
+    )
+    assert (refused.status_code, code_of(refused)) == (409, "DRIVER_CAR_NOT_SENT")
+
+
 def test_a_retired_cars_papers_cannot_be_sent_again_by_an_applicant(
     db_client, db_sessionmaker, settings
 ):
@@ -319,6 +334,8 @@ def test_a_retired_cars_papers_cannot_be_sent_again_by_an_applicant(
     path = f"/api/v1/admin/drivers/{application.driver_profile_id}/fleet"
     headers = auth_headers(db_client, admin.email, PASSWORD)
     body = {"fleet_id": str(fleet.id), "reason": "Drives for Sunrise"}
+    in_review = db_client.post(path, headers=headers, json=body)
+    assert (in_review.status_code, code_of(in_review)) == (409, "DRIVER_DETAILS_IN_REVIEW")
     _approve_details(db_client, db_sessionmaker, application=application, admin=admin)
     in_review = db_client.post(path, headers=headers, json=body)
     assert (in_review.status_code, code_of(in_review)) == (409, "DRIVER_CAR_IN_REVIEW")
@@ -337,6 +354,12 @@ def test_a_retired_cars_papers_cannot_be_sent_again_by_an_applicant(
     moved = db_client.post(path, headers=headers, json=body)
     assert moved.status_code == 200, moved.text
     assert moved.json()["work_blocks"] == ["no_approved_car"]
+    [email] = emails(db_sessionmaker, NotificationType.DRIVER_FLEET_CHANGED)
+    text = render_email_template(
+        NotificationType.DRIVER_FLEET_CHANGED, "v1", email.payload
+    ).text_body
+    assert "moved you to a fleet" in text and "send it again" in text
+    assert "contact Terrax" not in text
     assert carry_on(db_client, token) == carry_on(db_client, token) | {
         "step": "car",
         "changes_reason": None,

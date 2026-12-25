@@ -630,13 +630,16 @@ def driver_stage_expression() -> Any:
     """One stage per driver (DriverProfile joined to its User). The Overview's
     four pipeline stages are applied, approved, available and on_a_job, and
     each of them means the driver can work. `other` is an approved driver whose
-    login is suspended or disabled."""
+    fleet is not active, or whose login is suspended or disabled."""
+    from app.services.vehicle_onboarding import fleet_can_work_clause
+
     return case(
         (applying_clause(), "applied"),
         (DriverProfile.onboarding_status == "suspended", "suspended"),
         (DriverProfile.onboarding_status == "rejected", "not_approved"),
-        (needs_renewal_clause(), "needs_renewal"),
         (DriverProfile.onboarding_status != "active", "other"),
+        (~fleet_can_work_clause(), "other"),
+        (needs_renewal_clause(), "needs_renewal"),
         (User.status.not_in(("active", "invited")), "other"),
         (on_a_job_clause(), "on_a_job"),
         (User.status == "active", "available"),

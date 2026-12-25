@@ -38,7 +38,6 @@ from app.services.admin_authorization import require_active_admin
 from app.services.audit import create_audit_event
 from app.services.bank_capture import require_bank_check
 from app.services.notifications import create_account_email
-from app.services.operator_search import operator_search
 from app.services.payees import (
     VerifiedBankAccountDetails,
     add_own_bank_account_version,
@@ -113,6 +112,7 @@ async def lock_fleet_for_staff(
 
 
 async def replace_join_code(session: AsyncSession, *, fleet: Fleet) -> Fleet:
+    await _lock_users(session, {fleet.owner_user_id})
     fleet = await lock_fleet(session, fleet.id)
     if fleet.status != FleetStatus.ACTIVE:
         raise AppError(
@@ -370,15 +370,12 @@ async def list_fleets(
     offset: int,
     fleet_status: FleetStatus | None,
     bank_check: bool,
-    q: str | None,
 ) -> tuple[list[tuple[Fleet, User]], int]:
     filters = []
     if fleet_status is not None:
         filters.append(Fleet.status == fleet_status.value)
     if bank_check:
         filters.append(fleet_bank_check_waiting_clause())
-    if q and q.strip():
-        filters.append(operator_search(q, Fleet.name, User.full_name, User.email))
     query = select(Fleet, User).join(User, User.id == Fleet.owner_user_id).where(*filters)
     total = await session.scalar(select(func.count()).select_from(query.subquery()))
     order = fleet_bank_sent_at() if bank_check else func.lower(Fleet.name)

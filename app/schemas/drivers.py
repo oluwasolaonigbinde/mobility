@@ -84,6 +84,7 @@ DriverWorkBlock = Literal[
     "documents_rejected",
     "licence_expired",
     "documents_expired",
+    "bank_details_missing",
     "documents_not_approved",
     "car_in_review",
     "car_approval_expired",

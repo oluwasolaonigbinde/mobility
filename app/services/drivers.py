@@ -217,7 +217,7 @@ async def driver_row_context(
             "current_job": jobs.get(profile_id),
             "work_blocks": (
                 await driver_work_blocks(session, driver_profile_id=profile_id, now=now)
-                if single or stage == "needs_renewal"
+                if single or stage in {"needs_renewal", "other"}
                 else []
             ),
             "painting": paintings[profile_id],

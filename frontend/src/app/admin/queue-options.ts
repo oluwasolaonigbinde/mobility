@@ -53,8 +53,8 @@ export async function searchOperatorOptions(input: {
               ? undefined
               : d.onboarding_status !== "active"
                 ? `Driver: ${adminStatus(d.onboarding_status, "driver")}`
-                : d.stage === "needs_renewal"
-                  ? `Driver: ${DRIVER_STAGE_WORDS.needs_renewal}`
+                : d.stage === "needs_renewal" || d.stage === "other"
+                  ? `Driver: ${DRIVER_STAGE_WORDS[d.stage]}`
                   : undefined,
         })),
       };

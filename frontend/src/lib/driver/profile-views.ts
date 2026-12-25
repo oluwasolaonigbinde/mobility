@@ -67,6 +67,7 @@ export const DRIVER_WORK_BLOCK_WORDS: Record<DriverWorkBlock, string> = {
   documents_expired: "A document has expired",
   documents_in_review: "Your new documents are being checked",
   documents_rejected: "Your new documents were not accepted",
+  bank_details_missing: "We need your bank details",
   documents_not_approved: "Your checks aren't complete yet",
   car_approval_expired: "Your car's approval has expired",
   car_in_review: "Your car is being checked",
@@ -96,7 +97,12 @@ export function workBlockLine(blocks: readonly DriverWorkBlock[]): string | null
     .map((block) => DRIVER_WORK_BLOCK_WORDS[block])
     .map((words) => words[0]!.toLowerCase() + words.slice(1))
     .join(" and ");
-  return `You can't take jobs right now: ${reasons}.${driverMustRenew(blocks) ? " Renew in Profile." : ""}`;
+  const next = blocks.includes("bank_details_missing")
+    ? " Send them in Profile."
+    : driverMustRenew(blocks)
+      ? " Renew in Profile."
+      : "";
+  return `You can't take jobs right now: ${reasons}.${next}`;
 }
 
 export function accountTone(status: string): "green" | "amber" | "coral" {
