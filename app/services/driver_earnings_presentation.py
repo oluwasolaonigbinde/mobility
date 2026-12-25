@@ -179,6 +179,18 @@ def _paid_days(
     return settled if exact else _fill_days(amounts, paid)
 
 
+def _debt_days(
+    settled_days: dict[date, Decimal], position: TripMoneyPosition
+) -> dict[date, Decimal]:
+    """The settled money that went to a debt. Cash that was taken back no longer stands
+    for any of the trip's pay (D140)."""
+    cash = position.cash_paid
+    if not position.debt:
+        cash = max(cash - position.offsets_received, Decimal(0))
+    settled = sum(settled_days.values(), Decimal(0))
+    return _fill_days(settled_days, max(settled - cash, Decimal(0)))
+
+
 def _owed_days(amounts, paid_days, outstanding) -> dict[date, Decimal]:
     """What is still owed for each work day."""
     if outstanding == 0:
@@ -247,7 +259,8 @@ def group_earnings_days(
         waiting = "on_hold" if held else "ready" if released else "being_checked"
         amounts = _day_amounts(members, position)
         settled_days = _paid_days(members, amounts, position)
-        cash_days = _fill_days(settled_days, position.cash_paid)
+        debt_days = _debt_days(settled_days, position)
+        cash_days = {day: money - debt_days[day] for day, money in settled_days.items()}
         owed = _owed_days(amounts, settled_days, outstanding)
         sent_days = _fill_days(owed, sending)
         left_days = {day: amount - sent_days[day] for day, amount in owed.items()}
@@ -283,7 +296,7 @@ def group_earnings_days(
             returned = returned_days.get(day, Decimal(0))
             for part, money in (
                 ("paid", cash_days[day]),
-                ("went_to_debt", max(settled_days[day], Decimal(0)) - cash_days[day]),
+                ("went_to_debt", debt_days[day]),
                 ("being_sent", sent_days.get(day, Decimal(0))),
                 ("returned", returned),
                 (waiting, left_days.get(day, Decimal(0)) - returned),

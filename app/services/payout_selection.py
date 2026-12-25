@@ -332,7 +332,7 @@ async def accounts_paid_before(session: AsyncSession, account_ids: Collection[UU
 
 
 async def accounts_that_refused(session: AsyncSession, account_ids: Collection[UUID]) -> set[UUID]:
-    """The accounts whose last finished payment the bank returned."""
+    """The accounts whose last answer from the bank was a returned payment."""
     last = (
         select(PayoutBatchLine.bank_account_version_id, PayoutBatchLine.status)
         .where(
@@ -343,7 +343,7 @@ async def accounts_that_refused(session: AsyncSession, account_ids: Collection[U
         )
         .order_by(
             PayoutBatchLine.bank_account_version_id,
-            PayoutBatchLine.created_at.desc(),
+            PayoutBatchLine.last_provider_evidence_at.desc().nulls_last(),
             PayoutBatchLine.id,
         )
         .distinct(PayoutBatchLine.bank_account_version_id)

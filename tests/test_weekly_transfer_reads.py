@@ -182,6 +182,30 @@ def test_pay_that_goes_to_a_debt_is_never_called_paid(
     ]
 
 
+def test_a_transfer_made_again_still_says_what_went_to_the_debt(
+    postgis_db_client, postgis_db_sessionmaker, settings, fake
+) -> None:
+    db = postgis_db_sessionmaker
+    graph = graph_of(db, settings, "again")
+    read = DriverReads(db, postgis_db_client, graph)
+    paid(db, settings, graph, fake)
+    deduct(db, graph, "300.00")
+    owing, flagged = (trip_on(db, graph, day, "400.00") for day in (7, 8))
+    pay(db, graph, now=PAY_DAY + WEEK, expected="500.00")
+    # The review cancels that transfer before it is sent; the debt stays settled.
+    add_flag(db, graph, trip=flagged, flag_status="open")
+    send_due(db, settings, fake)
+    assert lines(db)[-1].status == "void"
+    pay(db, graph, now=PAY_DAY + WEEK, expected="100.00")
+    assert read(owing, taken_back=[(graph.trip, "300.00")]) == [
+        "went_to_debt 300.00, being_sent 100.00"
+    ]
+    newest = read.body["payments"][0]
+    assert [
+        (trip["amount"], trip["went_to_debt"]) for week in newest["weeks"] for trip in week["trips"]
+    ] == [("100.00", "300.00")]
+
+
 def test_a_paid_trip_corrected_away_ends_with_nothing_to_pay(
     postgis_db_client, postgis_db_sessionmaker, settings, fake
 ) -> None:
@@ -276,6 +300,20 @@ def test_a_refusal_comes_before_a_new_account_until_the_driver_changes_banks(
     paid(db, settings, graph, fake, now=PAY_DAY + WEEK, at=PAY_DAY + WEEK + MINUTE)
     trip_on(db, graph, 14, "400.00")
     assert to_pay(PAY_DAY + 2 * WEEK) == (None, False, False)
+
+
+def test_the_banks_last_answer_decides_not_the_last_transfer(
+    postgis_db_sessionmaker, settings, fake
+) -> None:
+    db = postgis_db_sessionmaker
+    graph = graph_of(db, settings, "late-refusal")
+    pay(db, graph)
+    send_due(db, settings, fake)
+    trip_on(db, graph, 7, "400.00")
+    paid(db, settings, graph, fake, now=PAY_DAY + WEEK, at=PAY_DAY + WEEK)
+    provider_says(db, fake, lines(db)[0].id, "failed", at=PAY_DAY + WEEK + MINUTE)
+    [row] = in_session(db, payable_driver_rows, now=PAY_DAY + WEEK)
+    assert row["refused_account"] is True
 
 
 def test_staff_read_every_payment_of_a_driver_newest_first(

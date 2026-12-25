@@ -6,7 +6,7 @@ from decimal import Decimal
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import ColumnElement, Select, and_, func, or_, select
+from sqlalchemy import ColumnElement, Select, and_, exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
@@ -53,48 +53,50 @@ async def line_trip_parts(
     session: AsyncSession, line_ids: Collection[UUID]
 ) -> dict[UUID, TripParts]:
     parts: dict[UUID, TripParts] = {line_id: [] for line_id in line_ids}
-    # What the Pay or run that made the line took from the trip first: once for each debt,
-    # so a later transfer of the same trip does not say it again.
-    to_debt = (
-        select(
-            PayoutRecoveryOffset.request_id,
-            EarningsLedgerEntry.trip_session_id,
-            func.sum(PayoutRecoveryOffset.amount).label("amount"),
-        )
-        .join(EarningsLedgerEntry, EarningsLedgerEntry.id == PayoutRecoveryOffset.funding_entry_id)
+    # A debt is taken from a trip once. The trip's first transfer from then on that was
+    # not cancelled says so, and no later one says it again.
+    earlier, earlier_part = aliased(PayoutBatchLine), aliased(PayoutLineEntry)
+    earlier_entry, funding = aliased(EarningsLedgerEntry), aliased(EarningsLedgerEntry)
+    went_to_debt = (
+        select(func.coalesce(func.sum(PayoutRecoveryOffset.amount), ZERO))
+        .join(funding, funding.id == PayoutRecoveryOffset.funding_entry_id)
         .where(
-            PayoutRecoveryOffset.request_id.in_(
-                select(PayoutBatchLine.batch_id).where(PayoutBatchLine.id.in_(line_ids))
+            funding.trip_session_id == EarningsLedgerEntry.trip_session_id,
+            PayoutRecoveryOffset.created_at <= PayoutBatchLine.created_at,
+            ~exists()
+            .where(
+                earlier_part.line_id == earlier.id,
+                earlier_entry.id == earlier_part.ledger_entry_id,
+                earlier_entry.trip_session_id == funding.trip_session_id,
+                earlier.status != PayoutBatchLineStatus.VOID.value,
+                earlier.created_at >= PayoutRecoveryOffset.created_at,
+                earlier.created_at < PayoutBatchLine.created_at,
             )
+            .correlate(PayoutRecoveryOffset, PayoutBatchLine, funding),
         )
-        .group_by(PayoutRecoveryOffset.request_id, EarningsLedgerEntry.trip_session_id)
-        .subquery()
+        .correlate(EarningsLedgerEntry, PayoutBatchLine)
+        .scalar_subquery()
     )
-    for line_id, trip_id, amount, went_to_debt in (
+    for line_id, trip_id, amount, to_debt in (
         await session.execute(
             select(
                 PayoutLineEntry.line_id,
                 EarningsLedgerEntry.trip_session_id,
                 func.sum(PayoutLineEntry.amount),
-                func.coalesce(to_debt.c.amount, ZERO),
+                went_to_debt,
             )
             .join(PayoutBatchLine, PayoutBatchLine.id == PayoutLineEntry.line_id)
             .join(EarningsLedgerEntry, EarningsLedgerEntry.id == PayoutLineEntry.ledger_entry_id)
-            .outerjoin(
-                to_debt,
-                and_(
-                    to_debt.c.request_id == PayoutBatchLine.batch_id,
-                    to_debt.c.trip_session_id == EarningsLedgerEntry.trip_session_id,
-                ),
-            )
             .where(PayoutLineEntry.line_id.in_(line_ids))
             .group_by(
-                PayoutLineEntry.line_id, EarningsLedgerEntry.trip_session_id, to_debt.c.amount
+                PayoutLineEntry.line_id,
+                EarningsLedgerEntry.trip_session_id,
+                PayoutBatchLine.created_at,
             )
         )
     ).tuples():
         assert trip_id is not None  # Only a trip's pay is ever put in a line.
-        parts[line_id].append((trip_id, amount, went_to_debt))
+        parts[line_id].append((trip_id, amount, to_debt))
     return parts
 
 

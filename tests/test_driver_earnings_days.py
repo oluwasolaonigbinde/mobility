@@ -539,6 +539,72 @@ def test_a_recovered_overpayment_leaves_the_plain_net(multi_day):
     assert all(day["amount"] == sum(part["amount"] for part in day["parts"]) for day in days)
 
 
+@pytest.mark.parametrize(
+    ("taken_back", "added", "shown"),
+    [
+        ("400.00", "200.00", "paid 600.00, went_to_debt 200.00"),
+        ("1000.00", "300.00", "went_to_debt 300.00"),
+    ],
+)
+def test_pay_added_after_a_recovery_that_went_to_a_debt_is_not_paid(taken_back, added, shown):
+    """₦1,000 was paid and part of it taken back; later pay for the trip went to another
+    trip's debt. The cash taken back never makes that pay read as paid."""
+    members = [
+        row(
+            amount="1000.00",
+            status="paid",
+            paid_at=PAID_AT,
+            work_days=[("2026-10-24", "1000.00")],
+        ),
+        deduction(taken_back),
+        row(
+            amount=added,
+            entry_type="adjustment",
+            status="paid",
+            work_days=[("2026-10-24", added)],
+        ),
+    ]
+    [day], _ = group_earnings_days(
+        [entry for entry, _ in members],
+        [response for _, response in members],
+        set(),
+        {
+            (TRIP, "NGN"): TripMoneyPosition(
+                earned_net=Decimal("1000.00") - Decimal(taken_back) + Decimal(added),
+                cash_paid=Decimal("1000.00"),
+                offsets_received=Decimal(taken_back),
+                offsets_funded=Decimal(added),
+            )
+        },
+    )
+    assert states(day) == shown
+
+
+def test_a_debt_stays_on_the_same_day_once_the_rest_is_paid():
+    credit = row(
+        amount="1000.00",
+        status="paid",
+        paid_at=PAID_AT,
+        work_days=[("2026-10-23", "600.00"), ("2026-10-24", "400.00")],
+    )
+    days, _ = group_earnings_days(
+        [credit[0]],
+        [credit[1]],
+        set(),
+        {
+            (TRIP, "NGN"): TripMoneyPosition(
+                earned_net=Decimal("1000.00"),
+                cash_paid=Decimal("700.00"),
+                offsets_funded=Decimal("300.00"),
+            )
+        },
+    )
+    assert [states(day) for day in days] == [
+        "paid 400.00",
+        "paid 300.00, went_to_debt 300.00",
+    ]
+
+
 def test_a_deduction_larger_than_its_day_never_shows_more_paid_than_was():
     days = show(
         row(
