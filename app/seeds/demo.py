@@ -405,7 +405,8 @@ async def upsert_campaign(
         "description": ("Deliver lunch orders around Garki and the Central Business District."),
         "status": CampaignStatus.ACTIVE.value,
         "start_at": now - timedelta(days=15),
-        "end_at": now + timedelta(days=44),
+        # Eight whole weeks: on any weekday they touch no more pay weeks than the budget covers.
+        "end_at": now + timedelta(days=41),
         "budget_amount": Decimal("3500000.00"),
         "daily_budget_amount": Decimal("150000.00"),
         "currency": "NGN",
