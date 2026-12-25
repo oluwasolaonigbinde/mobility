@@ -27,15 +27,17 @@ from payout_fixtures import (
     lines,
     pay,
     provider_says,
+    receive_webhook,
     send_due,
 )
+from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlalchemy.pool import NullPool
 
 from alembic import command
 from app.adapters.disbursement import FakeDisbursementAdapter
-from app.models.disbursement import PayoutLineReconciliationEvent
+from app.models.disbursement import PayoutBatchLine, PayoutLineReconciliationEvent
 from app.models.payout import EarningsLedgerEntry
 from app.services.disbursements import poll_payout_line
 
@@ -117,15 +119,34 @@ def test_a_transfer_and_its_reversal_with_every_guard_installed(migrated, settin
     provider_says(db, fake, line.id, "reversed", at=PAY_DAY + 3 * MINUTE)
     assert lines(db)[0].status == "failed"
     assert {entry.status for entry in fetch(db, EarningsLedgerEntry)} == {"available"}
-    # It can arrive again, and be taken back again, this time heard by asking.
-    provider_says(db, fake, line.id, "succeeded", at=PAY_DAY + 4 * MINUTE)
+
+    # It can arrive again and be taken back by news whose transaction began first.
+    async def overlap():
+        async with db() as early:
+            await early.execute(text("SELECT now()"))
+            async with db() as session:
+                again = await session.get(PayoutBatchLine, line.id)
+                await receive_webhook(session, fake, again, "succeeded", at=PAY_DAY + 4 * MINUTE)
+                await session.commit()
+            again = await early.get(PayoutBatchLine, line.id)
+            await receive_webhook(early, fake, again, "reversed", at=PAY_DAY + 5 * MINUTE)
+            await early.commit()
+
+    asyncio.run(overlap())
+    assert lines(db)[0].status == "failed"
+    # Once more, this time heard by asking. A used reversal never undoes a later success.
+    provider_says(db, fake, line.id, "succeeded", at=PAY_DAY + 6 * MINUTE)
+    for used in fetch(
+        db, PayoutLineReconciliationEvent, PayoutLineReconciliationEvent.outcome == "reversed"
+    ):
+        refused(url, f"{undo}, reversal_event_id = '{used.id}'")
     assert "reversal evidence is invalid" in refused(url, f"{undo}, reversal_event_id = '{old.id}'")
     reference = f"fake-line-{line.id}"
     fake.set_poll_result(
         provider_transfer_reference=reference,
         provider_event_id="polled-reversal",
         outcome="failed",
-        occurred_at=PAY_DAY + 5 * MINUTE,
+        occurred_at=PAY_DAY + 7 * MINUTE,
         provider_event_type="transfer.reversed",
     )
     in_session(
@@ -143,7 +164,7 @@ def test_a_transfer_and_its_reversal_with_every_guard_installed(migrated, settin
     # The money really is owed again.
     pay(db, graph, expected="2000.00")
     assert send_due(db, settings, fake) == ["resolved"]
-    provider_says(db, fake, lines(db)[1].id, "succeeded", at=PAY_DAY + 6 * MINUTE)
+    provider_says(db, fake, lines(db)[1].id, "succeeded", at=PAY_DAY + 8 * MINUTE)
     assert "immutable" in refused(url, "UPDATE payout_line_entries SET active = true, amount = 1")
 
 

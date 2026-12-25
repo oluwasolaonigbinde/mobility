@@ -11,7 +11,6 @@ import pytest
 from payout_fixtures import (
     add_bank_account,
     add_flag,
-    deduct,
     expire_claims,
     fetch,
     in_session,
@@ -111,8 +110,7 @@ def test_a_flagged_never_attempted_payment_goes_back_and_the_rest_is_sent(db) ->
     assert fetch(db, AuditEvent, AuditEvent.action == "worker.payout_submission.failed") == []
 
 
-@pytest.mark.parametrize("change", ["flag", "deduction"])
-def test_an_attempted_payment_that_goes_bad_is_kept_and_holds_back_nobody(db, change) -> None:
+def test_an_attempted_payment_whose_trip_is_flagged_is_kept_and_holds_back_nobody(db) -> None:
     graphs = [new_graph(db, "attempted") for _ in range(2)]
     payment = queued_payments(db, *graphs)
     tried, clean = payment.line_ids
@@ -123,19 +121,14 @@ def test_an_attempted_payment_that_goes_bad_is_kept_and_holds_back_nobody(db, ch
         idempotency_key=intent_of(db, tried).idempotency_key,
         result=ProviderLookup(status=ProviderLookupStatus.NOT_FOUND),
     )
-    if change == "flag":
-        add_flag(db, graphs[0], flag_status="open")
-    else:
-        deduct(db, graphs[0], "20.00")
+    add_flag(db, graphs[0], flag_status="open")
     # The first pass looks one up (nothing found) and sends the other.
     assert sweep(db, adapter) == (2, 2, 0)
     assert state(db, tried) == ("pending", "reserved", None)
     # Then it is refused on its own every time; nothing is cancelled.
     assert sweep(db, adapter) == sweep(db, adapter) == (1, 0, 1)
     refusals = fetch(db, AuditEvent, AuditEvent.action == "worker.payout_submission.failed")
-    assert {row.event_metadata["error_code"] for row in refusals} == {
-        "PAYOUT_ENTRY_HELD" if change == "flag" else "PAYOUT_TRIP_AMOUNT_CHANGED"
-    }
+    assert {row.event_metadata["error_code"] for row in refusals} == {"PAYOUT_ENTRY_HELD"}
     assert state(db, tried) == ("pending", "reserved", None)
     assert state(db, clean) == ("resolved", "submitted", None)
     assert sent_lines(adapter) == [str(tried), str(clean)]

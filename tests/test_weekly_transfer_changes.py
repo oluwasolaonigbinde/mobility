@@ -49,7 +49,10 @@ from app.models.disbursement import (
 )
 from app.models.fraud_assessment import FraudAssessment
 from app.models.fraud_dispute import FraudDispute
+from app.models.payout import EarningsLedgerEntry
 from app.models.user import User
+from app.services import payout_lines, payout_selection
+from app.services.automatic_payouts import run_automatic_payouts
 from app.services.disbursements import (
     claim_payout_submission_intent,
     failed_payments_waiting,
@@ -92,6 +95,13 @@ def paid_line(db, settings, graph, fake, outcome, *, at=PAY_DAY):
     if outcome:
         provider_says(db, fake, line.id, outcome, at=at)
     return line
+
+
+class LosesTheAnswer(FakeDisbursementAdapter):
+    """The bank never got it, and we only know that after asking."""
+
+    async def submit_batch(self, **kwargs):
+        raise TimeoutError
 
 
 def double_payment_alerts(db):
@@ -196,8 +206,9 @@ def test_a_correction_before_during_and_after_sending(
     postgis_db_sessionmaker, settings, how
 ) -> None:
     """It touches the transfer's second trip each time. Unsent: rebuilt with the new
-    amount. Being sent: left alone and the excess becomes a debt when it arrives."""
+    amount. Being sent: left alone until the bank says it never got it."""
     db = postgis_db_sessionmaker
+    install_automatic(db)
     graph = clean_graph(
         db, settings, f"correct-{uuid4().hex[:6]}", weekly_amount_naira=Decimal("80000.00")
     )
@@ -231,14 +242,131 @@ def test_a_correction_before_during_and_after_sending(
         return
     lower()
     assert lines(db)[1].status == "reserved" and position(db, second).batch_payable == 0
-    # Its outcome is asked for, never guessed; it was never received, so it is free again,
-    # but a payment that was tried is not rebuilt (D204).
+    # Its outcome is asked for, never guessed. The bank never got it, so its pay is free
+    # again, but the run leaves all of it to a person (D204).
     expire_claims(db)
     assert send_due(db, settings, fake) == ["pending"]
+    assert send_due(db, settings, fake) == ["skipped"]
+    assert (fake.calls, lines(db)[1].void_reason) == ([], "cancelled")
+    assert run_week(db, settings)["line_count"] == 0
+    pay(db, graph, expected=full - 400)
+    assert send_due(db, settings, fake) == ["resolved"]
+
+
+def test_a_late_success_frees_a_payment_the_bank_never_received(
+    postgis_db_sessionmaker, settings
+) -> None:
+    db = postgis_db_sessionmaker
+    install_automatic(db)
+    graph, _ = graph_of(db, settings, "late-tried")
+    fake = LosesTheAnswer()
+    first = paid_line(db, settings, graph, FakeDisbursementAdapter(), "failed")
+    add_adjustment(db, graph, "300.00")
+    pay(db, graph, expected="2300.00")
+    assert send_due(db, settings, fake) == ["query_only"]
+    assert send_due(db, settings, fake) == ["pending"]
+    provider_says(db, fake, first.id, "succeeded", at=PAY_DAY + MINUTE)
+    assert (lines(db)[1].status, to_pay(db)) == ("reserved", [])
+    assert send_due(db, settings, fake) == ["skipped"]
+    assert (lines(db)[1].status, lines(db)[1].void_reason) == ("void", "cancelled")
+    assert [amount for amount, _ in to_pay(db)] == [Decimal("300.00")]
+
+
+def test_a_correction_frees_a_flagged_payment_the_bank_never_received(
+    postgis_db_sessionmaker, settings
+) -> None:
+    db = postgis_db_sessionmaker
+    install_automatic(db)
+    graph, [flagged] = graph_of(db, settings, "flag-tried")
+    fake = LosesTheAnswer()
+    run_week(db, settings)
+    assert send_due(db, settings, fake) == ["query_only"]
+    assert send_due(db, settings, fake) == ["pending"]
+    add_flag(db, graph, trip=flagged, flag_status="confirmed")
     with pytest.raises(AppError) as refused:
         send_due(db, settings, fake)
-    assert refused.value.code == "PAYOUT_TRIP_AMOUNT_CHANGED"
-    assert [line.status for line in lines(db)] == ["void", "reserved"]
+    assert refused.value.code == "PAYOUT_ENTRY_HELD"
+    deduct(db, graph, "200.00", trip=flagged)
+    assert send_due(db, settings, fake) == ["skipped"]
+    assert (lines(db)[0].status, lines(db)[0].void_reason) == ("void", "cancelled")
+    # The good trip waits for a person; the flagged one is still held.
+    assert to_pay(db) == [(THOUSAND, "released_earlier")]
+    assert run_week(db, settings)["line_count"] == 0
+
+
+def test_a_correction_never_frees_a_payment_whose_answer_is_unknown(
+    postgis_db_sessionmaker, settings
+) -> None:
+    db = postgis_db_sessionmaker
+    graph, [second] = graph_of(db, settings, "unknown")
+    fake = LosesTheAnswer()
+    pay(db, graph)
+    fake.set_lookup_result(
+        idempotency_key=intent_of(db, lines(db)[0].id).idempotency_key,
+        result=ProviderLookup(status=ProviderLookupStatus.UNKNOWN),
+    )
+    assert send_due(db, settings, fake) == ["query_only"]
+    deduct(db, graph, "200.00", trip=second)
+    for _ in range(3):
+        assert send_due(db, settings, fake) == ["query_only"]
+    assert (lines(db)[0].status, to_pay(db)) == ("reserved", [])
+
+
+def test_a_trip_that_joins_a_transfer_while_a_correction_waits_is_locked_too(
+    postgis_db_sessionmaker, settings, monkeypatch
+) -> None:
+    """The run pays both trips just before the correction of one gets its lock."""
+    db = postgis_db_sessionmaker
+    install_automatic(db)
+    graph, [second] = graph_of(db, settings, "joins")
+    fake = FakeDisbursementAdapter()
+    real, locked = payout_lines.lock_fraud_hold_scopes, []
+
+    async def slow(session, trip_ids):
+        if not locked:
+            await run_automatic_payouts(db, settings=settings, adapter=fake, now=PAY_DAY)
+        locked.append(set(trip_ids))
+        return await real(session, trip_ids)
+
+    monkeypatch.setattr(payout_lines, "lock_fraud_hold_scopes", slow)
+    source = entry_for(db, second.id)
+    in_session(
+        db,
+        lambda session: record_negative_adjustment(
+            session,
+            source_entry_id=source.id,
+            request_id=uuid4(),
+            amount=Decimal("200.00"),
+            currency="NGN",
+            reason="Checked deduction",
+            actor_user_id=graph.admin.id,
+        ),
+    )
+    assert locked == [{second.id}, {graph.trip.id, second.id}]
+    assert [(line.status, line.void_reason) for line in lines(db)] == [("void", "trip_changed")]
+
+
+def test_a_trip_that_becomes_payable_while_pay_waits_is_locked_and_paid_too(
+    postgis_db_sessionmaker, settings, monkeypatch
+) -> None:
+    db = postgis_db_sessionmaker
+    graph, [late] = graph_of(db, settings, "payable")
+    entry = update(EarningsLedgerEntry).where(EarningsLedgerEntry.trip_session_id == late.id)
+    execute(db, entry.values(status="pending"))
+    real, locked = payout_selection.lock_fraud_hold_scopes, []
+
+    async def slow(session, trip_ids):
+        if not locked:
+            async with db() as release:
+                await release.execute(entry.values(status="available"))
+                await release.commit()
+        locked.append(set(trip_ids))
+        return await real(session, trip_ids)
+
+    monkeypatch.setattr(payout_selection, "lock_fraud_hold_scopes", slow)
+    pay(db, graph, now=PAY_DAY + timedelta(days=1), expected=2 * THOUSAND)
+    assert locked == [{graph.trip.id}, {graph.trip.id, late.id}]
+    assert set(lines(db)[0].paid) == {graph.trip.id, late.id}
 
 
 def test_a_correction_after_the_transfer_arrived_is_a_debt_on_its_trip(
@@ -311,10 +439,6 @@ def test_a_flag_during_and_after_sending_changes_nothing_that_may_have_left(
     db = postgis_db_sessionmaker
     install_automatic(db)
     graph, [second] = graph_of(db, settings, "during")
-
-    class LosesTheAnswer(FakeDisbursementAdapter):
-        async def submit_batch(self, **kwargs):
-            raise TimeoutError
 
     run_week(db, settings)
     fake = LosesTheAnswer()

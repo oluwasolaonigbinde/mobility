@@ -25,6 +25,7 @@ from payout_fixtures import (
     TRIP_START,
     WEEK,
     add_adjustment,
+    add_dispute,
     add_flag,
     add_payee,
     add_trip,
@@ -1187,12 +1188,13 @@ def test_a_claim_a_run_and_a_pause_at_once_do_not_deadlock(
     assert len(fake.calls) == (1 if claimed == "resolved" else 0)
 
 
-@pytest.mark.parametrize("winner", ["dispute", "claim"])
+@pytest.mark.parametrize("winner", ["dispute", "reply", "claim"])
 def test_a_dispute_and_a_send_wait_for_each_other(
     postgis_db_sessionmaker, settings, accounts_paid_before, monkeypatch, winner
 ) -> None:
-    """The driver's fraud lock decides: a dispute that commits first stops the payment,
-    one that comes after the committed claim does not."""
+    """The driver's fraud lock decides: a dispute that commits first stops the payment, a
+    reply that commits first lets it go, and a dispute after the committed claim does
+    neither."""
     db = postgis_db_sessionmaker
     graph = clean_graph(db, settings, "dispute-race")
     [other] = copy_trips(db, graph, [TRIP_START + timedelta(days=8)])
@@ -1201,6 +1203,7 @@ def test_a_dispute_and_a_send_wait_for_each_other(
     run_week(db, settings)
     intent_id = intent_of(db, lines(db)[0].id).id
     fake = FakeDisbursementAdapter()
+    opened = add_dispute(db, graph, flag) if winner == "reply" else None
 
     async def scenario():
         waiting = asyncio.Event()
@@ -1212,7 +1215,7 @@ def test_a_dispute_and_a_send_wait_for_each_other(
             waiting.set()
             return await lock_driver_fraud_scopes(session, driver_profile_ids)
 
-        waiter = disbursements if winner == "dispute" else fraud_disputes
+        waiter = fraud_disputes if winner == "claim" else disbursements
 
         async def dispute(session):
             await fraud_disputes.create_driver_dispute(
@@ -1223,7 +1226,7 @@ def test_a_dispute_and_a_send_wait_for_each_other(
             )
 
         async def second():
-            if winner == "dispute":
+            if winner != "claim":
                 return await claim_payout_submission_intent(
                     db, intent_id=intent_id, adapter=fake, settings=settings
                 )
@@ -1234,6 +1237,10 @@ def test_a_dispute_and_a_send_wait_for_each_other(
         async with db() as holder:
             if winner == "dispute":
                 await dispute(holder)
+            elif opened is not None:
+                await fraud_disputes.reply_to_dispute(
+                    holder, dispute_id=opened.id, actor_user_id=graph.admin.id, reply="Checked"
+                )
             else:
                 await lock_driver_fraud_scopes(holder, (graph.profile.id,))
             holder_pid = await holder.scalar(text("SELECT pg_backend_pid()"))
@@ -1257,6 +1264,8 @@ def test_a_dispute_and_a_send_wait_for_each_other(
     [result] = asyncio.run(scenario())
     if winner == "dispute":
         assert isinstance(result, AppError) and result.code == "PAYOUT_DRIVER_DISPUTE_OPEN"
+    elif winner == "reply":
+        assert result.action == "submit"
     else:
         assert result is None
     assert fake.calls == [] and lines(db)[0].status == "reserved"

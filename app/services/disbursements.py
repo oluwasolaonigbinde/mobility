@@ -337,7 +337,7 @@ def _final_gate_config_state(settings: Settings) -> dict[str, object]:
 
 
 # What makes a payment wrong as it stands. One nothing was ever sent for is voided and
-# its pay is free again; any other is refused and waits for the provider (D204, D231).
+# its pay is free again; one that was tried is refused and waits (D204, D231).
 _VOIDS_UNSENT = {
     "PAYOUT_LEDGER_NOT_AVAILABLE": PayoutVoidReason.TRIP_CHANGED,
     "PAYOUT_TRIP_AMOUNT_CHANGED": PayoutVoidReason.TRIP_CHANGED,
@@ -767,13 +767,23 @@ async def claim_payout_submission_intent(  # noqa: C901
                     session, payments=payments, line=line, settings=settings
                 )
             except AppError as exc:
-                if not unsent or exc.code not in _VOIDS_UNSENT:
+                void_reason = _VOIDS_UNSENT.get(exc.code)
+                if not unsent:
+                    # Only the provider's "not found" makes a tried payment pending again,
+                    # so nothing left. More than its trips are owed now, it can never be
+                    # sent as it stands: a person decides about its pay.
+                    void_reason = (
+                        PayoutVoidReason.CANCELLED
+                        if exc.code == "PAYOUT_TRIP_AMOUNT_CHANGED"
+                        else None
+                    )
+                if void_reason is None:
                     raise
                 await void_lines(
                     session,
                     payments,
                     [line],
-                    _VOIDS_UNSENT[exc.code],
+                    void_reason,
                     detail={"error_code": exc.code},
                 )
                 await session.commit()

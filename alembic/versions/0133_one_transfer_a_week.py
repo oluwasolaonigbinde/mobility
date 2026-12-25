@@ -154,8 +154,8 @@ CREATE OR REPLACE FUNCTION public.guard_payout_batch_line_mutation() RETURNS tri
 """)
 
 
-# A success is undone only by a verified reversal, and only by the one being applied now:
-# not one used before, not an unapplied one, and not one older than the line's last evidence.
+# A success is undone only by a verified, applied reversal that no applied evidence is later
+# than, by the provider's time: ours is a transaction's start, which may precede the success.
 REVERSAL_CHECKS = """
           IF NEW.void_reason IS DISTINCT FROM OLD.void_reason
              AND NOT (OLD.status = 'reserved' AND NEW.status = 'void') THEN
@@ -170,8 +170,7 @@ REVERSAL_CHECKS = """
                 AND NOT EXISTS (
                   SELECT 1 FROM payout_line_reconciliation_events later
                   WHERE later.line_id = e.line_id AND later.applied AND later.id <> e.id
-                    AND (later.created_at > e.created_at
-                         OR later.provider_occurred_at > e.provider_occurred_at)
+                    AND later.provider_occurred_at > e.provider_occurred_at
                 )
             )
           ) THEN
