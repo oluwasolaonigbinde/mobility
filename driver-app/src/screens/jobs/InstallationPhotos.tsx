@@ -5,8 +5,8 @@ import { installationViewLabel } from "@web/lib/assignments/installation-views";
 import {
   INSTALLATION_PHOTOS_NOT_SENT,
   INSTALLATION_PHOTOS_SENT,
+  designChoices,
   installationPhotoTask,
-  jobDesigns,
   missingPhotosMessage,
   WHICH_DESIGN,
   WHICH_DESIGN_MISSING,
@@ -67,6 +67,8 @@ export function InstallationPhotos({
   // Clean stored file ids from a full upload whose submit failed: the retry sends these.
   const [stored, setStored] = useState<Record<string, string>>({});
   const [design, setDesign] = useState<string>();
+  const choices = designChoices(a);
+  const answer = choices.find((choice) => choice.id === design)?.id;
   const [now] = useState(() => Date.now());
 
   // Cancel: whatever is still chosen when the driver leaves Jobs, or the card goes
@@ -129,7 +131,7 @@ export function InstallationPhotos({
     try {
       const missing = missingPhotosMessage(requiredViews, (view) => Boolean(photos[view]));
       if (missing) throw new Error(missing);
-      if (a.new_design && !design) throw new Error(WHICH_DESIGN_MISSING);
+      if (choices.length && !answer) throw new Error(WHICH_DESIGN_MISSING);
       const deps = {
         api,
         storageFetch,
@@ -162,12 +164,13 @@ export function InstallationPhotos({
       // submit is retried with the stored ids, without uploading again.
       discardTempFiles(Object.values(photos).map((photo) => photo.uri));
       setStored(Object.fromEntries(uploaded.map((photo) => [photo.view, photo.stored_file_id])));
-      await submitInstallationPhotos(api, a.id, uploaded, design, {
+      await submitInstallationPhotos(api, a.id, uploaded, answer, {
         deviceId: await installationDeviceId(expoSecrets, expoRandom.randomUUID),
         randomUUID: expoRandom.randomUUID,
       });
       setPhotos({});
       setStored({});
+      setPhotoStates({});
       setDesign(undefined);
       setDone(INSTALLATION_PHOTOS_SENT);
       onSent();
@@ -211,13 +214,11 @@ export function InstallationPhotos({
                 onPhoto={(photo) => choose(view, photo)}
               />
             ))}
-            {a.new_design ? (
+            {choices.length ? (
               <RadioChoice
                 label={WHICH_DESIGN}
-                options={jobDesigns(a).flatMap(({ title, design: shown }) =>
-                  shown ? [{ id: shown.id, label: title }] : [],
-                )}
-                value={design}
+                options={choices}
+                value={answer}
                 disabled={pending}
                 onChange={setDesign}
               />

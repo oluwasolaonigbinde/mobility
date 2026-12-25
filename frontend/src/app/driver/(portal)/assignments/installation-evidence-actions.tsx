@@ -8,8 +8,8 @@ import { installationViewLabel } from "@/lib/assignments/installation-views";
 import {
   INSTALLATION_PHOTOS_NOT_SENT,
   INSTALLATION_PHOTOS_SENT,
+  designChoices,
   installationPhotoTask,
-  jobDesigns,
   missingPhotosMessage,
   WHICH_DESIGN,
   WHICH_DESIGN_MISSING,
@@ -36,7 +36,8 @@ export function InstallationEvidenceActions({
   rejectionReason,
   approvedUntil,
 }: {
-  a: DriverAssignment;
+  /** Sent to the browser, so never the whole job: its offer terms are private. */
+  a: Pick<DriverAssignment, "id" | "status" | "car_design" | "new_design">;
   requiredViews: string[];
   latestEvidenceStatus?: string;
   rejectionReason?: string;
@@ -49,7 +50,11 @@ export function InstallationEvidenceActions({
   const [files, setFiles] = useState<Record<string, File>>({});
   const [fileStates, setFileStates] = useState<Record<string, FilePickerState>>({});
 
+  // Counts the photo sets sent: each new one starts with empty pickers.
+  const [sent, setSent] = useState(0);
   const [design, setDesign] = useState<string>();
+  const choices = designChoices(a);
+  const answer = choices.find((choice) => choice.id === design)?.id;
 
   const [now] = useState(() => Date.now());
 
@@ -68,7 +73,7 @@ export function InstallationEvidenceActions({
       try {
         const missing = missingPhotosMessage(requiredViews, (view) => Boolean(files[view]));
         if (missing) throw new Error(missing);
-        if (a.new_design && !design) throw new Error(WHICH_DESIGN_MISSING);
+        if (choices.length && !answer) throw new Error(WHICH_DESIGN_MISSING);
         const photos = [];
         for (const view of requiredViews) {
           setFileStates((current) => ({ ...current, [view]: "uploading" }));
@@ -89,12 +94,15 @@ export function InstallationEvidenceActions({
           client_request_id: crypto.randomUUID(),
           device_id: deviceId(),
           captured_at: new Date().toISOString(),
-          creative_id: design,
+          creative_id: answer,
           photos,
           metadata: { capture_surface: "driver_pwa" },
         });
         setDone(INSTALLATION_PHOTOS_SENT);
         setDesign(undefined);
+        setFiles({});
+        setFileStates({});
+        setSent((count) => count + 1);
 
         router.refresh();
       } catch (caught) {
@@ -121,7 +129,7 @@ export function InstallationEvidenceActions({
           <div className="mt-3 flex flex-col gap-3">
             {requiredViews.map((view) => (
               <FilePicker
-                key={view}
+                key={`${view}-${sent}`}
                 label={installationViewLabel(view)}
                 accept={PHOTO_TYPES}
                 capture="environment"
@@ -138,23 +146,21 @@ export function InstallationEvidenceActions({
                 }}
               />
             ))}
-            {a.new_design ? (
+            {choices.length ? (
               <fieldset className="border-edge rounded-lg border p-4" disabled={pending}>
                 <legend className="px-1 text-sm">{WHICH_DESIGN}</legend>
                 <div className="grid gap-3 text-sm">
-                  {jobDesigns(a).map((option) =>
-                    option.design ? (
-                      <label key={option.design.id} className="flex items-center gap-2">
-                        <input
-                          type="radio"
-                          name={`design-${a.id}`}
-                          checked={design === option.design.id}
-                          onChange={() => setDesign(option.design!.id)}
-                        />
-                        {option.title}
-                      </label>
-                    ) : null,
-                  )}
+                  {choices.map(({ id, label }) => (
+                    <label key={id} className="flex items-center gap-2">
+                      <input
+                        type="radio"
+                        name={`design-${a.id}`}
+                        checked={answer === id}
+                        onChange={() => setDesign(id)}
+                      />
+                      {label}
+                    </label>
+                  ))}
                 </div>
               </fieldset>
             ) : null}

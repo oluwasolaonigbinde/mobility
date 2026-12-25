@@ -204,3 +204,57 @@ it("asks which design is in the photos, with no answer chosen, and sends the ans
     ),
   );
 });
+
+it("starts empty again after sending", async () => {
+  const user = userEvent.setup();
+  vi.clearAllMocks();
+  mocks.upload.mockResolvedValue("front-file");
+  mocks.postJson.mockResolvedValue({ id: "submission" });
+  const { container } = render(
+    <InstallationEvidenceActions a={job("accepted")} requiredViews={["front"]} />,
+  );
+  await user.upload(
+    container.querySelector<HTMLInputElement>('input[type="file"]')!,
+    new File(["front"], "front.png", { type: "image/png" }),
+  );
+  await user.click(screen.getByRole("button", { name: "Send installation photos" }));
+  expect(await screen.findByText("✓ Photos sent to Terrax Media for review.")).toBeVisible();
+  expect(screen.getByText("No file chosen")).toBeVisible();
+  expect(screen.queryByText("Uploaded")).toBeNull();
+  await user.click(screen.getByRole("button", { name: "Send installation photos" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("Add these photos before sending");
+  expect(mocks.postJson).toHaveBeenCalledOnce();
+});
+
+it("uses an answer only while its question shows and the job still has that design", async () => {
+  const user = userEvent.setup();
+  vi.clearAllMocks();
+  mocks.upload.mockResolvedValue("front-file");
+  mocks.postJson.mockResolvedValue({ id: "submission" });
+  const design = (id: string) => ({ id, creative_type: "image" });
+  const task = (car: string, next: string | null) => (
+    <InstallationEvidenceActions
+      a={job("active", { car_design: design(car), new_design: next && design(next) })}
+      requiredViews={["front"]}
+      latestEvidenceStatus="expired"
+    />
+  );
+  const { container, rerender } = render(task("a", "b"));
+  await user.click(screen.getByRole("radio", { name: "The old design" }));
+  await user.upload(
+    container.querySelector<HTMLInputElement>('input[type="file"]')!,
+    new File(["front"], "front.png", { type: "image/png" }),
+  );
+
+  rerender(task("b", "c"));
+  for (const answer of screen.getAllByRole("radio")) expect(answer).not.toBeChecked();
+  await user.click(screen.getByRole("button", { name: "Send installation photos" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("Choose which design");
+  expect(mocks.postJson).not.toHaveBeenCalled();
+
+  rerender(task("b", null));
+  expect(screen.queryByRole("radio")).toBeNull();
+  await user.click(screen.getByRole("button", { name: "Send installation photos" }));
+  await waitFor(() => expect(mocks.postJson).toHaveBeenCalledOnce());
+  expect(mocks.postJson.mock.calls[0]![1]).toMatchObject({ creative_id: undefined });
+});

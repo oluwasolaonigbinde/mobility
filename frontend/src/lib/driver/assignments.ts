@@ -69,6 +69,8 @@ function fittingSentence({ state, fit_by }: NonNullable<DriverAssignment["fittin
     : "We’ll fit your wrap once the campaign is ready.";
 }
 
+const DRIVE_NOW = "Start your trip on the Home tab.";
+
 const NEW_DESIGN =
   "Your car is getting a new design. We’ll contact you to arrange the fitting. After the fitting, send";
 
@@ -95,8 +97,8 @@ export function jobCardState({
     ["accepted", "active", "deactivated"].includes(a.status) &&
     ((!installationApproved && evidence?.status !== "pending_review") ||
       (a.id === activeId && photoStatus === "installation_required"));
-  const readyToDrive =
-    a.status === "active" && a.id === activeId && photoStatus === "ready" && installationApproved;
+  // The server's word: photos approved earlier still count while newer ones are checked.
+  const readyToDrive = a.status === "active" && a.id === activeId && photoStatus === "ready";
   const fitting = a.fitting ? `${fittingSentence(a.fitting)} ` : "";
   const count = `${policy.required_views.length} photos`;
   const photos = `${count} of the advert on your car.`;
@@ -110,7 +112,9 @@ export function jobCardState({
     sentence = fitting ? `${fitting}After the fitting, send ${photos}` : `Next, send ${photos}`;
   else if (a.status === "accepted")
     sentence = "Your photos are approved. Terrax Media will confirm when to start.";
-  else if (readyToDrive) sentence = "You’re ready to drive. Start your trip on the Home tab.";
+  else if (readyToDrive) sentence = `You’re ready to drive. ${DRIVE_NOW}`;
+  if (readyToDrive && (evidence?.status === "pending_review" || evidence?.status === "rejected"))
+    sentence = `${sentence} You can still drive and earn. ${DRIVE_NOW}`;
   if (a.new_design && ["accepted", "active"].includes(a.status)) {
     // A car that never had approved photos goes straight to the new design.
     if (!evidence) sentence = `${NEW_DESIGN} ${photos}`;
@@ -197,6 +201,14 @@ export function jobDesigns(a: Pick<DriverAssignment, "car_design" | "new_design"
     { title: "The old design", design: a.car_design },
     { title: "The new design", design: a.new_design },
   ];
+}
+
+/** The answers to WHICH_DESIGN; none while the car can wear only one design. */
+export function designChoices(a: Pick<DriverAssignment, "car_design" | "new_design">) {
+  if (!a.new_design) return [];
+  return jobDesigns(a).flatMap(({ title, design }) =>
+    design ? [{ id: design.id, label: title }] : [],
+  );
 }
 
 /** The weekly installation photo task on one job card. */

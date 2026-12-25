@@ -657,6 +657,44 @@ describe("installation photos (web installation-evidence-actions.test.tsx)", () 
     await fireEvent.press(screen.getByRole("button", { name: "Send installation photos" }));
     expect(await screen.findByText("✓ Photos sent to Terrax Media for review.")).toBeTruthy();
     expect(submit.mock.calls[0]![3]).toBe("new");
+    expect(screen.queryByText("Uploaded")).toBeNull();
+  });
+
+  it("drops an answer whose question went away before the photos were sent", async () => {
+    const design = (id: string) => ({ id, creative_type: "image" });
+    const running = { status: "active", car_design: design("old") };
+    const history = { views: ["front"], history: [{ status: "expired" }] };
+    mockJobs([job({ ...running, new_design: design("new") })], history);
+    upload.mockResolvedValue("front-file");
+    await renderJobs();
+    await fireEvent.press(await screen.findByRole("radio", { name: "The old design" }));
+    await chooseAll(["front"]);
+    submit.mockRejectedValueOnce(new Error("Photos could not be sent."));
+    await fireEvent.press(screen.getByRole("button", { name: "Send installation photos" }));
+    await screen.findByText("Photos could not be sent.");
+
+    mockJobs([job({ ...running, new_design: null })], history);
+    const [page] = screen.container.queryAll((node) => Boolean(node.props.refreshControl));
+    await act(async () => page!.props.refreshControl.props.onRefresh());
+    await waitFor(() => expect(screen.queryByRole("radio")).toBeNull());
+    await fireEvent.press(screen.getByRole("button", { name: "Send installation photos" }));
+    await waitFor(() => expect(submit).toHaveBeenCalledTimes(2));
+    expect(submit.mock.calls.map((call) => call[3])).toEqual(["old", undefined]);
+  });
+
+  it("still sends the driver to Home while photos of the new design are checked", async () => {
+    const running = job({ status: "active" });
+    mockJobs([running], {
+      history: [{ status: "approved" }, { status: "pending_review" }],
+      active: { assignment: running, photo_status: "ready" } as never,
+    });
+    await renderJobs();
+    expect(
+      await screen.findByText(
+        "Terrax Media is checking your photos. You can still drive and earn. Start your trip on the Home tab.",
+      ),
+    ).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Go to the Home tab →" })).toBeTruthy();
   });
 
   it("asks for new photos when the approved ones have expired", async () => {

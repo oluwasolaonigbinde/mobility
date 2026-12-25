@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { installationPhotoTask, jobCardState, jobDesigns } from "./assignments";
+import { designChoices, installationPhotoTask, jobCardState, jobDesigns } from "./assignments";
 
 type Input = Parameters<typeof jobCardState>[0];
 
@@ -91,6 +91,28 @@ it("keeps the car driving with the old design until the new one is fitted", () =
     sentence: `You’re ready to drive. Start your trip on the Home tab. ${fit} the new design.`,
     readyToDrive: true,
   });
+});
+
+it.each([
+  ["pending_review", "Terrax Media is checking your photos."],
+  ["rejected", "Your photos weren’t approved. Send clear new photos of the advert on your car."],
+])("lets a car drive on its earlier photos while newer ones are %s", (status, sentence) => {
+  const a = { id: "job", status: "active", car_design: OLD, new_design: NEW } as Input["a"];
+  expect(card("active", status, { a, activeId: "job", photoStatus: "ready" })).toEqual({
+    sentence: `${sentence} You can still drive and earn. Start your trip on the Home tab.`,
+    readyToDrive: true,
+  });
+  expect(
+    card("active", status, { a, activeId: "job", photoStatus: "installation_required" }),
+  ).toEqual({ sentence, readyToDrive: false });
+});
+
+it("offers a design to choose only while one replaces the other", () => {
+  expect(designChoices({ car_design: OLD, new_design: null })).toEqual([]);
+  expect(designChoices({ car_design: OLD, new_design: NEW })).toEqual([
+    { id: "old", label: "The old design" },
+    { id: "new", label: "The new design" },
+  ]);
 });
 
 it("names both designs only while one replaces the other", () => {

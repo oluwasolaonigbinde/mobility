@@ -81,7 +81,12 @@ function JobCard({
       <JobTerms a={a} />
       <JobVisual visual={jobVisual(a)} />
       <InstallationEvidenceActions
-        a={a}
+        a={{
+          id: a.id,
+          status: a.status,
+          car_design: a.car_design,
+          new_design: a.new_design,
+        }}
         requiredViews={policy.required_views}
         latestEvidenceStatus={evidence?.status}
         rejectionReason={evidence?.rejection_reason ?? undefined}
