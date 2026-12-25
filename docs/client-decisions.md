@@ -497,9 +497,13 @@ changes alone and keeps earning on its old design until photos of the new one
 are approved. Operations finishes the change when no offer or job is left on
 the old design, and only then can the advertiser ask again. Until the price is
 accepted, the advertiser can withdraw and Operations can close the request;
-afterwards only Operations can, before printing, with nothing owed and no money
-held. The charge never touches the campaign's own funding, budget, driver pay
-or trips. The advertiser is never told which or how many cars have changed.
+afterwards only Operations can, before printing, with no money held and nothing
+owed. A design that an ended campaign won't print can't be paid for online.
+The charge never touches the campaign's own funding, budget, driver pay
+or trips. The advertiser gets a notice when the price is ready, when printing
+starts and when Operations closes the request, but is never told which or how
+many cars have changed. A car without a wrap yet goes straight to the new
+design.
 Previously a running campaign's design could change only by asking Terrax.
 
 **Implementation checkpoint (REQ-215):** photo approval runs the full funded
