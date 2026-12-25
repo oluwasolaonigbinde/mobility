@@ -27,7 +27,7 @@ beforeEach(() => {
     photoStatus: "unavailable",
     visualAssignment: null,
   });
-  (loadDailyEarnings as jest.Mock).mockResolvedValue({ state: "ready", data: { totals: [], days: [], payments: [], area_days: [], week_area_seconds: 0, full_week_seconds: 144_000 } });
+  (loadDailyEarnings as jest.Mock).mockResolvedValue({ state: "ready", data: { totals: [], days: [], owed: [], payees: [null], own_pay_waits: null, payments: [], area_days: [], week_area_seconds: 0, full_week_seconds: 144_000 } });
   (readPhoneReadiness as jest.Mock).mockResolvedValue({
     preciseLocation: true,
     approximateOnly: false,
@@ -135,7 +135,9 @@ describe("driver portal shell", () => {
           ? { data: { required_views: ["front"], evidence_validity_hours: 168 } }
           : path === "/api/v1/driver/campaign-assignments/active"
             ? { data: { assignment: null, photo_status: "ready" } }
-            : { data: { items: [] } },
+            : path === "/api/v1/driver/profile"
+              ? { data: { work_blocks: [] } }
+              : { data: { items: [] } },
     );
     await renderApp();
     await fireEvent.press(screen.getByRole("tab", { name: "Jobs" }));
@@ -150,7 +152,7 @@ describe("driver portal shell", () => {
       state: "ready",
       data: {
         totals: [],
-        payments: [],
+        owed: [], payees: [null], own_pay_waits: null, payments: [],
         area_days: [],
         week_area_seconds: 0,
         full_week_seconds: 144_000,
@@ -186,7 +188,7 @@ describe("driver portal shell", () => {
     api.GET.mockImplementation(async (path: string) => {
       if (path === "/api/v1/driver/profile")
         return { data: { user_id: "driver-1", full_name: "Ada Driver", email: "ada@example.com", onboarding_status: "active", usual_areas: ["wuse_ii"], work_blocks: [], painting: { campaigns: 0, needed: 12, painted: 0, due_milestone: null } } };
-      if (path === "/api/v1/driver/documents") return { data: { person_payee: { status: "approved", agreement_version: "1", agreement_accepted_at: "2026-10-12T12:00:00Z" }, vehicles: [] } };
+      if (path === "/api/v1/driver/documents") return { data: { person_payee: { status: "approved", agreement_version: "2", agreement_accepted_at: "2026-10-12T12:00:00Z" }, vehicles: [] } };
       if (path === "/api/v1/driver/contact") return { data: { verification_available: false, phone: null } };
       if (path === "/api/v1/driver/earnings/summary") return { data: { totals_by_currency: [] } };
       return { data: { items: [], total: 0 } };

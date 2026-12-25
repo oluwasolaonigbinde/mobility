@@ -8,12 +8,15 @@ class BankRead(BaseModel):
     name: str
 
 
-class AccountNameCheckCreate(BaseModel):
+class BankAccountNumber(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    application_access_token: SecretStr = Field(repr=False)
     bank_code: SecretStr = Field(repr=False)
     account_number: SecretStr = Field(repr=False)
+
+
+class AccountNameCheckCreate(BankAccountNumber):
+    application_access_token: SecretStr = Field(repr=False)
 
 
 class AccountNameCheckRead(BaseModel):

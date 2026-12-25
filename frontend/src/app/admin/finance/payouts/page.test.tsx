@@ -76,6 +76,7 @@ const line = (over: Record<string, unknown> = {}) => ({
   id: "l1",
   driver_profile_id: "d1",
   driver_name: "Emeka Nwankwo",
+  fleet_name: null,
   amount: "10000.00",
   currency: "NGN",
   status: "paid",
@@ -88,6 +89,7 @@ const line = (over: Record<string, unknown> = {}) => ({
   failed_at: null,
   failure_reason: null,
   still_owed: null,
+  newer_account: null,
   check_available: false,
   ...over,
 });
@@ -175,6 +177,10 @@ describe("To pay", () => {
     {
       driver_profile_id: "d1",
       driver_name: "Emeka Nwankwo",
+      payee_subject_id: "d1",
+      payee_id: "p1",
+      fleet_name: null,
+      bank_account_version_id: "b1",
       amount: "10000.00",
       currency: "NGN",
       trip_count: 2,
@@ -188,6 +194,10 @@ describe("To pay", () => {
     {
       driver_profile_id: "d2",
       driver_name: "Ada Obi",
+      payee_subject_id: "d2",
+      payee_id: "p2",
+      fleet_name: null,
+      bank_account_version_id: "b2",
       amount: "20000.00",
       currency: "NGN",
       trip_count: 1,
@@ -212,10 +222,11 @@ describe("To pay", () => {
     expect(screen.queryByText("Needs you")).toBeNull();
   });
 
-  it("lists one row per driver with why, and pays the chosen rows together", async () => {
+  it("lists each payment with why, and pays the chosen rows together", async () => {
     const bola = {
       ...rows[0]!,
       driver_profile_id: "d3",
+      payee_subject_id: "d3",
       driver_name: "Bola Ade",
       amount: "5000.00",
       trip_count: 1,
@@ -237,18 +248,18 @@ describe("To pay", () => {
     expect(table.getByText("Automatic")).toBeVisible();
     expect(table.getByRole("columnheader", { name: "Trips" })).toBeInTheDocument();
     expect(table.getAllByText("3 trips")).toHaveLength(3);
-    fireEvent.click(table.getByRole("checkbox", { name: "Choose every driver on this page" }));
+    fireEvent.click(table.getByRole("checkbox", { name: "Choose every payment on this page" }));
     const bar = within(screen.getByRole("region", { name: "Chosen pay" }));
     // The automatic row is never part of a choice.
-    expect(bar.getByText("2 drivers · ₦15,000.00")).toBeVisible();
+    expect(bar.getByText("2 payments · ₦15,000.00")).toBeVisible();
     fireEvent.click(bar.getByRole("button", { name: "Pay" }));
     const dialog = within(screen.getByRole("dialog"));
-    expect(dialog.getByRole("heading", { name: "Pay ₦15,000.00 to 2 drivers?" })).toBeVisible();
+    expect(dialog.getByRole("heading", { name: "Pay ₦15,000.00 in 2 payments?" })).toBeVisible();
     expect(dialog.getByText("Emeka Nwankwo ₦10,000.00")).toBeVisible();
     expect(dialog.queryByText(/Ada Obi/)).toBeNull();
     expect(dialog.queryByText(/separate payments/)).toBeNull();
     expect(
-      dialog.getByText("First payment to a new bank account for 1 of 2 drivers."),
+      dialog.getByText("First payment to a new bank account for 1 of 2 payments."),
     ).toBeVisible();
     // No typed reason on Pay.
     expect(dialog.queryByRole("textbox")).toBeNull();
@@ -270,7 +281,7 @@ describe("To pay", () => {
       total: 2,
     });
     await open();
-    fireEvent.click(screen.getByRole("checkbox", { name: "Choose every driver on this page" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Choose every payment on this page" }));
     fireEvent.click(
       within(screen.getByRole("region", { name: "Chosen pay" })).getByRole("button", {
         name: "Pay",
@@ -278,7 +289,7 @@ describe("To pay", () => {
     );
     expect(
       within(screen.getByRole("dialog")).getByText(
-        "First payment to a new bank account for 2 of 2 drivers.",
+        "First payment to a new bank account for 2 of 2 payments.",
       ),
     ).toBeVisible();
   });
@@ -295,10 +306,11 @@ describe("To pay", () => {
 
   it("chooses and unchooses drivers, and a successful Pay clears the choice", async () => {
     const { payAction } = await import("./actions");
-    vi.mocked(payAction).mockResolvedValue({ done: "₦15,000.00 sent to 2 drivers" });
+    vi.mocked(payAction).mockResolvedValue({ done: "Sending 2 payments · ₦15,000.00" });
     const bola = {
       ...rows[0]!,
       driver_profile_id: "d3",
+      payee_subject_id: "d3",
       driver_name: "Bola Ade",
       amount: "5000.00",
       oldest_at: null,
@@ -308,9 +320,9 @@ describe("To pay", () => {
     await open();
     expect(screen.getByRole("row", { name: /Bola Ade/ })).toHaveTextContent("—");
     const emeka = screen.getByRole("checkbox", { name: "Choose Emeka Nwankwo" });
-    const all = screen.getByRole("checkbox", { name: "Choose every driver on this page" });
+    const all = screen.getByRole("checkbox", { name: "Choose every payment on this page" });
     fireEvent.click(emeka);
-    expect(screen.getByRole("region", { name: "Chosen pay" })).toHaveTextContent("1 driver");
+    expect(screen.getByRole("region", { name: "Chosen pay" })).toHaveTextContent("1 payment");
     fireEvent.click(emeka);
     expect(screen.queryByRole("region", { name: "Chosen pay" })).toBeNull();
     fireEvent.click(all);
@@ -328,7 +340,20 @@ describe("To pay", () => {
     fireEvent.click(dialog.getByRole("button", { name: "Pay" }));
     await waitFor(() => expect(payAction).toHaveBeenCalledOnce());
     const form = vi.mocked(payAction).mock.calls[0]![0];
-    expect(JSON.parse(String(form.get("driver_profile_ids")))).toEqual(["d1", "d3"]);
+    expect(JSON.parse(String(form.get("rows")))).toEqual([
+      {
+        driver_profile_id: "d1",
+        payee_id: "p1",
+        bank_account_version_id: "b1",
+        amount: "10000.00",
+      },
+      {
+        driver_profile_id: "d3",
+        payee_id: "p1",
+        bank_account_version_id: "b1",
+        amount: "5000.00",
+      },
+    ]);
     await waitFor(() => expect(screen.queryByRole("region", { name: "Chosen pay" })).toBeNull());
     expect(all).not.toBeChecked();
   });
@@ -336,9 +361,8 @@ describe("To pay", () => {
   it("offers no choosing at all when only automatic rows are listed", async () => {
     replies["/payout-batches/eligible"] = () => ({ items: rows.slice(1), total: 1 });
     await open({ show: "all" });
-    const all = screen.getByRole("checkbox", { name: "Choose every driver on this page" });
-    fireEvent.click(all);
-    expect(screen.queryByRole("region", { name: "Chosen pay" })).toBeNull();
+    expect(screen.getByText("Ada Obi")).toBeVisible();
+    expect(screen.queryByRole("checkbox")).toBeNull();
   });
 
   it("pays one driver from the row", async () => {
@@ -347,10 +371,58 @@ describe("To pay", () => {
     fireEvent.click(screen.getByRole("button", { name: "Pay Emeka Nwankwo" }));
     expect(
       within(screen.getByRole("dialog")).getByRole("heading", {
-        name: "Pay Emeka Nwankwo ₦10,000.00?",
+        name: "Pay ₦10,000.00 to Emeka Nwankwo?",
       }),
     ).toBeVisible();
     expect(screen.getByText("First payment to a new bank account.")).toBeVisible();
+  });
+
+  it("lists a driver once for each payee, and pays either alone", async () => {
+    const own = { ...rows[0]!, new_bank_account: false, reason: null };
+    const fleet = {
+      ...own,
+      payee_subject_id: "f9",
+      payee_id: "p9",
+      fleet_name: "Sunrise Cabs",
+      amount: "4000.00",
+    };
+    replies["/payout-batches/eligible"] = () => ({ items: [own, fleet], total: 2 });
+    await open();
+    const [, first, second] = screen.getAllByRole("row");
+    expect(first).not.toHaveTextContent("Sunrise Cabs");
+    expect(second).toHaveTextContent(/Emeka Nwankwo\s*to Sunrise Cabs/);
+    fireEvent.click(
+      screen.getByRole("checkbox", { name: "Choose Sunrise Cabs for Emeka Nwankwo" }),
+    );
+    expect(screen.getByRole("checkbox", { name: "Choose Emeka Nwankwo" })).not.toBeChecked();
+    expect(screen.getByRole("region", { name: "Chosen pay" })).toHaveTextContent(
+      "1 payment · ₦4,000.00",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Pay Sunrise Cabs for Emeka Nwankwo" }));
+    expect(
+      screen.getByRole("heading", { name: "Pay ₦4,000.00 to Sunrise Cabs for Emeka Nwankwo?" }),
+    ).toBeVisible();
+  });
+
+  it("says why pay waiting on a bank account can't be paid, and offers no Pay for it", async () => {
+    const none = { payee_id: null, bank_account_version_id: null, kind: "blocked" };
+    const own = { ...rows[0]!, ...none, reason: "bank_details_checking", new_bank_account: false };
+    const reason = "bank_details_needed";
+    const fleet = { ...own, payee_subject_id: "f1", fleet_name: "Eko Cabs", reason };
+    const other = { ...fleet, payee_subject_id: "f2", fleet_name: "Sunrise Cabs" };
+    replies["/payout-batches/eligible"] = () => ({ items: [own, fleet, other], total: 3 });
+    await open();
+    const [, first, second, third] = screen.getAllByRole("row");
+    expect(within(first!).getByText("New bank details waiting for a check")).toBeVisible();
+    expect(within(first!).getByRole("link", { name: "Bank checks" })).toHaveAttribute(
+      "href",
+      "/admin/finance/payouts?tab=bank-checks",
+    );
+    expect(within(second!).getByText("Bank details needed")).toBeVisible();
+    expect(within(second!).queryByRole("link", { name: "Bank checks" })).toBeNull();
+    expect(third).toHaveTextContent("to Sunrise Cabs");
+    expect(screen.queryByRole("checkbox")).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Pay/ })).toBeNull();
   });
 
   it("says when a Pay sends nothing, and adds nothing to an ordinary one", async () => {
@@ -426,7 +498,10 @@ describe("To pay", () => {
 describe("Paid", () => {
   it("lists confirmed payments with who paid, filtered by month and driver", async () => {
     replies["/payout-lines"] = () => ({
-      items: [line(), line({ id: "l2", automatic: true, by_name: null })],
+      items: [
+        line(),
+        line({ id: "l2", automatic: true, by_name: null, fleet_name: "Sunrise Cabs" }),
+      ],
       total: 2,
     });
     await open({ tab: "paid", month: "this", driver: "4b8e2c55-8a8b-4c8f-9f15-1d2f1a4f7a10" });
@@ -443,7 +518,9 @@ describe("Paid", () => {
     expect(table.getByText("Hauwa Sani")).toBeVisible();
     expect(table.getByText("Automatic")).toBeVisible();
     // One row per transfer, opened to its trips by week, each week with its own share.
-    const [emeka] = table.getAllByRole("row", { name: /Emeka Nwankwo/ });
+    const [emeka, fleet] = table.getAllByRole("row", { name: /Emeka Nwankwo/ });
+    expect(emeka).not.toHaveTextContent("Sunrise Cabs");
+    expect(fleet).toHaveTextContent(/Emeka Nwankwo\s*to Sunrise Cabs/);
     fireEvent.click(within(emeka!).getByText("3 trips"));
     expect(emeka).toHaveTextContent(
       /Week of 23 Nov 2026₦9,000\.00.*23 Nov 2026Marula Kitchens · 2 h 30 min₦5,000\.00.*Week of 16 Nov 2026₦1,000\.00/,
@@ -519,8 +596,10 @@ describe("Problems", () => {
                 id: "f2",
                 driver_name: "Ada Obi",
                 driver_profile_id: "d2",
+                fleet_name: "Sunrise Cabs",
                 status: "failed",
                 failed_at: "2026-11-30T10:00:00Z",
+                still_owed: "2000.00",
               }),
             ],
             total: 2,
@@ -575,8 +654,13 @@ describe("Problems", () => {
         "₦6,000.00 is still owed. Ask the driver to check their bank details, then pay it from To pay.",
       ),
     ).toBeVisible();
-    expect(failed.getAllByRole("link", { name: "Find in To pay" })).toHaveLength(1);
-    expect(failed.getByRole("link", { name: "Find in To pay" })).toHaveAttribute(
+    expect(failed.getByText("to Sunrise Cabs")).toBeVisible();
+    expect(
+      failed.getByText(
+        "₦2,000.00 is still owed. Ask the fleet to check its bank details, then pay it from To pay.",
+      ),
+    ).toBeVisible();
+    expect(failed.getAllByRole("link", { name: "Find in To pay" })[0]).toHaveAttribute(
       "href",
       "/admin/finance/payouts?q=Emeka+Nwankwo",
     );
@@ -670,6 +754,32 @@ describe("Problems", () => {
       "href",
       "/admin/finance/payouts?tab=problems",
     );
+  });
+
+  it("points to Bank checks while the new bank details wait", async () => {
+    replies["/payout-lines"] = () => ({
+      items: ["checking", "checked"].map((newer_account) =>
+        line({
+          id: newer_account,
+          status: "failed",
+          failed_at: "2026-11-30T10:00:00Z",
+          still_owed: "6000.00",
+          newer_account,
+        }),
+      ),
+      total: 2,
+    });
+    await open({ tab: "problems" });
+    const failed = within(screen.getByRole("table", { name: "Failed payments" }));
+    expect(
+      failed.getByText(/is still owed\. New bank details are waiting for a check\./),
+    ).toBeVisible();
+    expect(failed.getByRole("link", { name: "Bank checks" })).toHaveAttribute(
+      "href",
+      "/admin/finance/payouts?tab=bank-checks",
+    );
+    expect(failed.getByText(/New bank details are checked\. Pay it from To pay\./)).toBeVisible();
+    expect(failed.getAllByRole("link", { name: "Find in To pay" })).toHaveLength(1);
   });
 
   it("shows the bank's reason and the provider's message where they were given", async () => {
@@ -999,6 +1109,54 @@ describe("Bank checks", () => {
     mocks.capabilities = [];
     await open({ tab: "bank-checks" });
     expect(screen.queryByRole("button", { name: /Check bank details/ })).toBeNull();
+  });
+
+  it("lists the fleets that wait, paged on their own, with confirm and couldn't confirm", async () => {
+    replies["/admin/fleets"] = () => ({
+      items: [
+        {
+          id: "f1",
+          name: "Eko Cabs",
+          contact_name: "Bola Ade",
+          contact_phone: null,
+          contact_email: "bola@eko.example",
+          bank_account_version_id: "v1",
+          bank_account_sent_at: "2026-11-22T08:00:00Z",
+        },
+      ],
+      total: 30,
+    });
+    await open({ tab: "bank-checks", offset: "25" });
+    expect(mocks.get).toHaveBeenCalledWith("/api/v1/admin/fleets", {
+      params: { query: { bank_check: true, limit: 25, offset: 0 } },
+    });
+    const fleets = within(screen.getByRole("region", { name: "Fleets" }));
+    const row = fleets.getByRole("row", { name: /Eko Cabs/ });
+    expect(row).toHaveTextContent("Bola Ade");
+    expect(row).toHaveTextContent("bola@eko.example");
+    expect(row).toHaveTextContent("Sun 22 Nov");
+    expect(fleets.getByRole("button", { name: "Couldn't confirm" })).toBeVisible();
+    fireEvent.click(fleets.getByRole("button", { name: "Check bank details" }));
+    const dialog = within(screen.getByRole("dialog", { name: "Check bank details for Eko Cabs" }));
+    expect(dialog.getByRole("button", { name: "Show" })).toBeVisible();
+    // Its next page keeps the drivers' place.
+    expect(fleets.getByRole("link", { name: /Next/ })).toHaveAttribute(
+      "href",
+      "/admin/finance/payouts?tab=bank-checks&offset=25&fleets_offset=25",
+    );
+    document.body.innerHTML = "";
+    mocks.capabilities = [];
+    await open({ tab: "bank-checks" });
+    expect(screen.queryByRole("button", { name: "Couldn't confirm" })).toBeNull();
+  });
+
+  it("says Unavailable when the fleets can't be read", async () => {
+    replies["/admin/fleets"] = () => new Error("down");
+    await open({ tab: "bank-checks" });
+    expect(
+      within(screen.getByRole("region", { name: "Fleets" })).getByRole("alert"),
+    ).toHaveTextContent("Unavailable");
+    expect(screen.getByText("No bank checks waiting.")).toBeVisible();
   });
 
   it("says No bank checks waiting, or Unavailable", async () => {

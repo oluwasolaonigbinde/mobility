@@ -1380,7 +1380,7 @@ async def _ensure_contact_work(session, *, graph, staff, settings):
     await session.flush()
 
 
-async def ensure_golden_contributors(session, *, graph, settings):
+async def ensure_golden_contributors(session, *, graph, staff, settings):
     from app.seeds.demo import (
         trip_specs,
         upsert_assignment,
@@ -1388,14 +1388,16 @@ async def ensure_golden_contributors(session, *, graph, settings):
         upsert_trips_and_pings,
         upsert_user,
     )
+    from app.seeds.demo_authority import ensure_demo_fleet
 
+    fleet = await ensure_demo_fleet(session, admin=staff[0], settings=settings)
     people = (
-        ("Yewande Afolabi", "yewande.afolabi@demo.mobility.local", "ABJ-347-JM"),
-        ("Obinna Onyekachi", "obinna.onyekachi@demo.mobility.local", "BWR-528-HP"),
-        ("Fatima Adamu", "fatima.adamu@demo.mobility.local", "KUJ-916-NB"),
-        ("Chukwudi Agu", "chukwudi.agu@demo.mobility.local", "GWA-204-NP"),
+        ("Yewande Afolabi", "yewande.afolabi@demo.mobility.local", "ABJ-347-JM", None),
+        ("Obinna Onyekachi", "obinna.onyekachi@demo.mobility.local", "BWR-528-HP", None),
+        ("Fatima Adamu", "fatima.adamu@demo.mobility.local", "KUJ-916-NB", fleet.id),
+        ("Chukwudi Agu", "chukwudi.agu@demo.mobility.local", "GWA-204-NP", fleet.id),
     )
-    for person_index, (name, email, plate) in enumerate(people, start=1):
+    for person_index, (name, email, plate, fleet_id) in enumerate(people, start=1):
         driver = await upsert_user(
             session,
             email=email,
@@ -1413,6 +1415,7 @@ async def ensure_golden_contributors(session, *, graph, settings):
                 onboarding_status="active",
                 usual_areas=["garki", "wuse"],
                 country_code="NG",
+                fleet_id=fleet_id,
             )
             session.add(profile)
             await session.flush()

@@ -215,7 +215,7 @@ def test_worker_settings_registers_process_trip_and_sweep_cron() -> None:
         data_lifecycle_jobs.premake_ping_partitions,
         data_lifecycle_jobs.check_ping_partition_coverage,
         data_lifecycle_jobs.purge_expired_ping_partitions,
-        data_lifecycle_jobs.purge_expired_advertiser_registrations,
+        data_lifecycle_jobs.purge_expired_company_registrations,
         file_lifecycle_jobs.recover_stored_object_deletions,
         file_lifecycle_jobs.purge_orphaned_file_uploads,
         file_lifecycle_jobs.purge_expired_file_kyc,

@@ -1,12 +1,15 @@
 import hashlib
 import json
 import re
+from collections.abc import Collection
 from dataclasses import dataclass, field
+from datetime import datetime
 from typing import NoReturn
 from uuid import UUID, uuid4
 
-from sqlalchemy import select
+from sqlalchemy import exists, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 from starlette import status
 
 from app.adapters.crypto import (
@@ -18,7 +21,9 @@ from app.adapters.crypto import (
 from app.core.errors import AppError
 from app.core.staff_access import Capability, department_refusal
 from app.models.driver import DriverProfile
+from app.models.fleet import Fleet
 from app.models.kyc import DriverKycSubmission, KycSubmissionStatus
+from app.models.notification import NotificationType
 from app.models.payee import (
     Payee,
     PayeeBankAccount,
@@ -31,6 +36,9 @@ from app.models.user import User, UserRole, UserStatus
 from app.services.admin_authorization import require_active_admin
 from app.services.audit import create_audit_event
 from app.services.driver_applications import require_evidence_review_open
+from app.services.notifications import create_account_email
+from app.services.payout_balances import drivers_owed_own_pay
+from app.services.users import _lock_users
 
 BANK_ACCOUNT_DETAILS_FIELD = "bank_account.details"
 PURPOSE_PATTERN = re.compile(r"^[a-z][a-z0-9_]{2,63}$")
@@ -46,22 +54,15 @@ class VerifiedBankAccountDetails:
         return "VerifiedBankAccountDetails(<redacted>)"
 
 
-async def create_pilot_payee(
+async def create_driver_payee(
     session: AsyncSession,
     *,
     driver_profile_id: UUID,
     actor_user_id: UUID,
-    payee_type: PayeeType = PayeeType.DRIVER,
 ) -> tuple[Payee, PayeeVersion]:
-    """Create or return the immutable pilot driver payee and its first version."""
+    """Create or return a driver's own payee, for staff."""
 
     await require_active_admin(session, actor_user_id, capability=Capability.BANK_MANAGE)
-    if payee_type != PayeeType.DRIVER:
-        raise AppError(
-            "PAYEE_TYPE_NOT_SUPPORTED",
-            "Only driver payees are supported during the pilot",
-            status_code=status.HTTP_409_CONFLICT,
-        )
     profile = await session.scalar(
         select(DriverProfile).where(DriverProfile.id == driver_profile_id).with_for_update()
     )
@@ -75,14 +76,15 @@ async def create_pilot_payee(
     if driver_user is None or driver_user.role != UserRole.DRIVER:
         raise AppError(
             "PAYEE_SUBJECT_INVALID",
-            "Pilot payees require a driver profile owned by a driver user",
+            "A driver payee needs a driver profile owned by a driver user",
             status_code=status.HTTP_409_CONFLICT,
         )
 
-    return await _create_driver_payee_locked(
+    return await create_payee(
         session,
-        profile=profile,
-        driver_user=driver_user,
+        payee_type=PayeeType.DRIVER,
+        subject_id=profile.id,
+        owner_user_id=driver_user.id,
         actor_user_id=actor_user_id,
         audit_action="admin.payee.created",
     )
@@ -94,7 +96,7 @@ async def create_applicant_payee(
     driver_profile_id: UUID,
     actor_user_id: UUID,
 ) -> tuple[Payee, PayeeVersion]:
-    """Create the same pilot payee after a public-application capability check."""
+    """Create or return the payee of the driver who is acting."""
 
     profile = await session.scalar(
         select(DriverProfile).where(DriverProfile.id == driver_profile_id).with_for_update()
@@ -111,32 +113,34 @@ async def create_applicant_payee(
     ):
         raise AppError(
             "PAYEE_SUBJECT_INVALID",
-            "Pilot payees require the referenced driver application",
+            "A driver payee needs the referenced driver application",
             status_code=status.HTTP_409_CONFLICT,
         )
-    return await _create_driver_payee_locked(
+    return await create_payee(
         session,
-        profile=profile,
-        driver_user=driver_user,
+        payee_type=PayeeType.DRIVER,
+        subject_id=profile.id,
+        owner_user_id=driver_user.id,
         actor_user_id=actor_user_id,
         audit_action="driver_application.payee.created",
     )
 
 
-async def _create_driver_payee_locked(
+async def create_payee(
     session: AsyncSession,
     *,
-    profile: DriverProfile,
-    driver_user: User,
+    payee_type: PayeeType,
+    subject_id: UUID,
+    owner_user_id: UUID,
     actor_user_id: UUID,
     audit_action: str,
 ) -> tuple[Payee, PayeeVersion]:
-
+    """Create or return the payee of a driver or a fleet; the caller locks that subject."""
     payee = await session.scalar(
         select(Payee).where(
-            Payee.tenant_id == driver_user.id,
-            Payee.payee_type == PayeeType.DRIVER,
-            Payee.subject_id == profile.id,
+            Payee.tenant_id == owner_user_id,
+            Payee.payee_type == payee_type,
+            Payee.subject_id == subject_id,
         )
     )
     if payee is not None:
@@ -144,9 +148,9 @@ async def _create_driver_payee_locked(
         return payee, version
 
     payee = Payee(
-        tenant_id=driver_user.id,
-        payee_type=PayeeType.DRIVER,
-        subject_id=profile.id,
+        tenant_id=owner_user_id,
+        payee_type=payee_type,
+        subject_id=subject_id,
         created_by_user_id=actor_user_id,
     )
     session.add(payee)
@@ -166,7 +170,7 @@ async def _create_driver_payee_locked(
         action=audit_action,
         entity_type="payee",
         entity_id=str(payee.id),
-        metadata={"payee_type": PayeeType.DRIVER, "payee_version": 1},
+        metadata={"payee_type": payee_type, "payee_version": 1},
     )
     return payee, version
 
@@ -182,11 +186,13 @@ async def add_verified_bank_account_version(
 ) -> PayeeBankAccountVersion:
     """Append an encrypted verified account version under the stable payee lock."""
 
+    payee = await session.get(Payee, payee_id)
+    if payee is not None:
+        await _lock_users(session, {actor_user_id, payee.tenant_id})
     await require_active_admin(session, actor_user_id, capability=Capability.BANK_MANAGE)
-    driver_profile_id = await session.scalar(select(Payee.subject_id).where(Payee.id == payee_id))
-    if driver_profile_id is not None:
-        await require_evidence_review_open(session, driver_profile_id, lock=True)
-    return await _add_verified_bank_account_version_authorized(
+    if payee is not None:
+        await _require_driver_payee_open(session, payee)
+    version = await _add_verified_bank_account_version_authorized(
         session,
         payee_id=payee_id,
         details=details,
@@ -196,9 +202,30 @@ async def add_verified_bank_account_version(
         audit_action="admin.bank_account.verified",
         payout_authoritative=True,
     )
+    owner_user_id = await session.scalar(select(Payee.tenant_id).where(Payee.id == payee_id))
+    assert owner_user_id is not None
+    await create_account_email(
+        session,
+        recipient_user_id=owner_user_id,
+        type_key=NotificationType.DRIVER_BANK_ACCOUNT_ADDED,
+        event_id=version.id,
+    )
+    return version
 
 
-async def add_applicant_bank_account_version(
+async def _require_driver_payee_open(session: AsyncSession, payee: Payee) -> None:
+    """These routes are for drivers; a fleet's account has its own check, which also
+    settles the fleet (D235)."""
+    if payee.payee_type != PayeeType.DRIVER:
+        raise AppError(
+            "FLEET_BANK_ACCOUNT",
+            "Check a fleet's bank account from the fleet list",
+            status_code=status.HTTP_409_CONFLICT,
+        )
+    await require_evidence_review_open(session, payee.subject_id, lock=True)
+
+
+async def add_own_bank_account_version(
     session: AsyncSession,
     *,
     payee_id: UUID,
@@ -207,21 +234,19 @@ async def add_applicant_bank_account_version(
     actor_user_id: UUID,
     crypto: CryptoProvider,
 ) -> PayeeBankAccountVersion:
-    """Capture an encrypted account without granting payout authority."""
+    """Keep the account a payee's owner sends; Finance still has to check it."""
 
     actor = await session.scalar(select(User).where(User.id == actor_user_id).with_for_update())
     payee = await session.scalar(select(Payee).where(Payee.id == payee_id).with_for_update())
     if (
         actor is None
-        or actor.role != UserRole.DRIVER
         or actor.status not in {UserStatus.INVITED, UserStatus.ACTIVE}
         or payee is None
         or payee.tenant_id != actor_user_id
-        or payee.payee_type != PayeeType.DRIVER
     ):
         raise AppError(
             "PAYEE_ACCESS_FORBIDDEN",
-            "The referenced application does not own this payee",
+            "This login does not own this payee",
             status_code=status.HTTP_403_FORBIDDEN,
         )
     return await _add_verified_bank_account_version_authorized(
@@ -231,7 +256,11 @@ async def add_applicant_bank_account_version(
         verification_reference=verification_reference,
         actor_user_id=actor_user_id,
         crypto=crypto,
-        audit_action="driver_application.bank_account.captured",
+        audit_action=(
+            "driver_application.bank_account.captured"
+            if payee.payee_type == PayeeType.DRIVER
+            else "fleet.bank_account.captured"
+        ),
         locked_payee=payee,
         payout_authoritative=False,
     )
@@ -258,12 +287,6 @@ async def _add_verified_bank_account_version_authorized(
         raise AppError(
             "PAYEE_NOT_FOUND", "Payee was not found", status_code=status.HTTP_404_NOT_FOUND
         )
-    if payee.payee_type != PayeeType.DRIVER:
-        raise AppError(
-            "PAYEE_TYPE_NOT_SUPPORTED",
-            "Only driver payees are supported during the pilot",
-            status_code=status.HTTP_409_CONFLICT,
-        )
     payee_version = await _current_payee_version(session, payee.id)
 
     account = await session.scalar(
@@ -280,7 +303,7 @@ async def _add_verified_bank_account_version_authorized(
         )
         if account is None:  # pragma: no cover - protected by the payee lock and FK
             raise RuntimeError("Bank-account authority disappeared while locked")
-        current = await _current_bank_account_version(session, account.id)
+        current = await current_bank_account_version(session, account.id)
         next_version = current.version + 1
 
     plaintext = json.dumps(
@@ -313,7 +336,7 @@ async def _add_verified_bank_account_version_authorized(
     session.add(account_version)
     await session.flush()
     if payout_authoritative:
-        await _record_payout_verification(
+        await record_payout_verification(
             session,
             account_version=account_version,
             verification_hash=verification_hash,
@@ -335,7 +358,52 @@ async def _add_verified_bank_account_version_authorized(
     return account_version
 
 
-async def _record_payout_verification(
+@dataclass(frozen=True, slots=True)
+class OwnAccount:
+    payee_id: UUID
+    bank_account_version_id: UUID
+    sent_at: datetime
+    checked: bool
+
+
+async def own_accounts_still_owed(
+    session: AsyncSession, *, driver_ids: Collection[UUID] | None = None, unchecked: bool = False
+) -> dict[UUID, OwnAccount]:
+    """The newest own account of each fleet driver who is still owed pay from jobs they
+    accepted alone. They can't send bank details any more, so Finance settles it (D235)."""
+    version = PayeeBankAccountVersion
+    newer = aliased(PayeeBankAccountVersion)
+    checked = exists().where(
+        PayeeBankAccountPayoutVerification.bank_account_version_id == version.id
+    )
+    query = (
+        select(DriverProfile.id, Payee.id, version.id, version.created_at, checked)
+        .join(Payee, Payee.subject_id == DriverProfile.id)
+        .join(PayeeBankAccount, PayeeBankAccount.payee_id == Payee.id)
+        .join(version, version.bank_account_id == PayeeBankAccount.id)
+        .where(
+            DriverProfile.fleet_id.is_not(None),
+            Payee.payee_type == PayeeType.DRIVER.value,
+            ~exists().where(
+                newer.bank_account_id == version.bank_account_id, newer.version > version.version
+            ),
+        )
+    )
+    if driver_ids is not None:
+        query = query.where(DriverProfile.id.in_(driver_ids))
+    if unchecked:
+        query = query.where(~checked)
+    accounts = {
+        driver_id: OwnAccount(payee_id, version_id, sent_at, is_checked)
+        for driver_id, payee_id, version_id, sent_at, is_checked in (
+            await session.execute(query)
+        ).tuples()
+    }
+    owed = await drivers_owed_own_pay(session, accounts) if accounts else set()
+    return {driver_id: account for driver_id, account in accounts.items() if driver_id in owed}
+
+
+async def record_payout_verification(
     session: AsyncSession,
     *,
     account_version: PayeeBankAccountVersion,
@@ -389,7 +457,7 @@ async def verify_bank_account_version_for_payout(
             status_code=status.HTTP_404_NOT_FOUND,
         )
     version_probe, account_probe, payee_probe = row
-    await require_evidence_review_open(session, payee_probe.subject_id, lock=True)
+    await _require_driver_payee_open(session, payee_probe)
     await session.scalar(select(Payee).where(Payee.id == payee_probe.id).with_for_update())
     await session.scalar(
         select(PayeeBankAccount).where(PayeeBankAccount.id == account_probe.id).with_for_update()
@@ -401,7 +469,7 @@ async def verify_bank_account_version_for_payout(
     )
     if account_version is None:  # pragma: no cover - protected by locks/FKs
         raise RuntimeError("Bank-account version disappeared while locked")
-    verification, created = await _record_payout_verification(
+    verification, created = await record_payout_verification(
         session,
         account_version=account_version,
         verification_hash=verification_reference_hash(verification_reference),
@@ -619,14 +687,14 @@ async def _read_verified_bank_account_authorized(
             status_code=status.HTTP_404_NOT_FOUND,
         )
     account_version, account, payee = row
-    if staff:
+    if staff and payee.payee_type == PayeeType.DRIVER:
         await require_evidence_review_open(session, payee.subject_id)
     if purpose == "person_payee_approval":
         await session.execute(select(Payee.id).where(Payee.id == payee.id).with_for_update())
         await session.execute(
             select(PayeeBankAccount.id).where(PayeeBankAccount.id == account.id).with_for_update()
         )
-        current = await _current_bank_account_version(session, account.id)
+        current = await current_bank_account_version(session, account.id)
         if current.id != bank_account_version_id:
             raise AppError(
                 "BANK_ACCOUNT_VERSION_STALE",
@@ -677,16 +745,26 @@ async def rewrap_bank_account(
 ) -> PayeeBankAccountVersion:
     """Append one rewrapped version; exact retries converge on the active key."""
 
-    await require_active_admin(session, actor_user_id, capability=Capability.SYSTEM_TOOLS)
     account_probe = await session.scalar(
         select(PayeeBankAccount).where(PayeeBankAccount.id == bank_account_id)
     )
+    if account_probe is not None:
+        payee_probe = await session.get_one(Payee, account_probe.payee_id)
+        await _lock_users(session, {actor_user_id, payee_probe.tenant_id})
+    await require_active_admin(session, actor_user_id, capability=Capability.SYSTEM_TOOLS)
     if account_probe is None:
         raise AppError(
             "BANK_ACCOUNT_NOT_FOUND",
             "Bank account was not found",
             status_code=status.HTTP_404_NOT_FOUND,
         )
+    fleet = await session.scalar(
+        select(Fleet)
+        .join(Payee, Payee.subject_id == Fleet.id)
+        .where(Payee.id == account_probe.payee_id)
+        .with_for_update(of=Fleet)
+        .execution_options(populate_existing=True)
+    )
     payee = await session.scalar(
         select(Payee).where(Payee.id == account_probe.payee_id).with_for_update()
     )
@@ -700,7 +778,7 @@ async def rewrap_bank_account(
     )
     if account is None:  # pragma: no cover - stable FK and locked payee make this unreachable
         raise RuntimeError("Bank-account authority disappeared while locked")
-    current = await _current_bank_account_version(session, account.id)
+    current = await current_bank_account_version(session, account.id)
     if current.encryption_key_version == crypto.active_key_version:
         return current
     payout_verification = await bank_account_payout_verification(session, current.id)
@@ -743,6 +821,9 @@ async def rewrap_bank_account(
             )
         )
         await session.flush()
+    if fleet is not None and fleet.refused_bank_version_id == current.id:
+        # The same details stay refused: Finance does not check them again.
+        fleet.refused_bank_version_id = new_version.id
     await create_audit_event(
         session,
         actor_user_id=actor_user_id,
@@ -770,7 +851,7 @@ async def _current_payee_version(session: AsyncSession, payee_id: UUID) -> Payee
     return version
 
 
-async def _current_bank_account_version(
+async def current_bank_account_version(
     session: AsyncSession, bank_account_id: UUID
 ) -> PayeeBankAccountVersion:
     version = await session.scalar(

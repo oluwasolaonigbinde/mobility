@@ -15,6 +15,19 @@ vi.mock("./actions", () => ({
 
 import { DriverApplicationForms } from "./application-forms";
 
+it("keeps the joining link's fleet with the application, and offers applying alone", () => {
+  actionState.state = {};
+  const { container } = render(
+    <DriverApplicationForms fleet={{ code: "c0de", name: "Eko Cabs" }} />,
+  );
+  expect(screen.getByText(/You're applying to drive for Eko Cabs/)).toBeInTheDocument();
+  expect(container.querySelector("input[name=fleet_code]")).toHaveValue("c0de");
+  expect(screen.getByRole("link", { name: "I don’t drive for Eko Cabs" })).toHaveAttribute(
+    "href",
+    "/apply",
+  );
+});
+
 it("shows the typed contact details again after a failed send", () => {
   actionState.state = {
     fieldErrors: { email: "Enter a valid email address" },

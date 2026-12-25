@@ -17,6 +17,7 @@ from app.core.errors import AppError
 from app.core.staff_access import Capability
 from app.db.base import Base
 from app.models.user import User, UserRole, UserStatus
+from app.schemas.disbursements import PayRow
 from tests.conftest import create_test_user
 
 SERVICE_ROOT = Path(__file__).parents[1] / "app" / "services"
@@ -73,7 +74,7 @@ MIGRATED_CALL_SITES: dict[str, tuple[str, ...]] = {
     # REQ-346 round 3: closing (and adding) an enquiry rechecks through this read.
     "campaign_enquiries": ("staff_enquiry",),
     "payees": (
-        "create_pilot_payee",
+        "create_driver_payee",
         "add_verified_bank_account_version",
         "verify_bank_account_version_for_payout",
         "read_verified_bank_account",
@@ -243,10 +244,15 @@ def _required_argument(
         return FakeDisbursementAdapter()
     if name == "currency":
         return "NGN"
-    if name == "expected_total":
-        from decimal import Decimal
-
-        return Decimal("1.00")
+    if name == "rows":
+        return [
+            PayRow(
+                driver_profile_id=uuid4(),
+                payee_id=uuid4(),
+                bank_account_version_id=uuid4(),
+                amount="1.00",
+            )
+        ]
     if name == "source":
         return "poll" if function.__name__ == "_apply_verified_line_evidence" else object()
     if name in {"admin", "require_admin"}:

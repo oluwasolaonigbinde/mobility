@@ -12,15 +12,19 @@ from pathlib import Path
 from uuid import UUID, uuid4, uuid5
 
 import pytest
-from conftest import auth_headers, create_test_organization, create_test_user
-from payout_fixtures import ready_total
+from conftest import (
+    auth_headers,
+    create_test_organization,
+    create_test_payout_authority,
+    create_test_user,
+)
+from payout_fixtures import pay_rows
 from report_fixtures import DAY_1, PASSWORD, create_report_fixture
 from sqlalchemy import func, select
 from test_heatmaps import add_ping_batch
 
 from app.adapters.crypto import EnvelopeCryptoProvider
 from app.adapters.disbursement import FakeDisbursementAdapter
-from app.core import clock
 from app.models.campaign_report import CampaignReport
 from app.models.campaign_zone import CampaignZone, CampaignZoneType
 from app.models.disbursement import PayoutBatch, PayoutBatchLine
@@ -35,7 +39,7 @@ from app.services.fraud_assessments import assess_trip_fraud, load_current_detec
 from app.services.payees import (
     VerifiedBankAccountDetails,
     add_verified_bank_account_version,
-    create_pilot_payee,
+    create_driver_payee,
 )
 from app.services.route_replay import detect_route_replay
 from app.services.trip_analytics import is_valid_ping, load_ordered_pings
@@ -161,7 +165,7 @@ async def _freeze_payout_instruction(
         assert profile is not None
         driver = await session.get(User, profile.user_id)
         assert driver is not None
-        payee, _ = await create_pilot_payee(
+        payee, _ = await create_driver_payee(
             session,
             driver_profile_id=calculation.driver_profile_id,
             actor_user_id=admin.id,
@@ -199,10 +203,7 @@ async def _freeze_payout_instruction(
         await pay_drivers(
             session,
             request_id=batch_id,
-            driver_profile_ids=(calculation.driver_profile_id,),
-            expected_total=await ready_total(
-                session, (calculation.driver_profile_id,), settings=settings, now=clock.now()
-            ),
+            rows=await pay_rows(session, (calculation.driver_profile_id,)),
             currency="NGN",
             actor_user_id=admin.id,
             adapter=FakeDisbursementAdapter(),
@@ -341,6 +342,9 @@ def test_correlated_synthetic_pilot_journey(
         db_sessionmaker,
         email=f"{CORRELATION_ID}-checker@{IDENTITY_DOMAIN}",
         role=UserRole.ADMIN,
+    )
+    create_test_payout_authority(
+        db_sessionmaker, campaign_id=campaign.id, created_by_user_id=admin.id
     )
     batch_id, instruction_fingerprint = asyncio.run(
         _freeze_payout_instruction(

@@ -38,10 +38,14 @@ describe("driverActions", () => {
     ).toEqual({ primary: "review", more: ["suspend"] });
   });
 
-  it("offers Add car only for a driver with no application, as the server allows", () => {
+  it("offers Add car except while an application is open: the applicant sends their own", () => {
     const ops = holding("drivers.manage");
+    const applied = { ...base, applied: true };
     expect(driverActions(ops, base).more).toContain("add_car");
-    expect(driverActions(ops, { ...base, applied: true }).more).not.toContain("add_car");
+    expect(driverActions(ops, applied).more).toContain("add_car");
+    expect(driverActions(ops, { ...applied, onboardingStatus: "pending" }).more).not.toContain(
+      "add_car",
+    );
   });
 
   it("does not offer Review to someone who cannot decide that stage", () => {

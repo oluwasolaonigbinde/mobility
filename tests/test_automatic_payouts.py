@@ -78,7 +78,7 @@ from app.services.disbursements import (
     find_due_payout_submission_intent_ids,
 )
 from app.services.fraud_holds import lock_driver_fraud_scopes
-from app.services.payees import create_pilot_payee
+from app.services.payees import create_driver_payee
 from app.services.payout_operations import payable_driver_rows
 from app.services.payout_selection import _cash_by_week, ready_driver_pay
 
@@ -330,7 +330,7 @@ def test_the_first_payment_to_an_account_is_a_persons_and_later_ones_are_automat
     assert run_week(db, settings, now=NEXT_PAY_DAY + timedelta(days=7))["line_count"] == 0
 
 
-def test_a_driver_without_a_checked_account_is_on_no_list(
+def test_a_driver_without_a_checked_account_is_listed_but_never_paid(
     postgis_db_sessionmaker, settings
 ) -> None:
     db = postgis_db_sessionmaker
@@ -340,11 +340,16 @@ def test_a_driver_without_a_checked_account_is_on_no_list(
         if has_payee:
             in_session(
                 db,
-                lambda session: create_pilot_payee(
+                lambda session: create_driver_payee(
                     session, driver_profile_id=graph.profile.id, actor_user_id=graph.admin.id
                 ),
             )
-        assert in_session(db, payable_driver_rows, now=PAY_DAY) == []
+        [row] = in_session(db, payable_driver_rows, now=PAY_DAY)
+        assert (row["kind"], row["reason"], row["bank_account_version_id"]) == (
+            "blocked",
+            "bank_details_needed",
+            None,
+        )
         assert run_week(db, settings)["line_count"] == 0
 
 

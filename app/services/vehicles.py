@@ -9,12 +9,13 @@ from starlette import status
 
 from app.core.config import Settings
 from app.core.errors import AppError
+from app.core.staff_access import Capability
 from app.models.driver import DriverProfile
 from app.models.driver_application import DriverApplication
 from app.models.user import User, UserRole
 from app.models.vehicle import Vehicle, VehicleStatus
 from app.schemas.vehicles import VehicleCreate, VehicleUpdate, normalize_plate_country_code
-from app.services.drivers import get_driver_profile_by_user_id
+from app.services.drivers import get_driver_profile_by_user_id, lock_driver_for_staff
 from app.services.users import get_user_by_id
 
 
@@ -40,19 +41,34 @@ async def ensure_unique_plate(
     plate_number_normalized: str,
     exclude_vehicle_id: UUID | None = None,
 ) -> None:
+    """Refuse a plate another car has now; a retired car gives its plate back."""
     statement = select(Vehicle.id).where(
         Vehicle.plate_country_code == plate_country_code,
         Vehicle.plate_number_normalized == plate_number_normalized,
+        Vehicle.status != VehicleStatus.INACTIVE.value,
     )
     if exclude_vehicle_id is not None:
         statement = statement.where(Vehicle.id != exclude_vehicle_id)
     existing_vehicle_id = await session.scalar(statement)
     if existing_vehicle_id is not None:
-        raise AppError(
-            "DUPLICATE_VEHICLE_PLATE",
-            "A vehicle with this normalized plate already exists in this country",
-            status_code=status.HTTP_409_CONFLICT,
-        )
+        raise _duplicate_plate()
+
+
+def _duplicate_plate() -> AppError:
+    return AppError(
+        "DUPLICATE_VEHICLE_PLATE",
+        "A vehicle with this normalized plate already exists in this country",
+        status_code=status.HTTP_409_CONFLICT,
+    )
+
+
+async def _flush_vehicle(session: AsyncSession) -> None:
+    """Save a car, for the race two requests with one plate can still run."""
+    try:
+        await session.flush()
+    except IntegrityError as exc:
+        await session.rollback()
+        raise _duplicate_plate() from exc
 
 
 async def get_vehicle_with_driver(
@@ -121,15 +137,7 @@ async def create_vehicle_for_driver_user(
         vehicle_metadata=payload.metadata,
     )
     session.add(vehicle)
-    try:
-        await session.flush()
-    except IntegrityError as exc:
-        await session.rollback()
-        raise AppError(
-            "DUPLICATE_VEHICLE_PLATE",
-            "A vehicle with this normalized plate already exists in this country",
-            status_code=status.HTTP_409_CONFLICT,
-        ) from exc
+    await _flush_vehicle(session)
     await session.refresh(vehicle)
     return vehicle, driver_profile, user
 
@@ -328,51 +336,24 @@ async def get_driver_vehicle(
 async def _lock_vehicle_with_driver(
     session: AsyncSession, vehicle_id: UUID, *, actor_user_id: UUID
 ) -> tuple[Vehicle, DriverProfile, User, DriverApplication | None]:
-    """Read only ids, then lock as a document review does: the staff and driver
-    logins in id order (rechecking the staff member's permission), the
-    application, the eligibility lock, the profile and the car; then load the
-    current rows, so a change never acts on a car or driver read before a
-    concurrent change, and a restore that sends a setup link cannot deadlock
-    with a review."""
-    from app.core.staff_access import Capability
-    from app.services.admin_authorization import require_active_admin
-    from app.services.users import _lock_users
-    from app.services.vehicle_onboarding import acquire_work_eligibility_lock
-
-    ids = (
-        await session.execute(
-            select(Vehicle.driver_profile_id, DriverProfile.user_id)
-            .join(DriverProfile, Vehicle.driver_profile_id == DriverProfile.id)
-            .where(Vehicle.id == vehicle_id)
-        )
-    ).one_or_none()
-    if ids is None:
+    """Lock the driver, then the car, and load the current rows, so a change never
+    acts on a car or driver read before a concurrent change."""
+    driver_profile_id = await session.scalar(
+        select(Vehicle.driver_profile_id).where(Vehicle.id == vehicle_id)
+    )
+    if driver_profile_id is None:
         raise AppError(
             "VEHICLE_NOT_FOUND",
             "Vehicle was not found",
             status_code=status.HTTP_404_NOT_FOUND,
         )
-    driver_profile_id, driver_user_id = ids
-    await _lock_users(session, {actor_user_id, driver_user_id})
-    await require_active_admin(session, actor_user_id, capability=Capability.DRIVERS_MANAGE)
-    application = await session.scalar(
-        select(DriverApplication)
-        .where(DriverApplication.driver_profile_id == driver_profile_id)
-        .with_for_update()
-        .execution_options(populate_existing=True)
+    profile, user, application = await lock_driver_for_staff(
+        session,
+        driver_profile_id,
+        actor_user_id=actor_user_id,
+        capability=Capability.DRIVERS_MANAGE,
+        vehicle_id=vehicle_id,
     )
-    await acquire_work_eligibility_lock(
-        session, driver_profile_id=driver_profile_id, vehicle_id=vehicle_id
-    )
-    profile, user = (
-        await session.execute(
-            select(DriverProfile, User)
-            .join(User, DriverProfile.user_id == User.id)
-            .where(DriverProfile.id == driver_profile_id)
-            .with_for_update(of=DriverProfile)
-            .execution_options(populate_existing=True)
-        )
-    ).one()
     vehicle = (
         await session.scalars(
             select(Vehicle)
@@ -408,8 +389,15 @@ async def _restore_vehicle(
             "submission from Profile.",
             status_code=status.HTTP_409_CONFLICT,
         )
+    # Another car may have taken the plate of a retired one.
+    await ensure_unique_plate(
+        session,
+        plate_country_code=vehicle.plate_country_code,
+        plate_number_normalized=vehicle.plate_number_normalized,
+        exclude_vehicle_id=vehicle.id,
+    )
     vehicle.status = VehicleStatus.PENDING.value
-    await session.flush()
+    await _flush_vehicle(session)
     await reconcile_application_approval(
         session,
         application=application,
@@ -475,15 +463,7 @@ async def update_vehicle(
     for field, value in update_values.items():
         setattr(vehicle, field, value)
 
-    try:
-        await session.flush()
-    except IntegrityError as exc:
-        await session.rollback()
-        raise AppError(
-            "DUPLICATE_VEHICLE_PLATE",
-            "A vehicle with this normalized plate already exists in this country",
-            status_code=status.HTTP_409_CONFLICT,
-        ) from exc
+    await _flush_vehicle(session)
     if restore:
         await _restore_vehicle(
             session, vehicle, application, actor_user_id=actor_user_id, settings=settings

@@ -3,6 +3,7 @@ import type { ApiClient } from "@/lib/api/client-type";
 import { ApiError } from "@/lib/api/errors";
 import { readDriverCurrentJob } from "@/lib/api/navigation";
 import { frozenJob } from "./frozen-job";
+import { fleetNote } from "./profile-views";
 import { driverJobConflictMessage } from "./driver-read";
 import {
   isCarBlock,
@@ -29,6 +30,8 @@ export interface LoadedDriverCampaignJourney {
   /** Optional presentation context from the same authoritative current-job read. */
   visualAssignment: { id: string; job: ReturnType<typeof frozenJob> } | null;
   needsUsualAreas: boolean | null;
+  /** Why no job or trip can start, when it is the driver's fleet (D235). */
+  fleetNote: string | null;
   currentJobError?: string;
 }
 
@@ -182,6 +185,7 @@ export async function loadCampaignJourney(api: ApiClient): Promise<LoadedDriverC
             job: frozenJob(activeAssignment.value.assignment.offer_terms),
           }
         : null,
+    fleetNote: fleetNote(blocks),
     needsUsualAreas: profile.state === "available" ? !profile.value.usual_areas.length : null,
   };
 }

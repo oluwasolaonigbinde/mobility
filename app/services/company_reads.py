@@ -118,10 +118,10 @@ def login_filter(login: str) -> Any:
 
 
 async def company_record(session: AsyncSession, organization_id: UUID) -> dict[str, Any]:
-    from app.services.advertiser_registrations import SELF_REGISTRATION
     from app.services.billing.invoices import outstanding_invoice_totals
     from app.services.billing.quotes import open_quote_request_clause
     from app.services.campaign_lifecycle import campaign_status_expression
+    from app.services.company_registrations import SELF_REGISTRATION
     from app.services.finance_reads import refunds_due_rows
     from app.services.work_sources import (
         cancellation_request_clause,

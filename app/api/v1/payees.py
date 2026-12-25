@@ -19,7 +19,7 @@ from app.services.payees import (
     VerifiedBankAccountDetails,
     add_verified_bank_account_version,
     bank_account_payout_verification,
-    create_pilot_payee,
+    create_driver_payee,
     read_verified_bank_account,
     rewrap_bank_account,
     verify_bank_account_version_for_payout,
@@ -75,7 +75,7 @@ async def admin_create_driver_payee(
     current_user: Annotated[User, staff(Capability.BANK_MANAGE)],
     session: SessionDependency,
 ) -> PayeeRead:
-    payee, version = await create_pilot_payee(
+    payee, version = await create_driver_payee(
         session,
         driver_profile_id=driver_profile_id,
         actor_user_id=current_user.id,

@@ -224,6 +224,7 @@ class AssignmentRuleBinding(Base):
             name="uq_assignment_rule_bindings_assignment_id",
         ),
         Index("ix_assignment_rule_bindings_revision_id", "revision_id"),
+        Index("ix_assignment_rule_bindings_fleet_id", "fleet_id"),
     )
 
     id: Mapped[UUID] = mapped_column(
@@ -239,6 +240,8 @@ class AssignmentRuleBinding(Base):
         ForeignKey("campaign_payout_rule_revisions.id", ondelete="RESTRICT"),
         nullable=False,
     )
+    # The fleet all pay from this job belongs to; none means the driver (D235).
+    fleet_id: Mapped[UUID | None] = mapped_column(ForeignKey("fleets.id", ondelete="RESTRICT"))
     weekly_amount_naira: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
     currency: Mapped[str] = mapped_column(String(3), nullable=False)
     eligibility_params: Mapped[dict[str, Any]] = mapped_column(

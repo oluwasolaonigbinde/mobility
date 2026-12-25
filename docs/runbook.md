@@ -773,8 +773,8 @@ deployment inputs. The local MinIO, ClamAV and keyring adapters prove the
 provider-neutral contracts; they are not production-provider approval.
 
 Unfinished company registrations are deleted by the daily
-`purge_expired_advertiser_registrations` worker cron once their 7 days are up.
-A run that deletes any appends one `advertiser_registrations_purged` row with
+`purge_expired_company_registrations` worker cron once their 7 days are up.
+A run that deletes any appends one `company_registrations_purged` row with
 the count to `data_purge_audit`.
 
 KYC file retention is fixed at six calendar months in code (D119 / REQ-218,

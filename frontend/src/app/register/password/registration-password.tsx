@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { registrationLink, useFragmentToken } from "@/lib/auth/invite-link";
-import { PasswordResetForm } from "../../reset-password/reset-form";
+import { PasswordResetForm, REGISTER_AGAIN } from "../../reset-password/reset-form";
 
 export function RegistrationPassword() {
   const token = useFragmentToken(registrationLink);
@@ -10,10 +10,12 @@ export function RegistrationPassword() {
   if (!token)
     return (
       <p role="alert">
-        This link is incomplete.{" "}
-        <Link href="/register" className="underline">
-          Register again
-        </Link>
+        This link is incomplete.
+        {REGISTER_AGAIN.map(({ href, label }) => (
+          <Link key={href} href={href} className="mt-2 block underline">
+            {label}
+          </Link>
+        ))}
       </p>
     );
   return <PasswordResetForm token={token} purpose="registration" />;

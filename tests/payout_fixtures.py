@@ -48,7 +48,7 @@ from app.models.disbursement import (
 from app.models.driver import DriverOnboardingStatus, DriverProfile
 from app.models.fraud_dispute import FraudDispute
 from app.models.impression import ImpressionEstimate
-from app.models.payee import Payee
+from app.models.payee import Payee, PayeeBankAccount, PayeeBankAccountVersion
 from app.models.payout import (
     AssignmentRuleBinding,
     CampaignPayoutRule,
@@ -62,6 +62,7 @@ from app.models.trip_analytics import FraudFlag, TripAnalytics
 from app.models.user import User, UserRole
 from app.models.vehicle import VehicleStatus
 from app.schemas.campaign_assignments import CampaignAssignmentTransition
+from app.schemas.disbursements import PayRow
 from app.seeds.demo_authority import DEMO_WEEKLY_AMOUNT_NAIRA
 from app.services.automatic_payouts import run_automatic_payouts, set_automatic_payouts_paused
 from app.services.campaign_assignments import (
@@ -89,7 +90,7 @@ from app.services.fraud_assessments import (
 from app.services.payees import (
     VerifiedBankAccountDetails,
     add_verified_bank_account_version,
-    create_pilot_payee,
+    create_driver_payee,
 )
 from app.services.payout_adjustments import record_negative_adjustment
 from app.services.payout_balances import TripMoneyPosition, trip_money_positions
@@ -104,9 +105,8 @@ from app.services.payout_rule_serialization import (
 from app.services.payout_selection import (
     DriverPay,
     ReadyEntry,
-    _payout_accounts,
+    payout_accounts,
     ready_driver_pay,
-    take_debts,
 )
 from app.services.payouts.common import lagos_day_for
 from app.services.payouts.engine import calculate_trip_payout
@@ -498,50 +498,86 @@ def create_payout_revision(
 def insert_payout_binding(db, settings, *, assignment_id, revision, zone_ids=()):
     async def create():
         async with db() as session:
-            campaign = await session.get(Campaign, revision.campaign_id)
-            target_rows = (
-                await session.execute(
-                    select(CampaignZone.id, func.ST_AsText(CampaignZone.geom))
-                    .where(CampaignZone.id.in_(list(zone_ids)))
-                    .order_by(CampaignZone.id)
-                )
-            ).all()
-            exclusion_rows = (
-                await session.execute(
-                    select(CampaignZone.id, func.ST_AsText(CampaignZone.geom)).where(
-                        CampaignZone.campaign_id == revision.campaign_id,
-                        CampaignZone.zone_type == CampaignZoneType.EXCLUSION.value,
-                    )
-                )
-            ).all()
-            binding = AssignmentRuleBinding(
-                assignment_id=assignment_id,
-                revision_id=revision.id,
-                currency=revision.currency,
-                weekly_amount_naira=revision.weekly_amount_naira,
-                eligibility_params=revision.eligibility_params,
-                resolved_eligibility_params=resolved_eligibility_snapshot(
-                    revision.eligibility_params
-                ),
-                formula_version=PAYOUT_V5,
-                premium_zone_ids=[str(row[0]) for row in target_rows],
-                premium_zone_geometry_hash=frozen_zone_geometry_hash(target_rows),
-                premium_zone_geometry_wkts=[str(row[1]) for row in target_rows],
-                exclusion_zone_ids=[str(row[0]) for row in exclusion_rows],
-                exclusion_zone_geometry_hash=frozen_zone_geometry_hash(exclusion_rows),
-                exclusion_zone_geometry_wkts=[str(row[1]) for row in exclusion_rows],
-                stationary_policy_marker=STATIONARY_POLICY_D39,
-                campaign_window_start_at=campaign.start_at,
-                campaign_window_end_at=campaign.end_at,
-                campaign_window_frozen=True,
-                bound_at=datetime.now(UTC),
+            binding = await add_payout_binding(
+                session, assignment_id=assignment_id, revision=revision, zone_ids=zone_ids
             )
-            session.add(binding)
             await session.commit()
             await session.refresh(binding)
             return binding
 
     return asyncio.run(create())
+
+
+async def add_payout_binding(session, *, assignment_id, revision, zone_ids=()):
+    campaign = await session.get(Campaign, revision.campaign_id)
+    target_rows = (
+        await session.execute(
+            select(CampaignZone.id, func.ST_AsText(CampaignZone.geom))
+            .where(CampaignZone.id.in_(list(zone_ids)))
+            .order_by(CampaignZone.id)
+        )
+    ).all()
+    exclusion_rows = (
+        await session.execute(
+            select(CampaignZone.id, func.ST_AsText(CampaignZone.geom)).where(
+                CampaignZone.campaign_id == revision.campaign_id,
+                CampaignZone.zone_type == CampaignZoneType.EXCLUSION.value,
+            )
+        )
+    ).all()
+    binding = AssignmentRuleBinding(
+        assignment_id=assignment_id,
+        revision_id=revision.id,
+        currency=revision.currency,
+        weekly_amount_naira=revision.weekly_amount_naira,
+        eligibility_params=revision.eligibility_params,
+        resolved_eligibility_params=resolved_eligibility_snapshot(revision.eligibility_params),
+        formula_version=PAYOUT_V5,
+        premium_zone_ids=[str(row[0]) for row in target_rows],
+        premium_zone_geometry_hash=frozen_zone_geometry_hash(target_rows),
+        premium_zone_geometry_wkts=[str(row[1]) for row in target_rows],
+        exclusion_zone_ids=[str(row[0]) for row in exclusion_rows],
+        exclusion_zone_geometry_hash=frozen_zone_geometry_hash(exclusion_rows),
+        exclusion_zone_geometry_wkts=[str(row[1]) for row in exclusion_rows],
+        stationary_policy_marker=STATIONARY_POLICY_D39,
+        campaign_window_start_at=campaign.start_at,
+        campaign_window_end_at=campaign.end_at,
+        campaign_window_frozen=True,
+        bound_at=datetime.now(UTC),
+    )
+    session.add(binding)
+    await session.flush()
+    return binding
+
+
+async def record_job_terms(session, graph) -> None:
+    """The accepted terms of the graph's job: pay is sent only for a job that has them."""
+    if await session.scalar(
+        select(AssignmentRuleBinding.id).where(
+            AssignmentRuleBinding.assignment_id == graph.assignment.id
+        )
+    ):
+        return
+    of_campaign = {"campaign_id": graph.campaign.id, "created_by_user_id": graph.admin.id}
+    rule = CampaignPayoutRule(
+        **of_campaign, formula_version=PAYOUT_V5, status="inactive", currency="NGN"
+    )
+    session.add(rule)
+    await session.flush()
+    revision = CampaignPayoutRuleRevision(
+        **of_campaign,
+        payout_rule_id=rule.id,
+        revision_number=1,
+        effective_from=PAST_EFFECTIVE,
+        weekly_amount_naira=DEMO_WEEKLY_AMOUNT_NAIRA,
+        currency="NGN",
+        eligibility_params=dict(D39_STOP_OVERLAY),
+        formula_version=PAYOUT_V5,
+        reason="synthetic test revision",
+    )
+    session.add(revision)
+    await session.flush()
+    await add_payout_binding(session, assignment_id=graph.assignment.id, revision=revision)
 
 
 def build_payout_graph(db, settings, tag, *, started_at=TRIP_START, ended_at=TRIP_END, **overrides):
@@ -802,7 +838,7 @@ def pause(db, graph, *, paused=True, reason="Bank holiday check") -> None:
 
 async def add_bank_account(session, graph, *, account_number="0123456789") -> None:
     """A checked bank account for the driver; a later call replaces it."""
-    payee, _ = await create_pilot_payee(
+    payee, _ = await create_driver_payee(
         session, driver_profile_id=graph.profile.id, actor_user_id=graph.admin.id
     )
     await add_verified_bank_account_version(
@@ -1059,26 +1095,70 @@ def run_week(db, settings, *, adapter=None, now=PAY_DAY) -> dict:
     )
 
 
-async def ready_total(session, driver_ids, *, settings, now) -> Decimal:
+async def pay_rows(session, driver_ids) -> list[PayRow]:
+    """Finance's To pay rows of these drivers, as Pay sends them back."""
+    ready = await ready_driver_pay(
+        session, now=clock.now(), settings=get_settings(), driver_ids=driver_ids
+    )
+    return [
+        PayRow(
+            driver_profile_id=pay.driver_profile_id,
+            payee_id=pay.payee_version.payee_id,
+            bank_account_version_id=pay.account_version.id,
+            amount=pay.amount,
+        )
+        for pay in ready
+    ]
+
+
+async def ready_total(session, driver_ids) -> Decimal:
     """What Finance's To pay list shows for these drivers."""
-    ready = await ready_driver_pay(session, now=now, settings=settings, driver_ids=driver_ids)
-    return sum(
-        (part.cash for pay in ready for part in take_debts(pay.entries, pay.debts)), Decimal("0.00")
+    return sum((row.amount for row in await pay_rows(session, driver_ids)), Decimal("0.00"))
+
+
+async def pay_row(session, graph, amount, *, payee_of=None) -> PayRow:
+    """The row a person read: `amount` for the driver's jobs to the newest account of the
+    driver, or of the fleet `payee_of`, whether or not it can be paid now."""
+    payee_id, account_id = (
+        await session.execute(
+            select(PayeeBankAccount.payee_id, PayeeBankAccountVersion.id)
+            .join(
+                PayeeBankAccountVersion,
+                PayeeBankAccountVersion.bank_account_id == PayeeBankAccount.id,
+            )
+            .join(Payee, Payee.id == PayeeBankAccount.payee_id)
+            .where(Payee.subject_id == (payee_of or graph.profile.id))
+            .order_by(PayeeBankAccountVersion.version.desc())
+            .limit(1)
+        )
+    ).one()
+    return PayRow(
+        driver_profile_id=graph.profile.id,
+        payee_id=payee_id,
+        bank_account_version_id=account_id,
+        amount=Decimal(amount),
     )
 
 
+def sent_rows(listed) -> list[dict]:
+    """Rows read from the To pay list, as the page sends them to Pay."""
+    return [{field: row[field] for field in PayRow.model_fields} for row in listed]
+
+
 async def pay_ready(
-    session, *graphs, request_id=None, expected=None, currency="NGN", adapter=None
+    session, *graphs, rows=None, request_id=None, expected=None, currency="NGN", adapter=None
 ) -> dict:
-    """Finance's Pay for these drivers, by the first graph's admin: all they can be sent."""
-    driver_ids = tuple(graph.profile.id for graph in graphs)
-    if expected is None:
-        expected = await ready_total(session, driver_ids, settings=get_settings(), now=clock.now())
+    """Finance's Pay by the first graph's admin: these `rows`, one driver's own pay of
+    `expected`, or all these drivers can be sent."""
+    if expected is not None:
+        [graph] = graphs
+        rows = [await pay_row(session, graph, expected)]
+    elif rows is None:
+        rows = await pay_rows(session, [graph.profile.id for graph in graphs])
     return await pay_drivers(
         session,
         request_id=request_id or uuid4(),
-        driver_profile_ids=driver_ids,
-        expected_total=Decimal(expected),
+        rows=rows,
         currency=currency,
         actor_user_id=graphs[0].admin.id,
         adapter=adapter or FakeDisbursementAdapter(),
@@ -1187,6 +1267,7 @@ def lines(db, *where) -> list[SimpleNamespace]:
                     driver=line.driver_profile_id,
                     week=line.lagos_week_start,
                     batch_id=line.batch_id,
+                    payee=line.payee_id,
                     paid=paid,
                 )
             )
@@ -1209,6 +1290,7 @@ async def seed_released_pay(session, graph, *, amount="100.00") -> EarningsLedge
     """Released pay on the graph's trip, whose fraud check is current, to a driver with a
     checked bank account."""
     settings = get_settings()
+    await record_job_terms(session, graph)
     current = await load_current_successful_assessment(
         session, trip_id=graph.trip.id, settings=settings
     )
@@ -1288,7 +1370,7 @@ async def seed_debt(
         session, graph, funding, days=2, status="paid", amount=Decimal("10000.00")
     )
     trip = await session.get(TripSession, credit.trip_session_id)
-    version, account = (await _payout_accounts(session, {(graph.profile.id, graph.driver.id)}))[
+    version, account = (await payout_accounts(session, {(graph.profile.id, graph.driver.id)}))[
         graph.profile.id
     ]
     batch = PayoutBatch(
@@ -1305,7 +1387,9 @@ async def seed_debt(
         pays=[
             DriverPay(
                 driver_profile_id=graph.profile.id,
+                payee_subject_id=graph.profile.id,
                 currency="NGN",
+                fleet_name=None,
                 payee_version=version,
                 account_version=account,
                 new_bank_account=False,

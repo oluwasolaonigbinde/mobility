@@ -32,7 +32,15 @@ export interface RegisterCompanyState {
   values?: Partial<Record<RegisterField, string>>;
 }
 
+/** Each kind of company's own request route (REQ-409); the form and the answer are the same. */
+const ROUTES = {
+  advertiser: "/api/v1/auth/register-advertiser",
+  fleet: "/api/v1/auth/register-fleet",
+} as const;
+export type CompanyKind = keyof typeof ROUTES;
+
 export async function registerCompanyAction(
+  kind: CompanyKind,
   _previous: RegisterCompanyState,
   formData: FormData,
 ): Promise<RegisterCompanyState> {
@@ -56,7 +64,7 @@ export async function registerCompanyAction(
       await headers(),
       env().LOGIN_RATE_LIMIT_RELAY_CLIENT_IP_HEADER,
     );
-    await createLoginApiClient(clientIp).POST("/api/v1/auth/register-advertiser", {
+    await createLoginApiClient(clientIp).POST(ROUTES[kind], {
       body: parsed.data,
     });
   } catch (error) {

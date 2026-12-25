@@ -44,7 +44,7 @@ function answer(answers: Record<string, unknown>) {
   });
 }
 
-const HOURS = { payments: [], area_days: [], week_area_seconds: 0, full_week_seconds: 144_000 };
+const HOURS = { owed: [], payees: [null], own_pay_waits: null, payments: [], area_days: [], week_area_seconds: 0, full_week_seconds: 144_000 };
 
 type Part = components["schemas"]["DriverEarningsPartRead"];
 
@@ -353,7 +353,7 @@ describe("Trip earnings (web trips/[tripId]/page.test.tsx)", () => {
     [[{ status: "went_to_debt", amount: "750.00", paid_at: null }], ["Went to money you owed"]],
     [
       [{ status: "returned", amount: "750.00", paid_at: null }],
-      ["Returned by the bank – check your bank details"],
+      ["Returned by the bank – check your bank details or contact support"],
     ],
     [[], ["Nothing to pay"]],
     [

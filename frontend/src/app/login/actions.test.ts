@@ -95,6 +95,8 @@ describe("loginAction", () => {
     ["admin", "/admin/campaigns/123", "/admin/campaigns/123"],
     ["advertiser", "/advertiser/billing", "/advertiser/billing"],
     ["driver", "/driver/jobs", "/driver/jobs"],
+    ["fleet_owner", "/fleet/bank-account", "/fleet/bank-account"],
+    ["fleet_owner", "/fleet_owner", "/fleet"],
     ["admin", "/driver/jobs", "/admin"],
     ["advertiser", "/admin", "/advertiser"],
     ["driver", "/advertiser", "/driver"],

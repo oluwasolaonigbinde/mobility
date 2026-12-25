@@ -1,4 +1,4 @@
-import { PATHWAYS } from "@/lib/marketing/site";
+import { CTA, PATHWAYS, ROUTES } from "@/lib/marketing/site";
 import { Icon } from "./icon";
 import { Reveal } from "./reveal";
 
@@ -73,6 +73,15 @@ export function Pathways() {
             {drivers.cta.label}
             <Icon name="arrowRight" className="size-4" />
           </a>
+          <p className="text-terrax-mint mt-6 text-sm">
+            Do your drivers drive your cars?{" "}
+            <a
+              href={ROUTES.registerFleet}
+              className="hover:text-terrax-gold font-semibold underline underline-offset-4"
+            >
+              {CTA.fleet}
+            </a>
+          </p>
         </Reveal>
       </div>
     </section>

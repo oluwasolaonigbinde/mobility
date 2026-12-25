@@ -2,7 +2,6 @@
 
 import asyncio
 from decimal import Decimal
-from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
@@ -13,6 +12,7 @@ from payout_fixtures import (
     in_session,
     lines,
     pay_ready,
+    pay_row,
     seed_debt,
     seed_released_pay,
     trip_money_position,
@@ -201,6 +201,10 @@ def test_offset_migration_rejects_database_mutation(postgis_db_sessionmaker):
                     migration.upgrade()
                     migration.downgrade()
                     migration.upgrade()
+                # Migration 0135 adds this one.
+                sync.execute(
+                    text("ALTER TABLE payout_recovery_offsets ADD request_sha256 varchar(64)")
+                )
 
             await connection.run_sync(migrate)
             await seed_debt(session, graph)
@@ -298,23 +302,27 @@ def test_debt_stays_settled_when_the_rest_of_the_pay_does_not_arrive(
     assert len(fetch(db, PayoutRecoveryOffset)) == 1
 
 
-@pytest.mark.parametrize("change", ["person", "drivers", "total"])
+@pytest.mark.parametrize("change", ["person", "rows", "payee_id", "account", "amount", "currency"])
 def test_a_request_that_only_settled_debt_cannot_be_reused_for_another(
     db_sessionmaker, change
 ) -> None:
     db = db_sessionmaker
     graph, other = new_graph(db, "settled"), new_graph(db, "other")
     in_session(db, lambda s: seed_debt(s, graph, payable="40.00"))
-    request = {"request_id": uuid4(), "expected": Decimal("0.00")}
-    in_session(db, lambda s: pay_ready(s, graph, **request))
-    if change == "total":
-        request["expected"] = Decimal("1.00")
-    payees = {
-        "person": [SimpleNamespace(profile=graph.profile, admin=other.admin)],
-        "drivers": [graph, other],
-        "total": [graph],
+    row = in_session(db, lambda s: pay_row(s, graph, "0.00"))
+    request = {"request_id": uuid4(), "rows": [row]}
+    first = in_session(db, lambda s: pay_ready(s, graph, **request))
+    assert in_session(db, lambda s: pay_ready(s, graph, **request)) == first
+    changed = {
+        "person": {},
+        "rows": {"rows": [row, row.model_copy(update={"driver_profile_id": other.profile.id})]},
+        "payee_id": {"rows": [row.model_copy(update={"payee_id": uuid4()})]},
+        "account": {"rows": [row.model_copy(update={"bank_account_version_id": uuid4()})]},
+        "amount": {"rows": [row.model_copy(update={"amount": Decimal("1.00")})]},
+        "currency": {"currency": "USD"},
     }[change]
+    person = other if change == "person" else graph
     with pytest.raises(AppError) as refused:
-        in_session(db, lambda s: pay_ready(s, *payees, **request))
+        in_session(db, lambda s: pay_ready(s, person, **{**request, **changed}))
     assert refused.value.code == "PAYOUT_REQUEST_REUSED"
     assert len(fetch(db, PayoutRecoveryOffset)) == 1

@@ -16,11 +16,11 @@ export interface LoginState {
   fieldErrors?: Partial<Record<"email" | "password", string>>;
 }
 
-function safeReturn(from: FormDataEntryValue | null, base: string, home: string) {
+function safeReturn(from: FormDataEntryValue | null, home: string) {
   if (typeof from !== "string") return home;
   if (!from.startsWith("/") || from.startsWith("//") || /[%\\\s]/.test(from) || from.includes(".."))
     return home;
-  return from === base || from.startsWith(`${base}/`) ? from : home;
+  return from === home || from.startsWith(`${home}/`) ? from : home;
 }
 
 export async function demoLoginAction(
@@ -97,7 +97,7 @@ async function signIn(formData: FormData): Promise<LoginState> {
     await setSessionCookie(data.access_token, data.expires_in);
     home = data.user.must_change_password
       ? changePasswordPath(data.user.role)
-      : safeReturn(formData.get("from"), `/${data.user.role}`, roleHome(data.user.role));
+      : safeReturn(formData.get("from"), roleHome(data.user.role));
   } catch (error) {
     unstable_rethrow(error);
     return { error: signInFailureMessage(error) };

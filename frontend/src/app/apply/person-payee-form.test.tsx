@@ -57,12 +57,12 @@ describe("PersonPayeeForm", () => {
 
   it("uploads two private files and records consent, waits for clean scans and never echoes identity", async () => {
     const onSent = vi.fn();
-    render(<PersonPayeeForm accessToken={ACCESS_TOKEN} onSent={onSent} />);
+    render(<PersonPayeeForm accessToken={ACCESS_TOKEN} fleetName={null} onSent={onSent} />);
     expect(screen.queryByLabelText("Signed agreement")).not.toBeInTheDocument();
     expect(screen.queryByLabelText("Code from your email")).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Read the full agreement" })).toHaveAttribute(
       "href",
-      "/apply/agreement/1",
+      "/apply/agreement/2",
     );
     fireEvent.change(screen.getByLabelText("NIN (11 digits)"), {
       target: { value: "12345678901" },
@@ -103,7 +103,7 @@ describe("PersonPayeeForm", () => {
       expect.arrayContaining([
         expect.objectContaining({
           application_access_token: ACCESS_TOKEN,
-          agreement_version: "1",
+          agreement_version: "2",
           agreement_accepted: true,
           bank_check_receipt: "fallback-receipt",
         }),
@@ -112,8 +112,30 @@ describe("PersonPayeeForm", () => {
     expect(mutationBodies.some((body) => "application_reference" in body)).toBe(false);
   });
 
+  it("asks a fleet's driver for no bank details and sends none", async () => {
+    const onSent = vi.fn();
+    render(<PersonPayeeForm accessToken={ACCESS_TOKEN} fleetName="Eko Cabs" onSent={onSent} />);
+    expect(screen.getByRole("heading", { name: "Your ID" })).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Bank details" })).toBeNull();
+    fireEvent.change(screen.getByLabelText("NIN (11 digits)"), {
+      target: { value: "12345678901" },
+    });
+    for (const label of ["Driver's licence", "Photo of you"])
+      fireEvent.change(screen.getByLabelText(label), {
+        target: { files: [new File([label], "paper.png", { type: "image/png" })] },
+      });
+    fireEvent.click(screen.getByLabelText("I agree"));
+    fireEvent.click(screen.getByRole("button", { name: "Send my details" }));
+    await waitFor(() => expect(onSent).toHaveBeenCalled());
+    const sent = vi
+      .mocked(fetch)
+      .mock.calls.find(([url]) => url === "/api/apply/onboarding/person-payee")!;
+    const body = JSON.parse(String(sent[1]!.body));
+    expect(Object.keys(body).filter((key) => /bank|account/.test(key))).toEqual([]);
+  });
+
   it("points out a NIN with a digit missing before anything is uploaded", async () => {
-    render(<PersonPayeeForm accessToken={ACCESS_TOKEN} onSent={vi.fn()} />);
+    render(<PersonPayeeForm accessToken={ACCESS_TOKEN} fleetName={null} onSent={vi.fn()} />);
     fireEvent.change(screen.getByLabelText("NIN (11 digits)"), { target: { value: "1234567890" } });
     fireEvent.click(screen.getByRole("button", { name: "Send my details" }));
     expect(await screen.findByRole("alert")).toHaveTextContent(

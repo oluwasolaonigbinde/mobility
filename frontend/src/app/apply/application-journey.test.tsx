@@ -5,8 +5,19 @@ vi.mock("./application-forms", () => ({
   NewCodePanel: () => <p>New link form</p>,
 }));
 vi.mock("./person-payee-form", () => ({
-  PersonPayeeForm: ({ accessToken, onSent }: { accessToken: string; onSent: () => void }) => (
-    <button onClick={onSent}>Details form {accessToken}</button>
+  PersonPayeeForm: ({
+    accessToken,
+    fleetName,
+    onSent,
+  }: {
+    accessToken: string;
+    fleetName: string | null;
+    onSent: () => void;
+  }) => (
+    <button onClick={onSent}>
+      Details form {accessToken}
+      {fleetName ? ` for ${fleetName}` : null}
+    </button>
   ),
 }));
 vi.mock("./vehicle-form", () => ({
@@ -78,7 +89,14 @@ it("shows one waiting message, not a form, while the whole application is in rev
   expect(fetch).toHaveBeenCalledTimes(1);
 });
 /** Answers each continuation in turn, and records the link every request carried. */
-function answers(...steps: { step: string; changes_reason?: string }[]) {
+function answers(
+  ...steps: {
+    step: string;
+    changes_reason?: string;
+    fleet_name?: string;
+    can_leave_fleet?: boolean;
+  }[]
+) {
   const tokens: string[] = [];
   vi.spyOn(window, "fetch").mockImplementation(async (path, init) => {
     tokens.push(JSON.parse(String(init?.body)).application_access_token);
@@ -87,6 +105,25 @@ function answers(...steps: { step: string; changes_reason?: string }[]) {
   });
   return tokens;
 }
+it("names the fleet that is paid, and the person can say they don't drive for it", async () => {
+  const inFleet = { step: "details", fleet_name: "Eko Cabs", can_leave_fleet: true };
+  answers(inFleet, { step: "details" }, { step: "details" });
+  await journey("/apply#application_access_token=one-link");
+  expect(await screen.findByText("Details form one-link for Eko Cabs")).toBeInTheDocument();
+  expect(screen.getByText("Paid to Eko Cabs. Ask them for your share.")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "I don’t drive for Eko Cabs" }));
+  fireEvent.click(screen.getByRole("button", { name: "Apply on my own" }));
+  expect(await screen.findByText("Details form one-link")).toBeInTheDocument();
+  expect(screen.getByText("Paid to you.")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /I don’t drive for/ })).toBeNull();
+});
+it("still names the fleet at the car step, once it can no longer be left", async () => {
+  answers({ step: "car", fleet_name: "Eko Cabs", can_leave_fleet: false });
+  await journey("/apply#application_access_token=one-link");
+  expect(await screen.findByText("Car form one-link 0")).toBeInTheDocument();
+  expect(screen.getByText("Paid to Eko Cabs. Ask them for your share.")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /I don’t drive for/ })).toBeNull();
+});
 it("goes from Details to Car to the check in one sitting, on the same link", async () => {
   const tokens = answers({ step: "details" }, { step: "car" }, { step: "review" });
   await journey("/apply#application_access_token=one-link");

@@ -7,7 +7,7 @@ from uuid import UUID, uuid4
 
 import pytest
 from conftest import auth_headers, create_test_user
-from payout_fixtures import seed_released_pay
+from payout_fixtures import in_session, pay_row, seed_released_pay
 from paystack_fixtures import (
     SYNTHETIC_TEST_KEY,
     RecordingTransport,
@@ -420,13 +420,13 @@ def _submitted_paystack_line(db_client, db_sessionmaker, suffix: str):
         PaystackPaymentGatewayAdapter(PaystackClient(SYNTHETIC_TEST_KEY))
     )
     db_client.app.dependency_overrides[get_payout_event_enqueuer] = lambda: enqueuer
+    row = in_session(db_sessionmaker, lambda session: pay_row(session, graph, "100.00"))
     queued = db_client.post(
         "/api/v1/admin/payout-batches/pay",
         headers=maker_headers,
         json={
             "request_id": str(uuid4()),
-            "driver_profile_ids": [str(graph.profile.id)],
-            "expected_total": "100.00",
+            "rows": [row.model_dump(mode="json")],
             "currency": "NGN",
         },
     )

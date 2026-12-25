@@ -46,6 +46,7 @@ export type EvidenceReviewProps = Common &
         name: string;
         person: ReviewFact[];
         maskedNin?: string | null;
+        /** Null for a driver whose fleet is paid: they sent no bank details. */
         bankVersionId?: string | null;
         bankChecked: boolean;
         agreementRecorded: boolean;
@@ -67,6 +68,7 @@ type Loaded = { url?: string; isPdf?: boolean; error?: string; loading?: boolean
  * decision bar.
  */
 export function EvidenceReview(props: EvidenceReviewProps) {
+  const hasBank = props.mode === "person" && Boolean(props.bankVersionId);
   const [files, setFiles] = useState<Record<string, Loaded>>({});
   const [secrets, setSecrets] = useState<Pick<Revealed, "nin" | "bank">>({});
   const [visible, setVisible] = useState(false);
@@ -168,7 +170,7 @@ export function EvidenceReview(props: EvidenceReviewProps) {
   const shown =
     asked &&
     !unseen.length &&
-    (props.mode === "car" || (seen.has("nin") && (!props.bankVersionId || seen.has("bank"))));
+    (props.mode === "car" || (seen.has("nin") && (!hasBank || seen.has("bank"))));
 
   const tiles: EvidenceItem[] = props.documents.map((doc) => {
     const file = files[doc.kind];
@@ -220,7 +222,8 @@ export function EvidenceReview(props: EvidenceReviewProps) {
   const kinds = props.documents.map((doc) => doc.kind).join(",");
 
   let blocked: string | undefined;
-  if (props.mode === "person" && !props.bankChecked) blocked = "Waiting for Finance's bank check.";
+  if (props.mode === "person" && hasBank && !props.bankChecked)
+    blocked = "Waiting for Finance's bank check.";
   else if (props.mode === "person" && !props.agreementRecorded)
     blocked = "Driver agreement not recorded.";
   else if (undated) blocked = "Add the expiry dates to approve.";
@@ -256,44 +259,46 @@ export function EvidenceReview(props: EvidenceReviewProps) {
             ]}
           />
         </Panel>
-        <Panel title="Bank">
-          <Facts
-            stack
-            items={
-              secrets.bank && "error" in secrets.bank
-                ? [
-                    {
-                      label: "Account",
-                      value: <span className="text-coral">{secrets.bank.error}</span>,
-                    },
-                  ]
-                : [
-                    {
-                      label: "Account name",
-                      private: true,
-                      value:
-                        secrets.bank && "name" in secrets.bank ? secrets.bank.name : hiddenValue,
-                    },
-                    {
-                      label: "Bank",
-                      private: true,
-                      value:
-                        secrets.bank && "bank" in secrets.bank ? secrets.bank.bank : hiddenValue,
-                    },
-                    {
-                      label: "Account number",
-                      private: true,
-                      value:
-                        secrets.bank && "number" in secrets.bank ? (
-                          <span className="staff-secret">{secrets.bank.number}</span>
-                        ) : (
-                          hiddenValue
-                        ),
-                    },
-                  ]
-            }
-          />
-        </Panel>
+        {hasBank ? (
+          <Panel title="Bank">
+            <Facts
+              stack
+              items={
+                secrets.bank && "error" in secrets.bank
+                  ? [
+                      {
+                        label: "Account",
+                        value: <span className="text-coral">{secrets.bank.error}</span>,
+                      },
+                    ]
+                  : [
+                      {
+                        label: "Account name",
+                        private: true,
+                        value:
+                          secrets.bank && "name" in secrets.bank ? secrets.bank.name : hiddenValue,
+                      },
+                      {
+                        label: "Bank",
+                        private: true,
+                        value:
+                          secrets.bank && "bank" in secrets.bank ? secrets.bank.bank : hiddenValue,
+                      },
+                      {
+                        label: "Account number",
+                        private: true,
+                        value:
+                          secrets.bank && "number" in secrets.bank ? (
+                            <span className="staff-secret">{secrets.bank.number}</span>
+                          ) : (
+                            hiddenValue
+                          ),
+                      },
+                    ]
+              }
+            />
+          </Panel>
+        ) : null}
       </>
     ) : (
       <>
@@ -313,6 +318,7 @@ export function EvidenceReview(props: EvidenceReviewProps) {
           submission_id: props.submissionId,
           kinds,
           name: props.name,
+          bank: hasBank ? "sent" : "none",
         }
       : {
           driver_id: props.driverId,
@@ -352,7 +358,12 @@ export function EvidenceReview(props: EvidenceReviewProps) {
             next={props.after}
             disabled={!asked}
           >
-            <ChangesFields mode={props.mode} documents={props.documents} unseen={unseen} />
+            <ChangesFields
+              mode={props.mode}
+              hasBank={hasBank}
+              documents={props.documents}
+              unseen={unseen}
+            />
           </ActionDialog>
           <ActionDialog
             label="Approve"
@@ -382,10 +393,12 @@ export function EvidenceReview(props: EvidenceReviewProps) {
  */
 function ChangesFields({
   mode,
+  hasBank,
   documents,
   unseen,
 }: {
   mode: "person" | "car";
+  hasBank: boolean;
   documents: { kind: string }[];
   unseen: string[];
 }) {
@@ -393,7 +406,7 @@ function ChangesFields({
   const options = [
     ...(mode === "person" ? [{ value: "nin", label: "NIN" }] : []),
     ...documents.map((doc) => ({ value: doc.kind, label: documentLabel(doc.kind) })),
-    ...(mode === "person" ? [{ value: "bank", label: "Bank details" }] : []),
+    ...(hasBank ? [{ value: "bank", label: "Bank details" }] : []),
   ];
   const documentPicked = picked.some((value) => value !== "nin" && value !== "bank");
   const needsReason = mode === "car" || documentPicked;

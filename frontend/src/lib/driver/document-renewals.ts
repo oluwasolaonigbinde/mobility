@@ -1,4 +1,6 @@
 import type { components } from "@/lib/api/schema";
+import { paidToText } from "@/lib/apply/application-rules";
+import { DRIVER_AGREEMENT_VERSION } from "@/lib/driver-agreement";
 import { formatDate } from "@/lib/format";
 
 /**
@@ -38,17 +40,28 @@ const REASONS: Record<string, string> = {
 export const DOCUMENTS_LOAD_FAILED = "Couldn't load your documents. Try again.";
 export const DOCUMENTS_SEND_FAILED = "Couldn't send your documents. Try again.";
 export const AGREEMENT_REQUIRED = "Read and agree to the driver agreement.";
-/** The current driver agreement; a renewal re-asks for it when the saved acceptance is older. */
-const CURRENT_AGREEMENT = "1";
 
-/** One plain bank line from the stage the page already loads; a rejected account has its own message. */
-export function bankStatus(person: PersonDocuments): string | undefined {
+/** One plain line on who is paid, from what the page already loads; missing or refused
+ * bank details have their own message (`bankProblem`). */
+export function bankStatus(
+  person: PersonDocuments,
+  fleetName: string | null | undefined,
+): string | undefined {
+  if (fleetName) return paidToText(fleetName);
   if (person.purged_at || person.replace_bank) return undefined;
   if (person.bank_account_verified) return "Bank account verified.";
   if (person.status === "not_submitted") return "Bank account not added yet.";
   if (person.status === "pending_review" || person.status === "approved")
     return "Terrax Media is checking your bank account.";
   return "Your bank account will be checked when you send your updated details.";
+}
+
+/** Why the driver is asked for bank details, when they are. */
+export function bankProblem(person: PersonDocuments): string | undefined {
+  if (!person.replace_bank || person.purged_at) return undefined;
+  return person.reason_code === "bank_account_mismatch"
+    ? "Bank details did not match. Choose your bank and enter the corrected account details."
+    : "You're no longer in a fleet, so you're paid yourself. Add your bank details to take jobs.";
 }
 
 /** The status words after a document's label. */
@@ -72,7 +85,8 @@ function replacements(documents: Record<string, DocumentReview>) {
 }
 
 export interface RenewalTarget {
-  submissionId: string;
+  /** Null for a car whose first papers are asked for. */
+  submissionId: string | null;
   vehicleId?: string;
   kinds: string[];
   replaceNin: boolean;
@@ -82,13 +96,14 @@ export interface RenewalTarget {
 
 /** The identity and bank renewal the driver may send now, if any. */
 export function personRenewal(person: PersonDocuments): RenewalTarget | null {
+  // A renewal asks for the agreement again when the saved acceptance is of an older one.
   const needsAgreement =
-    !person.agreement_accepted_at || person.agreement_version !== CURRENT_AGREEMENT;
+    !person.agreement_accepted_at || person.agreement_version !== DRIVER_AGREEMENT_VERSION;
   if (
     !person.submission_id ||
     !(
       ["rejected", "expired"].includes(person.status) ||
-      (person.status === "approved" && needsAgreement)
+      (person.status === "approved" && (needsAgreement || person.replace_bank))
     )
   )
     return null;
@@ -103,20 +118,22 @@ export function personRenewal(person: PersonDocuments): RenewalTarget | null {
   };
 }
 
-/** A car's document renewal the driver may send now, if any. */
+/** The car papers the driver may send now, if any: new ones, or the first for a car
+ * staff added. */
 export function vehicleRenewal(vehicle: VehicleDocuments): RenewalTarget | null {
   if (
-    !vehicle.submission_id ||
     !vehicle.vehicle_id ||
-    !["rejected", "expired"].includes(vehicle.status ?? "")
+    !["not_submitted", "rejected", "expired"].includes(vehicle.status ?? "")
   )
     return null;
+  const submissionId = vehicle.submission_id ?? null;
   return {
-    submissionId: vehicle.submission_id,
+    submissionId,
     vehicleId: vehicle.vehicle_id,
-    kinds: vehicle.purged_at
-      ? ["registration", "insurance", "vehicle_photo"]
-      : replacements(vehicle.documents ?? {}),
+    kinds:
+      vehicle.purged_at || !submissionId
+        ? ["registration", "insurance", "vehicle_photo"]
+        : replacements(vehicle.documents ?? {}),
     replaceNin: false,
     replaceBank: false,
     needsAgreement: false,
@@ -138,6 +155,17 @@ export function vehiclePausedLine(person: PersonDocuments): string {
 
 export function renewalFileHint(target: Pick<RenewalTarget, "vehicleId">): string {
   return `Choose a PDF, JPEG, PNG or WebP. ${target.vehicleId ? "Up to 20 MB per file." : "Up to 10 MB per file."}`;
+}
+
+/** Words for a first set of papers, which replaces nothing. */
+export function renewalWords({ submissionId }: Pick<RenewalTarget, "submissionId">) {
+  return submissionId
+    ? {
+        upload: "Upload replacement",
+        label: "Replace",
+        next: "Terrax Media will review your changes. Your other documents and saved details stay on file.",
+      }
+    : { upload: "Upload", label: "Upload", next: "Terrax Media will review this car's papers." };
 }
 
 export function missingFileMessage(kind: string): string {
@@ -164,7 +192,7 @@ export function renewalDetails(
 ): Record<string, string | boolean> {
   const body: Record<string, string | boolean> = {
     client_request_id: input.clientRequestId,
-    expected_submission_id: target.submissionId,
+    ...(target.submissionId ? { expected_submission_id: target.submissionId } : {}),
   };
   if (target.needsAgreement) {
     if (!input.agreementAccepted) throw new Error(AGREEMENT_REQUIRED);

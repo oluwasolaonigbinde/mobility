@@ -245,9 +245,7 @@ describe("DriverProfilePage campaign authority", () => {
     render(await DriverProfilePage());
 
     expect(
-      screen.getByText(
-        "You can't take jobs right now: your ID and bank checks aren't complete yet.",
-      ),
+      screen.getByText("You can't take jobs right now: your checks aren't complete yet."),
     ).toBeInTheDocument();
   });
 });

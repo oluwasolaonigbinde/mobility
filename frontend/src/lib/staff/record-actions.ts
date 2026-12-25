@@ -35,10 +35,7 @@ export interface DriverState {
   phoneCheckOpen: boolean;
   /** A free car painting is earned and not yet recorded as done. */
   paintingDue: boolean;
-  /**
-   * The driver came through an application: their cars become active only through the car
-   * document review, so the server refuses an added or restored active car.
-   */
+  /** The driver came through an application; while it is open they send their own car. */
   applied: boolean;
   /** The driver's documents or car are not currently approved (D221): no job can be offered. */
   workBlocked: boolean;
@@ -65,7 +62,10 @@ export function driverActions(can: Can, state: DriverState) {
       state.loginStatus === "active" &&
       can("assignments.manage"),
     edit: !rejected && can("drivers.manage"),
-    add_car: !rejected && !state.applied && can("drivers.manage"),
+    add_car:
+      !rejected &&
+      !(state.applied && state.onboardingStatus === "pending") &&
+      can("drivers.manage"),
     suspend: state.onboardingStatus === "active" && can("drivers.status"),
     // Any open application can be turned down, also one the driver never finished.
     turn_down: state.applied && state.onboardingStatus === "pending" && can("drivers.status"),

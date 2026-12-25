@@ -229,6 +229,11 @@ class DriverCampaignAssignmentRead(BaseModel):
     events: list[DriverCampaignActivationEventRead] | None = None
     # Only while the job waits for its wrap.
     fitting: DriverFittingRead | None = None
+    paid_to: str | None = Field(
+        default=None,
+        description="The fleet paid for this job: an offer's is the fleet the driver is in "
+        "now, a job's the one it was accepted in. Null when the driver is paid",
+    )
 
 
 class AssignmentActivityFlagRead(BaseModel):

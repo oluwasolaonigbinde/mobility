@@ -1,6 +1,8 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import { GET as banks } from "./banks/route";
 import { POST as accountName } from "./account-name/route";
+import { POST as leaveFleet } from "./leave-fleet/route";
+import { POST as fleetNameCheck } from "../../fleet/bank-account/name-check/route";
 import { ApiError } from "@/lib/api/errors";
 
 const mocks = vi.hoisted(() => ({
@@ -107,4 +109,25 @@ it("preserves a denied account check as an error while redacting private backend
   expect(JSON.stringify(denied)).not.toMatch(
     /private|0123456789|account_number|application_access_token/,
   );
+});
+
+const post = (body: object) =>
+  new Request("http://localhost/api", { method: "POST", body: JSON.stringify(body) });
+
+it("checks a fleet's account with the owner's sign-in and the visitor's address", async () => {
+  mocks.session.mockResolvedValue("owner-token");
+  mocks.post.mockResolvedValue({ data: { outcome: "unavailable" } });
+  const body = { bank_code: "058", account_number: "0123456789" };
+  const response = await fleetNameCheck(post(body));
+  expect(mocks.relayed).toHaveBeenCalledWith("owner-token", "203.0.113.9");
+  expect(mocks.post).toHaveBeenCalledWith("/api/v1/fleet/bank-account/name-check", { body });
+  expect(await response.json()).toEqual({ outcome: "unavailable" });
+});
+
+it("takes an applicant out of a fleet by their access code", async () => {
+  mocks.post.mockResolvedValue({ data: { fleet_name: null } });
+  const body = { application_access_token: "private-code" };
+  const response = await leaveFleet(post(body));
+  expect(mocks.post).toHaveBeenCalledWith("/api/v1/auth/driver-onboarding/leave-fleet", { body });
+  expect(await response.json()).toEqual({ fleet_name: null });
 });

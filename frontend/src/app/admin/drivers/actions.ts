@@ -10,6 +10,7 @@ import { publicActionError } from "@/lib/api/public-action-error";
 import { getSessionToken } from "@/lib/auth/session";
 import { bankDisplayName } from "@/lib/driver/bank-name";
 import { workBlockNote } from "@/lib/staff/driver-stages";
+import { testTransferReference } from "@/lib/staff/test-transfer";
 
 const STALE = "This changed since you opened it. Reload the page.";
 
@@ -72,7 +73,7 @@ export async function driverStatusAction(form: FormData): Promise<ActionResult> 
       status === "active"
         ? // D221: a restored driver is Active; the work gates wait for current documents.
           blocks
-          ? `${name} restored. Can't take jobs until renewed: ${blocks}`
+          ? `${name} restored. Can't take jobs yet: ${blocks}`
           : `${name} restored`
         : status === "suspended"
           ? `${name} suspended`
@@ -135,12 +136,7 @@ export async function resendSetupLinkAction(form: FormData): Promise<ActionResul
 
 const bankCheckSchema = z.object({
   bank_account_version_id: z.string().uuid(),
-  verification_reference: z
-    .string()
-    .trim()
-    .min(1, "Enter the test-transfer reference.")
-    .max(512, "Use the bank's reference.")
-    .refine((value) => !/[\u0000-\u001f\u007f-\u009f]/u.test(value), "Use the bank's reference."),
+  verification_reference: testTransferReference,
 });
 
 export type BankShown = { name: string; bank: string; number: string } | { error: string };

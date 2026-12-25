@@ -153,7 +153,7 @@ export default async function DriverProfilePage() {
                 />
               </Panel>
 
-              <DocumentRenewals driverId={p.user_id} />
+              <DocumentRenewals driverId={p.user_id} fleetName={p.fleet_name} />
               <PhoneVerification savedPhone={p.phone ?? ""} />
 
               <Panel className="overflow-hidden">

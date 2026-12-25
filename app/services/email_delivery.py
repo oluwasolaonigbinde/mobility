@@ -33,6 +33,18 @@ from app.models.user import User, UserRole, UserStatus
 from app.services.audit import create_audit_event
 from app.services.email_templates import render_email_template
 from app.services.unexpected_errors import report_unexpected
+from app.services.users import get_user_by_email
+
+# Emails about the reader's own account, and the page each one opens (D235).
+_ACCOUNT_EMAIL_PATHS: dict[str, str] = {
+    NotificationType.FLEET_BANK_ACCOUNT_CHANGED: "/fleet/bank-account",
+    NotificationType.FLEET_BANK_ACCOUNT_REFUSED: "/fleet/bank-account",
+    NotificationType.FLEET_READY: "/fleet",
+    NotificationType.FLEET_SUSPENDED: "/fleet",
+    NotificationType.FLEET_RESTORED: "/fleet",
+    NotificationType.DRIVER_FLEET_CHANGED: "/driver/profile",
+    NotificationType.DRIVER_BANK_ACCOUNT_ADDED: "/driver/profile",
+}
 
 
 def public_action_url(settings: Settings, path: str) -> str:
@@ -98,18 +110,60 @@ async def _driver_business_email_allowed(session: AsyncSession, notice: Notifica
     return True, user.email
 
 
+async def _login_email_allowed(
+    session: AsyncSession, notice: Notification
+) -> tuple[bool, str | None]:
+    user = await session.get(User, notice.recipient_user_id)
+    from app.services.account_recovery import _recovery_eligible
+
+    password_reset_recipient = (
+        notice.type_key == NotificationType.PASSWORD_RESET_REQUESTED.value
+        and _recovery_eligible(user)
+    )
+    invite_recipient = (
+        notice.type_key == NotificationType.ADVERTISER_LOGIN_INVITE.value
+        and user is not None
+        and user.role == UserRole.ADVERTISER
+        and user.status == UserStatus.INVITED
+    )
+    onboarding_recipient = (
+        notice.type_key == NotificationType.DRIVER_ONBOARDING_ACCESS_REQUESTED.value
+        and user is not None
+        and user.role == UserRole.DRIVER.value
+        and user.status == UserStatus.INVITED.value
+    )
+    setup_recipient = (
+        notice.type_key == NotificationType.DRIVER_ACCOUNT_SETUP_REQUESTED.value
+        and user is not None
+        and user.role == UserRole.DRIVER.value
+        and user.status == UserStatus.INVITED.value
+    )
+    if not (
+        password_reset_recipient or invite_recipient or onboarding_recipient or setup_recipient
+    ):
+        return False, "email_recipient_inactive"
+    assert user is not None
+    return True, user.email
+
+
 async def _preference_allows_delivery(
     session: AsyncSession, notice: Notification, now: datetime
 ) -> tuple[bool, str | None]:
     from app.services.driver_review_notifications import REVIEW_TYPES
 
-    if notice.type_key == NotificationType.ADVERTISER_REGISTRATION:
-        from app.services.advertiser_registrations import registration_for_notice
+    if notice.type_key == NotificationType.COMPANY_REGISTRATION:
+        from app.services.company_registrations import registration_for_notice
 
         registration = await registration_for_notice(session, notice, now)
         if registration is None:
             return False, "registration_inactive"
         return True, registration.email
+
+    if notice.type_key in _ACCOUNT_EMAIL_PATHS:
+        user = await session.get(User, notice.recipient_user_id)
+        if user is None or user.status not in {UserStatus.ACTIVE, UserStatus.INVITED}:
+            return False, "email_recipient_inactive"
+        return True, user.email
 
     if notice.type_key in REVIEW_TYPES or notice.type_key == NotificationType.ASSIGNMENT_OFFERED:
         return await _driver_business_email_allowed(session, notice)
@@ -119,37 +173,7 @@ async def _preference_allows_delivery(
         NotificationType.DRIVER_ONBOARDING_ACCESS_REQUESTED.value,
         NotificationType.DRIVER_ACCOUNT_SETUP_REQUESTED.value,
     }:
-        user = await session.get(User, notice.recipient_user_id)
-        from app.services.account_recovery import _recovery_eligible
-
-        password_reset_recipient = (
-            notice.type_key == NotificationType.PASSWORD_RESET_REQUESTED.value
-            and _recovery_eligible(user)
-        )
-        invite_recipient = (
-            notice.type_key == NotificationType.ADVERTISER_LOGIN_INVITE.value
-            and user is not None
-            and user.role == UserRole.ADVERTISER
-            and user.status == UserStatus.INVITED
-        )
-        onboarding_recipient = (
-            notice.type_key == NotificationType.DRIVER_ONBOARDING_ACCESS_REQUESTED.value
-            and user is not None
-            and user.role == UserRole.DRIVER.value
-            and user.status == UserStatus.INVITED.value
-        )
-        setup_recipient = (
-            notice.type_key == NotificationType.DRIVER_ACCOUNT_SETUP_REQUESTED.value
-            and user is not None
-            and user.role == UserRole.DRIVER.value
-            and user.status == UserStatus.INVITED.value
-        )
-        if not (
-            password_reset_recipient or invite_recipient or onboarding_recipient or setup_recipient
-        ):
-            return False, "email_recipient_inactive"
-        assert user is not None
-        return True, user.email
+        return await _login_email_allowed(session, notice)
     try:
         organization_id = UUID(str(notice.payload["advertiser_organization_id"]))
     except (KeyError, TypeError, ValueError):
@@ -315,24 +339,33 @@ async def process_email_notification(  # noqa: C901
                 )
             else:
                 raise ValueError("password_reset_public_url_missing")
-        elif notice.type_key == NotificationType.ADVERTISER_REGISTRATION:
-            from app.services.advertiser_registrations import (
+        elif notice.type_key == NotificationType.COMPANY_REGISTRATION:
+            from app.services.company_registrations import (
                 registration_for_notice,
                 registration_token_for_delivery,
             )
 
             async with sessionmaker() as session:
                 registration = await registration_for_notice(session, notice, now)
+                has_account = (
+                    registration is not None
+                    and await get_user_by_email(session, registration.email) is not None
+                )
             if registration is None:
                 raise ValueError("registration_inactive")
             try:
                 registration_token = registration_token_for_delivery(registration, settings)
             except RuntimeError:
                 raise ValueError("registration_evidence_mismatch") from None
-            runtime_payload["action_url"] = _fragment_token_url(
-                public_action_url(settings, "/register/password"),
-                registration_token,
-                setting="public_origin",
+            runtime_payload["has_account"] = has_account
+            runtime_payload["action_url"] = (
+                public_action_url(settings, "/login")
+                if has_account
+                else _fragment_token_url(
+                    public_action_url(settings, "/register/password"),
+                    registration_token,
+                    setting="public_origin",
+                )
             )
         elif notice.type_key == NotificationType.DRIVER_ONBOARDING_ACCESS_REQUESTED.value:
             try:
@@ -417,6 +450,14 @@ async def process_email_notification(  # noqa: C901
             else:
                 # A bare token is unusable and must never be sent in its place.
                 runtime_payload["setup_action"] = None
+        elif notice.type_key in _ACCOUNT_EMAIL_PATHS:
+            async with sessionmaker() as session:
+                user = await session.get_one(User, notice.recipient_user_id)
+            # An applicant has no login yet; their application link still works.
+            if user.status == UserStatus.ACTIVE:
+                runtime_payload["action_url"] = public_action_url(
+                    settings, _ACCOUNT_EMAIL_PATHS[notice.type_key]
+                )
         else:
             from app.services.driver_review_notifications import REVIEW_TYPES, review_notice_context
             from app.services.notifications import notification_campaign_context

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { ninProblem } from "@web/lib/apply/application-rules";
+import { detailsCopy } from "@web/lib/apply/continuation";
 import { DRIVER_AGREEMENT_VERSION } from "@web/lib/driver-agreement";
 import { createDocumentUploads } from "@web/lib/files/document-upload";
 import { sendPersonPayee } from "../../apply/apply-data";
@@ -22,15 +23,33 @@ import { useUploadStates } from "./upload-states";
 const FILES = ["license", "photo"] as const;
 type FileKey = (typeof FILES)[number];
 
+/** The checked account, or why it can't be sent yet, as the website's form says it. */
+function checkedBankDetails({ bank_check_outcome: outcome, bank_check_receipt: receipt, ...details }: BankDetails) {
+  if (!receipt || !details.account_name) throw new Error("Check your bank account name first.");
+  if (outcome === "resolved" && !details.account_name_confirmed)
+    throw new Error("Confirm that the account name is yours.");
+  return { ...details, bank_check_receipt: receipt };
+}
+
 /**
  * The website's `app/apply/person-payee-form.tsx`: NIN, bank details, the two files and
- * the driver agreement, sent with the application token. The NIN and the bank details
+ * the driver agreement, sent with the application token. A fleet's driver is asked for
+ * no bank details: the fleet is paid for their jobs. The NIN and the bank details
  * live only in this form's memory: they are never written to the phone, a log or
  * navigation params, and they go when the form does (a send, leaving Apply, or a newer
  * link). `onSent` runs once the server has them; the journey then shows the next step. The request id and the uploads are kept across
  * retries of the same choices, exactly as on the website.
  */
-export function PersonPayeeForm({ accessToken, onSent }: { accessToken: string; onSent: () => void }) {
+export function PersonPayeeForm({
+  accessToken,
+  fleetName,
+  onSent,
+}: {
+  accessToken: string;
+  fleetName: string | null;
+  onSent: () => void;
+}) {
+  const copy = detailsCopy(fleetName);
   const { publicApi } = useApiClients();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string>();
@@ -79,10 +98,7 @@ export function PersonPayeeForm({ accessToken, onSent }: { accessToken: string; 
         const photo = chosen.files.photo;
         if (!license || !photo) throw new Error("Add your driving licence and a photo of you.");
         if (!agreed) throw new Error("Read and agree to the driver agreement.");
-        if (!details.bank_check_receipt || !details.account_name)
-          throw new Error("Check your bank account name first.");
-        if (details.bank_check_outcome === "resolved" && !details.account_name_confirmed)
-          throw new Error("Confirm that the account name is yours.");
+        const account = fleetName ? null : checkedBankDetails(details);
         const [licenseId, photoId] = await Promise.all([
           track(
             "license",
@@ -105,15 +121,12 @@ export function PersonPayeeForm({ accessToken, onSent }: { accessToken: string; 
           application_access_token: accessToken,
           client_request_id: submissionRequestId.current,
           nin,
-          account_name: details.account_name,
-          account_number: details.account_number,
-          bank_code: details.bank_code,
           driver_license_file_id: licenseId,
           driver_photo_file_id: photoId,
           agreement_version: DRIVER_AGREEMENT_VERSION,
           agreement_accepted: agreed,
-          bank_check_receipt: details.bank_check_receipt,
-          account_name_confirmed: details.account_name_confirmed,
+          account_name_confirmed: false,
+          ...account,
         });
         if (!isCurrent()) return;
         chosen.clear();
@@ -133,9 +146,9 @@ export function PersonPayeeForm({ accessToken, onSent }: { accessToken: string; 
 
   return (
     <Panel style={styles.panel}>
-      <AppText variant="h1">Your ID and bank details</AppText>
+      <AppText variant="h1">{copy.title}</AppText>
       <AppText variant="muted" style={styles.intro}>
-        Add your ID, bank details and two files. Read the agreement below. We keep your details private.
+        {copy.intro}
       </AppText>
       <View style={styles.form}>
         <Field
@@ -152,11 +165,9 @@ export function PersonPayeeForm({ accessToken, onSent }: { accessToken: string; 
           autoCorrect={false}
           importantForAutofill="no"
         />
-        <ApplicationBankDetails
-          accessToken={accessToken}
-          onDetails={onBankDetails}
-          onEdit={changed}
-        />
+        {fleetName ? null : (
+          <ApplicationBankDetails accessToken={accessToken} onDetails={onBankDetails} onEdit={changed} />
+        )}
         <FilePicker
           label="Driver's licence"
           types={DOCUMENT_PICKER_TYPES}

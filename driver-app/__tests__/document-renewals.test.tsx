@@ -37,7 +37,7 @@ const pick = pickDocument as jest.Mock;
 
 const documents = {
   person_payee: {
-    agreement_version: "1",
+    agreement_version: "2",
     agreement_accepted_at: "2026-10-12T12:00:00Z",
     status: "rejected",
     submission_id: "person",
@@ -71,6 +71,7 @@ function answerDocuments(...answers: unknown[]) {
 }
 beforeEach(() => {
   resetHooks();
+  fleetName = null;
   answerDocuments(documents);
   banks = [{ code: "058", name: "Guaranty Trust Bank" }];
   api.GET.mockImplementation(async (path: string) => {
@@ -95,6 +96,7 @@ afterAll(() => setTempFileSystem(null));
 
 const files = { deleteFile: jest.fn(), emptyFolder: jest.fn() };
 const onChanged = jest.fn();
+let fleetName: string | null;
 let setDriver: (id: string) => void = () => undefined;
 let navigate: (to: "PhoneCheck" | "back") => void = () => undefined;
 
@@ -105,7 +107,7 @@ function Host() {
   navigate = (to) => (to === "back" ? navigation.goBack() : navigation.navigate(to));
   return (
     <ScrollView>
-      <DocumentRenewals driverId={driverId} onChanged={onChanged} />
+      <DocumentRenewals driverId={driverId} fleetName={fleetName} onChanged={onChanged} />
     </ScrollView>
   );
 }
@@ -219,7 +221,7 @@ describe("Your documents (website document-renewals.tsx)", () => {
   ])("shows the bank status line for %o", async (stage, line) => {
     answerDocuments({
       person_payee: {
-        agreement_version: "1",
+        agreement_version: "2",
         agreement_accepted_at: "2026-10-12T12:00:00Z",
         documents: {},
         ...stage,
@@ -233,10 +235,55 @@ describe("Your documents (website document-renewals.tsx)", () => {
 
   it("leaves rejected bank details to the replacement message", async () => {
     banks = [];
-    answerDocuments({ person_payee: { ...documents.person_payee, replace_bank: true, documents: {} }, vehicles: [] });
+    answerDocuments({
+      person_payee: { ...documents.person_payee, reason_code: "bank_account_mismatch", replace_bank: true, documents: {} },
+      vehicles: [],
+    });
     await open();
     expect(await screen.findByText(/Bank details did not match/)).toBeTruthy();
     expect(screen.queryByText(/Bank account verified|checking your bank account/)).toBeNull();
+  });
+
+  const approved = {
+    ...documents.person_payee,
+    status: "approved",
+    reason_code: null,
+    documents: { driver_license: { status: "accepted" }, driver_photo: { status: "accepted" } },
+  };
+
+  it("says a fleet is paid, and asks its driver for no bank details", async () => {
+    fleetName = "Eko Cabs";
+    answerDocuments({ person_payee: approved, vehicles: [] });
+    await open();
+    expect(await screen.findByRole("header", { name: "Identity" })).toBeTruthy();
+    expect(screen.getByText("Paid to Eko Cabs. Ask them for your share.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Send for review" })).toBeNull();
+  });
+
+  it("asks a driver who left a fleet for bank details, with their papers kept", async () => {
+    banks = [];
+    answerDocuments({ person_payee: { ...approved, replace_bank: true }, vehicles: [] });
+    await open();
+    expect(await screen.findByText(/You're no longer in a fleet/)).toBeTruthy();
+    expect(sendButtons()).toHaveLength(1);
+    expect(screen.queryByLabelText(/^Replace/)).toBeNull();
+  });
+
+  it("takes the first papers of a car staff added", async () => {
+    const vehicle_id = "33333333-3333-4333-8333-333333333333";
+    answerDocuments({
+      person_payee: approved,
+      vehicles: [{ vehicle_id, plate_number: "ABC-123", status: "not_submitted" }],
+    });
+    await open();
+    expect(await screen.findByLabelText("Upload Car registration")).toBeTruthy();
+    for (const label of ["Car registration", "Insurance", "Car photo"]) await choose(label);
+    await fireEvent.press(sendButtons()[0]!);
+    await waitFor(() => expect(posts()).toHaveLength(1));
+    const [path, init] = posts()[0]!;
+    expect(path).toBe("/api/v1/driver/vehicles/{vehicle_id}/evidence-submissions");
+    expect(init.params.path.vehicle_id).toBe(vehicle_id);
+    expect(init.body).not.toHaveProperty("expected_submission_id");
   });
 
   it("handles loading failure and retry", async () => {
@@ -499,6 +546,7 @@ describe("the app's document rules", () => {
       {
         person_payee: {
           ...documents.person_payee,
+          reason_code: "bank_account_mismatch",
           replace_nin: true,
           replace_bank: true,
           documents: { driver_license: { status: "accepted" } },
@@ -559,10 +607,10 @@ describe("the app's document rules", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Read and agree to the driver agreement.");
     expect(api.POST).not.toHaveBeenCalled();
     await fireEvent.press(screen.getByRole("link", { name: "Read the full agreement" }));
-    expect(await screen.findByText("Terrax Media · Version 1")).toBeTruthy();
+    expect(await screen.findByText("Terrax Media · Version 2")).toBeTruthy();
     expect(screen.getByText(/GPS is tracked only while you are on a trip\. Start a trip/)).toBeTruthy();
     await fireEvent.press(screen.getByRole("link", { name: "Back" }));
-    await waitFor(() => expect(screen.queryByText("Terrax Media · Version 1")).toBeNull());
+    await waitFor(() => expect(screen.queryByText("Terrax Media · Version 2")).toBeNull());
     expect(openURL).not.toHaveBeenCalled();
     await fireEvent.press(screen.getByRole("checkbox", { name: "I agree" }));
     await fireEvent.press(screen.getByRole("button", { name: "Send for review" }));
@@ -571,7 +619,7 @@ describe("the app's document rules", () => {
         body: {
           client_request_id: expect.any(String),
           expected_submission_id: "person",
-          agreement_version: "1",
+          agreement_version: "2",
           agreement_accepted: true,
         },
       }),

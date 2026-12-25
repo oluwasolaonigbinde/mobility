@@ -160,6 +160,8 @@ const personSchema = z.object({
   intent: z.enum(["approve", "changes"]),
   kinds: z.string().max(200),
   name: z.string().max(200),
+  /** "none" for a driver whose fleet is paid: there is no account to match. */
+  bank: z.enum(["sent", "none"]),
 });
 
 type DocumentReviews = Record<string, components["schemas"]["DocumentReviewRead"]>;
@@ -219,7 +221,7 @@ export async function decidePersonAction(form: FormData): Promise<ActionResult> 
           decision: intent === "approve" ? "approved" : "rejected",
           reason_code: reasonCode,
           identity_match_confirmed: intent === "approve",
-          bank_account_match_confirmed: intent === "approve",
+          bank_account_match_confirmed: parsed.data.bank === "none" ? null : intent === "approve",
           documents_readable_confirmed: intent === "approve",
           document_reviews: reviews,
         },

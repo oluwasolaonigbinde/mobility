@@ -24,6 +24,7 @@ from app.models.driver_application import (
     DriverApplicationAccessToken,
     DriverApplicationStatus,
 )
+from app.models.fleet import Fleet
 from app.models.kyc import (
     DriverKycReviewDecision,
     DriverKycSubmission,
@@ -31,7 +32,7 @@ from app.models.kyc import (
     VehicleEvidenceSubmission,
 )
 from app.models.user import User, UserRole, UserStatus
-from app.models.vehicle import Vehicle
+from app.models.vehicle import Vehicle, VehicleStatus
 from app.schemas.driver_applications import DriverApplicationCreate
 from app.services.admin_authorization import require_active_admin
 from app.services.audit import create_audit_event
@@ -267,15 +268,17 @@ async def renew_driver_application_access(
 
 
 def _part_missing_clause(driver_profile_id: Any) -> ColumnElement[bool]:
-    """The driver has never sent their Details, or never sent a Car. Rejected,
-    expired and lapsed revisions count as sent."""
+    """The driver has never sent their Details, or never sent a Car they still have.
+    Rejected, expired and lapsed revisions count as sent; a retired car doesn't."""
     details = aliased(DriverKycSubmission)
     car = aliased(VehicleEvidenceSubmission)
     vehicle = aliased(Vehicle)
     return or_(
         ~exists().where(details.driver_profile_id == driver_profile_id),
         ~exists().where(
-            car.vehicle_id == vehicle.id, vehicle.driver_profile_id == driver_profile_id
+            car.vehicle_id == vehicle.id,
+            vehicle.driver_profile_id == driver_profile_id,
+            vehicle.status != VehicleStatus.INACTIVE.value,
         ),
     )
 
@@ -350,12 +353,17 @@ async def current_application_step(
 async def _details_correction(session: AsyncSession, submission: DriverKycSubmission) -> str | None:
     from app.services.document_reviews import document_outcomes
     from app.services.driver_review_notifications import REASONS, applicant_reason
+    from app.services.kyc import bank_details_missing
     from app.services.payout_rule_serialization import database_clock
 
     if submission.status == KycSubmissionStatus.PENDING_REVIEW.value:
         return None
     if submission.status == KycSubmissionStatus.EXPIRED.value:
         return REASONS["expired_evidence"]
+    if submission.status == KycSubmissionStatus.APPROVED.value:
+        profile = await session.get_one(DriverProfile, submission.driver_profile_id)
+        if bank_details_missing(submission.bank_account_version_id, profile):
+            return "You are no longer in a fleet, so we pay you. Send your bank details."
     decision = await session.scalar(
         select(DriverKycReviewDecision)
         .where(DriverKycReviewDecision.submission_id == submission.id)
@@ -383,7 +391,10 @@ async def _car_correction(session: AsyncSession, application: DriverApplication)
     latest: VehicleEvidenceSubmission | None = None
     for vehicle in await session.scalars(
         select(Vehicle)
-        .where(Vehicle.driver_profile_id == application.driver_profile_id)
+        .where(
+            Vehicle.driver_profile_id == application.driver_profile_id,
+            Vehicle.status != VehicleStatus.INACTIVE.value,
+        )
         .order_by(Vehicle.updated_at.desc(), Vehicle.id)
     ):
         approved, submission, _ = await _vehicle_approved(
@@ -410,11 +421,64 @@ async def continue_driver_application(session: AsyncSession, *, token: str, sett
         await session.get(DriverApplicationAccessToken, _access_token_id(token.strip())),
     )
     step, reason = await current_application_step(session, application)
+    fleet_name = await session.scalar(
+        select(Fleet.name)
+        .join(DriverProfile, DriverProfile.fleet_id == Fleet.id)
+        .where(DriverProfile.id == application.driver_profile_id)
+    )
     return {
         "step": step,
         "changes_reason": reason,
+        "fleet_name": fleet_name,
+        "can_leave_fleet": fleet_name is not None
+        and not await _details_sent(session, application.driver_profile_id),
         "expires_at": access.expires_at,
     }
+
+
+async def _details_sent(session: AsyncSession, driver_profile_id: UUID) -> bool:
+    return bool(
+        await session.scalar(
+            select(exists().where(DriverKycSubmission.driver_profile_id == driver_profile_id))
+        )
+    )
+
+
+async def leave_fleet_before_details(
+    session: AsyncSession, *, token: str, settings: Settings
+) -> None:
+    """The applicant doesn't drive for the fleet whose link was used with their email.
+    Once their details are sent, only staff change the fleet (D235)."""
+    application = await application_from_access_token(
+        session, token=token, settings=settings, lock=False
+    )
+    profile = await session.get_one(DriverProfile, application.driver_profile_id)
+    await _lock_users(session, {profile.user_id})
+    await application_from_access_token(session, token=token, settings=settings, lock=True)
+    profile = await session.get_one(
+        DriverProfile,
+        profile.id,
+        with_for_update=True,
+        populate_existing=True,
+    )
+    if profile.fleet_id is None:
+        return
+    if await _details_sent(session, profile.id):
+        raise AppError(
+            "APPLICATION_FLEET_FIXED",
+            "You have already sent your details. Contact Terrax Media to change your fleet.",
+            status_code=status.HTTP_409_CONFLICT,
+        )
+    fleet_id, profile.fleet_id = profile.fleet_id, None
+    await session.flush()
+    await create_audit_event(
+        session,
+        actor_user_id=profile.user_id,
+        action="driver.fleet_left",
+        entity_type="driver_profile",
+        entity_id=str(profile.id),
+        metadata={"from_fleet_id": str(fleet_id)},
+    )
 
 
 async def terminalize_driver_application(
@@ -496,6 +560,10 @@ async def submit_driver_application(
     existing-user path; no pre-existing graph is ever mutated.
     """
 
+    from app.services.fleets import fleet_for_joining
+
+    # Checked before the email, so a dead link answers the same for every address.
+    fleet = await fleet_for_joining(session, payload.fleet_code) if payload.fleet_code else None
     # Always mint a one-time public reference so existing-user and lost-race
     # responses have the same observable shape as a newly created application.
     # Only a successful new application persists its digest.
@@ -537,6 +605,7 @@ async def submit_driver_application(
         usual_areas=list(payload.usual_areas),
         country_code=payload.country_code,
         profile_metadata={},
+        fleet_id=fleet.id if fleet else None,
     )
     session.add(profile)
     await session.flush()

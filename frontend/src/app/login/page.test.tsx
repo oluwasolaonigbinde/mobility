@@ -55,7 +55,7 @@ describe("sign-in page", () => {
     expect(backdrop?.querySelector("a, button, input")).toBeNull();
   });
 
-  it("shows drivers and companies where to join", async () => {
+  it("shows drivers, companies and fleets where to join", async () => {
     await open();
     expect(screen.getByRole("link", { name: /start an application/i })).toHaveAttribute(
       "href",
@@ -64,6 +64,10 @@ describe("sign-in page", () => {
     expect(screen.getByRole("link", { name: /register your company/i })).toHaveAttribute(
       "href",
       "/register",
+    );
+    expect(screen.getByRole("link", { name: /register it/i })).toHaveAttribute(
+      "href",
+      "/register/fleet",
     );
   });
 

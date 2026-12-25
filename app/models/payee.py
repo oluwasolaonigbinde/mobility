@@ -24,6 +24,7 @@ from app.db.base import Base
 
 class PayeeType(StrEnum):
     DRIVER = "driver"
+    FLEET = "fleet"
 
 
 class Payee(Base):
@@ -31,7 +32,7 @@ class Payee(Base):
 
     __tablename__ = "payees"
     __table_args__ = (
-        CheckConstraint("payee_type = 'driver'", name="ck_payees_type"),
+        CheckConstraint("payee_type IN ('driver', 'fleet')", name="ck_payees_type"),
         UniqueConstraint(
             "tenant_id",
             "payee_type",
@@ -64,7 +65,7 @@ class PayeeVersion(Base):
     __tablename__ = "payee_versions"
     __table_args__ = (
         CheckConstraint("version > 0", name="ck_payee_versions_positive_version"),
-        CheckConstraint("payee_type = 'driver'", name="ck_payee_versions_type"),
+        CheckConstraint("payee_type IN ('driver', 'fleet')", name="ck_payee_versions_type"),
         UniqueConstraint("payee_id", "version", name="uq_payee_versions_payee_version"),
     )
 
@@ -88,7 +89,7 @@ class PayeeVersion(Base):
 
 
 class PayeeBankAccount(Base):
-    """Stable account identity. Pilot policy permits one account chain per payee."""
+    """Stable account identity: one account chain per payee."""
 
     __tablename__ = "payee_bank_accounts"
     __table_args__ = (UniqueConstraint("payee_id", name="uq_payee_bank_accounts_payee_id"),)

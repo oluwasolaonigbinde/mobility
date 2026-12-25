@@ -202,7 +202,7 @@ async def create_notification(
 ) -> Notification:
     """Persist one logical recipient/channel delivery in the caller's transaction.
 
-    Only an advertiser registration's email has no recipient user (REQ-406).
+    Only a company registration's email has no recipient user (REQ-406).
 
     `staff_department` marks a staff notice with the department it belongs to
     (or ALL_STAFF); it is rechecked whenever the notice is listed, counted or
@@ -641,6 +641,25 @@ async def create_driver_account_setup_notification(
         type_key=NotificationType.DRIVER_ACCOUNT_SETUP_REQUESTED,
         payload={"driver_account_setup_id": str(setup.id)},
         dedupe_key=f"driver_account_setup:v1:{setup.id}:transactional_email",
+        channel=NotificationChannel.TRANSACTIONAL_EMAIL,
+    )
+
+
+async def create_account_email(
+    session: AsyncSession,
+    *,
+    recipient_user_id: UUID,
+    type_key: NotificationType,
+    event_id: UUID,
+    facts: dict[str, Any] | None = None,
+) -> Notification:
+    """Tell a fleet owner or driver by email that their own account changed (D235)."""
+    return await create_notification(
+        session,
+        recipient_user_id=recipient_user_id,
+        type_key=type_key,
+        payload={"event_id": str(event_id), **(facts or {})},
+        dedupe_key=f"{type_key.value}:v1:{event_id}:transactional_email",
         channel=NotificationChannel.TRANSACTIONAL_EMAIL,
     )
 

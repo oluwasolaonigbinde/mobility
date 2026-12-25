@@ -26,6 +26,7 @@ const car = (extra: Record<string, string> = {}) =>
     plate_number: " kja-123 ",
     plate_country_code: "ng",
     year: "2018",
+    status: "active",
     ...extra,
   });
 
@@ -67,6 +68,13 @@ it.each([
 ])("asks for a usable car detail before writing (%o)", async (extra, error) => {
   expect(await addCarAction(car(extra))).toEqual({ error });
   expect(mocks.post).not.toHaveBeenCalled();
+});
+
+it("adds a car that waits for its papers, for a driver who applied", async () => {
+  expect(await addCarAction(car({ status: "pending" }))).toEqual({
+    done: "kja-123 added. The driver sends its papers in Profile.",
+  });
+  expect(mocks.post.mock.calls[0]![1].body.status).toBe("pending");
 });
 
 it("adds a 2010 car", async () => {

@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => ({
   status: "cancelled",
   jobStatus: "accepted",
   bankChecked: false,
+  fleet: null as string | null,
 }));
 vi.mock("@/lib/api/client", () => ({ createApiClient: () => ({ GET: mocks.get }) }));
 vi.mock("@/lib/auth/session", () => ({ getSessionToken: async () => "token" }));
@@ -21,6 +22,8 @@ vi.mock("./actions", () => ({
   artworkFileAction: vi.fn(),
   decideTripAction: vi.fn(),
   recordSpotCheckAction: vi.fn(),
+  decidePersonAction: vi.fn(),
+  revealEvidence: vi.fn(),
 }));
 vi.mock("../drivers/actions", () => ({ driverStatusAction: vi.fn() }));
 vi.mock("../../fraud/actions", () => ({ replyFraudDisputeAction: vi.fn() }));
@@ -115,6 +118,8 @@ beforeEach(() => {
           id: DRIVER,
           full_name: "Nneka Umeh",
           stage: "applied",
+          usual_areas: [],
+          fleet_name: mocks.fleet,
           created_at: "2026-11-02T09:00:00Z",
         },
       };
@@ -126,7 +131,7 @@ beforeEach(() => {
             status: "pending_review",
             submission_id: "s1",
             created_at: "2026-11-30T09:00:00Z",
-            bank_account_version_id: "b1",
+            bank_account_version_id: mocks.fleet ? null : "b1",
             bank_account_verified: mocks.bankChecked,
             document_file_ids: {},
           },
@@ -214,6 +219,15 @@ it("says a driver waits for Finance's bank check once, and offers no decision", 
   expect(screen.getByText("Approved")).toBeInTheDocument();
   expect(screen.queryByText("Person approved")).toBeNull();
   expect(screen.queryByText("Car approved")).toBeNull();
+});
+
+it("decides on a fleet's driver without a bank check, and names the fleet", async () => {
+  mocks.fleet = "Eko Cabs";
+  await driverReview();
+  mocks.fleet = null;
+  expect(screen.getByText("Eko Cabs")).toBeVisible();
+  expect(screen.queryByText(/bank check/i)).toBeNull();
+  expect(screen.getByRole("button", { name: "Approve" })).toBeVisible();
 });
 
 it("names the driver once on photo and trip reviews: the title links to the driver", async () => {

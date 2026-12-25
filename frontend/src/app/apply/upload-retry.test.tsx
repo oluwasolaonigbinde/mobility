@@ -10,7 +10,8 @@ vi.mock("@/lib/files/onboarding-upload", async (original) => ({
   uploadOnboardingFile: vi.fn(),
 }));
 
-vi.mock("@/components/driver/application-bank-details", () => ({
+vi.mock("@/components/driver/application-bank-details", async (original) => ({
+  ...(await original<object>()),
   ApplicationBankDetails: () => (
     <>
       <input name="bank_check_receipt" value="receipt" readOnly />
@@ -28,7 +29,11 @@ const cases = [
   {
     show: () =>
       render(
-        <UntilSent form={(sent) => <PersonPayeeForm accessToken="first-access" onSent={sent} />} />,
+        <UntilSent
+          form={(sent) => (
+            <PersonPayeeForm accessToken="first-access" fleetName={null} onSent={sent} />
+          )}
+        />,
       ),
     files: ["Driver's licence", "Photo of you"],
     field: "driver_license_file_id",

@@ -2,12 +2,14 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Request, Response
+from sqlalchemy.ext.asyncio import AsyncSession
 from starlette import status
 
+from app.adapters.banks import BankAdapter
 from app.adapters.crypto import EnvelopeCryptoProvider
 from app.api.v1.dependencies import (
-    AdvertiserRegistrationRateLimiterDependency,
     BankAdapterDependency,
+    CompanyRegistrationRateLimiterDependency,
     CurrentUserDependency,
     RateLimiterDependency,
     RegistrationRateLimiterDependency,
@@ -25,6 +27,7 @@ from app.core.rate_limit import (
     login_client_ip,
     registration_client_ip,
 )
+from app.models.company_registration import CompanyRegistrationKind
 from app.schemas.auth import (
     ChangePasswordRequest,
     LoginRequest,
@@ -34,7 +37,12 @@ from app.schemas.auth import (
     PasswordResetRequest,
     PasswordResetResponse,
 )
-from app.schemas.banks import AccountNameCheckCreate, AccountNameCheckRead, BankRead
+from app.schemas.banks import (
+    AccountNameCheckCreate,
+    AccountNameCheckRead,
+    BankAccountNumber,
+    BankRead,
+)
 from app.schemas.driver_applications import (
     DriverAccountSetupComplete,
     DriverApplicationCreate,
@@ -55,18 +63,14 @@ from app.schemas.driver_onboarding import (
     PersonPayeeSubmissionCreate,
     VehicleStageRead,
 )
-from app.schemas.organizations import AdvertiserRegistrationCreate
+from app.schemas.fleets import FleetNameRead
+from app.schemas.organizations import CompanyRegistrationCreate
 from app.services.account_recovery import (
     PASSWORD_RESET_RESPONSE,
     complete_password_reset,
     request_password_reset,
 )
 from app.services.advertiser_invites import complete_login_invite
-from app.services.advertiser_registrations import (
-    REGISTRATION_RESPONSE,
-    complete_advertiser_registration,
-    request_advertiser_registration,
-)
 from app.services.audit import create_audit_event
 from app.services.auth import (
     AuthCommandError,
@@ -78,18 +82,25 @@ from app.services.auth import (
     revoke_user_sessions,
 )
 from app.services.bank_capture import check_account_name
+from app.services.company_registrations import (
+    REGISTRATION_RESPONSE,
+    complete_company_registration,
+    request_company_registration,
+)
 from app.services.driver_account_setup import complete_driver_account_setup
 from app.services.driver_applications import (
     PUBLIC_APPLICATION_MESSAGE,
     application_from_access_token,
     continue_driver_application,
     issue_driver_application_access,
+    leave_fleet_before_details,
     renew_driver_application_access,
     submit_driver_application,
 )
 from app.services.driver_onboarding import (
     submit_application_person_payee,
 )
+from app.services.fleets import fleet_for_joining
 from app.services.stored_files import (
     confirm_application_driver_upload,
     create_application_driver_upload_intent,
@@ -116,6 +127,30 @@ async def continue_application(
     return ApplicationContinuationRead(**result)
 
 
+@router.get(
+    "/fleets/{join_code}", response_model=FleetNameRead, summary="Read a joining link's fleet"
+)
+async def read_joining_link(join_code: str, session: SessionDependency) -> FleetNameRead:
+    return FleetNameRead(name=(await fleet_for_joining(session, join_code)).name)
+
+
+@router.post(
+    "/driver-onboarding/leave-fleet",
+    response_model=ApplicationContinuationRead,
+    summary="Say you don't drive for this fleet",
+)
+async def leave_fleet(
+    payload: ApplicantFileUploadConfirm,
+    session: SessionDependency,
+    settings: SettingsDependency,
+) -> ApplicationContinuationRead:
+    token = payload.application_access_token.get_secret_value()
+    await leave_fleet_before_details(session, token=token, settings=settings)
+    result = await continue_driver_application(session, token=token, settings=settings)
+    await session.commit()
+    return ApplicationContinuationRead(**result)
+
+
 @router.get("/driver-onboarding/banks", response_model=list[BankRead])
 async def onboarding_banks(adapter: BankAdapterDependency) -> list[BankRead]:
     return [BankRead(code=bank.code, name=bank.name) for bank in await adapter.banks()]
@@ -130,16 +165,35 @@ async def onboarding_account_name(
     limiter: RegistrationRateLimiterDependency,
     request: Request,
 ) -> AccountNameCheckRead:
-    # Capability and local limiter failures never grant manual fallback.
     application = await application_from_access_token(
         session,
         token=payload.application_access_token.get_secret_value(),
         settings=settings,
         lock=False,
     )
-    decision = await limiter.reserve(
-        registration_client_ip(request, settings), f"bank-check:{application.id}"
+    return await limited_account_name_check(
+        payload,
+        user_id=application.user_id,
+        limit_key=f"bank-check:{application.id}",
+        settings=settings,
+        adapter=adapter,
+        limiter=limiter,
+        request=request,
     )
+
+
+async def limited_account_name_check(
+    payload: BankAccountNumber,
+    *,
+    user_id: UUID,
+    limit_key: str,
+    settings: Settings,
+    adapter: BankAdapter,
+    limiter: RegistrationRateLimiter,
+    request: Request,
+) -> AccountNameCheckRead:
+    # Capability and local limiter failures never grant manual fallback.
+    decision = await limiter.reserve(registration_client_ip(request, settings), limit_key)
     if not decision.storage_available or not decision.allowed:
         raise AppError(
             "BANK_CHECK_LIMITED",
@@ -147,14 +201,13 @@ async def onboarding_account_name(
             status_code=429 if decision.storage_available else 503,
             headers={"Retry-After": str(max(decision.retry_after_seconds, 1))},
         )
-    result = await check_account_name(
-        user_id=application.user_id,
+    return await check_account_name(
+        user_id=user_id,
         bank_code=payload.bank_code.get_secret_value(),
         account_number=payload.account_number.get_secret_value(),
         adapter=adapter,
         settings=settings,
     )
-    return result
 
 
 def _onboarding_crypto(settings: Settings) -> EnvelopeCryptoProvider:
@@ -316,16 +369,55 @@ async def advertiser_invite_complete(
     status_code=status.HTTP_202_ACCEPTED,
     summary="Register an advertiser company",
     description=(
-        "Email a link to finish registering. The answer is the same for every email address, "
-        "and no user or company exists until the link is used."
+        "Email a link to finish registering, or tell an address that has an account to sign in. "
+        "The answer is the same for every email address, and no user or company exists until the "
+        "link is used."
     ),
 )
 async def register_advertiser(
-    payload: AdvertiserRegistrationCreate,
+    payload: CompanyRegistrationCreate,
     session: SessionDependency,
     settings: SettingsDependency,
     request: Request,
-    limiter: AdvertiserRegistrationRateLimiterDependency,
+    limiter: CompanyRegistrationRateLimiterDependency,
+    background: BackgroundTasks,
+) -> PasswordResetResponse:
+    return await _register_company(
+        CompanyRegistrationKind.ADVERTISER, payload, session, settings, request, limiter, background
+    )
+
+
+@router.post(
+    "/register-fleet",
+    response_model=PasswordResetResponse,
+    status_code=status.HTTP_202_ACCEPTED,
+    summary="Register a fleet",
+    description=(
+        "Email a link to finish registering, or tell an address that has an account to sign in. "
+        "The answer is the same for every email address, and no user or fleet exists until the "
+        "link is used."
+    ),
+)
+async def register_fleet(
+    payload: CompanyRegistrationCreate,
+    session: SessionDependency,
+    settings: SettingsDependency,
+    request: Request,
+    limiter: CompanyRegistrationRateLimiterDependency,
+    background: BackgroundTasks,
+) -> PasswordResetResponse:
+    return await _register_company(
+        CompanyRegistrationKind.FLEET, payload, session, settings, request, limiter, background
+    )
+
+
+async def _register_company(
+    kind: CompanyRegistrationKind,
+    payload: CompanyRegistrationCreate,
+    session: AsyncSession,
+    settings: Settings,
+    request: Request,
+    limiter: RegistrationRateLimiter,
     background: BackgroundTasks,
 ) -> PasswordResetResponse:
     await reserve_registration(
@@ -334,10 +426,10 @@ async def register_advertiser(
         request=request,
         settings=settings,
         email=payload.email,
-        audit_action="advertiser.registration.rate_limited",
+        audit_action="company.registration.rate_limited",
         refusal="Too many registrations",
     )
-    await request_advertiser_registration(session, payload=payload, settings=settings)
+    await request_company_registration(session, kind=kind, payload=payload, settings=settings)
     # Every address leaves a queue hint, a dead one when nothing was kept. Sent after
     # the answer, so a slow queue cannot show which emails are known.
     hints = session.info.pop("outbox_jobs", set())
@@ -347,16 +439,16 @@ async def register_advertiser(
 
 
 @router.post(
-    "/advertiser-registration/complete",
+    "/company-registration/complete",
     response_model=PasswordResetResponse,
-    summary="Finish registering an advertiser company",
+    summary="Finish registering a company",
 )
-async def advertiser_registration_complete(
+async def company_registration_complete(
     payload: PasswordResetComplete,
     session: SessionDependency,
     settings: SettingsDependency,
 ) -> PasswordResetResponse:
-    await complete_advertiser_registration(
+    await complete_company_registration(
         session, token=payload.token, new_password=payload.new_password, settings=settings
     )
     await session.commit()

@@ -271,12 +271,12 @@ def test_exact_head_catalog_matches_pk_unique_check_and_geometry_metadata(monkey
             (
                 "ALTER TABLE users DROP CONSTRAINT ck_users_role",
                 "ALTER TABLE users ADD CONSTRAINT ck_users_role "
-                "CHECK (role IN ('admin', 'advertiser', 'driver', 'invalid'))",
+                "CHECK (role IN ('admin', 'advertiser', 'driver', 'fleet_owner', 'invalid'))",
             ),
             (
                 "ALTER TABLE users DROP CONSTRAINT ck_users_role",
                 "ALTER TABLE users ADD CONSTRAINT ck_users_role "
-                "CHECK (role IN ('admin', 'advertiser', 'driver'))",
+                "CHECK (role IN ('admin', 'advertiser', 'driver', 'fleet_owner'))",
             ),
         ),
         (

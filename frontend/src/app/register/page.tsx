@@ -16,12 +16,21 @@ export default function RegisterCompanyPage() {
           campaign.
         </p>
         <Panel className="mt-8 p-6">
-          <RegisterForm />
+          <RegisterForm kind="advertiser" />
         </Panel>
         <p className="text-muted mt-5 text-center text-sm">
           Already registered?{" "}
           <Link href="/login" className="text-amber hover:text-amber-soft transition-colors">
             Sign in
+          </Link>
+        </p>
+        <p className="text-muted mt-3 text-center text-sm">
+          Do you own a fleet?{" "}
+          <Link
+            href="/register/fleet"
+            className="text-amber hover:text-amber-soft transition-colors"
+          >
+            Register it here
           </Link>
         </p>
       </div>

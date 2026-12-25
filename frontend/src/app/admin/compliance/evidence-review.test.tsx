@@ -175,6 +175,24 @@ it("says the bank wait once", async () => {
   expect(screen.getAllByText(/bank check/i)).toHaveLength(1);
 });
 
+it("needs no bank details from a driver whose fleet is paid", async () => {
+  mocks.reveal.mockImplementation(async (input: { files: { kind: string }[] }) => ({
+    nin: { value: "12345678901" },
+    files: Object.fromEntries(input.files.map((file) => [file.kind, { url: file.kind }])),
+  }));
+  await show({ ...person, bankVersionId: null, bankChecked: false });
+  expect(screen.queryByRole("heading", { name: "Bank" })).toBeNull();
+  expect(screen.queryByText(/bank check/i)).toBeNull();
+  expect(button("Approve")).toBeEnabled();
+  fireEvent.click(button("Ask for changes"));
+  const dialog = within(screen.getByRole("dialog", { name: "Ask for changes" }));
+  expect(dialog.queryByRole("checkbox", { name: "Bank details" })).toBeNull();
+  fireEvent.click(dialog.getByRole("checkbox", { name: "NIN" }));
+  fireEvent.click(dialog.getByRole("button", { name: "Send to driver" }));
+  await waitFor(() => expect(mocks.person).toHaveBeenCalledOnce());
+  expect(mocks.person.mock.calls[0]![0].get("bank")).toBe("none");
+});
+
 it("locks Approve again when the browser can't draw a loaded image", async () => {
   await show(person);
   const image = document.querySelector('img[src="blob:driver_license"]')!;

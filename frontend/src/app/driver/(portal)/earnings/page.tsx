@@ -72,6 +72,11 @@ export default async function DriverEarningsPage() {
               <div className="px-5 pt-5 pb-4">
                 <h2 className="font-semibold">Payments</h2>
                 <p className="text-muted mt-1 text-sm">{PAY_DAY}</p>
+                {page.payNotes.map((note) => (
+                  <p key={note} className="text-muted mt-1 text-sm">
+                    {note}
+                  </p>
+                ))}
                 {page.payments.length ? null : <p className="mt-3 text-sm">No payments yet.</p>}
               </div>
               <ul className="divide-edge divide-y">

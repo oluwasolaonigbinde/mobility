@@ -17,7 +17,7 @@ import type { RootStackParamList } from "./types";
  * one; only its token is handed to the screen, in memory, and the link is forgotten.
  */
 
-export type AppLinkTarget = { screen: "Apply"; step?: "details" | "car" } | { screen: "AccountSetup" };
+export type AppLinkTarget = { screen: "Apply"; step?: "details" | "car"; fleet?: string } | { screen: "AccountSetup" };
 
 const KINDS: readonly { kind: EmailLinkKind; screen: AppLinkTarget["screen"] }[] = [
   { kind: APPLICATION_LINK, screen: "Apply" },
@@ -38,6 +38,9 @@ export function openAppLink(url: string, websiteBaseUrl: string): AppLinkTarget 
       handOverAccountSetupLink(token);
       return { screen };
     }
+    // A fleet's joining link carries no token: it starts a new application.
+    const fleet = token ? undefined : /[?&]fleet=([\w-]+)(?=$|[&#])/.exec(url)?.[1];
+    if (fleet) return { screen, fleet };
     handOverApplicationLink(token);
     // `?step=` is only ever a hint ("details" or "car"), never authority.
     const step = /[?&]step=(details|car)(?=$|[&#])/.exec(url.split("#", 1)[0] ?? "")?.[1] as
@@ -100,7 +103,7 @@ export function AppLinks({ navigation }: { navigation: NavigationContainerRefWit
     const routeNames = navigation.getRootState()?.routeNames ?? [];
     if (routeNames.includes(pending.screen)) {
       if (pending.screen === "Apply")
-        navigation.navigate("Apply", pending.step ? { step: pending.step } : undefined);
+        navigation.navigate("Apply", { step: pending.step, fleet: pending.fleet });
       else navigation.navigate("AccountSetup");
     } else forget(pending);
     setPending(null);

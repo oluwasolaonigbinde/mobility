@@ -34,10 +34,10 @@ from app.services.driver_applications import (
 from app.services.email_delivery import process_email_notification
 from app.services.payees import (
     VerifiedBankAccountDetails,
-    add_applicant_bank_account_version,
+    add_own_bank_account_version,
     verify_bank_account_version_for_payout,
 )
-from app.services.payout_selection import _payout_accounts
+from app.services.payout_selection import payout_accounts
 
 
 def _approval_payload(submission_id, request_id=None) -> dict[str, object]:
@@ -378,7 +378,7 @@ def test_applicant_capture_is_not_payout_authority(db_client, db_sessionmaker, s
                 select(Payee).where(Payee.subject_id == application.driver_profile_id)
             )
             assert payee is not None
-            assert await _payout_accounts(session, driver) == {}
+            assert await payout_accounts(session, driver) == {}
             from app.models.payee import PayeeBankAccountVersion
 
             first_version = await session.scalar(select(PayeeBankAccountVersion))
@@ -405,9 +405,9 @@ def test_applicant_capture_is_not_payout_authority(db_client, db_sessionmaker, s
                     actor_user_id=admin.id,
                 )
             assert verification_conflict.value.code == "BANK_ACCOUNT_PAYOUT_VERIFICATION_CONFLICT"
-            _, permitted = (await _payout_accounts(session, driver))[payee.subject_id]
+            _, permitted = (await payout_accounts(session, driver))[payee.subject_id]
             assert permitted.id == first_version.id
-            second_version = await add_applicant_bank_account_version(
+            second_version = await add_own_bank_account_version(
                 session,
                 payee_id=payee.id,
                 details=VerifiedBankAccountDetails(
@@ -420,7 +420,7 @@ def test_applicant_capture_is_not_payout_authority(db_client, db_sessionmaker, s
                 crypto=EnvelopeCryptoProvider(keys={1: bytes(range(32))}, active_key_version=1),
             )
             assert second_version.id != first_version.id
-            assert await _payout_accounts(session, driver) == {}
+            assert await payout_accounts(session, driver) == {}
 
     asyncio.run(exercise())
 

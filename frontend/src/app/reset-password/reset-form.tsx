@@ -13,6 +13,12 @@ import {
 
 const initialState: PasswordResetCompleteState = {};
 
+/** An expired or broken registration link: whoever it was for starts again. */
+export const REGISTER_AGAIN = [
+  { href: "/register", label: "Register your company again" },
+  { href: "/register/fleet", label: "Register your fleet again" },
+];
+
 /** What the emailed link is for: its action, its button and where a dead link leads. */
 const PURPOSES = {
   reset: {
@@ -24,10 +30,7 @@ const PURPOSES = {
   registration: {
     action: completeRegistrationAction,
     submit: "Set password",
-    whenDead: [
-      { href: "/register", label: "Register again" },
-      { href: "/login", label: "Already finished? Sign in" },
-    ],
+    whenDead: [...REGISTER_AGAIN, { href: "/login", label: "Already finished? Sign in" }],
   },
 };
 

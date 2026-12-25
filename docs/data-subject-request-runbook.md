@@ -69,7 +69,7 @@ as `subject_email`. The link's hash is left out on purpose.
 ```sql
 BEGIN READ ONLY;
 SELECT id, email, company_name, contact_name, phone, created_at, expires_at
-  FROM advertiser_registrations WHERE email = :'subject_email';
+  FROM company_registrations WHERE email = :'subject_email';
 COMMIT;
 ```
 

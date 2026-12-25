@@ -42,12 +42,12 @@ export interface DriverApplicationState {
   values?: TypedContact;
 }
 
-export type ContactInput = Record<ContactField, string> & { usual_areas: District[]; country_code: string };
+export type ContactInput = Record<ContactField, string> & { usual_areas: District[]; country_code: string; fleet_code?: string };
 
 /** The website's `submitDriverApplicationAction`. */
 export async function submitApplication(api: ApiClient, input: ContactInput): Promise<DriverApplicationState> {
   const values = () => typedContactValues((name) => input[name], input.usual_areas);
-  const parsed = parseApplication(input);
+  const parsed = parseApplication({ fleet_code: undefined, ...input });
   if (!parsed.success) return { fieldErrors: parsed.fieldErrors, values: values() };
   try {
     const { data } = await api.POST("/api/v1/auth/register-driver", { body: parsed.data });
@@ -115,6 +115,21 @@ export const checkAccountName = (
   body: { application_access_token: string; bank_code: string; account_number: string },
 ): Promise<BankCheck> =>
   call(() => api.POST("/api/v1/auth/driver-onboarding/account-name", { body })) as Promise<BankCheck>;
+
+/** "I don't drive for this fleet": before the details are sent, the applicant can say so. */
+export const leaveFleet = (api: ApiClient, token: string) =>
+  call(() => api.POST("/api/v1/auth/driver-onboarding/leave-fleet", { body: { application_access_token: token } }));
+
+/** The fleet a joining link belongs to, or the website's words for why it can't be used now. */
+export async function readJoiningFleet(api: ApiClient, code: string): Promise<{ name: string } | { problem: string }> {
+  try {
+    const { data } = await api.GET("/api/v1/auth/fleets/{join_code}", { params: { path: { join_code: code } } });
+    if (data) return { name: data.name };
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) return { problem: APPLICATION_COPY.joiningLinkDead };
+  }
+  return { problem: APPLICATION_COPY.joiningLinkUnread };
+}
 
 export const sendPersonPayee = (api: ApiClient, body: PersonPayeeBody) =>
   call(() => api.POST("/api/v1/auth/driver-onboarding/person-payee", { body }));

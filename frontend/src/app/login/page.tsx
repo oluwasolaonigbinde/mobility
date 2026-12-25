@@ -52,6 +52,15 @@ export default async function LoginPage({
             Register your company →
           </Link>
         </p>
+        <p className="text-muted mt-2 text-center text-sm">
+          Do you own a fleet?{" "}
+          <Link
+            href="/register/fleet"
+            className="text-amber hover:text-amber-soft transition-colors"
+          >
+            Register it →
+          </Link>
+        </p>
 
         <p className="micro text-faint mt-6 flex items-center gap-2">Terrax Media · Abuja</p>
       </div>

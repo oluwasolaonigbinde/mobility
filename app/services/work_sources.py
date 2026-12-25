@@ -9,7 +9,8 @@ the advertiser or another department, or on a cancelled or ended campaign, is
 in no source (REQ-346 round 2). A first application is in none until both its
 Details and its Car have been sent, nor once it is turned down (D229). Jobs to
 fit are the exception: their 72 hours run while production is blocked, so a
-blocked job is listed with its block (D233).
+blocked job is listed with its block (D233). Pay that only a bank account holds up is
+listed in To pay with that reason, so it is never unpaid without a word (D235).
 
 Oldest uses the time the record entered its waiting state where one is stored:
 people and bank checks the identity-and-bank submission's creation time; cars
@@ -21,6 +22,7 @@ the flag's detection time; quotes the request time; budget pauses the pause
 transition's time; campaigns in review their latest submission for review.
 """
 
+from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any
@@ -80,6 +82,8 @@ from app.services.campaign_lifecycle import campaign_status_expression
 from app.services.contacts import list_manual_driver_contact_tasks
 from app.services.disbursements import failed_payments_waiting
 from app.services.driver_applications import evidence_review_closed_clause
+from app.services.fleets import fleet_bank_check_waiting_clause, fleet_bank_sent_at
+from app.services.payees import own_accounts_still_owed
 
 D = StaffDepartment
 
@@ -185,12 +189,14 @@ def _person_submission_waiting(*, bank_checked: bool) -> ColumnElement[bool]:
         .correlate(DriverKycSubmission)
         .exists()
     )
+    # A fleet driver's papers have no account to check: their fleet is paid (D235).
+    ready = or_(DriverProfile.fleet_id.is_not(None), verified)
     waiting = (
         select(DriverKycSubmission.id)
         .where(
             DriverKycSubmission.id == _latest_kyc_submission_id(),
             DriverKycSubmission.status == KycSubmissionStatus.PENDING_REVIEW.value,
-            verified if bank_checked else ~verified,
+            ready if bank_checked else ~ready,
         )
         .correlate(DriverProfile)
         .exists()
@@ -205,14 +211,8 @@ def _person_submission_waiting(*, bank_checked: bool) -> ColumnElement[bool]:
 def person_review_ready_clause() -> ColumnElement[bool]:
     """Compliance's people (DriverProfile rows): the driver's latest
     identity-and-bank submission awaits review and Finance has checked its bank
-    account. Applicants and renewals of approved drivers alike."""
+    account, if it needs one. Applicants and renewals of approved drivers alike."""
     return _person_submission_waiting(bank_checked=True)
-
-
-def bank_check_waiting_clause() -> ColumnElement[bool]:
-    """Finance's bank checks (DriverProfile rows): the latest submission awaits
-    review and its bank account has no payout check yet."""
-    return _person_submission_waiting(bank_checked=False)
 
 
 def person_waiting_since() -> Any:
@@ -222,6 +222,24 @@ def person_waiting_since() -> Any:
         .correlate(DriverProfile)
         .scalar_subquery()
     )
+
+
+async def driver_bank_checks(
+    session: AsyncSession, *, driver_ids: Collection[UUID] | None = None
+) -> tuple[ColumnElement[bool], Any]:
+    """Finance's bank checks (DriverProfile rows) and since when: the latest submission
+    awaits review and its bank account has no payout check yet, or a fleet driver is
+    still owed pay of their own and their newest account is unchecked. `driver_ids`: when
+    only these drivers are asked about."""
+    waiting, since = _person_submission_waiting(bank_checked=False), person_waiting_since()
+    if own := await own_accounts_still_owed(session, driver_ids=driver_ids, unchecked=True):
+        waiting = or_(waiting, DriverProfile.id.in_(own))
+        since = case(
+            {driver_id: account.sent_at for driver_id, account in own.items()},
+            value=DriverProfile.id,
+            else_=since,
+        )
+    return waiting, since
 
 
 def _latest_vehicle_submission(column: Any) -> Any:
@@ -617,13 +635,16 @@ def driver_stage_expression() -> Any:
     """One stage per driver (DriverProfile joined to its User). The Overview's
     four pipeline stages are applied, approved, available and on_a_job, and
     each of them means the driver can work. `other` is an approved driver whose
-    login is suspended or disabled."""
+    fleet is not active, or whose login is suspended or disabled."""
+    from app.services.vehicle_onboarding import fleet_can_work_clause
+
     return case(
         (applying_clause(), "applied"),
         (DriverProfile.onboarding_status == "suspended", "suspended"),
         (DriverProfile.onboarding_status == "rejected", "not_approved"),
-        (needs_renewal_clause(), "needs_renewal"),
         (DriverProfile.onboarding_status != "active", "other"),
+        (~fleet_can_work_clause(), "other"),
+        (needs_renewal_clause(), "needs_renewal"),
         (User.status.not_in(("active", "invited")), "other"),
         (on_a_job_clause(), "on_a_job"),
         (User.status == "active", "available"),
@@ -927,7 +948,6 @@ def _sql_sources() -> dict[str, tuple[Any, ColumnElement[bool], Any]]:
         "changes": (count, changes_waiting_clause(), CampaignChangeRequest.created_at),
         "jobs_to_fit": (count, jobs_to_fit_clause(), CampaignAssignment.accepted_at),
         "jobs_to_start": (count, jobs_to_start_clause(), jobs_to_start_since()),
-        "bank_checks": (count, bank_check_waiting_clause(), person_waiting_since()),
         "quotes": (count, open_quote_request_clause(), CommercialQuoteRequest.requested_at),
         "corrections": (
             count,
@@ -998,6 +1018,18 @@ async def work_sources(
         values = (await session.execute(select(*columns))).one()._mapping
         for source_id in selected:
             results[source_id] = (int(values[f"{source_id}__n"]), values[f"{source_id}__o"])
+    if "bank_checks" in wanted:
+        checks = [
+            (await session.execute(select(func.count(), func.min(since)).where(waiting))).one()
+            for waiting, since in (
+                await driver_bank_checks(session),
+                (fleet_bank_check_waiting_clause(), fleet_bank_sent_at()),
+            )
+        ]
+        results["bank_checks"] = (
+            sum(count for count, _ in checks),
+            min((oldest for _, oldest in checks if oldest), default=None),
+        )
     if "to_pay" in wanted:
         from app.services.payout_operations import payable_driver_rows
 

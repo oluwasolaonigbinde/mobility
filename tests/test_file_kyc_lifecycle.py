@@ -65,7 +65,7 @@ async def _create_terminal_submission(
         document_file_ids={name: files[name] for name in ("driver_license", "driver_photo")},
         crypto=EnvelopeCryptoProvider(keys={1: bytes(range(32))}, active_key_version=1),
         settings=settings,
-        agreement_version="1",
+        agreement_version="2",
         agreement_accepted=True,
     )
     view.submission.status = KycSubmissionStatus.REJECTED
@@ -297,7 +297,7 @@ def test_shared_files_survive_old_rejected_version(
                 },
                 crypto=EnvelopeCryptoProvider(keys={1: bytes(range(32))}, active_key_version=1),
                 settings=settings,
-                agreement_version="1",
+                agreement_version="2",
                 agreement_accepted=True,
             )
             previous = pending.submission
@@ -1110,7 +1110,7 @@ def test_approved_person_with_an_old_expired_licence_is_never_purged(
                 },
                 crypto=EnvelopeCryptoProvider(keys={1: bytes(range(32))}, active_key_version=1),
                 settings=settings,
-                agreement_version="1",
+                agreement_version="2",
                 agreement_accepted=True,
             )
             view.submission.created_at = now - timedelta(days=400)

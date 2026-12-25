@@ -19,7 +19,7 @@ from app.models.payout import (
     PayoutCorrectionOrderStatus,
 )
 from app.schemas.campaigns import ensure_timezone_aware
-from app.schemas.disbursements import TransferWeekRead
+from app.schemas.disbursements import FleetName, Money, TransferWeekRead
 
 
 class DecimalStringMixin(BaseModel):
@@ -186,10 +186,19 @@ class DriverMoneyMixin(BaseModel):
 
 
 class DriverEarningsPartRead(DriverMoneyMixin):
-    """The part of a day's money that is in one state."""
+    """The part of a day's money that is in one state. The `fleet_` states are a fleet's
+    pay, where who owes or checks the bank details is the fleet and not the driver."""
 
     status: Literal[
-        "paid", "went_to_debt", "being_sent", "ready", "being_checked", "returned", "on_hold"
+        "paid",
+        "went_to_debt",
+        "fleet_went_to_debt",
+        "being_sent",
+        "ready",
+        "being_checked",
+        "returned",
+        "fleet_returned",
+        "on_hold",
     ]
     amount: Decimal
     paid_at: datetime | None
@@ -212,10 +221,20 @@ class DriverEarningsTotalsRead(DriverMoneyMixin):
     on_hold: Decimal
 
 
+class DriverOwedRead(DriverMoneyMixin):
+    """What one payee was overpaid. It comes off later pay to that payee only (D235)."""
+
+    paid_to: FleetName
+    amount: Decimal
+    currency: str
+
+
 class DriverPaymentRead(DriverMoneyMixin):
-    """One bank transfer to the driver, with its trips by the week they are paid for."""
+    """One bank transfer for the driver's jobs, with its trips by the week they are paid
+    for."""
 
     id: UUID
+    paid_to: FleetName
     status: Literal["being_sent", "paid", "returned"]
     amount: Decimal
     currency: str
@@ -240,6 +259,15 @@ class DriverEarningsDaysRead(BaseModel):
     totals: list[DriverEarningsTotalsRead]
     days: list[DriverEarningsDayRead]
     payments: list[DriverPaymentRead]
+    owed: list[DriverOwedRead]
+    payees: list[FleetName] = Field(
+        description="Everyone the driver's pay still to come, and from new jobs, goes to; "
+        "the driver, as null, comes last"
+    )
+    own_pay_waits: Literal["bank_details_checking", "bank_details_needed"] | None = Field(
+        description="Why pay to the driver themselves can't be sent yet, when it is their "
+        "bank account"
+    )
     area_days: list[DriverAreaDayRead]
     week_area_seconds: int = Field(description="Time in the area this Monday-to-Sunday week")
     full_week_seconds: int = Field(description="The time that earns the whole weekly amount")
@@ -273,6 +301,7 @@ class PayoutCalculationRead(DecimalStringMixin):
 class AdminPayoutCalculationRead(PayoutCalculationRead):
     trip_started_at: datetime
     campaign_name: str
+    deducted: Money = Field(description="What staff took off this trip's pay, all together")
 
 
 class PayoutCalculationListResponse(BaseModel):

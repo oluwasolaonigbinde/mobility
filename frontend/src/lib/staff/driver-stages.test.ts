@@ -24,7 +24,7 @@ it("words a driver's reasons once", () => {
     "Licence expired · Car waiting for review",
   );
   expect(workBlockNote([])).toBeNull();
-  expect(workBlockNote(["documents_not_approved"])).toBe("ID and bank checks incomplete");
+  expect(workBlockNote(["documents_not_approved"])).toBe("Checks incomplete");
 });
 
 it("names the stages the client approved", () => {
@@ -48,4 +48,10 @@ it("dates the Applied stop when given", () => {
 it("keeps a driver who has sent no details at Applied", () => {
   const stops = driverStops("applied", false, undefined, false);
   expect(stops.find((stop) => stop.state === "current")?.name).toBe("Applied");
+});
+
+it("has no bank step for a driver whose fleet is paid", () => {
+  const stops = driverStops("applied", null);
+  expect(stops.map((stop) => stop.name)).not.toContain("Bank check");
+  expect(stops.find((stop) => stop.state === "current")?.name).toBe("Approved");
 });

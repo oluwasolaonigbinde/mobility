@@ -32,7 +32,7 @@ beforeEach(() => {
 
 it("sends the four details with the visitor's address and gives one fixed answer", async () => {
   mocks.post.mockResolvedValue({ data: { message: "server words" } });
-  expect(await registerCompanyAction({}, form())).toEqual({
+  expect(await registerCompanyAction("advertiser", {}, form())).toEqual({
     sentTo: "ada@sunrise.example",
   });
   expect(mocks.client).toHaveBeenCalledWith("203.0.113.4");
@@ -41,8 +41,17 @@ it("sends the four details with the visitor's address and gives one fixed answer
   });
 });
 
+it("sends a fleet to its own route, with the same answer", async () => {
+  mocks.post.mockResolvedValue({ data: { message: "server words" } });
+  expect(await registerCompanyAction("fleet", {}, form())).toEqual({
+    sentTo: "ada@sunrise.example",
+  });
+  expect(mocks.post.mock.calls[0]![0]).toBe("/api/v1/auth/register-fleet");
+});
+
 it("asks for every missing detail and keeps what was typed", async () => {
   const state = await registerCompanyAction(
+    "advertiser",
     {},
     form({ company_name: " ", contact_name: "", email: "nope", phone: "" }),
   );
@@ -57,14 +66,14 @@ it("asks for every missing detail and keeps what was typed", async () => {
 });
 
 it.each(["12", "call me", "0803", "+234 803 call"])("refuses the phone %s", async (phone) => {
-  const state = await registerCompanyAction({}, form({ phone }));
+  const state = await registerCompanyAction("advertiser", {}, form({ phone }));
   expect(state.fieldErrors?.phone).toBe("Enter a phone number we can call");
   expect(mocks.post).not.toHaveBeenCalled();
 });
 
 it.each(["0803 123 4567", "+234 (0)803-123-4567"])("accepts the phone %s", async (phone) => {
   mocks.post.mockResolvedValue({ data: {} });
-  expect(await registerCompanyAction({}, form({ phone }))).toHaveProperty("sentTo");
+  expect(await registerCompanyAction("advertiser", {}, form({ phone }))).toHaveProperty("sentTo");
 });
 
 it.each([
@@ -81,13 +90,13 @@ it.each([
   ],
 ])("explains %s in plain words and keeps the form", async (code, status, words) => {
   mocks.post.mockRejectedValue(new ApiError(status, { code, message: "internal" }));
-  const state = await registerCompanyAction({}, form());
+  const state = await registerCompanyAction("advertiser", {}, form());
   expect(state.error).toBe(words);
   expect(state.values?.phone).toBe(typed.phone);
 });
 
 it("refuses a request that holds none of the form's fields", async () => {
-  const state = await registerCompanyAction({}, new FormData());
+  const state = await registerCompanyAction("advertiser", {}, new FormData());
   expect(Object.keys(state.fieldErrors ?? {})).toEqual([
     "company_name",
     "contact_name",

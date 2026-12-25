@@ -33,10 +33,21 @@ from app.services.trip_evidence import manifest_root
 
 AUDITED = {
     ("POST", "/api/v1/auth/advertiser-invite/complete"): "advertiser.login_invite.completed",
-    ("POST", "/api/v1/auth/register-advertiser"): "advertiser.registration.requested",
-    ("POST", "/api/v1/auth/advertiser-registration/complete"): (
-        "advertiser.registration.completed"
+    ("POST", "/api/v1/auth/register-advertiser"): "company.registration.requested",
+    ("POST", "/api/v1/auth/register-fleet"): "company.registration.requested",
+    ("POST", "/api/v1/auth/driver-onboarding/leave-fleet"): "driver.fleet_left",
+    ("POST", "/api/v1/fleet/bank-account"): "fleet.bank_account.captured",
+    ("POST", "/api/v1/fleet/join-code"): "fleet.join_code.replaced",
+    ("POST", "/api/v1/admin/fleets/{fleet_id}/bank-account/confirm"): (
+        "admin.fleet.bank_account_confirmed"
     ),
+    ("POST", "/api/v1/admin/fleets/{fleet_id}/bank-account/refuse"): (
+        "admin.fleet.bank_account_refused"
+    ),
+    ("POST", "/api/v1/admin/fleets/{fleet_id}/suspend"): "admin.fleet.suspended",
+    ("POST", "/api/v1/admin/fleets/{fleet_id}/restore"): "admin.fleet.restored",
+    ("POST", "/api/v1/admin/drivers/{driver_profile_id}/fleet"): "admin.driver.fleet_changed",
+    ("POST", "/api/v1/auth/company-registration/complete"): ("company.registration.completed"),
     (
         "POST",
         "/api/v1/admin/advertiser-organizations/{organization_id}/login-invite",
@@ -395,6 +406,10 @@ EXEMPT = {
         "bank details in the body, performs no database mutation and returns a short-lived "
         "signed capture receipt. It cannot approve a bank account or authorize payment; "
         "the separately submitted person/payee capture and staff review are audited."
+    ),
+    ("POST", "/api/v1/fleet/bank-account/name-check"): (
+        "D235: the same account-name lookup for a fleet's owner. It saves nothing; sending the "
+        "bank details and Finance's check of them are audited."
     ),
     ("POST", "/api/v1/advertiser/campaigns/{campaign_id}/change-preview"): (
         "Read-only campaign-change preview: the proposal stays in the request body, while the "

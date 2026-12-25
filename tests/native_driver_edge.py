@@ -21,6 +21,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 CADDY_IMAGE = "caddy:2.8-alpine"
 SAMPLE_ID = "3f2b8c1e-5d47-4a9b-8e21-7c6d5b4a3f10"
+SAMPLE_JOIN_CODE = "Zm9v_mFyLWJhei1xdXV4MQ"
 SMALL_BODY_LIMIT = 64 * 1024
 TRIP_END_BODY_LIMIT = 2 * 1024 * 1024
 TRIP_END_PATH = "/api/v1/driver/trips/{id}/end"
@@ -76,8 +77,10 @@ NATIVE_PAIRS: tuple[tuple[str, str], ...] = (
     ("POST", "/api/v1/driver/vehicles/{id}/evidence-submissions"),
     ("GET", "/api/v1/auth/driver-onboarding/banks"),
     ("POST", "/api/v1/auth/register-driver"),
+    ("GET", "/api/v1/auth/fleets/{join_code}"),
     ("POST", "/api/v1/auth/driver-onboarding-access/request"),
     ("POST", "/api/v1/auth/driver-onboarding/continue"),
+    ("POST", "/api/v1/auth/driver-onboarding/leave-fleet"),
     ("POST", "/api/v1/auth/driver-onboarding/vehicles"),
     ("POST", "/api/v1/auth/driver-onboarding/account-name"),
     ("POST", "/api/v1/auth/driver-onboarding/person-payee"),
@@ -96,6 +99,7 @@ NATIVE_PAIRS: tuple[tuple[str, str], ...] = (
 )
 
 _CADDY_ID = "[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}"
+_CADDY_JOIN_CODE = "[A-Za-z0-9_-]{22}"
 _CADDY_PAIR = re.compile(r'^\t\t\t(?:"\^\(\?:|\+ "\|)([A-Z]+) (/[^"]*)"$', re.MULTILINE)
 _DOC_PAIR = re.compile(r"^\| ([A-Z]+) \| `(/api/v1/[^`]+)` \|", re.MULTILINE)
 
@@ -105,7 +109,8 @@ def caddyfile_native_pairs(caddyfile: str) -> list[tuple[str, str]]:
     start = caddyfile.index("@native_api expression <<CEL")
     block = caddyfile[start : caddyfile.index("\n\tCEL\n", start)]
     return [
-        (method, path.replace(_CADDY_ID, "{id}")) for method, path in _CADDY_PAIR.findall(block)
+        (method, path.replace(_CADDY_ID, "{id}").replace(_CADDY_JOIN_CODE, "{join_code}"))
+        for method, path in _CADDY_PAIR.findall(block)
     ]
 
 
@@ -116,7 +121,7 @@ def architecture_native_pairs(architecture: str) -> list[tuple[str, str]]:
 
 
 def concrete(path: str) -> str:
-    return path.replace("{id}", SAMPLE_ID)
+    return path.replace("{id}", SAMPLE_ID).replace("{join_code}", SAMPLE_JOIN_CODE)
 
 
 # Stand-ins for the API and the website that run inside the same Caddy. Each

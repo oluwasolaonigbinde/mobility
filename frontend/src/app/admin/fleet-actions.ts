@@ -164,9 +164,10 @@ const createVehicleSchema = z.object({
     .trim()
     .max(40, "Keep the colour under 40 characters.")
     .transform((v) => (v === "" ? null : v)),
+  status: z.enum(["active", "pending"]),
 });
 
-/** Add a car to a driver. */
+/** Add a car to a driver: in use at once, or waiting for its papers. */
 export async function addCarAction(formData: FormData): Promise<ActionResult> {
   const parsed = createVehicleSchema.safeParse({
     user_id: formData.get("user_id"),
@@ -177,6 +178,7 @@ export async function addCarAction(formData: FormData): Promise<ActionResult> {
     model: formData.get("model") ?? "",
     year: formData.get("year") ?? "",
     color: formData.get("color") ?? "",
+    status: formData.get("status"),
   });
   if (!parsed.success)
     return {
@@ -195,7 +197,7 @@ export async function addCarAction(formData: FormData): Promise<ActionResult> {
       "/api/v1/admin/drivers/{user_id}/vehicles",
       {
         params: { path: { user_id } },
-        body: { ...vehicle, status: "active" },
+        body: vehicle,
       },
     );
   } catch (error) {
@@ -204,7 +206,12 @@ export async function addCarAction(formData: FormData): Promise<ActionResult> {
   }
   revalidatePath("/admin/drivers", "layout");
   revalidatePath("/admin/cars");
-  return { done: `${vehicle.plate_number} added` };
+  return {
+    done:
+      vehicle.status === "active"
+        ? `${vehicle.plate_number} added`
+        : `${vehicle.plate_number} added. The driver sends its papers in Profile.`,
+  };
 }
 
 const vehicleStatusSchema = z.object({

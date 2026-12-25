@@ -27,17 +27,21 @@ from app.schemas.drivers import (
     DriverWorkBlock,
     PaintingProgressRead,
 )
+from app.schemas.fleets import DriverFleetChange
 from app.services.admin_authorization import require_active_admin
 from app.services.audit import create_audit_event
 from app.services.driver_paintings import PaintingProgress, painting_progress, record_painting
 from app.services.drivers import (
     driver_row_context,
+    fleet_names,
     get_driver_profile_with_user,
     get_required_driver_profile_with_user_by_user_id,
     list_driver_profiles,
+    single_driver_facts,
     update_current_driver_profile,
     update_driver_profile,
 )
+from app.services.fleet_changes import change_driver_fleet
 from app.services.vehicle_onboarding import driver_work_blocks
 
 router = APIRouter(tags=["Drivers"])
@@ -51,6 +55,7 @@ async def own_driver_profile_response(
         user,
         work_blocks=await driver_work_blocks(session, driver_profile_id=profile.id),
         painting=(await painting_progress(session, [profile.id]))[profile.id],
+        fleet_name=(await fleet_names(session, [profile.id])).get(profile.id),
     )
 
 
@@ -60,6 +65,7 @@ def driver_profile_response(
     *,
     work_blocks: list[DriverWorkBlock],
     painting: PaintingProgress,
+    fleet_name: str | None,
 ) -> DriverProfileRead:
     return DriverProfileRead(
         id=profile.id,
@@ -75,6 +81,7 @@ def driver_profile_response(
         updated_at=profile.updated_at,
         work_blocks=work_blocks,
         painting=PaintingProgressRead.model_validate(painting),
+        fleet_name=fleet_name,
     )
 
 
@@ -94,11 +101,13 @@ async def admin_driver_profile_responses(
                 user,
                 work_blocks=context[profile.id].pop("work_blocks"),
                 painting=context[profile.id].pop("painting"),
+                fleet_name=context[profile.id].pop("fleet_name"),
             ).model_dump(),
             metadata=profile.profile_metadata,
             login_status=UserStatus(user.status),
             waiting_since=waiting_since,
             **context[profile.id],
+            **(await single_driver_facts(session, profile.id) if single else {}),
         )
         for profile, user, waiting_since in rows
     ]
@@ -304,6 +313,29 @@ async def admin_update_driver_profile(
         },
     )
     await session.commit()
+    return await admin_driver_profile_response(session, profile, user)
+
+
+@router.post(
+    "/admin/drivers/{driver_profile_id}/fleet",
+    response_model=AdminDriverProfileRead,
+    summary="Move a driver to another fleet or to none",
+)
+async def admin_change_driver_fleet(
+    driver_profile_id: UUID,
+    payload: DriverFleetChange,
+    current_user: Annotated[User, staff(Capability.DRIVERS_MANAGE)],
+    session: SessionDependency,
+) -> AdminDriverProfileRead:
+    profile, user = await change_driver_fleet(
+        session,
+        driver_profile_id=driver_profile_id,
+        fleet_id=payload.fleet_id,
+        reason=payload.reason,
+        actor_user_id=current_user.id,
+    )
+    await session.commit()
+    await session.refresh(profile)
     return await admin_driver_profile_response(session, profile, user)
 
 

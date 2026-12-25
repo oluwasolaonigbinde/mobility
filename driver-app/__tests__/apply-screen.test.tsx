@@ -2,9 +2,10 @@ jest.mock("../src/runtime/hooks", () => jest.requireActual("./helpers/screen-hoo
 jest.mock("../src/screens/apply/ApplicationForms", () => {
   const { Text } = jest.requireActual<typeof import("react-native")>("react-native");
   return {
-    DriverApplicationForms: ({ between }: { between?: React.ReactNode }) => (
+    DriverApplicationForms: ({ fleet, between }: { fleet?: { name: string; onLeave: () => void }; between?: React.ReactNode }) => (
       <>
         <Text>Apply form</Text>
+        {fleet ? <Text onPress={fleet.onLeave}>Joining {fleet.name}</Text> : null}
         {between}
       </>
     ),
@@ -14,8 +15,11 @@ jest.mock("../src/screens/apply/ApplicationForms", () => {
 jest.mock("../src/screens/apply/PersonPayeeForm", () => {
   const { Text } = jest.requireActual<typeof import("react-native")>("react-native");
   return {
-    PersonPayeeForm: ({ accessToken, onSent }: { accessToken: string; onSent: () => void }) => (
-      <Text onPress={onSent}>Details form {accessToken}</Text>
+    PersonPayeeForm: ({ accessToken, fleetName, onSent }: { accessToken: string; fleetName: string | null; onSent: () => void }) => (
+      <Text onPress={onSent}>
+        Details form {accessToken}
+        {fleetName ? ` for ${fleetName}` : ""}
+      </Text>
     ),
   };
 });
@@ -83,7 +87,7 @@ const continueAnswer = (answer: unknown) =>
   });
 
 const NO_WAITING_LIST =
-  "There is no waiting list. We accept you once your details, documents and car pass our checks. You are paid only once a campaign is running on your car. Paid every week, usually on Monday, for the week that ended on Sunday.";
+  "There is no waiting list. We accept you once your details, documents and car pass our checks. Pay starts only once a campaign is running on your car. Paid every week, usually on Monday, for the week that ended on Sunday.";
 
 describe("Apply page (website app/apply/page.tsx)", () => {
   it("shows the application journey with a sign-in link for existing drivers", async () => {
@@ -98,6 +102,68 @@ describe("Apply page (website app/apply/page.tsx)", () => {
     expect(screen.queryByText("Drive the city.")).toBeNull();
     await fireEvent.press(screen.getByRole("link", { name: "Already have a driver account? Sign in" }));
     expect(await screen.findByText("route:SignIn")).toBeTruthy();
+  });
+});
+
+describe("A fleet's joining link", () => {
+  const join = () => renderScreen(ApplyScreen, "Apply", { fleet: "c0de" });
+
+  it("names the fleet, and applying without it drops the code", async () => {
+    publicApi.GET.mockResolvedValue({ data: { name: "Eko Cabs" } });
+    await join();
+    await fireEvent.press(await screen.findByText("Joining Eko Cabs"));
+    expect(publicApi.GET).toHaveBeenCalledWith("/api/v1/auth/fleets/{join_code}", {
+      params: { path: { join_code: "c0de" } },
+    });
+    expect(await screen.findByText("Apply form")).toBeTruthy();
+    expect(screen.queryByText("Joining Eko Cabs")).toBeNull();
+  });
+
+  it.each([
+    [new ApiError(404, { code: "FLEET_LINK_INVALID", message: "raw" }), /This joining link doesn't work\. Check it with the fleet\./],
+    [new Error("offline"), /Try again in a few minutes/],
+  ])("shows no form for a link it can't use", async (error, words) => {
+    publicApi.GET.mockRejectedValue(error);
+    await join();
+    expect(await screen.findByRole("alert")).toHaveTextContent(words);
+    expect(screen.queryByText("Apply form")).toBeNull();
+    await fireEvent.press(screen.getByRole("link", { name: "Apply without a fleet" }));
+    expect(await screen.findByText("Apply form")).toBeTruthy();
+  });
+
+  it("says who is paid, and lets the applicant say they don't drive for the fleet", async () => {
+    const answers = [continuation({ fleet_name: "Eko Cabs", can_leave_fleet: true }), continuation()];
+    let refused = true;
+    publicApi.POST.mockImplementation(async (path: string) => {
+      if (path === CONTINUE) return { data: answers.shift() };
+      expect(path).toBe("/api/v1/auth/driver-onboarding/leave-fleet");
+      if (refused) {
+        refused = false;
+        throw new Error("offline");
+      }
+      return { data: {} };
+    });
+    await open();
+    await paste(linkFor("one-link"));
+    expect(await screen.findByText("Details form one-link for Eko Cabs")).toBeTruthy();
+    expect(screen.getByText("Paid to Eko Cabs. Ask them for your share.")).toBeTruthy();
+    const ask = () => fireEvent.press(screen.getByRole("button", { name: "I don’t drive for Eko Cabs" }));
+    const leave = async () => {
+      await ask();
+      await fireEvent.press(screen.getByRole("button", { name: "Apply on my own" }));
+    };
+    // A slip can be taken back before anything is sent.
+    await ask();
+    expect(screen.getByText("You don't drive for Eko Cabs?")).toBeTruthy();
+    expect(screen.getByText(/You'll be paid yourself/)).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Go back" }));
+    expect(screen.queryByText("You don't drive for Eko Cabs?")).toBeNull();
+    expect(publicApi.POST).toHaveBeenCalledTimes(1);
+    await leave();
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    await leave();
+    expect(await screen.findByText("Details form one-link")).toBeTruthy();
+    expect(screen.getByText("Paid to you.")).toBeTruthy();
   });
 });
 

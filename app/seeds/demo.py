@@ -1768,7 +1768,7 @@ async def _build_demo_graph(session: AsyncSession, settings: Settings) -> DemoGr
     )
 
     staff = await ensure_portal_people(session, graph=graph, settings=settings)
-    await ensure_golden_contributors(session, graph=graph, settings=settings)
+    await ensure_golden_contributors(session, graph=graph, staff=staff, settings=settings)
     from app.services.trip_processing import process_ended_trip
 
     for trip in graph.trips:

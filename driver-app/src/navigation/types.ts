@@ -35,10 +35,10 @@ export type RootStackParamList = {
   ResetPassword: undefined;
   /**
    * The website's /apply. `step` is its `?step=` (only ever "details" or "car", never
-   * authority). The application token is never a param: it reaches the screen in
+   * authority) and `fleet` the code of a fleet's joining link. The application token is never a param: it reaches the screen in
    * memory (`src/apply/application-link.ts`).
    */
-  Apply: { step?: string } | undefined;
+  Apply: { step?: string; fleet?: string } | undefined;
   /** The website's /driver-account-setup. Its token is never a param either. */
   AccountSetup: undefined;
   ChangePassword: undefined;

@@ -10,6 +10,7 @@ import { Field } from "@/components/ui/field";
 import { onboardingResponseJson, uploadDriverDocument } from "@/lib/files/onboarding-upload";
 import { useDocumentUploads } from "@/lib/files/use-document-uploads";
 import {
+  bankProblem,
   bankStatus,
   DOCUMENT_LABELS as labels,
   DOCUMENTS_LOAD_FAILED,
@@ -20,6 +21,7 @@ import {
   personRenewal,
   renewalDetails,
   renewalFileHint,
+  renewalWords,
   uploadingMessage,
   vehicleApprovalLine,
   vehiclePausedLine,
@@ -41,6 +43,7 @@ function RenewalForm({
   onSent: () => Promise<void>;
 }) {
   const { submissionId, vehicleId, kinds, replaceNin, replaceBank, needsAgreement } = target;
+  const words = renewalWords(target);
   const requestId = useRef(crypto.randomUUID());
   const uploads = useDocumentUploads();
   const generation = useRef(0);
@@ -145,13 +148,11 @@ function RenewalForm({
         </div>
       ) : null}
       {kinds.map((kind) => (
-        <UploadControl key={kind} kind={kind} disabled={busy} />
+        <UploadControl key={kind} kind={kind} words={words} disabled={busy} />
       ))}
       {needsAgreement ? <DriverAgreement /> : null}
       {kinds.length ? <p className="text-muted text-sm">{renewalFileHint(target)}</p> : null}
-      <p className="text-muted text-sm">
-        Terrax Media will review your changes. Your other documents and saved details stay on file.
-      </p>
+      <p className="text-muted text-sm">{words.next}</p>
       <Button type="submit" disabled={busy}>
         {busy ? uploadStatus || "Sending…" : "Send for review"}
       </Button>
@@ -164,17 +165,25 @@ function RenewalForm({
   );
 }
 
-function UploadControl({ kind, disabled }: { kind: string; disabled: boolean }) {
+function UploadControl({
+  kind,
+  words,
+  disabled,
+}: {
+  kind: string;
+  words: ReturnType<typeof renewalWords>;
+  disabled: boolean;
+}) {
   const [selected, setSelected] = useState(false);
   return (
     <label className="border-edge bg-raised focus-within:border-amber relative flex cursor-pointer items-center justify-between gap-3 rounded-lg border px-3 py-3 text-sm">
       <span>{labels[kind]}</span>
       <span className="text-amber shrink-0">
-        {selected ? "File selected · Change" : "Upload replacement"}
+        {selected ? "File selected · Change" : words.upload}
       </span>
       <input
         className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
-        aria-label={`Replace ${labels[kind]}`}
+        aria-label={`${words.label} ${labels[kind]}`}
         name={kind}
         type="file"
         accept="application/pdf,image/jpeg,image/png,image/webp"
@@ -201,11 +210,13 @@ function DocumentStatus({ documents }: { documents: Record<string, DocumentRevie
   );
 }
 
-export function DocumentRenewals({ driverId }: { driverId: string }) {
-  return <OwnedDocumentRenewals key={driverId} driverId={driverId} />;
+type Owner = { driverId: string; fleetName: string | null };
+
+export function DocumentRenewals(owner: Owner) {
+  return <OwnedDocumentRenewals key={owner.driverId} {...owner} />;
 }
 
-function OwnedDocumentRenewals({ driverId }: { driverId: string }) {
+function OwnedDocumentRenewals({ driverId, fleetName }: Owner) {
   const router = useRouter();
   const [documents, setDocuments] = useState<Documents>();
   const [error, setError] = useState("");
@@ -270,13 +281,14 @@ function OwnedDocumentRenewals({ driverId }: { driverId: string }) {
       </Panel>
     );
   const person = documents.person_payee;
-  const bankLine = bankStatus(person);
+  const bankLine = bankStatus(person, fleetName);
+  const bankAsk = bankProblem(person);
   const personTarget = personRenewal(person);
   return (
     <Panel className="p-5">
       <h2 className="font-medium">Your documents</h2>
       <section className="mt-4">
-        <h3 className="font-medium">Identity and bank details</h3>
+        <h3 className="font-medium">{fleetName ? "Identity" : "Identity and bank details"}</h3>
         {bankLine ? <p className="text-muted mt-2 text-sm">{bankLine}</p> : null}
         <DocumentStatus documents={person.documents ?? {}} />
         {person.purged_at ? (
@@ -290,11 +302,7 @@ function OwnedDocumentRenewals({ driverId }: { driverId: string }) {
             Terrax Media is reviewing your changes.
           </p>
         ) : null}
-        {person.replace_bank && !person.purged_at ? (
-          <p className="text-coral mt-3 text-sm">
-            Bank details did not match. Choose your bank and enter the corrected account details.
-          </p>
-        ) : null}
+        {bankAsk ? <p className="text-coral mt-3 text-sm">{bankAsk}</p> : null}
         {person.replace_nin && !person.purged_at ? (
           <p className="text-coral mt-3 text-sm">
             Identity details did not match. Enter your corrected NIN.

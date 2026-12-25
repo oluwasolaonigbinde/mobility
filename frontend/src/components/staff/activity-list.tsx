@@ -11,6 +11,7 @@ const ACTOR: Record<ActivityRow["actor"]["kind"], string> = {
   staff: "Staff",
   driver: "Driver",
   advertiser: "Advertiser",
+  fleet: "Fleet owner",
   // D38: what no person did, Cardvert did (the server names it so; this is the fallback).
   system: "Cardvert",
 };

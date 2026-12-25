@@ -19,6 +19,7 @@ from conftest import (
     create_test_user,
     fetch_user_by_email,
 )
+from payout_fixtures import sent_rows
 from sqlalchemy import select, update
 from test_campaign_assignments import PASSWORD
 from test_campaign_changes import _preview_and_confirm
@@ -70,7 +71,7 @@ from app.services.fraud_assessments import (
 from app.services.payees import (
     VerifiedBankAccountDetails,
     add_verified_bank_account_version,
-    create_pilot_payee,
+    create_driver_payee,
 )
 from app.services.route_replay import route_replay_config_fingerprint
 from app.services.trip_analytics import analytics_output_fingerprint
@@ -166,7 +167,7 @@ def _other_drivers_bank_version(maker) -> UUID:
 
     async def create() -> UUID:
         async with maker() as session:
-            payee, _ = await create_pilot_payee(
+            payee, _ = await create_driver_payee(
                 session, driver_profile_id=profile.id, actor_user_id=owner.id
             )
             version = await add_verified_bank_account_version(
@@ -969,8 +970,7 @@ def _pay(client, staff, driver, amount: str) -> dict:
     assert row["amount"] == amount, row
     body = {
         "request_id": str(uuid4()),
-        "driver_profile_ids": [str(driver.profile_id)],
-        "expected_total": amount,
+        "rows": sent_rows([row]),
         "currency": "NGN",
     }
     pay = "/api/v1/admin/payout-batches/pay"
@@ -978,7 +978,7 @@ def _pay(client, staff, driver, amount: str) -> dict:
     paid = client.post(pay, headers=staff["finance"], json=body)
     assert paid.status_code == 200, paid.text
     assert paid.json() == {
-        "driver_count": 1,
+        "transfer_count": 1,
         "total_amount": amount,
         "currency": "NGN",
         "queued": True,

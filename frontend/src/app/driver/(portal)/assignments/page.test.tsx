@@ -38,8 +38,12 @@ describe("DriverAssignmentsPage history availability", () => {
     expect(screen.queryByText("No jobs yet")).not.toBeInTheDocument();
   });
 
-  function mockJobs(items: unknown[]) {
+  function mockJobs(items: unknown[], work_blocks: string[] | Error = []) {
     mocks.get.mockImplementation(async (path?: string) => {
+      if (path === "/api/v1/driver/profile") {
+        if (work_blocks instanceof Error) throw work_blocks;
+        return { data: { work_blocks } };
+      }
       if (path === "/api/v1/driver/campaign-assignments/active")
         return { data: { assignment: null, photo_status: "ready" } };
       if (path === "/api/v1/driver/campaign-assignments") return { data: { items } };
@@ -83,6 +87,19 @@ describe("DriverAssignmentsPage history availability", () => {
     expect(
       screen.getByText("Job offers appear here once Terrax Media assigns your car."),
     ).toBeInTheDocument();
+  });
+
+  it("says when the driver's fleet isn't active, and never hides jobs over that read", async () => {
+    const note = /^Your fleet isn't active right now, so you can't take jobs or start trips\./;
+    const empty = "Job offers appear here once Terrax Media assigns your car.";
+    mockJobs([], ["fleet_not_active"]);
+    const first = render(await DriverAssignmentsPage({}));
+    expect(screen.getByText(note)).toBeVisible();
+    first.unmount();
+    mockJobs([], new Error("down"));
+    render(await DriverAssignmentsPage({}));
+    expect(screen.queryByText(note)).toBeNull();
+    expect(screen.getByText(empty)).toBeVisible();
   });
 
   it("passes the latest owned rejection reason through to the photo task", async () => {
@@ -286,6 +303,27 @@ describe("DriverAssignmentsPage history availability", () => {
     ).toBeVisible();
     expect(screen.queryByText("Full job terms")).not.toBeInTheDocument();
     expect(container.textContent).not.toMatch(/f{64}|r-1|z-1|MULTIPOLYGON|Technical reference/);
+  });
+
+  it("says who is paid for a job only when it's a fleet", async () => {
+    const terms = { payout: { formula_version: "payout_v5", weekly_amount_naira: "61500.00" } };
+    const job = (id: string, status: string, paid_to: string | null) => ({
+      id,
+      campaign_id: id,
+      status,
+      paid_to,
+      offered_at: "2026-09-01T09:00:00Z",
+      offer_terms: { currency: "NGN", ...terms },
+      campaign: { name: id },
+      vehicle: { plate_number: "ABC-127" },
+    });
+    mockJobs([job("own", "offered", null)]);
+    const own = render(await DriverAssignmentsPage({}));
+    expect(own.container).not.toHaveTextContent(/Paid to/);
+    own.unmount();
+    mockJobs([job("fleet", "offered", "Sunrise Cabs")]);
+    render(await DriverAssignmentsPage({}));
+    expect(screen.getByText("Paid to Sunrise Cabs. Ask them for your share.")).toBeVisible();
   });
 
   it("does not display an unset weekly amount as zero", async () => {

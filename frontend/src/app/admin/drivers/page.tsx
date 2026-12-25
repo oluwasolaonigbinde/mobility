@@ -16,6 +16,7 @@ import { NONE } from "@/lib/staff/none";
 import { hrefWith, offsetOf, searchOf } from "@/lib/staff/query";
 import { resendSetupLinkAction } from "./actions";
 import { areaNames } from "@/lib/driver/usual-areas";
+import { Fleets } from "./fleets";
 
 export const metadata: Metadata = { title: "Drivers" };
 
@@ -67,11 +68,11 @@ function appliedNote(driver: Driver, waiting: Waiting | undefined) {
   return day ? `Since ${day}` : null;
 }
 
-/** Why an approved driver can't take jobs ("other"): their login is off. */
+/** Why an approved driver can't take jobs ("other"): their login is off or their fleet isn't active. */
 function otherNote(driver: Driver) {
   if (driver.login_status === "suspended" || driver.login_status === "disabled")
     return "Login turned off";
-  return null;
+  return workBlockNote(driver.work_blocks);
 }
 
 /** What the status chip alone does not say. */
@@ -124,7 +125,12 @@ async function readWaiting(
 export default async function DriversPage({
   searchParams,
 }: {
-  searchParams: Promise<{ status?: string; q?: string; offset?: string }>;
+  searchParams: Promise<{
+    status?: string;
+    q?: string;
+    offset?: string;
+    fleets_offset?: string;
+  }>;
 }) {
   const access = await requireStaff();
   const params = await searchParams;
@@ -141,8 +147,19 @@ export default async function DriversPage({
   const waiting = page?.items.some((row) => shownStage(row) === "applied")
     ? await readWaiting(api, q)
     : undefined;
-  const href = (next: { offset?: number }) =>
-    hrefWith("/admin/drivers", { status: status?.id, q, offset: next.offset });
+  const fleetsOffset = offsetOf(params.fleets_offset);
+  const fleets = await api
+    .GET("/api/v1/admin/fleets", { params: { query: { limit: PAGE, offset: fleetsOffset } } })
+    .then(({ data }) => data)
+    .catch(adminValueFailure);
+  // Moving one list's page leaves the other where it was.
+  const href = (next: { offset?: number; fleets_offset?: number }) =>
+    hrefWith("/admin/drivers", {
+      status: status?.id,
+      q,
+      offset: next.offset ?? offset,
+      fleets_offset: next.fleets_offset ?? fleetsOffset,
+    });
   const canResend = access.can("drivers.manage");
 
   const columns: Column<Driver>[] = [
@@ -203,7 +220,7 @@ export default async function DriversPage({
             // Only an approved driver is waiting for a setup link; one whose approvals lapsed
             // first still needs it, to sign in and renew (D221).
             cell: (row: Driver) =>
-              (row.stage === "approved" || row.stage === "needs_renewal") &&
+              ["approved", "needs_renewal", "other"].includes(row.stage) &&
               row.application_id &&
               row.login_status === "invited" &&
               row.account_setup?.state !== "used" ? (
@@ -239,7 +256,7 @@ export default async function DriversPage({
       <TableToolbar
         label="Find drivers"
         q={q ?? ""}
-        searchLabel="Name, phone or email"
+        searchLabel="Name, phone, email or fleet"
         autoApply
         filters={[
           {
@@ -278,6 +295,13 @@ export default async function DriversPage({
           </>
         )}
       </section>
+      <Fleets
+        page={fleets}
+        limit={PAGE}
+        offset={fleetsOffset}
+        hrefFor={(next) => href({ fleets_offset: next })}
+        canChange={access.can("drivers.status")}
+      />
     </>
   );
 }

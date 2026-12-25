@@ -162,11 +162,7 @@ def test_a_flag_before_sending_rebuilds_the_transfer_without_that_trip_once(
     assert run_week(db, settings)["line_count"] == 1
     assert run_week(db, settings)["line_count"] == 0
     assert (  # Finance is not offered the held trip either.
-        in_session(
-            db,
-            lambda s: ready_total(s, [graph.profile.id], settings=settings, now=PAY_DAY),
-        )
-        == 0
+        in_session(db, lambda s: ready_total(s, [graph.profile.id]), now=PAY_DAY) == 0
     )
     assert send_due(db, settings, fake) == ["resolved"]
     [_, rebuilt] = lines(db)

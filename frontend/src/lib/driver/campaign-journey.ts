@@ -15,14 +15,16 @@ export interface DriverTrackerTrip {
   startedAt?: string;
 }
 
-/** The person (ID and bank) codes of a driver's work blocks (D221). */
+/** The person (ID, bank and fleet) codes of a driver's work blocks (D221). */
 export type PersonBlock = Extract<
   DriverWorkBlock,
   | "documents_in_review"
   | "documents_rejected"
   | "licence_expired"
   | "documents_expired"
+  | "bank_details_missing"
   | "documents_not_approved"
+  | "fleet_not_active"
 >;
 /** The car codes of a driver's or car's work blocks (D221). */
 export type CarBlock = Exclude<DriverWorkBlock, PersonBlock>;
@@ -131,10 +133,15 @@ function profileStep(source: DriverJourneyFacts["profile"]): DriverJourneyStep {
   };
 }
 
+const PERSON_BLOCK_NEXT: Partial<Record<PersonBlock, string>> = {
+  fleet_not_active: "You can't take jobs or start trips. Ask them about it.",
+  bank_details_missing: "You can't take jobs until we've checked them. Send them in Profile.",
+};
+
 function personPayeeStep(source: DriverJourneyFacts["personPayee"]): DriverJourneyStep {
   const base = {
     id: "person_payee" as const,
-    label: "Identity & bank details",
+    label: "Your details",
     href: "/driver/profile",
   };
   if (source.state === "unavailable")
@@ -142,7 +149,7 @@ function personPayeeStep(source: DriverJourneyFacts["personPayee"]): DriverJourn
       ...base,
       state: "degraded",
       title: "Review status unavailable",
-      detail: "Cardvert couldn't check your identity and bank details right now.",
+      detail: "Cardvert couldn't check your details right now.",
     };
   if (source.state === "absent")
     return {
@@ -155,7 +162,7 @@ function personPayeeStep(source: DriverJourneyFacts["personPayee"]): DriverJourn
     return {
       ...base,
       state: "complete",
-      title: "Identity and bank details approved",
+      title: "Your details are approved",
       detail: "Nothing more to do here.",
     };
   const title = DRIVER_WORK_BLOCK_WORDS[source.value];
@@ -166,7 +173,12 @@ function personPayeeStep(source: DriverJourneyFacts["personPayee"]): DriverJourn
       title,
       detail: "You can't take campaign work until they're approved.",
     };
-  return { ...base, state: "blocked", title, detail: "Renew in Profile." };
+  return {
+    ...base,
+    state: "blocked",
+    title,
+    detail: PERSON_BLOCK_NEXT[source.value] ?? "Renew in Profile.",
+  };
 }
 
 function vehicleStep(source: DriverJourneyFacts["vehicle"]): DriverJourneyStep {

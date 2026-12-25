@@ -14,7 +14,7 @@ export const DRIVER_STAGE_WORDS: Record<Stage, string> = {
   needs_renewal: "Needs renewal",
   suspended: "Suspended",
   not_approved: "Not approved",
-  // The server's "other": an approved driver whose login is suspended or disabled.
+  // The server's "other": an approved driver whose fleet isn't active, or whose login is off.
   other: "Can't take jobs",
 };
 
@@ -22,11 +22,13 @@ type WorkBlock = components["schemas"]["DriverProfileRead"]["work_blocks"][numbe
 
 /** Why a driver's approvals are not current, in staff words (D221). */
 export const WORK_BLOCK_WORDS: Record<WorkBlock, string> = {
+  fleet_not_active: "Fleet not active",
   licence_expired: "Licence expired",
   documents_expired: "Document expired",
   documents_in_review: "New documents waiting for review",
   documents_rejected: "New documents not accepted",
-  documents_not_approved: "ID and bank checks incomplete",
+  bank_details_missing: "Bank details missing",
+  documents_not_approved: "Checks incomplete",
   car_approval_expired: "Car approval expired",
   car_in_review: "Car waiting for review",
   car_rejected: "Car documents not accepted",
@@ -58,27 +60,28 @@ export const DRIVER_STAGES = [
 
 /**
  * A driver's step bar: each stage done, current or later.
- * `stage` is the server's driver stage; `bankChecked` says Finance has checked the account;
+ * `stage` is the server's driver stage; `bankChecked` says Finance has checked the account,
+ * and is null for a driver who sent none because their fleet is paid: no such step then;
  * `submitted` is false while the driver has not yet sent everything we ask for.
  */
 export function driverStops(
   stage: string,
-  bankChecked: boolean,
+  bankChecked: boolean | null,
   appliedNote?: string,
   submitted = true,
 ): Stop[] {
   const approved = ["approved", "available", "on_a_job", "needs_renewal", "other"].includes(stage);
   const done = [
     approved || submitted,
-    approved || bankChecked,
+    approved || bankChecked !== false,
     approved,
     stage === "available" || stage === "on_a_job",
     stage === "on_a_job",
   ];
   const current = done.findIndex((value) => !value);
-  return DRIVER_STAGES.map((name, index) => ({
+  return DRIVER_STAGES.map((name, index): Stop => ({
     name,
     state: done[index] ? "done" : index === current ? "current" : "later",
     ...(index === 0 && appliedNote ? { note: appliedNote } : {}),
-  }));
+  })).filter((stop) => bankChecked !== null || stop.name !== "Bank check");
 }

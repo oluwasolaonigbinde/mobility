@@ -7,7 +7,7 @@
  * written out literally, never computed from the formatters under test.
  *
  * Covers: unavailable, pending, held, cleared, released, paid, sent to a debt, returned
- * by the bank, reversed and voided, negative amounts, Lagos dates across midnight, server totals with a paginated
+ * by the bank, pay to a fleet, reversed and voided, negative amounts, Lagos dates across midnight, server totals with a paginated
  * ledger, and dispute submit, lost reply, reload and reply.
  */
 import type { components } from "@/lib/api/schema";
@@ -124,10 +124,29 @@ export const PARITY_EARNINGS_DAYS: S["DriverEarningsDaysRead"] = {
       parts: [],
       trip_ids: [],
     },
+    {
+      // A job done under a fleet: its money comes back to the fleet, not the driver.
+      day: "2026-09-28",
+      amount: "1000.00",
+      to_deduct: "0.00",
+      currency: "NGN",
+      parts: [
+        { status: "fleet_returned", amount: "700.00", paid_at: null },
+        { status: "fleet_went_to_debt", amount: "300.00", paid_at: null },
+      ],
+      trip_ids: [],
+    },
   ],
+  owed: [
+    { paid_to: null, amount: "200.00", currency: "NGN" },
+    { paid_to: "Sunrise Cabs", amount: "50.00", currency: "NGN" },
+  ],
+  payees: ["Sunrise Cabs", null],
+  own_pay_waits: null,
   payments: [
     {
       id: "00000000-0000-4000-8000-000000000101",
+      paid_to: null,
       status: "being_sent",
       amount: "1200.50",
       currency: "NGN",
@@ -144,6 +163,7 @@ export const PARITY_EARNINGS_DAYS: S["DriverEarningsDaysRead"] = {
     {
       // One transfer for two ended weeks: each week shows only its own share.
       id: "00000000-0000-4000-8000-000000000102",
+      paid_to: null,
       status: "paid",
       amount: "10400.00",
       currency: "NGN",
@@ -175,6 +195,7 @@ export const PARITY_EARNINGS_DAYS: S["DriverEarningsDaysRead"] = {
     },
     {
       id: "00000000-0000-4000-8000-000000000103",
+      paid_to: null,
       status: "returned",
       amount: "1800.00",
       currency: "NGN",
@@ -186,6 +207,30 @@ export const PARITY_EARNINGS_DAYS: S["DriverEarningsDaysRead"] = {
           amount: "1800.00",
           trips: [
             transferTrip("00000000-0000-4000-8000-0000000000a4", "2026-09-30", 3_240, "1800.00"),
+          ],
+        },
+      ],
+    },
+    {
+      id: "00000000-0000-4000-8000-000000000104",
+      paid_to: "Sunrise Cabs",
+      status: "returned",
+      amount: "700.00",
+      currency: "NGN",
+      paid_at: null,
+      returned_at: "2026-10-05T23:30:00Z",
+      weeks: [
+        {
+          week_start: "2026-09-28",
+          amount: "700.00",
+          trips: [
+            transferTrip(
+              "00000000-0000-4000-8000-0000000000a5",
+              "2026-09-28",
+              3_600,
+              "700.00",
+              "300.00",
+            ),
           ],
         },
       ],
@@ -202,7 +247,7 @@ export const PARITY_EARNINGS_DAYS: S["DriverEarningsDaysRead"] = {
   full_week_seconds: 144_000,
 };
 
-/** In page order. "Help" follows only money that needs the driver. */
+/** In page order. "Help" follows only money that is stuck. */
 export const PARITY_EARNINGS_TEXT = [
   "Earnings",
   "12 h 30 min of 40 hours this week",
@@ -213,9 +258,11 @@ export const PARITY_EARNINGS_TEXT = [
   "₦12,500.00",
   "On hold",
   "₦200.00",
-  "You still owe ₦200.00 from corrected pay. It comes off your next pay.",
+  "You still owe ₦200.00 from corrected pay. It comes off the next pay sent to you.",
+  "Sunrise Cabs was paid ₦50.00 too much for your jobs. It comes off their next pay for your jobs.",
   "Payments",
   "Paid every week, usually on Monday, for the week that ended on Sunday.",
+  "Pay for jobs you accept while in Sunrise Cabs goes to them. Ask them for your share. Pay for your other jobs comes to you.",
   "Being sent",
   "₦1,200.50",
   "1 trip",
@@ -224,6 +271,9 @@ export const PARITY_EARNINGS_TEXT = [
   "3 trips",
   "Returned by the bank 6 Oct",
   "₦1,800.00",
+  "1 trip",
+  "Payment to Sunrise Cabs returned by the bank 6 Oct",
+  "₦700.00",
   "1 trip",
   "Each day",
   "14 Oct 2026",
@@ -265,11 +315,16 @@ export const PARITY_EARNINGS_TEXT = [
   "Went to money you owed",
   "30 Sept 2026",
   "₦1,800.00",
-  "Returned by the bank – check your bank details",
+  "Returned by the bank – check your bank details or contact support",
   "Help",
   "29 Sept 2026",
   "₦0.00",
   "Nothing to pay",
+  "28 Sept 2026",
+  "₦1,000.00",
+  "₦700.00 · Returned by the bank – your fleet is checking its bank details",
+  "Help",
+  "₦300.00 · Went to money your fleet owed",
 ];
 
 /** The two-week payment, once its "3 trips" are opened. */

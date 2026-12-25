@@ -128,13 +128,16 @@ describe("Earnings page parity", () => {
         `/driver/earnings/trips/${trip.tripId}`,
       );
     }
-    expect(screen.getAllByRole("link", { name: "Help" })).toHaveLength(2);
+    expect(screen.getAllByRole("link", { name: "Help" })).toHaveLength(3);
   });
 
   it("shows the empty and unavailable states as the app does", async () => {
     answer({
       [DAYS]: {
         days: [],
+        owed: [],
+        payees: [null],
+        own_pay_waits: null,
         payments: [],
         totals: [],
         area_days: [],

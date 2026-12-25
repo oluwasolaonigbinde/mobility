@@ -45,6 +45,17 @@ describe("openAppLink", () => {
     expect(takeApplicationLink()).toEqual({ token: null, invalid: true });
   });
 
+  it("opens a fleet's joining link on Apply, without a token", () => {
+    expect(openAppLink(`${SITE}/apply?fleet=Zm9v_mFy-LWJhei1xdX`, SITE)).toEqual({
+      screen: "Apply",
+      fleet: "Zm9v_mFy-LWJhei1xdX",
+    });
+    expect(takeApplicationLink()).toBeNull();
+    // An application's own link is never read as a joining link.
+    expect(openAppLink(`${SITE}/apply?fleet=code#application_access_token=a`, SITE)).toEqual({ screen: "Apply" });
+    expect(takeApplicationLink()).toEqual({ token: "a", invalid: false });
+  });
+
   it("ignores every other address, the reset-password link above all", () => {
     for (const url of [
       `${SITE}/reset-password#token=reset-token`,

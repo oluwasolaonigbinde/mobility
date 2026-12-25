@@ -39,7 +39,7 @@ let openURL: jest.SpyInstance;
 beforeEach(() => {
   resetHooks();
   api.GET.mockResolvedValue({ data: { user: { id: "driver-1", full_name: "Ada Driver" } } });
-  earnings.mockReset().mockResolvedValue({ state: "ready", data: { totals: [], days: [], payments: [] } });
+  earnings.mockReset().mockResolvedValue({ state: "ready", data: { totals: [], days: [], owed: [], payees: [null], own_pay_waits: null, payments: [] } });
   journey.mockReset().mockResolvedValue(ready);
   phone.mockReset().mockResolvedValue(PHONE_READY);
   openURL = jest.spyOn(Linking, "openURL").mockResolvedValue(undefined);
@@ -169,7 +169,7 @@ it("welcomes a waiting driver with only confirmed completed steps", async () => 
   expect(screen.getByRole("header", { name: "No job yet." })).toBeTruthy();
   expect(screen.getByText("You’re all set. We’ll message you when a job is ready.")).toBeTruthy();
   expect(screen.getByText("Your driver account is active")).toBeTruthy();
-  expect(screen.getByText("Your identity and bank details are approved")).toBeTruthy();
+  expect(screen.getByText("Your details are approved")).toBeTruthy();
   expect(screen.getByText("Your car is approved")).toBeTruthy();
   await fireEvent.press(screen.getByRole("link", { name: "See jobs" }));
   expect(await screen.findByText("route:Portal/Jobs")).toBeTruthy();
@@ -233,6 +233,25 @@ it("shows only the blocking next step", async () => {
   expect(screen.queryByText("Getting ready to drive")).toBeNull();
 });
 
+it("says the fleet isn't active, and points to Jobs instead of Profile", async () => {
+  const fleetNote = "Your fleet isn't active right now, so you can't take jobs or start trips. Ask them about it.";
+  journey.mockResolvedValue({
+    ...ready,
+    activationAssignment: null,
+    trackerAssignment: null,
+    fleetNote,
+    journey: {
+      canStart: false,
+      steps: [{ state: "current", id: "person_payee", title: "Your fleet isn't active right now", href: "/driver/profile" }],
+    },
+  });
+  await open();
+  expect(screen.getByText(fleetNote)).toBeTruthy();
+  expect(screen.queryByRole("link", { name: "Your fleet isn't active right now" })).toBeNull();
+  await fireEvent.press(screen.getByRole("link", { name: "See jobs" }));
+  expect(await screen.findByText("route:Portal/Jobs")).toBeTruthy();
+});
+
 it("sends installation photos to the job's photo section on the website", async () => {
   journey.mockResolvedValue({ ...ready, journey: { canStart: false, steps: [] }, photoStatus: "installation_required" });
   await open();
@@ -260,7 +279,7 @@ it.each([
   expect(screen.getByRole("header", { name: heading })).toBeTruthy();
   expect(screen.queryByText(/make today count/i)).toBeNull();
   // Only a driver with no job is told when pay starts.
-  expect(screen.queryAllByText("You are paid only once a campaign is running on your car.")).toHaveLength(
+  expect(screen.queryAllByText("Pay starts only once a campaign is running on your car.")).toHaveLength(
     heading === "No job yet." ? 1 : 0,
   );
 });
@@ -278,7 +297,7 @@ const payment = (over: object) => ({ id: "p1", status: "paid", amount: "50000.00
 it("shows the last payment and when money comes, without payment-operation copy", async () => {
   earnings.mockResolvedValue({
     state: "ready",
-    data: { totals: [], days: [], payments: [payment({ paid_at: "2026-09-09T01:00:00Z" })] },
+    data: { totals: [], days: [], owed: [], payees: [null], own_pay_waits: null, payments: [payment({ paid_at: "2026-09-09T01:00:00Z" })] },
   });
   await open();
   expect(screen.getByText("₦50,000.00 · Paid 9 Sept")).toBeTruthy();
@@ -291,8 +310,8 @@ it("leads with the last payment when today's amount is zero", async () => {
     state: "ready",
     data: {
       totals: [],
-      days: [{ day: watDay(new Date()), amount: "0.00", currency: "NGN", lines: [], tripIds: [], toCome: 0, toDeduct: 0 }],
-      payments: [payment({ status: "being_sent" })],
+      days: [{ day: watDay(new Date()), amount: "0.00", currency: "NGN", lines: [], tripIds: [], toCome: 0 }],
+      owed: [], payees: [null], own_pay_waits: null, payments: [payment({ status: "being_sent" })],
     },
   });
   await open();
@@ -315,7 +334,7 @@ it.each(["Being checked", "On hold – contact support", "Being sent"])(
   async (status) => {
     earnings.mockResolvedValue({
       state: "ready",
-      data: { totals: [], days: [{ day: watDay(new Date()), amount: "7143.00", currency: "NGN", lines: [{ text: status, tone: "plain" }], tripIds: [], toCome: 0, toDeduct: 0 }], payments: [] },
+      data: { totals: [], days: [{ day: watDay(new Date()), amount: "7143.00", currency: "NGN", lines: [{ text: status, tone: "plain" }], tripIds: [], toCome: 0 }], owed: [], payees: [null], own_pay_waits: null, payments: [] },
     });
     await open();
     expect(screen.getByText("Today ₦7,143.00")).toBeTruthy();
@@ -326,7 +345,7 @@ it.each(["Being checked", "On hold – contact support", "Being sent"])(
 it("hides today's earnings on disconnect and shows them again only after a fresh read (stage 4)", async () => {
   earnings.mockResolvedValue({
     state: "ready",
-    data: { totals: [], days: [{ day: watDay(new Date()), amount: "7143.00", currency: "NGN", lines: [{ text: "Being checked", tone: "plain" }], tripIds: [], toCome: 0, toDeduct: 0 }], payments: [] },
+    data: { totals: [], days: [{ day: watDay(new Date()), amount: "7143.00", currency: "NGN", lines: [{ text: "Being checked", tone: "plain" }], tripIds: [], toCome: 0 }], owed: [], payees: [null], own_pay_waits: null, payments: [] },
   });
   await open();
   expect(screen.getByText("Today ₦7,143.00")).toBeTruthy();
@@ -346,7 +365,7 @@ it("adds this week's earnings under today's", async () => {
     state: "ready",
     data: {
       totals: [{ currency: "NGN", today: "7143.00", this_week: "21429.00", total: "90000.00", on_hold: "0.00" }],
-      days: [{ day: watDay(new Date()), amount: "7143.00", currency: "NGN", lines: [{ text: "Being checked", tone: "plain" }], tripIds: [], toCome: 0, toDeduct: 0 }], payments: [],
+      days: [{ day: watDay(new Date()), amount: "7143.00", currency: "NGN", lines: [{ text: "Being checked", tone: "plain" }], tripIds: [], toCome: 0 }], owed: [], payees: [null], own_pay_waits: null, payments: [],
     },
   });
   await open();
@@ -359,15 +378,21 @@ it("leads with pay from earlier weeks, then the last payment and money owed", as
     state: "ready",
     data: {
       totals: [],
-      days: [{ day: "2026-09-01", amount: "38100.00", currency: "NGN", lines: [], tripIds: [], toCome: 38100, toDeduct: 12200 }],
-      payments: [payment({ status: "returned", returned_at: "2026-09-09T01:00:00Z" })],
+      days: [{ day: "2026-09-01", amount: "38100.00", currency: "NGN", lines: [], tripIds: [], toCome: 38100 }],
+      owed: [
+        { paid_to: null, amount: "12200.00", currency: "NGN" },
+        { paid_to: "Sunrise Cabs", amount: "300.00", currency: "NGN" },
+      ],
+      payees: ["Sunrise Cabs", null], own_pay_waits: null, payments: [payment({ status: "returned", returned_at: "2026-09-09T01:00:00Z" })],
     },
   });
   await open();
-  expect(screen.getAllByText(/₦/).map((line) => line.props.children)).toEqual([
+  expect(screen.getAllByText(/₦|your share/).map((line) => line.props.children)).toEqual([
     "₦38,100.00 from earlier weeks, not paid yet",
     "₦50,000.00 · Returned by the bank 9 Sept",
-    "You still owe ₦12,200.00 from corrected pay. It comes off your next pay.",
+    "You still owe ₦12,200.00 from corrected pay. It comes off the next pay sent to you.",
+    "Sunrise Cabs was paid ₦300.00 too much for your jobs. It comes off their next pay for your jobs.",
+    "Pay for jobs you accept while in Sunrise Cabs goes to them. Ask them for your share. Pay for your other jobs comes to you.",
   ]);
 });
 
@@ -376,7 +401,7 @@ it.each([{ state: "unavailable" }, { state: "auth" }])("withholds money when its
   await open();
   expect(screen.getByRole("alert")).toHaveTextContent(/Today’s earnings unavailable/);
   expect(screen.queryByText(/Today ₦/)).toBeNull();
-  earnings.mockResolvedValue({ state: "ready", data: { totals: [], days: [], payments: [] } });
+  earnings.mockResolvedValue({ state: "ready", data: { totals: [], days: [], owed: [], payees: [null], own_pay_waits: null, payments: [] } });
   await fireEvent.press(screen.getByRole("button", { name: "Reconnect and try again →" }));
   expect(await screen.findByText("No earnings yet")).toBeTruthy();
 });

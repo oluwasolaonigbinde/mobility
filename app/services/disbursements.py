@@ -1,7 +1,8 @@
 """Sending driver pay: queueing transfers, the provider claim and its final check,
 provider evidence, and Finance's Pay.
 
-One line is one transfer to one driver (D231); `payout_selection` decides what is in it.
+One line is one transfer for one driver's jobs, to one payee (D231, D235);
+`payout_selection` decides what is in it.
 """
 
 import hashlib
@@ -64,6 +65,7 @@ from app.models.payout import (
 )
 from app.models.trip_analytics import FraudFlag
 from app.models.user import User
+from app.schemas.disbursements import PayRow
 from app.services.admin_authorization import require_active_admin
 from app.services.audit import create_audit_event
 from app.services.fraud_assessments import CurrentFraudAssessment, load_current_assessments
@@ -217,8 +219,8 @@ async def queue_driver_payments(
     provider_name: str,
     lagos_week_start: date | None = None,
 ) -> list[PayoutBatchLine]:
-    """Take what each driver owes back out of this pay, then freeze and queue one
-    transfer per driver with the rest. A batch with nothing left to send is not saved.
+    """Take what each payee owes back out of this pay, then freeze and queue one
+    transfer per `DriverPay` with the rest. A batch with nothing left to send is not saved.
     Callers hold the locks of `lock_ready_driver_pay`; the batch names who approved it."""
     lines: list[PayoutBatchLine] = []
     parts: list[PayoutLineEntry] = []
@@ -241,6 +243,7 @@ async def queue_driver_payments(
                         request_id=batch.id,
                         actor_user_id=batch.approved_by_user_id,
                         automatic_run_id=batch.automatic_run_id,
+                        request_sha256=batch.request_sha256,
                     )
                 )
         sent = [(part.entry.id, part.cash) for part in paid if part.cash > 0]
@@ -251,6 +254,7 @@ async def queue_driver_payments(
             batch_id=batch.id,
             driver_profile_id=pay.driver_profile_id,
             lagos_week_start=lagos_week_start,
+            payee_id=pay.payee_version.payee_id,
             payee_version_id=pay.payee_version.id,
             bank_account_version_id=pay.account_version.id,
             amount=sum((amount for _, amount in sent), ZERO),
@@ -474,7 +478,7 @@ async def _final_payout_authority(
         )
     if line.id not in payments.attempted and await _bank_account_replaced(session, line=line):
         raise _error(
-            "PAYOUT_BANK_ACCOUNT_REPLACED", "The driver has a newer bank account than the payment"
+            "PAYOUT_BANK_ACCOUNT_REPLACED", "There is a newer bank account than the payment's"
         )
     config_state = _final_gate_config_state(settings)
     return {
@@ -930,7 +934,7 @@ async def _alert_refused_payment(
     """Tell Finance the payment ended: one "Couldn't be sent" alert per pay run and
     provider message, so many payments refused for one cause make one row. The automatic
     run makes one batch per driver, so its alert is keyed by the run; a staff Pay is
-    keyed by its batch and names the driver when it paid one."""
+    keyed by its batch and names the driver when it made one payment."""
     from app.services.automatic_payouts import raise_alert
 
     batch = payments.batches[line.batch_id]
@@ -1747,46 +1751,53 @@ async def failed_payments_waiting(session: AsyncSession) -> dict[UUID, Decimal]:
     return owed
 
 
+def _pay_request_sha256(rows: Sequence[PayRow], *, currency: str, actor_user_id: UUID) -> str:
+    return _fingerprint(
+        {
+            "person": str(actor_user_id),
+            "currency": currency,
+            "rows": sorted(
+                [
+                    str(row.driver_profile_id),
+                    str(row.payee_id),
+                    str(row.bank_account_version_id),
+                    f"{row.amount:.2f}",
+                ]
+                for row in rows
+            ),
+        }
+    )
+
+
 async def _pay_replay(
-    session: AsyncSession,
-    *,
-    request_id: UUID,
-    driver_profile_ids: tuple[UUID, ...],
-    expected_total: Decimal,
-    currency: str,
-    actor_user_id: UUID,
+    session: AsyncSession, *, request_id: UUID, request_sha256: str, currency: str
 ) -> dict | None:
-    """The first result of an earlier Pay with this request id, or None. The
-    same request is the same person, drivers, currency and confirmed total;
-    anything else reusing the id is refused."""
-    batch = await session.get(PayoutBatch, request_id)
-    lines = list(
-        await session.scalars(select(PayoutBatchLine).where(PayoutBatchLine.batch_id == request_id))
-    )
-    offsets = list(
-        await session.scalars(
-            select(PayoutRecoveryOffset).where(PayoutRecoveryOffset.request_id == request_id)
-        )
-    )
-    if batch is None and not offsets:
+    """The first result of an earlier Pay with this request id, or None. Anything but the
+    same person, rows and currency reusing the id is refused."""
+    recorded = {
+        *await session.scalars(
+            select(PayoutBatch.request_sha256).where(PayoutBatch.id == request_id)
+        ),
+        # Pay that all went to a debt has no batch.
+        *await session.scalars(
+            select(PayoutRecoveryOffset.request_sha256).where(
+                PayoutRecoveryOffset.request_id == request_id
+            )
+        ),
+    }
+    if not recorded:
         return None
-    result = _pay_result(lines, currency=batch.currency if batch else offsets[0].currency)
-    owners = {offset.actor_user_id for offset in offsets}
-    if batch is not None:
-        owners.add(batch.created_by_user_id)
-    if (
-        owners != {actor_user_id}
-        or {row.driver_profile_id for row in (*lines, *offsets)} != set(driver_profile_ids)
-        or result["currency"] != currency
-        or result["total_amount"] != expected_total
-    ):
+    if recorded != {request_sha256}:
         raise _error("PAYOUT_REQUEST_REUSED", "This payment reference cannot be reused")
-    return result
+    lines = await session.scalars(
+        select(PayoutBatchLine).where(PayoutBatchLine.batch_id == request_id)
+    )
+    return _pay_result(lines.all(), currency=currency)
 
 
 def _pay_result(lines: Sequence[PayoutBatchLine], *, currency: str) -> dict:
     return {
-        "driver_count": len(lines),
+        "transfer_count": len(lines),
         "total_amount": sum((line.amount for line in lines), ZERO),
         "currency": currency,
         "queued": bool(lines),
@@ -1797,51 +1808,56 @@ async def pay_drivers(
     session: AsyncSession,
     *,
     request_id: UUID,
-    driver_profile_ids: tuple[UUID, ...],
-    expected_total: Decimal,
+    rows: Sequence[PayRow],
     currency: str,
     actor_user_id: UUID,
     adapter: DisbursementAdapter,
 ) -> dict:
-    """Send each driver all they can be sent now, one transfer each, approved and
-    queued in one transaction (D183, D231). The total must equal what the person
-    confirmed; any refusal leaves nothing saved. An exact replay of the request id
-    returns the first result before any other check."""
+    """Send each chosen To pay row in one transfer, approved and queued in one transaction
+    (D183, D231, D235). Every row must still be what the person confirmed: its payee, its
+    account and its amount. Any refusal leaves nothing saved. An exact replay of the
+    request id returns the first result before any other check."""
     currency = currency.strip().upper()
+    request_sha256 = _pay_request_sha256(rows, currency=currency, actor_user_id=actor_user_id)
 
     async def replay() -> dict | None:
         return await _pay_replay(
-            session,
-            request_id=request_id,
-            driver_profile_ids=driver_profile_ids,
-            expected_total=expected_total,
-            currency=currency,
-            actor_user_id=actor_user_id,
+            session, request_id=request_id, request_sha256=request_sha256, currency=currency
         )
 
     if (first := await replay()) is not None:
         return first
-    if not driver_profile_ids or len(set(driver_profile_ids)) != len(driver_profile_ids):
+    chosen = {(row.driver_profile_id, row.payee_id): row for row in rows}
+    if not rows or len(chosen) != len(rows):
         raise _error(
-            "PAYOUT_DRIVERS_INVALID",
-            "Select one or more different drivers",
+            "PAYOUT_ROWS_INVALID",
+            "Select one or more different payments",
             http_status=status.HTTP_422_UNPROCESSABLE_CONTENT,
         )
     capabilities = _submission_capabilities(adapter)
     for capability in (Capability.PAYOUTS_APPROVE, Capability.PAYOUTS_PREPARE):
         await require_active_admin(session, actor_user_id, capability=capability)
-    await lock_driver_fraud_scopes(session, driver_profile_ids)
+    driver_ids = {row.driver_profile_id for row in rows}
+    await lock_driver_fraud_scopes(session, driver_ids)
     # The same request may have finished while this one waited.
     if (first := await replay()) is not None:
         return first
     now = clock.now()
-    pays = [
-        pay
+    ready = {
+        (pay.driver_profile_id, pay.payee_version.payee_id): pay
         for pay in await lock_ready_driver_pay(
-            session, driver_profile_ids, now=now, settings=get_settings()
+            session, driver_ids, now=now, settings=get_settings()
         )
         if pay.currency == currency
-    ]
+    }
+    pays = [ready[key] for key in chosen if key in ready]
+    if {
+        (pay.driver_profile_id, pay.payee_version.payee_id, pay.account_version.id, pay.amount)
+        for pay in pays
+    } != {(*key, row.bank_account_version_id, row.amount) for key, row in chosen.items()}:
+        raise _error(
+            "PAYOUT_AMOUNT_CHANGED", "The amount to pay changed. The list is up to date again."
+        )
     batch = PayoutBatch(
         id=request_id,
         status=PayoutBatchStatus.RESERVED.value,
@@ -1849,6 +1865,7 @@ async def pay_drivers(
         created_by_user_id=actor_user_id,
         approved_by_user_id=actor_user_id,
         approved_at=now,
+        request_sha256=request_sha256,
     )
     try:
         lines = await queue_driver_payments(
@@ -1858,13 +1875,6 @@ async def pay_drivers(
         if integrity_constraint_name(exc) != "payout_batches_pkey":
             raise
         raise _error("PAYOUT_REQUEST_REUSED", "This payment reference cannot be reused") from exc
-    result = _pay_result(lines, currency=currency)
-    if {pay.driver_profile_id for pay in pays} != set(driver_profile_ids) or (
-        result["total_amount"] != expected_total
-    ):
-        raise _error(
-            "PAYOUT_AMOUNT_CHANGED", "The amount to pay changed. The list is up to date again."
-        )
     if lines:
         await create_audit_event(
             session,
@@ -1873,9 +1883,9 @@ async def pay_drivers(
             entity_type="payout_batch",
             entity_id=str(batch.id),
             metadata={
-                "driver_count": len(lines),
+                "transfer_count": len(lines),
                 "total_amount": f"{batch.total_amount:.2f}",
                 "currency": currency,
             },
         )
-    return result
+    return _pay_result(lines, currency=currency)

@@ -6,6 +6,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.core.districts import District, UsualAreas
 from app.models.driver import DriverOnboardingStatus
+from app.models.fleet import FleetStatus
 from app.models.user import UserStatus
 
 
@@ -76,12 +77,14 @@ class DriverProfileSelfUpdate(_UsualAreasUpdate):
 
 
 # D221: why a driver's approvals are not current (empty when they are). At most
-# one ID-and-bank code and one car code; codes only, never dates or documents.
+# one person code (fleet, or ID and bank) and one car code; codes only, never dates or documents.
 DriverWorkBlock = Literal[
+    "fleet_not_active",
     "documents_in_review",
     "documents_rejected",
     "licence_expired",
     "documents_expired",
+    "bank_details_missing",
     "documents_not_approved",
     "car_in_review",
     "car_approval_expired",
@@ -124,6 +127,8 @@ class DriverProfileRead(BaseModel):
     updated_at: datetime
     work_blocks: list[DriverWorkBlock]
     painting: PaintingProgressRead
+    # The fleet paid for jobs accepted from now on; null when the driver is (D235).
+    fleet_name: str | None
 
 
 DriverStage = Literal[
@@ -156,6 +161,29 @@ class DriverCurrentJobRead(BaseModel):
     started_at: datetime | None
 
 
+class DriverFleetRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    name: str
+    status: FleetStatus
+    contact_name: str
+    contact_email: str
+    contact_phone: str | None
+    # An active fleet still has approved drivers waiting to be made active.
+    restore_unfinished: bool
+
+
+class DriverOwnAccountRead(BaseModel):
+    """A fleet driver's own account, while pay from their earlier jobs is still owed."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    payee_id: UUID
+    bank_account_version_id: UUID
+    checked: bool
+
+
 class AdminDriverProfileRead(DriverProfileRead):
     metadata: dict[str, Any] = Field(default_factory=dict)
     login_status: UserStatus
@@ -165,6 +193,9 @@ class AdminDriverProfileRead(DriverProfileRead):
     waiting_since: datetime | None = None
     # The driver's current accepted or started job, whatever the stage.
     current_job: DriverCurrentJobRead | None = None
+    # Both on a single driver's record only.
+    fleet: DriverFleetRead | None = None
+    own_account: DriverOwnAccountRead | None = None
 
 
 class DriverProfileListResponse(BaseModel):

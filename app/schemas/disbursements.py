@@ -31,6 +31,20 @@ class PayoutNegativeAdjustment(PayoutActionReason):
     lagos_day: date | None = None
 
 
+Money = Annotated[Decimal, PlainSerializer(str, return_type=str)]
+FleetName = Annotated[
+    str | None, Field(description="The fleet the money goes to; null when it goes to the driver")
+]
+
+
+class OverpaidRead(BaseModel):
+    """What one payee was sent above what the driver's trips are worth now. It comes off
+    later pay to that payee for this driver's jobs (D235)."""
+
+    paid_to: FleetName
+    amount: Money
+
+
 class DriverMoneyBalanceRead(BaseModel):
     driver_profile_id: UUID
     currency: str
@@ -39,6 +53,7 @@ class DriverMoneyBalanceRead(BaseModel):
     in_flight: Decimal
     cash_paid: Decimal
     batch_payable: Decimal
+    overpaid: list[OverpaidRead]
 
     @field_serializer(
         "earned_net",
@@ -49,9 +64,6 @@ class DriverMoneyBalanceRead(BaseModel):
     )
     def serialize_balance(self, value: Decimal) -> str:
         return str(value)
-
-
-Money = Annotated[Decimal, PlainSerializer(str, return_type=str)]
 
 
 TO_PAY_REASON_CODES = Literal[
@@ -66,6 +78,8 @@ TO_PAY_REASON_CODES = Literal[
     "weekly_amounts_differ",
     "no_weekly_amount",
     "over_weekly_limit",
+    "bank_details_checking",
+    "bank_details_needed",
 ]
 
 
@@ -88,21 +102,42 @@ class TransferWeekRead(BaseModel):
     trips: list[TransferTripRead]
 
 
-class PayableDriverRead(BaseModel):
+class PayRowAmount(BaseModel):
     driver_profile_id: UUID
-    driver_name: str
     amount: Money = Field(
-        description="What Pay sends the driver in one transfer, after money owed back"
+        ge=0,
+        max_digits=14,
+        decimal_places=2,
+        description="What Pay sends in one transfer, after money owed back",
     )
+
+
+class PayRow(PayRowAmount):
+    """One transfer: whose jobs, to whom, into which account and how much."""
+
+    payee_id: UUID
+    bank_account_version_id: UUID
+
+
+class PayableDriverRead(PayRowAmount):
+    payee_subject_id: UUID = Field(
+        description="Who is paid, the driver or a fleet, also on a blocked row"
+    )
+    payee_id: UUID | None = Field(description="Null on a blocked row, like its account")
+    bank_account_version_id: UUID | None
+    driver_name: str
+    fleet_name: FleetName
     currency: str
     trip_count: int
     weeks: list[TransferWeekRead]
     oldest_at: datetime
     reason: TO_PAY_REASON_CODES | None
-    kind: Literal["to_pay", "automatic"]
+    kind: Literal["to_pay", "automatic", "blocked"] = Field(
+        description="Blocked: nothing can be sent until the payee's bank account is checked"
+    )
     new_bank_account: bool = Field(
-        description="Paying this row would be the first payment to the driver's current "
-        "checked bank account, whatever the reason shows"
+        description="Paying this row would be the first payment to its checked bank "
+        "account, whatever the reason shows"
     )
     refused_account: bool = Field(
         description="The bank returned the last payment to the account this row pays"
@@ -116,21 +151,28 @@ class PayableDriverListRead(BaseModel):
     offset: int
 
 
-# The most drivers one Pay takes, one transfer each.
-PAY_DRIVER_LIMIT = 200
+# The most transfers one Pay makes.
+PAY_ROW_LIMIT = 200
+
+
+class PayRowCreate(PayRow):
+    model_config = ConfigDict(extra="forbid")
 
 
 class PayoutPay(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     request_id: UUID
-    driver_profile_ids: list[UUID] = Field(min_length=1, max_length=PAY_DRIVER_LIMIT)
-    expected_total: Decimal = Field(ge=0, max_digits=14, decimal_places=2)
+    rows: list[PayRowCreate] = Field(
+        min_length=1,
+        max_length=PAY_ROW_LIMIT,
+        description="The To pay rows the person confirmed, exactly as they read them",
+    )
     currency: str = Field(pattern=r"^[A-Z]{3}$")
 
 
 class PayoutPaidRead(BaseModel):
-    driver_count: int = Field(description="Drivers sent a transfer, one each")
+    transfer_count: int
     total_amount: Money
     currency: str
     queued: bool
@@ -140,6 +182,7 @@ class PayoutLineRowRead(BaseModel):
     id: UUID
     driver_profile_id: UUID
     driver_name: str
+    fleet_name: FleetName
     amount: Money
     currency: str
     status: Literal["paid", "sending", "failed"]
@@ -155,6 +198,10 @@ class PayoutLineRowRead(BaseModel):
     )
     still_owed: Money | None = Field(
         description="How much of a failed payment is still owed and in no later payment"
+    )
+    newer_account: Literal["checking", "checked"] | None = Field(
+        description="Set on a payment still owed once its payee has sent another bank "
+        "account: whether that waits for Finance's check"
     )
     check_available: bool
 

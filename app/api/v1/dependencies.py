@@ -3,6 +3,7 @@ from typing import Annotated, Any
 
 from fastapi import Depends, Request
 from fastapi.security import OAuth2PasswordBearer
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette import status
 
@@ -23,6 +24,7 @@ from app.core.security import decode_token_claims
 from app.core.staff_access import Capability, capabilities_of, department_refusal
 from app.core.trip_enqueue import TripProcessingEnqueuer, build_trip_enqueuer
 from app.db.session import get_session
+from app.models.fleet import Fleet
 from app.models.user import User, UserRole, UserStatus
 from app.services.auth import driver_app_only_error
 from app.services.users import get_user_by_id
@@ -72,14 +74,14 @@ RegistrationRateLimiterDependency = Annotated[
 ]
 
 
-def get_advertiser_registration_rate_limiter(
+def get_company_registration_rate_limiter(
     settings: SettingsDependency,
 ) -> RegistrationRateLimiter:
-    return build_registration_rate_limiter(settings, "advertiser-registration")
+    return build_registration_rate_limiter(settings, "company-registration")
 
 
-AdvertiserRegistrationRateLimiterDependency = Annotated[
-    RegistrationRateLimiter, Depends(get_advertiser_registration_rate_limiter)
+CompanyRegistrationRateLimiterDependency = Annotated[
+    RegistrationRateLimiter, Depends(get_company_registration_rate_limiter)
 ]
 
 
@@ -241,5 +243,17 @@ def require_driver_user(user: CurrentUserDependency) -> User:
     return user
 
 
+async def require_fleet_owner(user: CurrentUserDependency, session: SessionDependency) -> Fleet:
+    """The login's own fleet: fleet routes never take one from the request."""
+    if user.role != UserRole.FLEET_OWNER:
+        raise AppError(
+            "FORBIDDEN_ROLE",
+            "Fleet owner role is required",
+            status_code=status.HTTP_403_FORBIDDEN,
+        )
+    return (await session.scalars(select(Fleet).where(Fleet.owner_user_id == user.id))).one()
+
+
 AdvertiserUserDependency = Annotated[User, Depends(require_advertiser_user)]
 DriverUserDependency = Annotated[User, Depends(require_driver_user)]
+OwnFleetDependency = Annotated[Fleet, Depends(require_fleet_owner)]

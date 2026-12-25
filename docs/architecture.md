@@ -26,8 +26,8 @@ change, **Where code lives** (section 12) when placing new code, and a
 A mobility advertising platform for Nigeria: business **Terrax Media**,
 product **Cardvert** (Q29/D18). Advertisers run geo-targeted campaigns on
 shared-ride cars; drivers carry the branding, track trips by GPS and are paid.
-Advertisers register themselves and drivers apply; staff check drivers and
-cars, approve what goes live, review fraud and move money.
+Advertisers and fleets register themselves and drivers apply; staff check
+drivers and cars, approve what goes live, review fraud and move money.
 The backend computes route analytics, estimated views, fraud flags and pay
 from GPS over PostGIS.
 
@@ -50,8 +50,7 @@ from GPS over PostGIS.
 - An unanswered client value stays unset and fails closed; never invent one.
 - Build the smallest design that works under every still-open answer.
 - Contract-changing work moves all three API baselines together (section 6).
-- If a feature cannot be placed from section 12 (Where code lives), add its
-  row there.
+- If section 12 has no place for a feature, add its row.
 
 ## 3. Principles
 
@@ -217,31 +216,30 @@ Next.js server.
 - **Revocation.** `sv` (session version) is checked on every request.
   Password change or reset, every real status change, a department change
   and global logout rotate it in the same locked transaction.
-- **Accounts.** Roles are exactly `admin`, `advertiser`, `driver`. Every role
-  must be ACTIVE to sign in or use a session (D162). Advertisers register on
-  the website or are invited by staff; staff create staff logins; drivers
-  enter through the public application. A login's
-  role is fixed at creation; the user-edit call has no role field (D218).
-  Admin-created users must change their password first (403
-  `PASSWORD_CHANGE_REQUIRED`).
+- **Accounts.** Roles are exactly `admin`, `advertiser`, `driver`,
+  `fleet_owner`. Only ACTIVE users sign in or keep a session (D162).
+  Advertisers and fleet owners register on the website (staff can also invite
+  advertisers); staff create staff logins; drivers apply. A login's role is
+  fixed at creation (D218). Admin-created users must change their password
+  first (403 `PASSWORD_CHANGE_REQUIRED`).
   Passwords: argon2, minimum 12 characters, hashed off the event loop.
 - **Login limits (D45).** Redis per-account 5 per 15 minutes and per-IP 150
   per 5 minutes; global 250 per 5 minutes alerts only. Fail closed with 503
   when Redis is down. `X-Client-IP` is believed only from the frontend
   (`10.255.254.10/32`) and the edge (`10.255.254.20/32`).
-- **Driver sign-up limits (D216).** Applications, link requests and bank
-  checks: Redis per visitor address 10 per hour and per email (or application)
-  3 per hour, failing closed. The website relays the edge's `X-Client-IP` and
-  the API believes it from the same two peers
-  (`DRIVER_REGISTRATION_RATE_LIMIT_TRUSTED_PROXY_CIDRS`).
-- **Advertiser registration.** `POST /auth/register-advertiser` gives every
-  email the same answer and creates only a pending `advertiser_registrations`
-  row and its email; an email that already has a user gets neither.
-  `POST /auth/advertiser-registration/complete` creates the active user, company
-  and membership and deletes the row in one transaction. Only the link's hash is
-  stored; the link lasts 7 days, registering again after 10 minutes replaces it,
-  and opening it writes nothing. The driver sign-up limits apply, counted
-  separately. Neither route touches an existing user, company or staff invite.
+- **Sign-up limits (D216).** Applications, company registrations, link requests
+  and bank checks, each counted separately: Redis per visitor address 10 per
+  hour and per email (or application) 3 per hour, failing closed. The website
+  relays the edge's `X-Client-IP`, believed from the same two peers.
+- **Company registration.** `POST /auth/register-advertiser` and
+  `/auth/register-fleet` give every email the same answer and create only a
+  pending `company_registrations` row and its email (no link for a known user).
+  `POST /auth/company-registration/complete` creates the active user and their
+  company or fleet and deletes the row in one transaction. The link is stored
+  as a hash, lasts 7 days and is replaced by registering again after 10
+  minutes; opening it writes nothing.
+- **Fleet owners (D235).** `FleetDriverRead`, after the details are sent, and
+  `FleetPayRead` are all they see: no papers, reasons, trips or routes.
 - **Staff departments (D181).** A staff login (role `admin`) holds departments
   in `users.staff_departments`: `super_admin`, `operations`, `compliance`,
   `finance`, `customer_service`. `app/core/staff_access.py` is the one table
@@ -252,12 +250,11 @@ Next.js server.
   Nobody changes their own status or departments (D171); the last
   active Super Admin cannot be removed (409 `LAST_SUPER_ADMIN`). `GET /me`
   carries `staff: {departments, capabilities}`; the frontend uses it only to
-  choose menus. Staff logins are listed and counted by `GET /admin/users` (and
-  so in global search) only for a caller holding `staff.manage` (D187).
+  choose menus. Staff logins are listed, counted and searched only for a caller
+  holding `staff.manage` (D187).
 - **State decides what is offered (D187).** An action or picker is offered only
-  for records the action can apply to, and the server enforces the same rule;
-  a list that fills a picker is filtered on the server by that rule before
-  paging.
+  for records it can apply to; the server enforces the same rule and filters a
+  picker's list by it before paging.
 - **Automatic accounts.** The automatic-payout and report-automation accounts
   hold no department, are hidden from staff lists and cannot be edited.
 
@@ -383,7 +380,8 @@ feature is missing, add a row.
 | Advertiser reports and disclosure | `services/disclosure.py`, `services/campaign_report_*.py`, `services/report_issuances.py`, `services/campaign_live_positions.py`, `services/heatmaps.py`, `jobs/campaign_reports.py` | raw identifiers or routes in advertiser output |
 | QR links and scans | `services/campaign_engagement.py`, `core/qr_privacy.py` | destination parameters; scan IP/UA retention |
 | Public front door and enquiries | `frontend/src/app/page.tsx`, `frontend/src/components/marketing/`, `services/campaign_enquiries.py` | creating accounts |
-| Advertiser registration | `services/advertiser_registrations.py`, `frontend/src/app/register/` | an answer, email or error that shows whether an email is known; what the visitor typed in the email |
+| Fleets | `services/fleets.py`, `services/fleet_*.py`, `frontend/src/app/fleet/` | driver papers or trips in a fleet read |
+| Company registration | `services/company_registrations.py`, `frontend/src/app/register/` | an answer or error that shows whether an email is known; what the visitor typed in the email |
 | Feedback button (test versions) | `services/project_feedback.py`, `api/v1/project_feedback.py`, root `FeedbackWidget`, `/feedback` | enabling it in production |
 | Retention and partitions | `services/data_lifecycle.py`, `jobs/data_lifecycle.py` | aggregates, `trip_sessions` |
 | Health and business alerts | `api/v1/health.py`, `services/business_health.py`, `jobs/business_health.py`, `jobs/monitoring.py` | resolving operator-owned alerts automatically |
@@ -500,14 +498,17 @@ feature is missing, add a row.
   `payout_batch_lines` row is one provider transfer to one driver;
   `payout_line_entries` holds the ledger entries it pays and how much of each.
   The database checks that they add up to the line and that an entry has one
-  active payment. Everything that asks what a trip, campaign or week was paid
-  reads those amounts, never the line's total. `payout_selection.py` is the one
-  answer to what a driver can be sent now: ended Lagos weeks only (a trip
+  active payment. What a trip, campaign or week was paid is read from those
+  amounts, never the line's total. `payout_selection.py` alone
+  says what a driver can be sent now: ended Lagos weeks only (a trip
   belongs to the week it ends in), per trip the released worth less cash,
   offsets and active payments. The run, To pay, Pay
-  (`POST /admin/payout-batches/pay`, a confirmed total and up to 200 drivers)
-  and the check just before a send all use it. An entry's status only
+  (`POST /admin/payout-batches/pay`, up to 200 rows, all exactly as shown)
+  and the check just before a send all use it. Pay with no checked account is only listed. An entry's status only
   labels that position.
+- **Payee (D235).** Accepting a job freezes the driver's fleet in its binding.
+  A line has one payee, that fleet or the driver, checked by the
+  database. Hours, limits and holds are per driver; debts per payee.
 - **Before and after a send (D204, D205, D231).** A line never attempted whose
   trip is flagged, loses pay or has a stale fraud check, or whose account was
   replaced, is voided with a stored reason; its entries are free and the next
@@ -570,10 +571,9 @@ feature is missing, add a row.
 - **Storage port.** `adapters/storage/` (S3-compatible; MinIO locally) with
   private buckets. Every file is a `stored_files` row with owner, purpose,
   server-derived MIME, size and checksum.
-- **Upload flow.** Server action → backend presigned **POST** (enforces
-  content length and type) with a short TTL → browser uploads straight to
-  storage → confirm → malware scan (ClamAV via `adapters/scanner/`) → the file
-  becomes usable only when clean. Unconfirmed objects expire through a bucket
+- **Upload flow.** Server action → short-lived presigned **POST** (enforces
+  length and type) → browser uploads straight to storage → confirm → malware
+  scan (ClamAV via `adapters/scanner/`) → usable only when clean. Unconfirmed objects expire through a bucket
   lifecycle rule. The CSP allows only the configured storage origin.
 - **Reads.** Purpose-scoped, authorized and audited; artwork and photo previews
   load through the app, not from the storage origin.
@@ -589,7 +589,7 @@ feature is missing, add a row.
 - **Outbox.** Services insert `notifications` rows; only the worker talks to
   providers. Templates are typed code builders. Business triggers use stable
   source-event keys. Every row has a recipient user except the
-  `advertiser_registration` email, which holds only its pending row's id and is
+  `company_registration` email, which holds only its pending row's id and is
   dropped if that row is gone or expired.
 - **Staff notices** go to the owning department
   (`notifications.staff_department`), falling back to Super Admin; budget
@@ -609,28 +609,26 @@ feature is missing, add a row.
   campaign first; staff send offers; drivers accept or decline. One active
   campaign per car (Q16), enforced at acceptance with the booking predicate.
   Competitor separation and approval-before-work apply.
-- Drivers name the Abuja districts they usually drive in. The one list is
-  `app/core/districts.py`; the clients get its ids from the API schema and add
-  only names. A district is near a campaign when its centre is within 2 km of
-  the target zones less the excluded ones (`services/near_districts.py`). It
-  orders the car list, before pagination, and never decides work or pay. The
-  recommendation fingerprint covers both sides, so a zone or area edit makes
-  an old choice stale. Offers freeze the areas; making, accepting and starting
-  a job need them, reading a running job's artwork does not.
+- Drivers name the Abuja districts they usually drive in (one list,
+  `app/core/districts.py`; clients take its ids from the API schema). A
+  district is near a campaign when its centre is within 2 km of the target
+  zones less the excluded ones (`services/near_districts.py`). It orders the
+  car list, before pagination, and never decides work or pay. The
+  recommendation fingerprint covers both sides, so an edit makes an old choice
+  stale. Offers freeze the areas; making, accepting and starting a job need
+  them.
 - An application is complete once Details and Car have both been sent. Every
   evidence read, bank check and review decision goes through
-  `require_evidence_review_open` in `services/driver_applications.py`: open
-  while a pending application is complete and once it is approved, closed when
-  it is turned down. Renewals and drivers with no application are not gated.
-  The server names the applicant's step (`current_application_step`); clients
-  never work it out.
+  `require_evidence_review_open`: open while a pending application is complete
+  and once approved, closed when turned down. Renewals and drivers with no
+  application are not gated. The server names the applicant's step
+  (`current_application_step`); clients never work it out.
 - Staff cancel on an offered job withdraws the offer. Photo decisions are
   refused on closed campaigns and jobs.
 - The campaign conditions for an offer (status, not ended, full window, not
   paused by budget, complete current pay terms, a target area, usable artwork)
   are SQL clauses in `app/services/offer_eligibility.py`, used by the offer
-  write, by the `assignable` campaign and `offerable` artwork lists and by the
-  campaign record read's `offerable` (Find cars) (D187).
+  write and by every list and read that offers the choice (D187).
   A paused campaign is its own job-start blocker (`CAMPAIGN_PAUSED`).
 - Shared job clauses in `work_sources.py` (D188): `running_job_clause()` (an
   Active job on a campaign that is Active, not paused and not past its end)
@@ -642,11 +640,12 @@ feature is missing, add a row.
 - Driver standing and readiness are separate (D221). The standing (Waiting,
   Active, Suspended, Not approved) is written to Active for the first time
   only by `reconcile_application_approval`, and never back to Waiting.
-  "Approvals current" lives once in `vehicle_onboarding.py`: the work gate in
+  "Approvals current" is in `vehicle_onboarding.py`: the work gate in
   Python, and `person_approval_current_clause()` and `car_work_ready_clause()`
-  in SQL, kept equal by a parity test. The job picker, the driver stage and
-  its `needs_renewal` filter, the Overview, the staff car list's `work_ready`
-  filter and the reads' `work_blocks` / `work_ready` use them; no screen
+  in SQL, kept equal by a parity test. It includes who is paid: an active
+  fleet, or the driver's own checked account (D235). The job picker, the driver stage and
+  its `needs_renewal` filter, the Overview, the staff car list and the reads'
+  `work_blocks` / `work_ready` use them; no screen
   decides readiness from a stored submission or car status.
 - The activity-floor sweep (Q20) runs in the worker; its value is configured,
   not invented.
@@ -689,7 +688,7 @@ feature is missing, add a row.
   `PING_RETENTION_MONTHS` (default 12, Q31) and deletes batch rows only when no
   pings remain. Partition premake and coverage jobs run daily; never use
   default partitions or edit frozen migrations.
-- **Unfinished registrations.** A daily job deletes `advertiser_registrations`
+- **Unfinished registrations.** A daily job deletes `company_registrations`
   rows past their 7 days.
 - **Purge evidence.** Every destruction appends to `data_purge_audit`.
 - **Kept.** Aggregates (`trip_analytics`, `impression_estimates`) and
@@ -735,20 +734,19 @@ trip can always be ended.
   or server-only code.
   - **Edge route.** `@native_api` in `Caddyfile` passes exactly the pairs in
     the table below straight to the API. The whole "METHOD path" is matched
-    at once against the path as received; ids must be UUIDs; anything else
+    at once against the path as received; ids must be UUIDs
+    (joining codes 22 URL-safe characters); anything else
     goes to the website. Bodies are capped at 64 KiB, except trip End at
     2 MiB. This table, the `Caddyfile` and `tests/native_driver_edge.py`
     change together. Admin, operations, advertiser, feedback,
     `analytics-summary`, `kyc/submissions` and WhatsApp-consent routes are
     never added.
   - **Drivers only.** The edge strips `X-Cardvert-Native-Client` everywhere
-    and sets it only on this route. With it, login refuses a non-driver with
-    403 `DRIVER_APP_ONLY` (after the password is proven, no session), and
-    `get_current_user` refuses a non-driver bearer on every route.
-  - **Trusted addresses.** The edge is `10.255.254.20`. Registration limits
-    trust `X-Client-IP` from the website and the edge
-    (`DRIVER_REGISTRATION_RATE_LIMIT_TRUSTED_PROXY_CIDRS=10.255.254.10/32,10.255.254.20/32`, D216);
-    `scripts/release_contract.py` requires exactly these values.
+    and sets it only on this route, where login (403 `DRIVER_APP_ONLY`, after
+    the password is proven) and `get_current_user` refuse a non-driver.
+  - **Trusted addresses (D216).** `scripts/release_contract.py` requires
+    `DRIVER_REGISTRATION_RATE_LIMIT_TRUSTED_PROXY_CIDRS=10.255.254.10/32,10.255.254.20/32`:
+    the website and the edge.
   - **Sessions.** The ordinary login and refresh (60-minute tokens, 12-hour
     cap). The token lives only in Android Keystore-backed storage; one
     serialized refresh routine; a 401 or the cap clears it while the trip
@@ -826,8 +824,10 @@ Native allowlist (one row per method + path):
 | POST | `/api/v1/driver/vehicles/{id}/evidence-submissions` | 4 | 64 KiB |
 | GET | `/api/v1/auth/driver-onboarding/banks` | 4 | 64 KiB |
 | POST | `/api/v1/auth/register-driver` | 5 | 64 KiB |
+| GET | `/api/v1/auth/fleets/{join_code}` | 5 | 64 KiB |
 | POST | `/api/v1/auth/driver-onboarding-access/request` | 5 | 64 KiB |
 | POST | `/api/v1/auth/driver-onboarding/continue` | 5 | 64 KiB |
+| POST | `/api/v1/auth/driver-onboarding/leave-fleet` | 5 | 64 KiB |
 | POST | `/api/v1/auth/driver-onboarding/vehicles` | 5 | 64 KiB |
 | POST | `/api/v1/auth/driver-onboarding/account-name` | 5 | 64 KiB |
 | POST | `/api/v1/auth/driver-onboarding/person-payee` | 5 | 64 KiB |

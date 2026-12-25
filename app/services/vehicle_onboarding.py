@@ -20,6 +20,7 @@ from sqlalchemy import (
     or_,
     select,
     text,
+    true,
 )
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -34,6 +35,7 @@ from app.db.integrity import database_sqlstate, integrity_constraint_name
 from app.models.audit import AuditEvent
 from app.models.driver import DriverOnboardingStatus, DriverProfile
 from app.models.driver_application import DriverApplication, DriverApplicationStatus
+from app.models.fleet import Fleet, FleetStatus
 from app.models.kyc import (
     DriverKycReviewDecision,
     DriverKycSubmission,
@@ -165,6 +167,22 @@ def _snapshot_matches(vehicle: Vehicle, submission: VehicleEvidenceSubmission) -
     )
 
 
+async def _fleet_active(
+    session: AsyncSession, *, driver_profile_id: UUID, lock: bool
+) -> bool | None:
+    """Whether the driver's fleet is active, or None when they drive for nobody.
+    With `lock` it cannot be suspended before this transaction ends."""
+    query = (
+        select(Fleet.status)
+        .join(DriverProfile, DriverProfile.fleet_id == Fleet.id)
+        .where(DriverProfile.id == driver_profile_id)
+    )
+    if lock:
+        query = query.with_for_update(read=True, of=Fleet)
+    fleet_status = await session.scalar(query)
+    return None if fleet_status is None else fleet_status == FleetStatus.ACTIVE
+
+
 async def _current_person_payee_approved(
     session: AsyncSession,
     *,
@@ -189,12 +207,17 @@ async def _current_person_payee_approved(
             DriverKycReviewDecision.decision == KycSubmissionStatus.APPROVED.value,
         )
     )
-    verification = await session.scalar(
-        select(PayeeBankAccountPayoutVerification.id).where(
-            PayeeBankAccountPayoutVerification.bank_account_version_id
-            == submission.bank_account_version_id
+    # Someone can be paid: an active fleet, or the driver at a checked account (D235).
+    payable = await _fleet_active(session, driver_profile_id=driver_profile_id, lock=lock)
+    if payable is None:
+        payable = bool(
+            await session.scalar(
+                select(PayeeBankAccountPayoutVerification.id).where(
+                    PayeeBankAccountPayoutVerification.bank_account_version_id
+                    == submission.bank_account_version_id
+                )
+            )
         )
-    )
     from app.services.document_reviews import document_outcomes
 
     current_documents = document_outcomes(
@@ -204,7 +227,7 @@ async def _current_person_payee_approved(
     )
     return (
         decision is not None
-        and verification is not None
+        and payable
         and not any(item["status"] == "expired" for item in current_documents.values())
     )
 
@@ -341,8 +364,15 @@ async def ensure_current_driver_vehicle_eligibility(
     now: datetime,
     lock: bool,
 ) -> None:
-    """Enforce current approvals once a driver has entered document review."""
+    """Refuse work while the driver's fleet is not active, and enforce current
+    approvals once a driver has entered document review."""
 
+    if (await _fleet_active(session, driver_profile_id=driver_profile.id, lock=lock)) is False:
+        raise _error(
+            "FLEET_NOT_ACTIVE",
+            "The driver's fleet is not active",
+            status.HTTP_409_CONFLICT,
+        )
     if not await has_review_record(session, driver_profile_id=driver_profile.id):
         return
     if not await _current_person_payee_approved(
@@ -389,12 +419,26 @@ def review_record_clause(driver_profile_id: Any) -> ColumnElement[bool]:
     )
 
 
+def _fleet_active_value(driver_profile_id: Any) -> Any:
+    """SQL form of _fleet_active: null for a driver of no fleet."""
+    profile = aliased(DriverProfile)
+    return (
+        select(Fleet.status == FleetStatus.ACTIVE.value)
+        .join(profile, profile.fleet_id == Fleet.id)
+        .where(profile.id == driver_profile_id)
+        # The driver may be two SELECTs up, which SQLAlchemy does not correlate by itself.
+        .correlate_except(Fleet, profile)
+        .scalar_subquery()
+    )
+
+
 def person_approval_current_clause(
     driver_profile_id: Any, now: datetime | None = None
 ) -> ColumnElement[bool]:
     """SQL form of _current_person_payee_approved: the latest ID submission is
-    approved with an approved decision, its bank account has a payout check, and
-    no accepted document has passed its date in Lagos."""
+    approved with an approved decision, someone can be paid (an active fleet, or the
+    driver at a checked account), and no accepted document has passed its date in
+    Lagos."""
     latest = aliased(DriverKycSubmission)
     reviews = func.json_each(DriverKycReviewDecision.document_reviews).table_valued("key", "value")
     outcome = reviews.c.value.op("->>")("status")
@@ -416,12 +460,14 @@ def person_approval_current_clause(
                 DriverKycReviewDecision.decision == KycSubmissionStatus.APPROVED.value,
             ),
         )
-        .join(
-            PayeeBankAccountPayoutVerification,
-            PayeeBankAccountPayoutVerification.bank_account_version_id
-            == DriverKycSubmission.bank_account_version_id,
-        )
         .where(
+            func.coalesce(
+                _fleet_active_value(driver_profile_id),
+                exists().where(
+                    PayeeBankAccountPayoutVerification.bank_account_version_id
+                    == DriverKycSubmission.bank_account_version_id
+                ),
+            ),
             DriverKycSubmission.driver_profile_id == driver_profile_id,
             DriverKycSubmission.status == KycSubmissionStatus.APPROVED.value,
             DriverKycSubmission.version
@@ -537,14 +583,28 @@ def car_work_block_expression(now: datetime | None = None) -> Any:
     )
 
 
-def driver_approvals_current_clause(now: datetime | None = None) -> ColumnElement[bool]:
-    """SQL form of the work gate's approvals, per DriverProfile row: the person
-    approval is current (or there is no review record) and a car is ready."""
+def fleet_can_work_clause() -> ColumnElement[bool]:
+    """The driver is in no fleet or an active one (DriverProfile rows)."""
+    return func.coalesce(_fleet_active_value(DriverProfile.id), true())
+
+
+def person_work_ready_clause(now: datetime | None = None) -> ColumnElement[bool]:
+    """The work gate's checks that are not about a car, per DriverProfile row: no
+    fleet or an active one, and a current person approval (or no review record)."""
     return and_(
+        fleet_can_work_clause(),
         or_(
             ~review_record_clause(DriverProfile.id),
             person_approval_current_clause(DriverProfile.id, now),
         ),
+    )
+
+
+def driver_approvals_current_clause(now: datetime | None = None) -> ColumnElement[bool]:
+    """SQL form of the work gate, per DriverProfile row: the person can work and a
+    car is ready."""
+    return and_(
+        person_work_ready_clause(now),
         exists(
             select(literal(1))
             .select_from(Vehicle)
@@ -569,6 +629,7 @@ async def _person_work_block(
     session: AsyncSession, *, driver_profile_id: UUID, now: datetime
 ) -> DriverWorkBlock:
     from app.services.document_reviews import document_outcomes
+    from app.services.kyc import bank_details_missing
 
     submission = await session.scalar(
         select(DriverKycSubmission)
@@ -591,6 +652,10 @@ async def _person_work_block(
     expired = {kind for kind, item in outcomes.items() if item["status"] == "expired"}
     if expired or submission.status == KycSubmissionStatus.EXPIRED.value:
         return "licence_expired" if "driver_license" in expired else "documents_expired"
+    if bank_details_missing(
+        submission.bank_account_version_id, await session.get_one(DriverProfile, driver_profile_id)
+    ):
+        return "bank_details_missing"
     return "documents_not_approved"
 
 
@@ -604,7 +669,9 @@ async def driver_work_blocks(
     now = now or await database_clock(session)
     exempt = not await has_review_record(session, driver_profile_id=driver_profile_id)
     blocks: list[DriverWorkBlock] = []
-    if not exempt and not await _current_person_payee_approved(
+    if (await _fleet_active(session, driver_profile_id=driver_profile_id, lock=False)) is False:
+        blocks.append("fleet_not_active")
+    elif not exempt and not await _current_person_payee_approved(
         session, driver_profile_id=driver_profile_id, lock=False, now=now
     ):
         blocks.append(
@@ -613,7 +680,10 @@ async def driver_work_blocks(
     cars = (
         await session.execute(
             select(Vehicle, car_work_block_expression(now))
-            .where(Vehicle.driver_profile_id == driver_profile_id)
+            .where(
+                Vehicle.driver_profile_id == driver_profile_id,
+                Vehicle.status != VehicleStatus.INACTIVE.value,
+            )
             .order_by(Vehicle.id)
         )
     ).all()
@@ -752,6 +822,7 @@ async def submit_application_vehicle(  # noqa: C901
             .where(
                 Vehicle.id == payload.vehicle_id,
                 Vehicle.driver_profile_id == profile.id,
+                Vehicle.status != VehicleStatus.INACTIVE.value,
             )
             .with_for_update()
         )
@@ -882,7 +953,10 @@ async def application_vehicle_view(
         (
             await session.scalars(
                 select(Vehicle)
-                .where(Vehicle.driver_profile_id == application.driver_profile_id)
+                .where(
+                    Vehicle.driver_profile_id == application.driver_profile_id,
+                    Vehicle.status != VehicleStatus.INACTIVE.value,
+                )
                 .order_by(Vehicle.updated_at.desc(), Vehicle.id)
             )
         ).all()
@@ -917,7 +991,10 @@ async def applicant_vehicles(
     vehicles = (
         await session.scalars(
             select(Vehicle)
-            .where(Vehicle.driver_profile_id == application.driver_profile_id)
+            .where(
+                Vehicle.driver_profile_id == application.driver_profile_id,
+                Vehicle.status != VehicleStatus.INACTIVE.value,
+            )
             .order_by(Vehicle.created_at, Vehicle.id)
         )
     ).all()
@@ -1358,12 +1435,26 @@ async def _expire_vehicle_approval(session: AsyncSession, approval_id: UUID) -> 
         or _aware_utc(latest.valid_until) > _aware_utc(now)
     ):
         return False
-    application_id = await session.scalar(
-        select(DriverApplication.id).where(DriverApplication.driver_profile_id == profile.id)
+    await end_vehicle_approval(
+        session, approved=approved, submission=submission, driver_profile_id=profile.id
     )
-    # As in the manual review: a driver without an application is decided
-    # on their profile.
-    authority_id = application_id or profile.id
+    await reconcile_driver_work_eligibility(session, driver_profile_id=profile.id, now=now)
+    return True
+
+
+async def end_vehicle_approval(
+    session: AsyncSession,
+    *,
+    approved: VehicleEvidenceReviewDecision,
+    submission: VehicleEvidenceSubmission,
+    driver_profile_id: UUID,
+    actor_user_id: UUID | None = None,
+) -> None:
+    """Record that a locked submission's approval has ended: past its date, or by the
+    staff member named. The car needs new papers from then on."""
+    application_id = await session.scalar(
+        select(DriverApplication.id).where(DriverApplication.driver_profile_id == driver_profile_id)
+    )
     from app.services.document_reviews import document_outcomes
 
     request_id = uuid4()
@@ -1372,17 +1463,18 @@ async def _expire_vehicle_approval(session: AsyncSession, approval_id: UUID) -> 
         decision=KycSubmissionStatus.EXPIRED,
         reason_code=VehicleReviewReason.EXPIRED_EVIDENCE,
     )
-    fingerprint = _decision_fingerprint(
-        application_id=authority_id,
-        submission_id=submission.id,
-        payload=payload,
-    )
     session.add(
         VehicleEvidenceReviewDecision(
             submission_id=submission.id,
             sequence=approved.sequence + 1,
             client_request_id=request_id,
-            request_fingerprint=fingerprint,
+            request_fingerprint=_decision_fingerprint(
+                # As in the manual review: a driver without an application is decided
+                # on their profile.
+                application_id=application_id or driver_profile_id,
+                submission_id=submission.id,
+                payload=payload,
+            ),
             decision=KycSubmissionStatus.EXPIRED.value,
             reason_code=VehicleReviewReason.EXPIRED_EVIDENCE.value,
             owner_match_confirmed=False,
@@ -1392,23 +1484,22 @@ async def _expire_vehicle_approval(session: AsyncSession, approval_id: UUID) -> 
             documents_readable_confirmed=False,
             valid_until=approved.valid_until,
             document_reviews=document_outcomes(approved, await _documents(session, submission.id)),
-            decided_by_user_id=None,
+            decided_by_user_id=actor_user_id,
         )
     )
     submission.status = KycSubmissionStatus.EXPIRED.value
-    await reconcile_driver_work_eligibility(session, driver_profile_id=profile.id, now=now)
     await create_audit_event(
         session,
-        actor_user_id=None,
-        action="system.driver_vehicle.expired",
+        actor_user_id=actor_user_id,
+        action=f"{'admin' if actor_user_id else 'system'}.driver_vehicle.expired",
         entity_type="vehicle_evidence_submission",
         entity_id=str(submission.id),
         metadata={
             "application_id": str(application_id) if application_id else None,
-            "driver_profile_id": str(profile.id),
-            "vehicle_id": str(vehicle.id),
+            "driver_profile_id": str(driver_profile_id),
+            "vehicle_id": str(submission.vehicle_id),
             "version": submission.version,
-            "sequence": latest.sequence + 1,
+            "sequence": approved.sequence + 1,
+            "reason_code": VehicleReviewReason.EXPIRED_EVIDENCE.value,
         },
     )
-    return True

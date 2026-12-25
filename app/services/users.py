@@ -513,7 +513,7 @@ def _update_capabilities(user: User, changes: dict) -> list[Capability]:
         return [Capability.STAFF_MANAGE]
     needed: list[Capability] = []
     profile_fields = {"full_name", "phone"} & set(changes)
-    if user.role == UserRole.DRIVER:
+    if user.role in {UserRole.DRIVER, UserRole.FLEET_OWNER}:
         if profile_fields:
             needed.append(Capability.DRIVERS_MANAGE)
         if "status" in changes:

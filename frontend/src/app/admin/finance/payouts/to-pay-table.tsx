@@ -6,14 +6,16 @@ import { ActionDialog } from "@/components/staff/action-dialog";
 import { Chip } from "@/components/staff/chips";
 import { DataTable, type Column } from "@/components/staff/data-table";
 import { Empty } from "@/components/staff/states";
+import { ToFleet } from "@/components/staff/to-fleet";
 import { TransferTrips } from "@/components/staff/transfer-trips";
 import { formatMoney } from "@/lib/format";
 import { shortDay } from "@/lib/staff/format";
 import { NONE } from "@/lib/staff/none";
-import { payPlan, payReason, type PayRow } from "@/lib/staff/payouts";
+import { paidTo, payPlan, payReason, type PayRow } from "@/lib/staff/payouts";
 import { payAction } from "./actions";
+import { payoutsHref } from "./query";
 
-const keyOf = (row: PayRow) => `${row.driver_profile_id}:${row.currency}`;
+const keyOf = (row: PayRow) => `${row.driver_profile_id}:${row.payee_subject_id}:${row.currency}`;
 const isPayable = (row: PayRow) => row.kind === "to_pay";
 
 /**
@@ -32,7 +34,8 @@ export function ToPayTable({
 }) {
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [paying, setPaying] = useState<{ rows: PayRow[]; requestId: string }>();
-  // Automatic rows only show what the next run sends: they are never chosen or paid here.
+  // Automatic rows only show what the next run sends, and blocked ones wait for a bank
+  // account: neither is ever chosen or paid here.
   const payable = rows.filter(isPayable);
   // Rows that left the list (paid, or no longer payable) drop out of the choice.
   const chosen = payable.filter((row) => selected.has(keyOf(row)));
@@ -49,7 +52,7 @@ export function ToPayTable({
   const bar = chosen.length ? payPlan(chosen) : undefined;
 
   const columns: Column<PayRow>[] = [
-    ...(canPay
+    ...(canPay && payable.length
       ? [
           {
             key: "choose",
@@ -59,7 +62,7 @@ export function ToPayTable({
               <input
                 type="checkbox"
                 className="staff-tick"
-                aria-label="Choose every driver on this page"
+                aria-label="Choose every payment on this page"
                 checked={allChosen}
                 onChange={() => setSelected(allChosen ? new Set() : new Set(payable.map(keyOf)))}
               />
@@ -69,7 +72,7 @@ export function ToPayTable({
                 <input
                   type="checkbox"
                   className="staff-tick"
-                  aria-label={`Choose ${row.driver_name}`}
+                  aria-label={`Choose ${paidTo(row)}`}
                   checked={selected.has(keyOf(row))}
                   onChange={() => toggle(keyOf(row))}
                 />
@@ -82,12 +85,15 @@ export function ToPayTable({
       phone: "lead",
       header: "Driver",
       cell: (row) => (
-        <Link
-          href={`/admin/drivers/${row.driver_profile_id}`}
-          className="staff-row-link font-medium"
-        >
-          {row.driver_name}
-        </Link>
+        <>
+          <Link
+            href={`/admin/drivers/${row.driver_profile_id}`}
+            className="staff-row-link font-medium"
+          >
+            {row.driver_name}
+          </Link>
+          <ToFleet name={row.fleet_name} />
+        </>
       ),
     },
     {
@@ -114,7 +120,16 @@ export function ToPayTable({
       key: "why",
       header: "Why",
       cell: (row) => (
-        <Chip tone={row.reason === "new_bank_account" ? "gold" : undefined}>{payReason(row)}</Chip>
+        <>
+          <Chip tone={row.reason === "new_bank_account" ? "gold" : undefined}>
+            {payReason(row)}
+          </Chip>
+          {row.reason === "bank_details_checking" ? (
+            <Link href={payoutsHref({ tab: "bank-checks" })} className="staff-link staff-sub">
+              Bank checks
+            </Link>
+          ) : null}
+        </>
       ),
     },
     {
@@ -135,7 +150,7 @@ export function ToPayTable({
                 <button
                   type="button"
                   className="staff-btn staff-btn-secondary staff-btn-small"
-                  aria-label={`Pay ${row.driver_name}`}
+                  aria-label={`Pay ${paidTo(row)}`}
                   onClick={() => pay([row])}
                 >
                   Pay
@@ -192,8 +207,7 @@ export function ToPayTable({
           }}
           hidden={{
             request_id: paying.requestId,
-            driver_profile_ids: JSON.stringify(plan.driverIds),
-            expected_total: plan.total,
+            rows: JSON.stringify(plan.rows),
             currency: plan.currency,
           }}
           description={

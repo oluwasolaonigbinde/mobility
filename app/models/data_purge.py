@@ -14,7 +14,7 @@ class DataPurgeEvent(StrEnum):
     DROPPED = "dropped"
     BATCHES_PURGED = "batches_purged"
     QUARANTINED_BATCHES_PURGED = "quarantined_batches_purged"
-    ADVERTISER_REGISTRATIONS_PURGED = "advertiser_registrations_purged"
+    COMPANY_REGISTRATIONS_PURGED = "company_registrations_purged"
 
 
 class DataPurgeAudit(Base):
@@ -31,13 +31,13 @@ class DataPurgeAudit(Base):
     __table_args__ = (
         CheckConstraint(
             "event IN ('purge_started', 'detach_finalized', 'dropped', 'batches_purged', "
-            "'quarantined_batches_purged', 'advertiser_registrations_purged')",
+            "'quarantined_batches_purged', 'company_registrations_purged')",
             name="ck_data_purge_audit_event",
         ),
         CheckConstraint(
             "partition_name IS NOT NULL"
             " OR event IN ('batches_purged', 'quarantined_batches_purged',"
-            " 'advertiser_registrations_purged')",
+            " 'company_registrations_purged')",
             name="ck_data_purge_audit_partition_name_required",
         ),
         Index(

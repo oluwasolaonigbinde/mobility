@@ -11,7 +11,7 @@ ACTOR_ONLY_TYPES = frozenset(
         "advertiser_organization",
         "advertiser_organization_notification_preference",
         # No user exists yet; its completion event names the new user as actor.
-        "advertiser_registration",
+        "company_registration",
         "budget_campaign_transition",
         "budget_policy_evaluation",
         "campaign_cancellation",
@@ -138,14 +138,13 @@ SUBJECT_QUERIES.update(
         ),
         "payee": (
             "payees",
-            "SELECT d.user_id FROM payees p JOIN driver_profiles d "
-            "ON d.id=p.subject_id WHERE p.id=:entity_id AND p.payee_type='driver'",
+            "SELECT tenant_id FROM payees WHERE id=:entity_id",
         ),
+        "fleet": ("fleets", "SELECT owner_user_id FROM fleets WHERE id=:entity_id"),
         "payee_bank_account": (
             "payee_bank_accounts",
-            "SELECT d.user_id FROM payee_bank_accounts s JOIN payees p ON p.id=s.payee_id "
-            "JOIN driver_profiles d ON d.id=p.subject_id WHERE s.id=:entity_id AND "
-            "p.payee_type='driver'",
+            "SELECT p.tenant_id FROM payee_bank_accounts s JOIN payees p ON p.id=s.payee_id "
+            "WHERE s.id=:entity_id",
         ),
         "payout_batch_line": (
             "payout_batch_lines",

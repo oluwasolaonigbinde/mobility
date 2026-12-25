@@ -42,7 +42,7 @@ from app.services.disbursements import (
     claim_payout_submission_intent,
     process_payout_submission_intent,
 )
-from app.services.payees import VerifiedBankAccountDetails, add_applicant_bank_account_version
+from app.services.payees import VerifiedBankAccountDetails, add_own_bank_account_version
 from app.services.payout_operations import payout_line_rows
 
 NEW_ACCOUNT = "9876543210"
@@ -159,7 +159,7 @@ def test_a_second_payment_dropped_before_sending_leaves_the_failed_one_waiting(d
 
 async def submit_unchecked_account(session, graph) -> None:
     payee = await session.scalar(select(Payee).where(Payee.subject_id == graph.profile.id))
-    await add_applicant_bank_account_version(
+    await add_own_bank_account_version(
         session,
         payee_id=payee.id,
         details=VerifiedBankAccountDetails(

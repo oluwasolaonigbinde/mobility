@@ -537,7 +537,7 @@ def test_registration_redis_reservations_are_atomic_ttl_bound_and_notify_once() 
         assert not repeated_alias_block.allowed
         assert not repeated_alias_block.newly_blocked
         # A company registering is counted apart from the same email applying to drive.
-        company = RedisRegistrationRateLimiter(redis, settings, "advertiser-registration")
+        company = RedisRegistrationRateLimiter(redis, settings, "company-registration")
         assert (await company.reserve("198.51.100.4", "alias@example.com")).allowed
         await redis.aclose()
 

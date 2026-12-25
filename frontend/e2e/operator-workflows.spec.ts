@@ -61,7 +61,7 @@ test("named search narrows the driver and car lists", async ({ page }) => {
   const main = page.locator("#main");
 
   await page.goto("/admin/drivers?status=on_a_job");
-  await search(page, "Name, phone or email", "Tunde");
+  await search(page, "Name, phone, email or fleet", "Tunde");
   await expect(main.getByRole("link", { name: "Tunde Adebayo" })).toBeVisible();
   await expect(main.getByText("Chinedu Okafor")).toHaveCount(0);
   await expectNoHorizontalOverflow(page);

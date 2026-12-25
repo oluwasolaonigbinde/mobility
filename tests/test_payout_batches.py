@@ -7,7 +7,15 @@ from decimal import Decimal
 from uuid import uuid4
 
 import pytest
-from payout_fixtures import fetch, in_session, lines, pay_ready, raise_flag, seed_released_pay
+from payout_fixtures import (
+    fetch,
+    in_session,
+    lines,
+    pay_ready,
+    pay_row,
+    raise_flag,
+    seed_released_pay,
+)
 from sqlalchemy import update
 from test_mny03a_earnings_release import build_graph, create_flag
 
@@ -48,7 +56,7 @@ def test_pay_freezes_one_payment_per_driver_and_sends_nothing_itself(db_sessionm
     fake = FakeDisbursementAdapter()
     result = in_session(db, lambda session: pay_ready(session, *graphs, adapter=fake))
     assert result == {
-        "driver_count": 2,
+        "transfer_count": 2,
         "total_amount": Decimal("37.30"),
         "currency": "NGN",
         "queued": True,
@@ -105,7 +113,7 @@ def test_pay_freezes_one_payment_per_driver_and_sends_nothing_itself(db_sessionm
     [audit] = fetch(db, AuditEvent, AuditEvent.action == "admin.payout_batch.approved")
     assert (audit.actor_user_id, audit.entity_id) == (graphs[0].admin.id, str(batch.id))
     assert audit.event_metadata == {
-        "driver_count": 2,
+        "transfer_count": 2,
         "total_amount": "37.30",
         "currency": "NGN",
     }
@@ -153,24 +161,30 @@ def test_a_changed_payment_is_never_sent(db_sessionmaker) -> None:
 
 
 def test_pay_refuses_with_nothing_saved(db_sessionmaker) -> None:
-    """The total must be what the person confirmed, for every driver they chose."""
+    """Every row must be what the person confirmed, for every driver they chose."""
     db = db_sessionmaker
     paid, held = two_drivers(db)
     nobody = build_graph(db, f"nobody-{uuid4().hex[:8]}")
     create_flag(db, held)
 
-    def refusal(*graphs, **request):
+    ready, on_hold = (
+        in_session(db, lambda session, graph=graph, amount=amount: pay_row(session, graph, amount))
+        for graph, amount in ((paid, "30.30"), (held, "7.00"))
+    )
+
+    def refusal(*rows, **request):
         with pytest.raises(AppError) as refused:
-            in_session(db, lambda session: pay_ready(session, *graphs, **request))
+            in_session(db, lambda session: pay_ready(session, paid, rows=rows, **request))
         return refused.value.code
 
     changed = "PAYOUT_AMOUNT_CHANGED"
-    assert refusal(paid, expected="30.29") == changed
-    assert refusal(paid, expected="30.30", currency="USD") == changed
-    # The held driver's pay and the driver without any are not part of the total.
-    assert refusal(paid, held, expected="30.30") == changed
-    assert refusal(paid, nobody, expected="30.30") == changed
-    assert refusal(paid, paid, expected="30.30") == "PAYOUT_DRIVERS_INVALID"
+    assert refusal(ready.model_copy(update={"amount": Decimal("30.29")})) == changed
+    assert refusal(ready, currency="USD") == changed
+    # Nothing can be sent for the held driver or the one without any pay.
+    assert refusal(ready, on_hold) == changed
+    unknown = ready.model_copy(update={"driver_profile_id": nobody.profile.id})
+    assert refusal(ready, unknown) == changed
+    assert refusal(ready, ready) == refusal() == "PAYOUT_ROWS_INVALID"
     assert fetch(db, PayoutBatch) == [] and lines(db) == []
     assert fetch(db, AuditEvent, AuditEvent.action == "admin.payout_batch.approved") == []
     in_session(db, lambda session: pay_ready(session, paid, expected="30.30"))

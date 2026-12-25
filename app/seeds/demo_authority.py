@@ -31,6 +31,7 @@ from app.models.campaign_assignment import (
     CampaignAssignment,
 )
 from app.models.driver import DriverProfile
+from app.models.fleet import Fleet, FleetStatus
 from app.models.installation_evidence import (
     InstallationEvidencePhoto,
     InstallationEvidenceStatus,
@@ -50,7 +51,7 @@ from app.models.stored_file import (
     FileUploadIntent,
     StoredFile,
 )
-from app.models.user import User
+from app.models.user import User, UserRole
 from app.models.vehicle import Vehicle, VehicleType
 from app.services.bank_capture import check_account_name
 from app.services.billing.authority import reserve_assignment_liability
@@ -59,6 +60,8 @@ from app.services.campaign_assignments import (
     create_rule_binding_for_accept,
     ensure_current_activation_snapshot,
 )
+from app.services.driver_agreement import DRIVER_AGREEMENT_VERSION
+from app.services.fleets import FLEET_AGREEMENT_VERSION, create_fleet
 from app.services.installation_evidence import (
     INSTALLATION_EVIDENCE_VIEWS,
 )
@@ -295,9 +298,8 @@ async def ensure_weekly_terms(
     return await create_rule_binding_for_accept(
         session,
         assignment=assignment,
+        fleet_id=profile.fleet_id,
         now=assignment.accepted_at,
-        campaign=campaign,
-        settings=settings,
     )
 
 
@@ -697,7 +699,7 @@ async def _ensure_applicant_review(session, *, application, person, stage, staff
             bank_code=SecretStr("058"),
             driver_license_file_id=files["driver_license"],
             driver_photo_file_id=files["driver_photo"],
-            agreement_version="1",
+            agreement_version=DRIVER_AGREEMENT_VERSION,
             agreement_accepted=True,
             bank_check_receipt=SecretStr(bank_check.bank_check_receipt),
         ),
@@ -717,6 +719,7 @@ async def _ensure_applicant_review(session, *, application, person, stage, staff
         return
     clock[0] += timedelta(hours=1)
     if stage == "approved":
+        assert view.submission.bank_account_version_id is not None
         await verify_bank_account_version_for_payout(
             session,
             bank_account_version_id=view.submission.bank_account_version_id,
@@ -842,7 +845,8 @@ def synthetic_driver_document(driver, kind):
 
 
 async def ensure_demo_documents(session, *, driver, profile, vehicle, reviewer, settings):
-    """Submit and approve fictional person, bank and vehicle evidence."""
+    """Submit and approve fictional person, bank and vehicle evidence; a fleet's driver
+    sends no bank account."""
     primary_driver = driver.email == "driver@demo.mobility.local"
     from app.schemas.driver_onboarding import (
         DocumentReviewRead,
@@ -901,18 +905,19 @@ async def ensure_demo_documents(session, *, driver, profile, vehicle, reviewer, 
             .order_by(PayeeBankAccountVersion.version.desc())
             .limit(1)
         )
-        bank = require_seed_value(bank, "primary driver bank account")
+        if profile.fleet_id is None:
+            bank = require_seed_value(bank, "driver bank account")
         files = await documents(("driver_license", "driver_photo"), FilePurpose.DRIVER_KYC.value)
         view = await submit_driver_kyc(
             session,
             actor_user_id=driver.id,
             client_request_id=uuid5(driver.id, "primary-demo-person"),
             nin="00000000000",
-            bank_account_version_id=bank.id,
+            bank_account_version_id=bank.id if bank else None,
             document_file_ids=files,
             crypto=crypto,
             settings=settings,
-            agreement_version="1",
+            agreement_version=DRIVER_AGREEMENT_VERSION,
             agreement_accepted=True,
         )
         await reveal_driver_nin(
@@ -922,13 +927,14 @@ async def ensure_demo_documents(session, *, driver, profile, vehicle, reviewer, 
             purpose="person_payee_approval",
             crypto=crypto,
         )
-        await read_verified_bank_account(
-            session,
-            bank_account_version_id=bank.id,
-            actor_user_id=reviewer.id,
-            purpose="person_payee_approval",
-            crypto=crypto,
-        )
+        if bank:
+            await read_verified_bank_account(
+                session,
+                bank_account_version_id=bank.id,
+                actor_user_id=reviewer.id,
+                purpose="person_payee_approval",
+                crypto=crypto,
+            )
         await read_files(files, f"person_payee_approval:{view.submission.id}")
         await review_application_person_payee(
             session,
@@ -941,7 +947,7 @@ async def ensure_demo_documents(session, *, driver, profile, vehicle, reviewer, 
                 decision=KycSubmissionStatus.APPROVED,
                 reason_code=KycReviewReason.COMPLETE_CURRENT_EVIDENCE,
                 identity_match_confirmed=True,
-                bank_account_match_confirmed=True,
+                bank_account_match_confirmed=True if bank else None,
                 documents_readable_confirmed=True,
                 document_reviews={
                     kind: DocumentReviewRead(
@@ -997,18 +1003,21 @@ async def ensure_demo_documents(session, *, driver, profile, vehicle, reviewer, 
         )
 
 
-async def ensure_demo_verified_bank(session, *, driver, profile, admin, settings, verified_at):
+async def ensure_demo_verified_bank(
+    session, *, owner, subject, admin, settings, verified_at, payee_type="driver"
+):
+    """A checked account in the owner's name: a driver's own (their profile), or a fleet's."""
     if not await session.scalar(
         select(Payee.id).where(
-            Payee.tenant_id == driver.id,
-            Payee.payee_type == "driver",
-            Payee.subject_id == profile.id,
+            Payee.tenant_id == owner.id,
+            Payee.payee_type == payee_type,
+            Payee.subject_id == subject.id,
         )
     ):
         payee = Payee(
-            tenant_id=driver.id,
-            payee_type="driver",
-            subject_id=profile.id,
+            tenant_id=owner.id,
+            payee_type=payee_type,
+            subject_id=subject.id,
             created_by_user_id=admin.id,
         )
         session.add(payee)
@@ -1016,8 +1025,8 @@ async def ensure_demo_verified_bank(session, *, driver, profile, admin, settings
         payee_version = PayeeVersion(
             payee_id=payee.id,
             version=1,
-            payee_type="driver",
-            subject_id=profile.id,
+            payee_type=payee_type,
+            subject_id=subject.id,
             created_by_user_id=admin.id,
         )
         bank = PayeeBankAccount(payee_id=payee.id, created_by_user_id=admin.id)
@@ -1029,13 +1038,13 @@ async def ensure_demo_verified_bank(session, *, driver, profile, admin, settings
         bank_envelope = crypto.encrypt(
             json.dumps(
                 {
-                    "account_name": driver.full_name,
+                    "account_name": subject.name if payee_type == "fleet" else owner.full_name,
                     "account_number": "0000000000",
                     "bank_code": "999",
                 }
             ).encode(),
             AssociatedData(
-                tenant_id=driver.id, record_id=bank.id, field_name="bank_account.details"
+                tenant_id=owner.id, record_id=bank.id, field_name="bank_account.details"
             ),
         )
         bank_version = PayeeBankAccountVersion(
@@ -1061,6 +1070,36 @@ async def ensure_demo_verified_bank(session, *, driver, profile, admin, settings
                 created_at=verified_at,
             )
         )
+
+
+async def ensure_demo_fleet(session, *, admin, settings):
+    """A fleet whose agreement and bank account are done, and its owner's login."""
+    from app.seeds.demo import upsert_user
+
+    owner = await upsert_user(
+        session,
+        email="fleet@demo.mobility.local",
+        password="LagosRoutes2026!",
+        full_name="Adaobi Ekwueme",
+        role=UserRole.FLEET_OWNER,
+        settings=settings,
+    )
+    fleet = await session.scalar(select(Fleet).where(Fleet.owner_user_id == owner.id))
+    if fleet is None:
+        now = datetime.now(UTC)
+        fleet = await create_fleet(session, owner=owner, name="Sunrise Cabs")
+        fleet.agreement_version, fleet.agreement_accepted_at = FLEET_AGREEMENT_VERSION, now
+        fleet.status = FleetStatus.ACTIVE.value
+        await ensure_demo_verified_bank(
+            session,
+            owner=owner,
+            subject=fleet,
+            admin=admin,
+            settings=settings,
+            verified_at=now,
+            payee_type="fleet",
+        )
+    return fleet
 
 
 async def ensure_demo_start_authority(
@@ -1106,14 +1145,15 @@ async def ensure_demo_start_authority(
         session, campaign=campaign, admin=finance or admin, advertiser=advertiser
     )
 
-    await ensure_demo_verified_bank(
-        session,
-        driver=driver,
-        profile=profile,
-        admin=finance or admin,
-        settings=settings,
-        verified_at=accepted_at,
-    )
+    if profile.fleet_id is None:
+        await ensure_demo_verified_bank(
+            session,
+            owner=driver,
+            subject=profile,
+            admin=finance or admin,
+            settings=settings,
+            verified_at=accepted_at,
+        )
     if driver.email == "driver@demo.mobility.local":
         from app.seeds.history import initial_action_history
 
@@ -1310,14 +1350,15 @@ async def ensure_job_driver_documents(session, *, reviewer, settings):
     for driver, profile, vehicle, first_job in rows:
         recorded = (first_job or datetime.now(UTC)) - timedelta(days=2)
         with initial_action_history(session, recorded):
-            await ensure_demo_verified_bank(
-                session,
-                driver=driver,
-                profile=profile,
-                admin=reviewer,
-                settings=settings,
-                verified_at=recorded,
-            )
+            if profile.fleet_id is None:
+                await ensure_demo_verified_bank(
+                    session,
+                    owner=driver,
+                    subject=profile,
+                    admin=reviewer,
+                    settings=settings,
+                    verified_at=recorded,
+                )
             await ensure_demo_documents(
                 session,
                 driver=driver,

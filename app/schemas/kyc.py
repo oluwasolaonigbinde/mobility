@@ -11,7 +11,8 @@ class DriverKycSubmissionCreate(BaseModel):
 
     client_request_id: UUID
     nin: SecretStr
-    bank_account_version_id: UUID
+    # None from a driver in a fleet, whose fleet is paid (D235).
+    bank_account_version_id: UUID | None = None
     driver_license_file_id: UUID
     driver_photo_file_id: UUID
     agreement_version: str = Field(max_length=32)
@@ -42,7 +43,7 @@ class DriverKycSubmissionRead(BaseModel):
     version: int
     status: KycSubmissionStatus
     masked_nin: str | None
-    bank_account_version_id: UUID
+    bank_account_version_id: UUID | None
     document_file_ids: dict[str, UUID]
     encryption_algorithm: str | None
     encryption_key_version: int | None

@@ -96,7 +96,7 @@ export default async function DriverReviewPage({
             label="Application"
             stops={driverStops(
               driver.stage,
-              Boolean(person.bank_account_verified),
+              person.bank_account_version_id ? person.bank_account_verified : null,
               shortDay(driver.created_at),
             )}
           />
@@ -109,7 +109,7 @@ export default async function DriverReviewPage({
           turnedDown={driver.stage === "not_approved"}
           driverHref={`/admin/drivers/${driverId}`}
         />
-      ) : waiting && person && !person.bank_account_verified ? (
+      ) : waiting && person?.bank_account_version_id && !person.bank_account_verified ? (
         // The queue holds a person only once Finance has checked the bank account, and the
         // server refuses a decision before then.
         <section className="staff-surface">
@@ -147,6 +147,7 @@ export default async function DriverReviewPage({
             { label: "Phone", value: driver.phone },
             { label: "Email", value: <span className="break-all">{driver.email}</span> },
             { label: "Usual areas", value: areaNames(driver.usual_areas) || undefined },
+            ...(driver.fleet_name ? [{ label: "Fleet", value: driver.fleet_name }] : []),
             {
               label: "Driver agreement",
               value: person.agreement_accepted_at ? (

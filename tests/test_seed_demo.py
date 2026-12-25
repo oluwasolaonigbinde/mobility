@@ -29,11 +29,12 @@ from app.models.campaign_assignment import CampaignAssignment
 from app.models.campaign_cancellation import CampaignCancellation
 from app.models.campaign_zone import CampaignZone
 from app.models.driver import DriverProfile
+from app.models.fleet import Fleet
 from app.models.impression import ImpressionEstimate
 from app.models.kyc import DriverKycSubmission, VehicleEvidenceSubmission
 from app.models.organization import AdvertiserOrganization, OrganizationMembership
 from app.models.payee import PayeeBankAccountVersion
-from app.models.payout import EarningsLedgerEntry, PayoutCalculation
+from app.models.payout import AssignmentRuleBinding, EarningsLedgerEntry, PayoutCalculation
 from app.models.stored_file import StoredFile
 from app.models.trip import (
     LocationPing,
@@ -2061,6 +2062,31 @@ def test_seed_business_ownership_and_applicant_financial_separation(
                 assert details["bank_code"] == (
                     "058" if version.id in application_bank_ids else "999"
                 )
+            # The demo fleet is paid for its two drivers' jobs; they hold no account.
+            [fleet] = await session.scalars(select(Fleet))
+            members = dict(
+                (
+                    await session.execute(
+                        select(User.full_name, DriverProfile.id)
+                        .join(DriverProfile, DriverProfile.user_id == User.id)
+                        .where(DriverProfile.fleet_id == fleet.id)
+                    )
+                )
+                .tuples()
+                .all()
+            )
+            assert (fleet.status, set(members)) == ("active", {"Fatima Adamu", "Chukwudi Agu"})
+            jobs = await session.execute(
+                select(CampaignAssignment.driver_profile_id, AssignmentRuleBinding.fleet_id).join(
+                    AssignmentRuleBinding,
+                    AssignmentRuleBinding.assignment_id == CampaignAssignment.id,
+                )
+            )
+            assert {driver for driver, paid in jobs.tuples() if paid == fleet.id} == set(
+                members.values()
+            )
+            payees = set(await session.scalars(select(Payee.subject_id)))
+            assert fleet.id in payees and not payees & set(members.values())
             users = list(await session.scalars(select(User)))
             assert {row.email: row.phone for row in users if row.phone is not None} == (
                 DEMO_DRIVER_PHONE_NUMBERS
@@ -3204,7 +3230,8 @@ def test_finished_seed_is_quiet_and_keeps_consistent_staff_and_driver_data(
                 assert person is not None, assignment.id
                 assert person.created_at <= campaign.start_at
                 assert person.agreement_accepted_at <= campaign.start_at
-                assert person.bank_account_version_id is not None
+                driver = await session.get(DriverProfile, assignment.driver_profile_id)
+                assert (person.bank_account_version_id is None) == bool(driver.fleet_id)
                 assert await session.scalar(
                     select(VehicleEvidenceSubmission.id).where(
                         VehicleEvidenceSubmission.vehicle_id == assignment.vehicle_id,

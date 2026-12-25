@@ -22,7 +22,7 @@ from app.services.kyc import rewrap_driver_nin, submit_driver_kyc
 from app.services.payees import (
     VerifiedBankAccountDetails,
     add_verified_bank_account_version,
-    create_pilot_payee,
+    create_driver_payee,
 )
 
 PASSWORD = "long-secure-password"
@@ -96,7 +96,7 @@ def _seed_driver_authority(db_sessionmaker, *, suffix: str):
 
     async def seed():
         async with db_sessionmaker() as session:
-            payee, _ = await create_pilot_payee(
+            payee, _ = await create_driver_payee(
                 session,
                 driver_profile_id=profile.id,
                 actor_user_id=admin.id,
@@ -128,7 +128,7 @@ def _payload(bank_id: UUID, files: dict[str, UUID], **changes):
         "bank_account_version_id": str(bank_id),
         "driver_license_file_id": str(files["driver_license"]),
         "driver_photo_file_id": str(files["driver_photo"]),
-        "agreement_version": "1",
+        "agreement_version": "2",
         "agreement_accepted": True,
     }
     payload.update(changes)
@@ -325,7 +325,7 @@ def test_nin_rewrap_appends_once_and_preserves_ciphertext(db_sessionmaker, setti
                 },
                 crypto=first_crypto,
                 settings=settings,
-                agreement_version="1",
+                agreement_version="2",
                 agreement_accepted=True,
             )
             await session.commit()
@@ -393,7 +393,7 @@ def test_rewrap_cannot_resurrect_a_superseded_nin_chain(db_sessionmaker, setting
                 document_file_ids=document_file_ids,
                 crypto=first_crypto,
                 settings=settings,
-                agreement_version="1",
+                agreement_version="2",
                 agreement_accepted=True,
             )
             first.submission.status = "rejected"
@@ -407,7 +407,7 @@ def test_rewrap_cannot_resurrect_a_superseded_nin_chain(db_sessionmaker, setting
                 document_file_ids=document_file_ids,
                 crypto=first_crypto,
                 settings=settings,
-                agreement_version="1",
+                agreement_version="2",
                 agreement_accepted=True,
             )
             await session.commit()
@@ -446,7 +446,7 @@ def test_postgres_concurrent_kyc_retry_and_versions_serialize(
                     document_file_ids=document_file_ids,
                     crypto=crypto,
                     settings=settings,
-                    agreement_version="1",
+                    agreement_version="2",
                     agreement_accepted=True,
                 )
                 await session.commit()

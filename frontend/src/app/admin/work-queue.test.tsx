@@ -29,14 +29,10 @@ describe("work sources", () => {
   });
 
   it("reads one page with the full filtered total", async () => {
-    listing("/admin/drivers", [{ id: "driver", full_name: "Ada", waiting_since: date }], 120);
-    const result = await read("bank_checks", 1, 25);
+    listing("/fraud-disputes", [{ id: "d1", driver_name: "Ada", created_at: date }], 120);
+    const result = await read("disputes", 1, 25);
     expect(result!.total).toBe(120);
-    expect(queryFor("/admin/drivers")).toMatchObject({
-      review: "bank_check",
-      limit: 1,
-      offset: 25,
-    });
+    expect(queryFor("/fraud-disputes")).toMatchObject({ limit: 1, offset: 25 });
     expect(get).toHaveBeenCalledTimes(1);
   });
 
@@ -59,8 +55,10 @@ describe("work sources", () => {
     listing("/payout-batches/eligible", [
       {
         driver_profile_id: "d1",
+        payee_subject_id: "d1",
         kind: "to_pay",
         driver_name: "Ada Obi",
+        fleet_name: null,
         oldest_at: date,
         amount: "8000.00",
         currency: "NGN",
@@ -77,11 +75,32 @@ describe("work sources", () => {
     });
   });
 
+  it("keeps one driver's pay waiting for two fleets with the same name apart", async () => {
+    const blocked = {
+      driver_profile_id: "d1",
+      payee_id: null,
+      kind: "blocked",
+      driver_name: "Ada Obi",
+      fleet_name: "Eko Cabs",
+      oldest_at: date,
+      amount: "8000.00",
+      currency: "NGN",
+      reason: "bank_details_needed",
+    };
+    listing("/payout-batches/eligible", [
+      { ...blocked, payee_subject_id: "f1" },
+      { ...blocked, payee_subject_id: "f2" },
+    ]);
+    const { items } = (await read("to_pay"))!;
+    expect(new Set(items.map((item) => item.key)).size).toBe(2);
+  });
+
   it("sends a failed payment to Problems", async () => {
     listing("/payout-lines", [
       {
         id: "l1",
         driver_name: "Ada",
+        fleet_name: "Sunrise Cabs",
         failed_at: date,
         trip_count: 3,
         amount: "500.00",
@@ -91,7 +110,7 @@ describe("work sources", () => {
     const result = await read("failed_payments");
     expect(queryFor("/payout-lines")).toMatchObject({ state: "failed" });
     expect(await result!.items[0]!.describe()).toEqual({
-      name: "Ada",
+      name: "Sunrise Cabs for Ada",
       reason: "Payment failed · 3 trips",
       href: "/admin/finance/payouts?tab=problems",
     });
@@ -259,13 +278,26 @@ describe("work sources", () => {
   });
 
   it("lists bank checks and budget pauses from their own filtered reads", async () => {
-    listing("/admin/drivers", [{ id: "d1", full_name: "Ada", waiting_since: date }]);
+    // Drivers and fleets are one list, oldest first, as the server counts them.
+    const older = "2026-08-30T00:00:00Z";
+    get.mockImplementation(async (path: string) => ({
+      data: path.endsWith("/admin/fleets")
+        ? { items: [{ id: "f1", name: "Eko Cabs", bank_account_sent_at: older }], total: 3 }
+        : { items: [{ id: "d1", full_name: "Ada", waiting_since: date }], total: 4 },
+    }));
     const bank = await read("bank_checks");
-    expect(await bank!.items[0]!.describe()).toEqual({
-      name: "Ada",
-      reason: "Bank check",
-      href: "/admin/finance/payouts?tab=bank-checks",
-    });
+    expect(bank!.total).toBe(7);
+    expect(queryFor("/admin/drivers")).toMatchObject({ review: "bank_check" });
+    expect(queryFor("/admin/fleets")).toMatchObject({ bank_check: true });
+    expect(await Promise.all(bank!.items.map((item) => item.describe()))).toEqual(
+      ["Eko Cabs", "Ada"].map((name) => ({
+        name,
+        reason: "Bank check",
+        href: "/admin/finance/payouts?tab=bank-checks",
+      })),
+    );
+    const oldest = await read("bank_checks", 1);
+    expect(oldest!.items.map((item) => item.at)).toEqual([older]);
 
     get.mockReset();
     listing("/admin/campaigns", [

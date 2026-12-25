@@ -16,6 +16,7 @@ class Principal(StrEnum):
     ADMIN = "admin"
     ADVERTISER = "advertiser"
     DRIVER = "driver"
+    FLEET_OWNER = "fleet_owner"
     AUTHENTICATED = "authenticated"
     APPLICANT = "applicant_capability"
     MACHINE = "machine_callback"
@@ -71,10 +72,13 @@ PUBLIC_ROUTES = frozenset(
         ("POST", "/api/v1/auth/advertiser-invite/complete"),
         # REQ-406: every email gets the same answer; finishing needs the emailed token.
         ("POST", "/api/v1/auth/register-advertiser"),
-        ("POST", "/api/v1/auth/advertiser-registration/complete"),
+        ("POST", "/api/v1/auth/register-fleet"),
+        ("POST", "/api/v1/auth/company-registration/complete"),
         ("POST", "/api/v1/auth/driver-onboarding-access/request"),
         ("POST", "/api/v1/auth/driver-account-setup/complete"),
         ("POST", "/api/v1/auth/register-driver"),
+        # A joining link's company name, for whoever holds the link (D235).
+        ("GET", "/api/v1/auth/fleets/{join_code}"),
         ("GET", "/api/v1/auth/driver-onboarding/banks"),
     }
 )
@@ -82,6 +86,7 @@ PUBLIC_ROUTES = frozenset(
 APPLICANT_ROUTES = frozenset(
     {
         ("POST", "/api/v1/auth/driver-onboarding/continue"),
+        ("POST", "/api/v1/auth/driver-onboarding/leave-fleet"),
         ("POST", "/api/v1/auth/driver-onboarding/files/uploads"),
         ("POST", "/api/v1/auth/driver-onboarding/files/uploads/{upload_id}/confirm"),
         ("POST", "/api/v1/auth/driver-onboarding/files/{file_id}/status"),
@@ -123,14 +128,17 @@ _TRANSITION_TERMS = frozenset(
         "read",
         "read-all",
         "reconcile",
+        "refuse",
         "reject",
         "resolve",
         "reserve",
+        "restore",
         "resume",
         "reverse",
         "rewrap",
         "start",
         "submit",
+        "suspend",
         "verify",
         "void",
         "withdraw",
@@ -182,6 +190,7 @@ def _principal(key: tuple[str, str], dependencies: frozenset[str]) -> Principal:
         STAFF_GATE: Principal.ADMIN,
         "require_advertiser_user": Principal.ADVERTISER,
         "require_driver_user": Principal.DRIVER,
+        "require_fleet_owner": Principal.FLEET_OWNER,
         "get_current_user": Principal.AUTHENTICATED,
     }
     matched = {principal for name, principal in by_dependency.items() if name in dependencies}
@@ -232,6 +241,7 @@ def authorization_inventory() -> tuple[GovernedRoute, ...]:
             tenant_scope = {
                 Principal.ADVERTISER: "advertiser_organization",
                 Principal.DRIVER: "driver_owner",
+                Principal.FLEET_OWNER: "own_fleet",
                 Principal.APPLICANT: "driver_application",
                 Principal.MACHINE: "signed_provider",
                 Principal.ADMIN: "platform_admin",

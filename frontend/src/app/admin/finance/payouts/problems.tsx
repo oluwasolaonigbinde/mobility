@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { ActionDialog, DialogField } from "@/components/staff/action-dialog";
 import { DataTable } from "@/components/staff/data-table";
 import { Empty, Unavailable } from "@/components/staff/states";
+import { ToFleet } from "@/components/staff/to-fleet";
 import { AlertTrips, TransferTrips } from "@/components/staff/transfer-trips";
 import { adminValueFailure } from "@/lib/api/admin-read";
 import { createApiClient } from "@/lib/api/client";
@@ -14,7 +15,7 @@ import { FilterChips } from "@/components/ui/tabs";
 import { countFigure, shortDay } from "@/lib/staff/format";
 import { NONE } from "@/lib/staff/none";
 import { offsetOf } from "@/lib/staff/query";
-import { financeAlertWords, type PayoutLine } from "@/lib/staff/payouts";
+import { financeAlertWords, paidTo, returnedNext, type PayoutLine } from "@/lib/staff/payouts";
 import { followUpAlertAction } from "../../alert-actions";
 import { checkNowAction, moveUnsentAction } from "./actions";
 import { payoutsHref, type PayoutQuery } from "./query";
@@ -106,9 +107,15 @@ export async function Problems({
     sending ? lines("stuck", offsets.sending) : undefined,
   ]);
   const driver = (line: PayoutLine) => (
-    <Link href={`/admin/drivers/${line.driver_profile_id}`} className="staff-row-link font-medium">
-      {line.driver_name}
-    </Link>
+    <>
+      <Link
+        href={`/admin/drivers/${line.driver_profile_id}`}
+        className="staff-row-link font-medium"
+      >
+        {line.driver_name}
+      </Link>
+      <ToFleet name={line.fleet_name} />
+    </>
   );
   const switchState = await automatic;
   const unsentCount = countFigure(switchState?.unsent_count) ?? 0;
@@ -130,19 +137,22 @@ export async function Problems({
         {returnedWords(line)}
         {line.still_owed ? (
           <span className="staff-sub">
-            {formatMoney(line.still_owed, line.currency)} is still owed. Ask the driver to check
-            their bank details, then pay it from To pay.
+            {formatMoney(line.still_owed, line.currency)} is still owed. {returnedNext(line)}
           </span>
         ) : null}
       </>,
     ),
     amount: line.amount,
     currency: line.currency,
-    action: line.still_owed ? (
+    action: !line.still_owed ? undefined : line.newer_account === "checking" ? (
+      <Link href={payoutsHref({ tab: "bank-checks" })} className="staff-link">
+        Bank checks
+      </Link>
+    ) : (
       <Link href={payoutsHref({ q: line.driver_name })} className="staff-link">
         Find in To pay
       </Link>
-    ) : undefined,
+    ),
   });
   const sendingRow = (line: PayoutLine): ProblemRow => ({
     key: `stuck:${line.id}`,
@@ -157,7 +167,7 @@ export async function Problems({
           label="Check now"
           variant="secondary"
           className="staff-btn staff-btn-secondary staff-btn-small"
-          title={`Check the payment to ${line.driver_name}?`}
+          title={`Check the payment to ${paidTo(line)}?`}
           confirmLabel="Check now"
           action={checkNowAction}
           hidden={{ line_id: line.id }}

@@ -97,7 +97,7 @@ describe("Finance Dashboard", () => {
   it("lists each kind of waiting work once: problems, then driver pay, then advertiser money", async () => {
     replies["/payout-lines"] = (query) =>
       query.state === "failed"
-        ? page([{ id: "l1", driver_name: "Bola Ade", failed_at: day(1) }], 2)
+        ? page([{ id: "l1", driver_name: "Bola Ade", fleet_name: null, failed_at: day(1) }], 2)
         : page([]);
     replies["/payout-batches/eligible"] = () =>
       page(
@@ -106,6 +106,7 @@ describe("Finance Dashboard", () => {
             driver_profile_id: "d1",
             kind: "to_pay",
             driver_name: "Emeka Nwankwo",
+            fleet_name: null,
             amount: "10000.00",
             currency: "NGN",
             oldest_at: day(9),
@@ -195,11 +196,11 @@ describe("Finance Dashboard", () => {
     const waiting = within(screen.getByRole("region", { name: "Waiting for Finance" }));
     expect(waiting.getByText(/Couldn.t load Failed payments/)).toBeVisible();
     const row = waiting.getByRole("row", { name: /Failed payments/ });
-    expect(within(row).getAllByRole("cell").map((cell) => cell.textContent)).toEqual([
-      "Failed payments",
-      "3",
-      "—",
-    ]);
+    expect(
+      within(row)
+        .getAllByRole("cell")
+        .map((cell) => cell.textContent),
+    ).toEqual(["Failed payments", "3", "—"]);
     expect(waiting.queryByText("Nothing waiting.")).toBeNull();
   });
 

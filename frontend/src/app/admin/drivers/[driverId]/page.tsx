@@ -3,7 +3,12 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 import { ActivityList } from "@/components/staff/activity-list";
-import { ActionDialog, DialogField, type MoreItem } from "@/components/staff/action-dialog";
+import {
+  ActionDialog,
+  DialogField,
+  type ActionDialogProps,
+  type MoreItem,
+} from "@/components/staff/action-dialog";
 import { Chip, type ChipTone } from "@/components/staff/chips";
 import { DataTable, TableToolbar } from "@/components/staff/data-table";
 import { FiguresBand } from "@/components/staff/figures-band";
@@ -11,6 +16,7 @@ import { RecordHeader } from "@/components/staff/record-header";
 import { Facts, Panel } from "@/components/staff/review-layout";
 import { RouteLine } from "@/components/staff/route-line";
 import { Empty, Unavailable } from "@/components/staff/states";
+import { ToFleet } from "@/components/staff/to-fleet";
 import { TransferTrips } from "@/components/staff/transfer-trips";
 import { Pagination } from "@/components/ui/pagination";
 import { ViewTabs } from "@/components/ui/tabs";
@@ -25,6 +31,7 @@ import { readActivity } from "@/lib/staff/activity";
 import { documentKinds, documentLabel, reasonWords } from "@/lib/staff/documents";
 import { moneyFigure, shortDay } from "@/lib/staff/format";
 import { NONE } from "@/lib/staff/none";
+import { overpaidLines } from "@/lib/staff/payouts";
 import { oneOf } from "@/lib/staff/query";
 import {
   DRIVER_STAGE_TONES,
@@ -40,6 +47,7 @@ import { offerJobAction } from "../../assignments/actions";
 import { ReviewClosed } from "../../compliance/review-closed";
 import { JobCancelDialog } from "../../assignments/job-cancel-dialog";
 import { BankCheckFields } from "./bank-check-fields";
+import { FleetPanel } from "./fleet-panel";
 import { OfferFields } from "../../assignments/offer-fields";
 import { addCarAction, carStatusAction, editDriverAction } from "../../fleet-actions";
 import {
@@ -195,7 +203,17 @@ export default async function DriverPage({
     ? documents?.vehicles?.find((stage) => stage.status === "pending_review" && stage.vehicle_id)
     : undefined;
   const personPending =
-    reviewable && person?.status === "pending_review" && person.bank_account_verified;
+    reviewable &&
+    person?.status === "pending_review" &&
+    (person.bank_account_verified || !person.bank_account_version_id);
+  // The account that waits for Finance: the one sent with the papers, or the own account of a
+  // driver who has since joined a fleet and is still owed pay on it.
+  const uncheckedBank =
+    driver.own_account && !driver.own_account.checked
+      ? driver.own_account.bank_account_version_id
+      : reviewable && person && !person.bank_account_verified
+        ? person.bank_account_version_id
+        : undefined;
   // Cars whose documents wait for Compliance, as on Cars; unknown when the documents can't be read.
   const carsInReview = documents
     ? new Set(
@@ -210,9 +228,7 @@ export default async function DriverPage({
     personPending,
     onJob: driver.stage === "on_a_job",
     carPending: Boolean(pendingCar),
-    bankUnchecked: Boolean(
-      reviewable && person?.bank_account_version_id && !person.bank_account_verified,
-    ),
+    bankUnchecked: Boolean(uncheckedBank),
     setupLinkOpen: Boolean(
       driver.application_id && driver.account_setup && driver.account_setup.state !== "used",
     ),
@@ -261,12 +277,8 @@ export default async function DriverPage({
       title: "Check bank details",
       confirmLabel: "Mark as checked",
       action: checkBankAction,
-      hidden: { bank_account_version_id: person?.bank_account_version_id ?? "" },
-      children: person?.bank_account_version_id ? (
-        <BankCheckFields versionId={person.bank_account_version_id} />
-      ) : (
-        <Unavailable />
-      ),
+      hidden: { bank_account_version_id: uncheckedBank ?? "" },
+      children: uncheckedBank ? <BankCheckFields versionId={uncheckedBank} /> : <Unavailable />,
     },
     resend_link: {
       label: "Resend setup link",
@@ -309,8 +321,16 @@ export default async function DriverPage({
       label: "Add car",
       title: "Add car",
       confirmLabel: "Add car",
+      // Someone who applied has every car checked: this one waits for its papers.
+      description: driver.application_id
+        ? "The driver then sends its papers in Profile, and Compliance checks them."
+        : undefined,
       action: addCarAction,
-      hidden: { user_id: driver.user_id, vehicle_type: "car" },
+      hidden: {
+        user_id: driver.user_id,
+        vehicle_type: "car",
+        status: driver.application_id ? "pending" : "active",
+      },
       children: <CarFields />,
     },
     suspend: {
@@ -400,7 +420,8 @@ export default async function DriverPage({
 
   const stage = DRIVER_STAGE_WORDS[driver.stage] ? driver.stage : "other";
   const onRoute = driver.stage !== "suspended" && driver.stage !== "not_approved";
-  const renewal = driver.stage === "needs_renewal" ? workBlockNote(driver.work_blocks) : null;
+  const blocked = driver.stage === "needs_renewal" || driver.stage === "other";
+  const blockNote = blocked ? workBlockNote(driver.work_blocks) : null;
   const unfinished = driver.stage === "applied" && documents?.review_open === false;
 
   return (
@@ -412,12 +433,10 @@ export default async function DriverPage({
         status={
           unfinished ? (
             <span className="staff-sub">The driver has not sent everything yet</span>
-          ) : onRoute &&
-            driver.stage !== "other" &&
-            driver.stage !== "needs_renewal" ? undefined : (
+          ) : onRoute && !blocked ? undefined : (
             <>
               <Chip tone={DRIVER_STAGE_TONES[stage]}>{DRIVER_STAGE_WORDS[stage]}</Chip>
-              {renewal ? <span className="staff-sub">{renewal}</span> : null}
+              {blockNote ? <span className="staff-sub">{blockNote}</span> : null}
             </>
           )
         }
@@ -447,7 +466,9 @@ export default async function DriverPage({
             label="Driver progress"
             stops={driverStops(
               driver.stage,
-              Boolean(documents?.person_payee.bank_account_verified),
+              driver.fleet_name && !person?.bank_account_version_id
+                ? null
+                : Boolean(person?.bank_account_verified),
               undefined,
               !documents ||
                 (documents.review_open && Boolean(documents.person_payee.submission_id)),
@@ -456,10 +477,24 @@ export default async function DriverPage({
         ) : null}
       </RecordHeader>
       {tab === "overview" ? (
-        <Overview driver={driver} api={api} canComplaints={access.can("complaints.handle")} />
+        <Overview
+          driver={driver}
+          api={api}
+          canComplaints={access.can("complaints.handle")}
+          fleet={
+            <FleetPanel
+              driver={driver}
+              api={api}
+              canMove={access.can("drivers.manage") && driver.onboarding_status !== "rejected"}
+              canSuspend={access.can("drivers.status")}
+              canAddBank={access.can("bank.manage")}
+            />
+          }
+        />
       ) : tab === "documents" ? (
         <DocumentsTab
           documents={documents}
+          fleetName={driver.fleet_name}
           turnedDown={driver.onboarding_status === "rejected"}
           retry={here}
         />
@@ -470,9 +505,8 @@ export default async function DriverPage({
           offset={offset}
           here={here}
           canManage={access.can("drivers.manage")}
-          addCar={more.includes("add_car")}
+          addCar={more.includes("add_car") ? dialogs.add_car : undefined}
           carsInReview={carsInReview}
-          userId={driver.user_id}
         />
       ) : tab === "jobs" ? (
         <JobsTab api={api} driverId={driverId} offset={offset} here={here} canCancel={canOffer} />
@@ -480,6 +514,7 @@ export default async function DriverPage({
         <TripsTab
           api={api}
           driverId={driverId}
+          driverName={driver.full_name}
           offset={offset}
           here={here}
           canReview={access.can("trip_checks.decide") || access.can("disputes.reply")}
@@ -490,6 +525,7 @@ export default async function DriverPage({
         <PaymentsTab
           api={api}
           driverId={driverId}
+          driverName={driver.full_name}
           status={oneOf(["paid", "sending", "failed"] as const, query.status)}
           offset={offset}
         />
@@ -544,10 +580,12 @@ async function Overview({
   driver,
   api,
   canComplaints,
+  fleet,
 }: {
   driver: Driver;
   api: Api;
   canComplaints: boolean;
+  fleet: ReactNode;
 }) {
   // The driver's accepted or started job, whatever their stage (D221), from the same read.
   const job = driver.current_job;
@@ -630,16 +668,19 @@ async function Overview({
           />
         </Panel>
       ) : null}
+      {fleet}
     </div>
   );
 }
 
 function DocumentsTab({
   documents,
+  fleetName,
   turnedDown,
   retry,
 }: {
   documents: Documents | undefined;
+  fleetName: string | null;
   turnedDown: boolean;
   retry: string;
 }) {
@@ -668,7 +709,7 @@ function DocumentsTab({
                 ? "Checked"
                 : person.bank_account_version_id
                   ? "Waiting for bank check"
-                  : undefined,
+                  : fleetName && `None: ${fleetName} is paid`,
             },
           ]}
         />
@@ -746,17 +787,15 @@ async function CarsTab({
   canManage,
   addCar,
   carsInReview,
-  userId,
 }: {
   api: Api;
   driverId: string;
   offset: number;
   here: string;
   canManage: boolean;
-  addCar: boolean;
+  addCar: ActionDialogProps | undefined;
   /** Pending cars ready for Compliance; the others wait for documents. */
   carsInReview: Set<string> | undefined;
-  userId: string;
 }) {
   const page = await api
     .GET("/api/v1/admin/vehicles", {
@@ -790,16 +829,7 @@ async function CarsTab({
       {addCar ? (
         <div className="staff-panel-head">
           <h2>Cars</h2>
-          <ActionDialog
-            label="Add car"
-            variant="secondary"
-            title="Add car"
-            confirmLabel="Add car"
-            action={addCarAction}
-            hidden={{ user_id: userId, vehicle_type: "car" }}
-          >
-            <CarFields />
-          </ActionDialog>
+          <ActionDialog {...addCar} variant="secondary" />
         </div>
       ) : null}
       {!page ? (
@@ -982,9 +1012,18 @@ async function JobsTab({
   );
 }
 
+const readBalance = (api: Api, driverId: string, currency: string) =>
+  api
+    .GET("/api/v1/admin/payout-batches/money-balances/{driver_profile_id}", {
+      params: { path: { driver_profile_id: driverId }, query: { currency } },
+    })
+    .then(({ data }) => data)
+    .catch(adminValueFailure);
+
 async function TripsTab({
   api,
   driverId,
+  driverName,
   offset,
   here,
   canReview,
@@ -993,6 +1032,7 @@ async function TripsTab({
 }: {
   api: Api;
   driverId: string;
+  driverName: string;
   offset: number;
   here: string;
   canReview: boolean;
@@ -1016,12 +1056,7 @@ async function TripsTab({
   ]);
   if (!trips) return <Unavailable retryHref={here} />;
   const currency = trips.items[0]?.currency ?? "NGN";
-  const balance = await api
-    .GET("/api/v1/admin/payout-batches/money-balances/{driver_profile_id}", {
-      params: { path: { driver_profile_id: driverId }, query: { currency } },
-    })
-    .then(({ data }) => data)
-    .catch(adminValueFailure);
+  const balance = await readBalance(api, driverId, currency);
   const flagFor = new Map((flags ?? []).map((flag) => [flag.trip_session_id, flag]));
   return (
     <>
@@ -1032,6 +1067,7 @@ async function TripsTab({
           { label: "Paid", value: moneyFigure(balance?.cash_paid, currency) },
         ]}
       />
+      <Overpaid balance={balance} driverName={driverName} currency={currency} />
       <section className="staff-surface mt-6" aria-label="Trips">
         <DataTable
           caption="Trips"
@@ -1054,9 +1090,14 @@ async function TripsTab({
               header: "Pay",
               align: "end",
               cell: (trip) => (
-                <span className="staff-num">
-                  {moneyFigure(trip.final_payout, trip.currency) ?? "—"}
-                </span>
+                <>
+                  <span className="staff-num">
+                    {moneyFigure(trip.final_payout, trip.currency) ?? "—"}
+                  </span>
+                  {deductedWords(trip) ? (
+                    <span className="staff-sub staff-num">{deductedWords(trip)}</span>
+                  ) : null}
+                </>
               ),
             },
             {
@@ -1116,6 +1157,32 @@ type PayoutLine = components["schemas"]["PayoutLineRowRead"];
 /** Trip pay that still exists to take money off (not voided or reversed). */
 const DEDUCTIBLE = new Set<LedgerEntry["status"]>(["pending", "available", "paid"]);
 
+/** What staff already took off a trip, so nobody takes it twice. */
+const deductedWords = (trip: Trip) =>
+  Number(trip.deducted) > 0
+    ? `${moneyFigure(trip.deducted, trip.currency)} already deducted`
+    : undefined;
+
+/** What each payee was overpaid. Says so when it couldn't be read: silence means nothing. */
+function Overpaid({
+  balance,
+  driverName,
+  currency,
+}: {
+  balance: Awaited<ReturnType<typeof readBalance>>;
+  driverName: string;
+  currency: string;
+}) {
+  const lines = balance
+    ? overpaidLines(balance.overpaid, driverName, currency)
+    : ["We couldn't check for overpayments. Refresh the page before you deduct anything."];
+  return lines.map((line) => (
+    <p key={line} className="staff-note staff-surface mt-4">
+      {line}
+    </p>
+  ));
+}
+
 function RecalculateDialog({ trip }: { trip: Trip }) {
   return (
     <ActionDialog
@@ -1138,7 +1205,7 @@ function DeductDialog({ trip, entry }: { trip: Trip; entry: LedgerEntry }) {
       label="Deduct"
       variant="secondary"
       title="Deduct from this trip"
-      description={[day, trip.campaign_name, pay ? `Pay ${pay}` : undefined]
+      description={[day, trip.campaign_name, pay ? `Pay ${pay}` : undefined, deductedWords(trip)]
         .filter(Boolean)
         .join(" · ")}
       confirmLabel="Deduct"
@@ -1183,22 +1250,28 @@ async function PaymentsTab({
   driverId,
   status,
   offset,
+  driverName,
 }: {
   api: Api;
   driverId: string;
   status: "paid" | "sending" | "failed" | undefined;
   offset: number;
+  driverName: string;
 }) {
   const { state, empty } = PAYMENT_FILTERS[status ?? "all"];
   const root = `/admin/drivers/${driverId}?tab=payments${status ? `&status=${status}` : ""}`;
-  const page = await api
-    .GET("/api/v1/admin/payout-lines", {
-      params: { query: { state, driver_profile_id: driverId, limit: PAGE, offset } },
-    })
-    .then(({ data }) => data)
-    .catch(adminValueFailure);
+  const [page, balance] = await Promise.all([
+    api
+      .GET("/api/v1/admin/payout-lines", {
+        params: { query: { state, driver_profile_id: driverId, limit: PAGE, offset } },
+      })
+      .then(({ data }) => data)
+      .catch(adminValueFailure),
+    readBalance(api, driverId, "NGN"),
+  ]);
   return (
     <>
+      <Overpaid balance={balance} driverName={driverName} currency="NGN" />
       <TableToolbar
         label="Filter payments"
         hidden={{ tab: "payments" }}
@@ -1238,6 +1311,7 @@ async function PaymentsTab({
                     <Chip tone={PAYMENT_WORDS[row.status].tone}>
                       {PAYMENT_WORDS[row.status].label}
                     </Chip>
+                    <ToFleet name={row.fleet_name} />
                     {/* The server gives the bank's reason only to those who may read it. */}
                     {row.failure_reason ? (
                       <span className="staff-sub">{row.failure_reason}</span>

@@ -51,7 +51,7 @@ beforeEach(() => {
   localStorage.setItem("cardvert-phone-intro:driver", "seen");
   mocks.earnings.mockResolvedValue({
     state: "ready",
-    data: { totals: [], days: [], payments: [] },
+    data: { totals: [], days: [], owed: [], payees: [null], own_pay_waits: null, payments: [] },
   });
   mocks.journey.mockResolvedValue(ready);
   mocks.visual.mockResolvedValue({
@@ -72,6 +72,35 @@ it("places the existing safe Start control under today's job and car", async () 
     expect.objectContaining({ compact: true, assignment, driverId: "driver" }),
   );
   expect(screen.queryByText("Go to Start")).not.toBeInTheDocument();
+});
+
+it("says the fleet isn't active, and points to Jobs instead of Profile", async () => {
+  const fleetNote =
+    "Your fleet isn't active right now, so you can't take jobs or start trips. Ask them about it.";
+  mocks.journey.mockResolvedValue({
+    ...ready,
+    activationAssignment: null,
+    trackerAssignment: null,
+    fleetNote,
+    journey: {
+      canStart: false,
+      steps: [
+        {
+          id: "person_payee",
+          state: "current",
+          title: "Your fleet isn't active right now",
+          href: "/driver/profile",
+        },
+      ],
+    },
+  });
+  render(await Home());
+  expect(screen.getByText(fleetNote)).toBeVisible();
+  expect(screen.getByRole("link", { name: "See jobs" })).toHaveAttribute(
+    "href",
+    "/driver/assignments",
+  );
+  expect(screen.queryByRole("link", { name: "Your fleet isn't active right now" })).toBeNull();
 });
 
 it("shows the support message for two live jobs without offering Start", async () => {
@@ -154,7 +183,7 @@ it("welcomes a waiting driver with the Terrax van and only confirmed completed s
   render(await Home());
   expect(screen.getByRole("img", { name: "Terrax Media van illustration" })).toBeInTheDocument();
   expect(screen.getByText("Your driver account is active")).toBeInTheDocument();
-  expect(screen.getByText("Your identity and bank details are approved")).toBeInTheDocument();
+  expect(screen.getByText("Your details are approved")).toBeInTheDocument();
   expect(screen.getByText("Your car is approved")).toBeInTheDocument();
   expect(screen.getByRole("link", { name: "See jobs" })).toBeInTheDocument();
 });
@@ -240,7 +269,7 @@ it.each([
   expect(document.body).not.toHaveTextContent(/make today count/i);
   // Only a driver with no job is told when pay starts.
   expect(
-    screen.queryAllByText("You are paid only once a campaign is running on your car."),
+    screen.queryAllByText("Pay starts only once a campaign is running on your car."),
   ).toHaveLength(heading === "No job yet." ? 1 : 0);
 });
 it("fails closed for unavailable photo authority", async () => {
@@ -263,7 +292,14 @@ const payment = (over: Record<string, unknown>) => ({
 it("shows the last payment and when money comes, without payment-operation copy", async () => {
   mocks.earnings.mockResolvedValue({
     state: "ready",
-    data: { totals: [], days: [], payments: [payment({ paid_at: "2026-09-09T01:00:00Z" })] },
+    data: {
+      totals: [],
+      days: [],
+      owed: [],
+      payees: [null],
+      own_pay_waits: null,
+      payments: [payment({ paid_at: "2026-09-09T01:00:00Z" })],
+    },
   });
   render(await Home());
   expect(screen.getByText("₦50,000.00 · Paid 9 Sept")).toBeVisible();
@@ -285,9 +321,11 @@ it("leads with the last payment when today's amount is zero", async () => {
           lines: [],
           tripIds: [],
           toCome: 0,
-          toDeduct: 0,
         },
       ],
+      owed: [],
+      payees: [null],
+      own_pay_waits: null,
       payments: [payment({ status: "being_sent" })],
     },
   });
@@ -315,9 +353,11 @@ it.each(["Being checked", "On hold – contact support", "Being sent"])(
             lines: [{ text: status, tone: "plain" }],
             tripIds: [],
             toCome: 0,
-            toDeduct: 0,
           },
         ],
+        owed: [],
+        payees: [null],
+        own_pay_waits: null,
         payments: [],
       },
     });
@@ -339,9 +379,11 @@ it("keeps the last payment under today's earnings", async () => {
           lines: [],
           tripIds: [],
           toCome: 0,
-          toDeduct: 0,
         },
       ],
+      owed: [],
+      payees: [null],
+      own_pay_waits: null,
       payments: [payment({ paid_at: "2026-09-09T01:00:00Z" })],
     },
   });
@@ -370,9 +412,11 @@ it("adds this week's earnings under today's", async () => {
           lines: [{ text: "Being checked", tone: "plain" }],
           tripIds: [],
           toCome: 0,
-          toDeduct: 0,
         },
       ],
+      owed: [],
+      payees: [null],
+      own_pay_waits: null,
       payments: [],
     },
   });
@@ -393,9 +437,14 @@ it("leads with pay from earlier weeks, then the last payment and money owed", as
           lines: [],
           tripIds: [],
           toCome: 38100,
-          toDeduct: 12200,
         },
       ],
+      owed: [
+        { paid_to: null, amount: "12200.00", currency: "NGN" },
+        { paid_to: "Sunrise Cabs", amount: "300.00", currency: "NGN" },
+      ],
+      payees: ["Sunrise Cabs", null],
+      own_pay_waits: null,
       payments: [payment({ status: "returned", returned_at: "2026-09-09T01:00:00Z" })],
     },
   });
@@ -403,11 +452,13 @@ it("leads with pay from earlier weeks, then the last payment and money owed", as
   const lines = [
     "₦38,100.00 from earlier weeks, not paid yet",
     "₦50,000.00 · Returned by the bank 9 Sept",
-    "You still owe ₦12,200.00 from corrected pay. It comes off your next pay.",
+    "You still owe ₦12,200.00 from corrected pay. It comes off the next pay sent to you.",
+    "Sunrise Cabs was paid ₦300.00 too much for your jobs. It comes off their next pay for your jobs.",
+    "Pay for jobs you accept while in Sunrise Cabs goes to them. Ask them for your share. Pay for your other jobs comes to you.",
   ].map((text) => screen.getByText(text));
   expect(lines[0]).toHaveClass("text-2xl");
   expect(lines[0]!.nextElementSibling).toBe(lines[1]);
-  expect(lines[1]!.nextElementSibling).toBe(lines[2]);
+  for (const at of [2, 3, 4]) expect(lines[at - 1]!.nextElementSibling).toBe(lines[at]);
 });
 it("withholds money when complete history is unavailable", async () => {
   mocks.earnings.mockResolvedValue({ state: "unavailable" });

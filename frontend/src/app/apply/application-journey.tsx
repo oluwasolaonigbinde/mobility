@@ -2,25 +2,33 @@
 import { useEffect, useRef, useState } from "react";
 import { Steps } from "@/components/ui/steps";
 import { Panel } from "@/components/ui/panel";
-import { CAR_STEP_DETAIL } from "@/lib/apply/application-rules";
+import { CAR_STEP_DETAIL, paidToText } from "@/lib/apply/application-rules";
 import { takeApplicationLink } from "@/lib/apply/application-link";
 import {
   APPLICATION_REVIEW_COPY,
+  detailsCopy,
   isApplicationStep,
   validContinuation,
   type ApplicationContinuation,
 } from "@/lib/apply/continuation";
-import { DriverApplicationForms, NewCodePanel } from "./application-forms";
+import { DriverApplicationForms, NewCodePanel, type JoiningFleet } from "./application-forms";
+import { LeaveFleet } from "./leave-fleet";
 import { PersonPayeeForm } from "./person-payee-form";
 import { VehicleForm } from "./vehicle-form";
 
 export type ApplicationCar = { vehicle_id: string; plate_number: string; status: string };
-type Continuation = Pick<ApplicationContinuation, "step" | "changes_reason"> & {
+type Continuation = Omit<ApplicationContinuation, "expires_at"> & {
   token: string;
   cars: ApplicationCar[];
   generation: number;
 };
-export function ApplicationJourney({ requestedStep }: { requestedStep?: string }) {
+export function ApplicationJourney({
+  requestedStep,
+  fleet,
+}: {
+  requestedStep?: string;
+  fleet?: JoiningFleet;
+}) {
   const [current, setCurrent] = useState<Continuation>();
   const [checking, setChecking] = useState(isApplicationStep(requestedStep));
   const [failed, setFailed] = useState(false);
@@ -65,6 +73,7 @@ export function ApplicationJourney({ requestedStep }: { requestedStep?: string }
         if (!response.ok) throw new Error("unavailable");
         const data = validContinuation(await response.json());
         if (!data) throw new Error("unavailable");
+        const { expires_at: expiresAt, ...next } = data;
         let cars: ApplicationCar[] = [];
         if (data.step === "car") {
           const carResponse = await fetch("/api/apply/onboarding/vehicles", {
@@ -80,14 +89,8 @@ export function ApplicationJourney({ requestedStep }: { requestedStep?: string }
           cars = carData.items;
         }
         if (generation.current !== selected || signal.aborted) return;
-        if (Date.parse(data.expires_at) <= Date.now()) throw new Error("unavailable");
-        setCurrent({
-          token,
-          step: data.step,
-          changes_reason: data.changes_reason,
-          cars,
-          generation: selected,
-        });
+        if (Date.parse(expiresAt) <= Date.now()) throw new Error("unavailable");
+        setCurrent({ ...next, token, cars, generation: selected });
         setChecking(false);
         expiry = setTimeout(
           () => {
@@ -95,7 +98,7 @@ export function ApplicationJourney({ requestedStep }: { requestedStep?: string }
             setCurrent(undefined);
             setFailed(true);
           },
-          Math.max(0, Date.parse(data.expires_at) - Date.now()),
+          Math.max(0, Date.parse(expiresAt) - Date.now()),
         );
       } catch {
         if (generation.current !== selected || signal.aborted) return;
@@ -132,7 +135,7 @@ export function ApplicationJourney({ requestedStep }: { requestedStep?: string }
           {
             key: "details",
             title: "Your details",
-            detail: "Your ID and bank details",
+            detail: detailsCopy(current?.fleet_name ?? fleet?.name ?? null).title,
             current: step === "details",
           },
           {
@@ -157,6 +160,19 @@ export function ApplicationJourney({ requestedStep }: { requestedStep?: string }
           </Panel>
         ) : (
           <>
+            {current.fleet_name || current.step === "details" ? (
+              <Panel className="mt-5 p-6">
+                <p className="text-ink">{paidToText(current.fleet_name)}</p>
+                {current.can_leave_fleet ? (
+                  <LeaveFleet
+                    key={current.generation}
+                    accessToken={current.token}
+                    fleetName={current.fleet_name!}
+                    onLeft={() => reload.current()}
+                  />
+                ) : null}
+              </Panel>
+            ) : null}
             {current.changes_reason ? (
               <Panel className="mt-5 p-6">
                 <h2 className="font-display text-xl font-semibold">Please make a change</h2>
@@ -167,6 +183,7 @@ export function ApplicationJourney({ requestedStep }: { requestedStep?: string }
               <PersonPayeeForm
                 key={current.generation}
                 accessToken={current.token}
+                fleetName={current.fleet_name}
                 onSent={() => reload.current()}
               />
             ) : (
@@ -198,7 +215,7 @@ export function ApplicationJourney({ requestedStep }: { requestedStep?: string }
           </p>
         </Panel>
       ) : (
-        <DriverApplicationForms />
+        <DriverApplicationForms fleet={fleet} />
       )}
     </>
   );

@@ -81,7 +81,13 @@ def test_continuation_email_resolves_current_step_and_body_capability(
         json={"application_access_token": token},
     )
     assert continuation.status_code == 200 and continuation.json()["step"] == expected
-    assert set(continuation.json()) == {"step", "changes_reason", "expires_at"}
+    assert set(continuation.json()) == {
+        "step",
+        "changes_reason",
+        "expires_at",
+        "fleet_name",
+        "can_leave_fleet",
+    }
     assert continuation.json()["changes_reason"] is None and token not in continuation.text
     assert token not in redact_log_message("action " + url)
     assert parts.netloc not in redact_log_message("action " + url)

@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { DRIVER_AGREEMENT_VERSION } from "@web/lib/driver-agreement";
 import {
+  bankProblem,
   bankStatus,
   DOCUMENT_LABELS as labels,
   DOCUMENTS_LOAD_FAILED,
@@ -13,6 +14,7 @@ import {
   personRenewal,
   renewalDetails,
   renewalFileHint,
+  renewalWords,
   uploadingMessage,
   vehicleApprovalLine,
   vehiclePausedLine,
@@ -51,11 +53,13 @@ function discardDocuments(documents: (PickedDocument | undefined)[]) {
  * website's (`lib/driver/document-renewals.ts`), the uploads its shared document
  * upload with the app's transport. Keyed by the driver, as on the website.
  */
-export function DocumentRenewals({ driverId, onChanged }: { driverId: string; onChanged: () => void }) {
-  return <OwnedDocumentRenewals key={driverId} driverId={driverId} onChanged={onChanged} />;
+export function DocumentRenewals(owner: Owner) {
+  return <OwnedDocumentRenewals key={owner.driverId} {...owner} />;
 }
 
-function OwnedDocumentRenewals({ driverId, onChanged }: { driverId: string; onChanged: () => void }) {
+type Owner = { driverId: string; fleetName: string | null; onChanged: () => void };
+
+function OwnedDocumentRenewals({ driverId, fleetName, onChanged }: Owner) {
   const { api } = useApiClients();
   const [documents, setDocuments] = useState<DriverDocuments>();
   const [error, setError] = useState("");
@@ -117,7 +121,8 @@ function OwnedDocumentRenewals({ driverId, onChanged }: { driverId: string; onCh
       </Panel>
     );
   const person = documents.person_payee;
-  const bankLine = bankStatus(person);
+  const bankLine = bankStatus(person, fleetName);
+  const bankAsk = bankProblem(person);
   const personTarget = personRenewal(person);
   return (
     <Panel>
@@ -126,7 +131,7 @@ function OwnedDocumentRenewals({ driverId, onChanged }: { driverId: string; onCh
       </AppText>
       <View style={styles.section}>
         <AppText variant="h3" style={styles.title}>
-          Identity and bank details
+          {fleetName ? "Identity" : "Identity and bank details"}
         </AppText>
         {bankLine ? (
           <AppText variant="muted" style={styles.bankLine}>
@@ -144,11 +149,7 @@ function OwnedDocumentRenewals({ driverId, onChanged }: { driverId: string; onCh
             Terrax Media is reviewing your changes.
           </AppText>
         ) : null}
-        {person.replace_bank && !person.purged_at ? (
-          <AppText style={[styles.line, styles.problem]}>
-            Bank details did not match. Choose your bank and enter the corrected account details.
-          </AppText>
-        ) : null}
+        {bankAsk ? <AppText style={[styles.line, styles.problem]}>{bankAsk}</AppText> : null}
         {person.replace_nin && !person.purged_at ? (
           <AppText style={[styles.line, styles.problem]}>
             Identity details did not match. Enter your corrected NIN.
@@ -240,6 +241,7 @@ function RenewalForm({
 }) {
   const { api } = useApiClients();
   const { submissionId, vehicleId, kinds, replaceNin, replaceBank, needsAgreement } = target;
+  const words = renewalWords(target);
   const [uploads] = useState(() => createDocumentUploads<PickedDocument>(expoRandom.randomUUID));
   const requestId = useRef(expoRandom.randomUUID());
   const generation = useRef(0);
@@ -405,6 +407,7 @@ function RenewalForm({
         <UploadControl
           key={kind}
           kind={kind}
+          words={words}
           selected={Boolean(files[kind])}
           disabled={busy}
           onDocument={(document) => choose(kind, document)}
@@ -421,9 +424,7 @@ function RenewalForm({
         />
       ) : null}
       {kinds.length ? <AppText variant="muted">{renewalFileHint(target)}</AppText> : null}
-      <AppText variant="muted">
-        Terrax Media will review your changes. Your other documents and saved details stay on file.
-      </AppText>
+      <AppText variant="muted">{words.next}</AppText>
       <Button
         title={busy ? uploadStatus || "Sending…" : "Send for review"}
         disabled={busy}
@@ -446,11 +447,13 @@ function RenewalForm({
  */
 function UploadControl({
   kind,
+  words,
   selected,
   disabled,
   onDocument,
 }: {
   kind: string;
+  words: ReturnType<typeof renewalWords>;
   selected: boolean;
   disabled: boolean;
   onDocument: (document: PickedDocument) => void;
@@ -469,10 +472,10 @@ function UploadControl({
   }
   const label = labels[kind] ?? kind;
   return (
-    <View role="group" accessibilityLabel={`Replace ${label}`} style={styles.upload}>
+    <View role="group" accessibilityLabel={`${words.label} ${label}`} style={styles.upload}>
       <View style={styles.uploadRow}>
         <AppText variant="small">{label}</AppText>
-        <AppText style={styles.uploadState}>{selected ? "File selected · Change" : "Upload replacement"}</AppText>
+        <AppText style={styles.uploadState}>{selected ? "File selected · Change" : words.upload}</AppText>
       </View>
       <View style={styles.uploadButtons}>
         <Button

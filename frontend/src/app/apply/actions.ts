@@ -47,6 +47,7 @@ export async function submitDriverApplicationAction(
     phone: formData.get("phone"),
     usual_areas: formData.getAll("usual_areas"),
     country_code: formData.get("country_code"),
+    fleet_code: formData.get("fleet_code"),
   });
   if (!parsed.success) {
     return { fieldErrors: parsed.fieldErrors, values: typedValues(formData) };
