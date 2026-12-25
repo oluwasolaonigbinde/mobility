@@ -138,6 +138,11 @@ describe("payPlan for an account the bank refused", () => {
     expect(payPlan([refused("a")]).refusedAccount).toBe(
       "The bank refused the last payment to this account. Ask the driver to check their bank details first.",
     );
+    // One warning: this account is not worth trying as a new one.
+    expect(payPlan([row({ refused_account: true, new_bank_account: true })])).toMatchObject({
+      newAccount: undefined,
+      refusedAccount: expect.stringContaining("The bank refused"),
+    });
     const others = ["c", "d", "e"].map((id) => row({ driver_profile_id: id }));
     expect(payPlan([refused("a"), refused("b"), ...others]).refusedAccount).toBe(
       "For 2 of 5 drivers, the bank refused the last payment to the same account. Ask them to check their bank details first.",

@@ -74,7 +74,8 @@ export function payPlan(rows: readonly PayRow[]) {
   const money = (value: string) => formatMoney(value, currency);
   const count = rows.length;
   // Its own field: while automatic payouts are paused the reason says that instead.
-  const fresh = rows.filter((row) => row.new_bank_account).length;
+  // An account the bank already refused gets that warning instead.
+  const fresh = rows.filter((row) => row.new_bank_account && !row.refused_account).length;
   const refused = rows.filter((row) => row.refused_account).length;
   const nothing = rows.filter((row) => Number(row.amount) === 0).length;
   const lines = rows.slice(0, 5).map((row) => `${row.driver_name} ${money(row.amount)}`);
