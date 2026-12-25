@@ -36,7 +36,7 @@ export function JobExtension({
     const result = await stopJob(api, jobId, stopsAt);
     setPending(false);
     setError(result.error);
-    setStopped(!result.error);
+    setStopped(!result.error && stopsAt === null);
     onChanged();
   }
 

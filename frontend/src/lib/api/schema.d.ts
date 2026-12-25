@@ -7821,6 +7821,11 @@ export interface components {
              * Format: uuid
              */
             organization_id: string;
+            /**
+             * Out Of Date
+             * @default false
+             */
+            out_of_date: boolean;
             /** Proposed Changes */
             proposed_changes: {
                 [key: string]: unknown;

@@ -401,7 +401,7 @@ export const sources: Source[] = [
         r.reviewed_at ?? r.created_at,
         "Approved",
         present(r.campaign_name),
-        `Change waiting for funding · approve ${changeDeadline(r)}`,
+        `Change waiting for funding · ${r.out_of_date ? "can no longer be applied" : `approve ${changeDeadline(r)}`}`,
         `/admin/campaigns/${r.campaign_id}?tab=money`,
         // Covered already, it has no amount: Operations can apply it.
         {

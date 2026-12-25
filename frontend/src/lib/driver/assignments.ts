@@ -187,17 +187,13 @@ export function pastJobDates(a: DriverAssignment): {
   summary: string;
   detail: string;
 } {
-  const endedAt =
-    (a.status === "finished" ? (a.ends_at ?? a.campaign?.end_at) : undefined) ??
-    a.deactivated_at ??
-    a.cancelled_at ??
-    a.declined_at ??
-    a.expired_at;
+  const ranUntil = a.status === "finished" ? (a.ends_at ?? a.campaign?.end_at) : undefined;
+  const endedAt = ranUntil ?? a.deactivated_at ?? a.cancelled_at ?? a.declined_at ?? a.expired_at;
   const startedAt = a.activated_at ?? a.accepted_at ?? a.offered_at;
   const started = a.activated_at ? "Started" : a.accepted_at ? "Accepted" : "Offered";
   const chosen = a.status === "finished" && a.stopped ? " · You chose to stop" : "";
   const summary = endedAt
-    ? `${assignmentStatusMeta[a.status].label} ${formatDate(endedAt)}${chosen}`
+    ? `${assignmentStatusMeta[a.status].label} ${formatDate(endedAt)}${ranUntil ? endClock(ranUntil) : ""}${chosen}`
     : `${started} ${formatDate(startedAt)}`;
   return {
     ended: Boolean(endedAt),

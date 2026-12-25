@@ -145,12 +145,13 @@ async def admin_list_pending_campaign_change_requests(
     items = list(
         (
             await session.scalars(
-                # Oldest wait first: funding waits from the approval, the rest from the request.
+                # Oldest wait first: across campaigns funding waits from the approval. Within
+                # one, the order is the one funding tries them in: as they were requested.
                 query.order_by(
                     func.coalesce(
                         CampaignChangeRequest.reviewed_at, CampaignChangeRequest.created_at
                     )
-                    if status == "pending_funding"
+                    if status == "pending_funding" and campaign_id is None
                     else CampaignChangeRequest.created_at,
                     CampaignChangeRequest.id,
                 )
@@ -160,7 +161,7 @@ async def admin_list_pending_campaign_change_requests(
         ).all()
     )
     return CampaignChangeList(
-        items=await read_campaign_changes(session, items, driver_pay=True),
+        items=await read_campaign_changes(session, items, driver_pay=status != "pending_admin"),
         total=total,
         limit=limit,
         offset=offset,

@@ -108,7 +108,14 @@ it("dates a change waiting for funding from its approval, or its request without
       requested_liability_amount: "288000.00",
       driver_pay: { short_amount: "176000.00" },
     },
-    { id: "c2", campaign_id: "x2", campaign_name: "Ikeja", created_at: date, reviewed_at: null },
+    {
+      id: "c2",
+      campaign_id: "x2",
+      campaign_name: "Ikeja",
+      created_at: date,
+      reviewed_at: null,
+      out_of_date: true,
+    },
   ]);
   const read = await sources.find((source) => source.id === "changes_funding")!.read(api, 25, 0);
   expect(read!.items.map((row) => [row.at, row.event])).toEqual([
@@ -118,6 +125,9 @@ it("dates a change waiting for funding from its approval, or its request without
   const { href, reason } = await read!.items[0]!.describe();
   expect(href).toBe("/admin/campaigns/x1?tab=money");
   expect(reason).toBe("Change waiting for funding · approve before Mon 11 Jan, 00:00");
+  expect((await read!.items[1]!.describe()).reason).toBe(
+    "Change waiting for funding · can no longer be applied",
+  );
   expect(read!.items.map((row) => row.amount?.value)).toEqual(["176000.00", undefined]);
 });
 

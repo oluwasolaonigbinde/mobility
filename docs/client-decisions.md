@@ -559,8 +559,9 @@ and frontend checks pass. Final integrated reviews remain pending.
 REQ-346 round 3):** a change waiting for funding is applied when Finance
 records the funding, oldest first, if the campaign is still running, has not
 changed since the request and the cost worked out from its jobs as they are
-now is covered. One that no longer fits the campaign is rejected with "The
-campaign changed after this request. Please send a new request." Operations
+now is covered. One that no longer fits a running campaign is rejected with
+"The campaign changed after this request. Please send a new request."; one the
+campaign's end left waiting stays as not applied. Operations
 can reject a change that is waiting for funding. A cancelled job keeps its full reserved amount until each of its trips has its pay posted or a final outcome of no pay, then only what they earned;
 the rest is free for other work on the campaign.
 

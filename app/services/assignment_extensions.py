@@ -82,13 +82,21 @@ def _utc(value: datetime) -> datetime:
     return value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)
 
 
-async def lock_campaign_drivers(session: AsyncSession, campaign_id: UUID) -> None:
-    """Hold the logins of the drivers on the campaign's jobs, before any row a document
-    review holds after them: their notices refer to them."""
+async def lock_campaign_jobs(session: AsyncSession, campaign_id: UUID) -> None:
+    """Hold every driver and car on the campaign's jobs, before its row, as an acceptance
+    does, so none can be booked elsewhere while the jobs carry on. The drivers' logins come
+    first, as in a document review: their notices refer to them."""
+    jobs = (
+        CampaignAssignment.campaign_id == campaign_id,
+        CampaignAssignment.status.in_(LIVE),
+    )
+    held = await session.execute(
+        select(CampaignAssignment.driver_profile_id, CampaignAssignment.vehicle_id).where(*jobs)
+    )
     drivers = (
         select(DriverProfile.user_id)
         .join(CampaignAssignment, CampaignAssignment.driver_profile_id == DriverProfile.id)
-        .where(CampaignAssignment.campaign_id == campaign_id, CampaignAssignment.status.in_(LIVE))
+        .where(*jobs)
     )
     await session.execute(
         select(User.id)
@@ -96,17 +104,6 @@ async def lock_campaign_drivers(session: AsyncSession, campaign_id: UUID) -> Non
         .order_by(User.id)
         .with_for_update(read=True, key_share=True)
     )
-
-
-async def lock_campaign_jobs(session: AsyncSession, campaign_id: UUID) -> None:
-    """Hold every driver and car on the campaign's jobs, before its row, as an acceptance
-    does, so none can be booked elsewhere while the jobs carry on."""
-    held = await session.execute(
-        select(CampaignAssignment.driver_profile_id, CampaignAssignment.vehicle_id).where(
-            CampaignAssignment.campaign_id == campaign_id, CampaignAssignment.status.in_(LIVE)
-        )
-    )
-    await lock_campaign_drivers(session, campaign_id)
     await acquire_work_eligibility_locks(session, {item for row in held.tuples() for item in row})
 
 

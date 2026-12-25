@@ -116,7 +116,9 @@ class CampaignChangeRead(AdvertiserCampaignChangeRead):
     campaign_end_at: datetime | None = None
     impact_preview: dict[str, Any]
     requested_liability_amount: Decimal
-    # Filled by the pending list for a change that holds more driver pay.
+    # The campaign changed after this request: it can never apply, only be rejected.
+    out_of_date: bool = False
+    # For a change that holds more driver pay; the list of changes to decide leaves it out.
     driver_pay: DriverPayNeed | None = None
 
 
