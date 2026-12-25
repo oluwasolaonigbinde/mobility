@@ -19,6 +19,12 @@ import DriverTripEarningsPage from "./page";
 
 type Breakdown = components["schemas"]["DriverTripEarningsBreakdown"];
 
+const paid = (amount: string) => ({
+  status: "paid" as const,
+  amount,
+  paid_at: "2026-10-26T01:00:00Z",
+});
+
 function breakdown(overrides: Partial<Breakdown> = {}): Breakdown {
   return {
     trip_session_id: "00000000-0000-4000-8000-000000000001",
@@ -28,6 +34,7 @@ function breakdown(overrides: Partial<Breakdown> = {}): Breakdown {
     eligible_seconds: 2700,
     excluded_seconds_by_reason: {},
     entries: [],
+    parts: [{ status: "ready", amount: "750.00", paid_at: null }],
     superseded_by_recompute: false,
     ...overrides,
   };
@@ -110,7 +117,7 @@ describe("DriverTripEarningsPage", () => {
         data: breakdown({
           amount: "9900.00",
           to_deduct: "100.00",
-          cash_paid: "10000.00",
+          parts: [paid("10000.00")],
           days: [
             { lagos_day: "2026-10-24", seconds: 14400, distance_m: 119575, amount: "10000.00" },
           ],
@@ -146,7 +153,7 @@ describe("DriverTripEarningsPage", () => {
 
   it("explains partial recovery using the existing amounts", async () => {
     get.mockResolvedValue({
-      data: breakdown({ amount: "9700.00", cash_paid: "10000.00", to_deduct: "208.92" }),
+      data: breakdown({ amount: "9700.00", parts: [paid("10000.00")], to_deduct: "208.92" }),
     });
     render(await DriverTripEarningsPage({ params: Promise.resolve({ tripId: "trip-v4" }) }));
     expect(screen.getByText(/₦91.08 already deducted/)).toBeInTheDocument();
@@ -220,55 +227,56 @@ describe("DriverTripEarningsPage", () => {
     expect(container).not.toHaveTextContent("raw_internal_outcome");
   });
 
-  it.each([
-    ["Ready", {}, []],
-    ["Being sent", { being_sent: true }, []],
-    ["On hold", {}, ["issue_confirmed"]],
-    ["Being sent", { being_sent: true }, ["issue_confirmed"]],
-    ["Being sent", { being_sent: true }, ["review_cleared"]],
-  ])("shows unpaid pay as %s, with when it is paid", async (label, state, checks) => {
-    get.mockImplementation(async (path: string) =>
-      path.includes("earnings-breakdown")
-        ? {
-            data: breakdown({
-              entries: [
-                {
-                  id: "00000000-0000-4000-8000-0000000000e4",
-                  currency: "NGN",
-                  description: "Trip payout",
-                  entry_type: "trip_payout",
-                  status: "available",
-                  amount: "750.00",
-                  occurred_at: "2026-10-26T10:00:00Z",
-                  ...state,
-                },
-              ] as Breakdown["entries"],
-            }),
-          }
-        : {
-            data: {
-              items: checks.map((public_status) => ({
-                id: "00000000-0000-4000-8000-00000000000a",
-                trip_session_id: "00000000-0000-4000-8000-000000000001",
-                public_status,
-                reason: { code: "route", title: "Route", body: "", version: "v1" },
-                detected_at: "2026-10-26T11:00:00Z",
-                reviewed_at: null,
-                notices: [],
-                dispute: null,
-              })),
-            },
-          },
-    );
-
+  const pay = {
+    id: "00000000-0000-4000-8000-0000000000e4",
+    currency: "NGN",
+    description: "Trip payout",
+    entry_type: "trip_payout",
+    status: "available",
+    amount: "750.00",
+    occurred_at: "2026-10-26T10:00:00Z",
+  };
+  const openPay = async (over: Partial<Breakdown>) => {
+    get.mockImplementation(async (path: string) => ({
+      data: path.includes("earnings-breakdown")
+        ? breakdown({ entries: [pay] as Breakdown["entries"], ...over })
+        : { items: [] },
+    }));
     render(await DriverTripEarningsPage({ params: Promise.resolve({ tripId: "trip-v4" }) }));
-
     const entry = screen.getByText("Trip pay").closest("li");
     if (!entry) throw new Error("expected the pay entry");
-    expect(within(entry).getByText(label)).toBeInTheDocument();
+    return within(entry);
+  };
+
+  it.each([
+    ["ready", "Ready"],
+    ["being_checked", "Being checked"],
+    ["being_sent", "Being sent"],
+    ["paid", "Paid"],
+    ["went_to_debt", "Went to money you owed"],
+    ["returned", "Returned by the bank – check your bank details"],
+    ["on_hold", "On hold – contact support"],
+  ] as const)("shows pay that is %s in the same words as its day", async (status, label) => {
+    const entry = await openPay({ parts: [{ status, amount: "750.00", paid_at: null }] });
+    expect(entry.getByText(label)).toBeInTheDocument();
     expect(
       screen.getByText("Paid every week, usually on Monday, for the week that ended on Sunday."),
     ).toBeInTheDocument();
+  });
+
+  it("promises nothing when nothing of the pay is outstanding", async () => {
+    const entry = await openPay({ amount: "0.00", parts: [] });
+    expect(entry.getByText("Nothing to pay")).toBeInTheDocument();
+    expect(screen.queryByText("Ready")).not.toBeInTheDocument();
+  });
+
+  it("gives each state its amount when the pay is in several", async () => {
+    const entry = await openPay({
+      parts: [paid("350.00"), { status: "went_to_debt", amount: "400.00", paid_at: null }],
+    });
+    expect(screen.getByText("₦350.00 · Paid 26 Oct")).toBeInTheDocument();
+    expect(screen.getByText("₦400.00 · Went to money you owed")).toBeInTheDocument();
+    expect(entry.queryByText(/^Paid|^Went/)).not.toBeInTheDocument();
   });
 
   it("does not request holds after a missing earnings breakdown", async () => {

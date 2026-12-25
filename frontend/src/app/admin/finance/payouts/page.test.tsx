@@ -58,6 +58,7 @@ const trip = (id: string, day: string, amount: string) => ({
   campaign_name: "Marula Kitchens",
   seconds: 9000,
   amount,
+  went_to_debt: "0.00",
 });
 const weeks = [
   {
@@ -182,6 +183,7 @@ describe("To pay", () => {
       reason: "new_bank_account",
       kind: "to_pay",
       new_bank_account: true,
+      refused_account: false,
     },
     {
       driver_profile_id: "d2",
@@ -194,6 +196,7 @@ describe("To pay", () => {
       reason: null,
       kind: "automatic",
       new_bank_account: false,
+      refused_account: false,
     },
   ];
 
@@ -348,6 +351,51 @@ describe("To pay", () => {
       }),
     ).toBeVisible();
     expect(screen.getByText("First payment to a new bank account.")).toBeVisible();
+  });
+
+  it("says when a Pay sends nothing, and adds nothing to an ordinary one", async () => {
+    const owing = { ...rows[0]!, amount: "0.00", reason: "owes_money", new_bank_account: false };
+    const plain = { ...owing, driver_profile_id: "d3", driver_name: "Bola Ade", amount: "5000.00" };
+    replies["/payout-batches/eligible"] = () => ({ items: [owing, plain], total: 2 });
+    await open();
+    const owedBack = /goes against money owed back/;
+    fireEvent.click(screen.getByRole("button", { name: "Pay Bola Ade" }));
+    expect(within(screen.getByRole("dialog")).queryByText(owedBack)).toBeNull();
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Cancel" }));
+    fireEvent.click(screen.getByRole("button", { name: "Pay Emeka Nwankwo" }));
+    expect(within(screen.getByRole("dialog")).getByText(owedBack)).toBeVisible();
+  });
+
+  it("asks for the bank details before paying an account the bank refused", async () => {
+    const refused = {
+      ...rows[0]!,
+      reason: "bank_refused",
+      new_bank_account: false,
+      refused_account: true,
+    };
+    replies["/payout-batches/eligible"] = () => ({ items: [refused], total: 1 });
+    await open();
+    expect(screen.getByText("The bank refused the last payment")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Pay Emeka Nwankwo" }));
+    expect(
+      within(screen.getByRole("dialog")).getByText(
+        "The bank refused the last payment to this account. Ask the driver to check their bank details first.",
+      ),
+    ).toBeVisible();
+  });
+
+  it("says which trips' pay goes to money owed back", async () => {
+    const [week] = weeks;
+    const [first, second] = week!.trips;
+    const owing = {
+      ...rows[0]!,
+      weeks: [{ ...week!, trips: [{ ...first!, went_to_debt: "3000.00" }, second!] }],
+    };
+    replies["/payout-batches/eligible"] = () => ({ items: [owing], total: 1 });
+    await open();
+    fireEvent.click(screen.getByText("2 trips"));
+    expect(screen.getByText("₦3,000.00 went to money owed back")).toBeVisible();
+    expect(screen.getAllByText(/went to money/)).toHaveLength(1);
   });
 
   it("shows no choosing or Pay without both payout capabilities", async () => {
@@ -522,7 +570,11 @@ describe("Problems", () => {
     expect(failed.getAllByText("3 trips")).toHaveLength(2);
     // No Retry: what is still owed is paid from To pay, and only then is it offered.
     expect(failed.queryByRole("button")).toBeNull();
-    expect(failed.getByText("₦6,000.00 is still owed. Pay it from To pay.")).toBeVisible();
+    expect(
+      failed.getByText(
+        "₦6,000.00 is still owed. Ask the driver to check their bank details, then pay it from To pay.",
+      ),
+    ).toBeVisible();
     expect(failed.getAllByRole("link", { name: "Find in To pay" })).toHaveLength(1);
     expect(failed.getByRole("link", { name: "Find in To pay" })).toHaveAttribute(
       "href",

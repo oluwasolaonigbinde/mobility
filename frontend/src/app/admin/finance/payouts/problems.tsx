@@ -130,7 +130,8 @@ export async function Problems({
         {returnedWords(line)}
         {line.still_owed ? (
           <span className="staff-sub">
-            {formatMoney(line.still_owed, line.currency)} is still owed. Pay it from To pay.
+            {formatMoney(line.still_owed, line.currency)} is still owed. Ask the driver to check
+            their bank details, then pay it from To pay.
           </span>
         ) : null}
       </>,

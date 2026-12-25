@@ -146,6 +146,7 @@ async def seed_transfer(session, *, key, entries, paid_at, maker, checker, outco
         payee_version=version,
         account_version=account,
         new_bank_account=False,
+        refused_account=False,
         entries=tuple(
             [
                 ReadyEntry(

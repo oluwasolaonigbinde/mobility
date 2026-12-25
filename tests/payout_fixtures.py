@@ -991,7 +991,9 @@ def add_adjustment(
             amount=Decimal(amount),
             currency="NGN",
             occurred_at=trip.ended_at,
-            ledger_metadata={},
+            ledger_metadata={
+                "amount_by_day": {lagos_day_for(trip.started_at).isoformat(): str(amount)}
+            },
         )
         session.add(entry)
         await session.flush()
@@ -1344,6 +1346,7 @@ async def seed_debt(
                 payee_version=version,
                 account_version=account,
                 new_bank_account=False,
+                refused_account=False,
                 entries=(ReadyEntry(credit, trip, Decimal(cash)),),
                 debts=(),
             )

@@ -38,7 +38,6 @@ class DriverTripBreakdown:
     # (Lagos day, seconds in the area, metres there, pay this trip added); None
     # when they do not explain the posted amount.
     days: list[tuple[date, int, int, Decimal]] | None = None
-    cash_paid: Decimal = Decimal("0.00")
     to_deduct: Decimal = Decimal("0.00")
 
 
@@ -152,6 +151,5 @@ async def driver_trip_earnings_breakdown(
         superseded_by_recompute=trip_pay is not None and trip_pay.corrected,
         entries=entries,
         days=days,
-        cash_paid=position.cash_paid + position.offsets_funded,
         to_deduct=position.debt,
     )

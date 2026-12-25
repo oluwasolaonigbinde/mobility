@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  PAY_DRIVER_LIMIT,
   TO_PAY_REASONS,
   financeAlertWords,
   payPlan,
@@ -21,6 +20,7 @@ const row = (over: Partial<PayRow> = {}): PayRow => ({
   reason: "automatic_paused",
   kind: "to_pay",
   new_bank_account: false,
+  refused_account: false,
   ...over,
 });
 
@@ -69,7 +69,6 @@ describe("payPlan", () => {
     expect(plan.owedBack).toBeUndefined();
     expect(plan.newAccount).toBeUndefined();
     expect(plan.summary).toBe("1 driver · ₦10,500.00");
-    expect(plan.tooMany).toBe(false);
   });
 
   it("says who gets no payment because their pay goes against money owed back", () => {
@@ -82,14 +81,6 @@ describe("payPlan", () => {
     expect(payPlan([row(), row({ ...other, ...none })]).owedBack).toBe(
       "1 of 2 drivers get no payment: their pay goes against money owed back.",
     );
-  });
-
-  it("counts drivers against the limit of one Pay", () => {
-    const rows = Array.from({ length: PAY_DRIVER_LIMIT + 1 }, (_, index) =>
-      row({ driver_profile_id: `d${index}` }),
-    );
-    expect(payPlan(rows.slice(1)).tooMany).toBe(false);
-    expect(payPlan(rows).tooMany).toBe(true);
   });
 
   it("lists up to five drivers, then how many more", () => {
@@ -135,6 +126,27 @@ describe("payPlan", () => {
     expect(
       payPlan([row({ reason: "new_bank_account", new_bank_account: false })]).newAccount,
     ).toBeUndefined();
+  });
+});
+
+describe("payPlan for an account the bank refused", () => {
+  it("asks for the bank details first, and says nothing once the account changed", () => {
+    const refused = (id: string) => row({ driver_profile_id: id, refused_account: true });
+    expect(payPlan([row()]).refusedAccount).toBeUndefined();
+    // The pay was refused once, but it now goes to another account.
+    expect(payPlan([row({ reason: "bank_refused" })]).refusedAccount).toBeUndefined();
+    expect(payPlan([refused("a")]).refusedAccount).toBe(
+      "The bank refused the last payment to this account. Ask the driver to check their bank details first.",
+    );
+    // One warning: this account is not worth trying as a new one.
+    expect(payPlan([row({ refused_account: true, new_bank_account: true })])).toMatchObject({
+      newAccount: undefined,
+      refusedAccount: expect.stringContaining("The bank refused"),
+    });
+    const others = ["c", "d", "e"].map((id) => row({ driver_profile_id: id }));
+    expect(payPlan([refused("a"), refused("b"), ...others]).refusedAccount).toBe(
+      "For 2 of 5 drivers, the bank refused the last payment to the same account. Ask them to check their bank details first.",
+    );
   });
 });
 

@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -663,7 +663,19 @@ it("puts Recalculate and Deduct side by side for a login with both", async () =>
   expect(row.getByRole("button", { name: "Deduct" })).toBeVisible();
 });
 
-it("lists the driver's payments for every staff login, by status", async () => {
+const line = {
+  weeks: [],
+  amount: "900.00",
+  currency: "NGN",
+  automatic: false,
+  by_name: "Bisi",
+  paid_at: null,
+  sent_at: null,
+  failed_at: null,
+  failure_reason: null,
+};
+
+it("lists the driver's payments for every staff login, newest first with their state", async () => {
   setup();
   mocks.routes["/api/v1/admin/payout-lines"] = {
     items: [
@@ -680,10 +692,13 @@ it("lists the driver's payments for every staff login, by status", async () => {
                 campaign_name: "Wuse Blitz",
                 seconds: 9000,
                 amount: "1500.00",
+                went_to_debt: "250.00",
               },
             ],
           },
         ],
+        status: "paid",
+        failure_reason: null,
         amount: "1500.00",
         currency: "NGN",
         automatic: true,
@@ -693,71 +708,64 @@ it("lists the driver's payments for every staff login, by status", async () => {
         failed_at: null,
       },
       {
+        ...line,
         id: "l2",
-        weeks: [],
-        amount: "900.00",
-        currency: "NGN",
-        automatic: false,
-        by_name: "Bisi",
-        paid_at: null,
-        sent_at: null,
-        failed_at: null,
+        status: "failed",
+        failed_at: "2026-11-20T10:00:00Z",
+        failure_reason: "Dormant account",
       },
+      { ...line, id: "l3", status: "failed", failed_at: "2026-11-19T10:00:00Z" },
     ],
-    total: 2,
+    total: 3,
   };
   await page({ tab: "payments" });
   expect(mocks.get).toHaveBeenCalledWith("/api/v1/admin/payout-lines", {
-    params: { query: { state: "paid", driver_profile_id: id, limit: 25, offset: 0 } },
+    params: { query: { state: undefined, driver_profile_id: id, limit: 25, offset: 0 } },
   });
   const rows = within(screen.getByRole("table", { name: "Payments" })).getAllByRole("row");
-  expect(rows[0]).toHaveTextContent("Paid");
   expect(rows[1]).toHaveTextContent(
-    /1 trip.*20 Nov 2026Wuse Blitz · 2 h 30 min.*Sat 21 Nov.*Automatic.*₦1,500\.00/,
+    /1 trip.*20 Nov 2026Wuse Blitz · 2 h 30 min₦250\.00 went to money owed back.*Paid.*Sat 21 Nov.*Automatic.*₦1,500\.00/,
   );
-  expect(rows[2]).toHaveTextContent(/—.*Bisi.*₦900\.00/);
+  // The bank's reason shows only where the server gave it.
+  expect(rows[2]).toHaveTextContent(
+    /—.*Returned by the bankDormant account.*Fri 20 Nov.*Bisi.*₦900\.00/,
+  );
+  expect(rows[3]).toHaveTextContent(/Returned by the bankThu 19 Nov/);
+  const show = screen.getByRole("combobox", { name: "Show" });
+  expect(show).toHaveValue("");
+  expect(
+    within(show)
+      .getAllByRole("option")
+      .map((option) => option.textContent),
+  ).toEqual(["All", "Paid", "Sending", "Failed"]);
 });
 
 it.each([
-  ["", "Paid", "Nothing paid yet.", "—", "paid_at"],
-  ["sending", "Sent", "Nothing being sent.", "Not yet", "sent_at"],
-  ["failed", "Failed", "No failed payments.", "—", "failed_at"],
-] as const)(
-  "filters payments to %s (none: paid)",
-  async (status, header, empty, missing, dated) => {
-    setup();
-    await page({ tab: "payments", status });
-    expect(mocks.get).toHaveBeenCalledWith("/api/v1/admin/payout-lines", {
-      params: { query: { state: status || "paid", driver_profile_id: id, limit: 25, offset: 0 } },
-    });
-    // The empty list names the state shown.
-    expect(screen.getByText(empty)).toBeVisible();
-    expect(screen.getByRole("combobox", { name: "Show" })).toHaveValue(status);
-    cleanup();
-    const row = {
-      weeks: [],
-      currency: "NGN",
-      automatic: false,
-      by_name: null,
-      paid_at: null,
-      sent_at: null,
-      failed_at: null,
-    };
-    mocks.routes["/api/v1/admin/payout-lines"] = {
-      items: [
-        { ...row, id: "l1", amount: null },
-        { ...row, id: "l2", amount: "700.00", [dated]: "2026-11-22T10:00:00Z" },
-      ],
-      total: 2,
-    };
-    await page({ tab: "payments", status });
-    const rows = within(screen.getByRole("table", { name: "Payments" })).getAllByRole("row");
-    expect(rows[0]).toHaveTextContent(header);
-    // No date yet, no named payer and no amount each read plainly, never blank.
-    expect(rows[1]).toHaveTextContent(new RegExp(`${missing}.*—.*—`));
-    expect(rows[2]).toHaveTextContent(/Sun 22 Nov.*₦700\.00/);
-  },
-);
+  ["", undefined, "No payments yet."],
+  ["paid", "paid", "Nothing paid yet."],
+  ["sending", "sending", "Nothing being sent."],
+  ["failed", "returned", "No failed payments."],
+] as const)("filters payments to %s (none: all)", async (status, state, empty) => {
+  setup();
+  await page({ tab: "payments", status });
+  expect(mocks.get).toHaveBeenCalledWith("/api/v1/admin/payout-lines", {
+    params: { query: { state, driver_profile_id: id, limit: 25, offset: 0 } },
+  });
+  // The empty list names the state shown.
+  expect(screen.getByText(empty)).toBeVisible();
+  expect(screen.getByRole("combobox", { name: "Show" })).toHaveValue(status);
+});
+
+it("reads plainly where a payment has no date, payer or amount", async () => {
+  setup();
+  mocks.routes["/api/v1/admin/payout-lines"] = {
+    items: [{ ...line, id: "l1", status: "sending", by_name: null, amount: null }],
+    total: 1,
+  };
+  await page({ tab: "payments" });
+  const rows = within(screen.getByRole("table", { name: "Payments" })).getAllByRole("row");
+  expect(rows[1]).toHaveTextContent(/Sending———/);
+});
 
 it("pages through a long payment list, keeping the status", async () => {
   setup();

@@ -44,7 +44,7 @@ export default async function DriverTripEarningsPage({
       </div>
     );
   }
-  const trip = presentTripEarnings(result.breakdown, result.holds);
+  const trip = presentTripEarnings(result.breakdown);
   const holds = result.holds.map(presentFraudHold);
 
   return (
@@ -65,6 +65,14 @@ export default async function DriverTripEarningsPage({
         <Panel className="p-5">
           <p className="micro text-faint">This trip earned</p>
           <p className="font-display text-green mt-1 text-3xl font-semibold">{trip.amount}</p>
+          {trip.lines.map((line) => (
+            <p
+              key={line.text}
+              className={`mt-2 text-sm ${line.tone === "paid" ? "text-green" : "text-muted"}`}
+            >
+              {line.text}
+            </p>
+          ))}
           {trip.deductionNote ? (
             <p className="micro text-amber mt-2">{trip.deductionNote}</p>
           ) : null}
@@ -174,9 +182,9 @@ export default async function DriverTripEarningsPage({
                     <p className="truncate text-sm">{e.label}</p>
                     <p className="micro text-faint mt-0.5">{e.date}</p>
                   </div>
-                  <div className="flex shrink-0 items-center gap-2">
+                  <div className="flex max-w-2/3 shrink-0 flex-wrap items-center justify-end gap-2">
                     <span className="font-mono text-sm">{e.amount}</span>
-                    <StatusChip tone={e.chip.tone}>{e.chip.label}</StatusChip>
+                    {e.chip ? <StatusChip tone={e.chip.tone}>{e.chip.label}</StatusChip> : null}
                   </div>
                 </li>
               ))}

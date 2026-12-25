@@ -350,6 +350,8 @@ def test_schema_immutable_money_authority_and_ledger_transitions(monkeypatch) ->
             ("pending", "available"),
             ("available", "paid"),
             ("available", "reversed"),
+            # Money that went out and no longer covers the trip is owed again (D231).
+            ("paid", "available"),
         }
         for old_status in statuses:
             for new_status in statuses:

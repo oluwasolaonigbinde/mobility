@@ -63,7 +63,7 @@ export function TripEarningsScreen() {
     body = (
       <TripContent
         tripId={tripId}
-        trip={presentTripEarnings(result.data.breakdown, result.data.holds)}
+        trip={presentTripEarnings(result.data.breakdown)}
         holds={result.data.holds.map(presentFraudHold)}
         reload={reload}
       />
@@ -137,6 +137,11 @@ function TripContent({
       <Panel>
         <AppText style={styles.micro}>This trip earned</AppText>
         <AppText style={styles.amount}>{trip.amount}</AppText>
+        {trip.lines.map((line) => (
+          <AppText key={line.text} style={[styles.line, line.tone === "paid" ? styles.paid : null]}>
+            {line.text}
+          </AppText>
+        ))}
         {trip.deductionNote ? <AppText style={[styles.note, styles.gap2]}>{trip.deductionNote}</AppText> : null}
         {trip.recomputed ? (
           <AppText style={[styles.note, styles.gap2]}>
@@ -260,7 +265,7 @@ function TripContent({
                 </View>
                 <View style={styles.entryRight}>
                   <AppText style={styles.mono}>{e.amount}</AppText>
-                  <StatusChip tone={e.chip.tone} label={e.chip.label} />
+                  {e.chip ? <StatusChip tone={e.chip.tone} label={e.chip.label} /> : null}
                 </View>
               </View>
             ))}
@@ -284,6 +289,8 @@ const styles = StyleSheet.create({
   notFound: { padding: 32 },
   micro: { fontSize: 13, lineHeight: 18, fontFamily: fonts.sans, color: colors.faint },
   amount: { marginTop: 4, fontSize: 30, lineHeight: 36, fontFamily: fonts.display, color: colors.green },
+  line: { ...text.sm, marginTop: 8, fontFamily: fonts.sans, color: colors.muted },
+  paid: { color: colors.green },
   note: { fontSize: 13, lineHeight: 18, fontFamily: fonts.sans, color: colors.amber },
   holdHead: { flexDirection: "row", flexWrap: "wrap", alignItems: "flex-start", justifyContent: "space-between", gap: 12 },
   section: { marginTop: 16, borderTopWidth: 1, borderTopColor: colors.edge, paddingTop: 12 },
@@ -305,5 +312,12 @@ const styles = StyleSheet.create({
   ledger: { padding: 0, overflow: "hidden" },
   ledgerHead: { borderBottomWidth: 1, borderBottomColor: colors.edge, paddingHorizontal: 20, paddingVertical: 14 },
   entry: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12, paddingHorizontal: 20, paddingVertical: 14 },
-  entryRight: { flexDirection: "row", alignItems: "center", gap: 8 },
+  entryRight: {
+    maxWidth: "66%",
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "center",
+    justifyContent: "flex-end",
+    gap: 8,
+  },
 });

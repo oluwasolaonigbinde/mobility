@@ -12514,9 +12514,9 @@
             ],
             "title": "Paid At"
           },
-          "payment_on_hold": {
+          "payment_returned": {
             "default": false,
-            "title": "Payment On Hold",
+            "title": "Payment Returned",
             "type": "boolean"
           },
           "payout_calculation_id": {
@@ -12606,9 +12606,11 @@
           "status": {
             "enum": [
               "paid",
+              "went_to_debt",
               "being_sent",
               "ready",
               "being_checked",
+              "returned",
               "on_hold"
             ],
             "title": "Status",
@@ -13502,10 +13504,23 @@
             ],
             "title": "Paid At"
           },
+          "returned_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Returned At"
+          },
           "status": {
             "enum": [
               "being_sent",
-              "paid"
+              "paid",
+              "returned"
             ],
             "title": "Status",
             "type": "string"
@@ -13524,6 +13539,7 @@
           "amount",
           "currency",
           "paid_at",
+          "returned_at",
           "weeks"
         ],
         "title": "DriverPaymentRead",
@@ -14091,17 +14107,6 @@
             ],
             "title": "Amount"
           },
-          "cash_paid": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Cash Paid"
-          },
           "currency": {
             "title": "Currency",
             "type": "string"
@@ -14156,6 +14161,14 @@
             "title": "Formula Version",
             "type": "string"
           },
+          "parts": {
+            "description": "Where the trip's money stands, as its days on Earnings show it",
+            "items": {
+              "$ref": "#/components/schemas/DriverEarningsPartRead"
+            },
+            "title": "Parts",
+            "type": "array"
+          },
           "superseded_by_recompute": {
             "title": "Superseded By Recompute",
             "type": "boolean"
@@ -14185,7 +14198,8 @@
           "eligible_seconds",
           "excluded_seconds_by_reason",
           "superseded_by_recompute",
-          "entries"
+          "entries",
+          "parts"
         ],
         "title": "DriverTripEarningsBreakdown",
         "type": "object"
@@ -19025,8 +19039,8 @@
               {
                 "enum": [
                   "automatic_paused",
-                  "new_bank_account",
                   "bank_refused",
+                  "new_bank_account",
                   "released_earlier",
                   "flagged",
                   "adjusted",
@@ -19043,6 +19057,11 @@
               }
             ],
             "title": "Reason"
+          },
+          "refused_account": {
+            "description": "The bank returned the last payment to the account this row pays",
+            "title": "Refused Account",
+            "type": "boolean"
           },
           "trip_count": {
             "title": "Trip Count",
@@ -19066,7 +19085,8 @@
           "oldest_at",
           "reason",
           "kind",
-          "new_bank_account"
+          "new_bank_account",
+          "refused_account"
         ],
         "title": "PayableDriverRead",
         "type": "object"
@@ -22653,6 +22673,11 @@
             "format": "uuid",
             "title": "Trip Session Id",
             "type": "string"
+          },
+          "went_to_debt": {
+            "description": "The trip's pay that went to money the driver owed instead",
+            "title": "Went To Debt",
+            "type": "string"
           }
         },
         "required": [
@@ -22660,7 +22685,8 @@
           "day",
           "campaign_name",
           "seconds",
-          "amount"
+          "amount",
+          "went_to_debt"
         ],
         "title": "TransferTripRead",
         "type": "object"
@@ -33386,22 +33412,30 @@
     },
     "/api/v1/admin/payout-lines": {
       "get": {
-        "description": "Payments to drivers by state: Paid, Problems and the driver page.",
+        "description": "Payments to drivers by state, or all but cancelled ones: Paid, Problems and the\ndriver page. `returned` is every payment the bank sent back; `failed` only those still\nowed.",
         "operationId": "admin_payout_lines_api_v1_admin_payout_lines_get",
         "parameters": [
           {
             "in": "query",
             "name": "state",
-            "required": true,
+            "required": false,
             "schema": {
-              "enum": [
-                "paid",
-                "sending",
-                "failed",
-                "stuck"
+              "anyOf": [
+                {
+                  "enum": [
+                    "paid",
+                    "sending",
+                    "returned",
+                    "failed",
+                    "stuck"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
               ],
-              "title": "State",
-              "type": "string"
+              "title": "State"
             }
           },
           {

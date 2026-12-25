@@ -951,7 +951,7 @@ async def _alert_trips(
         elif alert.ledger_entry_id is not None:
             wanted[alert.id] = {entry_trips[alert.ledger_entry_id]}
         elif alert.line_id is not None:
-            wanted[alert.id] = {trip_id for trip_id, _ in parts[alert.line_id]}
+            wanted[alert.id] = {part[0] for part in parts[alert.line_id]}
         else:
             wanted[alert.id] = set()
     facts = await trip_facts(

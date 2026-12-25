@@ -273,7 +273,7 @@ it("fails closed for unavailable photo authority", async () => {
 });
 
 const PAY_DAY = "Paid every week, usually on Monday, for the week that ended on Sunday.";
-const payment = (over: object) => ({ id: "p1", status: "paid", amount: "50000.00", currency: "NGN", paid_at: null, weeks: [], ...over });
+const payment = (over: object) => ({ id: "p1", status: "paid", amount: "50000.00", currency: "NGN", paid_at: null, returned_at: null, weeks: [], ...over });
 
 it("shows the last payment and when money comes, without payment-operation copy", async () => {
   earnings.mockResolvedValue({
@@ -291,7 +291,7 @@ it("leads with the last payment when today's amount is zero", async () => {
     state: "ready",
     data: {
       totals: [],
-      days: [{ day: watDay(new Date()), amount: "0.00", currency: "NGN", lines: [], tripIds: [] }],
+      days: [{ day: watDay(new Date()), amount: "0.00", currency: "NGN", lines: [], tripIds: [], toCome: 0, toDeduct: 0 }],
       payments: [payment({ status: "being_sent" })],
     },
   });
@@ -315,7 +315,7 @@ it.each(["Being checked", "On hold – contact support", "Being sent"])(
   async (status) => {
     earnings.mockResolvedValue({
       state: "ready",
-      data: { totals: [], days: [{ day: watDay(new Date()), amount: "7143.00", currency: "NGN", lines: [{ text: status, tone: "plain" }], tripIds: [] }], payments: [] },
+      data: { totals: [], days: [{ day: watDay(new Date()), amount: "7143.00", currency: "NGN", lines: [{ text: status, tone: "plain" }], tripIds: [], toCome: 0, toDeduct: 0 }], payments: [] },
     });
     await open();
     expect(screen.getByText("Today ₦7,143.00")).toBeTruthy();
@@ -326,7 +326,7 @@ it.each(["Being checked", "On hold – contact support", "Being sent"])(
 it("hides today's earnings on disconnect and shows them again only after a fresh read (stage 4)", async () => {
   earnings.mockResolvedValue({
     state: "ready",
-    data: { totals: [], days: [{ day: watDay(new Date()), amount: "7143.00", currency: "NGN", lines: [{ text: "Being checked", tone: "plain" }], tripIds: [] }], payments: [] },
+    data: { totals: [], days: [{ day: watDay(new Date()), amount: "7143.00", currency: "NGN", lines: [{ text: "Being checked", tone: "plain" }], tripIds: [], toCome: 0, toDeduct: 0 }], payments: [] },
   });
   await open();
   expect(screen.getByText("Today ₦7,143.00")).toBeTruthy();
@@ -346,12 +346,29 @@ it("adds this week's earnings under today's", async () => {
     state: "ready",
     data: {
       totals: [{ currency: "NGN", today: "7143.00", this_week: "21429.00", total: "90000.00", on_hold: "0.00" }],
-      days: [{ day: watDay(new Date()), amount: "7143.00", currency: "NGN", lines: [{ text: "Being checked", tone: "plain" }], tripIds: [] }], payments: [],
+      days: [{ day: watDay(new Date()), amount: "7143.00", currency: "NGN", lines: [{ text: "Being checked", tone: "plain" }], tripIds: [], toCome: 0, toDeduct: 0 }], payments: [],
     },
   });
   await open();
   expect(screen.getByText("Today ₦7,143.00")).toBeTruthy();
   expect(screen.getByText("This week ₦21,429.00")).toBeTruthy();
+});
+
+it("leads with pay from earlier weeks, then the last payment and money owed", async () => {
+  earnings.mockResolvedValue({
+    state: "ready",
+    data: {
+      totals: [],
+      days: [{ day: "2026-09-01", amount: "38100.00", currency: "NGN", lines: [], tripIds: [], toCome: 38100, toDeduct: 12200 }],
+      payments: [payment({ status: "returned", returned_at: "2026-09-09T01:00:00Z" })],
+    },
+  });
+  await open();
+  expect(screen.getAllByText(/₦/).map((line) => line.props.children)).toEqual([
+    "₦38,100.00 from earlier weeks, not paid yet",
+    "₦50,000.00 · Returned by the bank 9 Sept",
+    "You still owe ₦12,200.00 from corrected pay. It comes off your next pay.",
+  ]);
 });
 
 it.each([{ state: "unavailable" }, { state: "auth" }])("withholds money when its history is %j", async (result) => {

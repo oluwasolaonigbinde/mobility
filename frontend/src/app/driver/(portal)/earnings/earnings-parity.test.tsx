@@ -128,7 +128,7 @@ describe("Earnings page parity", () => {
         `/driver/earnings/trips/${trip.tripId}`,
       );
     }
-    expect(screen.getAllByRole("link", { name: "Help" })).toHaveLength(1);
+    expect(screen.getAllByRole("link", { name: "Help" })).toHaveLength(2);
   });
 
   it("shows the empty and unavailable states as the app does", async () => {

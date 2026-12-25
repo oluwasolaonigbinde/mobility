@@ -10,7 +10,7 @@ export function TransferTrips({ weeks, currency }: { weeks: TransferWeek[]; curr
     <details>
       <summary className="cursor-pointer">{tripCount(weeks)}</summary>
       <div className="mt-2 grid gap-3">
-        {presentTransferWeeks(weeks, currency).map((week) => (
+        {presentTransferWeeks(weeks, currency, "staff").map((week) => (
           <div key={week.key}>
             <p className="flex justify-between gap-4 font-medium">
               <span>{week.title}</span>
@@ -22,6 +22,7 @@ export function TransferTrips({ weeks, currency }: { weeks: TransferWeek[]; curr
                   <span>
                     {trip.date}
                     <span className="staff-sub">{trip.detail}</span>
+                    {trip.wentToDebt ? <span className="staff-sub">{trip.wentToDebt}</span> : null}
                   </span>
                   <span className="staff-num">{trip.amount}</span>
                 </li>

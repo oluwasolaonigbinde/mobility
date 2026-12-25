@@ -61,8 +61,8 @@ DRIVERS_PER_READ = 100
 # Why the automatic run leaves an entry to a person. To pay shows the first that applies.
 TO_PAY_REASONS: tuple[str, ...] = (
     "automatic_paused",
-    "new_bank_account",
     "bank_refused",
+    "new_bank_account",
     "released_earlier",
     "flagged",
     "adjusted",
@@ -114,6 +114,7 @@ class DriverPay:
     payee_version: PayeeVersion
     account_version: PayeeBankAccountVersion
     new_bank_account: bool
+    refused_account: bool
     entries: tuple[ReadyEntry, ...]
     debts: tuple[tuple[UUID, Decimal], ...]
 
@@ -328,6 +329,33 @@ async def accounts_paid_before(session: AsyncSession, account_ids: Collection[UU
             select(PayoutBatchLine.bank_account_version_id).where(
                 PayoutBatchLine.bank_account_version_id.in_(account_ids),
                 PayoutBatchLine.status == PayoutBatchLineStatus.SUCCEEDED.value,
+            )
+        )
+    )
+
+
+async def accounts_that_refused(session: AsyncSession, account_ids: Collection[UUID]) -> set[UUID]:
+    """The accounts whose last answer from the bank was a returned payment."""
+    last = (
+        select(PayoutBatchLine.bank_account_version_id, PayoutBatchLine.status)
+        .where(
+            PayoutBatchLine.bank_account_version_id.in_(account_ids),
+            PayoutBatchLine.status.in_(
+                (PayoutBatchLineStatus.SUCCEEDED.value, PayoutBatchLineStatus.FAILED.value)
+            ),
+        )
+        .order_by(
+            PayoutBatchLine.bank_account_version_id,
+            PayoutBatchLine.last_provider_evidence_at.desc().nulls_last(),
+            PayoutBatchLine.id,
+        )
+        .distinct(PayoutBatchLine.bank_account_version_id)
+        .subquery()
+    )
+    return set(
+        await session.scalars(
+            select(last.c.bank_account_version_id).where(
+                last.c.status == PayoutBatchLineStatus.FAILED.value
             )
         )
     )
@@ -548,10 +576,10 @@ def _person_reason(
     )
     if calculation is None or calculation.status != PayoutCalculationStatus.CALCULATED.value:
         return "not_weekly_pay"
-    if account.id not in facts.paid_accounts:
-        return "new_bank_account"
     if entry.id in facts.refused:
         return "bank_refused"
+    if account.id not in facts.paid_accounts:
+        return "new_bank_account"
     if entry.id in facts.released_earlier:
         return "released_earlier"
     if entry.trip_session_id in facts.flagged_trips:
@@ -707,6 +735,9 @@ async def _drivers_ready_pay(
             )
         )
     debts = await driver_debts(session, set(by_driver))
+    refused_accounts = await accounts_that_refused(
+        session, [accounts[driver_id][1].id for driver_id, _ in by_driver]
+    )
     return [
         DriverPay(
             driver_profile_id=driver_id,
@@ -714,6 +745,7 @@ async def _drivers_ready_pay(
             payee_version=accounts[driver_id][0],
             account_version=accounts[driver_id][1],
             new_bank_account=accounts[driver_id][1].id not in facts.paid_accounts,
+            refused_account=accounts[driver_id][1].id in refused_accounts,
             entries=tuple(_within_week_limits(facts, items)),
             debts=tuple(debts.get((driver_id, currency), ())),
         )

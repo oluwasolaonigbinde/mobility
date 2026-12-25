@@ -150,7 +150,7 @@ function ledgerEntry(id, tripId, entryType, status, amount, description) {
     work_days: [{ day: entryType === "adjustment" ? "2026-08-25" : "2026-08-26", amount }],
     paid_at: status === "paid" ? "2026-08-26T12:00:00Z" : null,
     being_sent: false,
-    payment_on_hold: false,
+    payment_returned: false,
   };
 }
 
@@ -302,6 +302,13 @@ const server = createServer(async (request, response) => {
           "1250.00",
           "Held trip payout",
         ),
+      ],
+      parts: [
+        {
+          status: current.resolved ? "ready" : "on_hold",
+          amount: "1250.00",
+          paid_at: null,
+        },
       ],
       superseded_by_recompute: false,
     });

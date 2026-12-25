@@ -6,7 +6,7 @@ from decimal import Decimal
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import or_, select
+from sqlalchemy import select
 from starlette import status
 
 from app.core.errors import AppError
@@ -19,7 +19,11 @@ from app.models.disbursement import (
 from app.models.payout import EarningsLedgerEntry, PayoutCalculation
 from app.models.trip import TripSession
 from app.models.trip_analytics import FraudFlag
-from app.schemas.payouts import DriverAreaDayRead, EarningsWorkDayRead
+from app.schemas.payouts import (
+    DriverAreaDayRead,
+    DriverEarningsPartRead,
+    EarningsWorkDayRead,
+)
 from app.services.drivers import get_required_driver_profile_with_user_by_user_id
 from app.services.payout_balances import (
     TripMoneyPosition,
@@ -94,7 +98,7 @@ async def enrich_driver_ledger(session, entries, responses):
             and (line.id in at_the_bank or entry.trip_session_id not in held_trips)
             for line in history
         )
-        response.payment_on_hold = bool(history) and (
+        response.payment_returned = bool(history) and (
             history[-1].status == PayoutBatchLineStatus.FAILED.value
         )
     return responses
@@ -153,8 +157,8 @@ def _fill_days(amounts: dict[date, Decimal], money: Decimal) -> dict[date, Decim
 def _paid_days(
     members, amounts: dict[date, Decimal], position: TripMoneyPosition
 ) -> dict[date, Decimal]:
-    """What was paid for each work day: all that reached the driver while some of it is
-    still to be deducted, then what is left of it (D140)."""
+    """What was settled for each work day: all that reached the driver or went to a debt
+    while some of it is still to be deducted, then what is left of it (D140)."""
     if position.debt:
         position = replace(position, offsets_received=Decimal(0))
     paid = position.settled
@@ -162,7 +166,9 @@ def _paid_days(
         return dict.fromkeys(amounts, paid)
     if paid >= position.earned_net:
         debt = _recovery_days(members, position)
-        return {day: amount + debt.get(day, Decimal(0)) for day, amount in amounts.items()}
+        return _fill_days(
+            {day: amount + debt.get(day, Decimal(0)) for day, amount in amounts.items()}, paid
+        )
     # Later pay on a paid trip: the settled entries are exactly the money that went out.
     settled = dict.fromkeys(amounts, Decimal(0))
     for entry, response in members:
@@ -171,6 +177,18 @@ def _paid_days(
                 settled[allocation.day] += _entry_sign(entry) * allocation.amount
     exact = sum(settled.values(), Decimal(0)) == paid and min(settled.values()) >= 0
     return settled if exact else _fill_days(amounts, paid)
+
+
+def _debt_days(
+    settled_days: dict[date, Decimal], position: TripMoneyPosition
+) -> dict[date, Decimal]:
+    """The settled money that went to a debt. Cash that was taken back no longer stands
+    for any of the trip's pay (D140)."""
+    cash = position.cash_paid
+    if not position.debt:
+        cash = max(cash - position.offsets_received, Decimal(0))
+    settled = sum(settled_days.values(), Decimal(0))
+    return _fill_days(settled_days, max(settled - cash, Decimal(0)))
 
 
 def _owed_days(amounts, paid_days, outstanding) -> dict[date, Decimal]:
@@ -183,9 +201,9 @@ def _owed_days(amounts, paid_days, outstanding) -> dict[date, Decimal]:
 
 
 def _held(members, position: TripMoneyPosition, held_trips: set[UUID]) -> bool:
+    """Whether something other than the bank keeps the trip's unpaid money back."""
     return any(
-        response.payment_on_hold
-        or entry.status == "reversed"
+        entry.status == "reversed"
         or (
             entry.status == "paid"
             and not response.paid_at
@@ -197,7 +215,15 @@ def _held(members, position: TripMoneyPosition, held_trips: set[UUID]) -> bool:
 
 
 # A day's money in the order it moves.
-PART_STATUSES = ("paid", "being_sent", "ready", "being_checked", "on_hold")
+PART_STATUSES = (
+    "paid",
+    "went_to_debt",
+    "being_sent",
+    "ready",
+    "being_checked",
+    "returned",
+    "on_hold",
+)
 
 
 def group_earnings_days(
@@ -205,8 +231,9 @@ def group_earnings_days(
 ) -> tuple[list[dict], dict[str, Decimal]]:
     """Each work day's pay, and how much of it stands where.
 
-    A day can hold money in several states, so each state carries its own amount. A held
-    trip's money is being sent only when the bank may have it. Headline held money
+    A day can hold money in several states, so each state carries its own amount. Only cash
+    is paid; pay that went to money the driver owed says so. A held trip's money is being
+    sent only when the bank may have it, and is never called returned. Headline held money
     counts each trip's unpaid award once.
     """
     trips: dict[tuple[UUID | None, str], list] = {}
@@ -231,12 +258,20 @@ def group_earnings_days(
         released = all(entry.status in {"available", "paid"} for entry, _ in members)
         waiting = "on_hold" if held else "ready" if released else "being_checked"
         amounts = _day_amounts(members, position)
-        paid_days = _paid_days(members, amounts, position)
-        owed = _owed_days(amounts, paid_days, outstanding)
+        settled_days = _paid_days(members, amounts, position)
+        debt_days = _debt_days(settled_days, position)
+        # A payment the bank reversed after part of it was taken back settles below zero.
+        cash_days = {
+            day: max(money, Decimal(0)) - debt_days[day] for day, money in settled_days.items()
+        }
+        owed = _owed_days(amounts, settled_days, outstanding)
         sent_days = _fill_days(owed, sending)
+        left_days = {day: amount - sent_days[day] for day, amount in owed.items()}
+        sent_back = sum(
+            (entry.amount for entry, response in members if response.payment_returned), Decimal(0)
+        )
+        returned_days = _fill_days(left_days, Decimal(0) if held else sent_back)
         dates = [response.paid_at for _, response in members if response.paid_at]
-        if position.offset_at:
-            dates.append(position.offset_at)
         deductions = _recovery_days(members, position)
         worked = {
             allocation.day
@@ -259,12 +294,17 @@ def group_earnings_days(
             group["to_deduct"] += deductions.get(day, Decimal(0))
             if trip_id and day in worked:
                 group["trip_ids"].add(trip_id)
-            if paid_days[day] > 0:
-                group["parts"]["paid"] += paid_days[day]
+            if cash_days[day] > 0:
                 group["paid_dates"] += dates
-            sent = sent_days.get(day, Decimal(0))
-            group["parts"]["being_sent"] += sent
-            group["parts"][waiting] += owed.get(day, Decimal(0)) - sent
+            returned = returned_days.get(day, Decimal(0))
+            for part, money in (
+                ("paid", cash_days[day]),
+                ("went_to_debt", debt_days[day]),
+                ("being_sent", sent_days.get(day, Decimal(0))),
+                ("returned", returned),
+                (waiting, left_days.get(day, Decimal(0)) - returned),
+            ):
+                group["parts"][part] += money
     days = [
         {
             "day": day,
@@ -288,10 +328,30 @@ def group_earnings_days(
     return days, held_amounts
 
 
+async def trip_earnings_parts(session, entries, responses) -> list[DriverEarningsPartRead]:
+    """Where one trip's money stands: the parts of its days, added up."""
+    days, _ = group_earnings_days(
+        entries,
+        responses,
+        await _held_trips(session, entries),
+        await trip_money_positions(session, entries),
+    )
+    found = [part for day in days for part in day["parts"]]
+    return [
+        DriverEarningsPartRead(
+            status=status,
+            amount=sum((part["amount"] for part in parts), Decimal(0)),
+            paid_at=max((part["paid_at"] for part in parts if part["paid_at"]), default=None),
+        )
+        for status in PART_STATUSES
+        if (parts := [part for part in found if part["status"] == status])
+    ]
+
+
 def earnings_totals(
     days: list[dict], lifetime: dict[str, Decimal], today: date, held_amounts: dict[str, Decimal]
 ) -> list[dict]:
-    """Today, this Monday-to-Sunday Lagos week, all time, and unpaid money on hold."""
+    """Today, this Monday-to-Sunday Lagos week, all time, and unpaid money a review holds."""
     week_start = lagos_week_start(today)
     week_end = week_start + timedelta(days=6)
     totals = []
@@ -358,28 +418,31 @@ async def driver_earnings_days(session, *, user_id: UUID, settings, respond) -> 
 
 
 async def _driver_payments(session, driver_profile_id: UUID) -> list[dict]:
-    """The driver's transfers, newest first: on their way or received, with their trips."""
+    """The driver's transfers, newest first, with their trips: on their way, received or
+    returned by the bank."""
     lines = list(
         await session.scalars(
             select(PayoutBatchLine)
             .where(
                 PayoutBatchLine.driver_profile_id == driver_profile_id,
-                or_(
-                    PayoutBatchLine.reservation_active.is_(True),
-                    PayoutBatchLine.status == PayoutBatchLineStatus.SUCCEEDED.value,
-                ),
+                PayoutBatchLine.status != PayoutBatchLineStatus.VOID.value,
             )
             .order_by(PayoutBatchLine.created_at.desc(), PayoutBatchLine.id)
         )
     )
     weeks = await pay_weeks(session, await line_trip_parts(session, [line.id for line in lines]))
+    states = {
+        PayoutBatchLineStatus.SUCCEEDED.value: "paid",
+        PayoutBatchLineStatus.FAILED.value: "returned",
+    }
     return [
         {
             "id": line.id,
-            "status": "being_sent" if line.reservation_active else "paid",
+            "status": (state := states.get(line.status, "being_sent")),
             "amount": line.amount,
             "currency": line.currency,
-            "paid_at": None if line.reservation_active else line.reconciled_at,
+            "paid_at": line.reconciled_at if state == "paid" else None,
+            "returned_at": line.last_provider_evidence_at if state == "returned" else None,
             "weeks": weeks[line.id],
         }
         for line in lines

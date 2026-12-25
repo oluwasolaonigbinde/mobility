@@ -106,7 +106,7 @@ describe("Earnings screen parity", () => {
     await screen.findByText("Payments");
 
     expectInOrder(appText(view.toJSON()), PARITY_EARNINGS_TEXT);
-    expect(screen.getAllByRole("link", { name: "Help" })).toHaveLength(1);
+    expect(screen.getAllByRole("link", { name: "Help" })).toHaveLength(2);
     await fireEvent.press(screen.getByRole("button", { name: "3 trips" }));
     expectInOrder(appText(view.toJSON()), PARITY_PAYMENT_TEXT);
     await fireEvent.press(screen.getByRole("button", { name: "Trips" }));

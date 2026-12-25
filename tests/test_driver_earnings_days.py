@@ -34,7 +34,7 @@ def row(
     trip=TRIP,
     work_days=(("2026-10-09", "10.01"),),
     paid_at=None,
-    payment_on_hold=False,
+    payment_returned=False,
     occurred_at=datetime(2026, 10, 9, 12, tzinfo=UTC),
 ):
     entry = SimpleNamespace(
@@ -54,7 +54,7 @@ def row(
             for day, value in work_days
         ],
         paid_at=paid_at,
-        payment_on_hold=payment_on_hold,
+        payment_returned=payment_returned,
     )
     return entry, response
 
@@ -221,16 +221,33 @@ def test_a_deduction_on_another_day_comes_off_the_pay_still_owed():
     ]
 
 
-@pytest.mark.parametrize("status", ["pending", "available", "paid"])
-def test_payment_hold_keeps_only_unpaid_money_held(status):
+def test_money_the_bank_returned_says_so_until_it_is_on_its_way_again():
+    back = row(payment_returned=True)
+    [day], held = grouped(back)
+    # No review holds it, so it is not in the On hold total.
+    assert (states(day), held) == ("returned 10.01", {})
+    assert states(show(back, sending={(TRIP, "NGN"): Decimal("10.01")})[0]) == "being_sent 10.01"
+    paid = row(status="paid", paid_at=PAID_AT)
+    assert states(show(paid)[0]) == "paid 10.01"
+
+
+def test_a_review_hold_stands_over_a_returned_payment():
+    [day], held = grouped(row(payment_returned=True), held={TRIP})
+    assert (states(day), held) == ("on_hold 10.01", {"NGN": Decimal("10.01")})
+
+
+def test_only_the_pay_the_bank_returned_is_called_returned():
+    """A correction made since was never sent."""
     [day] = show(
-        row(
-            status=status,
-            payment_on_hold=True,
-            paid_at=datetime(2026, 10, 9, 20, tzinfo=UTC),
-        )
+        row(amount="100.00", payment_returned=True, work_days=[("2026-10-09", "100.00")]),
+        row(amount="30.00", entry_type="adjustment", work_days=[("2026-10-09", "30.00")]),
     )
-    assert states(day) == ("paid 10.01" if status == "paid" else "on_hold 10.01")
+    assert states(day) == "ready 30.00, returned 100.00"
+    [day] = show(
+        row(amount="100.00", payment_returned=True, work_days=[("2026-10-09", "100.00")]),
+        row(amount="40.00", entry_type="reversal", work_days=[("2026-10-09", "40.00")]),
+    )
+    assert states(day) == "returned 60.00"
 
 
 def test_public_trip_holds_hold_unpaid_earnings():
@@ -257,13 +274,14 @@ def test_totals_use_the_lagos_monday_week_lifetime_and_unpaid_held_money():
     # Wednesday 14 October 2026: the week started on Monday 12 October.
     today = date(2026, 10, 14)
     paid_at = datetime(2026, 10, 13, 1, tzinfo=UTC)
+    held_trip = uuid4()
     days, held_amounts = grouped(
         row(amount="5.00", work_days=[("2026-10-14", "5.00")]),
         row(amount="6.00", work_days=[("2026-10-18", "6.00")]),
         row(amount="7.00", status="paid", paid_at=paid_at, work_days=[("2026-10-12", "7.00")]),
         row(amount="11.00", work_days=[("2026-10-11", "11.00")]),
         # On hold: 3.00 unpaid plus 4.00 already paid; only the unpaid part is held.
-        row(amount="3.00", trip=uuid4(), payment_on_hold=True, work_days=[("2026-10-10", "3.00")]),
+        row(amount="3.00", trip=held_trip, work_days=[("2026-10-10", "3.00")]),
         row(
             amount="4.00",
             trip=uuid4(),
@@ -273,6 +291,7 @@ def test_totals_use_the_lagos_monday_week_lifetime_and_unpaid_held_money():
         ),
         # A held day that only nets money back never shows a negative hold.
         row(amount="2.00", entry_type="reversal", work_days=[("2026-10-09", "2.00")]),
+        held={held_trip},
     )
     [totals] = earnings_totals(days, {"NGN": Decimal("34.00")}, today, held_amounts)
     assert totals == {
@@ -430,16 +449,17 @@ def test_offset_settled_credit_does_not_hold_new_pay():
             (TRIP, "NGN"): TripMoneyPosition(
                 earned_net=Decimal("1200.00"),
                 offsets_funded=Decimal("1000.00"),
-                offset_at=PAID_AT,
             )
         },
     )
-    assert states(days[0]) == "paid 1000.00, ready 200.00"
+    # It went to money the driver owed: not paid, and no payment date.
+    assert states(days[0]) == "went_to_debt 1000.00, ready 200.00"
+    assert days[0]["parts"][0]["paid_at"] is None
     assert held == {}
 
 
 @pytest.mark.parametrize("multi_day", [False, True])
-def test_displayed_paid_includes_funded_offsets(multi_day):
+def test_only_cash_is_paid_and_the_rest_went_to_a_debt(multi_day):
     allocations = (
         [("2026-10-24", "500.00"), ("2026-10-25", "500.00")]
         if multi_day
@@ -461,8 +481,10 @@ def test_displayed_paid_includes_funded_offsets(multi_day):
             )
         },
     )
-    assert {part["status"] for d in days for part in d["parts"]} == {"paid"}
-    assert sum(part["amount"] for d in days for part in d["parts"]) == Decimal("1000.00")
+    settled = dict.fromkeys(("paid", "went_to_debt"), Decimal(0))
+    for part in (part for d in days for part in d["parts"]):
+        settled[part["status"]] += part["amount"]
+    assert settled == {"paid": Decimal("700.00"), "went_to_debt": Decimal("300.00")}
     assert sum(d["to_deduct"] for d in days) == Decimal("1000.00")
 
 
@@ -517,6 +539,99 @@ def test_a_recovered_overpayment_leaves_the_plain_net(multi_day):
     assert all(day["amount"] == sum(part["amount"] for part in day["parts"]) for day in days)
 
 
+@pytest.mark.parametrize(
+    ("taken_back", "added", "shown"),
+    [
+        ("400.00", "200.00", "paid 600.00, went_to_debt 200.00"),
+        ("1000.00", "300.00", "went_to_debt 300.00"),
+    ],
+)
+def test_pay_added_after_a_recovery_that_went_to_a_debt_is_not_paid(taken_back, added, shown):
+    """₦1,000 was paid and part of it taken back; later pay for the trip went to another
+    trip's debt. The cash taken back never makes that pay read as paid."""
+    members = [
+        row(
+            amount="1000.00",
+            status="paid",
+            paid_at=PAID_AT,
+            work_days=[("2026-10-24", "1000.00")],
+        ),
+        deduction(taken_back),
+        row(
+            amount=added,
+            entry_type="adjustment",
+            status="paid",
+            work_days=[("2026-10-24", added)],
+        ),
+    ]
+    [day], _ = group_earnings_days(
+        [entry for entry, _ in members],
+        [response for _, response in members],
+        set(),
+        {
+            (TRIP, "NGN"): TripMoneyPosition(
+                earned_net=Decimal("1000.00") - Decimal(taken_back) + Decimal(added),
+                cash_paid=Decimal("1000.00"),
+                offsets_received=Decimal(taken_back),
+                offsets_funded=Decimal(added),
+            )
+        },
+    )
+    assert states(day) == shown
+
+
+def test_a_reversed_payment_never_lowers_what_another_trip_was_paid():
+    """₦1,000 was paid, ₦400 of it taken back, then the bank reversed the ₦1,000."""
+    reversed_trip = row(amount="1000.00", work_days=[("2026-10-24", "1000.00")])
+    other = row(
+        amount="800.00",
+        status="paid",
+        paid_at=PAID_AT,
+        trip=uuid4(),
+        work_days=[("2026-10-24", "800.00")],
+    )
+    members = [reversed_trip, deduction("400.00"), other]
+    [day], _ = group_earnings_days(
+        [entry for entry, _ in members],
+        [response for _, response in members],
+        set(),
+        {
+            (TRIP, "NGN"): TripMoneyPosition(
+                earned_net=Decimal("600.00"), offsets_received=Decimal("400.00")
+            ),
+            (other[0].trip_session_id, "NGN"): TripMoneyPosition(
+                earned_net=Decimal("800.00"), cash_paid=Decimal("800.00")
+            ),
+        },
+    )
+    assert states(day) == "paid 800.00, ready 1000.00"
+
+
+def test_a_debt_stays_on_the_same_day_once_the_rest_is_paid():
+    credit = row(
+        amount="1000.00",
+        status="paid",
+        paid_at=PAID_AT,
+        work_days=[("2026-10-23", "600.00"), ("2026-10-24", "400.00")],
+    )
+    days, _ = group_earnings_days(
+        [credit[0]],
+        [credit[1]],
+        set(),
+        {
+            (TRIP, "NGN"): TripMoneyPosition(
+                earned_net=Decimal("1000.00"),
+                cash_paid=Decimal("700.00"),
+                offsets_funded=Decimal("300.00"),
+            )
+        },
+    )
+    assert [states(day) for day in days] == [
+        "paid 400.00",
+        "paid 300.00, went_to_debt 300.00",
+    ]
+
+
 def test_a_deduction_larger_than_its_day_never_shows_more_paid_than_was():
     days = show(
         row(
@@ -537,8 +652,14 @@ def test_a_trip_over_midnight_that_pays_an_old_debt_shows_only_the_rest_on_its_w
     credit[0].status = "paid"
     credit[1].paid_at = PAID_AT
     for sending, shown in (
-        ("700.00", ["being_sent 400.00", "paid 300.00, being_sent 300.00"]),
-        ("500.00", ["being_sent 200.00, ready 200.00", "paid 300.00, being_sent 300.00"]),
+        ("700.00", ["being_sent 400.00", "went_to_debt 300.00, being_sent 300.00"]),
+        (
+            "500.00",
+            [
+                "being_sent 200.00, ready 200.00",
+                "went_to_debt 300.00, being_sent 300.00",
+            ],
+        ),
     ):
         days, _ = group_earnings_days(
             [credit[0]],
@@ -646,6 +767,7 @@ def test_trip_breakdown_keeps_miles_after_a_deduction_and_hides_staff_metadata(
         assert "Correct verified overpayment" not in text
 
     # Had the full award already gone out, the ₦100 would still be to come.
+    from app.services import driver_earnings_presentation as presentation
     from app.services.payouts import breakdown as breakdown_module
 
     async def paid_in_full(session, entries):
@@ -655,10 +777,14 @@ def test_trip_breakdown_keeps_miles_after_a_deduction_and_hides_staff_metadata(
             )
         }
 
-    monkeypatch.setattr(breakdown_module, "trip_money_positions", paid_in_full)
+    for module in (breakdown_module, presentation):
+        monkeypatch.setattr(module, "trip_money_positions", paid_in_full)
     to_deduct = db_client.get(endpoint, headers=driver).json()
     assert (to_deduct["amount"], to_deduct["to_deduct"]) == (str(net), "100.00")
-    assert Decimal(to_deduct["cash_paid"]) == net + Decimal("100.00")
+    assert to_deduct["parts"] == [
+        {"status": "paid", "amount": str(net), "paid_at": None},
+        {"status": "went_to_debt", "amount": "100.00", "paid_at": None},
+    ]
 
 
 def test_part_of_a_trip_over_midnight_is_paid_from_its_first_day():
@@ -668,14 +794,14 @@ def test_part_of_a_trip_over_midnight_is_paid_from_its_first_day():
             amount="100.00",
             status="paid",
             paid_at=paid_at,
-            payment_on_hold=True,
+            payment_returned=True,
             work_days=[("2026-10-09", "60.00"), ("2026-10-10", "40.00")],
         ),
         cash={(TRIP, "NGN"): Decimal("30.00")},
     )
     assert [day["amount"] for day in days] == [Decimal("40.00"), Decimal("60.00")]
-    assert [states(day) for day in days] == ["on_hold 40.00", "paid 30.00, on_hold 30.00"]
-    assert held == {"NGN": Decimal("70.00")}
+    assert [states(day) for day in days] == ["returned 40.00", "paid 30.00, returned 30.00"]
+    assert held == {}
 
 
 def test_released_unsent_day_is_ready():

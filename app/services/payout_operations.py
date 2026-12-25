@@ -6,7 +6,7 @@ from decimal import Decimal
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import ColumnElement, Select, and_, func, or_, select
+from sqlalchemy import ColumnElement, Select, and_, exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
@@ -21,6 +21,7 @@ from app.models.disbursement import (
     PayoutBatchLineStatus,
     PayoutLineEntry,
     PayoutLineReconciliationEvent,
+    PayoutRecoveryOffset,
 )
 from app.models.driver import DriverProfile
 from app.models.payout import EarningsLedgerEntry, PayoutCalculation
@@ -30,6 +31,7 @@ from app.services.billing.queries import campaign_settlement_position
 from app.services.payout_balances import ZERO, driver_money_balance, trip_money_positions
 from app.services.payout_selection import (
     TO_PAY_REASONS,
+    EntryPart,
     ready_driver_pay,
     take_debts,
     trip_pay_week,
@@ -37,8 +39,9 @@ from app.services.payout_selection import (
 from app.services.payouts.common import lagos_day_for
 from app.services.payouts.ledger import trip_positions
 
-# The trips of a transfer, or of a To pay row, with each trip's part of the money.
-TripParts = list[tuple[UUID, Decimal]]
+# The trips of a transfer, or of a To pay row: each trip's part of the money, and its pay
+# that went to money the driver owed instead.
+TripParts = list[tuple[UUID, Decimal, Decimal]]
 
 
 def _page(limit: int, offset: int) -> None:
@@ -50,20 +53,50 @@ async def line_trip_parts(
     session: AsyncSession, line_ids: Collection[UUID]
 ) -> dict[UUID, TripParts]:
     parts: dict[UUID, TripParts] = {line_id: [] for line_id in line_ids}
-    for line_id, trip_id, amount in (
+    # A debt is taken from a trip once. The trip's first transfer from then on that was
+    # not cancelled says so, and no later one says it again.
+    earlier, earlier_part = aliased(PayoutBatchLine), aliased(PayoutLineEntry)
+    earlier_entry, funding = aliased(EarningsLedgerEntry), aliased(EarningsLedgerEntry)
+    went_to_debt = (
+        select(func.coalesce(func.sum(PayoutRecoveryOffset.amount), ZERO))
+        .join(funding, funding.id == PayoutRecoveryOffset.funding_entry_id)
+        .where(
+            funding.trip_session_id == EarningsLedgerEntry.trip_session_id,
+            PayoutRecoveryOffset.created_at <= PayoutBatchLine.created_at,
+            ~exists()
+            .where(
+                earlier_part.line_id == earlier.id,
+                earlier_entry.id == earlier_part.ledger_entry_id,
+                earlier_entry.trip_session_id == funding.trip_session_id,
+                earlier.status != PayoutBatchLineStatus.VOID.value,
+                earlier.created_at >= PayoutRecoveryOffset.created_at,
+                earlier.created_at < PayoutBatchLine.created_at,
+            )
+            .correlate(PayoutRecoveryOffset, PayoutBatchLine, funding),
+        )
+        .correlate(EarningsLedgerEntry, PayoutBatchLine)
+        .scalar_subquery()
+    )
+    for line_id, trip_id, amount, to_debt in (
         await session.execute(
             select(
                 PayoutLineEntry.line_id,
                 EarningsLedgerEntry.trip_session_id,
                 func.sum(PayoutLineEntry.amount),
+                went_to_debt,
             )
+            .join(PayoutBatchLine, PayoutBatchLine.id == PayoutLineEntry.line_id)
             .join(EarningsLedgerEntry, EarningsLedgerEntry.id == PayoutLineEntry.ledger_entry_id)
             .where(PayoutLineEntry.line_id.in_(line_ids))
-            .group_by(PayoutLineEntry.line_id, EarningsLedgerEntry.trip_session_id)
+            .group_by(
+                PayoutLineEntry.line_id,
+                EarningsLedgerEntry.trip_session_id,
+                PayoutBatchLine.created_at,
+            )
         )
     ).tuples():
         assert trip_id is not None  # Only a trip's pay is ever put in a line.
-        parts[line_id].append((trip_id, amount))
+        parts[line_id].append((trip_id, amount, to_debt))
     return parts
 
 
@@ -97,28 +130,33 @@ async def pay_weeks[Key: Hashable](
 ) -> dict[Key, list[dict[str, Any]]]:
     """Each transfer's trips, grouped by the pay week they belong to with that week's
     share of the money, in date order."""
-    facts = await trip_facts(session, {trip_id for items in parts.values() for trip_id, _ in items})
+    facts = await trip_facts(session, {item[0] for items in parts.values() for item in items})
     order = {trip_id: index for index, trip_id in enumerate(facts)}
     result: dict[Key, list[dict[str, Any]]] = {}
     for key, items in parts.items():
         weeks: dict[date, dict[str, Any]] = {}
-        for trip_id, amount in sorted(items, key=lambda item: order[item[0]]):
+        for trip_id, amount, went_to_debt in sorted(items, key=lambda item: order[item[0]]):
             fact = facts[trip_id]
             week = weeks.setdefault(
                 fact["week_start"], {"week_start": fact["week_start"], "amount": ZERO, "trips": []}
             )
             week["amount"] += amount
-            week["trips"].append({**fact, "amount": amount})
+            week["trips"].append({**fact, "amount": amount, "went_to_debt": went_to_debt})
         result[key] = [weeks[start] for start in sorted(weeks)]
     return result
 
 
-def _by_trip(parts: Iterable[tuple[UUID | None, Decimal]]) -> TripParts:
-    totals: dict[UUID, Decimal] = {}
-    for trip_id, amount in parts:
+def _by_trip(parts: Iterable[EntryPart]) -> TripParts:
+    totals: dict[UUID, tuple[Decimal, Decimal]] = {}
+    for part in parts:
+        trip_id = part.entry.trip_session_id
         assert trip_id is not None  # Payable entries have trips.
-        totals[trip_id] = totals.get(trip_id, ZERO) + amount
-    return list(totals.items())
+        cash, to_debt = totals.get(trip_id, (ZERO, ZERO))
+        totals[trip_id] = (
+            cash + part.cash,
+            to_debt + sum((amount for _, amount in part.offsets), ZERO),
+        )
+    return [(trip_id, *amounts) for trip_id, amounts in totals.items()]
 
 
 async def payable_driver_rows(session: AsyncSession, *, manual: bool = True) -> list[dict]:
@@ -148,19 +186,18 @@ async def payable_driver_rows(session: AsyncSession, *, manual: bool = True) -> 
         if manual and reason is None:
             continue
         scope = (pay.driver_profile_id, pay.currency)
-        parts[scope] = _by_trip(
-            (part.entry.trip_session_id, part.cash) for part in take_debts(pay.entries, pay.debts)
-        )
+        parts[scope] = _by_trip(take_debts(pay.entries, pay.debts))
         rows[scope] = {
             "driver_profile_id": pay.driver_profile_id,
             "driver_name": names[pay.driver_profile_id],
-            "amount": sum((amount for _, amount in parts[scope]), ZERO),
+            "amount": sum((amount for _, amount, _ in parts[scope]), ZERO),
             "currency": pay.currency,
             "trip_count": len(parts[scope]),
             "oldest_at": min(item.entry.occurred_at for item in pay.entries),
             "reason": reason,
             "kind": "automatic" if reason is None else "to_pay",
             "new_bank_account": pay.new_bank_account,
+            "refused_account": pay.refused_account,
         }
     weeks = await pay_weeks(session, parts)
     return sorted(
@@ -231,10 +268,15 @@ def _in_state(
     failed: Collection[UUID],
     now: datetime,
 ) -> Select[Any]:
-    """The lines in one state, in the order that state is read in."""
+    """The lines in one state, in the order that state is read in; with no state every
+    payment, newest first."""
     from app.services.staff_overview import lagos_month_utc_range
 
     line = PayoutBatchLine
+    returned = line.status == PayoutBatchLineStatus.FAILED.value
+    if state is None or state == "returned":
+        shown = returned if state else or_(paid_line_clause(), _sending_clause(), returned)
+        return query.where(shown).order_by(line.created_at.desc(), line.id)
     if state == "paid":
         query = query.where(paid_line_clause())
         if month is not None:
@@ -268,9 +310,10 @@ async def payout_line_rows(
     offset: int = 0,
     now: datetime | None = None,
 ) -> dict:
-    """Payments to drivers as staff read them, with their trips: paid, sending, failed
-    (the `failed_payments` list) or stuck (still not sent or confirmed an hour
-    after Pay). No provider references or internal states."""
+    """Payments to drivers as staff read them, with their trips: paid, sending, returned
+    by the bank, failed (the returned ones still owed: the `failed_payments` list), stuck
+    (still not sent or confirmed an hour after Pay) or, with no state, all but cancelled
+    ones. No provider references or internal states."""
     from app.services.disbursements import failed_payments_waiting
 
     _page(limit, offset)

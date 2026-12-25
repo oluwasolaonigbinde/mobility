@@ -8,8 +8,8 @@ import { shortDay } from "./format";
 
 export const TO_PAY_REASONS = [
   "automatic_paused",
-  "new_bank_account",
   "bank_refused",
+  "new_bank_account",
   "released_earlier",
   "flagged",
   "adjusted",
@@ -74,7 +74,9 @@ export function payPlan(rows: readonly PayRow[]) {
   const money = (value: string) => formatMoney(value, currency);
   const count = rows.length;
   // Its own field: while automatic payouts are paused the reason says that instead.
-  const fresh = rows.filter((row) => row.new_bank_account).length;
+  // An account the bank already refused gets that warning instead.
+  const fresh = rows.filter((row) => row.new_bank_account && !row.refused_account).length;
+  const refused = rows.filter((row) => row.refused_account).length;
   const nothing = rows.filter((row) => Number(row.amount) === 0).length;
   const lines = rows.slice(0, 5).map((row) => `${row.driver_name} ${money(row.amount)}`);
   if (count > 5) lines.push(`and ${count - 5} more`);
@@ -83,8 +85,6 @@ export function payPlan(rows: readonly PayRow[]) {
     currency,
     count,
     driverIds: rows.map((row) => row.driver_profile_id),
-    /** Refused before confirming: more drivers than one Pay may send to. */
-    tooMany: count > PAY_DRIVER_LIMIT,
     title:
       count === 1
         ? `Pay ${rows[0]!.driver_name} ${money(total)}?`
@@ -102,6 +102,11 @@ export function payPlan(rows: readonly PayRow[]) {
       : count === 1
         ? "First payment to a new bank account."
         : `First payment to a new bank account for ${fresh} of ${count} drivers.`,
+    refusedAccount: !refused
+      ? undefined
+      : count === 1
+        ? "The bank refused the last payment to this account. Ask the driver to check their bank details first."
+        : `For ${refused} of ${count} drivers, the bank refused the last payment to the same account. Ask them to check their bank details first.`,
     summary: `${count} ${count === 1 ? "driver" : "drivers"} · ${money(total)}`,
   };
 }

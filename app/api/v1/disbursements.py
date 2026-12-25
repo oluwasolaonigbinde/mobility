@@ -116,14 +116,16 @@ async def admin_poll_payout_line(
 async def admin_payout_lines(
     current_user: Annotated[User, staff(Capability.STAFF_READ)],
     session: SessionDependency,
-    state: Literal["paid", "sending", "failed", "stuck"],
+    state: Literal["paid", "sending", "returned", "failed", "stuck"] | None = None,
     month: Literal["this", "last"] | None = None,
     driver_profile_id: UUID | None = None,
     q: str = Query(default="", max_length=100),
     limit: int = Query(default=25, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
 ) -> PayoutLineRowListRead:
-    """Payments to drivers by state: Paid, Problems and the driver page."""
+    """Payments to drivers by state, or all but cancelled ones: Paid, Problems and the
+    driver page. `returned` is every payment the bank sent back; `failed` only those still
+    owed."""
     page = await payout_line_rows(
         session,
         state=state,

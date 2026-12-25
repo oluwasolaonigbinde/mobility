@@ -263,14 +263,15 @@ function HomeContent({
               </View>
             ))
           ) : (
-            <AppText variant="h1">{money.headline}</AppText>
+            money.headlines.map((headline) => (
+              <AppText key={headline} variant="h1">
+                {headline}
+              </AppText>
+            ))
           )}
-          {money.today.length && money.lastPayment ? (
-            <AppText style={[styles.mutedBase, styles.gap3]}>{money.lastPayment}</AppText>
-          ) : null}
-          {money.weeks.map((week) => (
-            <AppText key={week.currency} style={[styles.mutedBase, styles.gap3]}>
-              {week.line}
+          {money.notes.map((note) => (
+            <AppText key={note} style={[styles.mutedBase, styles.gap3]}>
+              {note}
             </AppText>
           ))}
           <AppText variant="muted" style={styles.gap3}>

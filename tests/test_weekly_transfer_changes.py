@@ -315,6 +315,7 @@ def test_a_payment_that_arrives_after_all_is_settled_not_given_up(
         idempotency_key=intent_of(db, lines(db)[0].id).idempotency_key,
         result=ProviderLookup(
             status=ProviderLookupStatus.FOUND,
+            provider_submission_reference="sent-late",
             provider_transfer_reference="arrived-late",
         ),
     )
@@ -535,7 +536,8 @@ def test_the_driver_reads_the_same_state_on_the_day_and_on_the_trip(
         days = client.get("/api/v1/driver/earnings/days", headers=headers).json()
         [day] = [day for day in days["days"] if str(second.id) in day["trip_ids"]]
         [entry] = trip.json()["entries"]
-        return entry["being_sent"], entry["payment_on_hold"], [p["status"] for p in day["parts"]]
+        assert trip.json()["parts"] == day["parts"]
+        return entry["being_sent"], entry["payment_returned"], [p["status"] for p in day["parts"]]
 
     assert reads() == (False, False, ["ready"])
     fake = LosesTheAnswer()
@@ -545,7 +547,7 @@ def test_the_driver_reads_the_same_state_on_the_day_and_on_the_trip(
     assert reads() == (False, False, ["on_hold"])
     review_flag(db, graph, fetch(db, FraudFlag)[0])
     assert send_due(db, settings, fake) == ["query_only"]
-    execute(db, update(FraudFlag).values(status="open", reviewed_by_user_id=None, reviewed_at=None))
+    add_flag(db, graph, trip=second, flag_status="open")
     # The bank may have it now, whatever the review says.
     assert reads() == (True, False, ["being_sent"])
 
