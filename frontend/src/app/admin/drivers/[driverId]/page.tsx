@@ -25,7 +25,6 @@ import { readActivity } from "@/lib/staff/activity";
 import { documentKinds, documentLabel, reasonWords } from "@/lib/staff/documents";
 import { moneyFigure, shortDay } from "@/lib/staff/format";
 import { NONE } from "@/lib/staff/none";
-import { todayInWat } from "@/lib/payouts/automatic";
 import { oneOf } from "@/lib/staff/query";
 import {
   DRIVER_STAGE_TONES,
@@ -224,7 +223,7 @@ export default async function DriverPage({
   });
 
   const name = driver.full_name;
-  const today = todayInWat();
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Lagos" }).format(new Date());
   const reviewHref =
     personPending && access.can("identity.decide")
       ? `/admin/compliance/drivers/${driverId}`
