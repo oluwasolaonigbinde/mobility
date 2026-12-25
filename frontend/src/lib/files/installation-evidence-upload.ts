@@ -1,14 +1,14 @@
 import {
-  UPLOAD_REQUEST_FAILED,
   uploadInstallationPhoto,
+  uploadRefusal,
   type InstallationStoredFile,
   type InstallationUploadIntent,
   type InstallationUploadOptions,
 } from "./installation-photo-upload";
 
 async function responseJson<T>(response: Response): Promise<T> {
-  const body = (await response.json()) as T & { error?: { message?: string } };
-  if (!response.ok) throw new Error(UPLOAD_REQUEST_FAILED);
+  const body = (await response.json()) as T & { error?: { code?: string } };
+  if (!response.ok) throw new Error(uploadRefusal(body.error?.code));
   return body;
 }
 

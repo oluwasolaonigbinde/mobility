@@ -322,8 +322,8 @@ What arrives, and for whom:
 | **Message waiting** | A driver or advertiser sends a message | Customer Service | the message in the Inbox |
 | **Cancellation request** | An advertiser asks to cancel a campaign that can still be cancelled | Operations | the campaign record |
 | **No trips for 7 days** | A job has had no verified trips for 7 days | Operations | the job's campaign |
-| **A driver chose to stop** | A driver chose their earlier date after an extension | Operations | the campaign's cars |
-| **Some jobs keep their old end date** | An extension was applied but not every job could carry on | Operations | the campaign's cars |
+| **A driver chose to stop** | A driver chose their earlier date after an extension | Operations | the campaign's cars, with **All** jobs shown |
+| **Some jobs keep their old end date** | An extension was applied but not every job could carry on | Operations | the campaign's cars, with **All** jobs shown |
 | **[Driver] · Free car painting earned** | A driver has completed 12 campaigns, and again at every further 12 | Operations | the driver record |
 | **Automatic payout needs attention** | An alert is raised: a payment problem, or a system check | The alert's owner: Finance for payment alerts and the "payments stuck" and "payouts paused" checks; Operations for "trips not reporting"; Super Admin for every other system check | Driver payouts > Problems (Finance), Tracking (Operations), or Administration > System (Super Admin) |
 | **Automatic payouts paused** / **Automatic payouts resumed** | Someone pauses or resumes automatic payouts | Finance, except the person who did it | Driver payouts |
@@ -658,7 +658,7 @@ Active users of an active company get campaign notices in the app and by email i
 11. **Operations or Compliance: suspension.** Suspending the driver, or the car, does not cancel the job. It stays Running and keeps its money set aside, but no trip can start. Nobody is told.
 12. **System: a longer campaign.** When an extension is applied, every Accepted or Running job carries on to the new end at the same weekly pay, and its pay for the added weeks is set aside **(automatic)**. The driver gets "Your job's end date changed" and can choose to stop on the earlier date instead, until that date or for 48 hours after the notice if that is later. A job keeps its own end when its driver stopped it, its own end has passed, its driver or car has another job in the added time, or another job of the driver pays a different weekly amount in a week they share.
 13. **Driver: stop on the earlier date.** Operations gets "A driver chose to stop". The driver can't undo it. If they change their mind before the job ends, use **Remove from campaign** and send a new offer: the added weeks need approved driver pay and a free car like any new job. After the job has ended, that car can't come back to this campaign.
-14. **System: end.** When the job's own end or the campaign's end date passes, an Offered, Accepted or Running job shows as **Ended** on the campaign's Cars tab **(automatic)**, and its driver and car can take other jobs. Nothing is written to the job and nobody is told. The driver record's Jobs tab shows the same job as **Ended**, and neither page offers Withdraw offer or Remove from campaign for it.
+14. **System: end.** When the job's own end or the campaign's end date passes, an Offered, Accepted or Running job shows as **Ended** on the campaign's Cars tab **(automatic)**, and its driver and car can take other jobs. The driver can't send photos for it any more. Nothing is written to the job and nobody is told. The driver record's Jobs tab shows the same job as **Ended**, and neither page offers Withdraw offer or Remove from campaign for it.
 
 ### Money in: from quotation to funded
 

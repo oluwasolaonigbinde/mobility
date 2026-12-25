@@ -12,7 +12,7 @@ from app.models.campaign_assignment import CampaignAssignment
 from app.models.campaign_zone import CampaignZone
 from app.models.organization import OrganizationMembership
 from app.models.stored_file import FileScanStatus, StoredFile
-from app.services.campaign_lifecycle import campaign_status_expression
+from app.services.campaign_lifecycle import assignment_window_open, campaign_status_expression
 from app.services.offer_eligibility import current_design_clause, unprinted_design_clause
 
 
@@ -79,6 +79,7 @@ async def campaign_matching_facts(session: AsyncSession, identities: list[UUID])
                 CampaignAssignment.campaign_id,
                 identities,
                 CampaignAssignment.status == job_status,
+                assignment_window_open(),
             )
             for job_status in ("accepted", "active")
         },

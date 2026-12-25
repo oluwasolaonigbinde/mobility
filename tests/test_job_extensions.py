@@ -6,11 +6,12 @@ from decimal import Decimal
 from uuid import UUID
 
 import pytest
-from conftest import create_test_campaign_zone, create_test_trip_session
+from conftest import create_test_campaign_zone, create_test_trip_session, create_test_user
 from extension_fixtures import API, WEEK, World, monday, together, when
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from test_campaign_live_positions import NOW, add_point
 
+from app.core.staff_access import Capability
 from app.models.assignment_extension import AssignmentExtension
 from app.models.audit import AuditEvent
 from app.models.campaign import Campaign
@@ -23,7 +24,11 @@ from app.models.driver import DriverProfile
 from app.models.payout import AssignmentRuleBinding
 from app.services.assignment_extensions import lock_campaign_jobs, stop_option
 from app.services.campaign_live_positions import _delayed_points
+from app.services.campaign_report_data import _deployed_cars
+from app.services.driver_onboarding import _lock_review_users
 from app.services.driver_paintings import _completed_campaigns
+from app.services.list_counts import campaign_matching_facts
+from app.services.payout_eligibility import LAGOS_TZ
 from app.services.vehicle_onboarding import acquire_work_eligibility_locks
 from app.services.work_sources import jobs_to_start_clause, running_job_clause
 
@@ -150,8 +155,13 @@ def test_a_campaign_cancelled_after_a_job_ended_leaves_that_job_finished(world) 
 
 
 def _day(moment: datetime) -> str:
-    local = moment.astimezone(monday(0).tzinfo) + HOUR  # Lagos is one hour ahead, always
+    local = moment.astimezone(LAGOS_TZ)
     return f"{local.day} {local:%B}"
+
+
+def _until(moment: datetime) -> str:
+    local = moment.astimezone(LAGOS_TZ)
+    return f"To choose this, open Jobs before {local:%a} {local.day} {local:%b}, {local:%H:%M}."
 
 
 def test_the_driver_is_told_and_can_stop_on_the_earlier_date(world) -> None:
@@ -161,8 +171,7 @@ def test_the_driver_is_told_and_can_stop_on_the_earlier_date(world) -> None:
     world.move_end(monday(6))
     assert world.told(world.job.headers, "Your job's end date changed") == [
         f"This campaign now runs to {_day(monday(6))}, so your job does too, at the same weekly "
-        f"pay. You can stop on {_day(monday(4))} instead. To choose that, open Jobs by "
-        f"{_day(monday(4))}."
+        f"pay. You can stop on {_day(monday(4))} instead. {_until(monday(4))}"
     ]
     option = world.job_view(world.job)["stop_option"]
     assert (when(option["stops_at"]), when(option["until"])) == (monday(4), monday(4))
@@ -190,6 +199,10 @@ def test_the_driver_is_told_and_can_stop_on_the_earlier_date(world) -> None:
     assert len(world.notices("job_stopped")) == 1
     [body] = world.told(world.operations, "A driver chose to stop")
     assert "their earlier date" in body
+    feed = world.ok(world.client.get(f"{API}/notifications", headers=world.operations))["items"]
+    # Once it ends, the job is only in the list of all jobs.
+    [link] = [item["action_url"] for item in feed if item["type_key"] == "job_stopped"]
+    assert link == f"/admin/campaigns/{world.campaign.id}?tab=cars&jobs=all"
     # The advertiser hears nothing about a driver.
     items = world.client.get(f"{API}/notifications", headers=world.owner).json()["items"]
     assert not [item for item in items if "job" in item["type_key"]]
@@ -251,7 +264,12 @@ def test_an_extension_on_the_last_hour_leaves_48_hours_to_stop(world, stop_after
     [row] = world.rows(world.job)
     assert row.held_amount == 2 * WEEK
     option = world.job_view(world.job)["stop_option"]
-    assert when(option["until"]) - row.created_at == 48 * HOUR
+    until = when(option["until"])
+    assert until - row.created_at == 48 * HOUR
+    [body] = world.told(world.job.headers, "Your job's end date changed")
+    assert body.endswith(
+        f"You can stop on {_day(earlier)} instead, or at once after that. {_until(until)}"
+    )
     world.later(stop_after)
 
     if stop_after < HOUR:
@@ -353,6 +371,23 @@ def test_a_shorter_campaign_tells_the_driver_the_date_only(world) -> None:
 
 
 # --- not enough driver pay --------------------------------------------------------------
+
+
+def test_a_driver_told_after_the_earlier_date_can_only_stop_now(world) -> None:
+    """Extended again after the first end passed, within the 48 hours of the first notice."""
+    world.fit(world.job)
+    world.later(4 * WEEKS - (_now() - monday(0)) - HOUR)
+    first = world.ends(world.job)
+    world.move_end(first + 2 * WEEKS)
+    world.later(2 * HOUR)
+    world.move_end(first + 3 * WEEKS)
+    option = world.job_view(world.job)["stop_option"]
+    assert option["stops_at"] is None
+    ends = _day(first + 3 * WEEKS)
+    assert (
+        f"This campaign now runs to {ends}, so your job does too, at the same weekly pay. "
+        f"You can stop now instead. {_until(when(option['until']))}"
+    ) in world.told(world.job.headers, "Your job's end date changed")
 
 
 def test_nothing_is_extended_until_the_pay_covers_every_job(world) -> None:
@@ -533,6 +568,39 @@ def test_a_job_started_after_its_first_end_asks_for_no_more_pay(world) -> None:
     world.drive(world.job)
 
 
+def _first_end_earlier_this_week(world) -> None:
+    """The job's first end fell earlier in this pay week; it was carried on to monday(3)."""
+    ended = monday(0) + (_now() - monday(0)) / 2
+    world.set(Campaign, world.campaign.id, end_at=ended + 4 * WEEKS)
+    world.set_job_end(world.job, ended + 4 * WEEKS)
+    world.move_end(monday(7))
+    world.later(4 * WEEKS)
+    [row] = world.rows(world.job)
+    assert row.previous_end_at < _now() and row.held_amount == 2 * WEEK
+
+
+def test_a_job_started_in_the_week_its_first_end_fell_in_holds_that_week(world) -> None:
+    _first_end_earlier_this_week(world)
+    world.fit(world.job)
+    kept = world.reservation(world.job)
+    assert (kept.covered_weeks, kept.reserved_amount) == (1, WEEK)
+    assert world.held() == 3 * WEEK  # this week and the two after it
+
+    # Told just now, the driver stops at once: this week can still be earned, so it stays held.
+    [row] = world.rows(world.job)
+    world.set(AssignmentExtension, row.id, created_at=_now())
+    world.ok(world.stop(world.job, None))
+    assert world.held() == WEEK
+
+
+def test_the_approved_driver_pay_must_cover_that_week_too(world) -> None:
+    _first_end_earlier_this_week(world)
+    world.leave_driver_pay(WEEK - 1)
+    world.fit(world.job)
+    assert world.job_view(world.job)["status"] == "accepted"
+    assert world.held() == 2 * WEEK
+
+
 def test_a_late_car_holds_only_the_weeks_left(db_client, db_sessionmaker, settings) -> None:
     world = World(db_client, db_sessionmaker, settings, weeks=12)
     world.later(8 * WEEKS)
@@ -593,6 +661,92 @@ def test_an_offer_accepted_after_the_campaign_got_shorter_books_its_own_dates(wo
 
 
 # --- with the rest of the product -------------------------------------------------------
+
+
+def test_the_advertisers_report_leaves_out_cars_whose_job_ended(
+    db_client, db_sessionmaker, settings
+) -> None:
+    world = World(db_client, db_sessionmaker, settings, weeks=2)
+    cars = [world.job, *(world.another_job() for _ in range(3))]
+    for car in cars:
+        world.fit(car)
+    world.move_end(monday(3))
+    for car in cars[1:]:
+        world.ok(world.stop(car, monday(2)))
+    world.later(2 * WEEKS)  # those three ended when this week began
+
+    def deployed(start):
+        times = {"campaign": world.campaign, "start": start, "end": _now()}
+        return world.run(lambda session: _deployed_cars(session, **times))
+
+    assert deployed(monday(0) - SECOND) == 4
+    assert deployed(monday(0)) is None  # one car is left: too few to show
+    world.set_job_end(world.job, monday(0))
+    world.run(lambda session: session.execute(delete(AssignmentExtension)))
+    assert deployed(monday(0)) == 0
+
+
+def test_the_campaign_list_leaves_out_jobs_that_ended(db_client, db_sessionmaker, settings) -> None:
+    world = World(db_client, db_sessionmaker, settings, weeks=2)
+    jobs = [world.job, *(world.another_job() for _ in range(3))]
+    for job in jobs[:2]:
+        world.fit(job)
+    world.move_end(monday(3))
+    for job in jobs[1:3]:
+        world.ok(world.stop(job, monday(2)))
+
+    def counted():
+        facts = world.run(lambda session: campaign_matching_facts(session, [world.campaign.id]))
+        counts = facts[world.campaign.id]["job_counts"]
+        return counts["accepted"], counts["active"], counts["running"]
+
+    assert counted() == (2, 2, 2)
+    world.later(2 * WEEKS)
+    assert counted() == (1, 1, 1)
+
+
+def test_no_photos_for_a_job_that_ended(world) -> None:
+    other = world.another_job()
+    first = world.photos(world.job)
+    sent = world.ok(world.send_photos(world.job, body=first), 201)
+    world.move_end(monday(6))
+    for job in (world.job, other):
+        world.ok(world.stop(job, monday(4)))
+    world.later(4 * WEEKS)
+    refused = world.refused(world.send_photos(other), "JOB_NOT_OPEN")
+    assert "This job has ended" in refused
+    # The same photos sent again are answered as before.
+    assert world.ok(world.send_photos(world.job, body=first), 201)["id"] == sent["id"]
+
+
+def test_staff_see_no_reason_once_a_left_behind_job_ended(world) -> None:
+    world.rival(world.job, monday(4), monday(8))
+    world.move_end(monday(6))
+    assert world.staff_view(world.job)["early_end"] == "booked_elsewhere"
+    world.later(4 * WEEKS)
+    assert world.staff_view(world.job)["early_end"] is None
+
+
+def test_an_extension_and_a_document_review_of_its_driver_at_once(world) -> None:
+    """The review holds the driver's login before it waits for the driver and car."""
+    profile = select(CampaignAssignment.driver_profile_id).where(_is(world.job))
+    driver = world.run(lambda session: session.scalar(profile))
+    reviewer = create_test_user(world.maker, email="reviewer@example.com")
+    change = world.ask_end(monday(6))
+
+    async def review(session):
+        await _lock_review_users(
+            session,
+            actor_user_id=reviewer.id,
+            application_id=None,
+            driver_profile_id=driver,
+            capability=Capability.IDENTITY_DECIDE,
+        )
+        await asyncio.sleep(0.8)  # the extension begins now, and must hold nothing yet
+        await acquire_work_eligibility_locks(session, {driver})
+
+    assert together(world, review, world.approving(change)) == ["done", "done"]
+    assert world.ends(world.job) == monday(6)
 
 
 def test_a_car_leaves_the_advertisers_map_when_its_own_job_ends(world) -> None:

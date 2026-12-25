@@ -9,10 +9,9 @@ change, **Where code lives** (section 12) when placing new code, and a
 - **Amendment rule (D186):** this file changes only when a design rule changes,
   and the change edits that rule where it stands. There is no changelog and
   no amendment entry; history is git and the decisions-log D-rows.
-- Records written before 7 Dec 2026 cite sections of the old, much longer
-  file ("§N"). Those references resolve in the frozen copy
-  [archive/architecture-v1.193.md](archive/architecture-v1.193.md), which is
-  history, not a rule source.
+- Records written before 7 Dec 2026 cite sections ("§N") of the old file,
+  [archive/architecture-v1.193.md](archive/architecture-v1.193.md): history,
+  not a rule source.
 - Product rules the client sets live in [client-decisions.md](client-decisions.md)
   by topic; formal decisions in [decisions-log.md](decisions-log.md). Where
   this file and a later D-row disagree, the D-row wins and this file is fixed.
@@ -28,8 +27,7 @@ product **Cardvert** (Q29/D18). Advertisers run geo-targeted campaigns on
 shared-ride cars; drivers carry the branding, track trips by GPS and are paid.
 Advertisers and fleets register themselves and drivers apply; staff check
 drivers and cars, approve what goes live, review fraud and move money.
-The backend computes route analytics, estimated views, fraud flags and pay
-from GPS over PostGIS.
+The backend works out routes, views, fraud flags and pay from GPS (PostGIS).
 
 - **Pilot shape (Q30/D18):** Abuja, 10 cars, 5 paying advertisers, 3 months.
   Design for that scale with a stated path to about 10× (500 cars,
@@ -458,8 +456,8 @@ feature is missing, add a row.
 
 - **Formula `payout_v5` (D230).** Staff enter one weekly amount, a future
   effective date and a reason on an append-only revision; with none set, no
-  offer, job or trip starts. The offer freezes the revision, acceptance copies
-  it to the binding. Paid
+  offer, job or trip starts. The offer freezes the revision and acceptance
+  copies it to the binding; later revisions never change accepted work. Paid
   time is a trip's eligible seconds inside the frozen target zones, by
   Africa/Lagos day; miles are recorded, not priced. Stops up to five minutes
   count; a longer stay is excluded whole. Forty hours (144,000 s) earn the
@@ -477,7 +475,7 @@ feature is missing, add a row.
   refused while another job of the driver touching the same week has a
   different frozen amount.
 - **Money held for a job (RM12, D237).** Weekly amount x the Monday weeks from
-  its start to its binding's end, plus each `assignment_extensions` row's
+  the one it starts in to its binding's end, plus each `assignment_extensions` row's
   `held_amount`. A trip is priced by the job's end as it stood when the trip
   ended (`paid_window`).
 - **Corrections (RM6).** `payout_v5` is the only calculation path. Changes go
@@ -494,7 +492,7 @@ feature is missing, add a row.
   (RM11).
 - **Overpayment recovery (D146).** Actual overpaid cash is recovered from
   later eligible earnings through append-only `payout_recovery_offsets`
-  before any new cash line. No fines.
+  before any new cash line. No fines, and paid cash is never rewritten.
 - **One transfer per driver a week (RM10, D183, D231).** A
   `payout_batch_lines` row is one provider transfer to one driver;
   `payout_line_entries` holds the ledger entries it pays and how much of each.

@@ -59,26 +59,30 @@ def driver_notification_response(notice: Notification) -> DriverNotificationRead
     )
 
 
-def _day(value: object) -> str | None:
+def _moment(notice: Notification, key: str) -> datetime | None:
     try:
-        moment = datetime.fromisoformat(str(value)).astimezone(LAGOS_TZ)
+        return datetime.fromisoformat(str(notice.payload.get(key))).astimezone(LAGOS_TZ)
     except ValueError:
         return None
-    return f"{moment.day} {moment:%B}"
 
 
 def _new_end(notice: Notification) -> str:
-    """A job's new end, and the earlier date the driver may choose when it was carried on."""
-    ends, stops, until = (
-        _day(notice.payload.get(key)) for key in ("ends_at", "stops_at", "stop_until")
-    )
+    """A job's new end, and until when the driver may stop earlier if it was carried on."""
+    ends, stops, until = (_moment(notice, key) for key in ("ends_at", "stops_at", "stop_until"))
     if ends is None:
         return "Open Jobs to see when your job ends."
-    if stops is None or until is None:
-        return f"Your job now ends on {ends}."
+    if until is None:
+        return f"Your job now ends on {ends.day} {ends:%B}."
+    if stops is None:
+        choice = "You can stop now instead."
+    elif stops < until:
+        choice = f"You can stop on {stops.day} {stops:%B} instead, or at once after that."
+    else:
+        choice = f"You can stop on {stops.day} {stops:%B} instead."
     return (
-        f"This campaign now runs to {ends}, so your job does too, at the same weekly pay. "
-        f"You can stop on {stops} instead. To choose that, open Jobs by {until}."
+        f"This campaign now runs to {ends.day} {ends:%B}, so your job does too, at the same "
+        f"weekly pay. {choice} To choose this, open Jobs before "
+        f"{until:%a} {until.day} {until:%b}, {until:%H:%M}."
     )
 
 

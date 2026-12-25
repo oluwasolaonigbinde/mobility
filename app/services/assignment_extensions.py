@@ -18,8 +18,10 @@ from app.models.billing import CampaignFinancialAuthorization
 from app.models.campaign import Campaign
 from app.models.campaign_assignment import CampaignAssignment, CampaignAssignmentStatus
 from app.models.campaign_change import CampaignChangeRequest, CampaignChangeStatus
+from app.models.driver import DriverProfile
 from app.models.notification import NotificationType
 from app.models.payout import AssignmentRuleBinding
+from app.models.user import User
 from app.services.audit import create_audit_event
 from app.services.billing.authority import available_driver_pay
 from app.services.campaign_assignments import (
@@ -82,11 +84,25 @@ def _utc(value: datetime) -> datetime:
 
 async def lock_campaign_jobs(session: AsyncSession, campaign_id: UUID) -> None:
     """Hold every driver and car on the campaign's jobs, before its row, as an acceptance
-    does, so none can be booked elsewhere while the jobs carry on."""
+    does, so none can be booked elsewhere while the jobs carry on. The drivers' logins come
+    first, as in a document review: their notices refer to them."""
+    jobs = (
+        CampaignAssignment.campaign_id == campaign_id,
+        CampaignAssignment.status.in_(LIVE),
+    )
     held = await session.execute(
-        select(CampaignAssignment.driver_profile_id, CampaignAssignment.vehicle_id).where(
-            CampaignAssignment.campaign_id == campaign_id, CampaignAssignment.status.in_(LIVE)
-        )
+        select(CampaignAssignment.driver_profile_id, CampaignAssignment.vehicle_id).where(*jobs)
+    )
+    drivers = (
+        select(DriverProfile.user_id)
+        .join(CampaignAssignment, CampaignAssignment.driver_profile_id == DriverProfile.id)
+        .where(*jobs)
+    )
+    await session.execute(
+        select(User.id)
+        .where(User.id.in_(drivers))
+        .order_by(User.id)
+        .with_for_update(read=True, key_share=True)
     )
     await acquire_work_eligibility_locks(session, {item for row in held.tuples() for item in row})
 
@@ -281,9 +297,10 @@ async def _tell_driver(
         "campaign_id": str(change.campaign_id),
         "ends_at": _utc(ends_at).isoformat(),
     }
-    if option is not None and option.stops_at is not None:
-        payload["stops_at"] = _utc(option.stops_at).isoformat()
+    if option is not None:
         payload["stop_until"] = _utc(option.until).isoformat()
+        if option.stops_at is not None:
+            payload["stops_at"] = _utc(option.stops_at).isoformat()
     await create_driver_business_notification(
         session,
         driver_profile_id=driver_profile_id,
@@ -379,7 +396,7 @@ async def early_end(
     session: AsyncSession, assignment: CampaignAssignment, campaign: Campaign | None, end: JobEnd
 ) -> EarlyEnd | None:
     """Why a job ends before its campaign, worked out now: null once nothing stands in
-    its way any more."""
+    its way any more, or once the job is over, unless its driver stopped it."""
     if (
         not end.live
         or end.binding is None
@@ -392,10 +409,12 @@ async def early_end(
     if end.stopped:
         return "stopped"
     now = await database_clock(session)
+    if end.ends_at <= now:
+        return None
     clash = await _clash(
         session, assignment, end.binding, own_end=end.ends_at, ends_at=campaign.end_at, now=now
     )
-    if clash is not None or end.ends_at <= now:
+    if clash is not None:
         return clash
     _, available = await available_driver_pay(session, campaign_id=campaign.id, effective_at=now)
     needed = end.binding.weekly_amount_naira * weeks_added(end.ends_at, campaign.end_at)

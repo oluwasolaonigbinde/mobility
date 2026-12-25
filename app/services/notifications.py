@@ -121,7 +121,7 @@ async def notification_campaign_context(
     if campaign is None:
         return None
     if user.role == UserRole.ADMIN:
-        tab = "?tab=cars" if notice.type_key in _JOB_NOTICE_TYPES else ""
+        tab = "?tab=cars&jobs=all" if notice.type_key in _JOB_NOTICE_TYPES else ""
         return campaign.name, f"/admin/campaigns/{campaign.id}{tab}"
     if user.role == UserRole.ADVERTISER:
         from app.services.campaigns import get_advertiser_campaign

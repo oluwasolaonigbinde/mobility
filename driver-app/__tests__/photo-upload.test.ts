@@ -356,16 +356,17 @@ describe("installation photo submit", () => {
     expect(Date.parse(body.captured_at)).toBeLessThanOrEqual(Date.now());
   });
 
-  it("refuses another driver's file id with the website's retry message", async () => {
-    const { api } = fakeApi({
-      [SUBMIT]: [json(422, { error: { code: "INSTALLATION_FILE_NOT_OWNED", message: "file belongs to someone else" } })],
-    });
+  it.each([
+    [422, "INSTALLATION_FILE_NOT_OWNED", "Something went wrong. Try again."],
+    [409, "JOB_NOT_OPEN", "This job has ended, so it needs no more photos."],
+  ])("refuses photos in the website's words (%i %s)", async (status, code, words) => {
+    const { api } = fakeApi({ [SUBMIT]: [json(status, { error: { code, message: "internal" } })] });
     await expect(
       submitInstallationPhotos(api, ASSIGNMENT_ID, [{ view: "front", stored_file_id: OTHER_FILE_ID }], undefined, {
         deviceId: "00000000-0000-4000-8000-0000000000aa",
         randomUUID: () => "00000000-0000-4000-8000-0000000000bb",
       }),
-    ).rejects.toThrow("Something went wrong. Try again.");
+    ).rejects.toThrow(words);
   });
 
   it("refuses a malformed assignment or file id before any request", async () => {

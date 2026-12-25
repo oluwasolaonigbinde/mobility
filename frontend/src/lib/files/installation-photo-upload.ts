@@ -9,8 +9,13 @@
 // Mirrors the server's per-purpose upload policy for installation photos.
 export const INSTALLATION_PHOTO_MAX_BYTES = 20 * 1024 * 1024;
 export const INSTALLATION_PHOTO_TYPES: readonly string[] = ["image/jpeg", "image/png", "image/webp"];
-/** Any refused or unreadable reply from the upload calls. */
-export const UPLOAD_REQUEST_FAILED = "Something went wrong. Try again.";
+
+/** What the driver reads when a call is refused, or its reply can't be read. */
+export function uploadRefusal(code?: string): string {
+  return code === "JOB_NOT_OPEN"
+    ? "This job has ended, so it needs no more photos."
+    : "Something went wrong. Try again.";
+}
 
 export type InstallationUploadIntent = {
   upload_id: string;

@@ -12,12 +12,13 @@ export function JobExtension({ view }: { view: JobExtensionView | null }) {
   const [error, setError] = useState<string | undefined>();
   const [confirming, setConfirming] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
-  if (!view) return null;
-  const { jobId, message, stop } = view;
+  // A refusal stays on screen when the page it refreshed has nothing left to stop.
+  if (!view && !error) return null;
+  const stop = view?.stop;
 
   return (
     <div className="border-edge mt-4 rounded-xl border p-4">
-      <p className="text-sm leading-6">{message}</p>
+      {view ? <p className="text-sm leading-6">{view.message}</p> : null}
       {stop ? (
         <>
           <Button
@@ -42,7 +43,7 @@ export function JobExtension({ view }: { view: JobExtensionView | null }) {
               setConfirming(false);
               setError(undefined);
               startTransition(async () => {
-                const result = await stopJobAction(jobId, stop.stopsAt);
+                const result = await stopJobAction(view.jobId, stop.stopsAt);
                 if (result.error) setError(result.error);
               });
             }}

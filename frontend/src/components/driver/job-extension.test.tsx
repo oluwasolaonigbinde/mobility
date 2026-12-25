@@ -33,13 +33,17 @@ it("stops the job on the date shown, only after the driver confirms", async () =
   await waitFor(() => expect(mocks.stop).toHaveBeenCalledWith(view.jobId, "2027-01-31T17:00:00Z"));
 });
 
-it("says why a stop was refused", async () => {
+it("says why a stop was refused, even when the page has nothing left to stop", async () => {
   mocks.stop.mockResolvedValue({ error: "The date you can stop on has changed." });
   const user = userEvent.setup();
-  render(<JobExtension view={view} />);
+  const { rerender } = render(<JobExtension view={view} />);
   await user.click(screen.getByRole("button", { name: "Stop on 31 January" }));
   await user.click(screen.getAllByRole("button", { name: "Stop on 31 January" }).at(-1)!);
   expect(await screen.findByRole("alert")).toHaveTextContent("has changed");
+
+  rerender(<JobExtension view={null} />);
+  expect(screen.getByRole("alert")).toHaveTextContent("has changed");
+  expect(screen.queryByRole("button")).not.toBeInTheDocument();
 });
 
 it("shows nothing for a job that was never carried on", () => {

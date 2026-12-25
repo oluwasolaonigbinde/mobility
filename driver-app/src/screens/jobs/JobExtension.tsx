@@ -24,10 +24,11 @@ export function JobExtension({
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | undefined>();
   const [confirming, setConfirming] = useState(false);
-  if (!view) return null;
-  const { jobId, message, stop } = view;
+  // A refusal stays on screen when the job it read again has nothing left to stop.
+  if (!view && !error) return null;
+  const stop = view?.stop;
 
-  async function confirm(stopsAt: string | null) {
+  async function confirm(jobId: string, stopsAt: string | null) {
     setConfirming(false);
     setError(undefined);
     setPending(true);
@@ -39,9 +40,11 @@ export function JobExtension({
 
   return (
     <View style={styles.box}>
-      <AppText variant="small" style={styles.message}>
-        {message}
-      </AppText>
+      {view ? (
+        <AppText variant="small" style={styles.message}>
+          {view.message}
+        </AppText>
+      ) : null}
       {stop ? (
         <>
           <Button
@@ -59,7 +62,7 @@ export function JobExtension({
             description={stop.confirm}
             cancelLabel="Keep this job"
             confirmLabel={stop.label}
-            onConfirm={() => void confirm(stop.stopsAt)}
+            onConfirm={() => void confirm(view.jobId, stop.stopsAt)}
             pending={pending}
           />
         </>

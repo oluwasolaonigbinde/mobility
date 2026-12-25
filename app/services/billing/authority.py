@@ -53,7 +53,7 @@ from app.services.billing.queries import (
     effective_invoice_obligation,
 )
 from app.services.campaigns import get_required_advertiser_context, production_started
-from app.services.payout_eligibility import lagos_weeks
+from app.services.payout_eligibility import lagos_week_utc_range, lagos_weeks, weeks_added
 from app.services.payout_rule_serialization import acquire_campaign_terms_lock, database_clock
 
 
@@ -632,11 +632,11 @@ async def _assignment_liability_calculation(
     if existing is not None:
         covered_weeks, requested = existing.covered_weeks, Decimal(existing.requested_amount)
     else:
-        # From the week the job starts to its accepted end: the weeks after that are
-        # held by its extensions.
-        window_end = _aware_utc(binding.campaign_window_end_at)
+        # The whole week the job starts in, even when its accepted end fell earlier in
+        # it, and on to that end: the weeks after that are held by its extensions.
         starts = max(_aware_utc(binding.campaign_window_start_at), now)
-        covered_weeks = len(lagos_weeks(starts, window_end)) if starts < window_end else 0
+        first_week, _ = lagos_week_utc_range(lagos_weeks(starts, starts)[0])
+        covered_weeks = weeks_added(first_week, binding.campaign_window_end_at)
         requested = binding.weekly_amount_naira * covered_weeks
     authorization, available = await available_driver_pay(
         session, campaign_id=assignment.campaign_id, effective_at=now

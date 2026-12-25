@@ -594,7 +594,10 @@ describe("job actions (web assignment-actions.test.tsx)", () => {
     expect(screen.queryByRole("button", { name: "Job options" })).toBeNull();
     // A new design under way shows on the same card.
     expect(screen.getAllByText("The new design", { includeHiddenElements: true })).toHaveLength(2);
+    // The 48 hours ran out meanwhile: the job read again offers no stop, and the reason stays.
+    mockJobs([{ ...carried, stop_option: null }]);
     await fireEvent.press(screen.getAllByRole("button", { name: "Stop now" }).at(-1)!);
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Stop now" })).toBeNull());
     expect(await screen.findByRole("alert")).toHaveTextContent(
       escape("This job can't be stopped early now. Contact Terrax Media if you need help."),
     );

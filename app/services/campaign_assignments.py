@@ -341,8 +341,25 @@ async def weekly_amount_conflicts(
     return await session.scalar(conflict) is not None
 
 
-async def ensure_weekly_amount_matches_other_jobs(session: AsyncSession, **job: Any) -> None:
-    if await weekly_amount_conflicts(session, **job):
+async def ensure_weekly_amount_matches_other_jobs(
+    session: AsyncSession,
+    *,
+    driver_profile_id: UUID,
+    assignment_id: UUID | None,
+    weekly_amount: Decimal,
+    window_start_at: datetime,
+    window_end_at: datetime,
+    now: datetime,
+) -> None:
+    if await weekly_amount_conflicts(
+        session,
+        driver_profile_id=driver_profile_id,
+        assignment_id=assignment_id,
+        weekly_amount=weekly_amount,
+        window_start_at=window_start_at,
+        window_end_at=window_end_at,
+        now=now,
+    ):
         raise AppError(
             "DRIVER_WEEKLY_AMOUNT_CONFLICT",
             ACTIVATION_BLOCKER_MESSAGES["DRIVER_WEEKLY_AMOUNT_CONFLICT"],
@@ -2296,7 +2313,7 @@ async def _activate_assignment(  # noqa: C901
             assignment_id=assignment.id,
             weekly_amount=binding.weekly_amount_naira,
             window_start_at=binding.campaign_window_start_at,
-            window_end_at=await job_end_at(session, binding),
+            window_end_at=await job_end_at(session, binding) or binding.campaign_window_end_at,
             now=now,
         )
     if advisory_only:
