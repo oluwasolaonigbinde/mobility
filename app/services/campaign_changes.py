@@ -713,6 +713,18 @@ async def give_free_extension(
         return existing
     now = await database_clock(session)
     ensure_campaign_not_finished(campaign, now=now, action="changed")
+    waiting = await session.scalars(
+        select(CampaignChangeRequest.classifications).where(
+            CampaignChangeRequest.campaign_id == campaign.id,
+            CampaignChangeRequest.status == CampaignChangeStatus.PENDING_FUNDING.value,
+        )
+    )
+    if any(FREE_EXTENSION in classifications for classifications in waiting):
+        raise _error(
+            "FREE_EXTENSION_WAITING",
+            "Free extra time is already waiting for this campaign. To give different extra "
+            "time, reject that one first",
+        )
     count = await guarantee_count(session, campaign_id=campaign.id, settings=settings, now=now)
     if count.delivered >= count.promise.car_days:
         raise _error("GUARANTEE_NOT_SHORT", "This campaign has delivered its guaranteed car-days")

@@ -484,7 +484,9 @@ async function Overview({
           .catch(adminValueFailure)
       : undefined,
   ]);
-  const [toDecide, toFund] = [deciding?.total, funding?.total];
+  const toDecide = deciding?.total;
+  const outOfDate = funding?.items.filter((change) => change.out_of_date).length ?? 0;
+  const toFund = (funding?.total ?? 0) - outOfDate;
   const day = campaignDay(campaign.start_at, campaign.end_at, campaign.status);
   const items: { label: string; value: ReactNode }[] = [
     // The header leaves the company out when the campaign's name already starts with it.
@@ -536,7 +538,7 @@ async function Overview({
               : null}
           </section>
         ) : null}
-        {toDecide || toFund ? (
+        {toDecide || toFund || outOfDate ? (
           // A decision is Operations'; funding is Finance's: counted apart.
           <section className="staff-surface staff-note">
             <Link href={`/admin/campaigns/${campaign.id}?tab=changes`} className="staff-link">
@@ -546,6 +548,9 @@ async function Overview({
                   : "",
                 toFund
                   ? `${toFund} ${toFund === 1 ? "waits" : "wait"} for funding, needed ${changeDeadline({ campaign_end_at: campaign.end_at })}`
+                  : "",
+                outOfDate
+                  ? `${plural(outOfDate, "change", "changes")} can no longer be applied and must be rejected`
                   : "",
               ]
                 .filter(Boolean)
@@ -560,7 +565,7 @@ async function Overview({
           <GuaranteePanel
             campaign={campaign}
             count={count}
-            waiting={Boolean(funding?.items.some(isFreeExtension))}
+            waiting={funding?.items.find(isFreeExtension)}
             canGive={canOperate}
             retryHref={`/admin/campaigns/${campaign.id}`}
           />
@@ -1099,7 +1104,10 @@ async function ChangesTab({
               action={decideChangeAction}
               hidden={{ request_id: change.id, campaign_id: campaign.id, intent }}
             >
-              <DialogField label="Reason" hint={SEES}>
+              <DialogField
+                label="Reason"
+                hint={isFreeExtension(change) ? "The company doesn't see this." : SEES}
+              >
                 <textarea
                   name="reason"
                   required
@@ -1130,7 +1138,10 @@ async function ChangesTab({
               ) : change.out_of_date ? (
                 <p className="staff-note">
                   The campaign changed after this request, so it can no longer be applied. Once it
-                  is rejected, the advertiser can send a new one.
+                  is rejected,{" "}
+                  {isFreeExtension(change)
+                    ? "Operations can give extra time again on the Overview tab."
+                    : "the advertiser can send a new one."}
                 </p>
               ) : funding ? (
                 <p className="staff-note">

@@ -532,7 +532,15 @@ it("says changes are unavailable or none, and retries a change waiting for fundi
 it("says a change its campaign ended before was not applied, with nothing to decide", async () => {
   setup(["campaigns.operate"]);
   routes["/api/v1/admin/campaign-change-requests/pending"] = {
-    items: [{ id: "ch1", campaign_id: id, status: "pending_funding", campaign_ended_first: true }],
+    items: [
+      {
+        id: "ch1",
+        campaign_id: id,
+        status: "pending_funding",
+        classifications: [],
+        campaign_ended_first: true,
+      },
+    ],
     total: 1,
   };
   await page({ tab: "changes" });
@@ -564,6 +572,36 @@ it("says a change the campaign overtook can no longer be applied, and only rejec
   expect(change.queryByText(/funding must be approved/)).toBeNull();
   expect(change.getByRole("button", { name: "Reject change" })).toBeVisible();
   expect(change.queryByRole("button", { name: "Apply now funding is in" })).toBeNull();
+});
+
+it("tells Operations the company sees nothing of free extra time that waits or can't be applied", async () => {
+  setup(["campaigns.operate"]);
+  const free = {
+    id: "ch1",
+    campaign_id: id,
+    status: "pending_funding",
+    classifications: ["free_extension"],
+    campaign_end_at: "2027-01-10T23:00:00Z",
+  };
+  const list = "/api/v1/admin/campaign-change-requests/pending";
+  routes[list] = { items: [free], total: 1 };
+  await page({ tab: "changes" });
+  const change = () => within(screen.getByRole("region", { name: "Free extra time" }));
+  expect(change().getByText(/must be approved before Mon 11 Jan, 00:00/)).toBeVisible();
+  fireEvent.click(change().getByRole("button", { name: "Reject change" }));
+  expect(screen.getByText("The company doesn't see this.")).toBeVisible();
+  expect(screen.queryByText("The advertiser sees this.")).toBeNull();
+  cleanup();
+
+  routes[list] = { items: [{ ...free, out_of_date: true }], total: 1 };
+  await page({ tab: "changes" });
+  expect(change().getByText(/Operations can give extra time again/)).toBeVisible();
+  expect(change().queryByText(/the advertiser can send a new one/)).toBeNull();
+  cleanup();
+  await page();
+  expect(
+    screen.getByRole("link", { name: /1 change can no longer be applied and must be rejected$/ }),
+  ).toBeVisible();
 });
 
 it("shows changes without decisions to staff who cannot operate campaigns", async () => {
@@ -639,6 +677,6 @@ it("counts the guarantee only for a campaign that has one, and says when its fre
   await page();
   const panel = screen.getByRole("region", { name: "Guarantee" });
   expect(panel).toHaveTextContent("Short by3 car-days");
-  expect(panel).toHaveTextContent("waits for Finance to raise the driver pay limit");
+  expect(panel).toHaveTextContent("once Finance raises the driver pay limit");
   expect(within(panel).queryByRole("button")).toBeNull();
 });

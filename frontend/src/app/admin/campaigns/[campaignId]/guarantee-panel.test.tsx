@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 
 vi.mock("next/navigation", async (original) => ({
@@ -26,7 +26,7 @@ function show({
 }: {
   over?: Partial<typeof count> | { counted_to: null };
   status?: string;
-  waiting?: boolean;
+  waiting?: { campaign_end_at: string; out_of_date: boolean };
   canGive?: boolean;
   count?: undefined;
 } = {}) {
@@ -34,7 +34,6 @@ function show({
     <GuaranteePanel
       campaign={{ id: "c1", status, end_at: "2027-01-10T22:59:00Z" } as never}
       count={{ ...count, ...over }}
-      waiting={false}
       canGive
       retryHref="/admin/campaigns/c1"
       {...props}
@@ -70,9 +69,15 @@ it("offers it only to a login that may give it, and says who does", () => {
 });
 
 it("says what a waiting extension waits for instead of offering another", () => {
-  expect(show({ waiting: true })).toHaveTextContent(
-    "Free extra time waits for Finance to raise the driver pay limit. It then applies by itself.",
+  const waiting = { campaign_end_at: "2027-01-10T22:59:00Z", out_of_date: false };
+  expect(show({ waiting })).toHaveTextContent(
+    /once Finance raises the driver pay limit\. Finance must do that before Sun 10 Jan(, 23:59)?, when the campaign ends\./,
   );
+  expect(give()).toBeNull();
+  cleanup();
+  const panel = show({ waiting: { ...waiting, out_of_date: true } });
+  expect(panel).toHaveTextContent(/can no longer be applied.*reject it on the Changes tab/);
+  expect(panel).not.toHaveTextContent("Finance");
   expect(give()).toBeNull();
 });
 

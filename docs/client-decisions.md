@@ -530,15 +530,16 @@ as not applied. When a campaign is cancelled, each driver with an accepted or
 running job is told it has ended and that trips driven before are still paid
 (Q24). Operations sees which jobs end early and why; the advertiser is not
 told. Previously a job kept its first end date when its campaign was extended,
-and its car had to be offered a new job.
+and its car had to be offered a new job. Built in `3455e3ba`.
 
 **Free extra time and shorter campaigns under a guarantee (client, 23 December
 2026; D238, REQ-412):** while a guaranteed campaign is short of its car-days,
 Operations can give it a later last day, with a reason. Nothing is charged and
 its jobs carry on as in any extension. If approved driver pay can't cover them,
-it waits for Finance to raise the limit and then applies by itself. The
-advertiser sees "Extra time, free" once it is applied, never the reason or that
-it waited. An advertiser who shortens the campaign after accepting the
+it waits for Finance to raise the limit and then applies by itself. While it
+waits, no other free time can be given until Operations rejects it. The
+advertiser sees "Extra time, free" once it is applied, never the reason, that
+it waited or that it was never applied. An advertiser who shortens the campaign after accepting the
 quotation is guaranteed only the days of the shortest period they asked for, at
 the same price; making it longer again doesn't raise that. The change form says
 so.
@@ -952,7 +953,7 @@ the offer they accepted, also when the campaign is extended and the job carries
 on. A trip is paid by the end its job had when the trip ended, so an extension or
 a stop never changes the pay of a trip already driven. A job that starts late
 holds pay from the week it starts, not from the campaign's first week (D237,
-REQ-397). A guarantee's price doesn't raise driver pay: free extra time is paid
+REQ-397, built in `3455e3ba`). A guarantee's price doesn't raise driver pay: free extra time is paid
 from the limit Finance approved (D238).
 
 **Still open:** the weekly amount ([REQ-415](requests.md)); until it is set, no

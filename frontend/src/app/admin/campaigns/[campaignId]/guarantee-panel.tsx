@@ -4,6 +4,7 @@ import { Unavailable } from "@/components/staff/states";
 import type { components } from "@/lib/api/schema";
 import { watCalendarDate } from "@/lib/billing/invoice-document";
 import { carDays, guaranteeWords } from "@/lib/campaigns/guarantee";
+import { changeDeadline } from "@/lib/staff/campaign-changes";
 import { plural, shortDay } from "@/lib/staff/format";
 import { giveFreeExtensionAction } from "../actions";
 
@@ -20,8 +21,8 @@ export function GuaranteePanel({
   campaign: Campaign;
   /** Missing when it couldn't be read. */
   count?: components["schemas"]["StaffCampaignGuaranteeRead"];
-  /** Free extra time already given that waits for Finance. */
-  waiting: boolean;
+  /** Free extra time given but not applied yet. */
+  waiting?: Pick<components["schemas"]["CampaignChangeRead"], "campaign_end_at" | "out_of_date">;
   canGive: boolean;
   retryHref: string;
 }) {
@@ -43,9 +44,11 @@ export function GuaranteePanel({
     count.company_sees_less
       ? "The company sees a lower number, because days when only one or two cars drove are hidden from them. Don't tell them the difference."
       : "",
-    waiting
-      ? "Free extra time waits for Finance to raise the driver pay limit. It then applies by itself."
-      : "",
+    waiting?.out_of_date
+      ? "The free extra time can no longer be applied: the campaign changed after it was given. Operations must reject it on the Changes tab before giving more."
+      : waiting
+        ? `Free extra time applies by itself once Finance raises the driver pay limit. Finance must do that ${changeDeadline(waiting)}, when the campaign ends.`
+        : "",
     open && short && !waiting
       ? "If the cars won't make this up in time, Operations gives free extra time before the campaign ends."
       : "",

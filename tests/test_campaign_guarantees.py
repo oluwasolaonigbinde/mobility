@@ -580,11 +580,119 @@ def test_free_time_waits_for_driver_pay_and_then_applies_itself(world) -> None:
     assert (seen["status"], seen["review_reason"]) == ("applied", None)
 
 
-def test_free_time_operations_takes_back_is_never_shown(world) -> None:
-    world.leave_driver_pay(Decimal("0.01"))
-    given = world.ok(world.give(monday(5).date()), 201)
+def _waiting(world) -> list[dict]:
+    """What staff read on the campaign's Changes tab."""
+    page = f"{API}/admin/campaign-change-requests/pending?campaign_id={world.campaign.id}"
+    return world.ok(world.client.get(page, headers=world.finance))["items"]
+
+
+# Everything an advertiser is told about a change.
+SHOWN = {
+    "id",
+    "campaign_id",
+    "organization_id",
+    "client_request_id",
+    "proposed_changes",
+    "classifications",
+    "status",
+    "authorization_id",
+    "reviewed_at",
+    "review_reason",
+    "applied_at",
+    "created_at",
+    "campaign_ended_first",
+}
+
+
+def test_the_advertiser_reads_only_their_own_changes_while_free_time_waits(world) -> None:
+    world.leave_driver_pay(WEEK)
+    limit = world.held() + WEEK
+    own = world.ask_end(monday(6))
+    free = world.ok(world.give(monday(7).astimezone(LAGOS_TZ).date()), 201)
+    # Staff see both in the order they were asked for, by when, and what Finance must add.
+    first, second = _waiting(world)
+    assert [first["id"], second["id"]] == [own, free["id"]]
+    assert datetime.fromisoformat(second["campaign_end_at"]) == monday(4)
+    need = {name: Decimal(value) for name, value in second["driver_pay"].items()}
+    weeks = Decimal(free["requested_liability_amount"])
+    assert weeks > 2 * WEEK
+    assert need == {
+        "short_amount": weeks - WEEK,
+        "limit_amount": limit,
+        "limit_needed_amount": limit + weeks - WEEK,
+    }
+
+    [seen] = world.owner_changes()
+    assert (seen["id"], set(seen)) == (own, SHOWN)
+    assert WHY not in str(seen) and str(world.admin.id) not in str(seen)
+
+    world.run(world.raising_driver_pay(str(limit + weeks - WEEK)))
+    seen = world.owner_changes()
+    assert [row["id"] for row in seen] == [free["id"], own]
+    assert [set(row) for row in seen] == [SHOWN, SHOWN]
+    assert WHY not in str(seen) and str(world.admin.id) not in str(seen)
+
+
+@pytest.mark.parametrize("cancelled", [False, True])
+def test_free_time_the_campaign_ended_before_stays_with_staff(world, cancelled) -> None:
+    world.leave_driver_pay(WEEK)
+    given = world.ok(world.give(monday(6).date()), 201)
+    if cancelled:
+        world.cancel_campaign()
+    else:
+        world.later(timedelta(weeks=4))
+        world.run(world.raising_driver_pay(str(8 * WEEK)))  # too late: it changes nothing
+    [row] = _waiting(world)
+    assert (row["id"], row["status"]) == (given["id"], "pending_funding")
+    assert (row["campaign_ended_first"], row["driver_pay"]) == (True, None)
+    assert world.rows(world.job) == [] and world.badge("changes_funding", world.finance) == 0
+    assert world.owner_changes() == []
+
+
+def test_free_time_the_campaign_overtook_asks_for_no_money(world) -> None:
+    world.leave_driver_pay(WEEK)
+    given = world.ok(world.give(monday(6).date()), 201)
+    [row] = _waiting(world)
+    assert (row["out_of_date"], row["driver_pay"] is not None) == (False, True)
+    own = world.move_end(monday(5))  # fits, so it applies first
+    [row] = _waiting(world)
+    assert (row["id"], row["out_of_date"], row["driver_pay"]) == (given["id"], True, None)
+    assert [change["id"] for change in world.owner_changes()] == [own["id"]]
+
+    # It still has to be rejected before Operations can give other time.
+    later = monday(7).date()
+    assert code_of(world.give(later)) == "FREE_EXTENSION_WAITING"
+    _take_back(world, given)
+    world.ok(world.give(later), 201)
+
+
+def _take_back(world, given: dict) -> None:
     url = f"{API}/admin/campaign-change-requests/{given['id']}/reject"
     world.ok(world.client.post(url, headers=world.operations, json={"reason": "Not needed"}))
+
+
+def test_free_time_is_not_given_twice_while_one_waits(world) -> None:
+    world.leave_driver_pay(Decimal("0.01"))
+    body = world.free_body(monday(5).date())
+    first = world.ok(world.give(monday(5).date(), body=body), 201)
+    second = world.give(monday(6).date())
+    assert (second.status_code, code_of(second)) == (409, "FREE_EXTENSION_WAITING")
+    assert "reject that one first" in second.text
+    # The same request sent again is still answered with the one that waits.
+    assert world.ok(world.give(monday(5).date(), body=body), 201)["id"] == first["id"]
+    assert world.count(CampaignChangeRequest) == 1
+
+
+def test_two_people_giving_free_time_at_once_leave_one_waiting(world) -> None:
+    world.leave_driver_pay(Decimal("0.01"))
+    works = [world.giving(world.free_body(monday(weeks).date())) for weeks in (5, 6)]
+    assert together(world, *works) == ["done", "FREE_EXTENSION_WAITING"]
+    assert world.count(CampaignChangeRequest) == 1
+
+
+def test_free_time_operations_takes_back_is_never_shown(world) -> None:
+    world.leave_driver_pay(Decimal("0.01"))
+    _take_back(world, world.ok(world.give(monday(5).date()), 201))
     assert world.owner_changes() == []
 
 

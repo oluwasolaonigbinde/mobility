@@ -267,6 +267,10 @@ describe("giveFreeExtensionAction", () => {
       "The guaranteed car-days have all been delivered. No extra time is due.",
     ],
     ["FREE_EXTENSION_NOT_LATER", "Choose a day after the campaign ends now."],
+    [
+      "FREE_EXTENSION_WAITING",
+      "Free extra time is already waiting. To give different extra time, reject that one on the Changes tab first.",
+    ],
   ])("puts %s in plain words", async (code, error) => {
     mocks.post.mockRejectedValueOnce(new ApiError(409, { code, message: "x" }));
     expect(await giveFreeExtensionAction(extra())).toEqual({ error });

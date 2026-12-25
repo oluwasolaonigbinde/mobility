@@ -255,6 +255,7 @@ it.each([
       requests={[
         {
           id: SECOND_REQUEST_ID,
+          classifications: ["date_change"],
           status: "pending_funding",
           campaign_ended_first: ended,
           review_reason: "Agreed",
