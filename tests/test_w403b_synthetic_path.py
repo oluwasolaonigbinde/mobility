@@ -9,11 +9,12 @@ from dataclasses import asdict, dataclass
 from datetime import timedelta
 from decimal import Decimal
 from pathlib import Path
+from types import SimpleNamespace
 from uuid import UUID, uuid4, uuid5
 
 import pytest
 from conftest import auth_headers, create_test_organization, create_test_user
-from payout_fixtures import ready_total
+from payout_fixtures import ready_total, record_job_terms
 from report_fixtures import DAY_1, PASSWORD, create_report_fixture
 from sqlalchemy import func, select
 from test_heatmaps import add_ping_batch
@@ -156,6 +157,14 @@ async def _freeze_payout_instruction(
                     "point_count": signature.point_count,
                 }
             },
+        )
+        await record_job_terms(
+            session,
+            SimpleNamespace(
+                assignment=SimpleNamespace(id=trip.assignment_id),
+                campaign=SimpleNamespace(id=campaign_id),
+                admin=admin,
+            ),
         )
         profile = await session.get(DriverProfile, calculation.driver_profile_id)
         assert profile is not None
