@@ -124,7 +124,8 @@ async def request_company_registration(
     settings: Settings,
 ) -> None:
     """Email a new link, unless the email has a user or got this kind of link in the last
-    10 minutes. The other kind corrects a form filled in by mistake: it replaces the link.
+    10 minutes. The other kind corrects a form filled in by mistake: it replaces the link
+    at once, and its wait with it.
 
     The caller commits either way and gives every address the same answer.
     """

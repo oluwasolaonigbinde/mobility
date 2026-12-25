@@ -61,6 +61,14 @@ it("lists suspended fleets to restore, only when there are any (D235)", async ()
   expect(await screen.findByRole("dialog", { name: "Restore Eko Cabs?" })).toBeVisible();
 });
 
+it("says when the suspended fleets couldn't be read, never that there are none", async () => {
+  mocks.fleets.mockRejectedValue(new Error("offline"));
+  render(await page({}));
+  const region = within(screen.getByRole("region", { name: "Suspended fleets" }));
+  expect(region.getByRole("link")).toHaveAttribute("href", "/admin/drivers");
+  expect(screen.getByRole("link", { name: "Ada Obi" })).toBeVisible();
+});
+
 it("doesn't read suspended fleets for staff who can't restore them", async () => {
   mocks.can.mockImplementation((capability) => capability !== "drivers.status");
   render(await page({}));

@@ -745,10 +745,13 @@ async def rewrap_bank_account(
 ) -> PayeeBankAccountVersion:
     """Append one rewrapped version; exact retries converge on the active key."""
 
-    await require_active_admin(session, actor_user_id, capability=Capability.SYSTEM_TOOLS)
     account_probe = await session.scalar(
         select(PayeeBankAccount).where(PayeeBankAccount.id == bank_account_id)
     )
+    if account_probe is not None:
+        payee_probe = await session.get_one(Payee, account_probe.payee_id)
+        await _lock_users(session, {actor_user_id, payee_probe.tenant_id})
+    await require_active_admin(session, actor_user_id, capability=Capability.SYSTEM_TOOLS)
     if account_probe is None:
         raise AppError(
             "BANK_ACCOUNT_NOT_FOUND",

@@ -143,7 +143,8 @@ export default async function DriversPage({
   const waiting = page?.items.some((row) => shownStage(row) === "applied")
     ? await readWaiting(api, q)
     : undefined;
-  const suspendedFleets = access.can("drivers.status")
+  const canRestore = access.can("drivers.status");
+  const suspendedFleets = canRestore
     ? await completePages((from) =>
         api.GET("/api/v1/admin/fleets", {
           params: { query: { status: "suspended", limit: 100, offset: from } },
@@ -287,7 +288,9 @@ export default async function DriversPage({
           </>
         )}
       </section>
-      {suspendedFleets?.length ? <SuspendedFleets fleets={suspendedFleets} /> : null}
+      {canRestore ? (
+        <SuspendedFleets fleets={suspendedFleets} retryHref={href({ offset })} />
+      ) : null}
     </>
   );
 }

@@ -1158,7 +1158,7 @@ Order: newest added first, 25 a page. Empty messages: "No drivers yet." and "No 
 | Action | Offered to | When it is offered | What happens | Messages | Undo |
 |---|---|---|---|---|---|
 | **Add driver** | Operations | Always. | Opens Add driver. | | |
-| **Send link** / **Resend link** ("Send a setup link to [driver]?" or "Send a new setup link to [driver]?", showing the email; confirm **Send link**) | Operations | On an Approved driver with an application whose login is not set up and whose link has not been used, including one at **Needs renewal** (they need the login to renew). It reads Send link when no link was ever sent (for example email was not working at approval). | Emails a new set-up link (works once, for 24 hours); any earlier link stops working. | "Setup link sent to [driver]". | Send again. |
+| **Send link** / **Resend link** ("Send a setup link to [driver]?" or "Send a new setup link to [driver]?", showing the email; confirm **Send link**) | Operations | On an Approved driver with an application whose login is not set up and whose link has not been used, including one at **Needs renewal** (they need the login to renew) or at **Can't take jobs** because their fleet is not active. It reads Send link when no link was ever sent (for example email was not working at approval). | Emails a new set-up link (works once, for 24 hours); any earlier link stops working. | "Setup link sent to [driver]". | Send again. |
 
 **Links to other pages.** Driver record; campaign Cars tab.
 **How complete it is.** Complete.
