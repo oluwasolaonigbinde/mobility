@@ -893,49 +893,16 @@
     "line_percent": 95.8022,
     "line_total": 47001
   },
-  "policy_sha256": "fe26f8d8e767f1bff9922109557a012e4b694a363478b6cd8ad5e880755aaa7c",
+  "policy_sha256": "eb581ab9abe0f9a4b4a7f8c249de642d5a6ea7a5429ca5cc3847da216ca80f8a",
   "refresh": {
     "inventory_changes": {
-      "added": [
-        "app/api/v1/fleets.py",
-        "app/models/company_registration.py",
-        "app/models/fleet.py",
-        "app/schemas/fleets.py",
-        "app/services/company_registrations.py",
-        "app/services/fleet_changes.py",
-        "app/services/fleet_pay.py",
-        "app/services/fleets.py",
-        "frontend/src/app/admin/drivers/[driverId]/fleet-panel.tsx",
-        "frontend/src/app/admin/drivers/fleet-owner-actions.ts",
-        "frontend/src/app/admin/drivers/fleet-status-dialogs.tsx",
-        "frontend/src/app/admin/drivers/fleets.tsx",
-        "frontend/src/app/api/apply/onboarding/leave-fleet/route.ts",
-        "frontend/src/app/api/fleet/bank-account/name-check/route.ts",
-        "frontend/src/app/apply/leave-fleet.tsx",
-        "frontend/src/app/fleet/actions.ts",
-        "frontend/src/app/fleet/bank-account/bank-account-form.tsx",
-        "frontend/src/app/fleet/bank-account/page.tsx",
-        "frontend/src/app/fleet/joining-link.tsx",
-        "frontend/src/app/fleet/layout.tsx",
-        "frontend/src/app/fleet/loading.tsx",
-        "frontend/src/app/fleet/page.tsx",
-        "frontend/src/app/fleet/read-fleet.ts",
-        "frontend/src/app/register/fleet/page.tsx",
-        "frontend/src/components/staff/to-fleet.tsx",
-        "frontend/src/lib/fleet/agreement.ts",
-        "frontend/src/lib/fleet/views.ts",
-        "frontend/src/lib/staff/fleets.ts",
-        "frontend/src/lib/staff/test-transfer.ts"
-      ],
-      "removed": [
-        "app/models/advertiser_registration.py",
-        "app/services/advertiser_registrations.py"
-      ]
+      "added": [],
+      "removed": []
     },
-    "previous_baseline_sha256": "68fb440b3a1bd95b0aebb25362a5fcebebfca5afd7234e814f1adbb9b6b03ad3",
-    "reason": "REQ-409: fleet accounts and paying the fleets"
+    "previous_baseline_sha256": "a0813e1960002dedbc14bf5f982c8b53bb7500edfd562c9f79e296e1b8157041",
+    "reason": "REQ-427: dependency updates change the measured inputs"
   },
-  "source_parent_sha": "ad31fc10a886ff8a7cd2323c4f93331606b6a912",
+  "source_parent_sha": "3e030aaa40fb8e35ba6768545849859663cde168",
   "source_sha256": "22a9edc30c36b79de81ae6104eecbdc8c8576786a983f90460cd5706df6843c0",
   "version": 3
 }
