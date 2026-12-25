@@ -15,6 +15,7 @@ from app.models.campaign_assignment import CampaignAssignment
 from app.models.campaign_zone import CampaignZone
 from app.models.trip import LocationPing, TripSession
 from app.schemas.campaign_engagement import AnonymousPosition, LivePositionsRead
+from app.services.campaign_lifecycle import job_end_expression
 from app.services.campaigns import get_advertiser_campaign
 from app.services.disclosure import (
     DisclosureQuery,
@@ -96,6 +97,7 @@ async def _delayed_points(session: AsyncSession, *, campaign_id: UUID, now, cuto
             Campaign.status == "active",
             or_(Campaign.start_at.is_(None), Campaign.start_at <= now),
             or_(Campaign.end_at.is_(None), Campaign.end_at > now),
+            func.coalesce(job_end_expression() > now, True),
             TripSession.campaign_id == campaign_id,
             TripSession.status == "active",
             CampaignAssignment.campaign_id == campaign_id,

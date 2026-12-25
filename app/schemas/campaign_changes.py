@@ -97,6 +97,17 @@ class AdvertiserCampaignChangeRead(BaseModel):
     review_reason: str | None
     applied_at: datetime | None
     created_at: datetime
+    # The campaign ended or was cancelled while the change still waited: it never applies.
+    campaign_ended_first: bool = False
+
+
+class DriverPayNeed(BaseModel):
+    """What a later end needs of the campaign's driver pay limit: how much it lacks after
+    what is spare, the limit today, and the new total that covers it."""
+
+    short_amount: Decimal
+    limit_amount: Decimal
+    limit_needed_amount: Decimal
 
 
 class CampaignChangeRead(AdvertiserCampaignChangeRead):
@@ -107,7 +118,8 @@ class CampaignChangeRead(AdvertiserCampaignChangeRead):
     campaign_end_at: datetime | None = None
     impact_preview: dict[str, Any]
     requested_liability_amount: Decimal
-    reserved_liability_amount: Decimal | None
+    # Filled by the pending list for a change that holds more driver pay.
+    driver_pay: DriverPayNeed | None = None
 
 
 class AdvertiserCampaignChangeList(BaseModel):

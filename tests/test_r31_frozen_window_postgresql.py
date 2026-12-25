@@ -33,6 +33,7 @@ from app.schemas.campaign_assignments import CampaignAssignmentTransition
 from app.schemas.campaign_changes import CampaignChangeCreate, CampaignChangePreviewCreate
 from app.schemas.trips import TripStartRequest
 from app.services.billing.authority import reserve_assignment_liability
+from app.services.payout_eligibility import LAGOS_TZ, lagos_week_start, lagos_week_utc_range
 from app.services.payout_rule_serialization import database_clock
 from app.services.trips import start_driver_trip
 
@@ -91,7 +92,9 @@ def test_campaign_extension_and_trip_start_serialize_on_frozen_assignment_window
     settings,
     monkeypatch,
 ) -> None:
-    frozen_end = datetime.now(UTC) + timedelta(days=2)
+    # Two days more stay inside the pay week the job ends in, so no pay is asked for.
+    _, next_monday = lagos_week_utc_range(lagos_week_start(datetime.now(LAGOS_TZ).date()))
+    frozen_end = next_monday + timedelta(hours=12)
     admin, campaign, old_driver, _, _, old_assignment = create_trip_ready_graph(
         postgis_db_sessionmaker,
         end_at=frozen_end,
@@ -220,40 +223,38 @@ def test_campaign_extension_and_trip_start_serialize_on_frozen_assignment_window
             assert request.status == "applied"
             await session.commit()
 
-    async def start_old_assignment() -> AppError:
+    async def start_old_assignment() -> datetime:
         async with postgis_db_sessionmaker() as session:
-            with pytest.raises(AppError) as caught:
-                await start_driver_trip(
-                    session,
-                    user_id=old_driver.id,
-                    payload=TripStartRequest(
-                        assignment_id=old_assignment.id,
-                        evidence_protocol_version=2,
-                    ),
-                    settings=settings,
-                )
+            trip = await start_driver_trip(
+                session,
+                user_id=old_driver.id,
+                payload=TripStartRequest(
+                    assignment_id=old_assignment.id,
+                    evidence_protocol_version=2,
+                ),
+                settings=settings,
+            )
+            started_at = trip.started_at
             await session.rollback()
-            return caught.value
+            return started_at
 
-    async def force_overlap() -> tuple[AppError, bool]:
+    async def force_overlap() -> tuple[datetime, bool]:
         extension_task = asyncio.create_task(approve_extension())
         await asyncio.wait_for(extension_has_lock.wait(), timeout=5)
         start_task = asyncio.create_task(start_old_assignment())
         await asyncio.sleep(0.1)
         serialized = not start_task.done()
         release_extension.set()
-        error, _ = await asyncio.wait_for(
+        started_at, _ = await asyncio.wait_for(
             asyncio.gather(start_task, extension_task),
             timeout=10,
         )
-        return error, serialized
+        return started_at, serialized
 
-    error, serialized = asyncio.run(force_overlap())
+    started_at, serialized = asyncio.run(force_overlap())
     assert serialized is True
-    assert (error.code, error.status_code) == (
-        "ASSIGNMENT_PAYOUT_WINDOW_EXPIRED",
-        409,
-    )
+    # Its accepted end has passed, but the extension it waited for carried the job on.
+    assert started_at == frozen_end + timedelta(seconds=1)
 
     async def extension_state() -> tuple[datetime, datetime, int]:
         async with postgis_db_sessionmaker() as session:

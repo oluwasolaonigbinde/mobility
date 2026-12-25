@@ -5,7 +5,7 @@ from datetime import date
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette import status
 
@@ -13,11 +13,13 @@ from app.core.errors import AppError
 from app.core.staff_access import Capability, StaffDepartment
 from app.models.campaign import Campaign
 from app.models.campaign_assignment import CampaignAssignment
+from app.models.campaign_cancellation import CampaignCancellation
 from app.models.driver import DriverProfile
 from app.models.driver_painting import DriverPainting
 from app.models.notification import Notification, NotificationType
 from app.services.admin_authorization import require_active_admin
 from app.services.audit import create_audit_event
+from app.services.campaign_lifecycle import job_end_expression
 from app.services.notifications import create_active_admin_notices
 from app.services.payout_rule_serialization import database_clock
 from app.services.payouts.common import lagos_day_for
@@ -44,9 +46,15 @@ class PaintingProgress:
 
 
 def _completed_campaigns() -> Any:
-    """(driver, completed campaigns): different campaigns past their end date and
-    not cancelled, on which the driver has a job that started and was not
-    cancelled. An extension moves the end date, so it delays the credit."""
+    """(driver, completed campaigns): different campaigns on which the driver has a job
+    that started, was not cancelled and has ended, with the campaign or on its own earlier
+    date. A cancelled campaign counts only for a job that had already ended by then."""
+    cancelled_at = (
+        select(CampaignCancellation.cutoff_at)
+        .where(CampaignCancellation.campaign_id == Campaign.id)
+        .correlate(Campaign)
+        .scalar_subquery()
+    )
     return (
         select(
             CampaignAssignment.driver_profile_id,
@@ -56,8 +64,8 @@ def _completed_campaigns() -> Any:
         .where(
             CampaignAssignment.activated_at.is_not(None),
             CampaignAssignment.cancelled_at.is_(None),
-            Campaign.status != "cancelled",
-            Campaign.end_at <= func.now(),
+            or_(Campaign.status != "cancelled", job_end_expression() <= cancelled_at),
+            func.least(Campaign.end_at, job_end_expression()) <= func.now(),
         )
         .group_by(CampaignAssignment.driver_profile_id)
     )

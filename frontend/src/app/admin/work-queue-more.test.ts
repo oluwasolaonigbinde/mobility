@@ -104,6 +104,9 @@ it("dates a change waiting for funding from its approval, or its request without
       campaign_name: "Wuse",
       created_at: date,
       reviewed_at: "2026-09-03T00:00:00Z",
+      campaign_end_at: "2027-01-10T23:00:00Z",
+      requested_liability_amount: "288000.00",
+      driver_pay: { short_amount: "176000.00" },
     },
     { id: "c2", campaign_id: "x2", campaign_name: "Ikeja", created_at: date, reviewed_at: null },
   ]);
@@ -112,7 +115,10 @@ it("dates a change waiting for funding from its approval, or its request without
     ["2026-09-03T00:00:00Z", "Approved"],
     [date, "Approved"],
   ]);
-  expect((await read!.items[0]!.describe()).href).toBe("/admin/campaigns/x1?tab=money");
+  const { href, reason } = await read!.items[0]!.describe();
+  expect(href).toBe("/admin/campaigns/x1?tab=money");
+  expect(reason).toBe("Change waiting for funding · approve before Mon 11 Jan, 00:00");
+  expect(read!.items.map((row) => row.amount?.value)).toEqual(["176000.00", undefined]);
 });
 
 it("dates a job from acceptance, or its last change, before its photos are approved", async () => {

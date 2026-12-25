@@ -35,13 +35,13 @@ from app.models.billing import (
     ReceiptMethod,
     ReceiptReversalKind,
 )
-from app.models.campaign import Campaign
 from app.models.campaign_assignment import CampaignAssignmentStatus
 from app.models.driver import DriverOnboardingStatus
 from app.models.payout import AssignmentRuleBinding
 from app.models.user import User, UserRole
 from app.models.vehicle import VehicleStatus
 from app.schemas.campaign_assignments import CampaignAssignmentTransition
+from app.services import assignment_extensions
 from app.services.billing import authority as billing_authority
 from app.services.billing.authority import (
     assert_campaign_production_authorized,
@@ -68,6 +68,7 @@ from app.services.billing.receipts import (
     reverse_payment_receipt,
 )
 from app.services.campaign_assignments import accept_driver_assignment
+from app.services.payout_eligibility import LAGOS_TZ, lagos_week_start, lagos_week_utc_range
 from app.services.work_sources import to_fund_clause
 
 
@@ -212,13 +213,14 @@ def test_concurrent_liability_reservations_never_overbook(
     postgis_db_sessionmaker, settings
 ) -> None:
     admin, owner, organization, _ = _fixture(postgis_db_sessionmaker, "reserve-seed")
+    _, next_monday = lagos_week_utc_range(lagos_week_start(datetime.now(LAGOS_TZ).date()))
     campaign = create_test_campaign(
         postgis_db_sessionmaker,
         organization_id=organization.id,
         created_by_user_id=admin.id,
         name="Reservation campaign",
-        start_at=datetime(2026, 1, 4, 22, 30, tzinfo=UTC),
-        end_at=datetime(2026, 1, 4, 23, 30, tzinfo=UTC),
+        start_at=next_monday - timedelta(minutes=30),
+        end_at=next_monday + timedelta(minutes=30),
     )
     assignments = []
     for index in (1, 2):
@@ -272,11 +274,6 @@ def test_concurrent_liability_reservations_never_overbook(
 
     async def setup_funding() -> None:
         async with postgis_db_sessionmaker() as session:
-            # D220: terms are agreed while a campaign runs. This campaign's
-            # one-hour window is long past, so it ends after its terms.
-            stored = await session.get(Campaign, campaign.id)
-            ended_at, stored.end_at = stored.end_at, None
-            await session.flush()
             await _funded_terms(
                 session,
                 admin=admin,
@@ -285,7 +282,6 @@ def test_concurrent_liability_reservations_never_overbook(
                 campaign=campaign,
                 reference="AUTH-RESERVE",
             )
-            stored.end_at = ended_at
             await session.commit()
 
     asyncio.run(setup_funding())
@@ -815,6 +811,7 @@ def test_financial_authority_refusals_do_not_write(case, code, message, monkeypa
     terms = SimpleNamespace(id=uuid4(), currency="USD" if case == "currency" else "NGN")
     monkeypatch.setattr(billing_authority, "acquire_campaign_terms_lock", AsyncMock())
     monkeypatch.setattr(billing_authority, "require_active_admin", AsyncMock())
+    monkeypatch.setattr(assignment_extensions, "lock_campaign_jobs", AsyncMock())
     monkeypatch.setattr(
         billing_authority, "_campaign", AsyncMock(return_value=SimpleNamespace(currency="NGN"))
     )

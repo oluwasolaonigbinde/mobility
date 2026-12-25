@@ -56,7 +56,13 @@ from app.services.billing.authority import (
     assert_new_work_authorized,
     reserve_assignment_liability,
 )
-from app.services.campaign_lifecycle import assignment_status_expression, assignment_window_open
+from app.services.campaign_lifecycle import (
+    assignment_status_expression,
+    assignment_window_open,
+    job_end_at,
+    job_end_expression,
+    job_has_ended,
+)
 from app.services.campaigns import comparable_campaign_datetime
 from app.services.drivers import get_driver_profile_by_user_id
 from app.services.installation_evidence import ensure_current_approved_installation_evidence
@@ -81,12 +87,17 @@ from app.services.vehicle_onboarding import (
     person_work_ready_clause,
 )
 
+CAR_ALREADY_ON_CAMPAIGN = (
+    "This car already has an offer or a job on this campaign, or its job there has ended. "
+    "It can't be offered this campaign again."
+)
+
 # FND-07 (RM7): a lost race on any assignment-exclusivity index returns the
 # same stable 409 code as the pre-check that guards it, never a 500.
 ASSIGNMENT_CONFLICT_ENVELOPES = {
     "uq_campaign_assignments_campaign_vehicle_non_terminal": (
         "DUPLICATE_CAMPAIGN_VEHICLE_ASSIGNMENT",
-        "A non-terminal assignment already exists for this campaign and vehicle",
+        CAR_ALREADY_ON_CAMPAIGN,
     ),
 }
 
@@ -139,6 +150,17 @@ def ensure_not_expired(campaign: Campaign, now: datetime, *, code: str) -> None:
         )
 
 
+async def ensure_job_not_ended(
+    session: AsyncSession, assignment_id: UUID, *, now: datetime
+) -> None:
+    if await job_has_ended(session, assignment_id, now=now):
+        raise AppError(
+            "ASSIGNMENT_FINISHED",
+            ACTIVATION_BLOCKER_MESSAGES["ASSIGNMENT_FINISHED"],
+            status_code=status.HTTP_400_BAD_REQUEST,
+        )
+
+
 async def get_campaign(session: AsyncSession, campaign_id: UUID) -> Campaign:
     campaign = await session.get(Campaign, campaign_id)
     if campaign is None:
@@ -166,7 +188,7 @@ async def ensure_no_duplicate_non_terminal_assignment(
     if existing_assignment_id is not None:
         raise AppError(
             "DUPLICATE_CAMPAIGN_VEHICLE_ASSIGNMENT",
-            "A non-terminal assignment already exists for this campaign and vehicle",
+            CAR_ALREADY_ON_CAMPAIGN,
             status_code=status.HTTP_409_CONFLICT,
         )
 
@@ -215,15 +237,16 @@ async def ensure_no_other_active_assignment_for_driver(
         )
 
 
-def vehicle_booked_clause(
-    vehicle_id: Any, start_at: Any, end_at: Any, *, assignment_id: UUID | None = None
+def job_booked_clause(
+    held: ColumnElement[bool], start_at: Any, end_at: Any, *, assignment_id: UUID | None = None
 ) -> ColumnElement[bool]:
-    """Q16: the car holds another accepted or running job on a campaign not
-    cancelled or ended whose dates overlap [start_at, end_at) (an open end
-    overlaps everything). Acceptance, offers and recommendations share it."""
+    """Q16: an accepted or running job matching ``held`` (its car or driver), on a campaign
+    not cancelled or ended, up to its own end overlaps [start_at, end_at) (an open end
+    overlaps everything). Acceptance, offers, recommendations and extensions share it."""
     booked = aliased(Campaign)
+    own_end = func.coalesce(job_end_expression(), booked.end_at)
     overlap = [
-        CampaignAssignment.vehicle_id == vehicle_id,
+        held,
         CampaignAssignment.status.in_(
             {CampaignAssignmentStatus.ACCEPTED.value, CampaignAssignmentStatus.ACTIVE.value}
         ),
@@ -231,33 +254,45 @@ def vehicle_booked_clause(
         booked.status != CampaignStatus.CANCELLED.value,
         booked.end_at.is_(None) | (booked.end_at > func.now()),
         or_(end_at.is_(None), booked.start_at.is_(None), booked.start_at < end_at),
-        or_(start_at.is_(None), booked.end_at.is_(None), booked.end_at > start_at),
+        or_(own_end.is_(None), own_end > func.now()),
+        or_(start_at.is_(None), own_end.is_(None), own_end > start_at),
     ]
     if assignment_id is not None:
         overlap.append(CampaignAssignment.id != assignment_id)
     return exists().where(*overlap).correlate_except(CampaignAssignment, booked)
 
 
-async def ensure_vehicle_free_for_campaign_dates(
+async def job_booked(
+    session: AsyncSession,
+    held: ColumnElement[bool],
+    *,
+    start_at: datetime | None,
+    end_at: datetime | None,
+    assignment_id: UUID | None,
+) -> bool:
+    window = DateTime(timezone=True)
+    clause = job_booked_clause(
+        held, literal(start_at, window), literal(end_at, window), assignment_id=assignment_id
+    )
+    return bool(await session.scalar(select(clause)))
+
+
+async def ensure_vehicle_free(
     session: AsyncSession,
     *,
     vehicle_id: UUID,
     assignment_id: UUID | None,
-    campaign: Campaign,
+    start_at: datetime | None,
+    end_at: datetime | None,
 ) -> None:
     """Q16: one campaign per car; refuse a second booking whose dates overlap."""
-    window = DateTime(timezone=True)
-    booked = await session.scalar(
-        select(
-            vehicle_booked_clause(
-                literal(vehicle_id),
-                literal(campaign.start_at, window),
-                literal(campaign.end_at, window),
-                assignment_id=assignment_id,
-            )
-        )
-    )
-    if booked:
+    if await job_booked(
+        session,
+        CampaignAssignment.vehicle_id == vehicle_id,
+        start_at=start_at,
+        end_at=end_at,
+        assignment_id=assignment_id,
+    ):
         raise AppError(
             "VEHICLE_BOOKED_FOR_THESE_DATES",
             "This car is already booked on another campaign for some of these dates. "
@@ -266,7 +301,7 @@ async def ensure_vehicle_free_for_campaign_dates(
         )
 
 
-async def ensure_weekly_amount_matches_other_jobs(
+async def weekly_amount_conflicts(
     session: AsyncSession,
     *,
     driver_profile_id: UUID,
@@ -275,12 +310,12 @@ async def ensure_weekly_amount_matches_other_jobs(
     window_start_at: datetime,
     window_end_at: datetime,
     now: datetime,
-) -> None:
+) -> bool:
     """D230: a driver's jobs never pay two different weekly amounts in one pay week.
 
-    Refuses when another job with a different frozen amount can still pay in a week
+    True when another job with a different frozen amount can still pay in a week
     this job touches from now on (accepted or running), or already has a trip there.
-    Callers hold the driver's eligibility lock, so two acceptances cannot both pass.
+    Callers that save hold the driver's eligibility lock, so two cannot both pass.
     """
     weeks = lagos_weeks(max(as_aware_utc(window_start_at), now), as_aware_utc(window_end_at))
     first, last = lagos_week_utc_range(weeks[0])[0], lagos_week_utc_range(weeks[-1])[1]
@@ -288,8 +323,7 @@ async def ensure_weekly_amount_matches_other_jobs(
         CampaignAssignment.status.in_(
             {CampaignAssignmentStatus.ACCEPTED.value, CampaignAssignmentStatus.ACTIVE.value}
         ),
-        AssignmentRuleBinding.campaign_window_end_at > now,
-        AssignmentRuleBinding.campaign_window_end_at > first,
+        job_end_expression() > max(first, now),
         AssignmentRuleBinding.campaign_window_start_at < last,
     )
     has_trip = exists().where(
@@ -309,7 +343,28 @@ async def ensure_weekly_amount_matches_other_jobs(
     )
     if assignment_id is not None:
         conflict = conflict.where(CampaignAssignment.id != assignment_id)
-    if await session.scalar(conflict) is not None:
+    return await session.scalar(conflict) is not None
+
+
+async def ensure_weekly_amount_matches_other_jobs(
+    session: AsyncSession,
+    *,
+    driver_profile_id: UUID,
+    assignment_id: UUID | None,
+    weekly_amount: Decimal,
+    window_start_at: datetime,
+    window_end_at: datetime,
+    now: datetime,
+) -> None:
+    if await weekly_amount_conflicts(
+        session,
+        driver_profile_id=driver_profile_id,
+        assignment_id=assignment_id,
+        weekly_amount=weekly_amount,
+        window_start_at=window_start_at,
+        window_end_at=window_end_at,
+        now=now,
+    ):
         raise AppError(
             "DRIVER_WEEKLY_AMOUNT_CONFLICT",
             ACTIVATION_BLOCKER_MESSAGES["DRIVER_WEEKLY_AMOUNT_CONFLICT"],
@@ -621,8 +676,12 @@ async def create_campaign_assignment(
     ensure_active_vehicle(vehicle)
     ensure_vehicle_belongs_to_driver(vehicle, driver_profile)
     # The acceptance rule's own booking check (walk fault 5).
-    await ensure_vehicle_free_for_campaign_dates(
-        session, vehicle_id=vehicle.id, assignment_id=None, campaign=campaign
+    await ensure_vehicle_free(
+        session,
+        vehicle_id=vehicle.id,
+        assignment_id=None,
+        start_at=campaign.start_at,
+        end_at=campaign.end_at,
     )
     await ensure_current_driver_vehicle_eligibility(
         session,
@@ -814,7 +873,9 @@ async def list_assignment_recommendations(
         person_work_ready_clause(),
         ~same_campaign_vehicle_assignment,
         # A car the acceptance rule would refuse for these dates is left out.
-        ~vehicle_booked_clause(Vehicle.id, Campaign.start_at, Campaign.end_at),
+        ~job_booked_clause(
+            CampaignAssignment.vehicle_id == Vehicle.id, Campaign.start_at, Campaign.end_at
+        ),
     ]
     if area is not None:
         filters.append(usual_areas.contains([area.value]))
@@ -970,6 +1031,7 @@ ACTIVATION_BLOCKER_MESSAGES = {
     "CAMPAIGN_PAUSED": "The campaign is paused, so the job cannot start.",
     "CAMPAIGN_NOT_STARTED": "The campaign has not started yet. The job starts once it does.",
     "CAMPAIGN_EXPIRED": "The campaign has ended.",
+    "ASSIGNMENT_FINISHED": "This job has already ended.",
     "CAMPAIGN_REVIEW_APPROVAL_REQUIRED": "The campaign has not been approved yet.",
     "DRIVER_PROFILE_NOT_ACTIVE": "The driver is suspended or has not been approved.",
     "DRIVER_LOGIN_NOT_ACTIVE": "The driver's login is not set up, or it is suspended.",
@@ -1807,6 +1869,10 @@ async def accept_driver_assignment(  # noqa: C901
     )
     if vehicle_id is None:
         raise assignment_not_found()
+    # The driver's login before the eligibility lock, as in a document review.
+    await session.execute(
+        select(User.id).where(User.id == user_id).with_for_update(read=True, key_share=True)
+    )
     await acquire_work_eligibility_lock(
         session,
         driver_profile_id=driver_profile.id,
@@ -1874,10 +1940,6 @@ async def accept_driver_assignment(  # noqa: C901
         now=now,
         lock=True,
     )
-    # Serialized by the vehicle row lock and work-eligibility lock taken above.
-    await ensure_vehicle_free_for_campaign_dates(
-        session, vehicle_id=vehicle.id, assignment_id=assignment.id, campaign=campaign
-    )
     previous_status = assignment.status
     assignment.status = CampaignAssignmentStatus.ACCEPTED.value
     assignment.accepted_at = now
@@ -1896,6 +1958,15 @@ async def accept_driver_assignment(  # noqa: C901
         )
     assert binding.campaign_window_start_at is not None
     assert binding.campaign_window_end_at is not None
+    # The offer's own dates. Serialized by the vehicle row lock and work-eligibility
+    # lock taken above.
+    await ensure_vehicle_free(
+        session,
+        vehicle_id=vehicle.id,
+        assignment_id=assignment.id,
+        start_at=binding.campaign_window_start_at,
+        end_at=binding.campaign_window_end_at,
+    )
     await ensure_weekly_amount_matches_other_jobs(
         session,
         driver_profile_id=assignment.driver_profile_id,
@@ -1923,6 +1994,7 @@ async def accept_driver_assignment(  # noqa: C901
         metadata={"campaign_id": str(assignment.campaign_id)},
     )
     from app.models.notification import NotificationType
+    from app.services.assignment_extensions import carry_on_accepted_job
     from app.services.notifications import create_driver_business_notification
 
     await create_driver_business_notification(
@@ -1934,6 +2006,9 @@ async def accept_driver_assignment(  # noqa: C901
             "assignment_id": str(assignment.id),
             "campaign_id": str(assignment.campaign_id),
         },
+    )
+    await carry_on_accepted_job(
+        session, job=assignment, campaign=campaign, actor_user_id=user_id, now=now
     )
     from app.services.design_changes import tell_driver_of_new_design
 
@@ -2239,6 +2314,7 @@ async def _activate_assignment(  # noqa: C901
             "The payout binding is not linked to the accepted offer evidence",
             status_code=status.HTTP_409_CONFLICT,
         )
+    await ensure_job_not_ended(session, assignment.id, now=now)
     if assignment.status == CampaignAssignmentStatus.ACCEPTED.value:
         await ensure_weekly_amount_matches_other_jobs(
             session,
@@ -2246,7 +2322,7 @@ async def _activate_assignment(  # noqa: C901
             assignment_id=assignment.id,
             weekly_amount=binding.weekly_amount_naira,
             window_start_at=binding.campaign_window_start_at,
-            window_end_at=binding.campaign_window_end_at,
+            window_end_at=await job_end_at(session, binding) or binding.campaign_window_end_at,
             now=now,
         )
     if advisory_only:
@@ -2540,6 +2616,7 @@ async def deactivate_driver_assignment(
             status_code=status.HTTP_400_BAD_REQUEST,
         )
     ensure_not_expired(campaign, now, code="ASSIGNMENT_FINISHED")
+    await ensure_job_not_ended(session, assignment.id, now=now)
     previous_status = assignment.status
     assignment.status = CampaignAssignmentStatus.CANCELLED.value
     assignment.deactivated_at = now
@@ -2606,6 +2683,7 @@ async def cancel_admin_assignment(
         raise assignment_not_found()
     now = await database_clock(session)
     ensure_not_expired(campaign, now, code="ASSIGNMENT_FINISHED")
+    await ensure_job_not_ended(session, assignment.id, now=now)
     if await expire_assignment_if_due(session, assignment, now=now):
         raise OfferExpiredError("The assignment offer expired before it could be cancelled")
     # An offer not yet accepted can be withdrawn (no liability exists yet).

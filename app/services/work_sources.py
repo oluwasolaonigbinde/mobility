@@ -300,7 +300,7 @@ def photos_waiting_clause() -> ColumnElement[bool]:
         exists()
         .where(
             CampaignAssignment.id == InstallationEvidenceSubmission.assignment_id,
-            CampaignAssignment.status.in_(("accepted", "active")),
+            _current_job(),
         )
         .correlate_except(CampaignAssignment)
     )
@@ -352,9 +352,9 @@ def _latest_approved_installation(column: Any) -> Any:
 def jobs_to_start_clause() -> ColumnElement[bool]:
     """Operations' jobs to start (CampaignAssignment rows): accepted, on a
     campaign that is open and has started (no start date counts as started, as
-    activation treats it), with approved installation photos, current or
-    expired. The automatic start takes the ready ones; the rest stay with
-    their blocker."""
+    activation treats it), its own end not passed, with approved installation
+    photos, current or expired. The automatic start takes the ready ones; the
+    rest stay with their blocker."""
     started = (
         exists()
         .where(
@@ -364,8 +364,11 @@ def jobs_to_start_clause() -> ColumnElement[bool]:
         )
         .correlate_except(Campaign)
     )
+    from app.services.campaign_lifecycle import assignment_window_open
+
     return and_(
         CampaignAssignment.status == "accepted",
+        assignment_window_open(),
         started,
         _latest_approved_installation(InstallationEvidenceSubmission.id).is_not(None),
     )
@@ -574,7 +577,7 @@ def car_approval_expired_clause() -> ColumnElement[bool]:
 
 def running_job_clause() -> ColumnElement[bool]:
     """A running job (CampaignAssignment rows): stored Active, on a campaign that
-    is Active (not paused) and not past its end date. "Cars on running jobs",
+    is Active (not paused), neither past its end date. "Cars on running jobs",
     "Cars that drove today", the campaign list's running cars and the campaign
     record's "Cars on jobs" all use it (REQ-359 K3). The attention queues keep
     their own rules."""
@@ -586,7 +589,7 @@ def running_job_clause() -> ColumnElement[bool]:
         )
         .correlate_except(Campaign)
     )
-    return and_(CampaignAssignment.status == "active", running_campaign)
+    return and_(_job_running(), running_campaign)
 
 
 def open_offer_clause() -> ColumnElement[bool]:
@@ -632,8 +635,8 @@ def trip_review_late_clause(now: Any) -> ColumnElement[bool]:
 
 
 def _current_job() -> ColumnElement[bool]:
-    """An accepted or active job on a campaign that has neither ended nor been
-    cancelled (CampaignAssignment rows)."""
+    """An accepted or active job that has not ended, on a campaign that has neither ended
+    nor been cancelled (CampaignAssignment rows)."""
     from app.services.campaign_lifecycle import assignment_window_open
 
     return and_(CampaignAssignment.status.in_(("accepted", "active")), assignment_window_open())

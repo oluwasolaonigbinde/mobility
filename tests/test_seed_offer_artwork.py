@@ -50,7 +50,7 @@ def test_seeded_job_can_preview_artwork_with_a_bounded_offer_deadline(
                 settings=settings,
                 status_value=state,
             )
-            assert assignment_artwork._deadline(assignment, campaign, now=now) == end
+            assert assignment_artwork._deadline(assignment, campaign, None, now=now) == end
             if state == CampaignAssignmentStatus.OFFERED:
                 assert now < assignment.expires_at <= now + timedelta(days=1)
             else:

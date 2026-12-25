@@ -1,3 +1,4 @@
+from datetime import datetime
 from typing import Annotated
 from uuid import UUID
 
@@ -32,6 +33,7 @@ from app.services.organizations import (
     get_notification_preference,
     update_notification_preference,
 )
+from app.services.payout_eligibility import LAGOS_TZ
 
 router = APIRouter(tags=["Notifications"])
 
@@ -57,6 +59,49 @@ def driver_notification_response(notice: Notification) -> DriverNotificationRead
     )
 
 
+def _moment(notice: Notification, key: str) -> datetime | None:
+    try:
+        return datetime.fromisoformat(str(notice.payload.get(key))).astimezone(LAGOS_TZ)
+    except ValueError:
+        return None
+
+
+def _day(at: datetime) -> str:
+    """A job's end as the website's `formatEnd` gives it: "11 January, 00:00", or the day
+    alone when it ends in that day's last minute."""
+    day = f"{at.day} {at:%B}"
+    return day if (at.hour, at.minute) == (23, 59) else f"{day}, {at:%H:%M}"
+
+
+def _new_end(notice: Notification) -> str:
+    """A job's new end, and until when the driver may stop earlier if it was carried on."""
+    ends, stops, until = (_moment(notice, key) for key in ("ends_at", "stops_at", "stop_until"))
+    if ends is None:
+        return "Open Jobs to see when your job ends."
+    if until is None:
+        return f"Your job now ends on {_day(ends)}."
+    if stops is None:
+        choice = "You can stop now instead."
+    elif stops < until:
+        choice = f"You can stop on {_day(stops)} instead, or at once after that."
+    else:
+        choice = f"You can stop on {_day(stops)} instead."
+    return (
+        f"This campaign now runs to {_day(ends)}, so your job does too, at the same "
+        f"weekly pay. {choice} To choose this, open Jobs before "
+        f"{until:%a} {until.day} {until:%b}, {until:%H:%M}."
+    )
+
+
+def _stopped_end(notice: Notification) -> str:
+    stops = _moment(notice, "stops_at")
+    ends = f"on {_day(stops)}" if stops else "on their earlier date"
+    return (
+        f"The campaign was extended, but this driver's job ends {ends}. "
+        "Open the campaign's cars to see it, or to offer the job to another car."
+    )
+
+
 def notification_feed_response(
     notice: Notification, context: tuple[str, str] | None = None
 ) -> NotificationFeedItemRead:
@@ -74,6 +119,21 @@ def notification_feed_response(
             "Your car is getting a new design",
             "We'll contact you to fit it. If your car already has the old design, "
             "keep driving with it until then.",
+        ),
+        NotificationType.JOB_END_CHANGED.value: ("Your job's end date changed", _new_end(notice)),
+        NotificationType.JOB_CAMPAIGN_CANCELLED.value: (
+            "Your job has ended",
+            "This campaign was cancelled, so your job on it has ended. "
+            "Trips you drove before that are still paid.",
+        ),
+        NotificationType.JOB_STOPPED.value: (
+            "A driver chose to stop",
+            _stopped_end(notice),
+        ),
+        NotificationType.JOBS_NOT_CARRIED_ON.value: (
+            "Some jobs keep their old end date",
+            "The campaign was extended, but not every job could carry on. "
+            "Open the campaign's cars to see which, and why.",
         ),
         NotificationType.CAMPAIGN_APPROVED.value: (
             "Campaign approved",
@@ -274,6 +334,22 @@ def _complaint_notice_link(payload: dict) -> str | None:
     return None
 
 
+async def _naming_the_driver(
+    session, notice: Notification, item: NotificationFeedItemRead
+) -> NotificationFeedItemRead:
+    driver = notice.payload["driver_profile_id"]
+    name = await session.scalar(
+        select(User.full_name)
+        .join(DriverProfile, DriverProfile.user_id == User.id)
+        .where(DriverProfile.id == UUID(driver))
+    )
+    if notice.type_key == NotificationType.JOB_STOPPED:
+        title = f"{item.campaign_name} · {name} chose to stop"
+        return item.model_copy(update={"title": title}) if name else item
+    title = f"{name} · {item.title}" if name else item.title
+    return item.model_copy(update={"title": title, "action_url": f"/admin/drivers/{driver}"})
+
+
 async def current_feed_item(session, notice, user) -> NotificationFeedItemRead:
     from app.core.errors import AppError
     from app.services.driver_review_notifications import REVIEW_TYPES, review_notice_context
@@ -310,17 +386,11 @@ async def current_feed_item(session, notice, user) -> NotificationFeedItemRead:
                 ALERT_VIEW_BY_DEPARTMENT[StaffDepartment.SUPER_ADMIN.value],
             )
             return item.model_copy(update={"action_url": view})
-        elif notice.type_key == NotificationType.DRIVER_PAINTING_EARNED:
-            driver = notice.payload["driver_profile_id"]
-            name = await session.scalar(
-                select(User.full_name)
-                .join(DriverProfile, DriverProfile.user_id == User.id)
-                .where(DriverProfile.id == UUID(driver))
-            )
-            title = f"{name} · {item.title}" if name else item.title
-            return item.model_copy(
-                update={"title": title, "action_url": f"/admin/drivers/{driver}"}
-            )
+        elif notice.type_key in {
+            NotificationType.JOB_STOPPED,
+            NotificationType.DRIVER_PAINTING_EARNED,
+        }:
+            return await _naming_the_driver(session, notice, item)
         elif notice.type_key in {
             NotificationType.PAYOUT_AUTOMATIC_PAUSED,
             NotificationType.PAYOUT_AUTOMATIC_RESUMED,

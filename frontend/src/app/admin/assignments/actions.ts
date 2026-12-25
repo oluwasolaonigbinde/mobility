@@ -42,7 +42,8 @@ const offerErrors = {
   VEHICLE_DRIVER_PROFILE_MISMATCH: "Choose a car that belongs to this driver.",
   DRIVER_PERSON_PAYEE_NOT_APPROVED: "This driver's documents are not currently approved.",
   VEHICLE_APPROVAL_REQUIRED: "Approve the car before offering this job.",
-  DUPLICATE_CAMPAIGN_VEHICLE_ASSIGNMENT: "This car already has a job or offer for this campaign.",
+  DUPLICATE_CAMPAIGN_VEHICLE_ASSIGNMENT:
+    "This car already has an offer or a job on this campaign, or its job there has ended. It can't be offered this campaign again.",
   ACTIVE_ASSIGNMENT_EXISTS_FOR_DRIVER: "This driver already has a running job.",
   ACTIVE_ASSIGNMENT_EXISTS_FOR_VEHICLE: "This car already has a running job.",
   VEHICLE_BOOKED_FOR_THESE_DATES:

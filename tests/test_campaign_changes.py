@@ -127,7 +127,6 @@ def test_change_preview_is_exact_and_creates_no_campaign_request_revision_or_aud
         "requested_liability_amount",
         "available_liability_amount",
         "impact_preview",
-        "reserved_liability_amount",
     }.intersection(preview.json())
     assert preview.json()["outcome"] == "apply_now"
     assert len(preview.json()["source_sha256"]) == 64
@@ -273,7 +272,6 @@ def test_safe_budget_expansion_applies_immediately_and_retry_converges(
         "requested_liability_amount",
         "available_liability_amount",
         "impact_preview",
-        "reserved_liability_amount",
     }.intersection(created.json())
 
     async def current_budget():

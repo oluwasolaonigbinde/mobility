@@ -43,7 +43,7 @@ export function isCampaignStatus(value: string): value is CampaignStatus {
 /** Advertiser words for a campaign change request; staff words never reach this page. */
 const changeStatusLabel: Record<string, string> = {
   pending_admin: "In review",
-  pending_funding: "Waiting for payment",
+  pending_funding: "Approved, being finished",
   applied: "Applied",
   // A refused change is final; the advertiser can ask for a new one.
   rejected: "Not approved",

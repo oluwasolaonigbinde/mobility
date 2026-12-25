@@ -1,11 +1,9 @@
 import { Facts } from "@/components/staff/review-layout";
 import type { components } from "@/lib/api/schema";
 import { formatDate, formatMoney } from "@/lib/format";
+import { driverPayNeeded } from "@/lib/staff/campaign-changes";
 
-type Change = Pick<
-  components["schemas"]["CampaignChangeRead"],
-  "status" | "impact_preview" | "requested_liability_amount"
->;
+type Change = Pick<components["schemas"]["CampaignChangeRead"], "impact_preview" | "driver_pay">;
 
 function facts(value: unknown): Record<string, unknown> {
   return value && typeof value === "object" && !Array.isArray(value)
@@ -35,21 +33,14 @@ export function CampaignChangeSummary({ change, currency }: { change: Change; cu
     const [from, to] = [display(before[key]), display(after[key])];
     return from === to ? [] : [{ label, value: `${from} → ${to}` }];
   });
-  const waits =
-    change.status === "pending_funding" || change.impact_preview.outcome === "await_funding";
   return (
     <>
       {typeof reason === "string" && reason.trim() ? <p className="staff-note">{reason}</p> : null}
       <Facts
         items={[
           ...differs,
-          ...(waits || Number(change.requested_liability_amount) !== 0
-            ? [
-                {
-                  label: "Funding needed",
-                  value: `${formatMoney(change.requested_liability_amount, currency)}${waits ? " · Waiting for funding" : ""}`,
-                },
-              ]
+          ...(change.driver_pay
+            ? [{ label: "Funding needed", value: driverPayNeeded(change.driver_pay, currency) }]
             : []),
         ]}
       />

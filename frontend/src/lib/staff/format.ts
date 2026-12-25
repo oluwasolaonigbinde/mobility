@@ -68,7 +68,7 @@ export function plural(count: number, one: string, many: string): string {
 
 /**
  * The note under "Cars that drove today": "of 12 cars on running jobs". A running job is an
- * Active job on a campaign that is Active, not paused and not past its end date; the big
+ * Active job not past its end date, on a campaign that is Active and not paused; the big
  * number counts cars that drove on such a job, so it is never more than this.
  */
 export function runningCarsNote(cars: number): string {

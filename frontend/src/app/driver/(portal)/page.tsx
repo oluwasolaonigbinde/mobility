@@ -13,6 +13,7 @@ import { loadDailyEarnings } from "@/lib/driver/load-daily-earnings";
 import { presentHomeEarnings } from "@/lib/driver/daily-earnings";
 import { PAY_DAY } from "@/lib/driver/weekly-pay";
 import { TripTracker } from "./track/trip-tracker";
+import { JobExtension } from "@/components/driver/job-extension";
 import { JobVisual } from "@/components/driver/job-visual";
 import { VanPreview } from "@/components/brand/van-preview";
 import { IconTile, PortalIcon } from "@/components/brand/portal-icon";
@@ -109,6 +110,7 @@ export default async function DriverHomePage() {
               visual={work.visualAssignment?.id === assignment.id ? work.visualAssignment : null}
             />
           ) : null}
+          <JobExtension view={work.extension} />
           {work.fleetNote ? <p className="mt-3 text-base leading-6">{work.fleetNote}</p> : null}
           {work.currentJobError ? (
             <p className="text-muted mt-3 text-sm" role="alert">

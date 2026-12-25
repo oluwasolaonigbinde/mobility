@@ -148,9 +148,28 @@ describe("loadCampaignJourney with a current job", () => {
     expect(result.photoStatus).toBe("installation_required");
     expect(result.needsUsualAreas).toBe(true);
     expect(result.visualAssignment?.id).toBe(ASSIGNMENT_ID);
+    expect(result.extension).toBeNull();
     // A car the server does not call ready cannot start a trip.
     expect(result.trackerAssignment).toBeNull();
     expect(vehicleStep(result)).not.toBe("complete");
+  });
+
+  it("carries only the words and the stop of a job that was carried on", async () => {
+    const { api } = client(
+      job({
+        status: "active",
+        campaign: { name: "Abuja Pilot", end_at: "2027-02-28T17:00:00Z" },
+        ends_at: "2027-02-28T17:00:00Z",
+        stopped: false,
+        stop_option: { stops_at: "2027-01-31T17:00:00Z", until: "2027-01-15T08:00:00Z" },
+      }),
+    );
+    const { extension } = await loadCampaignJourney(api);
+    expect(Object.keys(extension!)).toEqual(["jobId", "message", "stop"]);
+    expect(extension).toMatchObject({
+      jobId: ASSIGNMENT_ID,
+      stop: { label: "Stop on 31 January, 18:00" },
+    });
   });
 
   it.each(["car_rejected", "car_approval_expired", "no_approved_car"])(

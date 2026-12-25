@@ -12,6 +12,7 @@ from starlette import status
 
 from app.core.errors import AppError
 from app.models.payout import AssignmentRuleBinding
+from app.services.campaign_lifecycle import job_end_at
 from app.services.payout_eligibility import (
     FULL_WEEK_SECONDS,
     PAYOUT_V5,
@@ -96,14 +97,15 @@ async def binding_for_assignment(
     return binding
 
 
-def frozen_campaign_window(
-    binding: AssignmentRuleBinding,
+async def paid_window(
+    session: AsyncSession, binding: AssignmentRuleBinding, *, as_of: datetime
 ) -> tuple[datetime | None, datetime | None]:
-    """Return authoritative accepted windows or fail closed."""
+    """The job's accepted start, and the end that stood at ``as_of``: a trip's own end, so
+    a later extension or stop never changes what the trip is worth. Fails closed."""
     if not binding.campaign_window_frozen:
         raise AppError(
             "PAYOUT_BINDING_WINDOW_NOT_FROZEN",
             "The payout binding predates the accepted campaign-window freeze; resolve manually",
             status_code=status.HTTP_409_CONFLICT,
         )
-    return binding.campaign_window_start_at, binding.campaign_window_end_at
+    return binding.campaign_window_start_at, await job_end_at(session, binding, as_of=as_of)

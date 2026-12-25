@@ -577,6 +577,42 @@ describe("job actions (web assignment-actions.test.tsx)", () => {
     expect(allText()).not.toContain("internal");
   });
 
+  it("replaces leaving at once with the agreed date once a job was carried on", async () => {
+    const carried = job({
+      status: "active",
+      campaign: { name: "Abuja launch", end_at: "2027-02-28T17:00:00Z" },
+      ends_at: "2027-02-28T17:00:00Z",
+      stopped: false,
+      stop_option: { stops_at: null, until: "2027-01-15T08:00:00Z" },
+      car_design: { id: "old", creative_type: "image" },
+      new_design: { id: "new", creative_type: "image" },
+    });
+    mockJobs([carried]);
+    api.POST.mockRejectedValue(new ApiError(409, { code: "JOB_STOP_NOT_AVAILABLE", message: "internal" }));
+    await renderJobs();
+    await fireEvent.press(await screen.findByRole("button", { name: "Stop now" }));
+    expect(screen.queryByRole("button", { name: "Job options" })).toBeNull();
+    // A new design under way shows on the same card.
+    expect(screen.getAllByText("The new design", { includeHiddenElements: true })).toHaveLength(2);
+    // The 48 hours ran out meanwhile: the job read again offers no stop, and the reason stays.
+    mockJobs([{ ...carried, stop_option: null }]);
+    await fireEvent.press(screen.getAllByRole("button", { name: "Stop now" }).at(-1)!);
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Stop now" })).toBeNull());
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      escape("This job can't be stopped early now. Contact Terrax Media if you need help."),
+    );
+    expect(api.POST).toHaveBeenCalledWith("/api/v1/driver/campaign-assignments/{assignment_id}/stop", {
+      params: { path: { assignment_id: ASSIGNMENT_ID } },
+      body: { stops_at: null },
+    });
+  });
+
+  it("says in an offer what an extension would mean", async () => {
+    mockJobs([offer()]);
+    await renderJobs();
+    expect(await screen.findByText(/If the campaign is extended, your job continues/)).toBeTruthy();
+  });
+
   it("refuses a malformed job id before calling the API", async () => {
     mockJobs([offer({ id: "not-a-uuid" })]);
     await renderJobs();

@@ -9,6 +9,7 @@ import { Pagination } from "@/components/ui/pagination";
 import { adminValueFailure } from "@/lib/api/admin-read";
 import { createApiClient } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
+import { earlyEndLine } from "@/lib/assignments/job-end";
 import { fittingLine, jobBlocker } from "@/lib/assignments/start-message";
 import { getSessionToken } from "@/lib/auth/session";
 import { requireStaff } from "@/lib/staff/access";
@@ -298,10 +299,12 @@ export default async function JobsPage({
                   phone: "amount",
                   cell: (job) => {
                     const state = rowState(job, list, readiness.get(job.id), now);
+                    const early = earlyEndLine(job);
                     return (
                       <>
                         <Chip tone={state.tone}>{state.chip}</Chip>
                         {state.line ? <span className="staff-sub">{state.line}</span> : null}
+                        {early ? <span className="staff-sub">{early}</span> : null}
                         {/* A first wrap's own line already names the design to fit. */}
                         {job.fitting?.fit_by ? null : <NewDesignMark fitting={job.fitting} />}
                       </>

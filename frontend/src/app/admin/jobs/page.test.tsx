@@ -222,7 +222,13 @@ it("marks a car getting a new design beside its own state, never instead of it",
       { ...base, fitting },
       { ...quiet, fitting: { ...fitting, block: "photos_rejected" } },
       { ...blocked, fitting },
-      { ...ready, fitting },
+      {
+        ...ready,
+        fitting,
+        campaign: { id: "c1", name: "Cedar Bay", end_at: "2027-02-28T17:00:00Z" },
+        ends_at: "2027-01-31T17:00:00Z",
+        early_end: "stopped",
+      },
       {
         ...base,
         id: "p",
@@ -239,7 +245,7 @@ it("marks a car getting a new design beside its own state, never instead of it",
     "RunningSince Fri 20 NovNeeds the new design",
     "Not drivingLast drove 9 days agoNeeds the new designIts photos were not approved, waiting for new ones",
     "AcceptedDriver's login not activeNeeds the new design",
-    "AcceptedPhotos approved Wed 2 DecNeeds the new design",
+    "AcceptedPhotos approved Wed 2 DecEnds Sun 31 Jan · Stopped by driverNeeds the new design",
     "Campaign pausedSince Fri 20 NovNeeds the new design",
     // The first wrap: its own line names the design to fit.
     "To fitFit the new design by Mon 28 Dec, 14:05",
@@ -270,6 +276,26 @@ it("shows a running job on a paused campaign as Campaign paused, keeping its sec
   expect(cells(notDriving!)[3]).toHaveTextContent("Campaign pausedLast drove 9 days ago");
   expect(screen.queryByText("Running", { selector: ".staff-chip" })).toBeNull();
   expect(screen.queryByText("Not driving", { selector: ".staff-chip" })).toBeNull();
+});
+
+it("says when a job ends before its campaign, and that the driver chose it", async () => {
+  const campaign = {
+    id: "c1",
+    name: "Cedar Bay",
+    status: "active",
+    end_at: "2027-02-28T17:00:00Z",
+  };
+  lists.running = {
+    items: [
+      { ...base, campaign, ends_at: "2027-01-31T17:00:00Z", early_end: "stopped" },
+      { ...quiet, campaign, ends_at: campaign.end_at, early_end: null },
+    ],
+    total: 2,
+  };
+  await page({ status: "running" });
+  const [stopped, whole] = rows();
+  expect(cells(stopped!)[3]).toHaveTextContent("Ends Sun 31 Jan · Stopped by driver");
+  expect(cells(whole!)[3]).not.toHaveTextContent("Ends");
 });
 
 it("shows an offer as Offer sent, when it expires, and Withdraw offer as the next step", async () => {

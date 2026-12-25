@@ -408,6 +408,8 @@ const otherActions: Record<string, string> = {
   "driver.campaign_assignment.declined": "Job declined",
   "admin.campaign_assignment.activated": "Job started",
   "driver.campaign_assignment.deactivated": "Job stopped",
+  "driver.campaign_assignment.stopped": "Driver chose their earlier end date",
+  "campaign_assignment.carried_on": "Job carried on to a later end date",
   "driver.kyc.renewal_reuse": "Driver documents sent for review",
   "driver.vehicle_profile.submitted": "Car details sent for review",
   "admin.driver_person_payee.approved": "Driver details approved",

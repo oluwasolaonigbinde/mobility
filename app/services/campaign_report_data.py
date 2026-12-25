@@ -19,7 +19,7 @@ from app.models.campaign_design_change import CampaignDesignChange
 from app.models.campaign_zone import CampaignZone
 from app.models.stored_file import FilePurpose, FileScanStatus, StoredFile
 from app.models.trip import LocationPing
-from app.services.campaign_lifecycle import campaign_display_status
+from app.services.campaign_lifecycle import campaign_display_status, job_end_expression
 from app.services.campaign_report_rendering import MAX_ARTIFACT_BYTES, RENDERER_VERSION
 from app.services.disclosure import DisclosureQuery, _canonical_hash, record_disclosure
 from app.services.heatmaps import report_area_trip_cell_counts
@@ -262,6 +262,7 @@ async def _deployed_cars(session, *, campaign, start, end):
                 CampaignAssignment.campaign_id == campaign.id,
                 CampaignAssignment.activated_at.is_not(None),
                 CampaignAssignment.activated_at < end,
+                func.coalesce(job_end_expression() > start, True),
             )
         )
     )

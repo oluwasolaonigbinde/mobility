@@ -20,6 +20,7 @@ import { ToFleet } from "@/components/staff/to-fleet";
 import { TransferTrips } from "@/components/staff/transfer-trips";
 import { Pagination } from "@/components/ui/pagination";
 import { ViewTabs } from "@/components/ui/tabs";
+import { earlyEndLine } from "@/lib/assignments/job-end";
 import { adminValueFailure } from "@/lib/api/admin-read";
 import { createApiClient } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
@@ -98,8 +99,8 @@ const JOB: Record<string, { label: string; tone?: ChipTone }> = {
   declined: { label: "Declined" },
   expired: { label: "Expired" },
   cancelled: { label: "Cancelled" },
-  // The job reads work out "finished" from the campaign's end date, as the server's
-  // refusals do, so a job on an ended campaign offers nothing.
+  // The server works out "finished" from the job's and the campaign's end dates, as its
+  // refusals do, so an ended job offers nothing.
   finished: { label: "Ended" },
 };
 const FLAG: Record<string, { label: string; tone?: ChipTone }> = {
@@ -978,7 +979,14 @@ async function JobsTab({
           {
             key: "ended",
             header: "Ended",
-            cell: (job) => shortDay(job.deactivated_at ?? job.cancelled_at) ?? "—",
+            cell: (job) =>
+              earlyEndLine(job) ??
+              shortDay(
+                job.deactivated_at ??
+                  job.cancelled_at ??
+                  (job.status === "finished" ? job.ends_at : null),
+              ) ??
+              "—",
           },
           ...(canCancel
             ? [

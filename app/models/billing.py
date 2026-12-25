@@ -707,8 +707,8 @@ class CampaignLiabilityReservation(Base):
             name="ck_campaign_liability_reservations_status",
         ),
         CheckConstraint(
-            "covered_weeks > 0 AND weekly_amount > 0 "
-            "AND requested_amount > 0 AND formula_version <> ''",
+            "covered_weeks >= 0 AND weekly_amount > 0 "
+            "AND requested_amount >= 0 AND formula_version <> ''",
             name="ck_campaign_liability_reservations_formula",
         ),
         CheckConstraint(

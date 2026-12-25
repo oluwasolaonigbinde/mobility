@@ -15,6 +15,33 @@ import {
   type AssignmentAction,
 } from "@/lib/driver/assignments";
 
+/** End an extended job on the earlier date the driver was shown (null: now). */
+export async function stopJobAction(
+  assignmentId: string,
+  stopsAt: string | null,
+): Promise<{ error?: string }> {
+  if (
+    !z.string().uuid().safeParse(assignmentId).success ||
+    !z.string().datetime({ offset: true }).nullable().safeParse(stopsAt).success
+  )
+    return { error: INVALID_ASSIGNMENT_MESSAGE };
+  try {
+    const api = createApiClient(await getSessionToken());
+    await api.POST("/api/v1/driver/campaign-assignments/{assignment_id}/stop", {
+      params: { path: { assignment_id: assignmentId } },
+      body: { stops_at: stopsAt },
+    });
+  } catch (error) {
+    unstable_rethrow(error);
+    revalidatePath("/driver", "layout");
+    if (error instanceof ApiError)
+      return { error: publicActionError(error, ASSIGNMENT_ACTION_MESSAGES) };
+    return { error: SERVER_UNREACHABLE_MESSAGE };
+  }
+  revalidatePath("/driver", "layout");
+  return {};
+}
+
 export async function assignmentAction({
   assignmentId,
   action,

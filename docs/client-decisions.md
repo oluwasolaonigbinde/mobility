@@ -266,7 +266,8 @@ Built in `3a9c8775`.
 quotation promises no number
 of cars or days unless the advertiser chooses a guarantee, which doubles the
 whole price; if fewer cars run, the campaign runs longer for free
-([REQ-412](requests.md)). Booking without a staff quotation waits for the client's price
+([REQ-412](requests.md)). Jobs already carry on when a campaign is extended
+(D237). Booking without a staff quotation waits for the client's price
 list ([REQ-416](requests.md)).
 
 **Current rule:** Every campaign gets its own quotation; there is no fixed
@@ -505,6 +506,23 @@ starts and when Operations closes the request, but is never told which or how
 many cars have changed. A car without a wrap yet goes straight to the new
 design.
 Previously a running campaign's design could change only by asking Terrax.
+Built in `99c94ebd`.
+
+**Jobs on an extended campaign (owner, 24 December 2026; D237, REQ-397):**
+When a campaign is extended, its accepted and running jobs carry on to the new
+end at the same weekly pay. The driver is told the new date and can choose to
+stop on the earlier one instead, until that date or for 48 hours after the
+message if that is later. They earn nothing from the job after that. The driver
+can't undo this; if they change their mind, Operations can only remove the job and
+send a new offer, before the job ends. A job stays on its own dates when its
+driver stopped it, or its driver or car has another job in the added time. If
+approved driver pay can't cover every job, the whole extension waits for
+funding, which must come before the campaign ends; after that the change is shown
+as not applied. When a campaign is cancelled, each driver with an accepted or
+running job is told it has ended and that trips driven before are still paid
+(Q24). Operations sees which jobs end early and why; the advertiser is not
+told. Previously a job kept its first end date when its campaign was extended,
+and its car had to be offered a new job.
 
 **Implementation checkpoint (REQ-215):** photo approval runs the full funded
 activation check automatically. Staff see a missing prerequisite and may retry
@@ -621,7 +639,7 @@ rejects it before production or launch (Q18, D7). After production starts, a
 [new design](#campaign-lifecycle-and-changes) is the only change (D236).
 Owner follow-up under REQ-180 lets an assigned driver preview the exact,
 still-approved artwork of their car while an offer or current job remains live,
-and the design replacing it once its printing has started. The preview
+and the design replacing it once its printing has started (built in `99c94ebd`). The preview
 uses the existing clean private file and short signed URL; it exposes no new
 advertiser or campaign information. Screens belong to Worker B.
 
@@ -705,8 +723,10 @@ Built in `9fe3e1c7`.
 
 **Free car painting (client, 23 December 2026; D224, D234, REQ-410):** A driver
 earns a free car painting for every 12 completed campaigns. A campaign counts
-once it has ended, if it was not cancelled and the driver's job on it started
-and was not cancelled; two jobs in one campaign count once. The driver and staff
+once it or the driver's job on it has ended, if the job started and was not
+cancelled. A driver who stops on the agreed date of an extended campaign gets it,
+even if the campaign is cancelled after that; a job still going when its campaign
+is cancelled earns none (D237). Two jobs in one campaign count once. The driver and staff
 see the count. Operations is told at each twelfth campaign and records the date
 when the painting is done. Previously campaigns were not counted. Built in
 `6b82f819`.
@@ -908,7 +928,11 @@ weekly amount. 40 hours earn all of it, fewer earn a share of it, and more earn
 nothing extra. The week runs Monday to Sunday, Nigeria time. The 40 hours are
 the driver's, across all campaigns and cars. Stops of up to five minutes count.
 Miles are recorded and shown but do not set pay. The driver keeps the amount in
-the offer they accepted.
+the offer they accepted, also when the campaign is extended and the job carries
+on. A trip is paid by the end its job had when the trip ended, so an extension or
+a stop never changes the pay of a trip already driven. A job that starts late
+holds pay from the week it starts, not from the campaign's first week (D237,
+REQ-397).
 
 **Still open:** the weekly amount ([REQ-415](requests.md)); until it is set, no
 offer, job or trip can start. What a driver earns with two different weekly

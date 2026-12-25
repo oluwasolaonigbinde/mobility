@@ -50,6 +50,7 @@ from app.services.campaign_assignments import (
     get_driver_profile_for_user,
 )
 from app.services.campaign_cancellations import campaign_financial_cutoff
+from app.services.campaign_lifecycle import job_end_at
 from app.services.installation_evidence import ensure_current_approved_installation_evidence
 from app.services.payout_rule_serialization import (
     acquire_campaign_terms_lock,
@@ -187,7 +188,7 @@ async def ensure_assignment_payout_window_open(
             status_code=status.HTTP_409_CONFLICT,
         )
     frozen_start = binding.campaign_window_start_at
-    frozen_end = binding.campaign_window_end_at
+    frozen_end = await job_end_at(session, binding)
     if frozen_end is None or (
         frozen_start is not None and as_aware_utc(frozen_end) <= as_aware_utc(frozen_start)
     ):

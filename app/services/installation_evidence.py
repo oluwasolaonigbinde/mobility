@@ -29,6 +29,7 @@ from app.schemas.installation_evidence import (
 )
 from app.services.admin_authorization import require_active_admin
 from app.services.audit import create_audit_event
+from app.services.campaign_lifecycle import assignment_window_open, job_has_ended
 from app.services.design_changes import job_designs
 from app.services.payout_rule_serialization import acquire_campaign_terms_lock, database_clock
 from app.services.vehicle_onboarding import acquire_work_eligibility_lock
@@ -163,6 +164,13 @@ async def submit_installation_evidence(  # noqa: C901
                 status.HTTP_409_CONFLICT,
             )
         return existing
+    open_job = select(assignment_window_open()).where(CampaignAssignment.id == assignment.id)
+    if not await session.scalar(open_job):
+        raise _error(
+            "JOB_NOT_OPEN",
+            "This job has ended, so it needs no more photos",
+            status.HTTP_409_CONFLICT,
+        )
 
     pending = await session.scalar(
         select(InstallationEvidenceSubmission.id).where(
@@ -394,8 +402,11 @@ async def review_installation_evidence(  # noqa: C901
     # or active, take no decision (as artwork; walk fault 3).
     from app.services.campaigns import ensure_campaign_open_for_review
 
-    ensure_campaign_open_for_review(campaign, now=await database_clock(session))
-    if assignment.status not in {"accepted", "active"}:
+    now = await database_clock(session)
+    ensure_campaign_open_for_review(campaign, now=now)
+    if assignment.status not in {"accepted", "active"} or await job_has_ended(
+        session, assignment.id, now=now
+    ):
         raise _error(
             "JOB_NOT_OPEN",
             "This job was cancelled or has ended, so its photos cannot be decided",

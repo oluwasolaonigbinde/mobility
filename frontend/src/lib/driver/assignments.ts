@@ -8,7 +8,7 @@ import type { components } from "@/lib/api/schema";
 import { installationViewLabel } from "@/lib/assignments/installation-views";
 import { frozenJob } from "@/lib/driver/frozen-job";
 import { weeklyPayText } from "@/lib/driver/weekly-pay";
-import { formatDate, formatDateRange, formatDayTime } from "@/lib/format";
+import { endClock, formatDate, formatDateRange, formatDayTime, formatEnd } from "@/lib/format";
 
 export type DriverAssignment = components["schemas"]["DriverCampaignAssignmentRead"];
 export type DriverAssignmentStatus = DriverAssignment["status"];
@@ -56,9 +56,64 @@ export function jobPayLine(a: DriverAssignment): string {
 
 export function jobDatesLine(a: DriverAssignment): string {
   const terms = frozenJob(a.offer_terms);
-  return terms.startAt && terms.endAt
-    ? formatDateRange(terms.startAt, terms.endAt)
+  const endsAt = a.ends_at ?? terms.endAt;
+  return terms.startAt && endsAt
+    ? `${formatDateRange(terms.startAt, endsAt)}${endClock(endsAt)}`
     : "Job dates unavailable";
+}
+
+export const OFFER_EXTENSION_NOTE =
+  "If the campaign is extended, your job continues. You can choose to stop on your original date.";
+
+/** Said once a driver has stopped a job at once. */
+export const JOB_ENDED = "Your job has ended. Trips you already drove are still paid.";
+
+/** What a job carried on to a later date says, and the stop it still offers. */
+export type JobExtensionView = {
+  jobId: string;
+  message: string;
+  stop: { label: string; until: string; confirm: string; stopsAt: string | null } | null;
+};
+
+export function jobExtension(
+  a: Pick<DriverAssignment, "id" | "status" | "campaign" | "ends_at" | "stopped" | "stop_option">,
+): JobExtensionView | null {
+  if (!CURRENT.includes(a.status) || !a.ends_at) return null;
+  const ends = formatEnd(a.ends_at);
+  if (a.stopped)
+    return {
+      jobId: a.id,
+      message: `You chose to stop, so your job ends on ${ends}. Changed your mind? Contact Terrax Media before then: they can only send you a new offer.`,
+      stop: null,
+    };
+  if (!a.stop_option) return null;
+  const { stops_at: stopsAt, until } = a.stop_option;
+  const day = stopsAt ? formatEnd(stopsAt) : null;
+  // A later extension may have gone ahead without this job.
+  const withCampaign =
+    !a.campaign?.end_at || Date.parse(a.campaign.end_at) === Date.parse(a.ends_at);
+  const runs = withCampaign
+    ? `This campaign now runs to ${ends}, so your job does too`
+    : `Your job now runs to ${ends}`;
+  return {
+    jobId: a.id,
+    message: `${runs}, at the same weekly pay. You can stop ${day ? `on ${day}` : "now"} instead.`,
+    stop: {
+      label: day ? `Stop on ${day}` : "Stop now",
+      until: `You can choose this until ${formatDayTime(until)}.`,
+      confirm: `Your job will end ${day ? `on ${day}` : "now"}. You earn nothing from it after that. You can't undo this${
+        day
+          ? " yourself: Terrax Media can only send you a new offer, before the job ends."
+          : ", and Terrax Media can't offer you this campaign again."
+      }`,
+      stopsAt,
+    },
+  };
+}
+
+/** Leaving a running job at once: not while, or after, the driver can end it on an agreed date. */
+export function canLeaveJob(a: Pick<DriverAssignment, "status" | "stopped" | "stop_option">) {
+  return a.status === "active" && !a.stopped && !a.stop_option;
 }
 
 /** What will be fitted and when, for a job still waiting for its first wrap. */
@@ -133,15 +188,16 @@ export function pastJobDates(a: DriverAssignment): {
   detail: string;
 } {
   const endedAt =
-    (a.status === "finished" ? a.campaign?.end_at : undefined) ??
+    (a.status === "finished" ? (a.ends_at ?? a.campaign?.end_at) : undefined) ??
     a.deactivated_at ??
     a.cancelled_at ??
     a.declined_at ??
     a.expired_at;
   const startedAt = a.activated_at ?? a.accepted_at ?? a.offered_at;
   const started = a.activated_at ? "Started" : a.accepted_at ? "Accepted" : "Offered";
+  const chosen = a.status === "finished" && a.stopped ? " · You chose to stop" : "";
   const summary = endedAt
-    ? `${assignmentStatusMeta[a.status].label} ${formatDate(endedAt)}`
+    ? `${assignmentStatusMeta[a.status].label} ${formatDate(endedAt)}${chosen}`
     : `${started} ${formatDate(startedAt)}`;
   return {
     ended: Boolean(endedAt),
@@ -177,6 +233,9 @@ export const ASSIGNMENT_ACTION_MESSAGES: Readonly<Record<string, string>> = {
     "This car is already booked on another campaign for some of these dates. A car can only run one campaign at a time.",
   DRIVER_WEEKLY_AMOUNT_CONFLICT:
     "Your other job pays a different weekly amount. Ask Terrax Media to offer this job again when that one has ended.",
+  JOB_STOP_CHANGED: "The date you can stop on has changed. Check the new date, then try again.",
+  JOB_STOP_NOT_AVAILABLE:
+    "This job can't be stopped early now. Contact Terrax Media if you need help.",
   // D221: an Active driver whose car or documents lapsed.
   VEHICLE_NOT_ACTIVE:
     "Your car isn't ready for this job. Check your documents in Profile or contact Terrax Media.",

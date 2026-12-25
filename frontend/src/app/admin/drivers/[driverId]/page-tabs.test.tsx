@@ -420,7 +420,13 @@ it("lists jobs with Withdraw or Remove only on open ones, for staff who manage j
         cancelled_at: "2026-11-21T09:00:00Z",
       },
       // A running job on a campaign past its end date: the read says finished.
-      { id: "j3", campaign_id: "c3", status: "finished", campaign: { name: "Old Run" } },
+      {
+        id: "j3",
+        campaign_id: "c3",
+        status: "finished",
+        campaign: { name: "Old Run", end_at: "2026-11-15T09:00:00Z" },
+        ends_at: "2026-11-15T09:00:00Z",
+      },
       // A running job on a paused campaign says the campaign is paused, not Running (D187).
       {
         id: "j4",
@@ -435,8 +441,16 @@ it("lists jobs with Withdraw or Remove only on open ones, for staff who manage j
         status: "active",
         campaign: { name: "Live Run", status: "active" },
       },
+      {
+        id: "j6",
+        campaign_id: "c6",
+        status: "finished",
+        campaign: { name: "Longer Run", end_at: "2027-01-24T23:00:00Z" },
+        ends_at: "2027-01-10T23:00:00Z",
+        early_end: "stopped",
+      },
     ],
-    total: 5,
+    total: 6,
   };
   await page({ tab: "jobs" });
   const table = within(screen.getByRole("table", { name: "Jobs" }));
@@ -457,6 +471,9 @@ it("lists jobs with Withdraw or Remove only on open ones, for staff who manage j
   // A plate never wraps.
   expect(within(rows[3]!).getByText("GWA-824-CN")).toHaveClass("whitespace-nowrap");
   expect(within(rows[4]!).getByText("Running")).toBeVisible();
+  // When a job ended: the same line as on the campaign when that was before it.
+  expect(within(rows[2]!).getByText("Sun 15 Nov")).toBeVisible();
+  expect(within(rows[5]!).getByText("Ended Mon 11 Jan · Stopped by driver")).toBeVisible();
 });
 
 it("says there are no jobs, and that a failed jobs read is unavailable", async () => {

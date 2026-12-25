@@ -1,10 +1,10 @@
 import {
-  UPLOAD_REQUEST_FAILED,
   uploadInstallationPhoto,
+  uploadRefusal,
   type InstallationUploadOptions,
   type InstallationUploadSteps,
 } from "@web/lib/files/installation-photo-upload";
-import type { ApiClient } from "../api/client";
+import { ApiError, type ApiClient } from "../api/client";
 import type { SecretStore } from "../engine/crypto";
 import { log } from "../log/logger";
 
@@ -54,13 +54,14 @@ export function storageTarget(value: string): string | null {
 }
 
 async function orFailed<T>(request: () => Promise<{ data?: T }>): Promise<T> {
+  let code: string | undefined;
   try {
     const { data } = await request();
     if (data !== undefined) return data;
-  } catch {
-    // An API error or no answer: the website shows its one retry message for both.
+  } catch (error) {
+    if (error instanceof ApiError) code = error.code;
   }
-  throw new Error(UPLOAD_REQUEST_FAILED);
+  throw new Error(uploadRefusal(code));
 }
 
 export function nativeUploadSteps(deps: PhotoUploadDeps): InstallationUploadSteps<PickedPhoto> {

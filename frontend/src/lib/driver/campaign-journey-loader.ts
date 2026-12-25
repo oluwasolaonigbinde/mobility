@@ -2,7 +2,7 @@ import type { components } from "@/lib/api/schema";
 import type { ApiClient } from "@/lib/api/client-type";
 import { ApiError } from "@/lib/api/errors";
 import { readDriverCurrentJob } from "@/lib/api/navigation";
-import { jobVisual } from "./assignments";
+import { jobExtension, jobVisual, type JobExtensionView } from "./assignments";
 import { fleetNote } from "./profile-views";
 import { driverJobConflictMessage } from "./driver-read";
 import {
@@ -29,6 +29,8 @@ export interface LoadedDriverCampaignJourney {
   trackerAssignment: DriverTrackerAssignment | null;
   /** Optional presentation context from the same authoritative current-job read. */
   visualAssignment: ReturnType<typeof jobVisual> | null;
+  /** What the running job says once it was carried on to a later date. */
+  extension: JobExtensionView | null;
   needsUsualAreas: boolean | null;
   /** Why no job or trip can start, when it is the driver's fleet (D235). */
   fleetNote: string | null;
@@ -181,6 +183,10 @@ export async function loadCampaignJourney(api: ApiClient): Promise<LoadedDriverC
     visualAssignment:
       activeAssignment.state === "available" && activeAssignment.value.assignment
         ? jobVisual(activeAssignment.value.assignment)
+        : null,
+    extension:
+      activeAssignment.state === "available" && activeAssignment.value.assignment
+        ? jobExtension(activeAssignment.value.assignment)
         : null,
     fleetNote: fleetNote(blocks),
     needsUsualAreas: profile.state === "available" ? !profile.value.usual_areas.length : null,

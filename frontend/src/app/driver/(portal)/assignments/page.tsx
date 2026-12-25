@@ -9,11 +9,14 @@ import { AssignmentActions } from "./assignment-actions";
 import { InstallationEvidenceActions } from "./installation-evidence-actions";
 import {
   assignmentStatusMeta as statusMeta,
+  canLeaveJob,
   groupAssignments,
   jobCardState,
   jobDatesLine,
+  jobExtension,
   jobPayLine,
   jobVisual,
+  OFFER_EXTENSION_NOTE,
   pastJobDates,
   type DriverAssignment as Assignment,
   type DriverInstallationEvidence as Evidence,
@@ -24,6 +27,7 @@ import { readDriverApi } from "@/lib/driver/api-read";
 import { DriverDataUnavailable } from "@/components/driver/data-unavailable";
 import { FreshDriverAuthority } from "@/components/driver/fresh-authority";
 import { fleetNote } from "@/lib/driver/profile-views";
+import { JobExtension } from "@/components/driver/job-extension";
 import { JobVisual } from "@/components/driver/job-visual";
 import { PortalIcon } from "@/components/brand/portal-icon";
 
@@ -79,6 +83,8 @@ function JobCard({
         ) : null}
       </div>
       <JobTerms a={a} />
+      <JobExtension view={jobExtension(a)} />
+      {a.status === "offered" ? <p className="mt-3 text-sm">{OFFER_EXTENSION_NOTE}</p> : null}
       <JobVisual visual={jobVisual(a)} />
       <InstallationEvidenceActions
         a={{
@@ -97,7 +103,7 @@ function JobCard({
           Go to the Home tab →
         </Link>
       ) : null}
-      {a.status === "active" ? (
+      {canLeaveJob(a) ? (
         <details className="border-edge mt-4 border-t pt-3">
           <summary className="text-muted cursor-pointer text-sm">Job options</summary>
           <AssignmentActions
@@ -106,7 +112,7 @@ function JobCard({
             status={a.status}
           />
         </details>
-      ) : a.status === "accepted" || a.status === "finished" ? null : (
+      ) : ["active", "accepted", "finished"].includes(a.status) ? null : (
         <AssignmentActions
           assignmentId={a.id}
           campaignName={a.campaign?.name ?? "this job"}

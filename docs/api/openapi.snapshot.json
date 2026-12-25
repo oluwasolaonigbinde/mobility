@@ -4071,6 +4071,11 @@
             ],
             "title": "Authorization Id"
           },
+          "campaign_ended_first": {
+            "default": false,
+            "title": "Campaign Ended First",
+            "type": "boolean"
+          },
           "campaign_id": {
             "format": "uuid",
             "title": "Campaign Id",
@@ -7060,6 +7065,37 @@
             "title": "Driver Profile Id",
             "type": "string"
           },
+          "early_end": {
+            "anyOf": [
+              {
+                "enum": [
+                  "stopped",
+                  "booked_elsewhere",
+                  "different_weekly_pay",
+                  "not_enough_driver_pay"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why the job ends before its campaign. Null when it doesn't, or when nothing keeps it from carrying on any more",
+            "title": "Early End"
+          },
+          "ends_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the job ends, never after its campaign. Null for an offer",
+            "title": "Ends At"
+          },
           "events": {
             "anyOf": [
               {
@@ -7893,6 +7929,11 @@
             ],
             "title": "Campaign End At"
           },
+          "campaign_ended_first": {
+            "default": false,
+            "title": "Campaign Ended First",
+            "type": "boolean"
+          },
           "campaign_id": {
             "format": "uuid",
             "title": "Campaign Id",
@@ -7938,6 +7979,16 @@
             "title": "Created At",
             "type": "string"
           },
+          "driver_pay": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DriverPayNeed"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "id": {
             "format": "uuid",
             "title": "Id",
@@ -7967,18 +8018,6 @@
             "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Requested Liability Amount",
             "type": "string"
-          },
-          "reserved_liability_amount": {
-            "anyOf": [
-              {
-                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Reserved Liability Amount"
           },
           "review_reason": {
             "anyOf": [
@@ -8036,8 +8075,7 @@
           "created_at",
           "reviewed_by_user_id",
           "impact_preview",
-          "requested_liability_amount",
-          "reserved_liability_amount"
+          "requested_liability_amount"
         ],
         "title": "CampaignChangeRead",
         "type": "object"
@@ -12490,6 +12528,19 @@
             "title": "Driver Profile Id",
             "type": "string"
           },
+          "ends_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the job ends, never after its campaign. Null for an offer",
+            "title": "Ends At"
+          },
           "events": {
             "anyOf": [
               {
@@ -12603,6 +12654,22 @@
               }
             ],
             "title": "Status"
+          },
+          "stop_option": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DriverStopOption"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "stopped": {
+            "default": false,
+            "description": "The driver chose the earlier date",
+            "title": "Stopped",
+            "type": "boolean"
           },
           "updated_at": {
             "format": "date-time",
@@ -13682,6 +13749,29 @@
         "title": "DriverInstallationEvidenceRead",
         "type": "object"
       },
+      "DriverJobStop": {
+        "additionalProperties": false,
+        "description": "The date as the driver was shown it, so a changed one is refused.",
+        "properties": {
+          "stops_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stops At"
+          }
+        },
+        "required": [
+          "stops_at"
+        ],
+        "title": "DriverJobStop",
+        "type": "object"
+      },
       "DriverKycSubmissionCreate": {
         "additionalProperties": false,
         "properties": {
@@ -14099,6 +14189,33 @@
           "done_on"
         ],
         "title": "DriverPaintingRecord",
+        "type": "object"
+      },
+      "DriverPayNeed": {
+        "description": "What a later end needs of the campaign's driver pay limit: how much it lacks after\nwhat is spare, the limit today, and the new total that covers it.",
+        "properties": {
+          "limit_amount": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Limit Amount",
+            "type": "string"
+          },
+          "limit_needed_amount": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Limit Needed Amount",
+            "type": "string"
+          },
+          "short_amount": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Short Amount",
+            "type": "string"
+          }
+        },
+        "required": [
+          "short_amount",
+          "limit_amount",
+          "limit_needed_amount"
+        ],
+        "title": "DriverPayNeed",
         "type": "object"
       },
       "DriverPaymentRead": {
@@ -14624,6 +14741,36 @@
           "message"
         ],
         "title": "DriverPublicCommandResponse",
+        "type": "object"
+      },
+      "DriverStopOption": {
+        "description": "The earlier date a driver can still choose after their campaign was extended.",
+        "properties": {
+          "stops_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null when that date passed: the job ends now",
+            "title": "Stops At"
+          },
+          "until": {
+            "description": "The last moment to choose it",
+            "format": "date-time",
+            "title": "Until",
+            "type": "string"
+          }
+        },
+        "required": [
+          "stops_at",
+          "until"
+        ],
+        "title": "DriverStopOption",
         "type": "object"
       },
       "DriverTripAnalyticsSummary": {
@@ -19304,6 +19451,10 @@
           "assignment_offered",
           "assignment_accepted",
           "design_changing",
+          "job_end_changed",
+          "job_campaign_cancelled",
+          "job_stopped",
+          "jobs_not_carried_on",
           "campaign_approved",
           "campaign_rejected",
           "creative_approved",
@@ -41853,6 +42004,64 @@
         "summary": "Driver Submit Evidence",
         "tags": [
           "Installation evidence"
+        ]
+      }
+    },
+    "/api/v1/driver/campaign-assignments/{assignment_id}/stop": {
+      "post": {
+        "operationId": "driver_stop_campaign_assignment_api_v1_driver_campaign_assignments__assignment_id__stop_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "assignment_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Assignment Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DriverJobStop"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DriverCampaignAssignmentRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request validation failed"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "End an extended job on the driver's earlier date",
+        "tags": [
+          "Campaign Assignments"
         ]
       }
     },

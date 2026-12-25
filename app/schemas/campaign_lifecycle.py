@@ -22,10 +22,11 @@ class CampaignLifecycleReadMixin:
 class AssignmentLifecycleReadMixin:
     if TYPE_CHECKING:
         campaign: AssignmentCampaignSummary | None
+        ends_at: datetime | None
 
     @model_validator(mode="after")
     def derive_assignment_status(self):
-        end = self.campaign.end_at if self.campaign else None
+        end = self.ends_at or (self.campaign.end_at if self.campaign else None)
         end = end.replace(tzinfo=UTC) if end and end.tzinfo is None else end
         if self.status in {"offered", "accepted", "active"} and end and end <= datetime.now(UTC):
             self.status = "finished"
