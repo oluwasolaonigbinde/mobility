@@ -6,12 +6,12 @@
   },
   "critical": {
     "backend": {
-      "branch_covered": 7176,
-      "branch_percent": 87.1508,
-      "branch_total": 8234,
-      "line_covered": 33883,
-      "line_percent": 95.9423,
-      "line_total": 35316,
+      "branch_covered": 7220,
+      "branch_percent": 87.2191,
+      "branch_total": 8278,
+      "line_covered": 34139,
+      "line_percent": 95.9742,
+      "line_total": 35571,
       "paths": [
         "app/__init__.py",
         "app/adapters/banks.py",
@@ -286,6 +286,7 @@
         "app/services/finance_reads.py",
         "app/services/fitting.py",
         "app/services/fleet_changes.py",
+        "app/services/fleet_pay.py",
         "app/services/fleets.py",
         "app/services/fraud_assessments.py",
         "app/services/fraud_disputes.py",
@@ -348,12 +349,12 @@
       ]
     },
     "frontend": {
-      "branch_covered": 11123,
-      "branch_percent": 89.832,
-      "branch_total": 12382,
-      "line_covered": 10823,
-      "line_percent": 95.231,
-      "line_total": 11365,
+      "branch_covered": 11197,
+      "branch_percent": 89.8708,
+      "branch_total": 12459,
+      "line_covered": 10889,
+      "line_percent": 95.2668,
+      "line_total": 11430,
       "paths": [
         "frontend/src/app/.well-known/assetlinks.json/route.ts",
         "frontend/src/app/admin/administration/access.ts",
@@ -430,14 +431,14 @@
         "frontend/src/app/admin/drivers/[driverId]/page.tsx",
         "frontend/src/app/admin/drivers/actions.ts",
         "frontend/src/app/admin/drivers/fleet-owner-actions.ts",
+        "frontend/src/app/admin/drivers/fleet-status-dialogs.tsx",
+        "frontend/src/app/admin/drivers/fleets.tsx",
         "frontend/src/app/admin/drivers/loading.tsx",
         "frontend/src/app/admin/drivers/new/add-driver-form.tsx",
         "frontend/src/app/admin/drivers/new/page.tsx",
         "frontend/src/app/admin/drivers/page.tsx",
         "frontend/src/app/admin/drivers/phone-verification-actions.ts",
         "frontend/src/app/admin/drivers/record-phone-verification.tsx",
-        "frontend/src/app/admin/drivers/restore-fleet.tsx",
-        "frontend/src/app/admin/drivers/suspended-fleets.tsx",
         "frontend/src/app/admin/entity-reads.ts",
         "frontend/src/app/admin/error.tsx",
         "frontend/src/app/admin/finance/ledger.tsx",
@@ -718,6 +719,7 @@
         "frontend/src/components/staff/staff-rail.tsx",
         "frontend/src/components/staff/staff-shell.tsx",
         "frontend/src/components/staff/states.tsx",
+        "frontend/src/components/staff/to-fleet.tsx",
         "frontend/src/components/staff/toast.tsx",
         "frontend/src/components/staff/toolbar-more.tsx",
         "frontend/src/components/staff/transfer-trips.tsx",
@@ -882,14 +884,14 @@
       ]
     }
   },
-  "eligible_inventory_sha256": "c8bd03fd8aafa8355f41cbe47e6528ee558eaf02e3284a2d53d5e753a7b854ad",
+  "eligible_inventory_sha256": "f74c28f7505540317f29923b756131ac7678f487e06ad71decb032ee20e4c413",
   "global": {
-    "branch_covered": 18299,
-    "branch_percent": 88.7612,
-    "branch_total": 20616,
-    "line_covered": 44706,
-    "line_percent": 95.7692,
-    "line_total": 46681
+    "branch_covered": 18417,
+    "branch_percent": 88.8123,
+    "branch_total": 20737,
+    "line_covered": 45028,
+    "line_percent": 95.8022,
+    "line_total": 47001
   },
   "policy_sha256": "fe26f8d8e767f1bff9922109557a012e4b694a363478b6cd8ad5e880755aaa7c",
   "refresh": {
@@ -901,11 +903,12 @@
         "app/schemas/fleets.py",
         "app/services/company_registrations.py",
         "app/services/fleet_changes.py",
+        "app/services/fleet_pay.py",
         "app/services/fleets.py",
         "frontend/src/app/admin/drivers/[driverId]/fleet-panel.tsx",
         "frontend/src/app/admin/drivers/fleet-owner-actions.ts",
-        "frontend/src/app/admin/drivers/restore-fleet.tsx",
-        "frontend/src/app/admin/drivers/suspended-fleets.tsx",
+        "frontend/src/app/admin/drivers/fleet-status-dialogs.tsx",
+        "frontend/src/app/admin/drivers/fleets.tsx",
         "frontend/src/app/api/apply/onboarding/leave-fleet/route.ts",
         "frontend/src/app/api/fleet/bank-account/name-check/route.ts",
         "frontend/src/app/apply/leave-fleet.tsx",
@@ -918,6 +921,7 @@
         "frontend/src/app/fleet/page.tsx",
         "frontend/src/app/fleet/read-fleet.ts",
         "frontend/src/app/register/fleet/page.tsx",
+        "frontend/src/components/staff/to-fleet.tsx",
         "frontend/src/lib/fleet/agreement.ts",
         "frontend/src/lib/fleet/views.ts",
         "frontend/src/lib/staff/fleets.ts",
@@ -929,9 +933,9 @@
       ]
     },
     "previous_baseline_sha256": "68fb440b3a1bd95b0aebb25362a5fcebebfca5afd7234e814f1adbb9b6b03ad3",
-    "reason": "REQ-409: fleet accounts, joining and their drivers"
+    "reason": "REQ-409: fleet accounts and paying the fleets"
   },
   "source_parent_sha": "ad31fc10a886ff8a7cd2323c4f93331606b6a912",
-  "source_sha256": "50c8c612133d6bf1ed98c0f4a1fe48ce84c5286cac27b12c4c8fac07bc96fc16",
+  "source_sha256": "22a9edc30c36b79de81ae6104eecbdc8c8576786a983f90460cd5706df6843c0",
   "version": 3
 }
