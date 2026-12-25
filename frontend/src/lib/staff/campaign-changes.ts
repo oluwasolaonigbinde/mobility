@@ -4,20 +4,28 @@ import { formatDayTime, formatMoney } from "@/lib/format";
 
 type Change = components["schemas"]["CampaignChangeRead"];
 
-/** The server's own figures: what the limit lacks after what is spare, and the total to enter. */
+const minus = (a: string, b: string | number) => Math.round((Number(a) - Number(b)) * 100) / 100;
+
+/**
+ * What the change lacks after what is spare: how far the limit must rise, with the total to
+ * enter, and the part of today's limit that no longer has money behind it.
+ */
 export function driverPayNeeded(
   need: NonNullable<Change["driver_pay"]>,
   currency?: string,
 ): string {
-  const [short, limit, needed] = [
-    need.short_amount,
-    need.limit_amount,
-    need.limit_needed_amount,
-  ].map((amount) => formatMoney(amount, currency));
   if (Number(need.short_amount) === 0) return "None: the driver pay limit covers it";
-  // The limit is high enough, but the money approved behind it no longer is.
-  if (limit === needed) return `${short} more funding behind the ${limit} driver pay limit`;
-  return `${short} more driver pay limit: it is ${limit}, the new total is ${needed}`;
+  const money = (amount: string | number) => formatMoney(amount, currency);
+  const limit = money(need.limit_amount);
+  const rise = minus(need.limit_needed_amount, need.limit_amount);
+  const unfunded = minus(need.short_amount, rise);
+  return [
+    rise > 0 &&
+      `${money(rise)} more driver pay limit: it is ${limit}, the new total is ${money(need.limit_needed_amount)}`,
+    unfunded > 0 && `${money(unfunded)} more funding behind the ${limit} driver pay limit`,
+  ]
+    .filter(Boolean)
+    .join("; and ");
 }
 
 /** "before Mon 11 Jan, 00:00": a change still waiting then can never apply. */

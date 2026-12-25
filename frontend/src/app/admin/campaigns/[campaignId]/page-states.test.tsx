@@ -542,6 +542,21 @@ it("says a change its campaign ended before was not applied, with nothing to dec
   expect(change.queryByRole("button")).toBeNull();
 });
 
+it("says a change the campaign overtook can no longer be applied, and only rejects it", async () => {
+  setup(["campaigns.operate"]);
+  routes["/api/v1/admin/campaign-change-requests/pending"] = {
+    items: [{ id: "ch1", campaign_id: id, status: "pending_funding", out_of_date: true }],
+    total: 1,
+  };
+  await page({ tab: "changes" });
+  const change = within(screen.getByRole("region", { name: "Change request" }));
+  expect(change.getByText("Out of date")).toBeVisible();
+  expect(change.getByText(/it can no longer be applied/)).toBeVisible();
+  expect(change.queryByText(/funding must be approved/)).toBeNull();
+  expect(change.getByRole("button", { name: "Reject change" })).toBeVisible();
+  expect(change.queryByRole("button", { name: "Apply now funding is in" })).toBeNull();
+});
+
 it("shows changes without decisions to staff who cannot operate campaigns", async () => {
   setup();
   routes["/api/v1/admin/campaign-change-requests/pending"] = {

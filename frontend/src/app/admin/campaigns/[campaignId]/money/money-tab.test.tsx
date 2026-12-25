@@ -313,6 +313,29 @@ describe("Money tab: the next step", () => {
     expect(section("Funding").getByText("Pay in advance")).toBeVisible();
   });
 
+  it("asks no money for a change that can no longer be applied, and passes over it", async () => {
+    const outdated = { id: "ch-1", out_of_date: true, driver_pay: null };
+    const next = {
+      id: "ch-2",
+      campaign_end_at: "2027-01-10T23:00:00Z",
+      driver_pay: {
+        short_amount: "20000.00",
+        limit_amount: "100000.00",
+        limit_needed_amount: "120000.00",
+      },
+    };
+    const commercialOver = { revisions: [quote], terms, invoices: [invoice()] };
+    replies["/campaign-change-requests/pending"] = () => ({ items: [outdated], total: 1 });
+    await open({ commercialOver });
+    expect(screen.getByText(/A waiting change can no longer be applied/)).toBeVisible();
+    expect(screen.queryByText(/A change needs/)).toBeNull();
+    cleanup();
+    replies["/campaign-change-requests/pending"] = () => ({ items: [outdated, next], total: 2 });
+    await open({ commercialOver });
+    expect(screen.getByText(/A change needs ₦20,000.00/)).toBeVisible();
+    expect(screen.queryByText(/can no longer be applied/)).toBeNull();
+  });
+
   it("asks company credit for its amount and due day, and offers a top-up any time", async () => {
     replies["/money-queues"] = () => ({ items: [], total: 0 });
     const credit = { ...terms, payment_class: "approved_corporate_credit" };

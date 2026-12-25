@@ -364,12 +364,12 @@ describe("Jobs page (web page.test.tsx)", () => {
       }),
     ]);
     await renderJobs();
-    expect(await screen.findByText("Finished 3 Oct 2026 · Car ABC-123")).toBeTruthy();
+    expect(await screen.findByText("Finished 3 Oct 2026, 10:00 · Car ABC-123")).toBeTruthy();
     expect(screen.queryByText("Finished", { exact: true })).toBeNull();
     expect(screen.queryByText(/Dec 2026/)).toBeNull();
     expect(screen.getByText("Past jobs")).toBeTruthy();
     await fireEvent.press(screen.getByText("Finished on its end date"));
-    expect(screen.getByText("Started 2 Oct 2026 – Finished 3 Oct 2026.")).toBeTruthy();
+    expect(screen.getByText("Started 2 Oct 2026 – Finished 3 Oct 2026, 10:00.")).toBeTruthy();
   });
 
   it("shows an unended past job's chip and when it began", async () => {

@@ -52,7 +52,7 @@ export function JobExtension({ view }: { view: JobExtensionView | null }) {
               startTransition(async () => {
                 const result = await stopJobAction(view.jobId, stop.stopsAt);
                 if (result.error) setError(result.error);
-                else setStopped(true);
+                else setStopped(stop.stopsAt === null);
               });
             }}
             returnFocusRef={triggerRef}

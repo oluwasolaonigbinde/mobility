@@ -188,6 +188,23 @@ it("says the job has ended once Stop now leaves none on Home", async () => {
   expect(screen.queryByRole("button", { name: "Stop now" })).toBeNull();
 });
 
+it("doesn't say the job has ended when it stops on a later date and can't be read", async () => {
+  const extension = {
+    jobId: "00000000-0000-4000-8000-000000000001",
+    message: "This campaign now runs to 28 February, so your job does too.",
+    stop: { label: "Stop on 31 January", until: "", confirm: "Your job will end on 31 January.", stopsAt: "2027-01-31T17:00:00Z" },
+  };
+  journey.mockResolvedValue({ ...ready, extension });
+  api.POST.mockResolvedValue({ data: {} });
+  await open();
+  await fireEvent.press(screen.getByRole("button", { name: "Stop on 31 January" }));
+  journey.mockResolvedValue({ ...ready, extension: null });
+  await fireEvent.press(screen.getAllByRole("button", { name: "Stop on 31 January" }).at(-1)!);
+  await waitFor(() => expect(screen.queryByText(/This campaign now runs to/)).toBeNull());
+  expect(api.POST).toHaveBeenCalledTimes(1);
+  expect(screen.queryByText(/Your job has ended/)).toBeNull();
+});
+
 it("welcomes a waiting driver with only confirmed completed steps", async () => {
   const waiting = (personPayee: string) => ({
     ...ready,

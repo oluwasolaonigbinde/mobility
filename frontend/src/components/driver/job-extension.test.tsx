@@ -60,6 +60,18 @@ it("says the job has ended once a stop leaves nothing on the page", async () => 
   );
 });
 
+it("doesn't say the job has ended when it stops on a later date and can't be read", async () => {
+  const user = userEvent.setup();
+  const { container, rerender } = render(<JobExtension view={view} />);
+  await user.click(screen.getByRole("button", { name: "Stop on 31 January" }));
+  await user.click(screen.getAllByRole("button", { name: "Stop on 31 January" }).at(-1)!);
+  await waitFor(() => expect(screen.getByRole("button")).toBeEnabled());
+  expect(mocks.stop).toHaveBeenCalledOnce();
+
+  rerender(<JobExtension view={null} />);
+  expect(container).toBeEmptyDOMElement();
+});
+
 it("shows nothing for a job that was never carried on", () => {
   const { container } = render(<JobExtension view={null} />);
   expect(container).toBeEmptyDOMElement();

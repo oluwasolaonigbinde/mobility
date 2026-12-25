@@ -81,6 +81,17 @@ def _digest(value: object) -> str:
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 
+def _is_open(campaign: Campaign, now: datetime) -> bool:
+    status = campaign_display_status(campaign.status, campaign.end_at, now=now)
+    return status in OPEN_CAMPAIGN_STATUSES
+
+
+def _out_of_date(request: CampaignChangeRequest, campaign: Campaign) -> bool:
+    """The campaign changed after the request, so it can never apply."""
+    before = request.impact_preview.get("before_sha256")
+    return before != _digest(campaign_change_snapshot(campaign))
+
+
 def _error(code: str, message: str, status_code: int = 409) -> AppError:
     return AppError(code, message, status_code=status_code)
 
@@ -314,8 +325,7 @@ async def _apply_if_funded(  # noqa: C901
     ensure_campaign_not_finished(campaign, now=now, action="changed")
     if campaign.status == CampaignStatus.CANCELLED.value:
         raise _error("CAMPAIGN_CANCELLED", "This campaign was cancelled")
-    before_digest = request.impact_preview.get("before_sha256")
-    if before_digest != _digest(campaign_change_snapshot(campaign)):
+    if _out_of_date(request, campaign):
         raise _error(
             "CAMPAIGN_CHANGE_STALE",
             "Campaign facts changed after this request was previewed",
@@ -459,8 +469,11 @@ async def apply_waiting_changes(
     oldest first (REQ-346 round 3 A5, D183). A change that is no longer right
     is rejected with the fixed reason through its savepoint and the next is
     tried; the first that is still right and does not fit stops the loop. The
-    funding itself always saves. Callers hold the terms, job and campaign locks
-    and have rechecked funding.approve; the original reviewer stays recorded."""
+    funding itself always saves. Changes a campaign's end left waiting stay as
+    they are. Callers hold the terms, job and campaign locks and have rechecked
+    funding.approve; the original reviewer stays recorded."""
+    if not _is_open(campaign, await database_clock(session)):
+        return [], []
     waiting = list(
         await session.scalars(
             select(CampaignChangeRequest)
@@ -752,8 +765,8 @@ UNDECIDED = (CampaignChangeStatus.PENDING_ADMIN.value, CampaignChangeStatus.PEND
 async def read_campaign_changes(
     session: AsyncSession, requests: Sequence[CampaignChangeRequest], *, driver_pay: bool = False
 ) -> list[CampaignChangeRead]:
-    """Each change with its campaign's name and dates, and whether that campaign ended while
-    the change still waited; for staff also the driver pay it lacks now."""
+    """Each change with its campaign's name and dates, and whether that campaign ended or
+    changed while it still waited; for staff also the driver pay it lacks now."""
     now = await database_clock(session)
     campaigns = {
         row.id: row
@@ -765,13 +778,12 @@ async def read_campaign_changes(
     for request in requests:
         campaign = campaigns[request.campaign_id]
         undecided = request.status in UNDECIDED
-        is_open = (
-            campaign_display_status(campaign.status, campaign.end_at, now=now)
-            in OPEN_CAMPAIGN_STATUSES
-        )
+        is_open = _is_open(campaign, now)
+        waiting = undecided and is_open
+        out_of_date = waiting and _out_of_date(request, campaign)
         need = (
             await _driver_pay_need(session, request=request, now=now)
-            if driver_pay and undecided and is_open
+            if driver_pay and waiting and not out_of_date
             else None
         )
         reads.append(
@@ -781,6 +793,7 @@ async def read_campaign_changes(
                     "campaign_start_at": campaign.start_at,
                     "campaign_end_at": campaign.end_at,
                     "campaign_ended_first": undecided and not is_open,
+                    "out_of_date": out_of_date,
                     "driver_pay": need,
                 }
             )

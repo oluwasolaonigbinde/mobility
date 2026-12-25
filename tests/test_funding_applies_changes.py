@@ -1,7 +1,7 @@
 """REQ-346 round 3 A5: recording funding applies the changes waiting for it,
 oldest first, each checked again as things are now: the liability is worked
 out from the jobs as they are (a job accepted after the request counts), a
-finished campaign's change is rejected, and a stale change is rejected
+finished campaign's change is left as it is, and a stale change is rejected
 without stopping a later one that fits."""
 
 import asyncio
@@ -230,7 +230,7 @@ def test_a_job_accepted_after_the_request_counts_when_funding_arrives(db_session
     assert world.change(change_id).status == "applied"
 
 
-def test_a_finished_campaigns_waiting_change_is_rejected_when_funded(db_sessionmaker, monkeypatch):
+def test_funding_leaves_a_finished_campaigns_waiting_change_alone(db_sessionmaker, monkeypatch):
     world = World(db_sessionmaker, "a5-finished")
     world.add_job()
     world.accept_terms()
@@ -242,10 +242,8 @@ def test_a_finished_campaigns_waiting_change_is_rejected_when_funded(db_sessionm
         return end_at + timedelta(hours=1)
 
     monkeypatch.setattr(campaign_changes, "database_clock", after_the_end)
-    assert world.fund("50000.00") == ([], [change_id])
-    rejected = world.change(change_id)
-    assert rejected.status == "rejected"
-    assert rejected.review_reason == FUNDING_STALE_REASON
+    assert world.fund("50000.00") == ([], [])
+    assert world.change(change_id).status == "pending_funding"
 
 
 def test_a_stale_unaffordable_change_is_rejected_and_a_later_one_that_fits_applies(

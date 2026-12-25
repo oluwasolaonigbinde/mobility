@@ -154,7 +154,7 @@ export async function MoneyTab({
         : undefined,
       attempt(() =>
         api.GET("/api/v1/admin/campaign-change-requests/pending", {
-          params: { query: { campaign_id: campaign.id, status: "pending_funding", limit: 1 } },
+          params: { query: { campaign_id: campaign.id, status: "pending_funding", limit: 25 } },
         }),
       ),
       commercial?.terms && !closed && can("funding.approve")
@@ -206,7 +206,14 @@ export async function MoneyTab({
     ? commercial.invoices.find((item) => item.id === invoiceId && item.status !== "draft")
     : undefined;
   const balance = invoice ? invoiceBalance(invoice) : undefined;
-  const waiting = change?.items[0];
+  // Funding tries them in this order and passes over any that can no longer apply.
+  const waiting = change?.items.find((item) => !item.out_of_date);
+  const outOfDate = !waiting && Boolean(change?.items.length);
+  const seeChange = (
+    <Link href={`/admin/campaigns/${campaign.id}?tab=changes`} className="staff-link">
+      See change
+    </Link>
+  );
   const terms = commercial.terms;
   const latest = commercial.revisions.at(-1);
   const credit = (terms?.payment_class ?? latest?.payment_class) === "approved_corporate_credit";
@@ -588,10 +595,12 @@ export async function MoneyTab({
               {Number(waiting.driver_pay?.short_amount)
                 ? `A change needs ${driverPayNeeded(waiting.driver_pay!, terms.currency)}. Approve it`
                 : "The driver pay limit now covers a waiting change. Operations must apply it"}{" "}
-              {changeDeadline(waiting)}, when the campaign ends.{" "}
-              <Link href={`/admin/campaigns/${campaign.id}?tab=changes`} className="staff-link">
-                See change
-              </Link>
+              {changeDeadline(waiting)}, when the campaign ends. {seeChange}
+            </p>
+          ) : outOfDate ? (
+            <p className="staff-note">
+              A waiting change can no longer be applied: the campaign changed after it was
+              requested. Operations must reject it. {seeChange}
             </p>
           ) : null}
           {authority ? (

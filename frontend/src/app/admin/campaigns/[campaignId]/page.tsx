@@ -1084,6 +1084,8 @@ async function ChangesTab({
               action={
                 change.campaign_ended_first ? (
                   <Chip>Not applied</Chip>
+                ) : change.out_of_date ? (
+                  <Chip>Out of date</Chip>
                 ) : funding ? (
                   <Chip tone="gold">Waiting for funding</Chip>
                 ) : undefined
@@ -1092,6 +1094,11 @@ async function ChangesTab({
               {change.campaign_ended_first ? (
                 <p className="staff-note">
                   The campaign ended before this change could be applied.
+                </p>
+              ) : change.out_of_date ? (
+                <p className="staff-note">
+                  The campaign changed after this request, so it can no longer be applied. Once it
+                  is rejected, the advertiser can send a new one.
                 </p>
               ) : funding ? (
                 <p className="staff-note">
@@ -1104,7 +1111,9 @@ async function ChangesTab({
                 <div className="flex flex-wrap justify-end gap-2 px-4 pb-4 sm:px-6">
                   {/* The server takes a rejection while the change waits for funding too. */}
                   {decide("reject", "Reject change")}
-                  {decide("approve", funding ? "Apply now funding is in" : "Approve change")}
+                  {change.out_of_date
+                    ? null
+                    : decide("approve", funding ? "Apply now funding is in" : "Approve change")}
                 </div>
               ) : null}
             </Panel>

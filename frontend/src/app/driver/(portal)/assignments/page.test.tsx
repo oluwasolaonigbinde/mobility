@@ -399,10 +399,12 @@ describe("DriverAssignmentsPage history availability", () => {
 
     const { container } = render(await DriverAssignmentsPage({}));
 
-    expect(container.querySelector("summary")).toHaveTextContent("Finished 3 Oct 2026");
+    expect(container.querySelector("summary")).toHaveTextContent("Finished 3 Oct 2026, 10:00");
     expect(screen.queryByText("Finished", { exact: true })).not.toBeInTheDocument();
     expect(container.querySelector("summary")).not.toHaveTextContent("Dec 2026");
-    expect(screen.getByText("Started 2 Oct 2026 – Finished 3 Oct 2026.")).toBeInTheDocument();
+    expect(
+      screen.getByText("Started 2 Oct 2026 – Finished 3 Oct 2026, 10:00."),
+    ).toBeInTheDocument();
   });
 
   it("tells a driver their job was carried on, and what an offer says about extensions", async () => {
