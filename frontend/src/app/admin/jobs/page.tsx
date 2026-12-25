@@ -8,7 +8,7 @@ import { Pagination } from "@/components/ui/pagination";
 import { adminValueFailure } from "@/lib/api/admin-read";
 import { createApiClient } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
-import { jobBlocker } from "@/lib/assignments/start-message";
+import { fittingLine, jobBlocker } from "@/lib/assignments/start-message";
 import { getSessionToken } from "@/lib/auth/session";
 import { requireStaff } from "@/lib/staff/access";
 import { countFigure, shortDay, waitingFor } from "@/lib/staff/format";
@@ -22,7 +22,7 @@ type Job = components["schemas"]["CampaignAssignmentRead"];
 type Readiness = components["schemas"]["AssignmentReadinessRead"];
 type ListQuery = {
   scope?: "current" | "open_offers" | "running";
-  attention?: "jobs_to_start" | "inactive_car" | "car_approval_expired";
+  attention?: "jobs_to_fit" | "jobs_to_start" | "inactive_car" | "car_approval_expired";
 };
 
 const PAGE = 25;
@@ -33,6 +33,12 @@ const LISTS = {
     label: "Offer sent",
     query: { scope: "open_offers" },
     empty: "No offers waiting for an answer.",
+    counted: true,
+  },
+  to_fit: {
+    label: "To fit",
+    query: { attention: "jobs_to_fit" },
+    empty: "No jobs are waiting to be fitted.",
     counted: true,
   },
   to_start: {
@@ -75,6 +81,14 @@ function rowState(job: Job, list: List, readiness: Readiness | undefined, now: D
       tone: "red",
       line: ended ? `Ended ${ended}` : undefined,
       action: "remove",
+    };
+  }
+  if (job.fitting) {
+    const { late } = job.fitting;
+    return {
+      chip: late ? "Late" : "To fit",
+      tone: late ? "red" : "gold",
+      line: fittingLine(job.fitting),
     };
   }
   const flag = job.activity_flags?.find(
@@ -156,7 +170,7 @@ export default async function JobsPage({
   const readiness = new Map(
     await Promise.all(
       (page?.items ?? [])
-        .filter((job) => job.status === "accepted")
+        .filter((job) => job.status === "accepted" && !job.fitting)
         .map(async (job) => {
           const ready =
             job.readiness ??

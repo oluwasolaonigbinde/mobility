@@ -87,6 +87,7 @@ beforeEach(() => {
   lists = {
     current: { items: [offer, blocked, base], total: 3 },
     open_offers: { items: [offer], total: 26 },
+    jobs_to_fit: { items: [], total: 4 },
     jobs_to_start: { items: [blocked, ready], total: 2 },
     running: { items: [base, quiet], total: 2 },
     inactive_car: { items: [quiet], total: 3 },
@@ -133,7 +134,7 @@ it("says what a job is and lists current jobs by default", async () => {
   expect(screen.getByRole("searchbox", { name: "Driver, plate or campaign" })).toHaveValue("");
 });
 
-it("offers six Status choices, counting the four that today's figures count", async () => {
+it("offers seven Status choices, counting the five that today's figures count", async () => {
   await page({ status: "not_driving", q: "KJA" });
   const select = screen.getByRole("combobox", { name: "Status" });
   expect(
@@ -143,6 +144,7 @@ it("offers six Status choices, counting the four that today's figures count", as
   ).toEqual([
     ["", "All current"],
     ["offer_sent", "Offer sent (26)"],
+    ["to_fit", "To fit (4)"],
     ["to_start", "Ready to start (2)"],
     ["running", "Running"],
     ["not_driving", "Not driving 7+ days (3)"],
@@ -167,6 +169,7 @@ it("offers six Status choices, counting the four that today's figures count", as
 
 it.each([
   ["offer_sent", { scope: "open_offers" }],
+  ["to_fit", { attention: "jobs_to_fit" }],
   ["to_start", { attention: "jobs_to_start" }],
   ["running", { scope: "running" }],
   ["not_driving", { attention: "inactive_car" }],
@@ -176,6 +179,40 @@ it.each([
   expect(mocks.get).toHaveBeenCalledWith(LIST, {
     params: { query: { ...query, limit: 25, offset: 25 } },
   });
+});
+
+it("says when each job must be fitted, what holds it up, and which are late", async () => {
+  const waiting = {
+    ...base,
+    status: "accepted",
+    fitting: { fit_by: "2026-12-28T13:05:00Z", late: false, block: null },
+  };
+  lists.jobs_to_fit = {
+    items: [
+      { ...waiting, id: "f1", fitting: { ...waiting.fitting, late: true, block: "payment" } },
+      { ...waiting, id: "f2", fitting: { ...waiting.fitting, block: "cancellation_window" } },
+      { ...waiting, id: "f3", fitting: { ...waiting.fitting, block: "credit" } },
+      { ...waiting, id: "f4", fitting: { ...waiting.fitting, block: "not_started" } },
+      { ...waiting, id: "f6", fitting: { ...waiting.fitting, block: "photos_rejected" } },
+      { ...waiting, id: "f7" },
+      // Its photos arrived while the page was being read.
+      { ...waiting, id: "f5", fitting: null },
+    ],
+    total: 7,
+  };
+  await page({ status: "to_fit" });
+  expect(screen.getByRole("option", { name: "To fit (7)" })).toBeVisible();
+  expect(rows().map((row) => cells(row)[3]!.textContent)).toEqual([
+    "LateFit by Mon 28 Dec, 14:05 · Waiting for payment or funding approval",
+    "To fitFit by Mon 28 Dec, 14:05 · Waiting for the 24-hour cancellation window",
+    "To fitFit by Mon 28 Dec, 14:05 · Waiting for company credit approval",
+    "To fitFit by Mon 28 Dec, 14:05 · Production not started",
+    "To fitFit by Mon 28 Dec, 14:05 · Photos not approved, waiting for new ones",
+    "To fitFit by Mon 28 Dec, 14:05",
+    "AcceptedCampaign paused",
+  ]);
+  // Whether it can start is not asked while it still has to be fitted.
+  expect(mocks.get.mock.calls.filter(([path]) => path === READINESS)).toHaveLength(1);
 });
 
 it("reuses the chosen list for its own count", async () => {

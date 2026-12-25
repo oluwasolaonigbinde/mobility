@@ -23,6 +23,7 @@ from app.core.errors import AppError
 from app.core.staff_access import StaffDepartment
 from app.main import create_app
 from app.models.audit import AuditEvent
+from app.models.billing import CampaignFinancialAuthorization, CampaignLiabilityReservation
 from app.models.campaign import Campaign, CampaignCreative
 from app.models.campaign_assignment import CampaignAssignment
 from app.models.campaign_cancellation import CampaignCancellation
@@ -61,6 +62,7 @@ from app.seeds.renewals import ensure_demo_renewals
 from app.seeds.rich import F7_DRIVER_PASSWORDS, F7_SEED_VERSION
 from app.services.disclosure import after_day as report_after_day
 from app.services.disclosure import midnight as report_midnight
+from app.services.payout_eligibility import lagos_weeks
 from app.services.trip_evidence import (
     batch_payload_hash,
     manifest_root,
@@ -710,7 +712,10 @@ def test_demo_seed_summary_is_human_readable(capsys: pytest.CaptureFixture[str])
             AppError("DEMO_SEED_NOT_CONFIRMED", "Explicit confirmation is required"),
             "DEMO_SEED_NOT_CONFIRMED: Explicit confirmation is required",
         ),
-        (RuntimeError("database unavailable"), "DEMO_SEED_FAILED: database unavailable"),
+        (
+            RuntimeError("database unavailable"),
+            "DEMO_SEED_FAILED: RuntimeError: database unavailable",
+        ),
     ],
 )
 def test_demo_seed_command_reports_failures(
@@ -815,6 +820,46 @@ def seed_demo_graph(
         return graph
 
     return asyncio.run(seed())
+
+
+def campaigns_short_of_pay_on_some_weekday(
+    sessionmaker: async_sessionmaker[AsyncSession],
+) -> list[str]:
+    """Demo campaigns whose jobs would need more than their budget if the same dates
+    fell on other weekdays: a campaign that starts on a Sunday touches one pay week more."""
+
+    async def fetch() -> list[str]:
+        async with sessionmaker() as session:
+            rows = await session.execute(
+                select(
+                    Campaign,
+                    CampaignFinancialAuthorization.max_driver_liability,
+                    func.sum(CampaignLiabilityReservation.weekly_amount),
+                )
+                .join(
+                    CampaignLiabilityReservation,
+                    CampaignLiabilityReservation.campaign_id == Campaign.id,
+                )
+                .join(
+                    CampaignFinancialAuthorization,
+                    CampaignFinancialAuthorization.id
+                    == CampaignLiabilityReservation.authorization_id,
+                )
+                .group_by(Campaign.id, CampaignFinancialAuthorization.id)
+            )
+            short, checked = [], 0
+            for campaign, limit, a_week in rows.tuples():
+                checked += 1
+                weeks = max(
+                    len(lagos_weeks(campaign.start_at + shift, campaign.end_at + shift))
+                    for shift in (timedelta(days=day) for day in range(7))
+                )
+                if a_week * weeks > limit:
+                    short.append(f"{campaign.name}: {a_week * weeks} for {limit}")
+            assert checked
+            return short
+
+    return asyncio.run(fetch())
 
 
 def fetch_seed_counts(sessionmaker: async_sessionmaker[AsyncSession]) -> dict[str, int]:
@@ -2480,6 +2525,7 @@ def test_demo_seed_is_idempotent_with_postgis(
     assert 10 <= second_rich["fraud_flags_excluding_replay"] <= 20
     assert fetch_lifecycle_violation_count(postgis_db_sessionmaker) == 0
     assert fetch_drivers_with_several_live_assignments(postgis_db_sessionmaker) == []
+    assert campaigns_short_of_pay_on_some_weekday(postgis_db_sessionmaker) == []
     assert fetch_zero_amount_ledger_count(postgis_db_sessionmaker) == 0
     staff_audit_rows, staff_rows_without_departments = fetch_staff_audit_departments(
         postgis_db_sessionmaker

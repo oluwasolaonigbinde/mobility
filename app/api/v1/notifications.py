@@ -2,6 +2,7 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Query
+from sqlalchemy import select
 
 from app.api.v1.dependencies import (
     AdvertiserUserDependency,
@@ -9,8 +10,9 @@ from app.api.v1.dependencies import (
     SessionDependency,
 )
 from app.core.staff_access import StaffDepartment
+from app.models.driver import DriverProfile
 from app.models.notification import Notification, NotificationType
-from app.models.user import UserRole
+from app.models.user import User, UserRole
 from app.schemas.notifications import (
     AdvertiserNotificationPreferenceRead,
     AdvertiserNotificationPreferenceUpdate,
@@ -132,6 +134,10 @@ def notification_feed_response(
         NotificationType.ASSIGNMENT_INACTIVE.value: (
             "No trips for 7 days",
             "No verified trips were recorded for this job for 7 days. Follow up with the driver.",
+        ),
+        NotificationType.DRIVER_PAINTING_EARNED.value: (
+            "Free car painting earned",
+            "Arrange it, then record it on the driver's page once it is done.",
         ),
         NotificationType.PAYOUT_AUTOMATIC_ALERT.value: (
             "Automatic payout needs attention",
@@ -285,6 +291,17 @@ async def current_feed_item(session, notice, user) -> NotificationFeedItemRead:
                 ALERT_VIEW_BY_DEPARTMENT[StaffDepartment.SUPER_ADMIN.value],
             )
             return item.model_copy(update={"action_url": view})
+        elif notice.type_key == NotificationType.DRIVER_PAINTING_EARNED:
+            driver = notice.payload["driver_profile_id"]
+            name = await session.scalar(
+                select(User.full_name)
+                .join(DriverProfile, DriverProfile.user_id == User.id)
+                .where(DriverProfile.id == UUID(driver))
+            )
+            title = f"{name} · {item.title}" if name else item.title
+            return item.model_copy(
+                update={"title": title, "action_url": f"/admin/drivers/{driver}"}
+            )
         elif notice.type_key in {
             NotificationType.PAYOUT_AUTOMATIC_PAUSED,
             NotificationType.PAYOUT_AUTOMATIC_RESUMED,

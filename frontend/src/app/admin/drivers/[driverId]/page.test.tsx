@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   driver: vi.fn(),
   notFound: vi.fn(),
   reveal: vi.fn(),
+  paint: vi.fn(),
 }));
 vi.mock("@/lib/api/client", () => ({ createApiClient: () => ({ GET: mocks.get }) }));
 vi.mock("@/lib/auth/session", () => ({ getSessionToken: async () => "token" }));
@@ -35,6 +36,7 @@ vi.mock("../actions", () => ({
   revealBankAction: mocks.reveal,
   driverStatusAction: vi.fn(),
   resendSetupLinkAction: vi.fn(),
+  paintingDoneAction: mocks.paint,
 }));
 vi.mock("../phone-verification-actions", () => ({ phoneCheckAction: vi.fn() }));
 
@@ -56,6 +58,7 @@ const driver = {
   application_id: null,
   account_setup: null,
   work_blocks: [] as string[],
+  painting: { campaigns: 7, needed: 12, painted: 0, due_milestone: null as number | null },
   current_job: {
     assignment_id: "job-1",
     campaign_id: "c1",
@@ -153,6 +156,48 @@ it("shows a driver who needs renewal with the reason and their accepted job, and
   fireEvent.click(screen.getByRole("button", { name: /More/ }));
   expect(screen.queryByRole("menuitem", { name: "Offer a job" })).toBeNull();
   expect(screen.getByRole("menuitem", { name: "Suspend driver" })).toBeVisible();
+});
+
+it("shows the campaigns counted towards a free car painting, and no action before one is earned", async () => {
+  setup(["drivers.manage"]);
+  await page();
+  const details = within(screen.getByRole("region", { name: "Details" }));
+  expect(details.getByText("Completed campaigns").nextElementSibling).toHaveTextContent(
+    /^7 of 12 for a free car painting$/,
+  );
+  // Two actions are named buttons, with no More menu for a third to hide in.
+  expect(screen.getByRole("button", { name: "Edit details" })).toBeVisible();
+  expect(screen.queryByRole("button", { name: /More|Painting done/ })).toBeNull();
+});
+
+it("records the milestone staff were shown, with the date the painting was done", async () => {
+  setup(["drivers.manage"]);
+  mocks.paint.mockResolvedValue({ done: "Free car painting recorded for Ada Obi" });
+  mocks.driver.mockResolvedValue({
+    data: { ...driver, painting: { campaigns: 14, needed: 12, painted: 1, due_milestone: 24 } },
+  });
+  await page();
+  const details = within(screen.getByRole("region", { name: "Details" }));
+  expect(details.getByText("Completed campaigns").nextElementSibling).toHaveTextContent(
+    "14 of 12 for the next free car painting (1 done)Free car painting earned",
+  );
+  fireEvent.click(screen.getByRole("button", { name: /More/ }));
+  fireEvent.click(screen.getByRole("menuitem", { name: "Painting done" }));
+  const dialog = within(
+    screen.getByRole("dialog", { name: "Record Ada Obi's free car painting?" }),
+  );
+  expect(dialog.getByText("Earned by completing 24 campaigns.")).toBeVisible();
+  const date = dialog.getByLabelText<HTMLInputElement>("Date done");
+  expect(date.value).toBe(date.max);
+  fireEvent.change(date, { target: { value: "2026-12-01" } });
+  fireEvent.click(dialog.getByRole("button", { name: "Record painting" }));
+  await waitFor(() => expect(mocks.paint).toHaveBeenCalled());
+  expect(Object.fromEntries(mocks.paint.mock.calls[0]![0] as FormData)).toEqual({
+    driver_id: id,
+    milestone: "24",
+    done_on: "2026-12-01",
+    name: "Ada Obi",
+  });
 });
 
 it("asks only for cars that can work now when offering a job (D221)", async () => {

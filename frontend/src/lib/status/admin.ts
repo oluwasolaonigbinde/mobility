@@ -226,6 +226,7 @@ const otherActions: Record<string, string> = {
   "admin.campaign_creative.rejected": "Artwork needs changes",
   "admin.complaint.replied": "Staff replied to a message",
   "admin.complaint.updated": "Message status updated",
+  "admin.driver_painting.recorded": "Free car painting recorded",
   "admin.driver_account_setup.initiated": "Driver sign-in invitation sent",
   "admin.driver_application.created": "Driver added by staff",
   "driver_account_setup.sent_on_approval": "Setup link sent on approval",

@@ -38,6 +38,7 @@ vi.mock("../actions", () => ({
   revealBankAction: vi.fn(),
   driverStatusAction: vi.fn(),
   resendSetupLinkAction: vi.fn(),
+  paintingDoneAction: vi.fn(),
 }));
 vi.mock("../phone-verification-actions", () => ({ phoneCheckAction: vi.fn() }));
 vi.mock("../../payouts/actions", () => ({
@@ -64,6 +65,7 @@ const base = {
   application_id: null,
   account_setup: null,
   work_blocks: [],
+  painting: { campaigns: 0, needed: 12, painted: 0, due_milestone: null },
   current_job: null,
 };
 

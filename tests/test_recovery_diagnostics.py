@@ -229,7 +229,8 @@ def test_exception_chain_has_safe_frames_without_sentry(mode, service, logging_s
         assert all(json.loads(line)["service"] == service for line in result.splitlines())
 
 
-@pytest.mark.parametrize("path", ["/q/scan-token", "/api/v1/qr/scan-token"])
+# Addresses the real QR route does not answer, so the failing route below is the one reached.
+@pytest.mark.parametrize("path", ["/q/scan-token", "/api/v1/qr/scan-token/broken"])
 def test_real_scan_failure_suppresses_api_uvicorn_and_telemetry(path, logging_state, monkeypatch):
     settings = Settings(environment="test", sentry_dsn="", log_format="json")
     app = create_app(settings)

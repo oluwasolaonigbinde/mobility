@@ -47,6 +47,7 @@ describe("workspace menus", () => {
   });
 
   it("sends each money count to the tab or filter that lists exactly it", () => {
+    expect(WORK_SOURCES.jobs_to_fit!.href).toBe("/admin/jobs?status=to_fit");
     expect(WORK_SOURCES.jobs_to_start!.href).toBe("/admin/jobs?status=to_start");
     expect(WORK_SOURCES.to_pay!.href).toBe("/admin/finance/payouts?tab=to-pay");
     // Problems lists failed payments, then other problems, on one page.

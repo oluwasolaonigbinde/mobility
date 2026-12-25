@@ -99,6 +99,10 @@ AUDITED = {
     ("POST", "/api/v1/admin/advertiser-organizations"): ("admin.advertiser_organization.created"),
     ("POST", "/api/v1/admin/drivers"): "admin.driver_application.created",
     ("PATCH", "/api/v1/admin/drivers/{driver_profile_id}"): "admin.driver_profile.updated",
+    (
+        "POST",
+        "/api/v1/admin/drivers/{driver_profile_id}/paintings",
+    ): "admin.driver_painting.recorded",
     ("POST", "/api/v1/admin/drivers/{user_id}/vehicles"): "admin.vehicle.created",
     ("PATCH", "/api/v1/admin/vehicles/{vehicle_id}"): "admin.vehicle.updated",
     ("POST", "/api/v1/admin/campaign-assignments"): "admin.campaign_assignment.created",

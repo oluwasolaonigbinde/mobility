@@ -53,6 +53,7 @@ describe("DriverProfilePage campaign authority", () => {
             email: "ada@example.com",
             onboarding_status: "active",
             work_blocks: [],
+            painting: { campaigns: 0, needed: 12, painted: 0, due_milestone: null },
           },
         };
       }
@@ -104,6 +105,7 @@ describe("DriverProfilePage campaign authority", () => {
             email: "ada@example.com",
             onboarding_status: "active",
             work_blocks: [],
+            painting: { campaigns: 13, needed: 12, painted: 0, due_milestone: 12 },
           },
         };
       }
@@ -122,12 +124,22 @@ describe("DriverProfilePage campaign authority", () => {
     expect(screen.getByText("205")).toBeInTheDocument();
     expect(screen.getByText("23")).toBeInTheDocument();
     expect(screen.getByText("Your cars · showing 1 of 23")).toBeInTheDocument();
+    expect(
+      screen.getByText("Completed campaigns: 13 of 12 for a free car painting"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("Free car painting earned. We'll contact you to arrange it."),
+    ).toBeInTheDocument();
   });
 
   it("keeps readiness on Home and shows plain account and car statuses", async () => {
     render(await DriverProfilePage());
 
     expect(screen.queryByText("Getting ready to drive")).not.toBeInTheDocument();
+    expect(
+      screen.getByText("Completed campaigns: 0 of 12 for a free car painting"),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/painting earned/)).not.toBeInTheDocument();
     expect(screen.queryByText("Car status unavailable")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Sign out" })).toBeInTheDocument();
     expect(screen.getByText("Active")).toBeInTheDocument();
@@ -148,6 +160,7 @@ describe("DriverProfilePage campaign authority", () => {
             email: "ada@example.com",
             onboarding_status: "active",
             work_blocks: ["licence_expired", "car_approval_expired"],
+            painting: { campaigns: 0, needed: 12, painted: 0, due_milestone: null },
           },
         };
       return ready?.(path, options);
@@ -200,6 +213,7 @@ describe("DriverProfilePage campaign authority", () => {
             email: "ada@example.com",
             onboarding_status: "active",
             work_blocks: ["documents_in_review"],
+            painting: { campaigns: 0, needed: 12, painted: 0, due_milestone: null },
           },
         };
       return ready?.(path, options);
@@ -222,6 +236,7 @@ describe("DriverProfilePage campaign authority", () => {
             email: "ada@example.com",
             onboarding_status: "active",
             work_blocks: ["documents_not_approved"],
+            painting: { campaigns: 0, needed: 12, painted: 0, due_milestone: null },
           },
         };
       return ready?.(path, options);

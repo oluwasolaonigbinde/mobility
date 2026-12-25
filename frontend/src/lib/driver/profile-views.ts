@@ -15,6 +15,24 @@ export const ACCOUNT_LABELS: Record<string, string> = {
   rejected: "Not approved",
 };
 
+type Painting = components["schemas"]["PaintingProgressRead"];
+
+/** "7 of 12 for a free car painting", or "1 of 12 for the next free car painting (1 done)":
+ * the staff driver record's words too. */
+export function paintingCount({ campaigns, needed, painted }: Painting): string {
+  return `${campaigns} of ${needed} for ${painted ? `the next free car painting (${painted} done)` : "a free car painting"}`;
+}
+
+export const PAINTING_EARNED = "Free car painting earned";
+
+/** The driver's own line, and what happens next once a painting is earned. */
+export function paintingLines(painting: Painting): string[] {
+  return [
+    `Completed campaigns: ${paintingCount(painting)}`,
+    ...(painting.due_milestone ? [`${PAINTING_EARNED}. We'll contact you to arrange it.`] : []),
+  ];
+}
+
 type Vehicle = components["schemas"]["VehicleRead"];
 
 /** Why a car can't work, on its Profile badge (D221). */

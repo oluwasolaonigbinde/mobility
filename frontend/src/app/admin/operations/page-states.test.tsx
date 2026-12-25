@@ -47,7 +47,7 @@ const offline = () => new ApiError(503, { code: "unavailable", message: "down" }
 
 beforeEach(() => {
   vi.spyOn(console, "warn").mockImplementation(() => undefined);
-  mocks.counts = { campaigns: 2, changes: 1, jobs_to_start: 0, tracking_alerts: 1 };
+  mocks.counts = { campaigns: 2, changes: 1, jobs_to_fit: 0, jobs_to_start: 0, tracking_alerts: 1 };
   mocks.routes = {
     "/api/v1/admin/operations-summary": {
       data: {
@@ -155,6 +155,7 @@ it("says there is nothing to do, keeps a chosen empty filter and hides jobs to c
   mocks.counts = {
     campaigns: 0,
     changes: 0,
+    jobs_to_fit: 0,
     jobs_to_start: 0,
     tracking_alerts: 0,
     cancellation_requests: 0,

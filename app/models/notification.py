@@ -52,6 +52,7 @@ class NotificationType(StrEnum):
     FRAUD_REVIEW_RESOLVED = "fraud_review_resolved"
     FRAUD_DISPUTE_REPLIED = "fraud_dispute_replied"
     ASSIGNMENT_INACTIVE = "assignment_inactive"
+    DRIVER_PAINTING_EARNED = "driver_painting_earned"
     PAYOUT_AUTOMATIC_ALERT = "payout_automatic_alert"
     PAYOUT_AUTOMATIC_PAUSED = "payout_automatic_paused"
     PAYOUT_AUTOMATIC_RESUMED = "payout_automatic_resumed"
