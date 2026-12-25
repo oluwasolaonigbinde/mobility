@@ -526,7 +526,7 @@ feature is missing, add a row.
   `blocked` and `rejected` count as failed; `otp` and `pending` do not (D203).
 - **Automatic payouts (D39(c), D40, D231).** A disabled system actor sends each
   driver one line per ended week, under a Pause control; a unique index on
-  driver and week enforces it, so a sweep can run again. A driver waits
+  driver and week enforces it, so sweeps can repeat. A driver waits
   while a trip of an ended week is open or unchecked, for 24 hours at most. A run
   stops if its preparer or approver loses Finance before it is sent. It takes
   only entries `app/services/automatic_payouts.py` proves safe; anything else
