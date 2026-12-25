@@ -518,8 +518,8 @@ feature is missing, add a row.
   reversal event moves a line from succeeded to failed.
 - **Locks for a line (D231).** Driver fraud lock, the line's trips in id order,
   then batch, line and intent, then driver money and entries. A path reads
-  which trips a line holds, locks them, reads again and starts over if a trip
-  appeared. No trip lock follows a batch lock.
+  the trips a line holds, locks them, reads again and starts over if one was
+  added. No trip lock follows a batch lock.
 - **Refused and unconfirmed payments (D184).** A refusal is not resent; it ends
   after the provider confirms no transfer exists. An hourly job checks
   payments still sending. Failure reasons are stored. Paystack `abandoned`,
