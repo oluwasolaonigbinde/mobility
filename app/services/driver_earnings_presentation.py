@@ -10,13 +10,22 @@ from sqlalchemy import or_, select
 from starlette import status
 
 from app.core.errors import AppError
-from app.models.disbursement import PayoutBatchLine, PayoutBatchLineStatus, PayoutLineEntry
+from app.models.disbursement import (
+    PayoutBatchLine,
+    PayoutBatchLineStatus,
+    PayoutLineEntry,
+    PayoutSubmissionIntent,
+)
 from app.models.payout import EarningsLedgerEntry, PayoutCalculation
 from app.models.trip import TripSession
 from app.models.trip_analytics import FraudFlag
 from app.schemas.payouts import DriverAreaDayRead, EarningsWorkDayRead
 from app.services.drivers import get_required_driver_profile_with_user_by_user_id
-from app.services.payout_balances import TripMoneyPosition, trip_money_positions
+from app.services.payout_balances import (
+    TripMoneyPosition,
+    may_be_at_the_bank,
+    trip_money_positions,
+)
 from app.services.payout_eligibility import FULL_WEEK_SECONDS, lagos_week_start
 from app.services.payout_operations import line_trip_parts, pay_weeks
 from app.services.payouts.breakdown import overpaid_deductions
@@ -29,13 +38,34 @@ def work_day_reads(days: dict[date, Decimal]) -> list[EarningsWorkDayRead]:
     return [EarningsWorkDayRead(day=day, amount=amount) for day, amount in days.items()]
 
 
+ACTIVE_HOLD_FLAG_STATUSES = ("open", "confirmed")
+
+
+async def _held_trips(session, entries) -> set[UUID]:
+    """The trips whose unpaid money a review holds."""
+    return set(
+        await session.scalars(
+            select(FraudFlag.trip_session_id).where(
+                FraudFlag.trip_session_id.in_({entry.trip_session_id for entry in entries}),
+                FraudFlag.status.in_(ACTIVE_HOLD_FLAG_STATUSES),
+            )
+        )
+    )
+
+
 async def enrich_driver_ledger(session, entries, responses):
     """Adds each entry's work days and how its latest payment stands."""
+    held_trips = await _held_trips(session, entries)
     lines: dict[UUID, list[PayoutBatchLine]] = {entry.id: [] for entry in entries}
-    for entry_id, line in (
+    at_the_bank: set[UUID] = set()
+    for entry_id, line, intent_state in (
         await session.execute(
-            select(PayoutLineEntry.ledger_entry_id, PayoutBatchLine)
+            select(PayoutLineEntry.ledger_entry_id, PayoutBatchLine, PayoutSubmissionIntent.state)
             .join(PayoutBatchLine, PayoutBatchLine.id == PayoutLineEntry.line_id)
+            .outerjoin(
+                PayoutSubmissionIntent,
+                PayoutSubmissionIntent.payout_batch_line_id == PayoutBatchLine.id,
+            )
             .where(
                 PayoutLineEntry.ledger_entry_id.in_(lines),
                 PayoutBatchLine.status != PayoutBatchLineStatus.VOID.value,
@@ -44,6 +74,8 @@ async def enrich_driver_ledger(session, entries, responses):
         )
     ).tuples():
         lines[entry_id].append(line)
+        if may_be_at_the_bank(line.status, intent_state):
+            at_the_bank.add(line.id)
     days = await worked_days(session, entries)
     for entry, response in zip(entries, responses, strict=True):
         response.work_days = work_day_reads(days[entry.id])
@@ -56,14 +88,18 @@ async def enrich_driver_ledger(session, entries, responses):
             ),
             default=None,
         )
-        response.being_sent = any(line.reservation_active for line in history)
+        # A held trip's payment is refused until the bank may have it.
+        response.being_sent = any(
+            line.reservation_active
+            and (line.id in at_the_bank or entry.trip_session_id not in held_trips)
+            for line in history
+        )
         response.payment_on_hold = bool(history) and (
             history[-1].status == PayoutBatchLineStatus.FAILED.value
         )
     return responses
 
 
-ACTIVE_HOLD_FLAG_STATUSES = ("open", "confirmed")
 LAGOS = ZoneInfo("Africa/Lagos")
 
 
@@ -127,13 +163,13 @@ def _paid_days(
     if paid >= position.earned_net:
         debt = _recovery_days(members, position)
         return {day: amount + debt.get(day, Decimal(0)) for day, amount in amounts.items()}
+    # Later pay on a paid trip: the settled entries are exactly the money that went out.
     settled = dict.fromkeys(amounts, Decimal(0))
     for entry, response in members:
         if entry.status == "paid" or entry.entry_type == "reversal":
             for allocation in response.work_days:
                 settled[allocation.day] += _entry_sign(entry) * allocation.amount
-    # Later pay on a paid trip: the settled entries are exactly the money that went out.
-    exact = sum(settled.values(), Decimal(0)) == paid
+    exact = sum(settled.values(), Decimal(0)) == paid and min(settled.values()) >= 0
     return settled if exact else _fill_days(amounts, paid)
 
 
@@ -169,9 +205,9 @@ def group_earnings_days(
 ) -> tuple[list[dict], dict[str, Decimal]]:
     """Each work day's pay, and how much of it stands where.
 
-    A day can hold money in several states, so each state carries its own amount. Money
-    in a transfer is being sent, whatever holds the rest. Headline held money counts
-    each trip's unpaid award once.
+    A day can hold money in several states, so each state carries its own amount. A held
+    trip's money is being sent only when the bank may have it. Headline held money
+    counts each trip's unpaid award once.
     """
     trips: dict[tuple[UUID | None, str], list] = {}
     for entry, response in zip(entries, responses, strict=True):
@@ -186,8 +222,8 @@ def group_earnings_days(
     for (trip_id, currency), members in trips.items():
         position = positions[(trip_id, currency)]
         outstanding = max(position.earned_net - position.settled, Decimal(0))
-        sending = min(position.reserved + position.in_flight, outstanding)
-        held = sending < outstanding and _held(members, position, held_trips)
+        held = outstanding > 0 and _held(members, position, held_trips)
+        sending = min(position.in_flight + (0 if held else position.reserved), outstanding)
         if held:
             held_amounts[currency] = held_amounts.get(currency, Decimal(0)) + (
                 outstanding - sending
@@ -290,14 +326,7 @@ async def driver_earnings_days(session, *, user_id: UUID, settings, respond) -> 
         )
     )
     responses = await enrich_driver_ledger(session, entries, [respond(entry) for entry in entries])
-    held_trips = set(
-        await session.scalars(
-            select(FraudFlag.trip_session_id).where(
-                FraudFlag.driver_profile_id == profile.id,
-                FraudFlag.status.in_(ACTIVE_HOLD_FLAG_STATUSES),
-            )
-        )
-    )
+    held_trips = await _held_trips(session, entries)
     positions = await trip_money_positions(session, entries)
     days, held_amounts = group_earnings_days(entries, responses, held_trips, positions)
     summary = await driver_earnings_summary(

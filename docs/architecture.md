@@ -511,10 +511,10 @@ feature is missing, add a row.
 - **Before and after a send (D204, D205, D231).** A line never attempted whose
   trip is flagged, loses pay or has a stale fraud check, or whose account was
   replaced, is voided with a stored reason; its entries are free and the next
-  run or Pay builds a new line. An attempted line is never taken apart, except
-  that one above what its trips are owed is voided once a lookup made 24 hours
-  or more after its last send still finds nothing. A failed line's pay is owed
-  again and waits for a person; there is no retry chain. Only an applied
+  run or Pay builds a new line. An attempted line is voided in two cases only:
+  the provider refused it (D184, below), or it is above what its trips are owed
+  and a lookup made 24 hours or more after its last send still finds nothing. A
+  failed line's pay is owed again and waits for a person; there is no retry chain. Only an applied
   reversal event moves a line from succeeded to failed.
 - **Locks for a line (D231).** Driver fraud lock, the line's trips in id order,
   then batch, line and intent, then driver money and entries. A path reads

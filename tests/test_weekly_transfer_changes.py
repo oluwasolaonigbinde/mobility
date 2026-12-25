@@ -7,6 +7,7 @@ from decimal import Decimal
 from uuid import uuid4
 
 import pytest
+from conftest import auth_headers
 from payout_correction_fixtures import create_order, seed_misposted_amount
 from payout_correction_fixtures import execute as execute_order
 from payout_fixtures import (
@@ -50,6 +51,7 @@ from app.models.disbursement import (
 from app.models.fraud_assessment import FraudAssessment
 from app.models.fraud_dispute import FraudDispute
 from app.models.payout import EarningsLedgerEntry
+from app.models.trip_analytics import FraudFlag
 from app.models.user import User
 from app.services import disbursements, payout_lines, payout_selection
 from app.services.automatic_payouts import run_automatic_payouts
@@ -519,6 +521,33 @@ def test_a_flag_during_and_after_sending_changes_nothing_that_may_have_left(
     add_flag(db, other, trip=late, flag_status="open")
     provider_says(db, sent, line.id, "succeeded")
     assert lines(db)[1].status == "succeeded"
+
+
+def test_the_driver_reads_the_same_state_on_the_day_and_on_the_trip(
+    postgis_db_client, postgis_db_sessionmaker, settings
+) -> None:
+    db, client = postgis_db_sessionmaker, postgis_db_client
+    graph, [second] = graph_of(db, settings, "same-state")
+    headers = auth_headers(client, graph.driver.email)
+
+    def reads():
+        trip = client.get(f"/api/v1/driver/trips/{second.id}/earnings-breakdown", headers=headers)
+        days = client.get("/api/v1/driver/earnings/days", headers=headers).json()
+        [day] = [day for day in days["days"] if str(second.id) in day["trip_ids"]]
+        [entry] = trip.json()["entries"]
+        return entry["being_sent"], entry["payment_on_hold"], [p["status"] for p in day["parts"]]
+
+    assert reads() == (False, False, ["ready"])
+    fake = LosesTheAnswer()
+    pay(db, graph)
+    assert reads() == (True, False, ["being_sent"])
+    add_flag(db, graph, trip=second, flag_status="open")
+    assert reads() == (False, False, ["on_hold"])
+    review_flag(db, graph, fetch(db, FraudFlag)[0])
+    assert send_due(db, settings, fake) == ["query_only"]
+    execute(db, update(FraudFlag).values(status="open", reviewed_by_user_id=None, reviewed_at=None))
+    # The bank may have it now, whatever the review says.
+    assert reads() == (True, False, ["being_sent"])
 
 
 # --- after a failure -----------------------------------------------------------------------

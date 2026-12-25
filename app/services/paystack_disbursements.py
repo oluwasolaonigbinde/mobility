@@ -25,9 +25,7 @@ def build_paystack_destination_resolver(
     async def resolve(instruction: DisbursementInstruction) -> TransferDestination:
         try:
             payee_version_id = UUID(instruction.instruction["payee_version_id"])
-            bank_account_version_id = UUID(
-                instruction.instruction["bank_account_version_id"]
-            )
+            bank_account_version_id = UUID(instruction.instruction["bank_account_version_id"])
         except (KeyError, TypeError, ValueError) as exc:
             raise AppError(
                 "PAYOUT_DESTINATION_INSTRUCTION_INVALID",

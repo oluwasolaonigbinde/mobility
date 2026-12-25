@@ -95,6 +95,10 @@ def _trip_awards(entries):
     return max(earned - manual_deductions, ZERO), released, negatives
 
 
+def may_be_at_the_bank(line_status: str, intent_state: str | None) -> bool:
+    return line_status == "submitted" or intent_state in {"claimed", "query_only"}
+
+
 def trip_cash_position(
     entries, payments, *, offsets_funded=ZERO, offsets_received=ZERO, offset_at=None
 ) -> TripMoneyPosition:
@@ -109,7 +113,7 @@ def trip_cash_position(
             # Count every real transfer, including an eventual duplicate success.
             paid += amount
         elif active:
-            if line_status == "submitted" or intent_state in {"claimed", "query_only"}:
+            if may_be_at_the_bank(line_status, intent_state):
                 in_flight += amount
             else:
                 reserved += amount

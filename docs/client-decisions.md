@@ -999,7 +999,7 @@ replaced after that claim does not change that payment.
 3):** Finance pays drivers in one step from the To pay list, which holds pay
 the automatic run will not send for a lasting reason (automatic payouts
 paused, first payment to a bank account, a trip that was ever flagged,
-adjusted pay, an open dispute, and the like). Finance confirms the total and
+adjusted pay, and the like). Finance confirms the total and
 the server refuses if the amount has changed since. Pay asks for no typed
 reason; who paid whom, how much and when is recorded. A payment the bank
 returned is paid again to the driver's current checked account, which may be

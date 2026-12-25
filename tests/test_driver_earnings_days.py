@@ -59,7 +59,7 @@ def row(
     return entry, response
 
 
-def grouped(*rows, held=frozenset(), cash=None, sending=None):
+def grouped(*rows, held=frozenset(), cash=None, sending=None, at_the_bank=None):
     scopes = {(e.trip_session_id, e.currency) for e, _ in rows}
     positions = {}
     for scope in scopes:
@@ -77,7 +77,10 @@ def grouped(*rows, held=frozenset(), cash=None, sending=None):
             sum((e.amount for e, r in members if e.status == "paid" and r.paid_at), Decimal(0)),
         )
         positions[scope] = TripMoneyPosition(
-            earned_net=earned, cash_paid=paid, reserved=(sending or {}).get(scope, Decimal(0))
+            earned_net=earned,
+            cash_paid=paid,
+            reserved=(sending or {}).get(scope, Decimal(0)),
+            in_flight=(at_the_bank or {}).get(scope, Decimal(0)),
         )
     return group_earnings_days([e for e, _ in rows], [r for _, r in rows], set(held), positions)
 
@@ -185,10 +188,13 @@ def test_only_the_money_on_its_way_is_being_sent(amount, shown):
     assert states(day) == shown
 
 
-def test_money_in_a_transfer_is_being_sent_whatever_holds_the_rest():
-    [day], held = grouped(row(), held={TRIP}, sending={(TRIP, "NGN"): Decimal("8.01")})
-    assert states(day) == "being_sent 8.01, on_hold 2.00"
-    assert held == {"NGN": Decimal("2.00")}
+def test_a_held_trips_money_is_being_sent_only_when_the_bank_may_have_it():
+    some = {(TRIP, "NGN"): Decimal("8.01")}
+    [day], held = grouped(row(), held={TRIP}, at_the_bank=some)
+    assert (states(day), held) == ("being_sent 8.01, on_hold 2.00", {"NGN": Decimal("2.00")})
+    # Not sent, or the bank never got it: refused while the hold stands.
+    [day], held = grouped(row(), held={TRIP}, sending=some)
+    assert (states(day), held) == ("on_hold 10.01", {"NGN": Decimal("10.01")})
 
 
 def test_later_pay_on_a_paid_trip_over_midnight_is_ready_on_its_own_day():
@@ -509,6 +515,21 @@ def test_a_recovered_overpayment_leaves_the_plain_net(multi_day):
     assert states(days[0]) == f"paid {last}, ready 500.00"
     assert all(day["to_deduct"] == 0 for day in days)
     assert all(day["amount"] == sum(part["amount"] for part in day["parts"]) for day in days)
+
+
+def test_a_deduction_larger_than_its_day_never_shows_more_paid_than_was():
+    days = show(
+        row(
+            amount="1000.00",
+            status="paid",
+            paid_at=PAID_AT,
+            work_days=[("2026-10-23", "400.00"), ("2026-10-24", "600.00")],
+        ),
+        deduction("500.00", day="2026-10-23"),
+        row(amount="200.00", entry_type="adjustment", work_days=[("2026-10-23", "200.00")]),
+        cash={(TRIP, "NGN"): Decimal("500.00")},
+    )
+    assert [states(day) for day in days] == ["paid 400.00, ready 200.00", "paid 100.00"]
 
 
 def test_a_trip_over_midnight_that_pays_an_old_debt_shows_only_the_rest_on_its_way():

@@ -319,9 +319,7 @@ async def login_with_password(
             entity_id=str(user.id),
             metadata={"email": user.email, "reason": "driver_app_only"},
         )
-        raise AuthCommandError(
-            driver_app_only_error(), audited=True, credentials_proven=True
-        )
+        raise AuthCommandError(driver_app_only_error(), audited=True, credentials_proven=True)
     await create_audit_event(
         session,
         actor_user_id=user.id,

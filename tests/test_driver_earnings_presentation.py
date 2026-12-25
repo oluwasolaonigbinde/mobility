@@ -56,6 +56,10 @@ PAID_AT = datetime(2026, 10, 9, 20, tzinfo=UTC)
     [
         ([], None, False, False),
         (["reserved"], None, True, False),
+        # Under review: only what the bank may have is on its way.
+        (["reserved", "held"], None, False, False),
+        (["submitted", "held"], None, True, False),
+        (["claimed", "held"], None, True, False),
         (["submitted"], None, True, False),
         (["succeeded"], PAID_AT, False, False),
         (["failed"], None, False, True),
@@ -66,19 +70,28 @@ PAID_AT = datetime(2026, 10, 9, 20, tzinfo=UTC)
     ],
 )
 def test_an_entry_shows_how_its_payments_stand(monkeypatch, states, paid_at, being_sent, on_hold):
-    entry = SimpleNamespace(id=uuid4())
+    entry = SimpleNamespace(id=uuid4(), trip_session_id=uuid4())
+    held = "held" in states
+    states = [state for state in states if state != "held"]
     response = DriverEarningsLedgerEntryRead.model_construct()
     payments = [
         SimpleNamespace(
-            status=state,
+            id=uuid4(),
+            status="reserved" if state == "claimed" else state,
             reconciled_at=PAID_AT if state in {"succeeded", "failed"} else None,
-            reservation_active=state in {"reserved", "submitted"},
+            reservation_active=state in {"reserved", "claimed", "submitted"},
         )
         for state in states
     ]
     rows = Mock()
-    rows.tuples.return_value = [(entry.id, payment) for payment in payments]
-    session = SimpleNamespace(execute=AsyncMock(return_value=rows))
+    rows.tuples.return_value = [
+        (entry.id, payment, "claimed" if state == "claimed" else "pending")
+        for state, payment in zip(states, payments, strict=True)
+    ]
+    session = SimpleNamespace(
+        execute=AsyncMock(return_value=rows),
+        scalars=AsyncMock(return_value=[entry.trip_session_id] if held else []),
+    )
     worked = {entry.id: {date(2026, 10, 9): Decimal("10.00")}}
     monkeypatch.setattr(presentation, "worked_days", AsyncMock(return_value=worked))
     asyncio.run(presentation.enrich_driver_ledger(session, [entry], [response]))
