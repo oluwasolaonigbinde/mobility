@@ -506,8 +506,8 @@ feature is missing, add a row.
   belongs to the week it ends in), per trip the released worth less cash,
   offsets and active payments. The run, To pay, Pay
   (`POST /admin/payout-batches/pay`, a confirmed total and up to 200 drivers)
-  and the check just before a send all use it. An entry's status is only a
-  label of that position.
+  and the check just before a send all use it. An entry's status only
+  labels that position.
 - **Before and after a send (D204, D205, D231).** A line never attempted whose
   trip is flagged, loses pay or has a stale fraud check, or whose account was
   replaced, is voided with a stored reason; its entries are free and the next
@@ -519,14 +519,14 @@ feature is missing, add a row.
 - **Locks for a line (D231).** Driver fraud lock, the line's trips in id order,
   then batch, line and intent, then driver money and entries. A path reads
   which trips a line holds, locks them, reads again and starts over if a trip
-  appeared; no trip lock is taken after a batch lock.
+  appeared. No trip lock follows a batch lock.
 - **Refused and unconfirmed payments (D184).** A refusal is not resent; it ends
   after the provider confirms no transfer exists. An hourly job checks
   payments still sending. Failure reasons are stored. Paystack `abandoned`,
   `blocked` and `rejected` count as failed; `otp` and `pending` do not (D203).
 - **Automatic payouts (D39(c), D40, D231).** A disabled system actor sends each
   driver one line per ended week, under a Pause control; a unique index on
-  driver and week enforces it, so a sweep can simply run again. A driver waits
+  driver and week enforces it, so a sweep can run again. A driver waits
   while a trip of an ended week is open or unchecked, for 24 hours at most. A run
   stops if its preparer or approver loses Finance before it is sent. It takes
   only entries `app/services/automatic_payouts.py` proves safe; anything else
