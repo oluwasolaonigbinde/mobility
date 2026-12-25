@@ -32,7 +32,7 @@ const REASON_WORDS: Record<ToPayReason, string> = {
   automatic_paused: "Automatic payouts paused",
   new_bank_account: "New bank account",
   bank_refused: "The bank refused the last payment",
-  released_earlier: "Moved from automatic",
+  released_earlier: "An earlier payment was cancelled",
   flagged: "Trip was flagged",
   adjusted: "Pay was corrected",
   not_weekly_pay: "Not on weekly pay",

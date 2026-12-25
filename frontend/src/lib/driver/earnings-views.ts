@@ -168,10 +168,10 @@ export function presentTripEarnings(data: TripEarningsBreakdown, holds: DriverFr
       const deduction = e.entry_type === "reversal";
       const waiting = e.status === "pending" || e.status === "available";
       const state =
-        waiting && (checkHolds || e.payment_on_hold)
-          ? "on_hold"
-          : waiting && e.being_sent
-            ? "being_sent"
+        waiting && e.being_sent
+          ? "being_sent"
+          : waiting && (checkHolds || e.payment_on_hold)
+            ? "on_hold"
             : e.status;
       const status = own(driverEarningsStatus, state);
       return {

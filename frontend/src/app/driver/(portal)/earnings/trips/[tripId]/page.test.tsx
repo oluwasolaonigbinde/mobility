@@ -223,7 +223,8 @@ describe("DriverTripEarningsPage", () => {
   it.each([
     ["Ready", {}, []],
     ["Being sent", { being_sent: true }, []],
-    ["On hold", { being_sent: true }, ["issue_confirmed"]],
+    ["On hold", {}, ["issue_confirmed"]],
+    ["Being sent", { being_sent: true }, ["issue_confirmed"]],
     ["Being sent", { being_sent: true }, ["review_cleared"]],
   ])("shows unpaid pay as %s, with when it is paid", async (label, state, checks) => {
     get.mockImplementation(async (path: string) =>

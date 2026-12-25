@@ -185,6 +185,12 @@ def test_only_the_money_on_its_way_is_being_sent(amount, shown):
     assert states(day) == shown
 
 
+def test_money_in_a_transfer_is_being_sent_whatever_holds_the_rest():
+    [day], held = grouped(row(), held={TRIP}, sending={(TRIP, "NGN"): Decimal("8.01")})
+    assert states(day) == "being_sent 8.01, on_hold 2.00"
+    assert held == {"NGN": Decimal("2.00")}
+
+
 def test_later_pay_on_a_paid_trip_over_midnight_is_ready_on_its_own_day():
     days = show(
         row(
@@ -455,7 +461,7 @@ def test_displayed_paid_includes_funded_offsets(multi_day):
 
 
 @pytest.mark.parametrize("recovered,remaining", [("40.00", "60.00"), ("100.00", "0.00")])
-def test_zero_worth_day_stays_paid_as_recovery_settles(recovered, remaining):
+def test_zero_worth_day_stays_paid_until_the_recovery_settles(recovered, remaining):
     members = [paid_credit("100.00"), deduction("100.00")]
     [day], _ = group_earnings_days(
         [entry for entry, _ in members],
@@ -471,7 +477,61 @@ def test_zero_worth_day_stays_paid_as_recovery_settles(recovered, remaining):
     )
     assert day["amount"] == 0
     assert day["to_deduct"] == Decimal(remaining)
-    assert states(day) == "paid 100.00"
+    assert states(day) == ("paid 100.00" if day["to_deduct"] else "")
+
+
+@pytest.mark.parametrize("multi_day", [False, True])
+def test_a_recovered_overpayment_leaves_the_plain_net(multi_day):
+    """₦1,000 was paid, ₦300 deducted and then taken from later pay (D140)."""
+    work_days = [("2026-10-23", "400.00"), ("2026-10-24", "600.00")] if multi_day else None
+    paid = row(
+        amount="1000.00",
+        status="paid",
+        paid_at=PAID_AT,
+        work_days=work_days or [("2026-10-24", "1000.00")],
+    )
+    other = row(amount="500.00", trip=uuid4(), work_days=[("2026-10-24", "500.00")])
+    members = [paid, deduction("300.00"), other]
+    days, _ = group_earnings_days(
+        [entry for entry, _ in members],
+        [response for _, response in members],
+        set(),
+        {
+            (TRIP, "NGN"): TripMoneyPosition(
+                earned_net=Decimal("700.00"),
+                cash_paid=Decimal("1000.00"),
+                offsets_received=Decimal("300.00"),
+            ),
+            (other[0].trip_session_id, "NGN"): TripMoneyPosition(earned_net=Decimal("500.00")),
+        },
+    )
+    last = "300.00" if multi_day else "700.00"
+    assert states(days[0]) == f"paid {last}, ready 500.00"
+    assert all(day["to_deduct"] == 0 for day in days)
+    assert all(day["amount"] == sum(part["amount"] for part in day["parts"]) for day in days)
+
+
+def test_a_trip_over_midnight_that_pays_an_old_debt_shows_only_the_rest_on_its_way():
+    credit = row(amount="1000.00", work_days=[("2026-10-23", "600.00"), ("2026-10-24", "400.00")])
+    credit[0].status = "paid"
+    credit[1].paid_at = PAID_AT
+    for sending, shown in (
+        ("700.00", ["being_sent 400.00", "paid 300.00, being_sent 300.00"]),
+        ("500.00", ["being_sent 200.00, ready 200.00", "paid 300.00, being_sent 300.00"]),
+    ):
+        days, _ = group_earnings_days(
+            [credit[0]],
+            [credit[1]],
+            set(),
+            {
+                (TRIP, "NGN"): TripMoneyPosition(
+                    earned_net=Decimal("1000.00"),
+                    offsets_funded=Decimal("300.00"),
+                    reserved=Decimal(sending),
+                )
+            },
+        )
+        assert [states(day) for day in days] == shown
 
 
 def test_day_mixing_an_overpaid_trip_and_an_unpaid_trip():
@@ -580,7 +640,7 @@ def test_trip_breakdown_keeps_miles_after_a_deduction_and_hides_staff_metadata(
     assert Decimal(to_deduct["cash_paid"]) == net + Decimal("100.00")
 
 
-def test_partial_multi_day_cash_has_no_invented_allocation():
+def test_part_of_a_trip_over_midnight_is_paid_from_its_first_day():
     paid_at = datetime(2026, 10, 10, 20, tzinfo=UTC)
     days, held = grouped(
         row(
@@ -593,7 +653,7 @@ def test_partial_multi_day_cash_has_no_invented_allocation():
         cash={(TRIP, "NGN"): Decimal("30.00")},
     )
     assert [day["amount"] for day in days] == [Decimal("40.00"), Decimal("60.00")]
-    assert [states(day) for day in days] == ["on_hold 40.00", "on_hold 60.00"]
+    assert [states(day) for day in days] == ["on_hold 40.00", "paid 30.00, on_hold 30.00"]
     assert held == {"NGN": Decimal("70.00")}
 
 

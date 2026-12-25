@@ -83,6 +83,8 @@ from app.services.route_replay import route_replay_config_fingerprint
 from app.services.unexpected_errors import report_unexpected
 
 DISBURSEMENT_CLAIM_LEASE = timedelta(minutes=2)
+# How long after the last send the provider's "not found" becomes final.
+NOT_FOUND_IS_FINAL_AFTER = timedelta(hours=24)
 
 
 FINAL_DISBURSEMENT_GATE_VERSION = "payout_final_authorization_v1"
@@ -447,7 +449,9 @@ async def _final_payout_authority(
     )
     if any(hold_active(flag_status) for flag_status in flags):
         raise _error("PAYOUT_ENTRY_HELD", "A trip in the payment has an active fraud hold")
-    if automatic and flags:
+    # A review flag that was dismissed keeps new pay for a person, but a payment already
+    # tried is sent again as it was: nobody else could pay it.
+    if automatic and flags and line.id not in payments.attempted:
         raise _error(
             "PAYOUT_AUTOMATIC_NOT_CLEAN", "A trip in this automatic payout has a review flag"
         )
@@ -769,26 +773,31 @@ async def claim_payout_submission_intent(  # noqa: C901
             except AppError as exc:
                 void_reason = _VOIDS_UNSENT.get(exc.code)
                 if not unsent:
-                    # Only the provider's "not found" makes a tried payment pending again,
-                    # so nothing left. More than its trips are owed now, it can never be
-                    # sent as it stands: a person decides about its pay.
-                    void_reason = (
-                        PayoutVoidReason.CANCELLED
-                        if exc.code == "PAYOUT_TRIP_AMOUNT_CHANGED"
-                        else None
-                    )
+                    # Only the provider's "not found" makes a tried payment pending again.
+                    # More than its trips are owed now, it can never be sent as it stands.
+                    # Once that answer is a day old and was given again, a person decides.
+                    if exc.code != "PAYOUT_TRIP_AMOUNT_CHANGED":
+                        raise
+                    sent_at, asked_at = await _last_sent_and_asked(session, intent.id)
+                    final_at = sent_at + NOT_FOUND_IS_FINAL_AFTER
+                    if claim_checked_at < final_at:
+                        raise
+                    if asked_at < final_at:
+                        action = PayoutSubmissionClaimAction.QUERY
+                    void_reason = PayoutVoidReason.CANCELLED
                 if void_reason is None:
                     raise
-                await void_lines(
-                    session,
-                    payments,
-                    [line],
-                    void_reason,
-                    detail={"error_code": exc.code},
-                )
-                await session.commit()
-                return None
-        else:
+                if action == PayoutSubmissionClaimAction.SUBMIT:
+                    await void_lines(
+                        session,
+                        payments,
+                        [line],
+                        void_reason,
+                        detail={"error_code": exc.code},
+                    )
+                    await session.commit()
+                    return None
+        if action == PayoutSubmissionClaimAction.QUERY:
             _assert_frozen(payments, batch)
             final_authority = {
                 "final_gate_version": FINAL_DISBURSEMENT_GATE_VERSION,
@@ -841,6 +850,21 @@ async def claim_payout_submission_intent(  # noqa: C901
             instruction={str(key): str(value) for key, value in intent.instruction.items()},
             instruction_fingerprint=intent.instruction_fingerprint,
         )
+
+
+async def _last_sent_and_asked(session: AsyncSession, intent_id: UUID) -> tuple[datetime, datetime]:
+    """When a tried payment was last sent, and last sent or looked up."""
+    sent_at, asked_at = (
+        await session.execute(
+            select(
+                func.max(PayoutSubmissionAttempt.created_at).filter(
+                    PayoutSubmissionAttempt.action == PayoutSubmissionClaimAction.SUBMIT.value
+                ),
+                func.max(PayoutSubmissionAttempt.created_at),
+            ).where(PayoutSubmissionAttempt.intent_id == intent_id)
+        )
+    ).one()
+    return _aware_utc(sent_at), _aware_utc(asked_at)
 
 
 async def _bank_account_replaced(session: AsyncSession, *, line: PayoutBatchLine) -> bool:

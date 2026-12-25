@@ -989,8 +989,9 @@ payment goes back to To pay and the next Pay uses the new account; a new
 account the driver submitted waits for staff to check it first (D205). A
 payment already handed to the bank, or whose send had an unclear answer, is
 never changed or cancelled: it keeps the account it was paid to and waits for
-the bank's answer. If the bank says it never received it, and the driver is by
-then owed less than it, it is cancelled and a person pays what is owed (D231). The cut-off for a new bank account is the moment the
+the bank's answer. If the bank never received it and the driver is by then owed
+less than it, it is cancelled after a day, once the bank has said so again, and
+a person pays what is owed (D231). The cut-off for a new bank account is the moment the
 system claims the payment to send it, just before it calls the bank; an account
 replaced after that claim does not change that payment.
 

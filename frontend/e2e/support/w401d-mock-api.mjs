@@ -217,13 +217,9 @@ const server = createServer(async (request, response) => {
       totals_by_currency: [
         {
           currency: "NGN",
-          batch_payable_amount: "4000.00",
           pending_amount: current.resolved ? "0.00" : "1250.00",
-          released_available_amount: current.resolved ? "4250.00" : "3000.00",
           available_amount: current.resolved ? "4250.00" : "3000.00",
-          cash_paid_amount: "2000.00",
           paid_amount: "2000.00",
-          carry_forward_debt_amount: "250.00",
           voided_amount: "100.00",
           lifetime_earned_amount: "7250.00",
           ledger_entry_count: 5,
