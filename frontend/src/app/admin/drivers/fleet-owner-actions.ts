@@ -18,6 +18,8 @@ const REFUSALS: Record<string, string> = {
   DRIVER_HAS_OPEN_JOB: "This driver has a job offer or a job. End it or wait first.",
   DRIVER_HAS_OPEN_TRIP: "This driver is on a trip. Wait until it ends.",
   DRIVER_DETAILS_IN_REVIEW: "This driver's papers are in review. Decide them first.",
+  DRIVER_CAR_NOT_SENT:
+    "This driver hasn't sent their car yet. Once they have, decide their papers, then change the fleet.",
   DRIVER_CAR_IN_REVIEW: "This driver's car papers are in review. Decide them first.",
   PAYEE_NOT_FOUND: STALE,
   BANK_ACCOUNT_VERSION_STALE: "The fleet sent new bank details. Reload the page.",

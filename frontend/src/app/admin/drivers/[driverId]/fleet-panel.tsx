@@ -9,6 +9,7 @@ import type { components } from "@/lib/api/schema";
 import { completePages } from "@/lib/complete-pages";
 import { FLEET_STATUS } from "@/lib/staff/fleets";
 import { addBankAction, changeFleetAction, fleetStatusAction } from "../fleet-owner-actions";
+import { RestoreFleet } from "../restore-fleet";
 
 type Driver = components["schemas"]["AdminDriverProfileRead"];
 
@@ -41,7 +42,6 @@ export async function FleetPanel({
         }),
       ).then((items) => items.filter((item) => item.id !== fleet?.id), adminValueFailure)
     : undefined;
-  const suspended = fleet?.status === "suspended";
   return (
     <Panel
       title="Fleet"
@@ -69,7 +69,11 @@ export async function FleetPanel({
             label="Change fleet"
             variant="secondary"
             title={`Change ${name}'s fleet`}
-            description="Pay from jobs already accepted still goes to whoever was agreed then. Their cars are retired: add them again here, and the driver sends new papers. We email the driver."
+            description={
+              driver.stage === "applied"
+                ? "If they already sent a car, they send it again from their application link. We email the driver."
+                : "Pay from jobs already accepted still goes to whoever was agreed then. Their cars are retired: add them again here, and the driver sends new papers. We email the driver."
+            }
             confirmLabel="Change fleet"
             action={changeFleetAction}
             hidden={{ driver_id: driver.id, name }}
@@ -110,22 +114,8 @@ export async function FleetPanel({
             {reason}
           </ActionDialog>
         ) : null}
-        {fleet && canSuspend && (suspended || fleet.restore_unfinished) ? (
-          <ActionDialog
-            label={suspended ? "Restore fleet" : "Finish restoring"}
-            variant="secondary"
-            title={suspended ? `Restore ${fleet.name}?` : `Finish restoring ${fleet.name}?`}
-            description={
-              suspended
-                ? "Its drivers can take jobs again. Drivers whose checks were finished meanwhile become Active."
-                : "Some of its drivers have passed their checks and are still waiting. This makes them Active."
-            }
-            confirmLabel={suspended ? "Restore fleet" : "Finish restoring"}
-            action={fleetStatusAction}
-            hidden={{ fleet_id: fleet.id, intent: "restore", name: fleet.name }}
-          >
-            {reason}
-          </ActionDialog>
+        {fleet && canSuspend && (fleet.status === "suspended" || fleet.restore_unfinished) ? (
+          <RestoreFleet fleet={fleet} />
         ) : null}
         {account && canAddBank ? (
           <ActionDialog

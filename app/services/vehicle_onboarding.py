@@ -583,11 +583,16 @@ def car_work_block_expression(now: datetime | None = None) -> Any:
     )
 
 
+def fleet_can_work_clause() -> ColumnElement[bool]:
+    """The driver is in no fleet or an active one (DriverProfile rows)."""
+    return func.coalesce(_fleet_active_value(DriverProfile.id), true())
+
+
 def person_work_ready_clause(now: datetime | None = None) -> ColumnElement[bool]:
     """The work gate's checks that are not about a car, per DriverProfile row: no
     fleet or an active one, and a current person approval (or no review record)."""
     return and_(
-        func.coalesce(_fleet_active_value(DriverProfile.id), true()),
+        fleet_can_work_clause(),
         or_(
             ~review_record_clause(DriverProfile.id),
             person_approval_current_clause(DriverProfile.id, now),
@@ -624,6 +629,7 @@ async def _person_work_block(
     session: AsyncSession, *, driver_profile_id: UUID, now: datetime
 ) -> DriverWorkBlock:
     from app.services.document_reviews import document_outcomes
+    from app.services.kyc import bank_details_missing
 
     submission = await session.scalar(
         select(DriverKycSubmission)
@@ -646,6 +652,10 @@ async def _person_work_block(
     expired = {kind for kind, item in outcomes.items() if item["status"] == "expired"}
     if expired or submission.status == KycSubmissionStatus.EXPIRED.value:
         return "licence_expired" if "driver_license" in expired else "documents_expired"
+    if bank_details_missing(
+        submission.bank_account_version_id, await session.get_one(DriverProfile, driver_profile_id)
+    ):
+        return "bank_details_missing"
     return "documents_not_approved"
 
 

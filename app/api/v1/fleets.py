@@ -146,11 +146,10 @@ async def admin_list_fleets(
     offset: Annotated[int, Query(ge=0)] = 0,
     fleet_status: Annotated[FleetStatus | None, Query(alias="status")] = None,
     bank_check: bool = False,
-    q: Annotated[str | None, Query(max_length=120)] = None,
 ) -> AdminFleetListResponse:
     """`bank_check` lists the fleets in Finance's bank checks, oldest first."""
     fleets, total = await list_fleets(
-        session, limit=limit, offset=offset, fleet_status=fleet_status, bank_check=bank_check, q=q
+        session, limit=limit, offset=offset, fleet_status=fleet_status, bank_check=bank_check
     )
     return AdminFleetListResponse(
         items=await _admin_responses(session, fleets), total=total, limit=limit, offset=offset

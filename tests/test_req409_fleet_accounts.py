@@ -21,6 +21,7 @@ from fleet_fixtures import (
 )
 from test_req234_report_ready import CaptureEmail
 
+from app.adapters.crypto import EnvelopeCryptoProvider
 from app.api.v1.dependencies import (
     get_company_registration_rate_limiter,
     get_registration_rate_limiter,
@@ -43,6 +44,7 @@ from app.services.fleets import decide_fleet_bank_account, send_fleet_bank_accou
 from app.services.payees import (
     VerifiedBankAccountDetails,
     add_verified_bank_account_version,
+    rewrap_bank_account,
     verify_bank_account_version_for_payout,
 )
 
@@ -189,7 +191,7 @@ def test_a_fleet_registers_and_becomes_active_when_finance_confirms_its_account(
 
     # Operations can read the fleet but not decide its account.
     operations = staff(web, db_sessionmaker, "operations")
-    assert [item["id"] for item in listed(web, operations, q="sunrise")] == [fleet["id"]]
+    assert [item["id"] for item in listed(web, operations)] == [fleet["id"]]
     assert confirm(web, operations, fleet).status_code == 403
     assert refuse(web, operations, fleet).status_code == 403
 
@@ -246,6 +248,62 @@ def test_an_account_that_cannot_be_confirmed_waits_for_new_details(web, db_sessi
     assert code_of(refuse(web, finance, second)) == "BANK_ACCOUNT_ALREADY_CHECKED"
     unknown = second | {"id": second["bank_account_version_id"]}
     assert code_of(confirm(web, finance, unknown)) == "FLEET_NOT_FOUND"
+
+
+@pytest.mark.parametrize("kinds", [("advertiser", "fleet"), ("fleet", "advertiser")])
+def test_registering_as_the_other_kind_at_once_replaces_the_mistaken_link(
+    web, db_sessionmaker, settings, kinds
+):
+    paths = {"advertiser": "register-advertiser", "fleet": "register-fleet"}
+    form = {
+        "company_name": "Sunrise Cabs",
+        "contact_name": "Ada Obi",
+        "email": "ada@sunrise.example",
+        "phone": "+2348012345678",
+    }
+
+    def finish(token):
+        return web.post(
+            "/api/v1/auth/company-registration/complete",
+            json={"token": token, "new_password": PASSWORD},
+        )
+
+    tokens = []
+    for kind in kinds:
+        assert web.post(f"/api/v1/auth/{paths[kind]}", json=form).status_code == 202
+        [pending] = rows(db_sessionmaker, CompanyRegistration)
+        assert pending.kind == kind
+        tokens.append(registration_token_for_delivery(pending, settings))
+    assert finish(tokens[0]).status_code == 400
+    assert finish(tokens[1]).status_code == 200
+    [user] = rows(db_sessionmaker, User)
+    assert user.role == {"advertiser": "advertiser", "fleet": "fleet_owner"}[kinds[1]]
+
+
+def test_a_refused_account_stays_refused_when_it_is_encrypted_again(web, db_sessionmaker):
+    fleet = add_fleet(db_sessionmaker)
+    owner = auth_headers(web, fleet.email, PASSWORD)
+    finance = staff(web, db_sessionmaker, "finance")
+    assert send(web, owner).status_code == 200
+    [sent] = listed(web, finance, bank_check=True)
+    assert refuse(web, finance, sent).status_code == 200
+    [version] = rows(db_sessionmaker, PayeeBankAccountVersion)
+    admin = create_test_user(db_sessionmaker, email="tools@example.com", role=UserRole.ADMIN)
+    rotating = EnvelopeCryptoProvider(
+        keys={1: bytes(range(32)), 2: b"h" * 32}, active_key_version=2
+    )
+
+    async def rewrap(session):
+        return await rewrap_bank_account(
+            session,
+            bank_account_id=version.bank_account_id,
+            actor_user_id=admin.id,
+            crypto=rotating,
+        )
+
+    assert run(db_sessionmaker, rewrap).id != version.id
+    assert web.get("/api/v1/fleet", headers=owner).json()["bank_account"] == "refused"
+    assert listed(web, finance, bank_check=True) == []
 
 
 def test_a_suspended_fleet_stays_suspended_when_its_account_is_confirmed(web, db_sessionmaker):
@@ -428,7 +486,7 @@ def test_the_owner_reads_only_names_standing_car_and_plate_of_their_own_drivers(
     assert "+2348099999999" not in response.text and "@driver.example" not in response.text
 
 
-def test_staff_find_a_fleet_by_status_name_and_owner(web, db_sessionmaker):
+def test_staff_list_fleets_by_status(web, db_sessionmaker):
     active = add_fleet(db_sessionmaker)
     pending = add_fleet(db_sessionmaker, "Moonlight Cars", status=FleetStatus.PENDING)
     headers = staff(web, db_sessionmaker, "operations")
@@ -436,13 +494,9 @@ def test_staff_find_a_fleet_by_status_name_and_owner(web, db_sessionmaker):
     def found(**params):
         return {fleet["id"] for fleet in listed(web, headers, **params)}
 
-    both = {str(active.id), str(pending.id)}
-    assert found() == both
+    assert found() == {str(active.id), str(pending.id)}
     assert found(status="pending") == {str(pending.id)}
     assert found(status="suspended") == set()
-    assert found(q="moonlight") == {str(pending.id)}
-    assert found(q=active.email) == {str(active.id)}
-    assert found(q=" ") == both
 
 
 def test_a_new_joining_link_stops_the_old_one(web, db_sessionmaker):

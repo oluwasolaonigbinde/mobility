@@ -11,11 +11,13 @@ import type { components } from "@/lib/api/schema";
 import { getSessionToken } from "@/lib/auth/session";
 import { requireStaff } from "@/lib/staff/access";
 import { shortDay } from "@/lib/staff/format";
+import { completePages } from "@/lib/complete-pages";
 import { DRIVER_STAGE_TONES, DRIVER_STAGE_WORDS, workBlockNote } from "@/lib/staff/driver-stages";
 import { NONE } from "@/lib/staff/none";
 import { hrefWith, offsetOf, searchOf } from "@/lib/staff/query";
 import { resendSetupLinkAction } from "./actions";
 import { areaNames } from "@/lib/driver/usual-areas";
+import { SuspendedFleets } from "./suspended-fleets";
 
 export const metadata: Metadata = { title: "Drivers" };
 
@@ -67,11 +69,11 @@ function appliedNote(driver: Driver, waiting: Waiting | undefined) {
   return day ? `Since ${day}` : null;
 }
 
-/** Why an approved driver can't take jobs ("other"): their login is off. */
+/** Why an approved driver can't take jobs ("other"): their login is off or their fleet isn't active. */
 function otherNote(driver: Driver) {
   if (driver.login_status === "suspended" || driver.login_status === "disabled")
     return "Login turned off";
-  return null;
+  return workBlockNote(driver.work_blocks);
 }
 
 /** What the status chip alone does not say. */
@@ -141,6 +143,13 @@ export default async function DriversPage({
   const waiting = page?.items.some((row) => shownStage(row) === "applied")
     ? await readWaiting(api, q)
     : undefined;
+  const suspendedFleets = access.can("drivers.status")
+    ? await completePages((from) =>
+        api.GET("/api/v1/admin/fleets", {
+          params: { query: { status: "suspended", limit: 100, offset: from } },
+        }),
+      ).catch(adminValueFailure)
+    : undefined;
   const href = (next: { offset?: number }) =>
     hrefWith("/admin/drivers", { status: status?.id, q, offset: next.offset });
   const canResend = access.can("drivers.manage");
@@ -203,7 +212,7 @@ export default async function DriversPage({
             // Only an approved driver is waiting for a setup link; one whose approvals lapsed
             // first still needs it, to sign in and renew (D221).
             cell: (row: Driver) =>
-              (row.stage === "approved" || row.stage === "needs_renewal") &&
+              ["approved", "needs_renewal", "other"].includes(row.stage) &&
               row.application_id &&
               row.login_status === "invited" &&
               row.account_setup?.state !== "used" ? (
@@ -278,6 +287,7 @@ export default async function DriversPage({
           </>
         )}
       </section>
+      {suspendedFleets?.length ? <SuspendedFleets fleets={suspendedFleets} /> : null}
     </>
   );
 }

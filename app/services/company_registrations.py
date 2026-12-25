@@ -123,7 +123,8 @@ async def request_company_registration(
     payload: CompanyRegistrationCreate,
     settings: Settings,
 ) -> None:
-    """Email a new link, unless the email has a user or got a link in the last 10 minutes.
+    """Email a new link, unless the email has a user or got this kind of link in the last
+    10 minutes. The other kind corrects a form filled in by mistake: it replaces the link.
 
     The caller commits either way and gives every address the same answer.
     """
@@ -132,7 +133,9 @@ async def request_company_registration(
     now = await database_clock(session)
     user = await get_user_by_email(session, payload.email)
     issued_at = await session.scalar(
-        select(CompanyRegistration.created_at).where(CompanyRegistration.email == payload.email)
+        select(CompanyRegistration.created_at).where(
+            CompanyRegistration.email == payload.email, CompanyRegistration.kind == kind.value
+        )
     )
     cooling = issued_at is not None and now < _utc(issued_at) + REGISTRATION_COOLDOWN
     # Every address does the same writes, undone when nothing may change, so the

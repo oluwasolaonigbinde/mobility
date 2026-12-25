@@ -450,11 +450,14 @@ async def leave_fleet_before_details(
     """The applicant doesn't drive for the fleet whose link was used with their email.
     Once their details are sent, only staff change the fleet (D235)."""
     application = await application_from_access_token(
-        session, token=token, settings=settings, lock=True
+        session, token=token, settings=settings, lock=False
     )
+    profile = await session.get_one(DriverProfile, application.driver_profile_id)
+    await _lock_users(session, {profile.user_id})
+    await application_from_access_token(session, token=token, settings=settings, lock=True)
     profile = await session.get_one(
         DriverProfile,
-        application.driver_profile_id,
+        profile.id,
         with_for_update=True,
         populate_existing=True,
     )

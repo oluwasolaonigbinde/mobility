@@ -306,6 +306,9 @@ def upgrade() -> None:
 def downgrade() -> None:
     if op.get_bind().execute(sa.text("SELECT EXISTS (SELECT 1 FROM fleets)")).scalar():
         raise RuntimeError("Fleets exist; the earlier schema has no place for them.")
+    shared = "SELECT EXISTS (SELECT 1 FROM vehicles GROUP BY {} HAVING count(*) > 1)"
+    if op.get_bind().execute(sa.text(shared.format(", ".join(PLATE_COLUMNS)))).scalar():
+        raise RuntimeError("A retired and a live car share a plate; the earlier schema allows one.")
 
     op.drop_index(PLATE_KEY, "vehicles")
     op.create_unique_constraint(PLATE_KEY, "vehicles", PLATE_COLUMNS)

@@ -75,6 +75,13 @@ it("offers Operations the other active fleets, or none", async () => {
   expect(mocks.get.mock.calls[0]![1].params.query).toMatchObject({ status: "active" });
 });
 
+it("doesn't tell staff to add an applicant's car for them", async () => {
+  await show({ fleet, stage: "applied" }, { canMove: true });
+  screen.getByRole("button", { name: "Change fleet" }).click();
+  expect(await screen.findByText(/again from their application link/)).toBeVisible();
+  expect(screen.queryByText(/add them again here/)).toBeNull();
+});
+
 it("offers a single driver every active fleet, and nothing when there is none", async () => {
   await show({}, { canMove: true });
   expect(screen.getByText(/Not in a fleet/)).toBeVisible();

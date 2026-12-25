@@ -418,7 +418,8 @@ export default async function DriverPage({
 
   const stage = DRIVER_STAGE_WORDS[driver.stage] ? driver.stage : "other";
   const onRoute = driver.stage !== "suspended" && driver.stage !== "not_approved";
-  const renewal = driver.stage === "needs_renewal" ? workBlockNote(driver.work_blocks) : null;
+  const blocked = driver.stage === "needs_renewal" || driver.stage === "other";
+  const blockNote = blocked ? workBlockNote(driver.work_blocks) : null;
   const unfinished = driver.stage === "applied" && documents?.review_open === false;
 
   return (
@@ -430,12 +431,10 @@ export default async function DriverPage({
         status={
           unfinished ? (
             <span className="staff-sub">The driver has not sent everything yet</span>
-          ) : onRoute &&
-            driver.stage !== "other" &&
-            driver.stage !== "needs_renewal" ? undefined : (
+          ) : onRoute && !blocked ? undefined : (
             <>
               <Chip tone={DRIVER_STAGE_TONES[stage]}>{DRIVER_STAGE_WORDS[stage]}</Chip>
-              {renewal ? <span className="staff-sub">{renewal}</span> : null}
+              {blockNote ? <span className="staff-sub">{blockNote}</span> : null}
             </>
           )
         }

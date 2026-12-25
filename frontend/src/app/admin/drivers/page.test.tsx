@@ -1,11 +1,21 @@
 import { render, screen, within } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({ get: vi.fn(), can: vi.fn(() => true) }));
-vi.mock("@/lib/api/client", () => ({ createApiClient: () => ({ GET: mocks.get }) }));
+const mocks = vi.hoisted(() => ({
+  get: vi.fn(),
+  fleets: vi.fn(),
+  can: vi.fn<(capability: string) => boolean>(() => true),
+}));
+vi.mock("@/lib/api/client", () => ({
+  createApiClient: () => ({
+    GET: (path: string, options: unknown) =>
+      path === "/api/v1/admin/fleets" ? mocks.fleets(options) : mocks.get(path, options),
+  }),
+}));
 vi.mock("@/lib/auth/session", () => ({ getSessionToken: async () => "token" }));
 vi.mock("@/lib/staff/access", () => ({ requireStaff: async () => ({ can: mocks.can }) }));
 vi.mock("./actions", () => ({ resendSetupLinkAction: vi.fn() }));
+vi.mock("./fleet-owner-actions", () => ({ fleetStatusAction: vi.fn() }));
 vi.mock("next/navigation", async (original) => ({
   ...(await original<typeof import("next/navigation")>()),
   useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }),
@@ -32,7 +42,29 @@ const page = (searchParams: Record<string, string>) =>
 
 beforeEach(() => {
   mocks.get.mockReset().mockResolvedValue({ data: { items: [driver], total: 60 } });
-  mocks.can.mockReturnValue(true);
+  mocks.fleets.mockReset().mockResolvedValue({ data: { items: [], total: 0 } });
+  mocks.can.mockReset().mockReturnValue(true);
+});
+
+it("lists suspended fleets to restore, only when there are any (D235)", async () => {
+  const { unmount } = render(await page({}));
+  expect(mocks.fleets.mock.calls[0]![0].params.query).toMatchObject({ status: "suspended" });
+  expect(screen.queryByRole("region", { name: "Suspended fleets" })).toBeNull();
+  unmount();
+
+  const fleet = { id: "f1", name: "Eko Cabs", status: "suspended", contact_name: "Bola Ade" };
+  mocks.fleets.mockResolvedValue({ data: { items: [fleet], total: 1 } });
+  render(await page({}));
+  const region = within(screen.getByRole("region", { name: "Suspended fleets" }));
+  expect(region.getByText("Eko Cabs")).toBeVisible();
+  region.getByRole("button", { name: "Restore fleet" }).click();
+  expect(await screen.findByRole("dialog", { name: "Restore Eko Cabs?" })).toBeVisible();
+});
+
+it("doesn't read suspended fleets for staff who can't restore them", async () => {
+  mocks.can.mockImplementation((capability) => capability !== "drivers.status");
+  render(await page({}));
+  expect(mocks.fleets).not.toHaveBeenCalled();
 });
 
 it("opens on All drivers and keeps the search in paging", async () => {
@@ -211,19 +243,26 @@ it("says why an approved driver can't take jobs or needs renewal (D221)", async 
           login_status: "active",
           work_blocks: ["licence_expired", "car_approval_expired"],
         },
-        { ...driver, id: "d3", stage: "other", login_status: "active", work_blocks: [] },
+        {
+          ...driver,
+          id: "d3",
+          stage: "other",
+          login_status: "active",
+          work_blocks: ["fleet_not_active"],
+        },
       ],
       total: 3,
     },
   });
   render(await page({}));
-  const [login, renewal, unknown] = screen.getAllByRole("row").slice(1);
+  const [login, renewal, fleet] = screen.getAllByRole("row").slice(1);
   expect(within(login!).getByText("Can't take jobs")).toHaveClass("staff-chip");
   expect(login!.querySelector(".staff-chip")).not.toHaveAttribute("data-tone", "red");
   expect(within(login!).getByText("Login turned off")).toHaveClass("staff-sub");
   expect(within(renewal!).getByText("Needs renewal")).toHaveClass("staff-chip");
   expect(within(renewal!).getByText("Licence expired · Car approval expired")).toBeVisible();
-  expect(unknown!.querySelector(".staff-sub")).toBeNull();
+  expect(within(fleet!).getByText("Can't take jobs")).toHaveClass("staff-chip");
+  expect(within(fleet!).getByText("Fleet not active")).toHaveClass("staff-sub");
 });
 
 it("shows Not approved as the chip when the profile was refused but the stage says otherwise", async () => {

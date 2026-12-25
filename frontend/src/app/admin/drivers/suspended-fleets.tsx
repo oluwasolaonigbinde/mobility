@@ -1,0 +1,31 @@
+import { DataTable } from "@/components/staff/data-table";
+import { Panel } from "@/components/staff/review-layout";
+import type { components } from "@/lib/api/schema";
+import { NONE } from "@/lib/staff/none";
+import { RestoreFleet } from "./restore-fleet";
+
+/** Every suspended fleet, so one with no drivers left can still be restored. */
+export function SuspendedFleets({ fleets }: { fleets: components["schemas"]["AdminFleetRead"][] }) {
+  return (
+    <Panel title="Suspended fleets">
+      <DataTable
+        caption="Suspended fleets"
+        columns={[
+          { key: "fleet", header: "Fleet", cell: (row) => row.name },
+          { key: "contact", header: "Contact", cell: (row) => row.contact_name },
+          { key: "phone", header: "Phone", cell: (row) => row.contact_phone ?? NONE },
+          {
+            key: "action",
+            header: "Action",
+            align: "end",
+            cell: (row) => <RestoreFleet fleet={row} />,
+          },
+        ]}
+        rows={fleets}
+        rowKey={(row) => row.id}
+        stack="rows"
+        empty={null}
+      />
+    </Panel>
+  );
+}
