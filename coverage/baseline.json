@@ -6,12 +6,12 @@
   },
   "critical": {
     "backend": {
-      "branch_covered": 7043,
-      "branch_percent": 86.9292,
-      "branch_total": 8102,
-      "line_covered": 33189,
-      "line_percent": 95.8527,
-      "line_total": 34625,
+      "branch_covered": 7049,
+      "branch_percent": 86.9603,
+      "branch_total": 8106,
+      "line_covered": 33216,
+      "line_percent": 95.8587,
+      "line_total": 34651,
       "paths": [
         "app/__init__.py",
         "app/adapters/banks.py",
@@ -343,12 +343,12 @@
       ]
     },
     "frontend": {
-      "branch_covered": 10849,
-      "branch_percent": 89.5575,
-      "branch_total": 12114,
-      "line_covered": 10558,
-      "line_percent": 95.1085,
-      "line_total": 11101,
+      "branch_covered": 10868,
+      "branch_percent": 89.5887,
+      "branch_total": 12131,
+      "line_covered": 10592,
+      "line_percent": 95.1235,
+      "line_total": 11135,
       "paths": [
         "frontend/src/app/.well-known/assetlinks.json/route.ts",
         "frontend/src/app/admin/administration/access.ts",
@@ -845,7 +845,6 @@
         "frontend/src/lib/staff/workspaces.ts",
         "frontend/src/lib/status/admin.ts",
         "frontend/src/lib/status/advertiser.ts",
-        "frontend/src/lib/status/driver.ts",
         "frontend/src/lib/trips/fix-point.ts",
         "frontend/src/lib/trips/ping-queue.ts",
         "frontend/src/lib/trips/tracker-messages.ts",
@@ -858,14 +857,14 @@
       ]
     }
   },
-  "eligible_inventory_sha256": "1613cc529c3a17bd99522a58195c0ff3397d5d3be9acd712c4fbf8890434204c",
+  "eligible_inventory_sha256": "1ceb67b5aaec3b120f8205c025ddf2df3f9d08d8fe6288897ea591bcb74fc2fa",
   "global": {
-    "branch_covered": 17892,
-    "branch_percent": 88.5042,
-    "branch_total": 20216,
-    "line_covered": 43747,
-    "line_percent": 95.672,
-    "line_total": 45726
+    "branch_covered": 17917,
+    "branch_percent": 88.5359,
+    "branch_total": 20237,
+    "line_covered": 43808,
+    "line_percent": 95.6799,
+    "line_total": 45786
   },
   "policy_sha256": "fe26f8d8e767f1bff9922109557a012e4b694a363478b6cd8ad5e880755aaa7c",
   "refresh": {
@@ -876,12 +875,14 @@
         "frontend/src/components/staff/transfer-trips.tsx",
         "frontend/src/lib/payouts/transfer-weeks.ts"
       ],
-      "removed": []
+      "removed": [
+        "frontend/src/lib/status/driver.ts"
+      ]
     },
     "previous_baseline_sha256": "931c1cd954440e4e7c9343fa26b836aa724c05795b6e7ea4afbbaa71d2c77824",
     "reason": "REQ-361: one bank transfer per driver a week (D231)"
   },
   "source_parent_sha": "0545948ece519afc29b9f497d20957d3abddedb2",
-  "source_sha256": "fb14408b0a02b38c150f38e95cca5705ef1131b73a9b6c54631eae3b74fb0d91",
+  "source_sha256": "50b1206bab0ac7825b729200801318f41dea0f6fe3c00b5885dbc1aad8af2047",
   "version": 3
 }
