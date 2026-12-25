@@ -1935,6 +1935,9 @@ async def accept_driver_assignment(  # noqa: C901
             "campaign_id": str(assignment.campaign_id),
         },
     )
+    from app.services.design_changes import tell_driver_of_new_design
+
+    await tell_driver_of_new_design(session, assignment)
     await session.refresh(assignment)
     return assignment
 

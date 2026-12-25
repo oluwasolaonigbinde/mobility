@@ -85,6 +85,7 @@ from app.services.contacts import list_manual_driver_contact_tasks
 from app.services.disbursements import failed_payments_waiting
 from app.services.driver_applications import evidence_review_closed_clause
 from app.services.fleets import fleet_bank_check_waiting_clause, fleet_bank_sent_at
+from app.services.offer_eligibility import clean_creative_clause
 from app.services.payees import own_accounts_still_owed
 
 D = StaffDepartment
@@ -431,7 +432,12 @@ def jobs_to_fit_since() -> Any:
 
 
 def designs_to_print_clause() -> ColumnElement[bool]:
-    """New designs paid in full and ready to print (CampaignDesignChange rows)."""
+    """New designs paid in full that Start printing accepts (CampaignDesignChange rows)."""
+    printable = (
+        exists()
+        .where(CampaignCreative.id == CampaignDesignChange.creative_id, clean_creative_clause())
+        .correlate_except(CampaignCreative)
+    )
     paid = (
         exists()
         .where(
@@ -452,6 +458,7 @@ def designs_to_print_clause() -> ColumnElement[bool]:
     return and_(
         CampaignDesignChange.printing_started_at.is_(None),
         CampaignDesignChange.closed_at.is_(None),
+        printable,
         running,
         paid,
     )

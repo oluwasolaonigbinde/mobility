@@ -220,10 +220,11 @@ def test_concurrent_activation_is_exclusive_and_deactivation_is_terminal(
     async def authority_passes(*_args, **_kwargs):
         return SimpleNamespace(id=UUID("00000000-0000-0000-0000-000000000013"))
 
-    async def evidence_passes(*_args, **_kwargs):
+    async def evidence_passes(*_args, assignment, **_kwargs):
         return SimpleNamespace(
             id=UUID("00000000-0000-0000-0000-000000000014"),
             revision=1,
+            creative_id=UUID(assignment.offer_terms["creative"]["id"]),
         )
 
     async def production_start_passes(*_args, **_kwargs):

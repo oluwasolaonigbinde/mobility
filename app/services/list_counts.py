@@ -13,7 +13,7 @@ from app.models.campaign_zone import CampaignZone
 from app.models.organization import OrganizationMembership
 from app.models.stored_file import FileScanStatus, StoredFile
 from app.services.campaign_lifecycle import campaign_status_expression
-from app.services.offer_eligibility import current_design_clause
+from app.services.offer_eligibility import current_design_clause, unprinted_design_clause
 
 
 async def grouped_counts(
@@ -136,7 +136,7 @@ async def organization_list_counts(session: AsyncSession, identities: list[UUID]
 
 async def campaign_preview_files(session: AsyncSession, identities: list[UUID]) -> dict:
     """Each campaign's card picture: the newest clean image file, approved artwork first.
-    A new design takes the place of the one before it once its printing has started."""
+    A new design is left out until its printing starts, and then comes first."""
     if not identities:
         return {}
     rows = await session.execute(
@@ -146,6 +146,7 @@ async def campaign_preview_files(session: AsyncSession, identities: list[UUID]) 
             CampaignCreative.campaign_id.in_(identities),
             CampaignCreative.creative_type == "image",
             CampaignCreative.status != "archived",
+            ~unprinted_design_clause(),
             StoredFile.scan_status == FileScanStatus.CLEAN,
         )
         .order_by(

@@ -72,7 +72,8 @@ def notification_feed_response(
         ),
         NotificationType.DESIGN_CHANGING.value: (
             "Your car is getting a new design",
-            "We'll contact you to fit it. Keep driving with the design you have until then.",
+            "We'll contact you to fit it. If your car already has the old design, "
+            "keep driving with it until then.",
         ),
         NotificationType.CAMPAIGN_APPROVED.value: (
             "Campaign approved",

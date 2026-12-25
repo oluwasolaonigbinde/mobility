@@ -92,7 +92,7 @@ async def _refuse_closed_design_change(
     ):
         raise AppError(
             "DESIGN_CHANGE_CLOSED",
-            "This request for a new design was closed",
+            "This request for a new design was closed. A new design needs a new request",
             status_code=status.HTTP_409_CONFLICT,
         )
 

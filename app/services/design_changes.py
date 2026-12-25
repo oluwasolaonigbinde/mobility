@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import ColumnElement, Uuid, and_, cast, exists, func, select
+from sqlalchemy import ColumnElement, Uuid, and_, case, cast, exists, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette import status
 
@@ -113,12 +113,35 @@ class JobDesigns:
 
 
 async def job_designs(session: AsyncSession, assignment_id: UUID) -> JobDesigns:
+    """An offer or job that has ended gets no new design."""
+    from app.services.work_sources import current_job_or_offer_clause
+
+    replacing = case((current_job_or_offer_clause(), new_design()))
     on_car, new = (
         await session.execute(
-            select(car_design(), new_design()).where(CampaignAssignment.id == assignment_id)
+            select(car_design(), replacing).where(CampaignAssignment.id == assignment_id)
         )
     ).one()
     return JobDesigns(on_car, new)
+
+
+async def tell_driver_of_new_design(session: AsyncSession, assignment: CampaignAssignment) -> None:
+    """Once per change, if a new design is replacing the one on this job's car."""
+    change_id = await session.scalar(
+        select(new_design(CampaignDesignChange.id)).where(CampaignAssignment.id == assignment.id)
+    )
+    if change_id is None:
+        return
+    await create_driver_business_notification(
+        session,
+        driver_profile_id=assignment.driver_profile_id,
+        type_key=NotificationType.DESIGN_CHANGING,
+        event_key=f"design_change:printing:v1:{change_id}:{assignment.id}",
+        payload={
+            "assignment_id": str(assignment.id),
+            "campaign_id": str(assignment.campaign_id),
+        },
+    )
 
 
 def _still_on(creative_id: UUID) -> ColumnElement[bool]:
@@ -230,14 +253,6 @@ async def _audit(
             "replaces_creative_id": str(change.replaces_creative_id),
             "creative_id": str(change.creative_id),
         },
-    )
-
-
-async def design_change_for_review(
-    session: AsyncSession, creative_id: UUID
-) -> CampaignDesignChange | None:
-    return await session.scalar(
-        select(CampaignDesignChange).where(CampaignDesignChange.creative_id == creative_id)
     )
 
 
@@ -399,24 +414,31 @@ async def start_design_printing(
     if change.printing_started_at is not None:
         return change
     if change.closed_at is not None:
-        raise _refusal("DESIGN_CHANGE_CLOSED", "This request for a new design was closed")
+        raise _refusal(
+            "DESIGN_CHANGE_CLOSED",
+            "This request for a new design was closed. A new design needs a new request",
+        )
     if not await _campaign_running(session, campaign):
         raise _refusal("CAMPAIGN_NOT_RUNNING", "This campaign is no longer running")
     if not await session.scalar(
         select(exists().where(CampaignCreative.id == change.creative_id, clean_creative_clause()))
     ):
         raise _refusal(
-            "DESIGN_NOT_APPROVED", "The new design must be approved and its file still clean"
+            "DESIGN_NOT_APPROVED",
+            "Compliance must approve the new design first, and its file must still be clean",
         )
     terms = await _change_terms(session, change)
     if terms is None or not await _paid(session, terms):
-        raise _refusal("DESIGN_CHANGE_NOT_PAID", "The full payment for this design isn't in yet")
+        raise _refusal(
+            "DESIGN_CHANGE_NOT_PAID",
+            "The full payment for this design isn't in yet. Printing can start once it is",
+        )
     change.printing_started_at = await database_clock(session)
     change.printing_started_by_user_id = actor_user_id
     await session.flush()
     await _audit(session, change, actor_user_id, "admin.campaign_design_change.printing_started")
-    jobs = await session.execute(
-        select(CampaignAssignment.id, CampaignAssignment.driver_profile_id)
+    jobs = await session.scalars(
+        select(CampaignAssignment)
         .where(
             CampaignAssignment.campaign_id == campaign.id,
             CampaignAssignment.status != "offered",
@@ -424,14 +446,8 @@ async def start_design_printing(
         )
         .order_by(CampaignAssignment.id)
     )
-    for assignment_id, driver_profile_id in jobs.tuples().all():
-        await create_driver_business_notification(
-            session,
-            driver_profile_id=driver_profile_id,
-            type_key=NotificationType.DESIGN_CHANGING,
-            event_key=f"design_change:printing:v1:{change.id}:{assignment_id}",
-            payload={"assignment_id": str(assignment_id), "campaign_id": str(campaign.id)},
-        )
+    for assignment in jobs.all():
+        await tell_driver_of_new_design(session, assignment)
     return change
 
 
@@ -453,7 +469,8 @@ async def finish_design_change(
         raise _refusal("DESIGN_CHANGE_NOT_PRINTED", "Printing hasn't started for this design")
     if await _jobs_left(session, change):
         raise _refusal(
-            "DESIGN_CHANGE_CARS_LEFT", "Some offers or cars are still on the replaced design"
+            "DESIGN_CHANGE_CARS_LEFT",
+            "Some offers or cars are still on the replaced design. Finish once none is left",
         )
     change.finished_at = await database_clock(session)
     change.finished_by_user_id = actor_user_id

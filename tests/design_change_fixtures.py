@@ -465,19 +465,17 @@ class World:
         )
         return next(row for row in rows if row["id"] == str(wanted))
 
-    def correct(self, change, kind: str, net_amount: str) -> None:
+    def correct(self, change, kind: str, net_amount: str):
         invoice = self.invoice(change["commercial_terms_id"])
-        self.ok(
-            self.client.post(
-                f"{API}/admin/invoices/{invoice['id']}/corrections",
-                headers=self.finance,
-                json={
-                    "correction_reference": f"NOTE-{uuid4().hex[:8]}",
-                    "correction_type": kind,
-                    "net_amount": net_amount,
-                    "reason": "Agreed with the advertiser",
-                },
-            )
+        return self.client.post(
+            f"{API}/admin/invoices/{invoice['id']}/corrections",
+            headers=self.finance,
+            json={
+                "correction_reference": f"NOTE-{uuid4().hex[:8]}",
+                "correction_type": kind,
+                "net_amount": net_amount,
+                "reason": "Agreed with the advertiser",
+            },
         )
 
     def reverse_last_payment(self):
