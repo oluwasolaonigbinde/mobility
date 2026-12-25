@@ -11,6 +11,7 @@ from extension_fixtures import API, WEEK, World, monday, together, when
 from sqlalchemy import delete, func, select
 from test_campaign_live_positions import NOW, add_point
 
+from app.core.errors import AppError
 from app.core.staff_access import Capability
 from app.models.assignment_extension import AssignmentExtension
 from app.models.audit import AuditEvent
@@ -22,6 +23,7 @@ from app.models.campaign_cancellation import (
 )
 from app.models.driver import DriverProfile
 from app.models.payout import AssignmentRuleBinding
+from app.models.vehicle import Vehicle
 from app.services.assignment_extensions import lock_campaign_jobs, stop_option
 from app.services.campaign_live_positions import _delayed_points
 from app.services.campaign_report_data import _deployed_cars
@@ -156,7 +158,7 @@ def test_a_campaign_cancelled_after_a_job_ended_leaves_that_job_finished(world) 
 
 def _day(moment: datetime) -> str:
     local = moment.astimezone(LAGOS_TZ)
-    return f"{local.day} {local:%B}"
+    return f"{local.day} {local:%B}, {local:%H:%M}"
 
 
 def _until(moment: datetime) -> str:
@@ -197,8 +199,16 @@ def test_the_driver_is_told_and_can_stop_on_the_earlier_date(world) -> None:
     assert world.ends(other) == monday(8)
     assert world.held() == 8 * WEEK
     assert len(world.notices("job_stopped")) == 1
-    [body] = world.told(world.operations, "A driver chose to stop")
-    assert "their earlier date" in body
+    [body] = world.told(world.operations, f"{world.job.driver.full_name} chose to stop")
+    assert f"this driver's job ends on {_day(monday(4))}." in body
+    # Operations also reads it in the campaign's Activity; the advertiser hears nothing.
+    activity = f"{API}/admin/activity?record_type=campaign&record_id={world.campaign.id}"
+    [row] = [
+        item
+        for item in world.ok(world.client.get(activity, headers=world.operations))["items"]
+        if item["action"] == "driver.campaign_assignment.stopped"
+    ]
+    assert row["actor"]["name"] == world.job.driver.full_name
     feed = world.ok(world.client.get(f"{API}/notifications", headers=world.operations))["items"]
     # Once it ends, the job is only in the list of all jobs.
     [link] = [item["action_url"] for item in feed if item["type_key"] == "job_stopped"]
@@ -370,6 +380,56 @@ def test_a_shorter_campaign_tells_the_driver_the_date_only(world) -> None:
     assert (when(view["ends_at"]), view["stop_option"]) == (monday(4), None)
 
 
+def test_an_end_in_a_days_last_minute_is_named_by_the_day_alone(world) -> None:
+    last_minute = monday(3) - timedelta(minutes=1)
+    world.move_end(last_minute)
+    day = _day(last_minute).removesuffix(", 23:59")
+    assert world.told(world.job.headers, "Your job's end date changed") == [
+        f"Your job now ends on {day}."
+    ]
+
+
+def test_a_car_whose_job_ended_cannot_be_offered_the_campaign_again(world) -> None:
+    world.fit(world.job)
+    world.move_end(monday(6))
+    world.ok(world.stop(world.job, monday(4)))
+    world.later(4 * WEEKS)
+
+    async def of_job(session):
+        job = await session.get(CampaignAssignment, world.job.id)
+        profile = await session.get(DriverProfile, job.driver_profile_id)
+        return profile, await session.get(Vehicle, job.vehicle_id)
+
+    with pytest.raises(AppError) as refusal:
+        world._job(world.job.driver, *world.run(of_job))
+    assert refusal.value.code == "DUPLICATE_CAMPAIGN_VEHICLE_ASSIGNMENT"
+    assert "or its job there has ended" in refusal.value.message
+
+
+# --- a campaign cancelled ---------------------------------------------------------------
+
+
+def test_a_cancelled_campaign_tells_each_driver_with_a_job_once(
+    db_client, db_sessionmaker, settings
+) -> None:
+    world = World(db_client, db_sessionmaker, settings, weeks=2)
+    accepted, ended = world.another_job(), world.another_job()
+    offered = world.another_job(accept=False)
+    for job in (world.job, ended):
+        world.fit(job)
+    world.move_end(monday(4))
+    world.ok(world.stop(ended, monday(2)))
+    world.later(2 * WEEKS)
+    world.cancel_campaign()
+    for job in (world.job, accepted):
+        assert world.told(job.headers, "Your job has ended") == [
+            "This campaign was cancelled, so your job on it has ended. "
+            "Trips you drove before that are still paid."
+        ]
+    for job in (ended, offered):
+        assert world.told(job.headers, "Your job has ended") == []
+
+
 # --- not enough driver pay --------------------------------------------------------------
 
 
@@ -419,6 +479,57 @@ def test_more_driver_pay_carries_the_jobs_on(world) -> None:
     [row] = world.rows(world.job)
     assert (row.held_amount, row.authorization_id) == (2 * WEEK, authorization.id)
     assert (world.ends(world.job), world.held()) == (monday(6), 2 * WEEK)
+
+
+def _changes(world, headers, path: str) -> list[dict]:
+    return world.ok(world.client.get(f"{API}/{path}", headers=headers))["items"]
+
+
+def test_finance_reads_the_same_shortfall_the_approval_checks(world) -> None:
+    world.leave_driver_pay(WEEK)
+    limit = world.held() + WEEK
+    world.move_end(monday(6))  # two more weeks, one of them spare
+    waiting = "admin/campaign-change-requests/pending?status=pending_funding"
+
+    def need() -> list[Decimal]:
+        [change] = _changes(world, world.finance, waiting)
+        names = ("short_amount", "limit_amount", "limit_needed_amount")
+        return [Decimal(change["driver_pay"][name]) for name in names]
+
+    assert need() == [WEEK, limit, limit + WEEK]
+    world.run(world.raising_driver_pay(str(limit + WEEK - 1)))
+    assert need() == [1, limit + WEEK - 1, limit + WEEK]
+    assert world.rows(world.job) == []
+    world.run(world.raising_driver_pay(str(limit + WEEK)))
+    assert _changes(world, world.finance, waiting) == []
+    assert world.ends(world.job) == monday(6)
+
+
+@pytest.mark.parametrize("cancelled", [False, True])
+@pytest.mark.parametrize("approved", [False, True])
+def test_a_change_its_campaign_ended_before_was_never_applied(world, approved, cancelled) -> None:
+    world.leave_driver_pay(WEEK)
+    change = world.ask_end(monday(6))
+    if approved:
+        world.approve(change)
+    own = f"advertiser/campaigns/{world.campaign.id}/change-requests"
+    page = f"admin/campaign-change-requests/pending?campaign_id={world.campaign.id}"
+    lists = ((world.owner, own), (world.operations, page))
+    for headers, path in lists:
+        [row] = _changes(world, headers, path)
+        assert (row["id"], row["campaign_ended_first"]) == (change, False)
+    assert when(row["campaign_end_at"]) == monday(4)  # by when Finance must fund it
+
+    if cancelled:
+        world.cancel_campaign()
+    else:
+        world.later(4 * WEEKS)
+    for headers, path in lists:
+        [row] = _changes(world, headers, path)
+        assert (row["id"], row["campaign_ended_first"]) == (change, True)
+    assert row["driver_pay"] is None
+    # It is nobody's work any more.
+    assert _changes(world, world.operations, "admin/campaign-change-requests/pending") == []
 
 
 def test_driver_pay_that_comes_after_the_end_extends_nothing(world) -> None:
@@ -727,12 +838,18 @@ def test_staff_see_no_reason_once_a_left_behind_job_ended(world) -> None:
     assert world.staff_view(world.job)["early_end"] is None
 
 
-def test_an_extension_and_a_document_review_of_its_driver_at_once(world) -> None:
+@pytest.mark.parametrize("work", ["extension", "acceptance", "cancellation"])
+def test_a_document_review_of_the_driver_at_the_same_moment(world, work) -> None:
     """The review holds the driver's login before it waits for the driver and car."""
-    profile = select(CampaignAssignment.driver_profile_id).where(_is(world.job))
+    job = world.another_job(accept=False) if work == "acceptance" else world.job
+    profile = select(CampaignAssignment.driver_profile_id).where(_is(job))
     driver = world.run(lambda session: session.scalar(profile))
     reviewer = create_test_user(world.maker, email="reviewer@example.com")
-    change = world.ask_end(monday(6))
+    second = {
+        "extension": lambda: world.approving(world.ask_end(monday(6))),
+        "acceptance": lambda: world.accepting(job),
+        "cancellation": world.cancelling,
+    }[work]()
 
     async def review(session):
         await _lock_review_users(
@@ -742,11 +859,22 @@ def test_an_extension_and_a_document_review_of_its_driver_at_once(world) -> None
             driver_profile_id=driver,
             capability=Capability.IDENTITY_DECIDE,
         )
-        await asyncio.sleep(0.8)  # the extension begins now, and must hold nothing yet
+        await asyncio.sleep(0.8)  # the other begins now, and must hold nothing yet
         await acquire_work_eligibility_locks(session, {driver})
+        campaign = select(Campaign.id).where(Campaign.id == world.campaign.id)
+        await session.scalar(campaign.with_for_update())
 
-    assert together(world, review, world.approving(change)) == ["done", "done"]
-    assert world.ends(world.job) == monday(6)
+    assert together(world, review, second) == ["done", "done"]
+    if work == "extension":
+        assert world.ends(world.job) == monday(6)
+    else:
+        assert (
+            world.job_view(job)["status"]
+            == {
+                "acceptance": "accepted",
+                "cancellation": "cancelled",
+            }[work]
+        )
 
 
 def test_a_car_leaves_the_advertisers_map_when_its_own_job_ends(world) -> None:

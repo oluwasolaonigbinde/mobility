@@ -1,0 +1,25 @@
+import { expect, it } from "vitest";
+import { changeDeadline, driverPayNeeded } from "./campaign-changes";
+
+const need = (short_amount: string, limit_needed_amount: string) =>
+  driverPayNeeded({ short_amount, limit_amount: "400000.00", limit_needed_amount });
+
+it("says how much the driver pay limit lacks, and the new total", () => {
+  expect(need("176000.00", "576000.00")).toBe(
+    "₦176,000.00 more driver pay limit: it is ₦400,000.00, the new total is ₦576,000.00",
+  );
+  expect(need("0.00", "400000.00")).toBe("None: the driver pay limit covers it");
+});
+
+it("asks for funding, not a higher limit, when only the money behind it is short", () => {
+  expect(need("50000.00", "400000.00")).toBe(
+    "₦50,000.00 more funding behind the ₦400,000.00 driver pay limit",
+  );
+});
+
+it("gives the campaign's end as the deadline, with its time", () => {
+  expect(changeDeadline({ campaign_end_at: "2027-01-10T23:00:00Z" })).toBe(
+    "before Mon 11 Jan, 00:00",
+  );
+  expect(changeDeadline({ campaign_end_at: null })).toBe("before the campaign ends");
+});

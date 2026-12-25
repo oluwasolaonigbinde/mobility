@@ -20,7 +20,7 @@ const initialState: CampaignReviewActionState = {};
 const outcomeCopy = {
   apply_now: "This change can apply as soon as you confirm it.",
   await_review: "After confirmation, Terrax Media must review this change before it can apply.",
-  await_funding: "After confirmation, this change will wait for payment.",
+  await_funding: "After confirmation, Terrax Media must finish this change before it applies.",
 } as const;
 
 const fieldLabel: Record<string, string> = {
@@ -203,7 +203,7 @@ export function CampaignChangePanel({
                 ? "Can apply now"
                 : preview.outcome === "await_review"
                   ? "Will be reviewed"
-                  : "Will wait for payment"}
+                  : "Terrax Media will finish it"}
             </StatusChip>
           </div>
           <dl className="mt-4 grid gap-3 text-sm md:grid-cols-2">
@@ -269,13 +269,24 @@ export function CampaignChangePanel({
                       ? "green"
                       : request.status === "rejected"
                         ? "coral"
-                        : "amber"
+                        : request.campaign_ended_first
+                          ? "default"
+                          : "amber"
                   }
                 >
-                  {advertiserStatus(request.status)}
+                  {request.campaign_ended_first ? "Not applied" : advertiserStatus(request.status)}
                 </StatusChip>
                 <span className="micro text-faint">{formatDate(request.created_at)}</span>
               </div>
+              {request.campaign_ended_first ? (
+                <p className="mt-1 text-sm">
+                  The campaign ended before this change could be applied.
+                </p>
+              ) : request.status === "pending_funding" ? (
+                <p className="mt-1 text-sm">
+                  Terrax Media is finishing this change. There is nothing you need to do.
+                </p>
+              ) : null}
               {request.review_reason ? (
                 <p className="mt-1 text-sm">Decision: {request.review_reason}</p>
               ) : null}

@@ -5,6 +5,7 @@ import { getSessionToken } from "@/lib/auth/session";
 import { STAFF_TOPIC } from "@/lib/complaints/labels";
 import { fittingStatus, jobBlocker } from "@/lib/assignments/start-message";
 import { alertDetail, alertLabel } from "@/lib/payouts/automatic";
+import { changeDeadline } from "@/lib/staff/campaign-changes";
 import { plural } from "@/lib/staff/format";
 import { financeAlertWords, paidTo, payReason } from "@/lib/staff/payouts";
 
@@ -400,9 +401,13 @@ export const sources: Source[] = [
         r.reviewed_at ?? r.created_at,
         "Approved",
         present(r.campaign_name),
-        "Change waiting for funding",
+        `Change waiting for funding · approve ${changeDeadline(r)}`,
         `/admin/campaigns/${r.campaign_id}?tab=money`,
-        { value: r.requested_liability_amount, currency: "NGN" },
+        // Covered already, it has no amount: Operations can apply it.
+        {
+          value: Number(r.driver_pay?.short_amount) ? r.driver_pay?.short_amount : null,
+          currency: "NGN",
+        },
       ),
   ),
   source(

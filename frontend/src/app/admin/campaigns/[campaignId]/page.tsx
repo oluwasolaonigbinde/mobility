@@ -32,6 +32,7 @@ import { campaignClosed, isCancellableCampaign } from "@/lib/campaigns/cancellat
 import { formatCount, formatDateRange } from "@/lib/format";
 import { requireStaff, type StaffAccess } from "@/lib/staff/access";
 import { readActivity } from "@/lib/staff/activity";
+import { changeDeadline } from "@/lib/staff/campaign-changes";
 import { companyLine, moneyFigure, plural, shortDay } from "@/lib/staff/format";
 import { campaignActions, type CampaignAction } from "@/lib/staff/record-actions";
 import { newestFirst, reportKind } from "@/lib/campaigns/reports";
@@ -53,6 +54,7 @@ import { ArtworkImage } from "../../compliance/auto-evidence";
 import { readPayoutRules } from "../pay-terms-read";
 import { DesignChangePanel } from "./design-change-panel";
 import { MoneyTab } from "./money/money-tab";
+import { SEES } from "./money/parts";
 import { backFallback } from "@/lib/staff/back-trail";
 import {
   areaNames,
@@ -519,7 +521,9 @@ async function Overview({
                 toDecide
                   ? `${plural(toDecide, "change waits", "changes wait")} for a decision`
                   : "",
-                toFund ? `${toFund} ${toFund === 1 ? "waits" : "wait"} for funding` : "",
+                toFund
+                  ? `${toFund} ${toFund === 1 ? "waits" : "wait"} for funding, needed ${changeDeadline({ campaign_end_at: campaign.end_at })}`
+                  : "",
               ]
                 .filter(Boolean)
                 .join(" · ")}
@@ -838,7 +842,9 @@ async function Matching({
         </div>
       </form>
       <p className="staff-sub px-4 pb-2 sm:px-6">
-        Drivers who usually drive near the campaign come first, then those with fewer jobs now.
+        Drivers who usually drive near the campaign come first, then those with fewer jobs now. A
+        car that already has an offer or a job on this campaign, or whose job here has ended,
+        isn&apos;t listed: it can&apos;t be offered this campaign again.
       </p>
       {!page ? (
         <Unavailable retryHref={href(offset)} />
@@ -1033,7 +1039,7 @@ async function ChangesTab({
   here: string;
 }) {
   // Past decisions on changes have no list of their own yet; the campaign's own approval is in
-  // Activity, so this tab shows only the changes waiting.
+  // Activity, so this tab shows only the changes waiting and those the campaign's end left.
   const changes = await api
     .GET("/api/v1/admin/campaign-change-requests/pending", {
       params: { query: { campaign_id: campaign.id, limit: 25 } },
@@ -1061,7 +1067,7 @@ async function ChangesTab({
               action={decideChangeAction}
               hidden={{ request_id: change.id, campaign_id: campaign.id, intent }}
             >
-              <DialogField label="Reason">
+              <DialogField label="Reason" hint={SEES}>
                 <textarea
                   name="reason"
                   required
@@ -1075,10 +1081,26 @@ async function ChangesTab({
             <Panel
               key={change.id}
               title="Change request"
-              action={funding ? <Chip tone="gold">Waiting for funding</Chip> : undefined}
+              action={
+                change.campaign_ended_first ? (
+                  <Chip>Not applied</Chip>
+                ) : funding ? (
+                  <Chip tone="gold">Waiting for funding</Chip>
+                ) : undefined
+              }
             >
+              {change.campaign_ended_first ? (
+                <p className="staff-note">
+                  The campaign ended before this change could be applied.
+                </p>
+              ) : funding ? (
+                <p className="staff-note">
+                  The funding must be approved {changeDeadline(change)}, when the campaign ends.
+                  After that this change can&apos;t be applied.
+                </p>
+              ) : null}
               <CampaignChangeSummary change={change} currency={campaign.currency} />
-              {canDecide ? (
+              {canDecide && !change.campaign_ended_first ? (
                 <div className="flex flex-wrap justify-end gap-2 px-4 pb-4 sm:px-6">
                   {/* The server takes a rejection while the change waits for funding too. */}
                   {decide("reject", "Reject change")}

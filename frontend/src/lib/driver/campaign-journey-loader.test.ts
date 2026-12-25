@@ -168,7 +168,7 @@ describe("loadCampaignJourney with a current job", () => {
     expect(Object.keys(extension!)).toEqual(["jobId", "message", "stop"]);
     expect(extension).toMatchObject({
       jobId: ASSIGNMENT_ID,
-      stop: { label: "Stop on 31 January" },
+      stop: { label: "Stop on 31 January, 18:00" },
     });
   });
 

@@ -205,6 +205,32 @@ describe("CampaignChangePanel", () => {
   });
 });
 
+it.each([
+  [false, "Approved, being finished", /There is nothing you need to do/],
+  [true, "Not applied", "The campaign ended before this change could be applied."],
+])("never says an approved change waits for payment (ended first: %s)", (ended, chip, line) => {
+  render(
+    <CampaignChangePanel
+      campaignId={CAMPAIGN_ID}
+      clientRequestId={FIRST_REQUEST_ID}
+      currency="NGN"
+      requests={[
+        {
+          id: SECOND_REQUEST_ID,
+          status: "pending_funding",
+          campaign_ended_first: ended,
+          review_reason: "Agreed",
+          created_at: "2026-12-20T09:00:00Z",
+        } as React.ComponentProps<typeof CampaignChangePanel>["requests"][number],
+      ]}
+    />,
+  );
+  expect(screen.getByText(chip)).toBeVisible();
+  expect(screen.getByText(line)).toBeVisible();
+  expect(screen.getByText("Decision: Agreed")).toBeVisible();
+  expect(screen.queryByText(/payment/i)).toBeNull();
+});
+
 it("uses a plain campaign-change section name", () => {
   render(
     <CampaignChangePanel

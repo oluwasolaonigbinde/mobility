@@ -167,7 +167,9 @@ it("says production is unavailable when the money read fails, and links waiting 
   expect(detail("Production")).toHaveTextContent("Unavailable");
   // Each status is read on its own: changes to decide, and changes waiting for funding.
   expect(
-    screen.getByRole("link", { name: "2 changes wait for a decision · 2 wait for funding" }),
+    screen.getByRole("link", {
+      name: /^2 changes wait for a decision · 2 wait for funding, needed before /,
+    }),
   ).toHaveAttribute("href", `/admin/campaigns/${id}?tab=changes`);
 });
 
@@ -406,7 +408,9 @@ it("counts changes to decide and changes waiting for funding apart (REQ-359 K8)"
   );
   await page();
   expect(
-    screen.getByRole("link", { name: "1 change waits for a decision · 3 wait for funding" }),
+    screen.getByRole("link", {
+      name: /^1 change waits for a decision · 3 wait for funding, needed before /,
+    }),
   ).toHaveAttribute("href", `/admin/campaigns/${id}?tab=changes`);
 });
 
@@ -496,7 +500,13 @@ it("says changes are unavailable or none, and retries a change waiting for fundi
   cleanup();
   routes["/api/v1/admin/campaign-change-requests/pending"] = {
     items: [
-      { id: "ch1", campaign_id: id, status: "pending_funding", review_reason: "Top-up paid" },
+      {
+        id: "ch1",
+        campaign_id: id,
+        status: "pending_funding",
+        review_reason: "Top-up paid",
+        campaign_end_at: "2027-01-10T23:00:00Z",
+      },
       { id: "ch2", campaign_id: "another", status: "pending_admin" },
     ],
     total: 2,
@@ -504,7 +514,11 @@ it("says changes are unavailable or none, and retries a change waiting for fundi
   await page({ tab: "changes" });
   expect(screen.getAllByRole("region", { name: "Change request" })).toHaveLength(1);
   expect(screen.getByText("Waiting for funding")).toBeVisible();
+  expect(
+    screen.getByText(/must be approved before Mon 11 Jan, 00:00, when the campaign ends/),
+  ).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "Apply now funding is in" }));
+  expect(screen.getByText("The advertiser sees this.")).toBeVisible();
   expect(screen.getByRole("textbox", { name: "Reason" })).toHaveValue("Top-up paid");
   cleanup();
   // The server takes a rejection while the change waits for funding: offered, with its own reason.
@@ -512,6 +526,20 @@ it("says changes are unavailable or none, and retries a change waiting for fundi
   fireEvent.click(screen.getByRole("button", { name: "Reject change" }));
   expect(screen.getByRole("dialog", { name: "Reject change?" })).toBeInTheDocument();
   expect(screen.getByRole("textbox", { name: "Reason" })).toHaveValue("");
+});
+
+it("says a change its campaign ended before was not applied, with nothing to decide", async () => {
+  setup(["campaigns.operate"]);
+  routes["/api/v1/admin/campaign-change-requests/pending"] = {
+    items: [{ id: "ch1", campaign_id: id, status: "pending_funding", campaign_ended_first: true }],
+    total: 1,
+  };
+  await page({ tab: "changes" });
+  const change = within(screen.getByRole("region", { name: "Change request" }));
+  expect(change.getByText("Not applied")).toBeVisible();
+  expect(change.getByText("The campaign ended before this change could be applied.")).toBeVisible();
+  expect(change.queryByText("Waiting for funding")).toBeNull();
+  expect(change.queryByRole("button")).toBeNull();
 });
 
 it("shows changes without decisions to staff who cannot operate campaigns", async () => {

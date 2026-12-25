@@ -27,6 +27,7 @@ from app.models.campaign_cancellation import (
     CampaignCancellationSettlementRevision,
 )
 from app.schemas.campaign_cancellations import CampaignCancellationCreate
+from app.services.assignment_extensions import lock_campaign_drivers
 from app.services.audit import create_audit_event
 from app.services.billing.authority import reserved_campaign_liability_total
 from app.services.billing.queries import _active_cash_allocations, _commercial_terms_for_campaign
@@ -89,6 +90,7 @@ async def _lock_cancellation_campaign(
         share_lock=True,
         expected_session_version=actor_session_version,
     )
+    await lock_campaign_drivers(session, campaign_id)
     campaign = await session.scalar(
         select(Campaign)
         .where(Campaign.id == campaign_id)
@@ -109,6 +111,22 @@ def _request_fingerprint(campaign_id, payload):
             "reason": payload.reason,
         }
     )
+
+
+async def _tell_drivers(session: AsyncSession, cancelled: list[CampaignAssignment]) -> None:
+    """One notice for each accepted or running job; an open offer just reads as withdrawn."""
+    from app.models.notification import NotificationType
+    from app.services.notifications import create_driver_business_notification
+
+    for job in cancelled:
+        if job.accepted_at is not None:
+            await create_driver_business_notification(
+                session,
+                driver_profile_id=job.driver_profile_id,
+                type_key=NotificationType.JOB_CAMPAIGN_CANCELLED,
+                event_key=f"assignment:campaign_cancelled:v1:{job.id}",
+                payload={"campaign_id": str(job.campaign_id), "assignment_id": str(job.id)},
+            )
 
 
 async def request_campaign_cancellation(
@@ -323,6 +341,7 @@ async def request_campaign_cancellation(
     from app.models.notification import NotificationType
     from app.services.notifications import create_advertiser_business_notifications
 
+    await _tell_drivers(session, assignments)
     await create_advertiser_business_notifications(
         session,
         advertiser_organization_id=campaign.organization_id,

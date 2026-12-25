@@ -20,6 +20,7 @@ import { ToFleet } from "@/components/staff/to-fleet";
 import { TransferTrips } from "@/components/staff/transfer-trips";
 import { Pagination } from "@/components/ui/pagination";
 import { ViewTabs } from "@/components/ui/tabs";
+import { earlyEndLine } from "@/lib/assignments/job-end";
 import { adminValueFailure } from "@/lib/api/admin-read";
 import { createApiClient } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
@@ -978,7 +979,14 @@ async function JobsTab({
           {
             key: "ended",
             header: "Ended",
-            cell: (job) => shortDay(job.deactivated_at ?? job.cancelled_at) ?? "—",
+            cell: (job) =>
+              earlyEndLine(job) ??
+              shortDay(
+                job.deactivated_at ??
+                  job.cancelled_at ??
+                  (job.status === "finished" ? job.ends_at : null),
+              ) ??
+              "—",
           },
           ...(canCancel
             ? [

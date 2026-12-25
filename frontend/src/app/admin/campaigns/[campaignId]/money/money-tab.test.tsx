@@ -264,7 +264,18 @@ describe("Money tab: the next step", () => {
 
   it("asks for funding once paid, adding any change that waits for it", async () => {
     replies["/campaign-change-requests/pending"] = () => ({
-      items: [{ id: "ch-1", requested_liability_amount: "50000.00" }],
+      items: [
+        {
+          id: "ch-1",
+          campaign_end_at: "2027-01-10T23:00:00Z",
+          requested_liability_amount: "50000.00",
+          driver_pay: {
+            short_amount: "20000.00",
+            limit_amount: "100000.00",
+            limit_needed_amount: "120000.00",
+          },
+        },
+      ],
       total: 1,
     });
     await open({
@@ -281,7 +292,12 @@ describe("Money tab: the next step", () => {
         },
       },
     });
-    expect(screen.getByText(/A change needs ₦50,000.00 more/)).toBeVisible();
+    // What the limit lacks after what is spare, the total to enter, and by when.
+    expect(
+      screen.getByText(
+        /A change needs ₦20,000.00 more driver pay limit: it is ₦100,000.00, the new total is ₦120,000.00. Approve it before Mon 11 Jan, 00:00, when the campaign ends./,
+      ),
+    ).toBeVisible();
     expect(screen.getByRole("link", { name: "See change" })).toHaveAttribute(
       "href",
       `/admin/campaigns/${CAMPAIGN}?tab=changes`,
@@ -289,7 +305,10 @@ describe("Money tab: the next step", () => {
     const approve = screen.getByRole("button", { name: "Approve funding" });
     expect(approve).toHaveClass("staff-btn-primary");
     fireEvent.click(approve);
-    expect(screen.getByLabelText("Driver pay limit (₦)")).toHaveValue("150000.00");
+    expect(screen.getByLabelText("Driver pay limit (₦)")).toHaveValue("120000.00");
+    expect(
+      screen.getByText("The new total, not the amount to add. It is ₦100,000.00 now."),
+    ).toBeVisible();
     expect(screen.queryByLabelText("Credit amount (₦)")).toBeNull();
     expect(section("Funding").getByText("Pay in advance")).toBeVisible();
   });

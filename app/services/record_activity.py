@@ -115,6 +115,7 @@ ACTIVITY_ACTIONS: dict[str, dict[str, frozenset[str]]] = {
     "driver.campaign_assignment.accepted": {},
     "driver.campaign_assignment.declined": {},
     "driver.campaign_assignment.deactivated": {},
+    "driver.campaign_assignment.stopped": {},
     "admin.campaign_assignment.activated": {},
     "system.campaign_assignment.activated": {},
     "installation_evidence.submitted": {DOCUMENT_COUNT: _ANY},

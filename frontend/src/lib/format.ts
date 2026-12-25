@@ -55,11 +55,6 @@ const longDayFmt = new Intl.DateTimeFormat("en-GB", {
   month: "long",
 });
 
-/** "28 February" in Nigeria time, for a date a few weeks away. */
-export function formatLongDay(iso: string): string {
-  return longDayFmt.format(new Date(iso));
-}
-
 const dateTimeFmt = new Intl.DateTimeFormat("en-NG", {
   timeZone: "Africa/Lagos",
   hourCycle: "h23",
@@ -97,6 +92,20 @@ const clockFmt = new Intl.DateTimeFormat("en-GB", {
 export function formatDayTime(iso: string): string {
   const at = new Date(iso);
   return `${weekdayFmt.format(at)}, ${clockFmt.format(at)}`;
+}
+
+/** ", 00:00" in Nigeria time, or nothing for the last minute of a day. */
+export function endClock(iso: string): string {
+  const time = clockFmt.format(new Date(iso));
+  return time === "23:59" ? "" : `, ${time}`;
+}
+
+/**
+ * When a job ends: "10 January" at the end of that day, else "11 January, 00:00", so
+ * midnight is never read as the whole day. The API's notices say it the same way.
+ */
+export function formatEnd(iso: string): string {
+  return `${longDayFmt.format(new Date(iso))}${endClock(iso)}`;
 }
 
 export function formatDateRange(

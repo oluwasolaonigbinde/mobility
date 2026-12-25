@@ -87,12 +87,17 @@ from app.services.vehicle_onboarding import (
     person_work_ready_clause,
 )
 
+CAR_ALREADY_ON_CAMPAIGN = (
+    "This car already has an offer or a job on this campaign, or its job there has ended. "
+    "It can't be offered this campaign again."
+)
+
 # FND-07 (RM7): a lost race on any assignment-exclusivity index returns the
 # same stable 409 code as the pre-check that guards it, never a 500.
 ASSIGNMENT_CONFLICT_ENVELOPES = {
     "uq_campaign_assignments_campaign_vehicle_non_terminal": (
         "DUPLICATE_CAMPAIGN_VEHICLE_ASSIGNMENT",
-        "A non-terminal assignment already exists for this campaign and vehicle",
+        CAR_ALREADY_ON_CAMPAIGN,
     ),
 }
 
@@ -183,7 +188,7 @@ async def ensure_no_duplicate_non_terminal_assignment(
     if existing_assignment_id is not None:
         raise AppError(
             "DUPLICATE_CAMPAIGN_VEHICLE_ASSIGNMENT",
-            "A non-terminal assignment already exists for this campaign and vehicle",
+            CAR_ALREADY_ON_CAMPAIGN,
             status_code=status.HTTP_409_CONFLICT,
         )
 
@@ -1864,6 +1869,10 @@ async def accept_driver_assignment(  # noqa: C901
     )
     if vehicle_id is None:
         raise assignment_not_found()
+    # The driver's login before the eligibility lock, as in a document review.
+    await session.execute(
+        select(User.id).where(User.id == user_id).with_for_update(read=True, key_share=True)
+    )
     await acquire_work_eligibility_lock(
         session,
         driver_profile_id=driver_profile.id,
