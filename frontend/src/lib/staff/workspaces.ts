@@ -94,6 +94,7 @@ export const WORK_SOURCES: Record<string, WorkSource> = Object.fromEntries(
     // Their exact lists are the Jobs page's own filters; the Dashboard still merges them.
     source("jobs_to_fit", "Jobs to fit", "/admin/jobs?status=to_fit"),
     source("jobs_to_start", "Jobs ready to start", "/admin/jobs?status=to_start"),
+    source("designs_to_print", "New designs to print", "/admin/campaigns?status=design_to_print"),
     // Tracking lists every open tracking alert; its menu item counts them.
     source("tracking_alerts", "Tracking alerts", "/admin/tracking"),
     source(
@@ -115,6 +116,11 @@ export const WORK_SOURCES: Record<string, WorkSource> = Object.fromEntries(
     source("quotes", "Quotations to send", `${PAYMENTS}?tab=quotations`),
     source("to_invoice", "Invoices to issue", `${PAYMENTS}?tab=invoices&show=to-issue`),
     source("to_fund", "Funding to approve", `${FUNDING}&show=to-fund`),
+    source(
+      "designs_not_printed",
+      "Paid designs not printed",
+      `${PAYMENTS}?tab=invoices&state=design_not_printed`,
+    ),
     source("refunds_due", "Refunds due", `${PAYMENTS}?tab=refunds`),
     source("budget_paused", "Paused by budget", `${FUNDING}&show=budget-paused`),
     source("changes_funding", "Changes waiting for funding", `${FUNDING}&show=changes-funding`),
@@ -131,6 +137,7 @@ export const WORK_SOURCES: Record<string, WorkSource> = Object.fromEntries(
 const OPERATIONS_SOURCES = [
   "campaigns",
   "changes",
+  "designs_to_print",
   "jobs_to_fit",
   "jobs_to_start",
   "tracking_alerts",
@@ -149,6 +156,7 @@ const ADVERTISER_PAYMENT_SOURCES = [
   "quotes",
   "to_invoice",
   ...FUNDING_SOURCES,
+  "designs_not_printed",
   "refunds_due",
 ] as const;
 const INBOX_SOURCES = ["complaints", "disputes", "contacts", "enquiries"] as const;

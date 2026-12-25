@@ -10,7 +10,6 @@ import {
   pastJobDates,
   type DriverAssignment,
 } from "@web/lib/driver/assignments";
-import { frozenJob } from "@web/lib/driver/frozen-job";
 import { Button } from "../components/Button";
 import { Disclosure } from "../components/Disclosure";
 import { Icon } from "../components/Icon";
@@ -209,13 +208,9 @@ function JobCard({ a, view, reload }: { a: DriverAssignment; view: Ready; reload
         {a.status !== "offered" ? <StatusChip tone={meta.tone} label={meta.label} /> : null}
       </View>
       <JobTerms a={a} />
-      <JobVisual
-        job={frozenJob(a.offer_terms)}
-        assignmentId={["offered", "accepted", "active"].includes(a.status) ? a.id : undefined}
-      />
+      <JobVisual a={a} />
       <InstallationPhotos
-        assignmentId={a.id}
-        status={a.status}
+        a={a}
         requiredViews={view.policy.required_views}
         latestEvidenceStatus={evidence?.status}
         rejectionReason={evidence?.rejection_reason ?? undefined}

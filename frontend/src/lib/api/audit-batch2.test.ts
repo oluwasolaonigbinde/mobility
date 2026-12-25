@@ -46,7 +46,7 @@ describe("audit-batch2 requests", () => {
     await readCampaignCancellationRequests(api, "c1");
     await rerunCampaignReport(api, "c1", "r3");
     await continueDriverApplication(api, "token");
-    await readDriverJobArtwork(api, "a1");
+    await readDriverJobArtwork(api, "a1", "c1");
     expect(GET).toHaveBeenCalledWith("/api/v1/advertiser/campaigns/{campaign_id}/report", {
       params: { path: { campaign_id: "c1" } },
     });
@@ -62,7 +62,7 @@ describe("audit-batch2 requests", () => {
     });
     expect(POST).toHaveBeenCalledWith(
       "/api/v1/driver/campaign-assignments/{assignment_id}/artwork/download",
-      { params: { path: { assignment_id: "a1" } } },
+      { params: { path: { assignment_id: "a1" }, query: { creative_id: "c1" } } },
     );
   });
 });

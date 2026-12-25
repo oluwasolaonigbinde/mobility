@@ -1,12 +1,9 @@
 "use client";
 
-import { useActionState, useRef, useState } from "react";
+import { useActionState } from "react";
 import { Button } from "@/components/ui/button";
-import {
-  uploadCreativeFile,
-  CREATIVE_UPLOAD_PHASE_LABELS,
-  type CreativeUploadPhase,
-} from "@/lib/files/creative-upload";
+import { CREATIVE_UPLOAD_PHASE_LABELS } from "@/lib/files/creative-upload";
+import { useCreativeUpload } from "@/lib/files/use-creative-upload";
 import {
   replaceCreativeAndSubmitAction,
   submitCreativeForReviewAction,
@@ -28,47 +25,7 @@ export function CreativeStatusActions({
     replaceCreativeAndSubmitAction,
     initialState,
   );
-  const [replacement, setReplacement] = useState<{
-    storedFileId?: string;
-    creativeType?: "image" | "pdf";
-    phase?: CreativeUploadPhase;
-    error?: string;
-  }>({});
-  const uploadRequest = useRef<{ fingerprint: string; id: string } | undefined>(undefined);
-  // Only the most recently selected file may set the replacement; an earlier
-  // upload that finishes later must not swap in the artwork the user replaced.
-  const uploadGeneration = useRef(0);
-
-  async function uploadReplacement(file: File | undefined) {
-    if (!file) return;
-    const generation = ++uploadGeneration.current;
-    const current = () => generation === uploadGeneration.current;
-    const fingerprint = `${file.name}:${file.type}:${file.size}:${file.lastModified}`;
-    if (uploadRequest.current?.fingerprint !== fingerprint) {
-      uploadRequest.current = { fingerprint, id: crypto.randomUUID() };
-    }
-    setReplacement({ phase: "hashing" });
-    try {
-      const uploaded = await uploadCreativeFile(
-        file,
-        (phase) => {
-          if (current()) setReplacement({ phase });
-        },
-        { clientRequestId: uploadRequest.current.id },
-      );
-      if (!current()) return;
-      setReplacement({
-        phase: "clean",
-        storedFileId: uploaded.storedFileId,
-        creativeType: uploaded.creativeType,
-      });
-    } catch (error) {
-      if (!current()) return;
-      setReplacement({
-        error: error instanceof Error ? error.message : "The replacement upload failed. Retry it.",
-      });
-    }
-  }
+  const [replacement, uploadReplacement] = useCreativeUpload();
 
   if (status === "pending_review") {
     return <p className="micro text-amber text-right">Terrax Media is checking it</p>;
@@ -120,12 +77,12 @@ export function CreativeStatusActions({
           {replacement.error}
         </p>
       ) : null}
-      {replacement.storedFileId && replacement.creativeType ? (
+      {replacement.stored ? (
         <form action={replaceAction} className="flex flex-col items-end gap-1.5">
           <input type="hidden" name="campaign_id" value={campaignId} />
           <input type="hidden" name="creative_id" value={creativeId} />
-          <input type="hidden" name="stored_file_id" value={replacement.storedFileId} />
-          <input type="hidden" name="creative_type" value={replacement.creativeType} />
+          <input type="hidden" name="stored_file_id" value={replacement.stored.storedFileId} />
+          <input type="hidden" name="creative_type" value={replacement.stored.creativeType} />
           <Button type="submit" disabled={replacing} className="h-8 px-3 text-xs">
             {replacing ? "Replacing…" : "Replace and submit"}
           </Button>

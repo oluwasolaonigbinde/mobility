@@ -1,15 +1,21 @@
-"""Driver-scoped preview of the managed artwork frozen in a current job."""
+"""Driver-scoped preview of the managed artwork of a current job."""
 
 from datetime import datetime
 from uuid import UUID
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
 from app.adapters.storage import PresignedGet, StorageProvider
 from app.core.config import Settings
 from app.core.errors import AppError
-from app.models.campaign import Campaign, CampaignCreative, CreativeStatus
+from app.models.campaign import (
+    Campaign,
+    CampaignCreative,
+    CreativeReviewEvent,
+    CreativeStatus,
+)
 from app.models.campaign_assignment import CampaignAssignment
 from app.models.driver import DriverOnboardingStatus, DriverProfile
 from app.models.stored_file import FilePurpose, StoredFile
@@ -19,6 +25,7 @@ from app.services.campaign_assignments import (
     _offer_terms_complete,
     as_aware_utc,
 )
+from app.services.design_changes import job_designs
 from app.services.payout_rule_serialization import acquire_campaign_terms_lock, database_clock
 from app.services.stored_files import _issue_download
 
@@ -66,13 +73,32 @@ def _deadline(assignment, campaign, *, now):
     return end
 
 
-async def _artwork_file(session, *, assignment, campaign):
-    frozen = assignment.offer_terms["creative"]
+async def _unchanged(session, *, assignment, creative) -> bool:
+    """The creative is still what the offer froze, or for the design that replaces it,
+    what Compliance approved."""
     try:
-        creative_id = UUID(frozen["id"])
-        file_id = UUID(frozen["content_identity"]["stored_file_id"])
-    except (KeyError, TypeError, ValueError):
-        raise _unavailable() from None
+        current = _creative_content_identity(creative)
+    except AppError:
+        return False
+    offered = assignment.offer_terms["creative"]
+    if offered["id"] == str(creative.id):
+        return current == offered["content_identity"]
+    del current["content_sha256"]  # the review keeps the facts, not their digest
+    submitted = aliased(CreativeReviewEvent)
+    approved = await session.scalar(
+        select(submitted.reviewed_snapshot)
+        .join(CreativeReviewEvent, CreativeReviewEvent.submission_event_id == submitted.id)
+        .where(
+            CreativeReviewEvent.creative_id == creative.id,
+            CreativeReviewEvent.new_status == CreativeStatus.APPROVED.value,
+        )
+    )
+    return approved is not None and all(
+        approved.get(field) == value for field, value in current.items()
+    )
+
+
+async def _artwork_file(session, *, assignment, campaign, creative_id):
     creative = await session.scalar(
         select(CampaignCreative)
         .where(CampaignCreative.id == creative_id, CampaignCreative.campaign_id == campaign.id)
@@ -82,19 +108,13 @@ async def _artwork_file(session, *, assignment, campaign):
     if (
         creative is None
         or creative.status != CreativeStatus.APPROVED
-        or creative.stored_file_id != file_id
+        or not await _unchanged(session, assignment=assignment, creative=creative)
     ):
-        raise _unavailable()
-    try:
-        current = _creative_content_identity(creative)
-    except AppError:
-        raise _unavailable() from None
-    if current != frozen["content_identity"]:
         raise _unavailable()
     stored_file = await session.scalar(
         select(StoredFile)
         .where(
-            StoredFile.id == file_id,
+            StoredFile.id == creative.stored_file_id,
             StoredFile.organization_id == campaign.organization_id,
             StoredFile.purpose == FilePurpose.CREATIVE,
         )
@@ -103,9 +123,9 @@ async def _artwork_file(session, *, assignment, campaign):
     )
     if (
         stored_file is None
-        or stored_file.checksum_sha256 != current["checksum"]
-        or stored_file.content_type != current["mime_type"]
-        or stored_file.actual_content_type != current["mime_type"]
+        or stored_file.checksum_sha256 != creative.checksum
+        or stored_file.content_type != creative.mime_type
+        or stored_file.actual_content_type != creative.mime_type
     ):
         raise _unavailable()
     return stored_file
@@ -119,7 +139,9 @@ async def issue_driver_job_artwork(
     assignment_id: UUID,
     storage: StorageProvider,
     settings: Settings,
+    creative_id: UUID | None = None,
 ) -> PresignedGet:
+    """The design on the job's car, or on request the one replacing it."""
     campaign_id = await session.scalar(
         select(CampaignAssignment.campaign_id)
         .join(DriverProfile, DriverProfile.id == CampaignAssignment.driver_profile_id)
@@ -171,13 +193,19 @@ async def issue_driver_job_artwork(
     }:
         raise _not_found()
     end = _deadline(assignment, campaign, now=await database_clock(session))
-    stored_file = await _artwork_file(session, assignment=assignment, campaign=campaign)
+    designs = await job_designs(session, assignment.id)
+    wanted = creative_id or designs.on_car
+    if not designs.allow(wanted):
+        raise _not_found()
+    stored_file = await _artwork_file(
+        session, assignment=assignment, campaign=campaign, creative_id=wanted
+    )
     return await _issue_download(
         session,
         stored_file=stored_file,
         actor_user_id=actor_user_id,
         access_purpose="driver_job_artwork",
-        reason="Preview the artwork frozen in the assigned job",
+        reason="Preview the artwork of the assigned job",
         storage=storage,
         settings=settings,
         access_expires_at=end,

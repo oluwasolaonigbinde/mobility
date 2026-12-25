@@ -41,6 +41,9 @@ def test_actual_uvicorn_escape_correlation_and_scan_privacy(path, monkeypatch):
             "private-exception-value destination=https://private.invalid bank=0123456789"
         )
 
+    # First in line, so it answers instead of the app's own route on the same path.
+    app.router.routes.insert(0, app.router.routes.pop())
+
     with socket.socket() as listener:
         listener.bind(("127.0.0.1", 0))
         port = listener.getsockname()[1]

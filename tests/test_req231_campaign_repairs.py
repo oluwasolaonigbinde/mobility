@@ -129,13 +129,13 @@ def test_invoice_issue_uses_configured_authority_not_request_ids(
                 session, admin, IssuerVerificationStatus.SYNTHETIC, reference, settings
             )
             await session.commit()
-            return invoice.id, issuer.id
+            return terms.id, invoice.id, issuer.id
 
-    invoice_id, issuer_id = asyncio.run(setup())
+    terms_id, invoice_id, issuer_id = asyncio.run(setup())
     settings.invoice_issuer_external_input_reference = ""
     headers = auth_headers(db_client, admin.email)
     state_url = f"/api/v1/admin/campaigns/{campaign.id}/commercial"
-    issue_url = f"/api/v1/admin/campaigns/{campaign.id}/invoice"
+    issue_url = f"/api/v1/admin/commercial-terms/{terms_id}/invoice"
     assert db_client.get(state_url, headers=headers).json()["issuing_available"] is False
     # REQ-346 round 3 ruling 10: one step, no request-chosen issuer.
     assert (

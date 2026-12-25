@@ -25,7 +25,6 @@ from app.models.billing import (
     ReceiptLifecycleEvent,
     ReceiptLifecycleStatus,
 )
-from app.models.campaign import Campaign
 from app.models.campaign_cancellation import CampaignCancellationDisposition
 from app.models.organization import AdvertiserOrganization
 from app.services.admin_authorization import require_active_admin
@@ -509,24 +508,30 @@ async def outstanding_invoice_totals(
     }
 
 
-async def issue_campaign_invoice(
+async def issue_terms_invoice(
     session: AsyncSession,
     *,
-    campaign_id: UUID,
+    terms_id: UUID,
     actor_user_id: UUID,
     settings: Settings,
 ) -> Invoice:
-    """Issue the campaign's invoice in one step (REQ-346 round 3): the fallback
-    for the campaigns in `to_invoice`, whose automatic issue on acceptance could
+    """Issue the accepted terms' invoice in one step (REQ-346 round 3): the fallback
+    for the terms in `to_invoice`, whose automatic issue on acceptance could
     not run; a draft left by an earlier failure is reused, and a repeat after
     issuing returns the issued invoice. It takes the campaign's terms lock first,
     as acceptance and cancellation do, so a cancellation is never overtaken."""
-    await acquire_campaign_terms_lock(session, campaign_id)
+    campaign_id = await session.scalar(
+        select(CommercialTerms.campaign_id).where(CommercialTerms.id == terms_id)
+    )
+    if campaign_id is not None:
+        await acquire_campaign_terms_lock(session, campaign_id)
     await require_active_admin(session, actor_user_id, capability=Capability.INVOICES_MANAGE)
-    if await session.scalar(select(Campaign.id).where(Campaign.id == campaign_id)) is None:
-        raise AppError("CAMPAIGN_NOT_FOUND", "Campaign was not found", status_code=404)
+    if campaign_id is None:
+        raise AppError(
+            "COMMERCIAL_TERMS_NOT_FOUND", "Commercial terms were not found", status_code=404
+        )
     return await _issue_due_invoice(
-        session, campaign_id=campaign_id, actor_user_id=actor_user_id, settings=settings
+        session, terms_id=terms_id, actor_user_id=actor_user_id, settings=settings
     )
 
 
@@ -535,12 +540,12 @@ async def issue_invoice_on_acceptance(
 ) -> Invoice | None:
     """Owner, 3 Dec 2026: Cardvert issues the invoice in the transaction that
     accepts the terms, through the one-step issue. If it cannot be issued
-    (Terrax's invoice details missing) nothing of it is kept and the campaign
-    waits in `to_invoice`; the acceptance never fails because of the invoice."""
+    (Terrax's invoice details missing) nothing of it is kept and the terms
+    wait in `to_invoice`; the acceptance never fails because of the invoice."""
     try:
         async with session.begin_nested():
             return await _issue_due_invoice(
-                session, campaign_id=terms.campaign_id, actor_user_id=None, settings=settings
+                session, terms_id=terms.id, actor_user_id=None, settings=settings
             )
     except AppError:
         return None
@@ -549,35 +554,30 @@ async def issue_invoice_on_acceptance(
 async def _issue_due_invoice(
     session: AsyncSession,
     *,
-    campaign_id: UUID,
+    terms_id: UUID,
     actor_user_id: UUID | None,
     settings: Settings,
 ) -> Invoice:
     from app.services.work_sources import to_invoice_clause
 
-    terms = await session.scalar(
-        select(CommercialTerms).where(CommercialTerms.campaign_id == campaign_id)
-    )
-    if terms is not None:
-        issued = await session.scalar(
-            select(Invoice).where(
-                Invoice.commercial_terms_id == terms.id,
-                Invoice.status == InvoiceStatus.ISSUED,
-            )
+    issued = await session.scalar(
+        select(Invoice).where(
+            Invoice.commercial_terms_id == terms_id, Invoice.status == InvoiceStatus.ISSUED
         )
-        if issued is not None:
-            return issued
-    due = terms is not None and await session.scalar(
-        select(CommercialTerms.id).where(CommercialTerms.id == terms.id, to_invoice_clause())
     )
-    if not due or terms is None:
+    if issued is not None:
+        return issued
+    due = await session.scalar(
+        select(CommercialTerms.id).where(CommercialTerms.id == terms_id, to_invoice_clause())
+    )
+    if due is None:
         raise AppError(
             "INVOICE_NOT_DUE",
-            "This campaign has no accepted quotation waiting for an invoice",
+            "This accepted quotation is not waiting for an invoice",
             status_code=status.HTTP_409_CONFLICT,
         )
     draft = await _create_invoice_draft(
-        session, commercial_terms_id=terms.id, actor_user_id=actor_user_id
+        session, commercial_terms_id=terms_id, actor_user_id=actor_user_id
     )
     return await _issue_invoice(
         session, invoice_id=draft.id, actor_user_id=actor_user_id, settings=settings

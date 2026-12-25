@@ -1543,7 +1543,9 @@ async def _seed_cancelled_campaign(session, *, graph, staff, campaign, state):
     if "Lugbe" in name:
         return  # Finance's one refund still due (REQ-346 round 3 refunds_due).
     terms = await session.scalar(
-        select(CommercialTerms).where(CommercialTerms.campaign_id == campaign.id)
+        select(CommercialTerms).where(
+            CommercialTerms.campaign_id == campaign.id, CommercialTerms.design_change_id.is_(None)
+        )
     )
     receipt = await session.scalar(
         select(PaymentReceipt)

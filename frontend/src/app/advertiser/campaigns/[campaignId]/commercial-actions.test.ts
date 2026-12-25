@@ -104,6 +104,13 @@ describe("commercial advertiser feedback", () => {
     expect(JSON.stringify(known)).not.toContain("1234567890");
 
     mocks.post.mockRejectedValueOnce(
+      new ApiError(409, { code: "DESIGN_CHANGE_CLOSED", message: "x" }),
+    );
+    expect(await acceptQuoteAction({}, quotationForm({ confirmed: true }))).toEqual({
+      error: "This request for a new design was closed. Refresh the page.",
+    });
+
+    mocks.post.mockRejectedValueOnce(
       new ApiError(500, { code: "PRIVATE_FAILURE", message: "raw database detail" }),
     );
     const unknown = await requestQuoteAction({}, campaignForm());

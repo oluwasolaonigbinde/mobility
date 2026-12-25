@@ -1,4 +1,6 @@
 import { render, screen, within } from "@testing-library/react";
+import Link from "next/link";
+import { isValidElement, type ReactElement, type ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "@/lib/api/errors";
 
@@ -14,7 +16,35 @@ vi.mock("next/navigation", async (importOriginal) => ({
   useRouter: () => ({ refresh: vi.fn() }),
 }));
 
+import { VanPreview } from "@/components/brand/van-preview";
+import { CampaignMap } from "@/components/campaigns/campaign-map";
+import { FreshDriverAuthority } from "@/components/driver/fresh-authority";
+import { AssignmentActions } from "./assignment-actions";
+import { InstallationEvidenceActions } from "./installation-evidence-actions";
 import DriverAssignmentsPage from "./page";
+
+const CLIENT = new Set<unknown>([
+  AssignmentActions,
+  CampaignMap,
+  FreshDriverAuthority,
+  InstallationEvidenceActions,
+  Link,
+  VanPreview,
+]);
+
+/** The props each client component on the page is sent, which end up in the page source. */
+function clientProps(node: ReactNode): [unknown, object][] {
+  if (Array.isArray(node)) return node.flatMap(clientProps);
+  if (!isValidElement(node)) return [];
+  const { type, props } = node as ReactElement<{ children?: ReactNode }>;
+  if (typeof type === "function" && !CLIENT.has(type))
+    return clientProps((type as (props: object) => ReactNode)(props));
+  const { children, ...own } = props;
+  return [
+    ...(CLIENT.has(type) ? [[type, own] as [unknown, object]] : []),
+    ...clientProps(children),
+  ];
+}
 
 describe("DriverAssignmentsPage history availability", () => {
   beforeEach(() => {
@@ -409,6 +439,25 @@ describe("DriverAssignmentsPage history availability", () => {
       "Job undated-1",
       "Job undated-2",
     ]);
+  });
+
+  it("sends no offer terms to the browser with any job", async () => {
+    mockJobs(
+      ["offered", "accepted", "active", "finished"].map((status) => ({
+        id: status,
+        status,
+        offered_at: "2026-09-01T09:00:00Z",
+        offer_terms: { payout: { formula_version: "private-terms" } },
+        offer_terms_sha256: "private-terms-hash",
+        car_design: { id: "old", creative_type: "image" },
+        new_design: { id: "new", creative_type: "image" },
+      })),
+    );
+    const sent = clientProps(await DriverAssignmentsPage({}));
+    const types = sent.map(([type]) => type);
+    expect(types).toContain(AssignmentActions);
+    expect(types).toContain(InstallationEvidenceActions);
+    expect(JSON.stringify(sent.map(([, props]) => props))).not.toMatch(/offer_terms|private-terms/);
   });
 
   it("shows the agreed weekly pay, dates and areas, and no other terms", async () => {

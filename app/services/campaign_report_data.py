@@ -9,12 +9,13 @@ from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
 
 from PIL import Image, UnidentifiedImageError
-from sqlalchemy import func, or_, select
+from sqlalchemy import exists, func, or_, select
 from sqlalchemy.orm import aliased
 
 from app.core.errors import AppError
 from app.models.campaign import CampaignCreative
 from app.models.campaign_assignment import CampaignAssignment
+from app.models.campaign_design_change import CampaignDesignChange
 from app.models.campaign_zone import CampaignZone
 from app.models.stored_file import FilePurpose, FileScanStatus, StoredFile
 from app.models.trip import LocationPing
@@ -51,7 +52,8 @@ def check_snapshot_size(value, *, prior_bytes=0):
     return size
 
 
-def _creative_query(campaign_ids):
+def _creative_query(campaign_ids, end):
+    """The artwork a report ending then lists: a new design only once its printing started."""
     approved = aliased(CampaignCreative)
     has_approved = (
         select(approved.id)
@@ -67,14 +69,18 @@ def _creative_query(campaign_ids):
         CampaignCreative.campaign_id.in_(campaign_ids),
         CampaignCreative.status != "archived",
         CampaignCreative.stored_file_id.is_not(None),
+        ~exists().where(
+            CampaignDesignChange.creative_id == CampaignCreative.id,
+            func.coalesce(CampaignDesignChange.printing_started_at >= end, True),
+        ),
         or_(CampaignCreative.status == "approved", ~has_approved),
     )
 
 
-async def preflight_artwork(session, campaigns):
+async def preflight_artwork(session, campaigns, end):
     rows = (
         await session.scalars(
-            _creative_query([campaign.id for campaign in campaigns])
+            _creative_query([campaign.id for campaign in campaigns], end)
             .with_only_columns(CampaignCreative.id)
             .limit(MAX_REPORT_ARTWORK + 1)
         )
@@ -200,10 +206,28 @@ def _encode_preview(data, budget):
     return base64.b64encode(output.getvalue()).decode()
 
 
-async def _creatives(session, *, campaign, storage, budget, public_origin):
+async def _design_labels(session, campaign_id, end):
+    """How a report names the designs of a change printed before it ends."""
+    changes = await session.scalars(
+        select(CampaignDesignChange)
+        .where(
+            CampaignDesignChange.campaign_id == campaign_id,
+            CampaignDesignChange.printing_started_at < end,
+        )
+        .order_by(CampaignDesignChange.printing_started_at)
+    )
+    labels = {}
+    for change in changes:
+        started = aware(change.printing_started_at).astimezone(LAGOS)
+        labels.setdefault(change.replaces_creative_id, "Design before the change")
+        labels[change.creative_id] = f"New design, printing started {started:%d %b %Y}"
+    return labels
+
+
+async def _creatives(session, *, campaign, end, storage, budget, public_origin):
     rows = list(
         await session.scalars(
-            _creative_query([campaign.id])
+            _creative_query([campaign.id], end)
             .order_by(CampaignCreative.created_at, CampaignCreative.id)
             .limit(MAX_REPORT_ARTWORK + 1)
         )
@@ -211,6 +235,7 @@ async def _creatives(session, *, campaign, storage, budget, public_origin):
     result = []
     if len(rows) > MAX_REPORT_ARTWORK:
         raise report_too_large()
+    labels = await _design_labels(session, campaign.id, end)
     for creative in rows:
         preview = await _preview(
             session,
@@ -221,6 +246,7 @@ async def _creatives(session, *, campaign, storage, budget, public_origin):
             public_origin=public_origin,
         )
         if preview:
+            preview["label"] = labels.get(creative.id, preview["label"])
             result.append(preview)
             room = MAX_ARTIFACT_BYTES - budget["snapshot_bytes"]
             if preview["preview_base64"] and _snapshot_bytes(result) > room:
@@ -387,6 +413,7 @@ async def _campaign_snapshot(session, *, campaign, start, end, settings, storage
         "creatives": await _creatives(
             session,
             campaign=campaign,
+            end=end,
             storage=storage,
             budget=budget,
             public_origin=settings.public_origin,

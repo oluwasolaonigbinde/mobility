@@ -16,6 +16,7 @@ ACTOR_ONLY_TYPES = frozenset(
         "budget_policy_evaluation",
         "campaign_cancellation",
         "campaign_change_request",
+        "campaign_design_change",
         "campaign_enquiry",
         "campaign_creative",
         "campaign_financial_authorization",

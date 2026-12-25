@@ -867,7 +867,9 @@ def test_quote_unrelated_database_failure_is_not_reported_as_duplicate(monkeypat
     campaign_id, request_id = uuid4(), uuid4()
     session = MagicMock()
     session.scalar = AsyncMock(side_effect=[campaign_id, 0])
-    session.get = AsyncMock(return_value=SimpleNamespace(id=request_id, campaign_id=campaign_id))
+    session.get = AsyncMock(
+        return_value=SimpleNamespace(id=request_id, campaign_id=campaign_id, design_change_id=None)
+    )
     failure = IntegrityError("insert", {}, RuntimeError("different database constraint"))
     session.flush = AsyncMock(side_effect=failure)
     monkeypatch.setattr(quotes, "acquire_campaign_terms_lock", AsyncMock())

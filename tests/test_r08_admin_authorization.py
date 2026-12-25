@@ -40,7 +40,7 @@ MIGRATED_CALL_SITES: dict[str, tuple[str, ...]] = {
         "create_invoice_draft",
         "issue_invoice",
         # REQ-346 round 3: one-step Issue from the to_invoice queue.
-        "issue_campaign_invoice",
+        "issue_terms_invoice",
     ),
     "billing.authority": (
         "_append_financial_authorization",
@@ -196,7 +196,6 @@ def test_named_admin_branches_authorize_before_protected_domain_access() -> None
     }
     for name, protected in (
         ("pay_drivers", {"lock_driver_fraud_scopes", "lock_ready_driver_pay"}),
-        ("issue_campaign_invoice", {"scalar", "create_invoice_draft"}),
         ("keep_campaign_running", {"_lock_owned", "answer_and_resolve"}),
         ("close_enquiry", {"database_clock", "create_audit_event"}),
     ):
@@ -204,6 +203,13 @@ def test_named_admin_branches_authorize_before_protected_domain_access() -> None
         assert _first_call_line(round3[name], authority) < _first_call_line(
             round3[name], protected
         ), name
+    # An invoice is named by its terms, so only which campaign to lock is read first.
+    issue = round3["issue_terms_invoice"]
+    assert (
+        _first_call_line(issue, {"acquire_campaign_terms_lock"})
+        < _first_call_line(issue, {"require_active_admin"})
+        < _first_call_line(issue, {"_issue_due_invoice"})
+    )
 
 
 def test_canonical_authority_owns_the_locked_forbidden_role_envelope() -> None:

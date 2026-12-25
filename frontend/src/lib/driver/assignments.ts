@@ -61,13 +61,19 @@ export function jobDatesLine(a: DriverAssignment): string {
     : "Job dates unavailable";
 }
 
-/** When the wrap will be fitted, for a job still waiting for it. */
-function fittingSentence({ state, fit_by }: NonNullable<DriverAssignment["fitting"]>): string {
-  if (state === "late") return "Your fitting is late. We’ll contact you.";
+/** What will be fitted and when, for a job still waiting for its first wrap. */
+function fittingSentence(
+  { state, fit_by }: NonNullable<DriverAssignment["fitting"]>,
+  newDesign: boolean,
+): string {
+  if (state === "late")
+    return `Your fitting is late. We’ll contact you${newDesign ? " to fit the new design" : ""}.`;
   return state === "waiting" && fit_by
-    ? `Your wrap will be fitted by ${formatDayTime(fit_by)}. We’ll contact you to arrange it.`
-    : "We’ll fit your wrap once the campaign is ready.";
+    ? `${newDesign ? "The new design" : "Your wrap"} will be fitted by ${formatDayTime(fit_by)}. We’ll contact you to arrange it.`
+    : `We’ll fit ${newDesign ? "the new design" : "your wrap"} once the campaign is ready.`;
 }
+
+const DRIVE_NOW = "Start your trip on the Home tab.";
 
 /** What a job card says first, and whether it sends the driver to Home to drive. */
 export function jobCardState({
@@ -92,10 +98,11 @@ export function jobCardState({
     ["accepted", "active", "deactivated"].includes(a.status) &&
     ((!installationApproved && evidence?.status !== "pending_review") ||
       (a.id === activeId && photoStatus === "installation_required"));
-  const readyToDrive =
-    a.status === "active" && a.id === activeId && photoStatus === "ready" && installationApproved;
-  const fitting = a.fitting ? `${fittingSentence(a.fitting)} ` : "";
-  const photos = `${policy.required_views.length} photos of the advert on your car.`;
+  // The server's word: photos approved earlier still count while newer ones are checked.
+  const readyToDrive = a.status === "active" && a.id === activeId && photoStatus === "ready";
+  const fitting = a.fitting ? `${fittingSentence(a.fitting, Boolean(a.new_design))} ` : "";
+  const count = `${policy.required_views.length} photos`;
+  const photos = `${count} of the advert on your car.`;
   let sentence = "Open Home to check your next step.";
   if (a.status === "offered") sentence = "A new job for you. Take a look and decide.";
   else if (evidence?.status === "pending_review")
@@ -106,7 +113,16 @@ export function jobCardState({
     sentence = fitting ? `${fitting}After the fitting, send ${photos}` : `Next, send ${photos}`;
   else if (a.status === "accepted")
     sentence = "Your photos are approved. Terrax Media will confirm when to start.";
-  else if (readyToDrive) sentence = "You’re ready to drive. Start your trip on the Home tab.";
+  else if (readyToDrive) sentence = `You’re ready to drive. ${DRIVE_NOW}`;
+  if (readyToDrive && (evidence?.status === "pending_review" || evidence?.status === "rejected"))
+    sentence = `${sentence} You can still drive and earn. ${DRIVE_NOW}`;
+  if (
+    a.new_design &&
+    ["accepted", "active"].includes(a.status) &&
+    evidence &&
+    ["approved", "expired"].includes(evidence.status)
+  )
+    sentence = `${sentence} Your car is getting a new design. We’ll contact you to arrange the fitting. After the fitting, send ${count} of the new design.`;
   return { sentence, readyToDrive };
 }
 
@@ -168,30 +184,71 @@ export const ASSIGNMENT_ACTION_MESSAGES: Readonly<Record<string, string>> = {
     "Your documents aren't currently approved for work. Check Profile.",
 };
 
+/** What the driver is asked while the car may wear either design; no answer is preselected. */
+export const WHICH_DESIGN = "Which design is on your car in these photos?";
+export const WHICH_DESIGN_MISSING = "Choose which design is on your car in these photos.";
+
+/** What a job's pictures and areas need, and nothing else of its offer terms. */
+export const jobVisual = (a: DriverAssignment) => ({
+  id: a.id,
+  job: frozenJob(a.offer_terms),
+  designs: jobDesigns(a),
+});
+
+const OLD_DESIGN = "The old design";
+const NEW_DESIGN = "The new design";
+
+/**
+ * The job's designs, named only when a new one is replacing the other. A car without a
+ * wrap yet gets the new one, so that comes first and says so.
+ */
+export function jobDesigns(
+  a: Pick<DriverAssignment, "status" | "fitting" | "car_design" | "new_design"> | null,
+) {
+  if (!a?.new_design) return [{ title: "The advert on your car", design: a?.car_design ?? null }];
+  const old = { title: OLD_DESIGN, design: a.car_design };
+  return a.status === "offered" || a.fitting
+    ? [{ title: `${NEW_DESIGN} will go on your car`, design: a.new_design }, old]
+    : [old, { title: NEW_DESIGN, design: a.new_design }];
+}
+
+/** The answers to WHICH_DESIGN; none while the car can wear only one design. */
+export function designChoices(a: Pick<DriverAssignment, "car_design" | "new_design">) {
+  if (!a.new_design) return [];
+  return [
+    ...(a.car_design ? [{ id: a.car_design.id, label: OLD_DESIGN }] : []),
+    { id: a.new_design.id, label: NEW_DESIGN },
+  ];
+}
+
 /** The weekly installation photo task on one job card. */
 export function installationPhotoTask({
   status,
   latestEvidenceStatus,
   approvedUntil,
+  newDesign,
   now,
 }: {
   status: string;
   latestEvidenceStatus?: string;
   approvedUntil?: string;
+  /** A new design is replacing the one on the car. */
+  newDesign: boolean;
   now: number;
 }) {
   const maySubmit = ["accepted", "active", "deactivated"].includes(status);
   const approved =
     latestEvidenceStatus === "approved" &&
     (!approvedUntil || new Date(approvedUntil).getTime() > now);
-  const inReview = latestEvidenceStatus === "pending_review";
-  const prompt =
-    latestEvidenceStatus === "expired"
+  const prompt = approved
+    ? "When the new design is on your car, take one photo of each side of the car."
+    : latestEvidenceStatus === "expired"
       ? "New photos are due. Take one photo of each side of the car."
       : latestEvidenceStatus === "rejected"
         ? "Your last photos weren't approved. Take new ones of each side of the car."
         : "Take one photo of each side of the car so Terrax Media can approve the advert.";
-  return { maySubmit, approved, inReview, showUpload: !inReview && !approved, prompt };
+  const showUpload = latestEvidenceStatus !== "pending_review" && (!approved || newDesign);
+  return { maySubmit, showUpload, prompt };
 }
 
 /** The views still without a photo, named before anything is uploaded; null when none. */

@@ -476,7 +476,8 @@ export interface paths {
         /**
          * List campaigns across organizations
          * @description `pause=budget` is Finance's budget pauses; `assignable` the campaigns a
-         *     job can be offered on; `starts_or_ends_within_days` approved, active or
+         *     job can be offered on; `design_to_print` those with a paid new design to print;
+         *     `starts_or_ends_within_days` approved, active or
          *     paused campaigns whose start or end falls within that many days from now.
          */
         get: operations["admin_list_campaigns_endpoint_api_v1_admin_campaigns_get"];
@@ -610,6 +611,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/campaigns/{campaign_id}/design-changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List a campaign's new designs */
+        get: operations["admin_list_design_changes_api_v1_admin_campaigns__campaign_id__design_changes_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/campaigns/{campaign_id}/financial-authority": {
         parameters: {
             query?: never;
@@ -621,23 +639,6 @@ export interface paths {
         put?: never;
         /** Admin Record Financial Authority */
         post: operations["admin_record_financial_authority_api_v1_admin_campaigns__campaign_id__financial_authority_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/admin/campaigns/{campaign_id}/invoice": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Admin Issue Campaign Invoice */
-        post: operations["admin_issue_campaign_invoice_api_v1_admin_campaigns__campaign_id__invoice_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -797,6 +798,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/commercial-terms/{terms_id}/invoice": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Admin Issue Terms Invoice */
+        post: operations["admin_issue_terms_invoice_api_v1_admin_commercial_terms__terms_id__invoice_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/complaints": {
         parameters: {
             query?: never;
@@ -945,6 +963,57 @@ export interface paths {
         put?: never;
         /** Admin Record Credit Settlement */
         post: operations["admin_record_credit_settlement_api_v1_admin_credit_settlements_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/design-changes/{change_id}/close": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Close a request for a new design */
+        post: operations["admin_close_design_change_api_v1_admin_design_changes__change_id__close_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/design-changes/{change_id}/finish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Finish a design change once no car or offer is left on the replaced design */
+        post: operations["admin_finish_design_change_api_v1_admin_design_changes__change_id__finish_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/design-changes/{change_id}/start-printing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Start printing a new design that is paid in full */
+        post: operations["admin_start_design_printing_api_v1_admin_design_changes__change_id__start_printing_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2714,6 +2783,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/advertiser/campaigns/{campaign_id}/design-changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List a campaign's new designs and the designs that can be replaced now */
+        get: operations["advertiser_list_design_changes_api_v1_advertiser_campaigns__campaign_id__design_changes_get"];
+        put?: never;
+        /** Ask for a new design on a running campaign */
+        post: operations["advertiser_request_design_change_api_v1_advertiser_campaigns__campaign_id__design_changes_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/advertiser/campaigns/{campaign_id}/expedited-waiver": {
         parameters: {
             query?: never;
@@ -2937,6 +3024,23 @@ export interface paths {
         put?: never;
         /** Advertiser Add Complaint Message */
         post: operations["advertiser_add_complaint_message_api_v1_advertiser_complaints__complaint_id__messages_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/advertiser/design-changes/{change_id}/withdraw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Withdraw a new design before its price is accepted */
+        post: operations["advertiser_withdraw_design_change_api_v1_advertiser_design_changes__change_id__withdraw_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3663,7 +3767,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Preview the artwork frozen in the driver's current job */
+        /** Preview the artwork of the driver's current job */
         post: operations["driver_job_artwork_api_v1_driver_campaign_assignments__assignment_id__artwork_download_post"];
         delete?: never;
         options?: never;
@@ -4859,7 +4963,7 @@ export interface components {
             terms: components["schemas"]["CommercialTermsRead"] | null;
             /**
              * Unapplied Receipts
-             * @description Gateway payments for these terms that arrived after a no-payment cancellation and were not applied; staff return them outside Cardvert, then reverse them.
+             * @description The part of each online payment for this campaign that went to no invoice: paid after a cancellation, or more than was owed. Staff return it outside Cardvert.
              */
             unapplied_receipts: components["schemas"]["UnappliedReceiptRead"][];
             waiver: components["schemas"]["WaiverRead"] | null;
@@ -5132,6 +5236,90 @@ export interface components {
             offset: number;
             /** Total */
             total: number;
+        };
+        /** AdminDesignChangeList */
+        AdminDesignChangeList: {
+            /** Items */
+            items: components["schemas"]["AdminDesignChangeRead"][];
+        };
+        /** AdminDesignChangeRead */
+        AdminDesignChangeRead: {
+            /**
+             * Campaign Id
+             * Format: uuid
+             */
+            campaign_id: string;
+            /**
+             * Close Block
+             * @description What keeps an accepted request open, in the order Finance clears it: money is held for it, then its price isn't credited to zero
+             */
+            close_block: ("money_held" | "not_credited") | null;
+            /** Close Reason */
+            close_reason: string | null;
+            /**
+             * Closed As
+             * @description Sent back by the review, withdrawn by the advertiser, or closed by Terrax
+             */
+            closed_as: ("sent_back" | "withdrawn" | "closed_by_terrax") | null;
+            /** Closed At */
+            closed_at: string | null;
+            /** Closed By User Id */
+            closed_by_user_id: string | null;
+            /**
+             * Commercial Terms Id
+             * @description The accepted price, once accepted
+             */
+            commercial_terms_id: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Creative Id
+             * Format: uuid
+             */
+            creative_id: string;
+            /** Finished At */
+            finished_at: string | null;
+            /** Finished By User Id */
+            finished_by_user_id: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Jobs Left
+             * @description Open offers and current jobs still on the replaced design; Finish needs none
+             */
+            jobs_left: number;
+            /** Printing Started At */
+            printing_started_at: string | null;
+            /** Printing Started By User Id */
+            printing_started_by_user_id: string | null;
+            /** @description The latest price sent, if any */
+            quotation: components["schemas"]["QuoteRevisionRead"] | null;
+            /**
+             * Quote Request Id
+             * @description What Finance prices, once approved
+             */
+            quote_request_id: string | null;
+            /**
+             * Replaces Creative Id
+             * Format: uuid
+             */
+            replaces_creative_id: string;
+            /**
+             * Requested By User Id
+             * Format: uuid
+             */
+            requested_by_user_id: string;
+            /**
+             * Step
+             * @enum {string}
+             */
+            step: "in_review" | "to_price" | "priced" | "awaiting_payment" | "paid" | "changing_cars" | "finished" | "closed";
         };
         /** AdminDriverDocumentsRead */
         AdminDriverDocumentsRead: {
@@ -6697,17 +6885,17 @@ export interface components {
         /**
          * AssignmentFittingRead
          * @description When the wrap is due on the car, and what the fitting waits for, if anything.
+         *     A car changing to a new design has no promised time.
          */
         AssignmentFittingRead: {
             /** Block */
             block: ("payment" | "credit" | "cancellation_window" | "not_started" | "photos_rejected") | null;
-            /**
-             * Fit By
-             * Format: date-time
-             */
-            fit_by: string;
+            /** Fit By */
+            fit_by: string | null;
             /** Late */
             late: boolean;
+            /** New Design */
+            new_design: boolean;
         };
         /** AssignmentReadinessRead */
         AssignmentReadinessRead: {
@@ -7228,6 +7416,8 @@ export interface components {
             cancelled_at: string | null;
             /** Car Approval Valid Until */
             car_approval_valid_until?: string | null;
+            /** @description The design on the car now */
+            car_design: components["schemas"]["JobDesignRead"] | null;
             /**
              * Created At
              * Format: date-time
@@ -7259,6 +7449,8 @@ export interface components {
             metadata?: {
                 [key: string]: unknown;
             };
+            /** @description The design replacing it, once printing */
+            new_design: components["schemas"]["JobDesignRead"] | null;
             /** Notes */
             notes: string | null;
             offer_terms?: components["schemas"]["CampaignAssignmentOfferTerms"] | null;
@@ -8885,6 +9077,92 @@ export interface components {
             /** Total */
             total: number;
         };
+        /** DesignChangeClose */
+        DesignChangeClose: {
+            /** Reason */
+            reason: string;
+        };
+        /** DesignChangeCreate */
+        DesignChangeCreate: {
+            /**
+             * Client Request Id
+             * Format: uuid
+             */
+            client_request_id: string;
+            /** Name */
+            name: string;
+            /**
+             * Replaces Creative Id
+             * Format: uuid
+             */
+            replaces_creative_id: string;
+            /**
+             * Stored File Id
+             * Format: uuid
+             */
+            stored_file_id: string;
+        };
+        /** DesignChangeList */
+        DesignChangeList: {
+            /** Items */
+            items: components["schemas"]["DesignChangeRead"][];
+            /**
+             * Replaceable Creative Ids
+             * @description The designs the advertiser can ask to replace now; empty when it can't ask
+             */
+            replaceable_creative_ids: string[];
+        };
+        /**
+         * DesignChangeRead
+         * @description A new design as the advertiser follows it: nothing about staff or single cars.
+         */
+        DesignChangeRead: {
+            /**
+             * Campaign Id
+             * Format: uuid
+             */
+            campaign_id: string;
+            /** Close Reason */
+            close_reason: string | null;
+            /**
+             * Closed As
+             * @description Sent back by the review, withdrawn by the advertiser, or closed by Terrax
+             */
+            closed_as: ("sent_back" | "withdrawn" | "closed_by_terrax") | null;
+            /** Closed At */
+            closed_at: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Creative Id
+             * Format: uuid
+             */
+            creative_id: string;
+            /** Finished At */
+            finished_at: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Printing Started At */
+            printing_started_at: string | null;
+            /** @description The latest price sent, if any */
+            quotation: components["schemas"]["QuoteRevisionRead"] | null;
+            /**
+             * Replaces Creative Id
+             * Format: uuid
+             */
+            replaces_creative_id: string;
+            /**
+             * Step
+             * @enum {string}
+             */
+            step: "in_review" | "to_price" | "priced" | "awaiting_payment" | "paid" | "changing_cars" | "finished" | "closed";
+        };
         /**
          * District
          * @enum {string}
@@ -9086,6 +9364,8 @@ export interface components {
             campaign_id: string;
             /** Cancelled At */
             cancelled_at: string | null;
+            /** @description The design on the car now */
+            car_design: components["schemas"]["JobDesignRead"] | null;
             /**
              * Created At
              * Format: date-time
@@ -9113,6 +9393,8 @@ export interface components {
              * Format: uuid
              */
             id: string;
+            /** @description The design replacing it, once printing */
+            new_design: components["schemas"]["JobDesignRead"] | null;
             offer_terms?: components["schemas"]["CampaignAssignmentOfferTerms"] | null;
             /** Offer Terms Sha256 */
             offer_terms_sha256: string | null;
@@ -9504,6 +9786,11 @@ export interface components {
              * Format: date-time
              */
             captured_at: string;
+            /**
+             * Creative Id
+             * Format: uuid
+             */
+            creative_id: string;
             /** Device Id */
             device_id: string | null;
             /**
@@ -10909,6 +11196,11 @@ export interface components {
              */
             client_request_id: string;
             /**
+             * Creative Id
+             * @description The design in the photos; left out, the one on the car now
+             */
+            creative_id?: string | null;
+            /**
              * Device Id
              * Format: uuid
              */
@@ -10975,6 +11267,11 @@ export interface components {
              * Format: date-time
              */
             captured_at: string;
+            /**
+             * Creative Id
+             * Format: uuid
+             */
+            creative_id: string;
             /**
              * Device Id
              * Format: uuid
@@ -11119,6 +11416,11 @@ export interface components {
             campaign_name: string;
             /** Currency */
             currency: string;
+            /**
+             * Design Change Id
+             * @description Set when the invoice is for a new design
+             */
+            design_change_id: string | null;
             /** Gross Amount */
             gross_amount: string;
             /**
@@ -11176,6 +11478,16 @@ export interface components {
             customer_snapshot: {
                 [key: string]: unknown;
             };
+            /**
+             * Design Change Id
+             * @description Set when the invoice is for a new design, not the campaign
+             */
+            design_change_id?: string | null;
+            /**
+             * Design Wont Print
+             * @default false
+             */
+            design_wont_print: boolean;
             /**
              * Effective Obligation Amount
              * @default 0.00
@@ -11312,6 +11624,15 @@ export interface components {
          * @enum {string}
          */
         IssuerVerificationStatus: "synthetic" | "verified";
+        /** JobDesignRead */
+        JobDesignRead: {
+            creative_type: components["schemas"]["CreativeType"];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+        };
         /** KeepRunningCreate */
         KeepRunningCreate: {
             /**
@@ -11640,8 +11961,18 @@ export interface components {
             campaign_id: string;
             /** Campaign Name */
             campaign_name: string;
+            /**
+             * Commercial Terms Id
+             * @description The accepted price; none for a refund due
+             */
+            commercial_terms_id?: string | null;
             /** Currency */
             currency: string;
+            /**
+             * Design Change Id
+             * @description Set when the price is for a new design
+             */
+            design_change_id?: string | null;
             /** Kind */
             kind: ("prepaid" | "credit" | "refund" | "credit_settlement") | null;
             /**
@@ -11704,7 +12035,7 @@ export interface components {
          * NotificationType
          * @enum {string}
          */
-        NotificationType: "driver_id_approved" | "driver_id_rejected" | "driver_car_approved" | "driver_car_rejected" | "assignment_offered" | "assignment_accepted" | "campaign_approved" | "campaign_rejected" | "creative_approved" | "creative_rejected" | "quotation_ready" | "report_ready" | "funding_confirmed" | "budget_alert" | "budget_urgent_alert" | "campaign_budget_paused" | "campaign_budget_resumed" | "campaign_cancelled" | "payout_released" | "password_reset_requested" | "advertiser_login_invite" | "company_registration" | "driver_onboarding_access_requested" | "driver_account_setup_requested" | "fraud_hold_raised" | "fraud_review_resolved" | "fraud_dispute_replied" | "assignment_inactive" | "driver_painting_earned" | "payout_automatic_alert" | "payout_automatic_paused" | "payout_automatic_resumed" | "complaint_received" | "complaint_replied" | "complaint_resolved" | "fleet_bank_account_changed" | "fleet_bank_account_refused" | "fleet_ready" | "fleet_suspended" | "fleet_restored" | "driver_fleet_changed" | "driver_bank_account_added";
+        NotificationType: "driver_id_approved" | "driver_id_rejected" | "driver_car_approved" | "driver_car_rejected" | "assignment_offered" | "assignment_accepted" | "design_changing" | "campaign_approved" | "campaign_rejected" | "creative_approved" | "creative_rejected" | "quotation_ready" | "design_price_ready" | "design_printing" | "design_request_closed" | "report_ready" | "funding_confirmed" | "budget_alert" | "budget_urgent_alert" | "campaign_budget_paused" | "campaign_budget_resumed" | "campaign_cancelled" | "payout_released" | "password_reset_requested" | "advertiser_login_invite" | "company_registration" | "driver_onboarding_access_requested" | "driver_account_setup_requested" | "fraud_hold_raised" | "fraud_review_resolved" | "fraud_dispute_replied" | "assignment_inactive" | "driver_painting_earned" | "payout_automatic_alert" | "payout_automatic_paused" | "payout_automatic_resumed" | "complaint_received" | "complaint_replied" | "complaint_resolved" | "fleet_bank_account_changed" | "fleet_bank_account_refused" | "fleet_ready" | "fleet_suspended" | "fleet_restored" | "driver_fleet_changed" | "driver_bank_account_added";
         /** NotificationUnreadCountRead */
         NotificationUnreadCountRead: {
             /** Unread Count */
@@ -11726,6 +12057,11 @@ export interface components {
             campaign_id: string;
             /** Campaign Name */
             campaign_name: string;
+            /**
+             * Design Change Id
+             * @description Set when the price is for a new design
+             */
+            design_change_id: string | null;
             /**
              * Id
              * Format: uuid
@@ -12843,8 +13179,16 @@ export interface components {
              */
             receipt_id: string;
         };
-        /** ReceiptCampaignRef */
+        /**
+         * ReceiptCampaignRef
+         * @description What a payment went towards: a campaign's own price, or one of its new designs.
+         */
         ReceiptCampaignRef: {
+            /**
+             * Design Change Id
+             * @description The new design it paid for, if any
+             */
+            design_change_id: string | null;
             /**
              * Id
              * Format: uuid
@@ -13848,6 +14192,11 @@ export interface components {
              * Format: date-time
              */
             observed_at: string;
+            /**
+             * Partly Applied
+             * @description The rest of the payment was applied, so the payment is not reversed
+             */
+            partly_applied: boolean;
             /**
              * Receipt Id
              * Format: uuid
@@ -15398,6 +15747,7 @@ export interface operations {
                 oldest_first?: boolean;
                 pause?: "budget" | null;
                 assignable?: boolean;
+                design_to_print?: boolean;
                 starts_or_ends_within_days?: number | null;
             };
             header?: never;
@@ -15657,6 +16007,37 @@ export interface operations {
             };
         };
     };
+    admin_list_design_changes_api_v1_admin_campaigns__campaign_id__design_changes_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                campaign_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminDesignChangeList"];
+                };
+            };
+            /** @description Request validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     admin_record_financial_authority_api_v1_admin_campaigns__campaign_id__financial_authority_post: {
         parameters: {
             query?: never;
@@ -15679,37 +16060,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FinancialAuthorityRead"];
-                };
-            };
-            /** @description Request validation failed */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    admin_issue_campaign_invoice_api_v1_admin_campaigns__campaign_id__invoice_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                campaign_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["InvoiceListRow"];
                 };
             };
             /** @description Request validation failed */
@@ -16022,6 +16372,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CampaignReviewEventListResponse"];
+                };
+            };
+            /** @description Request validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    admin_issue_terms_invoice_api_v1_admin_commercial_terms__terms_id__invoice_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                terms_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvoiceListRow"];
                 };
             };
             /** @description Request validation failed */
@@ -16364,6 +16745,103 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SettlementRead"];
+                };
+            };
+            /** @description Request validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    admin_close_design_change_api_v1_admin_design_changes__change_id__close_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                change_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DesignChangeClose"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminDesignChangeRead"];
+                };
+            };
+            /** @description Request validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    admin_finish_design_change_api_v1_admin_design_changes__change_id__finish_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                change_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminDesignChangeRead"];
+                };
+            };
+            /** @description Request validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    admin_start_design_printing_api_v1_admin_design_changes__change_id__start_printing_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                change_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminDesignChangeRead"];
                 };
             };
             /** @description Request validation failed */
@@ -17605,7 +18083,7 @@ export interface operations {
     admin_list_invoices_api_v1_admin_invoices_get: {
         parameters: {
             query?: {
-                state?: ("owing" | "paid" | "cancelled") | null;
+                state?: ("owing" | "paid" | "cancelled" | "design_not_printed") | null;
                 organization_id?: string | null;
                 campaign_id?: string | null;
                 currency?: string | null;
@@ -20171,6 +20649,72 @@ export interface operations {
             };
         };
     };
+    advertiser_list_design_changes_api_v1_advertiser_campaigns__campaign_id__design_changes_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                campaign_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DesignChangeList"];
+                };
+            };
+            /** @description Request validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    advertiser_request_design_change_api_v1_advertiser_campaigns__campaign_id__design_changes_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                campaign_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DesignChangeCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DesignChangeRead"];
+                };
+            };
+            /** @description Request validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     advertiser_accept_expedited_waiver_api_v1_advertiser_campaigns__campaign_id__expedited_waiver_post: {
         parameters: {
             query?: never;
@@ -20744,6 +21288,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ComplaintDetailRead"];
+                };
+            };
+            /** @description Request validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    advertiser_withdraw_design_change_api_v1_advertiser_design_changes__change_id__withdraw_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                change_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DesignChangeRead"];
                 };
             };
             /** @description Request validation failed */
@@ -22174,7 +22749,10 @@ export interface operations {
     };
     driver_job_artwork_api_v1_driver_campaign_assignments__assignment_id__artwork_download_post: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description The new design; left out, the one on the car now */
+                creative_id?: string | null;
+            };
             header?: never;
             path: {
                 assignment_id: string;

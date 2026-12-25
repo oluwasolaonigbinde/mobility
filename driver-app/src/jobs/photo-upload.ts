@@ -138,6 +138,8 @@ export async function submitInstallationPhotos(
   api: ApiClient,
   assignmentId: string,
   photos: { view: string; stored_file_id: string }[],
+  /** The design in the photos, while the car may wear either; else left out. */
+  creativeId: string | undefined,
   { deviceId, randomUUID }: { deviceId: string; randomUUID: () => string },
 ): Promise<void> {
   await orFailed(() =>
@@ -147,6 +149,7 @@ export async function submitInstallationPhotos(
         client_request_id: randomUUID(),
         device_id: deviceId,
         captured_at: new Date().toISOString(),
+        creative_id: creativeId,
         photos,
         metadata: { capture_surface: "driver_android" },
       },

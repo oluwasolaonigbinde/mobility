@@ -62,7 +62,8 @@ def test_artwork_api_rejects_mutations_after_recorded_production(
     assert response.json()["error"]["code"] == "CAMPAIGN_ARTWORK_LOCKED"
     assert (
         response.json()["error"]["message"]
-        == "This campaign's artwork is locked. Ask Terrax to change it."
+        == "This campaign's artwork is locked. Once production has started, "
+        "ask for a new design instead"
     )
 
 

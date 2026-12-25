@@ -67,12 +67,12 @@ def test_issue_from_queue_then_part_payment_shows_part_paid_and_figures_agree(
     assert queue("to_invoice", campaign_id=str(uuid4()))["total"] == 0
     assert queue("refunds_due", campaign_id=str(campaign.id))["total"] == 0
 
-    issued = db_client.post(f"/api/v1/admin/campaigns/{campaign.id}/invoice", headers=headers)
+    issued = db_client.post(f"/api/v1/admin/commercial-terms/{terms_id}/invoice", headers=headers)
     assert issued.status_code == 200, issued.text
     assert issued.json()["state"] == "owing"
     assert issued.json()["outstanding_amount"] == "100.00"
     assert queue("to_invoice", campaign_id=str(campaign.id))["total"] == 0
-    again = db_client.post(f"/api/v1/admin/campaigns/{campaign.id}/invoice", headers=headers)
+    again = db_client.post(f"/api/v1/admin/commercial-terms/{terms_id}/invoice", headers=headers)
     assert again.status_code == 200 and again.json()["id"] == issued.json()["id"]
 
     # The Money tab's "Part payment": expected_amount is the amount received.
@@ -131,7 +131,9 @@ def test_issue_from_queue_then_part_payment_shows_part_paid_and_figures_agree(
         "/api/v1/admin/receipts", headers=headers, params={"month": "this"}
     ).json()["items"]
     assert [item["amount"] for item in received] == ["40.00"]
-    assert received[0]["campaigns"] == [{"id": str(campaign.id), "name": campaign.name}]
+    assert received[0]["campaigns"] == [
+        {"id": str(campaign.id), "name": campaign.name, "design_change_id": None}
+    ]
     assert received[0]["method"] == "manual_transfer"
 
     figures = db_client.get("/api/v1/admin/finance-summary", headers=headers).json()["figures"]

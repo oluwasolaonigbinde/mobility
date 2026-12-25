@@ -22,6 +22,7 @@ from app.models.billing import (
     QuoteRequestSource,
 )
 from app.models.campaign import Campaign
+from app.models.campaign_design_change import CampaignDesignChange
 from app.models.organization import AdvertiserOrganization
 from app.services.admin_authorization import require_active_admin
 from app.services.audit import create_audit_event
@@ -48,7 +49,8 @@ from app.services.payout_rule_serialization import acquire_campaign_terms_lock, 
 def open_quote_request_clause():
     """D167: a request staff haven't answered yet (no quotation revision) on a
     campaign still open for quotations (D220: approved, active or paused and not
-    finished), the same rule the quotation form uses."""
+    finished), the same rule the quotation form uses. A closed design change
+    takes its request with it."""
     answered = (
         select(CommercialQuotationRevision.id)
         .where(CommercialQuotationRevision.quote_request_id == CommercialQuoteRequest.id)
@@ -64,7 +66,70 @@ def open_quote_request_clause():
         .correlate(CommercialQuoteRequest)
         .exists()
     )
-    return ~answered & open_
+    closed = (
+        select(CampaignDesignChange.id)
+        .where(
+            CampaignDesignChange.id == CommercialQuoteRequest.design_change_id,
+            CampaignDesignChange.closed_at.is_not(None),
+        )
+        .correlate(CommercialQuoteRequest)
+        .exists()
+    )
+    return ~answered & open_ & ~closed
+
+
+# The whole price of a new design: printing it and fitting it (D236).
+DESIGN_CHANGE_LINE_CODES = frozenset({"PRINTING", "FITTING"})
+
+
+async def _refuse_closed_design_change(
+    session: AsyncSession, design_change_id: UUID | None
+) -> None:
+    if design_change_id is None:
+        return
+    if await session.scalar(
+        select(CampaignDesignChange.closed_at).where(CampaignDesignChange.id == design_change_id)
+    ):
+        raise AppError(
+            "DESIGN_CHANGE_CLOSED",
+            "This request for a new design was closed. A new design needs a new request",
+            status_code=status.HTTP_409_CONFLICT,
+        )
+
+
+async def _ensure_quotable(
+    session: AsyncSession, campaign_id: UUID, design_change_id: UUID | None
+) -> None:
+    if (
+        await _commercial_terms_for_campaign(
+            session, campaign_id, design_change_id=design_change_id
+        )
+        is not None
+    ):
+        raise AppError(
+            "QUOTATION_ALREADY_ACCEPTED",
+            "This quotation has been accepted, so its price can't change",
+            status_code=status.HTTP_409_CONFLICT,
+        )
+    await _refuse_closed_design_change(session, design_change_id)
+
+
+def _check_design_change_price(
+    payment_class: PaymentClass, lines: list[dict], gross_amount: Decimal
+) -> None:
+    if (
+        payment_class != PaymentClass.STANDARD_PREPAID
+        or gross_amount <= 0
+        or any(
+            line["code"] not in DESIGN_CHANGE_LINE_CODES or line["kind"] != "production"
+            for line in lines
+        )
+    ):
+        raise AppError(
+            "INVALID_DESIGN_CHANGE_PRICE",
+            "A new design is priced for printing and fitting only, above zero and paid first",
+            status_code=status.HTTP_400_BAD_REQUEST,
+        )
 
 
 async def list_open_quote_requests(
@@ -89,6 +154,7 @@ async def list_open_quote_requests(
             select(
                 CommercialQuoteRequest.id,
                 CommercialQuoteRequest.campaign_id,
+                CommercialQuoteRequest.design_change_id,
                 CommercialQuoteRequest.requested_at,
                 Campaign.name.label("campaign_name"),
                 AdvertiserOrganization.name.label("organization_name"),
@@ -196,12 +262,8 @@ async def record_quotation_revision(
     assert campaign_id == quote_request.campaign_id
     campaign = await _campaign(session, quote_request.campaign_id, lock=True)
     ensure_campaign_open_for_quotation(campaign, now=await database_clock(session))
-    if await _commercial_terms_for_campaign(session, campaign.id) is not None:
-        raise AppError(
-            "QUOTATION_ALREADY_ACCEPTED",
-            "This campaign's quotation has been accepted. Request a campaign change instead.",
-            status_code=status.HTTP_409_CONFLICT,
-        )
+    design_change_id = quote_request.design_change_id
+    await _ensure_quotable(session, campaign.id, design_change_id)
     reference = quote_reference.strip()
     normalized_currency = currency.strip().upper()
     if not reference or len(normalized_currency) != 3 or normalized_currency != campaign.currency:
@@ -210,7 +272,7 @@ async def record_quotation_revision(
             "Quote reference and campaign currency are required",
             status_code=status.HTTP_400_BAD_REQUEST,
         )
-    if not isinstance(production_scope, dict) or not production_scope:
+    if not isinstance(production_scope, dict) or not (production_scope or design_change_id):
         raise AppError(
             "PRODUCTION_SCOPE_REQUIRED",
             "production_scope must be a non-empty structured object",
@@ -226,6 +288,8 @@ async def record_quotation_revision(
     canonical_lines, net_amount, production_cost = _canonical_line_items(line_items)
     rate = _tax_rate(tax_rate)
     tax_amount = vat_half_up(net_amount, rate)
+    if design_change_id is not None:
+        _check_design_change_price(payment_class, canonical_lines, net_amount + tax_amount)
     revision_number = (
         int(
             await session.scalar(
@@ -294,7 +358,11 @@ async def record_quotation_revision(
         await create_advertiser_business_notifications(
             session,
             advertiser_organization_id=campaign.organization_id,
-            type_key=NotificationType.QUOTATION_READY,
+            type_key=(
+                NotificationType.DESIGN_PRICE_READY
+                if quote_request.design_change_id
+                else NotificationType.QUOTATION_READY
+            ),
             event_key=f"quotation:revision:v1:{revision.id}",
             payload={
                 "campaign_id": str(campaign.id),
@@ -314,7 +382,8 @@ async def accept_quotation_revision(  # noqa: C901
     external_acceptance_reference: str | None = None,
     settings: Settings | None = None,
 ) -> CommercialTerms:
-    """Accept a quotation's latest revision as the campaign's terms. The same
+    """Accept a quotation's latest revision as the campaign's terms, or as the terms
+    of the design change it prices, which never touch the campaign's budget. The same
     transaction issues the invoice automatically when it can (owner, 3 Dec
     2026); a replay of the acceptance returns the stored terms and issues
     nothing."""
@@ -379,7 +448,10 @@ async def accept_quotation_revision(  # noqa: C901
                 status_code=status.HTTP_400_BAD_REQUEST,
             )
         accepted_by_user_id = None
-    existing_terms = await _commercial_terms_for_campaign(session, revision.campaign_id, lock=True)
+    design_change_id = quote_request.design_change_id
+    existing_terms = await _commercial_terms_for_campaign(
+        session, revision.campaign_id, design_change_id=design_change_id, lock=True
+    )
     if existing_terms is not None:
         same_acceptance = (
             existing_terms.quotation_revision_id == revision.id
@@ -399,6 +471,7 @@ async def accept_quotation_revision(  # noqa: C901
             "This campaign already has immutable accepted commercial terms",
             status_code=status.HTTP_409_CONFLICT,
         )
+    await _refuse_closed_design_change(session, design_change_id)
     ensure_campaign_open_for_quotation(campaign, now=now)
     latest_revision_number = await session.scalar(
         select(func.max(CommercialQuotationRevision.revision_number)).where(
@@ -413,6 +486,7 @@ async def accept_quotation_revision(  # noqa: C901
         )
     terms = CommercialTerms(
         campaign_id=revision.campaign_id,
+        design_change_id=design_change_id,
         organization_id=revision.organization_id,
         quotation_revision_id=revision.id,
         quote_reference=revision.quote_reference,
@@ -447,7 +521,7 @@ async def accept_quotation_revision(  # noqa: C901
     # D104: the budget covers at least the agreed total (net + VAT, fixed lines included);
     # a budget the advertiser set higher is never shrunk.
     prior_budget = campaign.budget_amount
-    if prior_budget is None or prior_budget < terms.gross_amount:
+    if design_change_id is None and (prior_budget is None or prior_budget < terms.gross_amount):
         campaign.budget_amount = terms.gross_amount
         await session.flush()
     await create_audit_event(

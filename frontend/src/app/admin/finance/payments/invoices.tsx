@@ -12,7 +12,7 @@ import { companyLine, moneyFigure, shortDay } from "@/lib/staff/format";
 import { NONE } from "@/lib/staff/none";
 import { offsetOf, oneOf, searchOf } from "@/lib/staff/query";
 import { issueInvoiceAction } from "../../campaigns/[campaignId]/money/actions";
-import { invoiceState, paymentsHref, type PaymentQuery } from "./query";
+import { chargedFor, invoiceState, paymentsHref, type PaymentQuery } from "./query";
 
 const PAGE = 25;
 type Invoice = components["schemas"]["InvoiceListRow"];
@@ -67,6 +67,11 @@ export function InvoiceTable({
             ) : (
               row.campaign_name
             ),
+        },
+        {
+          key: "for",
+          header: "For",
+          cell: (row) => chargedFor(row),
         },
         {
           key: "issued",
@@ -141,7 +146,9 @@ export async function Invoices({
 }) {
   const toIssue = query.show === "to-issue";
   const offerToIssue = toIssue || toIssueCount !== 0;
-  const state = toIssue ? undefined : oneOf(["owing", "paid", "cancelled"] as const, query.state);
+  const state = toIssue
+    ? undefined
+    : oneOf(["owing", "paid", "cancelled", "design_not_printed"] as const, query.state);
   // Owed by advertisers counts naira only, so its link lists naira invoices only.
   const currency = toIssue ? undefined : oneOf(["NGN"] as const, query.currency);
   const q = toIssue ? undefined : searchOf(query.q);
@@ -202,6 +209,8 @@ export async function Invoices({
                     { value: "paid", label: "Paid" },
                     // The server holds void invoices here too: both read Cancelled.
                     { value: "cancelled", label: "Cancelled" },
+                    // Money held for a new design its campaign ended without printing.
+                    { value: "design_not_printed", label: "Paid designs not printed" },
                   ],
                 },
                 // Offered only while set, so the person sees the list is naira only and can undo it.
@@ -242,7 +251,7 @@ export async function Invoices({
             caption="Invoices to issue"
             stack="rows"
             rows={due.items}
-            rowKey={(row) => row.campaign_id}
+            rowKey={(row) => row.commercial_terms_id ?? row.campaign_id}
             empty={<Empty>No invoices to issue.</Empty>}
             columns={[
               {
@@ -265,6 +274,7 @@ export async function Invoices({
                     <span className="max-sm:hidden">{row.organization_name}</span>
                   ),
               },
+              { key: "for", header: "For", cell: (row) => chargedFor(row) },
               {
                 key: "accepted",
                 header: "Accepted",
@@ -300,7 +310,10 @@ export async function Invoices({
                           description={`${row.campaign_name} · ${row.organization_name}`}
                           confirmLabel="Issue"
                           action={issueInvoiceAction}
-                          hidden={{ campaign_id: row.campaign_id }}
+                          hidden={{
+                            campaign_id: row.campaign_id,
+                            commercial_terms_id: row.commercial_terms_id ?? "",
+                          }}
                         />
                       ),
                     },

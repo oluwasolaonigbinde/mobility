@@ -5,8 +5,9 @@ from decimal import Decimal
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import exists, func, select
+from sqlalchemy import ColumnElement, String, cast, exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 from starlette import status
 
 from app.core.errors import AppError
@@ -343,17 +344,20 @@ async def campaign_settlement_position(
 
 
 async def unapplied_gateway_receipts(session: AsyncSession, *, campaign_id: UUID) -> list[dict]:
-    """REQ-325a: gateway payments for this campaign's terms left unapplied by a cancellation.
+    """The part of each online payment for this campaign that went to no invoice: paid
+    after a cancellation, or more than was owed.
 
-    Staff return them outside Cardvert and then reverse them; reversed ones stay listed.
+    Staff return it outside Cardvert. A payment with no part applied is then reversed, and
+    stays listed; one partly applied is not, since that would undo the applied part too.
     """
-    if await cancellation_refuses_payment(session, campaign_id) is None:
-        return []
-    terms = await _commercial_terms_for_campaign(session, campaign_id)
-    if terms is None:
-        return []
-    receipts = await session.scalars(
-        select(PaymentReceipt)
+    applied = (
+        select(func.coalesce(func.sum(ReceiptAllocation.amount), 0))
+        .where(ReceiptAllocation.receipt_id == PaymentReceipt.id)
+        .correlate(PaymentReceipt)
+        .scalar_subquery()
+    )
+    receipts = await session.execute(
+        select(PaymentReceipt, applied)
         .join(
             ReceiptLifecycleEvent,
             (ReceiptLifecycleEvent.receipt_id == PaymentReceipt.id)
@@ -362,23 +366,56 @@ async def unapplied_gateway_receipts(session: AsyncSession, *, campaign_id: UUID
         .join(
             PaymentGatewayEvent, PaymentGatewayEvent.id == ReceiptLifecycleEvent.provider_event_id
         )
+        .join(
+            CommercialTerms,
+            cast(CommercialTerms.id, String)
+            == func.lower(PaymentGatewayEvent.commercial_terms_reference),
+        )
         .where(
-            PaymentReceipt.organization_id == terms.organization_id,
-            func.lower(PaymentGatewayEvent.commercial_terms_reference) == str(terms.id),
-            ~exists().where(ReceiptAllocation.receipt_id == PaymentReceipt.id),
+            CommercialTerms.campaign_id == campaign_id,
+            CommercialTerms.organization_id == PaymentReceipt.organization_id,
+            applied < PaymentReceipt.amount,
         )
         .order_by(PaymentReceipt.observed_at, PaymentReceipt.id)
     )
     return [
         {
             "receipt_id": receipt.id,
-            "amount": receipt.amount,
+            "amount": receipt.amount - applied_amount,
             "currency": receipt.currency,
             "observed_at": receipt.observed_at,
             "status": await _receipt_status(session, receipt.id),
+            "partly_applied": applied_amount > 0,
         }
-        for receipt in receipts
+        for receipt, applied_amount in receipts.tuples()
     ]
+
+
+def terms_money_held_clause() -> ColumnElement[bool]:
+    """Cleared money held for these terms (CommercialTerms rows): a payment applied to
+    them, or an online payment for them, applied or not, that was not given back."""
+
+    def reversed_(receipt_id) -> ColumnElement[bool]:
+        event = aliased(ReceiptLifecycleEvent)
+        return exists().where(
+            event.receipt_id == receipt_id, event.status == ReceiptLifecycleStatus.REVERSED
+        )
+
+    applied = exists().where(
+        ReceiptAllocation.commercial_terms_id == CommercialTerms.id,
+        ~reversed_(ReceiptAllocation.receipt_id),
+    )
+    given_back = exists().where(
+        ReceiptLifecycleEvent.provider_event_id == PaymentGatewayEvent.id,
+        reversed_(ReceiptLifecycleEvent.receipt_id),
+    )
+    paid_online = exists().where(
+        PaymentGatewayEvent.event_type == "payment_confirmed",
+        func.lower(PaymentGatewayEvent.commercial_terms_reference)
+        == cast(CommercialTerms.id, String),
+        ~given_back,
+    )
+    return or_(applied, paid_online)
 
 
 async def _receipt_status(session: AsyncSession, receipt_id: UUID) -> str | None:
@@ -471,9 +508,17 @@ async def billing_history(
 
 
 async def _commercial_terms_for_campaign(
-    session: AsyncSession, campaign_id: UUID, *, lock: bool = False
+    session: AsyncSession,
+    campaign_id: UUID,
+    *,
+    design_change_id: UUID | None = None,
+    lock: bool = False,
 ) -> CommercialTerms | None:
-    statement = select(CommercialTerms).where(CommercialTerms.campaign_id == campaign_id)
+    """The campaign's own terms, or those of one of its design changes."""
+    statement = select(CommercialTerms).where(
+        CommercialTerms.campaign_id == campaign_id,
+        CommercialTerms.design_change_id == design_change_id,
+    )
     if lock:
         statement = statement.with_for_update()
     return await session.scalar(statement)

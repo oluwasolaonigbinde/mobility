@@ -113,6 +113,20 @@ describe("CreativeStatusActions", () => {
     expect(screen.queryByRole("button", { name: "Replace and submit" })).not.toBeInTheDocument();
   });
 
+  it("clears the earlier upload and its button when the next choice is empty", async () => {
+    mocks.upload.mockResolvedValue({ storedFileId: STORED_FILE_ID, creativeType: "image" });
+    renderActions("rejected");
+    chooseReplacement(wrap());
+    expect(await screen.findByRole("button", { name: "Replace and submit" })).toBeInTheDocument();
+
+    chooseReplacement(undefined);
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: "Replace and submit" })).not.toBeInTheDocument(),
+    );
+    expect(screen.queryByText("✓ Replacement is ready")).not.toBeInTheDocument();
+    expect(mocks.upload).toHaveBeenCalledTimes(1);
+  });
+
   it("offers replacement submission only after the upload passes its scan", async () => {
     const user = userEvent.setup();
     let release!: (value: { storedFileId: string; creativeType: "image" }) => void;
@@ -233,9 +247,7 @@ describe("CreativeStatusActions", () => {
     renderActions("rejected");
 
     chooseReplacement(wrap("first.png"));
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "The replacement upload failed. Retry it.",
-    );
+    expect(await screen.findByRole("alert")).toHaveTextContent("The upload failed. Try again.");
     expect(screen.queryByText(/secret\.internal/)).not.toBeInTheDocument();
 
     chooseReplacement(wrap("second.png", "different artwork"));

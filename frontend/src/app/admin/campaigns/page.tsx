@@ -36,6 +36,9 @@ const STATUSES: Status[] = [
   "cancelled",
   "rejected",
 ];
+/** One more choice: the campaigns whose new design is paid in full and waits for printing. */
+const TO_PRINT = "design_to_print";
+type Choice = Status | typeof TO_PRINT;
 const STATUS_TONE: Partial<Record<Status, ChipTone>> = {
   pending_review: "gold",
   active: "green",
@@ -76,7 +79,7 @@ export default async function CampaignsPage({
   // reads the lists without it.
   const decides = access.can("campaigns.review") || access.can("campaigns.operate");
   const deciding = decides && params.tab === "decide";
-  const status = oneOf(STATUSES, params.status);
+  const status = oneOf([...STATUSES, TO_PRINT] as Choice[], params.status);
   const offset = offsetOf(params.offset);
   const q = searchOf(params.q);
   const api = createApiClient(await getSessionToken());
@@ -283,14 +286,21 @@ async function ByStatus({
   hrefFor,
 }: {
   api: ReturnType<typeof createApiClient>;
-  status?: Status;
+  status?: Choice;
   q?: string;
   offset: number;
   hrefFor: (offset: number) => string;
 }) {
   const page = await api
     .GET("/api/v1/admin/campaigns", {
-      params: { query: { status, q, limit: PAGE, offset } },
+      params: {
+        query: {
+          ...(status === TO_PRINT ? { design_to_print: true } : { status }),
+          q,
+          limit: PAGE,
+          offset,
+        },
+      },
     })
     .then(({ data }) => data)
     .catch(adminValueFailure);
@@ -303,7 +313,10 @@ async function ByStatus({
         const company = companyLine(campaign.name, campaign.organization?.name);
         return (
           <span className="grid">
-            <Link href={`/admin/campaigns/${campaign.id}`} className="staff-row-link font-medium">
+            <Link
+              href={`/admin/campaigns/${campaign.id}${status === TO_PRINT ? "?tab=artwork" : ""}`}
+              className="staff-row-link font-medium"
+            >
               {campaign.name}
             </Link>
             {company ? <span className="staff-sub">{company}</span> : null}
@@ -367,6 +380,7 @@ async function ByStatus({
             options: [
               { value: "", label: "All" },
               ...STATUSES.map((value) => ({ value, label: adminStatus(value, "campaign") })),
+              { value: TO_PRINT, label: "New design to print" },
             ],
           },
         ]}
@@ -378,7 +392,13 @@ async function ByStatus({
         ) : (
           <>
             <DataTable
-              caption={status ? `${adminStatus(status, "campaign")} campaigns` : "Campaigns"}
+              caption={
+                status === TO_PRINT
+                  ? "Campaigns with a new design to print"
+                  : status
+                    ? `${adminStatus(status, "campaign")} campaigns`
+                    : "Campaigns"
+              }
               columns={columns}
               rows={page.items}
               rowKey={(campaign) => campaign.id}

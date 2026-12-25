@@ -17,7 +17,7 @@ from app.core.districts import District
 from app.core.errors import AppError
 from app.core.staff_access import Capability
 from app.models.assignment_activity import AssignmentActivityFlag, AssignmentActivityFlagEvent
-from app.models.campaign import Campaign
+from app.models.campaign import Campaign, CampaignCreative
 from app.models.campaign_assignment import (
     CampaignActivationEvent,
     CampaignAssignment,
@@ -44,6 +44,7 @@ from app.schemas.campaign_assignments import (
     DriverCampaignAssignmentListResponse,
     DriverCampaignAssignmentRead,
     DriverFittingRead,
+    JobDesignRead,
 )
 from app.schemas.stored_files import FileDownloadRead
 from app.services.assignment_activity import list_assignment_activity_flags
@@ -68,6 +69,7 @@ from app.services.campaign_assignments import (
     list_assignment_recommendations,
     list_driver_assignments,
 )
+from app.services.design_changes import job_designs
 from app.services.drivers import job_fleet_name
 from app.services.fitting import jobs_fitting
 
@@ -104,7 +106,7 @@ router = APIRouter(tags=["Campaign Assignments"])
 @router.post(
     "/driver/campaign-assignments/{assignment_id}/artwork/download",
     response_model=FileDownloadRead,
-    summary="Preview the artwork frozen in the driver's current job",
+    summary="Preview the artwork of the driver's current job",
 )
 async def driver_job_artwork(
     assignment_id: UUID,
@@ -113,6 +115,9 @@ async def driver_job_artwork(
     storage: StorageDependency,
     settings: SettingsDependency,
     response: Response,
+    creative_id: Annotated[
+        UUID | None, Query(description="The new design; left out, the one on the car now")
+    ] = None,
 ) -> FileDownloadRead:
     from app.services.assignment_artwork import issue_driver_job_artwork
 
@@ -121,6 +126,7 @@ async def driver_job_artwork(
         actor_user_id=current_user.id,
         actor_session_version=current_user.session_version,
         assignment_id=assignment_id,
+        creative_id=creative_id,
         storage=storage,
         settings=settings,
     )
@@ -202,9 +208,20 @@ async def assignment_response(
                 assignment_id=assignment.id,
             )
         ]
+    designs = await job_designs(session, assignment.id)
+    found = {
+        row.id: JobDesignRead.model_validate(row)
+        for row in await session.execute(
+            select(CampaignCreative.id, CampaignCreative.creative_type).where(
+                CampaignCreative.id.in_([designs.on_car, designs.new])
+            )
+        )
+    }
     return CampaignAssignmentRead(
         id=assignment.id,
         campaign_id=assignment.campaign_id,
+        car_design=found.get(designs.on_car),
+        new_design=found.get(designs.new),
         driver_profile_id=assignment.driver_profile_id,
         vehicle_id=assignment.vehicle_id,
         assigned_by_user_id=assignment.assigned_by_user_id,
@@ -251,7 +268,7 @@ async def driver_assignment_response(
     if assignment.status != CampaignAssignmentStatus.ACCEPTED.value:
         return read
     fitting = (await jobs_fitting(session, [assignment.id])).get(assignment.id)
-    if fitting is not None:
+    if fitting is not None and fitting.fit_by is not None:
         state = "not_ready" if not fitting.campaign_ready else "late" if fitting.late else "waiting"
         read.fitting = DriverFittingRead(
             state=state, fit_by=fitting.fit_by if state == "waiting" else None

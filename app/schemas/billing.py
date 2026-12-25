@@ -87,6 +87,7 @@ class OpenQuoteRequestRead(BaseModel):
     id: UUID
     campaign_id: UUID
     campaign_name: str
+    design_change_id: UUID | None = Field(description="Set when the price is for a new design")
     organization_name: str
     requested_at: datetime
 
@@ -292,6 +293,9 @@ class InvoiceRead(ORMRead):
     id: UUID
     commercial_terms_id: UUID
     campaign_id: UUID
+    design_change_id: UUID | None = Field(
+        default=None, description="Set when the invoice is for a new design, not the campaign"
+    )
     organization_id: UUID
     issuer_profile_id: UUID | None
     invoice_number: str | None
@@ -310,6 +314,8 @@ class InvoiceRead(ORMRead):
     # The staff state the Invoices list shows for this invoice (finance_reads.invoice_state).
     state: str = "owing"
     online_payment_available: bool = False
+    # The campaign ended before this new design was printed, so it can't be paid online.
+    design_wont_print: bool = False
     corrections: list[InvoiceCorrectionRead] = Field(default_factory=list)
     created_at: datetime
     issued_at: datetime | None
@@ -372,6 +378,12 @@ class MoneyQueueRow(BaseModel):
     amount: Decimal | None
     currency: str
     kind: Literal["prepaid", "credit", "refund", "credit_settlement"] | None
+    commercial_terms_id: UUID | None = Field(
+        default=None, description="The accepted price; none for a refund due"
+    )
+    design_change_id: UUID | None = Field(
+        default=None, description="Set when the price is for a new design"
+    )
 
 
 class MoneyQueuePage(BaseModel):
@@ -392,6 +404,7 @@ class InvoiceListRow(BaseModel):
     organization_name: str
     campaign_id: UUID
     campaign_name: str
+    design_change_id: UUID | None = Field(description="Set when the invoice is for a new design")
     currency: str
     net_amount: Decimal
     vat_amount: Decimal
@@ -413,8 +426,11 @@ class InvoiceListPage(BaseModel):
 
 
 class ReceiptCampaignRef(BaseModel):
+    """What a payment went towards: a campaign's own price, or one of its new designs."""
+
     id: UUID
     name: str
+    design_change_id: UUID | None = Field(description="The new design it paid for, if any")
 
 
 class ReceiptListRow(BaseModel):
@@ -598,6 +614,9 @@ class UnappliedReceiptRead(BaseModel):
     currency: str
     observed_at: datetime
     status: str = Field(description="Latest receipt status: confirmed, or reversed once returned.")
+    partly_applied: bool = Field(
+        description="The rest of the payment was applied, so the payment is not reversed"
+    )
 
 
 class AdminCampaignCommercialRead(CampaignCommercialRead):
@@ -610,8 +629,8 @@ class AdminCampaignCommercialRead(CampaignCommercialRead):
     )
     unapplied_receipts: list[UnappliedReceiptRead] = Field(
         description=(
-            "Gateway payments for these terms that arrived after a no-payment cancellation "
-            "and were not applied; staff return them outside Cardvert, then reverse them."
+            "The part of each online payment for this campaign that went to no invoice: paid "
+            "after a cancellation, or more than was owed. Staff return it outside Cardvert."
         )
     )
 

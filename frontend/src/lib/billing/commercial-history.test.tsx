@@ -13,6 +13,7 @@ const invoice: Invoice = {
   organization_id: "00000000-0000-0000-0000-000000000004",
   invoice_number: "INV-2026-0001",
   status: "issued",
+  design_wont_print: false,
   payment_status: "partially_paid",
   state: "part_paid",
   online_payment_available: true,
@@ -74,6 +75,16 @@ describe("CommercialHistory", () => {
     ).toBeInTheDocument();
     expect(screen.queryByText(/Paystack/)).not.toBeInTheDocument();
   });
+  it.each(["NGN", "USD"])("says a design won't be printed on an unpaid %s invoice", (currency) => {
+    const wontPrint = { ...invoice, currency, design_wont_print: true };
+    const { container, rerender } = render(<InvoicePayForm invoice={wontPrint} />);
+    expect(container).toHaveTextContent(
+      "This campaign has ended, so this design won't be printed. Contact Terrax Media before you pay.",
+    );
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+    rerender(<InvoicePayForm invoice={{ ...wontPrint, funded_amount: "96.75" }} />);
+    expect(container).toBeEmptyDOMElement();
+  });
   it("shows invoices, corrections and refunds as plain lines", () => {
     const { container } = render(
       <CommercialHistory
@@ -104,6 +115,17 @@ describe("CommercialHistory", () => {
       "/advertiser/billing/00000000-0000-0000-0000-000000000002/invoices/00000000-0000-0000-0000-000000000001",
     );
     expect(container.textContent).not.toMatch(/Persisted|lineage|_/);
+  });
+
+  it("marks an invoice for a new design", () => {
+    render(
+      <CommercialHistory
+        invoices={[{ ...invoice, design_change_id: "design-1" }]}
+        settlements={[]}
+        showPayment
+      />,
+    );
+    expect(screen.getByText("INV-2026-0001 · New design")).toBeInTheDocument();
   });
 
   it("names the campaign and leaves payment to the To pay list when asked", () => {

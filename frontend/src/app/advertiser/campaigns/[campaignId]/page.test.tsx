@@ -54,6 +54,8 @@ function ready(path: string) {
     )
   )
     return { data: { items: [], total: 0 } };
+  if (path.endsWith("/design-changes"))
+    return { data: { items: [], replaceable_creative_ids: [] } };
   return { data: campaign };
 }
 beforeEach(() => {
@@ -291,15 +293,14 @@ it("uses an available invoice as the next step before launch", async () => {
       ? {
           data: {
             terms: {},
-            invoices: [
-              {
-                id: "invoice",
-                status: "issued",
-                payment_status: "unpaid",
-                effective_obligation_amount: "100.00",
-                funded_amount: "0.00",
-              },
-            ],
+            invoices: ["design", "invoice"].map((id) => ({
+              id,
+              design_change_id: id === "design" ? "change" : null,
+              status: "issued",
+              payment_status: "unpaid",
+              effective_obligation_amount: "100.00",
+              funded_amount: "0.00",
+            })),
             budget_check: null,
           },
         }
@@ -316,6 +317,47 @@ it("uses an available invoice as the next step before launch", async () => {
     "href",
     "/advertiser/billing/one/invoices/invoice",
   );
+});
+it("keeps Pay invoice next when a new design was sent back after production started", async () => {
+  mocks.get.mockImplementation(async (path: string) =>
+    path.endsWith("/commercial")
+      ? {
+          data: {
+            terms: {},
+            invoices: [
+              {
+                id: "invoice",
+                design_change_id: null,
+                status: "issued",
+                payment_status: "unpaid",
+                effective_obligation_amount: "100.00",
+                funded_amount: "0.00",
+              },
+            ],
+            budget_check: null,
+            production_start: { started_at: "2026-12-01T09:00:00Z" },
+          },
+        }
+      : path.endsWith("/creatives")
+        ? {
+            data: {
+              items: [
+                { id: "new", status: "rejected", name: "New", stored_file_id: null },
+                { id: "art", status: "approved", name: "Art", stored_file_id: null },
+              ],
+            },
+          }
+        : path.endsWith("/campaigns/{campaign_id}")
+          ? { data: { ...campaign, status: "approved" } }
+          : ready(path),
+  );
+  render(await Page(input));
+  const next = within(screen.getByRole("region", { name: "Next step" }));
+  expect(next.getByRole("link", { name: /Pay invoice/ })).toHaveAttribute(
+    "href",
+    "/advertiser/billing/one/invoices/invoice",
+  );
+  expect(next.queryByRole("link", { name: /artwork/ })).toBeNull();
 });
 function readyCampaign(status: string, commercial: Record<string, unknown>) {
   mocks.get.mockImplementation(async (path: string) =>

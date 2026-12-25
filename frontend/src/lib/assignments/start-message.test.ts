@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { jobBlocker } from "./start-message";
+import { fittingLine, jobBlocker } from "./start-message";
 
 it("words why a job waiting to start has not started, falling back to the server", () => {
   expect(jobBlocker({ ready: true })).toBe("Ready to start");
@@ -23,4 +23,15 @@ it("words why a job waiting to start has not started, falling back to the server
 it("says a paused campaign is paused, and keeps not started for one still to start", () => {
   expect(jobBlocker({ blocker_code: "CAMPAIGN_PAUSED" })).toBe("Campaign paused");
   expect(jobBlocker({ blocker_code: "CAMPAIGN_NOT_STARTED" })).toBe("Campaign not started");
+});
+
+it("names a new design to fit, with a time only for the car's first wrap", () => {
+  const fitting = { fit_by: null, late: false, block: null, new_design: true };
+  expect(fittingLine(fitting)).toBe("Fit the new design");
+  expect(fittingLine({ ...fitting, block: "photos_rejected" })).toBe(
+    "Fit the new design · Photos not approved, waiting for new ones",
+  );
+  const first = { ...fitting, fit_by: "2026-12-28T13:05:00Z" };
+  expect(fittingLine(first)).toBe("Fit the new design by Mon 28 Dec, 14:05");
+  expect(fittingLine({ ...first, new_design: false })).toBe("Fit by Mon 28 Dec, 14:05");
 });

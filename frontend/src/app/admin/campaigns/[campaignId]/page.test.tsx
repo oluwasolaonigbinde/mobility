@@ -33,9 +33,12 @@ vi.mock("../pay-terms-read", () => ({ readPayoutRules: vi.fn() }));
 vi.mock("../actions", () => ({
   cancelCampaignAction: vi.fn(),
   decideCampaignAction: vi.fn(),
+  closeDesignChangeAction: vi.fn(),
   decideChangeAction: vi.fn(),
+  finishDesignChangeAction: vi.fn(),
   keepRunningAction: mocks.keep,
   restartCampaignAction: vi.fn(),
+  startPrintingAction: vi.fn(),
   startProductionAction: mocks.start,
 }));
 vi.mock("../../assignments/actions", () => ({

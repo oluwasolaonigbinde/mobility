@@ -157,7 +157,7 @@ async def create_report(
                 status_code=409,
             )
         return replay
-    budget = await preflight_artwork(session, campaigns)
+    budget = await preflight_artwork(session, campaigns, end)
     for campaign in campaigns:
         await lock_trip_disclosure_snapshot(
             session, tenant_id=organization_id, campaign_id=campaign.id

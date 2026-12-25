@@ -119,6 +119,7 @@ it("offers every status in staff words, the same words as the chips", async () =
     ["finished", "Ended"],
     ["cancelled", "Cancelled"],
     ["rejected", "Changes asked"],
+    ["design_to_print", "New design to print"],
   ]);
 });
 
@@ -296,4 +297,19 @@ it("lists cancellation requests in To decide, opening the campaign with the requ
   );
   expect(first).toHaveTextContent("Lagoon Fitness");
   expect(first).toHaveTextContent("Cancellation");
+});
+
+it("lists the campaigns with a new design to print, each opening its Artwork tab", async () => {
+  render(await page({ status: "design_to_print" }));
+  expect(get.mock.calls.find(([path]) => path.endsWith("/campaigns"))?.[1].params.query).toEqual({
+    design_to_print: true,
+    q: undefined,
+    limit: 25,
+    offset: 0,
+  });
+  const table = screen.getByRole("table", { name: "Campaigns with a new design to print" });
+  expect(within(table).getByRole("link", { name: "Wuse Blitz" })).toHaveAttribute(
+    "href",
+    "/admin/campaigns/c1?tab=artwork",
+  );
 });

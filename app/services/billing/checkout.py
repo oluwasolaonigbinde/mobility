@@ -43,6 +43,7 @@ from app.services.billing.queries import (
     refuse_payment_after_cancellation,
 )
 from app.services.campaigns import get_required_advertiser_context
+from app.services.design_changes import design_wont_print
 from app.services.payout_rule_serialization import database_clock
 
 
@@ -83,6 +84,12 @@ async def prepare_invoice_payment_checkout(  # noqa: C901
             status_code=status.HTTP_409_CONFLICT,
         )
     await refuse_payment_after_cancellation(session, terms.campaign_id)
+    if await design_wont_print(session, terms.design_change_id):
+        raise AppError(
+            "DESIGN_WONT_PRINT",
+            "The campaign has ended, so this design won't be printed and can't be paid online",
+            status_code=status.HTTP_409_CONFLICT,
+        )
     _, funded = await invoice_payment_status(session, invoice)
     obligation = await adjusted_invoice_obligation(session, invoice.id)
     amount = (obligation - funded).quantize(MONEY_QUANTUM)

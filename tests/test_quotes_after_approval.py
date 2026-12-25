@@ -490,7 +490,7 @@ def test_finance_invoice_issue_waits_for_a_cancellation_in_progress(
     so it issues nothing on a campaign whose cancellation commits meanwhile."""
     from test_receipt_allocations import _accepted_terms
 
-    from app.services.billing.invoices import issue_campaign_invoice
+    from app.services.billing.invoices import issue_terms_invoice
 
     maker = postgis_db_sessionmaker
     admin, owner, organization = _people(maker, "issue-race")
@@ -498,15 +498,16 @@ def test_finance_invoice_issue_waits_for_a_cancellation_in_progress(
 
     async def accepted():
         async with maker() as session:
-            await _accepted_terms(
+            terms = await _accepted_terms(
                 session, campaign=campaign, admin=admin, owner=owner, reference="D220-ISSUE"
             )
             await _issuer(
                 session, admin, IssuerVerificationStatus.SYNTHETIC, "D220-ISSUE-RACE", settings
             )
             await session.commit()
+            return terms.id
 
-    asyncio.run(accepted())
+    terms_id = asyncio.run(accepted())
     settings.invoice_issuer_external_input_reference = "D220-ISSUE-RACE"
     assert _counts(maker, campaign.id)[3] == 0
 
@@ -516,8 +517,8 @@ def test_finance_invoice_issue_waits_for_a_cancellation_in_progress(
         async def issue():
             async with maker() as session:
                 try:
-                    await issue_campaign_invoice(
-                        session, campaign_id=campaign.id, actor_user_id=admin.id, settings=settings
+                    await issue_terms_invoice(
+                        session, terms_id=terms_id, actor_user_id=admin.id, settings=settings
                     )
                     await session.commit()
                     return "issued"

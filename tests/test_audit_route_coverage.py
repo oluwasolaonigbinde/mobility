@@ -138,6 +138,21 @@ AUDITED = {
         "POST",
         "/api/v1/admin/campaign-change-requests/{request_id}/reject",
     ): "admin.campaign_change.rejected",
+    ("POST", "/api/v1/advertiser/campaigns/{campaign_id}/design-changes"): (
+        "advertiser.campaign_design_change.requested"
+    ),
+    ("POST", "/api/v1/advertiser/design-changes/{change_id}/withdraw"): (
+        "advertiser.campaign_design_change.withdrawn"
+    ),
+    ("POST", "/api/v1/admin/design-changes/{change_id}/close"): (
+        "admin.campaign_design_change.closed"
+    ),
+    ("POST", "/api/v1/admin/design-changes/{change_id}/start-printing"): (
+        "admin.campaign_design_change.printing_started"
+    ),
+    ("POST", "/api/v1/admin/design-changes/{change_id}/finish"): (
+        "admin.campaign_design_change.finished"
+    ),
     ("PATCH", "/api/v1/advertiser/campaigns/{campaign_id}"): "advertiser.campaign.updated",
     ("POST", "/api/v1/advertiser/campaigns/{campaign_id}/submit"): (
         "advertiser.campaign.submitted_for_review"
@@ -319,7 +334,7 @@ AUDITED = {
         "advertiser.payment_checkout.requested"
     ),
     ("POST", "/api/v1/admin/invoice-issuer-profiles"): ("billing.invoice_issuer_profile.recorded"),
-    ("POST", "/api/v1/admin/campaigns/{campaign_id}/invoice"): "billing.invoice.issued",
+    ("POST", "/api/v1/admin/commercial-terms/{terms_id}/invoice"): "billing.invoice.issued",
     ("POST", "/api/v1/admin/campaigns/{campaign_id}/financial-authority"): (
         "billing.financial_authorization.recorded"
     ),

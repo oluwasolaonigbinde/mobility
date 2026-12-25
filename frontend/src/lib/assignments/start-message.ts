@@ -12,9 +12,13 @@ const FITTING_BLOCKS: Record<NonNullable<Fitting["block"]>, string> = {
   photos_rejected: "Photos not approved, waiting for new ones",
 };
 
-/** "Fit by Mon 28 Dec, 14:05 · Waiting for payment or funding approval": the time, and what holds the fitting up. */
-export function fittingLine({ fit_by, block }: Fitting): string {
-  return [`Fit by ${formatDayTime(fit_by)}`, block && FITTING_BLOCKS[block]]
+/**
+ * "Fit by Mon 28 Dec, 14:05 · Waiting for payment or funding approval": the time, and what
+ * holds the fitting up. A new design is named; replacing one on the car has no time.
+ */
+export function fittingLine({ fit_by, block, new_design }: Fitting): string {
+  const fit = new_design ? "Fit the new design" : "Fit";
+  return [fit_by ? `${fit} by ${formatDayTime(fit_by)}` : fit, block && FITTING_BLOCKS[block]]
     .filter(Boolean)
     .join(" · ");
 }

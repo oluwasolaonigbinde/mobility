@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -55,6 +55,7 @@ const ASSIGNMENT = "/api/v1/admin/campaign-assignments/{assignment_id}";
 const EVIDENCE = "/api/v1/admin/campaign-assignments/{assignment_id}/installation-evidence";
 const CREATIVES = "/api/v1/admin/campaigns/{campaign_id}/creatives";
 const CAMPAIGN_READ = "/api/v1/admin/campaigns/{campaign_id}";
+const DESIGNS = "/api/v1/admin/campaigns/{campaign_id}/design-changes";
 const HISTORY = "/api/v1/admin/creatives/{creative_id}/review-history";
 const offline = () => new ApiError(503, { code: "unavailable", message: "down" });
 const recent = new Date(Date.now() - 3 * 3_600_000).toISOString();
@@ -63,6 +64,7 @@ const submission = (over: Record<string, unknown> = {}) => ({
   id: SUBMISSION,
   status: "pending_review",
   revision: 1,
+  creative_id: CREATIVE,
   submitted_at: recent,
   driver_name: "Kemi Adeyemi",
   campaign_name: "Wuse Lunch Rush",
@@ -107,7 +109,6 @@ beforeEach(() => {
         start_at: "2026-12-10T08:00:00Z",
       },
       vehicle: { plate_number: "ABJ-482-KD" },
-      offer_terms: { creative: { id: CREATIVE } },
     },
     [EVIDENCE]: { items: [submission()] },
     [CREATIVES]: { items: [creative()] },
@@ -117,6 +118,7 @@ beforeEach(() => {
       status: "active",
       organization: { name: "PalmPay" },
     },
+    [DESIGNS]: { items: [] },
     [HISTORY]: { items: [] },
   };
 });
@@ -180,7 +182,7 @@ it.each([ASSIGNMENT, EVIDENCE])(
   },
 );
 
-it.each([CREATIVES, CAMPAIGN_READ])(
+it.each([CREATIVES, CAMPAIGN_READ, DESIGNS])(
   "offers a retry when the artwork review's %s read fails",
   async (path) => {
     mocks.routes[path] = offline();
@@ -255,13 +257,12 @@ it("falls back to the submission's names, skips an unreadable artwork list and o
   expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
 });
 
-it("names an unnamed driver plainly and shows no artwork for a job without one", async () => {
+it("names an unnamed driver plainly and shows no artwork when the photos' design isn't found", async () => {
   mocks.routes[ASSIGNMENT] = {
     ...(mocks.routes[ASSIGNMENT] as object),
     driver_profile: null,
-    offer_terms: {},
   };
-  mocks.routes[EVIDENCE] = { items: [submission({ driver_name: null })] };
+  mocks.routes[EVIDENCE] = { items: [submission({ driver_name: null, creative_id: "another" })] };
   await photos();
   expect(screen.getByRole("link", { name: "Driver" })).toBeVisible();
   expect(
@@ -312,6 +313,41 @@ it("shows artwork with its company, placement, size, queue place and earlier dec
   expect(screen.getByText("Changes asked: Logo blurred")).toBeVisible();
   expect(screen.getAllByText(/^Changes asked/)).toHaveLength(2);
   expect(screen.getByRole("button", { name: "Approve" })).toBeDisabled();
+});
+
+const fact = (label: string) => screen.getByText(label).nextElementSibling;
+const OLD = "00000000-0000-4000-8000-0000000000a5";
+
+it("says a file is a new design for a running campaign, and which one it replaces", async () => {
+  mocks.routes[CREATIVES] = { items: [creative(), creative({ id: OLD, name: "Launch wrap" })] };
+  mocks.routes[DESIGNS] = { items: [{ creative_id: CREATIVE, replaces_creative_id: OLD }] };
+  await artwork();
+  expect(fact("For")).toHaveTextContent("New design on a running campaign");
+  expect(fact("Replaces")).toHaveTextContent("Launch wrap");
+  cleanup();
+  await artwork(OLD);
+  expect(screen.queryByText("Replaces")).toBeNull();
+});
+
+it.each([
+  [CREATIVE, "The new design: Door panel"],
+  [OLD, "The old design: Launch wrap"],
+])("names the design the photos were sent for", async (creative_id, words) => {
+  mocks.routes[CREATIVES] = { items: [creative(), creative({ id: OLD, name: "Launch wrap" })] };
+  mocks.routes[EVIDENCE] = { items: [submission({ creative_id })] };
+  mocks.routes[ASSIGNMENT] = {
+    ...(mocks.routes[ASSIGNMENT] as object),
+    car_design: { id: OLD },
+    new_design: { id: CREATIVE },
+  };
+  await photos();
+  expect(fact("Photos sent for")).toHaveTextContent(words);
+});
+
+it("names the job's one design plainly", async () => {
+  await photos();
+  expect(fact("Design")).toHaveTextContent("Door panel");
+  expect(screen.queryByText("Photos sent for")).toBeNull();
 });
 
 it("blocks approval of a file that has not passed its safety check", async () => {

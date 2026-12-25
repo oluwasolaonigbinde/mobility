@@ -13,6 +13,7 @@ import {
   jobCardState,
   jobDatesLine,
   jobPayLine,
+  jobVisual,
   pastJobDates,
   type DriverAssignment as Assignment,
   type DriverInstallationEvidence as Evidence,
@@ -22,7 +23,6 @@ import { paidToText } from "@/lib/apply/application-rules";
 import { readDriverApi } from "@/lib/driver/api-read";
 import { DriverDataUnavailable } from "@/components/driver/data-unavailable";
 import { FreshDriverAuthority } from "@/components/driver/fresh-authority";
-import { frozenJob } from "@/lib/driver/frozen-job";
 import { fleetNote } from "@/lib/driver/profile-views";
 import { JobVisual } from "@/components/driver/job-visual";
 import { PortalIcon } from "@/components/brand/portal-icon";
@@ -79,13 +79,14 @@ function JobCard({
         ) : null}
       </div>
       <JobTerms a={a} />
-      <JobVisual
-        job={frozenJob(a.offer_terms)}
-        assignmentId={["offered", "accepted", "active"].includes(a.status) ? a.id : undefined}
-      />
+      <JobVisual visual={jobVisual(a)} />
       <InstallationEvidenceActions
-        assignmentId={a.id}
-        status={a.status}
+        a={{
+          id: a.id,
+          status: a.status,
+          car_design: a.car_design,
+          new_design: a.new_design,
+        }}
         requiredViews={policy.required_views}
         latestEvidenceStatus={evidence?.status}
         rejectionReason={evidence?.rejection_reason ?? undefined}

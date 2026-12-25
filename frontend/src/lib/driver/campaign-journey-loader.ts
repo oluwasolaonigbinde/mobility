@@ -2,7 +2,7 @@ import type { components } from "@/lib/api/schema";
 import type { ApiClient } from "@/lib/api/client-type";
 import { ApiError } from "@/lib/api/errors";
 import { readDriverCurrentJob } from "@/lib/api/navigation";
-import { frozenJob } from "./frozen-job";
+import { jobVisual } from "./assignments";
 import { fleetNote } from "./profile-views";
 import { driverJobConflictMessage } from "./driver-read";
 import {
@@ -28,7 +28,7 @@ export interface LoadedDriverCampaignJourney {
   currentTrip: DriverTrackerTrip | null;
   trackerAssignment: DriverTrackerAssignment | null;
   /** Optional presentation context from the same authoritative current-job read. */
-  visualAssignment: { id: string; job: ReturnType<typeof frozenJob> } | null;
+  visualAssignment: ReturnType<typeof jobVisual> | null;
   needsUsualAreas: boolean | null;
   /** Why no job or trip can start, when it is the driver's fleet (D235). */
   fleetNote: string | null;
@@ -180,10 +180,7 @@ export async function loadCampaignJourney(api: ApiClient): Promise<LoadedDriverC
     trackerAssignment: startsNextTrip ? activationAssignment : null,
     visualAssignment:
       activeAssignment.state === "available" && activeAssignment.value.assignment
-        ? {
-            id: activeAssignment.value.assignment.id,
-            job: frozenJob(activeAssignment.value.assignment.offer_terms),
-          }
+        ? jobVisual(activeAssignment.value.assignment)
         : null,
     fleetNote: fleetNote(blocks),
     needsUsualAreas: profile.state === "available" ? !profile.value.usual_areas.length : null,

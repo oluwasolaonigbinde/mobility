@@ -128,6 +128,23 @@ describe("AdvertiserBillingPage", () => {
     });
   });
 
+  it("tells a new design's invoice apart from the campaign's", async () => {
+    mockBilling([], [invoice({ id: "one", design_change_id: "design-1" }), invoice({ id: "two" })]);
+    render(await AdvertiserBillingPage({}));
+    expect(screen.getAllByText("Invoice INV-2026-0007 · New design")).toHaveLength(1);
+    expect(screen.getAllByText("Invoice INV-2026-0007")).toHaveLength(1);
+  });
+  it("asks to talk first, with no way to pay, when a design won't be printed", async () => {
+    mockBilling([], [invoice({ design_change_id: "design-1", design_wont_print: true })]);
+    render(await AdvertiserBillingPage({}));
+    const toPay = screen.getByRole("region", { name: "To pay" });
+    expect(toPay).toHaveTextContent(
+      "This campaign has ended, so this design won't be printed. Contact Terrax Media before you pay.",
+    );
+    expect(toPay).not.toHaveTextContent("Pay by");
+    expect(within(toPay).queryByRole("button")).toBeNull();
+  });
+
   it("shows billing as unavailable rather than empty when a read fails", async () => {
     mockBilling([], [invoice({})]);
     const ready = get.getMockImplementation()!;
@@ -200,6 +217,7 @@ describe("AdvertiserBillingPage", () => {
           allocations: [
             allocation("a1", TERMS_ID, "150000.00"),
             allocation("a2", "00000000-0000-0000-0000-000000000099", "100000.00"),
+            allocation("a4", "design-terms", "7500.00"),
           ],
           events: [],
         },
@@ -210,7 +228,16 @@ describe("AdvertiserBillingPage", () => {
           events: [],
         },
       ],
-      [invoice({ payment_status: "paid", funded_amount: "250000.00" })],
+      [
+        invoice({ payment_status: "paid", funded_amount: "250000.00" }),
+        invoice({
+          id: "design",
+          payment_status: "paid",
+          funded_amount: "250000.00",
+          commercial_terms_id: "design-terms",
+          design_change_id: "design-1",
+        }),
+      ],
     );
 
     render(await AdvertiserBillingPage({}));
@@ -221,6 +248,9 @@ describe("AdvertiserBillingPage", () => {
     expect(within(payments).getByText("Reversed")).toBeInTheDocument();
     expect(
       within(payments).getByText("Paid towards: Lunch Routes · ₦150,000.00"),
+    ).toBeInTheDocument();
+    expect(
+      within(payments).getByText("Paid towards: Lunch Routes · New design · ₦7,500.00"),
     ).toBeInTheDocument();
     expect(
       within(payments).getByText("Paid towards: a campaign's accepted quotation · ₦100,000.00"),

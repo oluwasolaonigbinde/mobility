@@ -52,6 +52,9 @@ export const MONEY_REFUSALS: Record<string, string> = {
   COMMERCIAL_TERMS_ALREADY_ACCEPTED: "The advertiser already accepted a quotation.",
   CAMPAIGN_NOT_OPEN_FOR_QUOTATION:
     "This campaign can no longer take a quotation. It has not been approved yet, or it has finished or been cancelled.",
+  INVALID_DESIGN_CHANGE_PRICE: "Enter a price above zero for printing, fitting or both.",
+  DESIGN_CHANGE_CLOSED:
+    "This request for a new design was closed, so nothing more can be charged for it. A new design needs a new request.",
   INVALID_TAX_RATE: VAT_PERCENTAGE_ERROR,
   INVALID_CAMPAIGN_WINDOW: "The end date must be after the start date.",
   CREDIT_APPROVAL_FIELDS_REQUIRED: "Enter the credit amount, due date and terms.",

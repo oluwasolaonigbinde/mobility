@@ -104,7 +104,18 @@ class CommercialQuoteRequest(Base):
             "source IN ('in_platform', 'external_recorded')",
             name="ck_commercial_quote_requests_source",
         ),
-        UniqueConstraint("campaign_id", name="uq_commercial_quote_requests_campaign"),
+        Index(
+            "uq_commercial_quote_requests_campaign",
+            "campaign_id",
+            unique=True,
+            postgresql_where=text("design_change_id IS NULL"),
+        ),
+        Index(
+            "uq_commercial_quote_requests_design_change",
+            "design_change_id",
+            unique=True,
+            postgresql_where=text("design_change_id IS NOT NULL"),
+        ),
     )
 
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
@@ -115,6 +126,10 @@ class CommercialQuoteRequest(Base):
         ForeignKey("advertiser_organizations.id", ondelete="RESTRICT"),
         nullable=False,
         index=True,
+    )
+    # Set when this is the price of a new design, not of the campaign itself (D236).
+    design_change_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("campaign_design_changes.id", ondelete="RESTRICT")
     )
     source: Mapped[str] = mapped_column(String(32), nullable=False)
     request_details: Mapped[dict[str, Any]] = mapped_column(
@@ -242,7 +257,18 @@ class CommercialTerms(Base):
             "AND external_acceptance_reference IS NOT NULL)",
             name="ck_commercial_terms_acceptance_evidence",
         ),
-        UniqueConstraint("campaign_id", name="uq_commercial_terms_campaign"),
+        Index(
+            "uq_commercial_terms_campaign",
+            "campaign_id",
+            unique=True,
+            postgresql_where=text("design_change_id IS NULL"),
+        ),
+        Index(
+            "uq_commercial_terms_design_change",
+            "design_change_id",
+            unique=True,
+            postgresql_where=text("design_change_id IS NOT NULL"),
+        ),
         UniqueConstraint("quotation_revision_id", name="uq_commercial_terms_quote_revision"),
     )
 
@@ -252,6 +278,10 @@ class CommercialTerms(Base):
     )
     organization_id: Mapped[UUID] = mapped_column(
         ForeignKey("advertiser_organizations.id", ondelete="RESTRICT"), nullable=False
+    )
+    # Set when this is the price of a new design, not of the campaign itself (D236).
+    design_change_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("campaign_design_changes.id", ondelete="RESTRICT")
     )
     quotation_revision_id: Mapped[UUID] = mapped_column(
         ForeignKey("commercial_quotation_revisions.id", ondelete="RESTRICT"), nullable=False

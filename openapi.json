@@ -278,7 +278,7 @@
             ]
           },
           "unapplied_receipts": {
-            "description": "Gateway payments for these terms that arrived after a no-payment cancellation and were not applied; staff return them outside Cardvert, then reverse them.",
+            "description": "The part of each online payment for this campaign that went to no invoice: paid after a cancellation, or more than was owed. Staff return it outside Cardvert.",
             "items": {
               "$ref": "#/components/schemas/UnappliedReceiptRead"
             },
@@ -1107,6 +1107,252 @@
           "offset"
         ],
         "title": "AdminCreativeReviewListResponse",
+        "type": "object"
+      },
+      "AdminDesignChangeList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AdminDesignChangeRead"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "AdminDesignChangeList",
+        "type": "object"
+      },
+      "AdminDesignChangeRead": {
+        "properties": {
+          "campaign_id": {
+            "format": "uuid",
+            "title": "Campaign Id",
+            "type": "string"
+          },
+          "close_block": {
+            "anyOf": [
+              {
+                "enum": [
+                  "money_held",
+                  "not_credited"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What keeps an accepted request open, in the order Finance clears it: money is held for it, then its price isn't credited to zero",
+            "title": "Close Block"
+          },
+          "close_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Close Reason"
+          },
+          "closed_as": {
+            "anyOf": [
+              {
+                "enum": [
+                  "sent_back",
+                  "withdrawn",
+                  "closed_by_terrax"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Sent back by the review, withdrawn by the advertiser, or closed by Terrax",
+            "title": "Closed As"
+          },
+          "closed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Closed At"
+          },
+          "closed_by_user_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Closed By User Id"
+          },
+          "commercial_terms_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The accepted price, once accepted",
+            "title": "Commercial Terms Id"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "creative_id": {
+            "format": "uuid",
+            "title": "Creative Id",
+            "type": "string"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "finished_by_user_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished By User Id"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "jobs_left": {
+            "description": "Open offers and current jobs still on the replaced design; Finish needs none",
+            "title": "Jobs Left",
+            "type": "integer"
+          },
+          "printing_started_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Printing Started At"
+          },
+          "printing_started_by_user_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Printing Started By User Id"
+          },
+          "quotation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/QuoteRevisionRead"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The latest price sent, if any"
+          },
+          "quote_request_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What Finance prices, once approved",
+            "title": "Quote Request Id"
+          },
+          "replaces_creative_id": {
+            "format": "uuid",
+            "title": "Replaces Creative Id",
+            "type": "string"
+          },
+          "requested_by_user_id": {
+            "format": "uuid",
+            "title": "Requested By User Id",
+            "type": "string"
+          },
+          "step": {
+            "enum": [
+              "in_review",
+              "to_price",
+              "priced",
+              "awaiting_payment",
+              "paid",
+              "changing_cars",
+              "finished",
+              "closed"
+            ],
+            "title": "Step",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "campaign_id",
+          "step",
+          "replaces_creative_id",
+          "creative_id",
+          "quotation",
+          "created_at",
+          "printing_started_at",
+          "finished_at",
+          "closed_at",
+          "closed_as",
+          "close_reason",
+          "quote_request_id",
+          "commercial_terms_id",
+          "close_block",
+          "requested_by_user_id",
+          "printing_started_by_user_id",
+          "finished_by_user_id",
+          "closed_by_user_id",
+          "jobs_left"
+        ],
+        "title": "AdminDesignChangeRead",
         "type": "object"
       },
       "AdminDriverDocumentsRead": {
@@ -5288,7 +5534,7 @@
         "type": "object"
       },
       "AssignmentFittingRead": {
-        "description": "When the wrap is due on the car, and what the fitting waits for, if anything.",
+        "description": "When the wrap is due on the car, and what the fitting waits for, if anything.\nA car changing to a new design has no promised time.",
         "properties": {
           "block": {
             "anyOf": [
@@ -5309,17 +5555,29 @@
             "title": "Block"
           },
           "fit_by": {
-            "format": "date-time",
-            "title": "Fit By",
-            "type": "string"
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fit By"
           },
           "late": {
             "title": "Late",
+            "type": "boolean"
+          },
+          "new_design": {
+            "title": "New Design",
             "type": "boolean"
           }
         },
         "required": [
           "fit_by",
+          "new_design",
           "late",
           "block"
         ],
@@ -6747,6 +7005,17 @@
             ],
             "title": "Car Approval Valid Until"
           },
+          "car_design": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/JobDesignRead"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The design on the car now"
+          },
           "created_at": {
             "format": "date-time",
             "title": "Created At",
@@ -6849,6 +7118,17 @@
             "title": "Metadata",
             "type": "object"
           },
+          "new_design": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/JobDesignRead"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The design replacing it, once printing"
+          },
           "notes": {
             "anyOf": [
               {
@@ -6944,6 +7224,8 @@
         "required": [
           "id",
           "campaign_id",
+          "car_design",
+          "new_design",
           "driver_profile_id",
           "vehicle_id",
           "assigned_by_user_id",
@@ -11384,6 +11666,216 @@
         "title": "DailyMetricsResponse",
         "type": "object"
       },
+      "DesignChangeClose": {
+        "additionalProperties": false,
+        "properties": {
+          "reason": {
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "title": "DesignChangeClose",
+        "type": "object"
+      },
+      "DesignChangeCreate": {
+        "additionalProperties": false,
+        "properties": {
+          "client_request_id": {
+            "format": "uuid",
+            "title": "Client Request Id",
+            "type": "string"
+          },
+          "name": {
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "replaces_creative_id": {
+            "format": "uuid",
+            "title": "Replaces Creative Id",
+            "type": "string"
+          },
+          "stored_file_id": {
+            "format": "uuid",
+            "title": "Stored File Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "client_request_id",
+          "replaces_creative_id",
+          "stored_file_id",
+          "name"
+        ],
+        "title": "DesignChangeCreate",
+        "type": "object"
+      },
+      "DesignChangeList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/DesignChangeRead"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "replaceable_creative_ids": {
+            "description": "The designs the advertiser can ask to replace now; empty when it can't ask",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Replaceable Creative Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items",
+          "replaceable_creative_ids"
+        ],
+        "title": "DesignChangeList",
+        "type": "object"
+      },
+      "DesignChangeRead": {
+        "description": "A new design as the advertiser follows it: nothing about staff or single cars.",
+        "properties": {
+          "campaign_id": {
+            "format": "uuid",
+            "title": "Campaign Id",
+            "type": "string"
+          },
+          "close_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Close Reason"
+          },
+          "closed_as": {
+            "anyOf": [
+              {
+                "enum": [
+                  "sent_back",
+                  "withdrawn",
+                  "closed_by_terrax"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Sent back by the review, withdrawn by the advertiser, or closed by Terrax",
+            "title": "Closed As"
+          },
+          "closed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Closed At"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "creative_id": {
+            "format": "uuid",
+            "title": "Creative Id",
+            "type": "string"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "printing_started_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Printing Started At"
+          },
+          "quotation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/QuoteRevisionRead"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The latest price sent, if any"
+          },
+          "replaces_creative_id": {
+            "format": "uuid",
+            "title": "Replaces Creative Id",
+            "type": "string"
+          },
+          "step": {
+            "enum": [
+              "in_review",
+              "to_price",
+              "priced",
+              "awaiting_payment",
+              "paid",
+              "changing_cars",
+              "finished",
+              "closed"
+            ],
+            "title": "Step",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "campaign_id",
+          "step",
+          "replaces_creative_id",
+          "creative_id",
+          "quotation",
+          "created_at",
+          "printing_started_at",
+          "finished_at",
+          "closed_at",
+          "closed_as",
+          "close_reason"
+        ],
+        "title": "DesignChangeRead",
+        "type": "object"
+      },
       "District": {
         "enum": [
           "apo",
@@ -11943,6 +12435,17 @@
             ],
             "title": "Cancelled At"
           },
+          "car_design": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/JobDesignRead"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The design on the car now"
+          },
           "created_at": {
             "format": "date-time",
             "title": "Created At",
@@ -12040,6 +12543,17 @@
             "title": "Id",
             "type": "string"
           },
+          "new_design": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/JobDesignRead"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The design replacing it, once printing"
+          },
           "offer_terms": {
             "anyOf": [
               {
@@ -12114,6 +12628,8 @@
         "required": [
           "id",
           "campaign_id",
+          "car_design",
+          "new_design",
           "driver_profile_id",
           "vehicle_id",
           "status",
@@ -13071,6 +13587,11 @@
             "title": "Captured At",
             "type": "string"
           },
+          "creative_id": {
+            "format": "uuid",
+            "title": "Creative Id",
+            "type": "string"
+          },
           "device_id": {
             "anyOf": [
               {
@@ -13145,6 +13666,7 @@
           "id",
           "assignment_id",
           "campaign_id",
+          "creative_id",
           "driver_profile_id",
           "vehicle_id",
           "revision",
@@ -16584,6 +17106,19 @@
             "title": "Client Request Id",
             "type": "string"
           },
+          "creative_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The design in the photos; left out, the one on the car now",
+            "title": "Creative Id"
+          },
           "device_id": {
             "format": "uuid",
             "title": "Device Id",
@@ -16771,6 +17306,11 @@
             "title": "Captured At",
             "type": "string"
           },
+          "creative_id": {
+            "format": "uuid",
+            "title": "Creative Id",
+            "type": "string"
+          },
           "device_id": {
             "format": "uuid",
             "title": "Device Id",
@@ -16871,6 +17411,7 @@
           "id",
           "assignment_id",
           "campaign_id",
+          "creative_id",
           "driver_profile_id",
           "vehicle_id",
           "submitted_by_user_id",
@@ -17094,6 +17635,19 @@
             "title": "Currency",
             "type": "string"
           },
+          "design_change_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set when the invoice is for a new design",
+            "title": "Design Change Id"
+          },
           "gross_amount": {
             "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Gross Amount",
@@ -17175,6 +17729,7 @@
           "organization_name",
           "campaign_id",
           "campaign_name",
+          "design_change_id",
           "currency",
           "net_amount",
           "vat_amount",
@@ -17220,6 +17775,24 @@
             "additionalProperties": true,
             "title": "Customer Snapshot",
             "type": "object"
+          },
+          "design_change_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set when the invoice is for a new design, not the campaign",
+            "title": "Design Change Id"
+          },
+          "design_wont_print": {
+            "default": false,
+            "title": "Design Wont Print",
+            "type": "boolean"
           },
           "effective_obligation_amount": {
             "default": "0.00",
@@ -17620,6 +18193,24 @@
         ],
         "title": "IssuerVerificationStatus",
         "type": "string"
+      },
+      "JobDesignRead": {
+        "properties": {
+          "creative_type": {
+            "$ref": "#/components/schemas/CreativeType"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "creative_type"
+        ],
+        "title": "JobDesignRead",
+        "type": "object"
       },
       "KeepRunningCreate": {
         "additionalProperties": false,
@@ -18497,9 +19088,35 @@
             "title": "Campaign Name",
             "type": "string"
           },
+          "commercial_terms_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The accepted price; none for a refund due",
+            "title": "Commercial Terms Id"
+          },
           "currency": {
             "title": "Currency",
             "type": "string"
+          },
+          "design_change_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set when the price is for a new design",
+            "title": "Design Change Id"
           },
           "kind": {
             "anyOf": [
@@ -18686,11 +19303,15 @@
           "driver_car_rejected",
           "assignment_offered",
           "assignment_accepted",
+          "design_changing",
           "campaign_approved",
           "campaign_rejected",
           "creative_approved",
           "creative_rejected",
           "quotation_ready",
+          "design_price_ready",
+          "design_printing",
+          "design_request_closed",
           "report_ready",
           "funding_confirmed",
           "budget_alert",
@@ -18771,6 +19392,19 @@
             "title": "Campaign Name",
             "type": "string"
           },
+          "design_change_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set when the price is for a new design",
+            "title": "Design Change Id"
+          },
           "id": {
             "format": "uuid",
             "title": "Id",
@@ -18790,6 +19424,7 @@
           "id",
           "campaign_id",
           "campaign_name",
+          "design_change_id",
           "organization_name",
           "requested_at"
         ],
@@ -21544,7 +22179,21 @@
         "type": "object"
       },
       "ReceiptCampaignRef": {
+        "description": "What a payment went towards: a campaign's own price, or one of its new designs.",
         "properties": {
+          "design_change_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The new design it paid for, if any",
+            "title": "Design Change Id"
+          },
           "id": {
             "format": "uuid",
             "title": "Id",
@@ -21557,7 +22206,8 @@
         },
         "required": [
           "id",
-          "name"
+          "name",
+          "design_change_id"
         ],
         "title": "ReceiptCampaignRef",
         "type": "object"
@@ -24020,6 +24670,11 @@
             "title": "Observed At",
             "type": "string"
           },
+          "partly_applied": {
+            "description": "The rest of the payment was applied, so the payment is not reversed",
+            "title": "Partly Applied",
+            "type": "boolean"
+          },
           "receipt_id": {
             "format": "uuid",
             "title": "Receipt Id",
@@ -24036,7 +24691,8 @@
           "amount",
           "currency",
           "observed_at",
-          "status"
+          "status",
+          "partly_applied"
         ],
         "title": "UnappliedReceiptRead",
         "type": "object"
@@ -27617,7 +28273,7 @@
     },
     "/api/v1/admin/campaigns": {
       "get": {
-        "description": "`pause=budget` is Finance's budget pauses; `assignable` the campaigns a\njob can be offered on; `starts_or_ends_within_days` approved, active or\npaused campaigns whose start or end falls within that many days from now.",
+        "description": "`pause=budget` is Finance's budget pauses; `assignable` the campaigns a\njob can be offered on; `design_to_print` those with a paid new design to print;\n`starts_or_ends_within_days` approved, active or\npaused campaigns whose start or end falls within that many days from now.",
         "operationId": "admin_list_campaigns_endpoint_api_v1_admin_campaigns_get",
         "parameters": [
           {
@@ -27731,6 +28387,16 @@
             "schema": {
               "default": false,
               "title": "Assignable",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "design_to_print",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Design To Print",
               "type": "boolean"
             }
           },
@@ -28199,6 +28865,54 @@
         ]
       }
     },
+    "/api/v1/admin/campaigns/{campaign_id}/design-changes": {
+      "get": {
+        "operationId": "admin_list_design_changes_api_v1_admin_campaigns__campaign_id__design_changes_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "campaign_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Campaign Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminDesignChangeList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request validation failed"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "List a campaign's new designs",
+        "tags": [
+          "Design Changes"
+        ]
+      }
+    },
     "/api/v1/admin/campaigns/{campaign_id}/financial-authority": {
       "post": {
         "operationId": "admin_record_financial_authority_api_v1_admin_campaigns__campaign_id__financial_authority_post",
@@ -28252,54 +28966,6 @@
           }
         ],
         "summary": "Admin Record Financial Authority",
-        "tags": [
-          "Commercial billing"
-        ]
-      }
-    },
-    "/api/v1/admin/campaigns/{campaign_id}/invoice": {
-      "post": {
-        "operationId": "admin_issue_campaign_invoice_api_v1_admin_campaigns__campaign_id__invoice_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "campaign_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "title": "Campaign Id",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/InvoiceListRow"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Request validation failed"
-          }
-        },
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ],
-        "summary": "Admin Issue Campaign Invoice",
         "tags": [
           "Commercial billing"
         ]
@@ -28906,6 +29572,54 @@
         "summary": "List review history across organizations",
         "tags": [
           "Campaigns"
+        ]
+      }
+    },
+    "/api/v1/admin/commercial-terms/{terms_id}/invoice": {
+      "post": {
+        "operationId": "admin_issue_terms_invoice_api_v1_admin_commercial_terms__terms_id__invoice_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "terms_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Terms Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvoiceListRow"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request validation failed"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Admin Issue Terms Invoice",
+        "tags": [
+          "Commercial billing"
         ]
       }
     },
@@ -29613,6 +30327,160 @@
         "summary": "Admin Record Credit Settlement",
         "tags": [
           "Commercial billing"
+        ]
+      }
+    },
+    "/api/v1/admin/design-changes/{change_id}/close": {
+      "post": {
+        "operationId": "admin_close_design_change_api_v1_admin_design_changes__change_id__close_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "change_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Change Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DesignChangeClose"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminDesignChangeRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request validation failed"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Close a request for a new design",
+        "tags": [
+          "Design Changes"
+        ]
+      }
+    },
+    "/api/v1/admin/design-changes/{change_id}/finish": {
+      "post": {
+        "operationId": "admin_finish_design_change_api_v1_admin_design_changes__change_id__finish_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "change_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Change Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminDesignChangeRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request validation failed"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Finish a design change once no car or offer is left on the replaced design",
+        "tags": [
+          "Design Changes"
+        ]
+      }
+    },
+    "/api/v1/admin/design-changes/{change_id}/start-printing": {
+      "post": {
+        "operationId": "admin_start_design_printing_api_v1_admin_design_changes__change_id__start_printing_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "change_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Change Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminDesignChangeRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request validation failed"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Start printing a new design that is paid in full",
+        "tags": [
+          "Design Changes"
         ]
       }
     },
@@ -32369,7 +33237,8 @@
                   "enum": [
                     "owing",
                     "paid",
-                    "cancelled"
+                    "cancelled",
+                    "design_not_printed"
                   ],
                   "type": "string"
                 },
@@ -37538,6 +38407,110 @@
         ]
       }
     },
+    "/api/v1/advertiser/campaigns/{campaign_id}/design-changes": {
+      "get": {
+        "operationId": "advertiser_list_design_changes_api_v1_advertiser_campaigns__campaign_id__design_changes_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "campaign_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Campaign Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DesignChangeList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request validation failed"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "List a campaign's new designs and the designs that can be replaced now",
+        "tags": [
+          "Design Changes"
+        ]
+      },
+      "post": {
+        "operationId": "advertiser_request_design_change_api_v1_advertiser_campaigns__campaign_id__design_changes_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "campaign_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Campaign Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DesignChangeCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DesignChangeRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request validation failed"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Ask for a new design on a running campaign",
+        "tags": [
+          "Design Changes"
+        ]
+      }
+    },
     "/api/v1/advertiser/campaigns/{campaign_id}/expedited-waiver": {
       "post": {
         "operationId": "advertiser_accept_expedited_waiver_api_v1_advertiser_campaigns__campaign_id__expedited_waiver_post",
@@ -38504,6 +39477,54 @@
         "summary": "Advertiser Add Complaint Message",
         "tags": [
           "Complaints"
+        ]
+      }
+    },
+    "/api/v1/advertiser/design-changes/{change_id}/withdraw": {
+      "post": {
+        "operationId": "advertiser_withdraw_design_change_api_v1_advertiser_design_changes__change_id__withdraw_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "change_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Change Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DesignChangeRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request validation failed"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Withdraw a new design before its price is accepted",
+        "tags": [
+          "Design Changes"
         ]
       }
     },
@@ -40561,6 +41582,25 @@
               "title": "Assignment Id",
               "type": "string"
             }
+          },
+          {
+            "description": "The new design; left out, the one on the car now",
+            "in": "query",
+            "name": "creative_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The new design; left out, the one on the car now",
+              "title": "Creative Id"
+            }
           }
         ],
         "responses": {
@@ -40590,7 +41630,7 @@
             "OAuth2PasswordBearer": []
           }
         ],
-        "summary": "Preview the artwork frozen in the driver's current job",
+        "summary": "Preview the artwork of the driver's current job",
         "tags": [
           "Campaign Assignments"
         ]

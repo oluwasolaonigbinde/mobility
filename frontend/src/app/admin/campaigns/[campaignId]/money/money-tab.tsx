@@ -18,24 +18,33 @@ import type { components } from "@/lib/api/schema";
 import { invoiceBalance } from "@/lib/billing/invoice-balance";
 import { InvoiceDocument, watCalendarDate } from "@/lib/billing/invoice-document";
 import { vatRateToPercentage } from "@/lib/billing/vat-percentage";
-import { formatMoney } from "@/lib/format";
 import type { StaffAccess } from "@/lib/staff/access";
-import { moneyFigure, plural, shortDay } from "@/lib/staff/format";
+import { plural, shortDay } from "@/lib/staff/format";
 import { sumMoney } from "@/lib/staff/payouts";
 import { moneyActions, type MoneyAction, type MoneyState } from "@/lib/staff/record-actions";
 import {
   approveFundingAction,
   changePayTermsAction,
   creditSettlementAction,
-  invoiceCorrectionAction,
-  issueInvoiceAction,
   notReceivedAction,
   quotationAction,
-  recordPaymentAction,
   recordRefundAction,
   reverseAction,
 } from "./actions";
-import { invoiceState, receiptState } from "../../../finance/payments/query";
+import { chargedFor, invoiceState, receiptState } from "../../../finance/payments/query";
+import { DesignMoney } from "./design-money";
+import {
+  IssueInvoice,
+  money,
+  NotesMenu,
+  NotesTable,
+  plain,
+  priceFacts,
+  reasonField,
+  RecordPayment,
+  SectionHead,
+  SEES,
+} from "./parts";
 import { RefundFields, type RefundPayment } from "./refund-fields";
 
 type Campaign = components["schemas"]["AdminCampaignRead"];
@@ -45,11 +54,19 @@ type Revision = components["schemas"]["CampaignPayoutRuleRevisionRead"];
 type Position = components["schemas"]["CampaignMoneyPositionRead"];
 type RulesPage = components["schemas"]["CampaignPayoutRuleListResponse"];
 
-/** A payment on the campaign; "unapplied" is an online payment that arrived too late. */
+/** A payment on the campaign; "unapplied" is an online payment no invoice needed. */
 export type ReceiptRow = Pick<
   components["schemas"]["ReceiptListRow"],
   "id" | "observed_at" | "method" | "amount" | "currency"
-> & { status: components["schemas"]["ReceiptListRow"]["status"] | "unapplied" };
+> & {
+  status: components["schemas"]["ReceiptListRow"]["status"] | "unapplied";
+  /** The part of an online payment that went to no invoice, when the rest did. */
+  leftOver?: string;
+  /** Returning it would take back what paid an invoice still in use. */
+  keepWhole?: boolean;
+  /** The campaign's own price or a new design's; missing while it is not applied. */
+  paidFor?: string;
+};
 type QueueRow = components["schemas"]["MoneyQueueRow"];
 
 const paymentState = (status: ReceiptRow["status"]): { label: string; tone?: ChipTone } =>
@@ -58,20 +75,6 @@ const PAYMENT_CLASS: Record<string, string> = {
   standard_prepaid: "Pay in advance",
   approved_corporate_credit: "Company credit",
 };
-const SEES = "The advertiser sees this.";
-
-const money = (value: string | null | undefined, currency?: string) =>
-  value === null || value === undefined ? undefined : (
-    <span className="staff-num">{moneyFigure(String(value), currency) ?? "—"}</span>
-  );
-const plain = (value: string | null | undefined, currency?: string) =>
-  formatMoney(value === null || value === undefined ? undefined : String(value), currency);
-const reasonField = (hint?: string) => (
-  <DialogField label="Reason" hint={hint}>
-    <textarea name="reason" required maxLength={1000} />
-  </DialogField>
-);
-
 /**
  * The cancellation's own list of payments a refund may come from; none when it is missing.
  * A payment split with another campaign is left out: refunding it here would take that
@@ -98,9 +101,11 @@ export function quotationState(commercial: Commercial): MoneyState["quotation"] 
   return commercial.quote_request ? "requested" : "none";
 }
 
-/** The newest invoice staff may see: drafts are never shown. */
+/** The campaign's own newest invoice staff may see: never a draft, nor a new design's. */
 export function issuedInvoice(commercial: Commercial): Invoice | undefined {
-  return commercial.invoices.filter((invoice) => invoice.status !== "draft").at(-1);
+  return commercial.invoices
+    .filter((invoice) => invoice.status !== "draft" && !invoice.design_change_id)
+    .at(-1);
 }
 
 /**
@@ -131,50 +136,60 @@ export async function MoneyTab({
   const can = (capability: string) => access.can(capability);
   const cancelled = campaign.status === "cancelled";
   const closed = cancelled || campaign.status === "finished";
-  const organization = campaign.organization.id;
 
-  const [receipts, picked, change, toFund, dueBack, position, revisions] = await Promise.all([
-    attempt(() =>
-      api.GET("/api/v1/admin/receipts", {
-        params: { query: { campaign_id: campaign.id, limit: 100 } },
-      }),
-    ),
-    // The server returns it only when it is allocated to this campaign, even past the first 100.
-    paymentId
-      ? attempt(() =>
-          api.GET("/api/v1/admin/receipts", {
-            params: { query: { campaign_id: campaign.id, receipt_id: paymentId, limit: 1 } },
-          }),
-        )
-      : undefined,
-    attempt(() =>
-      api.GET("/api/v1/admin/campaign-change-requests/pending", {
-        params: { query: { campaign_id: campaign.id, status: "pending_funding", limit: 1 } },
-      }),
-    ),
-    commercial?.terms && !closed && can("funding.approve")
-      ? attempt(() =>
-          api.GET("/api/v1/admin/money-queues", {
-            params: { query: { queue: "to_fund", campaign_id: campaign.id, limit: 10 } },
-          }),
-        )
-      : undefined,
-    cancelled
-      ? attempt(() =>
-          api.GET("/api/v1/admin/money-queues", {
-            params: { query: { queue: "refunds_due", campaign_id: campaign.id, limit: 10 } },
-          }),
-        )
-      : undefined,
-    closed
-      ? attempt(() =>
-          api.GET("/api/v1/admin/payout-batches/campaigns/{campaign_id}/position", {
-            params: { path: { campaign_id: campaign.id }, query: { limit: 100 } },
-          }),
-        )
-      : undefined,
-    payTermsHistory(api, campaign.id, rules),
-  ]);
+  const [receipts, picked, change, toFund, dueBack, position, revisions, designs] =
+    await Promise.all([
+      attempt(() =>
+        api.GET("/api/v1/admin/receipts", {
+          params: { query: { campaign_id: campaign.id, limit: 100 } },
+        }),
+      ),
+      // The server returns it only when it is allocated to this campaign, even past the first 100.
+      paymentId
+        ? attempt(() =>
+            api.GET("/api/v1/admin/receipts", {
+              params: { query: { campaign_id: campaign.id, receipt_id: paymentId, limit: 1 } },
+            }),
+          )
+        : undefined,
+      attempt(() =>
+        api.GET("/api/v1/admin/campaign-change-requests/pending", {
+          params: { query: { campaign_id: campaign.id, status: "pending_funding", limit: 1 } },
+        }),
+      ),
+      commercial?.terms && !closed && can("funding.approve")
+        ? attempt(() =>
+            api.GET("/api/v1/admin/money-queues", {
+              params: { query: { queue: "to_fund", campaign_id: campaign.id, limit: 10 } },
+            }),
+          )
+        : undefined,
+      cancelled
+        ? attempt(() =>
+            api.GET("/api/v1/admin/money-queues", {
+              params: { query: { queue: "refunds_due", campaign_id: campaign.id, limit: 10 } },
+            }),
+          )
+        : undefined,
+      closed
+        ? attempt(() =>
+            api.GET("/api/v1/admin/payout-batches/campaigns/{campaign_id}/position", {
+              params: { path: { campaign_id: campaign.id }, query: { limit: 100 } },
+            }),
+          )
+        : undefined,
+      payTermsHistory(api, campaign.id, rules),
+      attempt(() =>
+        api.GET("/api/v1/admin/campaigns/{campaign_id}/design-changes", {
+          params: { path: { campaign_id: campaign.id } },
+        }),
+      ).then((page) =>
+        // Finance's part starts once the design is approved, and ends with an unpriced close.
+        page?.items.filter((item) =>
+          item.step === "closed" ? item.commercial_terms_id : item.quote_request_id,
+        ),
+      ),
+    ]);
 
   if (!commercial)
     return (
@@ -196,12 +211,38 @@ export async function MoneyTab({
   const latest = commercial.revisions.at(-1);
   const credit = (terms?.payment_class ?? latest?.payment_class) === "approved_corporate_credit";
   const marked = picked?.items.find((row) => row.id === paymentId);
+  const leftOver = new Map(
+    commercial.unapplied_receipts
+      .filter((item) => item.partly_applied)
+      .map((item) => [item.receipt_id, String(item.amount)]),
+  );
+  // An ended campaign's design that was never printed: the whole payment can go back.
+  const returnable = new Set(
+    closed
+      ? designs?.filter((item) => item.close_block === "money_held").map((item) => item.id)
+      : [],
+  );
   const receiptRows: ReceiptRow[] = [
     // The payment a link named leads the list, marked; it is not listed twice.
-    ...(marked ? [marked] : []),
-    ...(receipts?.items ?? []).filter((row) => row.id !== marked?.id),
+    ...[
+      ...(marked ? [marked] : []),
+      ...(receipts?.items ?? []).filter((row) => row.id !== marked?.id),
+    ].map((row) => ({
+      ...row,
+      leftOver: leftOver.get(row.id),
+      keepWhole:
+        leftOver.has(row.id) &&
+        !row.campaigns.some((item) => returnable.has(item.design_change_id ?? "")),
+      paidFor: row.campaigns
+        .filter((item) => item.id === campaign.id)
+        .map(chargedFor)
+        .join(", "),
+    })),
     ...commercial.unapplied_receipts
-      .filter((item) => !receipts?.items.some((row) => row.id === item.receipt_id))
+      .filter(
+        (item) =>
+          !item.partly_applied && !receipts?.items.some((row) => row.id === item.receipt_id),
+      )
       .map((item) => ({
         id: item.receipt_id,
         observed_at: item.observed_at,
@@ -272,67 +313,11 @@ export async function MoneyTab({
     ),
     issue_invoice: (variant) =>
       terms ? (
-        <ActionDialog
-          label="Issue invoice"
-          variant={variant}
-          title={`Issue invoice for ${plain(terms.gross_amount, terms.currency)}?`}
-          description={
-            <Facts
-              items={[
-                { label: "Before VAT", value: money(terms.net_amount, terms.currency) },
-                {
-                  label: `VAT ${vatRateToPercentage(terms.tax_rate) ?? ""}%`,
-                  value: money(terms.tax_amount, terms.currency),
-                },
-                { label: "Total", value: money(terms.gross_amount, terms.currency) },
-              ]}
-            />
-          }
-          confirmLabel="Issue"
-          action={issueInvoiceAction}
-          hidden={{ campaign_id: campaign.id }}
-        />
+        <IssueInvoice campaignId={campaign.id} termsId={terms.id} price={terms} variant={variant} />
       ) : null,
     record_payment: (variant) =>
-      invoice && terms && balance ? (
-        <ActionDialog
-          label="Record payment"
-          variant={variant}
-          title="Record payment"
-          confirmLabel="Record"
-          action={recordPaymentAction}
-          hidden={{
-            campaign_id: campaign.id,
-            organization_id: organization,
-            commercial_terms_id: terms.id,
-            balance,
-          }}
-        >
-          <DialogField label="Amount received (₦)">
-            <input name="observed_amount" inputMode="decimal" required defaultValue={balance} />
-          </DialogField>
-          <label className="staff-check">
-            <input type="checkbox" name="part" />
-            Part payment
-          </label>
-          <DialogField label="Received on">
-            <input
-              name="received_on"
-              type="date"
-              required
-              defaultValue={watCalendarDate(new Date().toISOString())}
-            />
-          </DialogField>
-          <DialogField label="Payer name">
-            <input name="payer_name" required maxLength={255} />
-          </DialogField>
-          <DialogField label="Bank reference">
-            <input name="external_transaction_id" required maxLength={255} />
-          </DialogField>
-          <DialogField label="Receipt or bank advice number">
-            <input name="evidence_reference" required maxLength={255} />
-          </DialogField>
-        </ActionDialog>
+      invoice && balance ? (
+        <RecordPayment invoice={invoice} balance={balance} variant={variant} />
       ) : null,
     approve_funding: (variant) => (
       <ActionDialog
@@ -510,10 +495,10 @@ export async function MoneyTab({
               />
             </InfoDialog>
           ) : null}
-          {/* An earlier invoice a list linked to (the campaign's terms changed since). */}
-          {linked && linked.id !== invoice?.id ? (
+          {/* An earlier invoice a list linked to; a new design's opens in its own section. */}
+          {linked && linked.id !== invoice?.id && !linked.design_change_id ? (
             <InfoDialog
-              label={`Open ${linked.invoice_number ?? "earlier invoice"}`}
+              label={`Open ${linked.invoice_number ?? "invoice"}`}
               title={linked.invoice_number ?? "Invoice"}
               print
               openParam="invoice"
@@ -526,14 +511,7 @@ export async function MoneyTab({
             </InfoDialog>
           ) : null}
           {action("issue_invoice")}
-          {invoice && invoice.status === "issued" && can("invoices.manage") ? (
-            <MoreMenu
-              label="More invoice actions"
-              items={(["credit_note", "debit_note"] as const).map((kind) =>
-                noteItem(campaign.id, invoice.id, kind),
-              )}
-            />
-          ) : null}
+          {invoice && can("invoices.manage") ? <NotesMenu invoice={invoice} /> : null}
         </SectionHead>
         {invoice ? (
           <>
@@ -547,38 +525,7 @@ export async function MoneyTab({
                 { label: "Issued", value: shortDay(invoice.issued_at) },
               ]}
             />
-            {invoice.corrections?.length ? (
-              <DataTable
-                caption="Credit and debit notes"
-                rows={invoice.corrections}
-                rowKey={(row) => row.id}
-                empty={null}
-                columns={[
-                  {
-                    key: "date",
-                    header: "Date",
-                    cell: (row) => <span className="staff-num">{shortDay(row.created_at)}</span>,
-                  },
-                  {
-                    key: "kind",
-                    header: "Kind",
-                    cell: (row) =>
-                      row.correction_type === "credit_note" ? "Credit note" : "Debit note",
-                  },
-                  {
-                    key: "reason",
-                    header: "Reason",
-                    cell: (row) => <span className="staff-clip">{row.reason}</span>,
-                  },
-                  {
-                    key: "amount",
-                    header: "Amount",
-                    align: "end",
-                    cell: (row) => money(row.gross_amount, row.currency),
-                  },
-                ]}
-              />
-            ) : null}
+            <NotesTable invoice={invoice} />
           </>
         ) : terms && !commercial.issuing_available && !cancelled ? (
           <Empty>Terrax&apos;s invoice details are missing.</Empty>
@@ -586,6 +533,24 @@ export async function MoneyTab({
           <Empty>No invoice yet.</Empty>
         )}
       </section>
+
+      {!designs ? (
+        <Unavailable retryHref={here}>Couldn&apos;t load new designs</Unavailable>
+      ) : (
+        designs.map((change) => (
+          <DesignMoney
+            key={change.id}
+            change={change}
+            campaign={campaign}
+            invoice={commercial.invoices.find(
+              (item) => item.design_change_id === change.id && item.status !== "draft",
+            )}
+            linked={linked?.design_change_id === change.id}
+            issuingAvailable={commercial.issuing_available}
+            can={can}
+          />
+        ))
+      )}
 
       <section className="staff-surface" aria-labelledby="money-payments">
         <SectionHead id="money-payments" title="Payments">
@@ -659,29 +624,6 @@ export async function MoneyTab({
   );
 }
 
-/** A section's heading, its state chip, and its own actions on the right. */
-function SectionHead({
-  id,
-  title,
-  chip,
-  children,
-}: {
-  id: string;
-  title: string;
-  chip?: ReactNode;
-  children?: ReactNode;
-}) {
-  return (
-    <div className="staff-panel-head staff-panel-head-center">
-      <div className="staff-section-name">
-        <h2 id={id}>{title}</h2>
-        {chip}
-      </div>
-      <div className="staff-section-actions">{children}</div>
-    </div>
-  );
-}
-
 function Figures({
   commercial,
   invoice,
@@ -707,7 +649,13 @@ function Figures({
           label: "Received",
           value: invoice ? money(invoice.funded_amount, invoice.currency) : dash,
         },
-        { label: "Owing", value: invoice && balance ? money(balance, invoice.currency) : dash },
+        {
+          label: "Owing",
+          value: invoice && balance ? money(balance, invoice.currency) : dash,
+          note: commercial?.invoices.some((item) => item.design_change_id)
+            ? "Campaign invoice only, not new designs"
+            : undefined,
+        },
         {
           label: "Driver pay limit",
           value: commercial?.financial_authority
@@ -748,23 +696,7 @@ function QuotationFacts({ commercial }: { commercial: Commercial }) {
           : []),
         ...(quote
           ? [
-              ...quote.line_items.map((line, index) => ({
-                label:
-                  String(
-                    line.description ?? (line.kind === "production" ? "Production" : "Campaign"),
-                  ) || `Line ${index + 1}`,
-                value: (
-                  <span className="staff-num">
-                    {Number(line.quantity ?? 1) > 1 ? `${Number(line.quantity)} × ` : ""}
-                    {plain(String(line.unit_amount ?? line.amount ?? ""), quote.currency)}
-                  </span>
-                ),
-              })),
-              {
-                label: `VAT ${vatRateToPercentage(quote.tax_rate) ?? ""}%`,
-                value: money(quote.tax_amount, quote.currency),
-              },
-              { label: "Total", value: money(quote.gross_amount, quote.currency) },
+              ...priceFacts(quote),
               { label: "Payment", value: PAYMENT_CLASS[quote.payment_class] ?? "—" },
             ]
           : []),
@@ -921,35 +853,6 @@ function QuotationDialog({
   );
 }
 
-function noteItem(
-  campaignId: string,
-  invoiceId: string,
-  kind: "credit_note" | "debit_note",
-): MoreItem {
-  const name = kind === "credit_note" ? "Credit note" : "Debit note";
-  return {
-    kind: "dialog",
-    label: `Add ${name.toLowerCase()}`,
-    title: name,
-    confirmLabel: "Add",
-    action: invoiceCorrectionAction,
-    hidden: {
-      campaign_id: campaignId,
-      invoice_id: invoiceId,
-      correction_type: kind,
-      correction_reference: crypto.randomUUID(),
-    },
-    children: (
-      <>
-        <DialogField label="Amount before VAT (₦)" hint="VAT is added at the invoice's rate.">
-          <input name="net_amount" inputMode="decimal" required />
-        </DialogField>
-        {reasonField(SEES)}
-      </>
-    ),
-  };
-}
-
 function paymentColumns({
   campaignId,
   can,
@@ -979,10 +882,12 @@ function paymentColumns({
           <>
             <fieldset className="staff-fieldset">
               <legend>Why</legend>
-              <label className="staff-check">
-                <input type="radio" name="kind" value="refund" required />
-                Returned to the advertiser
-              </label>
+              {row.keepWhole ? null : (
+                <label className="staff-check">
+                  <input type="radio" name="kind" value="refund" required />
+                  Returned to the advertiser
+                </label>
+              )}
               <label className="staff-check">
                 <input type="radio" name="kind" value="not_received" required />
                 Never arrived
@@ -1016,6 +921,7 @@ function paymentColumns({
         </span>
       ),
     },
+    { key: "for", header: "For", cell: (row) => row.paidFor || "—" },
     {
       key: "how",
       header: "How",
@@ -1032,7 +938,16 @@ function paymentColumns({
       key: "amount",
       header: "Amount",
       align: "end",
-      cell: (row) => money(row.amount, row.currency),
+      cell: (row) => (
+        <>
+          {money(row.amount, row.currency)}
+          {row.leftOver && row.status === "received" ? (
+            <span className="staff-sub">
+              {plain(row.leftOver, row.currency)} left over, return it outside Cardvert
+            </span>
+          ) : null}
+        </>
+      ),
     },
     {
       key: "actions",

@@ -86,7 +86,12 @@ async def list_audit_events(
                 ),
                 and_(
                     AuditEvent.entity_type.in_(
-                        ["campaign_cancellation", "commercial_quote_request", "refund_settlement"]
+                        [
+                            "campaign_cancellation",
+                            "campaign_design_change",
+                            "commercial_quote_request",
+                            "refund_settlement",
+                        ]
                     ),
                     AuditEvent.event_metadata["campaign_id"].as_string() == str(campaign_id),
                 ),

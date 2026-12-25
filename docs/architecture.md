@@ -364,7 +364,7 @@ feature is missing, add a row.
 | Auth, sessions, password reset, account setup | `core/security.py`, `services/auth.py`, `services/account_recovery.py`, `services/driver_account_setup.py` | role enumeration; plaintext tokens |
 | Rate limits | `core/rate_limit.py`, `core/campaign_enquiry_rate_limit.py`, `core/qr_rate_limit.py` | new limiter modules for the same Redis pattern |
 | Staff departments and capabilities | `core/staff_access.py`, `staff(...)` in `api/v1/dependencies.py`, `services/work_sources.py`, `services/staff_overview.py`, `services/users.py`; `frontend/src/lib/staff/`, `frontend/src/components/staff/` | a staff route or in-transaction check without a capability |
-| Campaigns, zones, changes, cancellation | `services/campaigns.py`, `campaign_zones.py`, `campaign_changes.py`, `campaign_cancellations.py`, `campaign_lifecycle.py`, `campaign_pause.py` | money outside `services/billing/` |
+| Campaigns, zones, changes, cancellation | `services/campaigns.py`, `campaign_zones.py`, `campaign_changes.py`, `campaign_cancellations.py`, `campaign_lifecycle.py`, `campaign_pause.py`, `design_changes.py` | money outside `services/billing/` |
 | Quotes, invoices, receipts, checkout, budget | `services/billing/`, `adapters/payments/`, `api/v1/billing.py`, `api/v1/webhooks.py`, `jobs/payment_gateway.py`, `jobs/budget_enforcement.py` | report logic; business logic in the webhook handler |
 | Pay calculation, ledger, corrections | `services/payouts/`, `services/payout_eligibility.py`, `services/payout_corrections.py`, `services/payout_adjustments.py` | editing calculations or ledger rows |
 | Release, payment runs, provider transfers | `services/earnings_release.py`, `services/disbursements.py`, `services/paystack_disbursements.py`, `services/automatic_payouts.py`, `services/payout_operations.py`, `services/payout_balances.py`, `adapters/disbursement/`, `jobs/disbursements.py`, `jobs/automatic_payouts.py` | direct vendor calls from services; plaintext bank data in lists |
@@ -404,23 +404,25 @@ feature is missing, add a row.
   `standard_prepaid` or `approved_corporate_credit`). Requesting, recording
   and accepting a quotation need an approved, active or paused campaign that
   has not finished (`campaign_lifecycle.ensure_campaign_open_for_quotation`,
-  the same rule in `quotes.open_quote_request_clause`, D220), under the
-  campaign's terms lock that cancellation also takes; since approval is
-  one-way, no draft, review or rejected campaign holds terms or invoices. Corporate credit is a
+  also in `quotes.open_quote_request_clause`, D220), under the
+  campaign's terms lock that cancellation also takes. Corporate credit is a
   per-campaign amount and due date with no company cap (D166); it stops
   covering new work after its due date unless the invoice is paid in full
   (`authority._credit_in_force`, SQL twin `work_sources._paid_in_full`, D207).
 - **Invoices.** Prices are entered before VAT; VAT is computed once on the net
   total, half-up. Issued invoices are immutable; corrections are append-only
   credit or debit notes with derived VAT. Every invoice read carries one staff
-  `state` (`finance_reads.invoice_state`: owing, part paid, paid, cancelled,
-  void) used by the Invoices list, its filters (`cancelled` holds void too)
-  and the campaign Money tab. The invoice is issued automatically
+  `state` (`finance_reads.invoice_state`). The invoice is issued automatically
   on acceptance, with a one-step staff issue as fallback (D183). Numbers come
   from `invoice_number_sequences` per issuer prefix and year. A verified issuer
   profile needs complete D42 facts and `INVOICE_ISSUER_EXTERNAL_INPUT_REFERENCE`
   (accountant sign-off, REQ-042); local/test/staging may use the synthetic
-  issuer (D141). Terrax's real bank details are in client-decisions (D165).
+  issuer (D141).
+- **A new design (D236).** `services/design_changes.py` owns it. Its
+  price is a second quotation, terms and invoice, marked `design_change_id`.
+  "The campaign's terms" are the unmarked row, so a design payment never
+  reaches funding, budget, driver pay, production or a refund. Printing needs
+  cleared money for the whole invoice.
 - **Receipts.** One receipt is one immutable row with separate allocation
   rows; money is recorded only against an issued invoice (D139). Finance
   records one amount: the amount owing, or less when marked a part payment
@@ -434,17 +436,16 @@ feature is missing, add a row.
   exact issued balance before initialization. An unknown outcome is recovered
   only by verifying the same saved reference (D85). Permanent failures stop
   automatic retries (D133). Pay with an earlier initialized checkout asks
-  Paystack first, with no transaction open, then locks and re-reads the row:
-  paid is applied, abandoned or failed is closed as `replaced` and a new one
-  opens, anything else blocks; a confirmed checkout never becomes failed
+  Paystack first, with no transaction open, then re-reads the locked row:
+  paid is applied, abandoned or failed is `replaced` by a new one, anything
+  else blocks; a confirmed checkout never becomes failed
   (`checkout.close_abandoned_checkout`, D208).
 - **Webhooks.** `/api/v1/webhooks/{provider}`: verify signature → insert into
   the owning event table, unique on the provider event id (duplicate is a
   200 no-op) → enqueue → 200. Processing happens in the worker. A payment
-  event with 20 failed attempts and no final one is stopped
-  (`gateway.payment_event_is_stopped`, D209): left out of the sweep and
-  redelivery, raised as the Finance health alert `stopped_payment_events`, and
-  resumed only by `operations/payment_events.py retry`.
+  event is stopped after 20 failed attempts (`gateway.payment_event_is_stopped`,
+  D209): Finance sees the alert `stopped_payment_events`, and only
+  `operations/payment_events.py retry` resumes it.
 - **Budget.** Spend inputs are confirmed unreversed allocations (or the
   production obligation after start); driver cost is not spend. Thresholds,
   pause and resume are recorded append-only. Warnings and the pause apply only
@@ -609,14 +610,12 @@ feature is missing, add a row.
   campaign first; staff send offers; drivers accept or decline. One active
   campaign per car (Q16), enforced at acceptance with the booking predicate.
   Competitor separation and approval-before-work apply.
-- Drivers name the Abuja districts they usually drive in (one list,
-  `app/core/districts.py`; clients take its ids from the API schema). A
+- Drivers name the Abuja districts they usually drive in (`app/core/districts.py`). A
   district is near a campaign when its centre is within 2 km of the target
   zones less the excluded ones (`services/near_districts.py`). It orders the
   car list, before pagination, and never decides work or pay. The
-  recommendation fingerprint covers both sides, so an edit makes an old choice
-  stale. Offers freeze the areas; making, accepting and starting a job need
-  them.
+  recommendation fingerprint covers both sides, so an edit makes it stale.
+  Offers freeze the areas; offering and starting a job need them.
 - An application is complete once Details and Car have both been sent. Every
   evidence read, bank check and review decision goes through
   `require_evidence_review_open`: open while a pending application is complete
@@ -630,23 +629,24 @@ feature is missing, add a row.
   are SQL clauses in `app/services/offer_eligibility.py`, used by the offer
   write and by every list and read that offers the choice (D187).
   A paused campaign is its own job-start blocker (`CAMPAIGN_PAUSED`).
+- A car wears the design of its latest approved photos, else its offer's
+  (`design_changes.car_design`). `job_designs` adds the one replacing it once
+  printing has started; photos, their review and the driver's artwork allow
+  only these two (D236).
 - Shared job clauses in `work_sources.py` (D188): `running_job_clause()` (an
   Active job on a campaign that is Active, not paused and not past its end)
   counts cars on jobs and cars that drove today;
   `open_offer_clause()` (offered, unexpired, campaign neither ended nor
   cancelled) and `current_job_or_offer_clause()` back the assignment list
-  scopes `running`, `open_offers` and `current`, so a figure and its list
-  cannot differ.
+  scopes `running`, `open_offers` and `current`.
 - Driver standing and readiness are separate (D221). The standing (Waiting,
   Active, Suspended, Not approved) is written to Active for the first time
   only by `reconcile_application_approval`, and never back to Waiting.
   "Approvals current" is in `vehicle_onboarding.py`: the work gate in
   Python, and `person_approval_current_clause()` and `car_work_ready_clause()`
   in SQL, kept equal by a parity test. It includes who is paid: an active
-  fleet, or the driver's own checked account (D235). The job picker, the driver stage and
-  its `needs_renewal` filter, the Overview, the staff car list and the reads'
-  `work_blocks` / `work_ready` use them; no screen
-  decides readiness from a stored submission or car status.
+  fleet, or the driver's own checked account (D235). Every picker, list and read uses them;
+  no screen decides readiness from a stored submission or car status.
 - The activity-floor sweep (Q20) runs in the worker; its value is configured,
   not invented.
 
@@ -664,22 +664,21 @@ feature is missing, add a row.
   with three cars per touched-area partition. Only an open fraud flag keeps
   its day closed; a trip with a confirmed flag is left out of every advertiser
   figure (D211) except trips checked, which counts every ended trip on a
-  released day that has a passing one (D227). Weekly and final reports check readiness after the snapshot
-  lock. Missing authority stays unavailable. No driver identity, raw route or precise location reaches an
-  advertiser.
+  released day that has a passing one (D227). Reports check
+  readiness after the snapshot lock. Missing authority stays unavailable. No
+  driver identity, raw route or precise location reaches an advertiser.
 - **Live dots (D138/D145/D160).** Anonymous delayed positions (at least 15
   minutes old), inside the target area and outside exclusions, latest per car,
   five-minute buckets, three-decimal coordinates, hidden after 30 minutes
   parked within 200 m; no stable IDs, timestamps or trails.
 - **Issued reports (D71/D118).** Worker-issued CSV/PDF pairs from a frozen
   snapshot, stored with checksums; downloads recheck current authority and
-  every frozen binding. No ROI wording without full conditional-ROI authority
-  (D20).
+  every frozen binding. A new design is listed from the start of its printing;
+  no advertiser read says how many cars changed (D236). No ROI wording without
+  full conditional-ROI authority (D20).
 - **QR (D122).** One random-code link per creative redirects only to its
   stored validated https site and counts anonymous daily scans. Only staff see
   scan totals (D227).
-- Legal/privacy approval and live report method remain external gates
-  (section 25).
 
 ## 20. Data lifecycle and privacy
 

@@ -7,7 +7,7 @@ the source has its own list filter) its list, so a menu count, a department's
 "Waiting" means a staff action is possible now: a record waiting on the driver,
 the advertiser or another department, or on a cancelled or ended campaign, is
 in no source (REQ-346 round 2). A first application is in none until both its
-Details and its Car have been sent, nor once it is turned down (D229). Jobs to
+Details and its Car have been sent, nor once it is turned down (D229). First jobs to
 fit are the exception: their 72 hours run while production is blocked, so a
 blocked job is listed with its block (D233). Pay that only a bank account holds up is
 listed in To pay with that reason, so it is never unpaid without a word (D235).
@@ -16,7 +16,9 @@ Oldest uses the time the record entered its waiting state where one is stored:
 people and bank checks the identity-and-bank submission's creation time; cars
 their latest submission's; enquiries, complaints, disputes, changes,
 corrections, alerts, contact tasks and artwork their creation time; photos
-their submission time; jobs to fit their acceptance time; jobs to start the
+their submission time; jobs to fit their acceptance time, or the start of printing
+for a new design; new designs to print their last payment, and paid ones that won't
+be printed their invoice's issue time; jobs to start the
 photo approval time; changes waiting for funding their decision time; trips
 the flag's detection time; quotes the request time; budget pauses the pause
 transition's time; campaigns in review their latest submission for review.
@@ -53,6 +55,7 @@ from app.models.campaign import Campaign, CampaignCreative, CampaignReviewEvent
 from app.models.campaign_assignment import CampaignAssignment
 from app.models.campaign_cancellation import CampaignCancellation
 from app.models.campaign_change import CampaignChangeRequest
+from app.models.campaign_design_change import CampaignDesignChange
 from app.models.campaign_enquiry import CampaignEnquiry
 from app.models.complaint import Complaint
 from app.models.contact import PasswordResetToken
@@ -77,12 +80,14 @@ from app.models.payout import PayoutCorrectionOrder
 from app.models.trip_analytics import FraudFlag
 from app.models.user import User
 from app.models.vehicle import Vehicle
+from app.services.billing.queries import terms_money_held_clause
 from app.services.billing.quotes import open_quote_request_clause
-from app.services.campaign_lifecycle import campaign_status_expression
+from app.services.campaign_lifecycle import OPEN_CAMPAIGN_STATUSES, campaign_status_expression
 from app.services.contacts import list_manual_driver_contact_tasks
 from app.services.disbursements import failed_payments_waiting
 from app.services.driver_applications import evidence_review_closed_clause
 from app.services.fleets import fleet_bank_check_waiting_clause, fleet_bank_sent_at
+from app.services.offer_eligibility import clean_creative_clause
 from app.services.payees import own_accounts_still_owed
 
 D = StaffDepartment
@@ -96,6 +101,7 @@ SOURCE_DEPARTMENTS: dict[str, StaffDepartment] = {
     "trips": D.COMPLIANCE,
     "campaigns": D.OPERATIONS,
     "changes": D.OPERATIONS,
+    "designs_to_print": D.OPERATIONS,
     "jobs_to_fit": D.OPERATIONS,
     "jobs_to_start": D.OPERATIONS,
     "tracking_alerts": D.OPERATIONS,
@@ -110,6 +116,7 @@ SOURCE_DEPARTMENTS: dict[str, StaffDepartment] = {
     "changes_funding": D.FINANCE,
     "to_invoice": D.FINANCE,
     "to_fund": D.FINANCE,
+    "designs_not_printed": D.FINANCE,
     "refunds_due": D.FINANCE,
     "complaints": D.CUSTOMER_SERVICE,
     "contacts": D.CUSTOMER_SERVICE,
@@ -372,8 +379,8 @@ def jobs_to_start_since() -> Any:
 FITTING_HOURS = 72
 
 
-def jobs_to_fit_clause() -> ColumnElement[bool]:
-    """Operations' jobs to fit (CampaignAssignment rows): accepted, on an open
+def first_fitting_clause() -> ColumnElement[bool]:
+    """A job waiting for its first wrap (CampaignAssignment rows): accepted, on an open
     campaign, with no fitting photos waiting for review or ever approved. Photos
     sent back put the job in again; its time never moves."""
     from app.services.campaign_lifecycle import assignment_window_open
@@ -391,6 +398,102 @@ def jobs_to_fit_clause() -> ColumnElement[bool]:
         CampaignAssignment.accepted_at.is_not(None),
         assignment_window_open(),
         ~fitted,
+    )
+
+
+def car_to_change_clause() -> ColumnElement[bool]:
+    """A current job whose car still wears a design that another now replaces
+    (CampaignAssignment rows), with no fitting photos waiting for review."""
+    from app.services.design_changes import new_design
+
+    in_review = (
+        exists()
+        .where(
+            InstallationEvidenceSubmission.assignment_id == CampaignAssignment.id,
+            InstallationEvidenceSubmission.status == "pending_review",
+            InstallationEvidenceSubmission.creative_id == new_design(),
+        )
+        .correlate_except(InstallationEvidenceSubmission)
+    )
+    return and_(_current_job(), new_design().is_not(None), ~in_review)
+
+
+def jobs_to_fit_clause() -> ColumnElement[bool]:
+    """Operations' jobs to fit (CampaignAssignment rows): the first wrap, or a new
+    design to put on in its place."""
+    return or_(first_fitting_clause(), car_to_change_clause())
+
+
+def jobs_to_fit_since() -> Any:
+    """When the wait began: accepting the job for the first wrap, printing for a new design."""
+    from app.services.design_changes import new_design
+
+    return case(
+        (first_fitting_clause(), CampaignAssignment.accepted_at),
+        else_=new_design(CampaignDesignChange.printing_started_at),
+    )
+
+
+def designs_to_print_clause() -> ColumnElement[bool]:
+    """New designs paid in full that Start printing accepts (CampaignDesignChange rows)."""
+    printable = (
+        exists()
+        .where(CampaignCreative.id == CampaignDesignChange.creative_id, clean_creative_clause())
+        .correlate_except(CampaignCreative)
+    )
+    paid = (
+        exists()
+        .where(
+            CommercialTerms.design_change_id == CampaignDesignChange.id,
+            _paid_in_full(),
+            _design_paid_at().is_not(None),
+        )
+        .correlate_except(CommercialTerms)
+    )
+    running = (
+        exists()
+        .where(
+            Campaign.id == CampaignDesignChange.campaign_id,
+            campaign_status_expression().in_(OPEN_CAMPAIGN_STATUSES),
+        )
+        .correlate_except(Campaign)
+    )
+    return and_(
+        CampaignDesignChange.printing_started_at.is_(None),
+        CampaignDesignChange.closed_at.is_(None),
+        printable,
+        running,
+        paid,
+    )
+
+
+def designs_not_printed_clause() -> ColumnElement[bool]:
+    """Money held for a new design whose printing never started, on a campaign cancelled
+    or ended (Invoice rows)."""
+    held = (
+        exists()
+        .where(
+            CommercialTerms.id == Invoice.commercial_terms_id,
+            CampaignDesignChange.id == CommercialTerms.design_change_id,
+            CampaignDesignChange.printing_started_at.is_(None),
+            terms_money_held_clause(),
+        )
+        .correlate_except(CommercialTerms, CampaignDesignChange)
+    )
+    return and_(
+        Invoice.status.in_((InvoiceStatus.ISSUED.value, InvoiceStatus.VOID.value)),
+        ~_open_campaign(Invoice.campaign_id),
+        held,
+    )
+
+
+def _design_paid_at() -> Any:
+    return (
+        select(func.max(ReceiptAllocation.allocated_at))
+        .join(CommercialTerms, CommercialTerms.id == ReceiptAllocation.commercial_terms_id)
+        .where(CommercialTerms.design_change_id == CampaignDesignChange.id, _active_allocation())
+        .correlate(CampaignDesignChange)
+        .scalar_subquery()
     )
 
 
@@ -804,8 +907,8 @@ def _paid_in_full() -> ColumnElement[bool]:
 
 
 def to_fund_clause() -> ColumnElement[bool]:
-    """Finance's funding to record (CommercialTerms rows), on a campaign not
-    cancelled or finished: prepaid terms with an active payment allocation the
+    """Finance's funding to record (the campaign's own CommercialTerms rows), on a
+    campaign not cancelled or finished: prepaid terms with an active payment allocation the
     authority in effect now does not include (so cash that replaced a reversed
     payment needs a new approval), or credit terms with no credit authority in
     effect now (an expired one does not count unless the invoice is paid in
@@ -818,6 +921,7 @@ def to_fund_clause() -> ColumnElement[bool]:
         or_(CampaignFinancialAuthorization.credit_due_at > func.now(), _paid_in_full()),
     )
     return and_(
+        CommercialTerms.design_change_id.is_(None),
         _terms_campaign_open(finished_counts=True),
         or_(
             and_(
@@ -946,7 +1050,8 @@ def _sql_sources() -> dict[str, tuple[Any, ColumnElement[bool], Any]]:
         ),
         "campaigns": (count, Campaign.status == "pending_review", campaign_submitted_at()),
         "changes": (count, changes_waiting_clause(), CampaignChangeRequest.created_at),
-        "jobs_to_fit": (count, jobs_to_fit_clause(), CampaignAssignment.accepted_at),
+        "designs_to_print": (count, designs_to_print_clause(), _design_paid_at()),
+        "jobs_to_fit": (count, jobs_to_fit_clause(), jobs_to_fit_since()),
         "jobs_to_start": (count, jobs_to_start_clause(), jobs_to_start_since()),
         "quotes": (count, open_quote_request_clause(), CommercialQuoteRequest.requested_at),
         "corrections": (
@@ -962,6 +1067,7 @@ def _sql_sources() -> dict[str, tuple[Any, ColumnElement[bool], Any]]:
         ),
         "to_invoice": (count, to_invoice_clause(), CommercialTerms.accepted_at),
         "to_fund": (count, to_fund_clause(), to_fund_since()),
+        "designs_not_printed": (count, designs_not_printed_clause(), Invoice.issued_at),
         "cancellation_requests": (count, cancellation_request_clause(), Complaint.created_at),
         "complaints": (count, complaint_needs_reply_clause(), Complaint.created_at),
         "disputes": (count, FraudDispute.status == "open", FraudDispute.created_at),

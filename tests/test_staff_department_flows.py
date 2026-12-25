@@ -265,6 +265,7 @@ def _onboard_driver(client, maker, settings, staff, *, staff_added=False) -> Sim
         "changes_funding": 0,
         "to_invoice": 0,
         "to_fund": 0,
+        "designs_not_printed": 0,
         "refunds_due": 0,
     }
     # Waiting on Finance's bank check, so not yet on Compliance's people list.

@@ -9,6 +9,7 @@ from database_helpers import (
     drop_database,
     execute_sql,
     fetch_all,
+    give_jobs_a_design,
     upgrade_to,
 )
 
@@ -124,6 +125,7 @@ def test_day_rate_pay_goes_unfinished_jobs_end_and_the_rest_stays(monkeypatch) -
 
         command.downgrade(Config("alembic.ini"), BEFORE)
         assert rows(TRIGGERS) == triggers
+        give_jobs_a_design(url)
         upgrade_to(url, "head", monkeypatch)
         command.check(Config("alembic.ini"))
     finally:

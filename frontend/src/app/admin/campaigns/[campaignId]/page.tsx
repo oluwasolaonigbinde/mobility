@@ -12,6 +12,7 @@ import { ActivityList } from "@/components/staff/activity-list";
 import { Chip, type ChipTone } from "@/components/staff/chips";
 import { CAMPAIGN_STATUS } from "@/lib/staff/campaign-status";
 import { DataTable, type Column } from "@/components/staff/data-table";
+import { NewDesignMark } from "@/components/staff/new-design-mark";
 import { RecordHeader } from "@/components/staff/record-header";
 import { NamedActions } from "@/lib/staff/named-actions";
 import { Facts, Panel } from "@/components/staff/review-layout";
@@ -49,6 +50,7 @@ import {
 } from "../actions";
 import { ArtworkImage } from "../../compliance/auto-evidence";
 import { readPayoutRules } from "../pay-terms-read";
+import { DesignChangePanel } from "./design-change-panel";
 import { MoneyTab } from "./money/money-tab";
 import { backFallback } from "@/lib/staff/back-trail";
 import {
@@ -593,7 +595,7 @@ async function CarsTab({
   // Start job is offered only when the server says the job can start now; otherwise the
   // row says what it waits for, so the refusal is never met by pressing the button.
   const accepted = canJobs
-    ? (page?.items ?? []).filter((job) => job.status === "accepted" && !job.fitting)
+    ? (page?.items ?? []).filter((job) => job.status === "accepted" && !job.fitting?.fit_by)
     : [];
   const readiness = new Map(
     await Promise.all(
@@ -629,11 +631,13 @@ async function CarsTab({
         const quiet = job.activity_flags?.some(
           (flag) => flag.flag_type === "inactivity" && flag.status === "open",
         );
+        const newDesign = <NewDesignMark fitting={job.fitting} />;
         // A running job on a paused campaign reads Campaign paused (D187), not Running.
         if (job.status === "active" && campaign.status === "paused")
           return (
             <>
               <Chip tone="gold">Campaign paused</Chip>
+              {newDesign}
               {quiet ? <span className="staff-sub">Not driving 7+ days</span> : null}
             </>
           );
@@ -641,6 +645,7 @@ async function CarsTab({
           <span className="flex flex-wrap gap-1.5">
             {chip(JOB, job.status)}
             {quiet ? <Chip tone="red">Not driving 7+ days</Chip> : null}
+            {newDesign}
           </span>
         );
       },
@@ -700,7 +705,7 @@ async function CarsTab({
                       />
                     ) : (
                       <span className="text-muted">
-                        {job.fitting
+                        {job.fitting?.fit_by
                           ? fittingStatus(job.fitting)
                           : readiness.get(job.id)
                             ? jobBlocker(readiness.get(job.id))
@@ -929,13 +934,21 @@ async function ArtworkTab({
   offset: number;
   here: string;
 }) {
-  const page = await api
-    .GET("/api/v1/admin/campaigns/{campaign_id}/creatives", {
-      params: { path: { campaign_id: campaignId }, query: { limit: PAGE, offset } },
-    })
-    .then(({ data }) => data)
-    .catch(adminValueFailure);
-  if (!page) return <Unavailable retryHref={here} />;
+  const [page, designs] = await Promise.all([
+    api
+      .GET("/api/v1/admin/campaigns/{campaign_id}/creatives", {
+        params: { path: { campaign_id: campaignId }, query: { limit: PAGE, offset } },
+      })
+      .then(({ data }) => data)
+      .catch(adminValueFailure),
+    api
+      .GET("/api/v1/admin/campaigns/{campaign_id}/design-changes", {
+        params: { path: { campaign_id: campaignId } },
+      })
+      .then(({ data }) => data?.items)
+      .catch(adminValueFailure),
+  ]);
+  if (!page || !designs) return <Unavailable retryHref={here} />;
   if (!page.items.length)
     return (
       <section className="staff-surface">
@@ -943,8 +956,19 @@ async function ArtworkTab({
       </section>
     );
   const canReview = access.can("artwork.review");
+  const newDesigns = new Set(designs.map((change) => change.creative_id));
+  const nameOf = (id: string) => page.items.find((creative) => creative.id === id)?.name;
   return (
-    <>
+    <div className="grid gap-6">
+      {designs[0] ? (
+        <DesignChangePanel
+          change={designs[0]}
+          design={nameOf(designs[0].creative_id)}
+          replaces={nameOf(designs[0].replaces_creative_id)}
+          closed={closed}
+          canOperate={access.can("campaigns.operate")}
+        />
+      ) : null}
       <ul className="staff-artwork-grid" aria-label="Artwork">
         {page.items.map((creative) => (
           <li key={creative.id} className="staff-surface">
@@ -960,7 +984,11 @@ async function ArtworkTab({
                     : ""}
                   Updated {shortDay(creative.updated_at)}
                 </p>
-                <p className="staff-sub">QR scans: {formatCount(creative.qr_scans)}</p>
+                <p className="staff-sub">
+                  {newDesigns.has(creative.id)
+                    ? "New design. Its QR scans count under the design it replaces."
+                    : `QR scans: ${formatCount(creative.qr_scans)}`}
+                </p>
               </div>
               {creative.status === "pending_review" && closed ? null : canReview &&
                 creative.status === "pending_review" ? (
@@ -983,7 +1011,7 @@ async function ArtworkTab({
         offset={offset}
         hrefFor={(next) => `/admin/campaigns/${campaignId}?tab=artwork&offset=${next}`}
       />
-    </>
+    </div>
   );
 }
 

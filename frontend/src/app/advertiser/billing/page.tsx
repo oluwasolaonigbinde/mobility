@@ -88,11 +88,14 @@ export default async function AdvertiserBillingPage({
     commercialHistory.push(...group.filter((item) => item !== null));
   }
   // Payments are put towards a campaign's accepted terms; name the campaign behind each.
-  const campaignNameByTerms = new Map<string, string>();
+  const paidForByTerms = new Map<string, string>();
   for (const { campaign, commercial } of commercialHistory) {
-    if (commercial?.terms) campaignNameByTerms.set(commercial.terms.id, campaign.name);
+    if (commercial?.terms) paidForByTerms.set(commercial.terms.id, campaign.name);
     for (const invoice of commercial?.invoices ?? []) {
-      campaignNameByTerms.set(invoice.commercial_terms_id, campaign.name);
+      paidForByTerms.set(
+        invoice.commercial_terms_id,
+        invoice.design_change_id ? `${campaign.name} · New design` : campaign.name,
+      );
     }
   }
   const payable = commercialHistory.flatMap(({ campaign, commercial }) =>
@@ -112,6 +115,7 @@ export default async function AdvertiserBillingPage({
   )
     return unavailable();
   const outstanding = payable.filter(({ invoice }) => isOutstandingInvoice(invoice));
+  const readyToPay = outstanding.filter(({ invoice }) => !invoice.design_wont_print);
   const withHistory = commercialHistory.filter(
     ({ commercial }) => commercial && (commercial.invoices.length || commercial.settlements.length),
   );
@@ -162,12 +166,12 @@ export default async function AdvertiserBillingPage({
           title="To pay"
           hint="Issued invoices that are not fully paid yet"
         />
-        {outstanding.some(
+        {readyToPay.some(
           ({ invoice }) => invoice.currency === "NGN" && invoice.online_payment_available,
         ) ? (
           <p className="text-muted mb-3 text-sm">Pay by card or bank transfer.</p>
         ) : null}
-        {outstanding.some(
+        {readyToPay.some(
           ({ invoice }) => invoice.currency === "NGN" && !invoice.online_payment_available,
         ) ? (
           <p className="text-muted mb-3 text-sm">
@@ -182,7 +186,10 @@ export default async function AdvertiserBillingPage({
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div>
                       <p className="text-base font-semibold">{campaign.name}</p>
-                      <p className="text-muted mt-1 text-xs">Invoice {invoice.invoice_number}</p>
+                      <p className="text-muted mt-1 text-xs">
+                        Invoice {invoice.invoice_number}
+                        {invoice.design_change_id ? " · New design" : null}
+                      </p>
                       <Link
                         href={`/advertiser/billing/${invoice.campaign_id}/invoices/${invoice.id}`}
                         className="text-amber mt-1 inline-block text-sm hover:underline"
@@ -225,7 +232,7 @@ export default async function AdvertiserBillingPage({
           {receipts.length ? (
             <ul className="divide-edge/60 divide-y">
               {receipts.map((entry) => {
-                const lines = paidTowards(entry, campaignNameByTerms);
+                const lines = paidTowards(entry, paidForByTerms);
                 return (
                   <li key={entry.receipt.id} className="px-6 py-5">
                     <div className="flex flex-wrap items-start justify-between gap-3">
@@ -274,7 +281,7 @@ export default async function AdvertiserBillingPage({
                       <ul className="text-muted mt-3 space-y-1 text-sm">
                         {lines.map((line) => (
                           <li key={line.id}>
-                            Paid towards: {line.campaign ?? "a campaign's accepted quotation"} ·{" "}
+                            Paid towards: {line.paidFor ?? "a campaign's accepted quotation"} ·{" "}
                             {formatMoney(line.amount, line.currency)}
                           </li>
                         ))}

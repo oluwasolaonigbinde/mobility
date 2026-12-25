@@ -8,8 +8,12 @@ import { installationViewLabel } from "@/lib/assignments/installation-views";
 import {
   INSTALLATION_PHOTOS_NOT_SENT,
   INSTALLATION_PHOTOS_SENT,
+  designChoices,
   installationPhotoTask,
   missingPhotosMessage,
+  WHICH_DESIGN,
+  WHICH_DESIGN_MISSING,
+  type DriverAssignment,
 } from "@/lib/driver/assignments";
 import { postJson, uploadInstallationImage } from "@/lib/files/installation-evidence-upload";
 
@@ -26,15 +30,14 @@ function deviceId(): string {
 
 /** Weekly installation photos for staff approval. */
 export function InstallationEvidenceActions({
-  assignmentId,
-  status,
+  a,
   requiredViews,
   latestEvidenceStatus,
   rejectionReason,
   approvedUntil,
 }: {
-  assignmentId: string;
-  status: string;
+  /** Sent to the browser, so never the whole job: its offer terms are private. */
+  a: Pick<DriverAssignment, "id" | "status" | "car_design" | "new_design">;
   requiredViews: string[];
   latestEvidenceStatus?: string;
   rejectionReason?: string;
@@ -47,12 +50,19 @@ export function InstallationEvidenceActions({
   const [files, setFiles] = useState<Record<string, File>>({});
   const [fileStates, setFileStates] = useState<Record<string, FilePickerState>>({});
 
+  // Counts the photo sets sent: each new one starts with empty pickers.
+  const [sent, setSent] = useState(0);
+  const [design, setDesign] = useState<string>();
+  const choices = designChoices(a);
+  const answer = choices.find((choice) => choice.id === design)?.id;
+
   const [now] = useState(() => Date.now());
 
-  const { maySubmit, approved, inReview, showUpload, prompt } = installationPhotoTask({
-    status,
+  const { maySubmit, showUpload, prompt } = installationPhotoTask({
+    status: a.status,
     latestEvidenceStatus,
     approvedUntil,
+    newDesign: Boolean(a.new_design),
     now,
   });
 
@@ -63,6 +73,7 @@ export function InstallationEvidenceActions({
       try {
         const missing = missingPhotosMessage(requiredViews, (view) => Boolean(files[view]));
         if (missing) throw new Error(missing);
+        if (choices.length && !answer) throw new Error(WHICH_DESIGN_MISSING);
         const photos = [];
         for (const view of requiredViews) {
           setFileStates((current) => ({ ...current, [view]: "uploading" }));
@@ -79,14 +90,19 @@ export function InstallationEvidenceActions({
           }
           setFileStates((current) => ({ ...current, [view]: "uploaded" }));
         }
-        await postJson(`/api/driver/assignments/${assignmentId}/installation-evidence`, {
+        await postJson(`/api/driver/assignments/${a.id}/installation-evidence`, {
           client_request_id: crypto.randomUUID(),
           device_id: deviceId(),
           captured_at: new Date().toISOString(),
+          creative_id: answer,
           photos,
           metadata: { capture_surface: "driver_pwa" },
         });
         setDone(INSTALLATION_PHOTOS_SENT);
+        setDesign(undefined);
+        setFiles({});
+        setFileStates({});
+        setSent((count) => count + 1);
 
         router.refresh();
       } catch (caught) {
@@ -98,49 +114,65 @@ export function InstallationEvidenceActions({
   if (!maySubmit) return null;
   return (
     <div className="mt-4 flex flex-col gap-3">
-      {!approved && !inReview ? (
+      {showUpload ? (
         <section
-          aria-labelledby={`installation-photos-${assignmentId}`}
+          aria-labelledby={`installation-photos-${a.id}`}
           className="border-edge bg-raised rounded-lg border p-3"
         >
-          <h4 id={`installation-photos-${assignmentId}`} className="text-sm font-semibold">
+          <h4 id={`installation-photos-${a.id}`} className="text-sm font-semibold">
             Installation photos
           </h4>
           {latestEvidenceStatus === "rejected" && rejectionReason?.trim() ? (
             <p className="mt-2 text-sm leading-5">{rejectionReason}</p>
           ) : null}
           <p className="text-muted mt-1 text-sm leading-5">{prompt}</p>
-          {showUpload ? (
-            <div className="mt-3 flex flex-col gap-3">
-              {requiredViews.map((view) => (
-                <FilePicker
-                  key={view}
-                  label={installationViewLabel(view)}
-                  accept={PHOTO_TYPES}
-                  capture="environment"
-                  disabled={pending}
-                  state={fileStates[view] ?? "idle"}
-                  onFile={(file) => {
-                    setFiles((current) => {
-                      const next = { ...current };
-                      if (file) next[view] = file;
-                      else delete next[view];
-                      return next;
-                    });
-                    setFileStates((current) => ({ ...current, [view]: "idle" }));
-                  }}
-                />
-              ))}
-              <Button
-                type="button"
+          <div className="mt-3 flex flex-col gap-3">
+            {requiredViews.map((view) => (
+              <FilePicker
+                key={`${view}-${sent}`}
+                label={installationViewLabel(view)}
+                accept={PHOTO_TYPES}
+                capture="environment"
                 disabled={pending}
-                onClick={submitEvidence}
-                className="h-11 w-full"
-              >
-                {pending ? "Sending…" : "Send installation photos"}
-              </Button>
-            </div>
-          ) : null}
+                state={fileStates[view] ?? "idle"}
+                onFile={(file) => {
+                  setFiles((current) => {
+                    const next = { ...current };
+                    if (file) next[view] = file;
+                    else delete next[view];
+                    return next;
+                  });
+                  setFileStates((current) => ({ ...current, [view]: "idle" }));
+                }}
+              />
+            ))}
+            {choices.length ? (
+              <fieldset className="border-edge rounded-lg border p-4" disabled={pending}>
+                <legend className="px-1 text-sm">{WHICH_DESIGN}</legend>
+                <div className="grid gap-3 text-sm">
+                  {choices.map(({ id, label }) => (
+                    <label key={id} className="flex items-center gap-2">
+                      <input
+                        type="radio"
+                        name={`design-${a.id}`}
+                        checked={answer === id}
+                        onChange={() => setDesign(id)}
+                      />
+                      {label}
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+            ) : null}
+            <Button
+              type="button"
+              disabled={pending}
+              onClick={submitEvidence}
+              className="h-11 w-full"
+            >
+              {pending ? "Sending…" : "Send installation photos"}
+            </Button>
+          </div>
         </section>
       ) : null}
 

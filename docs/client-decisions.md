@@ -84,7 +84,7 @@ with compact Home cards, whole hero vans and wrapped names, Running/Finished sta
 words and Dates headings. Refresh belongs inside populated map cards; no Home
 campaign selector. Show map/performance before campaign assets, then the unchanged
 Booked and Details/Manage. Every asset has an image thumbnail or honest PDF tile,
-with one artwork-change entry point. Fill the driver van's panel with the real
+with one way to change a design. Fill the driver van's panel with the real
 image; show a real job area/Avoid map only from existing frozen geometry, without
 a new endpoint. Use Cardvert's existing mark in the white admin shell. These are
 orchestrator refinements, not new client decisions. Unavailable and privacy-withheld
@@ -488,21 +488,35 @@ that prove it. Accepted prices never change. **Current display rule (Owner, 9 No
 
 ### Campaign lifecycle and changes
 
-**Agreed, not built yet (client, 23 December 2026; D224):** an
-advertiser can ask for a new design on a running campaign and pays for its
-printing and fitting before it goes on ([REQ-411](requests.md)).
+**A new design on a running campaign (client, 23 December 2026; D224, D236,
+REQ-411):** Once production has started, an advertiser can ask to replace one
+of the campaign's designs. Compliance reviews the new one, Finance prices its
+printing and fitting plus VAT, and the advertiser accepts and pays that invoice
+in full, also on company credit. Operations then starts printing. Each car
+changes alone and keeps earning on its old design until photos of the new one
+are approved. Operations finishes the change when no offer or job is left on
+the old design, and only then can the advertiser ask again. Until the price is
+accepted, the advertiser can withdraw and Operations can close the request;
+afterwards only Operations can, before printing, with no money held and nothing
+owed. A design that an ended campaign won't print can't be paid for online.
+The charge never touches the campaign's own funding, budget, driver pay
+or trips. The advertiser gets a notice when the price is ready, when printing
+starts and when Operations closes the request, but is never told which or how
+many cars have changed. A car without a wrap yet goes straight to the new
+design.
+Previously a running campaign's design could change only by asking Terrax.
 
 **Implementation checkpoint (REQ-215):** photo approval runs the full funded
 activation check automatically. Staff see a missing prerequisite and may retry
 starting the approved job after fixing it; no Accepted jobs queue. The campaign
-production-start record locks advertiser artwork changes, with the Terrax
-replacement message. Current artwork is image/PDF, current vehicles are cars,
+production-start record locks advertiser artwork changes, except a new design
+request (D236). Current artwork is image/PDF, current vehicles are cars,
 and the company login has one advertiser role. Issued report files and money
 history are unchanged. B4 money and security checkpoints PASS (GPT-6.1-Sol,
 high); focused activation, production-race, PDF, tenant, migration, exact-pay
 and frontend checks pass. Final integrated reviews remain pending.
 
-**Current rule:** D116 merges Scheduled into Approved, removes bonus zones/unreachable enums and advertiser company roles. Artwork retains PNG/JPEG/WebP images and PDF using explicit image/pdf types; remove video/html/text/other. Fitted artwork cannot be added/swapped after production starts; replacement goes through Terrax (client, 20 Oct), enforced by a shared create/update production-lock guard. Photo approval activates only after all existing checks. D118 derives Finished from end date. Campaign daily metrics use Nigeria calendar days. D160 / REQ-311 supersedes partial-today figures: today and later are not_ready; only closed days release, with empty closed days zero. Funding, cancellations, D104 budget rules and change approvals remain. Owner-approved 20 October 2026, REQ-210–218; implemented locally. See the REQ-210 verification receipt; full CI and merge remain pending.
+**Current rule:** D116 merges Scheduled into Approved, removes bonus zones/unreachable enums and advertiser company roles. Artwork retains PNG/JPEG/WebP images and PDF using explicit image/pdf types; remove video/html/text/other. After production starts, artwork is added or swapped only through a new design request (D236), enforced by a shared production-lock guard. Photo approval activates only after all existing checks. D118 derives Finished from end date. Campaign daily metrics use Nigeria calendar days. D160 / REQ-311 supersedes partial-today figures: today and later are not_ready; only closed days release, with empty closed days zero. Funding, cancellations, D104 budget rules and change approvals remain. Owner-approved 20 October 2026, REQ-210–218; implemented locally. See the REQ-210 verification receipt; full CI and merge remain pending.
 
 **Changes waiting for funding (client, via owner, 3 December 2026; D183,
 REQ-346 round 3):** a change waiting for funding is applied when Finance
@@ -603,9 +617,11 @@ records a refund from the campaign's Money tab in one step.
 ### Artwork
 
 **Current rule:** Advertisers upload artwork in Cardvert; an admin approves or
-rejects it before production or launch (Q18, D7).
-Owner follow-up under REQ-180 lets an assigned driver preview the exact frozen,
-still-approved artwork while an offer or current job remains live. The preview
+rejects it before production or launch (Q18, D7). After production starts, a
+[new design](#campaign-lifecycle-and-changes) is the only change (D236).
+Owner follow-up under REQ-180 lets an assigned driver preview the exact,
+still-approved artwork of their car while an offer or current job remains live,
+and the design replacing it once its printing has started. The preview
 uses the existing clean private file and short signed URL; it exposes no new
 advertiser or campaign information. Screens belong to Worker B.
 
@@ -685,6 +701,7 @@ papers. Suspending a fleet stops new jobs and trips for its drivers; the owner
 is emailed, and again when it is restored. Previously
 only drivers with their own car could join (Q23). Cardvert owns, fits and
 repairs the wraps.
+Built in `9fe3e1c7`.
 
 **Free car painting (client, 23 December 2026; D224, D234, REQ-410):** A driver
 earns a free car painting for every 12 completed campaigns. A campaign counts
@@ -804,6 +821,11 @@ late ones first, with what holds each one up; sending the installation photos
 counts as fitted. The driver sees the time, that the fitting is late, or that
 the campaign isn't ready yet, but never that the advertiser has not paid.
 Previously there was no fitting time. Built in `6b82f819`.
+
+**A new design (D236, REQ-411):** each set of photos names the design it shows:
+the one on the car, or the one replacing it once printing has started. The car
+moves to the new design when photos of it are approved, and photos of the old
+one are refused from then on. A car to change has no promised fitting time.
 
 **Current rule:** D108 removes all daily display proof; keep weekly five-view seven-day approved installation photos. D116 auto-activates on approval only when every existing check passes, otherwise show missing checks. Owner-approved 20 October 2026, REQ-210–218; implemented locally. See the REQ-210 verification receipt; full CI and merge remain pending.
 
@@ -976,6 +998,7 @@ driver. The fleet owner sees each week's hours and pay for each driver, with any
 amount the bank returned, and is asked to check the bank details then. Pay that
 waits only for a bank account is listed in To pay with that reason, and a driver
 whose own pay waits is told why.
+Built in `9fe3e1c7`.
 
 **Current rule (client, 23 December 2026; owner, 24 December 2026; D231,
 REQ-361, REQ-408):** drivers are paid every week, usually on Monday, for the

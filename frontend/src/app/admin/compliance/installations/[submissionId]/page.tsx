@@ -53,17 +53,13 @@ export default async function InstallationReviewPage({
   if (!job || !evidence) return <Unavailable retryHref={retry} />;
   const submission = evidence.items.find((item) => item.id === submissionId);
   if (!submission) notFound();
-  const creativeId =
-    typeof job.offer_terms?.creative?.id === "string" ? job.offer_terms.creative.id : undefined;
-  const creatives = creativeId
-    ? await api
-        .GET("/api/v1/admin/campaigns/{campaign_id}/creatives", {
-          params: { path: { campaign_id: job.campaign_id }, query: { limit: 100 } },
-        })
-        .then(({ data }) => data?.items)
-        .catch(adminValueFailure)
-    : undefined;
-  const artwork = creatives?.find((item) => item.id === creativeId);
+  const creatives = await api
+    .GET("/api/v1/admin/campaigns/{campaign_id}/creatives", {
+      params: { path: { campaign_id: job.campaign_id }, query: { limit: 100 } },
+    })
+    .then(({ data }) => data?.items)
+    .catch(adminValueFailure);
+  const artwork = creatives?.find((item) => item.id === submission.creative_id);
   const waiting = submission.status === "pending_review";
   const closed =
     campaignClosed(job.campaign?.status) ??
@@ -151,6 +147,12 @@ export default async function InstallationReviewPage({
                       ),
                     },
                     { label: "Car", value: job.vehicle?.plate_number },
+                    job.new_design
+                      ? {
+                          label: "Photos sent for",
+                          value: `${submission.creative_id === job.new_design.id ? "The new design" : "The old design"}${artwork ? `: ${artwork.name}` : ""}`,
+                        }
+                      : { label: "Design", value: artwork?.name },
                     { label: "Campaign starts", value: shortDay(job.campaign?.start_at) },
                   ]}
                 />

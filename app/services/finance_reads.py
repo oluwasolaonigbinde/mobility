@@ -1,8 +1,9 @@
 """Finance's advertiser-money lists (REQ-346 round 3).
 
-Each queue list is built from the work source's own clause, so a count equals
-the list it opens: `to_invoice` and `to_fund` in SQL, `refunds_due` here in
-Python (it needs each cancellation's refund position), as `contacts` is.
+Each list is built from the work source's own clause, so a count equals the
+list it opens: `to_invoice`, `to_fund` and `designs_not_printed` (a filter of the
+invoice list) in SQL, `refunds_due` here in Python (it needs each cancellation's
+refund position), as `contacts` is.
 """
 
 from datetime import UTC, datetime, timedelta
@@ -41,7 +42,12 @@ from app.services.billing.queries import (
 )
 from app.services.payouts.common import lagos_day_for
 from app.services.staff_overview import lagos_month_utc_range, received_in_month_clause
-from app.services.work_sources import to_fund_clause, to_fund_since, to_invoice_clause
+from app.services.work_sources import (
+    designs_not_printed_clause,
+    to_fund_clause,
+    to_fund_since,
+    to_invoice_clause,
+)
 
 ZERO = Decimal("0.00")
 MONEY_QUEUES = ("to_invoice", "to_fund", "refunds_due")
@@ -264,6 +270,8 @@ async def _terms_queue_rows(
                 "amount": amount,
                 "currency": terms.currency,
                 "kind": kind,
+                "commercial_terms_id": terms.id,
+                "design_change_id": terms.design_change_id,
             }
         )
     return items, total
@@ -299,11 +307,12 @@ def invoice_state(invoice_status: str, payment_status: str) -> str:
 
 
 async def invoice_row(session: AsyncSession, invoice: Invoice) -> dict[str, Any]:
-    names = (
+    campaign_name, organization_name, design_change_id = (
         await session.execute(
-            select(Campaign.name, AdvertiserOrganization.name)
+            select(Campaign.name, AdvertiserOrganization.name, CommercialTerms.design_change_id)
             .join(AdvertiserOrganization, AdvertiserOrganization.id == Campaign.organization_id)
-            .where(Campaign.id == invoice.campaign_id)
+            .join(CommercialTerms, CommercialTerms.campaign_id == Campaign.id)
+            .where(CommercialTerms.id == invoice.commercial_terms_id)
         )
     ).one()
     # The amount after credit and debit notes: the one invoiced figure the
@@ -323,9 +332,10 @@ async def invoice_row(session: AsyncSession, invoice: Invoice) -> dict[str, Any]
         "id": invoice.id,
         "invoice_number": invoice.invoice_number,
         "organization_id": invoice.organization_id,
-        "organization_name": names[1],
+        "organization_name": organization_name,
         "campaign_id": invoice.campaign_id,
-        "campaign_name": names[0],
+        "campaign_name": campaign_name,
+        "design_change_id": design_change_id,
         "currency": invoice.currency,
         "net_amount": invoice.net_amount,
         "vat_amount": invoice.tax_amount,
@@ -353,7 +363,8 @@ async def invoice_rows(
     with `currency=NGN` its outstanding total equals the Overview's "owed by
     advertisers", which counts naira only. Both filters work before paging (the
     state on each row's state); `cancelled` also holds void ones, which staff see
-    as Cancelled too."""
+    as Cancelled too. `state=design_not_printed` is Finance's work source of new
+    designs with money held that won't be printed, oldest first."""
     _page(limit, offset)
     query = (
         select(Invoice)
@@ -376,7 +387,11 @@ async def invoice_rows(
                 AdvertiserOrganization.name.ilike(term, escape="\\"),
             )
         )
-    query = query.order_by(Invoice.issued_at.desc().nulls_last(), Invoice.id.desc())
+    if state == "design_not_printed":
+        query = query.where(designs_not_printed_clause()).order_by(Invoice.issued_at, Invoice.id)
+        state = None
+    else:
+        query = query.order_by(Invoice.issued_at.desc().nulls_last(), Invoice.id.desc())
     if state is None:
         total = int(await session.scalar(select(func.count()).select_from(query.subquery())) or 0)
         invoices = (await session.scalars(query.limit(limit).offset(offset))).all()
@@ -473,13 +488,16 @@ async def receipt_rows(
         )
         campaigns = (
             await session.execute(
-                select(Campaign.id, Campaign.name)
+                select(Campaign.id, Campaign.name, CommercialTerms.design_change_id)
                 .join(CommercialTerms, CommercialTerms.campaign_id == Campaign.id)
                 .join(
                     ReceiptAllocation, ReceiptAllocation.commercial_terms_id == CommercialTerms.id
                 )
                 .where(ReceiptAllocation.receipt_id == receipt.id)
-                .order_by(Campaign.name, Campaign.id)
+                .distinct()
+                .order_by(
+                    Campaign.name, Campaign.id, CommercialTerms.design_change_id.nulls_first()
+                )
             )
         ).all()
         items.append(
@@ -489,7 +507,7 @@ async def receipt_rows(
                 "confirmed_at": confirmed_at,
                 "organization_id": receipt.organization_id,
                 "organization_name": organization_name,
-                "campaigns": [{"id": row.id, "name": row.name} for row in campaigns],
+                "campaigns": [dict(row._mapping) for row in campaigns],
                 "method": "online" if receipt.method == "gateway" else "manual_transfer",
                 "amount": receipt.amount,
                 "currency": receipt.currency,

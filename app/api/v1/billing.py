@@ -119,7 +119,7 @@ from app.services.billing.gateway import (
 from app.services.billing.invoices import (
     configured_invoice_issuer,
     invoice_payment_status,
-    issue_campaign_invoice,
+    issue_terms_invoice,
     record_invoice_issuer_profile,
 )
 from app.services.billing.queries import (
@@ -144,6 +144,7 @@ from app.services.billing.settlements import (
     record_invoice_correction,
     record_refund_settlement,
 )
+from app.services.design_changes import design_wont_print
 from app.services.finance_reads import (
     invoice_row,
     invoice_rows,
@@ -179,8 +180,15 @@ async def _invoice_read(
             .order_by(InvoiceCorrection.sequence_number)
         )
     )
+    design_change_id = await session.scalar(
+        select(CommercialTerms.design_change_id).where(
+            CommercialTerms.id == invoice.commercial_terms_id
+        )
+    )
     return InvoiceRead.model_validate(invoice).model_copy(
         update={
+            "design_change_id": design_change_id,
+            "design_wont_print": await design_wont_print(session, design_change_id),
             "online_payment_available": bool(
                 adapter.provider_name != "disabled"
                 and settings.paystack_checkout_return_url.strip()
@@ -203,13 +211,16 @@ async def _campaign_commercial_state(
     settings: Settings,
 ) -> CampaignCommercialRead:
     quote_request = await session.scalar(
-        select(CommercialQuoteRequest).where(CommercialQuoteRequest.campaign_id == campaign_id)
+        select(CommercialQuoteRequest).where(
+            CommercialQuoteRequest.campaign_id == campaign_id,
+            CommercialQuoteRequest.design_change_id.is_(None),
+        )
     )
     revisions = (
         list(
             await session.scalars(
                 select(CommercialQuotationRevision)
-                .where(CommercialQuotationRevision.campaign_id == campaign_id)
+                .where(CommercialQuotationRevision.quote_request_id == quote_request.id)
                 .order_by(CommercialQuotationRevision.revision_number)
             )
         )
@@ -217,7 +228,9 @@ async def _campaign_commercial_state(
         else []
     )
     terms = await session.scalar(
-        select(CommercialTerms).where(CommercialTerms.campaign_id == campaign_id)
+        select(CommercialTerms).where(
+            CommercialTerms.campaign_id == campaign_id, CommercialTerms.design_change_id.is_(None)
+        )
     )
     invoices = list(
         await session.scalars(
@@ -712,15 +725,15 @@ async def admin_record_issuer_profile(
     return IssuerProfileRead.model_validate(profile)
 
 
-@router.post("/admin/campaigns/{campaign_id}/invoice", response_model=InvoiceListRow)
-async def admin_issue_campaign_invoice(
-    campaign_id: UUID,
+@router.post("/admin/commercial-terms/{terms_id}/invoice", response_model=InvoiceListRow)
+async def admin_issue_terms_invoice(
+    terms_id: UUID,
     user: Annotated[User, staff(Capability.INVOICES_MANAGE)],
     session: SessionDependency,
     settings: SettingsDependency,
 ) -> InvoiceListRow:
-    invoice = await issue_campaign_invoice(
-        session, campaign_id=campaign_id, actor_user_id=user.id, settings=settings
+    invoice = await issue_terms_invoice(
+        session, terms_id=terms_id, actor_user_id=user.id, settings=settings
     )
     await session.commit()
     return InvoiceListRow.model_validate(await invoice_row(session, invoice))
@@ -730,7 +743,9 @@ async def admin_issue_campaign_invoice(
 async def admin_list_invoices(
     _user: Annotated[User, staff(Capability.STAFF_READ)],
     session: SessionDependency,
-    state: Annotated[Literal["owing", "paid", "cancelled"] | None, Query()] = None,
+    state: Annotated[
+        Literal["owing", "paid", "cancelled", "design_not_printed"] | None, Query()
+    ] = None,
     organization_id: Annotated[UUID | None, Query()] = None,
     campaign_id: Annotated[UUID | None, Query()] = None,
     currency: Annotated[str | None, Query(pattern="^[A-Z]{3}$")] = None,

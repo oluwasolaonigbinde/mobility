@@ -17,7 +17,7 @@ from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 from sqlalchemy.pool import NullPool
 
-from app.models.campaign import Campaign
+from app.models.campaign import Campaign, CampaignCreative
 from app.models.campaign_assignment import CampaignAssignment
 from app.models.driver import DriverProfile
 from app.models.organization import AdvertiserOrganization
@@ -96,10 +96,20 @@ async def seed_submission(connection, *, assignment_id=None, revision=1):
         profile = await session.get(DriverProfile, assignment.driver_profile_id)
         assert profile is not None
         reviewer_id = assignment.assigned_by_user_id
+        creative = CampaignCreative(
+            campaign_id=assignment.campaign_id,
+            name="Schema design",
+            creative_type="image",
+            placement="vehicle_exterior",
+            status="draft",
+        )
+        session.add(creative)
+        await session.flush()
         values = {
             "id": submission_id,
             "assignment": assignment.id,
             "campaign": assignment.campaign_id,
+            "creative": creative.id,
             "driver": assignment.driver_profile_id,
             "vehicle": assignment.vehicle_id,
             "submitter": profile.user_id,
@@ -110,10 +120,10 @@ async def seed_submission(connection, *, assignment_id=None, revision=1):
     await connection.execute(
         text(
             "INSERT INTO installation_evidence_submissions "
-            "(id,assignment_id,campaign_id,driver_profile_id,vehicle_id,submitted_by_user_id,"
+            "(id,assignment_id,campaign_id,creative_id,driver_profile_id,vehicle_id,submitted_by_user_id,"
             "revision,client_request_id,request_fingerprint,device_id,captured_at,"
             "required_views,status,metadata) VALUES "
-            "(:id,:assignment,:campaign,:driver,:vehicle,:submitter,:revision,:request,"
+            "(:id,:assignment,:campaign,:creative,:driver,:vehicle,:submitter,:revision,:request,"
             "repeat('a',64),:device,now(),"
             '\'["front","back","left","right","close_up"]\',\'pending_review\','
             "'{\"fixture\": true}')"
@@ -194,6 +204,7 @@ IMMUTABLE_MUTATIONS = {
     "id": "gen_random_uuid()",
     "assignment_id": "gen_random_uuid()",
     "campaign_id": "gen_random_uuid()",
+    "creative_id": "gen_random_uuid()",
     "driver_profile_id": "gen_random_uuid()",
     "vehicle_id": "gen_random_uuid()",
     "submitted_by_user_id": "gen_random_uuid()",
