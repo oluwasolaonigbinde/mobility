@@ -111,13 +111,15 @@ class AssignmentReadinessRead(BaseModel):
 
 
 class AssignmentFittingRead(BaseModel):
-    """When the wrap is due on the car, and what production waits for, if anything."""
+    """When the wrap is due on the car, and what the fitting waits for, if anything."""
 
     model_config = ConfigDict(from_attributes=True)
 
     fit_by: datetime
     late: bool
-    block: Literal["payment", "credit", "cancellation_window"] | None
+    block: (
+        Literal["payment", "credit", "cancellation_window", "not_started", "photos_rejected"] | None
+    )
 
 
 class DriverFittingRead(BaseModel):
@@ -189,7 +191,7 @@ class CampaignAssignmentRead(AssignmentLifecycleReadMixin, BaseModel):
     events: list[CampaignActivationEventRead] | None = None
     activity_flags: list["AssignmentActivityFlagRead"] | None = None
     readiness: AssignmentReadinessRead | None = None
-    # `attention=jobs_to_fit` only.
+    # The admin list only, while the job waits for its wrap.
     fitting: AssignmentFittingRead | None = None
     # `attention=jobs_to_start` only: when the job's newest approved photos
     # were approved (the order that list uses).

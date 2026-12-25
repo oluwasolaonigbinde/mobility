@@ -53,7 +53,7 @@ describe("DriverProfilePage campaign authority", () => {
             email: "ada@example.com",
             onboarding_status: "active",
             work_blocks: [],
-            painting: { campaigns: 0, needed: 12, due_milestone: null },
+            painting: { campaigns: 0, needed: 12, painted: 0, due_milestone: null },
           },
         };
       }
@@ -105,7 +105,7 @@ describe("DriverProfilePage campaign authority", () => {
             email: "ada@example.com",
             onboarding_status: "active",
             work_blocks: [],
-            painting: { campaigns: 13, needed: 12, due_milestone: 12 },
+            painting: { campaigns: 13, needed: 12, painted: 0, due_milestone: 12 },
           },
         };
       }
@@ -160,7 +160,7 @@ describe("DriverProfilePage campaign authority", () => {
             email: "ada@example.com",
             onboarding_status: "active",
             work_blocks: ["licence_expired", "car_approval_expired"],
-            painting: { campaigns: 0, needed: 12, due_milestone: null },
+            painting: { campaigns: 0, needed: 12, painted: 0, due_milestone: null },
           },
         };
       return ready?.(path, options);
@@ -213,7 +213,7 @@ describe("DriverProfilePage campaign authority", () => {
             email: "ada@example.com",
             onboarding_status: "active",
             work_blocks: ["documents_in_review"],
-            painting: { campaigns: 0, needed: 12, due_milestone: null },
+            painting: { campaigns: 0, needed: 12, painted: 0, due_milestone: null },
           },
         };
       return ready?.(path, options);
@@ -236,7 +236,7 @@ describe("DriverProfilePage campaign authority", () => {
             email: "ada@example.com",
             onboarding_status: "active",
             work_blocks: ["documents_not_approved"],
-            painting: { campaigns: 0, needed: 12, due_milestone: null },
+            painting: { campaigns: 0, needed: 12, painted: 0, due_milestone: null },
           },
         };
       return ready?.(path, options);

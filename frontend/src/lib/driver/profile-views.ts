@@ -17,9 +17,10 @@ export const ACCOUNT_LABELS: Record<string, string> = {
 
 type Painting = components["schemas"]["PaintingProgressRead"];
 
-/** "7 of 12 for a free car painting": the staff driver record's words too. */
-export function paintingCount({ campaigns, needed }: Painting): string {
-  return `${campaigns} of ${needed} for a free car painting`;
+/** "7 of 12 for a free car painting", or "1 of 12 for the next free car painting (1 done)":
+ * the staff driver record's words too. */
+export function paintingCount({ campaigns, needed, painted }: Painting): string {
+  return `${campaigns} of ${needed} for ${painted ? `the next free car painting (${painted} done)` : "a free car painting"}`;
 }
 
 export const PAINTING_EARNED = "Free car painting earned";

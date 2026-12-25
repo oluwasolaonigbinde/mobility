@@ -198,7 +198,12 @@ def test_eleven_twelve_and_twenty_four(world) -> None:
         assert _record(world, milestone).json()["error"]["code"] == "PAINTING_NOT_DUE"
     done = _record(world, 12)
     assert done.status_code == 201, done.text
-    assert done.json()["painting"] == {"campaigns": 12, "needed": 12, "due_milestone": 24}
+    assert done.json()["painting"] == {
+        "campaigns": 12,
+        "needed": 12,
+        "painted": 1,
+        "due_milestone": 24,
+    }
     assert _progress(world) == (12, 24)
 
     again = _record(world, 12)
@@ -313,7 +318,7 @@ def test_operations_is_told_once_about_each_milestone(world) -> None:
 
     feed = world.client.get("/api/v1/notifications", headers=world.ops).json()["items"]
     assert {(item["title"], item["action_url"]) for item in feed} == {
-        ("Free car painting earned", f"/admin/drivers/{world.profile.id}")
+        ("Test User · Free car painting earned", f"/admin/drivers/{world.profile.id}")
     }
 
 

@@ -65,7 +65,7 @@ const base = {
   application_id: null,
   account_setup: null,
   work_blocks: [],
-  painting: { campaigns: 0, needed: 12, due_milestone: null },
+  painting: { campaigns: 0, needed: 12, painted: 0, due_milestone: null },
   current_job: null,
 };
 

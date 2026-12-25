@@ -556,7 +556,7 @@ export const PARITY_PROFILE = {
     onboarding_status: "active",
     usual_areas: ["wuse_ii"],
     work_blocks: [],
-    painting: { campaigns: 3, needed: 12, due_milestone: null },
+    painting: { campaigns: 3, needed: 12, painted: 0, due_milestone: null },
   },
   vehicles: {
     items: [

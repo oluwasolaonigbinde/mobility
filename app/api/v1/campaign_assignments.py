@@ -250,7 +250,7 @@ async def driver_assignment_response(
         return read
     fitting = (await jobs_fitting(session, [assignment.id])).get(assignment.id)
     if fitting is not None:
-        state = "not_ready" if fitting.block else "late" if fitting.late else "waiting"
+        state = "not_ready" if not fitting.campaign_ready else "late" if fitting.late else "waiting"
         read.fitting = DriverFittingRead(
             state=state, fit_by=fitting.fit_by if state == "waiting" else None
         )
@@ -352,13 +352,13 @@ async def admin_list_campaign_assignments(
     | None = None,
     scope: Literal["running", "open_offers", "current"] | None = None,
 ) -> CampaignAssignmentListResponse:
-    """`attention` totals equal their counts: `jobs_to_fit` (each row with its
-    fitting) and `jobs_to_start` (each with its readiness) the Operations
-    sources, `inactive_car` and `car_approval_expired` the Overview attention
-    figures. `scope` totals equal their figures too: `running` the cars on
-    running jobs (one job per car and campaign), `open_offers` "Offers waiting";
-    `current` is a campaign record's Current cars (offered, accepted or active
-    on an open campaign)."""
+    """`attention` totals equal their counts: `jobs_to_fit` and `jobs_to_start`
+    (each row with its readiness) the Operations sources, `inactive_car` and
+    `car_approval_expired` the Overview attention figures. `scope` totals equal
+    their figures too: `running` the cars on running jobs (one job per car and
+    campaign), `open_offers` "Offers waiting"; `current` is a campaign record's
+    Current cars (offered, accepted or active on an open campaign). A job still
+    waiting for its wrap has its fitting in every list."""
     user_id = current_user.id
     await expire_due_assignment_offers(session)
     await session.commit()
@@ -384,13 +384,11 @@ async def admin_list_campaign_assignments(
         )
         for assignment in assignments
     ]
-    if attention == "jobs_to_fit":
-        fittings = await jobs_fitting(session, [item.id for item in items])
-        for item in items:
-            # A driver can send the photos between the two reads.
-            if (fitting := fittings.get(item.id)) is not None:
-                item.fitting = AssignmentFittingRead.model_validate(fitting)
-    elif attention == "jobs_to_start":
+    fittings = await jobs_fitting(session, [item.id for item in items])
+    for item in items:
+        if (fitting := fittings.get(item.id)) is not None:
+            item.fitting = AssignmentFittingRead.model_validate(fitting)
+    if attention == "jobs_to_start":
         from app.services.work_sources import jobs_to_start_since
 
         approved_at = dict(

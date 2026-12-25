@@ -104,6 +104,20 @@ def _pay(maker, job):
     )
 
 
+def _waive_the_window(maker, job):
+    return _run(
+        maker,
+        lambda session: record_expedited_production_waiver(
+            session,
+            campaign_id=job.campaign.id,
+            actor_user_id=job.owner.id,
+            wording_version=EXPEDITED_WAIVER_WORDING_VERSION,
+            accepted_wording=EXPEDITED_WAIVER_WORDING,
+            accepted_wording_hash=EXPEDITED_WAIVER_WORDING_HASH,
+        ),
+    )
+
+
 def _start_production(maker, job):
     return _run(
         maker,
@@ -169,7 +183,10 @@ def test_the_time_is_fixed_and_the_block_is_shown_beside_it(
         return await real_clock(session) + timedelta(hours=25)
 
     monkeypatch.setattr(authority, "database_clock", next_day)
-    assert staff_view() == (False, None)
+    # Nothing but staff holds it up now, so the driver gets the time.
+    assert staff_view() == (False, "not_started")
+    ready = _driver_view(client, job)
+    assert ready is not None and ready["state"] == "waiting"
     _start_production(maker, job)
     monkeypatch.undo()
     # Started production can't start again, and that is not a block.
@@ -240,7 +257,14 @@ def test_sent_photos_take_the_job_out_and_only_a_rejection_brings_it_back(
 
     review(first, "reject")
     (back,) = _to_fit(client, operations)
-    assert back["fitting"] == before["fitting"]
+    assert back["fitting"] == before["fitting"]  # the payment comes first
+    _pay(maker, job)
+    _waive_the_window(maker, job)
+    (back,) = _to_fit(client, operations)
+    assert back["fitting"] == {**before["fitting"], "block": "photos_rejected"}
+    # The job says the same outside the list, and nothing once it is fitted.
+    (listed,) = client.get(JOBS, headers=operations, params={"scope": "current"}).json()["items"]
+    assert listed["fitting"] == back["fitting"]
     assert _driver_view(client, job) is not None
 
     review(_send_photos(client, maker, job), "approve")
@@ -299,18 +323,8 @@ def test_production_block_reads_the_start_rule(db_client, db_sessionmaker, setti
     waived = _accepted_job(client, maker, settings, tag="waived")
     _pay(maker, waived)
     assert state(waived) == ("cancellation_window", False)
-    _run(
-        maker,
-        lambda session: record_expedited_production_waiver(
-            session,
-            campaign_id=waived.campaign.id,
-            actor_user_id=waived.owner.id,
-            wording_version=EXPEDITED_WAIVER_WORDING_VERSION,
-            accepted_wording=EXPEDITED_WAIVER_WORDING,
-            accepted_wording_hash=EXPEDITED_WAIVER_WORDING_HASH,
-        ),
-    )
-    assert state(waived) == (None, True)
+    _waive_the_window(maker, waived)
+    assert state(waived) == ("not_started", True)
 
     # Company credit waits for its approval, not for a payment.
     credit = _accepted_job(client, maker, settings, tag="credit")
@@ -339,6 +353,6 @@ def test_production_block_reads_the_start_rule(db_client, db_sessionmaker, setti
             reason="Fitting",
         ),
     )
-    assert state(credit) == (None, True)
+    assert state(credit) == ("not_started", True)
     _start_production(maker, credit)
     assert state(credit) == (None, False)

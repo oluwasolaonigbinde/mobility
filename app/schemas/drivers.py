@@ -98,6 +98,7 @@ class PaintingProgressRead(BaseModel):
     # Not yet used by a painting: passes `needed` while one is owed.
     campaigns: int
     needed: int
+    painted: int
     # The lowest milestone reached (12, 24, ...) whose painting is not done.
     due_milestone: int | None
 

@@ -2,6 +2,7 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Query
+from sqlalchemy import select
 
 from app.api.v1.dependencies import (
     AdvertiserUserDependency,
@@ -9,8 +10,9 @@ from app.api.v1.dependencies import (
     SessionDependency,
 )
 from app.core.staff_access import StaffDepartment
+from app.models.driver import DriverProfile
 from app.models.notification import Notification, NotificationType
-from app.models.user import UserRole
+from app.models.user import User, UserRole
 from app.schemas.notifications import (
     AdvertiserNotificationPreferenceRead,
     AdvertiserNotificationPreferenceUpdate,
@@ -135,7 +137,6 @@ def notification_feed_response(
         ),
         NotificationType.DRIVER_PAINTING_EARNED.value: (
             "Free car painting earned",
-            "A driver completed enough campaigns for a free car painting. "
             "Arrange it, then record it on the driver's page once it is done.",
         ),
         NotificationType.PAYOUT_AUTOMATIC_ALERT.value: (
@@ -292,7 +293,14 @@ async def current_feed_item(session, notice, user) -> NotificationFeedItemRead:
             return item.model_copy(update={"action_url": view})
         elif notice.type_key == NotificationType.DRIVER_PAINTING_EARNED:
             driver = notice.payload["driver_profile_id"]
-            return item.model_copy(update={"action_url": f"/admin/drivers/{driver}"})
+            name = await session.scalar(
+                select(User.full_name)
+                .join(DriverProfile, DriverProfile.user_id == User.id)
+                .where(DriverProfile.id == UUID(driver))
+            )
+            return item.model_copy(
+                update={"title": f"{name} · {item.title}", "action_url": f"/admin/drivers/{driver}"}
+            )
         elif notice.type_key in {
             NotificationType.PAYOUT_AUTOMATIC_PAUSED,
             NotificationType.PAYOUT_AUTOMATIC_RESUMED,

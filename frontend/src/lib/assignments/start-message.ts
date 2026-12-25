@@ -8,6 +8,8 @@ const FITTING_BLOCKS: Record<NonNullable<Fitting["block"]>, string> = {
   payment: "Waiting for payment or funding approval",
   credit: "Waiting for company credit approval",
   cancellation_window: "Waiting for the 24-hour cancellation window",
+  not_started: "Production not started",
+  photos_rejected: "Photos not approved, waiting for new ones",
 };
 
 /** "Fit by Mon 28 Dec, 14:05 · Waiting for payment or funding approval": the time, and what holds the fitting up. */
@@ -15,6 +17,11 @@ export function fittingLine({ fit_by, block }: Fitting): string {
   return [`Fit by ${formatDayTime(fit_by)}`, block && FITTING_BLOCKS[block]]
     .filter(Boolean)
     .join(" · ");
+}
+
+/** The same, led by "Late" where no chip beside it says so. */
+export function fittingStatus(fitting: Fitting): string {
+  return `${fitting.late ? "Late · " : ""}${fittingLine(fitting)}`;
 }
 
 /** The offer, its acceptance and the start share this refusal (D230). */

@@ -29,7 +29,7 @@ const PROFILE = {
   country_code: "NG",
   phone: "+2348000000001",
   work_blocks: [] as string[],
-  painting: { campaigns: 7, needed: 12, due_milestone: null as number | null },
+  painting: { campaigns: 7, needed: 12, painted: 0, due_milestone: null as number | null },
 };
 const CAR = {
   id: "11111111-1111-4111-8111-111111111111",
@@ -103,7 +103,7 @@ describe("Profile (website driver/(portal)/profile/page.tsx)", () => {
 
   it("says what happens next once a painting is earned", async () => {
     answer({
-      "/api/v1/driver/profile": { ...PROFILE, painting: { campaigns: 13, needed: 12, due_milestone: 12 } },
+      "/api/v1/driver/profile": { ...PROFILE, painting: { campaigns: 13, needed: 12, painted: 0, due_milestone: 12 } },
     });
     await renderScreen(ProfileScreen);
     expect(await screen.findByText("Completed campaigns: 13 of 12 for a free car painting")).toBeTruthy();

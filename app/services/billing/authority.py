@@ -877,7 +877,7 @@ async def _fully_funded_at(session: AsyncSession, terms: CommercialTerms) -> dat
     return None
 
 
-ProductionBlock = Literal["payment", "credit", "cancellation_window"]
+ProductionBlock = Literal["payment", "credit", "cancellation_window", "not_started"]
 
 
 @dataclass(frozen=True)
@@ -1017,12 +1017,13 @@ async def production_can_start(session: AsyncSession, *, campaign_id: UUID) -> b
 
 
 async def production_block(session: AsyncSession, *, campaign_id: UUID) -> ProductionBlock | None:
-    """What production waits for; none once it has started or may start."""
+    """What production waits for: `not_started` when only for staff to
+    start it; none once it has started."""
     if await _production_started(session, campaign_id):
         return None
     refusal = await _production_refusal(session, campaign_id)
     if refusal is None:
-        return None
+        return "not_started"
     if refusal.code == "PRODUCTION_WAIT_ACTIVE":
         return "cancellation_window"
     terms = await _commercial_terms_for_campaign(session, campaign_id, lock=False)

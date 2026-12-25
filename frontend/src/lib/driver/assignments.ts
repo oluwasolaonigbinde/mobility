@@ -65,7 +65,7 @@ export function jobDatesLine(a: DriverAssignment): string {
 function fittingSentence({ state, fit_by }: NonNullable<DriverAssignment["fitting"]>): string {
   if (state === "late") return "Your fitting is late. We’ll contact you.";
   return state === "waiting" && fit_by
-    ? `Your wrap will be fitted by ${formatDayTime(fit_by)}.`
+    ? `Your wrap will be fitted by ${formatDayTime(fit_by)}. We’ll contact you to arrange it.`
     : "We’ll fit your wrap once the campaign is ready.";
 }
 
@@ -101,9 +101,9 @@ export function jobCardState({
   else if (evidence?.status === "pending_review")
     sentence = "Terrax Media is checking your photos.";
   else if (evidence?.status === "rejected" && ["accepted", "active"].includes(a.status))
-    sentence = `Your photos weren’t approved. ${fitting}Send clear new photos of the advert on your car.`;
+    sentence = "Your photos weren’t approved. Send clear new photos of the advert on your car.";
   else if (needsInstallation)
-    sentence = fitting ? `${fitting}After that, send ${photos}` : `Next, send ${photos}`;
+    sentence = fitting ? `${fitting}After the fitting, send ${photos}` : `Next, send ${photos}`;
   else if (a.status === "accepted")
     sentence = "Your photos are approved. Terrax Media will confirm when to start.";
   else if (readyToDrive) sentence = "You’re ready to drive. Start your trip on the Home tab.";

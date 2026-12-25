@@ -58,7 +58,7 @@ const driver = {
   application_id: null,
   account_setup: null,
   work_blocks: [] as string[],
-  painting: { campaigns: 7, needed: 12, due_milestone: null as number | null },
+  painting: { campaigns: 7, needed: 12, painted: 0, due_milestone: null as number | null },
   current_job: {
     assignment_id: "job-1",
     campaign_id: "c1",
@@ -174,12 +174,12 @@ it("records the milestone staff were shown, with the date the painting was done"
   setup(["drivers.manage"]);
   mocks.paint.mockResolvedValue({ done: "Free car painting recorded for Ada Obi" });
   mocks.driver.mockResolvedValue({
-    data: { ...driver, painting: { campaigns: 14, needed: 12, due_milestone: 24 } },
+    data: { ...driver, painting: { campaigns: 14, needed: 12, painted: 1, due_milestone: 24 } },
   });
   await page();
   const details = within(screen.getByRole("region", { name: "Details" }));
   expect(details.getByText("Completed campaigns").nextElementSibling).toHaveTextContent(
-    "14 of 12 for a free car paintingFree car painting earned",
+    "14 of 12 for the next free car painting (1 done)Free car painting earned",
   );
   fireEvent.click(screen.getByRole("button", { name: /More/ }));
   fireEvent.click(screen.getByRole("menuitem", { name: "Painting done" }));

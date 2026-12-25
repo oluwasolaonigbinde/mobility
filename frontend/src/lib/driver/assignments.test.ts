@@ -34,22 +34,22 @@ const fitting = (state: string, fit_by: string | null = null, evidence?: string)
 
 it("says when the wrap will be fitted, then asks for the photos", () => {
   expect(fitting("waiting", "2026-12-28T13:05:00Z")).toBe(
-    "Your wrap will be fitted by Mon 28 Dec, 14:05. After that, send 2 photos of the advert on your car.",
+    "Your wrap will be fitted by Mon 28 Dec, 14:05. We’ll contact you to arrange it. After the fitting, send 2 photos of the advert on your car.",
   );
   expect(fitting("late")).toBe(
-    "Your fitting is late. We’ll contact you. After that, send 2 photos of the advert on your car.",
+    "Your fitting is late. We’ll contact you. After the fitting, send 2 photos of the advert on your car.",
   );
 });
 
 it("gives no time and no reason about the advertiser while the campaign isn't ready", () => {
   expect(fitting("not_ready")).toBe(
-    "We’ll fit your wrap once the campaign is ready. After that, send 2 photos of the advert on your car.",
+    "We’ll fit your wrap once the campaign is ready. After the fitting, send 2 photos of the advert on your car.",
   );
 });
 
 it("keeps the photo decision first when photos were not approved", () => {
   expect(fitting("waiting", "2026-12-28T13:05:00Z", "rejected")).toBe(
-    "Your photos weren’t approved. Your wrap will be fitted by Mon 28 Dec, 14:05. Send clear new photos of the advert on your car.",
+    "Your photos weren’t approved. Send clear new photos of the advert on your car.",
   );
 });
 

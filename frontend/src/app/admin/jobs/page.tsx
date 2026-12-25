@@ -83,12 +83,12 @@ function rowState(job: Job, list: List, readiness: Readiness | undefined, now: D
       action: "remove",
     };
   }
-  if (list === "to_fit") {
-    const late = job.fitting?.late;
+  if (job.fitting) {
+    const { late } = job.fitting;
     return {
       chip: late ? "Late" : "To fit",
       tone: late ? "red" : "gold",
-      line: job.fitting ? fittingLine(job.fitting) : undefined,
+      line: fittingLine(job.fitting),
     };
   }
   const flag = job.activity_flags?.find(
@@ -169,8 +169,8 @@ export default async function JobsPage({
   // row says what it waits for, so the refusal is never met by pressing the button.
   const readiness = new Map(
     await Promise.all(
-      (list === "to_fit" ? [] : (page?.items ?? []))
-        .filter((job) => job.status === "accepted")
+      (page?.items ?? [])
+        .filter((job) => job.status === "accepted" && !job.fitting)
         .map(async (job) => {
           const ready =
             job.readiness ??

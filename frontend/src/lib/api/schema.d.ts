@@ -192,9 +192,8 @@ export interface paths {
         };
         /**
          * List campaign assignments
-         * @description `attention` totals equal their counts: `jobs_to_fit` (each row with its
-         *     fitting) and `jobs_to_start` (each with its readiness) the Operations
-         *     sources, `inactive_car` and `car_approval_expired` the Overview attention
+         * @description `attention` totals equal their counts: `jobs_to_fit` and
+         *     `jobs_to_start` (each row with its readiness) the Operations sources, `inactive_car` and `car_approval_expired` the Overview attention
          *     figures. `scope` totals equal their figures too: `running` the cars on
          *     running jobs (one job per car and campaign), `open_offers` "Offers waiting";
          *     `current` is a campaign record's Current cars (offered, accepted or active
@@ -6429,11 +6428,11 @@ export interface components {
         };
         /**
          * AssignmentFittingRead
-         * @description When the wrap is due on the car, and what production waits for, if anything.
+         * @description When the wrap is due on the car, and what the fitting waits for, if anything.
          */
         AssignmentFittingRead: {
             /** Block */
-            block: ("payment" | "credit" | "cancellation_window") | null;
+            block: ("payment" | "credit" | "cancellation_window" | "not_started" | "photos_rejected") | null;
             /**
              * Fit By
              * Format: date-time
@@ -11331,6 +11330,8 @@ export interface components {
             due_milestone: number | null;
             /** Needed */
             needed: number;
+            /** Painted */
+            painted: number;
         };
         /** PasswordResetComplete */
         PasswordResetComplete: {

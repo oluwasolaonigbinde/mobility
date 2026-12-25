@@ -192,23 +192,27 @@ it("says when each job must be fitted, what holds it up, and which are late", as
       { ...waiting, id: "f1", fitting: { ...waiting.fitting, late: true, block: "payment" } },
       { ...waiting, id: "f2", fitting: { ...waiting.fitting, block: "cancellation_window" } },
       { ...waiting, id: "f3", fitting: { ...waiting.fitting, block: "credit" } },
-      { ...waiting, id: "f4" },
+      { ...waiting, id: "f4", fitting: { ...waiting.fitting, block: "not_started" } },
+      { ...waiting, id: "f6", fitting: { ...waiting.fitting, block: "photos_rejected" } },
+      { ...waiting, id: "f7" },
       // Its photos arrived while the page was being read.
       { ...waiting, id: "f5", fitting: null },
     ],
-    total: 5,
+    total: 7,
   };
   await page({ status: "to_fit" });
-  expect(screen.getByRole("option", { name: "To fit (5)" })).toBeVisible();
+  expect(screen.getByRole("option", { name: "To fit (7)" })).toBeVisible();
   expect(rows().map((row) => cells(row)[3]!.textContent)).toEqual([
     "LateFit by Mon 28 Dec, 14:05 · Waiting for payment or funding approval",
     "To fitFit by Mon 28 Dec, 14:05 · Waiting for the 24-hour cancellation window",
     "To fitFit by Mon 28 Dec, 14:05 · Waiting for company credit approval",
+    "To fitFit by Mon 28 Dec, 14:05 · Production not started",
+    "To fitFit by Mon 28 Dec, 14:05 · Photos not approved, waiting for new ones",
     "To fitFit by Mon 28 Dec, 14:05",
-    "To fit",
+    "AcceptedCampaign paused",
   ]);
   // Whether it can start is not asked while it still has to be fitted.
-  expect(mocks.get).not.toHaveBeenCalledWith(READINESS, expect.anything());
+  expect(mocks.get.mock.calls.filter(([path]) => path === READINESS)).toHaveLength(1);
 });
 
 it("reuses the chosen list for its own count", async () => {

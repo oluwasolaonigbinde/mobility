@@ -3,7 +3,7 @@ import { cache } from "react";
 import { createApiClient, type ApiClient } from "@/lib/api/client";
 import { getSessionToken } from "@/lib/auth/session";
 import { STAFF_TOPIC } from "@/lib/complaints/labels";
-import { fittingLine, jobBlocker } from "@/lib/assignments/start-message";
+import { fittingStatus, jobBlocker } from "@/lib/assignments/start-message";
 import { alertDetail, alertLabel } from "@/lib/payouts/automatic";
 import { financeAlertWords, payReason } from "@/lib/staff/payouts";
 
@@ -404,7 +404,7 @@ export const sources: Source[] = [
         r.accepted_at,
         "Accepted",
         `${present(r.driver_profile?.full_name)} · ${present(r.campaign?.name)}`,
-        r.fitting ? `${r.fitting.late ? "Late · " : ""}${fittingLine(r.fitting)}` : "",
+        r.fitting ? fittingStatus(r.fitting) : "",
         `/admin/campaigns/${r.campaign_id}?tab=cars`,
       ),
   ),
