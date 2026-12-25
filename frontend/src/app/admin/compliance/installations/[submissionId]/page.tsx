@@ -147,6 +147,12 @@ export default async function InstallationReviewPage({
                       ),
                     },
                     { label: "Car", value: job.vehicle?.plate_number },
+                    job.new_design
+                      ? {
+                          label: "Driver says the car has",
+                          value: `${submission.creative_id === job.new_design.id ? "The new design" : "The old design"}${artwork ? `: ${artwork.name}` : ""}`,
+                        }
+                      : { label: "Design", value: artwork?.name },
                     { label: "Campaign starts", value: shortDay(job.campaign?.start_at) },
                   ]}
                 />

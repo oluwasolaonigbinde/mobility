@@ -99,6 +99,7 @@ describe("workspace menus", () => {
       "to_fund",
       "budget_paused",
       "changes_funding",
+      "designs_not_printed",
       "refunds_due",
     ]);
   });

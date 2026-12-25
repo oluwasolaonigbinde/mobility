@@ -14,10 +14,11 @@ const FITTING_BLOCKS: Record<NonNullable<Fitting["block"]>, string> = {
 
 /**
  * "Fit by Mon 28 Dec, 14:05 · Waiting for payment or funding approval": the time, and what
- * holds the fitting up. A car changing to a new design has no time to be done by.
+ * holds the fitting up. A new design is named; replacing one on the car has no time.
  */
-export function fittingLine({ fit_by, block }: Fitting): string {
-  return [fit_by ? `Fit by ${formatDayTime(fit_by)}` : "New design", block && FITTING_BLOCKS[block]]
+export function fittingLine({ fit_by, block, new_design }: Fitting): string {
+  const fit = new_design ? "Fit the new design" : "Fit";
+  return [fit_by ? `${fit} by ${formatDayTime(fit_by)}` : fit, block && FITTING_BLOCKS[block]]
     .filter(Boolean)
     .join(" · ");
 }

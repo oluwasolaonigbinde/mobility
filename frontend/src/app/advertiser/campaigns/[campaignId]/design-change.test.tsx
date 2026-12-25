@@ -71,6 +71,7 @@ it.each<[string, Change["step"], Props["invoice"], RegExp, boolean, boolean]>([
   (_what, step, invoice, sentence, withdraw, pay) => {
     show({ change: change(step), invoice, replaceable: [old] });
     expect(screen.getByText(sentence)).toBeVisible();
+    expect(screen.queryByText(/To price|Priced/)).toBeNull();
     expect(screen.getByText(NOT_FINISHED)).toBeVisible();
     expect(screen.queryByRole("button", { name: "Send new design" })).toBeNull();
     expect(Boolean(screen.queryByRole("button", { name: "Withdraw this request" }))).toBe(withdraw);
@@ -151,7 +152,7 @@ it("asks which design it replaces when there are several, and keeps the answer o
 
 it("can ask again after a closed or finished one", () => {
   const { rerender } = show({
-    change: change("closed", { close_reason: "The logo is blurred" }),
+    change: change("closed", { closed_as: "sent_back", close_reason: "The logo is blurred" }),
     replaceable: [old],
   });
   expect(screen.getByText("The logo is blurred")).toBeVisible();
@@ -166,6 +167,25 @@ it("can ask again after a closed or finished one", () => {
   );
   expect(screen.getByText("Your new design has replaced the old one.")).toBeVisible();
   expect(screen.getByRole("button", { name: "Send new design" })).toBeDisabled();
+});
+
+it.each<[Change["closed_as"], string]>([
+  ["sent_back", "Sent back. The reason"],
+  ["withdrawn", "Withdrawn. This new design won't be printed."],
+  ["closed_by_terrax", "Closed by Terrax Media. The reason"],
+])("says how a request was closed: %s", (closed_as, words) => {
+  show({ change: change("closed", { closed_as, close_reason: "The reason" }) });
+  expect(
+    screen.getByText((_, element) => element?.tagName === "P" && element.textContent === words),
+  ).toBeVisible();
+});
+
+it("never says cars are being changed once the campaign has ended", () => {
+  show({ change: change("changing_cars", PRINTED), running: false });
+  expect(
+    screen.getByText("This campaign has ended, so no more cars will be changed to the new design."),
+  ).toBeVisible();
+  expect(document.body).not.toHaveTextContent("Cars are being changed");
 });
 
 it("points to Terrax Media when no design can be changed here", () => {

@@ -14,7 +14,7 @@ export function JobVisual({
   const job = visual?.job ?? frozenJob(null);
   return (
     <div className="border-edge mt-4 overflow-hidden rounded-2xl border">
-      {jobDesigns(visual).map(({ title, design }) => (
+      {(visual?.designs ?? jobDesigns(null)).map(({ title, design }) => (
         <div key={title}>
           <h3 className="bg-[#f8f3e7] px-4 pt-4 pb-3 text-base font-semibold">{title}</h3>
           <JobArtwork

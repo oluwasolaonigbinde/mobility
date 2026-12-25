@@ -66,7 +66,6 @@ const fit =
   "Your car is getting a new design. We’ll contact you to arrange the fitting. After the fitting, send 2 photos of";
 
 it.each([
-  ["accepted", undefined, `${fit} the advert on your car.`],
   [
     "accepted",
     "approved",
@@ -83,6 +82,29 @@ it.each([
 ])("says a new design is coming on a job: %s, photos %s", (status, evidence, sentence) => {
   const a = { id: "job", status, car_design: OLD, new_design: NEW } as Input["a"];
   expect(card(status, evidence, { a }).sentence).toBe(sentence);
+});
+
+it.each([
+  [
+    { state: "waiting", fit_by: "2026-12-28T13:05:00Z" },
+    "The new design will be fitted by Mon 28 Dec, 14:05. We’ll contact you to arrange it.",
+  ],
+  [
+    { state: "late", fit_by: null },
+    "Your fitting is late. We’ll contact you to fit the new design.",
+  ],
+  [{ state: "not_ready", fit_by: null }, "We’ll fit the new design once the campaign is ready."],
+])("says the new design goes on a car without a wrap: %o", (fitting, sentence) => {
+  const a = {
+    id: "job",
+    status: "accepted",
+    fitting,
+    car_design: OLD,
+    new_design: NEW,
+  } as Input["a"];
+  expect(card("accepted", undefined, { a }).sentence).toBe(
+    `${sentence} After the fitting, send 2 photos of the advert on your car.`,
+  );
 });
 
 it("keeps the car driving with the old design until the new one is fitted", () => {
@@ -116,12 +138,21 @@ it("offers a design to choose only while one replaces the other", () => {
 });
 
 it("names both designs only while one replaces the other", () => {
-  const a = { car_design: OLD, new_design: null } as Input["a"];
+  const a = { status: "active", car_design: OLD, new_design: null } as Input["a"];
   expect(jobDesigns(a)).toEqual([{ title: "The advert on your car", design: OLD }]);
   expect(jobDesigns({ ...a, new_design: NEW })).toEqual([
     { title: "The old design", design: OLD },
     { title: "The new design", design: NEW },
   ]);
+  // An open offer, or a job still waiting for its first wrap.
+  for (const unwrapped of [
+    { status: "offered" },
+    { status: "accepted", fitting: { state: "waiting", fit_by: null } },
+  ] as Partial<Input["a"]>[])
+    expect(jobDesigns({ ...a, new_design: NEW, ...unwrapped })).toEqual([
+      { title: "The new design will go on your car", design: NEW },
+      { title: "The old design", design: OLD },
+    ]);
   expect(jobDesigns(null)).toEqual([{ title: "The advert on your car", design: null }]);
 });
 

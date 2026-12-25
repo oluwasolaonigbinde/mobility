@@ -31,7 +31,7 @@ import {
   recordRefundAction,
   reverseAction,
 } from "./actions";
-import { invoiceState, receiptState } from "../../../finance/payments/query";
+import { chargedFor, invoiceState, receiptState } from "../../../finance/payments/query";
 import { DesignMoney } from "./design-money";
 import {
   IssueInvoice,
@@ -62,6 +62,8 @@ export type ReceiptRow = Pick<
   status: components["schemas"]["ReceiptListRow"]["status"] | "unapplied";
   /** The part of an online payment that went to no invoice, when the rest did. */
   leftOver?: string;
+  /** The campaign's own price or a new design's; missing while it is not applied. */
+  paidFor?: string;
 };
 type QueueRow = components["schemas"]["MoneyQueueRow"];
 
@@ -217,7 +219,14 @@ export async function MoneyTab({
     ...[
       ...(marked ? [marked] : []),
       ...(receipts?.items ?? []).filter((row) => row.id !== marked?.id),
-    ].map((row) => ({ ...row, leftOver: leftOver.get(row.id) })),
+    ].map((row) => ({
+      ...row,
+      leftOver: leftOver.get(row.id),
+      paidFor: row.campaigns
+        .filter((item) => item.id === campaign.id)
+        .map(chargedFor)
+        .join(", "),
+    })),
     ...commercial.unapplied_receipts
       .filter(
         (item) =>
@@ -629,7 +638,13 @@ function Figures({
           label: "Received",
           value: invoice ? money(invoice.funded_amount, invoice.currency) : dash,
         },
-        { label: "Owing", value: invoice && balance ? money(balance, invoice.currency) : dash },
+        {
+          label: "Owing",
+          value: invoice && balance ? money(balance, invoice.currency) : dash,
+          note: commercial?.invoices.some((item) => item.design_change_id)
+            ? "Campaign invoice only, not new designs"
+            : undefined,
+        },
         {
           label: "Driver pay limit",
           value: commercial?.financial_authority
@@ -896,6 +911,7 @@ function paymentColumns({
         </span>
       ),
     },
+    { key: "for", header: "For", cell: (row) => row.paidFor || "—" },
     {
       key: "how",
       header: "How",

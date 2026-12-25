@@ -7,7 +7,7 @@ import type { components } from "@/lib/api/schema";
 import { isOutstandingInvoice } from "@/lib/billing/commercial-history";
 import { invoiceBalance } from "@/lib/billing/invoice-balance";
 import { formatVatRate } from "@/lib/billing/invoice-document";
-import { DESIGN_STEPS, isOpenDesignChange } from "@/lib/campaigns/design-change";
+import { isOpenDesignChange } from "@/lib/campaigns/design-change";
 import { CREATIVE_UPLOAD_PHASE_LABELS } from "@/lib/files/creative-upload";
 import { useCreativeUpload } from "@/lib/files/use-creative-upload";
 import { formatMoney } from "@/lib/format";
@@ -21,6 +21,22 @@ import {
 type Change = components["schemas"]["DesignChangeRead"];
 type Invoice = components["schemas"]["InvoiceRead"];
 type Design = { id: string; name: string };
+
+/** Where the request has got to while the campaign runs; "Closed" says how. */
+const STEP: Record<Exclude<Change["step"], "closed">, string> = {
+  in_review: "In review",
+  to_price: "Approved",
+  priced: "Price ready",
+  awaiting_payment: "Price accepted",
+  paid: "Paid",
+  changing_cars: "Cars are being changed",
+  finished: "Finished",
+};
+const CLOSED: Record<NonNullable<Change["closed_as"]>, string> = {
+  sent_back: "Sent back",
+  withdrawn: "Withdrawn",
+  closed_by_terrax: "Closed by Terrax Media",
+};
 
 /** A new design on a campaign whose cars are already being fitted, from asking to Finish. */
 export function DesignChange({
@@ -52,7 +68,13 @@ export function DesignChange({
       <h2 className="font-semibold">Change the design</h2>
       {change ? (
         <p className="mt-2 text-sm">
-          <span className="font-semibold">{DESIGN_STEPS[change.step].label}.</span>{" "}
+          {open && !running ? null : (
+            <>
+              <span className="font-semibold">
+                {change.step === "closed" ? CLOSED[change.closed_as!] : STEP[change.step]}.
+              </span>{" "}
+            </>
+          )}
           {nextStep(change, invoice, running)}
         </p>
       ) : null}
@@ -107,10 +129,14 @@ export function DesignChange({
 
 /** What happens next, true at every step whether or not the campaign still runs. */
 function nextStep(change: Change, invoice: Invoice | undefined, running: boolean): string {
-  if (change.step === "closed") return change.close_reason ?? "";
+  if (change.step === "closed")
+    return change.closed_as === "withdrawn"
+      ? "This new design won't be printed."
+      : (change.close_reason ?? "");
   if (change.step === "finished") return "Your new design has replaced the old one.";
   if (!running) {
-    if (change.step === "changing_cars") return "This campaign has ended.";
+    if (change.step === "changing_cars")
+      return "This campaign has ended, so no more cars will be changed to the new design.";
     return `This campaign has ended, so the new design won't be printed. ${
       invoice && isOutstandingInvoice(invoice)
         ? "Its invoice is still open. Contact Terrax Media before you pay it."
@@ -125,8 +151,7 @@ function nextStep(change: Change, invoice: Invoice | undefined, running: boolean
     case "priced":
       return "Read the price below, then accept it or withdraw your request.";
     case "awaiting_payment":
-      if (invoice?.status !== "issued")
-        return "You accepted the price. Terrax Media is preparing your invoice.";
+      if (invoice?.status !== "issued") return "Terrax Media is preparing your invoice.";
       return isOutstandingInvoice(invoice)
         ? "Printing starts after your full payment arrives."
         : "Nothing is owed for this design now. Contact Terrax Media if you have a question.";

@@ -334,9 +334,9 @@ it("marks a car getting a new design beside its own state, never instead of it",
   const [running, accepted] = within(screen.getByRole("table", { name: "Cars on this campaign" }))
     .getAllByRole("row")
     .slice(1);
-  expect(within(running!).getByText("New design")).toBeVisible();
+  expect(within(running!).getByText("Needs the new design")).toBeVisible();
   expect(within(running!).getByText("Not driving 7+ days")).toBeVisible();
-  expect(within(accepted!).getByText("New design")).toBeVisible();
+  expect(within(accepted!).getByText("Needs the new design")).toBeVisible();
   expect(
     within(accepted!).getByText("Its photos were not approved, waiting for new ones"),
   ).toBeVisible();

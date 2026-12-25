@@ -116,6 +116,11 @@ export const WORK_SOURCES: Record<string, WorkSource> = Object.fromEntries(
     source("quotes", "Quotations to send", `${PAYMENTS}?tab=quotations`),
     source("to_invoice", "Invoices to issue", `${PAYMENTS}?tab=invoices&show=to-issue`),
     source("to_fund", "Funding to approve", `${FUNDING}&show=to-fund`),
+    source(
+      "designs_not_printed",
+      "Paid designs not printed",
+      `${PAYMENTS}?tab=invoices&state=design_not_printed`,
+    ),
     source("refunds_due", "Refunds due", `${PAYMENTS}?tab=refunds`),
     source("budget_paused", "Paused by budget", `${FUNDING}&show=budget-paused`),
     source("changes_funding", "Changes waiting for funding", `${FUNDING}&show=changes-funding`),
@@ -151,6 +156,7 @@ const ADVERTISER_PAYMENT_SOURCES = [
   "quotes",
   "to_invoice",
   ...FUNDING_SOURCES,
+  "designs_not_printed",
   "refunds_due",
 ] as const;
 const INBOX_SOURCES = ["complaints", "disputes", "contacts", "enquiries"] as const;

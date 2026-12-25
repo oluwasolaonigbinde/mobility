@@ -43,7 +43,13 @@ it.each<Case>([
   ["to_price", null, "To price", /^Finance sends a price/, ["Close request"]],
   ["priced", null, "Priced", /^The advertiser has the price/, ["Close request"]],
   ["awaiting_payment", "not_credited", "Awaiting payment", /after the full payment/, []],
-  ["awaiting_payment", "money_held", "Awaiting payment", /^Nothing is owed, but money/, []],
+  [
+    "awaiting_payment",
+    "money_held",
+    "Awaiting payment",
+    "Money was received, but printing can't start yet. Finance can say what is still owed.",
+    [],
+  ],
   [
     "awaiting_payment",
     null,
@@ -51,7 +57,7 @@ it.each<Case>([
     "Nothing is owed. Close this request.",
     ["Close request"],
   ],
-  ["paid", "not_credited", "Paid", "Ready to print.", ["Start printing"]],
+  ["paid", "money_held", "Paid", "Ready to print.", ["Start printing"]],
 ])(
   "at %s (%s) says what it waits for and offers its steps",
   (step, block, label, wait, offered) => {
@@ -80,15 +86,43 @@ it("asks for the reason the advertiser will see before closing", () => {
   expect(dialog.getByText("The advertiser sees this.")).toBeVisible();
 });
 
-it("offers no printing once the campaign has ended, and says why", () => {
-  const ended = "This campaign has ended, so the new design can't be printed.";
-  const { unmount } = show({ step: "paid", close_block: "not_credited" }, { closed: true });
-  expect(screen.getByText(`${ended} Finance handles the money.`)).toBeVisible();
-  expect(buttons()).toEqual([]);
-  unmount();
-  show({ step: "priced" }, { closed: true });
-  expect(screen.getByText(ended)).toBeVisible();
-  expect(buttons()).toEqual(["Close request"]);
+it.each<[Change["step"], Change["close_block"], string, string[]]>([
+  [
+    "paid",
+    "money_held",
+    "Money was received for it, so this request stays open unless Finance returns the money.",
+    [],
+  ],
+  [
+    "awaiting_payment",
+    "not_credited",
+    "Close this request once Finance credits its price to zero.",
+    [],
+  ],
+  ["awaiting_payment", null, "Close this request.", ["Close request"]],
+  ["priced", null, "Close this request.", ["Close request"]],
+])(
+  "offers no printing once the campaign has ended at %s (%s), and says what comes next",
+  (step, block, next, offered) => {
+    show({ step, close_block: block }, { closed: true });
+    expect(
+      screen.getByText(`This campaign has ended, so the new design can't be printed. ${next}`),
+    ).toBeVisible();
+    expect(buttons()).toEqual(offered);
+  },
+);
+
+it("never says every car is changed when the campaign ended during printing", () => {
+  show(printed, { closed: true });
+  expect(screen.getByText("Printing started", { selector: ".staff-chip" })).toBeVisible();
+  expect(
+    screen.getByText(
+      "This campaign has ended, so no more cars change to the new design. Finish the change.",
+    ),
+  ).toBeVisible();
+  expect(document.body).not.toHaveTextContent(/Every car|Offers and cars/);
+  fireEvent.click(screen.getByRole("button", { name: "Finish change" }));
+  expect(screen.getByText("No current offer or job is left on the old design.")).toBeVisible();
 });
 
 it("offers nothing to other departments, or once it is over", () => {

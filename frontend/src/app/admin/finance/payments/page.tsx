@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { workspaceAccess } from "@/components/staff/workspace-access";
 import { ViewTabs } from "@/components/ui/tabs";
 import { readSourceCounts, sourceCount } from "@/lib/staff/counts";
-import { sumSources } from "@/lib/staff/workspaces";
+import { sumSources, WORK_SOURCES } from "@/lib/staff/workspaces";
 import { Funding } from "./funding";
 import { Invoices } from "./invoices";
 import { PAYMENT_TABS, type PaymentQuery, type PaymentTab } from "./query";
@@ -29,9 +29,11 @@ export default async function AdvertiserPaymentsPage({
   const counts = await readSourceCounts();
   const href = (id: PaymentTab) =>
     `/admin/finance/payments${id === "quotations" ? "" : `?tab=${id}`}`;
-  // Invoices with a count opens To issue, the view that lists exactly those rows.
-  const tabHref = (id: PaymentTab, count: number | undefined) =>
-    count && id === "invoices" ? `${href(id)}&show=to-issue` : href(id);
+  // Invoices with work waiting opens the view that lists it: To issue first.
+  const tabHref = ({ id, sources }: (typeof PAYMENT_TABS)[number]) => {
+    const waiting = id === "invoices" && sources.find((source) => sourceCount(counts, source));
+    return waiting ? WORK_SOURCES[waiting]!.href : href(id);
+  };
   const tabCount = (sources: readonly string[]) =>
     !sources.length
       ? undefined
@@ -47,7 +49,7 @@ export default async function AdvertiserPaymentsPage({
         fit
         label="Advertiser payments"
         items={PAYMENT_TABS.map((item) => ({
-          href: tabHref(item.id, tabCount(item.sources)),
+          href: tabHref(item),
           label: item.label,
           active: item.id === tab,
           count: tabCount(item.sources),

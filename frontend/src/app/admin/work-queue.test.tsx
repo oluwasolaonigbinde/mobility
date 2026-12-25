@@ -297,6 +297,32 @@ describe("work sources", () => {
     });
   });
 
+  it("lists the paid designs that won't be printed with the money received", async () => {
+    listing("/admin/invoices", [
+      {
+        id: "i1",
+        campaign_id: "c1",
+        campaign_name: "Wuse",
+        organization_name: "PalmPay",
+        issued_at: date,
+        paid_amount: "107.50",
+        currency: "NGN",
+      },
+    ]);
+    const designs = await read("designs_not_printed");
+    expect(queryFor("/admin/invoices")).toMatchObject({ state: "design_not_printed" });
+    expect(designs!.items[0]).toMatchObject({
+      at: date,
+      event: "Invoiced",
+      amount: { value: "107.50", currency: "NGN" },
+    });
+    expect(await designs!.items[0]!.describe()).toEqual({
+      name: "Wuse",
+      reason: "Paid design not printed · PalmPay",
+      href: "/admin/campaigns/c1?tab=money&invoice=i1",
+    });
+  });
+
   it("lists bank checks and budget pauses from their own filtered reads", async () => {
     // Drivers and fleets are one list, oldest first, as the server counts them.
     const older = "2026-08-30T00:00:00Z";

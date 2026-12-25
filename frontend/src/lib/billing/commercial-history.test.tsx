@@ -75,6 +75,16 @@ describe("CommercialHistory", () => {
     ).toBeInTheDocument();
     expect(screen.queryByText(/Paystack/)).not.toBeInTheDocument();
   });
+  it.each(["NGN", "USD"])("says a design won't be printed on an unpaid %s invoice", (currency) => {
+    const wontPrint = { ...invoice, currency, design_wont_print: true };
+    const { container, rerender } = render(<InvoicePayForm invoice={wontPrint} />);
+    expect(container).toHaveTextContent(
+      "This campaign has ended, so this design won't be printed. Contact Terrax Media before you pay.",
+    );
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+    rerender(<InvoicePayForm invoice={{ ...wontPrint, funded_amount: "96.75" }} />);
+    expect(container).toBeEmptyDOMElement();
+  });
   it("shows invoices, corrections and refunds as plain lines", () => {
     const { container } = render(
       <CommercialHistory

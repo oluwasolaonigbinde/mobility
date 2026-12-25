@@ -89,8 +89,8 @@ export function InvoicePayForm({
   invoice: Invoice;
   showNote?: boolean;
 }) {
-  if (!isOutstandingInvoice(invoice) || invoice.currency !== "NGN") return null;
   if (invoice.design_wont_print) return <DesignWontPrintNote invoice={invoice} />;
+  if (!isOutstandingInvoice(invoice) || invoice.currency !== "NGN") return null;
   if (!invoice.online_payment_available)
     return showNote ? (
       <p className="text-muted mt-2 text-sm">

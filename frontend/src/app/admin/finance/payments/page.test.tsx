@@ -289,7 +289,11 @@ describe("Advertiser payments", () => {
           observed_at: "2026-12-01T10:00:00Z",
           organization_id: "o1",
           organization_name: "Marula Foods",
-          campaigns: [{ id: "c1", name: "Marula Kitchens" }],
+          // One transfer for the campaign's own price and its new design.
+          campaigns: [
+            { id: "c1", name: "Marula Kitchens", design_change_id: null },
+            { id: "c1", name: "Marula Kitchens", design_change_id: "design" },
+          ],
           method: "manual_transfer",
           amount: "1000000.00",
           currency: "NGN",
@@ -315,10 +319,10 @@ describe("Advertiser payments", () => {
     expect(screen.getByRole("row", { name: /Bank transfer/ })).toHaveTextContent("Received");
     expect(screen.getByRole("row", { name: /Online/ })).toHaveTextContent("Reversed");
     // The campaign opens its Money tab with this payment marked at the top of Payments.
-    expect(screen.getByRole("link", { name: "Marula Kitchens" })).toHaveAttribute(
-      "href",
-      "/admin/campaigns/c1?tab=money&payment=r1#money-payments",
-    );
+    const [own, design] = screen.getAllByRole("link", { name: "Marula Kitchens" });
+    expect(own).toHaveAttribute("href", "/admin/campaigns/c1?tab=money&payment=r1#money-payments");
+    expect(own!.parentElement).toHaveTextContent(/^Marula Kitchens$/);
+    expect(design!.parentElement).toHaveTextContent(/^Marula Kitchens · New design$/);
     // Counted the day it arrived: no second date.
     expect(screen.queryByText(/Recorded/)).toBeNull();
     // Received is a plain list: no Show filter, no number on its tab.
@@ -360,13 +364,14 @@ describe("Advertiser payments", () => {
       to_fund: 3,
       budget_paused: 1,
       changes_funding: 2,
+      designs_not_printed: 1,
       refunds_due: 0,
     };
     await open();
     const tabs = within(screen.getByRole("navigation", { name: "Advertiser payments" }));
     expect(tabs.getAllByRole("link").map((link) => link.textContent)).toEqual([
       "Quotations",
-      "Invoices2",
+      "Invoices3",
       "Funding6",
       "Received",
       "Refunds",
@@ -383,6 +388,13 @@ describe("Advertiser payments", () => {
     expect(tabs.getByRole("link", { name: /Invoices/ })).toHaveAttribute(
       "href",
       "/admin/finance/payments?tab=invoices&show=to-issue",
+    );
+    document.body.innerHTML = "";
+    mocks.counts = { to_invoice: 0, designs_not_printed: 1 };
+    await open();
+    expect(screen.getByRole("link", { name: /Invoices/ })).toHaveAttribute(
+      "href",
+      "/admin/finance/payments?tab=invoices&state=design_not_printed",
     );
     // No count, no chip, and the tab opens its whole list.
     document.body.innerHTML = "";

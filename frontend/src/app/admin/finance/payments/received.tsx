@@ -9,7 +9,7 @@ import { getSessionToken } from "@/lib/auth/session";
 import { companyLine, moneyFigure, shortDay } from "@/lib/staff/format";
 import { NONE } from "@/lib/staff/none";
 import { offsetOf, oneOf, searchOf } from "@/lib/staff/query";
-import { paymentsHref, receiptState, type PaymentQuery } from "./query";
+import { chargedFor, paymentsHref, receiptState, type PaymentQuery } from "./query";
 
 const PAGE = 25;
 
@@ -122,10 +122,11 @@ export async function Received({ query }: { query: PaymentQuery }) {
                   row.campaigns.length ? (
                     <span className="grid">
                       {row.campaigns.map((campaign) => (
-                        <span key={campaign.id}>
+                        <span key={`${campaign.id}:${campaign.design_change_id}`}>
                           <Link href={paymentHref(campaign.id, row.id)} className="staff-link">
                             {campaign.name}
                           </Link>
+                          {campaign.design_change_id ? ` · ${chargedFor(campaign)}` : null}
                         </span>
                       ))}
                     </span>

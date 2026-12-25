@@ -2,7 +2,7 @@ import type { components } from "@/lib/api/schema";
 
 type DesignChange = components["schemas"]["DesignChangeRead"];
 
-/** Where a new design has got to, in the words staff and the advertiser both see. */
+/** Where a new design has got to, in staff words; true after the campaign ends too. */
 export const DESIGN_STEPS: Record<
   DesignChange["step"],
   { label: string; tone?: "gold" | "green" | "red" }
@@ -12,7 +12,7 @@ export const DESIGN_STEPS: Record<
   priced: { label: "Priced", tone: "gold" },
   awaiting_payment: { label: "Awaiting payment", tone: "gold" },
   paid: { label: "Paid", tone: "green" },
-  changing_cars: { label: "Cars are being changed", tone: "gold" },
+  changing_cars: { label: "Printing started", tone: "gold" },
   finished: { label: "Finished", tone: "green" },
   closed: { label: "Closed" },
 };

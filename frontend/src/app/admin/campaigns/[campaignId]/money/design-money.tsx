@@ -48,6 +48,7 @@ export function DesignMoney({
   const cancelled = campaign.status === "cancelled";
   const balance = invoice ? invoiceBalance(invoice) : undefined;
   const { quotation: price, commercial_terms_id: termsId } = change;
+  const closing = invoice && beforeClosing(change, invoice, Boolean(ended));
   return (
     <section className="staff-surface" aria-labelledby={id}>
       <SectionHead
@@ -123,6 +124,7 @@ export function DesignMoney({
         </Empty>
       )}
       {invoice ? <NotesTable invoice={invoice} /> : null}
+      {closing ? <p className="staff-note">{closing}</p> : null}
       {termsId && !invoice && !closed ? (
         <Empty>
           {cancelled
@@ -136,6 +138,20 @@ export function DesignMoney({
   );
 }
 
+/** What Finance does, in the order the server accepts it, before Operations can close. */
+function beforeClosing(change: Change, invoice: Invoice, ended: boolean): string | undefined {
+  if (change.printing_started_at || change.step === "closed") return undefined;
+  const credit =
+    Number(invoice.effective_obligation_amount) > 0 ? "add a credit note for the full price, " : "";
+  if (change.close_block === "money_held")
+    return `If the money for this design is returned to the advertiser: reverse the payment, ${credit}then Operations closes the request.`;
+  return ended && change.close_block === "not_credited"
+    ? "This design won't be printed. Add a credit note for the full price, then Operations closes the request."
+    : undefined;
+}
+
+const TOTAL = "The total for all cars, not per car. Enter 0 if it's free.";
+
 /** Printing, fitting and VAT, always paid in full first. */
 function DesignPriceDialog({ change, campaign }: { change: Change; campaign: Campaign }) {
   const latest = change.quotation;
@@ -148,7 +164,7 @@ function DesignPriceDialog({ change, campaign }: { change: Change; campaign: Cam
       label={latest ? "Revise price" : "Write price"}
       variant="secondary"
       title={`New design for ${campaign.name}`}
-      description="The advertiser pays this in full before printing starts."
+      description={`The advertiser pays this in full before printing starts. Offers and cars on the old design now: ${change.jobs_left}.`}
       confirmLabel="Send price"
       action={designPriceAction}
       hidden={{
@@ -165,10 +181,10 @@ function DesignPriceDialog({ change, campaign }: { change: Change; campaign: Cam
           defaultValue={latest?.quote_reference ?? `TX-${change.id.slice(0, 8).toUpperCase()}`}
         />
       </DialogField>
-      <DialogField label="Printing before VAT (₦)" hint="For every car. Enter 0 if it's free.">
+      <DialogField label="Printing before VAT (₦)" hint={TOTAL}>
         <input name="printing" inputMode="decimal" required defaultValue={amount("PRINTING")} />
       </DialogField>
-      <DialogField label="Fitting before VAT (₦)" hint="For every car. Enter 0 if it's free.">
+      <DialogField label="Fitting before VAT (₦)" hint={TOTAL}>
         <input name="fitting" inputMode="decimal" required defaultValue={amount("FITTING")} />
       </DialogField>
       <DialogField label="VAT (%)">

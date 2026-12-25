@@ -217,6 +217,7 @@ describe("AdvertiserBillingPage", () => {
           allocations: [
             allocation("a1", TERMS_ID, "150000.00"),
             allocation("a2", "00000000-0000-0000-0000-000000000099", "100000.00"),
+            allocation("a4", "design-terms", "7500.00"),
           ],
           events: [],
         },
@@ -227,7 +228,16 @@ describe("AdvertiserBillingPage", () => {
           events: [],
         },
       ],
-      [invoice({ payment_status: "paid", funded_amount: "250000.00" })],
+      [
+        invoice({ payment_status: "paid", funded_amount: "250000.00" }),
+        invoice({
+          id: "design",
+          payment_status: "paid",
+          funded_amount: "250000.00",
+          commercial_terms_id: "design-terms",
+          design_change_id: "design-1",
+        }),
+      ],
     );
 
     render(await AdvertiserBillingPage({}));
@@ -238,6 +248,9 @@ describe("AdvertiserBillingPage", () => {
     expect(within(payments).getByText("Reversed")).toBeInTheDocument();
     expect(
       within(payments).getByText("Paid towards: Lunch Routes · ₦150,000.00"),
+    ).toBeInTheDocument();
+    expect(
+      within(payments).getByText("Paid towards: Lunch Routes · New design · ₦7,500.00"),
     ).toBeInTheDocument();
     expect(
       within(payments).getByText("Paid towards: a campaign's accepted quotation · ₦100,000.00"),

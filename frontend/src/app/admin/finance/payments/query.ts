@@ -5,7 +5,7 @@ import { FUNDING_SOURCES } from "@/lib/staff/workspaces";
 /** Advertiser payments' tabs, each counting the sources it lists (Received is a plain list). */
 export const PAYMENT_TABS = [
   { id: "quotations", label: "Quotations", sources: ["quotes"] },
-  { id: "invoices", label: "Invoices", sources: ["to_invoice"] },
+  { id: "invoices", label: "Invoices", sources: ["to_invoice", "designs_not_printed"] },
   { id: "funding", label: "Funding", sources: FUNDING_SOURCES },
   { id: "received", label: "Received", sources: [] },
   { id: "refunds", label: "Refunds", sources: ["refunds_due"] },

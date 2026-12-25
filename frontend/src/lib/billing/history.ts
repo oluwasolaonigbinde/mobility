@@ -25,15 +25,15 @@ export function receiptsAllocatedToTerms(
 /**
  * A payment can be split across campaigns: each allocation puts part of it towards one
  * campaign's accepted terms (and so towards that campaign's invoice). Returns one line per
- * allocation, naming the campaign when it is known.
+ * allocation, naming what it paid for when that is known.
  */
 export function paidTowards(
   entry: BillingHistoryEntry,
-  campaignNameByTerms: ReadonlyMap<string, string>,
+  paidForByTerms: ReadonlyMap<string, string>,
 ) {
   return entry.allocations.map((allocation) => ({
     id: allocation.id,
-    campaign: campaignNameByTerms.get(allocation.commercial_terms_id),
+    paidFor: paidForByTerms.get(allocation.commercial_terms_id),
     amount: allocation.amount,
     currency: allocation.currency,
   }));

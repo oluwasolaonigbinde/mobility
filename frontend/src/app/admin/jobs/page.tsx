@@ -302,7 +302,8 @@ export default async function JobsPage({
                       <>
                         <Chip tone={state.tone}>{state.chip}</Chip>
                         {state.line ? <span className="staff-sub">{state.line}</span> : null}
-                        <NewDesignMark fitting={job.fitting} />
+                        {/* A first wrap's own line already names the design to fit. */}
+                        {job.fitting?.fit_by ? null : <NewDesignMark fitting={job.fitting} />}
                       </>
                     );
                   },

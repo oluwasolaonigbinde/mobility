@@ -278,7 +278,7 @@ describe("a new design", () => {
     ],
     [
       "DESIGN_CHANGE_MONEY_HELD",
-      "Money was received for this design. Ask Finance to return it first.",
+      "Money received for this design is still held, so this request can't be closed. Ask Finance.",
     ],
   ])("says what to do next on %s", async (code, error) => {
     mocks.post.mockRejectedValueOnce(new ApiError(409, { code, message: "x" }));

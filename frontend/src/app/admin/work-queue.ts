@@ -482,6 +482,23 @@ export const sources: Source[] = [
         `/admin/campaigns/${r.campaign_id}?tab=money`,
       ),
   ),
+  source(
+    "designs_not_printed",
+    (api, limit, offset) =>
+      api.GET("/api/v1/admin/invoices", {
+        params: { query: { state: "design_not_printed", limit, offset } },
+      }),
+    (r) =>
+      task(
+        `design_not_printed:${r.id}`,
+        r.issued_at,
+        "Invoiced",
+        r.campaign_name,
+        forCompany("Paid design not printed", r.campaign_name, r.organization_name),
+        `/admin/campaigns/${r.campaign_id}?tab=money&invoice=${r.id}`,
+        { value: r.paid_amount, currency: r.currency },
+      ),
+  ),
   ...(
     [
       ["to_invoice", "Invoice to issue"],

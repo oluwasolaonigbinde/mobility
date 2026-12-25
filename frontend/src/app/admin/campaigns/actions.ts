@@ -46,7 +46,8 @@ const REFUSALS: Record<string, string> = {
     "Printing has started, so this request can't be closed. Finish it once every car is changed.",
   DESIGN_CHANGE_STILL_OWED:
     "The advertiser still owes this price. Ask Finance to credit it to zero first.",
-  DESIGN_CHANGE_MONEY_HELD: "Money was received for this design. Ask Finance to return it first.",
+  DESIGN_CHANGE_MONEY_HELD:
+    "Money received for this design is still held, so this request can't be closed. Ask Finance.",
 };
 
 /** Fields the person types; any other bad value is a stale page. */

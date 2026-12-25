@@ -132,6 +132,21 @@ describe("Finance Dashboard", () => {
             1,
           )
         : page([]);
+    replies["/admin/invoices"] = () =>
+      page(
+        [
+          {
+            id: "i1",
+            campaign_id: "c3",
+            campaign_name: "Eko",
+            organization_name: "Eko Rides",
+            issued_at: day(4),
+            paid_amount: "107.50",
+            currency: "NGN",
+          },
+        ],
+        1,
+      );
     replies["/quote-requests/open"] = () =>
       page(
         [
@@ -162,6 +177,7 @@ describe("Finance Dashboard", () => {
       ["Failed payments", "2", shortDay(day(1))],
       ["To pay", "12", shortDay(day(9))],
       ["Quotations to send", "2", shortDay(day(5))],
+      ["Paid designs not printed", "1", shortDay(day(4))],
       ["Refunds due", "1", shortDay(day(3))],
     ]);
     // Each kind opens the tab that lists exactly it.
@@ -169,6 +185,7 @@ describe("Finance Dashboard", () => {
       ["Failed payments", "/admin/finance/payouts?tab=problems"],
       ["To pay", "/admin/finance/payouts?tab=to-pay"],
       ["Quotations to send", "/admin/finance/payments?tab=quotations"],
+      ["Paid designs not printed", "/admin/finance/payments?tab=invoices&state=design_not_printed"],
       ["Refunds due", "/admin/finance/payments?tab=refunds"],
     ])
       expect(waiting.getByRole("link", { name })).toHaveAttribute("href", href);

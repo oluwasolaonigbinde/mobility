@@ -22,17 +22,25 @@ const WAITS: Record<Change["step"], string | undefined> = {
 
 function waitsFor(change: Change, closed: boolean): string | undefined {
   const { step, close_block: block } = change;
-  if (step === "changing_cars")
+  if (!isOpenDesignChange(change)) return undefined;
+  if (step === "changing_cars") {
+    if (closed)
+      return "This campaign has ended, so no more cars change to the new design. Finish the change.";
     return change.jobs_left
       ? "Contact each driver to fit the new design. Finish once no offer or car is on the old one."
       : "Every car is changed. Finish the change so the advertiser can ask for another.";
+  }
+  if (closed)
+    return `This campaign has ended, so the new design can't be printed. ${
+      block === "money_held"
+        ? "Money was received for it, so this request stays open unless Finance returns the money."
+        : block === "not_credited"
+          ? "Close this request once Finance credits its price to zero."
+          : "Close this request."
+    }`;
   if (step === "awaiting_payment" && !block) return "Nothing is owed. Close this request.";
   if (step === "awaiting_payment" && block === "money_held")
-    return "Nothing is owed, but money was received. Close this request once Finance returns it.";
-  if (closed && isOpenDesignChange(change))
-    return `This campaign has ended, so the new design can't be printed.${
-      block ? " Finance handles the money." : ""
-    }`;
+    return "Money was received, but printing can't start yet. Finance can say what is still owed.";
   return WAITS[step];
 }
 
@@ -70,7 +78,7 @@ export function DesignChangePanel({
           ...(printing
             ? [{ label: "Printing started", value: shortDay(change.printing_started_at) }]
             : []),
-          ...(step === "changing_cars"
+          ...(step === "changing_cars" && !closed
             ? [
                 {
                   label: "Offers and cars on the old design",
@@ -122,7 +130,7 @@ export function DesignChangePanel({
             <ActionDialog
               label="Finish change"
               title="Finish this design change?"
-              description="No offer or car is on the old design any more."
+              description="No current offer or job is left on the old design."
               confirmLabel="Finish change"
               action={finishDesignChangeAction}
               hidden={hidden}

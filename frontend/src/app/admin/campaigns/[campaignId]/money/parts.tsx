@@ -12,6 +12,7 @@ import { watCalendarDate } from "@/lib/billing/invoice-document";
 import { vatRateToPercentage } from "@/lib/billing/vat-percentage";
 import { formatMoney } from "@/lib/format";
 import { moneyFigure, shortDay } from "@/lib/staff/format";
+import { chargedFor } from "../../../finance/payments/query";
 import { invoiceCorrectionAction, issueInvoiceAction, recordPaymentAction } from "./actions";
 
 type Invoice = components["schemas"]["InvoiceRead"];
@@ -131,6 +132,7 @@ export function RecordPayment({
       label="Record payment"
       variant={variant}
       title="Record payment"
+      description={`For invoice ${invoice.invoice_number}: ${chargedFor(invoice).toLowerCase()}.`}
       confirmLabel="Record"
       action={recordPaymentAction}
       hidden={{

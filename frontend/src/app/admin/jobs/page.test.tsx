@@ -229,17 +229,20 @@ it("marks a car getting a new design beside its own state, never instead of it",
         campaign: { id: "c1", name: "Cedar Bay", status: "paused" },
         fitting,
       },
+      { ...blocked, id: "f", fitting: { ...fitting, fit_by: "2026-12-28T13:05:00Z" } },
     ],
-    total: 5,
+    total: 6,
   };
   await page();
   const states = rows().map((row) => cells(row)[3]!.textContent);
   expect(states).toEqual([
-    "RunningSince Fri 20 NovNew design",
-    "Not drivingLast drove 9 days agoNew designIts photos were not approved, waiting for new ones",
-    "AcceptedDriver's login not activeNew design",
-    "AcceptedPhotos approved Wed 2 DecNew design",
-    "Campaign pausedSince Fri 20 NovNew design",
+    "RunningSince Fri 20 NovNeeds the new design",
+    "Not drivingLast drove 9 days agoNeeds the new designIts photos were not approved, waiting for new ones",
+    "AcceptedDriver's login not activeNeeds the new design",
+    "AcceptedPhotos approved Wed 2 DecNeeds the new design",
+    "Campaign pausedSince Fri 20 NovNeeds the new design",
+    // The first wrap: its own line names the design to fit.
+    "To fitFit the new design by Mon 28 Dec, 14:05",
   ]);
   expect(within(rows()[3]!).getByRole("button", { name: "Start job" })).toBeVisible();
 });

@@ -929,6 +929,35 @@ describe("the advert on the car", () => {
     await waitFor(() => expect(artwork.mock.calls.map((call) => call[2])).toEqual(["old", "new"]));
   });
 
+  it("says which design goes on a car without a wrap", async () => {
+    mockJobs([
+      job({
+        status: "offered",
+        car_design: { id: "old", creative_type: "image" },
+        new_design: { id: "new", creative_type: "image" },
+      }),
+    ]);
+    await renderJobs();
+    expect(
+      await screen.findByText("The new design will go on your car", { includeHiddenElements: true }),
+    ).toBeTruthy();
+    await waitFor(() => expect(artwork.mock.calls.map((call) => call[2])).toEqual(["new", "old"]));
+  });
+
+  it("tells a driver whose new photos were refused that they can still drive", async () => {
+    const running = job({ status: "active" });
+    mockJobs([running], {
+      history: [{ status: "approved" }, { status: "rejected" }],
+      active: { assignment: running, photo_status: "ready" } as never,
+    });
+    await renderJobs();
+    expect(
+      await screen.findByText(
+        "Your photos weren’t approved. Send clear new photos of the advert on your car. You can still drive and earn. Start your trip on the Home tab.",
+      ),
+    ).toBeTruthy();
+  });
+
   it("says the preview is unavailable when the artwork can't be fetched", async () => {
     mockJobs([withArtwork("image")]);
     await renderJobs();

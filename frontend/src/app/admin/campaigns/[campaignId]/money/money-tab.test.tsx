@@ -123,6 +123,7 @@ const receipt = (over: Record<string, unknown> = {}) => ({
   amount: "1000000.00",
   currency: "NGN",
   status: "received",
+  campaigns: [{ id: CAMPAIGN, name: "Marula Kitchens", design_change_id: null }],
   ...over,
 });
 const revision = (over: Record<string, unknown> = {}) => ({
@@ -363,6 +364,9 @@ describe("Money tab: a new design's own money", () => {
     quote_request_id: "qr-2",
     quotation: null,
     commercial_terms_id: null,
+    printing_started_at: null,
+    close_block: null,
+    jobs_left: 12,
     ...over,
   });
   const price = {
@@ -408,6 +412,14 @@ describe("Money tab: a new design's own money", () => {
     expect(dialog.getByLabelText("Quote reference")).toHaveValue("TX-5C8E2C55");
     expect(dialog.getByLabelText(/^Printing before VAT/)).toHaveValue("");
     expect(dialog.getByLabelText("VAT (%)")).toHaveValue("7.5");
+    expect(
+      dialog.getAllByText("The total for all cars, not per car. Enter 0 if it's free."),
+    ).toHaveLength(2);
+    expect(
+      dialog.getByText(
+        "The advertiser pays this in full before printing starts. Offers and cars on the old design now: 12.",
+      ),
+    ).toBeVisible();
   });
 
   it("revises a sent price with what it charged, free parts as 0", async () => {
@@ -442,12 +454,99 @@ describe("Money tab: a new design's own money", () => {
     expect(section("Invoice").queryByText("TXM-2026-000011")).toBeNull();
     fireEvent.click(section("New design").getByRole("button", { name: "Record payment" }));
     const pay = within(screen.getByRole("dialog", { name: "Record payment" }));
+    expect(pay.getByText("For invoice TXM-2026-000011: new design.")).toBeVisible();
     for (const label of ["Payer name", "Bank reference", "Receipt or bank advice number"])
       fireEvent.change(pay.getByLabelText(label), { target: { value: "x" } });
     fireEvent.click(pay.getByRole("button", { name: "Record" }));
     await vi.waitFor(() => expect(recordPaymentAction).toHaveBeenCalledOnce());
     const sent = Object.fromEntries(vi.mocked(recordPaymentAction).mock.calls[0]![0]);
     expect(sent).toMatchObject({ commercial_terms_id: "terms-2", balance: "64500.00" });
+  });
+
+  it.each<[string, Record<string, unknown>, string, string | null]>([
+    [
+      "money is held",
+      { close_block: "money_held", step: "paid" },
+      "64500.00",
+      "If the money for this design is returned to the advertiser: reverse the payment, add a credit note for the full price, then Operations closes the request.",
+    ],
+    [
+      "money is held for a price credited to zero",
+      { close_block: "money_held" },
+      "0.00",
+      "If the money for this design is returned to the advertiser: reverse the payment, then Operations closes the request.",
+    ],
+    [
+      "its price is still owed",
+      { close_block: "not_credited" },
+      "64500.00",
+      "This design won't be printed. Add a credit note for the full price, then Operations closes the request.",
+    ],
+    ["nothing is owed or held", {}, "0.00", null],
+    [
+      "it was printed",
+      { close_block: "money_held", printing_started_at: "2026-12-20T09:00:00Z" },
+      "64500.00",
+      null,
+    ],
+  ])(
+    "says in what order a request on an ended campaign can close when %s",
+    async (_when, over, effective_obligation_amount, words) => {
+      await show(
+        { step: "awaiting_payment", quotation: price, commercial_terms_id: "terms-2", ...over },
+        {
+          campaignOver: { status: "finished" },
+          commercialOver: { invoices: [designInvoice({ effective_obligation_amount })] },
+        },
+      );
+      const design = section("New design");
+      if (words) expect(design.getByText(words)).toBeVisible();
+      else expect(design.queryByText(/closes the request/)).toBeNull();
+    },
+  );
+
+  it("asks for no credit note while a running campaign's design waits for its payment", async () => {
+    await show(
+      {
+        step: "awaiting_payment",
+        quotation: price,
+        commercial_terms_id: "terms-2",
+        close_block: "not_credited",
+      },
+      { commercialOver: { invoices: [designInvoice()] } },
+    );
+    expect(section("New design").queryByText(/closes the request/)).toBeNull();
+  });
+
+  it("says which bill each payment paid, and that Owing on top leaves new designs out", async () => {
+    const design_change_id = change().id;
+    replies["/receipts"] = () => ({
+      items: [
+        receipt(),
+        receipt({
+          id: "rc-2",
+          campaigns: [
+            { id: "another", name: "Other", design_change_id: null },
+            { id: CAMPAIGN, name: "Marula Kitchens", design_change_id },
+          ],
+        }),
+      ],
+      total: 2,
+    });
+    const note = "Campaign invoice only, not new designs";
+    await show(
+      {},
+      { commercialOver: { revisions: [quote], terms, invoices: [invoice(), designInvoice()] } },
+    );
+    const cells = section("Payments")
+      .getAllByRole("row")
+      .slice(1)
+      .map((row) => within(row).getAllByRole("cell")[1]!.textContent);
+    expect(cells).toEqual(["Campaign", "New design"]);
+    expect(screen.getByText(note)).toBeVisible();
+    cleanup();
+    await open({ commercialOver: { revisions: [quote], terms, invoices: [invoice()] } });
+    expect(screen.queryByText(note)).toBeNull();
   });
 
   it("offers no invoice for a design on a cancelled campaign, and says why", async () => {
