@@ -27,6 +27,7 @@ const KINDS = [
   "to_fund",
   "changes_funding",
   "budget_paused",
+  "designs_not_printed",
   "refunds_due",
 ];
 

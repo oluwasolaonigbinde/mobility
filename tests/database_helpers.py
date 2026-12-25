@@ -121,6 +121,20 @@ async def execute_sql(migration_url: str, statement: str | tuple[str, ...]) -> N
         await engine.dispose()
 
 
+def give_jobs_a_design(migration_url: str) -> None:
+    """Migration 0136 needs the design of every job; rows seeded before it have none."""
+    asyncio.run(
+        execute_sql(
+            migration_url,
+            (
+                "SET LOCAL session_replication_role = replica",
+                "UPDATE campaign_assignments SET offer_terms_sha256 = repeat('a', 64), offer_terms"
+                " = json_build_object('creative', json_build_object('id', gen_random_uuid()))",
+            ),
+        )
+    )
+
+
 def flatten_alembic_diffs(diffs: list) -> list[tuple]:
     flattened: list[tuple] = []
     for diff in diffs:
@@ -414,6 +428,7 @@ def seed_ping_graph(migration_url: str, *, future_straddling_at: datetime | None
         vehicle_id=vehicle.id,
         assigned_by_user_id=admin.id,
     )
+    give_jobs_a_design(migration_url)
     # Raw SQL: this seed runs on the current baseline, before the 0016 seal columns
     # exist — the current ORM model would INSERT columns the old schema lacks.
     trip_id = uuid4()

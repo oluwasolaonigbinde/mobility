@@ -731,7 +731,8 @@ async def _lock_campaign_artwork(
     }:
         raise AppError(
             "CAMPAIGN_ARTWORK_LOCKED",
-            "This campaign's artwork is locked. Ask Terrax to change it.",
+            "This campaign's artwork is locked. Once production has started, "
+            "ask for a new design instead",
             status_code=status.HTTP_409_CONFLICT,
         )
     return campaign
@@ -1294,9 +1295,11 @@ async def decide_creative_review(  # noqa: C901
     if creative.status != CreativeStatus.PENDING_REVIEW.value:
         raise creative_review_state_conflict(creative.status, target_status.value)
     ensure_campaign_open_for_review(campaign, now=reviewed_at or datetime.now(UTC))
-    from app.services.design_changes import design_change_for_review, record_design_review
+    from app.services.design_changes import record_design_review
 
-    design_change = await design_change_for_review(session, creative.id)
+    design_change = await session.scalar(
+        select(CampaignDesignChange).where(CampaignDesignChange.creative_id == creative.id)
+    )
     if (
         target_status is CreativeStatus.APPROVED
         and design_change is None

@@ -420,7 +420,7 @@ async def review_installation_evidence(  # noqa: C901
     if approve and not (await job_designs(session, assignment.id)).allow(submission.creative_id):
         raise _error(
             "INSTALLATION_EVIDENCE_DESIGN_INVALID",
-            "This car has a newer design now, so these photos can't be approved",
+            "This car has a newer design now, so these photos can't be approved. Send them back",
             status.HTTP_409_CONFLICT,
         )
     photos = await list_photos(session, submission.id)

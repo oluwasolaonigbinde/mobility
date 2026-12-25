@@ -14,9 +14,9 @@ export const continueDriverApplication = (api: ApiClient, applicationAccessToken
     body: { application_access_token: applicationAccessToken },
   });
 
-export const readDriverJobArtwork = (api: ApiClient, assignmentId: string) =>
+export const readDriverJobArtwork = (api: ApiClient, assignmentId: string, creativeId: string) =>
   api.POST("/api/v1/driver/campaign-assignments/{assignment_id}/artwork/download", {
-    params: { path: { assignment_id: assignmentId } },
+    params: { path: { assignment_id: assignmentId }, query: { creative_id: creativeId } },
   });
 
 export const askTerraxToCancelCampaign = (

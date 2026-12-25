@@ -92,7 +92,7 @@ async def _refuse_closed_design_change(
     ):
         raise AppError(
             "DESIGN_CHANGE_CLOSED",
-            "This request for a new design was closed",
+            "This request for a new design was closed. A new design needs a new request",
             status_code=status.HTTP_409_CONFLICT,
         )
 
@@ -358,7 +358,11 @@ async def record_quotation_revision(
         await create_advertiser_business_notifications(
             session,
             advertiser_organization_id=campaign.organization_id,
-            type_key=NotificationType.QUOTATION_READY,
+            type_key=(
+                NotificationType.DESIGN_PRICE_READY
+                if quote_request.design_change_id
+                else NotificationType.QUOTATION_READY
+            ),
             event_key=f"quotation:revision:v1:{revision.id}",
             payload={
                 "campaign_id": str(campaign.id),

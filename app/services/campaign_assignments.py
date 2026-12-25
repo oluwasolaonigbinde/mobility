@@ -1984,6 +1984,9 @@ async def accept_driver_assignment(  # noqa: C901
     await carry_on_accepted_job(
         session, job=assignment, campaign=campaign, actor_user_id=user_id, now=now
     )
+    from app.services.design_changes import tell_driver_of_new_design
+
+    await tell_driver_of_new_design(session, assignment)
     await session.refresh(assignment)
     return assignment
 

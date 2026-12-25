@@ -314,6 +314,8 @@ class InvoiceRead(ORMRead):
     # The staff state the Invoices list shows for this invoice (finance_reads.invoice_state).
     state: str = "owing"
     online_payment_available: bool = False
+    # The campaign ended before this new design was printed, so it can't be paid online.
+    design_wont_print: bool = False
     corrections: list[InvoiceCorrectionRead] = Field(default_factory=list)
     created_at: datetime
     issued_at: datetime | None
@@ -424,8 +426,11 @@ class InvoiceListPage(BaseModel):
 
 
 class ReceiptCampaignRef(BaseModel):
+    """What a payment went towards: a campaign's own price, or one of its new designs."""
+
     id: UUID
     name: str
+    design_change_id: UUID | None = Field(description="The new design it paid for, if any")
 
 
 class ReceiptListRow(BaseModel):

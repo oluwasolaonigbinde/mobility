@@ -132,6 +132,8 @@ const job = (patch: Record<string, unknown> = {}) => ({
   status: "accepted",
   offered_at: "2026-09-01T09:00:00Z",
   offer_terms: null,
+  car_design: null,
+  new_design: null,
   campaign: { name: "Abuja launch" },
   vehicle: { plate_number: "ABC-123", vehicle_type: "sedan" },
   ...patch,
@@ -582,12 +584,16 @@ describe("job actions (web assignment-actions.test.tsx)", () => {
       ends_at: "2027-02-28T17:00:00Z",
       stopped: false,
       stop_option: { stops_at: null, until: "2027-01-15T08:00:00Z" },
+      car_design: { id: "old", creative_type: "image" },
+      new_design: { id: "new", creative_type: "image" },
     });
     mockJobs([carried]);
     api.POST.mockRejectedValue(new ApiError(409, { code: "JOB_STOP_NOT_AVAILABLE", message: "internal" }));
     await renderJobs();
     await fireEvent.press(await screen.findByRole("button", { name: "Stop now" }));
     expect(screen.queryByRole("button", { name: "Job options" })).toBeNull();
+    // A new design under way shows on the same card.
+    expect(screen.getAllByText("The new design", { includeHiddenElements: true })).toHaveLength(2);
     await fireEvent.press(screen.getAllByRole("button", { name: "Stop now" }).at(-1)!);
     expect(await screen.findByRole("alert")).toHaveTextContent(
       escape("This job can't be stopped early now. Contact Terrax Media if you need help."),
@@ -644,6 +650,7 @@ describe("installation photos (web installation-evidence-actions.test.tsx)", () 
         { view: "front", stored_file_id: "front-file" },
         { view: "close_up", stored_file_id: "close-file" },
       ],
+      undefined,
       { deviceId: expect.stringMatching(/^00000000-/), randomUUID: expect.any(Function) },
     );
     // Sent: the phone's copies are deleted and the page reloads.
@@ -654,6 +661,73 @@ describe("installation photos (web installation-evidence-actions.test.tsx)", () 
     expect(fs.emptyFolder).toHaveBeenCalledWith("photos");
     expect(trackedTempFiles()).toEqual([]);
     await waitFor(() => expect(api.GET.mock.calls.filter(([path]) => path === LIST)).toHaveLength(2));
+  });
+
+  it("asks which design is in the photos, with no answer chosen, and sends the answer", async () => {
+    mockJobs(
+      [
+        job({
+          status: "active",
+          car_design: { id: "old", creative_type: "image" },
+          new_design: { id: "new", creative_type: "image" },
+        }),
+      ],
+      { views: ["front"], history: [{ status: "approved" }] },
+    );
+    upload.mockResolvedValue("front-file");
+    await renderJobs();
+    await screen.findByText("Which design is on your car in these photos?");
+    for (const name of ["The old design", "The new design"])
+      expect(screen.getByRole("radio", { name })).not.toBeChecked();
+    await chooseAll(["front"]);
+    await fireEvent.press(screen.getByRole("button", { name: "Send installation photos" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      escape("Choose which design is on your car in these photos."),
+    );
+    expect(upload).not.toHaveBeenCalled();
+
+    await fireEvent.press(screen.getByRole("radio", { name: "The new design" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Send installation photos" }));
+    expect(await screen.findByText("✓ Photos sent to Terrax Media for review.")).toBeTruthy();
+    expect(submit.mock.calls[0]![3]).toBe("new");
+    expect(screen.queryByText("Uploaded")).toBeNull();
+  });
+
+  it("drops an answer whose question went away before the photos were sent", async () => {
+    const design = (id: string) => ({ id, creative_type: "image" });
+    const running = { status: "active", car_design: design("old") };
+    const history = { views: ["front"], history: [{ status: "expired" }] };
+    mockJobs([job({ ...running, new_design: design("new") })], history);
+    upload.mockResolvedValue("front-file");
+    await renderJobs();
+    await fireEvent.press(await screen.findByRole("radio", { name: "The old design" }));
+    await chooseAll(["front"]);
+    submit.mockRejectedValueOnce(new Error("Photos could not be sent."));
+    await fireEvent.press(screen.getByRole("button", { name: "Send installation photos" }));
+    await screen.findByText("Photos could not be sent.");
+
+    mockJobs([job({ ...running, new_design: null })], history);
+    const [page] = screen.container.queryAll((node) => Boolean(node.props.refreshControl));
+    await act(async () => page!.props.refreshControl.props.onRefresh());
+    await waitFor(() => expect(screen.queryByRole("radio")).toBeNull());
+    await fireEvent.press(screen.getByRole("button", { name: "Send installation photos" }));
+    await waitFor(() => expect(submit).toHaveBeenCalledTimes(2));
+    expect(submit.mock.calls.map((call) => call[3])).toEqual(["old", undefined]);
+  });
+
+  it("still sends the driver to Home while photos of the new design are checked", async () => {
+    const running = job({ status: "active" });
+    mockJobs([running], {
+      history: [{ status: "approved" }, { status: "pending_review" }],
+      active: { assignment: running, photo_status: "ready" } as never,
+    });
+    await renderJobs();
+    expect(
+      await screen.findByText(
+        "Terrax Media is checking your photos. You can still drive and earn. Start your trip on the Home tab.",
+      ),
+    ).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Go to the Home tab →" })).toBeTruthy();
   });
 
   it("asks for new photos when the approved ones have expired", async () => {
@@ -852,11 +926,11 @@ describe("installation photos (web installation-evidence-actions.test.tsx)", () 
 });
 
 describe("the advert on the car", () => {
-  const withArtwork = (mime: string, status = "accepted") =>
-    job({ status, offer_terms: { creative: { content_identity: { mime_type: mime } } } });
+  const withArtwork = (creative_type: "image" | "pdf", status = "accepted") =>
+    job({ status, car_design: { id: "design", creative_type } });
 
   it("shows the job's image artwork from a temporary file, deleted when the card goes away", async () => {
-    mockJobs([withArtwork("image/png")]);
+    mockJobs([withArtwork("image")]);
     artwork.mockResolvedValue({ mime: "image/png", bytes: new Uint8Array([1]) });
     (writeArtworkFile as jest.Mock).mockImplementation(() => {
       trackTempFile("file:///cache/cardvert-artwork/job.png", "artwork");
@@ -869,20 +943,63 @@ describe("the advert on the car", () => {
         uri: "file:///cache/cardvert-artwork/job.png",
       }),
     );
-    expect(artwork).toHaveBeenCalledWith(api, ASSIGNMENT_ID, expect.any(Function));
+    expect(artwork).toHaveBeenCalledWith(api, ASSIGNMENT_ID, "design", expect.any(Function));
     await view.unmount();
     expect(fs.deleteFile).toHaveBeenCalledWith("file:///cache/cardvert-artwork/job.png");
   });
 
+  it("shows the old and the new design while one replaces the other", async () => {
+    mockJobs([
+      job({
+        car_design: { id: "old", creative_type: "image" },
+        new_design: { id: "new", creative_type: "image" },
+      }),
+    ]);
+    await renderJobs();
+    // Above its picture, and as an answer to which design the photos show.
+    expect(await screen.findAllByText("The old design", { includeHiddenElements: true })).toHaveLength(2);
+    expect(screen.queryByText("The advert on your car")).toBeNull();
+    await waitFor(() => expect(artwork.mock.calls.map((call) => call[2])).toEqual(["old", "new"]));
+  });
+
+  it("says which design goes on a car without a wrap", async () => {
+    mockJobs([
+      job({
+        status: "offered",
+        car_design: { id: "old", creative_type: "image" },
+        new_design: { id: "new", creative_type: "image" },
+      }),
+    ]);
+    await renderJobs();
+    expect(
+      await screen.findByText("The new design will go on your car", { includeHiddenElements: true }),
+    ).toBeTruthy();
+    await waitFor(() => expect(artwork.mock.calls.map((call) => call[2])).toEqual(["new", "old"]));
+  });
+
+  it("tells a driver whose new photos were refused that they can still drive", async () => {
+    const running = job({ status: "active" });
+    mockJobs([running], {
+      history: [{ status: "approved" }, { status: "rejected" }],
+      active: { assignment: running, photo_status: "ready" } as never,
+    });
+    await renderJobs();
+    expect(
+      await screen.findByText(
+        "Your photos weren’t approved. Send clear new photos of the advert on your car. You can still drive and earn. Start your trip on the Home tab.",
+      ),
+    ).toBeTruthy();
+  });
+
   it("says the preview is unavailable when the artwork can't be fetched", async () => {
-    mockJobs([withArtwork("image/png")]);
+    mockJobs([withArtwork("image")]);
     await renderJobs();
     expect(await screen.findByText("Artwork preview unavailable")).toBeTruthy();
     expect(screen.getByLabelText("Artwork preview unavailable")).toBeTruthy();
   });
 
   it("opens a PDF advert in the phone's viewer only when asked", async () => {
-    mockJobs([withArtwork("application/pdf")]);
+    mockJobs([withArtwork("pdf")]);
     artwork.mockResolvedValue({ mime: "application/pdf", bytes: new Uint8Array([1]) });
     (writeArtworkFile as jest.Mock).mockReturnValue("file:///cache/cardvert-artwork/job.pdf");
     await renderJobs();
@@ -905,7 +1022,7 @@ describe("the advert on the car", () => {
         changes.push(handler as (state: AppStateStatus) => void);
         return { remove };
       });
-      mockJobs([withArtwork("application/pdf")]);
+      mockJobs([withArtwork("pdf")]);
       artwork.mockResolvedValue({ mime: "application/pdf", bytes: new Uint8Array([1]) });
       (writeArtworkFile as jest.Mock).mockImplementation(() => {
         trackTempFile("file:///cache/cardvert-artwork/job.pdf", "artwork");
@@ -941,7 +1058,7 @@ describe("the advert on the car", () => {
   });
 
   it("says so when the PDF can't be opened", async () => {
-    mockJobs([withArtwork("application/pdf")]);
+    mockJobs([withArtwork("pdf")]);
     await renderJobs();
     await fireEvent.press(await screen.findByRole("link", { name: "Open this job’s advert" }));
     expect(await screen.findByRole("alert")).toHaveTextContent(escape(APP_COPY.documentOpenFailed));
@@ -949,7 +1066,7 @@ describe("the advert on the car", () => {
   });
 
   it("fetches no artwork for past jobs and shows the illustration label", async () => {
-    mockJobs([withArtwork("image/png", "finished")]);
+    mockJobs([withArtwork("image", "finished")]);
     await renderJobs();
     await screen.findByText("Abuja launch");
     // Past jobs are collapsed rows with no advert block at all.

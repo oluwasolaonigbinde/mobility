@@ -5,7 +5,7 @@ from datetime import date
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette import status
 
@@ -13,6 +13,7 @@ from app.core.errors import AppError
 from app.core.staff_access import Capability, StaffDepartment
 from app.models.campaign import Campaign
 from app.models.campaign_assignment import CampaignAssignment
+from app.models.campaign_cancellation import CampaignCancellation
 from app.models.driver import DriverProfile
 from app.models.driver_painting import DriverPainting
 from app.models.notification import Notification, NotificationType
@@ -45,9 +46,15 @@ class PaintingProgress:
 
 
 def _completed_campaigns() -> Any:
-    """(driver, completed campaigns): different campaigns not cancelled, on which the
-    driver has a job that started, was not cancelled and has ended, with the campaign or
-    on its own earlier date. Carrying a job on delays the credit."""
+    """(driver, completed campaigns): different campaigns on which the driver has a job
+    that started, was not cancelled and has ended, with the campaign or on its own earlier
+    date. A cancelled campaign counts only for a job that had already ended by then."""
+    cancelled_at = (
+        select(CampaignCancellation.cutoff_at)
+        .where(CampaignCancellation.campaign_id == Campaign.id)
+        .correlate(Campaign)
+        .scalar_subquery()
+    )
     return (
         select(
             CampaignAssignment.driver_profile_id,
@@ -57,7 +64,7 @@ def _completed_campaigns() -> Any:
         .where(
             CampaignAssignment.activated_at.is_not(None),
             CampaignAssignment.cancelled_at.is_(None),
-            Campaign.status != "cancelled",
+            or_(Campaign.status != "cancelled", job_end_expression() <= cancelled_at),
             func.least(Campaign.end_at, job_end_expression()) <= func.now(),
         )
         .group_by(CampaignAssignment.driver_profile_id)

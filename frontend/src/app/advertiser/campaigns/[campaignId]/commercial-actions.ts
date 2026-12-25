@@ -21,6 +21,7 @@ const commercialErrors = {
   QUOTE_REQUEST_ALREADY_EXISTS: "A quotation request already exists for this campaign.",
   QUOTATION_REVISION_SUPERSEDED: "A newer quotation is available. Review it before accepting.",
   COMMERCIAL_TERMS_ALREADY_ACCEPTED: "This quotation was already accepted.",
+  DESIGN_CHANGE_CLOSED: "This request for a new design was closed. Refresh the page.",
   EXPEDITED_WAIVER_COPY_MISMATCH: "This wording has changed. Refresh and read it again.",
 } as const;
 

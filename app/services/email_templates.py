@@ -204,6 +204,19 @@ _TEMPLATES: dict[NotificationType, Callable[[dict[str, Any]], RenderedEmail]] = 
     NotificationType.QUOTATION_READY: _static(
         "Quotation ready for review", "A quotation is ready for your review. Sign in to review it."
     ),
+    NotificationType.DESIGN_PRICE_READY: _static(
+        "Price for your new design",
+        "The price for printing and fitting your new design is ready. Sign in to accept it.",
+    ),
+    NotificationType.DESIGN_PRINTING: _static(
+        "Your new design is being printed",
+        "Printing of your new design has started. Cars keep showing the old design until each "
+        "one is changed.",
+    ),
+    NotificationType.DESIGN_REQUEST_CLOSED: _static(
+        "Your new design request was closed",
+        "Terrax Media closed your request for a new design. Sign in to read why.",
+    ),
     NotificationType.REPORT_READY: _report_ready,
     NotificationType.FUNDING_CONFIRMED: _static(
         "Campaign funding confirmed", "Campaign funding has been confirmed."

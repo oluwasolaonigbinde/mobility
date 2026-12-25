@@ -136,6 +136,15 @@ def test_a_campaign_cancelled_after_a_job_ended_leaves_that_job_finished(world) 
     assert world.job_view(world.job)["status"] == "finished"
     assert world.job_view(other)["status"] == "cancelled"
 
+    # Only the driver whose job had already ended completed the campaign.
+    async def credited(session):
+        completed = list((await session.execute(_completed_campaigns())).tuples())
+        stopped = select(CampaignAssignment.driver_profile_id).where(_is(world.job))
+        return completed, await session.scalar(stopped)
+
+    completed, stopped = world.run(credited)
+    assert completed == [(stopped, 1)]
+
 
 # --- telling the driver, and stopping ---------------------------------------------------
 

@@ -2,8 +2,7 @@ import type { components } from "@/lib/api/schema";
 import type { ApiClient } from "@/lib/api/client-type";
 import { ApiError } from "@/lib/api/errors";
 import { readDriverCurrentJob } from "@/lib/api/navigation";
-import { jobExtension, type JobExtensionView } from "./assignments";
-import { frozenJob } from "./frozen-job";
+import { jobExtension, jobVisual, type JobExtensionView } from "./assignments";
 import { fleetNote } from "./profile-views";
 import { driverJobConflictMessage } from "./driver-read";
 import {
@@ -29,7 +28,7 @@ export interface LoadedDriverCampaignJourney {
   currentTrip: DriverTrackerTrip | null;
   trackerAssignment: DriverTrackerAssignment | null;
   /** Optional presentation context from the same authoritative current-job read. */
-  visualAssignment: { id: string; job: ReturnType<typeof frozenJob> } | null;
+  visualAssignment: ReturnType<typeof jobVisual> | null;
   /** What the running job says once it was carried on to a later date. */
   extension: JobExtensionView | null;
   needsUsualAreas: boolean | null;
@@ -183,10 +182,7 @@ export async function loadCampaignJourney(api: ApiClient): Promise<LoadedDriverC
     trackerAssignment: startsNextTrip ? activationAssignment : null,
     visualAssignment:
       activeAssignment.state === "available" && activeAssignment.value.assignment
-        ? {
-            id: activeAssignment.value.assignment.id,
-            job: frozenJob(activeAssignment.value.assignment.offer_terms),
-          }
+        ? jobVisual(activeAssignment.value.assignment)
         : null,
     extension:
       activeAssignment.state === "available" && activeAssignment.value.assignment

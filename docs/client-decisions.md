@@ -84,7 +84,7 @@ with compact Home cards, whole hero vans and wrapped names, Running/Finished sta
 words and Dates headings. Refresh belongs inside populated map cards; no Home
 campaign selector. Show map/performance before campaign assets, then the unchanged
 Booked and Details/Manage. Every asset has an image thumbnail or honest PDF tile,
-with one artwork-change entry point. Fill the driver van's panel with the real
+with one way to change a design. Fill the driver van's panel with the real
 image; show a real job area/Avoid map only from existing frozen geometry, without
 a new endpoint. Use Cardvert's existing mark in the white admin shell. These are
 orchestrator refinements, not new client decisions. Unavailable and privacy-withheld
@@ -498,10 +498,15 @@ changes alone and keeps earning on its old design until photos of the new one
 are approved. Operations finishes the change when no offer or job is left on
 the old design, and only then can the advertiser ask again. Until the price is
 accepted, the advertiser can withdraw and Operations can close the request;
-afterwards only Operations can, before printing, with nothing owed and no money
-held. The charge never touches the campaign's own funding, budget, driver pay
-or trips. The advertiser is never told which or how many cars have changed.
+afterwards only Operations can, before printing, with no money held and nothing
+owed. A design that an ended campaign won't print can't be paid for online.
+The charge never touches the campaign's own funding, budget, driver pay
+or trips. The advertiser gets a notice when the price is ready, when printing
+starts and when Operations closes the request, but is never told which or how
+many cars have changed. A car without a wrap yet goes straight to the new
+design.
 Previously a running campaign's design could change only by asking Terrax.
+Built in `99c94ebd`.
 
 **Jobs on an extended campaign (owner, 24 December 2026; D237, REQ-397):**
 When a campaign is extended, its accepted and running jobs carry on to the new
@@ -518,8 +523,8 @@ and its car had to be offered a new job.
 **Implementation checkpoint (REQ-215):** photo approval runs the full funded
 activation check automatically. Staff see a missing prerequisite and may retry
 starting the approved job after fixing it; no Accepted jobs queue. The campaign
-production-start record locks advertiser artwork changes, with the Terrax
-replacement message. Current artwork is image/PDF, current vehicles are cars,
+production-start record locks advertiser artwork changes, except a new design
+request (D236). Current artwork is image/PDF, current vehicles are cars,
 and the company login has one advertiser role. Issued report files and money
 history are unchanged. B4 money and security checkpoints PASS (GPT-6.1-Sol,
 high); focused activation, production-race, PDF, tenant, migration, exact-pay
@@ -630,7 +635,7 @@ rejects it before production or launch (Q18, D7). After production starts, a
 [new design](#campaign-lifecycle-and-changes) is the only change (D236).
 Owner follow-up under REQ-180 lets an assigned driver preview the exact,
 still-approved artwork of their car while an offer or current job remains live,
-and the design replacing it once its printing has started. The preview
+and the design replacing it once its printing has started (built in `99c94ebd`). The preview
 uses the existing clean private file and short signed URL; it exposes no new
 advertiser or campaign information. Screens belong to Worker B.
 
@@ -714,9 +719,10 @@ Built in `9fe3e1c7`.
 
 **Free car painting (client, 23 December 2026; D224, D234, REQ-410):** A driver
 earns a free car painting for every 12 completed campaigns. A campaign counts
-once it or the driver's job on it has ended, if it was not cancelled and the job
-started and was not cancelled; so a driver who stops on the agreed date of an
-extended campaign still gets it (D237). Two jobs in one campaign count once. The driver and staff
+once it or the driver's job on it has ended, if the job started and was not
+cancelled. A driver who stops on the agreed date of an extended campaign gets it,
+even if the campaign is cancelled after that; a job still going when its campaign
+is cancelled earns none (D237). Two jobs in one campaign count once. The driver and staff
 see the count. Operations is told at each twelfth campaign and records the date
 when the painting is done. Previously campaigns were not counted. Built in
 `6b82f819`.

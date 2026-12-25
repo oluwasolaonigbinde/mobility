@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -17,9 +17,12 @@ vi.mock("@/lib/files/installation-evidence-upload", () => ({
   postJson: mocks.postJson,
 }));
 
+import type { DriverAssignment } from "@/lib/driver/assignments";
 import { InstallationEvidenceActions } from "./installation-evidence-actions";
 
 const ASSIGNMENT_ID = "00000000-0000-4000-8000-000000000001";
+const job = (status: string, over: object = {}) =>
+  ({ id: ASSIGNMENT_ID, status, car_design: null, new_design: null, ...over }) as DriverAssignment;
 
 describe("InstallationEvidenceActions", () => {
   beforeEach(() => {
@@ -44,11 +47,7 @@ describe("InstallationEvidenceActions", () => {
     mocks.upload.mockResolvedValueOnce("front-file").mockResolvedValueOnce("close-file");
     mocks.postJson.mockResolvedValue({ id: "submission" });
     const { container } = render(
-      <InstallationEvidenceActions
-        assignmentId={ASSIGNMENT_ID}
-        status="accepted"
-        requiredViews={["front", "close_up"]}
-      />,
+      <InstallationEvidenceActions a={job("accepted")} requiredViews={["front", "close_up"]} />,
     );
     const inputs = container.querySelectorAll<HTMLInputElement>('input[type="file"]');
     await user.upload(inputs[0]!, new File(["front"], "front.png", { type: "image/png" }));
@@ -73,8 +72,7 @@ describe("InstallationEvidenceActions", () => {
   it("asks for new photos when the approved ones have expired", () => {
     render(
       <InstallationEvidenceActions
-        assignmentId={ASSIGNMENT_ID}
-        status="active"
+        a={job("active")}
         requiredViews={["front"]}
         latestEvidenceStatus="expired"
       />,
@@ -89,8 +87,7 @@ describe("InstallationEvidenceActions", () => {
     const user = userEvent.setup();
     const { container } = render(
       <InstallationEvidenceActions
-        assignmentId={ASSIGNMENT_ID}
-        status="accepted"
+        a={job("accepted")}
         requiredViews={["front", "back", "close_up"]}
       />,
     );
@@ -110,8 +107,7 @@ describe("InstallationEvidenceActions", () => {
   it("has no daily photo task after weekly photos are approved", async () => {
     render(
       <InstallationEvidenceActions
-        assignmentId={ASSIGNMENT_ID}
-        status="active"
+        a={job("active")}
         requiredViews={["front", "back", "left", "right", "close_up"]}
         latestEvidenceStatus="approved"
       />,
@@ -129,8 +125,7 @@ it.each(["approved", "pending_review"])(
   (status) => {
     render(
       <InstallationEvidenceActions
-        assignmentId={ASSIGNMENT_ID}
-        status="accepted"
+        a={job("accepted")}
         requiredViews={["front"]}
         latestEvidenceStatus={status}
         rejectionReason="Old reason"
@@ -143,8 +138,7 @@ it("shows the saved rejection as plain text before retaking photos", () => {
   const reason = "<strong>Retake the branding close-up.</strong>";
   const { container } = render(
     <InstallationEvidenceActions
-      assignmentId={ASSIGNMENT_ID}
-      status="accepted"
+      a={job("accepted")}
       requiredViews={["front"]}
       latestEvidenceStatus="rejected"
       rejectionReason={reason}
@@ -161,12 +155,106 @@ it("shows the saved rejection as plain text before retaking photos", () => {
 it("keeps a useful fallback when a rejected revision has no reason", () => {
   render(
     <InstallationEvidenceActions
-      assignmentId={ASSIGNMENT_ID}
-      status="accepted"
+      a={job("accepted")}
       requiredViews={["front"]}
       latestEvidenceStatus="rejected"
     />,
   );
   expect(screen.getByText(/Your last photos weren't approved/)).toBeVisible();
   expect(screen.getByRole("button", { name: "Send installation photos" })).toBeVisible();
+});
+
+it("asks which design is in the photos, with no answer chosen, and sends the answer", async () => {
+  const user = userEvent.setup();
+  vi.clearAllMocks();
+  mocks.upload.mockResolvedValue("front-file");
+  mocks.postJson.mockResolvedValue({ id: "submission" });
+  const { container } = render(
+    <InstallationEvidenceActions
+      a={job("active", {
+        car_design: { id: "old", creative_type: "image" },
+        new_design: { id: "new", creative_type: "image" },
+      })}
+      requiredViews={["front"]}
+      latestEvidenceStatus="approved"
+    />,
+  );
+  const question = screen.getByRole("group", {
+    name: "Which design is on your car in these photos?",
+  });
+  const answers = within(question).getAllByRole("radio");
+  expect(answers).toHaveLength(2);
+  for (const answer of answers) expect(answer).not.toBeChecked();
+  await user.upload(
+    container.querySelector<HTMLInputElement>('input[type="file"]')!,
+    new File(["front"], "front.png", { type: "image/png" }),
+  );
+  await user.click(screen.getByRole("button", { name: "Send installation photos" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "Choose which design is on your car in these photos.",
+  );
+  expect(mocks.upload).not.toHaveBeenCalled();
+
+  await user.click(screen.getByRole("radio", { name: "The new design" }));
+  await user.click(screen.getByRole("button", { name: "Send installation photos" }));
+  await waitFor(() =>
+    expect(mocks.postJson).toHaveBeenCalledWith(
+      `/api/driver/assignments/${ASSIGNMENT_ID}/installation-evidence`,
+      expect.objectContaining({ creative_id: "new" }),
+    ),
+  );
+});
+
+it("starts empty again after sending", async () => {
+  const user = userEvent.setup();
+  vi.clearAllMocks();
+  mocks.upload.mockResolvedValue("front-file");
+  mocks.postJson.mockResolvedValue({ id: "submission" });
+  const { container } = render(
+    <InstallationEvidenceActions a={job("accepted")} requiredViews={["front"]} />,
+  );
+  await user.upload(
+    container.querySelector<HTMLInputElement>('input[type="file"]')!,
+    new File(["front"], "front.png", { type: "image/png" }),
+  );
+  await user.click(screen.getByRole("button", { name: "Send installation photos" }));
+  expect(await screen.findByText("✓ Photos sent to Terrax Media for review.")).toBeVisible();
+  expect(screen.getByText("No file chosen")).toBeVisible();
+  expect(screen.queryByText("Uploaded")).toBeNull();
+  await user.click(screen.getByRole("button", { name: "Send installation photos" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("Add these photos before sending");
+  expect(mocks.postJson).toHaveBeenCalledOnce();
+});
+
+it("uses an answer only while its question shows and the job still has that design", async () => {
+  const user = userEvent.setup();
+  vi.clearAllMocks();
+  mocks.upload.mockResolvedValue("front-file");
+  mocks.postJson.mockResolvedValue({ id: "submission" });
+  const design = (id: string) => ({ id, creative_type: "image" });
+  const task = (car: string, next: string | null) => (
+    <InstallationEvidenceActions
+      a={job("active", { car_design: design(car), new_design: next && design(next) })}
+      requiredViews={["front"]}
+      latestEvidenceStatus="expired"
+    />
+  );
+  const { container, rerender } = render(task("a", "b"));
+  await user.click(screen.getByRole("radio", { name: "The old design" }));
+  await user.upload(
+    container.querySelector<HTMLInputElement>('input[type="file"]')!,
+    new File(["front"], "front.png", { type: "image/png" }),
+  );
+
+  rerender(task("b", "c"));
+  for (const answer of screen.getAllByRole("radio")) expect(answer).not.toBeChecked();
+  await user.click(screen.getByRole("button", { name: "Send installation photos" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("Choose which design");
+  expect(mocks.postJson).not.toHaveBeenCalled();
+
+  rerender(task("b", null));
+  expect(screen.queryByRole("radio")).toBeNull();
+  await user.click(screen.getByRole("button", { name: "Send installation photos" }));
+  await waitFor(() => expect(mocks.postJson).toHaveBeenCalledOnce());
+  expect(mocks.postJson.mock.calls[0]![1]).toMatchObject({ creative_id: undefined });
 });

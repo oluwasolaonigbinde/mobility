@@ -7,10 +7,10 @@ import { formatDate } from "@/lib/format";
 import { CampaignArtwork } from "@/components/campaigns/campaign-artwork";
 import { VanPreview } from "@/components/brand/van-preview";
 import { PortalIcon } from "@/components/brand/portal-icon";
-import { RaiseComplaintForm } from "@/components/complaints/forms";
-import { raiseAdvertiserComplaintAction } from "@/lib/complaints/actions";
+import { DataUnavailable } from "@/components/ui/data-unavailable";
 import { CreativeStatusActions } from "./creative-status-actions";
 import { ArtworkWebsite } from "./artwork-website";
+import { DesignChange } from "./design-change";
 
 type Creative = components["schemas"]["CreativeRead"];
 const labels: Record<string, string> = {
@@ -25,7 +25,9 @@ export async function CampaignAssets({
   api,
   campaignId,
   campaignName,
-  items,
+  items: artwork,
+  designs,
+  invoices,
   canWrite,
   locked,
   changeAvailable,
@@ -36,14 +38,31 @@ export async function CampaignAssets({
   campaignId: string;
   campaignName: string;
   items: Creative[];
+  /** The new designs asked for, newest first; undefined when they couldn't be loaded. */
+  designs: components["schemas"]["DesignChangeList"] | undefined;
+  invoices: components["schemas"]["InvoiceRead"][];
   canWrite: boolean;
+  /** Production has started: a new design is asked for, priced and paid (Change the design). */
   locked: boolean;
   changeAvailable: boolean;
   available: boolean;
   reasons: Map<string, string | undefined>;
 }) {
+  const changes = designs?.items ?? [];
+  const change = changes[0];
+  const newDesigns = new Set(changes.map((item) => item.creative_id));
+  const closed = new Set(
+    changes.filter((item) => item.step === "closed").map((item) => item.creative_id),
+  );
+  const items = artwork.filter((item) => !closed.has(item.id));
+  // A new design takes the old one's place in the picture once its printing has started.
+  const notOnCars = new Set(
+    changes.map((item) =>
+      item.printing_started_at ? item.replaces_creative_id : item.creative_id,
+    ),
+  );
   const current =
-    items.find((item) => item.status === "approved") ??
+    items.find((item) => item.status === "approved" && !notOnCars.has(item.id)) ??
     items.find((item) => item.status !== "archived");
   const file = previewFile(current ? [current] : []);
   const isPDF = current?.mime_type === "application/pdf";
@@ -62,11 +81,15 @@ export async function CampaignAssets({
     items
       .filter((item) => item.status !== "archived")
       .map(async (item) => {
-        const result = await loadAdvertiserPageData(() =>
-          api.GET("/api/v1/advertiser/campaigns/{campaign_id}/creatives/{creative_id}/website", {
-            params: { path: { campaign_id: campaignId, creative_id: item.id } },
-          }),
-        );
+        // A new design keeps the QR code of the one it replaces.
+        const result = newDesigns.has(item.id)
+          ? null
+          : await loadAdvertiserPageData(() =>
+              api.GET(
+                "/api/v1/advertiser/campaigns/{campaign_id}/creatives/{creative_id}/website",
+                { params: { path: { campaign_id: campaignId, creative_id: item.id } } },
+              ),
+            );
         const metadataId = item.asset_source === "managed_file" ? item.stored_file_id : null;
         const itemFileId = item.scan_status === "clean" ? metadataId : null;
         const detail =
@@ -195,30 +218,24 @@ export async function CampaignAssets({
                 .
               </p>
             ) : null}
-            {locked && canWrite ? (
-              <details className="border-edge bg-raised mt-5 rounded-xl border p-4">
-                <summary className="cursor-pointer font-semibold">
-                  Ask Terrax Media to change it
-                </summary>
-                <div id="artwork-change">
-                  <p className="text-muted mt-3 mb-4 text-sm">
-                    This campaign&apos;s artwork is locked. Ask Terrax Media to change it. New
-                    artwork means reprinting and refitting each car.
-                  </p>
-                  <RaiseComplaintForm
-                    party="advertiser"
-                    action={raiseAdvertiserComplaintAction}
-                    references={{
-                      campaigns: [{ id: campaignId, label: campaignName }],
-                      trips: [],
-                      payouts: [],
-                    }}
-                    initialCategory="campaign_or_job"
-                    initialReference={`campaign:${campaignId}`}
-                  />
-                </div>
-              </details>
-            ) : null}
+            {!locked ? null : designs ? (
+              <DesignChange
+                campaignId={campaignId}
+                change={change}
+                replaceable={items.filter((item) =>
+                  designs.replaceable_creative_ids.includes(item.id),
+                )}
+                invoice={invoices.find((item) => change && item.design_change_id === change.id)}
+                running={canWrite}
+              />
+            ) : (
+              <DataUnavailable
+                title="Design changes unavailable"
+                reason="operational"
+                retryHref={`/advertiser/campaigns/${campaignId}`}
+                className="mt-5"
+              />
+            )}
             {websites.map(({ item, result, uploadedFile, itemFileId }) => (
               <section key={item.id} className="border-edge mt-5 border-t pt-5">
                 <div className="flex flex-wrap items-start justify-between gap-3">
@@ -251,6 +268,7 @@ export async function CampaignAssets({
                         >
                           {labels[item.status]}
                         </span>
+                        {newDesigns.has(item.id) ? " · New design" : null}
                         {" · "}
                         {uploadedFile
                           ? `Uploaded ${formatDate(uploadedFile.created_at)}`
@@ -283,7 +301,9 @@ export async function CampaignAssets({
                     />
                   ) : null}
                 </div>
-                {result.available && result.data.creative_id === item.id ? (
+                {!result ? (
+                  <p className="text-muted mt-4 text-sm">Use the QR code you already have.</p>
+                ) : result.available && result.data.creative_id === item.id ? (
                   <ArtworkWebsite
                     campaignId={campaignId}
                     creativeId={item.id}

@@ -7,14 +7,11 @@ vi.mock("./website-actions", () => ({ saveArtworkWebsite: vi.fn() }));
 vi.mock("./creative-status-actions", () => ({
   CreativeStatusActions: () => <input type="file" aria-label="Replace artwork file" />,
 }));
-vi.mock("@/components/complaints/forms", () => ({
-  RaiseComplaintForm: ({ initialReference }: { initialReference: string }) => (
-    <form aria-label="Artwork change request">
-      <input name="reference" value={initialReference} readOnly />
-    </form>
-  ),
+vi.mock("./design-change-actions", () => ({
+  requestDesignChangeAction: vi.fn(),
+  withdrawDesignChangeAction: vi.fn(),
 }));
-vi.mock("@/lib/complaints/actions", () => ({ raiseAdvertiserComplaintAction: vi.fn() }));
+vi.mock("./commercial-actions", () => ({ acceptQuoteAction: vi.fn() }));
 const creative = {
   id: "art",
   campaign_id: "campaign",
@@ -50,6 +47,8 @@ function props(overrides = {}) {
     campaignId: "campaign",
     campaignName: "Wuse lunch rush",
     items: [creative],
+    designs: { items: [], replaceable_creative_ids: ["art"] },
+    invoices: [],
     canWrite: true,
     locked: false,
     changeAvailable: true,
@@ -113,16 +112,69 @@ it("uses an honest PDF file tile and neutral preview without a renderer or error
   expect(container.querySelector("canvas")).toBeNull();
   expect(document.body).not.toHaveTextContent(/unavailable|couldn't|failed/i);
 });
-it("uses the existing campaign-linked support request after production", async () => {
-  const { container } = render(await CampaignAssets(props({ locked: true })));
-  expect(screen.getAllByText("Ask Terrax Media to change it")).toHaveLength(1);
-  expect(document.body).toHaveTextContent(
-    "This campaign's artwork is locked. Ask Terrax Media to change it.",
-  );
-  expect(screen.queryByRole("link", { name: "Ask Terrax Media to change it" })).toBeNull();
+it("offers Change the design, and no replacing or ordinary upload, after production", async () => {
+  render(await CampaignAssets(props({ locked: true })));
+  expect(screen.getByRole("heading", { name: "Change the design" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Send new design" })).toBeDisabled();
   expect(screen.queryByRole("link", { name: "Replace artwork" })).toBeNull();
-  expect(container.querySelector("input[type='file']")).toBeNull();
-  expect(container.querySelector("form input[name='reference']")).toHaveValue("campaign:campaign");
+  expect(screen.queryByLabelText("Replace artwork file")).toBeNull();
+});
+it("keeps Change the design off a campaign before production", async () => {
+  render(await CampaignAssets(props()));
+  expect(screen.queryByRole("heading", { name: "Change the design" })).toBeNull();
+});
+it("says so when the design changes couldn't be loaded", async () => {
+  render(await CampaignAssets(props({ locked: true, designs: undefined })));
+  expect(screen.getByText("Design changes unavailable")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Send new design" })).toBeNull();
+});
+
+const change = (over: Partial<components["schemas"]["DesignChangeRead"]> = {}) => ({
+  id: "change",
+  step: "paid",
+  creative_id: "new",
+  replaces_creative_id: "art",
+  printing_started_at: null,
+  ...over,
+});
+const newDesign = { ...creative, id: "new", name: "New wrap.png", stored_file_id: "new-file" };
+const withChange = (over?: Partial<components["schemas"]["DesignChangeRead"]>) =>
+  props({
+    locked: true,
+    items: [newDesign, creative],
+    designs: { items: [change(over)], replaceable_creative_ids: [] },
+  });
+const current = () =>
+  new URL(
+    screen.getByRole("img", { name: "Wuse lunch rush artwork" }).getAttribute("src")!,
+    window.location.origin,
+  ).pathname;
+
+it("shows the old design as current until printing starts, then the new one", async () => {
+  const { unmount } = render(await CampaignAssets(withChange()));
+  expect(current()).toBe("/api/advertiser/artwork/file");
+  unmount();
+  render(
+    await CampaignAssets(
+      withChange({ step: "changing_cars", printing_started_at: "2026-12-20T09:00:00Z" }),
+    ),
+  );
+  expect(current()).toBe("/api/advertiser/artwork/new-file");
+});
+it("gives a new design no website box: it keeps the QR code of the old one", async () => {
+  const input = withChange();
+  render(await CampaignAssets(input));
+  expect(screen.getByText(/· New design ·/)).toBeInTheDocument();
+  expect(screen.getByText("Use the QR code you already have.")).toBeInTheDocument();
+  const get = input.api.GET as unknown as ReturnType<typeof vi.fn>;
+  const websites = get.mock.calls.filter(([path]) => String(path).endsWith("/website"));
+  expect(websites).toHaveLength(1);
+  expect(screen.getAllByLabelText("Website link")).toHaveLength(1);
+});
+it("leaves out the design of a closed request", async () => {
+  render(await CampaignAssets(withChange({ step: "closed", close_reason: "Not needed now" })));
+  expect(screen.queryByText("New wrap.png")).toBeNull();
+  expect(screen.getByText("Not needed now")).toBeInTheDocument();
 });
 it("does not infer production state from a failed authority read", async () => {
   render(await CampaignAssets(props({ changeAvailable: false })));

@@ -5266,8 +5266,18 @@ export interface components {
              * Format: uuid
              */
             campaign_id: string;
+            /**
+             * Close Block
+             * @description What keeps an accepted request open, in the order Finance clears it: money is held for it, then its price isn't credited to zero
+             */
+            close_block: ("money_held" | "not_credited") | null;
             /** Close Reason */
             close_reason: string | null;
+            /**
+             * Closed As
+             * @description Sent back by the review, withdrawn by the advertiser, or closed by Terrax
+             */
+            closed_as: ("sent_back" | "withdrawn" | "closed_by_terrax") | null;
             /** Closed At */
             closed_at: string | null;
             /** Closed By User Id */
@@ -7423,11 +7433,8 @@ export interface components {
             cancelled_at: string | null;
             /** Car Approval Valid Until */
             car_approval_valid_until?: string | null;
-            /**
-             * Car Creative Id
-             * @description The design on the car now
-             */
-            car_creative_id: string | null;
+            /** @description The design on the car now */
+            car_design: components["schemas"]["JobDesignRead"] | null;
             /**
              * Created At
              * Format: date-time
@@ -7469,11 +7476,8 @@ export interface components {
             metadata?: {
                 [key: string]: unknown;
             };
-            /**
-             * New Creative Id
-             * @description The design replacing it, once printing
-             */
-            new_creative_id: string | null;
+            /** @description The design replacing it, once printing */
+            new_design: components["schemas"]["JobDesignRead"] | null;
             /** Notes */
             notes: string | null;
             offer_terms?: components["schemas"]["CampaignAssignmentOfferTerms"] | null;
@@ -9145,6 +9149,11 @@ export interface components {
             campaign_id: string;
             /** Close Reason */
             close_reason: string | null;
+            /**
+             * Closed As
+             * @description Sent back by the review, withdrawn by the advertiser, or closed by Terrax
+             */
+            closed_as: ("sent_back" | "withdrawn" | "closed_by_terrax") | null;
             /** Closed At */
             closed_at: string | null;
             /**
@@ -9380,11 +9389,8 @@ export interface components {
             campaign_id: string;
             /** Cancelled At */
             cancelled_at: string | null;
-            /**
-             * Car Creative Id
-             * @description The design on the car now
-             */
-            car_creative_id: string | null;
+            /** @description The design on the car now */
+            car_design: components["schemas"]["JobDesignRead"] | null;
             /**
              * Created At
              * Format: date-time
@@ -9417,11 +9423,8 @@ export interface components {
              * Format: uuid
              */
             id: string;
-            /**
-             * New Creative Id
-             * @description The design replacing it, once printing
-             */
-            new_creative_id: string | null;
+            /** @description The design replacing it, once printing */
+            new_design: components["schemas"]["JobDesignRead"] | null;
             offer_terms?: components["schemas"]["CampaignAssignmentOfferTerms"] | null;
             /** Offer Terms Sha256 */
             offer_terms_sha256: string | null;
@@ -11543,6 +11546,11 @@ export interface components {
              */
             design_change_id?: string | null;
             /**
+             * Design Wont Print
+             * @default false
+             */
+            design_wont_print: boolean;
+            /**
              * Effective Obligation Amount
              * @default 0.00
              */
@@ -11678,6 +11686,15 @@ export interface components {
          * @enum {string}
          */
         IssuerVerificationStatus: "synthetic" | "verified";
+        /** JobDesignRead */
+        JobDesignRead: {
+            creative_type: components["schemas"]["CreativeType"];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+        };
         /** KeepRunningCreate */
         KeepRunningCreate: {
             /**
@@ -12080,7 +12097,7 @@ export interface components {
          * NotificationType
          * @enum {string}
          */
-        NotificationType: "driver_id_approved" | "driver_id_rejected" | "driver_car_approved" | "driver_car_rejected" | "assignment_offered" | "assignment_accepted" | "design_changing" | "job_end_changed" | "job_stopped" | "jobs_not_carried_on" | "campaign_approved" | "campaign_rejected" | "creative_approved" | "creative_rejected" | "quotation_ready" | "report_ready" | "funding_confirmed" | "budget_alert" | "budget_urgent_alert" | "campaign_budget_paused" | "campaign_budget_resumed" | "campaign_cancelled" | "payout_released" | "password_reset_requested" | "advertiser_login_invite" | "company_registration" | "driver_onboarding_access_requested" | "driver_account_setup_requested" | "fraud_hold_raised" | "fraud_review_resolved" | "fraud_dispute_replied" | "assignment_inactive" | "driver_painting_earned" | "payout_automatic_alert" | "payout_automatic_paused" | "payout_automatic_resumed" | "complaint_received" | "complaint_replied" | "complaint_resolved" | "fleet_bank_account_changed" | "fleet_bank_account_refused" | "fleet_ready" | "fleet_suspended" | "fleet_restored" | "driver_fleet_changed" | "driver_bank_account_added";
+        NotificationType: "driver_id_approved" | "driver_id_rejected" | "driver_car_approved" | "driver_car_rejected" | "assignment_offered" | "assignment_accepted" | "design_changing" | "job_end_changed" | "job_stopped" | "jobs_not_carried_on" | "campaign_approved" | "campaign_rejected" | "creative_approved" | "creative_rejected" | "quotation_ready" | "design_price_ready" | "design_printing" | "design_request_closed" | "report_ready" | "funding_confirmed" | "budget_alert" | "budget_urgent_alert" | "campaign_budget_paused" | "campaign_budget_resumed" | "campaign_cancelled" | "payout_released" | "password_reset_requested" | "advertiser_login_invite" | "company_registration" | "driver_onboarding_access_requested" | "driver_account_setup_requested" | "fraud_hold_raised" | "fraud_review_resolved" | "fraud_dispute_replied" | "assignment_inactive" | "driver_painting_earned" | "payout_automatic_alert" | "payout_automatic_paused" | "payout_automatic_resumed" | "complaint_received" | "complaint_replied" | "complaint_resolved" | "fleet_bank_account_changed" | "fleet_bank_account_refused" | "fleet_ready" | "fleet_suspended" | "fleet_restored" | "driver_fleet_changed" | "driver_bank_account_added";
         /** NotificationUnreadCountRead */
         NotificationUnreadCountRead: {
             /** Unread Count */
@@ -13224,8 +13241,16 @@ export interface components {
              */
             receipt_id: string;
         };
-        /** ReceiptCampaignRef */
+        /**
+         * ReceiptCampaignRef
+         * @description What a payment went towards: a campaign's own price, or one of its new designs.
+         */
         ReceiptCampaignRef: {
+            /**
+             * Design Change Id
+             * @description The new design it paid for, if any
+             */
+            design_change_id: string | null;
             /**
              * Id
              * Format: uuid

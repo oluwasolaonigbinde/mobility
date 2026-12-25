@@ -144,6 +144,7 @@ from app.services.billing.settlements import (
     record_invoice_correction,
     record_refund_settlement,
 )
+from app.services.design_changes import design_wont_print
 from app.services.finance_reads import (
     invoice_row,
     invoice_rows,
@@ -179,13 +180,15 @@ async def _invoice_read(
             .order_by(InvoiceCorrection.sequence_number)
         )
     )
+    design_change_id = await session.scalar(
+        select(CommercialTerms.design_change_id).where(
+            CommercialTerms.id == invoice.commercial_terms_id
+        )
+    )
     return InvoiceRead.model_validate(invoice).model_copy(
         update={
-            "design_change_id": await session.scalar(
-                select(CommercialTerms.design_change_id).where(
-                    CommercialTerms.id == invoice.commercial_terms_id
-                )
-            ),
+            "design_change_id": design_change_id,
+            "design_wont_print": await design_wont_print(session, design_change_id),
             "online_payment_available": bool(
                 adapter.provider_name != "disabled"
                 and settings.paystack_checkout_return_url.strip()

@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import ColumnElement, Uuid, and_, cast, exists, func, select
+from sqlalchemy import ColumnElement, Uuid, and_, case, cast, exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette import status
 
@@ -23,6 +23,8 @@ from app.models.billing import (
     CommercialQuotationRevision,
     CommercialQuoteRequest,
     CommercialTerms,
+    Invoice,
+    InvoiceStatus,
     QuoteRequestSource,
 )
 from app.models.campaign import Campaign, CampaignCreative, CreativeStatus
@@ -30,8 +32,9 @@ from app.models.campaign_assignment import CampaignAssignment
 from app.models.campaign_design_change import CampaignDesignChange
 from app.models.installation_evidence import InstallationEvidenceSubmission
 from app.models.notification import NotificationType
+from app.models.user import User, UserRole
 from app.schemas.campaigns import CreativeCreate
-from app.schemas.design_changes import DesignChangeCreate
+from app.schemas.design_changes import DesignChangeCreate, DesignCloseBlock, DesignClosedAs
 from app.services.admin_authorization import require_active_admin
 from app.services.audit import create_audit_event
 from app.services.billing.authority import _fully_funded_at
@@ -52,7 +55,10 @@ from app.services.campaigns import (
     production_started,
     send_creative_to_review,
 )
-from app.services.notifications import create_driver_business_notification
+from app.services.notifications import (
+    create_advertiser_business_notifications,
+    create_driver_business_notification,
+)
 from app.services.offer_eligibility import clean_creative_clause, current_design_clause
 from app.services.payout_rule_serialization import acquire_campaign_terms_lock, database_clock
 
@@ -113,12 +119,35 @@ class JobDesigns:
 
 
 async def job_designs(session: AsyncSession, assignment_id: UUID) -> JobDesigns:
+    """An offer or job that has ended gets no new design."""
+    from app.services.work_sources import current_job_or_offer_clause
+
+    replacing = case((current_job_or_offer_clause(), new_design()))
     on_car, new = (
         await session.execute(
-            select(car_design(), new_design()).where(CampaignAssignment.id == assignment_id)
+            select(car_design(), replacing).where(CampaignAssignment.id == assignment_id)
         )
     ).one()
     return JobDesigns(on_car, new)
+
+
+async def tell_driver_of_new_design(session: AsyncSession, assignment: CampaignAssignment) -> None:
+    """Once per change, if a new design is replacing the one on this job's car."""
+    change_id = await session.scalar(
+        select(new_design(CampaignDesignChange.id)).where(CampaignAssignment.id == assignment.id)
+    )
+    if change_id is None:
+        return
+    await create_driver_business_notification(
+        session,
+        driver_profile_id=assignment.driver_profile_id,
+        type_key=NotificationType.DESIGN_CHANGING,
+        event_key=f"design_change:printing:v1:{change_id}:{assignment.id}",
+        payload={
+            "assignment_id": str(assignment.id),
+            "campaign_id": str(assignment.campaign_id),
+        },
+    )
 
 
 def _still_on(creative_id: UUID) -> ColumnElement[bool]:
@@ -155,6 +184,16 @@ async def _campaign_running(session: AsyncSession, campaign: Campaign) -> bool:
         campaign.status, campaign.end_at, now=await database_clock(session)
     )
     return shown in OPEN_CAMPAIGN_STATUSES
+
+
+async def design_wont_print(session: AsyncSession, change_id: UUID | None) -> bool:
+    """Whether the campaign ended before this new design's printing started."""
+    if change_id is None:
+        return False
+    change = await session.get_one(CampaignDesignChange, change_id)
+    if change.printing_started_at is not None:
+        return False
+    return not await _campaign_running(session, await _campaign(session, change.campaign_id))
 
 
 async def request_design_change(
@@ -230,14 +269,6 @@ async def _audit(
             "replaces_creative_id": str(change.replaces_creative_id),
             "creative_id": str(change.creative_id),
         },
-    )
-
-
-async def design_change_for_review(
-    session: AsyncSession, creative_id: UUID
-) -> CampaignDesignChange | None:
-    return await session.scalar(
-        select(CampaignDesignChange).where(CampaignDesignChange.creative_id == creative_id)
     )
 
 
@@ -356,30 +387,27 @@ async def close_design_change(
     session: AsyncSession, *, actor_user_id: UUID, change_id: UUID, reason: str
 ) -> CampaignDesignChange:
     """Before the price is accepted, any time. After it, only while printing hasn't
-    started, nothing is owed (Finance's credit note) and no money is held."""
-    _, change = await _operations_change(session, actor_user_id=actor_user_id, change_id=change_id)
+    started, no money is held and nothing is owed (Finance's credit note)."""
+    campaign, change = await _operations_change(
+        session, actor_user_id=actor_user_id, change_id=change_id
+    )
     if change.closed_at is not None:
         return change
     if change.printing_started_at is not None:
         raise _refusal(
             "DESIGN_CHANGE_PRINTING_STARTED", "Printing has started, so this can't be closed"
         )
-    terms = await _change_terms(session, change)
-    if terms is not None:
-        if await effective_invoice_obligation(session, commercial_terms_id=terms.id) != 0:
-            raise _refusal(
-                "DESIGN_CHANGE_STILL_OWED",
-                "The advertiser still owes this price. Finance must credit it to zero first",
-            )
-        if await session.scalar(
-            select(CommercialTerms.id).where(
-                CommercialTerms.id == terms.id, terms_money_held_clause()
-            )
-        ):
-            raise _refusal(
-                "DESIGN_CHANGE_MONEY_HELD",
-                "Money was received for this design. Finance must return it first",
-            )
+    block = await _close_block(session, await _change_terms(session, change))
+    if block == "money_held":
+        raise _refusal(
+            "DESIGN_CHANGE_MONEY_HELD",
+            "Money received for this design is still held, so this can't be closed",
+        )
+    if block == "not_credited":
+        raise _refusal(
+            "DESIGN_CHANGE_STILL_OWED",
+            "The advertiser still owes this price. Finance must credit it to zero first",
+        )
     await _close(
         session,
         change,
@@ -387,7 +415,62 @@ async def close_design_change(
         reason=reason,
         action="admin.campaign_design_change.closed",
     )
+    await _tell_advertiser(session, campaign, change, NotificationType.DESIGN_REQUEST_CLOSED)
     return change
+
+
+async def _tell_advertiser(
+    session: AsyncSession,
+    campaign: Campaign,
+    change: CampaignDesignChange,
+    type_key: NotificationType,
+) -> None:
+    await create_advertiser_business_notifications(
+        session,
+        advertiser_organization_id=campaign.organization_id,
+        type_key=type_key,
+        event_key=f"design_change:{type_key}:v1:{change.id}",
+        payload={"campaign_id": str(campaign.id)},
+    )
+
+
+async def _close_block(
+    session: AsyncSession, terms: CommercialTerms | None
+) -> DesignCloseBlock | None:
+    from app.services.work_sources import to_invoice_clause
+
+    if terms is None:
+        return None
+    held = select(CommercialTerms.id).where(
+        CommercialTerms.id == terms.id, terms_money_held_clause()
+    )
+    if await session.scalar(held):
+        return "money_held"
+    # Without an issued invoice there is nothing to credit once none can be issued.
+    charged = select(CommercialTerms.id).where(
+        CommercialTerms.id == terms.id,
+        or_(
+            to_invoice_clause(),
+            exists().where(
+                Invoice.commercial_terms_id == CommercialTerms.id,
+                Invoice.status == InvoiceStatus.ISSUED,
+            ),
+        ),
+    )
+    if not await session.scalar(charged):
+        return None
+    owed = await effective_invoice_obligation(session, commercial_terms_id=terms.id)
+    return "not_credited" if owed else None
+
+
+async def _closed_as(session: AsyncSession, change: CampaignDesignChange) -> DesignClosedAs | None:
+    if change.closed_at is None:
+        return None
+    creative = await session.get_one(CampaignCreative, change.creative_id)
+    if creative.status == CreativeStatus.REJECTED.value:
+        return "sent_back"
+    closed_by = await session.get_one(User, change.closed_by_user_id)
+    return "withdrawn" if closed_by.role == UserRole.ADVERTISER else "closed_by_terrax"
 
 
 async def start_design_printing(
@@ -399,24 +482,31 @@ async def start_design_printing(
     if change.printing_started_at is not None:
         return change
     if change.closed_at is not None:
-        raise _refusal("DESIGN_CHANGE_CLOSED", "This request for a new design was closed")
+        raise _refusal(
+            "DESIGN_CHANGE_CLOSED",
+            "This request for a new design was closed. A new design needs a new request",
+        )
     if not await _campaign_running(session, campaign):
         raise _refusal("CAMPAIGN_NOT_RUNNING", "This campaign is no longer running")
     if not await session.scalar(
         select(exists().where(CampaignCreative.id == change.creative_id, clean_creative_clause()))
     ):
         raise _refusal(
-            "DESIGN_NOT_APPROVED", "The new design must be approved and its file still clean"
+            "DESIGN_NOT_APPROVED",
+            "Compliance must approve the new design first, and its file must still be clean",
         )
     terms = await _change_terms(session, change)
     if terms is None or not await _paid(session, terms):
-        raise _refusal("DESIGN_CHANGE_NOT_PAID", "The full payment for this design isn't in yet")
+        raise _refusal(
+            "DESIGN_CHANGE_NOT_PAID",
+            "The full payment for this design isn't in yet. Printing can start once it is",
+        )
     change.printing_started_at = await database_clock(session)
     change.printing_started_by_user_id = actor_user_id
     await session.flush()
     await _audit(session, change, actor_user_id, "admin.campaign_design_change.printing_started")
-    jobs = await session.execute(
-        select(CampaignAssignment.id, CampaignAssignment.driver_profile_id)
+    jobs = await session.scalars(
+        select(CampaignAssignment)
         .where(
             CampaignAssignment.campaign_id == campaign.id,
             CampaignAssignment.status != "offered",
@@ -424,14 +514,9 @@ async def start_design_printing(
         )
         .order_by(CampaignAssignment.id)
     )
-    for assignment_id, driver_profile_id in jobs.tuples().all():
-        await create_driver_business_notification(
-            session,
-            driver_profile_id=driver_profile_id,
-            type_key=NotificationType.DESIGN_CHANGING,
-            event_key=f"design_change:printing:v1:{change.id}:{assignment_id}",
-            payload={"assignment_id": str(assignment_id), "campaign_id": str(campaign.id)},
-        )
+    for assignment in jobs.all():
+        await tell_driver_of_new_design(session, assignment)
+    await _tell_advertiser(session, campaign, change, NotificationType.DESIGN_PRINTING)
     return change
 
 
@@ -453,7 +538,8 @@ async def finish_design_change(
         raise _refusal("DESIGN_CHANGE_NOT_PRINTED", "Printing hasn't started for this design")
     if await _jobs_left(session, change):
         raise _refusal(
-            "DESIGN_CHANGE_CARS_LEFT", "Some offers or cars are still on the replaced design"
+            "DESIGN_CHANGE_CARS_LEFT",
+            "Some offers or cars are still on the replaced design. Finish once none is left",
         )
     change.finished_at = await database_clock(session)
     change.finished_by_user_id = actor_user_id
@@ -545,5 +631,7 @@ async def design_change_facts(
         "quote_request_id": quote_request_id,
         "quotation": quotation,
         "commercial_terms_id": terms.id if terms is not None else None,
+        "closed_as": await _closed_as(session, change),
+        "close_block": await _close_block(session, terms),
         "jobs_left": await _jobs_left(session, change),
     }

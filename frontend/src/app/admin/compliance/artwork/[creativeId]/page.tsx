@@ -37,7 +37,7 @@ export default async function ArtworkReviewPage({
   const { campaign: campaignId } = await searchParams;
   if (!UUID.test(creativeId) || !campaignId || !UUID.test(campaignId)) notFound();
   const api = createApiClient(await getSessionToken());
-  const [creatives, campaign, history, place] = await Promise.all([
+  const [creatives, campaign, history, designs, place] = await Promise.all([
     api
       .GET("/api/v1/admin/campaigns/{campaign_id}/creatives", {
         params: { path: { campaign_id: campaignId }, query: { limit: 100 } },
@@ -56,12 +56,19 @@ export default async function ArtworkReviewPage({
       })
       .then(({ data }) => data)
       .catch(adminValueFailure),
+    api
+      .GET("/api/v1/admin/campaigns/{campaign_id}/design-changes", {
+        params: { path: { campaign_id: campaignId } },
+      })
+      .then(({ data }) => data?.items)
+      .catch(adminValueFailure),
     queuePlace("artwork", creativeId),
   ]);
   const retry = `/admin/compliance/artwork/${creativeId}?campaign=${campaignId}`;
-  if (!creatives || !campaign) return <Unavailable retryHref={retry} />;
+  if (!creatives || !campaign || !designs) return <Unavailable retryHref={retry} />;
   const creative = creatives.items.find((item) => item.id === creativeId);
   if (!creative) notFound();
+  const newDesign = designs.find((change) => change.creative_id === creativeId);
   const waiting = creative.status === "pending_review";
   const closed = campaignClosed(campaign.status);
   const clean = creative.scan_status === "clean";
@@ -135,6 +142,17 @@ export default async function ArtworkReviewPage({
                       ),
                     },
                     { label: "Company", value: campaign.organization?.name },
+                    ...(newDesign
+                      ? [
+                          { label: "For", value: "New design on a running campaign" },
+                          {
+                            label: "Replaces",
+                            value: creatives.items.find(
+                              (item) => item.id === newDesign.replaces_creative_id,
+                            )?.name,
+                          },
+                        ]
+                      : []),
                     { label: "Placement", value: PLACEMENT[creative.placement] },
                     ...(creative.width_px && creative.height_px
                       ? [

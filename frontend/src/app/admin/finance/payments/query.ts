@@ -5,7 +5,7 @@ import { FUNDING_SOURCES } from "@/lib/staff/workspaces";
 /** Advertiser payments' tabs, each counting the sources it lists (Received is a plain list). */
 export const PAYMENT_TABS = [
   { id: "quotations", label: "Quotations", sources: ["quotes"] },
-  { id: "invoices", label: "Invoices", sources: ["to_invoice"] },
+  { id: "invoices", label: "Invoices", sources: ["to_invoice", "designs_not_printed"] },
   { id: "funding", label: "Funding", sources: FUNDING_SOURCES },
   { id: "received", label: "Received", sources: [] },
   { id: "refunds", label: "Refunds", sources: ["refunds_due"] },
@@ -46,6 +46,10 @@ const INVOICE_STATES: Record<string, { label: string; tone?: ChipTone }> = {
 export function invoiceState(state: string): { label: string; tone?: ChipTone } {
   return INVOICE_STATES[state] ?? { label: "Other" };
 }
+
+/** What a price or an invoice is for. */
+export const chargedFor = (row: { design_change_id?: string | null }) =>
+  row.design_change_id ? "New design" : "Campaign";
 
 const RECEIPT_STATES: Record<string, { label: string; tone?: ChipTone }> = {
   received: { label: "Received", tone: "green" },

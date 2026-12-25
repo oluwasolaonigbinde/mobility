@@ -10,6 +10,7 @@ import {
   approveFundingAction,
   changePayTermsAction,
   creditSettlementAction,
+  designPriceAction,
   invoiceCorrectionAction,
   issueInvoiceAction,
   notReceivedAction,
@@ -40,6 +41,66 @@ beforeEach(() => {
   mocks.revalidate.mockReset();
   vi.spyOn(console, "warn").mockImplementation(() => {});
   vi.useRealTimers();
+});
+
+describe("designPriceAction", () => {
+  const price = (over: Record<string, string> = {}) =>
+    form({
+      campaign_id: CAMPAIGN,
+      quote_request_id: OTHER,
+      currency: "NGN",
+      quote_reference: "TX-D",
+      printing: "60000",
+      fitting: "0",
+      tax_percentage: "7.5",
+      ...over,
+    });
+
+  it("sends only what is charged, always paid in full first", async () => {
+    expect(await designPriceAction(price())).toEqual({ done: "Price sent" });
+    expect(mocks.post).toHaveBeenCalledWith(
+      "/api/v1/admin/quote-requests/{quote_request_id}/revisions",
+      {
+        params: { path: { quote_request_id: OTHER } },
+        body: {
+          quote_reference: "TX-D",
+          currency: "NGN",
+          line_items: [
+            {
+              code: "PRINTING",
+              description: "Printing",
+              unit_amount: "60000",
+              kind: "production",
+              quantity: 1,
+            },
+          ],
+          production_scope: {},
+          payment_class: "standard_prepaid",
+          payment_terms: {},
+          tax_rate: "0.075",
+        },
+      },
+    );
+  });
+
+  it.each([
+    [{ printing: "0" }, "Enter a price above zero for printing, fitting or both."],
+    [{ fitting: "-5" }, "Enter the fitting price in naira, like 250000 or 0."],
+    [{ printing: "" }, "Enter the printing price in naira, like 250000 or 0."],
+    [{ tax_percentage: "0.075" }, "VAT of 0.075% looks wrong. For 7.5%, enter 7.5."],
+    [{ quote_reference: " " }, "Enter the quote reference."],
+  ])("refuses %o in plain words", async (over, error) => {
+    expect(await designPriceAction(price(over))).toEqual({ error });
+    expect(mocks.post).not.toHaveBeenCalled();
+  });
+
+  it("says a closed request can't be charged for", async () => {
+    mocks.post.mockRejectedValue(refused("DESIGN_CHANGE_CLOSED"));
+    expect(await designPriceAction(price())).toEqual({
+      error:
+        "This request for a new design was closed, so nothing more can be charged for it. A new design needs a new request.",
+    });
+  });
 });
 
 describe("quotationAction", () => {

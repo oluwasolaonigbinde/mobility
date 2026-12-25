@@ -7,7 +7,7 @@ import { createApiClient } from "@/lib/api/client";
 import { getSessionToken } from "@/lib/auth/session";
 import { companyLine, shortDay } from "@/lib/staff/format";
 import { offsetOf } from "@/lib/staff/query";
-import { paymentsHref, type PaymentQuery } from "./query";
+import { chargedFor, paymentsHref, type PaymentQuery } from "./query";
 
 const PAGE = 25;
 
@@ -55,6 +55,7 @@ export async function Quotations({ query }: { query: PaymentQuery }) {
                     <span className="max-sm:hidden">{row.organization_name}</span>
                   ),
               },
+              { key: "for", header: "For", cell: (row) => chargedFor(row) },
               {
                 key: "requested",
                 header: "Requested",

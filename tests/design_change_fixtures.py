@@ -241,6 +241,14 @@ class World:
         url = f"{API}/driver/campaign-assignments/{job.id}"
         return self.ok(self.client.get(url, headers=job.headers))
 
+    def job_designs(self, job) -> tuple[str | None, str | None]:
+        """What the driver is shown: the design on the car, and the one replacing it."""
+        view = self.job_view(job)
+        shown = [view["car_design"], view["new_design"]]
+        assert all(design is None or design["creative_type"] == "image" for design in shown)
+        car, new = (design and design["id"] for design in shown)
+        return car, new
+
     def drive(self, job) -> None:
         """A trip starts and ends."""
         trip = self.client.post(
@@ -474,19 +482,17 @@ class World:
         )
         return next(row for row in rows if row["id"] == str(wanted))
 
-    def correct(self, change, kind: str, net_amount: str) -> None:
+    def correct(self, change, kind: str, net_amount: str):
         invoice = self.invoice(change["commercial_terms_id"])
-        self.ok(
-            self.client.post(
-                f"{API}/admin/invoices/{invoice['id']}/corrections",
-                headers=self.finance,
-                json={
-                    "correction_reference": f"NOTE-{uuid4().hex[:8]}",
-                    "correction_type": kind,
-                    "net_amount": net_amount,
-                    "reason": "Agreed with the advertiser",
-                },
-            )
+        return self.client.post(
+            f"{API}/admin/invoices/{invoice['id']}/corrections",
+            headers=self.finance,
+            json={
+                "correction_reference": f"NOTE-{uuid4().hex[:8]}",
+                "correction_type": kind,
+                "net_amount": net_amount,
+                "reason": "Agreed with the advertiser",
+            },
         )
 
     def reverse_last_payment(self):

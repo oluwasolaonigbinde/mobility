@@ -32,8 +32,11 @@ vi.mock("../pay-terms-read", () => ({ readPayoutRules: vi.fn() }));
 vi.mock("../actions", () => ({
   cancelCampaignAction: vi.fn(),
   decideCampaignAction: vi.fn(),
+  closeDesignChangeAction: vi.fn(),
   decideChangeAction: vi.fn(),
+  finishDesignChangeAction: vi.fn(),
   restartCampaignAction: vi.fn(),
+  startPrintingAction: vi.fn(),
   startProductionAction: mocks.start,
 }));
 vi.mock("../../assignments/actions", () => ({
@@ -309,6 +312,79 @@ it("says when a car must be fitted, and that it is late, before asking if the jo
     screen.getByText("Late · Fit by Mon 28 Dec, 14:05 · Production not started"),
   ).toBeVisible();
   expect(screen.queryByText("Couldn't check if it can start")).toBeNull();
+});
+
+it("marks a car getting a new design beside its own state, never instead of it", async () => {
+  setup(["assignments.manage"]);
+  const fitting = { fit_by: null, new_design: true, late: false, block: null };
+  routes["/api/v1/admin/campaign-assignments"] = {
+    items: [
+      job({
+        activity_flags: [{ flag_type: "inactivity", status: "open" }],
+        fitting,
+        campaign: { id, end_at: "2027-02-28T17:00:00Z" },
+        ends_at: "2027-01-31T17:00:00Z",
+        early_end: "stopped",
+      }),
+      job({
+        id: "j2",
+        status: "accepted",
+        readiness: null,
+        fitting: { ...fitting, block: "photos_rejected" },
+      }),
+    ],
+    total: 2,
+  };
+  routes["/api/v1/admin/campaign-assignments/{assignment_id}/readiness"] = { ready: true };
+  await page({ tab: "cars" });
+  const [running, accepted] = within(screen.getByRole("table", { name: "Cars on this campaign" }))
+    .getAllByRole("row")
+    .slice(1);
+  expect(within(running!).getByText("Needs the new design")).toBeVisible();
+  expect(within(running!).getByText("Not driving 7+ days")).toBeVisible();
+  expect(within(running!).getByText(/Stopped by driver/)).toBeVisible();
+  expect(within(accepted!).getByText("Needs the new design")).toBeVisible();
+  expect(
+    within(accepted!).getByText("Its photos were not approved, waiting for new ones"),
+  ).toBeVisible();
+  expect(within(accepted!).getByRole("button", { name: "Start job" })).toBeVisible();
+  expect(screen.queryByText(/To fit/)).toBeNull();
+});
+
+it("shows the newest new design and its steps above the artwork", async () => {
+  setup(["campaigns.operate"]);
+  routes["/api/v1/admin/campaigns/{campaign_id}/creatives"] = {
+    items: [
+      { id: "a2", name: "Rainy season", status: "approved", updated_at: "2026-12-20T09:00:00Z" },
+      { id: "a1", name: "Launch", status: "approved", updated_at: "2026-11-20T09:00:00Z" },
+    ],
+    total: 2,
+  };
+  routes["/api/v1/admin/campaigns/{campaign_id}/design-changes"] = {
+    items: [
+      {
+        id: "change",
+        campaign_id: id,
+        step: "paid",
+        creative_id: "a2",
+        replaces_creative_id: "a1",
+        created_at: "2026-12-19T09:00:00Z",
+        jobs_left: 3,
+      },
+    ],
+  };
+  await page({ tab: "artwork" });
+  const panel = within(screen.getByRole("region", { name: "New design" }));
+  expect(panel.getByText("Rainy season")).toBeVisible();
+  expect(panel.getByText("Launch")).toBeVisible();
+  expect(panel.getByRole("button", { name: "Start printing" })).toBeVisible();
+  expect(
+    screen.getByText("New design. Its QR scans count under the design it replaces."),
+  ).toBeVisible();
+  cleanup();
+  routes["/api/v1/admin/campaigns/{campaign_id}/design-changes"] = new Error("offline");
+  await page({ tab: "artwork" });
+  expect(screen.getByRole("alert")).toHaveTextContent("Unavailable");
 });
 
 it("counts changes to decide and changes waiting for funding apart (REQ-359 K8)", async () => {

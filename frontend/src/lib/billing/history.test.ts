@@ -48,7 +48,7 @@ describe("receiptsAllocatedToTerms", () => {
 });
 
 describe("paidTowards", () => {
-  it("names the campaign for every allocation of a split payment", () => {
+  it("names what every allocation of a split payment paid for", () => {
     const lunch = "00000000-0000-0000-0000-000000000010";
     const unknown = "00000000-0000-0000-0000-000000000020";
     const names = new Map([[lunch, "Lunch Routes"]]);
@@ -56,13 +56,13 @@ describe("paidTowards", () => {
     expect(paidTowards(entry("receipt-split", [lunch, unknown]), names)).toEqual([
       {
         id: "00000000-0000-0000-0000-000000000002",
-        campaign: "Lunch Routes",
+        paidFor: "Lunch Routes",
         amount: "100.00",
         currency: "NGN",
       },
       {
         id: "00000000-0000-0000-0000-000000000003",
-        campaign: undefined,
+        paidFor: undefined,
         amount: "100.00",
         currency: "NGN",
       },

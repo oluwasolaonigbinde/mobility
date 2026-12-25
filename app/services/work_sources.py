@@ -17,7 +17,8 @@ people and bank checks the identity-and-bank submission's creation time; cars
 their latest submission's; enquiries, complaints, disputes, changes,
 corrections, alerts, contact tasks and artwork their creation time; photos
 their submission time; jobs to fit their acceptance time, or the start of printing
-for a new design; new designs to print their last payment; jobs to start the
+for a new design; new designs to print their last payment, and paid ones that won't
+be printed their invoice's issue time; jobs to start the
 photo approval time; changes waiting for funding their decision time; trips
 the flag's detection time; quotes the request time; budget pauses the pause
 transition's time; campaigns in review their latest submission for review.
@@ -79,12 +80,14 @@ from app.models.payout import PayoutCorrectionOrder
 from app.models.trip_analytics import FraudFlag
 from app.models.user import User
 from app.models.vehicle import Vehicle
+from app.services.billing.queries import terms_money_held_clause
 from app.services.billing.quotes import open_quote_request_clause
 from app.services.campaign_lifecycle import OPEN_CAMPAIGN_STATUSES, campaign_status_expression
 from app.services.contacts import list_manual_driver_contact_tasks
 from app.services.disbursements import failed_payments_waiting
 from app.services.driver_applications import evidence_review_closed_clause
 from app.services.fleets import fleet_bank_check_waiting_clause, fleet_bank_sent_at
+from app.services.offer_eligibility import clean_creative_clause
 from app.services.payees import own_accounts_still_owed
 
 D = StaffDepartment
@@ -113,6 +116,7 @@ SOURCE_DEPARTMENTS: dict[str, StaffDepartment] = {
     "changes_funding": D.FINANCE,
     "to_invoice": D.FINANCE,
     "to_fund": D.FINANCE,
+    "designs_not_printed": D.FINANCE,
     "refunds_due": D.FINANCE,
     "complaints": D.CUSTOMER_SERVICE,
     "contacts": D.CUSTOMER_SERVICE,
@@ -434,7 +438,12 @@ def jobs_to_fit_since() -> Any:
 
 
 def designs_to_print_clause() -> ColumnElement[bool]:
-    """New designs paid in full and ready to print (CampaignDesignChange rows)."""
+    """New designs paid in full that Start printing accepts (CampaignDesignChange rows)."""
+    printable = (
+        exists()
+        .where(CampaignCreative.id == CampaignDesignChange.creative_id, clean_creative_clause())
+        .correlate_except(CampaignCreative)
+    )
     paid = (
         exists()
         .where(
@@ -455,8 +464,29 @@ def designs_to_print_clause() -> ColumnElement[bool]:
     return and_(
         CampaignDesignChange.printing_started_at.is_(None),
         CampaignDesignChange.closed_at.is_(None),
+        printable,
         running,
         paid,
+    )
+
+
+def designs_not_printed_clause() -> ColumnElement[bool]:
+    """Money held for a new design whose printing never started, on a campaign cancelled
+    or ended (Invoice rows)."""
+    held = (
+        exists()
+        .where(
+            CommercialTerms.id == Invoice.commercial_terms_id,
+            CampaignDesignChange.id == CommercialTerms.design_change_id,
+            CampaignDesignChange.printing_started_at.is_(None),
+            terms_money_held_clause(),
+        )
+        .correlate_except(CommercialTerms, CampaignDesignChange)
+    )
+    return and_(
+        Invoice.status.in_((InvoiceStatus.ISSUED.value, InvoiceStatus.VOID.value)),
+        ~_open_campaign(Invoice.campaign_id),
+        held,
     )
 
 
@@ -1040,6 +1070,7 @@ def _sql_sources() -> dict[str, tuple[Any, ColumnElement[bool], Any]]:
         ),
         "to_invoice": (count, to_invoice_clause(), CommercialTerms.accepted_at),
         "to_fund": (count, to_fund_clause(), to_fund_since()),
+        "designs_not_printed": (count, designs_not_printed_clause(), Invoice.issued_at),
         "cancellation_requests": (count, cancellation_request_clause(), Complaint.created_at),
         "complaints": (count, complaint_needs_reply_clause(), Complaint.created_at),
         "disputes": (count, FraudDispute.status == "open", FraudDispute.created_at),

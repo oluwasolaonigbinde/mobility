@@ -25,18 +25,26 @@ from app.models.payout import CampaignPayoutRuleRevision
 from app.models.stored_file import FilePurpose, FileScanStatus, StoredFile
 
 
-def current_design_clause() -> ColumnElement[bool]:
-    """Approved artwork cars are to wear now (CampaignCreative rows): a new design once
-    its printing has started, and the one it replaces only until then."""
-    unprinted = exists().where(
+def unprinted_design_clause() -> ColumnElement[bool]:
+    """A new design whose printing hasn't started (CampaignCreative rows)."""
+    return exists().where(
         CampaignDesignChange.creative_id == CampaignCreative.id,
         CampaignDesignChange.printing_started_at.is_(None),
     )
+
+
+def current_design_clause() -> ColumnElement[bool]:
+    """Approved artwork cars are to wear now (CampaignCreative rows): a new design once
+    its printing has started, and the one it replaces only until then."""
     replaced = exists().where(
         CampaignDesignChange.replaces_creative_id == CampaignCreative.id,
         CampaignDesignChange.printing_started_at.is_not(None),
     )
-    return and_(CampaignCreative.status == CreativeStatus.APPROVED.value, ~unprinted, ~replaced)
+    return and_(
+        CampaignCreative.status == CreativeStatus.APPROVED.value,
+        ~unprinted_design_clause(),
+        ~replaced,
+    )
 
 
 def clean_creative_clause() -> ColumnElement[bool]:

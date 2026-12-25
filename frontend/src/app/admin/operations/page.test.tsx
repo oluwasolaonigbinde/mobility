@@ -18,6 +18,7 @@ vi.mock("@/lib/staff/counts", async (original) => ({
   readSourceCounts: async () => ({
     campaigns: 1,
     changes: 0,
+    designs_to_print: 0,
     jobs_to_fit: 0,
     jobs_to_start: 2,
     tracking_alerts: 0,

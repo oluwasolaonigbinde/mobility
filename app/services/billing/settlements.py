@@ -31,6 +31,7 @@ from app.models.campaign_cancellation import (
     CampaignCancellation,
     CampaignCancellationDisposition,
 )
+from app.models.campaign_design_change import CampaignDesignChange
 from app.services.admin_authorization import require_active_admin
 from app.services.audit import create_audit_event
 from app.services.billing.common import _campaign, _money, _stored_aware_utc, vat_half_up
@@ -112,6 +113,17 @@ async def record_invoice_correction(
         raise AppError(
             "ISSUED_INVOICE_REQUIRED",
             "Only an issued invoice can receive an immutable correction",
+            status_code=status.HTTP_409_CONFLICT,
+        )
+    if correction_type == InvoiceCorrectionType.DEBIT_NOTE and await session.scalar(
+        select(CampaignDesignChange.closed_at)
+        .join(CommercialTerms, CommercialTerms.design_change_id == CampaignDesignChange.id)
+        .where(CommercialTerms.id == invoice.commercial_terms_id)
+    ):
+        raise AppError(
+            "DESIGN_CHANGE_CLOSED",
+            "This request for a new design was closed, so its invoice can't go up. "
+            "A credit note is still possible",
             status_code=status.HTTP_409_CONFLICT,
         )
     rows = list(

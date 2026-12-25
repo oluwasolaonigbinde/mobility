@@ -104,7 +104,7 @@ it("shows unavailable authority without presenting a create fallback", async () 
   expect(screen.queryByTestId("wizard")).toBeNull();
 });
 it.each(["approved", "paused"])(
-  "offers the existing support path after production for %s",
+  "sends a new design to the campaign page after production for %s",
   async (status) => {
     mocks.get.mockImplementation(async (path: string) => ({
       data: path.endsWith("/commercial")
@@ -113,9 +113,9 @@ it.each(["approved", "paused"])(
     }));
     render(await Page({ searchParams: Promise.resolve({ campaignId: id }) }));
     expect(screen.queryByTestId("wizard")).toBeNull();
-    expect(screen.getByRole("link", { name: /Ask Terrax Media to change it/ })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: /Send a new design/ })).toHaveAttribute(
       "href",
-      `/advertiser/campaigns/${id}#artwork-change`,
+      `/advertiser/campaigns/${id}#change-design`,
     );
   },
 );
@@ -123,7 +123,7 @@ it("never opens the artwork wizard for a running campaign, even if commercial da
   mocks.get.mockResolvedValue({ data: { id, name: "Running campaign", status: "active" } });
   render(await Page({ searchParams: Promise.resolve({ campaignId: id }) }));
   expect(screen.queryByTestId("wizard")).toBeNull();
-  expect(screen.getByRole("link", { name: /Ask Terrax Media to change it/ })).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: /Send a new design/ })).toBeInTheDocument();
   expect(mocks.get).toHaveBeenCalledTimes(1);
 });
 

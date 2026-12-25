@@ -17,15 +17,16 @@ function unavailable(status: number) {
 }
 export const dynamic = "force-dynamic";
 export async function GET(
-  _request: Request,
+  request: Request,
   { params }: { params: Promise<{ assignmentId: string }> },
 ) {
   const { assignmentId } = await params;
-  if (!isUuidParam(assignmentId)) return unavailable(404);
+  const creativeId = new URL(request.url).searchParams.get("creative_id") ?? "";
+  if (!isUuidParam(assignmentId) || !isUuidParam(creativeId)) return unavailable(404);
   const token = await getSessionToken();
   if (!token) return unavailable(401);
   try {
-    const { data } = await readDriverJobArtwork(createApiClient(token), assignmentId);
+    const { data } = await readDriverJobArtwork(createApiClient(token), assignmentId, creativeId);
     if (!data || !Number.isFinite(data.expires_in_seconds) || !(data.expires_in_seconds > 0))
       return unavailable(404);
     const href = storageUrl(data.url);

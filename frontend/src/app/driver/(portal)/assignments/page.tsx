@@ -15,6 +15,7 @@ import {
   jobDatesLine,
   jobExtension,
   jobPayLine,
+  jobVisual,
   OFFER_EXTENSION_NOTE,
   pastJobDates,
   type DriverAssignment as Assignment,
@@ -25,7 +26,6 @@ import { paidToText } from "@/lib/apply/application-rules";
 import { readDriverApi } from "@/lib/driver/api-read";
 import { DriverDataUnavailable } from "@/components/driver/data-unavailable";
 import { FreshDriverAuthority } from "@/components/driver/fresh-authority";
-import { frozenJob } from "@/lib/driver/frozen-job";
 import { fleetNote } from "@/lib/driver/profile-views";
 import { JobExtension } from "@/components/driver/job-extension";
 import { JobVisual } from "@/components/driver/job-visual";
@@ -85,13 +85,14 @@ function JobCard({
       <JobTerms a={a} />
       <JobExtension view={jobExtension(a)} />
       {a.status === "offered" ? <p className="mt-3 text-sm">{OFFER_EXTENSION_NOTE}</p> : null}
-      <JobVisual
-        job={frozenJob(a.offer_terms)}
-        assignmentId={["offered", "accepted", "active"].includes(a.status) ? a.id : undefined}
-      />
+      <JobVisual visual={jobVisual(a)} />
       <InstallationEvidenceActions
-        assignmentId={a.id}
-        status={a.status}
+        a={{
+          id: a.id,
+          status: a.status,
+          car_design: a.car_design,
+          new_design: a.new_design,
+        }}
         requiredViews={policy.required_views}
         latestEvidenceStatus={evidence?.status}
         rejectionReason={evidence?.rejection_reason ?? undefined}

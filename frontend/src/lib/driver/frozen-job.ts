@@ -42,19 +42,12 @@ export function frozenJob(terms: unknown) {
   const excluded = names(zones?.exclusion);
   const currency = payout?.currency ?? source?.currency;
   const weeklyAmount = payout?.weekly_amount_naira;
-  const mime = object(object(source?.creative)?.content_identity)?.mime_type;
   return {
     startAt: date(source?.campaign_window_start_at),
     endAt: date(source?.campaign_window_end_at),
     areas: target?.length ? target : null,
     excluded,
     mapAreas: mapAreas(zones?.target, zones?.exclusion),
-    artworkKind:
-      typeof mime === "string" && ["image/png", "image/jpeg", "image/webp"].includes(mime)
-        ? ("image" as const)
-        : mime === "application/pdf"
-          ? ("document" as const)
-          : null,
     weeklyAmount:
       typeof weeklyAmount === "string" &&
       /^\d+(\.\d{1,2})?$/.test(weeklyAmount) &&

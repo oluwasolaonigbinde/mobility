@@ -215,6 +215,44 @@ it("says when each job must be fitted, what holds it up, and which are late", as
   expect(mocks.get.mock.calls.filter(([path]) => path === READINESS)).toHaveLength(1);
 });
 
+it("marks a car getting a new design beside its own state, never instead of it", async () => {
+  const fitting = { fit_by: null, new_design: true, late: false, block: null };
+  lists.current = {
+    items: [
+      { ...base, fitting },
+      { ...quiet, fitting: { ...fitting, block: "photos_rejected" } },
+      { ...blocked, fitting },
+      {
+        ...ready,
+        fitting,
+        campaign: { id: "c1", name: "Cedar Bay", end_at: "2027-02-28T17:00:00Z" },
+        ends_at: "2027-01-31T17:00:00Z",
+        early_end: "stopped",
+      },
+      {
+        ...base,
+        id: "p",
+        campaign: { id: "c1", name: "Cedar Bay", status: "paused" },
+        fitting,
+      },
+      { ...blocked, id: "f", fitting: { ...fitting, fit_by: "2026-12-28T13:05:00Z" } },
+    ],
+    total: 6,
+  };
+  await page();
+  const states = rows().map((row) => cells(row)[3]!.textContent);
+  expect(states).toEqual([
+    "RunningSince Fri 20 NovNeeds the new design",
+    "Not drivingLast drove 9 days agoNeeds the new designIts photos were not approved, waiting for new ones",
+    "AcceptedDriver's login not activeNeeds the new design",
+    "AcceptedPhotos approved Wed 2 DecEnds Sun 31 Jan · Stopped by driverNeeds the new design",
+    "Campaign pausedSince Fri 20 NovNeeds the new design",
+    // The first wrap: its own line names the design to fit.
+    "To fitFit the new design by Mon 28 Dec, 14:05",
+  ]);
+  expect(within(rows()[3]!).getByRole("button", { name: "Start job" })).toBeVisible();
+});
+
 it("reuses the chosen list for its own count", async () => {
   await page({ status: "to_start" });
   expect(mocks.get).not.toHaveBeenCalledWith(LIST, {

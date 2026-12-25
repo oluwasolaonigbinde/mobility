@@ -1132,6 +1132,22 @@
             "title": "Campaign Id",
             "type": "string"
           },
+          "close_block": {
+            "anyOf": [
+              {
+                "enum": [
+                  "money_held",
+                  "not_credited"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What keeps an accepted request open, in the order Finance clears it: money is held for it, then its price isn't credited to zero",
+            "title": "Close Block"
+          },
           "close_reason": {
             "anyOf": [
               {
@@ -1142,6 +1158,23 @@
               }
             ],
             "title": "Close Reason"
+          },
+          "closed_as": {
+            "anyOf": [
+              {
+                "enum": [
+                  "sent_back",
+                  "withdrawn",
+                  "closed_by_terrax"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Sent back by the review, withdrawn by the advertiser, or closed by Terrax",
+            "title": "Closed As"
           },
           "closed_at": {
             "anyOf": [
@@ -1308,9 +1341,11 @@
           "printing_started_at",
           "finished_at",
           "closed_at",
+          "closed_as",
           "close_reason",
           "quote_request_id",
           "commercial_terms_id",
+          "close_block",
           "requested_by_user_id",
           "printing_started_by_user_id",
           "finished_by_user_id",
@@ -6970,18 +7005,16 @@
             ],
             "title": "Car Approval Valid Until"
           },
-          "car_creative_id": {
+          "car_design": {
             "anyOf": [
               {
-                "format": "uuid",
-                "type": "string"
+                "$ref": "#/components/schemas/JobDesignRead"
               },
               {
                 "type": "null"
               }
             ],
-            "description": "The design on the car now",
-            "title": "Car Creative Id"
+            "description": "The design on the car now"
           },
           "created_at": {
             "format": "date-time",
@@ -7116,18 +7149,16 @@
             "title": "Metadata",
             "type": "object"
           },
-          "new_creative_id": {
+          "new_design": {
             "anyOf": [
               {
-                "format": "uuid",
-                "type": "string"
+                "$ref": "#/components/schemas/JobDesignRead"
               },
               {
                 "type": "null"
               }
             ],
-            "description": "The design replacing it, once printing",
-            "title": "New Creative Id"
+            "description": "The design replacing it, once printing"
           },
           "notes": {
             "anyOf": [
@@ -7224,8 +7255,8 @@
         "required": [
           "id",
           "campaign_id",
-          "car_creative_id",
-          "new_creative_id",
+          "car_design",
+          "new_design",
           "driver_profile_id",
           "vehicle_id",
           "assigned_by_user_id",
@@ -11747,6 +11778,23 @@
             ],
             "title": "Close Reason"
           },
+          "closed_as": {
+            "anyOf": [
+              {
+                "enum": [
+                  "sent_back",
+                  "withdrawn",
+                  "closed_by_terrax"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Sent back by the review, withdrawn by the advertiser, or closed by Terrax",
+            "title": "Closed As"
+          },
           "closed_at": {
             "anyOf": [
               {
@@ -11840,6 +11888,7 @@
           "printing_started_at",
           "finished_at",
           "closed_at",
+          "closed_as",
           "close_reason"
         ],
         "title": "DesignChangeRead",
@@ -12404,18 +12453,16 @@
             ],
             "title": "Cancelled At"
           },
-          "car_creative_id": {
+          "car_design": {
             "anyOf": [
               {
-                "format": "uuid",
-                "type": "string"
+                "$ref": "#/components/schemas/JobDesignRead"
               },
               {
                 "type": "null"
               }
             ],
-            "description": "The design on the car now",
-            "title": "Car Creative Id"
+            "description": "The design on the car now"
           },
           "created_at": {
             "format": "date-time",
@@ -12527,18 +12574,16 @@
             "title": "Id",
             "type": "string"
           },
-          "new_creative_id": {
+          "new_design": {
             "anyOf": [
               {
-                "format": "uuid",
-                "type": "string"
+                "$ref": "#/components/schemas/JobDesignRead"
               },
               {
                 "type": "null"
               }
             ],
-            "description": "The design replacing it, once printing",
-            "title": "New Creative Id"
+            "description": "The design replacing it, once printing"
           },
           "offer_terms": {
             "anyOf": [
@@ -12630,8 +12675,8 @@
         "required": [
           "id",
           "campaign_id",
-          "car_creative_id",
-          "new_creative_id",
+          "car_design",
+          "new_design",
           "driver_profile_id",
           "vehicle_id",
           "status",
@@ -17844,6 +17889,11 @@
             "description": "Set when the invoice is for a new design, not the campaign",
             "title": "Design Change Id"
           },
+          "design_wont_print": {
+            "default": false,
+            "title": "Design Wont Print",
+            "type": "boolean"
+          },
           "effective_obligation_amount": {
             "default": "0.00",
             "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
@@ -18243,6 +18293,24 @@
         ],
         "title": "IssuerVerificationStatus",
         "type": "string"
+      },
+      "JobDesignRead": {
+        "properties": {
+          "creative_type": {
+            "$ref": "#/components/schemas/CreativeType"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "creative_type"
+        ],
+        "title": "JobDesignRead",
+        "type": "object"
       },
       "KeepRunningCreate": {
         "additionalProperties": false,
@@ -19344,6 +19412,9 @@
           "creative_approved",
           "creative_rejected",
           "quotation_ready",
+          "design_price_ready",
+          "design_printing",
+          "design_request_closed",
           "report_ready",
           "funding_confirmed",
           "budget_alert",
@@ -22211,7 +22282,21 @@
         "type": "object"
       },
       "ReceiptCampaignRef": {
+        "description": "What a payment went towards: a campaign's own price, or one of its new designs.",
         "properties": {
+          "design_change_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The new design it paid for, if any",
+            "title": "Design Change Id"
+          },
           "id": {
             "format": "uuid",
             "title": "Id",
@@ -22224,7 +22309,8 @@
         },
         "required": [
           "id",
-          "name"
+          "name",
+          "design_change_id"
         ],
         "title": "ReceiptCampaignRef",
         "type": "object"

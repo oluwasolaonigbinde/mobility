@@ -174,6 +174,8 @@ describe("one numbers rule (REQ-359 N)", () => {
     invites: 26,
     system_alerts: 27,
     jobs_to_fit: 28,
+    designs_to_print: 29,
+    designs_not_printed: 30,
   };
   const numberOf = (link: HTMLElement) =>
     Number(link.querySelector("[aria-label$='waiting']")?.textContent ?? 0);
@@ -193,7 +195,7 @@ describe("one numbers rule (REQ-359 N)", () => {
     }
     // Customer Service is its Inbox plus Companies; Finance includes the funding kinds.
     expect(totals.customer_service).toBe(22 + 23 + 24 + 25 + 26);
-    expect(totals.finance).toBe(11 + 12 + 13 + 14 + 15 + 16 + 17 + 18 + 19 + 20 + 21);
+    expect(totals.finance).toBe(11 + 12 + 13 + 14 + 15 + 16 + 17 + 18 + 19 + 20 + 21 + 30);
     cleanup();
 
     // Inside a department, each menu item shows its own kinds, and the switcher the sums.
@@ -201,7 +203,7 @@ describe("one numbers rule (REQ-359 N)", () => {
     const rail = await frame({ counts: Promise.resolve(COUNTS) });
     const items = within(rail.getByRole("navigation", { name: "Staff menu" }));
     expect(numberOf(items.getByRole("link", { name: /^Advertiser payments/ }))).toBe(
-      16 + 17 + 18 + 19 + 20 + 21,
+      16 + 17 + 18 + 19 + 20 + 21 + 30,
     );
     expect(numberOf(items.getByRole("link", { name: /^Driver payouts/ }))).toBe(
       11 + 12 + 13 + 14 + 15,

@@ -73,30 +73,43 @@ export default async function CampaignDetailPage({
   // "on the road now" view does not.
   const live = showPerformance && !["finished", "cancelled"].includes(campaign.status);
   const cancellable = isCancellableCampaign(campaign.status);
-  const [visuals, commercial, history, changes, cancellations, livePositions, performance] =
-    await Promise.all([
-      loadCampaignVisuals(api, campaignId),
-      loadAdvertiserPageData(() =>
-        api.GET("/api/v1/advertiser/campaigns/{campaign_id}/commercial", {
-          params: { path: { campaign_id: campaignId } },
-        }),
-      ),
-      loadAdvertiserPageData(() =>
-        api.GET("/api/v1/advertiser/campaigns/{campaign_id}/review-history", {
-          params: { path: { campaign_id: campaignId } },
-        }),
-      ),
-      loadAdvertiserPageData(() =>
-        api.GET("/api/v1/advertiser/campaigns/{campaign_id}/change-requests", {
-          params: { path: { campaign_id: campaignId } },
-        }),
-      ),
-      cancellable
-        ? loadAdvertiserPageData(() => readCampaignCancellationRequests(api, campaignId))
-        : null,
-      live ? loadLivePositions(api, campaignId) : null,
-      showPerformance ? loadPerformance(api, campaignId, campaign) : null,
-    ]);
+  const [
+    visuals,
+    commercial,
+    history,
+    changes,
+    cancellations,
+    livePositions,
+    performance,
+    designs,
+  ] = await Promise.all([
+    loadCampaignVisuals(api, campaignId),
+    loadAdvertiserPageData(() =>
+      api.GET("/api/v1/advertiser/campaigns/{campaign_id}/commercial", {
+        params: { path: { campaign_id: campaignId } },
+      }),
+    ),
+    loadAdvertiserPageData(() =>
+      api.GET("/api/v1/advertiser/campaigns/{campaign_id}/review-history", {
+        params: { path: { campaign_id: campaignId } },
+      }),
+    ),
+    loadAdvertiserPageData(() =>
+      api.GET("/api/v1/advertiser/campaigns/{campaign_id}/change-requests", {
+        params: { path: { campaign_id: campaignId } },
+      }),
+    ),
+    cancellable
+      ? loadAdvertiserPageData(() => readCampaignCancellationRequests(api, campaignId))
+      : null,
+    live ? loadLivePositions(api, campaignId) : null,
+    showPerformance ? loadPerformance(api, campaignId, campaign) : null,
+    loadAdvertiserPageData(() =>
+      api.GET("/api/v1/advertiser/campaigns/{campaign_id}/design-changes", {
+        params: { path: { campaign_id: campaignId } },
+      }),
+    ),
+  ]);
   // A request already sent shows its status instead of a second form (REQ-194).
   const cancellation =
     !cancellable || !cancellations ? null : !cancellations.available ? (
@@ -159,6 +172,8 @@ export default async function CampaignDetailPage({
     campaignId,
     campaignName: campaign.name,
     items: creativeItems,
+    designs: designs.available ? designs.data : undefined,
+    invoices: commercial.available ? (commercial.data.invoices ?? []) : [],
     canWrite: !terminal,
     locked: artworkLocked,
     changeAvailable: artworkAuthorityAvailable,
@@ -207,7 +222,10 @@ export default async function CampaignDetailPage({
         label: commercial.data.quote_request ? "View campaign details" : "Request a quotation",
         href: `${base}?details=quotation#quotation`,
       };
-    else if (creativeItems.some((item) => ["draft", "rejected"].includes(item.status)))
+    else if (
+      !artworkLocked &&
+      creativeItems.some((item) => ["draft", "rejected"].includes(item.status))
+    )
       next = {
         label: "Add or update artwork",
         href: `/advertiser/campaigns/new?campaignId=${campaignId}`,
@@ -219,8 +237,6 @@ export default async function CampaignDetailPage({
       };
     else next = { label: "View campaign details", href: `${base}?details=quotation#quotation` };
   }
-  if (artworkLocked && next.href.startsWith("/advertiser/campaigns/new"))
-    next = { label: "Ask Terrax Media to change it", href: `${base}#artwork-change` };
   return (
     <div className="animate-rise">
       <section className="portal-hero mb-6" aria-label="Next step">

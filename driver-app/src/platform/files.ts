@@ -44,10 +44,10 @@ export const storageFetch = (url: string, init: RequestInit) => globalThis.fetch
 /** The picked photo on disk, as the storage form's file part. */
 export const photoFileBody = (uri: string): Blob => new File(uri);
 
-export function writeArtworkFile(assignmentId: string, artwork: JobArtworkFile): string {
+export function writeArtworkFile(designId: string, artwork: JobArtworkFile): string {
   const directory = new Directory(Paths.cache, FOLDERS.artwork);
   if (!directory.exists) directory.create({ intermediates: true });
-  const file = new File(directory, `${assignmentId}-${Date.now()}.${ARTWORK_EXTENSIONS[artwork.mime] ?? "bin"}`);
+  const file = new File(directory, `${designId}-${Date.now()}.${ARTWORK_EXTENSIONS[artwork.mime] ?? "bin"}`);
   file.create({ overwrite: true });
   file.write(artwork.bytes);
   trackTempFile(file.uri, "artwork");
