@@ -57,10 +57,12 @@ from app.seeds.demo import (
     build_demo_graph,
     ensure_seed_allowed,
 )
+from app.seeds.demo_authority import DEMO_WEEKLY_AMOUNT_NAIRA
 from app.seeds.renewals import ensure_demo_renewals
 from app.seeds.rich import F7_DRIVER_PASSWORDS, F7_SEED_VERSION
 from app.services.disclosure import after_day as report_after_day
 from app.services.disclosure import midnight as report_midnight
+from app.services.payout_eligibility import lagos_weeks
 from app.services.trip_evidence import (
     batch_payload_hash,
     manifest_root,
@@ -710,7 +712,10 @@ def test_demo_seed_summary_is_human_readable(capsys: pytest.CaptureFixture[str])
             AppError("DEMO_SEED_NOT_CONFIRMED", "Explicit confirmation is required"),
             "DEMO_SEED_NOT_CONFIRMED: Explicit confirmation is required",
         ),
-        (RuntimeError("database unavailable"), "DEMO_SEED_FAILED: database unavailable"),
+        (
+            RuntimeError("database unavailable"),
+            "DEMO_SEED_FAILED: RuntimeError: database unavailable",
+        ),
     ],
 )
 def test_demo_seed_command_reports_failures(
@@ -726,6 +731,16 @@ def test_demo_seed_command_reports_failures(
 
     assert demo.main() == 1
     assert expected_error in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(("kind", "cars"), [("rolling", 5), ("paused", 2), ("completed", 3)])
+def test_the_demo_budget_covers_driver_pay_whatever_weekday_it_is_seeded(
+    kind: str, cars: int
+) -> None:
+    for day in range(7):
+        now = datetime(2026, 12, 21, 9, tzinfo=UTC) + timedelta(days=day)
+        weeks = len(lagos_weeks(*rich._initial_campaign_window(kind, now)))
+        assert cars * weeks * DEMO_WEEKLY_AMOUNT_NAIRA <= rich.CAMPAIGN_BUDGET, now
 
 
 def test_demo_seed_is_not_registered_on_app_startup(settings: Settings) -> None:

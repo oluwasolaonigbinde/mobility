@@ -53,7 +53,7 @@ async def jobs_fitting(session: AsyncSession, assignment_ids: list[UUID]) -> dic
     fittings = {}
     for assignment_id, campaign_id, due, late, rejected in rows:
         fitting = Fitting(due, late, blocks[campaign_id])
-        if rejected and fitting.campaign_ready:
+        if rejected and fitting.block is None:
             fitting = replace(fitting, block="photos_rejected")
         fittings[assignment_id] = fitting
     return fittings

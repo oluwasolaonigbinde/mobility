@@ -298,8 +298,9 @@ async def current_feed_item(session, notice, user) -> NotificationFeedItemRead:
                 .join(DriverProfile, DriverProfile.user_id == User.id)
                 .where(DriverProfile.id == UUID(driver))
             )
+            title = f"{name} · {item.title}" if name else item.title
             return item.model_copy(
-                update={"title": f"{name} · {item.title}", "action_url": f"/admin/drivers/{driver}"}
+                update={"title": title, "action_url": f"/admin/drivers/{driver}"}
             )
         elif notice.type_key in {
             NotificationType.PAYOUT_AUTOMATIC_PAUSED,

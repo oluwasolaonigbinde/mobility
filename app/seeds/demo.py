@@ -2082,7 +2082,7 @@ def main() -> int:
             print(json.dumps(exc.details, sort_keys=True), file=sys.stderr)
         return 1
     except Exception as exc:
-        print(f"DEMO_SEED_FAILED: {exc}", file=sys.stderr)
+        print(f"DEMO_SEED_FAILED: {type(exc).__name__}: {exc}", file=sys.stderr)
         return 1
     return 0
 

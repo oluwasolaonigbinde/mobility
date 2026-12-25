@@ -121,6 +121,7 @@ RICH_DRIVER_PLATES = (
     "BWR-681-WZ",
 )
 
+CAMPAIGN_BUDGET = Decimal("4800000.00")
 CAMPAIGN_SPECS = (
     ("Aster Vale Foods — Garki Deliveries", CampaignStatus.ACTIVE, "rolling"),
     ("Cedar Bay Furnishings — Jabi Showroom", CampaignStatus.PAUSED, "paused"),
@@ -274,7 +275,8 @@ async def _upsert_driver(session: AsyncSession, *, index: int, settings: Setting
 def _initial_campaign_window(kind: str, now: datetime) -> tuple[datetime, datetime]:
     midnight = datetime.combine(now.date(), time.min, tzinfo=UTC)
     if kind == "rolling":
-        return midnight - timedelta(days=40), midnight + timedelta(days=45)
+        # 12 whole weeks touch 13 pay weeks on any weekday: what the budget reserves for.
+        return midnight - timedelta(days=40), midnight + timedelta(days=44)
     if kind == "paused":
         return midnight - timedelta(days=45), midnight + timedelta(days=45)
     if kind == "completed":
@@ -312,7 +314,7 @@ async def _upsert_campaign(
             status=status_value.value,
             start_at=start_at,
             end_at=end_at,
-            budget_amount=Decimal("4800000.00"),
+            budget_amount=CAMPAIGN_BUDGET,
             daily_budget_amount=Decimal("180000.00"),
             currency="NGN",
             campaign_metadata=f7_metadata(

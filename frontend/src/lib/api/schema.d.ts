@@ -192,12 +192,13 @@ export interface paths {
         };
         /**
          * List campaign assignments
-         * @description `attention` totals equal their counts: `jobs_to_fit` and
-         *     `jobs_to_start` (each row with its readiness) the Operations sources, `inactive_car` and `car_approval_expired` the Overview attention
-         *     figures. `scope` totals equal their figures too: `running` the cars on
-         *     running jobs (one job per car and campaign), `open_offers` "Offers waiting";
-         *     `current` is a campaign record's Current cars (offered, accepted or active
-         *     on an open campaign).
+         * @description `attention` totals equal their counts: `jobs_to_fit` and `jobs_to_start`
+         *     (each row with its readiness) the Operations sources, `inactive_car` and
+         *     `car_approval_expired` the Overview attention figures. `scope` totals equal
+         *     their figures too: `running` the cars on running jobs (one job per car and
+         *     campaign), `open_offers` "Offers waiting"; `current` is a campaign record's
+         *     Current cars (offered, accepted or active on an open campaign). A job still
+         *     waiting for its wrap has its fitting in every list.
          */
         get: operations["admin_list_campaign_assignments_api_v1_admin_campaign_assignments_get"];
         put?: never;

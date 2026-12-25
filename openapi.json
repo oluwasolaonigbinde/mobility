@@ -25502,7 +25502,7 @@
     },
     "/api/v1/admin/campaign-assignments": {
       "get": {
-        "description": "`attention` totals equal their counts: `jobs_to_fit` and\n`jobs_to_start` (each row with its readiness) the Operations sources, `inactive_car` and `car_approval_expired` the Overview attention\nfigures. `scope` totals equal their figures too: `running` the cars on\nrunning jobs (one job per car and campaign), `open_offers` \"Offers waiting\";\n`current` is a campaign record's Current cars (offered, accepted or active\non an open campaign).",
+        "description": "`attention` totals equal their counts: `jobs_to_fit` and `jobs_to_start`\n(each row with its readiness) the Operations sources, `inactive_car` and\n`car_approval_expired` the Overview attention figures. `scope` totals equal\ntheir figures too: `running` the cars on running jobs (one job per car and\ncampaign), `open_offers` \"Offers waiting\"; `current` is a campaign record's\nCurrent cars (offered, accepted or active on an open campaign). A job still\nwaiting for its wrap has its fitting in every list.",
         "operationId": "admin_list_campaign_assignments_api_v1_admin_campaign_assignments_get",
         "parameters": [
           {

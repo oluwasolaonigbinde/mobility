@@ -118,11 +118,11 @@ def _waive_the_window(maker, job):
     )
 
 
-def _start_production(maker, job):
+def _start_production(maker, job, waiver_id=None):
     return _run(
         maker,
         lambda session: record_production_start(
-            session, campaign_id=job.campaign.id, actor_user_id=job.admin.id
+            session, campaign_id=job.campaign.id, actor_user_id=job.admin.id, waiver_id=waiver_id
         ),
     )
 
@@ -259,7 +259,10 @@ def test_sent_photos_take_the_job_out_and_only_a_rejection_brings_it_back(
     (back,) = _to_fit(client, operations)
     assert back["fitting"] == before["fitting"]  # the payment comes first
     _pay(maker, job)
-    _waive_the_window(maker, job)
+    waiver = _waive_the_window(maker, job)
+    (back,) = _to_fit(client, operations)
+    assert back["fitting"]["block"] == "not_started"  # the next step is theirs
+    _start_production(maker, job, waiver_id=waiver.id)
     (back,) = _to_fit(client, operations)
     assert back["fitting"] == {**before["fitting"], "block": "photos_rejected"}
     # The job says the same outside the list, and nothing once it is fitted.
