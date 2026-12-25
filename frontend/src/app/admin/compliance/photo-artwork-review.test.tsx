@@ -332,7 +332,7 @@ it("says a file is a new design for a running campaign, and which one it replace
 it.each([
   [CREATIVE, "The new design: Door panel"],
   [OLD, "The old design: Launch wrap"],
-])("names the design the driver says is on the car", async (creative_id, words) => {
+])("names the design the photos were sent for", async (creative_id, words) => {
   mocks.routes[CREATIVES] = { items: [creative(), creative({ id: OLD, name: "Launch wrap" })] };
   mocks.routes[EVIDENCE] = { items: [submission({ creative_id })] };
   mocks.routes[ASSIGNMENT] = {
@@ -341,13 +341,13 @@ it.each([
     new_design: { id: CREATIVE },
   };
   await photos();
-  expect(fact("Driver says the car has")).toHaveTextContent(words);
+  expect(fact("Photos sent for")).toHaveTextContent(words);
 });
 
-it("names the job's one design without calling it the driver's answer", async () => {
+it("names the job's one design plainly", async () => {
   await photos();
   expect(fact("Design")).toHaveTextContent("Door panel");
-  expect(screen.queryByText(/Driver says/)).toBeNull();
+  expect(screen.queryByText("Photos sent for")).toBeNull();
 });
 
 it("blocks approval of a file that has not passed its safety check", async () => {

@@ -130,7 +130,9 @@ export function DesignMoney({
           {cancelled
             ? "This campaign was cancelled, so no invoice can be issued."
             : issuingAvailable
-              ? "The advertiser accepted. The invoice isn't issued yet."
+              ? ended
+                ? "This design won't be printed. Issue its invoice, then add a credit note for all of it, so Operations can close the request."
+                : "The advertiser accepted. The invoice isn't issued yet."
               : "Terrax's invoice details are missing."}
         </Empty>
       ) : null}
@@ -142,11 +144,13 @@ export function DesignMoney({
 function beforeClosing(change: Change, invoice: Invoice, ended: boolean): string | undefined {
   if (change.printing_started_at || change.step === "closed") return undefined;
   const credit =
-    Number(invoice.effective_obligation_amount) > 0 ? "add a credit note for the full price, " : "";
+    Number(invoice.effective_obligation_amount) > 0
+      ? "add a credit note for all that is left on the invoice, "
+      : "";
   if (change.close_block === "money_held")
     return `If the money for this design is returned to the advertiser: reverse the payment, ${credit}then Operations closes the request.`;
   return ended && change.close_block === "not_credited"
-    ? "This design won't be printed. Add a credit note for the full price, then Operations closes the request."
+    ? "This design won't be printed. Add a credit note for all that is left on the invoice, then Operations closes the request."
     : undefined;
 }
 

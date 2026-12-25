@@ -35,7 +35,7 @@ function waitsFor(change: Change, closed: boolean): string | undefined {
       block === "money_held"
         ? "Money was received for it, so this request stays open unless Finance returns the money."
         : block === "not_credited"
-          ? "Close this request once Finance credits its price to zero."
+          ? "Close this request once Finance has cleared its price."
           : "Close this request."
     }`;
   if (step === "awaiting_payment" && !block) return "Nothing is owed. Close this request.";

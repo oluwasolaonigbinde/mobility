@@ -62,6 +62,8 @@ export type ReceiptRow = Pick<
   status: components["schemas"]["ReceiptListRow"]["status"] | "unapplied";
   /** The part of an online payment that went to no invoice, when the rest did. */
   leftOver?: string;
+  /** Returning it would take back what paid an invoice still in use. */
+  keepWhole?: boolean;
   /** The campaign's own price or a new design's; missing while it is not applied. */
   paidFor?: string;
 };
@@ -214,6 +216,12 @@ export async function MoneyTab({
       .filter((item) => item.partly_applied)
       .map((item) => [item.receipt_id, String(item.amount)]),
   );
+  // An ended campaign's design that was never printed: the whole payment can go back.
+  const returnable = new Set(
+    closed
+      ? designs?.filter((item) => item.close_block === "money_held").map((item) => item.id)
+      : [],
+  );
   const receiptRows: ReceiptRow[] = [
     // The payment a link named leads the list, marked; it is not listed twice.
     ...[
@@ -222,6 +230,9 @@ export async function MoneyTab({
     ].map((row) => ({
       ...row,
       leftOver: leftOver.get(row.id),
+      keepWhole:
+        leftOver.has(row.id) &&
+        !row.campaigns.some((item) => returnable.has(item.design_change_id ?? "")),
       paidFor: row.campaigns
         .filter((item) => item.id === campaign.id)
         .map(chargedFor)
@@ -871,8 +882,7 @@ function paymentColumns({
           <>
             <fieldset className="staff-fieldset">
               <legend>Why</legend>
-              {/* Part of it paid an invoice, and returning it would take that part back too. */}
-              {row.leftOver ? null : (
+              {row.keepWhole ? null : (
                 <label className="staff-check">
                   <input type="radio" name="kind" value="refund" required />
                   Returned to the advertiser

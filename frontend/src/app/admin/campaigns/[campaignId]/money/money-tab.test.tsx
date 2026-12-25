@@ -468,7 +468,7 @@ describe("Money tab: a new design's own money", () => {
       "money is held",
       { close_block: "money_held", step: "paid" },
       "64500.00",
-      "If the money for this design is returned to the advertiser: reverse the payment, add a credit note for the full price, then Operations closes the request.",
+      "If the money for this design is returned to the advertiser: reverse the payment, add a credit note for all that is left on the invoice, then Operations closes the request.",
     ],
     [
       "money is held for a price credited to zero",
@@ -480,7 +480,7 @@ describe("Money tab: a new design's own money", () => {
       "its price is still owed",
       { close_block: "not_credited" },
       "64500.00",
-      "This design won't be printed. Add a credit note for the full price, then Operations closes the request.",
+      "This design won't be printed. Add a credit note for all that is left on the invoice, then Operations closes the request.",
     ],
     ["nothing is owed or held", {}, "0.00", null],
     [
@@ -517,6 +517,39 @@ describe("Money tab: a new design's own money", () => {
     );
     expect(section("New design").queryByText(/closes the request/)).toBeNull();
   });
+
+  it.each([
+    ["finished", "money_held", true],
+    ["active", "money_held", false],
+    ["finished", null, false],
+  ])(
+    "returns a payment with money left over only for an unprinted design (%s, %s)",
+    async (status, close_block, offered) => {
+      const design_change_id = change().id;
+      replies["/receipts"] = () => ({
+        items: [receipt({ campaigns: [{ id: CAMPAIGN, name: "Marula", design_change_id }] })],
+        total: 1,
+      });
+      const unapplied_receipts = [
+        {
+          receipt_id: "rc-1",
+          amount: "50.00",
+          currency: "NGN",
+          observed_at: "2026-12-01T10:00:00Z",
+          status: "confirmed",
+          partly_applied: true,
+        },
+      ];
+      await show(
+        { step: "awaiting_payment", close_block },
+        { campaignOver: { status }, commercialOver: { unapplied_receipts } },
+      );
+      fireEvent.click(section("Payments").getByRole("button", { name: /^More actions/ }));
+      fireEvent.click(screen.getByRole("menuitem", { name: "Reverse" }));
+      const dialog = within(screen.getByRole("dialog"));
+      expect(Boolean(dialog.queryByLabelText("Returned to the advertiser"))).toBe(offered);
+    },
+  );
 
   it("says which bill each payment paid, and that Owing on top leaves new designs out", async () => {
     const design_change_id = change().id;
@@ -563,7 +596,9 @@ describe("Money tab: a new design's own money", () => {
     ).toBeVisible();
     cleanup();
     await show(accepted, { campaignOver: { status: "finished" } });
-    expect(section("New design").getByRole("button", { name: "Issue invoice" })).toBeVisible();
+    const finished = section("New design");
+    expect(finished.getByRole("button", { name: "Issue invoice" })).toBeVisible();
+    expect(finished.getByText(/Issue its invoice, then add a credit note/)).toBeVisible();
   });
 
   it.each([

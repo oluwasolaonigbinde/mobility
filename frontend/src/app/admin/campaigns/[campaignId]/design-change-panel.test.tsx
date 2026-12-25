@@ -96,7 +96,7 @@ it.each<[Change["step"], Change["close_block"], string, string[]]>([
   [
     "awaiting_payment",
     "not_credited",
-    "Close this request once Finance credits its price to zero.",
+    "Close this request once Finance has cleared its price.",
     [],
   ],
   ["awaiting_payment", null, "Close this request.", ["Close request"]],
