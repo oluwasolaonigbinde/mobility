@@ -172,6 +172,22 @@ extension: { ...extension, message: "You chose to stop, so your job ends on 31 J
   });
 });
 
+it("says the job has ended once Stop now leaves none on Home", async () => {
+  const extension = {
+    jobId: "00000000-0000-4000-8000-000000000001",
+    message: "This campaign now runs to 28 February, so your job does too.",
+    stop: { label: "Stop now", until: "", confirm: "Your job will end now.", stopsAt: null },
+  };
+  journey.mockResolvedValue({ ...ready, extension });
+  api.POST.mockResolvedValue({ data: {} });
+  await open();
+  await fireEvent.press(screen.getByRole("button", { name: "Stop now" }));
+  journey.mockResolvedValue({ ...ready, extension: null });
+  await fireEvent.press(screen.getAllByRole("button", { name: "Stop now" }).at(-1)!);
+  expect(await screen.findByText("Your job has ended. Trips you already drove are still paid.")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Stop now" })).toBeNull();
+});
+
 it("welcomes a waiting driver with only confirmed completed steps", async () => {
   const waiting = (personPayee: string) => ({
     ...ready,

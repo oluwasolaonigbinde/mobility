@@ -520,11 +520,15 @@ Built in `99c94ebd`.
 When a campaign is extended, its accepted and running jobs carry on to the new
 end at the same weekly pay. The driver is told the new date and can choose to
 stop on the earlier one instead, until that date or for 48 hours after the
-message if that is later. This can't be undone; a driver who changes their mind
-asks Operations before the job ends. A job stays on its own dates when its
+message if that is later. They earn nothing from the job after that. The driver
+can't undo this; if they change their mind, Operations can only remove the job and
+send a new offer, before the job ends. A job stays on its own dates when its
 driver stopped it, or its driver or car has another job in the added time. If
 approved driver pay can't cover every job, the whole extension waits for
-funding. Operations sees which jobs end early and why; the advertiser is not
+funding, which must come before the campaign ends; after that the change is shown
+as not applied. When a campaign is cancelled, each driver with an accepted or
+running job is told it has ended and that trips driven before are still paid
+(Q24). Operations sees which jobs end early and why; the advertiser is not
 told. Previously a job kept its first end date when its campaign was extended,
 and its car had to be offered a new job.
 

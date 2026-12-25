@@ -385,6 +385,7 @@ it("lists cars to offer as Find cars opens, before any area is chosen", async ()
     params: { query: { campaign_id: id, area: undefined, limit: 25, offset: 25 } },
   });
   expect(screen.getByText("KJA-1 · Toyota · Corolla")).toBeVisible();
+  expect(screen.getByText(/whose job here has ended, isn't listed/)).toBeVisible();
   // Who is near the campaign is said as such; the others show where they do drive.
   expect(screen.getByRole("cell", { name: "Usually drives near: Jabi, Wuse II" })).toBeVisible();
   expect(screen.getByRole("cell", { name: "Kubwa" })).toBeVisible();

@@ -3,7 +3,7 @@ import { advertiserReportKind, advertiserStatus } from "./advertiser";
 
 it.each([
   ["pending_admin", "In review"],
-  ["pending_funding", "Waiting for payment"],
+  ["pending_funding", "Approved, being finished"],
   ["applied", "Applied"],
   ["rejected", "Not approved"],
 ])("names the campaign-change state %s in advertiser words", (state, label) => {

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
-import type { JobExtensionView } from "@web/lib/driver/assignments";
+import { JOB_ENDED, type JobExtensionView } from "@web/lib/driver/assignments";
 import { Button } from "../../components/Button";
 import { ConfirmationDialog } from "../../components/ConfirmationDialog";
 import { AppText } from "../../components/Text";
@@ -23,9 +23,10 @@ export function JobExtension({
   const { api } = useApiClients();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | undefined>();
+  const [stopped, setStopped] = useState(false);
   const [confirming, setConfirming] = useState(false);
-  // A refusal stays on screen when the job it read again has nothing left to stop.
-  if (!view && !error) return null;
+  // The answer stays on screen when the job it read again has nothing left to stop.
+  if (!view && !error && !stopped) return null;
   const stop = view?.stop;
 
   async function confirm(jobId: string, stopsAt: string | null) {
@@ -35,6 +36,7 @@ export function JobExtension({
     const result = await stopJob(api, jobId, stopsAt);
     setPending(false);
     setError(result.error);
+    setStopped(!result.error);
     onChanged();
   }
 
@@ -43,6 +45,10 @@ export function JobExtension({
       {view ? (
         <AppText variant="small" style={styles.message}>
           {view.message}
+        </AppText>
+      ) : stopped ? (
+        <AppText role="status" variant="small" style={styles.message}>
+          {JOB_ENDED}
         </AppText>
       ) : null}
       {stop ? (

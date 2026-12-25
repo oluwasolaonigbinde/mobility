@@ -21,7 +21,7 @@ import { quotedGuarantee } from "@/lib/campaigns/guarantee";
 import { vatRateToPercentage } from "@/lib/billing/vat-percentage";
 import type { StaffAccess } from "@/lib/staff/access";
 import { plural, shortDay } from "@/lib/staff/format";
-import { sumMoney } from "@/lib/staff/payouts";
+import { changeDeadline, driverPayNeeded } from "@/lib/staff/campaign-changes";
 import { moneyActions, type MoneyAction, type MoneyState } from "@/lib/staff/record-actions";
 import {
   approveFundingAction,
@@ -340,19 +340,21 @@ export async function MoneyTab({
           payment_class: credit ? "approved_corporate_credit" : "standard_prepaid",
         }}
       >
-        <DialogField label="Driver pay limit (₦)">
+        <DialogField
+          label="Driver pay limit (₦)"
+          hint={
+            authority
+              ? `The new total, not the amount to add. It is ${plain(authority.max_driver_liability, terms?.currency)} now.`
+              : undefined
+          }
+        >
           <input
             name="max_driver_liability"
             inputMode="decimal"
             required
-            // The current limit (with what a waiting change adds), or empty: never 0.00.
+            // The total a waiting change needs, else the current limit, or empty: never 0.00.
             defaultValue={
-              authority || waiting
-                ? (sumMoney([
-                    String(authority?.max_driver_liability ?? "0"),
-                    String(waiting?.requested_liability_amount ?? "0"),
-                  ]) ?? "")
-                : ""
+              waiting?.driver_pay?.limit_needed_amount ?? authority?.max_driver_liability ?? ""
             }
           />
         </DialogField>
@@ -585,8 +587,10 @@ export async function MoneyTab({
           </SectionHead>
           {waiting ? (
             <p className="staff-note">
-              A change needs {plain(String(waiting.requested_liability_amount), terms.currency)}{" "}
-              more driver pay limit.{" "}
+              {Number(waiting.driver_pay?.short_amount)
+                ? `A change needs ${driverPayNeeded(waiting.driver_pay!, terms.currency)}. Approve it`
+                : "The driver pay limit now covers a waiting change. Operations must apply it"}{" "}
+              {changeDeadline(waiting)}, when the campaign ends.{" "}
               <Link href={`/admin/campaigns/${campaign.id}?tab=changes`} className="staff-link">
                 See change
               </Link>

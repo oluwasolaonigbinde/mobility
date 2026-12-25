@@ -7,8 +7,11 @@ it("shows the reason, only what changes, and the funding effect", () => {
     <CampaignChangeSummary
       currency="NGN"
       change={{
-        status: "pending_funding",
-        requested_liability_amount: "25000.00",
+        driver_pay: {
+          short_amount: "176000.00",
+          limit_amount: "400000.00",
+          limit_needed_amount: "576000.00",
+        },
         impact_preview: {
           request_reason: "Keep the advert running for the launch",
           before: {
@@ -32,6 +35,10 @@ it("shows the reason, only what changes, and the funding effect", () => {
   expect(screen.getByText("₦100,000.00 → ₦125,000.00")).toBeVisible();
   expect(screen.getByText("₦5,000.00 → ₦6,000.00")).toBeVisible();
   expect(screen.getByText(/24 Oct 2026 → 31 Oct 2026/)).toBeVisible();
-  expect(screen.getByText("₦25,000.00 · Waiting for funding")).toBeVisible();
+  expect(
+    screen.getByText(
+      "₦176,000.00 more driver pay limit: it is ₦400,000.00, the new total is ₦576,000.00",
+    ),
+  ).toBeVisible();
   expect(document.body).not.toHaveTextContent(/car count|vehicles/i);
 });

@@ -7,6 +7,7 @@ import {
   jobDatesLine,
   jobDesigns,
   jobExtension,
+  pastJobDates,
 } from "./assignments";
 
 type Input = Parameters<typeof jobCardState>[0];
@@ -88,11 +89,12 @@ it("gives the new end, and the day the driver can still stop on, in Nigeria time
   expect(jobExtension({ ...running, stop_option: option })).toEqual({
     jobId: "job",
     message:
-      "This campaign now runs to 28 February, so your job does too, at the same weekly pay. You can stop on 31 January instead.",
+      "This campaign now runs to 28 February, 18:00, so your job does too, at the same weekly pay. You can stop on 31 January, 18:00 instead.",
     stop: {
-      label: "Stop on 31 January",
+      label: "Stop on 31 January, 18:00",
       until: "You can choose this until Fri 15 Jan, 09:00.",
-      confirm: "Your job will end on 31 January. You can't undo this.",
+      confirm:
+        "Your job will end on 31 January, 18:00. You earn nothing from it after that. You can't undo this yourself: Terrax Media can only send you a new offer, before the job ends.",
       stopsAt: option.stops_at,
     },
   });
@@ -103,7 +105,8 @@ it("offers Stop now once the agreed date has passed", () => {
   expect(view?.message).toContain("You can stop now instead.");
   expect(view?.stop).toMatchObject({
     label: "Stop now",
-    confirm: "Your job will end now. You can't undo this.",
+    confirm:
+      "Your job will end now. You earn nothing from it after that. You can't undo this, and Terrax Media can't offer you this campaign again.",
     stopsAt: null,
   });
 });
@@ -114,16 +117,40 @@ it("doesn't claim the campaign's end for a job a later extension left behind", (
     campaign: { end_at: "2027-03-31T17:00:00Z" } as typeof running.campaign,
     stop_option: option,
   });
-  expect(view?.message).toMatch(/^Your job now runs to 28 February, at the same weekly pay\./);
+  expect(view?.message).toMatch(
+    /^Your job now runs to 28 February, 18:00, at the same weekly pay\./,
+  );
 });
 
 it("tells a driver who stopped when the job ends, with no second choice", () => {
   expect(jobExtension({ ...running, stopped: true, ends_at: "2027-01-31T17:00:00Z" })).toEqual({
     jobId: "job",
     message:
-      "You chose to stop, so your job ends on 31 January. Changed your mind? Contact Terrax Media before then.",
+      "You chose to stop, so your job ends on 31 January, 18:00. Changed your mind? Contact Terrax Media before then: they can only send you a new offer.",
     stop: null,
   });
+});
+
+it("gives midnight as a time, so the day before is the last one, and the end of a day alone", () => {
+  const midnight = { ...option, stops_at: "2027-01-10T23:00:00Z" };
+  expect(jobExtension({ ...running, stop_option: midnight })?.stop?.label).toBe(
+    "Stop on 11 January, 00:00",
+  );
+  const lastMinute = { ...option, stops_at: "2027-01-10T22:59:59Z" };
+  expect(jobExtension({ ...running, stop_option: lastMinute })?.stop?.label).toBe(
+    "Stop on 10 January",
+  );
+});
+
+it("says in the list of past jobs that the driver chose to stop", () => {
+  const past = {
+    status: "finished",
+    ends_at: "2027-01-05T13:05:00Z",
+    activated_at: "2026-12-01T08:00:00Z",
+    stopped: true,
+  } as unknown as Parameters<typeof pastJobDates>[0];
+  expect(pastJobDates(past).summary).toBe("Finished 5 Jan 2027 · You chose to stop");
+  expect(pastJobDates({ ...past, stopped: false }).summary).toBe("Finished 5 Jan 2027");
 });
 
 it("offers leaving at once only on a running job with no agreed way to stop", () => {
@@ -141,7 +168,7 @@ it("shows a job's own dates, not the ones it was first offered with", () => {
   const job = { offer_terms: terms, ends_at: null } as unknown as Parameters<
     typeof jobDatesLine
   >[0];
-  expect(jobDatesLine(job)).toContain("31 Jan");
+  expect(jobDatesLine(job)).toContain("31 Jan 2027, 18:00");
   expect(jobDatesLine({ ...job, ends_at: "2027-02-28T17:00:00Z" })).toContain("28 Feb");
 });
 

@@ -44,6 +44,7 @@ _CAMPAIGN_NOTICE_TYPES = {
     NotificationType.ASSIGNMENT_ACCEPTED,
     NotificationType.DESIGN_CHANGING,
     NotificationType.JOB_END_CHANGED,
+    NotificationType.JOB_CAMPAIGN_CANCELLED,
     *_JOB_NOTICE_TYPES,
     NotificationType.CAMPAIGN_APPROVED,
     NotificationType.CAMPAIGN_REJECTED,

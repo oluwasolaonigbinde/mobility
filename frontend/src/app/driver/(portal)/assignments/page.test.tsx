@@ -430,7 +430,7 @@ describe("DriverAssignmentsPage history availability", () => {
     render(await DriverAssignmentsPage({}));
 
     expect(screen.getByText(/This campaign now runs to 28 February/)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Stop on 31 January" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Stop on 31 January, 18:00" })).toBeInTheDocument();
     // A new design under way shows on the same card.
     expect(screen.getAllByText("The new design")).toHaveLength(2);
     // The agreed way to stop replaces leaving at once.

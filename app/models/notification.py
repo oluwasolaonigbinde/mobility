@@ -32,6 +32,7 @@ class NotificationType(StrEnum):
     ASSIGNMENT_ACCEPTED = "assignment_accepted"
     DESIGN_CHANGING = "design_changing"
     JOB_END_CHANGED = "job_end_changed"
+    JOB_CAMPAIGN_CANCELLED = "job_campaign_cancelled"
     JOB_STOPPED = "job_stopped"
     JOBS_NOT_CARRIED_ON = "jobs_not_carried_on"
     CAMPAIGN_APPROVED = "campaign_approved"

@@ -1,5 +1,7 @@
 import hashlib
 import json
+from collections.abc import Sequence
+from dataclasses import dataclass
 from datetime import UTC, datetime, time
 from decimal import Decimal
 from typing import cast
@@ -11,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import Settings
 from app.core.errors import AppError
 from app.core.staff_access import Capability
+from app.models.billing import CampaignFinancialAuthorization
 from app.models.campaign import Campaign, CampaignStatus
 from app.models.campaign_change import (
     CampaignChangeRequest,
@@ -23,6 +26,8 @@ from app.schemas.campaign_changes import (
     CampaignChangeCreate,
     CampaignChangePreviewCreate,
     CampaignChangePreviewRead,
+    CampaignChangeRead,
+    DriverPayNeed,
     FreeExtensionCreate,
 )
 from app.services.admin_authorization import require_active_admin
@@ -35,9 +40,16 @@ from app.services.assignment_extensions import (
     tell_operations_of_clashes,
 )
 from app.services.audit import create_audit_event
-from app.services.billing.authority import available_driver_pay
+from app.services.billing.authority import (
+    available_driver_pay,
+    reserved_campaign_liability_total,
+)
 from app.services.campaign_guarantees import guarantee_count
-from app.services.campaign_lifecycle import ensure_campaign_not_finished
+from app.services.campaign_lifecycle import (
+    OPEN_CAMPAIGN_STATUSES,
+    campaign_display_status,
+    ensure_campaign_not_finished,
+)
 from app.services.campaigns import get_required_advertiser_context
 from app.services.payout_eligibility import LAGOS_TZ
 from app.services.payout_rule_serialization import acquire_campaign_terms_lock, database_clock
@@ -166,6 +178,40 @@ def _proposal_values(
     return raw, reason
 
 
+@dataclass(frozen=True)
+class CarryingOn:
+    """The jobs a later end carries on, the pay to hold for them, and how much of it the
+    approved driver pay lacks after what the campaign's jobs already hold."""
+
+    jobs: list[CarriedJob]
+    clashes: int
+    held_amount: Decimal
+    authorization: CampaignFinancialAuthorization | None
+    available: Decimal
+
+    @property
+    def short(self) -> Decimal:
+        return max(self.held_amount - self.available, Decimal("0.00"))
+
+
+async def _carrying_on(
+    session: AsyncSession, *, campaign_id: UUID, ends_at: datetime | None, now: datetime
+) -> CarryingOn:
+    zero = Decimal("0.00")
+    if ends_at is None:
+        return CarryingOn([], 0, zero, None, zero)
+    jobs, clashes = await jobs_to_carry_on(
+        session, campaign_id=campaign_id, ends_at=ends_at, now=now
+    )
+    held_amount = sum((job.held_amount for job in jobs), zero)
+    if not held_amount:
+        return CarryingOn(jobs, clashes, zero, None, zero)
+    authorization, available = await available_driver_pay(
+        session, campaign_id=campaign_id, effective_at=now
+    )
+    return CarryingOn(jobs, clashes, held_amount, authorization, available)
+
+
 async def _build_change_preview(
     session: AsyncSession,
     *,
@@ -199,22 +245,12 @@ async def _build_change_preview(
     classifications = _classify(before, proposed)
     if free_extension:
         classifications = [FREE_EXTENSION]
-    requested_liability = available_liability = Decimal("0.00")
-    if "end_at" in proposed:
-        jobs, _ = await jobs_to_carry_on(session, campaign_id=campaign.id, ends_at=end_at, now=now)
-        requested_liability = sum((job.held_amount for job in jobs), requested_liability)
-    if requested_liability > 0:
-        _, available = await available_driver_pay(
-            session, campaign_id=campaign.id, effective_at=now
-        )
-        available_liability = max(Decimal("0.00"), available).quantize(MONEY)
+    carrying_on = await _carrying_on(
+        session, campaign_id=campaign.id, ends_at=end_at if "end_at" in proposed else None, now=now
+    )
     needs_admin = bool({"reduction", "date_change"}.intersection(classifications))
     outcome = (
-        "await_review"
-        if needs_admin
-        else "await_funding"
-        if requested_liability > available_liability
-        else "apply_now"
+        "await_review" if needs_admin else "await_funding" if carrying_on.short else "apply_now"
     )
     source_sha256 = _digest(before)
     preview_facts = {
@@ -228,8 +264,8 @@ async def _build_change_preview(
     }
     return CampaignChangePreviewRead(
         **preview_facts,
-        requested_liability_amount=requested_liability,
-        available_liability_amount=available_liability,
+        requested_liability_amount=carrying_on.held_amount,
+        available_liability_amount=max(Decimal("0.00"), carrying_on.available).quantize(MONEY),
         preview_sha256=_digest(preview_facts),
     )
 
@@ -300,14 +336,10 @@ async def _apply_if_funded(  # noqa: C901
     proposed_end_at = datetime.fromisoformat(str(proposed_end)) if proposed_end else None
     _refuse_past_dates(start_at=proposed_start_at, end_at=proposed_end_at, now=now)
     previous_end_at = campaign.end_at
-    jobs: list[CarriedJob] = []
-    clashes = 0
-    if proposed_end_at is not None:
-        jobs, clashes = await jobs_to_carry_on(
-            session, campaign_id=campaign.id, ends_at=proposed_end_at, now=now
-        )
-    requested = sum((job.held_amount for job in jobs), Decimal("0.00"))
-    request.requested_liability_amount = requested
+    carrying_on = await _carrying_on(
+        session, campaign_id=campaign.id, ends_at=proposed_end_at, now=now
+    )
+    request.requested_liability_amount = carrying_on.held_amount
     new_review = review_reason is not None and request.review_reason is None
     # A change waiting for funding keeps its first review; any Operations login
     # may apply it once funded (REQ-346 round 2, F7).
@@ -321,32 +353,28 @@ async def _apply_if_funded(  # noqa: C901
             "CAMPAIGN_CHANGE_DECISION_CONFLICT",
             "This campaign change already has a different admin decision",
         )
-    authorization = None
-    if requested > 0:
-        authorization, available = await available_driver_pay(
-            session, campaign_id=campaign.id, effective_at=now
-        )
-        if authorization is None or available < requested:
-            request.status = CampaignChangeStatus.PENDING_FUNDING.value
-            if new_review:
-                request.reviewed_by_user_id = actor_user_id
-                request.reviewed_at = now
-                request.review_reason = review_reason
-            await session.flush()
-            if new_review:
-                await create_audit_event(
-                    session,
-                    actor_user_id=actor_user_id,
-                    action="admin.campaign_change.pending_funding",
-                    entity_type="campaign_change_request",
-                    entity_id=str(request.id),
-                    metadata={
-                        "campaign_id": str(campaign.id),
-                        "requested_liability_amount": str(requested),
-                        "reason": review_reason,
-                    },
-                )
-            return request
+    authorization = carrying_on.authorization
+    if carrying_on.short:
+        request.status = CampaignChangeStatus.PENDING_FUNDING.value
+        if new_review:
+            request.reviewed_by_user_id = actor_user_id
+            request.reviewed_at = now
+            request.review_reason = review_reason
+        await session.flush()
+        if new_review:
+            await create_audit_event(
+                session,
+                actor_user_id=actor_user_id,
+                action="admin.campaign_change.pending_funding",
+                entity_type="campaign_change_request",
+                entity_id=str(request.id),
+                metadata={
+                    "campaign_id": str(campaign.id),
+                    "requested_liability_amount": str(carrying_on.held_amount),
+                    "reason": review_reason,
+                },
+            )
+        return request
 
     for field, value in request.proposed_changes.items():
         if field in {"start_at", "end_at"}:
@@ -411,7 +439,7 @@ async def _apply_if_funded(  # noqa: C901
     if proposed_end_at is not None and previous_end_at is not None:
         await carry_jobs_on(
             session,
-            jobs=jobs,
+            jobs=carrying_on.jobs,
             change=request,
             ends_at=proposed_end_at,
             authorization=authorization,
@@ -421,12 +449,12 @@ async def _apply_if_funded(  # noqa: C901
         await tell_moved_jobs(
             session,
             change=request,
-            carried=jobs,
+            carried=carrying_on.jobs,
             previous_end_at=previous_end_at,
             ends_at=proposed_end_at,
             now=now,
         )
-    if clashes:
+    if carrying_on.clashes:
         await tell_operations_of_clashes(session, change=request)
     return request
 
@@ -791,15 +819,21 @@ async def list_advertiser_campaign_changes(
         )
         .order_by(CampaignChangeRequest.created_at.desc(), CampaignChangeRequest.id.desc())
     )
-    shown = []
-    for change in changes:
-        read = AdvertiserCampaignChangeRead.model_validate(change)
-        if FREE_EXTENSION in change.classifications:
-            if change.status != CampaignChangeStatus.APPLIED.value:
-                continue
+    shown = [
+        change
+        for change in changes
+        if FREE_EXTENSION not in change.classifications
+        or change.status == CampaignChangeStatus.APPLIED.value
+    ]
+    # Rebuilt field by field, so nothing only staff may see can come along.
+    reads = [
+        AdvertiserCampaignChangeRead.model_validate(read.model_dump())
+        for read in await read_campaign_changes(session, shown)
+    ]
+    for read in reads:
+        if FREE_EXTENSION in read.classifications:
             read.review_reason = None
-        shown.append(read)
-    return shown
+    return reads
 
 
 async def resolve_campaign_change_snapshot(
@@ -840,3 +874,68 @@ async def resolve_campaign_change_snapshot(
     if campaign is None:
         raise _error("CAMPAIGN_NOT_FOUND", "Campaign was not found", 404)
     return campaign_change_snapshot(campaign)
+
+
+UNDECIDED = (CampaignChangeStatus.PENDING_ADMIN.value, CampaignChangeStatus.PENDING_FUNDING.value)
+
+
+async def read_campaign_changes(
+    session: AsyncSession, requests: Sequence[CampaignChangeRequest], *, driver_pay: bool = False
+) -> list[CampaignChangeRead]:
+    """Each change with its campaign's name and dates, and whether that campaign ended while
+    the change still waited; for staff also the driver pay it lacks now."""
+    now = await database_clock(session)
+    campaigns = {
+        row.id: row
+        for row in await session.scalars(
+            select(Campaign).where(Campaign.id.in_({item.campaign_id for item in requests}))
+        )
+    }
+    reads = []
+    for request in requests:
+        campaign = campaigns[request.campaign_id]
+        undecided = request.status in UNDECIDED
+        is_open = (
+            campaign_display_status(campaign.status, campaign.end_at, now=now)
+            in OPEN_CAMPAIGN_STATUSES
+        )
+        need = (
+            await _driver_pay_need(session, request=request, now=now)
+            if driver_pay and undecided and is_open
+            else None
+        )
+        reads.append(
+            CampaignChangeRead.model_validate(request).model_copy(
+                update={
+                    "campaign_name": campaign.name,
+                    "campaign_start_at": campaign.start_at,
+                    "campaign_end_at": campaign.end_at,
+                    "campaign_ended_first": undecided and not is_open,
+                    "driver_pay": need,
+                }
+            )
+        )
+    return reads
+
+
+async def _driver_pay_need(
+    session: AsyncSession, *, request: CampaignChangeRequest, now: datetime
+) -> DriverPayNeed | None:
+    """What approving the change would find now; null when it holds no more driver pay."""
+    ends_at = request.proposed_changes.get("end_at")
+    carrying_on = await _carrying_on(
+        session,
+        campaign_id=request.campaign_id,
+        ends_at=datetime.fromisoformat(str(ends_at)) if ends_at else None,
+        now=now,
+    )
+    if not carrying_on.held_amount:
+        return None
+    held = await reserved_campaign_liability_total(session, campaign_id=request.campaign_id)
+    authorization = carrying_on.authorization
+    limit = Decimal(authorization.max_driver_liability) if authorization else Decimal("0.00")
+    return DriverPayNeed(
+        short_amount=carrying_on.short,
+        limit_amount=limit,
+        limit_needed_amount=max(limit, held + carrying_on.held_amount),
+    )

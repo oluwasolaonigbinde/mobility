@@ -4,21 +4,28 @@ import { useRef, useState, useTransition } from "react";
 import { stopJobAction } from "@/app/driver/(portal)/assignments/actions";
 import { Button } from "@/components/ui/button";
 import { ConfirmationDialog } from "@/components/ui/confirmation-dialog";
-import type { JobExtensionView } from "@/lib/driver/assignments";
+import { JOB_ENDED, type JobExtensionView } from "@/lib/driver/assignments";
 
 /** On Home and the job card: the job's later end, and the earlier date it can still stop on. */
 export function JobExtension({ view }: { view: JobExtensionView | null }) {
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | undefined>();
+  const [stopped, setStopped] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
-  // A refusal stays on screen when the page it refreshed has nothing left to stop.
-  if (!view && !error) return null;
+  // The answer stays on screen when the page it refreshed has nothing left to stop.
+  if (!view && !error && !stopped) return null;
   const stop = view?.stop;
 
   return (
     <div className="border-edge mt-4 rounded-xl border p-4">
-      {view ? <p className="text-sm leading-6">{view.message}</p> : null}
+      {view ? (
+        <p className="text-sm leading-6">{view.message}</p>
+      ) : stopped ? (
+        <p role="status" className="text-sm leading-6">
+          {JOB_ENDED}
+        </p>
+      ) : null}
       {stop ? (
         <>
           <Button
@@ -45,6 +52,7 @@ export function JobExtension({ view }: { view: JobExtensionView | null }) {
               startTransition(async () => {
                 const result = await stopJobAction(view.jobId, stop.stopsAt);
                 if (result.error) setError(result.error);
+                else setStopped(true);
               });
             }}
             returnFocusRef={triggerRef}

@@ -46,6 +46,20 @@ it("says why a stop was refused, even when the page has nothing left to stop", a
   expect(screen.queryByRole("button")).not.toBeInTheDocument();
 });
 
+it("says the job has ended once a stop leaves nothing on the page", async () => {
+  const user = userEvent.setup();
+  const now = { ...view, stop: { ...view.stop, label: "Stop now", stopsAt: null } };
+  const { rerender } = render(<JobExtension view={now} />);
+  await user.click(screen.getByRole("button", { name: "Stop now" }));
+  await user.click(screen.getAllByRole("button", { name: "Stop now" }).at(-1)!);
+  await waitFor(() => expect(mocks.stop).toHaveBeenCalledWith(view.jobId, null));
+
+  rerender(<JobExtension view={null} />);
+  expect(await screen.findByRole("status")).toHaveTextContent(
+    "Your job has ended. Trips you already drove are still paid.",
+  );
+});
+
 it("shows nothing for a job that was never carried on", () => {
   const { container } = render(<JobExtension view={null} />);
   expect(container).toBeEmptyDOMElement();

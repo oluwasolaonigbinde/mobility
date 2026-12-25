@@ -4071,6 +4071,11 @@
             ],
             "title": "Authorization Id"
           },
+          "campaign_ended_first": {
+            "default": false,
+            "title": "Campaign Ended First",
+            "type": "boolean"
+          },
           "campaign_id": {
             "format": "uuid",
             "title": "Campaign Id",
@@ -7918,6 +7923,11 @@
             ],
             "title": "Campaign End At"
           },
+          "campaign_ended_first": {
+            "default": false,
+            "title": "Campaign Ended First",
+            "type": "boolean"
+          },
           "campaign_id": {
             "format": "uuid",
             "title": "Campaign Id",
@@ -7962,6 +7972,16 @@
             "format": "date-time",
             "title": "Created At",
             "type": "string"
+          },
+          "driver_pay": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DriverPayNeed"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "id": {
             "format": "uuid",
@@ -14201,6 +14221,33 @@
         "title": "DriverPaintingRecord",
         "type": "object"
       },
+      "DriverPayNeed": {
+        "description": "What a later end needs of the campaign's driver pay limit: how much it lacks after\nwhat is spare, the limit today, and the new total that covers it.",
+        "properties": {
+          "limit_amount": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Limit Amount",
+            "type": "string"
+          },
+          "limit_needed_amount": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Limit Needed Amount",
+            "type": "string"
+          },
+          "short_amount": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Short Amount",
+            "type": "string"
+          }
+        },
+        "required": [
+          "short_amount",
+          "limit_amount",
+          "limit_needed_amount"
+        ],
+        "title": "DriverPayNeed",
+        "type": "object"
+      },
       "DriverPaymentRead": {
         "description": "One bank transfer for the driver's jobs, with its trips by the week they are paid\nfor.",
         "properties": {
@@ -19464,6 +19511,7 @@
           "assignment_accepted",
           "design_changing",
           "job_end_changed",
+          "job_campaign_cancelled",
           "job_stopped",
           "jobs_not_carried_on",
           "campaign_approved",

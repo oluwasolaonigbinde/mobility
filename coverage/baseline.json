@@ -6,12 +6,12 @@
   },
   "critical": {
     "backend": {
-      "branch_covered": 7335,
-      "branch_percent": 87.4881,
-      "branch_total": 8384,
-      "line_covered": 34657,
-      "line_percent": 96.056,
-      "line_total": 36080,
+      "branch_covered": 7420,
+      "branch_percent": 87.6447,
+      "branch_total": 8466,
+      "line_covered": 35025,
+      "line_percent": 96.1037,
+      "line_total": 36445,
       "paths": [
         "app/__init__.py",
         "app/adapters/banks.py",
@@ -124,6 +124,7 @@
         "app/main.py",
         "app/models/__init__.py",
         "app/models/assignment_activity.py",
+        "app/models/assignment_extension.py",
         "app/models/audit.py",
         "app/models/billing.py",
         "app/models/campaign.py",
@@ -231,6 +232,7 @@
         "app/services/advertiser_invites.py",
         "app/services/assignment_activity.py",
         "app/services/assignment_artwork.py",
+        "app/services/assignment_extensions.py",
         "app/services/audit.py",
         "app/services/audit_subjects.py",
         "app/services/auth.py",
@@ -353,12 +355,12 @@
       ]
     },
     "frontend": {
-      "branch_covered": 11572,
-      "branch_percent": 90.1457,
-      "branch_total": 12837,
-      "line_covered": 11117,
-      "line_percent": 95.384,
-      "line_total": 11655,
+      "branch_covered": 11670,
+      "branch_percent": 90.2552,
+      "branch_total": 12930,
+      "line_covered": 11176,
+      "line_percent": 95.3991,
+      "line_total": 11715,
       "paths": [
         "frontend/src/app/.well-known/assetlinks.json/route.ts",
         "frontend/src/app/admin/administration/access.ts",
@@ -682,6 +684,7 @@
         "frontend/src/components/driver/driver-agreement.tsx",
         "frontend/src/components/driver/fresh-authority.tsx",
         "frontend/src/components/driver/job-artwork.tsx",
+        "frontend/src/components/driver/job-extension.tsx",
         "frontend/src/components/driver/job-visual.tsx",
         "frontend/src/components/driver/logout-button.tsx",
         "frontend/src/components/driver/phone-prompt.tsx",
@@ -782,6 +785,7 @@
         "frontend/src/lib/apply/car-year.ts",
         "frontend/src/lib/apply/continuation.ts",
         "frontend/src/lib/assignments/installation-views.ts",
+        "frontend/src/lib/assignments/job-end.ts",
         "frontend/src/lib/assignments/start-message.ts",
         "frontend/src/lib/auth/account-setup-rules.ts",
         "frontend/src/lib/auth/actions.ts",
@@ -864,6 +868,7 @@
         "frontend/src/lib/staff/access.ts",
         "frontend/src/lib/staff/activity.ts",
         "frontend/src/lib/staff/back-trail.ts",
+        "frontend/src/lib/staff/campaign-changes.ts",
         "frontend/src/lib/staff/campaign-status.ts",
         "frontend/src/lib/staff/companies.ts",
         "frontend/src/lib/staff/counts.ts",
@@ -896,38 +901,31 @@
       ]
     }
   },
-  "eligible_inventory_sha256": "2e47d6cb165ac65d1cfc9dce14fcb117595f85573e0e78cddfed7fb2840a1264",
+  "eligible_inventory_sha256": "5b4282098d2affbcb5ccd0deb4775564033e00379422c91ab3f3d3e24641bd3d",
   "global": {
-    "branch_covered": 18907,
-    "branch_percent": 89.0957,
-    "branch_total": 21221,
-    "line_covered": 45774,
-    "line_percent": 95.8919,
-    "line_total": 47735
+    "branch_covered": 19090,
+    "branch_percent": 89.2223,
+    "branch_total": 21396,
+    "line_covered": 46201,
+    "line_percent": 95.9323,
+    "line_total": 48160
   },
   "policy_sha256": "eb581ab9abe0f9a4b4a7f8c249de642d5a6ea7a5429ca5cc3847da216ca80f8a",
   "refresh": {
     "inventory_changes": {
       "added": [
-        "app/api/v1/design_changes.py",
-        "app/models/campaign_design_change.py",
-        "app/schemas/design_changes.py",
-        "app/services/design_changes.py",
-        "frontend/src/app/admin/campaigns/[campaignId]/design-change-panel.tsx",
-        "frontend/src/app/admin/campaigns/[campaignId]/money/design-money.tsx",
-        "frontend/src/app/admin/campaigns/[campaignId]/money/parts.tsx",
-        "frontend/src/app/advertiser/campaigns/[campaignId]/design-change-actions.ts",
-        "frontend/src/app/advertiser/campaigns/[campaignId]/design-change.tsx",
-        "frontend/src/components/staff/new-design-mark.tsx",
-        "frontend/src/lib/campaigns/design-change.ts",
-        "frontend/src/lib/files/use-creative-upload.ts"
+        "app/models/assignment_extension.py",
+        "app/services/assignment_extensions.py",
+        "frontend/src/components/driver/job-extension.tsx",
+        "frontend/src/lib/assignments/job-end.ts",
+        "frontend/src/lib/staff/campaign-changes.ts"
       ],
       "removed": []
     },
-    "previous_baseline_sha256": "0b8ec5ebbbd1e68123b3bdbc8e6bf87faa78bc8d4cf7741adce9a0363372ff0f",
-    "reason": "REQ-411: a new design on a running campaign"
+    "previous_baseline_sha256": "b6bee57dddfb51b6892cb4d9762d213f8241c79c20e7df1b9d13a06064eb4d4b",
+    "reason": "REQ-397: jobs carry on when a campaign is extended"
   },
-  "source_parent_sha": "bd426587e3f17e6369e295084fa6341d55131c19",
-  "source_sha256": "9327afb594f1dcb9e752b43af15cdb66743a26f53da1fae418bae708cb7f9354",
+  "source_parent_sha": "807d0947d0dc8135ffdf258afd116f5adf2be865",
+  "source_sha256": "dcd4d8abfe4db483210ff901de439c00fbd431b7092fff2aeb8c4912802e7f55",
   "version": 3
 }
