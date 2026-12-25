@@ -1,17 +1,15 @@
 "use client";
 
-import { startTransition, useActionState, useRef, useState } from "react";
+import { startTransition, useActionState } from "react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import type { components } from "@/lib/api/schema";
 import { isOutstandingInvoice } from "@/lib/billing/commercial-history";
+import { invoiceBalance } from "@/lib/billing/invoice-balance";
 import { formatVatRate } from "@/lib/billing/invoice-document";
 import { DESIGN_STEPS, isOpenDesignChange } from "@/lib/campaigns/design-change";
-import {
-  CREATIVE_UPLOAD_PHASE_LABELS,
-  uploadCreativeFile,
-  type CreativeUploadPhase,
-} from "@/lib/files/creative-upload";
+import { CREATIVE_UPLOAD_PHASE_LABELS } from "@/lib/files/creative-upload";
+import { useCreativeUpload } from "@/lib/files/use-creative-upload";
 import { formatMoney } from "@/lib/format";
 import { acceptQuoteAction, type CommercialActionState } from "./commercial-actions";
 import {
@@ -44,6 +42,7 @@ export function DesignChange({
   if (!running && !change) return null;
   const open = change && isOpenDesignChange(change);
   const owed = invoice && isOutstandingInvoice(invoice);
+  const printed = Boolean(change?.printing_started_at);
   return (
     <section
       id="change-design"
@@ -57,18 +56,23 @@ export function DesignChange({
           {nextStep(change, invoice, running)}
         </p>
       ) : null}
+      {owed && printed ? (
+        <p className="mt-2 text-sm">
+          You still owe {formatMoney(invoiceBalance(invoice), invoice.currency)} for this design.
+        </p>
+      ) : null}
+      {owed && (printed || (running && change?.step === "awaiting_payment")) ? (
+        <Link
+          href={`/advertiser/billing/${campaignId}/invoices/${invoice.id}`}
+          className="brand-action mt-4"
+        >
+          Pay for the new design →
+        </Link>
+      ) : null}
       {open && running ? (
         <>
           {change.step === "priced" && change.quotation ? (
             <DesignPrice campaignId={campaignId} price={change.quotation} />
-          ) : null}
-          {change.step === "awaiting_payment" && owed ? (
-            <Link
-              href={`/advertiser/billing/${campaignId}/invoices/${invoice.id}`}
-              className="brand-action mt-4"
-            >
-              Pay for the new design →
-            </Link>
           ) : null}
           {["in_review", "to_price", "priced"].includes(change.step) ? (
             <WithdrawRequest changeId={change.id} />
@@ -105,10 +109,14 @@ export function DesignChange({
 function nextStep(change: Change, invoice: Invoice | undefined, running: boolean): string {
   if (change.step === "closed") return change.close_reason ?? "";
   if (change.step === "finished") return "Your new design has replaced the old one.";
-  if (!running)
-    return change.step === "changing_cars"
-      ? "This campaign has ended."
-      : "This campaign has ended, so the new design won't be printed. Contact Terrax Media if you have a question.";
+  if (!running) {
+    if (change.step === "changing_cars") return "This campaign has ended.";
+    return `This campaign has ended, so the new design won't be printed. ${
+      invoice && isOutstandingInvoice(invoice)
+        ? "Its invoice is still open. Contact Terrax Media before you pay it."
+        : "Contact Terrax Media if you have a question."
+    }`;
+  }
   switch (change.step) {
     case "in_review":
       return "Terrax Media is checking your new design. If it's approved, you'll get a price for printing and fitting.";
@@ -195,35 +203,7 @@ function DesignRequest({ campaignId, replaceable }: { campaignId: string; replac
     requestDesignChangeAction,
     {} as DesignChangeState,
   );
-  const [file, setFile] = useState<{
-    name?: string;
-    storedFileId?: string;
-    phase?: CreativeUploadPhase;
-    error?: string;
-  }>({});
-  const uploadRequest = useRef<{ fingerprint: string; id: string } | undefined>(undefined);
-  // Only the most recently chosen file may be sent; an earlier upload can finish later.
-  const uploadGeneration = useRef(0);
-
-  async function upload(chosen: File | undefined) {
-    const generation = ++uploadGeneration.current;
-    const set = (next: typeof file) => {
-      if (generation === uploadGeneration.current) setFile(next);
-    };
-    if (!chosen) return set({});
-    const fingerprint = `${chosen.name}:${chosen.type}:${chosen.size}:${chosen.lastModified}`;
-    if (uploadRequest.current?.fingerprint !== fingerprint)
-      uploadRequest.current = { fingerprint, id: crypto.randomUUID() };
-    set({ phase: "hashing" });
-    try {
-      const { storedFileId } = await uploadCreativeFile(chosen, (phase) => set({ phase }), {
-        clientRequestId: uploadRequest.current.id,
-      });
-      set({ phase: "clean", name: chosen.name, storedFileId });
-    } catch (error) {
-      set({ error: error instanceof Error ? error.message : "The upload failed. Try again." });
-    }
-  }
+  const [file, upload] = useCreativeUpload();
 
   return (
     <form
@@ -241,10 +221,10 @@ function DesignRequest({ campaignId, replaceable }: { campaignId: string; replac
         fitting it on the cars.
       </p>
       <input type="hidden" name="campaign_id" value={campaignId} />
-      <input type="hidden" name="stored_file_id" value={file.storedFileId ?? ""} />
-      <input type="hidden" name="name" value={file.name ?? ""} />
+      <input type="hidden" name="stored_file_id" value={file.stored?.storedFileId ?? ""} />
+      <input type="hidden" name="name" value={file.stored?.name ?? ""} />
       {/* The stored file belongs to one request, so sending it again repeats that one. */}
-      <input type="hidden" name="client_request_id" value={file.storedFileId ?? ""} />
+      <input type="hidden" name="client_request_id" value={file.stored?.storedFileId ?? ""} />
       {replaceable.length > 1 ? (
         <label className="grid gap-1.5">
           Which design does it replace?
@@ -282,7 +262,7 @@ function DesignRequest({ campaignId, replaceable }: { campaignId: string; replac
         </p>
       ) : null}
       <p className="text-muted">Use the QR code you already have.</p>
-      <Button type="submit" disabled={pending || !file.storedFileId} className="justify-self-start">
+      <Button type="submit" disabled={pending || !file.stored} className="justify-self-start">
         {pending ? "Sending…" : "Send new design"}
       </Button>
       <Problem message={file.error ?? state.error} />

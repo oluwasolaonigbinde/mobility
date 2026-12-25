@@ -233,9 +233,7 @@ describe("CreativeStatusActions", () => {
     renderActions("rejected");
 
     chooseReplacement(wrap("first.png"));
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "The replacement upload failed. Retry it.",
-    );
+    expect(await screen.findByRole("alert")).toHaveTextContent("The upload failed. Try again.");
     expect(screen.queryByText(/secret\.internal/)).not.toBeInTheDocument();
 
     chooseReplacement(wrap("second.png", "different artwork"));

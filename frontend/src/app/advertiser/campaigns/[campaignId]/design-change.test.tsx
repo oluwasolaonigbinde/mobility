@@ -27,11 +27,13 @@ const change = (step: Change["step"], over: Partial<Change> = {}) =>
 const issued = (funded: string) =>
   ({
     id: "invoice",
+    currency: "NGN",
     status: "issued",
     payment_status: funded === "100.00" ? "paid" : "unpaid",
     effective_obligation_amount: "100.00",
     funded_amount: funded,
   }) as Props["invoice"];
+const PRINTED = { printing_started_at: "2026-12-20T09:00:00Z" };
 const old = { id: "old", name: "Old wrap" };
 const show = (props: Partial<Props>) =>
   render(<DesignChange campaignId="campaign" replaceable={[]} running {...props} />);
@@ -172,6 +174,34 @@ it("points to Terrax Media when no design can be changed here", () => {
     "href",
     "/advertiser/help",
   );
+});
+
+const PAY = "Pay for the new design →";
+it.each<[string, Partial<Props>]>([
+  ["cars are being changed", { change: change("changing_cars", PRINTED) }],
+  ["it is finished", { change: change("finished", PRINTED), replaceable: [old] }],
+  ["the campaign has ended", { change: change("changing_cars", PRINTED), running: false }],
+])("shows what is owed again after printing, and where to pay it, when %s", (_when, props) => {
+  const { unmount } = show({ ...props, invoice: issued("60.00") });
+  expect(screen.getByText("You still owe ₦40.00 for this design.")).toBeVisible();
+  expect(screen.getByRole("link", { name: PAY })).toHaveAttribute(
+    "href",
+    "/advertiser/billing/campaign/invoices/invoice",
+  );
+  unmount();
+  show({ ...props, invoice: issued("100.00") });
+  expect(screen.queryByText(/You still owe/)).toBeNull();
+  expect(screen.queryByRole("link", { name: PAY })).toBeNull();
+});
+
+it("asks for contact before paying for a design the ended campaign won't print", () => {
+  show({ change: change("awaiting_payment"), invoice: issued("0.00"), running: false });
+  expect(
+    screen.getByText(
+      "This campaign has ended, so the new design won't be printed. Its invoice is still open. Contact Terrax Media before you pay it.",
+    ),
+  ).toBeVisible();
+  expect(screen.queryByRole("link", { name: PAY })).toBeNull();
 });
 
 it("offers nothing to do once the campaign has ended", () => {
