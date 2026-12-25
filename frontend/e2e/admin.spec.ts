@@ -442,6 +442,8 @@ test("Driver payouts has five tabs and lists what was paid", async ({ page }) =>
     page
       .getByRole("region", { name: "Paid" })
       .getByText(/₦[\d,]+/)
+      // Each payment's trips stay folded until they are opened.
+      .filter({ visible: true })
       .first(),
   ).toBeVisible();
 });
