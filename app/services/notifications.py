@@ -41,6 +41,7 @@ from app.models.user import User, UserRole, UserStatus
 _CAMPAIGN_NOTICE_TYPES = {
     NotificationType.ASSIGNMENT_OFFERED,
     NotificationType.ASSIGNMENT_ACCEPTED,
+    NotificationType.DESIGN_CHANGING,
     NotificationType.CAMPAIGN_APPROVED,
     NotificationType.CAMPAIGN_REJECTED,
     NotificationType.CREATIVE_APPROVED,

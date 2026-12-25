@@ -111,11 +111,13 @@ class AssignmentReadinessRead(BaseModel):
 
 
 class AssignmentFittingRead(BaseModel):
-    """When the wrap is due on the car, and what the fitting waits for, if anything."""
+    """When the wrap is due on the car, and what the fitting waits for, if anything.
+    A car changing to a new design has no promised time."""
 
     model_config = ConfigDict(from_attributes=True)
 
-    fit_by: datetime
+    fit_by: datetime | None
+    new_design: bool
     late: bool
     block: (
         Literal["payment", "credit", "cancellation_window", "not_started", "photos_rejected"] | None
@@ -167,6 +169,8 @@ class DriverCampaignActivationEventRead(BaseModel):
 class CampaignAssignmentRead(AssignmentLifecycleReadMixin, BaseModel):
     id: UUID
     campaign_id: UUID
+    car_creative_id: UUID | None = Field(description="The design on the car now")
+    new_creative_id: UUID | None = Field(description="The design replacing it, once printing")
     driver_profile_id: UUID
     vehicle_id: UUID
     assigned_by_user_id: UUID
@@ -208,6 +212,8 @@ class DriverCampaignAssignmentRead(BaseModel):
 
     id: UUID
     campaign_id: UUID
+    car_creative_id: UUID | None = Field(description="The design on the car now")
+    new_creative_id: UUID | None = Field(description="The design replacing it, once printing")
     driver_profile_id: UUID
     vehicle_id: UUID
     status: CampaignAssignmentStatus | Literal["finished"]

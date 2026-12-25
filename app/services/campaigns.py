@@ -21,6 +21,7 @@ from app.models.campaign import (
     CreativeStatus,
     CreativeType,
 )
+from app.models.campaign_design_change import CampaignDesignChange
 from app.models.campaign_zone import CampaignZone, CampaignZoneType
 from app.models.organization import (
     AdvertiserOrganization,
@@ -604,6 +605,7 @@ async def list_admin_campaigns(
     oldest_first: bool = False,
     pause: str | None = None,
     assignable: bool = False,
+    design_to_print: bool = False,
     starts_or_ends_within_days: int | None = None,
 ) -> tuple[list[tuple[Campaign, AdvertiserOrganization]], int]:
     filters = []
@@ -617,6 +619,14 @@ async def list_admin_campaigns(
         from app.services.offer_eligibility import offerable_campaign_clause
 
         filters.append(offerable_campaign_clause())
+    if design_to_print:
+        from app.services.work_sources import designs_to_print_clause
+
+        filters.append(
+            Campaign.id.in_(
+                select(CampaignDesignChange.campaign_id).where(designs_to_print_clause())
+            )
+        )
     if starts_or_ends_within_days is not None:
         window_end = func.now() + timedelta(days=starts_or_ends_within_days)
         filters.append(campaign_status_expression().in_(("approved", "active", "paused")))
@@ -679,10 +689,20 @@ async def get_admin_campaign(
     return row[0], row[1]
 
 
-async def _lock_campaign_artwork(
+async def production_started(session: AsyncSession, campaign_id: UUID) -> bool:
+    return (
+        await session.scalar(
+            select(ProductionStart.id).where(ProductionStart.campaign_id == campaign_id)
+        )
+        is not None
+    )
+
+
+async def lock_advertiser_campaign_terms(
     session: AsyncSession, *, user_id: UUID, campaign_id: UUID
 ) -> Campaign:
-    """Serialize advertiser artwork changes with the production-start record."""
+    """The advertiser's campaign, under its terms lock: what production start and
+    every design change take first."""
     organization, _ = await get_required_advertiser_context(session, user_id, require_write=True)
     await acquire_campaign_terms_lock(session, campaign_id)
     campaign = await session.scalar(
@@ -695,10 +715,17 @@ async def _lock_campaign_artwork(
         raise AppError(
             "CAMPAIGN_NOT_FOUND", "Campaign was not found", status_code=status.HTTP_404_NOT_FOUND
         )
-    production_id = await session.scalar(
-        select(ProductionStart.id).where(ProductionStart.campaign_id == campaign.id)
+    return campaign
+
+
+async def _lock_campaign_artwork(
+    session: AsyncSession, *, user_id: UUID, campaign_id: UUID
+) -> Campaign:
+    """Serialize advertiser artwork changes with the production-start record."""
+    campaign = await lock_advertiser_campaign_terms(
+        session, user_id=user_id, campaign_id=campaign_id
     )
-    if production_id is not None or campaign.status in {
+    if await production_started(session, campaign.id) or campaign.status in {
         CampaignStatus.ACTIVE.value,
         CampaignStatus.CANCELLED.value,
     }:
@@ -710,24 +737,14 @@ async def _lock_campaign_artwork(
     return campaign
 
 
-async def create_campaign_creative(
-    session: AsyncSession,
-    *,
-    user_id: UUID,
-    campaign_id: UUID,
-    payload: CreativeCreate,
-) -> tuple[CampaignCreative, bool]:
-    campaign = await _lock_campaign_artwork(session, user_id=user_id, campaign_id=campaign_id)
-    if payload.status != CreativeStatus.DRAFT:
-        raise AppError(
-            "CREATIVE_CREATE_STATUS_INVALID",
-            "New campaign creatives must start in draft",
-            status_code=status.HTTP_409_CONFLICT,
-        )
+async def clean_creative_file(
+    session: AsyncSession, *, campaign: Campaign, stored_file_id: UUID
+) -> StoredFile:
+    """The company's own artwork file, checked and clean."""
     stored_file = await session.scalar(
         select(StoredFile)
         .where(
-            StoredFile.id == payload.stored_file_id,
+            StoredFile.id == stored_file_id,
             StoredFile.organization_id == campaign.organization_id,
             StoredFile.purpose == FilePurpose.CREATIVE.value,
         )
@@ -745,19 +762,15 @@ async def create_campaign_creative(
             "The stored file must pass malware and content validation before binding",
             status_code=status.HTTP_409_CONFLICT,
         )
-    expected_type = _creative_type_for_content_type(stored_file.content_type)
-    if payload.creative_type.value != expected_type:
-        raise AppError(
-            "CREATIVE_TYPE_MISMATCH",
-            "Creative type does not match the validated stored-file content type",
-            status_code=status.HTTP_409_CONFLICT,
-        )
-    existing = await session.scalar(
-        select(CampaignCreative).where(CampaignCreative.stored_file_id == stored_file.id)
-    )
-    if existing is not None:
-        if _creative_create_matches(existing, campaign.id, payload, stored_file):
-            return existing, False
+    return stored_file
+
+
+async def add_creative(
+    session: AsyncSession, *, campaign: Campaign, stored_file: StoredFile, payload: CreativeCreate
+) -> CampaignCreative:
+    if await session.scalar(
+        select(CampaignCreative.id).where(CampaignCreative.stored_file_id == stored_file.id)
+    ):
         raise AppError(
             "CREATIVE_FILE_ALREADY_BOUND",
             "The stored file is already bound to a different creative definition",
@@ -782,10 +795,47 @@ async def create_campaign_creative(
     session.add(creative)
     await session.flush()
     await session.refresh(creative)
+    return creative
+
+
+async def create_campaign_creative(
+    session: AsyncSession,
+    *,
+    user_id: UUID,
+    campaign_id: UUID,
+    payload: CreativeCreate,
+) -> tuple[CampaignCreative, bool]:
+    campaign = await _lock_campaign_artwork(session, user_id=user_id, campaign_id=campaign_id)
+    if payload.status != CreativeStatus.DRAFT:
+        raise AppError(
+            "CREATIVE_CREATE_STATUS_INVALID",
+            "New campaign creatives must start in draft",
+            status_code=status.HTTP_409_CONFLICT,
+        )
+    stored_file = await clean_creative_file(
+        session, campaign=campaign, stored_file_id=payload.stored_file_id
+    )
+    expected_type = creative_type_for_content_type(stored_file.content_type)
+    if payload.creative_type.value != expected_type:
+        raise AppError(
+            "CREATIVE_TYPE_MISMATCH",
+            "Creative type does not match the validated stored-file content type",
+            status_code=status.HTTP_409_CONFLICT,
+        )
+    existing = await session.scalar(
+        select(CampaignCreative).where(CampaignCreative.stored_file_id == stored_file.id)
+    )
+    if existing is not None and _creative_create_matches(
+        existing, campaign.id, payload, stored_file
+    ):
+        return existing, False
+    creative = await add_creative(
+        session, campaign=campaign, stored_file=stored_file, payload=payload
+    )
     return creative, True
 
 
-def _creative_type_for_content_type(content_type: str) -> str:
+def creative_type_for_content_type(content_type: str) -> str:
     artwork_types = {
         "image/png": CreativeType.IMAGE.value,
         "image/jpeg": CreativeType.IMAGE.value,
@@ -895,7 +945,7 @@ async def update_campaign_creative(  # noqa: C901
     creative_id: UUID,
     payload: CreativeUpdate,
 ) -> tuple[CampaignCreative, list[str]]:
-    await _lock_campaign_artwork(session, user_id=user_id, campaign_id=campaign_id)
+    campaign = await _lock_campaign_artwork(session, user_id=user_id, campaign_id=campaign_id)
     creative = await get_campaign_creative(
         session,
         user_id=user_id,
@@ -949,7 +999,7 @@ async def update_campaign_creative(  # noqa: C901
         and "stored_file_id" not in update_values
         and creative.stored_file is not None
         and update_values["creative_type"].value
-        != _creative_type_for_content_type(creative.stored_file.content_type)
+        != creative_type_for_content_type(creative.stored_file.content_type)
     ):
         raise AppError(
             "CREATIVE_TYPE_MISMATCH",
@@ -965,28 +1015,9 @@ async def update_campaign_creative(  # noqa: C901
                 "stored_file_id cannot be null",
                 status_code=status.HTTP_400_BAD_REQUEST,
             )
-        campaign = await get_advertiser_campaign(session, user_id=user_id, campaign_id=campaign_id)
-        stored_file = await session.scalar(
-            select(StoredFile)
-            .where(
-                StoredFile.id == stored_file_id,
-                StoredFile.organization_id == campaign.organization_id,
-                StoredFile.purpose == FilePurpose.CREATIVE.value,
-            )
-            .with_for_update()
+        stored_file = await clean_creative_file(
+            session, campaign=campaign, stored_file_id=stored_file_id
         )
-        if stored_file is None:
-            raise AppError(
-                "STORED_FILE_NOT_FOUND",
-                "Stored file was not found",
-                status_code=status.HTTP_404_NOT_FOUND,
-            )
-        if stored_file.scan_status != FileScanStatus.CLEAN.value:
-            raise AppError(
-                "CREATIVE_FILE_NOT_CLEARED",
-                "The stored file must pass malware and content validation before binding",
-                status_code=status.HTTP_409_CONFLICT,
-            )
         existing = await session.scalar(
             select(CampaignCreative).where(
                 CampaignCreative.stored_file_id == stored_file.id,
@@ -1001,7 +1032,7 @@ async def update_campaign_creative(  # noqa: C901
             )
         requested_type = update_values.get("creative_type", creative.creative_type)
         requested_type_value = getattr(requested_type, "value", requested_type)
-        if requested_type_value != _creative_type_for_content_type(stored_file.content_type):
+        if requested_type_value != creative_type_for_content_type(stored_file.content_type):
             raise AppError(
                 "CREATIVE_TYPE_MISMATCH",
                 "Creative type does not match the validated stored-file content type",
@@ -1073,7 +1104,7 @@ async def _locked_advertiser_creative(
     campaign_id: UUID,
     creative_id: UUID,
 ) -> tuple[Campaign, CampaignCreative, StoredFile]:
-    campaign = await _locked_advertiser_campaign(session, user_id=user_id, campaign_id=campaign_id)
+    campaign = await _lock_campaign_artwork(session, user_id=user_id, campaign_id=campaign_id)
     creative = await session.scalar(
         select(CampaignCreative)
         .where(
@@ -1131,6 +1162,19 @@ async def submit_creative_for_review(
         campaign_id=campaign_id,
         creative_id=creative_id,
     )
+    return await send_creative_to_review(
+        session, user_id=user_id, campaign=campaign, creative=creative, stored_file=stored_file
+    )
+
+
+async def send_creative_to_review(
+    session: AsyncSession,
+    *,
+    user_id: UUID,
+    campaign: Campaign,
+    creative: CampaignCreative,
+    stored_file: StoredFile,
+) -> CampaignCreative:
     _assert_reviewable_file(campaign, creative, stored_file)
     snapshot = creative_review_snapshot(creative, campaign, stored_file)
     digest = creative_review_snapshot_digest(snapshot)
@@ -1207,7 +1251,7 @@ def ensure_campaign_open_for_review(campaign: Campaign, *, now: datetime) -> Non
     ensure_campaign_not_finished(campaign, now=now, action="reviewed")
 
 
-async def decide_creative_review(
+async def decide_creative_review(  # noqa: C901
     session: AsyncSession,
     *,
     admin_user_id: UUID,
@@ -1217,11 +1261,16 @@ async def decide_creative_review(
     reviewed_at: datetime | None = None,
 ) -> CampaignCreative:
     """`reviewed_at` is for the demo seed's historical reviews only; a live
-    decision is judged at the current time."""
-    await require_active_admin(session, admin_user_id, capability=Capability.ARTWORK_REVIEW)
+    decision is judged at the current time.
+
+    A new design on a running campaign goes on to Finance for its price when it is
+    approved, and its request closes when it is sent back."""
     campaign_id = await session.scalar(
         select(CampaignCreative.campaign_id).where(CampaignCreative.id == creative_id)
     )
+    if campaign_id is not None:
+        await acquire_campaign_terms_lock(session, campaign_id)
+    await require_active_admin(session, admin_user_id, capability=Capability.ARTWORK_REVIEW)
     if campaign_id is None:
         raise AppError(
             "CAMPAIGN_CREATIVE_NOT_FOUND",
@@ -1245,6 +1294,19 @@ async def decide_creative_review(
     if creative.status != CreativeStatus.PENDING_REVIEW.value:
         raise creative_review_state_conflict(creative.status, target_status.value)
     ensure_campaign_open_for_review(campaign, now=reviewed_at or datetime.now(UTC))
+    from app.services.design_changes import design_change_for_review, record_design_review
+
+    design_change = await design_change_for_review(session, creative.id)
+    if (
+        target_status is CreativeStatus.APPROVED
+        and design_change is None
+        and await production_started(session, campaign.id)
+    ):
+        raise AppError(
+            "CAMPAIGN_ARTWORK_LOCKED",
+            "Production has started, so this artwork can't be approved. Send it back.",
+            status_code=status.HTTP_409_CONFLICT,
+        )
     normalized_reason = rejection_reason.strip() if rejection_reason is not None else None
     if target_status is CreativeStatus.REJECTED and not normalized_reason:
         raise AppError(
@@ -1307,6 +1369,14 @@ async def decide_creative_review(
     from app.services.notifications import create_advertiser_business_notifications
 
     approved = target_status is CreativeStatus.APPROVED
+    if design_change is not None:
+        await record_design_review(
+            session,
+            change=design_change,
+            campaign=campaign,
+            reviewer_id=admin_user_id,
+            rejection_reason=normalized_reason,
+        )
     await create_advertiser_business_notifications(
         session,
         advertiser_organization_id=campaign.organization_id,

@@ -19,13 +19,28 @@ from starlette import status
 
 from app.core.errors import AppError
 from app.models.campaign import Campaign, CampaignCreative, CampaignStatus, CreativeStatus
+from app.models.campaign_design_change import CampaignDesignChange
 from app.models.campaign_zone import CampaignZone, CampaignZoneType
 from app.models.payout import CampaignPayoutRuleRevision
 from app.models.stored_file import FilePurpose, FileScanStatus, StoredFile
 
 
-def usable_creative_clause() -> ColumnElement[bool]:
-    """Approved artwork still bound to its clean managed file (`build_offer_terms`)."""
+def current_design_clause() -> ColumnElement[bool]:
+    """Approved artwork cars are to wear now (CampaignCreative rows): a new design once
+    its printing has started, and the one it replaces only until then."""
+    unprinted = exists().where(
+        CampaignDesignChange.creative_id == CampaignCreative.id,
+        CampaignDesignChange.printing_started_at.is_(None),
+    )
+    replaced = exists().where(
+        CampaignDesignChange.replaces_creative_id == CampaignCreative.id,
+        CampaignDesignChange.printing_started_at.is_not(None),
+    )
+    return and_(CampaignCreative.status == CreativeStatus.APPROVED.value, ~unprinted, ~replaced)
+
+
+def clean_creative_clause() -> ColumnElement[bool]:
+    """Approved artwork still bound to its clean managed file (CampaignCreative rows)."""
     owner = aliased(Campaign)
     return and_(
         CampaignCreative.status == CreativeStatus.APPROVED.value,
@@ -43,6 +58,11 @@ def usable_creative_clause() -> ColumnElement[bool]:
             StoredFile.actual_content_type.is_not_distinct_from(CampaignCreative.mime_type),
         ),
     )
+
+
+def usable_creative_clause() -> ColumnElement[bool]:
+    """The artwork a job offer can carry (`build_offer_terms`)."""
+    return and_(current_design_clause(), clean_creative_clause())
 
 
 def _current_pay_terms_complete(now) -> ColumnElement[bool]:

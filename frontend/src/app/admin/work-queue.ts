@@ -453,7 +453,7 @@ export const sources: Source[] = [
       (api, limit, offset) =>
         keyed(
           api.GET("/api/v1/admin/money-queues", { params: { query: { queue, limit, offset } } }),
-          (r) => `${r.campaign_id}:${r.kind ?? ""}`,
+          (r) => `${r.commercial_terms_id ?? r.campaign_id}:${r.kind ?? ""}`,
         ),
       (r) =>
         task(

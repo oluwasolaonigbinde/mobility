@@ -70,6 +70,10 @@ def notification_feed_response(
             "Job accepted",
             "Send installation photos.",
         ),
+        NotificationType.DESIGN_CHANGING.value: (
+            "Your car is getting a new design",
+            "We'll contact you to fit it. Keep driving with the design you have until then.",
+        ),
         NotificationType.CAMPAIGN_APPROVED.value: (
             "Campaign approved",
             "Your campaign has been approved.",

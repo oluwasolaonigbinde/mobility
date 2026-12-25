@@ -35,6 +35,7 @@ from app.services.billing.common import (
     _stored_aware_utc,
 )
 from app.services.billing.queries import (
+    _commercial_terms_for_campaign,
     _receipt_status,
     effective_invoice_obligation,
     refuse_payment_after_cancellation,
@@ -477,6 +478,8 @@ async def allocate_payment_receipt(  # noqa: C901
             "currency": receipt.currency,
         },
     )
+    if terms.design_change_id is not None:
+        return allocation
     from app.models.notification import NotificationType
     from app.services.notifications import create_advertiser_business_notifications
 
@@ -523,11 +526,7 @@ async def _lock_refund_authority_rows(session: AsyncSession, campaign_ids: list[
     """Campaign, terms and cancellation rows, per campaign as record_refund_settlement."""
     for campaign_id in campaign_ids:
         await _campaign(session, campaign_id, lock=True)
-        await session.scalar(
-            select(CommercialTerms)
-            .where(CommercialTerms.campaign_id == campaign_id)
-            .with_for_update()
-        )
+        await _commercial_terms_for_campaign(session, campaign_id, lock=True)
         await session.scalar(
             select(CampaignCancellation)
             .where(CampaignCancellation.campaign_id == campaign_id)

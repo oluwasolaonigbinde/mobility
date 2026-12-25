@@ -16,13 +16,15 @@ vi.mock("next/navigation", () => ({ notFound }));
 vi.mock("@/lib/billing/invoice-document", () => ({
   InvoiceDocument: ({
     invoice,
+    terms,
     campaignName,
   }: {
     invoice: { id: string };
+    terms: { id: string } | null;
     campaignName: string;
   }) => (
     <p>
-      Invoice {invoice.id} for {campaignName}
+      Invoice {invoice.id} for {campaignName}, {terms?.id ?? "no terms"}
     </p>
   ),
 }));
@@ -36,7 +38,15 @@ const input = (invoiceId = "invoice-1") => ({
 function respond() {
   get.mockImplementation(async (path: string) =>
     path.endsWith("/commercial")
-      ? { data: { invoices: [{ id: "invoice-1" }], terms: null } }
+      ? {
+          data: {
+            invoices: [
+              { id: "invoice-1", commercial_terms_id: "own" },
+              { id: "invoice-2", commercial_terms_id: "design" },
+            ],
+            terms: { id: "own" },
+          },
+        }
       : { data: { id: "campaign-1", name: "October launch" } },
   );
 }
@@ -51,11 +61,17 @@ describe("advertiser invoice page", () => {
     expect(get).toHaveBeenCalledWith("/api/v1/advertiser/campaigns/{campaign_id}/commercial", {
       params: { path: { campaign_id: "campaign-1" } },
     });
-    expect(screen.getByText("Invoice invoice-1 for October launch")).toBeVisible();
+    expect(screen.getByText("Invoice invoice-1 for October launch, own")).toBeVisible();
     expect(screen.getByRole("link", { name: "October launch" })).toHaveAttribute(
       "href",
       "/advertiser/campaigns/campaign-1",
     );
+  });
+
+  it("never prints the campaign's terms on a new design's invoice", async () => {
+    respond();
+    render(await AdvertiserInvoicePage(input("invoice-2")));
+    expect(screen.getByText("Invoice invoice-2 for October launch, no terms")).toBeVisible();
   });
 
   it("opens the browser print dialog", async () => {

@@ -92,6 +92,10 @@ class InstallationEvidenceSubmission(Base):
     vehicle_id: Mapped[UUID] = mapped_column(
         ForeignKey("vehicles.id", ondelete="RESTRICT"), nullable=False
     )
+    # The design these photos show.
+    creative_id: Mapped[UUID] = mapped_column(
+        ForeignKey("campaign_creatives.id", ondelete="RESTRICT"), nullable=False
+    )
     submitted_by_user_id: Mapped[UUID] = mapped_column(
         ForeignKey("users.id", ondelete="RESTRICT"), nullable=False
     )

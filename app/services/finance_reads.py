@@ -10,7 +10,7 @@ from decimal import Decimal
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import ColumnElement, and_, exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
@@ -32,13 +32,16 @@ from app.models.campaign_cancellation import (
     CampaignCancellationDisposition,
     CampaignCancellationSettlementRevision,
 )
+from app.models.campaign_design_change import CampaignDesignChange
 from app.models.organization import AdvertiserOrganization
 from app.services.billing.invoices import configured_invoice_issuer, invoice_payment_status
 from app.services.billing.queries import (
     counted_allocations_from,
     effective_invoice_obligation,
     refund_position_from,
+    terms_money_held_clause,
 )
+from app.services.campaign_lifecycle import campaign_status_expression
 from app.services.payouts.common import lagos_day_for
 from app.services.staff_overview import lagos_month_utc_range, received_in_month_clause
 from app.services.work_sources import to_fund_clause, to_fund_since, to_invoice_clause
@@ -264,6 +267,8 @@ async def _terms_queue_rows(
                 "amount": amount,
                 "currency": terms.currency,
                 "kind": kind,
+                "commercial_terms_id": terms.id,
+                "design_change_id": terms.design_change_id,
             }
         )
     return items, total
@@ -299,11 +304,12 @@ def invoice_state(invoice_status: str, payment_status: str) -> str:
 
 
 async def invoice_row(session: AsyncSession, invoice: Invoice) -> dict[str, Any]:
-    names = (
+    campaign_name, organization_name, design_change_id = (
         await session.execute(
-            select(Campaign.name, AdvertiserOrganization.name)
+            select(Campaign.name, AdvertiserOrganization.name, CommercialTerms.design_change_id)
             .join(AdvertiserOrganization, AdvertiserOrganization.id == Campaign.organization_id)
-            .where(Campaign.id == invoice.campaign_id)
+            .join(CommercialTerms, CommercialTerms.campaign_id == Campaign.id)
+            .where(CommercialTerms.id == invoice.commercial_terms_id)
         )
     ).one()
     # The amount after credit and debit notes: the one invoiced figure the
@@ -323,9 +329,10 @@ async def invoice_row(session: AsyncSession, invoice: Invoice) -> dict[str, Any]
         "id": invoice.id,
         "invoice_number": invoice.invoice_number,
         "organization_id": invoice.organization_id,
-        "organization_name": names[1],
+        "organization_name": organization_name,
         "campaign_id": invoice.campaign_id,
-        "campaign_name": names[0],
+        "campaign_name": campaign_name,
+        "design_change_id": design_change_id,
         "currency": invoice.currency,
         "net_amount": invoice.net_amount,
         "vat_amount": invoice.tax_amount,
@@ -336,6 +343,20 @@ async def invoice_row(session: AsyncSession, invoice: Invoice) -> dict[str, Any]
         "outstanding_amount": outstanding,
         "state": state,
     }
+
+
+def _design_not_printed_clause() -> ColumnElement[bool]:
+    """Money held for a new design whose printing never started, on a campaign cancelled
+    or finished (Invoice rows joined to their Campaign)."""
+    return and_(
+        campaign_status_expression().in_(("cancelled", "finished")),
+        exists().where(
+            CommercialTerms.id == Invoice.commercial_terms_id,
+            CampaignDesignChange.id == CommercialTerms.design_change_id,
+            CampaignDesignChange.printing_started_at.is_(None),
+            terms_money_held_clause(),
+        ),
+    )
 
 
 async def invoice_rows(
@@ -353,7 +374,8 @@ async def invoice_rows(
     with `currency=NGN` its outstanding total equals the Overview's "owed by
     advertisers", which counts naira only. Both filters work before paging (the
     state on each row's state); `cancelled` also holds void ones, which staff see
-    as Cancelled too."""
+    as Cancelled too. `state=design_not_printed` is the new designs with money held
+    that can no longer be printed."""
     _page(limit, offset)
     query = (
         select(Invoice)
@@ -377,6 +399,9 @@ async def invoice_rows(
             )
         )
     query = query.order_by(Invoice.issued_at.desc().nulls_last(), Invoice.id.desc())
+    if state == "design_not_printed":
+        query = query.where(_design_not_printed_clause())
+        state = None
     if state is None:
         total = int(await session.scalar(select(func.count()).select_from(query.subquery())) or 0)
         invoices = (await session.scalars(query.limit(limit).offset(offset))).all()
@@ -479,6 +504,7 @@ async def receipt_rows(
                     ReceiptAllocation, ReceiptAllocation.commercial_terms_id == CommercialTerms.id
                 )
                 .where(ReceiptAllocation.receipt_id == receipt.id)
+                .distinct()
                 .order_by(Campaign.name, Campaign.id)
             )
         ).all()

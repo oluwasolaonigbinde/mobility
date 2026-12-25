@@ -30,6 +30,7 @@ class NotificationType(StrEnum):
     DRIVER_CAR_REJECTED = "driver_car_rejected"
     ASSIGNMENT_OFFERED = "assignment_offered"
     ASSIGNMENT_ACCEPTED = "assignment_accepted"
+    DESIGN_CHANGING = "design_changing"
     CAMPAIGN_APPROVED = "campaign_approved"
     CAMPAIGN_REJECTED = "campaign_rejected"
     CREATIVE_APPROVED = "creative_approved"

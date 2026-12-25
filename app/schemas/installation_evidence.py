@@ -28,6 +28,9 @@ class InstallationEvidenceCreate(BaseModel):
     client_request_id: UUID
     device_id: UUID
     captured_at: datetime
+    creative_id: UUID | None = Field(
+        default=None, description="The design in the photos; left out, the one on the car now"
+    )
     photos: list[InstallationPhotoCreate] = Field(min_length=1, max_length=20)
     metadata: dict[str, Any] = Field(default_factory=dict)
 
@@ -60,6 +63,7 @@ class InstallationEvidenceRead(BaseModel):
     id: UUID
     assignment_id: UUID
     campaign_id: UUID
+    creative_id: UUID
     driver_profile_id: UUID
     vehicle_id: UUID
     submitted_by_user_id: UUID
@@ -94,6 +98,7 @@ class DriverInstallationEvidenceRead(BaseModel):
     id: UUID
     assignment_id: UUID
     campaign_id: UUID
+    creative_id: UUID
     driver_profile_id: UUID
     vehicle_id: UUID
     revision: int

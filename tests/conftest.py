@@ -790,10 +790,24 @@ def create_test_installation_evidence(
                 await session.flush()
                 return stored
 
+            if assignment.offer_terms is not None:
+                creative_id = UUID(assignment.offer_terms["creative"]["id"])
+            else:
+                creative = CampaignCreative(
+                    campaign_id=assignment.campaign_id,
+                    name="Test design",
+                    creative_type=CreativeType.IMAGE.value,
+                    placement=CreativePlacement.VEHICLE_EXTERIOR.value,
+                    status=CreativeStatus.ARCHIVED.value,
+                )
+                session.add(creative)
+                await session.flush()
+                creative_id = creative.id
             device_id = uuid4()
             evidence = InstallationEvidenceSubmission(
                 assignment_id=assignment.id,
                 campaign_id=assignment.campaign_id,
+                creative_id=creative_id,
                 driver_profile_id=assignment.driver_profile_id,
                 vehicle_id=assignment.vehicle_id,
                 submitted_by_user_id=profile.user_id,

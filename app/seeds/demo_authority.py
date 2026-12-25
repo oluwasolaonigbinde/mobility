@@ -11,7 +11,7 @@ from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 from typing import NamedTuple, Protocol
-from uuid import NAMESPACE_URL, uuid4, uuid5
+from uuid import NAMESPACE_URL, UUID, uuid4, uuid5
 from zoneinfo import ZoneInfo
 
 from pydantic import SecretStr
@@ -258,8 +258,11 @@ async def prepare_weekly_offer(
                 ):
                     row.created_at = review_at
 
+        # The review came before the campaign ran.
+        status, campaign.status = campaign.status, "approved"
         event.listen(session.sync_session, "before_flush", record_review_time)
         try:
+            await session.flush()
             await submit_creative_for_review(
                 session, user_id=advertiser.id, campaign_id=campaign.id, creative_id=creative.id
             )
@@ -273,6 +276,8 @@ async def prepare_weekly_offer(
             )
         finally:
             event.remove(session.sync_session, "before_flush", record_review_time)
+        campaign.status = status
+        await session.flush()
         await session.refresh(creative)
 
     await session.refresh(campaign)
@@ -329,7 +334,10 @@ async def seed_campaign_financials(
     )
 
     if await session.scalar(
-        select(CommercialQuoteRequest.id).where(CommercialQuoteRequest.campaign_id == campaign.id)
+        select(CommercialQuoteRequest.id).where(
+            CommercialQuoteRequest.campaign_id == campaign.id,
+            CommercialQuoteRequest.design_change_id.is_(None),
+        )
     ):
         return
     from app.models.organization import AdvertiserOrganization
@@ -1210,6 +1218,9 @@ async def ensure_demo_start_authority(
         evidence = InstallationEvidenceSubmission(
             assignment_id=assignment.id,
             campaign_id=campaign.id,
+            creative_id=UUID(
+                require_seed_value(assignment.offer_terms, "frozen offer terms")["creative"]["id"]
+            ),
             driver_profile_id=profile.id,
             vehicle_id=vehicle.id,
             submitted_by_user_id=driver.id,
@@ -1271,7 +1282,6 @@ async def ensure_demo_start_authority(
         .limit(1)
     )
     if activation is None or "activation_snapshot" not in activation.event_metadata:
-        offer_terms = require_seed_value(assignment.offer_terms, "frozen offer terms")
         binding = require_seed_value(
             await session.scalar(
                 select(AssignmentRuleBinding).where(
@@ -1300,7 +1310,7 @@ async def ensure_demo_start_authority(
             "vehicle_id": str(vehicle.id),
             "offer_terms_sha256": assignment.offer_terms_sha256,
             "activated_at": activated_at.isoformat(),
-            "creative_id": offer_terms["creative"]["id"],
+            "creative_id": str(evidence.creative_id),
             "installation_evidence_submission_id": str(evidence.id),
             "installation_evidence_revision": evidence.revision,
             "assignment_rule_binding_id": str(binding.id),

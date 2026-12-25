@@ -187,7 +187,8 @@ def test_missing_invoice_details_leave_the_campaign_to_invoice_and_issue_works_l
 
     asyncio.run(add_details())
     settings.invoice_issuer_external_input_reference = REFERENCE
-    issued = db_client.post(f"/api/v1/admin/campaigns/{campaign.id}/invoice", headers=headers)
+    terms_id = waiting["items"][0]["commercial_terms_id"]
+    issued = db_client.post(f"/api/v1/admin/commercial-terms/{terms_id}/invoice", headers=headers)
     assert issued.status_code == 200, issued.text
     assert issued.json()["state"] == "owing"
     assert to_invoice()["total"] == 0

@@ -1140,10 +1140,10 @@ async def list_admin_assignments(
         from app.services import work_sources
 
         clause, order = {
-            # Every job has the same hours to be fitted, so the late ones come first.
+            # Every first wrap has the same hours, so the late ones come first.
             "jobs_to_fit": (
                 work_sources.jobs_to_fit_clause(),
-                CampaignAssignment.accepted_at.asc(),
+                work_sources.jobs_to_fit_since().asc(),
             ),
             "jobs_to_start": (
                 work_sources.jobs_to_start_clause(),
@@ -2214,16 +2214,6 @@ async def _activate_assignment(  # noqa: C901
             "The selected campaign creative changed after the offer was accepted",
             status_code=status.HTTP_409_CONFLICT,
         )
-    creative_review = await session.scalar(
-        select(CreativeReviewEvent)
-        .where(
-            CreativeReviewEvent.creative_id == creative.id,
-            CreativeReviewEvent.new_status == CreativeStatus.APPROVED.value,
-        )
-        .order_by(CreativeReviewEvent.created_at.desc(), CreativeReviewEvent.id.desc())
-        .limit(1)
-        .with_for_update()
-    )
     binding = await session.scalar(
         select(AssignmentRuleBinding)
         .where(AssignmentRuleBinding.assignment_id == assignment.id)
@@ -2301,6 +2291,25 @@ async def _activate_assignment(  # noqa: C901
         now=now,
         lock=True,
     )
+    # The photos may show the design that replaced the offered one.
+    creative_review = await session.scalar(
+        select(CreativeReviewEvent)
+        .join(CampaignCreative, CampaignCreative.id == CreativeReviewEvent.creative_id)
+        .where(
+            CampaignCreative.id == evidence.creative_id,
+            CampaignCreative.status == CreativeStatus.APPROVED.value,
+            CreativeReviewEvent.new_status == CreativeStatus.APPROVED.value,
+        )
+        .order_by(CreativeReviewEvent.created_at.desc(), CreativeReviewEvent.id.desc())
+        .limit(1)
+        .with_for_update()
+    )
+    if creative_review is None and evidence.creative_id != creative.id:
+        raise AppError(
+            "APPROVED_CAMPAIGN_CREATIVE_REQUIRED",
+            "The design in the installation photos is not approved",
+            status_code=status.HTTP_409_CONFLICT,
+        )
     if assignment.status == CampaignAssignmentStatus.ACTIVE.value:
         await ensure_current_activation_snapshot(session, assignment=assignment, lock=True)
         return assignment
@@ -2335,7 +2344,7 @@ async def _activate_assignment(  # noqa: C901
         "vehicle_id": str(vehicle.id),
         "offer_terms_sha256": assignment.offer_terms_sha256,
         "campaign_review_event_id": str(campaign_review.id),
-        "creative_id": str(creative.id),
+        "creative_id": str(evidence.creative_id),
         "creative_review_event_id": (
             str(creative_review.id) if creative_review is not None else None
         ),

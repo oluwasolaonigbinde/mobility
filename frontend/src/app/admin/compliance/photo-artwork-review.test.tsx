@@ -63,6 +63,7 @@ const submission = (over: Record<string, unknown> = {}) => ({
   id: SUBMISSION,
   status: "pending_review",
   revision: 1,
+  creative_id: CREATIVE,
   submitted_at: recent,
   driver_name: "Kemi Adeyemi",
   campaign_name: "Wuse Lunch Rush",
@@ -107,7 +108,6 @@ beforeEach(() => {
         start_at: "2026-12-10T08:00:00Z",
       },
       vehicle: { plate_number: "ABJ-482-KD" },
-      offer_terms: { creative: { id: CREATIVE } },
     },
     [EVIDENCE]: { items: [submission()] },
     [CREATIVES]: { items: [creative()] },
@@ -255,13 +255,12 @@ it("falls back to the submission's names, skips an unreadable artwork list and o
   expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
 });
 
-it("names an unnamed driver plainly and shows no artwork for a job without one", async () => {
+it("names an unnamed driver plainly and shows no artwork when the photos' design isn't found", async () => {
   mocks.routes[ASSIGNMENT] = {
     ...(mocks.routes[ASSIGNMENT] as object),
     driver_profile: null,
-    offer_terms: {},
   };
-  mocks.routes[EVIDENCE] = { items: [submission({ driver_name: null })] };
+  mocks.routes[EVIDENCE] = { items: [submission({ driver_name: null, creative_id: "another" })] };
   await photos();
   expect(screen.getByRole("link", { name: "Driver" })).toBeVisible();
   expect(

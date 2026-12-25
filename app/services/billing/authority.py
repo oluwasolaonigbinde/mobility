@@ -51,7 +51,7 @@ from app.services.billing.queries import (
     _commercial_terms_for_campaign,
     effective_invoice_obligation,
 )
-from app.services.campaigns import get_required_advertiser_context
+from app.services.campaigns import get_required_advertiser_context, production_started
 from app.services.payout_eligibility import lagos_weeks
 from app.services.payout_rule_serialization import acquire_campaign_terms_lock, database_clock
 
@@ -976,15 +976,6 @@ async def _production_authority(
     )
 
 
-async def _production_started(session: AsyncSession, campaign_id: UUID) -> bool:
-    return (
-        await session.scalar(
-            select(ProductionStart.id).where(ProductionStart.campaign_id == campaign_id)
-        )
-        is not None
-    )
-
-
 async def _production_refusal(session: AsyncSession, campaign_id: UUID) -> AppError | None:
     """What the start-production command would refuse with now. The recorded
     waiver counts for prepaid campaigns only, as in the command."""
@@ -1011,7 +1002,7 @@ async def _production_refusal(session: AsyncSession, campaign_id: UUID) -> AppEr
 async def production_can_start(session: AsyncSession, *, campaign_id: UUID) -> bool:
     """Whether the start-production command would succeed and start it now."""
     return (
-        not await _production_started(session, campaign_id)
+        not await production_started(session, campaign_id)
         and await _production_refusal(session, campaign_id) is None
     )
 
@@ -1019,7 +1010,7 @@ async def production_can_start(session: AsyncSession, *, campaign_id: UUID) -> b
 async def production_block(session: AsyncSession, *, campaign_id: UUID) -> ProductionBlock | None:
     """What production waits for: `not_started` when only for staff to
     start it; none once it has started."""
-    if await _production_started(session, campaign_id):
+    if await production_started(session, campaign_id):
         return None
     refusal = await _production_refusal(session, campaign_id)
     if refusal is None:

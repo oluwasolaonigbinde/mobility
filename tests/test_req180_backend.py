@@ -265,7 +265,7 @@ def test_summary_endpoints_enforce_roles_and_zero_counts(db_client, db_sessionma
     # S16/D114 removes the late-data queue; S32/D109 removes pending spot checks;
     # D167 adds open quote requests; REQ-346 splits sources by owning department;
     # round 3 replaces batches with to_pay and failed_payments and adds five queues.
-    assert len(badges.json()["source_counts"]) == 28
+    assert len(badges.json()["source_counts"]) == 29
     assert [source["id"] for source in badges.json()["sources"]] == list(
         badges.json()["source_counts"]
     )

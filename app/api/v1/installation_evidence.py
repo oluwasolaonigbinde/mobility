@@ -95,6 +95,7 @@ async def evidence_response(
         id=submission.id,
         assignment_id=submission.assignment_id,
         campaign_id=submission.campaign_id,
+        creative_id=submission.creative_id,
         driver_profile_id=submission.driver_profile_id,
         vehicle_id=submission.vehicle_id,
         submitted_by_user_id=submission.submitted_by_user_id,

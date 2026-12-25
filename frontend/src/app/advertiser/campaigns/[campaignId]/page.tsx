@@ -167,8 +167,9 @@ export default async function CampaignDetailPage({
   });
   const editable = ["draft", "rejected"].includes(campaign.status);
   const changeable = ["approved", "active", "paused"].includes(campaign.status);
+  // The campaign's own invoice: a new design is paid from its own link.
   const invoice = commercial.available
-    ? commercial.data.invoices?.find(isOutstandingInvoice)
+    ? commercial.data.invoices?.find((item) => !item.design_change_id && isOutstandingInvoice(item))
     : undefined;
   let next = { label: "See results", href: `${base}/report` };
   if (campaign.status === "cancelled")

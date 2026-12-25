@@ -409,6 +409,27 @@ describe("Money tab: payments", () => {
     expect(section("Payments").getByText("Not applied")).toBeVisible();
   });
 
+  it("never offers to reverse the unused part of a payment that also paid an invoice", async () => {
+    replies["/receipts"] = () => ({ items: [], total: 0 });
+    await open({
+      commercialOver: {
+        revisions: [quote],
+        terms,
+        unapplied_receipts: [
+          {
+            receipt_id: "rc-9",
+            amount: "50.00",
+            currency: "NGN",
+            observed_at: "2026-12-02T10:00:00Z",
+            status: "confirmed",
+            partly_applied: true,
+          },
+        ],
+      },
+    });
+    expect(section("Payments").queryByText("Not applied")).toBeNull();
+  });
+
   it("says when payments can't be read, and when there are none", async () => {
     replies["/receipts"] = () => new Error("down");
     await open({ commercialOver: { revisions: [quote], terms } });
@@ -990,6 +1011,12 @@ describe("helpers", () => {
       issuedInvoice(commercial({ invoices: [invoice({ status: "draft" })] }) as never),
     ).toBeUndefined();
     expect(issuedInvoice(commercial({ invoices: [invoice()] }) as never)?.id).toBe("inv-1");
+  });
+
+  it("never takes a new design's invoice for the campaign's own", () => {
+    const design = invoice({ id: "inv-2", design_change_id: "change-1" });
+    expect(issuedInvoice(commercial({ invoices: [invoice(), design] }) as never)?.id).toBe("inv-1");
+    expect(issuedInvoice(commercial({ invoices: [design] }) as never)).toBeUndefined();
   });
 
   it("finds the pay in effect now", () => {

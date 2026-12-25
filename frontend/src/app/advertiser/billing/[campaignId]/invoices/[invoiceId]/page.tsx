@@ -44,7 +44,7 @@ export default async function AdvertiserInvoicePage({
       <PrintInvoiceButton />
       <InvoiceDocument
         invoice={invoice}
-        terms={commercial.terms ?? null}
+        terms={invoice.commercial_terms_id === commercial.terms?.id ? commercial.terms : null}
         campaignName={campaign.name}
       />
     </div>

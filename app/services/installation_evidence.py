@@ -29,6 +29,7 @@ from app.schemas.installation_evidence import (
 )
 from app.services.admin_authorization import require_active_admin
 from app.services.audit import create_audit_event
+from app.services.design_changes import job_designs
 from app.services.payout_rule_serialization import acquire_campaign_terms_lock, database_clock
 from app.services.vehicle_onboarding import acquire_work_eligibility_lock
 
@@ -78,8 +79,9 @@ async def _assignment_context(
     return assignment, profile, vehicle
 
 
-def _submission_fingerprint(payload: InstallationEvidenceCreate) -> str:
+def _submission_fingerprint(payload: InstallationEvidenceCreate, creative_id: UUID | None) -> str:
     document = {
+        "creative_id": str(creative_id),
         "device_id": str(payload.device_id),
         "captured_at": payload.captured_at.isoformat(),
         "photos": sorted(
@@ -140,7 +142,6 @@ async def submit_installation_evidence(  # noqa: C901
             status.HTTP_409_CONFLICT,
         )
 
-    fingerprint = _submission_fingerprint(payload)
     existing = await session.scalar(
         select(InstallationEvidenceSubmission).where(
             InstallationEvidenceSubmission.assignment_id == assignment.id,
@@ -148,6 +149,12 @@ async def submit_installation_evidence(  # noqa: C901
             InstallationEvidenceSubmission.client_request_id == payload.client_request_id,
         )
     )
+    designs = await job_designs(session, assignment.id)
+    # A retry that names no design means the one it first sent, even if the car changed since.
+    creative_id = payload.creative_id or (
+        existing.creative_id if existing is not None else designs.on_car
+    )
+    fingerprint = _submission_fingerprint(payload, creative_id)
     if existing is not None:
         if existing.request_fingerprint != fingerprint:
             raise _error(
@@ -168,6 +175,12 @@ async def submit_installation_evidence(  # noqa: C901
         raise _error(
             "INSTALLATION_EVIDENCE_REVIEW_PENDING",
             "Installation evidence is already pending review",
+            status.HTTP_409_CONFLICT,
+        )
+    if not designs.allow(creative_id):
+        raise _error(
+            "INSTALLATION_EVIDENCE_DESIGN_INVALID",
+            "These photos must show the design on this car or the one replacing it",
             status.HTTP_409_CONFLICT,
         )
     submitted_views = [photo.view for photo in payload.photos]
@@ -218,6 +231,7 @@ async def submit_installation_evidence(  # noqa: C901
     submission = InstallationEvidenceSubmission(
         assignment_id=assignment.id,
         campaign_id=assignment.campaign_id,
+        creative_id=creative_id,
         driver_profile_id=assignment.driver_profile_id,
         vehicle_id=assignment.vehicle_id,
         submitted_by_user_id=actor_user_id,
@@ -285,6 +299,7 @@ async def submit_installation_evidence(  # noqa: C901
         metadata={
             "assignment_id": str(assignment.id),
             "vehicle_id": str(assignment.vehicle_id),
+            "creative_id": str(creative_id),
             "revision": revision,
             "views": list(views),
         },
@@ -331,7 +346,7 @@ async def list_photos(
     )
 
 
-async def review_installation_evidence(
+async def review_installation_evidence(  # noqa: C901
     session: AsyncSession,
     *,
     actor_user_id: UUID,
@@ -397,6 +412,12 @@ async def review_installation_evidence(
             "INSTALLATION_EVIDENCE_REJECTION_REASON_REQUIRED",
             "A rejection reason is required",
             status.HTTP_422_UNPROCESSABLE_ENTITY,
+        )
+    if approve and not (await job_designs(session, assignment.id)).allow(submission.creative_id):
+        raise _error(
+            "INSTALLATION_EVIDENCE_DESIGN_INVALID",
+            "This car has a newer design now, so these photos can't be approved",
+            status.HTTP_409_CONFLICT,
         )
     photos = await list_photos(session, submission.id)
     files = list(

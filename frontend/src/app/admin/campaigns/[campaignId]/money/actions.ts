@@ -209,19 +209,19 @@ export async function quotationAction(form: FormData): Promise<ActionResult> {
 
 // --- Invoice ------------------------------------------------------------------------
 
-const campaignSchema = z.object({ campaign_id: uuid });
+const issueSchema = z.object({ campaign_id: uuid, commercial_terms_id: uuid });
 
-/** Issue the campaign's invoice in one step (staff never see a draft). */
+/** Issue an accepted price's invoice in one step (staff never see a draft). */
 export async function issueInvoiceAction(form: FormData): Promise<ActionResult> {
-  const parsed = campaignSchema.safeParse(Object.fromEntries(form));
+  const parsed = issueSchema.safeParse(Object.fromEntries(form));
   if (!parsed.success) return { error: STALE };
-  const { campaign_id } = parsed.data;
+  const { campaign_id, commercial_terms_id: terms_id } = parsed.data;
   return run(
     campaign_id,
     async () =>
       createApiClient(await getSessionToken()).POST(
-        "/api/v1/admin/campaigns/{campaign_id}/invoice",
-        { params: { path: { campaign_id } } },
+        "/api/v1/admin/commercial-terms/{terms_id}/invoice",
+        { params: { path: { terms_id } } },
       ),
     "Invoice issued",
   );

@@ -41,6 +41,7 @@ from app.models.campaign import Campaign, CampaignCreative, CampaignStatus, Crea
 from app.models.campaign_assignment import CampaignAssignment, CampaignAssignmentStatus
 from app.models.campaign_cancellation import CampaignCancellation
 from app.models.campaign_change import CampaignChangeRequest
+from app.models.campaign_design_change import CampaignDesignChange
 from app.models.campaign_enquiry import CampaignEnquiry
 from app.models.driver import DriverOnboardingStatus, DriverProfile
 from app.models.driver_application import DriverApplicationStatus
@@ -139,6 +140,11 @@ ACTIVITY_ACTIONS: dict[str, dict[str, frozenset[str]]] = {
     "admin.campaign_change.pending_funding": {},
     "admin.campaign_change.rejected": {},
     "campaign.change.applied": {},
+    "advertiser.campaign_design_change.requested": {},
+    "advertiser.campaign_design_change.withdrawn": {},
+    "admin.campaign_design_change.closed": {},
+    "admin.campaign_design_change.printing_started": {},
+    "admin.campaign_design_change.finished": {},
     "admin.campaign_payout_rule.created": {},
     "admin.payout_rule_revision.created": {},
     "billing.financial_authority.recorded": {},
@@ -166,6 +172,7 @@ ACTIVITY_ACTIONS: dict[str, dict[str, frozenset[str]]] = {
 _CAMPAIGN_ENTITIES: dict[str, tuple[Any, Any]] = {
     "campaign_creative": (CampaignCreative, CampaignCreative.campaign_id),
     "campaign_change_request": (CampaignChangeRequest, CampaignChangeRequest.campaign_id),
+    "campaign_design_change": (CampaignDesignChange, CampaignDesignChange.campaign_id),
     "campaign_assignment": (CampaignAssignment, CampaignAssignment.campaign_id),
     "campaign_cancellation": (CampaignCancellation, CampaignCancellation.campaign_id),
     "production_start": (ProductionStart, ProductionStart.campaign_id),
@@ -217,6 +224,7 @@ def _receipt_campaigns():
         select(ReceiptAllocation.receipt_id, Campaign.id, Campaign.name)
         .join(CommercialTerms, CommercialTerms.id == ReceiptAllocation.commercial_terms_id)
         .join(Campaign, Campaign.id == CommercialTerms.campaign_id)
+        .distinct()
     )
 
 

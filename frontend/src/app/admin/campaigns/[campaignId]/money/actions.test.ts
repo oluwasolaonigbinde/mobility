@@ -168,21 +168,21 @@ describe("quotationAction", () => {
 });
 
 describe("issueInvoiceAction", () => {
+  const issue = () => form({ campaign_id: CAMPAIGN, commercial_terms_id: TERMS });
+
   it("issues in one step", async () => {
-    expect(await issueInvoiceAction(form({ campaign_id: CAMPAIGN }))).toEqual({
-      done: "Invoice issued",
-    });
-    expect(mocks.post).toHaveBeenCalledWith("/api/v1/admin/campaigns/{campaign_id}/invoice", {
-      params: { path: { campaign_id: CAMPAIGN } },
+    expect(await issueInvoiceAction(issue())).toEqual({ done: "Invoice issued" });
+    expect(mocks.post).toHaveBeenCalledWith("/api/v1/admin/commercial-terms/{terms_id}/invoice", {
+      params: { path: { terms_id: TERMS } },
     });
   });
 
   it("says when Terrax's details are missing, and is stale on a bad id", async () => {
     mocks.post.mockRejectedValue(refused("VERIFIED_ISSUER_FACTS_REQUIRED"));
-    expect(await issueInvoiceAction(form({ campaign_id: CAMPAIGN }))).toEqual({
+    expect(await issueInvoiceAction(issue())).toEqual({
       error: "Terrax's invoice details are missing.",
     });
-    expect(await issueInvoiceAction(form({ campaign_id: "x" }))).toEqual({ error: STALE });
+    expect(await issueInvoiceAction(form({ campaign_id: CAMPAIGN }))).toEqual({ error: STALE });
   });
 
   it("names the department that owns it", async () => {
@@ -193,9 +193,7 @@ describe("issueInvoiceAction", () => {
         details: { departments: ["finance"] },
       }),
     );
-    expect((await issueInvoiceAction(form({ campaign_id: CAMPAIGN }))).error).toMatch(
-      /^This belongs to Finance/,
-    );
+    expect((await issueInvoiceAction(issue())).error).toMatch(/^This belongs to Finance/);
   });
 });
 

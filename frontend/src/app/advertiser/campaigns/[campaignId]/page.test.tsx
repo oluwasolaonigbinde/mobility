@@ -291,15 +291,14 @@ it("uses an available invoice as the next step before launch", async () => {
       ? {
           data: {
             terms: {},
-            invoices: [
-              {
-                id: "invoice",
-                status: "issued",
-                payment_status: "unpaid",
-                effective_obligation_amount: "100.00",
-                funded_amount: "0.00",
-              },
-            ],
+            invoices: ["design", "invoice"].map((id) => ({
+              id,
+              design_change_id: id === "design" ? "change" : null,
+              status: "issued",
+              payment_status: "unpaid",
+              effective_obligation_amount: "100.00",
+              funded_amount: "0.00",
+            })),
             budget_check: null,
           },
         }

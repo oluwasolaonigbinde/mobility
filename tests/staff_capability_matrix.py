@@ -52,7 +52,7 @@ STAFF_ROUTE_CAPABILITIES: dict[tuple[str, str], frozenset[str]] = {
     ("GET", P + "/billing"): frozenset({"staff.read"}),
     ("POST", P + "/billing/manual-transfers"): frozenset({"receipts.manage"}),
     ("POST", P + "/invoice-issuer-profiles"): frozenset({"invoices.manage"}),
-    ("POST", P + "/campaigns/{campaign_id}/invoice"): frozenset({"invoices.manage"}),
+    ("POST", P + "/commercial-terms/{terms_id}/invoice"): frozenset({"invoices.manage"}),
     ("GET", P + "/invoices"): frozenset({"staff.read"}),
     ("GET", P + "/receipts"): frozenset({"staff.read"}),
     ("GET", P + "/money-queues"): frozenset({"staff.read"}),
@@ -75,6 +75,10 @@ STAFF_ROUTE_CAPABILITIES: dict[tuple[str, str], frozenset[str]] = {
         {"assignments.manage"}
     ),
     ("POST", P + "/campaigns/{campaign_id}/cancel"): frozenset({"campaigns.cancel"}),
+    ("GET", P + "/campaigns/{campaign_id}/design-changes"): frozenset({"staff.read"}),
+    ("POST", P + "/design-changes/{change_id}/close"): frozenset({"campaigns.operate"}),
+    ("POST", P + "/design-changes/{change_id}/start-printing"): frozenset({"campaigns.operate"}),
+    ("POST", P + "/design-changes/{change_id}/finish"): frozenset({"campaigns.operate"}),
     ("GET", P + "/campaign-change-requests/pending"): frozenset({"staff.read"}),
     ("POST", P + "/campaign-change-requests/{request_id}/approve"): frozenset(
         {"campaigns.operate"}

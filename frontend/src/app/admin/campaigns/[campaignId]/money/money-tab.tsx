@@ -45,7 +45,7 @@ type Revision = components["schemas"]["CampaignPayoutRuleRevisionRead"];
 type Position = components["schemas"]["CampaignMoneyPositionRead"];
 type RulesPage = components["schemas"]["CampaignPayoutRuleListResponse"];
 
-/** A payment on the campaign; "unapplied" is an online payment that arrived too late. */
+/** A payment on the campaign; "unapplied" is an online payment no invoice needed. */
 export type ReceiptRow = Pick<
   components["schemas"]["ReceiptListRow"],
   "id" | "observed_at" | "method" | "amount" | "currency"
@@ -98,9 +98,11 @@ export function quotationState(commercial: Commercial): MoneyState["quotation"] 
   return commercial.quote_request ? "requested" : "none";
 }
 
-/** The newest invoice staff may see: drafts are never shown. */
+/** The campaign's own newest invoice staff may see: never a draft, nor a new design's. */
 export function issuedInvoice(commercial: Commercial): Invoice | undefined {
-  return commercial.invoices.filter((invoice) => invoice.status !== "draft").at(-1);
+  return commercial.invoices
+    .filter((invoice) => invoice.status !== "draft" && !invoice.design_change_id)
+    .at(-1);
 }
 
 /**
@@ -201,7 +203,11 @@ export async function MoneyTab({
     ...(marked ? [marked] : []),
     ...(receipts?.items ?? []).filter((row) => row.id !== marked?.id),
     ...commercial.unapplied_receipts
-      .filter((item) => !receipts?.items.some((row) => row.id === item.receipt_id))
+      // One partly applied is listed as received: reversing it would undo that part too.
+      .filter(
+        (item) =>
+          !item.partly_applied && !receipts?.items.some((row) => row.id === item.receipt_id),
+      )
       .map((item) => ({
         id: item.receipt_id,
         observed_at: item.observed_at,
@@ -290,7 +296,7 @@ export async function MoneyTab({
           }
           confirmLabel="Issue"
           action={issueInvoiceAction}
-          hidden={{ campaign_id: campaign.id }}
+          hidden={{ campaign_id: campaign.id, commercial_terms_id: terms.id }}
         />
       ) : null,
     record_payment: (variant) =>
@@ -510,10 +516,10 @@ export async function MoneyTab({
               />
             </InfoDialog>
           ) : null}
-          {/* An earlier invoice a list linked to (the campaign's terms changed since). */}
+          {/* Another invoice a list linked to: an earlier one, or a new design's. */}
           {linked && linked.id !== invoice?.id ? (
             <InfoDialog
-              label={`Open ${linked.invoice_number ?? "earlier invoice"}`}
+              label={`Open ${linked.invoice_number ?? "invoice"}`}
               title={linked.invoice_number ?? "Invoice"}
               print
               openParam="invoice"

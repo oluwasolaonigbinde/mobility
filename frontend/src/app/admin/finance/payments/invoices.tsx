@@ -242,7 +242,7 @@ export async function Invoices({
             caption="Invoices to issue"
             stack="rows"
             rows={due.items}
-            rowKey={(row) => row.campaign_id}
+            rowKey={(row) => row.commercial_terms_id ?? row.campaign_id}
             empty={<Empty>No invoices to issue.</Empty>}
             columns={[
               {
@@ -300,7 +300,10 @@ export async function Invoices({
                           description={`${row.campaign_name} · ${row.organization_name}`}
                           confirmLabel="Issue"
                           action={issueInvoiceAction}
-                          hidden={{ campaign_id: row.campaign_id }}
+                          hidden={{
+                            campaign_id: row.campaign_id,
+                            commercial_terms_id: row.commercial_terms_id ?? "",
+                          }}
                         />
                       ),
                     },
