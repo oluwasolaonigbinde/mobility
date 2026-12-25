@@ -80,6 +80,7 @@ function setup(caps: string[] = [], driver: Record<string, unknown> = {}) {
       vehicles: [],
     },
     "/api/v1/admin/complaints": { items: [], total: 0 },
+    "/api/v1/admin/payout-batches/money-balances/{driver_profile_id}": { overpaid: [] },
   };
   mocks.get.mockImplementation(async (path: string) => {
     const value = mocks.routes[path];
@@ -500,6 +501,7 @@ it("shows trips with pay, and links a flagged trip to its review for trip checke
   mocks.routes["/api/v1/admin/payout-batches/money-balances/{driver_profile_id}"] = {
     batch_payable: "3000.00",
     cash_paid: "0.00",
+    overpaid: [],
   };
   await page({ tab: "trips" });
   const table = within(screen.getByRole("table", { name: "Trips" }));
@@ -647,6 +649,13 @@ it("shows what was already deducted, and what each payee was overpaid", async ()
   document.body.innerHTML = "";
   await page({ tab: "payments" });
   overpaid();
+  document.body.innerHTML = "";
+  // A read that failed is never shown as nothing overpaid.
+  mocks.routes["/api/v1/admin/payout-batches/money-balances/{driver_profile_id}"] = new Error(
+    "offline",
+  );
+  await page({ tab: "payments" });
+  expect(screen.getByText(/^We couldn't check for overpayments\./)).toBeVisible();
 });
 
 it("lets a login with the system tools recalculate any trip, with the same confirmation as before", async () => {

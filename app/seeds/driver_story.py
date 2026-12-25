@@ -142,6 +142,7 @@ async def seed_transfer(session, *, key, entries, paid_at, maker, checker, outco
     )
     pay = DriverPay(
         driver_profile_id=driver_profile_id,
+        payee_subject_id=driver_profile_id,
         currency="NGN",
         fleet_name=None,
         payee_version=version,

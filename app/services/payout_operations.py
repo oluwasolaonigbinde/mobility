@@ -213,11 +213,12 @@ async def payable_driver_rows(session: AsyncSession, *, manual: bool = True) -> 
         reason = next((code for code in TO_PAY_REASONS if code in reasons), None)
         if manual and reason is None:
             continue
-        scope = (pay.driver_profile_id, pay.payee_version.payee_id, pay.currency)
+        scope = (pay.driver_profile_id, pay.payee_subject_id, pay.currency)
         parts[scope] = _by_trip(take_debts(pay.entries, pay.debts))
         rows[scope] = {
             "driver_profile_id": pay.driver_profile_id,
             "driver_name": names[pay.driver_profile_id],
+            "payee_subject_id": pay.payee_subject_id,
             "payee_id": pay.payee_version.payee_id,
             "fleet_name": pay.fleet_name,
             "bank_account_version_id": pay.account_version.id,
@@ -236,6 +237,7 @@ async def payable_driver_rows(session: AsyncSession, *, manual: bool = True) -> 
         rows[scope] = {
             "driver_profile_id": pay.driver_profile_id,
             "driver_name": names[pay.driver_profile_id],
+            "payee_subject_id": pay.payee_subject_id,
             "payee_id": None,
             "fleet_name": pay.fleet_name,
             "bank_account_version_id": None,
@@ -364,16 +366,16 @@ async def _newer_accounts(
     session: AsyncSession, lines: Collection[PayoutBatchLine]
 ) -> dict[UUID, str]:
     """By payment: its payee has since sent another bank account, and whether that waits
-    for Finance's check or is checked."""
+    for Finance's check or is checked. The same account encrypted again is not another."""
     version = PayeeBankAccountVersion
     newest = {
-        payee_id: (subject_id, version_id, checked)
-        for payee_id, subject_id, version_id, checked in (
+        payee_id: (subject_id, reference, checked)
+        for payee_id, subject_id, reference, checked in (
             await session.execute(
                 select(
                     Payee.id,
                     Payee.subject_id,
-                    version.id,
+                    version.verification_reference_sha256,
                     exists().where(
                         PayeeBankAccountPayoutVerification.bank_account_version_id == version.id
                     ),
@@ -389,10 +391,20 @@ async def _newer_accounts(
     waiting = await bank_checks_waiting(
         session, {subject_id for subject_id, _, checked in newest.values() if not checked}
     )
+    paid = {
+        version_id: reference
+        for version_id, reference in (
+            await session.execute(
+                select(version.id, version.verification_reference_sha256).where(
+                    version.id.in_({line.bank_account_version_id for line in lines})
+                )
+            )
+        ).tuples()
+    }
     states = {}
     for line in lines:
-        subject_id, version_id, checked = newest[line.payee_id]
-        if version_id != line.bank_account_version_id and (checked or subject_id in waiting):
+        subject_id, reference, checked = newest[line.payee_id]
+        if reference != paid[line.bank_account_version_id] and (checked or subject_id in waiting):
             states[line.id] = "checked" if checked else "checking"
     return states
 

@@ -6,7 +6,7 @@ from decimal import Decimal
 from uuid import uuid4
 
 import pytest
-from conftest import auth_headers
+from conftest import auth_headers, create_test_user
 from fleet_fixtures import (
     CRYPTO,
     PASSWORD,
@@ -49,21 +49,26 @@ from payout_fixtures import (
     trip_money_position,
     work,
 )
-from sqlalchemy import delete, update
+from sqlalchemy import delete, select, update
 
+from app.adapters.crypto import EnvelopeCryptoProvider
 from app.adapters.disbursement import FakeDisbursementAdapter, ProviderLookup, ProviderLookupStatus
 from app.api.v1.disbursements import get_disbursement_adapter
 from app.core import clock
 from app.core.errors import AppError
 from app.models.disbursement import PayoutAutomaticAlert, PayoutRecoveryOffset
 from app.models.notification import NotificationType
-from app.models.payee import Payee, PayeeType
+from app.models.payee import Payee, PayeeBankAccount, PayeeType
 from app.models.payout import AssignmentRuleBinding
-from app.models.user import User
+from app.models.user import User, UserRole
 from app.services import payout_selection
 from app.services.automatic_payouts import run_automatic_payouts
 from app.services.disbursements import claim_payout_submission_intent
-from app.services.payees import VerifiedBankAccountDetails, add_own_bank_account_version
+from app.services.payees import (
+    VerifiedBankAccountDetails,
+    add_own_bank_account_version,
+    rewrap_bank_account,
+)
 from app.services.payout_operations import payable_driver_rows
 
 ADDED = NotificationType.DRIVER_BANK_ACCOUNT_ADDED
@@ -957,6 +962,27 @@ def test_a_returned_payment_says_when_a_newer_account_was_sent(
         return line["newer_account"]
 
     assert newer() is None
+    # Encrypted again it is the same account: not a newer one, and still the one that refused.
+    tools = create_test_user(db, email="tools@example.com", role=UserRole.ADMIN)
+
+    async def rewrap(session):
+        return await rewrap_bank_account(
+            session,
+            bank_account_id=await session.scalar(
+                select(PayeeBankAccount.id)
+                .join(Payee, Payee.id == PayeeBankAccount.payee_id)
+                .where(Payee.subject_id == fleet.id)
+            ),
+            actor_user_id=tools.id,
+            crypto=EnvelopeCryptoProvider(
+                keys={1: bytes(range(32)), 2: b"h" * 32}, active_key_version=2
+            ),
+        )
+
+    in_session(db, rewrap)
+    assert newer() is None
+    [owed] = in_session(db, payable_driver_rows, now=PAY_DAY)
+    assert (owed["refused_account"], owed["payee_subject_id"]) == (True, fleet.id)
     account = add_fleet_account(db, fleet, number="0987654321", checked=False)
     assert newer() == "checking"
     set_fleet(db, fleet.id, refused_bank_version_id=account.account)

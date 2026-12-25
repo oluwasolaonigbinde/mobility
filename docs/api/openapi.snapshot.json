@@ -19429,6 +19429,12 @@
             "description": "Null on a blocked row, like its account",
             "title": "Payee Id"
           },
+          "payee_subject_id": {
+            "description": "Who is paid, the driver or a fleet, also on a blocked row",
+            "format": "uuid",
+            "title": "Payee Subject Id",
+            "type": "string"
+          },
           "reason": {
             "anyOf": [
               {
@@ -19475,6 +19481,7 @@
         "required": [
           "driver_profile_id",
           "amount",
+          "payee_subject_id",
           "payee_id",
           "bank_account_version_id",
           "driver_name",

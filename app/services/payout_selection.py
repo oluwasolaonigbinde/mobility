@@ -13,6 +13,7 @@ from uuid import UUID
 
 from sqlalchemy import ColumnElement, Select, and_, case, exists, func, or_, select, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
 from app.core.config import Settings
 from app.models.disbursement import (
@@ -114,6 +115,8 @@ class PayeePay:
     """One payee's pay for one driver's jobs, before what is owed back out of it."""
 
     driver_profile_id: UUID
+    # `job_payee`: the fleet or the driver profile.
+    payee_subject_id: UUID
     currency: str
     # The fleet that is paid; None when it is the driver.
     fleet_name: str | None
@@ -140,9 +143,6 @@ class DriverPay(PayeePay):
 class BlockedPay(PayeePay):
     """Pay ready but for its payee's bank account: the newest one isn't checked, or there
     is none. Nothing can send it, and it uses none of the driver's weekly limits."""
-
-    # `job_payee`: the fleet or the driver profile.
-    payee_subject_id: UUID
 
 
 @dataclass(frozen=True)
@@ -367,28 +367,37 @@ async def accounts_paid_before(session: AsyncSession, account_ids: Collection[UU
 
 
 async def accounts_that_refused(session: AsyncSession, account_ids: Collection[UUID]) -> set[UUID]:
-    """The accounts whose last answer from the bank was a returned payment."""
+    """The accounts whose last answer from the bank was a returned payment. Encrypting an
+    account again makes a new version of the same account, with the same reference."""
+    account = PayeeBankAccountVersion
+    paid = aliased(PayeeBankAccountVersion)
     last = (
-        select(PayoutBatchLine.bank_account_version_id, PayoutBatchLine.status)
+        select(account.id, PayoutBatchLine.status)
+        .join(
+            paid,
+            and_(
+                paid.bank_account_id == account.bank_account_id,
+                paid.verification_reference_sha256 == account.verification_reference_sha256,
+            ),
+        )
+        .join(PayoutBatchLine, PayoutBatchLine.bank_account_version_id == paid.id)
         .where(
-            PayoutBatchLine.bank_account_version_id.in_(account_ids),
+            account.id.in_(account_ids),
             PayoutBatchLine.status.in_(
                 (PayoutBatchLineStatus.SUCCEEDED.value, PayoutBatchLineStatus.FAILED.value)
             ),
         )
         .order_by(
-            PayoutBatchLine.bank_account_version_id,
+            account.id,
             PayoutBatchLine.last_provider_evidence_at.desc().nulls_last(),
             PayoutBatchLine.id,
         )
-        .distinct(PayoutBatchLine.bank_account_version_id)
+        .distinct(account.id)
         .subquery()
     )
     return set(
         await session.scalars(
-            select(last.c.bank_account_version_id).where(
-                last.c.status == PayoutBatchLineStatus.FAILED.value
-            )
+            select(last.c.id).where(last.c.status == PayoutBatchLineStatus.FAILED.value)
         )
     )
 
@@ -817,6 +826,7 @@ async def _drivers_pay(
     ready = [
         DriverPay(
             driver_profile_id=driver_id,
+            payee_subject_id=payee,
             currency=currency,
             fleet_name=fleets[payee].name if payee in fleets else None,
             payee_version=accounts[payee][0],
@@ -832,9 +842,9 @@ async def _drivers_pay(
     blocked = [
         BlockedPay(
             driver_profile_id=driver_id,
+            payee_subject_id=payee,
             currency=currency,
             fleet_name=fleets[payee].name if payee in fleets else None,
-            payee_subject_id=payee,
             entries=tuple(items),
             debts=tuple(debts.get((driver_id, payee, currency), ())),
         )

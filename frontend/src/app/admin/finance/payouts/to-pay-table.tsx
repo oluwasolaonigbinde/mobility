@@ -15,9 +15,7 @@ import { paidTo, payPlan, payReason, type PayRow } from "@/lib/staff/payouts";
 import { payAction } from "./actions";
 import { payoutsHref } from "./query";
 
-// A payee with no checked account has no id here, but a driver has one row for each fleet.
-const keyOf = (row: PayRow) =>
-  `${row.driver_profile_id}:${row.payee_id ?? row.fleet_name}:${row.currency}`;
+const keyOf = (row: PayRow) => `${row.driver_profile_id}:${row.payee_subject_id}:${row.currency}`;
 const isPayable = (row: PayRow) => row.kind === "to_pay";
 
 /**
@@ -54,7 +52,7 @@ export function ToPayTable({
   const bar = chosen.length ? payPlan(chosen) : undefined;
 
   const columns: Column<PayRow>[] = [
-    ...(canPay
+    ...(canPay && payable.length
       ? [
           {
             key: "choose",

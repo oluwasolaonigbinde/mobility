@@ -55,6 +55,7 @@ describe("work sources", () => {
     listing("/payout-batches/eligible", [
       {
         driver_profile_id: "d1",
+        payee_subject_id: "d1",
         kind: "to_pay",
         driver_name: "Ada Obi",
         fleet_name: null,
@@ -72,6 +73,26 @@ describe("work sources", () => {
       reason: "To pay · New bank account",
       href: "/admin/finance/payouts?tab=to-pay&q=Ada%20Obi",
     });
+  });
+
+  it("keeps one driver's pay waiting for two fleets with the same name apart", async () => {
+    const blocked = {
+      driver_profile_id: "d1",
+      payee_id: null,
+      kind: "blocked",
+      driver_name: "Ada Obi",
+      fleet_name: "Eko Cabs",
+      oldest_at: date,
+      amount: "8000.00",
+      currency: "NGN",
+      reason: "bank_details_needed",
+    };
+    listing("/payout-batches/eligible", [
+      { ...blocked, payee_subject_id: "f1" },
+      { ...blocked, payee_subject_id: "f2" },
+    ]);
+    const { items } = (await read("to_pay"))!;
+    expect(new Set(items.map((item) => item.key)).size).toBe(2);
   });
 
   it("sends a failed payment to Problems", async () => {

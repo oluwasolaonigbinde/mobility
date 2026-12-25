@@ -11959,6 +11959,12 @@ export interface components {
              * @description Null on a blocked row, like its account
              */
             payee_id: string | null;
+            /**
+             * Payee Subject Id
+             * Format: uuid
+             * @description Who is paid, the driver or a fleet, also on a blocked row
+             */
+            payee_subject_id: string;
             /** Reason */
             reason: ("automatic_paused" | "bank_refused" | "new_bank_account" | "released_earlier" | "flagged" | "adjusted" | "not_weekly_pay" | "not_naira" | "weekly_amounts_differ" | "no_weekly_amount" | "over_weekly_limit" | "bank_details_checking" | "bank_details_needed") | null;
             /**

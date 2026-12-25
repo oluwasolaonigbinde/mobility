@@ -1387,6 +1387,7 @@ async def seed_debt(
         pays=[
             DriverPay(
                 driver_profile_id=graph.profile.id,
+                payee_subject_id=graph.profile.id,
                 currency="NGN",
                 fleet_name=None,
                 payee_version=version,

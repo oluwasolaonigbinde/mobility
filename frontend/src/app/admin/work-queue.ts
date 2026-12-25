@@ -220,7 +220,7 @@ export const sources: Source[] = [
         api.GET("/api/v1/admin/payout-batches/eligible", {
           params: { query: { manual: true, limit, offset } },
         }),
-        (r) => `${r.driver_profile_id}:${r.payee_id ?? r.fleet_name}:${r.currency}`,
+        (r) => `${r.driver_profile_id}:${r.payee_subject_id}:${r.currency}`,
       ),
     (r) =>
       task(

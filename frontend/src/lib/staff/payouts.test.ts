@@ -13,6 +13,7 @@ import {
 const row = (over: Partial<PayRow> = {}): PayRow => ({
   driver_profile_id: "d1",
   driver_name: "Emeka Nwankwo",
+  payee_subject_id: "d1",
   payee_id: "p1",
   fleet_name: null,
   bank_account_version_id: "b1",

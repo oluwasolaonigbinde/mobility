@@ -1067,7 +1067,7 @@ async function TripsTab({
           { label: "Paid", value: moneyFigure(balance?.cash_paid, currency) },
         ]}
       />
-      <Overpaid lines={overpaidLines(balance?.overpaid ?? [], driverName, currency)} />
+      <Overpaid balance={balance} driverName={driverName} currency={currency} />
       <section className="staff-surface mt-6" aria-label="Trips">
         <DataTable
           caption="Trips"
@@ -1163,7 +1163,19 @@ const deductedWords = (trip: Trip) =>
     ? `${moneyFigure(trip.deducted, trip.currency)} already deducted`
     : undefined;
 
-function Overpaid({ lines }: { lines: string[] }) {
+/** What each payee was overpaid. Says so when it couldn't be read: silence means nothing. */
+function Overpaid({
+  balance,
+  driverName,
+  currency,
+}: {
+  balance: Awaited<ReturnType<typeof readBalance>>;
+  driverName: string;
+  currency: string;
+}) {
+  const lines = balance
+    ? overpaidLines(balance.overpaid, driverName, currency)
+    : ["We couldn't check for overpayments. Refresh the page before you deduct anything."];
   return lines.map((line) => (
     <p key={line} className="staff-note staff-surface mt-4">
       {line}
@@ -1259,7 +1271,7 @@ async function PaymentsTab({
   ]);
   return (
     <>
-      <Overpaid lines={overpaidLines(balance?.overpaid ?? [], driverName, "NGN")} />
+      <Overpaid balance={balance} driverName={driverName} currency="NGN" />
       <TableToolbar
         label="Filter payments"
         hidden={{ tab: "payments" }}

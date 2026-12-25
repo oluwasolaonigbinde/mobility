@@ -120,6 +120,9 @@ class PayRow(PayRowAmount):
 
 
 class PayableDriverRead(PayRowAmount):
+    payee_subject_id: UUID = Field(
+        description="Who is paid, the driver or a fleet, also on a blocked row"
+    )
     payee_id: UUID | None = Field(description="Null on a blocked row, like its account")
     bank_account_version_id: UUID | None
     driver_name: str
