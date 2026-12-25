@@ -164,9 +164,6 @@ async def driver_earnings_summary(
                 paid_amount=balance.cash_paid,
                 voided_amount=voided,
                 lifetime_earned_amount=balance.earned_net,
-                released_available_amount=balance.batch_payable,
-                cash_paid_amount=balance.cash_paid,
-                batch_payable_amount=balance.batch_payable,
                 ledger_entry_count=int(row[5] or 0),
             )
         )
@@ -179,9 +176,6 @@ async def driver_earnings_summary(
                 paid_amount=Decimal("0.00"),
                 voided_amount=Decimal("0.00"),
                 lifetime_earned_amount=Decimal("0.00"),
-                released_available_amount=Decimal("0.00"),
-                cash_paid_amount=Decimal("0.00"),
-                batch_payable_amount=Decimal("0.00"),
                 ledger_entry_count=0,
             )
         )

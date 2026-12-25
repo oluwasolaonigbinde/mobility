@@ -8,7 +8,7 @@ import type { components } from "@/lib/api/schema";
 import { installationViewLabel } from "@/lib/assignments/installation-views";
 import { frozenJob } from "@/lib/driver/frozen-job";
 import { weeklyPayText } from "@/lib/driver/weekly-pay";
-import { formatDate, formatDateRange } from "@/lib/format";
+import { formatDate, formatDateRange, formatDayTime } from "@/lib/format";
 
 export type DriverAssignment = components["schemas"]["DriverCampaignAssignmentRead"];
 export type DriverAssignmentStatus = DriverAssignment["status"];
@@ -61,6 +61,14 @@ export function jobDatesLine(a: DriverAssignment): string {
     : "Job dates unavailable";
 }
 
+/** When the wrap will be fitted, for a job still waiting for it. */
+function fittingSentence({ state, fit_by }: NonNullable<DriverAssignment["fitting"]>): string {
+  if (state === "late") return "Your fitting is late. We’ll contact you.";
+  return state === "waiting" && fit_by
+    ? `Your wrap will be fitted by ${formatDayTime(fit_by)}. We’ll contact you to arrange it.`
+    : "We’ll fit your wrap once the campaign is ready.";
+}
+
 /** What a job card says first, and whether it sends the driver to Home to drive. */
 export function jobCardState({
   a,
@@ -86,6 +94,8 @@ export function jobCardState({
       (a.id === activeId && photoStatus === "installation_required"));
   const readyToDrive =
     a.status === "active" && a.id === activeId && photoStatus === "ready" && installationApproved;
+  const fitting = a.fitting ? `${fittingSentence(a.fitting)} ` : "";
+  const photos = `${policy.required_views.length} photos of the advert on your car.`;
   let sentence = "Open Home to check your next step.";
   if (a.status === "offered") sentence = "A new job for you. Take a look and decide.";
   else if (evidence?.status === "pending_review")
@@ -93,7 +103,7 @@ export function jobCardState({
   else if (evidence?.status === "rejected" && ["accepted", "active"].includes(a.status))
     sentence = "Your photos weren’t approved. Send clear new photos of the advert on your car.";
   else if (needsInstallation)
-    sentence = `Next, send ${policy.required_views.length} photos of the advert on your car.`;
+    sentence = fitting ? `${fitting}After the fitting, send ${photos}` : `Next, send ${photos}`;
   else if (a.status === "accepted")
     sentence = "Your photos are approved. Terrax Media will confirm when to start.";
   else if (readyToDrive) sentence = "You’re ready to drive. Start your trip on the Home tab.";

@@ -108,6 +108,7 @@ for _kind, _table in {
     "payout_correction_order": "payout_correction_orders",
     "installation_evidence_submission": "installation_evidence_submissions",
     "evidence_verification": "evidence_verifications",
+    "driver_painting": "driver_paintings",
 }.items():
     SUBJECT_QUERIES[_kind] = (
         _table,

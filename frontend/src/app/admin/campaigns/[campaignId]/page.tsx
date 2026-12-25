@@ -19,7 +19,7 @@ import { RouteLine, type Stop } from "@/components/staff/route-line";
 import { Empty, Unavailable } from "@/components/staff/states";
 import { Pagination } from "@/components/ui/pagination";
 import { FilterChips, ViewTabs } from "@/components/ui/tabs";
-import { jobBlocker } from "@/lib/assignments/start-message";
+import { fittingStatus, jobBlocker } from "@/lib/assignments/start-message";
 import { adminValueFailure } from "@/lib/api/admin-read";
 import { createApiClient } from "@/lib/api/client";
 import { ApiError } from "@/lib/api/errors";
@@ -592,7 +592,9 @@ async function CarsTab({
   const root = `/admin/campaigns/${campaign.id}`;
   // Start job is offered only when the server says the job can start now; otherwise the
   // row says what it waits for, so the refusal is never met by pressing the button.
-  const accepted = canJobs ? (page?.items ?? []).filter((job) => job.status === "accepted") : [];
+  const accepted = canJobs
+    ? (page?.items ?? []).filter((job) => job.status === "accepted" && !job.fitting)
+    : [];
   const readiness = new Map(
     await Promise.all(
       accepted.map(async (job) => {
@@ -698,9 +700,11 @@ async function CarsTab({
                       />
                     ) : (
                       <span className="text-muted">
-                        {readiness.get(job.id)
-                          ? jobBlocker(readiness.get(job.id))
-                          : "Couldn't check if it can start"}
+                        {job.fitting
+                          ? fittingStatus(job.fitting)
+                          : readiness.get(job.id)
+                            ? jobBlocker(readiness.get(job.id))
+                            : "Couldn't check if it can start"}
                       </span>
                     )
                   ) : null}

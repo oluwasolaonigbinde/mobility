@@ -1218,6 +1218,9 @@
           "onboarding_status": {
             "$ref": "#/components/schemas/DriverOnboardingStatus"
           },
+          "painting": {
+            "$ref": "#/components/schemas/PaintingProgressRead"
+          },
           "phone": {
             "anyOf": [
               {
@@ -1304,6 +1307,7 @@
           "created_at",
           "updated_at",
           "work_blocks",
+          "painting",
           "login_status",
           "stage"
         ],
@@ -5153,6 +5157,45 @@
         "title": "AssignmentDriverProfileSummary",
         "type": "object"
       },
+      "AssignmentFittingRead": {
+        "description": "When the wrap is due on the car, and what the fitting waits for, if anything.",
+        "properties": {
+          "block": {
+            "anyOf": [
+              {
+                "enum": [
+                  "payment",
+                  "credit",
+                  "cancellation_window",
+                  "not_started",
+                  "photos_rejected"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Block"
+          },
+          "fit_by": {
+            "format": "date-time",
+            "title": "Fit By",
+            "type": "string"
+          },
+          "late": {
+            "title": "Late",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "fit_by",
+          "late",
+          "block"
+        ],
+        "title": "AssignmentFittingRead",
+        "type": "object"
+      },
       "AssignmentReadinessRead": {
         "properties": {
           "assignment_id": {
@@ -6632,6 +6675,16 @@
               }
             ],
             "title": "Expires At"
+          },
+          "fitting": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AssignmentFittingRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "id": {
             "format": "uuid",
@@ -11766,6 +11819,16 @@
             ],
             "title": "Expires At"
           },
+          "fitting": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DriverFittingRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "id": {
             "format": "uuid",
             "title": "Id",
@@ -12014,28 +12077,6 @@
             ],
             "title": "Available Amount"
           },
-          "batch_payable_amount": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Batch Payable Amount"
-          },
-          "cash_paid_amount": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Cash Paid Amount"
-          },
           "currency": {
             "title": "Currency",
             "type": "string"
@@ -12077,17 +12118,6 @@
             ],
             "title": "Pending Amount"
           },
-          "released_available_amount": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Released Available Amount"
-          },
           "voided_amount": {
             "anyOf": [
               {
@@ -12107,9 +12137,6 @@
           "paid_amount",
           "voided_amount",
           "lifetime_earned_amount",
-          "released_available_amount",
-          "cash_paid_amount",
-          "batch_payable_amount",
           "ledger_entry_count"
         ],
         "title": "DriverEarningsCurrencySummary",
@@ -12450,6 +12477,38 @@
           "on_hold"
         ],
         "title": "DriverEarningsTotalsRead",
+        "type": "object"
+      },
+      "DriverFittingRead": {
+        "description": "The fitting as the driver sees it. `not_ready` says only that the campaign\nis not ready, never why; `fit_by` is there only while it is `waiting`.",
+        "properties": {
+          "fit_by": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fit By"
+          },
+          "state": {
+            "enum": [
+              "waiting",
+              "late",
+              "not_ready"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "state",
+          "fit_by"
+        ],
+        "title": "DriverFittingRead",
         "type": "object"
       },
       "DriverFraudDisputeRead": {
@@ -13077,6 +13136,27 @@
         "title": "DriverOnboardingStatus",
         "type": "string"
       },
+      "DriverPaintingRecord": {
+        "additionalProperties": false,
+        "properties": {
+          "done_on": {
+            "format": "date",
+            "title": "Done On",
+            "type": "string"
+          },
+          "milestone": {
+            "exclusiveMinimum": 0.0,
+            "title": "Milestone",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "milestone",
+          "done_on"
+        ],
+        "title": "DriverPaintingRecord",
+        "type": "object"
+      },
       "DriverPaymentRead": {
         "description": "One bank transfer to the driver, with its trips by the week they are paid for.",
         "properties": {
@@ -13433,6 +13513,9 @@
           "onboarding_status": {
             "$ref": "#/components/schemas/DriverOnboardingStatus"
           },
+          "painting": {
+            "$ref": "#/components/schemas/PaintingProgressRead"
+          },
           "phone": {
             "anyOf": [
               {
@@ -13492,7 +13575,8 @@
           "country_code",
           "created_at",
           "updated_at",
-          "work_blocks"
+          "work_blocks",
+          "painting"
         ],
         "title": "DriverProfileRead",
         "type": "object"
@@ -17763,6 +17847,7 @@
           "fraud_review_resolved",
           "fraud_dispute_replied",
           "assignment_inactive",
+          "driver_painting_earned",
           "payout_automatic_alert",
           "payout_automatic_paused",
           "payout_automatic_resumed",
@@ -18210,6 +18295,42 @@
           "pipelines"
         ],
         "title": "OverviewSummaryRead",
+        "type": "object"
+      },
+      "PaintingProgressRead": {
+        "description": "Completed campaigns towards the next free car painting (D234).",
+        "properties": {
+          "campaigns": {
+            "title": "Campaigns",
+            "type": "integer"
+          },
+          "due_milestone": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Due Milestone"
+          },
+          "needed": {
+            "title": "Needed",
+            "type": "integer"
+          },
+          "painted": {
+            "title": "Painted",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "campaigns",
+          "needed",
+          "painted",
+          "due_milestone"
+        ],
+        "title": "PaintingProgressRead",
         "type": "object"
       },
       "PasswordResetComplete": {
@@ -25219,7 +25340,7 @@
     },
     "/api/v1/admin/campaign-assignments": {
       "get": {
-        "description": "`attention` totals equal their counts: `jobs_to_start` the Operations\nsource (each row with its readiness), `inactive_car` and\n`car_approval_expired` the Overview attention figures. `scope` totals\nequal their figures too: `running` the cars on running jobs (one job per\ncar and campaign), `open_offers` \"Offers waiting\"; `current` is a campaign\nrecord's Current cars (offered, accepted or active on an open campaign).",
+        "description": "`attention` totals equal their counts: `jobs_to_fit` and `jobs_to_start`\n(each row with its readiness) the Operations sources, `inactive_car` and\n`car_approval_expired` the Overview attention figures. `scope` totals equal\ntheir figures too: `running` the cars on running jobs (one job per car and\ncampaign), `open_offers` \"Offers waiting\"; `current` is a campaign record's\nCurrent cars (offered, accepted or active on an open campaign). A job still\nwaiting for its wrap has its fitting in every list.",
         "operationId": "admin_list_campaign_assignments_api_v1_admin_campaign_assignments_get",
         "parameters": [
           {
@@ -25351,6 +25472,7 @@
               "anyOf": [
                 {
                   "enum": [
+                    "jobs_to_fit",
                     "jobs_to_start",
                     "inactive_car",
                     "car_approval_expired"
@@ -29118,6 +29240,64 @@
         "summary": "Admin Person Decision",
         "tags": [
           "Driver document renewals"
+        ]
+      }
+    },
+    "/api/v1/admin/drivers/{driver_profile_id}/paintings": {
+      "post": {
+        "operationId": "admin_record_driver_painting_api_v1_admin_drivers__driver_profile_id__paintings_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "driver_profile_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Driver Profile Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DriverPaintingRecord"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminDriverProfileRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request validation failed"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Record a driver's free car painting as done",
+        "tags": [
+          "Drivers"
         ]
       }
     },

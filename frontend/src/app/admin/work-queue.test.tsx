@@ -229,6 +229,35 @@ describe("work sources", () => {
     ]);
   });
 
+  it("lists the jobs to fit from acceptance, with the time, the block and which are late", async () => {
+    const job = (id: string, fitting: unknown) => ({
+      id,
+      campaign_id: "c1",
+      accepted_at: date,
+      fitting,
+      driver_profile: { full_name: "Ada" },
+      campaign: { name: "Wuse" },
+    });
+    listing("/campaign-assignments", [
+      job("j1", { fit_by: "2026-12-28T13:05:00Z", late: true, block: "payment" }),
+      job("j2", { fit_by: "2026-12-28T13:05:00Z", late: false, block: null }),
+      job("j3", null),
+    ]);
+    const jobs = await read("jobs_to_fit");
+    expect(queryFor("/campaign-assignments")).toMatchObject({ attention: "jobs_to_fit" });
+    expect(jobs!.items[0]).toMatchObject({ at: date, event: "Accepted" });
+    const described = await Promise.all(jobs!.items.map((item) => item.describe()));
+    expect(described[0]).toMatchObject({
+      name: "Ada · Wuse",
+      href: "/admin/campaigns/c1?tab=cars",
+    });
+    expect(described.map(({ reason }) => reason)).toEqual([
+      "Late · Fit by Mon 28 Dec, 14:05 · Waiting for payment or funding approval",
+      "Fit by Mon 28 Dec, 14:05",
+      "",
+    ]);
+  });
+
   it("lists bank checks and budget pauses from their own filtered reads", async () => {
     listing("/admin/drivers", [{ id: "d1", full_name: "Ada", waiting_since: date }]);
     const bank = await read("bank_checks");

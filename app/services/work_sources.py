@@ -7,16 +7,18 @@ the source has its own list filter) its list, so a menu count, a department's
 "Waiting" means a staff action is possible now: a record waiting on the driver,
 the advertiser or another department, or on a cancelled or ended campaign, is
 in no source (REQ-346 round 2). A first application is in none until both its
-Details and its Car have been sent, nor once it is turned down (D229).
+Details and its Car have been sent, nor once it is turned down (D229). Jobs to
+fit are the exception: their 72 hours run while production is blocked, so a
+blocked job is listed with its block (D233).
 
 Oldest uses the time the record entered its waiting state where one is stored:
 people and bank checks the identity-and-bank submission's creation time; cars
 their latest submission's; enquiries, complaints, disputes, changes,
 corrections, alerts, contact tasks and artwork their creation time; photos
-their submission time; jobs to start the photo approval time; changes waiting
-for funding their decision time; trips the flag's detection time; quotes the
-request time; budget pauses the pause transition's time; campaigns in review
-their latest submission for review.
+their submission time; jobs to fit their acceptance time; jobs to start the
+photo approval time; changes waiting for funding their decision time; trips
+the flag's detection time; quotes the request time; budget pauses the pause
+transition's time; campaigns in review their latest submission for review.
 """
 
 from dataclasses import dataclass
@@ -90,6 +92,7 @@ SOURCE_DEPARTMENTS: dict[str, StaffDepartment] = {
     "trips": D.COMPLIANCE,
     "campaigns": D.OPERATIONS,
     "changes": D.OPERATIONS,
+    "jobs_to_fit": D.OPERATIONS,
     "jobs_to_start": D.OPERATIONS,
     "tracking_alerts": D.OPERATIONS,
     "cancellation_requests": D.OPERATIONS,
@@ -345,6 +348,32 @@ def jobs_to_start_clause() -> ColumnElement[bool]:
 
 def jobs_to_start_since() -> Any:
     return _latest_approved_installation(InstallationEvidenceSubmission.reviewed_at)
+
+
+# D233: the wrap is fitted within this many hours of the driver accepting the job.
+FITTING_HOURS = 72
+
+
+def jobs_to_fit_clause() -> ColumnElement[bool]:
+    """Operations' jobs to fit (CampaignAssignment rows): accepted, on an open
+    campaign, with no fitting photos waiting for review or ever approved. Photos
+    sent back put the job in again; its time never moves."""
+    from app.services.campaign_lifecycle import assignment_window_open
+
+    fitted = (
+        exists()
+        .where(
+            InstallationEvidenceSubmission.assignment_id == CampaignAssignment.id,
+            InstallationEvidenceSubmission.status != "rejected",
+        )
+        .correlate_except(InstallationEvidenceSubmission)
+    )
+    return and_(
+        CampaignAssignment.status == "accepted",
+        CampaignAssignment.accepted_at.is_not(None),
+        assignment_window_open(),
+        ~fitted,
+    )
 
 
 def _job_running() -> ColumnElement[bool]:
@@ -896,6 +925,7 @@ def _sql_sources() -> dict[str, tuple[Any, ColumnElement[bool], Any]]:
         ),
         "campaigns": (count, Campaign.status == "pending_review", campaign_submitted_at()),
         "changes": (count, changes_waiting_clause(), CampaignChangeRequest.created_at),
+        "jobs_to_fit": (count, jobs_to_fit_clause(), CampaignAssignment.accepted_at),
         "jobs_to_start": (count, jobs_to_start_clause(), jobs_to_start_since()),
         "bank_checks": (count, bank_check_waiting_clause(), person_waiting_since()),
         "quotes": (count, open_quote_request_clause(), CommercialQuoteRequest.requested_at),

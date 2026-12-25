@@ -207,6 +207,7 @@ STAFF_ROUTE_CAPABILITIES: dict[tuple[str, str], frozenset[str]] = {
     ("GET", P + "/fraud-flags/{flag_id}/route"): frozenset({"routes.view"}),
     ("POST", P + "/fraud-flags/{flag_id}/review/resolve"): frozenset({"trip_checks.decide"}),
     ("POST", P + "/drivers/{user_id}/vehicles"): frozenset({"drivers.manage"}),
+    ("POST", P + "/drivers/{driver_profile_id}/paintings"): frozenset({"drivers.manage"}),
     ("GET", P + "/vehicles"): frozenset({"staff.read"}),
     ("GET", P + "/vehicles/{vehicle_id}"): frozenset({"staff.read"}),
     ("PATCH", P + "/vehicles/{vehicle_id}"): frozenset({"drivers.manage"}),

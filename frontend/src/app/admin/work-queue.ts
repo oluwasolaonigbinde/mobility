@@ -3,7 +3,7 @@ import { cache } from "react";
 import { createApiClient, type ApiClient } from "@/lib/api/client";
 import { getSessionToken } from "@/lib/auth/session";
 import { STAFF_TOPIC } from "@/lib/complaints/labels";
-import { jobBlocker } from "@/lib/assignments/start-message";
+import { fittingStatus, jobBlocker } from "@/lib/assignments/start-message";
 import { alertDetail, alertLabel } from "@/lib/payouts/automatic";
 import { plural } from "@/lib/staff/format";
 import { financeAlertWords, payReason } from "@/lib/staff/payouts";
@@ -391,6 +391,22 @@ export const sources: Source[] = [
         "Change waiting for funding",
         `/admin/campaigns/${r.campaign_id}?tab=money`,
         { value: r.requested_liability_amount, currency: "NGN" },
+      ),
+  ),
+  source(
+    "jobs_to_fit",
+    (api, limit, offset) =>
+      api.GET("/api/v1/admin/campaign-assignments", {
+        params: { query: { limit, offset, attention: "jobs_to_fit" } },
+      }),
+    (r) =>
+      task(
+        `fit:${r.id}`,
+        r.accepted_at,
+        "Accepted",
+        `${present(r.driver_profile?.full_name)} · ${present(r.campaign?.name)}`,
+        r.fitting ? fittingStatus(r.fitting) : "",
+        `/admin/campaigns/${r.campaign_id}?tab=cars`,
       ),
   ),
   source(

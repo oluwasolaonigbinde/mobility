@@ -13,7 +13,7 @@ from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import create_async_engine
 from sqlalchemy.pool import NullPool
 
-REVISION = "0132_weekly_hours_pay"
+REVISION = "0134_one_transfer_a_week"
 
 RESTRICTED_FOREIGN_KEYS = {
     "campaign_payout_rule_revisions_campaign_id_fkey",

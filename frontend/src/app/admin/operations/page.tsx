@@ -23,6 +23,7 @@ const SOURCES = [
   "campaigns",
   "changes",
   "cancellation_requests",
+  "jobs_to_fit",
   "jobs_to_start",
   "tracking_alerts",
 ] as const;
@@ -31,6 +32,7 @@ const TYPE: Record<string, string> = {
   campaigns: "Approval",
   changes: "Change",
   cancellation_requests: "Cancellation",
+  jobs_to_fit: "Job to fit",
   jobs_to_start: "Job to start",
   tracking_alerts: "Tracking alert",
 };

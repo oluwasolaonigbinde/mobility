@@ -1,18 +1,11 @@
 /** Staff display helpers: Nigeria time, money figures, plain waiting ages. */
-import { formatMoney } from "@/lib/format";
-
-const day = new Intl.DateTimeFormat("en-GB", {
-  timeZone: "Africa/Lagos",
-  weekday: "short",
-  day: "numeric",
-  month: "short",
-});
+import { formatMoney, weekdayFmt } from "@/lib/format";
 
 /** "Sat 21 Nov" in Nigeria time; undefined for a missing or broken date. */
 export function shortDay(iso: string | null | undefined): string | undefined {
   if (!iso) return undefined;
   const date = new Date(iso);
-  return Number.isNaN(date.getTime()) ? undefined : day.format(date);
+  return Number.isNaN(date.getTime()) ? undefined : weekdayFmt.format(date);
 }
 
 /** The Monday that starts a Nigeria day's pay week; undefined for a broken date. */
@@ -26,7 +19,7 @@ export function payWeekStart(day: string): string | undefined {
 /** "Mon 23 Nov to Sun 29 Nov" for the pay week starting on that Monday. */
 export function payWeek(monday: string): string {
   const start = Date.parse(`${monday}T12:00:00+01:00`);
-  return [start, start + 6 * 86_400_000].map((at) => day.format(new Date(at))).join(" to ");
+  return [start, start + 6 * 86_400_000].map((at) => weekdayFmt.format(new Date(at))).join(" to ");
 }
 
 /** How long something has waited: "Under an hour", "5 hours", "1 day", "12 days". */

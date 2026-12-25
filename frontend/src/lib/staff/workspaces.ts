@@ -91,7 +91,8 @@ export const WORK_SOURCES: Record<string, WorkSource> = Object.fromEntries(
     // Approvals only: Campaigns > To decide also holds changes and cancellations.
     source("campaigns", "Campaigns to approve", "/admin/operations?source=campaigns"),
     source("changes", "Change requests", "/admin/operations?source=changes"),
-    // Its exact list is the Jobs page's Ready to start filter; the Dashboard still merges it.
+    // Their exact lists are the Jobs page's own filters; the Dashboard still merges them.
+    source("jobs_to_fit", "Jobs to fit", "/admin/jobs?status=to_fit"),
     source("jobs_to_start", "Jobs ready to start", "/admin/jobs?status=to_start"),
     // Tracking lists every open tracking alert; its menu item counts them.
     source("tracking_alerts", "Tracking alerts", "/admin/tracking"),
@@ -130,6 +131,7 @@ export const WORK_SOURCES: Record<string, WorkSource> = Object.fromEntries(
 const OPERATIONS_SOURCES = [
   "campaigns",
   "changes",
+  "jobs_to_fit",
   "jobs_to_start",
   "tracking_alerts",
   "cancellation_requests",

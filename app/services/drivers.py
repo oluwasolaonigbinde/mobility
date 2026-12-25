@@ -137,12 +137,13 @@ async def list_driver_profiles(
 async def driver_row_context(
     session: AsyncSession, profile_ids: list[UUID], *, single: bool = False
 ) -> dict[UUID, dict[str, Any]]:
-    """Stage, current job, work blocks, application and account setup state for
-    a page of drivers. The setup state never includes the link itself. Work
-    blocks are read for every standing on a single record, and on a page only
-    for drivers who need renewal."""
+    """Stage, current job, work blocks, painting progress, application and
+    account setup state for a page of drivers. The setup state never includes
+    the link itself. Work blocks are read for every standing on a single
+    record, and on a page only for drivers who need renewal."""
     from app.models.campaign_assignment import CampaignAssignment
     from app.models.driver_application import DriverAccountSetupToken
+    from app.services.driver_paintings import painting_progress
     from app.services.payout_rule_serialization import database_clock
     from app.services.vehicle_onboarding import driver_work_blocks
     from app.services.work_sources import current_jobs, driver_stage_expression
@@ -179,6 +180,7 @@ async def driver_row_context(
         for token in tokens:
             latest.setdefault(token.application_id, token)
     jobs = await current_jobs(session, CampaignAssignment.driver_profile_id, profile_ids)
+    paintings = await painting_progress(session, profile_ids)
     now = await database_clock(session)
     context: dict[UUID, dict[str, Any]] = {}
     for profile_id in profile_ids:
@@ -209,6 +211,7 @@ async def driver_row_context(
                 if single or stage == "needs_renewal"
                 else []
             ),
+            "painting": paintings[profile_id],
             "application_id": application_id,
             "account_setup": setup,
         }

@@ -637,6 +637,7 @@ export const PARITY_PROFILE = {
     onboarding_status: "active",
     usual_areas: ["wuse_ii"],
     work_blocks: [],
+    painting: { campaigns: 3, needed: 12, painted: 0, due_milestone: null },
   },
   vehicles: {
     items: [
@@ -677,13 +678,10 @@ export const PARITY_PROFILE = {
       {
         currency: "NGN",
         available_amount: "200.00",
-        batch_payable_amount: "0.00",
-        cash_paid_amount: "10000.00",
         ledger_entry_count: 205,
         lifetime_earned_amount: "125000.5",
         paid_amount: "124800.50",
         pending_amount: "500.00",
-        released_available_amount: "200.00",
         voided_amount: "40.00",
       },
     ],

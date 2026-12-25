@@ -18,6 +18,7 @@ const base: DriverState = {
   bankUnchecked: false,
   setupLinkOpen: false,
   phoneCheckOpen: false,
+  paintingDue: false,
   applied: false,
   workBlocked: false,
 };
@@ -70,6 +71,13 @@ describe("driverActions", () => {
       primary: "offer_job",
       more: ["edit", "add_car", "suspend"],
     });
+  });
+
+  it("offers Painting done only once one is earned, to staff who manage drivers", () => {
+    const due = { ...base, paintingDue: true };
+    expect(driverActions(holding("drivers.manage"), due).more).toContain("painting_done");
+    expect(driverActions(holding("drivers.manage"), base).more).not.toContain("painting_done");
+    expect(driverActions(holding("drivers.status"), due).more).not.toContain("painting_done");
   });
 
   it("offers no job to a driver who needs renewal, but still the setup link and Suspend (D221)", () => {

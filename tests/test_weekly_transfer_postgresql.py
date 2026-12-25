@@ -1,5 +1,5 @@
 """One bank transfer per driver a week on a migrated database, where the guards of
-migration 0133 are installed (REQ-361, D231)."""
+migration 0134 are installed (REQ-361, D231)."""
 
 import asyncio
 from datetime import timedelta
@@ -41,7 +41,7 @@ from app.models.disbursement import PayoutBatchLine, PayoutLineReconciliationEve
 from app.models.payout import EarningsLedgerEntry
 from app.services.disbursements import poll_payout_line
 
-BEFORE, AFTER = "0132_weekly_hours_pay", "0133_one_transfer_a_week"
+BEFORE, AFTER = "0133_driver_paintings", "0134_one_transfer_a_week"
 MINUTE = timedelta(minutes=1)
 
 
@@ -195,7 +195,7 @@ OLD_PAYMENTS = (
 )
 
 
-def test_migration_0133_clears_old_payments_and_owes_their_pay_again(monkeypatch) -> None:
+def test_migration_0134_clears_old_payments_and_owes_their_pay_again(monkeypatch) -> None:
     url = asyncio.run(create_database_from_url(configured_postgres_url()))
 
     def rows(query):

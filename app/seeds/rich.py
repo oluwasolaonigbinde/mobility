@@ -274,7 +274,8 @@ async def _upsert_driver(session: AsyncSession, *, index: int, settings: Setting
 def _initial_campaign_window(kind: str, now: datetime) -> tuple[datetime, datetime]:
     midnight = datetime.combine(now.date(), time.min, tzinfo=UTC)
     if kind == "rolling":
-        return midnight - timedelta(days=40), midnight + timedelta(days=45)
+        # Whole weeks: on any weekday they touch no more pay weeks than the budget covers.
+        return midnight - timedelta(days=40), midnight + timedelta(days=44)
     if kind == "paused":
         return midnight - timedelta(days=45), midnight + timedelta(days=45)
     if kind == "completed":
@@ -1635,14 +1636,9 @@ async def ensure_portal_campaigns(session, *, graph, staff, settings):
         key = uuid5(NAMESPACE_URL, f"cardvert-preview:campaign:{name}")
         campaign = await session.get(Campaign, key)
         if campaign is None:
-            # Q16: Wuse Weekend Catering's accepting drivers' cars run Abuja Lunch
-            # Routes, so it starts the day after that ends.
-            start_at = max(
-                now + timedelta(days=7),
-                graph.campaign.end_at + timedelta(days=1)
-                if "Wuse Weekend Catering" in name
-                else now,
-            )
+            # Q16: Wuse Weekend Catering's accepting drivers' cars are on demo campaigns
+            # that run for up to 45 more days, so it starts after those.
+            start_at = now + timedelta(days=45 if "Wuse Weekend Catering" in name else 7)
             campaign = Campaign(
                 id=key,
                 organization_id=organization.id,

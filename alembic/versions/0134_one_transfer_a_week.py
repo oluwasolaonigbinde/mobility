@@ -12,8 +12,8 @@ from sqlalchemy.dialects import postgresql
 
 from alembic import op
 
-revision = "0133_one_transfer_a_week"
-down_revision = "0132_weekly_hours_pay"
+revision = "0134_one_transfer_a_week"
+down_revision = "0133_driver_paintings"
 branch_labels = None
 depends_on = None
 

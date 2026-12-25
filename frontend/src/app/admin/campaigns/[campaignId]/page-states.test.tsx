@@ -293,6 +293,24 @@ it("asks for the job's readiness, and says when it could not be checked", async 
   expect(within(rows[1]!).queryByRole("button")).toBeNull();
 });
 
+it("says when a car must be fitted, and that it is late, before asking if the job can start", async () => {
+  setup(["assignments.manage"]);
+  routes["/api/v1/admin/campaign-assignments"] = {
+    items: [
+      job({
+        status: "accepted",
+        fitting: { fit_by: "2026-12-28T13:05:00Z", late: true, block: "not_started" },
+      }),
+    ],
+    total: 1,
+  };
+  await page({ tab: "cars" });
+  expect(
+    screen.getByText("Late · Fit by Mon 28 Dec, 14:05 · Production not started"),
+  ).toBeVisible();
+  expect(screen.queryByText("Couldn't check if it can start")).toBeNull();
+});
+
 it("counts changes to decide and changes waiting for funding apart (REQ-359 K8)", async () => {
   setup();
   const plain = mocks.get.getMockImplementation()!;

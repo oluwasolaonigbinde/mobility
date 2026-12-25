@@ -30,6 +30,7 @@ from app.schemas.campaign_assignments import (
     AssignmentActivityFlagRead,
     AssignmentCampaignSummary,
     AssignmentDriverProfileSummary,
+    AssignmentFittingRead,
     AssignmentReadinessRead,
     AssignmentVehicleSummary,
     CampaignActivationEventRead,
@@ -42,6 +43,7 @@ from app.schemas.campaign_assignments import (
     DriverActiveCampaignAssignment,
     DriverCampaignAssignmentListResponse,
     DriverCampaignAssignmentRead,
+    DriverFittingRead,
 )
 from app.schemas.stored_files import FileDownloadRead
 from app.services.assignment_activity import list_assignment_activity_flags
@@ -66,6 +68,7 @@ from app.services.campaign_assignments import (
     list_assignment_recommendations,
     list_driver_assignments,
 )
+from app.services.fitting import jobs_fitting
 
 
 async def assignment_readiness(
@@ -239,9 +242,19 @@ async def driver_assignment_response(
     include_events: bool = False,
 ) -> DriverCampaignAssignmentRead:
     # REQ-315 N5: drivers never receive staff notes, metadata or actor IDs.
-    return DriverCampaignAssignmentRead.from_staff(
-        await assignment_response(session, assignment, include_events=include_events)
+    read = DriverCampaignAssignmentRead.model_validate(
+        await assignment_response(session, assignment, include_events=include_events),
+        from_attributes=True,
     )
+    if assignment.status != CampaignAssignmentStatus.ACCEPTED.value:
+        return read
+    fitting = (await jobs_fitting(session, [assignment.id])).get(assignment.id)
+    if fitting is not None:
+        state = "not_ready" if not fitting.campaign_ready else "late" if fitting.late else "waiting"
+        read.fitting = DriverFittingRead(
+            state=state, fit_by=fitting.fit_by if state == "waiting" else None
+        )
+    return read
 
 
 async def activity_flag_response(
@@ -335,15 +348,17 @@ async def admin_list_campaign_assignments(
     vehicle_id: UUID | None = None,
     q: Annotated[str | None, Query(max_length=120)] = None,
     oldest_first: bool = False,
-    attention: Literal["jobs_to_start", "inactive_car", "car_approval_expired"] | None = None,
+    attention: Literal["jobs_to_fit", "jobs_to_start", "inactive_car", "car_approval_expired"]
+    | None = None,
     scope: Literal["running", "open_offers", "current"] | None = None,
 ) -> CampaignAssignmentListResponse:
-    """`attention` totals equal their counts: `jobs_to_start` the Operations
-    source (each row with its readiness), `inactive_car` and
-    `car_approval_expired` the Overview attention figures. `scope` totals
-    equal their figures too: `running` the cars on running jobs (one job per
-    car and campaign), `open_offers` "Offers waiting"; `current` is a campaign
-    record's Current cars (offered, accepted or active on an open campaign)."""
+    """`attention` totals equal their counts: `jobs_to_fit` and `jobs_to_start`
+    (each row with its readiness) the Operations sources, `inactive_car` and
+    `car_approval_expired` the Overview attention figures. `scope` totals equal
+    their figures too: `running` the cars on running jobs (one job per car and
+    campaign), `open_offers` "Offers waiting"; `current` is a campaign record's
+    Current cars (offered, accepted or active on an open campaign). A job still
+    waiting for its wrap has its fitting in every list."""
     user_id = current_user.id
     await expire_due_assignment_offers(session)
     await session.commit()
@@ -369,6 +384,10 @@ async def admin_list_campaign_assignments(
         )
         for assignment in assignments
     ]
+    fittings = await jobs_fitting(session, [item.id for item in items])
+    for item in items:
+        if (fitting := fittings.get(item.id)) is not None:
+            item.fitting = AssignmentFittingRead.model_validate(fitting)
     if attention == "jobs_to_start":
         from app.services.work_sources import jobs_to_start_since
 
