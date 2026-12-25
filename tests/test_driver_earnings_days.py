@@ -580,6 +580,33 @@ def test_pay_added_after_a_recovery_that_went_to_a_debt_is_not_paid(taken_back, 
     assert states(day) == shown
 
 
+def test_a_reversed_payment_never_lowers_what_another_trip_was_paid():
+    """₦1,000 was paid, ₦400 of it taken back, then the bank reversed the ₦1,000."""
+    reversed_trip = row(amount="1000.00", work_days=[("2026-10-24", "1000.00")])
+    other = row(
+        amount="800.00",
+        status="paid",
+        paid_at=PAID_AT,
+        trip=uuid4(),
+        work_days=[("2026-10-24", "800.00")],
+    )
+    members = [reversed_trip, deduction("400.00"), other]
+    [day], _ = group_earnings_days(
+        [entry for entry, _ in members],
+        [response for _, response in members],
+        set(),
+        {
+            (TRIP, "NGN"): TripMoneyPosition(
+                earned_net=Decimal("600.00"), offsets_received=Decimal("400.00")
+            ),
+            (other[0].trip_session_id, "NGN"): TripMoneyPosition(
+                earned_net=Decimal("800.00"), cash_paid=Decimal("800.00")
+            ),
+        },
+    )
+    assert states(day) == "paid 800.00, ready 1000.00"
+
+
 def test_a_debt_stays_on_the_same_day_once_the_rest_is_paid():
     credit = row(
         amount="1000.00",

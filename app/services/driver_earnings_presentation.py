@@ -260,7 +260,10 @@ def group_earnings_days(
         amounts = _day_amounts(members, position)
         settled_days = _paid_days(members, amounts, position)
         debt_days = _debt_days(settled_days, position)
-        cash_days = {day: money - debt_days[day] for day, money in settled_days.items()}
+        # A payment the bank reversed after part of it was taken back settles below zero.
+        cash_days = {
+            day: max(money, Decimal(0)) - debt_days[day] for day, money in settled_days.items()
+        }
         owed = _owed_days(amounts, settled_days, outstanding)
         sent_days = _fill_days(owed, sending)
         left_days = {day: amount - sent_days[day] for day, amount in owed.items()}
