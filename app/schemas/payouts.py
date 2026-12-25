@@ -261,8 +261,8 @@ class DriverEarningsDaysRead(BaseModel):
     payments: list[DriverPaymentRead]
     owed: list[DriverOwedRead]
     payees: list[FleetName] = Field(
-        description="Everyone the driver's pay so far, and from new jobs, goes to; the "
-        "driver, as null, comes last"
+        description="Everyone the driver's pay still to come, and from new jobs, goes to; "
+        "the driver, as null, comes last"
     )
     area_days: list[DriverAreaDayRead]
     week_area_seconds: int = Field(description="Time in the area this Monday-to-Sunday week")

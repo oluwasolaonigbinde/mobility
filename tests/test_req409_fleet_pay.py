@@ -695,9 +695,11 @@ def test_a_driver_reads_who_each_payment_goes_to_and_who_owes(
     own = next_job(db, settings, graph, day=1)
     pay(db, graph)
     send_due(db, settings, fake)
+    assert earnings()["payees"] == [fleet.name, None]
     for line in lines(db)[1:]:
         provider_says(db, fake, line.id, "succeeded", at=PAY_DAY + MINUTE)
-    assert earnings()["payees"] == [fleet.name, None]
+    # The fleet they left has all its pay: only their own new pay is left to name.
+    assert earnings()["payees"] == [None]
     assert sorted(
         (payment["status"], payment["paid_to"] or "") for payment in earnings()["payments"]
     ) == [("paid", ""), ("paid", fleet.name), ("returned", fleet.name)]

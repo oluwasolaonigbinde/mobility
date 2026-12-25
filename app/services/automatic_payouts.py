@@ -1,7 +1,7 @@
 """Automatic payout approval with safeguards (D39(c), Batch C; weekly since D231).
 
-Cardvert prepares, approves and queues one transfer per driver for the pay of ended
-weeks that is provably clean, without a person; the submission sweep, provider evidence
+Cardvert prepares, approves and queues one transfer per driver and payee for the pay of
+ended weeks that is provably clean, without a person; the submission sweep, provider evidence
 and recovery paths then take over. Anything else stays with Finance, which can pause
 the run at any time. `payout_selection` decides what is clean and ready.
 

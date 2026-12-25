@@ -43,7 +43,7 @@ export const PART_WORDS: Record<DayPart["status"], string> = {
   being_sent: "Being sent",
   ready: "Ready",
   being_checked: "Being checked",
-  returned: "Returned by the bank – check your bank details",
+  returned: "Returned by the bank – check your bank details or contact support",
   fleet_returned: "Returned by the bank – your fleet is checking its bank details",
   on_hold: "On hold – contact support",
 };
@@ -67,8 +67,8 @@ export function paymentStatus({ status, paid_to, paid_at, returned_at }: DriverP
   return onDay(paid_to ? `${words} to ${paid_to}` : words, paid_at);
 }
 
-/** Who the driver's pay goes to; nothing for a driver who has only ever been paid
- * themselves. `payees`: fleets by name, then null for the driver. */
+/** Who the driver's pay still to come goes to; nothing when that is only the driver.
+ * `payees`: fleets by name, then null for the driver. */
 export function payeeNote(payees: (string | null)[]): string | null {
   const fleets = payees.filter((payee) => payee !== null);
   if (!fleets.length) return null;

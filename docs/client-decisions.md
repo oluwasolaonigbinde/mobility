@@ -916,8 +916,8 @@ Built in `71ebcd01` on master.
 **What the driver reads (REQ-361):** only money that reached the bank is
 "Paid". Pay that went towards a debt says "Went to money you owed", and Home
 and Earnings say how much is still owed. Money the bank returned says
-"Returned by the bank – check your bank details" until it is paid again; a
-review's hold comes first. Pay that goes to a fleet names it: "Paid to Sunrise
+"Returned by the bank – check your bank details or contact support" until it is
+paid again; a review's hold comes first. Pay that goes to a fleet names it: "Paid to Sunrise
 Cabs 28 Dec", "Went to money your fleet owed", "Returned by the bank – your
 fleet is checking its bank details"; the driver is told to ask the fleet for
 their share (D235, REQ-409). A trip with nothing outstanding says "Nothing to

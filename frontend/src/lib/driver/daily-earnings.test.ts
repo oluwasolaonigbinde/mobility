@@ -38,7 +38,11 @@ describe("daily earnings words", () => {
     [part("being_checked", "10.01"), "Being checked", "plain"],
     [part("ready", "10.01"), "Ready", "plain"],
     [part("went_to_debt", "10.01"), "Went to money you owed", "plain"],
-    [part("returned", "10.01"), "Returned by the bank – check your bank details", "held"],
+    [
+      part("returned", "10.01"),
+      "Returned by the bank – check your bank details or contact support",
+      "held",
+    ],
     [part("fleet_went_to_debt", "10.01"), "Went to money your fleet owed", "plain"],
     [
       part("fleet_returned", "10.01"),

@@ -9244,7 +9244,7 @@ export interface components {
             owed: components["schemas"]["DriverOwedRead"][];
             /**
              * Payees
-             * @description Everyone the driver's pay so far, and from new jobs, goes to; the driver, as null, comes last
+             * @description Everyone the driver's pay still to come, and from new jobs, goes to; the driver, as null, comes last
              */
             payees: (string | null)[];
             /** Payments */

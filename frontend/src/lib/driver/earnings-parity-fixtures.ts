@@ -314,7 +314,7 @@ export const PARITY_EARNINGS_TEXT = [
   "Went to money you owed",
   "30 Sept 2026",
   "₦1,800.00",
-  "Returned by the bank – check your bank details",
+  "Returned by the bank – check your bank details or contact support",
   "Help",
   "29 Sept 2026",
   "₦0.00",

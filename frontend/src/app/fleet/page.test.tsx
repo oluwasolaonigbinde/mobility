@@ -156,7 +156,7 @@ it("shows each week's hours and pay for each driver, and where the money is", as
   const [first, second] = within(latest!).getAllByRole("listitem");
   expect([...first!.querySelectorAll("p")].map((line) => line.textContent)).toEqual([
     "Ada Obi",
-    "40 h",
+    "40 h of paid driving",
     "₦60,000.00 · Paid 10 Aug 2026, part of a ₦80,000.00 transfer",
     "₦500.00 · Being sent",
     "₦250.00 · Not sent yet",
@@ -164,7 +164,7 @@ it("shows each week's hours and pay for each driver, and where the money is", as
   ]);
   expect([...second!.querySelectorAll("p")].map((line) => line.textContent)).toEqual([
     "Musa Bello",
-    "1 h 30 min",
+    "1 h 30 min of paid driving",
     "₦80,000.00 · Paid 10 Aug 2026",
   ]);
 });

@@ -353,7 +353,7 @@ describe("Trip earnings (web trips/[tripId]/page.test.tsx)", () => {
     [[{ status: "went_to_debt", amount: "750.00", paid_at: null }], ["Went to money you owed"]],
     [
       [{ status: "returned", amount: "750.00", paid_at: null }],
-      ["Returned by the bank – check your bank details"],
+      ["Returned by the bank – check your bank details or contact support"],
     ],
     [[], ["Nothing to pay"]],
     [

@@ -108,7 +108,7 @@ function Money({ pay }: { pay: ReturnType<typeof presentFleetPay> }) {
                   <li key={driver.key}>
                     <div className="flex justify-between gap-4">
                       <p className="min-w-0 wrap-anywhere">{driver.name}</p>
-                      <p className="shrink-0">{driver.hours}</p>
+                      <p className="shrink-0">{driver.hours} of paid driving</p>
                     </div>
                     {driver.lines.map((line) => (
                       <p key={line} className="text-muted mt-0.5 text-sm">
