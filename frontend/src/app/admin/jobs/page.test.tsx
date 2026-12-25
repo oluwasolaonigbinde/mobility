@@ -215,6 +215,35 @@ it("says when each job must be fitted, what holds it up, and which are late", as
   expect(mocks.get.mock.calls.filter(([path]) => path === READINESS)).toHaveLength(1);
 });
 
+it("marks a car getting a new design beside its own state, never instead of it", async () => {
+  const fitting = { fit_by: null, new_design: true, late: false, block: null };
+  lists.current = {
+    items: [
+      { ...base, fitting },
+      { ...quiet, fitting: { ...fitting, block: "photos_rejected" } },
+      { ...blocked, fitting },
+      { ...ready, fitting },
+      {
+        ...base,
+        id: "p",
+        campaign: { id: "c1", name: "Cedar Bay", status: "paused" },
+        fitting,
+      },
+    ],
+    total: 5,
+  };
+  await page();
+  const states = rows().map((row) => cells(row)[3]!.textContent);
+  expect(states).toEqual([
+    "RunningSince Fri 20 NovNew design",
+    "Not drivingLast drove 9 days agoNew designIts photos were not approved, waiting for new ones",
+    "AcceptedDriver's login not activeNew design",
+    "AcceptedPhotos approved Wed 2 DecNew design",
+    "Campaign pausedSince Fri 20 NovNew design",
+  ]);
+  expect(within(rows()[3]!).getByRole("button", { name: "Start job" })).toBeVisible();
+});
+
 it("reuses the chosen list for its own count", async () => {
   await page({ status: "to_start" });
   expect(mocks.get).not.toHaveBeenCalledWith(LIST, {

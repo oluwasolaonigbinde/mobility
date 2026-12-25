@@ -232,6 +232,14 @@ class World:
         url = f"{API}/driver/campaign-assignments/{job.id}"
         return self.ok(self.client.get(url, headers=job.headers))
 
+    def job_designs(self, job) -> tuple[str | None, str | None]:
+        """What the driver is shown: the design on the car, and the one replacing it."""
+        view = self.job_view(job)
+        shown = [view["car_design"], view["new_design"]]
+        assert all(design is None or design["creative_type"] == "image" for design in shown)
+        car, new = (design and design["id"] for design in shown)
+        return car, new
+
     def drive(self, job) -> None:
         """A trip starts and ends."""
         trip = self.client.post(

@@ -406,6 +406,35 @@ export const sources: Source[] = [
       ),
   ),
   source(
+    "designs_to_print",
+    async (api, limit, offset) => {
+      const { data } = await api.GET("/api/v1/admin/campaigns", {
+        params: { query: { design_to_print: true, limit, offset, oldest_first: true } },
+      });
+      if (!data) return {};
+      // A campaign has one unfinished new design at a time: its newest.
+      const items = await Promise.all(
+        data.items.map(async (campaign) => {
+          const { data: changes } = await api.GET(
+            "/api/v1/admin/campaigns/{campaign_id}/design-changes",
+            { params: { path: { campaign_id: campaign.id } } },
+          );
+          return { ...campaign, asked_at: changes?.items[0]?.created_at };
+        }),
+      );
+      return { data: { ...data, items } };
+    },
+    (r) =>
+      task(
+        `design:${r.id}`,
+        r.asked_at,
+        "Asked for",
+        r.name,
+        forCompany("Paid in full", r.name, r.organization.name),
+        `/admin/campaigns/${r.id}?tab=artwork`,
+      ),
+  ),
+  source(
     "jobs_to_fit",
     (api, limit, offset) =>
       api.GET("/api/v1/admin/campaign-assignments", {

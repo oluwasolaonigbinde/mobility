@@ -207,6 +207,59 @@ export async function quotationAction(form: FormData): Promise<ActionResult> {
   );
 }
 
+const designPrice = (label: string) =>
+  z
+    .string({ error: `Enter the ${label} price.` })
+    .trim()
+    .regex(/^\d+(\.\d{1,2})?$/, `Enter the ${label} price in naira, like 250000 or 0.`);
+
+const designPriceSchema = z.object({
+  campaign_id: uuid,
+  quote_request_id: uuid,
+  currency: z.string().regex(/^[A-Z]{3}$/),
+  quote_reference: text("Enter the quote reference.", 120),
+  printing: designPrice("printing"),
+  fitting: designPrice("fitting"),
+  tax_percentage: z.string().trim(),
+});
+
+/** Send (or revise) the price of a new design: printing and fitting, paid in full first. */
+export async function designPriceAction(form: FormData): Promise<ActionResult> {
+  const parsed = designPriceSchema.safeParse(Object.fromEntries(form));
+  if (!parsed.success)
+    return { error: formProblem(parsed.error, ["quote_reference", "printing", "fitting"]) };
+  const data = parsed.data;
+  const lines = [
+    { code: "PRINTING", description: "Printing", unit_amount: data.printing },
+    { code: "FITTING", description: "Fitting", unit_amount: data.fitting },
+  ].filter((line) => Number(line.unit_amount) > 0);
+  if (!lines.length) return { error: MONEY_REFUSALS.INVALID_DESIGN_CHANGE_PRICE };
+  const taxRate = vatPercentageToRate(data.tax_percentage);
+  if (taxRate === null) return { error: VAT_PERCENTAGE_ERROR };
+  const slip = smallVatProblem(data.tax_percentage);
+  if (slip) return { error: slip };
+  return run(
+    data.campaign_id,
+    async () =>
+      createApiClient(await getSessionToken()).POST(
+        "/api/v1/admin/quote-requests/{quote_request_id}/revisions",
+        {
+          params: { path: { quote_request_id: data.quote_request_id } },
+          body: {
+            quote_reference: data.quote_reference,
+            currency: data.currency,
+            line_items: lines.map((line) => ({ ...line, kind: "production", quantity: 1 })),
+            production_scope: {},
+            payment_class: "standard_prepaid",
+            payment_terms: {},
+            tax_rate: taxRate,
+          },
+        },
+      ),
+    "Price sent",
+  );
+}
+
 // --- Invoice ------------------------------------------------------------------------
 
 const issueSchema = z.object({ campaign_id: uuid, commercial_terms_id: uuid });

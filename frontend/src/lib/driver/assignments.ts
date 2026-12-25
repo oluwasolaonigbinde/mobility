@@ -69,6 +69,9 @@ function fittingSentence({ state, fit_by }: NonNullable<DriverAssignment["fittin
     : "We’ll fit your wrap once the campaign is ready.";
 }
 
+const NEW_DESIGN =
+  "Your car is getting a new design. We’ll contact you to arrange the fitting. After the fitting, send";
+
 /** What a job card says first, and whether it sends the driver to Home to drive. */
 export function jobCardState({
   a,
@@ -95,7 +98,8 @@ export function jobCardState({
   const readyToDrive =
     a.status === "active" && a.id === activeId && photoStatus === "ready" && installationApproved;
   const fitting = a.fitting ? `${fittingSentence(a.fitting)} ` : "";
-  const photos = `${policy.required_views.length} photos of the advert on your car.`;
+  const count = `${policy.required_views.length} photos`;
+  const photos = `${count} of the advert on your car.`;
   let sentence = "Open Home to check your next step.";
   if (a.status === "offered") sentence = "A new job for you. Take a look and decide.";
   else if (evidence?.status === "pending_review")
@@ -107,6 +111,12 @@ export function jobCardState({
   else if (a.status === "accepted")
     sentence = "Your photos are approved. Terrax Media will confirm when to start.";
   else if (readyToDrive) sentence = "You’re ready to drive. Start your trip on the Home tab.";
+  if (a.new_design && ["accepted", "active"].includes(a.status)) {
+    // A car that never had approved photos goes straight to the new design.
+    if (!evidence) sentence = `${NEW_DESIGN} ${photos}`;
+    else if (["approved", "expired"].includes(evidence.status))
+      sentence = `${sentence} ${NEW_DESIGN} ${count} of the new design.`;
+  }
   return { sentence, readyToDrive };
 }
 
@@ -168,30 +178,55 @@ export const ASSIGNMENT_ACTION_MESSAGES: Readonly<Record<string, string>> = {
     "Your documents aren't currently approved for work. Check Profile.",
 };
 
+/** What the driver is asked while the car may wear either design; no answer is preselected. */
+export const WHICH_DESIGN = "Which design is on your car in these photos?";
+export const WHICH_DESIGN_MISSING = "Choose which design is on your car in these photos.";
+
+/** What a job's pictures and areas need, and nothing else of its offer terms. */
+export const jobVisual = ({ id, offer_terms, car_design, new_design }: DriverAssignment) => ({
+  id,
+  job: frozenJob(offer_terms),
+  car_design,
+  new_design,
+});
+
+/** The job's designs, named only when a new one is replacing the one on the car. */
+export function jobDesigns(a: Pick<DriverAssignment, "car_design" | "new_design"> | null) {
+  if (!a?.new_design) return [{ title: "The advert on your car", design: a?.car_design ?? null }];
+  return [
+    { title: "The old design", design: a.car_design },
+    { title: "The new design", design: a.new_design },
+  ];
+}
+
 /** The weekly installation photo task on one job card. */
 export function installationPhotoTask({
   status,
   latestEvidenceStatus,
   approvedUntil,
+  newDesign,
   now,
 }: {
   status: string;
   latestEvidenceStatus?: string;
   approvedUntil?: string;
+  /** A new design is replacing the one on the car. */
+  newDesign: boolean;
   now: number;
 }) {
   const maySubmit = ["accepted", "active", "deactivated"].includes(status);
   const approved =
     latestEvidenceStatus === "approved" &&
     (!approvedUntil || new Date(approvedUntil).getTime() > now);
-  const inReview = latestEvidenceStatus === "pending_review";
-  const prompt =
-    latestEvidenceStatus === "expired"
+  const prompt = approved
+    ? "When the new design is on your car, take one photo of each side of the car."
+    : latestEvidenceStatus === "expired"
       ? "New photos are due. Take one photo of each side of the car."
       : latestEvidenceStatus === "rejected"
         ? "Your last photos weren't approved. Take new ones of each side of the car."
         : "Take one photo of each side of the car so Terrax Media can approve the advert.";
-  return { maySubmit, approved, inReview, showUpload: !inReview && !approved, prompt };
+  const showUpload = latestEvidenceStatus !== "pending_review" && (!approved || newDesign);
+  return { maySubmit, showUpload, prompt };
 }
 
 /** The views still without a photo, named before anything is uploaded; null when none. */

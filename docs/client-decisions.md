@@ -84,7 +84,7 @@ with compact Home cards, whole hero vans and wrapped names, Running/Finished sta
 words and Dates headings. Refresh belongs inside populated map cards; no Home
 campaign selector. Show map/performance before campaign assets, then the unchanged
 Booked and Details/Manage. Every asset has an image thumbnail or honest PDF tile,
-with one artwork-change entry point. Fill the driver van's panel with the real
+with one way to change a design. Fill the driver van's panel with the real
 image; show a real job area/Avoid map only from existing frozen geometry, without
 a new endpoint. Use Cardvert's existing mark in the white admin shell. These are
 orchestrator refinements, not new client decisions. Unavailable and privacy-withheld
@@ -505,8 +505,8 @@ Previously a running campaign's design could change only by asking Terrax.
 **Implementation checkpoint (REQ-215):** photo approval runs the full funded
 activation check automatically. Staff see a missing prerequisite and may retry
 starting the approved job after fixing it; no Accepted jobs queue. The campaign
-production-start record locks advertiser artwork changes, with the Terrax
-replacement message. Current artwork is image/PDF, current vehicles are cars,
+production-start record locks advertiser artwork changes, except a new design
+request (D236). Current artwork is image/PDF, current vehicles are cars,
 and the company login has one advertiser role. Issued report files and money
 history are unchanged. B4 money and security checkpoints PASS (GPT-6.1-Sol,
 high); focused activation, production-race, PDF, tenant, migration, exact-pay

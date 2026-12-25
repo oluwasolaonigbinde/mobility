@@ -7,7 +7,9 @@ vi.mock("@/lib/auth/session", () => ({ getSessionToken: mocks.token }));
 import { GET } from "./route";
 const assignmentId = "00000000-0000-4000-8000-000000000001";
 const input = { params: Promise.resolve({ assignmentId }) };
-const request = () => new Request("http://localhost/api/driver/jobs/artwork");
+const creativeId = "00000000-0000-4000-8000-000000000002";
+const request = (creative = creativeId) =>
+  new Request(`http://localhost/api/driver/jobs/artwork?creative_id=${creative}`);
 beforeEach(() => {
   vi.resetAllMocks();
   mocks.token.mockResolvedValue("driver-session");
@@ -31,7 +33,7 @@ it("reauthorises each request and streams private bytes without exposing the sig
     expect([...new Uint8Array(await response.arrayBuffer())]).toEqual([1, 2, 3]);
   }
   expect(mocks.read).toHaveBeenCalledTimes(2);
-  expect(mocks.read).toHaveBeenCalledWith({ token: "driver-session" }, assignmentId);
+  expect(mocks.read).toHaveBeenCalledWith({ token: "driver-session" }, assignmentId, creativeId);
   expect(mocks.fetch).toHaveBeenCalledWith(
     "http://storage.local/signed-secret",
     expect.objectContaining({
@@ -41,8 +43,12 @@ it("reauthorises each request and streams private bytes without exposing the sig
     }),
   );
 });
-it("rejects invalid assignment routes before backend/storage access", async () => {
-  const response = await GET(request(), { params: Promise.resolve({ assignmentId: "other" }) });
+it.each([
+  ["job", "other", creativeId],
+  ["design", assignmentId, "other"],
+])("rejects an invalid %s before backend/storage access", async (_what, job, creative) => {
+  const params = Promise.resolve({ assignmentId: job });
+  const response = await GET(request(creative), { params });
   expect(response.status).toBe(404);
   expect(response.headers.get("cache-control")).toBe("private, no-store");
   expect(mocks.read).not.toHaveBeenCalled();

@@ -415,8 +415,7 @@ def test_each_car_changes_alone_and_drives_on_both_designs(world) -> None:
     change = world.printing()
     new = change["creative_id"]
     assert _notices(world, "design_changing") == 2
-    view = world.job_view(world.job)
-    assert (view["car_creative_id"], view["new_creative_id"]) == (str(world.design_a), new)
+    assert world.job_designs(world.job) == (str(world.design_a), new)
     world.drive(world.job)
 
     def to_fit() -> list[tuple]:
@@ -441,21 +440,19 @@ def test_each_car_changes_alone_and_drives_on_both_designs(world) -> None:
     assert [row[0] for row in to_fit()] == [str(other.id)]
     world.ok(world.review_photos(sent, "reject"))
     assert (str(world.job.id), True, None, "photos_rejected") in to_fit()
-    assert world.job_view(world.job)["car_creative_id"] == str(world.design_a)
+    assert world.job_designs(world.job)[0] == str(world.design_a)
 
     world.fit(world.job, new)
     assert [row[0] for row in to_fit()] == [str(other.id)]
-    view = world.job_view(world.job)
-    assert (view["car_creative_id"], view["new_creative_id"]) == (new, None)
-    assert world.job_view(other)["car_creative_id"] == str(world.design_a)
+    assert world.job_designs(world.job) == (new, None)
+    assert world.job_designs(other)[0] == str(world.design_a)
     world.drive(world.job)
     world.drive(other)
     assert world.admin_view(change["id"])["jobs_left"] == 1
 
     # A job that has ended keeps the design it had.
     world.set(Campaign, world.campaign.id, end_at=_now() - timedelta(minutes=1))
-    view = world.job_view(other)
-    assert (view["car_creative_id"], view["new_creative_id"]) == (str(world.design_a), None)
+    assert world.job_designs(other) == (str(world.design_a), None)
 
 
 def test_photos_must_show_a_design_the_car_can_wear(world) -> None:
@@ -565,7 +562,7 @@ def test_offers_carry_the_new_design_only_while_it_is_in_use(world) -> None:
     with pytest.raises(AppError):
         world.another_job(creative=world.design_a)
     fresh = world.another_job(creative=change["creative_id"])
-    assert world.job_view(fresh)["car_creative_id"] == change["creative_id"]
+    assert world.job_designs(fresh)[0] == change["creative_id"]
     assert world.admin_view(change["id"])["jobs_left"] == 1
 
 
@@ -594,7 +591,7 @@ def test_finish_waits_for_every_offer_and_job_on_the_replaced_design(world) -> N
     c = world.printing(b)
     assert c["jobs_left"] == 2
     for job in (world.job, offered):
-        assert world.job_view(job)["new_creative_id"] == c["creative_id"]
+        assert world.job_designs(job)[1] == c["creative_id"]
         world.fit(job, c["creative_id"])
     world.ok(world.act(c, "finish"))
 
@@ -604,8 +601,7 @@ def test_only_the_replaced_design_changes_when_a_campaign_has_two(world) -> None
     other = world.another_job(creative=second)
     change = world.printing()
     assert change["jobs_left"] == 1
-    view = world.job_view(other)
-    assert (view["car_creative_id"], view["new_creative_id"]) == (str(second), None)
+    assert world.job_designs(other) == (str(second), None)
     world.refused(
         world.send_photos(other, change["creative_id"]), "INSTALLATION_EVIDENCE_DESIGN_INVALID"
     )
@@ -1081,7 +1077,7 @@ def test_photos_approved_and_the_campaign_cancelled_at_once(world) -> None:
     # Nothing is left to change on an ended campaign, so Operations can finish.
     world.ok(world.act(change, "finish"))
     expected = change["creative_id"] if reviewed == "done" else str(world.design_a)
-    assert world.job_view(world.job)["car_creative_id"] == expected
+    assert world.job_designs(world.job)[0] == expected
 
 
 def test_the_record_keeps_the_history(world) -> None:

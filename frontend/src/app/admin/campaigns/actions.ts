@@ -34,6 +34,19 @@ const REFUSALS: Record<string, string> = {
   CAMPAIGN_FINISHED: "This campaign has ended.",
   INVALID_CAMPAIGN_WINDOW: "The new dates don't fit this campaign.",
   COMPLAINT_NOT_WITH_OPERATIONS: "This request was already answered.",
+  CAMPAIGN_NOT_RUNNING: "This campaign has ended, so the new design can't be printed.",
+  DESIGN_NOT_APPROVED:
+    "The new design isn't approved, or its file no longer passes the safety check. Ask Compliance.",
+  DESIGN_CHANGE_NOT_PAID: "The full payment isn't in yet. Printing can start once it is.",
+  DESIGN_CHANGE_CLOSED: "This request was already closed. A new design needs a new request.",
+  DESIGN_CHANGE_NOT_PRINTED: "Start printing first.",
+  DESIGN_CHANGE_CARS_LEFT:
+    "Some offers or cars are still on the old design. Finish once none is left.",
+  DESIGN_CHANGE_PRINTING_STARTED:
+    "Printing has started, so this request can't be closed. Finish it once every car is changed.",
+  DESIGN_CHANGE_STILL_OWED:
+    "The advertiser still owes this price. Ask Finance to credit it to zero first.",
+  DESIGN_CHANGE_MONEY_HELD: "Money was received for this design. Ask Finance to return it first.",
 };
 
 /** Fields the person types; any other bad value is a stale page. */
@@ -140,6 +153,66 @@ export async function restartCampaignAction(form: FormData): Promise<ActionResul
   refresh(parsed.data.campaign_id);
   revalidatePath("/admin/finance");
   return { done: "Campaign resumed" };
+}
+
+const designSchema = z.object({ campaign_id: uuid, change_id: uuid });
+
+async function changeDesign(
+  { campaign_id, change_id }: z.infer<typeof designSchema>,
+  call: (api: ReturnType<typeof createApiClient>, change: string) => Promise<unknown>,
+  done: string,
+): Promise<ActionResult> {
+  try {
+    await call(createApiClient(await getSessionToken()), change_id);
+  } catch (error) {
+    return { error: refusal(error) };
+  }
+  refresh(campaign_id);
+  return { done };
+}
+
+/** Operations starts printing a new design that is paid in full; its drivers are told. */
+export async function startPrintingAction(form: FormData): Promise<ActionResult> {
+  const parsed = designSchema.safeParse(Object.fromEntries(form));
+  if (!parsed.success) return { error: STALE };
+  return changeDesign(
+    parsed.data,
+    (api, change_id) =>
+      api.POST("/api/v1/admin/design-changes/{change_id}/start-printing", {
+        params: { path: { change_id } },
+      }),
+    "Printing started",
+  );
+}
+
+/** Every car is changed: the advertiser can ask for the next new design. */
+export async function finishDesignChangeAction(form: FormData): Promise<ActionResult> {
+  const parsed = designSchema.safeParse(Object.fromEntries(form));
+  if (!parsed.success) return { error: STALE };
+  return changeDesign(
+    parsed.data,
+    (api, change_id) =>
+      api.POST("/api/v1/admin/design-changes/{change_id}/finish", {
+        params: { path: { change_id } },
+      }),
+    "Design change finished",
+  );
+}
+
+/** A request for a new design that won't go ahead. */
+export async function closeDesignChangeAction(form: FormData): Promise<ActionResult> {
+  const parsed = reasonSchema.extend({ change_id: uuid }).safeParse(Object.fromEntries(form));
+  if (!parsed.success) return { error: formProblem(parsed.error, TYPED) };
+  const { reason } = parsed.data;
+  return changeDesign(
+    parsed.data,
+    (api, change_id) =>
+      api.POST("/api/v1/admin/design-changes/{change_id}/close", {
+        params: { path: { change_id } },
+        body: { reason },
+      }),
+    "Request closed",
+  );
 }
 
 const cancelSchema = reasonSchema.extend({ client_request_id: uuid });

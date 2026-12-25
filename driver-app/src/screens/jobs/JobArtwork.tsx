@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { AppState, Image, StyleSheet, View, type NativeEventSubscription } from "react-native";
-import type { frozenJob } from "@web/lib/driver/frozen-job";
+import { jobDesigns, type DriverAssignment } from "@web/lib/driver/assignments";
+import { frozenJob } from "@web/lib/driver/frozen-job";
 import { AppText } from "../../components/Text";
 import { TextLink } from "../../components/TextLink";
 import { downloadJobArtwork } from "../../jobs/artwork";
@@ -16,33 +17,32 @@ type Shown = { state: "loading" } | { state: "ready"; uri: string } | { state: "
 /**
  * The website's `components/driver/job-visual.tsx` and `job-artwork.tsx`: "The advert
  * on your car" with the job's real artwork (images in the app; a PDF opens in the
- * phone's viewer), then the job areas. Artwork is fetched only for offered, accepted
- * and running jobs, as on the website.
+ * phone's viewer), the old and the new design while one replaces the other, then the
+ * job areas.
  */
-export function JobVisual({
-  job,
-  assignmentId,
-}: {
-  job: ReturnType<typeof frozenJob>;
-  assignmentId?: string;
-}) {
+export function JobVisual({ a }: { a: DriverAssignment }) {
   return (
     <View style={styles.visual}>
-      <AppText variant="label" style={styles.heading}>
-        The advert on your car
-      </AppText>
-      <JobArtwork key={assignmentId ?? "unavailable"} assignmentId={assignmentId} kind={job.artworkKind} />
-      <JobAreas job={job} flush />
+      {jobDesigns(a).map(({ title, design }) => (
+        <Fragment key={title}>
+          <AppText variant="label" style={styles.heading}>
+            {title}
+          </AppText>
+          <JobArtwork key={design?.id} assignmentId={a.id} design={design} />
+        </Fragment>
+      ))}
+      <JobAreas job={frozenJob(a.offer_terms)} flush />
     </View>
   );
 }
 
-function JobArtwork({ assignmentId, kind }: { assignmentId?: string; kind: "image" | "document" | null }) {
+function JobArtwork({ assignmentId, design }: { assignmentId: string; design: DriverAssignment["car_design"] }) {
   const { api } = useApiClients();
   const [shown, setShown] = useState<Shown>({ state: "loading" });
   const [opening, setOpening] = useState(false);
   const [documentProblem, setDocumentProblem] = useState(false);
-  const showImage = Boolean(assignmentId) && kind === "image";
+  const designId = design?.id;
+  const showImage = design?.creative_type === "image";
 
   // The PDF handed to the phone's viewer is deleted when the driver comes back to the
   // app from it, or when this job card goes away.
@@ -55,11 +55,11 @@ function JobArtwork({ assignmentId, kind }: { assignmentId?: string; kind: "imag
   useEffect(() => discardPdf, []);
 
   useEffect(() => {
-    if (!showImage || !assignmentId) return;
+    if (!showImage || !designId) return;
     let current = true;
     let uri: string | undefined;
-    void downloadJobArtwork(api, assignmentId, artworkFetch).then((artwork) => {
-      if (artwork && artwork.mime.startsWith("image/")) uri = writeArtworkFile(assignmentId, artwork);
+    void downloadJobArtwork(api, assignmentId, designId, artworkFetch).then((artwork) => {
+      if (artwork && artwork.mime.startsWith("image/")) uri = writeArtworkFile(designId, artwork);
       if (!current) return discardTempFiles([uri]);
       setShown(uri ? { state: "ready", uri } : { state: "failed" });
     });
@@ -67,18 +67,18 @@ function JobArtwork({ assignmentId, kind }: { assignmentId?: string; kind: "imag
       current = false;
       discardTempFiles([uri]);
     };
-  }, [api, assignmentId, showImage]);
+  }, [api, assignmentId, designId, showImage]);
 
   async function openDocument() {
-    if (!assignmentId) return;
+    if (!designId) return;
     setOpening(true);
     setDocumentProblem(false);
     discardPdf();
     try {
-      const artwork = await downloadJobArtwork(api, assignmentId, artworkFetch);
+      const artwork = await downloadJobArtwork(api, assignmentId, designId, artworkFetch);
       if (!artwork || artwork.mime !== "application/pdf") throw new Error("unavailable");
       const opened: { uri: string; returned?: NativeEventSubscription } = {
-        uri: writeArtworkFile(assignmentId, artwork),
+        uri: writeArtworkFile(designId, artwork),
       };
       pdf.current = opened;
       await openInPhoneViewer(opened.uri, artwork.mime);
@@ -121,9 +121,9 @@ function JobArtwork({ assignmentId, kind }: { assignmentId?: string; kind: "imag
         ) : null}
         {failed ? <AppText style={styles.unavailable}>Artwork preview unavailable</AppText> : null}
       </View>
-      {assignmentId && kind !== "image" ? <AppText style={styles.note}>Preview shows image files</AppText> : null}
-      {assignmentId && kind === "document" ? (
+      {design && !showImage ? (
         <View style={styles.document}>
+          <AppText style={styles.note}>Preview shows image files</AppText>
           <TextLink
             title="Open this job’s advert"
             onPress={() => void (opening ? undefined : openDocument())}

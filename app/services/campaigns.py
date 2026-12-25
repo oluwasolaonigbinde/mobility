@@ -731,7 +731,8 @@ async def _lock_campaign_artwork(
     }:
         raise AppError(
             "CAMPAIGN_ARTWORK_LOCKED",
-            "This campaign's artwork is locked. Ask Terrax to change it.",
+            "This campaign's artwork is locked. Once production has started, "
+            "ask for a new design instead",
             status_code=status.HTTP_409_CONFLICT,
         )
     return campaign

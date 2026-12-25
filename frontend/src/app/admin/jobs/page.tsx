@@ -3,6 +3,7 @@ import Link from "next/link";
 import { ActionDialog } from "@/components/staff/action-dialog";
 import { Chip, type ChipTone } from "@/components/staff/chips";
 import { DataTable, TableToolbar } from "@/components/staff/data-table";
+import { NewDesignMark } from "@/components/staff/new-design-mark";
 import { Empty, Unavailable } from "@/components/staff/states";
 import { Pagination } from "@/components/ui/pagination";
 import { adminValueFailure } from "@/lib/api/admin-read";
@@ -83,7 +84,7 @@ function rowState(job: Job, list: List, readiness: Readiness | undefined, now: D
       action: "remove",
     };
   }
-  if (job.fitting) {
+  if (job.fitting?.fit_by) {
     const { late } = job.fitting;
     return {
       chip: late ? "Late" : "To fit",
@@ -170,7 +171,7 @@ export default async function JobsPage({
   const readiness = new Map(
     await Promise.all(
       (page?.items ?? [])
-        .filter((job) => job.status === "accepted" && !job.fitting)
+        .filter((job) => job.status === "accepted" && !job.fitting?.fit_by)
         .map(async (job) => {
           const ready =
             job.readiness ??
@@ -301,6 +302,7 @@ export default async function JobsPage({
                       <>
                         <Chip tone={state.tone}>{state.chip}</Chip>
                         {state.line ? <span className="staff-sub">{state.line}</span> : null}
+                        <NewDesignMark fitting={job.fitting} />
                       </>
                     );
                   },

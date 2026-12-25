@@ -15,10 +15,13 @@ vi.mock("./[campaignId]/cancellation-actions", () => ({ cancelWholeCampaign: moc
 import { ApiError } from "@/lib/api/errors";
 import {
   cancelCampaignAction,
+  closeDesignChangeAction,
   decideCampaignAction,
   decideChangeAction,
+  finishDesignChangeAction,
   keepRunningAction,
   restartCampaignAction,
+  startPrintingAction,
   startProductionAction,
 } from "./actions";
 
@@ -218,5 +221,69 @@ describe("decideChangeAction", () => {
     expect(mocks.post.mock.calls[0]?.[0]).toBe(
       "/api/v1/admin/campaign-change-requests/{request_id}/reject",
     );
+  });
+});
+
+describe("a new design", () => {
+  const design = { campaign_id: id, change_id: other };
+
+  it.each([
+    [startPrintingAction, "start-printing", "Printing started"],
+    [finishDesignChangeAction, "finish", "Design change finished"],
+  ] as const)("runs step %#", async (action, step, done) => {
+    expect(await action(form(design))).toEqual({ done });
+    expect(mocks.post).toHaveBeenCalledWith(`/api/v1/admin/design-changes/{change_id}/${step}`, {
+      params: { path: { change_id: other } },
+    });
+    expect(mocks.revalidatePath).toHaveBeenCalledWith("/admin/campaigns", "layout");
+    mocks.post.mockClear();
+    expect(await action(form({ campaign_id: id }))).toEqual({
+      error: "This changed since you opened it. Reload the page.",
+    });
+    expect(mocks.post).not.toHaveBeenCalled();
+  });
+
+  it("closes a request only with a reason", async () => {
+    expect(await closeDesignChangeAction(form({ ...design, reason: " " }))).toHaveProperty("error");
+    expect(mocks.post).not.toHaveBeenCalled();
+    expect(await closeDesignChangeAction(form({ ...design, reason: " Not needed " }))).toEqual({
+      done: "Request closed",
+    });
+    expect(mocks.post).toHaveBeenCalledWith("/api/v1/admin/design-changes/{change_id}/close", {
+      params: { path: { change_id: other } },
+      body: { reason: "Not needed" },
+    });
+  });
+
+  it.each([
+    ["DESIGN_CHANGE_NOT_PAID", "The full payment isn't in yet. Printing can start once it is."],
+    [
+      "DESIGN_NOT_APPROVED",
+      "The new design isn't approved, or its file no longer passes the safety check. Ask Compliance.",
+    ],
+    ["CAMPAIGN_NOT_RUNNING", "This campaign has ended, so the new design can't be printed."],
+    ["DESIGN_CHANGE_CLOSED", "This request was already closed. A new design needs a new request."],
+    ["DESIGN_CHANGE_NOT_PRINTED", "Start printing first."],
+    [
+      "DESIGN_CHANGE_CARS_LEFT",
+      "Some offers or cars are still on the old design. Finish once none is left.",
+    ],
+    [
+      "DESIGN_CHANGE_PRINTING_STARTED",
+      "Printing has started, so this request can't be closed. Finish it once every car is changed.",
+    ],
+    [
+      "DESIGN_CHANGE_STILL_OWED",
+      "The advertiser still owes this price. Ask Finance to credit it to zero first.",
+    ],
+    [
+      "DESIGN_CHANGE_MONEY_HELD",
+      "Money was received for this design. Ask Finance to return it first.",
+    ],
+  ])("says what to do next on %s", async (code, error) => {
+    mocks.post.mockRejectedValueOnce(new ApiError(409, { code, message: "x" }));
+    expect(await closeDesignChangeAction(form({ ...design, reason: "Not needed" }))).toEqual({
+      error,
+    });
   });
 });

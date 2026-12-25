@@ -6,9 +6,14 @@ import {
   INSTALLATION_PHOTOS_NOT_SENT,
   INSTALLATION_PHOTOS_SENT,
   installationPhotoTask,
+  jobDesigns,
   missingPhotosMessage,
+  WHICH_DESIGN,
+  WHICH_DESIGN_MISSING,
+  type DriverAssignment,
 } from "@web/lib/driver/assignments";
 import { Button } from "../../components/Button";
+import { RadioChoice } from "../../components/RadioChoice";
 import { AppText } from "../../components/Text";
 import {
   installationDeviceId,
@@ -38,16 +43,14 @@ const stateText: Record<Exclude<PhotoState, "idle">, string> = {
  * by one through the shared upload flow and submitted as one revision.
  */
 export function InstallationPhotos({
-  assignmentId,
-  status,
+  a,
   requiredViews,
   latestEvidenceStatus,
   rejectionReason,
   approvedUntil,
   onSent,
 }: {
-  assignmentId: string;
-  status: string;
+  a: DriverAssignment;
   requiredViews: string[];
   latestEvidenceStatus?: string;
   rejectionReason?: string;
@@ -63,6 +66,7 @@ export function InstallationPhotos({
   const [photoStates, setPhotoStates] = useState<Record<string, PhotoState>>({});
   // Clean stored file ids from a full upload whose submit failed: the retry sends these.
   const [stored, setStored] = useState<Record<string, string>>({});
+  const [design, setDesign] = useState<string>();
   const [now] = useState(() => Date.now());
 
   // Cancel: whatever is still chosen when the driver leaves Jobs, or the card goes
@@ -78,6 +82,7 @@ export function InstallationPhotos({
     setPhotos({});
     setStored({});
     setPhotoStates({});
+    setDesign(undefined);
   }, []);
   useFocusEffect(
     useCallback(() => {
@@ -89,10 +94,11 @@ export function InstallationPhotos({
     }, [clearDrafts]),
   );
 
-  const { maySubmit, approved, inReview, showUpload, prompt } = installationPhotoTask({
-    status,
+  const { maySubmit, showUpload, prompt } = installationPhotoTask({
+    status: a.status,
     latestEvidenceStatus,
     approvedUntil,
+    newDesign: Boolean(a.new_design),
     now,
   });
 
@@ -123,6 +129,7 @@ export function InstallationPhotos({
     try {
       const missing = missingPhotosMessage(requiredViews, (view) => Boolean(photos[view]));
       if (missing) throw new Error(missing);
+      if (a.new_design && !design) throw new Error(WHICH_DESIGN_MISSING);
       const deps = {
         api,
         storageFetch,
@@ -155,12 +162,13 @@ export function InstallationPhotos({
       // submit is retried with the stored ids, without uploading again.
       discardTempFiles(Object.values(photos).map((photo) => photo.uri));
       setStored(Object.fromEntries(uploaded.map((photo) => [photo.view, photo.stored_file_id])));
-      await submitInstallationPhotos(api, assignmentId, uploaded, {
+      await submitInstallationPhotos(api, a.id, uploaded, design, {
         deviceId: await installationDeviceId(expoSecrets, expoRandom.randomUUID),
         randomUUID: expoRandom.randomUUID,
       });
       setPhotos({});
       setStored({});
+      setDesign(undefined);
       setDone(INSTALLATION_PHOTOS_SENT);
       onSent();
     } catch (caught) {
@@ -178,7 +186,7 @@ export function InstallationPhotos({
   if (!maySubmit) return null;
   return (
     <View style={styles.wrap}>
-      {!approved && !inReview ? (
+      {showUpload ? (
         <View accessibilityLabel="Installation photos" style={styles.section}>
           <AppText variant="label" accessibilityRole="header">
             Installation photos
@@ -191,26 +199,35 @@ export function InstallationPhotos({
           <AppText variant="muted" style={styles.prompt}>
             {prompt}
           </AppText>
-          {showUpload ? (
-            <View style={styles.pickers}>
-              {requiredViews.map((view) => (
-                <PhotoPicker
-                  key={view}
-                  label={installationViewLabel(view)}
-                  photo={photos[view]}
-                  thumbnail={!stored[view]}
-                  disabled={pending}
-                  state={photoStates[view] ?? "idle"}
-                  onPhoto={(photo) => choose(view, photo)}
-                />
-              ))}
-              <Button
-                title={pending ? "Sending…" : "Send installation photos"}
+          <View style={styles.pickers}>
+            {requiredViews.map((view) => (
+              <PhotoPicker
+                key={view}
+                label={installationViewLabel(view)}
+                photo={photos[view]}
+                thumbnail={!stored[view]}
                 disabled={pending}
-                onPress={() => void submitEvidence()}
+                state={photoStates[view] ?? "idle"}
+                onPhoto={(photo) => choose(view, photo)}
               />
-            </View>
-          ) : null}
+            ))}
+            {a.new_design ? (
+              <RadioChoice
+                label={WHICH_DESIGN}
+                options={jobDesigns(a).flatMap(({ title, design: shown }) =>
+                  shown ? [{ id: shown.id, label: title }] : [],
+                )}
+                value={design}
+                disabled={pending}
+                onChange={setDesign}
+              />
+            ) : null}
+            <Button
+              title={pending ? "Sending…" : "Send installation photos"}
+              disabled={pending}
+              onPress={() => void submitEvidence()}
+            />
+          </View>
         </View>
       ) : null}
 

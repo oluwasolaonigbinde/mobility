@@ -58,13 +58,14 @@ function refused(reason: string): null {
 export async function downloadJobArtwork(
   api: ApiClient,
   assignmentId: string,
+  creativeId: string,
   fetchImpl: ArtworkFetch,
   timeoutMs: number = ARTWORK_TIMEOUT_MS,
 ): Promise<JobArtworkFile | null> {
   let link: { url: string; expires_in_seconds: number } | undefined;
   try {
     ({ data: link } = await api.POST("/api/v1/driver/campaign-assignments/{assignment_id}/artwork/download", {
-      params: { path: { assignment_id: assignmentId } },
+      params: { path: { assignment_id: assignmentId }, query: { creative_id: creativeId } },
     }));
   } catch {
     return refused("link");

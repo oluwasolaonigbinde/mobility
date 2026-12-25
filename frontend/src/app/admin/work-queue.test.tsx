@@ -277,6 +277,26 @@ describe("work sources", () => {
     ]);
   });
 
+  it("lists the new designs to print from when each was asked for", async () => {
+    get.mockImplementation(async (path: string) => ({
+      data: path.endsWith("/design-changes")
+        ? { items: [{ created_at: date }, { created_at: "2026-07-01T00:00:00Z" }] }
+        : { items: [{ id: "c1", name: "Wuse", organization: { name: "PalmPay" } }], total: 3 },
+    }));
+    const designs = await read("designs_to_print");
+    expect(queryFor("/admin/campaigns")).toMatchObject({
+      design_to_print: true,
+      oldest_first: true,
+    });
+    expect(designs!.total).toBe(3);
+    expect(designs!.items[0]).toMatchObject({ at: date, event: "Asked for" });
+    expect(await designs!.items[0]!.describe()).toEqual({
+      name: "Wuse",
+      reason: "Paid in full · PalmPay",
+      href: "/admin/campaigns/c1?tab=artwork",
+    });
+  });
+
   it("lists bank checks and budget pauses from their own filtered reads", async () => {
     // Drivers and fleets are one list, oldest first, as the server counts them.
     const older = "2026-08-30T00:00:00Z";

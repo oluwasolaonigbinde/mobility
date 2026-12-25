@@ -1,27 +1,30 @@
 import { JobArtwork } from "./job-artwork";
+import { jobDesigns, type jobVisual } from "@/lib/driver/assignments";
 import { frozenJob } from "@/lib/driver/frozen-job";
 import { CampaignMap } from "@/components/campaigns/campaign-map";
 
 export function JobVisual({
-  job,
-  assignmentId,
+  visual,
   compact = false,
 }: {
-  job: ReturnType<typeof frozenJob>;
-  assignmentId?: string;
+  /** Null when the job couldn't be read. */
+  visual: ReturnType<typeof jobVisual> | null;
   compact?: boolean;
 }) {
+  const job = visual?.job ?? frozenJob(null);
   return (
     <div className="border-edge mt-4 overflow-hidden rounded-2xl border">
-      <h3 className="bg-[#f8f3e7] px-4 pt-4 pb-3 text-base font-semibold">
-        The advert on your car
-      </h3>
-      <JobArtwork
-        key={assignmentId ?? "unavailable"}
-        assignmentId={assignmentId}
-        kind={job.artworkKind}
-        compact={compact}
-      />
+      {jobDesigns(visual).map(({ title, design }) => (
+        <div key={title}>
+          <h3 className="bg-[#f8f3e7] px-4 pt-4 pb-3 text-base font-semibold">{title}</h3>
+          <JobArtwork
+            key={`${visual?.id}-${design?.id}`}
+            assignmentId={visual?.id}
+            design={design}
+            compact={compact}
+          />
+        </div>
+      ))}
       {job.mapAreas ? (
         <div className="border-edge h-48 overflow-hidden border-t" aria-label="Your job area map">
           <CampaignMap areas={job.mapAreas} />

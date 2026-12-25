@@ -9,7 +9,7 @@ from app.models.assignment_activity import (
     AssignmentActivityFlagStatus,
     AssignmentActivityFlagType,
 )
-from app.models.campaign import CampaignStatus
+from app.models.campaign import CampaignStatus, CreativeType
 from app.models.campaign_assignment import CampaignActivationEventType, CampaignAssignmentStatus
 from app.models.driver import DriverOnboardingStatus
 from app.models.vehicle import VehicleStatus, VehicleType
@@ -166,11 +166,18 @@ class DriverCampaignActivationEventRead(BaseModel):
     offer_terms_sha256: str | None = None
 
 
+class JobDesignRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    creative_type: CreativeType
+
+
 class CampaignAssignmentRead(AssignmentLifecycleReadMixin, BaseModel):
     id: UUID
     campaign_id: UUID
-    car_creative_id: UUID | None = Field(description="The design on the car now")
-    new_creative_id: UUID | None = Field(description="The design replacing it, once printing")
+    car_design: JobDesignRead | None = Field(description="The design on the car now")
+    new_design: JobDesignRead | None = Field(description="The design replacing it, once printing")
     driver_profile_id: UUID
     vehicle_id: UUID
     assigned_by_user_id: UUID
@@ -212,8 +219,8 @@ class DriverCampaignAssignmentRead(BaseModel):
 
     id: UUID
     campaign_id: UUID
-    car_creative_id: UUID | None = Field(description="The design on the car now")
-    new_creative_id: UUID | None = Field(description="The design replacing it, once printing")
+    car_design: JobDesignRead | None = Field(description="The design on the car now")
+    new_design: JobDesignRead | None = Field(description="The design replacing it, once printing")
     driver_profile_id: UUID
     vehicle_id: UUID
     status: CampaignAssignmentStatus | Literal["finished"]

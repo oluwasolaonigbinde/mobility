@@ -7406,11 +7406,8 @@ export interface components {
             cancelled_at: string | null;
             /** Car Approval Valid Until */
             car_approval_valid_until?: string | null;
-            /**
-             * Car Creative Id
-             * @description The design on the car now
-             */
-            car_creative_id: string | null;
+            /** @description The design on the car now */
+            car_design: components["schemas"]["JobDesignRead"] | null;
             /**
              * Created At
              * Format: date-time
@@ -7442,11 +7439,8 @@ export interface components {
             metadata?: {
                 [key: string]: unknown;
             };
-            /**
-             * New Creative Id
-             * @description The design replacing it, once printing
-             */
-            new_creative_id: string | null;
+            /** @description The design replacing it, once printing */
+            new_design: components["schemas"]["JobDesignRead"] | null;
             /** Notes */
             notes: string | null;
             offer_terms?: components["schemas"]["CampaignAssignmentOfferTerms"] | null;
@@ -9355,11 +9349,8 @@ export interface components {
             campaign_id: string;
             /** Cancelled At */
             cancelled_at: string | null;
-            /**
-             * Car Creative Id
-             * @description The design on the car now
-             */
-            car_creative_id: string | null;
+            /** @description The design on the car now */
+            car_design: components["schemas"]["JobDesignRead"] | null;
             /**
              * Created At
              * Format: date-time
@@ -9387,11 +9378,8 @@ export interface components {
              * Format: uuid
              */
             id: string;
-            /**
-             * New Creative Id
-             * @description The design replacing it, once printing
-             */
-            new_creative_id: string | null;
+            /** @description The design replacing it, once printing */
+            new_design: components["schemas"]["JobDesignRead"] | null;
             offer_terms?: components["schemas"]["CampaignAssignmentOfferTerms"] | null;
             /** Offer Terms Sha256 */
             offer_terms_sha256: string | null;
@@ -11616,6 +11604,15 @@ export interface components {
          * @enum {string}
          */
         IssuerVerificationStatus: "synthetic" | "verified";
+        /** JobDesignRead */
+        JobDesignRead: {
+            creative_type: components["schemas"]["CreativeType"];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+        };
         /** KeepRunningCreate */
         KeepRunningCreate: {
             /**

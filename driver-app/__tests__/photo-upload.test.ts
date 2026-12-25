@@ -338,7 +338,7 @@ describe("installation photo upload", () => {
 describe("installation photo submit", () => {
   it("submits one revision with the stored file per view, the phone's device id and the app marker", async () => {
     const { api, calls } = fakeApi({ [SUBMIT]: [json(201, { id: "submission", status: "pending_review" })] });
-    await submitInstallationPhotos(api, ASSIGNMENT_ID, [{ view: "front", stored_file_id: FILE_ID }], {
+    await submitInstallationPhotos(api, ASSIGNMENT_ID, [{ view: "front", stored_file_id: FILE_ID }], OTHER_FILE_ID, {
       deviceId: "00000000-0000-4000-8000-0000000000aa",
       randomUUID: () => "00000000-0000-4000-8000-0000000000bb",
     });
@@ -349,6 +349,7 @@ describe("installation photo submit", () => {
       client_request_id: "00000000-0000-4000-8000-0000000000bb",
       device_id: "00000000-0000-4000-8000-0000000000aa",
       captured_at: expect.any(String),
+      creative_id: OTHER_FILE_ID,
       photos: [{ view: "front", stored_file_id: FILE_ID }],
       metadata: { capture_surface: "driver_android" },
     });
@@ -360,7 +361,7 @@ describe("installation photo submit", () => {
       [SUBMIT]: [json(422, { error: { code: "INSTALLATION_FILE_NOT_OWNED", message: "file belongs to someone else" } })],
     });
     await expect(
-      submitInstallationPhotos(api, ASSIGNMENT_ID, [{ view: "front", stored_file_id: OTHER_FILE_ID }], {
+      submitInstallationPhotos(api, ASSIGNMENT_ID, [{ view: "front", stored_file_id: OTHER_FILE_ID }], undefined, {
         deviceId: "00000000-0000-4000-8000-0000000000aa",
         randomUUID: () => "00000000-0000-4000-8000-0000000000bb",
       }),
@@ -370,7 +371,7 @@ describe("installation photo submit", () => {
   it("refuses a malformed assignment or file id before any request", async () => {
     const { api, calls } = fakeApi({});
     await expect(
-      submitInstallationPhotos(api, "../admin", [{ view: "front", stored_file_id: FILE_ID }], {
+      submitInstallationPhotos(api, "../admin", [{ view: "front", stored_file_id: FILE_ID }], undefined, {
         deviceId: "d",
         randomUUID: () => "r",
       }),

@@ -182,7 +182,10 @@ export default async function AdvertiserBillingPage({
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div>
                       <p className="text-base font-semibold">{campaign.name}</p>
-                      <p className="text-muted mt-1 text-xs">Invoice {invoice.invoice_number}</p>
+                      <p className="text-muted mt-1 text-xs">
+                        Invoice {invoice.invoice_number}
+                        {invoice.design_change_id ? " · New design" : null}
+                      </p>
                       <Link
                         href={`/advertiser/billing/${invoice.campaign_id}/invoices/${invoice.id}`}
                         className="text-amber mt-1 inline-block text-sm hover:underline"

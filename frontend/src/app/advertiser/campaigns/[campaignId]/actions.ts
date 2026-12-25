@@ -71,7 +71,8 @@ export interface CampaignReviewActionState {
 }
 
 const campaignActionErrors = {
-  CAMPAIGN_ARTWORK_LOCKED: "This campaign's artwork is locked. Ask Terrax Media to change it.",
+  CAMPAIGN_ARTWORK_LOCKED:
+    "This campaign's artwork is locked. Refresh the page and use Change the design.",
   CAMPAIGN_CHANGE_NOOP: "Enter a change that differs from the current campaign.",
   CAMPAIGN_CHANGE_RETROACTIVE_DATE: "Choose a future campaign date.",
   INVALID_CAMPAIGN_WINDOW: "The campaign start must remain before its end.",

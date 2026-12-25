@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { jobCardState } from "./assignments";
+import { installationPhotoTask, jobCardState, jobDesigns } from "./assignments";
 
 type Input = Parameters<typeof jobCardState>[0];
 
@@ -59,3 +59,68 @@ it("sends the driver to Home once the running job may be driven", () => {
     readyToDrive: true,
   });
 });
+
+const OLD = { id: "old", creative_type: "image" as const };
+const NEW = { id: "new", creative_type: "pdf" as const };
+const fit =
+  "Your car is getting a new design. We’ll contact you to arrange the fitting. After the fitting, send 2 photos of";
+
+it.each([
+  ["accepted", undefined, `${fit} the advert on your car.`],
+  [
+    "accepted",
+    "approved",
+    `Your photos are approved. Terrax Media will confirm when to start. ${fit} the new design.`,
+  ],
+  ["active", "expired", `Next, send 2 photos of the advert on your car. ${fit} the new design.`],
+  ["active", "pending_review", "Terrax Media is checking your photos."],
+  [
+    "active",
+    "rejected",
+    "Your photos weren’t approved. Send clear new photos of the advert on your car.",
+  ],
+  ["offered", undefined, "A new job for you. Take a look and decide."],
+])("says a new design is coming on a job: %s, photos %s", (status, evidence, sentence) => {
+  const a = { id: "job", status, car_design: OLD, new_design: NEW } as Input["a"];
+  expect(card(status, evidence, { a }).sentence).toBe(sentence);
+});
+
+it("keeps the car driving with the old design until the new one is fitted", () => {
+  const a = { id: "job", status: "active", car_design: OLD, new_design: NEW } as Input["a"];
+  expect(card("active", "approved", { a, activeId: "job", photoStatus: "ready" })).toEqual({
+    sentence: `You’re ready to drive. Start your trip on the Home tab. ${fit} the new design.`,
+    readyToDrive: true,
+  });
+});
+
+it("names both designs only while one replaces the other", () => {
+  const a = { car_design: OLD, new_design: null } as Input["a"];
+  expect(jobDesigns(a)).toEqual([{ title: "The advert on your car", design: OLD }]);
+  expect(jobDesigns({ ...a, new_design: NEW })).toEqual([
+    { title: "The old design", design: OLD },
+    { title: "The new design", design: NEW },
+  ]);
+  expect(jobDesigns(null)).toEqual([{ title: "The advert on your car", design: null }]);
+});
+
+it.each([
+  ["approved", false, false],
+  ["approved", true, true],
+  ["pending_review", true, false],
+  ["rejected", true, true],
+])(
+  "asks for photos when %s and a new design is %s: %s",
+  (latestEvidenceStatus, newDesign, asks) => {
+    const task = installationPhotoTask({
+      status: "active",
+      latestEvidenceStatus,
+      newDesign,
+      now: 0,
+    });
+    expect(task.showUpload).toBe(asks);
+    if (asks && latestEvidenceStatus === "approved")
+      expect(task.prompt).toBe(
+        "When the new design is on your car, take one photo of each side of the car.",
+      );
+  },
+);

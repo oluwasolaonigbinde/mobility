@@ -47,6 +47,10 @@ export function invoiceState(state: string): { label: string; tone?: ChipTone } 
   return INVOICE_STATES[state] ?? { label: "Other" };
 }
 
+/** What a price or an invoice is for. */
+export const chargedFor = (row: { design_change_id?: string | null }) =>
+  row.design_change_id ? "New design" : "Campaign";
+
 const RECEIPT_STATES: Record<string, { label: string; tone?: ChipTone }> = {
   received: { label: "Received", tone: "green" },
   reversed: { label: "Reversed", tone: "gold" },

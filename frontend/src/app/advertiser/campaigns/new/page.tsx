@@ -63,27 +63,25 @@ export default async function NewCampaignPage({
         </div>
       );
     }
-    const askTerrax = () => (
+    const changeDesign = () => (
       <div className="mx-auto max-w-3xl">
         <PageHeader title={data.name} />
         <Panel className="p-6">
-          <h2 className="font-display text-xl font-semibold">
-            Ask Terrax Media to change the artwork
-          </h2>
+          <h2 className="font-display text-xl font-semibold">Change the design</h2>
           <p className="text-muted mt-3">
-            This campaign&apos;s artwork is locked. Ask Terrax Media to change it. New artwork means
-            reprinting and refitting each car.
+            Production has started, so this campaign&apos;s artwork is locked. You can still send a
+            new design. Terrax Media checks it, then sends you a price for printing and fitting.
           </p>
           <Link
-            href={`/advertiser/campaigns/${recoveryId}#artwork-change`}
+            href={`/advertiser/campaigns/${recoveryId}#change-design`}
             className="brand-action mt-5"
           >
-            Ask Terrax Media to change it →
+            Send a new design →
           </Link>
         </Panel>
       </div>
     );
-    if (data.status === "active") return askTerrax();
+    if (data.status === "active") return changeDesign();
     let commercial: components["schemas"]["AdvertiserCampaignCommercialRead"] | undefined;
     try {
       ({ data: commercial } = await api.GET(
@@ -97,7 +95,7 @@ export default async function NewCampaignPage({
       return recoveryUnavailable();
     }
     if (!commercial || !("production_start" in commercial)) return recoveryUnavailable();
-    if (commercial.production_start?.started_at) return askTerrax();
+    if (commercial.production_start?.started_at) return changeDesign();
     areasEditable = ["draft", "rejected"].includes(data.status);
     existingCampaign = {
       id: data.id,

@@ -192,11 +192,25 @@ export function InvoiceDocument({
       <section>
         <dl className="grid gap-2 sm:grid-cols-3">
           <Fact label="Campaign" value={campaignName} />
-          <Fact label="Campaign duration" value={formatCampaignDuration(terms?.production_scope)} />
-          <Fact
-            label="Payment arrangement"
-            value={terms ? (paymentClassLabel[terms.payment_class] ?? terms.payment_class) : null}
-          />
+          {invoice.design_change_id ? (
+            <>
+              <Fact label="For" value="New design: printing and fitting" />
+              <Fact label="Payment arrangement" value="Paid in full before printing" />
+            </>
+          ) : (
+            <>
+              <Fact
+                label="Campaign duration"
+                value={formatCampaignDuration(terms?.production_scope)}
+              />
+              <Fact
+                label="Payment arrangement"
+                value={
+                  terms ? (paymentClassLabel[terms.payment_class] ?? terms.payment_class) : null
+                }
+              />
+            </>
+          )}
         </dl>
       </section>
 

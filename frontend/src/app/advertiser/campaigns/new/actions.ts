@@ -119,7 +119,7 @@ export async function createCampaignAction(
           CREATIVE_FILE_NOT_CLEARED: "that file has not passed its security scan",
           CREATIVE_TYPE_MISMATCH: "that file does not match the selected creative type",
           CAMPAIGN_ARTWORK_LOCKED:
-            "This campaign's artwork is locked. Ask Terrax Media to change it.",
+            "this campaign's artwork is locked. Use Change the design on its page.",
         },
         "the attachment result is not yet confirmed",
       );

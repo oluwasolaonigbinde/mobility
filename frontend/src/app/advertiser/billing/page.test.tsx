@@ -128,6 +128,12 @@ describe("AdvertiserBillingPage", () => {
     });
   });
 
+  it("tells a new design's invoice apart from the campaign's", async () => {
+    mockBilling([], [invoice({ id: "one", design_change_id: "design-1" }), invoice({ id: "two" })]);
+    render(await AdvertiserBillingPage({}));
+    expect(screen.getAllByText("Invoice INV-2026-0007 · New design")).toHaveLength(1);
+    expect(screen.getAllByText("Invoice INV-2026-0007")).toHaveLength(1);
+  });
   it("shows billing as unavailable rather than empty when a read fails", async () => {
     mockBilling([], [invoice({})]);
     const ready = get.getMockImplementation()!;

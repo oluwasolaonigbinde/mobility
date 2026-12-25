@@ -6970,18 +6970,16 @@
             ],
             "title": "Car Approval Valid Until"
           },
-          "car_creative_id": {
+          "car_design": {
             "anyOf": [
               {
-                "format": "uuid",
-                "type": "string"
+                "$ref": "#/components/schemas/JobDesignRead"
               },
               {
                 "type": "null"
               }
             ],
-            "description": "The design on the car now",
-            "title": "Car Creative Id"
+            "description": "The design on the car now"
           },
           "created_at": {
             "format": "date-time",
@@ -7085,18 +7083,16 @@
             "title": "Metadata",
             "type": "object"
           },
-          "new_creative_id": {
+          "new_design": {
             "anyOf": [
               {
-                "format": "uuid",
-                "type": "string"
+                "$ref": "#/components/schemas/JobDesignRead"
               },
               {
                 "type": "null"
               }
             ],
-            "description": "The design replacing it, once printing",
-            "title": "New Creative Id"
+            "description": "The design replacing it, once printing"
           },
           "notes": {
             "anyOf": [
@@ -7193,8 +7189,8 @@
         "required": [
           "id",
           "campaign_id",
-          "car_creative_id",
-          "new_creative_id",
+          "car_design",
+          "new_design",
           "driver_profile_id",
           "vehicle_id",
           "assigned_by_user_id",
@@ -12386,18 +12382,16 @@
             ],
             "title": "Cancelled At"
           },
-          "car_creative_id": {
+          "car_design": {
             "anyOf": [
               {
-                "format": "uuid",
-                "type": "string"
+                "$ref": "#/components/schemas/JobDesignRead"
               },
               {
                 "type": "null"
               }
             ],
-            "description": "The design on the car now",
-            "title": "Car Creative Id"
+            "description": "The design on the car now"
           },
           "created_at": {
             "format": "date-time",
@@ -12496,18 +12490,16 @@
             "title": "Id",
             "type": "string"
           },
-          "new_creative_id": {
+          "new_design": {
             "anyOf": [
               {
-                "format": "uuid",
-                "type": "string"
+                "$ref": "#/components/schemas/JobDesignRead"
               },
               {
                 "type": "null"
               }
             ],
-            "description": "The design replacing it, once printing",
-            "title": "New Creative Id"
+            "description": "The design replacing it, once printing"
           },
           "offer_terms": {
             "anyOf": [
@@ -12583,8 +12575,8 @@
         "required": [
           "id",
           "campaign_id",
-          "car_creative_id",
-          "new_creative_id",
+          "car_design",
+          "new_design",
           "driver_profile_id",
           "vehicle_id",
           "status",
@@ -18143,6 +18135,24 @@
         ],
         "title": "IssuerVerificationStatus",
         "type": "string"
+      },
+      "JobDesignRead": {
+        "properties": {
+          "creative_type": {
+            "$ref": "#/components/schemas/CreativeType"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "creative_type"
+        ],
+        "title": "JobDesignRead",
+        "type": "object"
       },
       "KeepRunningCreate": {
         "additionalProperties": false,

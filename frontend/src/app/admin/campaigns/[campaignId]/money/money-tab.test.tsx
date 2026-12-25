@@ -10,6 +10,7 @@ vi.mock("./actions", () => ({
   approveFundingAction: vi.fn(),
   changePayTermsAction: vi.fn(),
   creditSettlementAction: vi.fn(),
+  designPriceAction: vi.fn(),
   invoiceCorrectionAction: vi.fn(),
   issueInvoiceAction: vi.fn(),
   notReceivedAction: vi.fn(),
@@ -354,6 +355,131 @@ describe("Money tab: the next step", () => {
   });
 });
 
+describe("Money tab: a new design's own money", () => {
+  const change = (over: Record<string, unknown> = {}) => ({
+    id: "5c8e2c55-8a8b-4c8f-9f15-1d2f1a4f7a20",
+    campaign_id: CAMPAIGN,
+    step: "to_price",
+    quote_request_id: "qr-2",
+    quotation: null,
+    commercial_terms_id: null,
+    ...over,
+  });
+  const price = {
+    ...quote,
+    id: "rev-2",
+    quote_reference: "TX-D",
+    line_items: [
+      { code: "PRINTING", kind: "production", description: "Printing", unit_amount: "60000" },
+    ],
+    net_amount: "60000.00",
+    tax_amount: "4500.00",
+    gross_amount: "64500.00",
+  };
+  const designInvoice = (over: Record<string, unknown> = {}) =>
+    invoice({
+      id: "inv-2",
+      campaign_id: CAMPAIGN,
+      organization_id: ORG,
+      commercial_terms_id: "terms-2",
+      design_change_id: change().id,
+      invoice_number: "TXM-2026-000011",
+      effective_obligation_amount: "64500.00",
+      funded_amount: "0.00",
+      ...over,
+    });
+  const show = async (over: Record<string, unknown>, rest: Parameters<typeof open>[0] = {}) => {
+    replies["/design-changes"] = () => ({ items: [change(over)] });
+    await open({ campaignOver: { status: "active" }, ...rest });
+  };
+
+  it("prices printing, fitting and VAT only", async () => {
+    await show({});
+    const design = section("New design");
+    expect(design.getByText("To price")).toBeVisible();
+    fireEvent.click(design.getByRole("button", { name: "Write price" }));
+    const dialog = within(screen.getByRole("dialog", { name: "New design for Marula Kitchens" }));
+    expect(dialog.getAllByRole("textbox").map((field) => field.getAttribute("name"))).toEqual([
+      "quote_reference",
+      "printing",
+      "fitting",
+      "tax_percentage",
+    ]);
+    expect(dialog.getByLabelText("Quote reference")).toHaveValue("TX-5C8E2C55");
+    expect(dialog.getByLabelText(/^Printing before VAT/)).toHaveValue("");
+    expect(dialog.getByLabelText("VAT (%)")).toHaveValue("7.5");
+  });
+
+  it("revises a sent price with what it charged, free parts as 0", async () => {
+    await show({ step: "priced", quotation: price });
+    fireEvent.click(section("New design").getByRole("button", { name: "Revise price" }));
+    const dialog = within(screen.getByRole("dialog"));
+    expect(dialog.getByLabelText(/^Printing before VAT/)).toHaveValue("60000");
+    expect(dialog.getByLabelText(/^Fitting before VAT/)).toHaveValue("0");
+  });
+
+  it("issues and collects its own invoice, never the campaign's", async () => {
+    const { issueInvoiceAction, recordPaymentAction } = await import("./actions");
+    vi.mocked(issueInvoiceAction).mockResolvedValue({ done: "Invoice issued" });
+    vi.mocked(recordPaymentAction).mockResolvedValue({ done: "Payment recorded" });
+    const accepted = { quotation: price, commercial_terms_id: "terms-2" };
+    await show({ ...accepted, step: "awaiting_payment" });
+    fireEvent.click(section("New design").getByRole("button", { name: "Issue invoice" }));
+    const issue = screen.getByRole("dialog", { name: "Issue invoice for ₦64,500.00?" });
+    fireEvent.click(within(issue).getByRole("button", { name: "Issue" }));
+    await vi.waitFor(() => expect(issueInvoiceAction).toHaveBeenCalledOnce());
+    expect(vi.mocked(issueInvoiceAction).mock.calls[0]![0].get("commercial_terms_id")).toBe(
+      "terms-2",
+    );
+    cleanup();
+
+    await show(
+      { ...accepted, step: "awaiting_payment" },
+      {
+        commercialOver: { revisions: [quote], terms, invoices: [invoice(), designInvoice()] },
+      },
+    );
+    expect(section("Invoice").queryByText("TXM-2026-000011")).toBeNull();
+    fireEvent.click(section("New design").getByRole("button", { name: "Record payment" }));
+    const pay = within(screen.getByRole("dialog", { name: "Record payment" }));
+    for (const label of ["Payer name", "Bank reference", "Receipt or bank advice number"])
+      fireEvent.change(pay.getByLabelText(label), { target: { value: "x" } });
+    fireEvent.click(pay.getByRole("button", { name: "Record" }));
+    await vi.waitFor(() => expect(recordPaymentAction).toHaveBeenCalledOnce());
+    const sent = Object.fromEntries(vi.mocked(recordPaymentAction).mock.calls[0]![0]);
+    expect(sent).toMatchObject({ commercial_terms_id: "terms-2", balance: "64500.00" });
+  });
+
+  it("offers only a credit note once the request is closed", async () => {
+    await show(
+      { step: "closed", quotation: price, commercial_terms_id: "terms-2" },
+      { commercialOver: { invoices: [designInvoice()] } },
+    );
+    const design = section("New design");
+    expect(design.queryByRole("button", { name: "Record payment" })).toBeNull();
+    fireEvent.click(design.getByRole("button", { name: "More invoice actions" }));
+    expect(screen.getByRole("menuitem", { name: "Add credit note" })).toBeVisible();
+    expect(screen.queryByRole("menuitem", { name: "Add debit note" })).toBeNull();
+  });
+
+  it("shows nothing before Compliance approves the design or for an unpriced close", async () => {
+    replies["/design-changes"] = () => ({
+      items: [change({ step: "in_review", quote_request_id: null }), change({ step: "closed" })],
+    });
+    await open();
+    expect(screen.queryByRole("region", { name: "New design" })).toBeNull();
+  });
+
+  it("offers no money actions without the rights, and says when designs can't be read", async () => {
+    await show({}, { caps: [] });
+    expect(section("New design").queryByRole("button")).toBeNull();
+    cleanup();
+    replies["/design-changes"] = () => new Error("down");
+    await open();
+    expect(screen.getByText("Couldn't load new designs")).toBeVisible();
+  });
+});
+
 describe("Money tab: payments", () => {
   it("reverses a received payment and marks a reversed one as not received", async () => {
     replies["/receipts"] = () => ({
@@ -409,8 +535,11 @@ describe("Money tab: payments", () => {
     expect(section("Payments").getByText("Not applied")).toBeVisible();
   });
 
-  it("never offers to reverse the unused part of a payment that also paid an invoice", async () => {
-    replies["/receipts"] = () => ({ items: [], total: 0 });
+  it("shows what is left over of a payment that also paid an invoice, and never returns it whole", async () => {
+    replies["/receipts"] = () => ({
+      items: [receipt({ id: "rc-9", method: "online" })],
+      total: 1,
+    });
     await open({
       commercialOver: {
         revisions: [quote],
@@ -427,7 +556,14 @@ describe("Money tab: payments", () => {
         ],
       },
     });
-    expect(section("Payments").queryByText("Not applied")).toBeNull();
+    const table = section("Payments");
+    expect(table.queryByText("Not applied")).toBeNull();
+    expect(table.getByText("₦50.00 left over, return it outside Cardvert")).toBeVisible();
+    fireEvent.click(table.getByRole("button", { name: "More actions for the Tue 1 Dec payment" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Reverse" }));
+    const dialog = within(screen.getByRole("dialog"));
+    expect(dialog.getByLabelText("Never arrived")).toBeVisible();
+    expect(dialog.queryByLabelText("Returned to the advertiser")).toBeNull();
   });
 
   it("says when payments can't be read, and when there are none", async () => {

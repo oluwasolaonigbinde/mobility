@@ -14,7 +14,6 @@ import { presentHomeEarnings } from "@/lib/driver/daily-earnings";
 import { PAY_DAY } from "@/lib/driver/weekly-pay";
 import { TripTracker } from "./track/trip-tracker";
 import { JobVisual } from "@/components/driver/job-visual";
-import { frozenJob } from "@/lib/driver/frozen-job";
 import { VanPreview } from "@/components/brand/van-preview";
 import { IconTile, PortalIcon } from "@/components/brand/portal-icon";
 
@@ -107,12 +106,7 @@ export default async function DriverHomePage() {
           {assignment ? (
             <JobVisual
               compact
-              assignmentId={assignment.id}
-              job={
-                work.visualAssignment?.id === assignment.id
-                  ? work.visualAssignment.job
-                  : frozenJob(null)
-              }
+              visual={work.visualAssignment?.id === assignment.id ? work.visualAssignment : null}
             />
           ) : null}
           {work.fleetNote ? <p className="mt-3 text-base leading-6">{work.fleetNote}</p> : null}

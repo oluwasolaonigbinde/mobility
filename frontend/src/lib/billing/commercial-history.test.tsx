@@ -106,6 +106,17 @@ describe("CommercialHistory", () => {
     expect(container.textContent).not.toMatch(/Persisted|lineage|_/);
   });
 
+  it("marks an invoice for a new design", () => {
+    render(
+      <CommercialHistory
+        invoices={[{ ...invoice, design_change_id: "design-1" }]}
+        settlements={[]}
+        showPayment
+      />,
+    );
+    expect(screen.getByText("INV-2026-0001 · New design")).toBeInTheDocument();
+  });
+
   it("names the campaign and leaves payment to the To pay list when asked", () => {
     render(
       <CommercialHistory

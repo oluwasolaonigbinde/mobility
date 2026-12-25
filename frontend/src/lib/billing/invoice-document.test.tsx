@@ -99,6 +99,19 @@ function fact(label: string) {
 }
 
 describe("InvoiceDocument", () => {
+  it("says a new design's invoice is for printing and fitting, paid in full first", () => {
+    render(
+      <InvoiceDocument
+        invoice={{ ...issued, design_change_id: "design-1" }}
+        terms={terms}
+        campaignName="October launch"
+      />,
+    );
+    expect(fact("For")).toBe("New design: printing and fitting");
+    expect(fact("Payment arrangement")).toBe("Paid in full before printing");
+    expect(screen.queryByText("Campaign duration")).toBeNull();
+  });
+
   it("lays out an issued invoice with every field the client asked for", () => {
     render(<InvoiceDocument invoice={issued} terms={terms} campaignName="October launch" />);
 

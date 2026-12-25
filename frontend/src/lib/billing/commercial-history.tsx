@@ -156,6 +156,7 @@ export function CommercialHistory({
                 <div>
                   <p className="font-mono text-sm">
                     {invoice.invoice_number ?? "Draft — number assigned on issue"}
+                    {invoice.design_change_id ? " · New design" : null}
                   </p>
                   <InvoiceAmounts invoice={invoice} />
                   <Link

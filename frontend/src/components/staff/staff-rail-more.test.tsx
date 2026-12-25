@@ -174,6 +174,7 @@ describe("one numbers rule (REQ-359 N)", () => {
     invites: 26,
     system_alerts: 27,
     jobs_to_fit: 28,
+    designs_to_print: 29,
   };
   const numberOf = (link: HTMLElement) =>
     Number(link.querySelector("[aria-label$='waiting']")?.textContent ?? 0);

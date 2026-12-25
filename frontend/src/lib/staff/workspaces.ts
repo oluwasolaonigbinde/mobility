@@ -94,6 +94,7 @@ export const WORK_SOURCES: Record<string, WorkSource> = Object.fromEntries(
     // Their exact lists are the Jobs page's own filters; the Dashboard still merges them.
     source("jobs_to_fit", "Jobs to fit", "/admin/jobs?status=to_fit"),
     source("jobs_to_start", "Jobs ready to start", "/admin/jobs?status=to_start"),
+    source("designs_to_print", "New designs to print", "/admin/campaigns?status=design_to_print"),
     // Tracking lists every open tracking alert; its menu item counts them.
     source("tracking_alerts", "Tracking alerts", "/admin/tracking"),
     source(
@@ -131,6 +132,7 @@ export const WORK_SOURCES: Record<string, WorkSource> = Object.fromEntries(
 const OPERATIONS_SOURCES = [
   "campaigns",
   "changes",
+  "designs_to_print",
   "jobs_to_fit",
   "jobs_to_start",
   "tracking_alerts",

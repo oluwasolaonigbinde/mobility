@@ -17,7 +17,7 @@ from app.core.districts import District
 from app.core.errors import AppError
 from app.core.staff_access import Capability
 from app.models.assignment_activity import AssignmentActivityFlag, AssignmentActivityFlagEvent
-from app.models.campaign import Campaign
+from app.models.campaign import Campaign, CampaignCreative
 from app.models.campaign_assignment import (
     CampaignActivationEvent,
     CampaignAssignment,
@@ -44,6 +44,7 @@ from app.schemas.campaign_assignments import (
     DriverCampaignAssignmentListResponse,
     DriverCampaignAssignmentRead,
     DriverFittingRead,
+    JobDesignRead,
 )
 from app.schemas.stored_files import FileDownloadRead
 from app.services.assignment_activity import list_assignment_activity_flags
@@ -208,11 +209,19 @@ async def assignment_response(
             )
         ]
     designs = await job_designs(session, assignment.id)
+    found = {
+        row.id: JobDesignRead.model_validate(row)
+        for row in await session.execute(
+            select(CampaignCreative.id, CampaignCreative.creative_type).where(
+                CampaignCreative.id.in_([designs.on_car, designs.new])
+            )
+        )
+    }
     return CampaignAssignmentRead(
         id=assignment.id,
         campaign_id=assignment.campaign_id,
-        car_creative_id=designs.on_car,
-        new_creative_id=designs.new,
+        car_design=found.get(designs.on_car),
+        new_design=found.get(designs.new),
         driver_profile_id=assignment.driver_profile_id,
         vehicle_id=assignment.vehicle_id,
         assigned_by_user_id=assignment.assigned_by_user_id,

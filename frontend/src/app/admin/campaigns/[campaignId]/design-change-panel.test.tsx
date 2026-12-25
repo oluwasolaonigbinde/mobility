@@ -1,0 +1,84 @@
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import type { ComponentProps } from "react";
+import { expect, it, vi } from "vitest";
+
+vi.mock("next/navigation", async (original) => ({
+  ...(await original<typeof import("next/navigation")>()),
+  useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }),
+}));
+vi.mock("../actions", () => ({
+  closeDesignChangeAction: vi.fn(),
+  finishDesignChangeAction: vi.fn(),
+  startPrintingAction: vi.fn(),
+}));
+import { DesignChangePanel } from "./design-change-panel";
+
+type Props = ComponentProps<typeof DesignChangePanel>;
+const show = (change: Partial<Props["change"]>, props: Partial<Props> = {}) =>
+  render(
+    <DesignChangePanel
+      change={
+        {
+          id: "change",
+          campaign_id: "campaign",
+          created_at: "2026-12-18T09:00:00Z",
+          printing_started_at: null,
+          jobs_left: 0,
+          ...change,
+        } as Props["change"]
+      }
+      closed={false}
+      canOperate
+      {...props}
+    />,
+  );
+const buttons = () => screen.queryAllByRole("button").map((button) => button.textContent);
+const printed = { step: "changing_cars", printing_started_at: "2026-12-20T09:00:00Z" } as const;
+
+it.each([
+  ["in_review", "In review", "Compliance checks the new design.", ["Close request"]],
+  ["to_price", "To price", /^Finance sends a price/, ["Close request"]],
+  ["priced", "Priced", /^The advertiser has the price/, ["Close request"]],
+  ["awaiting_payment", "Awaiting payment", /after the full payment/, ["Close request"]],
+  ["paid", "Paid", "Ready to print.", ["Close request", "Start printing"]],
+] as const)("at %s says what it waits for and offers its steps", (step, label, wait, offered) => {
+  show({ step });
+  expect(screen.getByText(label)).toBeVisible();
+  expect(screen.getByText(wait)).toBeVisible();
+  expect(buttons()).toEqual(offered);
+});
+
+it("counts the offers and cars left, and offers Finish only when none is", () => {
+  const { unmount } = show({ ...printed, jobs_left: 3 });
+  expect(screen.getByText("Offers and cars on the old design")).toBeVisible();
+  expect(screen.getByText("3")).toBeVisible();
+  expect(buttons()).toEqual([]);
+  unmount();
+  show(printed);
+  expect(buttons()).toEqual(["Finish change"]);
+});
+
+it("asks for the reason the advertiser will see before closing", () => {
+  show({ step: "in_review" });
+  fireEvent.click(screen.getByRole("button", { name: "Close request" }));
+  const dialog = within(screen.getByRole("dialog", { name: "Close this request?" }));
+  expect(dialog.getByLabelText(/^Reason/)).toBeRequired();
+  expect(dialog.getByText("The advertiser sees this.")).toBeVisible();
+});
+
+it("offers no printing once the campaign has ended, and says why", () => {
+  show({ step: "paid" }, { closed: true });
+  expect(
+    screen.getByText("This campaign has ended, so the new design can't be printed."),
+  ).toBeVisible();
+  expect(buttons()).toEqual(["Close request"]);
+});
+
+it("offers nothing to other departments, or once it is over", () => {
+  const { unmount } = show({ step: "paid" }, { canOperate: false });
+  expect(buttons()).toEqual([]);
+  unmount();
+  show({ step: "closed", closed_at: "2026-12-21T09:00:00Z", close_reason: "Not needed" });
+  expect(screen.getByText("Not needed")).toBeVisible();
+  expect(buttons()).toEqual([]);
+});

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { acceptedCarYear, CAR_YEAR_MESSAGE } from "@web/lib/apply/car-year";
 import { createDocumentUploads } from "@web/lib/files/document-upload";
 import { sendVehicle, type ApplicationCar } from "../../apply/apply-data";
@@ -7,12 +7,13 @@ import { Button } from "../../components/Button";
 import { Field } from "../../components/Field";
 import { FilePicker } from "../../components/FilePicker";
 import { Panel } from "../../components/Panel";
+import { RadioChoice } from "../../components/RadioChoice";
 import { AppText } from "../../components/Text";
 import { expoRandom } from "../../platform/expo";
 import { DOCUMENT_PICKER_TYPES, PHOTO_PICKER_TYPES, photoFileBody, sha256File, storageFetch } from "../../platform/files";
 import { uploadOnboardingDocument, type PickedDocument } from "../../profile/document-upload";
 import { useApiClients } from "../../runtime/hooks";
-import { colors, radius, text } from "../../theme/tokens";
+import { colors, text } from "../../theme/tokens";
 import { useFormFiles } from "./form-files";
 import { useUploadStates } from "./upload-states";
 
@@ -210,29 +211,16 @@ export function CarChooser({
   onChange: (vehicleId: string) => void;
 }) {
   if (!cars.length) return null;
-  const options = [...cars.map((car) => ({ id: car.vehicle_id, label: car.plate_number })), { id: "", label: "A different car" }];
   return (
-    <View role="radiogroup" accessibilityLabel="Which car are you updating?" style={styles.chooser}>
-      <AppText variant="small">Which car are you updating?</AppText>
-      {options.map((option) => {
-        const checked = value === option.id;
-        return (
-          <Pressable
-            key={option.id || "different"}
-            accessibilityRole="radio"
-            accessibilityLabel={option.label}
-            accessibilityState={{ checked }}
-            onPress={() => onChange(option.id)}
-            style={styles.radio}
-          >
-            <View style={[styles.dot, checked ? styles.dotChecked : null]}>
-              {checked ? <View style={styles.dotInner} /> : null}
-            </View>
-            <AppText variant="small">{option.label}</AppText>
-          </Pressable>
-        );
-      })}
-    </View>
+    <RadioChoice
+      label="Which car are you updating?"
+      options={[
+        ...cars.map((car) => ({ id: car.vehicle_id, label: car.plate_number })),
+        { id: "", label: "A different car" },
+      ]}
+      value={value}
+      onChange={onChange}
+    />
   );
 }
 
@@ -241,17 +229,4 @@ const styles = StyleSheet.create({
   intro: { marginTop: 8 },
   form: { marginTop: 24, gap: 16 },
   error: { ...text.sm, color: colors.coral },
-  chooser: { borderWidth: 1, borderColor: colors.edge, borderRadius: radius.lg, padding: 16, gap: 4 },
-  radio: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: 44 },
-  dot: {
-    width: 20,
-    height: 20,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: colors.edgeStrong,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  dotChecked: { borderColor: colors.green },
-  dotInner: { width: 10, height: 10, borderRadius: 5, backgroundColor: colors.green },
 });

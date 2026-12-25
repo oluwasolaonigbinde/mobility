@@ -49,6 +49,7 @@ describe("workspace menus", () => {
   it("sends each money count to the tab or filter that lists exactly it", () => {
     expect(WORK_SOURCES.jobs_to_fit!.href).toBe("/admin/jobs?status=to_fit");
     expect(WORK_SOURCES.jobs_to_start!.href).toBe("/admin/jobs?status=to_start");
+    expect(WORK_SOURCES.designs_to_print!.href).toBe("/admin/campaigns?status=design_to_print");
     expect(WORK_SOURCES.to_pay!.href).toBe("/admin/finance/payouts?tab=to-pay");
     // Problems lists failed payments, then other problems, on one page.
     expect(WORK_SOURCES.failed_payments!.href).toBe("/admin/finance/payouts?tab=problems");
@@ -79,6 +80,7 @@ describe("workspace menus", () => {
   it("names each source in the words its list uses", () => {
     expect(WORK_SOURCES.campaigns!.label).toBe("Campaigns to approve");
     expect(WORK_SOURCES.jobs_to_start!.label).toBe("Jobs ready to start");
+    expect(WORK_SOURCES.designs_to_print!.label).toBe("New designs to print");
     expect(WORK_SOURCES.complaints!.label).toBe("Messages");
   });
 

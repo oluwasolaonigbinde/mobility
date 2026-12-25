@@ -88,6 +88,15 @@ describe("Advertiser payments", () => {
           campaign_name: "Marula Kitchens",
           organization_name: "Marula Foods",
           requested_at: "2026-11-28T09:00:00Z",
+          design_change_id: null,
+        },
+        {
+          id: "q2",
+          campaign_id: "c2",
+          campaign_name: "Eko Rides",
+          organization_name: "Eko Foods",
+          requested_at: "2026-11-29T09:00:00Z",
+          design_change_id: "d1",
         },
       ]);
     await open();
@@ -107,7 +116,9 @@ describe("Advertiser payments", () => {
       within(table)
         .getAllByRole("columnheader")
         .map((th) => th.textContent),
-    ).toEqual(["Campaign", "Company", "Requested"]);
+    ).toEqual(["Campaign", "Company", "For", "Requested"]);
+    expect(within(table).getByRole("row", { name: /Marula/ })).toHaveTextContent("FoodsCampaign");
+    expect(within(table).getByRole("row", { name: /Eko Rides/ })).toHaveTextContent("New design");
   });
 
   it("says when there is nothing to send, and when it can't read", async () => {
@@ -157,7 +168,7 @@ describe("Advertiser payments", () => {
       within(screen.getByRole("table", { name: "Invoices" }))
         .getAllByRole("columnheader")
         .map((cell) => cell.textContent),
-    ).toEqual(["Invoice", "Company and campaign", "Issued", "Total", "Paid", "Status"]);
+    ).toEqual(["Invoice", "Company and campaign", "For", "Issued", "Total", "Paid", "Status"]);
     expect(row).toHaveTextContent("Marula FoodsMarula Kitchens");
     // The number opens that invoice's own pop-up on the campaign's Money tab.
     expect(screen.getByRole("link", { name: "TXM-2026-000010" })).toHaveAttribute(
@@ -172,6 +183,13 @@ describe("Advertiser payments", () => {
       params: { query: { state: "cancelled", limit: 25, offset: 0 } },
     });
     expect(screen.getByRole("combobox", { name: "Status" })).toHaveValue("cancelled");
+    cleanup();
+    // Money held for a new design whose campaign ended before printing has its own filter.
+    await open({ tab: "invoices", state: "design_not_printed" });
+    expect(mocks.get).toHaveBeenCalledWith("/api/v1/admin/invoices", {
+      params: { query: { state: "design_not_printed", limit: 25, offset: 0 } },
+    });
+    expect(screen.getByRole("option", { name: "Paid designs not printed" })).toBeVisible();
     cleanup();
     // The old address for it is no longer a filter.
     await open({ tab: "invoices", state: "void" });
