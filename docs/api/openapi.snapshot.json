@@ -17753,6 +17753,11 @@
             "description": "Set when the invoice is for a new design, not the campaign",
             "title": "Design Change Id"
           },
+          "design_wont_print": {
+            "default": false,
+            "title": "Design Wont Print",
+            "type": "boolean"
+          },
           "effective_obligation_amount": {
             "default": "0.00",
             "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",

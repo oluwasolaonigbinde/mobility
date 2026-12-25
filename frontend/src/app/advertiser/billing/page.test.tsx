@@ -134,6 +134,17 @@ describe("AdvertiserBillingPage", () => {
     expect(screen.getAllByText("Invoice INV-2026-0007 · New design")).toHaveLength(1);
     expect(screen.getAllByText("Invoice INV-2026-0007")).toHaveLength(1);
   });
+  it("asks to talk first, with no way to pay, when a design won't be printed", async () => {
+    mockBilling([], [invoice({ design_change_id: "design-1", design_wont_print: true })]);
+    render(await AdvertiserBillingPage({}));
+    const toPay = screen.getByRole("region", { name: "To pay" });
+    expect(toPay).toHaveTextContent(
+      "This campaign has ended, so this design won't be printed. Contact Terrax Media before you pay.",
+    );
+    expect(toPay).not.toHaveTextContent("Pay by");
+    expect(within(toPay).queryByRole("button")).toBeNull();
+  });
+
   it("shows billing as unavailable rather than empty when a read fails", async () => {
     mockBilling([], [invoice({})]);
     const ready = get.getMockImplementation()!;

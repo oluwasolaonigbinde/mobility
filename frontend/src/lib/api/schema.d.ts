@@ -11474,6 +11474,11 @@ export interface components {
              */
             design_change_id?: string | null;
             /**
+             * Design Wont Print
+             * @default false
+             */
+            design_wont_print: boolean;
+            /**
              * Effective Obligation Amount
              * @default 0.00
              */

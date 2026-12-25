@@ -95,6 +95,7 @@ def payable_graph(*, invoice_status=InvoiceStatus.ISSUED.value, payment_class=No
         id=uuid4(),
         organization_id=organization.id,
         campaign_id=uuid4(),
+        design_change_id=None,
         payment_class=payment_class or PaymentClass.STANDARD_PREPAID.value,
         currency=currency,
     )

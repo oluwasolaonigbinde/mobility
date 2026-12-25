@@ -13,6 +13,7 @@ const invoice: Invoice = {
   organization_id: "00000000-0000-0000-0000-000000000004",
   invoice_number: "INV-2026-0001",
   status: "issued",
+  design_wont_print: false,
   payment_status: "partially_paid",
   state: "part_paid",
   online_payment_available: true,

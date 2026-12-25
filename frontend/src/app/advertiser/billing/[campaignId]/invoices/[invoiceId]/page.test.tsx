@@ -13,7 +13,8 @@ vi.mock("@/lib/api/client", () => ({ createApiClient: () => ({ GET: get }) }));
 vi.mock("@/lib/auth/session", () => ({ getSessionToken: async () => "token" }));
 vi.mock("@/lib/auth/current-user", () => ({ requireRole }));
 vi.mock("next/navigation", () => ({ notFound }));
-vi.mock("@/lib/billing/invoice-document", () => ({
+vi.mock("@/lib/billing/invoice-document", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/billing/invoice-document")>()),
   InvoiceDocument: ({
     invoice,
     terms,
@@ -42,7 +43,15 @@ function respond() {
           data: {
             invoices: [
               { id: "invoice-1", commercial_terms_id: "own" },
-              { id: "invoice-2", commercial_terms_id: "design" },
+              {
+                id: "invoice-2",
+                commercial_terms_id: "design",
+                status: "issued",
+                payment_status: "unpaid",
+                effective_obligation_amount: "107.50",
+                funded_amount: "0.00",
+                design_wont_print: true,
+              },
             ],
             terms: { id: "own" },
           },
@@ -72,6 +81,7 @@ describe("advertiser invoice page", () => {
     respond();
     render(await AdvertiserInvoicePage(input("invoice-2")));
     expect(screen.getByText("Invoice invoice-2 for October launch, no terms")).toBeVisible();
+    expect(screen.getByText(/this design won't be printed/)).toBeVisible();
   });
 
   it("opens the browser print dialog", async () => {

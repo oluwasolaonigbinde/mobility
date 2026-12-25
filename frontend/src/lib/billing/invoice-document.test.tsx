@@ -20,6 +20,7 @@ const issued: Invoice = {
   issuer_profile_id: "issuer-1",
   invoice_number: "CV-2026-000001",
   status: "issued",
+  design_wont_print: false,
   payment_status: "partially_paid",
   state: "part_paid",
   online_payment_available: false,

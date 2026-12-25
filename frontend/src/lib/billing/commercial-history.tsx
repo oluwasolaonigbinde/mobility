@@ -71,6 +71,16 @@ export function invoiceStatusTone(invoice: Invoice) {
       : ("coral" as const);
 }
 
+/** Shown in place of any way to pay for a design whose campaign ended before it was printed. */
+export function DesignWontPrintNote({ invoice }: { invoice: Invoice }) {
+  return invoice.design_wont_print && isOutstandingInvoice(invoice) ? (
+    <p className="mt-2 text-sm">
+      This campaign has ended, so this design won&apos;t be printed. Contact Terrax Media before you
+      pay.
+    </p>
+  ) : null;
+}
+
 /** Paystack checkout for an outstanding NGN invoice; other invoices offer no online payment. */
 export function InvoicePayForm({
   invoice,
@@ -80,6 +90,7 @@ export function InvoicePayForm({
   showNote?: boolean;
 }) {
   if (!isOutstandingInvoice(invoice) || invoice.currency !== "NGN") return null;
+  if (invoice.design_wont_print) return <DesignWontPrintNote invoice={invoice} />;
   if (!invoice.online_payment_available)
     return showNote ? (
       <p className="text-muted mt-2 text-sm">

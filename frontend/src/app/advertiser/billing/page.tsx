@@ -112,6 +112,7 @@ export default async function AdvertiserBillingPage({
   )
     return unavailable();
   const outstanding = payable.filter(({ invoice }) => isOutstandingInvoice(invoice));
+  const readyToPay = outstanding.filter(({ invoice }) => !invoice.design_wont_print);
   const withHistory = commercialHistory.filter(
     ({ commercial }) => commercial && (commercial.invoices.length || commercial.settlements.length),
   );
@@ -162,12 +163,12 @@ export default async function AdvertiserBillingPage({
           title="To pay"
           hint="Issued invoices that are not fully paid yet"
         />
-        {outstanding.some(
+        {readyToPay.some(
           ({ invoice }) => invoice.currency === "NGN" && invoice.online_payment_available,
         ) ? (
           <p className="text-muted mb-3 text-sm">Pay by card or bank transfer.</p>
         ) : null}
-        {outstanding.some(
+        {readyToPay.some(
           ({ invoice }) => invoice.currency === "NGN" && !invoice.online_payment_available,
         ) ? (
           <p className="text-muted mb-3 text-sm">

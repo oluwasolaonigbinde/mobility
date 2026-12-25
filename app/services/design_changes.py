@@ -180,6 +180,16 @@ async def _campaign_running(session: AsyncSession, campaign: Campaign) -> bool:
     return shown in OPEN_CAMPAIGN_STATUSES
 
 
+async def design_wont_print(session: AsyncSession, change_id: UUID | None) -> bool:
+    """Whether the campaign ended before this new design's printing started."""
+    if change_id is None:
+        return False
+    change = await session.get_one(CampaignDesignChange, change_id)
+    if change.printing_started_at is not None:
+        return False
+    return not await _campaign_running(session, await _campaign(session, change.campaign_id))
+
+
 async def request_design_change(
     session: AsyncSession, *, user_id: UUID, campaign_id: UUID, payload: DesignChangeCreate
 ) -> CampaignDesignChange:

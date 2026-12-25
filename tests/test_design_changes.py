@@ -344,6 +344,25 @@ def test_a_payment_taken_back_before_and_after_printing(world) -> None:
     world.ok(world.act(change, "finish"))
 
 
+def _wont_print(world) -> list[bool]:
+    """Each invoice's flag, as the advertiser reads it: the campaign's, then the design's."""
+    read = world.ok(
+        world.client.get(
+            f"{API}/advertiser/campaigns/{world.campaign.id}/commercial", headers=world.owner
+        )
+    )
+    return [invoice["design_wont_print"] for invoice in read["invoices"]]
+
+
+def test_a_design_is_payable_until_the_campaign_ends_and_after_it_is_printed(world) -> None:
+    change = world.accepted()
+    assert _wont_print(world) == [False, False]
+    world.transfer(change, "107.50")
+    world.ok(world.act(change, "start-printing"))
+    world.set(Campaign, world.campaign.id, end_at=_now() - timedelta(minutes=1))
+    assert _wont_print(world) == [False, False]
+
+
 @pytest.mark.parametrize("ending", ["cancelled", "finished"])
 @pytest.mark.parametrize("step", ["approved", "priced", "accepted", "part_paid", "paid"])
 def test_a_campaign_that_ends_before_printing_keeps_the_design_money_as_it_is(
@@ -366,6 +385,13 @@ def test_a_campaign_that_ends_before_printing_keeps_the_design_money_as_it_is(
     assert world.badge("quotes", world.finance) == 0
     if before:
         assert world.invoice(terms) == before
+        world.refused(
+            world.client.post(
+                f"{API}/advertiser/invoices/{before['id']}/checkout", headers=world.owner
+            ),
+            "DESIGN_WONT_PRINT",
+        )
+    assert _wont_print(world) == ([False, True] if before else [False])
     held = world.ok(
         world.client.get(
             f"{API}/admin/invoices", headers=world.finance, params={"state": "design_not_printed"}
