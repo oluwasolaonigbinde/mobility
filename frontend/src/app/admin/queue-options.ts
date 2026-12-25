@@ -8,8 +8,8 @@ import { adminStatus } from "@/lib/status/admin";
 import { DRIVER_STAGE_WORDS } from "@/lib/staff/driver-stages";
 import { areaNames } from "@/lib/driver/usual-areas";
 
-/** `campaign` is the pay correction picker: only campaigns with calculated trip pay. */
-export type SelectionKind = "campaign" | "driver" | "driver_any" | "vehicle";
+/** `driver_correctable` is the pay correction picker: only drivers with calculated trip pay. */
+export type SelectionKind = "driver_correctable" | "driver" | "driver_any" | "vehicle";
 export type SelectionOption = {
   id: string;
   label: string;
@@ -24,7 +24,7 @@ export async function searchOperatorOptions(input: {
 }): Promise<{ items: SelectionOption[]; total: number; error?: string }> {
   const parsed = z
     .object({
-      kind: z.enum(["campaign", "driver", "driver_any", "vehicle"]),
+      kind: z.enum(["driver_correctable", "driver", "driver_any", "vehicle"]),
       q: z.string().max(120),
       offset: z.number().int().nonnegative(),
       parentId: z.string().uuid().optional(),
@@ -34,24 +34,12 @@ export async function searchOperatorOptions(input: {
   const { kind, q, offset, parentId } = parsed.data;
   const api = createApiClient(await getSessionToken());
   try {
-    if (kind === "campaign") {
-      // The server lists only campaigns a correction can apply to (REQ-358).
-      const { data } = await api.GET("/api/v1/admin/campaigns", {
-        params: { query: { q, limit: 25, offset, correctable: true } },
-      });
-      if (!data) throw new Error();
-      return {
-        total: data.total,
-        items: data.items.map((c) => ({
-          id: c.id,
-          label: c.name,
-          detail: adminStatus(c.status, "campaign"),
-        })),
-      };
-    }
-    if (kind === "driver" || kind === "driver_any") {
+    if (kind !== "vehicle") {
       const { data } = await api.GET("/api/v1/admin/drivers", {
-        params: { query: { q, limit: 25, offset } },
+        // The server lists only drivers a correction can apply to (REQ-358).
+        params: {
+          query: { q, limit: 25, offset, correctable: kind === "driver_correctable" || undefined },
+        },
       });
       if (!data) throw new Error();
       return {
@@ -61,7 +49,7 @@ export async function searchOperatorOptions(input: {
           label: d.full_name,
           detail: `${d.email} · ${areaNames(d.usual_areas) || "No usual areas"}`,
           unavailable:
-            kind === "driver_any"
+            kind !== "driver"
               ? undefined
               : d.onboarding_status !== "active"
                 ? `Driver: ${adminStatus(d.onboarding_status, "driver")}`

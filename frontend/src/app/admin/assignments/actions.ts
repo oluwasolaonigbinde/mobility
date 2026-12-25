@@ -1,6 +1,6 @@
 "use server";
 
-import { JOB_START_REFUSALS } from "@/lib/assignments/start-message";
+import { DRIVER_WEEKLY_AMOUNT_CONFLICT, JOB_START_REFUSALS } from "@/lib/assignments/start-message";
 import { lagosLocalToApi } from "@/lib/campaigns/schema";
 import { publicActionError } from "@/lib/api/public-action-error";
 import { revalidatePath } from "next/cache";
@@ -54,6 +54,7 @@ const offerErrors = {
     "Upload a new artwork file and have it approved before offering this job.",
   CREATIVE_VERSION_REQUIRED: "Save and approve the artwork before offering this job.",
   DRIVER_SERVICE_AREA_REQUIRED: "Add where the driver usually drives before sending a job offer.",
+  DRIVER_WEEKLY_AMOUNT_CONFLICT,
   FROZEN_PAYOUT_TERMS_REQUIRED: "Set pay terms that are in effect before offering jobs.",
   TARGET_AREA_REQUIRED: "Add a campaign area before offering jobs.",
   CAMPAIGN_ZONE_GEOMETRY_REQUIRED: "Check that all campaign areas are drawn on the map.",

@@ -538,14 +538,12 @@ def _person_reason(
     assert entry.trip_session_id is not None
     if entry.currency != AUTOMATIC_CURRENCY:
         return "not_naira"
+    if entry.entry_type != EarningsLedgerEntryType.TRIP_PAYOUT.value:
+        return "adjusted"
     calculation = (
         facts.calculations.get(entry.payout_calculation_id) if entry.payout_calculation_id else None
     )
-    if (
-        entry.entry_type != EarningsLedgerEntryType.TRIP_PAYOUT.value
-        or calculation is None
-        or calculation.status != PayoutCalculationStatus.CALCULATED.value
-    ):
+    if calculation is None or calculation.status != PayoutCalculationStatus.CALCULATED.value:
         return "not_weekly_pay"
     if account.id not in facts.paid_accounts:
         return "new_bank_account"

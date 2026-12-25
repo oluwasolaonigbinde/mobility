@@ -13,14 +13,17 @@ describe("driver pay introduction", () => {
     ),
   );
   afterEach(() => vi.unstubAllGlobals());
-  it("explains the daily miles condition and shorter-day proportional pay beside the application link", () => {
+  it("explains weekly pay by hours, with no amount, beside the application link", () => {
     render(<Pathways />);
-    const heading = screen.getByRole("heading", { name: "Earn from the miles you already drive" });
+    const heading = screen.getByRole("heading", { name: "Earn from the driving you already do" });
     const card = heading.closest("article")!;
-    expect(within(card).getByText(/daily rate.*expected miles/)).toBeInTheDocument();
     expect(
-      within(card).getByText(/Only miles inside the campaign area.*shorter days.*proportion/),
+      within(card).getByText("Earn a weekly amount for 40 hours in the campaign area"),
     ).toBeInTheDocument();
+    expect(
+      within(card).getByText("Fewer hours pay a share; more hours pay nothing extra"),
+    ).toBeInTheDocument();
+    expect(card).not.toHaveTextContent(/miles|daily/i);
     expect(within(card).getByRole("link", { name: "Apply to drive" })).toHaveAttribute(
       "href",
       "/apply",

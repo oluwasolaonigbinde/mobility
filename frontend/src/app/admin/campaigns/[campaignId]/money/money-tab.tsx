@@ -1069,7 +1069,7 @@ async function payTermsHistory(
       params: { path: { campaign_id: campaignId, rule_id: rule.id }, query: { limit: 50 } },
     }),
   );
-  return page?.items.filter((revision) => revision.formula_version === "payout_v4");
+  return page?.items;
 }
 
 /** The pay in effect now: the newest revision that has started. */
@@ -1104,11 +1104,11 @@ function PayTerms({
             action={changePayTermsAction}
             hidden={{ campaign_id: campaignId }}
           >
-            <DialogField label="Day rate (₦)">
-              <input name="daily_rate_naira" inputMode="decimal" required />
-            </DialogField>
-            <DialogField label="Miles for a full day">
-              <input name="daily_target_miles" inputMode="decimal" required />
+            <DialogField
+              label="Weekly amount (₦)"
+              hint="For 40 hours in the campaign area. Fewer hours pay a share."
+            >
+              <input name="weekly_amount_naira" inputMode="decimal" required />
             </DialogField>
             <DialogField label="Starts">
               <input name="effective_from" type="datetime-local" required />
@@ -1123,8 +1123,8 @@ function PayTerms({
         <>
           {now ? (
             <p className="staff-head-line staff-section-pad">
-              {plain(String(now.daily_rate_naira), now.currency)} a day for{" "}
-              {Number(now.daily_target_miles)} miles.
+              {plain(String(now.weekly_amount_naira), now.currency)} a week for 40 hours in the
+              campaign area.
             </p>
           ) : null}
           <DataTable
@@ -1140,15 +1140,9 @@ function PayTerms({
               },
               {
                 key: "rate",
-                header: "Day rate",
+                header: "Weekly amount",
                 align: "end",
-                cell: (row) => money(String(row.daily_rate_naira), row.currency),
-              },
-              {
-                key: "miles",
-                header: "Miles",
-                align: "end",
-                cell: (row) => <span className="staff-num">{Number(row.daily_target_miles)}</span>,
+                cell: (row) => money(String(row.weekly_amount_naira), row.currency),
               },
               {
                 key: "reason",

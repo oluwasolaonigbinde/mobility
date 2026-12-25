@@ -16,11 +16,13 @@ vi.mock("next/navigation", () => ({
 }));
 
 import Earnings from "./page";
+const HOURS = { area_days: [], week_area_seconds: 0, full_week_seconds: 144_000 };
 beforeEach(() => vi.clearAllMocks());
 it("shows days with one status and details reachable", async () => {
   mocks.earnings.mockResolvedValue({
     state: "ready",
     data: {
+      ...HOURS,
       totals: [],
       days: [
         {
@@ -44,10 +46,42 @@ it("shows days with one status and details reachable", async () => {
     screen.queryByText(/Ready to be paid|How you get paid|Available/i),
   ).not.toBeInTheDocument();
 });
+it("says why a day earned nothing and links all of a day's trips", async () => {
+  mocks.earnings.mockResolvedValue({
+    state: "ready",
+    data: {
+      full_week_seconds: 144_000,
+      week_area_seconds: 154_800,
+      totals: [],
+      days: [
+        {
+          day: "2026-10-09",
+          amount: "10000.00",
+          currency: "NGN",
+          status: "Paid 10 Oct",
+          tripIds: ["paid"],
+        },
+      ],
+      area_days: [
+        { day: "2026-10-11", seconds: 0, trip_ids: ["outside"] },
+        { day: "2026-10-10", seconds: 10_800, trip_ids: ["extra"] },
+        { day: "2026-10-09", seconds: 3_600, trip_ids: ["paid", "same-day"] },
+      ],
+    },
+  });
+  render(await Earnings());
+  expect(screen.getByText("All 40 hours done this week. You drove 43 h.")).toBeVisible();
+  expect(screen.getByText("No time counted")).toBeVisible();
+  expect(screen.getByText("No extra pay after 40 hours")).toBeVisible();
+  expect(
+    screen.getAllByRole("link", { hidden: true }).map((link) => link.getAttribute("href")),
+  ).toEqual(["outside", "extra", "paid", "same-day"].map((id) => `/driver/earnings/trips/${id}`));
+});
 it("links a held day to support", async () => {
   mocks.earnings.mockResolvedValue({
     state: "ready",
     data: {
+      ...HOURS,
       totals: [],
       days: [
         {
@@ -67,6 +101,7 @@ it("shows this week, total and on-hold money from the server", async () => {
   mocks.earnings.mockResolvedValue({
     state: "ready",
     data: {
+      ...HOURS,
       totals: [
         {
           currency: "NGN",
@@ -93,7 +128,7 @@ it("shows this week, total and on-hold money from the server", async () => {
   expect(screen.getByText("On hold").nextSibling).toHaveTextContent("₦100.00");
 });
 it("shows successful empty history", async () => {
-  mocks.earnings.mockResolvedValue({ state: "ready", data: { totals: [], days: [] } });
+  mocks.earnings.mockResolvedValue({ state: "ready", data: { ...HOURS, totals: [], days: [] } });
   render(await Earnings());
   expect(screen.getByText("No earnings yet.")).toBeVisible();
 });

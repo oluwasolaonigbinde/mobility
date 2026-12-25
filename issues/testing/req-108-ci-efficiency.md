@@ -83,9 +83,9 @@ The executed after measurements are now above; D41 branch acceptance is satisfie
 
 ## Repeatable timing refresh
 
-Download `r17-backend-shard-*` from one complete green run to a scratch directory,
+Download `r17-backend-runner-*` from one complete green run to a scratch directory,
 then run `python scripts/pytest_shard.py import-timings --candidate-sha <full SHA>
---shard-count 6 --artifacts-dir <directory> --source-run <run URL>
+--shard-count 30 --artifacts-dir <directory> --source-run <run URL>
 --output scripts/pytest_shard_durations.json`. Review and commit the resulting
 snapshot with the change; each CI shard reads that identical committed file.
 Import rejects incomplete, mixed-SHA, overlapping or tampered sources.

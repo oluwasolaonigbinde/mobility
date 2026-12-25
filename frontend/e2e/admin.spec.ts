@@ -446,7 +446,7 @@ test("Driver payouts has five tabs and lists what was paid", async ({ page }) =>
   ).toBeVisible();
 });
 
-test("daily-rate terms show the frozen version and publishing controls", async ({ page }) => {
+test("weekly pay terms show their history and publishing controls", async ({ page }) => {
   await loginAsAdmin(page);
   await openCampaign(page, "Marula Kitchens — Abuja Lunch Routes");
   await page
@@ -457,10 +457,10 @@ test("daily-rate terms show the frozen version and publishing controls", async (
   const terms = page.getByRole("region", { name: "Pay terms" });
   await expect(terms.getByRole("table", { name: "Pay history" })).toBeVisible();
   await expect(terms.getByRole("columnheader", { name: "From", exact: true })).toBeVisible();
-  await expect(terms.getByText(/10,000/).first()).toBeVisible();
+  await expect(terms.getByText(/a week for 40 hours in the campaign area/)).toBeVisible();
   await terms.getByRole("button", { name: "Change pay terms" }).click();
   const change = page.getByRole("dialog", { name: "Change pay terms" });
-  await expect(change.getByLabel("Day rate (₦)")).toBeVisible();
+  await expect(change.getByLabel("Weekly amount (₦)")).toBeVisible();
   await expect(change.getByRole("button", { name: "Publish" })).toBeVisible();
 });
 
@@ -471,5 +471,7 @@ test("Corrections offers a new correction and lists the orders", async ({ page }
   await expect(page.getByRole("region", { name: "Corrections" })).toBeVisible();
   await page.getByRole("button", { name: "New correction" }).click();
   const create = page.getByRole("dialog", { name: "New correction" });
+  await expect(create.getByRole("group", { name: "Driver" })).toBeVisible();
+  await expect(create.getByLabel("Week")).toBeVisible();
   await expect(create.getByLabel("Reason")).toBeVisible();
 });

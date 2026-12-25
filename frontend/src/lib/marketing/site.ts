@@ -49,7 +49,7 @@ export const TAGLINE = "Transforming City Movement into Brand Impact";
  * company is and the two audiences it serves, and nothing more.
  */
 export const META_DESCRIPTION =
-  "Terrax Media is an out-of-home advertising company that turns everyday city journeys into real-world brand visibility — and lets drivers earn from the miles they already drive.";
+  "Terrax Media is an out-of-home advertising company that turns everyday city journeys into real-world brand visibility — and lets drivers earn from the driving they already do.";
 
 /** Product entry points. Brands register their company and drivers apply, both
  * directly (REQ-406); the enquiry form is for questions. */
@@ -89,7 +89,7 @@ export const HERO = {
     mark: "impact",
   },
   /** PAGE — restates the two-sided model. GUIDE §1 vision states the driver revenue side. */
-  lead: "Terrax Media turns everyday journeys into advertising opportunities — helping brands own the streets while drivers earn from the miles they already drive.",
+  lead: "Terrax Media turns everyday journeys into advertising opportunities — helping brands own the streets while drivers earn from the driving they already do.",
   /**
    * Labels for the hero visual. They name the FORMAT and the medium, never a
    * campaign that is running: the visual is an illustration with an empty
@@ -186,12 +186,12 @@ export const PATHWAYS: readonly [Pathway, Pathway] = [
     id: "for-drivers",
     icon: "users",
     eyebrow: "For Drivers",
-    title: "Earn from the miles you already drive",
+    title: "Earn from the driving you already do",
     points: [
       /** PRODUCT DRIVER_POINTS — the advertising travels with the driver's own driving. */
-      "Earn a daily rate by covering your campaign's expected miles",
+      "Earn a weekly amount for 40 hours in the campaign area",
       "Access advertising opportunities suited to your vehicle",
-      "Only miles inside the campaign area count; shorter days earn a proportion of the daily rate",
+      "Fewer hours pay a share; more hours pay nothing extra",
     ],
     cta: { label: CTA.driver, href: ROUTES.driverApplication },
   },

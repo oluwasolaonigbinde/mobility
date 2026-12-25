@@ -13,6 +13,7 @@ from zoneinfo import ZoneInfo
 import pytest
 from conftest import auth_headers, create_test_driver_profile, create_test_user
 from payout_fixtures import PASSWORD, build_payout_graph, drive
+from sqlalchemy import delete
 
 from app.core.errors import AppError
 from app.models.payout import EarningsLedgerEntry
@@ -239,7 +240,9 @@ def test_endpoint_matches_the_ledger_and_summary(db_client, db_sessionmaker, set
     )
     assert Decimal(totals["this_week"]) >= Decimal("12.34")
     # Half an hour in the area on the trip's own day; none of it this week.
-    assert body["area_days"] == [{"day": "2026-07-20", "seconds": 1800}]
+    assert body["area_days"] == [
+        {"day": "2026-07-20", "seconds": 1800, "trip_ids": [str(graph.trip.id)]}
+    ]
     assert (body["week_area_seconds"], body["full_week_seconds"]) == (0, 144000)
     assert all(day["trip_ids"] in ([], [str(graph.trip.id)]) for day in body["days"])
 
@@ -268,6 +271,16 @@ def test_endpoint_matches_the_ledger_and_summary(db_client, db_sessionmaker, set
     broken = db_client.get("/api/v1/driver/earnings/days", headers=driver)
     assert broken.status_code == 409
     assert broken.json()["error"]["code"] == "EARNINGS_DAYS_UNAVAILABLE"
+
+    # Hours wait for their pay, or they would read as unpaid.
+    async def unpost():
+        async with db_sessionmaker() as session:
+            await session.execute(delete(EarningsLedgerEntry))
+            await session.commit()
+
+    asyncio.run(unpost())
+    waiting = db_client.get("/api/v1/driver/earnings/days", headers=driver).json()
+    assert (waiting["days"], waiting["area_days"]) == ([], [])
 
 
 def test_net_adjusted_credit_is_paid_when_actual_cash_covers_net_award():

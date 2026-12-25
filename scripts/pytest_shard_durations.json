@@ -1,791 +1,1316 @@
 {
   "execution_sha256": {
-    "r17-backend-shard-0": "cde29dfa06298d47ed37a76b33ab8d27b92dc209d2d4cd39f32e39dff9e0ace3",
-    "r17-backend-shard-1": "1f11b7f43d3f9c14f5e67934ac715da136a4086a24d4b2adcd646b70e4ad9750",
-    "r17-backend-shard-2": "50c8a7a31e7ab2e8c64ec49835522d0510b4cf0dd2818c2c767a55801295f527",
-    "r17-backend-shard-3": "550fcd63abdc7e7dcfab475669168afaa12dea1719a4ba03a235ef4c62743324",
-    "r17-backend-shard-4": "4ff84a17fff55ac2fa0a615fd28b013aa889a621918b241362e78c79c9b8e3e1",
-    "r17-backend-shard-5": "ac24f33009866b5a73992784e50f3b334ef41ddc834ccdba2ec333476c609134"
+    "shard-0": "395614cea89265d574fb4cf24fb13e49b007bef2ac84a22ec21c0ed74059321c",
+    "shard-1": "62c2e2a5b7bf19ea55645a6d2955d2811d29e3fb36a4bddbf62419e61a7aae23",
+    "shard-10": "a7ff14ee4a4ec28c3798c3685ba1fe21ce2a63636b4749294505105d09577940",
+    "shard-11": "a3f5a6ba23b083555e7a42aae5e4da638979325e4edf962efd6c21e0930e9d5c",
+    "shard-12": "531c34c992e60213240257714d19bb7f9a3d3fc8544c05d6089e4ba9d34ea0e1",
+    "shard-13": "60c583400ba467193481b3d606fe3e015c840bb88b426f5ed213ad561901203a",
+    "shard-14": "724b4d2421b6773011a3ea1b04154256c94a8abd8e0f60d23c01ff05000e8618",
+    "shard-15": "41dc39402dd85d557829b3f75bf15aeceebc90ad17dd3c53696c535191eed5ec",
+    "shard-16": "24a7c98495d4829db33609a29b2c0594a186913925161f6655ba5e2badbb43b3",
+    "shard-17": "fb525045d305ea3f2ac2be18b68ba9aaabaa199381938416c62518fa6ad1b3fa",
+    "shard-18": "4f79c02d8266dc4b86dc470e1882003437f84fe8b3cce9c91766293a0b0b0708",
+    "shard-19": "7c7c2993342dc3e2b356c5edd761c81c28b2f85c6998e6077a05070f6d64050e",
+    "shard-2": "2f268910f12546ba340374de56e63718223d861d26a64ea0d3e649309f1b25b2",
+    "shard-20": "a0e449ccabd1aff6a107a4b59db6c8de0a78ab29272f695533644e89d7ac019b",
+    "shard-21": "4d4f8cc8cf879303d267c23f6bd1c1d6dc81e6e98edf66eb56d1a02d7716fed9",
+    "shard-22": "b3c16e572b7ad8c2cb8167f9b264421f8d842b8d29d2fbc731e42745af5756e8",
+    "shard-23": "64ae1cac76a2849bee256dc2a61d8e74ea6ecb536c179a8abe6a74831a87ef04",
+    "shard-24": "e36904eb85d8758ed58e9db1d72e7662fc3c04a491dcd398df80975a55fe5fe4",
+    "shard-25": "f7a78037aa520be572d5951c1fc95978dbcddc64a51e3a3fd9c021e0ff49d00a",
+    "shard-26": "a85819e8fc83fb3dabce9a8bedd9b2048fcf41d960c1e2483ba085745aa67a68",
+    "shard-27": "9a30c0da8733d2ac8c1d2201d5ebfe419e3c171f7bd3ce3509bc52db3044778b",
+    "shard-28": "4854fab2051c0689c5aeb9027138cb289dcdad06d322d2999a815c56929c35e1",
+    "shard-29": "bd78ce1e70a4b06f25da40f39da0f320898bf3239253f423471f39d80a500993",
+    "shard-3": "fda90d00fc5fb6dcdb5c1f12be85107552428971aab74b348ec86fcff2a7a615",
+    "shard-4": "658dab9de15de1781cab20d08e9857d2f3a9d552ec09be9eacb0bbc3221a15a5",
+    "shard-5": "8691547ff1c4e8439c6df087d89cac9ebd189b7d97dc9170c5c24c3fd8a6b86f",
+    "shard-6": "e1889c7d1ea3886ccee0a9bc7ca7cadb60b9d9c245b97651b3ccd17030c939e8",
+    "shard-7": "d5ad8cd930bf2ed51da38b9a775b2b165dd25bbd25d17a84fb74c47f33e85c79",
+    "shard-8": "fceac4fa83f1637ffec8ffc93c31cdc6784f129c37c5d0e379d73772d9c3fb80",
+    "shard-9": "ad35bce1deb542101f863ec44a80fa24415dd01b43906e75e121140a81ada790"
   },
   "files": {
     "tests/test_admin_company_directory.py": {
-      "seconds": 19.916999999999998,
+      "seconds": 14.855,
       "test_count": 9
     },
     "tests/test_admin_hub_reads.py": {
-      "seconds": 23.784,
+      "seconds": 18.866,
       "test_count": 8
     },
     "tests/test_admin_trip_review_reads.py": {
-      "seconds": 54.3,
+      "seconds": 47.915,
       "test_count": 15
     },
     "tests/test_admin_users.py": {
-      "seconds": 92.663,
-      "test_count": 34
+      "functions": {
+        "tests/test_admin_users.py::test_a_logins_role_cannot_be_changed": 6.422,
+        "tests/test_admin_users.py::test_admin_can_list_users_with_pagination_shape": 1.898,
+        "tests/test_admin_users.py::test_admin_can_update_allowed_user_fields": 2.741,
+        "tests/test_admin_users.py::test_admin_creation_uses_current_password_proof": 10.567,
+        "tests/test_admin_users.py::test_admin_endpoint_rejects_non_admin_users": 1.903,
+        "tests/test_admin_users.py::test_admin_endpoint_rejects_unauthenticated_users": 1.219,
+        "tests/test_admin_users.py::test_admin_update_rejects_password_hash_field": 2.811,
+        "tests/test_admin_users.py::test_applicant_who_completed_setup_can_be_reactivated_after_suspension": 2.898,
+        "tests/test_admin_users.py::test_combined_status_and_department_change_rotates_only_once": 2.555,
+        "tests/test_admin_users.py::test_department_change_fails_closed_when_authentication_limiter_is_unavailable": 2.991,
+        "tests/test_admin_users.py::test_department_change_password_guesses_share_authentication_rate_limits": 2.201,
+        "tests/test_admin_users.py::test_department_change_requires_current_password_before_mutating_target": 4.063,
+        "tests/test_admin_users.py::test_department_change_rotates_target_authority_once_and_audits_actor_and_target": 3.572,
+        "tests/test_admin_users.py::test_duplicate_normalized_email_is_rejected": 1.946,
+        "tests/test_admin_users.py::test_invited_admin_cannot_login_or_use_preexisting_token": 2.705,
+        "tests/test_admin_users.py::test_list_users_excludes_automatic_actor_before_search_count_and_paging": 1.378,
+        "tests/test_admin_users.py::test_operator_created_driver_can_still_be_suspended_and_reactivated": 1.593,
+        "tests/test_admin_users.py::test_preassigned_admin_activation_reauthenticates_and_revokes_once": 5.224,
+        "tests/test_admin_users.py::test_public_applicant_cannot_be_activated_outside_account_setup": 4.605,
+        "tests/test_admin_users.py::test_staff_cannot_change_their_own_login_status": 4.337,
+        "tests/test_admin_users.py::test_staff_cannot_create_a_driver_login_with_a_temporary_password": 2.564,
+        "tests/test_admin_users.py::test_staff_logins_are_listed_only_to_a_caller_who_manages_staff": 2.59,
+        "tests/test_admin_users.py::test_successful_department_change_refunds_its_reservation_and_other_edits_skip_it": 2.186
+      },
+      "seconds": 74.969,
+      "test_count": 35
     },
     "tests/test_admin_worklist_reads.py": {
-      "seconds": 13.089,
-      "test_count": 4
+      "seconds": 19.079,
+      "test_count": 5
     },
     "tests/test_advertiser_payment_privacy.py": {
-      "seconds": 5.985,
+      "seconds": 8.175,
       "test_count": 1
     },
     "tests/test_advertiser_reports.py": {
-      "seconds": 6.381,
+      "seconds": 6.001,
       "test_count": 2
     },
     "tests/test_architecture_current_state.py": {
-      "seconds": 15.978,
-      "test_count": 4
+      "seconds": 8.182,
+      "test_count": 2
     },
     "tests/test_assignment_activity.py": {
-      "seconds": 35.693999999999996,
+      "seconds": 25.835,
       "test_count": 9
     },
     "tests/test_assignment_payout_freeze.py": {
-      "seconds": 28.695,
+      "seconds": 28.837,
       "test_count": 9
     },
     "tests/test_audit_events.py": {
-      "seconds": 12.283,
-      "test_count": 8
+      "seconds": 12.253,
+      "test_count": 9
     },
     "tests/test_audit_route_coverage.py": {
-      "seconds": 13.870000000000001,
+      "seconds": 14.047,
       "test_count": 6
     },
     "tests/test_audit_subjects.py": {
-      "seconds": 71.60099999999998,
-      "test_count": 43
+      "seconds": 39.039,
+      "test_count": 44
     },
     "tests/test_auth.py": {
-      "seconds": 63.388,
-      "test_count": 47
+      "functions": {
+        "tests/test_auth.py::test_absolute_session_cap_is_enforced_and_refresh_expiry_is_clamped": 1.174,
+        "tests/test_auth.py::test_change_password_rejects_wrong_current_short_and_reused_password": 1.116,
+        "tests/test_auth.py::test_driver_app_admits_a_driver_at_login_and_on_authenticated_calls": 1.059,
+        "tests/test_auth.py::test_driver_app_marker_leaves_pre_account_routes_unchanged": 2.83,
+        "tests/test_auth.py::test_driver_app_refusal_comes_after_authentication_and_before_the_password_gate": 1.447,
+        "tests/test_auth.py::test_driver_app_refusal_never_locks_the_account_out_of_the_website_with_redis": 3.248,
+        "tests/test_auth.py::test_driver_app_refusal_refunds_a_right_password_and_counts_a_wrong_one": 0.97,
+        "tests/test_auth.py::test_driver_app_refuses_a_non_driver_on_every_bearer_route": 24.297,
+        "tests/test_auth.py::test_driver_app_refuses_a_website_token_of_another_role": 3.462,
+        "tests/test_auth.py::test_driver_app_refuses_other_roles_at_login_and_issues_no_session": 3.664,
+        "tests/test_auth.py::test_every_bearer_route_uses_the_central_current_user_dependency": 0.026,
+        "tests/test_auth.py::test_forced_password_change_revokes_old_session_and_returns_working_token": 1.871,
+        "tests/test_auth.py::test_login_fails_for_disabled_or_suspended_user": 2.013,
+        "tests/test_auth.py::test_login_fails_with_bad_password": 0.892,
+        "tests/test_auth.py::test_login_succeeds_with_correct_credentials": 1.06,
+        "tests/test_auth.py::test_me_requires_authentication": 0.702,
+        "tests/test_auth.py::test_me_returns_user_and_advertiser_organization_context": 1.431,
+        "tests/test_auth.py::test_only_production_app_creation_prewarms_password_equalizer": 0.014,
+        "tests/test_auth.py::test_password_hash_is_not_plaintext": 1.219,
+        "tests/test_auth.py::test_password_timing_equalizer_is_warmed_once": 0.001,
+        "tests/test_auth.py::test_password_work_runs_in_threads_bounded_by_the_limiter": 0.174,
+        "tests/test_auth.py::test_production_cold_start_populates_password_equalizer_cache": 0.039,
+        "tests/test_auth.py::test_protected_route_rejects_coercible_numeric_claims": 11.875,
+        "tests/test_auth.py::test_protected_route_rejects_invalid_claim_boundaries_and_order": 2.23,
+        "tests/test_auth.py::test_protected_route_rejects_malformed_subject": 5.172,
+        "tests/test_auth.py::test_protected_route_rejects_missing_or_null_required_claim": 10.236,
+        "tests/test_auth.py::test_protected_route_rejects_noncanonical_uuid_subject": 0.992,
+        "tests/test_auth.py::test_refresh_preserves_authentication_and_returns_a_new_token": 1.546,
+        "tests/test_auth.py::test_refresh_second_decode_expiry_returns_invalid_token_envelope": 1.05,
+        "tests/test_auth.py::test_unknown_and_wrong_password_paths_both_verify_argon2": 2.042
+      },
+      "seconds": 87.853,
+      "test_count": 57
     },
     "tests/test_auth_command_races_r09.py": {
-      "seconds": 80.13000000000002,
+      "seconds": 47.994,
       "test_count": 36
     },
+    "tests/test_auth_refusal_branches.py": {
+      "seconds": 4.978,
+      "test_count": 8
+    },
     "tests/test_authorization_denial_matrix.py": {
-      "seconds": 110.56900000000003,
+      "functions": {
+        "tests/test_authorization_denial_matrix.py::test_advertiser_write_capability_matrix": 6.969,
+        "tests/test_authorization_denial_matrix.py::test_applicant_capability_routes_reject_invalid_capability_without_audit_effect": 10.516,
+        "tests/test_authorization_denial_matrix.py::test_every_api_route_has_a_principal_tenant_resource_and_action_classification": 0.014,
+        "tests/test_authorization_denial_matrix.py::test_generated_advertiser_campaign_reads_hide_foreign_guessed_and_stale_membership": 4.586,
+        "tests/test_authorization_denial_matrix.py::test_generated_bearer_denial_matrix_has_no_misleading_audit_effects": 89.196,
+        "tests/test_authorization_denial_matrix.py::test_generated_right_role_guessed_mutation_matrix_hides_every_parameterized_resource": 12.407,
+        "tests/test_authorization_denial_matrix.py::test_generated_right_role_guessed_read_matrix_hides_every_parameterized_resource": 8.033,
+        "tests/test_authorization_denial_matrix.py::test_machine_callbacks_reject_forged_authority_without_effects": 2.634
+      },
+      "seconds": 134.354,
       "test_count": 18
     },
+    "tests/test_automatic_invoice.py": {
+      "seconds": 7.63,
+      "test_count": 3
+    },
     "tests/test_automatic_payouts.py": {
-      "seconds": 338.942,
-      "test_count": 72
+      "functions": {
+        "tests/test_automatic_payouts.py::test_a_correction_paid_alone_still_counts_after_its_hours_move": 10.198,
+        "tests/test_automatic_payouts.py::test_a_flag_after_batching_releases_the_never_sent_payment": 8.459,
+        "tests/test_automatic_payouts.py::test_a_payee_without_a_checked_account_is_left_to_a_person": 4.496,
+        "tests/test_automatic_payouts.py::test_a_trip_unpriced_for_a_day_is_alerted_once_and_closed_when_priced": 3.981,
+        "tests/test_automatic_payouts.py::test_actor_cannot_sign_in": 0.97,
+        "tests/test_automatic_payouts.py::test_an_automatic_payment_requested_by_a_person_is_a_changed_record": 4.417,
+        "tests/test_automatic_payouts.py::test_an_open_dispute_after_batching_keeps_the_payment_waiting": 4.806,
+        "tests/test_automatic_payouts.py::test_automatic_alert_filters_preserve_manual_resolution_and_exact_totals": 0.808,
+        "tests/test_automatic_payouts.py::test_automatic_audit_targets_resolve_to_the_driver": 4.048,
+        "tests/test_automatic_payouts.py::test_automatic_payout_nets_final_offsets_without_empty_batches": 8.915,
+        "tests/test_automatic_payouts.py::test_automatic_pays_only_remaining_authority_after_manual_batch_void": 8.431,
+        "tests/test_automatic_payouts.py::test_blocked_submission_raises_one_alert": 6.035,
+        "tests/test_automatic_payouts.py::test_cash_guard_counts_automatic_lines_already_sent": 4.885,
+        "tests/test_automatic_payouts.py::test_cash_guard_counts_manual_lines_paid_the_same_week": 5.262,
+        "tests/test_automatic_payouts.py::test_changed_actor_name_blocks_the_run": 3.456,
+        "tests/test_automatic_payouts.py::test_clean_earning_is_approved_by_cardvert_and_submitted": 4.294,
+        "tests/test_automatic_payouts.py::test_cross_campaign_week_above_the_weekly_amount_stays_manual": 5.496,
+        "tests/test_automatic_payouts.py::test_cross_campaign_week_with_different_amounts_stays_manual": 5.227,
+        "tests/test_automatic_payouts.py::test_cross_campaign_week_within_the_weekly_amount_is_paid": 5.705,
+        "tests/test_automatic_payouts.py::test_daily_run_has_no_monetary_limit": 11.911,
+        "tests/test_automatic_payouts.py::test_finance_api_status_pause_alerts_and_reconciliation": 6.412,
+        "tests/test_automatic_payouts.py::test_first_payment_to_an_account_needs_a_person_then_later_ones_are_automatic": 6.677,
+        "tests/test_automatic_payouts.py::test_human_cannot_approve_or_submit_an_automatic_batch": 3.945,
+        "tests/test_automatic_payouts.py::test_new_duplicate_payment_is_alerted_past_the_scan_limit": 3.832,
+        "tests/test_automatic_payouts.py::test_no_pay_calculation_changed_by_a_run": 3.551,
+        "tests/test_automatic_payouts.py::test_nothing_runs_without_system_identity_or_while_paused": 4.475,
+        "tests/test_automatic_payouts.py::test_one_cause_refusing_an_automatic_run_makes_one_alert": 4.82,
+        "tests/test_automatic_payouts.py::test_open_dispute_alone_keeps_the_driver_manual": 4.283,
+        "tests/test_automatic_payouts.py::test_pause_blocks_submission_but_not_lookups_and_is_audited": 4.919,
+        "tests/test_automatic_payouts.py::test_paused_automatic_intents_do_not_starve_the_send_queue": 6.114,
+        "tests/test_automatic_payouts.py::test_period_keys_follow_nigeria_time": 0.001,
+        "tests/test_automatic_payouts.py::test_postgres_claim_run_and_pause_do_not_deadlock": 5.273,
+        "tests/test_automatic_payouts.py::test_postgres_concurrent_runs_pause_and_manual_reservation_serialize": 4.043,
+        "tests/test_automatic_payouts.py::test_release_requires_pause_and_only_cancels_untried_payments": 4.655,
+        "tests/test_automatic_payouts.py::test_scanner_alerts_failures_duplicates_and_blocked_submissions_once": 4.658,
+        "tests/test_automatic_payouts.py::test_staff_cannot_edit_the_actor": 2.933,
+        "tests/test_automatic_payouts.py::test_tampered_actor_blocks_runs_and_submission_but_not_lookups": 4.055,
+        "tests/test_automatic_payouts.py::test_templates_do_not_require_automatic_payout_settings": 0.004,
+        "tests/test_automatic_payouts.py::test_to_pay_read_a_clean_earning_to_a_paid_account_is_automatic": 4.983,
+        "tests/test_automatic_payouts.py::test_to_pay_read_a_flagged_trip_stays_to_pay": 4.211,
+        "tests/test_automatic_payouts.py::test_to_pay_read_a_week_across_campaigns_with_different_amounts_is_to_pay": 6.052,
+        "tests/test_automatic_payouts.py::test_to_pay_read_an_adjusted_trip_stays_to_pay": 4.106,
+        "tests/test_automatic_payouts.py::test_to_pay_read_an_earning_released_from_an_automatic_payment_stays_to_pay": 4.591,
+        "tests/test_automatic_payouts.py::test_to_pay_read_first_payment_to_an_account_is_to_pay": 3.825,
+        "tests/test_automatic_payouts.py::test_unclean_earnings_stay_on_the_manual_path": 39.214,
+        "tests/test_automatic_payouts.py::test_w1p_alert_creation_audited_once_with_direct_subject": 3.501,
+        "tests/test_automatic_payouts.py::test_w1p_alert_transaction_rollback_and_missing_actor": 0.95,
+        "tests/test_automatic_payouts.py::test_w1p_concurrent_alert_attempts_create_one_audit": 3.854,
+        "tests/test_automatic_payouts.py::test_w1p_cross_week_cash_is_attributed_by_the_saved_amounts": 3.813,
+        "tests/test_automatic_payouts.py::test_w1p_cursor_progress_wrap_ties_and_rollback": 4.503,
+        "tests/test_automatic_payouts.py::test_w1p_dispute_and_automatic_authorization_serialize_on_postgres": 19.831,
+        "tests/test_automatic_payouts.py::test_w1p_dispute_reply_serializes_before_payout_check": 9.103,
+        "tests/test_automatic_payouts.py::test_w1p_entries_sharing_a_week_charge_it_only_their_share": 4.827,
+        "tests/test_automatic_payouts.py::test_w1p_excluded_prefix_does_not_starve_later_candidate": 6.595,
+        "tests/test_automatic_payouts.py::test_w1p_invalid_identity_alerts_progress_past_already_alerted_intents": 5.124,
+        "tests/test_automatic_payouts.py::test_w1p_paid_manual_correction_uses_trip_weeks_and_respects_ceiling": 17.324,
+        "tests/test_automatic_payouts.py::test_w1p_reconciliation_excludes_another_days_submitted_line": 4.651,
+        "tests/test_automatic_payouts.py::test_w1p_run_audit_stored_subject_is_actor_only": 4.139,
+        "tests/test_automatic_payouts.py::test_w1p_sends_exact_earnings_without_fee_setup": 4.864,
+        "tests/test_automatic_payouts.py::test_w1p_unknown_cash_allocation_keeps_later_earning_manual": 21.56,
+        "tests/test_automatic_payouts.py::test_worker_job_scans_then_runs_with_the_context_adapter": 4.373
+      },
+      "seconds": 372.444,
+      "test_count": 84
     },
     "tests/test_backup_retention.py": {
-      "seconds": 0.039,
+      "seconds": 0.045,
       "test_count": 2
     },
     "tests/test_bank_capture.py": {
-      "seconds": 0.131,
+      "seconds": 0.127,
       "test_count": 23
     },
     "tests/test_billing_api.py": {
-      "seconds": 18.941,
-      "test_count": 9
+      "seconds": 18.574,
+      "test_count": 10
     },
     "tests/test_billing_concurrency.py": {
-      "seconds": 8.713000000000001,
+      "seconds": 7.117,
       "test_count": 3
     },
     "tests/test_billing_corrections.py": {
-      "seconds": 36.77,
+      "seconds": 25.746,
       "test_count": 15
     },
     "tests/test_budget_enforcement.py": {
-      "seconds": 4.746,
-      "test_count": 10
+      "seconds": 28.554,
+      "test_count": 29
     },
     "tests/test_budget_enforcement_w2_01e.py": {
-      "seconds": 6.568,
+      "seconds": 5.603,
       "test_count": 3
     },
     "tests/test_business_health.py": {
-      "seconds": 52.814,
-      "test_count": 27
+      "seconds": 31.26,
+      "test_count": 33
     },
     "tests/test_campaign_assignments.py": {
-      "seconds": 231.82900000000004,
-      "test_count": 50
+      "functions": {
+        "tests/test_campaign_assignments.py::test_accept_rejects_cancelled_completed_and_expired_campaigns": 5.509,
+        "tests/test_campaign_assignments.py::test_admin_activation_checks_campaign_and_driver_gates": 10.792,
+        "tests/test_campaign_assignments.py::test_admin_activation_commits_one_immutable_snapshot_and_replay_converges": 4.445,
+        "tests/test_campaign_assignments.py::test_admin_activation_owns_final_transition": 5.247,
+        "tests/test_campaign_assignments.py::test_admin_activation_rejects_each_built_and_unavailable_gate": 24.913,
+        "tests/test_campaign_assignments.py::test_admin_activation_then_driver_trip_uses_real_synthetic_authorities": 8.554,
+        "tests/test_campaign_assignments.py::test_admin_assignment_creation_validates_eligibility_and_duplicates": 14.263,
+        "tests/test_campaign_assignments.py::test_admin_assignment_removal_requires_a_reason": 3.822,
+        "tests/test_campaign_assignments.py::test_admin_can_create_list_read_and_cancel_assignment_with_events_and_audit": 5.281,
+        "tests/test_campaign_assignments.py::test_admin_can_list_ranked_car_recommendations": 3.524,
+        "tests/test_campaign_assignments.py::test_admin_cancel_due_offer_commits_expiry_before_conflict": 3.595,
+        "tests/test_campaign_assignments.py::test_assignment_endpoints_enforce_rbac_and_driver_ownership": 5.531,
+        "tests/test_campaign_assignments.py::test_assignment_rejects_each_stale_recommendation_fact": 15.761,
+        "tests/test_campaign_assignments.py::test_assignment_rejects_stale_recommendation_but_manual_payload_stays_compatible": 4.741,
+        "tests/test_campaign_assignments.py::test_concurrent_accept_decline_has_one_terminal_decision_postgres": 2.815,
+        "tests/test_campaign_assignments.py::test_direct_assignment_services_require_active_admin_before_mutation": 14.456,
+        "tests/test_campaign_assignments.py::test_direct_cancel_service_materializes_expiry_for_targeted_transaction_commit": 3.849,
+        "tests/test_campaign_assignments.py::test_direct_driver_decisions_reject_opposite_state_and_expire_due_offer": 3.853,
+        "tests/test_campaign_assignments.py::test_driver_cannot_accept_activate_or_deactivate_another_drivers_assignment": 4.133,
+        "tests/test_campaign_assignments.py::test_driver_deactivation_is_audited_atomically": 3.697,
+        "tests/test_campaign_assignments.py::test_driver_decides_offer_and_admin_activation_is_fail_closed": 5.622,
+        "tests/test_campaign_assignments.py::test_driver_decision_clock_crossing_commits_new_expiry_before_conflict": 7.39,
+        "tests/test_campaign_assignments.py::test_driver_decline_is_idempotent_and_opposite_accept_conflicts": 4.859,
+        "tests/test_campaign_assignments.py::test_driver_list_has_one_route_sweep_and_never_exposes_unmaterialized_due_offer": 4.293,
+        "tests/test_campaign_assignments.py::test_driver_list_service_is_a_pure_db_time_read": 3.616,
+        "tests/test_campaign_assignments.py::test_due_offer_expiry_precedes_campaign_expiry_validation": 4.354,
+        "tests/test_campaign_assignments.py::test_duplicate_expiry_sweeps_have_one_terminal_event_postgres": 2.682,
+        "tests/test_campaign_assignments.py::test_expiry_sweep_isolates_an_offer_that_fails": 9.027,
+        "tests/test_campaign_assignments.py::test_expiry_sweep_releases_each_campaign_lock_at_its_own_commit": 4.437,
+        "tests/test_campaign_assignments.py::test_generic_post_mutation_conflict_is_not_committed": 3.458,
+        "tests/test_campaign_assignments.py::test_offer_creation_fails_closed_after_creative_archive_pg_lock": 2.476,
+        "tests/test_campaign_assignments.py::test_offer_creation_observes_campaign_or_zone_edit_after_pg_lock": 5.209,
+        "tests/test_campaign_assignments.py::test_offer_creation_rejects_unreviewed_draft_creative": 3.256,
+        "tests/test_campaign_assignments.py::test_offer_expiry_materializes_before_post_expiry_decision": 3.815,
+        "tests/test_campaign_assignments.py::test_operations_withdraws_an_offer_not_yet_accepted": 7.353,
+        "tests/test_campaign_assignments.py::test_postgres_due_accept_decline_cancel_and_sweep_converge_to_one_expiry": 3.217,
+        "tests/test_campaign_assignments.py::test_postgres_list_uses_wall_clock_after_transaction_start": 2.708,
+        "tests/test_campaign_assignments.py::test_recommendations_exclude_ineligible_and_already_assigned_candidates": 5.259,
+        "tests/test_campaign_assignments.py::test_recommendations_rank_current_car_candidates_and_enforce_rbac": 6.086
+      },
+      "seconds": 237.897,
+      "test_count": 53
     },
     "tests/test_campaign_cancellations.py": {
-      "seconds": 25.891000000000002,
+      "seconds": 24.531,
       "test_count": 7
     },
     "tests/test_campaign_changes.py": {
-      "seconds": 32.437,
-      "test_count": 12
+      "seconds": 29.446,
+      "test_count": 13
     },
     "tests/test_campaign_creatives.py": {
-      "seconds": 23.9,
+      "seconds": 18.523,
       "test_count": 7
     },
     "tests/test_campaign_engagement.py": {
-      "seconds": 0.065,
+      "seconds": 0.084,
       "test_count": 18
     },
     "tests/test_campaign_enquiries.py": {
-      "seconds": 14.120000000000001,
+      "seconds": 18.758,
       "test_count": 29
     },
     "tests/test_campaign_ingestion_locks.py": {
-      "seconds": 12.274999999999999,
+      "seconds": 11.499,
       "test_count": 4
     },
     "tests/test_campaign_live_positions.py": {
-      "seconds": 133.35800000000003,
+      "functions": {
+        "tests/test_campaign_live_positions.py::test_accurate_departure_unhides_only_after_the_display_delay": 3.804,
+        "tests/test_campaign_live_positions.py::test_audit_commit_failure_does_not_release_positions": 3.326,
+        "tests/test_campaign_live_positions.py::test_bucket_polls_do_not_add_trail_points_and_coordinates_are_coarse": 3.331,
+        "tests/test_campaign_live_positions.py::test_campaign_pause_before_position_query_is_respected": 3.083,
+        "tests/test_campaign_live_positions.py::test_current_reports_and_recent_backfill_do_not_hide_eligible_delayed_point": 3.178,
+        "tests/test_campaign_live_positions.py::test_ended_trip_stopped_point_is_hidden": 2.839,
+        "tests/test_campaign_live_positions.py::test_equal_recorded_timestamp_uses_received_then_internal_id": 3.405,
+        "tests/test_campaign_live_positions.py::test_fresh_or_late_received_movement_does_not_unhide_a_long_park": 9.671,
+        "tests/test_campaign_live_positions.py::test_inaccurate_outlier_does_not_unhide_a_long_park": 11.295,
+        "tests/test_campaign_live_positions.py::test_inactive_membership_or_company_cannot_read": 5.783,
+        "tests/test_campaign_live_positions.py::test_jitter_within_stationary_radius_does_not_unhide_a_long_park": 3.59,
+        "tests/test_campaign_live_positions.py::test_latest_delayed_point_is_selected_before_area": 2.854,
+        "tests/test_campaign_live_positions.py::test_long_park_is_hidden_despite_continued_stationary_uploads": 3.081,
+        "tests/test_campaign_live_positions.py::test_newer_excluded_point_does_not_resurrect_an_older_position": 3.196,
+        "tests/test_campaign_live_positions.py::test_only_current_active_work_is_visible": 13.091,
+        "tests/test_campaign_live_positions.py::test_other_tenant_and_other_roles_never_receive_positions": 3.146,
+        "tests/test_campaign_live_positions.py::test_recorded_received_and_stale_boundaries": 14.876,
+        "tests/test_campaign_live_positions.py::test_single_car_is_delayed_in_area_and_identity_free": 3.008,
+        "tests/test_campaign_live_positions.py::test_stationary_timeout_is_measured_from_the_delay_cutoff": 9.519,
+        "tests/test_campaign_live_positions.py::test_stopped_or_speedless_live_car_still_shows": 6.03
+      },
+      "seconds": 112.107,
       "test_count": 36
     },
     "tests/test_campaign_managed_creatives.py": {
-      "seconds": 21.942999999999998,
+      "seconds": 14.79,
       "test_count": 6
     },
     "tests/test_campaign_managed_creatives_local_integration.py": {
-      "seconds": 3.572,
+      "seconds": 3.204,
       "test_count": 1
     },
     "tests/test_campaign_qr_links.py": {
-      "seconds": 58.238,
-      "test_count": 14
-    },
-    "tests/test_campaign_resume.py": {
-      "seconds": 39.440000000000005,
-      "test_count": 11
+      "seconds": 48.345,
+      "test_count": 16
     },
     "tests/test_campaign_zones.py": {
-      "seconds": 42.65800000000001,
+      "seconds": 38.79,
       "test_count": 14
     },
     "tests/test_campaigns.py": {
-      "seconds": 77.19200000000001,
+      "functions": {
+        "tests/test_campaigns.py::test_admin_can_list_and_read_campaigns_across_organizations": 2.866,
+        "tests/test_campaigns.py::test_advertiser_campaign_list_read_and_update_are_tenant_scoped": 2.824,
+        "tests/test_campaigns.py::test_advertiser_manager_can_create_campaign": 1.817,
+        "tests/test_campaigns.py::test_advertiser_owner_can_create_campaign_with_inferred_org_and_audit": 1.668,
+        "tests/test_campaigns.py::test_campaign_create_request_replay_converges_without_duplicate_or_rounding": 2.202,
+        "tests/test_campaigns.py::test_campaign_create_validation_rejects_invalid_inputs": 2.436,
+        "tests/test_campaigns.py::test_campaign_creation_and_generic_lifecycle_transitions_are_rejected": 2.117,
+        "tests/test_campaigns.py::test_campaign_patch_validation_rejects_invalid_combined_state": 2.238,
+        "tests/test_campaigns.py::test_campaign_review_lifecycle_binds_immutable_submission_history_and_audits": 4.545,
+        "tests/test_campaigns.py::test_campaign_review_postgres_race_has_one_decision_and_one_conflict": 1.782,
+        "tests/test_campaigns.py::test_campaign_review_service_requires_active_admin_before_campaign_read": 2.245,
+        "tests/test_campaigns.py::test_generic_campaign_status_patch_is_a_noop_only_for_same_status": 17.789,
+        "tests/test_campaigns.py::test_inactive_advertiser_and_missing_membership_cannot_write_campaigns": 2.617,
+        "tests/test_campaigns.py::test_incomplete_campaign_cannot_be_submitted_for_review": 12.908,
+        "tests/test_campaigns.py::test_non_advertisers_and_unauthenticated_are_rejected_from_advertiser_campaigns": 2.307
+      },
+      "seconds": 62.361,
       "test_count": 32
     },
+    "tests/test_cancelled_job_reservation.py": {
+      "seconds": 14.989,
+      "test_count": 3
+    },
     "tests/test_changed_coverage_policy.py": {
-      "seconds": 13.01399999999999,
-      "test_count": 96
+      "seconds": 19.573,
+      "test_count": 103
     },
     "tests/test_ci_integration_authority_r02.py": {
-      "seconds": 18.678000000000026,
-      "test_count": 36
+      "seconds": 21.952,
+      "test_count": 47
+    },
+    "tests/test_ci_reuse.py": {
+      "seconds": 2.17,
+      "test_count": 56
     },
     "tests/test_ci_runtime_dependencies.py": {
-      "seconds": 0.01,
+      "seconds": 0.013,
       "test_count": 4
     },
     "tests/test_clamav_adapter.py": {
-      "seconds": 0.004,
+      "seconds": 0.007,
       "test_count": 2
     },
     "tests/test_commercial_terms.py": {
-      "seconds": 25.339,
+      "seconds": 15.561,
       "test_count": 10
     },
     "tests/test_company_profiles.py": {
-      "seconds": 9.42,
+      "seconds": 5.665,
       "test_count": 5
     },
+    "tests/test_company_record.py": {
+      "seconds": 3.395,
+      "test_count": 1
+    },
     "tests/test_complaints.py": {
-      "seconds": 156.599,
+      "functions": {
+        "tests/test_complaints.py::test_advertiser_scope_member_team_and_foreign_campaign": 6.18,
+        "tests/test_complaints.py::test_blank_or_nul_message_is_rejected_by_the_schema": 10.841,
+        "tests/test_complaints.py::test_driver_invalid_requests_are_422": 14.101,
+        "tests/test_complaints.py::test_driver_own_payout_and_campaign_references": 5.466,
+        "tests/test_complaints.py::test_driver_raises_with_own_trip_and_staff_are_told": 5.592,
+        "tests/test_complaints.py::test_driver_reply_is_in_app_only_and_follow_up_notifies_staff": 5.589,
+        "tests/test_complaints.py::test_driver_without_profile_is_404": 5.021,
+        "tests/test_complaints.py::test_email_preference_off_keeps_in_app_only": 5.788,
+        "tests/test_complaints.py::test_feed_renders_complaint_notices_in_plain_words": 5.449,
+        "tests/test_complaints.py::test_foreign_and_unknown_complaints_look_identical": 5.936,
+        "tests/test_complaints.py::test_foreign_or_unknown_driver_reference_is_404_and_writes_nothing": 24.678,
+        "tests/test_complaints.py::test_message_limit_and_follow_up_replay": 6.149,
+        "tests/test_complaints.py::test_message_text_never_reaches_audit_or_notification_payloads": 5.4,
+        "tests/test_complaints.py::test_messages_are_append_only": 4.576,
+        "tests/test_complaints.py::test_revoked_membership_loses_access": 5.543,
+        "tests/test_complaints.py::test_staff_reply_resolve_follow_up_and_notifications": 5.948,
+        "tests/test_complaints.py::test_staff_status_update_noop_and_audit": 5.972,
+        "tests/test_complaints.py::test_suspended_advertiser_user_is_denied": 4.378,
+        "tests/test_complaints.py::test_unknown_complaint_ids_are_404_everywhere": 5.347
+      },
+      "seconds": 137.955,
       "test_count": 26
     },
     "tests/test_complaints_service.py": {
-      "seconds": 26.009,
-      "test_count": 7
+      "seconds": 31.56,
+      "test_count": 8
+    },
+    "tests/test_complaints_with_operations.py": {
+      "seconds": 32.346,
+      "test_count": 5
     },
     "tests/test_config.py": {
-      "seconds": 1.0260000000000005,
-      "test_count": 91
+      "seconds": 1.41,
+      "test_count": 94
     },
     "tests/test_contacts_and_recovery.py": {
-      "seconds": 68.61000000000001,
-      "test_count": 30
+      "seconds": 56.937,
+      "test_count": 33
     },
     "tests/test_corrected_reports.py": {
-      "seconds": 18.080000000000002,
+      "seconds": 16.778,
       "test_count": 8
     },
     "tests/test_create_staff.py": {
-      "seconds": 4.484,
+      "seconds": 2.671,
       "test_count": 3
     },
     "tests/test_creative_reviews.py": {
-      "seconds": 16.453000000000003,
+      "seconds": 16.695,
       "test_count": 4
     },
     "tests/test_crypto_envelope.py": {
-      "seconds": 0.023000000000000007,
+      "seconds": 0.028,
       "test_count": 19
     },
     "tests/test_data_lifecycle_jobs.py": {
-      "seconds": 102.94999999999999,
+      "functions": {
+        "tests/test_data_lifecycle_jobs.py::test_authorized_expired_pending_detach_is_finalized_and_completed": 8.17,
+        "tests/test_data_lifecycle_jobs.py::test_calendar_retention_clamps_short_months": 0.008,
+        "tests/test_data_lifecycle_jobs.py::test_concurrent_premake_waits_and_refreshes_coverage": 4.777,
+        "tests/test_data_lifecycle_jobs.py::test_coverage_alarm_captures_and_raises": 4.543,
+        "tests/test_data_lifecycle_jobs.py::test_detached_recovery_preserves_reconstructed_bounds_in_drop_receipt": 5.704,
+        "tests/test_data_lifecycle_jobs.py::test_detached_recovery_refuses_unproven_or_currently_retained_bounds": 19.152,
+        "tests/test_data_lifecycle_jobs.py::test_drop_refused_when_dropped_evidence_conflicts": 4.594,
+        "tests/test_data_lifecycle_jobs.py::test_health_partitions_endpoint_reports_coverage": 6.488,
+        "tests/test_data_lifecycle_jobs.py::test_health_partitions_without_database_is_not_configured": 1.489,
+        "tests/test_data_lifecycle_jobs.py::test_non_expired_pending_detach_is_refused_and_left_untouched": 7.95,
+        "tests/test_data_lifecycle_jobs.py::test_nonmatching_pending_detach_evidence_is_refused": 20.959,
+        "tests/test_data_lifecycle_jobs.py::test_premake_is_idempotent_and_coverage_based": 3.336,
+        "tests/test_data_lifecycle_jobs.py::test_retention_is_a_noop_while_lock_is_held": 3.337,
+        "tests/test_data_lifecycle_jobs.py::test_retention_purges_expired_partitions_with_evidence": 6.321,
+        "tests/test_data_lifecycle_jobs.py::test_unclaimed_pending_detach_is_refused_and_left_untouched": 6.858
+      },
+      "seconds": 103.686,
       "test_count": 26
     },
     "tests/test_database_baseline.py": {
-      "seconds": 53.128,
+      "functions": {
+        "tests/test_database_baseline.py::test_automatic_payout_bootstrap_identity_and_guards": 4.421,
+        "tests/test_database_baseline.py::test_canonical_alembic_check_detects_visible_schema_drift": 25.972,
+        "tests/test_database_baseline.py::test_canonical_alembic_check_is_empty_at_exact_head": 5.712,
+        "tests/test_database_baseline.py::test_data_purge_audit_is_database_immutable_and_appendable": 3.076,
+        "tests/test_database_baseline.py::test_exact_head_catalog_matches_pk_unique_check_and_geometry_metadata": 36.593
+      },
+      "seconds": 75.774,
       "test_count": 5
     },
     "tests/test_deploy_templates.py": {
-      "seconds": 1.7359999999999995,
-      "test_count": 22
+      "seconds": 2.214,
+      "test_count": 23
     },
     "tests/test_deployed_security_boundary.py": {
-      "seconds": 0.013,
-      "test_count": 5
+      "seconds": 0.042,
+      "test_count": 9
     },
     "tests/test_development_preview.py": {
-      "seconds": 19.278000000000002,
+      "seconds": 24.518,
       "test_count": 2
     },
     "tests/test_disbursement_worker.py": {
-      "seconds": 140.654,
-      "test_count": 8
+      "functions": {
+        "tests/test_disbursement_worker.py::test_accepted_without_receipt_enters_query_only_and_unknown_never_resubmits": 3.557,
+        "tests/test_disbursement_worker.py::test_committed_intent_is_processed_once_and_resolved_line_never_replays": 2.737,
+        "tests/test_disbursement_worker.py::test_failed_oldest_prefix_does_not_starve_later_authorized_work": 77.192,
+        "tests/test_disbursement_worker.py::test_partial_batch_progress_is_per_line_and_duplicate_reference_never_replays": 3.663,
+        "tests/test_disbursement_worker.py::test_refusal_after_a_lost_submit_that_landed_resolves_and_never_voids": 3.329,
+        "tests/test_disbursement_worker.py::test_refused_payment_ends_after_the_provider_says_it_does_not_exist": 3.336,
+        "tests/test_disbursement_worker.py::test_unknown_intents_rotate_so_later_pending_lines_are_not_starved": 45.189
+      },
+      "seconds": 139.003,
+      "test_count": 10
     },
     "tests/test_disclosure_composition.py": {
-      "seconds": 5.132,
+      "seconds": 4.217,
       "test_count": 3
     },
     "tests/test_disclosure_control.py": {
-      "seconds": 51.611000000000004,
+      "seconds": 39.828,
       "test_count": 26
     },
+    "tests/test_dispute_held_amount.py": {
+      "seconds": 3.209,
+      "test_count": 1
+    },
     "tests/test_document_review_outcomes.py": {
-      "seconds": 0.008,
+      "seconds": 0.01,
       "test_count": 7
     },
     "tests/test_driver_account_setup.py": {
-      "seconds": 76.694,
-      "test_count": 11
+      "functions": {
+        "tests/test_driver_account_setup.py::test_approval_without_email_sends_no_link_and_staff_send_it_later": 6.041,
+        "tests/test_driver_account_setup.py::test_concurrent_identical_setup_initiation_converges": 5.693,
+        "tests/test_driver_account_setup.py::test_concurrent_setup_completion_has_one_winner": 6.405,
+        "tests/test_driver_account_setup.py::test_driver_account_setup_supersedes_replays_and_activates_atomically": 6.78,
+        "tests/test_driver_account_setup.py::test_driver_password_reset_requires_active_status_and_revokes_old_session": 1.633,
+        "tests/test_driver_account_setup.py::test_manual_resend_cannot_preclaim_another_applications_automatic_link": 8.867,
+        "tests/test_driver_account_setup.py::test_setup_and_exact_review_retry_share_user_first_order": 23.325,
+        "tests/test_driver_account_setup.py::test_setup_denies_nonapproved_and_expired_authority": 5.602,
+        "tests/test_driver_account_setup.py::test_setup_hides_missing_application_but_preserves_real_ineligible_conflict": 5.132,
+        "tests/test_driver_account_setup.py::test_setup_rechecks_active_admin_before_reading_application": 4.834
+      },
+      "seconds": 74.313,
+      "test_count": 13
     },
     "tests/test_driver_agreement.py": {
-      "seconds": 14.15,
+      "seconds": 14.206,
       "test_count": 10
     },
     "tests/test_driver_agreement_retirement.py": {
-      "seconds": 5.765,
+      "seconds": 5.903,
       "test_count": 2
     },
     "tests/test_driver_applications.py": {
-      "seconds": 29.140000000000004,
+      "seconds": 18.783,
       "test_count": 16
     },
     "tests/test_driver_earnings_days.py": {
-      "seconds": 13.043000000000001,
+      "seconds": 11.203,
       "test_count": 28
     },
     "tests/test_driver_earnings_presentation.py": {
-      "seconds": 0.057,
-      "test_count": 15
+      "seconds": 0.083,
+      "test_count": 18
     },
     "tests/test_driver_onboarding_query_plans.py": {
-      "seconds": 3.739,
+      "seconds": 4.097,
       "test_count": 1
     },
     "tests/test_driver_person_payee_onboarding.py": {
-      "seconds": 29.461999999999996,
+      "seconds": 36.397,
       "test_count": 12
     },
     "tests/test_driver_person_payee_review_corrections.py": {
-      "seconds": 56.361000000000004,
+      "seconds": 55.099,
       "test_count": 14
     },
     "tests/test_driver_profiles.py": {
-      "seconds": 33.50900000000001,
-      "test_count": 12
+      "seconds": 21.967,
+      "test_count": 9
     },
     "tests/test_driver_vehicle_approval.py": {
-      "seconds": 103.246,
-      "test_count": 21
+      "functions": {
+        "tests/test_driver_vehicle_approval.py::test_applicant_car_list_shows_only_their_own_cars_by_plate": 2.764,
+        "tests/test_driver_vehicle_approval.py::test_complete_approval_terminalizes_application_and_revokes_access": 12.379,
+        "tests/test_driver_vehicle_approval.py::test_expired_onboarding_code_can_be_reissued_after_details_approval": 6.012,
+        "tests/test_driver_vehicle_approval.py::test_missing_vehicle_object_cannot_create_qualifying_read_or_approval": 3.569,
+        "tests/test_driver_vehicle_approval.py::test_only_cars_from_2010_are_submitted_and_approved": 8.182,
+        "tests/test_driver_vehicle_approval.py::test_postgres_car_restore_cannot_overwrite_a_concurrent_driver_suspension": 6.786,
+        "tests/test_driver_vehicle_approval.py::test_postgres_concurrent_applicant_plate_conflict_preserves_outer_write": 2.675,
+        "tests/test_driver_vehicle_approval.py::test_postgres_concurrent_identical_vehicle_decisions_converge_after_lock": 5.208,
+        "tests/test_driver_vehicle_approval.py::test_postgres_nin_rewrap_and_trip_share_eligibility_before_profile_order": 6.164,
+        "tests/test_driver_vehicle_approval.py::test_postgres_restore_completing_an_application_locks_logins_first_and_sends_setup": 6.486,
+        "tests/test_driver_vehicle_approval.py::test_postgres_terminal_application_fences_revision_while_expiry_serializes": 6.147,
+        "tests/test_driver_vehicle_approval.py::test_rejected_vehicle_can_resubmit_as_a_new_immutable_revision": 5.237,
+        "tests/test_driver_vehicle_approval.py::test_staff_car_view_prefers_a_car_awaiting_review": 3.943,
+        "tests/test_driver_vehicle_approval.py::test_staff_restore_a_suspended_or_retired_car_by_the_eligibility_rule": 13.0,
+        "tests/test_driver_vehicle_approval.py::test_terminal_application_blocks_material_vehicle_revision_without_rewriting_history": 5.953,
+        "tests/test_driver_vehicle_approval.py::test_vehicle_approval_denies_cross_owner_and_self_approval": 4.512,
+        "tests/test_driver_vehicle_approval.py::test_vehicle_approval_fails_closed_for_unsafe_and_unread_evidence": 7.119,
+        "tests/test_driver_vehicle_approval.py::test_vehicle_approval_rejects_reads_with_wrong_entity_type": 8.304,
+        "tests/test_driver_vehicle_approval.py::test_vehicle_eligibility_opens_and_expiry_closes_assignment_and_trip": 7.753,
+        "tests/test_driver_vehicle_approval.py::test_vehicle_expiry_worker_appends_history_and_closes_eligibility": 17.907,
+        "tests/test_driver_vehicle_approval.py::test_vehicle_review_valid_until_needs_a_timezone": 0.001,
+        "tests/test_driver_vehicle_approval.py::test_vehicle_submission_and_decision_exact_retries_converge_changed_retries_conflict": 4.204
+      },
+      "seconds": 144.308,
+      "test_count": 27
     },
     "tests/test_earnings_release_jobs.py": {
-      "seconds": 0.002,
+      "seconds": 0.007,
       "test_count": 1
     },
     "tests/test_email_availability.py": {
-      "seconds": 21.631,
+      "seconds": 18.39,
       "test_count": 8
     },
     "tests/test_email_delivery.py": {
-      "seconds": 26.73899999999998,
-      "test_count": 41
+      "seconds": 18.334,
+      "test_count": 40
     },
     "tests/test_errors.py": {
-      "seconds": 52.17199999999998,
-      "test_count": 34
+      "seconds": 57.681,
+      "test_count": 36
     },
     "tests/test_evidence_verification.py": {
-      "seconds": 7.6129999999999995,
+      "seconds": 7.079,
       "test_count": 2
     },
     "tests/test_exclusivity_conflicts.py": {
-      "seconds": 66.88199999999999,
-      "test_count": 17
+      "seconds": 59.773,
+      "test_count": 18
     },
     "tests/test_exposure_scores.py": {
       "seconds": 0.005,
       "test_count": 3
     },
     "tests/test_file_kyc_lifecycle.py": {
-      "seconds": 24.204,
-      "test_count": 11
+      "seconds": 36.628,
+      "test_count": 16
     },
     "tests/test_file_scanning.py": {
-      "seconds": 32.034,
-      "test_count": 12
+      "seconds": 39.851,
+      "test_count": 14
+    },
+    "tests/test_finance_reads.py": {
+      "seconds": 11.917,
+      "test_count": 4
     },
     "tests/test_financial_authority.py": {
-      "seconds": 30.807000000000002,
-      "test_count": 18
+      "seconds": 31.601,
+      "test_count": 23
     },
     "tests/test_fraud_assessments.py": {
-      "seconds": 14.080000000000002,
+      "seconds": 14.262,
       "test_count": 6
     },
     "tests/test_fraud_disputes.py": {
-      "seconds": 30.697000000000003,
-      "test_count": 8
+      "seconds": 43.668,
+      "test_count": 10
     },
     "tests/test_fraud_holds.py": {
-      "seconds": 20.763,
+      "seconds": 18.088,
       "test_count": 7
     },
     "tests/test_fraud_reviews_api.py": {
-      "seconds": 16.244,
+      "seconds": 15.323,
       "test_count": 4
     },
+    "tests/test_funding_applies_changes.py": {
+      "seconds": 15.091,
+      "test_count": 5
+    },
     "tests/test_health.py": {
-      "seconds": 7.954000000000001,
+      "seconds": 9.125,
       "test_count": 5
     },
     "tests/test_heatmaps.py": {
-      "seconds": 26.402,
+      "seconds": 27.029,
       "test_count": 10
+    },
+    "tests/test_import_direction.py": {
+      "seconds": 3.474,
+      "test_count": 9
     },
     "tests/test_impression_estimates.py": {
-      "seconds": 45.772000000000006,
-      "test_count": 12
+      "seconds": 44.7,
+      "test_count": 16
     },
     "tests/test_installation_evidence.py": {
-      "seconds": 42.215,
-      "test_count": 10
+      "seconds": 54.056,
+      "test_count": 11
     },
     "tests/test_integrity.py": {
-      "seconds": 10.49,
-      "test_count": 33
+      "seconds": 10.241,
+      "test_count": 40
     },
     "tests/test_invoices.py": {
-      "seconds": 17.080000000000002,
+      "seconds": 15.264,
       "test_count": 10
     },
+    "tests/test_isolated_schema.py": {
+      "seconds": 1.985,
+      "test_count": 1
+    },
     "tests/test_kyc.py": {
-      "seconds": 20.413,
+      "seconds": 20.304,
       "test_count": 9
     },
     "tests/test_kyc_local_integration.py": {
-      "seconds": 3.895,
-      "test_count": 1
+      "seconds": 28.825,
+      "test_count": 4
     },
     "tests/test_kyc_retention_authority.py": {
-      "seconds": 26.755000000000003,
-      "test_count": 5
+      "seconds": 34.863,
+      "test_count": 7
     },
     "tests/test_logout_r11.py": {
-      "seconds": 6.678,
+      "seconds": 5.538,
       "test_count": 4
     },
     "tests/test_manual_bank_transfers.py": {
-      "seconds": 5.884,
+      "seconds": 6.809,
       "test_count": 3
     },
     "tests/test_measurement_methodology.py": {
-      "seconds": 0.114,
+      "seconds": 0.115,
       "test_count": 3
     },
     "tests/test_measurement_runs.py": {
-      "seconds": 4.9760000000000035,
+      "seconds": 4.597,
       "test_count": 23
     },
     "tests/test_mny03a_earnings_release.py": {
-      "seconds": 76.40300000000002,
+      "seconds": 59.303,
       "test_count": 22
     },
     "tests/test_money_adapter_boundaries.py": {
-      "seconds": 0.012,
+      "seconds": 0.013,
       "test_count": 5
     },
     "tests/test_money_alert_context.py": {
-      "seconds": 8.249,
+      "seconds": 8.347,
       "test_count": 2
     },
     "tests/test_money_authority_boundaries.py": {
-      "seconds": 6.387999999999998,
-      "test_count": 65
+      "seconds": 3.883,
+      "test_count": 60
+    },
+    "tests/test_money_job_error_reporting.py": {
+      "seconds": 35.303,
+      "test_count": 74
     },
     "tests/test_mvp_hardening.py": {
-      "seconds": 23.708,
+      "seconds": 25.445,
       "test_count": 8
     },
     "tests/test_notification_feed.py": {
-      "seconds": 56.10099999999999,
-      "test_count": 28
+      "seconds": 42.517,
+      "test_count": 32
     },
     "tests/test_notifications.py": {
-      "seconds": 2.47,
+      "seconds": 2.34,
       "test_count": 1
     },
+    "tests/test_offer_eligibility.py": {
+      "seconds": 11.318,
+      "test_count": 2
+    },
     "tests/test_onboarding_approval_convergence.py": {
-      "seconds": 22.988,
+      "seconds": 22.297,
       "test_count": 4
     },
     "tests/test_openapi.py": {
-      "seconds": 27.666999999999998,
+      "seconds": 32.727,
       "test_count": 4
     },
     "tests/test_operator_queues.py": {
-      "seconds": 33.586,
+      "seconds": 27.95,
       "test_count": 8
     },
     "tests/test_operator_refusals.py": {
-      "seconds": 15.659,
+      "seconds": 12.171,
       "test_count": 8
     },
     "tests/test_organizations.py": {
-      "seconds": 20.436999999999998,
+      "seconds": 11.889,
       "test_count": 9
     },
+    "tests/test_pay_replay.py": {
+      "seconds": 22.864,
+      "test_count": 5
+    },
     "tests/test_payee_accounts.py": {
-      "seconds": 15.889,
+      "seconds": 12.83,
       "test_count": 10
     },
     "tests/test_payees_api.py": {
-      "seconds": 8.714,
+      "seconds": 6.539,
       "test_count": 3
     },
     "tests/test_payment_checkout.py": {
-      "seconds": 22.874000000000002,
-      "test_count": 9
+      "seconds": 37.806,
+      "test_count": 15
     },
     "tests/test_payment_checkout_failures.py": {
-      "seconds": 0.08800000000000004,
-      "test_count": 36
+      "seconds": 0.083,
+      "test_count": 39
     },
     "tests/test_payment_gateway.py": {
-      "seconds": 24.301000000000002,
-      "test_count": 10
+      "seconds": 27.45,
+      "test_count": 12
     },
     "tests/test_payout_batches.py": {
-      "seconds": 59.269,
+      "seconds": 51.845,
       "test_count": 19
     },
     "tests/test_payout_batches_api.py": {
-      "seconds": 5.071,
+      "seconds": 5.281,
       "test_count": 2
     },
-    "tests/test_payout_correction_adjacent_days.py": {
-      "seconds": 7.898000000000001,
+    "tests/test_payout_correction_eligibility.py": {
+      "seconds": 11.192,
       "test_count": 2
     },
     "tests/test_payout_corrections.py": {
-      "seconds": 71.99200000000002,
-      "test_count": 20
+      "functions": {
+        "tests/test_payout_corrections.py::test_a_new_trip_in_the_week_makes_the_preview_stale": 5.884,
+        "tests/test_payout_corrections.py::test_a_trip_whose_evidence_is_blocked_is_never_paid_by_a_correction": 4.313,
+        "tests/test_payout_corrections.py::test_a_trip_whose_own_pay_is_not_posted_yet_is_not_corrected": 3.913,
+        "tests/test_payout_corrections.py::test_a_voided_trip_is_owed_nothing": 3.381,
+        "tests/test_payout_corrections.py::test_a_week_with_two_weekly_amounts_is_refused": 4.811,
+        "tests/test_payout_corrections.py::test_concurrent_double_execute_has_exactly_one_money_effect": 3.822,
+        "tests/test_payout_corrections.py::test_corrected_hours_count_later_even_when_the_pay_did_not_change": 4.145,
+        "tests/test_payout_corrections.py::test_correction_endpoints_require_admin": 4.375,
+        "tests/test_payout_corrections.py::test_create_projects_value_complete_draft_and_matches_dry_run_endpoint": 5.426,
+        "tests/test_payout_corrections.py::test_disagreeing_currencies_are_refused": 4.233,
+        "tests/test_payout_corrections.py::test_each_week_of_a_trip_is_corrected_without_moving_the_other": 4.125,
+        "tests/test_payout_corrections.py::test_execution_is_atomic_when_a_late_failure_rolls_back": 4.116,
+        "tests/test_payout_corrections.py::test_input_drift_marks_order_stale_at_execute_with_no_money_effect": 6.776,
+        "tests/test_payout_corrections.py::test_manual_deduction_survives_correction": 14.577,
+        "tests/test_payout_corrections.py::test_money_moves_to_a_later_trip_on_another_campaign_once": 10.456,
+        "tests/test_payout_corrections.py::test_negative_delta_posts_reversal_without_debt_handling": 4.028,
+        "tests/test_payout_corrections.py::test_orders_for_two_weeks_of_one_trip_mend_it_once": 3.966,
+        "tests/test_payout_corrections.py::test_paid_trip_correction_inserts_available_reversal_without_terminal_rewrite": 3.487,
+        "tests/test_payout_corrections.py::test_positive_deltas_stay_pending_even_when_the_trip_is_available": 3.949,
+        "tests/test_payout_corrections.py::test_same_admin_approves_applies_and_replays_with_required_reason": 5.375,
+        "tests/test_payout_corrections.py::test_the_week_is_repriced_from_frozen_terms_only": 3.523,
+        "tests/test_payout_corrections.py::test_unresolved_binding_rejects_approved_execution_atomically": 3.388,
+        "tests/test_payout_corrections.py::test_unresolved_binding_rejects_correction_projection_without_writes": 3.73
+      },
+      "seconds": 115.799,
+      "test_count": 26
     },
     "tests/test_payout_eligibility.py": {
-      "seconds": 0.74,
+      "seconds": 0.956,
       "test_count": 23
     },
     "tests/test_payout_event_enqueue.py": {
-      "seconds": 0.008,
+      "seconds": 0.007,
       "test_count": 4
     },
     "tests/test_payout_operations_api.py": {
-      "seconds": 31.923,
-      "test_count": 8
+      "seconds": 13.597,
+      "test_count": 4
     },
     "tests/test_payout_ordering.py": {
-      "seconds": 21.729,
-      "test_count": 5
+      "seconds": 47.322,
+      "test_count": 9
     },
     "tests/test_payout_provider_event_validation.py": {
-      "seconds": 0.03800000000000001,
+      "seconds": 0.027,
       "test_count": 18
     },
     "tests/test_payout_readiness.py": {
-      "seconds": 11.106000000000002,
+      "seconds": 13.732,
       "test_count": 5
     },
     "tests/test_payout_reconciliation.py": {
-      "seconds": 19.063000000000002,
-      "test_count": 6
+      "seconds": 38.168,
+      "test_count": 11
     },
     "tests/test_payout_reconciliation_api.py": {
-      "seconds": 5.532,
+      "seconds": 5.573,
       "test_count": 1
     },
     "tests/test_payout_recoveries.py": {
-      "seconds": 45.71,
+      "seconds": 51.028,
       "test_count": 18
     },
     "tests/test_payout_replacement_review.py": {
-      "seconds": 27.596,
-      "test_count": 6
+      "seconds": 31.248,
+      "test_count": 8
+    },
+    "tests/test_payout_retry_api.py": {
+      "seconds": 21.508,
+      "test_count": 4
+    },
+    "tests/test_payout_review_fields.py": {
+      "seconds": 8.355,
+      "test_count": 2
     },
     "tests/test_payout_rule_revisions.py": {
-      "seconds": 4.913,
+      "seconds": 6.293,
       "test_count": 3
     },
     "tests/test_payout_selection.py": {
-      "seconds": 26.490000000000002,
-      "test_count": 10
+      "seconds": 43.863,
+      "test_count": 15
     },
     "tests/test_payouts.py": {
-      "seconds": 25.667,
+      "seconds": 26.109,
       "test_count": 5
     },
-    "tests/test_payouts_v4.py": {
-      "seconds": 51.666,
-      "test_count": 35
-    },
     "tests/test_paystack_adapters.py": {
-      "seconds": 0.30800000000000016,
-      "test_count": 79
+      "seconds": 0.518,
+      "test_count": 85
     },
     "tests/test_paystack_destination_resolver.py": {
-      "seconds": 0.008,
+      "seconds": 0.01,
       "test_count": 4
     },
     "tests/test_paystack_webhook_api.py": {
-      "seconds": 47.129999999999995,
+      "seconds": 39.873,
       "test_count": 19
     },
     "tests/test_pilot_gate_evaluator.py": {
-      "seconds": 2.454999999999999,
+      "seconds": 2.028,
       "test_count": 16
     },
     "tests/test_pkg03_pro_corrections.py": {
-      "seconds": 27.956999999999997,
-      "test_count": 11
+      "seconds": 14.023,
+      "test_count": 8
     },
     "tests/test_pkg03_reversal_serialization.py": {
-      "seconds": 10.938,
+      "seconds": 8.578,
       "test_count": 3
     },
     "tests/test_prepare_account_setup_application.py": {
-      "seconds": 0.029000000000000012,
+      "seconds": 0.032,
       "test_count": 14
     },
     "tests/test_preprod_operations.py": {
-      "seconds": 2.203,
-      "test_count": 33
+      "seconds": 7.993,
+      "test_count": 415
     },
     "tests/test_privacy_operating_model.py": {
-      "seconds": 0.003,
+      "seconds": 0.004,
       "test_count": 2
     },
+    "tests/test_project_feedback.py": {
+      "functions": {
+        "tests/test_project_feedback.py::test_anonymous_text_note_is_stored": 1.844,
+        "tests/test_project_feedback.py::test_body_parsing_fails_safely": 6.647,
+        "tests/test_project_feedback.py::test_csv_export_lists_every_note_with_neutralised_cells": 1.719,
+        "tests/test_project_feedback.py::test_decompression_bomb_is_refused_before_decoding": 2.108,
+        "tests/test_project_feedback.py::test_feature_off_answers_404_everywhere": 1.865,
+        "tests/test_project_feedback.py::test_feedback_limits_are_fixed_constants": 0.015,
+        "tests/test_project_feedback.py::test_forged_client_ip_from_an_untrusted_peer_is_ignored": 1.073,
+        "tests/test_project_feedback.py::test_honeypot_looks_like_success_and_stores_nothing": 1.482,
+        "tests/test_project_feedback.py::test_invalid_expired_and_password_change_sessions_are_stored_as_anonymous": 2.006,
+        "tests/test_project_feedback.py::test_invalid_or_spoofed_fields_are_refused_before_the_limiter": 28.423,
+        "tests/test_project_feedback.py::test_limiter_refusals_store_nothing": 3.155,
+        "tests/test_project_feedback.py::test_marked_screenshot_is_reencoded_without_metadata": 1.861,
+        "tests/test_project_feedback.py::test_migration_upgrades_matches_models_and_downgrades": 6.336,
+        "tests/test_project_feedback.py::test_non_images_and_mismatched_types_are_refused": 10.621,
+        "tests/test_project_feedback.py::test_oversize_and_tall_images_are_refused_by_the_decoder": 0.275,
+        "tests/test_project_feedback.py::test_page_path_keeps_a_same_site_path": 1.746,
+        "tests/test_project_feedback.py::test_png_and_webp_captures_are_accepted": 3.093,
+        "tests/test_project_feedback.py::test_real_redis_feedback_buckets_use_their_own_windows": 0.018,
+        "tests/test_project_feedback.py::test_relayed_client_ips_get_separate_buckets": 1.244,
+        "tests/test_project_feedback.py::test_review_item_shape_and_portal_labels": 1.987,
+        "tests/test_project_feedback.py::test_review_list_pages_newest_first_with_counts": 2.093,
+        "tests/test_project_feedback.py::test_review_routes_are_public_and_open_without_any_header": 1.736,
+        "tests/test_project_feedback.py::test_screenshot_endpoint_serves_stored_jpeg_without_caching": 2.458,
+        "tests/test_project_feedback.py::test_settings_refuse_production_and_have_no_review_password": 0.333,
+        "tests/test_project_feedback.py::test_signed_in_sender_comes_from_the_session": 1.79,
+        "tests/test_project_feedback.py::test_status_change_resolves_reopens_and_updates_counts": 2.339,
+        "tests/test_project_feedback.py::test_without_redis_submit_is_unavailable": 1.475
+      },
+      "seconds": 89.741,
+      "test_count": 60
+    },
     "tests/test_pytest_shard.py": {
-      "seconds": 2.535,
-      "test_count": 39
+      "seconds": 2.958,
+      "test_count": 43
+    },
+    "tests/test_quotes_after_approval.py": {
+      "seconds": 29.834,
+      "test_count": 14
     },
     "tests/test_r08_admin_authorization.py": {
-      "seconds": 4.228,
+      "seconds": 3.578,
       "test_count": 5
     },
     "tests/test_r08_admin_authorization_postgres.py": {
-      "seconds": 47.074999999999996,
-      "test_count": 4
+      "seconds": 54.567,
+      "test_count": 3
     },
     "tests/test_r18_money_authority_postgresql.py": {
-      "seconds": 7.358,
+      "seconds": 9.265,
       "test_count": 1
     },
     "tests/test_r20_disbursement_postgresql.py": {
-      "seconds": 29.686,
+      "seconds": 26.516,
       "test_count": 8
     },
     "tests/test_r21_final_authorization_postgresql.py": {
-      "seconds": 75.49099999999999,
-      "test_count": 21
+      "functions": {
+        "tests/test_r21_final_authorization_postgresql.py::test_a_line_voided_by_a_correction_does_not_strand_the_rest_of_the_run": 6.057,
+        "tests/test_r21_final_authorization_postgresql.py::test_any_final_authority_drift_blocks_before_adapter": 18.782,
+        "tests/test_r21_final_authorization_postgresql.py::test_clean_claim_persists_complete_final_authority": 2.952,
+        "tests/test_r21_final_authorization_postgresql.py::test_committed_hold_releases_a_never_sent_payment_without_provider_io": 3.142,
+        "tests/test_r21_final_authorization_postgresql.py::test_concurrent_assessment_drift_is_rechecked_after_trip_lock": 2.848,
+        "tests/test_r21_final_authorization_postgresql.py::test_expired_claim_queries_despite_hold_but_new_submit_rechecks_hold": 3.053,
+        "tests/test_r21_final_authorization_postgresql.py::test_inactive_admin_authority_cancels_never_sent_payments_before_adapter": 8.016,
+        "tests/test_r21_final_authorization_postgresql.py::test_lookup_after_lost_submission_survives_inactive_batch_authority": 8.997,
+        "tests/test_r21_final_authorization_postgresql.py::test_lookup_not_found_returns_to_pending_and_resubmission_stays_blocked": 2.952,
+        "tests/test_r21_final_authorization_postgresql.py::test_multi_trip_claim_takes_trip_locks_in_stable_order": 4.768,
+        "tests/test_r21_final_authorization_postgresql.py::test_one_stale_assessment_stops_that_payment_only": 4.524,
+        "tests/test_r21_final_authorization_postgresql.py::test_query_only_lookup_survives_inactive_batch_authority": 3.249,
+        "tests/test_r21_final_authorization_postgresql.py::test_run_cancels_when_its_preparer_or_approver_leaves_finance_before_sending": 5.668
+      },
+      "seconds": 75.01,
+      "test_count": 24
     },
     "tests/test_r22_conservation_postgresql.py": {
-      "seconds": 32.925,
+      "seconds": 35.602,
       "test_count": 9
     },
     "tests/test_r29_active_driver_postgresql.py": {
-      "seconds": 8.341999999999999,
+      "seconds": 6.92,
       "test_count": 4
     },
     "tests/test_r31_frozen_window_postgresql.py": {
-      "seconds": 12.956,
+      "seconds": 13.054,
       "test_count": 4
     },
     "tests/test_r32_driver_application_terminal_lifecycle.py": {
-      "seconds": 31.863,
+      "seconds": 26.082,
       "test_count": 12
     },
     "tests/test_r59_real_stack_contract.py": {
-      "seconds": 0.019000000000000003,
+      "seconds": 0.021,
       "test_count": 10
     },
     "tests/test_rate_limit.py": {
-      "seconds": 5.6240000000000006,
-      "test_count": 28
+      "seconds": 3.548,
+      "test_count": 30
     },
     "tests/test_readiness.py": {
-      "seconds": 1.8049999999999995,
+      "seconds": 1.268,
       "test_count": 16
     },
     "tests/test_receipt_allocations.py": {
-      "seconds": 13.261,
+      "seconds": 9.762,
       "test_count": 6
     },
     "tests/test_recovery_database_budgets.py": {
-      "seconds": 31.911,
+      "seconds": 19.71,
       "test_count": 12
     },
     "tests/test_recovery_diagnostics.py": {
-      "seconds": 3.2939999999999996,
+      "seconds": 4.807,
       "test_count": 17
     },
     "tests/test_recovery_diagnostics_real_server.py": {
-      "seconds": 3.486,
+      "seconds": 3.637,
       "test_count": 3
     },
     "tests/test_recovery_environment_smtp.py": {
-      "seconds": 37.20900000000002,
-      "test_count": 34
+      "seconds": 45.342,
+      "test_count": 47
     },
     "tests/test_recovery_readiness_authority.py": {
-      "seconds": 4.152999999999999,
+      "seconds": 4.818,
       "test_count": 60
     },
     "tests/test_recovery_smtp_tls.py": {
-      "seconds": 0.407,
+      "seconds": 0.3,
       "test_count": 4
     },
     "tests/test_recovery_workload_budgets.py": {
-      "seconds": 12.612,
+      "seconds": 12.196,
       "test_count": 3
     },
+    "tests/test_refund_before_funding.py": {
+      "seconds": 24.233,
+      "test_count": 10
+    },
     "tests/test_rel005_frontend_image.py": {
-      "seconds": 150.967,
+      "functions": {
+        "tests/test_rel005_frontend_image.py::test_configured_map_and_revision_survive_immutable_image_build": 110.682,
+        "tests/test_rel005_frontend_image.py::test_configured_release_inspection_rejects_missing_or_changed_expectations": 102.129,
+        "tests/test_rel005_frontend_image.py::test_runtime_map_environment_cannot_replace_compiled_map": 92.872
+      },
+      "seconds": 305.683,
       "test_count": 6
     },
+    "tests/test_repo_checks.py": {
+      "functions": {
+        "tests/test_repo_checks.py::test_advanced_pr_base_uses_merge_base": 0.05,
+        "tests/test_repo_checks.py::test_app_has_no_websocket_routes_or_event_streams": 93.462,
+        "tests/test_repo_checks.py::test_appending_rows_passes": 0.052,
+        "tests/test_repo_checks.py::test_broken_links_fail": 0.018,
+        "tests/test_repo_checks.py::test_broken_register_fails": 0.137,
+        "tests/test_repo_checks.py::test_budget_fails_over_limits": 0.013,
+        "tests/test_repo_checks.py::test_budget_passes_within_limits": 0.002,
+        "tests/test_repo_checks.py::test_decimal_string_responses_and_number_request_unions_pass": 0.001,
+        "tests/test_repo_checks.py::test_done_sha_on_unmerged_branch_fails": 0.034,
+        "tests/test_repo_checks.py::test_editing_existing_rows_fails": 0.103,
+        "tests/test_repo_checks.py::test_existing_request_named_in_title_or_branch_passes": 0.084,
+        "tests/test_repo_checks.py::test_good_links_pass": 0.012,
+        "tests/test_repo_checks.py::test_heading_slugs_follow_github": 0.003,
+        "tests/test_repo_checks.py::test_inline_response_number_money_fails": 0.001,
+        "tests/test_repo_checks.py::test_master_merge_push_compares_with_before": 0.059,
+        "tests/test_repo_checks.py::test_missing_base_fails_but_log_absent_at_valid_base_passes": 0.042,
+        "tests/test_repo_checks.py::test_money_total_outside_pagination_fails": 0.076,
+        "tests/test_repo_checks.py::test_moving_a_file_out_of_app_counts_as_a_product_change": 0.045,
+        "tests/test_repo_checks.py::test_numeric_response_money_fails": 0.007,
+        "tests/test_repo_checks.py::test_pagination_and_count_integers_pass": 0.002,
+        "tests/test_repo_checks.py::test_part2_edits_are_not_checked": 0.038,
+        "tests/test_repo_checks.py::test_product_change_without_request_fails": 0.039,
+        "tests/test_repo_checks.py::test_pull_request_base_is_the_merge_base_of_an_advanced_base": 0.086,
+        "tests/test_repo_checks.py::test_push_channel_routes_are_reported": 0.013,
+        "tests/test_repo_checks.py::test_record_history_is_exempt": 0.007,
+        "tests/test_repo_checks.py::test_referenced_response_integer_money_fails": 0.001,
+        "tests/test_repo_checks.py::test_register_change_or_docs_only_passes": 0.053,
+        "tests/test_repo_checks.py::test_repository_openapi_responses_pass": 0.068,
+        "tests/test_repo_checks.py::test_repository_snapshot_responses_pass": 0.06,
+        "tests/test_repo_checks.py::test_requests_main_exit_codes": 0.024,
+        "tests/test_repo_checks.py::test_ruff_bans_push_channel_imports": 0.155,
+        "tests/test_repo_checks.py::test_title_edit_is_read_from_environment": 0.044,
+        "tests/test_repo_checks.py::test_total_is_a_count_only_in_a_page_or_on_the_allowlist": 0.001,
+        "tests/test_repo_checks.py::test_unknown_request_id_fails": 0.159,
+        "tests/test_repo_checks.py::test_valid_register_passes": 0.036
+      },
+      "seconds": 94.986,
+      "test_count": 61
+    },
     "tests/test_report_issuances.py": {
-      "seconds": 11.158000000000001,
+      "seconds": 13.714,
       "test_count": 5
     },
     "tests/test_report_storage_local_integration.py": {
-      "seconds": 15.062,
+      "seconds": 16.962,
       "test_count": 7
     },
     "tests/test_req180_backend.py": {
-      "seconds": 11.799,
-      "test_count": 21
+      "seconds": 10.268,
+      "test_count": 23
     },
     "tests/test_req180_batch2_applicant_state.py": {
-      "seconds": 11.855,
-      "test_count": 3
+      "seconds": 30.313,
+      "test_count": 7
     },
     "tests/test_req180_batch2_artwork.py": {
-      "seconds": 126.38799999999998,
+      "functions": {
+        "tests/test_req180_batch2_artwork.py::test_driver_sees_only_frozen_artwork_for_live_job": 11.941,
+        "tests/test_req180_batch2_artwork.py::test_existing_file_download_callers_keep_their_configured_ttl": 2.648,
+        "tests/test_req180_batch2_artwork.py::test_frozen_authority_and_current_safety_fail_closed": 35.732,
+        "tests/test_req180_batch2_artwork.py::test_issuance_first_holds_authority_through_signing_and_commit": 6.215,
+        "tests/test_req180_batch2_artwork.py::test_offer_deadline_is_rechecked_after_storage_and_signing": 10.36,
+        "tests/test_req180_batch2_artwork.py::test_private_object_verification_precedes_signing": 17.921,
+        "tests/test_req180_batch2_artwork.py::test_role_and_exact_assignment_ownership_are_required": 4.913,
+        "tests/test_req180_batch2_artwork.py::test_suspended_or_rejected_driver_profile_never_signs": 7.301,
+        "tests/test_req180_batch2_artwork.py::test_terminal_or_inactive_jobs_never_sign": 13.828,
+        "tests/test_req180_batch2_artwork.py::test_writer_first_refreshes_preloaded_authority_and_denies_without_signing": 5.221
+      },
+      "seconds": 116.081,
       "test_count": 33
     },
     "tests/test_req180_batch2_budget.py": {
-      "seconds": 16.965,
+      "seconds": 14.972,
       "test_count": 7
     },
     "tests/test_req180_batch2_budget_used.py": {
-      "seconds": 17.528,
+      "seconds": 17.556,
       "test_count": 4
     },
     "tests/test_req180_batch2_cancellation_support.py": {
-      "seconds": 19.958000000000002,
+      "seconds": 22.21,
       "test_count": 3
     },
     "tests/test_req180_batch2_continuation.py": {
-      "seconds": 9.129,
+      "seconds": 6.809,
       "test_count": 4
     },
     "tests/test_req180_batch2_enquiries.py": {
-      "seconds": 3.487,
+      "seconds": 4.513,
       "test_count": 1
     },
     "tests/test_req180_batch2_reporting_flow.py": {
-      "seconds": 8.768,
+      "seconds": 8.125,
       "test_count": 1
     },
     "tests/test_req180_batch2_schema.py": {
-      "seconds": 5.53,
+      "seconds": 5.346,
       "test_count": 1
     },
     "tests/test_req180_batch2_staff_cancel.py": {
-      "seconds": 46.80200000000001,
+      "seconds": 53.724,
       "test_count": 10
     },
     "tests/test_req180_navigation.py": {
-      "seconds": 28.641999999999996,
-      "test_count": 8
+      "seconds": 36.85,
+      "test_count": 10
     },
     "tests/test_req180_review_notifications.py": {
-      "seconds": 55.06100000000001,
-      "test_count": 12
+      "seconds": 52.944,
+      "test_count": 9
     },
     "tests/test_req208_driver_messages.py": {
-      "seconds": 0.013,
+      "seconds": 0.009,
       "test_count": 1
     },
     "tests/test_req208_list_reads.py": {
-      "seconds": 5.869,
+      "seconds": 7.098,
       "test_count": 2
     },
     "tests/test_req210_pay_parity.py": {
-      "seconds": 89.809,
+      "functions": {
+        "tests/test_req210_pay_parity.py::test_seed_pay_and_ledger_match_reviewed_fixture": 176.695
+      },
+      "seconds": 176.695,
       "test_count": 1
     },
     "tests/test_req213_late_data.py": {
-      "seconds": 23.956,
-      "test_count": 5
+      "seconds": 22.773,
+      "test_count": 4
     },
     "tests/test_req213_manual_money.py": {
-      "seconds": 43.75,
-      "test_count": 19
+      "seconds": 41.855,
+      "test_count": 22
     },
     "tests/test_req213_replacement_cash.py": {
-      "seconds": 6.9510000000000005,
+      "seconds": 8.265,
       "test_count": 2
     },
     "tests/test_req213_shared_batch_locks.py": {
-      "seconds": 8.59,
+      "seconds": 8.282,
       "test_count": 1
     },
     "tests/test_req214_pilot_scope.py": {
-      "seconds": 6.487000000000003,
+      "seconds": 8.144,
       "test_count": 8
     },
     "tests/test_req215_artwork_lock.py": {
-      "seconds": 14.336000000000002,
+      "seconds": 13.036,
       "test_count": 4
     },
     "tests/test_req215_photo_activation.py": {
-      "seconds": 60.763,
+      "functions": {
+        "tests/test_req215_photo_activation.py::test_photo_approval_starts_only_fully_authorized_work": 62.126
+      },
+      "seconds": 62.126,
       "test_count": 10
     },
     "tests/test_req215_schema_simplification.py": {
-      "seconds": 6.497999999999999,
+      "seconds": 6.872,
       "test_count": 2
     },
     "tests/test_req216_email_queue.py": {
-      "seconds": 9.185,
+      "seconds": 6.484,
       "test_count": 4
     },
     "tests/test_req216_fixed_limits.py": {
-      "seconds": 0.4250000000000002,
+      "seconds": 0.486,
       "test_count": 47
     },
     "tests/test_req217_activation_concurrency.py": {
-      "seconds": 16.405,
+      "seconds": 18.114,
       "test_count": 2
     },
     "tests/test_req217_daily_series.py": {
@@ -793,295 +1318,696 @@
       "test_count": 3
     },
     "tests/test_req217_finished.py": {
-      "seconds": 6.3580000000000005,
+      "seconds": 4.91,
       "test_count": 2
     },
     "tests/test_req217_report_failures.py": {
-      "seconds": 43.655,
-      "test_count": 11
-    },
-    "tests/test_req217_reports.py": {
-      "seconds": 30.081000000000003,
+      "seconds": 47.66,
       "test_count": 16
     },
+    "tests/test_req217_reports.py": {
+      "seconds": 54.31,
+      "test_count": 26
+    },
     "tests/test_req231_campaign_repairs.py": {
-      "seconds": 14.698,
-      "test_count": 5
+      "seconds": 9.957,
+      "test_count": 4
     },
     "tests/test_req231_enquiry_queue.py": {
-      "seconds": 2.59,
-      "test_count": 1
+      "seconds": 7.582,
+      "test_count": 3
     },
     "tests/test_req231_installation_review_schema.py": {
-      "seconds": 5.086,
+      "seconds": 5.299,
       "test_count": 17
     },
     "tests/test_req232_advertiser_invites.py": {
-      "seconds": 55.46300000000001,
-      "test_count": 26
+      "seconds": 36.47,
+      "test_count": 22
     },
     "tests/test_req234_report_ready.py": {
-      "seconds": 24.238,
+      "seconds": 22.077,
       "test_count": 10
     },
     "tests/test_req252_lock_scopes.py": {
-      "seconds": 29.234,
+      "seconds": 31.432,
       "test_count": 8
     },
     "tests/test_req259_fresh_device_trip.py": {
-      "seconds": 20.485,
+      "seconds": 26.311,
       "test_count": 4
     },
     "tests/test_req264_auto_end.py": {
-      "seconds": 28.963,
-      "test_count": 5
+      "seconds": 39.33,
+      "test_count": 8
     },
     "tests/test_req310_reporting_boundaries.py": {
-      "seconds": 0.11300000000000004,
+      "seconds": 0.128,
       "test_count": 24
     },
     "tests/test_req310_reporting_worker.py": {
-      "seconds": 207.533,
+      "functions": {
+        "tests/test_req310_reporting_worker.py::test_reporting_and_live_trips_never_create_worker_money": 216.281
+      },
+      "seconds": 216.281,
       "test_count": 1
     },
     "tests/test_req311_attacks.py": {
-      "seconds": 126.18200000000002,
+      "functions": {
+        "tests/test_req311_attacks.py::test_attack_a_total_minus_released_days": 4.762,
+        "tests/test_req311_attacks.py::test_attack_b_overlapping_windows": 7.705,
+        "tests/test_req311_attacks.py::test_attack_c_poll_today_twice": 7.087,
+        "tests/test_req311_attacks.py::test_attack_d_unfinal_day_cannot_release": 17.083,
+        "tests/test_req311_attacks.py::test_attack_e_clock_windows_and_no_reflood": 2.909,
+        "tests/test_req311_attacks.py::test_attack_fg_exact_membership_partitions": 13.244,
+        "tests/test_req311_attacks.py::test_attack_h_area_across_windows": 5.411,
+        "tests/test_req311_attacks.py::test_attack_i_areas_page_excludes_partial_week": 5.365,
+        "tests/test_req311_attacks.py::test_attack_j_unused_routes_are_absent": 5.238,
+        "tests/test_req311_attacks.py::test_attack_k_live_bucket_and_rounding": 3.479,
+        "tests/test_req311_attacks.py::test_attack_l_period_distinct_cars_removed": 4.231,
+        "tests/test_req311_attacks.py::test_auto_end_backdates_across_midnight_without_early_release": 3.818,
+        "tests/test_req311_attacks.py::test_final_noncomputed_analytics_releases_empty_day": 8.422,
+        "tests/test_req311_attacks.py::test_future_days_are_not_ready": 1.677,
+        "tests/test_req311_attacks.py::test_lagos_midnight_boundary": 8.61,
+        "tests/test_req311_attacks.py::test_midday_cancellation_uses_following_lagos_midnight": 1.362,
+        "tests/test_req311_attacks.py::test_preseal_recompute_releases_only_after_seal": 4.437,
+        "tests/test_req311_attacks.py::test_retention_gap_is_per_week": 7.936,
+        "tests/test_req311_attacks.py::test_scheduler_and_rerun_wait_for_closed_days": 4.198
+      },
+      "seconds": 116.974,
       "test_count": 25
     },
     "tests/test_req311_cells.py": {
-      "seconds": 210.925,
-      "test_count": 11
+      "functions": {
+        "tests/test_req311_cells.py::test_confirmed_flag_leaves_only_its_trip_out": 9.942,
+        "tests/test_req311_cells.py::test_fixed_day_outputs": 0.001,
+        "tests/test_req311_cells.py::test_fresh_seed_money_and_exports": 216.079,
+        "tests/test_req311_cells.py::test_insufficient_data_is_final": 0.002,
+        "tests/test_req311_cells.py::test_k_live_bucket": 0.001,
+        "tests/test_req311_cells.py::test_midnight": 0.002,
+        "tests/test_req311_cells.py::test_partition_rule": 0.001,
+        "tests/test_req311_cells.py::test_postgres_closure_and_additive_totals": 4.532,
+        "tests/test_req311_cells.py::test_preseal_day_not_ready": 0.001,
+        "tests/test_req311_cells.py::test_schedule_date_identity_and_cancellation": 0.007,
+        "tests/test_req311_cells.py::test_seeded_bounded_all_windows": 0.027,
+        "tests/test_req311_cells.py::test_trips_checked_counts_every_ended_trip_only_beside_passing_ones": 0.007
+      },
+      "seconds": 230.603,
+      "test_count": 16
     },
     "tests/test_req312_live_car.py": {
-      "seconds": 667.694,
-      "test_count": 7
-    },
-    "tests/test_req314_money_fixes.py": {
-      "seconds": 15.802000000000001,
+      "functions": {
+        "tests/test_req312_live_car.py::test_a_trip_that_ended_meanwhile_is_skipped_without_counting": 0.01,
+        "tests/test_req312_live_car.py::test_both_live_cars_stay_visible_every_five_minutes_from_seed_to_cap": 254.274,
+        "tests/test_req312_live_car.py::test_catch_up_records_the_same_gps_attempt_as_ingest": 0.023,
+        "tests/test_req312_live_car.py::test_job_feeds_the_refresher_the_current_time": 0.018,
+        "tests/test_req312_live_car.py::test_live_car_rollover_and_health_check_use_real_demo_evidence": 2.939,
+        "tests/test_req312_live_car.py::test_missing_trip_or_driver_is_never_fed_or_ended": 0.012,
+        "tests/test_req312_live_car.py::test_path_is_bounded_moving_plausible_and_never_shared": 1.292,
+        "tests/test_req312_live_car.py::test_refresh_gate_no_ops_and_reseed_brings_the_car_back": 200.855,
+        "tests/test_req312_live_car.py::test_reseed_after_the_cap_before_auto_end_ends_the_capped_trip": 405.617
+      },
+      "seconds": 865.04,
       "test_count": 9
     },
+    "tests/test_req314_money_fixes.py": {
+      "seconds": 10.123,
+      "test_count": 7
+    },
     "tests/test_req315_access_privacy.py": {
-      "seconds": 73.38600000000001,
-      "test_count": 18
+      "functions": {
+        "tests/test_req315_access_privacy.py::test_d198_advertiser_responses_carry_no_staff_user_id": 7.214,
+        "tests/test_req315_access_privacy.py::test_f4_a_session_stops_working_once_the_account_is_not_active": 2.862,
+        "tests/test_req315_access_privacy.py::test_f4_invited_accounts_cannot_sign_in": 1.86,
+        "tests/test_req315_access_privacy.py::test_f4_staff_never_create_a_driver_login": 0.004,
+        "tests/test_req315_access_privacy.py::test_f5_public_application_status_route_is_gone": 8.804,
+        "tests/test_req315_access_privacy.py::test_n5_driver_models_carry_no_staff_fields": 8.25,
+        "tests/test_req315_access_privacy.py::test_n5_driver_reads_omit_staff_notes_and_actor_ids": 5.789,
+        "tests/test_req315_access_privacy.py::test_n5_every_driver_assignment_response_uses_the_driver_model": 66.52
+      },
+      "seconds": 101.302,
+      "test_count": 20
     },
     "tests/test_req317_lock_busy.py": {
-      "seconds": 5.698,
+      "seconds": 6.087,
       "test_count": 2
     },
     "tests/test_req318_report_snapshot.py": {
-      "seconds": 3.422,
+      "seconds": 2.781,
       "test_count": 1
     },
+    "tests/test_req325_not_received.py": {
+      "seconds": 51.924,
+      "test_count": 22
+    },
+    "tests/test_req346_round2.py": {
+      "functions": {
+        "tests/test_req346_round2.py::test_activity_drops_values_outside_the_real_lists": 2.015,
+        "tests/test_req346_round2.py::test_car_approval_expiry_isolates_an_approval_that_fails": 8.398,
+        "tests/test_req346_round2.py::test_car_approval_expiry_reaches_a_driver_without_an_application": 2.363,
+        "tests/test_req346_round2.py::test_change_rows_carry_the_campaign_dates": 3.581,
+        "tests/test_req346_round2.py::test_counts_lists_and_overview_agree_and_leave_out_work_waiting_elsewhere": 15.465,
+        "tests/test_req346_round2.py::test_jobs_start_automatically_once_and_a_blocked_start_leaves_nothing": 9.033,
+        "tests/test_req346_round2.py::test_offers_need_an_active_driver_login": 4.537,
+        "tests/test_req346_round2.py::test_only_a_driver_who_is_still_applying_can_be_turned_down": 7.46,
+        "tests/test_req346_round2.py::test_photo_decisions_refused_once_the_campaign_or_job_has_closed": 6.078,
+        "tests/test_req346_round2.py::test_record_activity_is_typed_bound_and_allowlisted": 8.052,
+        "tests/test_req346_round2.py::test_restore_returns_an_approved_driver_to_active_and_refuses_an_applicant": 3.45,
+        "tests/test_req346_round2.py::test_seeded_running_campaigns_get_the_review_a_job_start_needs": 3.036,
+        "tests/test_req346_round2.py::test_suspend_only_an_approved_driver_and_restore_only_a_suspended_one": 4.232,
+        "tests/test_req346_round2.py::test_sweep_checks_the_login_and_the_latest_approved_photos_then_starts_once": 7.669,
+        "tests/test_req346_round2.py::test_sweep_isolates_a_job_that_fails_unexpectedly": 22.086,
+        "tests/test_req346_round2.py::test_sweep_isolates_a_job_whose_commit_fails": 11.325,
+        "tests/test_req346_round2.py::test_sweep_pages_past_blocked_jobs_within_its_bound": 11.204
+      },
+      "seconds": 129.985,
+      "test_count": 19
+    },
+    "tests/test_req359_figures.py": {
+      "seconds": 36.409,
+      "test_count": 7
+    },
+    "tests/test_req379_refused_batch.py": {
+      "functions": {
+        "tests/test_req379_refused_batch.py::test_a_trip_closed_by_the_sweep_pays_exactly_what_reconcile_pays": 10.266,
+        "tests/test_req379_refused_batch.py::test_auto_end_counts_from_the_last_batch_with_an_accepted_point": 5.772,
+        "tests/test_req379_refused_batch.py::test_auto_end_with_no_accepted_batch_counts_from_the_trip_start": 5.162,
+        "tests/test_req379_refused_batch.py::test_clock_ahead_batch_is_receipted_and_its_first_answer_is_final": 6.087,
+        "tests/test_req379_refused_batch.py::test_end_that_leaves_out_a_zero_accepted_batch_is_still_refused": 5.396,
+        "tests/test_req379_refused_batch.py::test_late_batch_refused_in_full_for_a_sealed_trip_is_still_refused": 5.311,
+        "tests/test_req379_refused_batch.py::test_refused_batch_after_a_stop_seals_and_pays_exactly_the_earlier_miles": 27.191,
+        "tests/test_req379_refused_batch.py::test_trip_whose_every_batch_is_refused_seals_with_exactly_zero_pay": 4.616
+      },
+      "seconds": 69.802,
+      "test_count": 10
+    },
+    "tests/test_req383_second_trip_upload.py": {
+      "seconds": 10.854,
+      "test_count": 1
+    },
+    "tests/test_req388_paystack_failed_statuses.py": {
+      "seconds": 9.951,
+      "test_count": 2
+    },
+    "tests/test_req388_queued_payments.py": {
+      "seconds": 43.051,
+      "test_count": 12
+    },
+    "tests/test_req393_driver_states.py": {
+      "seconds": 53.625,
+      "test_count": 9
+    },
+    "tests/test_req405_application_gate.py": {
+      "seconds": 41.488,
+      "test_count": 8
+    },
+    "tests/test_req405_usual_areas.py": {
+      "functions": {
+        "tests/test_req405_usual_areas.py::test_a_choice_made_from_an_old_list_is_refused": 16.174,
+        "tests/test_req405_usual_areas.py::test_a_job_whose_terms_hold_no_areas_is_neither_accepted_nor_started": 12.246,
+        "tests/test_req405_usual_areas.py::test_a_running_job_from_before_areas_still_shows_its_artwork": 3.246,
+        "tests/test_req405_usual_areas.py::test_an_offer_keeps_its_areas_and_is_accepted_after_the_driver_edits_them": 4.436,
+        "tests/test_req405_usual_areas.py::test_districts_near_a_campaign": 22.321,
+        "tests/test_req405_usual_areas.py::test_every_way_of_saving_areas_checks_them": 6.44,
+        "tests/test_req405_usual_areas.py::test_nearby_drivers_come_first_across_pages": 8.162,
+        "tests/test_req405_usual_areas.py::test_the_district_list_is_sound": 0.001
+      },
+      "seconds": 73.026,
+      "test_count": 21
+    },
+    "tests/test_req406_advertiser_registration.py": {
+      "seconds": 25.392,
+      "test_count": 32
+    },
     "tests/test_request_id.py": {
-      "seconds": 0.038,
+      "seconds": 0.053,
       "test_count": 2
     },
     "tests/test_review_notifications.py": {
-      "seconds": 14.751999999999999,
+      "seconds": 15.936,
       "test_count": 5
     },
     "tests/test_route_replay.py": {
-      "seconds": 71.774,
+      "functions": {
+        "tests/test_route_replay.py::test_constant_time_shift_changes_payload_but_not_normalized_fingerprint": 0.002,
+        "tests/test_route_replay.py::test_cross_account_time_shift_flag_has_bounded_redacted_evidence": 5.206,
+        "tests/test_route_replay.py::test_detector_config_fingerprint_changes_with_evidence_policy": 0.012,
+        "tests/test_route_replay.py::test_distinct_route_does_not_match": 0.001,
+        "tests/test_route_replay.py::test_distinct_route_family_has_no_false_match": 0.066,
+        "tests/test_route_replay.py::test_distinct_route_preserves_current_open_replay_flag": 2.562,
+        "tests/test_route_replay.py::test_evaluation_failure_is_sanitized_and_persisted": 2.229,
+        "tests/test_route_replay.py::test_identical_payload_and_normalized_fingerprints_are_deterministic": 0.002,
+        "tests/test_route_replay.py::test_interval_change_beyond_tolerance_does_not_normalize_to_same_route": 0.002,
+        "tests/test_route_replay.py::test_large_group_counts_all_matches_but_bounds_evidence_sample": 11.554,
+        "tests/test_route_replay.py::test_latest_member_departure_promotes_latest_remaining_group_member": 5.853,
+        "tests/test_route_replay.py::test_mixed_exact_and_time_shifted_members_stay_in_one_group": 4.51,
+        "tests/test_route_replay.py::test_postgres_concurrent_old_to_new_group_transition_reconciles_both_groups": 7.039,
+        "tests/test_route_replay.py::test_postgres_concurrent_reverse_processing_flags_only_latest_trip": 2.879,
+        "tests/test_route_replay.py::test_postgres_reconciliation_retries_while_other_trip_money_hold_is_held": 6.221,
+        "tests/test_route_replay.py::test_postgres_regrouping_retains_unresolved_flag_and_money_hold": 13.289,
+        "tests/test_route_replay.py::test_replay_redetection_preserves_active_review_and_reopens_after_dismissal": 6.44,
+        "tests/test_route_replay.py::test_same_account_repeated_route_is_indexed_without_fraud_flag": 2.848,
+        "tests/test_route_replay.py::test_same_trip_retry_converges_on_one_signature": 2.327
+      },
+      "seconds": 73.04,
       "test_count": 41
     },
     "tests/test_schema_billing_corrections_refunds.py": {
-      "seconds": 3.384,
+      "seconds": 4.264,
       "test_count": 1
     },
     "tests/test_schema_budget_notifications_recovery.py": {
-      "seconds": 4.398,
+      "seconds": 3.358,
       "test_count": 1
     },
     "tests/test_schema_campaign_cancellations.py": {
-      "seconds": 3.375,
+      "seconds": 3.952,
       "test_count": 1
     },
     "tests/test_schema_campaign_changes.py": {
-      "seconds": 4.448,
+      "seconds": 3.551,
       "test_count": 1
     },
     "tests/test_schema_campaign_review_lifecycle.py": {
-      "seconds": 4.438,
+      "seconds": 3.816,
       "test_count": 1
     },
     "tests/test_schema_canonical_receipts_allocations.py": {
-      "seconds": 3.229,
+      "seconds": 4.587,
       "test_count": 1
     },
     "tests/test_schema_commercial_quotation_terms.py": {
-      "seconds": 3.227,
+      "seconds": 2.433,
       "test_count": 1
     },
     "tests/test_schema_creative_review.py": {
-      "seconds": 2.693,
+      "seconds": 4.105,
       "test_count": 1
     },
     "tests/test_schema_driver_person_payee_review.py": {
-      "seconds": 5.31,
+      "seconds": 3.07,
       "test_count": 1
     },
     "tests/test_schema_exposure_scores.py": {
-      "seconds": 3.3,
+      "seconds": 3.736,
       "test_count": 1
     },
     "tests/test_schema_installation_evidence.py": {
-      "seconds": 3.218,
+      "seconds": 3.074,
       "test_count": 1
     },
     "tests/test_schema_kyc_key_custody.py": {
-      "seconds": 2.688,
+      "seconds": 4.655,
       "test_count": 1
     },
     "tests/test_schema_measurement_runs.py": {
-      "seconds": 2.809,
+      "seconds": 3.549,
       "test_count": 1
     },
     "tests/test_schema_notification_outbox.py": {
-      "seconds": 4.052,
+      "seconds": 3.87,
       "test_count": 1
     },
     "tests/test_schema_payment_gateway_events.py": {
-      "seconds": 3.627,
+      "seconds": 3.405,
       "test_count": 1
     },
     "tests/test_schema_report_issuances.py": {
-      "seconds": 3.282,
+      "seconds": 4.024,
       "test_count": 1
     },
     "tests/test_schema_stored_object_deletions.py": {
-      "seconds": 6.518,
+      "seconds": 7.266,
       "test_count": 2
     },
     "tests/test_schema_trip_evidence_manifest.py": {
-      "seconds": 12.544999999999998,
+      "seconds": 13.998,
       "test_count": 3
     },
     "tests/test_schema_vat_itemised_invoices.py": {
-      "seconds": 2.715,
+      "seconds": 3.655,
+      "test_count": 1
+    },
+    "tests/test_schema_weekly_hours_pay.py": {
+      "seconds": 6.501,
       "test_count": 1
     },
     "tests/test_seed_demo.py": {
-      "seconds": 646.978,
-      "test_count": 46
+      "functions": {
+        "tests/test_seed_demo.py::test_demo_seed_allows_test_environment_without_override": 0.011,
+        "tests/test_seed_demo.py::test_demo_seed_command_reports_failures": 0.008,
+        "tests/test_seed_demo.py::test_demo_seed_command_runs_the_guarded_seed_and_prints_its_summary": 0.023,
+        "tests/test_seed_demo.py::test_demo_seed_is_idempotent_with_postgis": 251.61,
+        "tests/test_seed_demo.py::test_demo_seed_is_not_registered_on_app_startup": 0.019,
+        "tests/test_seed_demo.py::test_demo_seed_preserves_existing_payout_metadata": 166.556,
+        "tests/test_seed_demo.py::test_demo_seed_refuses_a_vehicle_owned_by_another_driver": 0.005,
+        "tests/test_seed_demo.py::test_demo_seed_refuses_an_existing_user_with_an_incompatible_role": 0.015,
+        "tests/test_seed_demo.py::test_demo_seed_refuses_conflicting_existing_trip_evidence": 0.022,
+        "tests/test_seed_demo.py::test_demo_seed_refuses_production_even_with_override": 0.009,
+        "tests/test_seed_demo.py::test_demo_seed_refuses_unapproved_nonlocal_environment": 0.001,
+        "tests/test_seed_demo.py::test_demo_seed_rejects_an_ambiguous_migration_head": 0.004,
+        "tests/test_seed_demo.py::test_demo_seed_requires_a_database_url": 0.002,
+        "tests/test_seed_demo.py::test_demo_seed_requires_explicit_local_confirmation": 0.013,
+        "tests/test_seed_demo.py::test_demo_seed_requires_postgres": 0.003,
+        "tests/test_seed_demo.py::test_demo_seed_requires_the_current_migration_head": 0.002,
+        "tests/test_seed_demo.py::test_demo_seed_reuses_legacy_organization_billing_identity": 0.871,
+        "tests/test_seed_demo.py::test_demo_seed_runs_with_immutable_guards_from_alembic_head": 210.68,
+        "tests/test_seed_demo.py::test_demo_seed_summary_is_human_readable": 0.002,
+        "tests/test_seed_demo.py::test_finished_seed_is_quiet_and_keeps_consistent_staff_and_driver_data": 193.404,
+        "tests/test_seed_demo.py::test_no_seed_or_demo_migrations": 0.002,
+        "tests/test_seed_demo.py::test_openapi_has_frontend_contract_tags_and_examples": 8.333,
+        "tests/test_seed_demo.py::test_ordinary_demo_driver_can_start_and_end_using_production_authority": 199.249,
+        "tests/test_seed_demo.py::test_renewal_seed_is_scanned_fictional_and_idempotent": 1.023,
+        "tests/test_seed_demo.py::test_reporting_trip_specs_cover_fourteen_complete_days_without_replacing_paid_trips": 0.002,
+        "tests/test_seed_demo.py::test_rich_demo_seed_handles_empty_and_unknown_campaign_windows": 0.001,
+        "tests/test_seed_demo.py::test_rich_demo_seed_refuses_invalid_density": 0.002,
+        "tests/test_seed_demo.py::test_rich_demo_seed_refuses_invalid_trip_lifecycle": 0.004,
+        "tests/test_seed_demo.py::test_rich_seed_later_rerun_only_appends_valid_rolling_trips": 204.948,
+        "tests/test_seed_demo.py::test_seed_business_ownership_and_applicant_financial_separation": 184.747,
+        "tests/test_seed_demo.py::test_seed_geometry_stays_inside_abuja": 0.015,
+        "tests/test_seed_demo.py::test_seed_missing_applicant_authority_stops_dependent_calls": 0.039,
+        "tests/test_seed_demo.py::test_seed_missing_assignment_dates_stop_before_authority_writes": 0.04,
+        "tests/test_seed_demo.py::test_seed_missing_vehicle_submission_fails_before_continuing": 0.011,
+        "tests/test_seed_demo.py::test_seed_notification_cleanup_preserves_unrelated_drivers": 0.542,
+        "tests/test_seed_demo.py::test_seed_records_follow_production_rules": 179.133,
+        "tests/test_seed_demo.py::test_staging_demo_seed_requires_explicit_opt_in": 0.007
+      },
+      "seconds": 1601.36,
+      "test_count": 48
     },
     "tests/test_seed_offer_artwork.py": {
-      "seconds": 6.675000000000001,
+      "seconds": 4.798,
       "test_count": 2
     },
     "tests/test_seed_smoke.py": {
-      "seconds": 261.454,
+      "functions": {
+        "tests/test_seed_smoke.py::test_demo_seed_frontend_smoke_paths": 177.577,
+        "tests/test_seed_smoke.py::test_golden_seed_reports_and_map_meet_default_privacy": 176.314
+      },
+      "seconds": 353.891,
       "test_count": 2
     },
-    "tests/test_storage_csp_origin.py": {
-      "seconds": 5.766,
+    "tests/test_staff_audit.py": {
+      "seconds": 2.113,
+      "test_count": 1
+    },
+    "tests/test_staff_department_flows.py": {
+      "functions": {
+        "tests/test_staff_department_flows.py::test_one_company_from_creation_to_a_funded_change_and_cancellation": 62.042,
+        "tests/test_staff_department_flows.py::test_one_driver_from_application_to_a_first_trip_and_a_cancelled_job": 50.355
+      },
+      "seconds": 112.398,
+      "test_count": 2
+    },
+    "tests/test_staff_department_matrix.py": {
+      "functions": {
+        "tests/test_staff_department_matrix.py::test_expected_table_covers_every_capability_once": 0.493,
+        "tests/test_staff_department_matrix.py::test_losing_a_department_takes_effect_on_the_next_request": 1.768,
+        "tests/test_staff_department_matrix.py::test_me_carries_staff_access_only_for_staff": 5.891,
+        "tests/test_staff_department_matrix.py::test_mixed_m1_create_user_by_account_kind": 2.905,
+        "tests/test_staff_department_matrix.py::test_mixed_m2_update_user_by_target_and_field": 2.756,
+        "tests/test_staff_department_matrix.py::test_mixed_m3_driver_profile_status_versus_profile": 3.291,
+        "tests/test_staff_department_matrix.py::test_mixed_m4_file_download_by_purpose": 13.549,
+        "tests/test_staff_department_matrix.py::test_mixed_m6_alerts_listed_and_resolved_by_owner": 23.428,
+        "tests/test_staff_department_matrix.py::test_mixed_m7_company_patch_needs_every_implicated_capability": 1.83,
+        "tests/test_staff_department_matrix.py::test_open_alert_count_follows_the_alert_owner_rule": 3.389,
+        "tests/test_staff_department_matrix.py::test_single_department_login_matrix": 78.925,
+        "tests/test_staff_department_matrix.py::test_staff_route_table_matches_the_app_exactly": 0.697,
+        "tests/test_staff_department_matrix.py::test_super_admin_is_never_refused_on_any_staff_route": 16.161
+      },
+      "seconds": 155.081,
+      "test_count": 31
+    },
+    "tests/test_staff_management.py": {
+      "seconds": 19.75,
+      "test_count": 9
+    },
+    "tests/test_staff_notices.py": {
+      "seconds": 13.083,
+      "test_count": 4
+    },
+    "tests/test_staff_overview_summary.py": {
+      "seconds": 15.688,
       "test_count": 8
     },
+    "tests/test_storage_csp_origin.py": {
+      "seconds": 10.28,
+      "test_count": 9
+    },
     "tests/test_stored_files.py": {
-      "seconds": 41.688999999999986,
-      "test_count": 29
+      "seconds": 48.848,
+      "test_count": 37
     },
     "tests/test_target_area_coverage.py": {
-      "seconds": 26.639,
+      "seconds": 15.806,
       "test_count": 22
     },
     "tests/test_time_boundaries.py": {
-      "seconds": 12.439000000000002,
-      "test_count": 22
+      "seconds": 7.169,
+      "test_count": 23
     },
     "tests/test_trip_analytics.py": {
-      "seconds": 44.421,
-      "test_count": 11
+      "seconds": 54.333,
+      "test_count": 15
     },
     "tests/test_trip_deactivation_drain_r37.py": {
-      "seconds": 45.294,
-      "test_count": 9
+      "functions": {
+        "tests/test_trip_deactivation_drain_r37.py::test_cancellation_is_a_distinct_terminal_capture_cutoff_postgres": 10.234,
+        "tests/test_trip_deactivation_drain_r37.py::test_captured_evidence_survives_deactivation_and_lands_after_end": 4.06,
+        "tests/test_trip_deactivation_drain_r37.py::test_concurrent_reconciles_adjudicate_exactly_once_postgres": 2.936,
+        "tests/test_trip_deactivation_drain_r37.py::test_expired_grace_produces_a_signed_final_adjudication_without_money": 5.703,
+        "tests/test_trip_deactivation_drain_r37.py::test_grace_sweep_isolates_a_trip_whose_marking_fails": 12.517,
+        "tests/test_trip_deactivation_drain_r37.py::test_grace_sweep_signs_with_a_clock_that_carries_microseconds": 5.869,
+        "tests/test_trip_deactivation_drain_r37.py::test_incomplete_evidence_is_not_final_while_the_grace_window_is_open": 4.53,
+        "tests/test_trip_deactivation_drain_r37.py::test_reactivation_does_not_launder_samples_captured_during_the_lapse": 4.619,
+        "tests/test_trip_deactivation_drain_r37.py::test_reconcile_and_the_sweep_together_seal_exactly_once_postgres": 3.213,
+        "tests/test_trip_deactivation_drain_r37.py::test_samples_captured_after_deactivation_are_refused_even_after_end": 5.666,
+        "tests/test_trip_deactivation_drain_r37.py::test_server_grace_sweep_signs_final_incomplete_adjudication_without_client_return": 5.88,
+        "tests/test_trip_deactivation_drain_r37.py::test_the_scheduled_job_adjudicates_on_the_database_clock": 4.147,
+        "tests/test_trip_deactivation_drain_r37.py::test_the_scheduled_job_completes_a_trip_whose_uploads_all_arrived": 5.21,
+        "tests/test_trip_deactivation_drain_r37.py::test_the_scheduled_job_counts_a_trip_whose_marking_fails": 5.154
+      },
+      "seconds": 79.737,
+      "test_count": 16
+    },
+    "tests/test_trip_end_long_manifest.py": {
+      "functions": {
+        "tests/test_trip_end_long_manifest.py::test_an_end_with_3000_batches_seals_and_needs_the_native_end_cap": 72.695
+      },
+      "seconds": 72.695,
+      "test_count": 1
     },
     "tests/test_trip_enqueue.py": {
-      "seconds": 14.555,
+      "seconds": 15.826,
       "test_count": 5
     },
     "tests/test_trip_evidence_r34.py": {
-      "seconds": 32.461,
+      "seconds": 30.186,
       "test_count": 13
     },
     "tests/test_trip_partial_disposition_r36.py": {
-      "seconds": 23.405,
+      "seconds": 23.522,
       "test_count": 6
     },
     "tests/test_trip_processing.py": {
-      "seconds": 113.98499999999999,
-      "test_count": 39
+      "functions": {
+        "tests/test_trip_processing.py::test_admin_and_worker_race_keeps_single_consistent_chain": 3.677,
+        "tests/test_trip_processing.py::test_admin_downstream_endpoints_reject_stale_analytics": 3.427,
+        "tests/test_trip_processing.py::test_analytics_savepoint_propagates_unexpected_check_failure": 2.095,
+        "tests/test_trip_processing.py::test_assessment_error_stays_due_and_retry_converges": 3.031,
+        "tests/test_trip_processing.py::test_blocked_analytics_produces_excluded_estimate_and_blocked_payout": 2.674,
+        "tests/test_trip_processing.py::test_changed_analytics_requires_estimate_refresh_but_preserves_daily_pay": 3.313,
+        "tests/test_trip_processing.py::test_concurrent_assessment_creation_with_existing_analytics_converges": 3.568,
+        "tests/test_trip_processing.py::test_concurrent_runs_on_different_trips_both_complete": 4.153,
+        "tests/test_trip_processing.py::test_concurrent_runs_on_same_trip_never_duplicate": 3.308,
+        "tests/test_trip_processing.py::test_confirmed_review_transition_is_due_but_remains_held": 2.964,
+        "tests/test_trip_processing.py::test_daily_payout_reuses_frozen_evidence_when_estimate_timestamp_changes": 3.388,
+        "tests/test_trip_processing.py::test_due_work_excludes_fully_processed_trip": 2.473,
+        "tests/test_trip_processing.py::test_due_work_orders_by_ended_at_and_respects_limit": 2.665,
+        "tests/test_trip_processing.py::test_due_work_re_estimates_old_formula_views_and_keeps_pay": 3.523,
+        "tests/test_trip_processing.py::test_due_work_repairs_fixed_estimate_authority_without_a_second_scenario": 2.982,
+        "tests/test_trip_processing.py::test_due_work_reselects_changed_replay_detector_version": 3.182,
+        "tests/test_trip_processing.py::test_due_work_reselects_changed_replay_tolerance": 2.852,
+        "tests/test_trip_processing.py::test_due_work_ruleless_trip_becomes_due_when_rule_appears": 2.943,
+        "tests/test_trip_processing.py::test_due_work_selects_assessment_after_current_flag_change": 3.047,
+        "tests/test_trip_processing.py::test_due_work_selects_trip_missing_only_estimate": 1.618,
+        "tests/test_trip_processing.py::test_due_work_selects_unprocessed_and_skips_active": 1.769,
+        "tests/test_trip_processing.py::test_formula_only_estimate_provenance_still_requires_timestamp_order": 3.262,
+        "tests/test_trip_processing.py::test_happy_path_creates_full_chain_and_audits": 3.408,
+        "tests/test_trip_processing.py::test_idempotent_repeat_creates_no_new_rows": 3.277,
+        "tests/test_trip_processing.py::test_impression_savepoint_propagates_unexpected_check_failure": 1.824,
+        "tests/test_trip_processing.py::test_injected_processing_time_stamps_downstream_rows": 2.509,
+        "tests/test_trip_processing.py::test_injected_time_stamps_the_full_postgis_pipeline": 3.591,
+        "tests/test_trip_processing.py::test_insufficient_data_terminates_with_zero_payout": 2.767,
+        "tests/test_trip_processing.py::test_missing_active_rule_blocks_payout_then_completes": 3.049,
+        "tests/test_trip_processing.py::test_preexisting_analytics_is_reused": 3.54,
+        "tests/test_trip_processing.py::test_preexisting_explicit_profile_estimate_is_reused": 3.337,
+        "tests/test_trip_processing.py::test_preexisting_payout_calculation_is_reused_and_ledger_ensured": 3.618,
+        "tests/test_trip_processing.py::test_repairs_every_missing_ledger_before_stale_analytics_gate": 3.575,
+        "tests/test_trip_processing.py::test_replay_detector_error_marks_assessment_error_until_retry": 3.044,
+        "tests/test_trip_processing.py::test_review_status_changes_refresh_assessment_and_dismissal_refreshes_money_inputs": 2.383,
+        "tests/test_trip_processing.py::test_service_module_has_no_api_or_queue_imports": 0.001,
+        "tests/test_trip_processing.py::test_stale_analytics_is_blocked_in_worker_and_shared_services": 3.104,
+        "tests/test_trip_processing.py::test_time_shifted_cross_account_route_flags_latest_assessment": 5.279,
+        "tests/test_trip_processing.py::test_trip_not_found_and_trip_not_sealed": 2.386,
+        "tests/test_trip_processing.py::test_unexpected_failure_rolls_back_whole_run_then_retry_completes": 3.416
+      },
+      "seconds": 120.021,
+      "test_count": 40
     },
     "tests/test_trip_seal.py": {
-      "seconds": 35.215,
-      "test_count": 8
+      "functions": {
+        "tests/test_trip_seal.py::test_ended_window_ingest_skips_assignment_active_gate": 4.934,
+        "tests/test_trip_seal.py::test_exact_complete_manifest_fast_seals": 4.801,
+        "tests/test_trip_seal.py::test_grace_expiry_seals_an_end_with_no_uploads": 5.127,
+        "tests/test_trip_seal.py::test_incomplete_end_requires_late_batch_and_reconcile": 6.494,
+        "tests/test_trip_seal.py::test_money_chain_blocks_until_sealed_and_sweep_selects_sealed_only": 3.613,
+        "tests/test_trip_seal.py::test_post_end_recorded_at_bound_rejects_points_after_trip": 4.883,
+        "tests/test_trip_seal.py::test_post_seal_late_data_is_automatic_and_keeps_original_manifest": 6.117,
+        "tests/test_trip_seal.py::test_preseal_analytics_is_recomputed_before_money": 5.867,
+        "tests/test_trip_seal.py::test_sweep_judges_a_listed_upload_whose_receipt_does_not_verify_incomplete": 5.476,
+        "tests/test_trip_seal.py::test_sweep_seal_time_is_read_after_the_trip_row_is_held": 5.157,
+        "tests/test_trip_seal.py::test_sweep_seals_a_trip_the_old_sweep_left_with_a_grace_marker": 4.524,
+        "tests/test_trip_seal.py::test_sweep_seals_a_trip_whose_uploads_all_arrived_without_reconcile": 5.211
+      },
+      "seconds": 62.206,
+      "test_count": 12
     },
     "tests/test_trips.py": {
-      "seconds": 135.449,
+      "functions": {
+        "tests/test_trips.py::test_driver_can_ingest_idempotent_location_ping_batches": 5.572,
+        "tests/test_trips.py::test_driver_can_start_get_current_read_and_end_trip": 4.812,
+        "tests/test_trips.py::test_driver_records_gps_with_no_legal_collection_reference": 4.46,
+        "tests/test_trips.py::test_location_pings_are_stored_as_postgis_points": 4.019,
+        "tests/test_trips.py::test_ping_rejection_uses_fixed_time_and_independent_invalid_field": 0.019,
+        "tests/test_trips.py::test_ping_schema_validation_rejects_invalid_batches": 41.598,
+        "tests/test_trips.py::test_ping_service_validation_receipts_wholly_refused_batches": 5.295,
+        "tests/test_trips.py::test_pings_require_active_owned_trip_and_active_assignment": 8.21,
+        "tests/test_trips.py::test_postgres_trip_summary_and_batch_count_preserve_replay_and_isolation": 7.851,
+        "tests/test_trips.py::test_shortened_campaign_end_closes_trip_start_without_rewriting_frozen_terms": 12.394,
+        "tests/test_trips.py::test_trip_end_does_not_deactivate_assignment": 4.317,
+        "tests/test_trips.py::test_trip_endpoints_enforce_driver_rbac_and_non_leaking_ownership": 5.594,
+        "tests/test_trips.py::test_trip_start_fails_closed_on_unusable_frozen_payout_window_before_downstream_checks": 15.915,
+        "tests/test_trips.py::test_trip_start_fails_closed_without_immutable_activation_snapshot": 3.681,
+        "tests/test_trips.py::test_trip_start_rejects_at_frozen_assignment_window_after_campaign_extension": 5.054,
+        "tests/test_trips.py::test_trip_start_requires_supported_evidence_protocol_before_writing": 10.169,
+        "tests/test_trips.py::test_trip_start_validates_assignment_campaign_driver_vehicle_and_uniqueness": 18.099
+      },
+      "seconds": 157.059,
       "test_count": 33
     },
     "tests/test_upload_policy.py": {
-      "seconds": 0.015000000000000006,
+      "seconds": 0.023,
       "test_count": 11
     },
     "tests/test_validate_progress.py": {
-      "seconds": 6.230000000000002,
-      "test_count": 49
+      "seconds": 8.495,
+      "test_count": 52
     },
     "tests/test_validate_w403c_pilot_preparation.py": {
-      "seconds": 0.23099999999999996,
+      "seconds": 0.253,
       "test_count": 9
     },
     "tests/test_validate_w404a_training.py": {
-      "seconds": 0.5760000000000001,
+      "seconds": 0.971,
       "test_count": 7
     },
     "tests/test_validate_w404b_handover_preparation.py": {
-      "seconds": 1.4420000000000002,
+      "seconds": 2.56,
       "test_count": 15
     },
     "tests/test_vehicles.py": {
-      "seconds": 108.65499999999997,
-      "test_count": 33
+      "functions": {
+        "tests/test_vehicles.py::test_admin_can_create_vehicle_with_normalized_plate_and_audit": 2.775,
+        "tests/test_vehicles.py::test_admin_can_list_get_and_update_vehicles": 3.209,
+        "tests/test_vehicles.py::test_admin_create_vehicle_rejects_driver_without_profile": 2.289,
+        "tests/test_vehicles.py::test_admin_create_vehicle_rejects_non_driver_user": 2.268,
+        "tests/test_vehicles.py::test_advertiser_and_unauthenticated_users_are_rejected_from_vehicle_endpoints": 2.231,
+        "tests/test_vehicles.py::test_driver_can_list_and_retrieve_only_own_vehicles": 3.069,
+        "tests/test_vehicles.py::test_driver_vehicle_list_requires_existing_profile": 2.6,
+        "tests/test_vehicles.py::test_duplicate_normalized_plate_same_country_is_rejected_but_other_country_allowed": 2.169,
+        "tests/test_vehicles.py::test_pending_car_with_no_documents_is_not_in_review_list_or_badge": 3.134,
+        "tests/test_vehicles.py::test_restore_uses_current_evidence_and_a_waiting_car_is_refused": 65.127,
+        "tests/test_vehicles.py::test_staff_add_cars_from_2010_and_never_clear_a_year": 4.005,
+        "tests/test_vehicles.py::test_staff_car_filters_keep_owner_and_country_scopes_independent": 2.635,
+        "tests/test_vehicles.py::test_staff_car_list_approval_ending_window": 4.789,
+        "tests/test_vehicles.py::test_staff_car_list_approval_ending_window_exact_bounds": 1.67,
+        "tests/test_vehicles.py::test_staff_car_list_approval_expired": 4.665,
+        "tests/test_vehicles.py::test_staff_car_list_approval_expired_exact_bound": 1.548,
+        "tests/test_vehicles.py::test_vehicle_create_validation_rejects_invalid_type_and_status": 2.327,
+        "tests/test_vehicles.py::test_vehicle_update_recomputes_plate_and_rejects_duplicates": 2.516
+      },
+      "seconds": 113.028,
+      "test_count": 38
     },
     "tests/test_w2c_renewals.py": {
-      "seconds": 160.62699999999995,
+      "functions": {
+        "tests/test_w2c_renewals.py::test_active_account_without_application_renews_and_staff_reviews_current_revision": 14.402,
+        "tests/test_w2c_renewals.py::test_active_driver_can_read_document_renewal_status": 2.158,
+        "tests/test_w2c_renewals.py::test_applicant_expired_document_requires_new_file_before_review": 21.766,
+        "tests/test_w2c_renewals.py::test_exact_person_renewal_retry_survives_retained_document_expiring_overnight": 2.593,
+        "tests/test_w2c_renewals.py::test_locked_driver_authority_refreshes_preloaded_account": 3.784,
+        "tests/test_w2c_renewals.py::test_missing_retained_file_is_visible_and_can_be_replaced": 7.907,
+        "tests/test_w2c_renewals.py::test_nonapproved_review_cannot_fabricate_accepted_document_without_read": 5.196,
+        "tests/test_w2c_renewals.py::test_partial_person_renewal_reuses_accepted_files_and_saved_details": 12.485,
+        "tests/test_w2c_renewals.py::test_partial_retry_after_source_payload_purge_fails_closed": 7.727,
+        "tests/test_w2c_renewals.py::test_person_renewal_denials_preserve_revision_bank_and_review": 15.486,
+        "tests/test_w2c_renewals.py::test_postgres_renewal_races_leave_one_revision_no_orphan_bank": 9.615,
+        "tests/test_w2c_renewals.py::test_purged_person_requires_fresh_full_inputs_without_recovering_erased_nin": 3.435,
+        "tests/test_w2c_renewals.py::test_purged_vehicle_read_requests_and_accepts_complete_fresh_replacement": 3.474,
+        "tests/test_w2c_renewals.py::test_recorded_person_document_expiry_blocks_work_and_allows_partial_renewal": 3.023,
+        "tests/test_w2c_renewals.py::test_staff_document_status_is_current_secret_free_and_role_scoped": 2.458,
+        "tests/test_w2c_renewals.py::test_staff_expiry_preserves_history_and_requires_approved_new_insurance": 14.27,
+        "tests/test_w2c_renewals.py::test_vehicle_approval_expires_at_exact_boundary_without_inventing_document_expiry": 13.022,
+        "tests/test_w2c_renewals.py::test_vehicle_partial_renewal_keeps_accepted_files_and_separates_approval_expiry": 6.978,
+        "tests/test_w2c_renewals.py::test_vehicle_renewal_retry_after_retained_expiry_keeps_pending_authority": 4.469,
+        "tests/test_w2c_renewals.py::test_vehicle_renewal_status_names_dates_ownership_and_exact_retry": 5.62
+      },
+      "seconds": 159.867,
       "test_count": 36
     },
     "tests/test_w2c_reverse_phone.py": {
-      "seconds": 67.39399999999999,
-      "test_count": 40
+      "seconds": 55.305,
+      "test_count": 41
     },
     "tests/test_w403a_release_preparation.py": {
-      "seconds": 12.232999999999983,
-      "test_count": 335
+      "seconds": 19.011,
+      "test_count": 361
     },
     "tests/test_w403b_load_reproducibility.py": {
-      "seconds": 0.9849999999999999,
+      "seconds": 0.949,
       "test_count": 10
     },
     "tests/test_w403b_synthetic_path.py": {
-      "seconds": 27.924,
+      "seconds": 27.199,
       "test_count": 1
     },
     "tests/test_w403b_synthetic_runner.py": {
-      "seconds": 0.342,
+      "seconds": 0.287,
       "test_count": 8
     },
+    "tests/test_weekly_amount_conflict.py": {
+      "seconds": 19.636,
+      "test_count": 4
+    },
+    "tests/test_weekly_pay.py": {
+      "seconds": 44.878,
+      "test_count": 42
+    },
     "tests/test_worker_jobs.py": {
-      "seconds": 56.213,
+      "seconds": 51.18,
       "test_count": 22
     },
     "tests/test_worker_process_recovery.py": {
-      "seconds": 41.048,
+      "seconds": 56.466,
       "test_count": 4
     },
     "tests/test_worker_substrate.py": {
-      "seconds": 3.065,
-      "test_count": 14
+      "seconds": 3.722,
+      "test_count": 19
     }
   },
-  "source_run": "https://github.com/oluwasolaonigbinde/mobility/actions/runs/43659370973",
-  "source_sha": "632e4e7b0ccf0d00ab9b13f3ba6fe7a3d092e6e9",
+  "source_run": "https://github.com/oluwasolaonigbinde/mobility/actions/runs/51659816705",
+  "source_sha": "8a2b229a5505edbc5d04b2d0dcc4a059b8285261",
   "version": 1
 }

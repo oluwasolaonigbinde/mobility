@@ -696,8 +696,8 @@ encrypted off-host copies on the same or a shorter bounded rotation. Terrax staf
 
 ## Local Playwright reset and overrides
 
-Ordinary Playwright CI runs the two projects with one worker because they share
-mutable demo accounts and flags. Use a disposable Compose project, fresh demo
+Ordinary Playwright CI runs each project with one worker on its own fresh stack,
+because the specs share mutable demo accounts and flags. Use a disposable Compose project, fresh demo
 data and the synthetic E2E authority override; concurrent-user correctness is
 also checked with dedicated PostgreSQL overlap tests. For local demo data only:
 

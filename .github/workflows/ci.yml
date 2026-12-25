@@ -17,6 +17,42 @@ env:
   ENVIRONMENT: test
 
 jobs:
+  # D232: when only the coverage list changed since a commit whose tests all passed,
+  # the test jobs are skipped and that run's coverage is checked against the new list.
+  # An empty answer, or this job failing, means the full run.
+  scope:
+    name: reuse check
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    defaults:
+      run:
+        working-directory: .
+    outputs:
+      reuse_run: ${{ steps.decide.outputs.reuse_run }}
+      reuse_sha: ${{ steps.decide.outputs.reuse_sha }}
+      base_tip: ${{ steps.decide.outputs.base_tip }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+      - name: Verify exact candidate SHA
+        uses: ./.github/actions/verify-candidate-sha
+        with:
+          candidate-sha: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Look for a run to reuse
+        id: decide
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_BRANCH: ${{ github.event.pull_request.head.ref }}
+          HEAD_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name }}
+        run: python3 scripts/ci_reuse.py
+
   backend_static:
     name: backend static checks
     runs-on: ubuntu-latest
@@ -73,13 +109,15 @@ jobs:
           pip-audit -r requirements-production.txt --require-hashes --disable-pip --progress-spinner off "${waiver[@]}"
 
   backend_tests:
-    name: backend tests · shard ${{ matrix.shard }}
+    name: backend tests · runner ${{ matrix.runner }}
+    needs: [scope]
+    if: ${{ !cancelled() && needs.scope.outputs.reuse_run == '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+        runner: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
     defaults:
       run:
         working-directory: .
@@ -115,7 +153,10 @@ jobs:
       REPORT_STORAGE_ENDPOINT_URL: http://localhost:9000
       REPORT_STORAGE_ACCESS_KEY_ID: cardvert-local
       REPORT_STORAGE_SECRET_ACCESS_KEY: cardvert-local-secret
-      COVERAGE_FILE: coverage/shard-${{ matrix.shard }}/.coverage.${{ matrix.shard }}
+      # Each runner has four processors and runs three shards side by side.
+      SHARDS_PER_RUNNER: "3"
+      SHARD_COUNT: "30"
+      RUNNER_INDEX: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -139,36 +180,49 @@ jobs:
           cache-dependency-path: |
             pyproject.toml
             requirements-production.txt
-      - name: Install backend test runner dependencies
-        run: sudo apt-get update && sudo apt-get install --yes jq
       - run: python scripts/install_ci_dependencies.py
 
-      - name: Plan authoritative backend shard
+      # The test database is thrown away, so it need not survive a crash; compiling
+      # queries (jit) only pays off on far larger data.
+      - name: Give each shard its own fast database
+        run: |
+          sql() { docker exec "${{ job.services.db.id }}" psql -U postgres -v ON_ERROR_STOP=1 -c "$1"; }
+          sql "ALTER SYSTEM SET fsync = off"
+          sql "ALTER SYSTEM SET synchronous_commit = off"
+          sql "ALTER SYSTEM SET full_page_writes = off"
+          sql "ALTER SYSTEM SET jit = off"
+          sql "SELECT pg_reload_conf()"
+          for ((lane = 0; lane < SHARDS_PER_RUNNER; lane++)); do
+            sql "CREATE DATABASE mobility_test_$lane"
+          done
+
+      - name: Plan authoritative backend shards
         id: shard_plan
         run: |
-          shard_dir="coverage/shard-${{ matrix.shard }}"
-          mkdir -p "$shard_dir"
+          first=$((RUNNER_INDEX * SHARDS_PER_RUNNER))
+          mapfile -t shards < <(seq "$first" $((first + SHARDS_PER_RUNNER - 1)))
           python scripts/pytest_shard.py plan \
             --candidate-sha "${{ github.event.pull_request.head.sha || github.sha }}" \
-            --shard-index "${{ matrix.shard }}" \
-            --shard-count 10 \
+            --shard-index "${shards[@]}" \
+            --shard-count "$SHARD_COUNT" \
             --timings scripts/pytest_shard_durations.json \
-            --files-output "$shard_dir/files.txt" \
-            --manifest-output "$shard_dir/manifest.json"
+            --output-dir coverage
+          files="$RUNNER_TEMP/runner-files.txt"
+          cut -d: -f1 coverage/shard-*/targets.txt | sort -u > "$files"
           if grep -Fxq -e "tests/test_storage_csp_origin.py" \
-            -e "tests/test_w403b_synthetic_path.py" "$shard_dir/files.txt"; then
+            -e "tests/test_w403b_synthetic_path.py" "$files"; then
             echo "browser_stack=true" >> "$GITHUB_OUTPUT"
           else
             echo "browser_stack=false" >> "$GITHUB_OUTPUT"
           fi
           if grep -Fxq -e "tests/test_storage_csp_origin.py" \
-            -e "tests/test_preprod_operations.py" "$shard_dir/files.txt"; then
+            -e "tests/test_preprod_operations.py" "$files"; then
             echo "caddy=true" >> "$GITHUB_OUTPUT"
           else
             echo "caddy=false" >> "$GITHUB_OUTPUT"
           fi
           if grep -Fxq -e "tests/test_kyc_local_integration.py" \
-            -e "tests/test_campaign_managed_creatives_local_integration.py" "$shard_dir/files.txt"; then
+            -e "tests/test_campaign_managed_creatives_local_integration.py" "$files"; then
             echo "clamav=true" >> "$GITHUB_OUTPUT"
           else
             echo "clamav=false" >> "$GITHUB_OUTPUT"
@@ -222,42 +276,66 @@ jobs:
       - name: Provision Caddy for real CSP and browser checks
         if: steps.shard_plan.outputs.caddy == 'true'
         run: docker pull caddy:2.8-alpine
-      - name: Run authoritative backend shard
+      - name: Run authoritative backend shards
         run: |
-          shard_dir="coverage/shard-${{ matrix.shard }}"
-          if [[ ! -s "$shard_dir/files.txt" ]]; then
-            echo "::error::pytest shard selection is empty"
-            exit 1
-          fi
-          mapfile -t shard_files < "$shard_dir/files.txt"
-          if (( ${#shard_files[@]} == 0 )); then
-            echo "::error::pytest shard array is empty"
-            exit 1
-          fi
-          started_at=$SECONDS
-          coverage run -m pytest --junitxml="$shard_dir/execution.xml" -- "${shard_files[@]}"
-          elapsed_seconds=$((SECONDS - started_at))
-          python scripts/pytest_shard.py finalize \
-            --manifest "$shard_dir/manifest.json" \
-            --coverage-file "$COVERAGE_FILE" \
-            --execution-report "$shard_dir/execution.xml" \
-            --elapsed-seconds "$elapsed_seconds"
+          run_shard() {
+            local lane="$1" shard=$((RUNNER_INDEX * SHARDS_PER_RUNNER + $1)) started_at=$SECONDS
+            local shard_dir="coverage/shard-$shard"
+            local -a targets
+            mapfile -t targets < "$shard_dir/targets.txt"
+            if (( ${#targets[@]} == 0 )); then
+              echo "::error::pytest shard $shard selection is empty"
+              return 1
+            fi
+            # Shards share the runner, never a database or a Redis keyspace.
+            export COVERAGE_FILE="$shard_dir/.coverage.$shard"
+            export TEST_DATABASE_URL="${TEST_DATABASE_URL}_$lane"
+            export REDIS_URL="${REDIS_URL%/*}/$lane"
+            export R58_REDIS_DB="$((3 + lane))"
+            export RATE_LIMIT_TEST_REDIS_URL="${RATE_LIMIT_TEST_REDIS_URL%/*}/$((9 + lane))"
+            export ARQ_TEST_REDIS_URL="${ARQ_TEST_REDIS_URL%/*}/$((12 + lane))"
+            coverage run -m pytest --junitxml="$shard_dir/execution.xml" -- "${targets[@]}" || return 1
+            python scripts/pytest_shard.py finalize \
+              --manifest "$shard_dir/manifest.json" \
+              --coverage-file "$COVERAGE_FILE" \
+              --execution-report "$shard_dir/execution.xml" \
+              --elapsed-seconds "$((SECONDS - started_at))"
+          }
+          pids=()
+          for ((lane = 0; lane < SHARDS_PER_RUNNER; lane++)); do
+            run_shard "$lane" > "$RUNNER_TEMP/lane-$lane.log" 2>&1 &
+            pids+=("$!")
+          done
+          failed=0
+          for lane in "${!pids[@]}"; do
+            result=passed
+            wait "${pids[$lane]}" || { result=FAILED; failed=1; }
+            echo "::group::shard $((RUNNER_INDEX * SHARDS_PER_RUNNER + lane)) $result"
+            cat "$RUNNER_TEMP/lane-$lane.log"
+            echo "::endgroup::"
+          done
+          exit "$failed"
       - uses: actions/upload-artifact@v4
         with:
-          name: r17-backend-shard-${{ matrix.shard }}
+          name: r17-backend-runner-${{ matrix.runner }}
           path: |
-            coverage/shard-${{ matrix.shard }}/.coverage.${{ matrix.shard }}
-            coverage/shard-${{ matrix.shard }}/manifest.json
-            coverage/shard-${{ matrix.shard }}/execution.xml
+            coverage/shard-*/.coverage.*
+            coverage/shard-*/manifest.json
+            coverage/shard-*/execution.xml
           include-hidden-files: true
           if-no-files-found: error
 
   backend:
     name: backend lint · tests
     if: ${{ always() }}
-    needs: [backend_static, backend_tests]
+    needs: [scope, backend_static, backend_tests]
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    env:
+      MEASURED_SHA: ${{ needs.scope.outputs.reuse_sha || github.event.pull_request.head.sha || github.sha }}
     defaults:
       run:
         working-directory: .
@@ -266,8 +344,9 @@ jobs:
         env:
           STATIC_RESULT: ${{ needs.backend_static.result }}
           TESTS_RESULT: ${{ needs.backend_tests.result }}
+          TESTS_EXPECTED: ${{ needs.scope.outputs.reuse_run != '' && 'skipped' || 'success' }}
         run: |
-          if [[ "$STATIC_RESULT" != "success" || "$TESTS_RESULT" != "success" ]]; then
+          if [[ "$STATIC_RESULT" != "success" || "$TESTS_RESULT" != "$TESTS_EXPECTED" ]]; then
             echo "::error::backend prerequisites failed: static=$STATIC_RESULT tests=$TESTS_RESULT"
             exit 1
           fi
@@ -287,25 +366,30 @@ jobs:
       - run: pip install "coverage[toml]==7.16.0"
       - uses: actions/download-artifact@v4
         with:
-          pattern: r17-backend-shard-*
+          pattern: r17-backend-runner-*
+          merge-multiple: true
           path: coverage/artifacts/backend
+          run-id: ${{ needs.scope.outputs.reuse_run || github.run_id }}
+          github-token: ${{ github.token }}
       - name: Verify and combine backend coverage shards
         run: |
           python scripts/pytest_shard.py verify \
-            --candidate-sha "${{ github.event.pull_request.head.sha || github.sha }}" \
-            --shard-count 10 \
+            --candidate-sha "$MEASURED_SHA" \
+            --shard-count 30 \
             --artifacts-dir coverage/artifacts/backend \
             --receipt-output coverage/backend-shards.json
-          coverage combine coverage/artifacts/backend/r17-backend-shard-*
+          coverage combine coverage/artifacts/backend/shard-*
           coverage lcov
       - name: Record backend coverage producer provenance
+        env:
+          BASE_TIP: ${{ needs.scope.outputs.base_tip }}
         run: |
           python - <<'PY'
           import coverage
           import hashlib
           import json
+          import os
           import platform
-          import subprocess
           import sys
           from pathlib import Path
 
@@ -321,9 +405,8 @@ jobs:
               raise SystemExit("aggregate runtime differs from shard producers")
           provenance = {
               "version": 1,
-              "candidate_sha": subprocess.check_output(
-                  ["git", "rev-parse", "HEAD"], text=True
-              ).strip(),
+              "candidate_sha": os.environ["MEASURED_SHA"],
+              "base_tip": os.environ["BASE_TIP"],
               "lcov_sha256": hashlib.sha256(report.read_bytes()).hexdigest(),
               "runtime": runtime,
               "inventory_sha256": shard_receipt["inventory_sha256"],
@@ -345,6 +428,8 @@ jobs:
 
   quality:
     name: lint · types · unit · contract · build
+    needs: [scope]
+    if: ${{ !cancelled() && needs.scope.outputs.reuse_run == '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -393,13 +478,27 @@ jobs:
 
   coverage:
     name: changed-code coverage policy
+    if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    needs: [backend, quality]
+    needs: [scope, backend, quality]
+    permissions:
+      contents: read
+      actions: read
     defaults:
       run:
         working-directory: .
     steps:
+      - name: Require both coverage producers
+        env:
+          BACKEND_RESULT: ${{ needs.backend.result }}
+          QUALITY_RESULT: ${{ needs.quality.result }}
+          QUALITY_EXPECTED: ${{ needs.scope.outputs.reuse_run != '' && 'skipped' || 'success' }}
+        run: |
+          if [[ "$BACKEND_RESULT" != "success" || "$QUALITY_RESULT" != "$QUALITY_EXPECTED" ]]; then
+            echo "::error::coverage producers failed: backend=$BACKEND_RESULT frontend=$QUALITY_RESULT"
+            exit 1
+          fi
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
@@ -419,6 +518,8 @@ jobs:
         with:
           name: r17-frontend-lcov
           path: coverage/artifacts/frontend
+          run-id: ${{ needs.scope.outputs.reuse_run || github.run_id }}
+          github-token: ${{ github.token }}
       - name: Resolve an explicit ancestor base
         id: base
         run: |
@@ -431,12 +532,20 @@ jobs:
           git merge-base --is-ancestor "$base" HEAD || { echo "::error::base is not an ancestor"; exit 1; }
           echo "base=$base" >> "$GITHUB_OUTPUT"
       - name: Verify controlled baseline provenance and enforce coverage
-        run: python scripts/check_changed_coverage.py --base "${{ steps.base.outputs.base }}" --backend-lcov coverage/artifacts/backend/backend.lcov --backend-provenance coverage/artifacts/backend/backend-provenance.json --frontend-lcov coverage/artifacts/frontend/lcov.info --baseline coverage/baseline.json --verify-baseline-provenance --sensitive-branches
+        run: python scripts/check_changed_coverage.py --base "${{ steps.base.outputs.base }}" --backend-lcov coverage/artifacts/backend/backend.lcov --backend-provenance coverage/artifacts/backend/backend-provenance.json --measured-head "${{ needs.scope.outputs.reuse_sha || github.event.pull_request.head.sha || github.sha }}" --frontend-lcov coverage/artifacts/frontend/lcov.info --baseline coverage/baseline.json --verify-baseline-provenance --sensitive-branches
 
-  e2e:
-    name: e2e against the real stack
+  # One fresh stack per viewport: the specs change shared demo accounts, so two
+  # projects can run at the same time only on separate databases.
+  e2e_browsers:
+    name: e2e · ${{ matrix.project }}
+    needs: [scope]
+    if: ${{ !cancelled() && needs.scope.outputs.reuse_run == '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [chromium, mobile-chrome]
     steps:
       # Check out the candidate commit itself. On pull_request the default ref is a
       # synthetic merge commit, so a green run would be evidence for a SHA that
@@ -493,9 +602,9 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
       - run: npx playwright install --with-deps chromium
-      - name: Run e2e (desktop + mobile viewports)
+      - name: Run e2e (one viewport)
         id: e2e
-        run: npx playwright test --project=chromium --project=mobile-chrome
+        run: npx playwright test --project=${{ matrix.project }}
         env:
           API_BASE_URL: http://localhost:8000
           # The 429 spec reads this to match the backend's relaxed threshold
@@ -506,12 +615,34 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: ${{ always() && (steps.e2e.outcome == 'failure' || steps.e2e.outcome == 'cancelled') }}
         with:
-          name: playwright-report
+          name: playwright-report-${{ matrix.project }}
           path: frontend/test-results
           retention-days: 7
 
+  e2e:
+    name: e2e against the real stack
+    if: ${{ always() }}
+    needs: [scope, e2e_browsers]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - name: Require both viewports
+        env:
+          E2E_RESULT: ${{ needs.e2e_browsers.result }}
+          E2E_EXPECTED: ${{ needs.scope.outputs.reuse_run != '' && 'skipped' || 'success' }}
+        run: |
+          if [[ "$E2E_RESULT" != "$E2E_EXPECTED" ]]; then
+            echo "::error::e2e failed: $E2E_RESULT"
+            exit 1
+          fi
+
   r59_real_stack:
     name: R59 real-stack release journey
+    needs: [scope]
+    if: ${{ !cancelled() && needs.scope.outputs.reuse_run == '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     defaults:
@@ -548,6 +679,8 @@ jobs:
 
   driver_app:
     name: driver app · types · lint · jest
+    needs: [scope]
+    if: ${{ !cancelled() && needs.scope.outputs.reuse_run == '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     defaults:
@@ -581,7 +714,8 @@ jobs:
   android_apk:
     name: driver app · Android test APK
     # Same-repo pull requests and master pushes only: forks get no signing secrets.
-    if: ${{ github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository }}
+    needs: [scope]
+    if: ${{ !cancelled() && needs.scope.outputs.reuse_run == '' && (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository) }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     defaults:

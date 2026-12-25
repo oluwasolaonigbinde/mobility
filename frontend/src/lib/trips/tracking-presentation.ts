@@ -132,4 +132,4 @@ export function trackingPresentation({
 
 export const START_BLOCKED = "You can't start a trip yet. Fix this first:";
 export const AUTO_ENDED_NOTICE =
-  "Your last trip ended on its own after 2 hours with no location. Miles already sent still count.";
+  "Your last trip ended on its own after 2 hours with no location. Driving already sent still counts.";

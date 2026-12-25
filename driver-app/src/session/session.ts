@@ -46,7 +46,7 @@ export const SESSION_COPY = {
     "Some trip updates haven't reached Cardvert yet. Keep the app open until they are sent, then sign out.",
   // App only: another driver's unsent trip is on this phone.
   removeOtherTrip:
-    "Another driver's trip is still saved on this phone and hasn't all been sent. Signing in will remove it, and those miles may not be paid.",
+    "Another driver's trip is still saved on this phone and hasn't all been sent. Signing in will remove it, and that driving may not be paid.",
 } as const;
 
 export type SessionStatus =

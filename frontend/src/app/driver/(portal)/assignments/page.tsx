@@ -30,7 +30,7 @@ export const metadata: Metadata = { title: "Jobs" };
 function JobTerms({ a }: { a: Assignment }) {
   return (
     <p className="mt-3 flex items-center gap-2 text-base font-semibold">
-      <PortalIcon name="wallet" />
+      <PortalIcon name="wallet" className="size-5 shrink-0" />
       {jobPayLine(a)}
     </p>
   );

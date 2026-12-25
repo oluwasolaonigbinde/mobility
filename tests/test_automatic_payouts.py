@@ -254,7 +254,7 @@ def test_pay_that_is_not_clean_stays_to_pay_with_its_reason(
     assert reasons(db, settings, flagged) == {entry_for(db, flagged.trip.id).id: "flagged"}
     assert reasons(db, settings, adjusted) == {
         entry_for(db, adjusted.trip.id).id: "adjusted",
-        more.id: "not_weekly_pay",
+        more.id: "adjusted",
     }
     assert reasons(db, settings, stale) == {entry_for(db, stale.trip.id).id: "not_weekly_pay"}
     assert run_week(db, settings)["line_count"] == 0

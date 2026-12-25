@@ -41,6 +41,10 @@ POLICY_FILES = (
     "frontend/.nvmrc",
     "frontend/vitest.config.ts",
 )
+# D232: a commit that refreshes the coverage list, and at most also edits the
+# requests register, cannot change a test result. No test or build reads either file.
+COVERAGE_LIST = "coverage/baseline.json"
+REUSE_PATHS = frozenset({COVERAGE_LIST, "docs/requests.md"})
 FRONTEND_MEASUREMENT_TOOLS = ("vitest", "@vitest/coverage-v8", "@vitejs/plugin-react", "jsdom")
 # Reviewed coverage.py/pytest dependency closure (including conditional Python
 # and platform dependencies). Explicit overrides of these affect the runner.
@@ -406,11 +410,33 @@ def _current_runtime() -> dict[str, str]:
     }
 
 
-def _backend_producer(path: Path, backend_lcov: Path, repo_root: Path) -> dict[str, str]:
+def assert_only_coverage_list_changed(repo_root: Path, measured_head: str) -> None:
+    """D232: refuse to reuse a measurement unless only the coverage list moved since."""
+    _validate_base(repo_root, measured_head)
+    changed = set()
+    # --raw lists mode and type changes too; --no-renames shows both sides of a move.
+    raw = _run_git(repo_root, "diff", "--raw", "--no-renames", "-z", measured_head, "HEAD")
+    fields = raw.split("\0")
+    for entry, path in zip(fields[::2], fields[1::2], strict=False):
+        old_mode, new_mode, _, _, status = entry.removeprefix(":").split(" ")
+        if path not in REUSE_PATHS or status != "M" or old_mode != new_mode:
+            raise PolicyError(f"measured candidate cannot be reused; also changed: {path}")
+        changed.add(path)
+    if COVERAGE_LIST not in changed:
+        raise PolicyError("measured candidate cannot be reused; the coverage list is unchanged")
+
+
+def _backend_producer(
+    path: Path, backend_lcov: Path, repo_root: Path, measured_head: str | None = None
+) -> dict[str, str]:
     value = _load_json_object(path, "backend coverage provenance")
     if value.get("version") != 1:
         raise PolicyError("invalid backend coverage provenance version")
-    if value.get("candidate_sha") != _run_git(repo_root, "rev-parse", "HEAD").strip():
+    head = _run_git(repo_root, "rev-parse", "HEAD").strip()
+    if measured_head and measured_head != head:
+        assert_only_coverage_list_changed(repo_root, measured_head)
+        head = measured_head
+    if value.get("candidate_sha") != head:
         raise PolicyError("backend coverage provenance is for a different candidate SHA")
     if value.get("lcov_sha256") != _sha256(backend_lcov):
         raise PolicyError("backend coverage provenance LCOV hash mismatch")
@@ -1338,7 +1364,10 @@ def _evaluate(args: argparse.Namespace) -> dict[str, object]:
             if not args.backend_provenance:
                 raise PolicyError("version 3 baseline requires backend producer provenance")
             producer_runtime = _backend_producer(
-                Path(args.backend_provenance), Path(args.backend_lcov), repo_root
+                Path(args.backend_provenance),
+                Path(args.backend_lcov),
+                repo_root,
+                getattr(args, "measured_head", None),
             )
         records = {path: record for path, record in records.items() if _eligible(path)}
         baseline, snapshot = _trusted_baseline(args, repo_root, records, producer_runtime)
@@ -1469,6 +1498,10 @@ def main() -> int:
         help="one-time reviewed v1/v2 runtime reconciliation",
     )
     parser.add_argument("--backend-provenance")
+    parser.add_argument(
+        "--measured-head",
+        help="D232: ancestor the reports were measured on, when only the coverage list changed",
+    )
     parser.add_argument("--legacy-runtime-attestation")
     args = parser.parse_args()
     try:

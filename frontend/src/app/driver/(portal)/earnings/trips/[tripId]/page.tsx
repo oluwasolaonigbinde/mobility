@@ -9,6 +9,7 @@ import { DriverDataUnavailable } from "@/components/driver/data-unavailable";
 import { FreshDriverAuthority } from "@/components/driver/fresh-authority";
 import { presentFraudHold, presentTripEarnings } from "@/lib/driver/earnings-views";
 import { loadTripEarnings } from "@/lib/driver/trip-earnings-loader";
+import { FULL_WEEK_NOTE } from "@/lib/driver/weekly-pay";
 import { DisputeForm } from "./dispute-form";
 
 export const metadata: Metadata = { title: "Trip earnings" };
@@ -126,28 +127,31 @@ export default async function DriverTripEarningsPage({
         ))}
 
         <Panel className="p-5">
-          <h2 className="micro text-muted mb-3">Miles counted</h2>
+          <h2 className="micro text-muted mb-3">Time counted</h2>
           {trip.days.length > 0 ? (
-            <ul className="divide-edge/60 divide-y">
-              {trip.days.map((day) => (
-                <li key={day.key} className="grid grid-cols-[1fr_auto] gap-4 py-2.5">
-                  <div>
-                    <p className="text-sm font-medium">{day.date}</p>
-                    <p className="micro text-faint mt-0.5">{day.miles}</p>
-                  </div>
-                  <p className="font-mono text-sm">{day.amount}</p>
-                </li>
-              ))}
-            </ul>
+            <>
+              <ul className="divide-edge/60 divide-y">
+                {trip.days.map((day) => (
+                  <li key={day.key} className="grid grid-cols-[1fr_auto] gap-4 py-2.5">
+                    <div>
+                      <p className="text-sm font-medium">{day.date}</p>
+                      <p className="micro text-faint mt-0.5">{day.time}</p>
+                    </div>
+                    <p className="font-mono text-sm">{day.amount}</p>
+                  </li>
+                ))}
+              </ul>
+              <p className="text-muted mt-2 text-sm">{FULL_WEEK_NOTE}</p>
+            </>
           ) : (
-            <p className="text-muted text-sm">No miles counted on this trip.</p>
+            <p className="text-muted text-sm">No time counted on this trip.</p>
           )}
           {trip.excluded.length > 0 ? (
             <div className="border-edge/60 mt-4 border-t pt-3">
               <p className="text-muted mb-1 text-sm font-medium">Time that didn&apos;t count</p>
               <ul className="flex flex-col gap-1.5">
                 {trip.excluded.map((row) => (
-                  <li key={row.reason} className="flex items-center justify-between text-sm">
+                  <li key={row.label} className="flex items-center justify-between text-sm">
                     <span className="text-muted">{row.label}</span>
                     <span className="font-mono">{row.duration}</span>
                   </li>

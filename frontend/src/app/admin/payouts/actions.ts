@@ -10,14 +10,21 @@ import { ApiError } from "@/lib/api/errors";
 import { getSessionToken } from "@/lib/auth/session";
 import { formProblem } from "@/lib/api/form-problem";
 import { adminStatus } from "@/lib/status/admin";
-import { formatMoney } from "@/lib/format";
+import { formatDuration, formatMoney } from "@/lib/format";
 import type { ActionResult } from "@/components/staff/action-dialog";
 
 const tripSchema = z.object({ trip_id: z.string().uuid("Enter a trip's ID from its page.") });
 
+const PAY_REFUSALS = {
+  PAYOUT_WEEK_PREDECESSOR_UNPRICED:
+    "An earlier trip of this driver that week has no pay worked out yet. Cardvert keeps trying. Try again later.",
+  PAYOUT_WEEK_AMOUNTS_DIFFER:
+    "This driver's jobs pay different weekly amounts that week, so the pay can't be worked out.",
+};
+
 /**
  * The full trip → money pipeline, in order:
- *   1. recompute route analytics (distance, zones, quality, fraud checks)
+ *   1. recompute route analytics (zones, quality, fraud checks)
  *   2. estimate impressions from the analyzed route
  *   3. calculate the payout and write the ledger entry
  * Each step is idempotent on the backend; running it again refreshes the
@@ -32,18 +39,11 @@ export async function processTripAction(formData: FormData): Promise<ActionResul
   const steps: string[] = [];
 
   try {
-    const { data: analytics } = await api.POST(
-      "/api/v1/admin/trips/{trip_id}/recompute-analytics",
-      {
-        params: { path: { trip_id: tripId } },
-        body: {},
-      },
-    );
-    steps.push(
-      analytics
-        ? `Trip recalculated: ${(Number(analytics.distance_m ?? 0) / 1609.344).toFixed(1)} miles`
-        : "Trip recalculated",
-    );
+    await api.POST("/api/v1/admin/trips/{trip_id}/recompute-analytics", {
+      params: { path: { trip_id: tripId } },
+      body: {},
+    });
+    steps.push("Trip recalculated");
 
     const { data: estimate } = await api.POST(
       "/api/v1/admin/trips/{trip_id}/estimate-impressions",
@@ -64,14 +64,14 @@ export async function processTripAction(formData: FormData): Promise<ActionResul
     });
     steps.push(
       payout
-        ? `Trip pay: ${formatMoney(payout.final_payout, payout.currency)} · Status: ${adminStatus(payout.ledger_entry?.status)}`
+        ? `Trip pay: ${formatMoney(payout.final_payout, payout.currency)} for ${formatDuration(payout.eligible_seconds)} in the campaign area · Status: ${adminStatus(payout.ledger_entry?.status)}`
         : "Trip pay calculated",
     );
   } catch (error) {
     unstable_rethrow(error);
     const reason =
       error instanceof ApiError
-        ? publicActionError(error)
+        ? publicActionError(error, PAY_REFUSALS)
         : "Could not reach the server. Try again.";
     return { error: `${reason}${steps.length ? ` (completed: ${steps.join(" · ")})` : ""}` };
   }

@@ -71,10 +71,10 @@ it("names a payment alert without a driver by what happened", async () => {
 });
 
 it("links pay corrections, complaints and contact tasks to their records", async () => {
-  listing([{ id: "k1", created_at: date, campaign_name: "Wuse Blitz" }]);
+  listing([{ id: "k1", created_at: date, driver_name: "Bayo Ade" }]);
   expect(await rows("corrections")).toEqual([
     {
-      name: "Wuse Blitz",
+      name: "Bayo Ade",
       reason: "Correction to apply",
       href: "/admin/finance/payouts?tab=corrections",
     },
@@ -136,11 +136,11 @@ it("dates a job from acceptance, or its last change, before its photos are appro
 });
 
 it("treats a row with no date or a blank name as an unreadable list, never a quiet gap", async () => {
-  listing([{ id: "k1", created_at: "not a date", campaign_name: "Wuse" }]);
+  listing([{ id: "k1", created_at: "not a date", driver_name: "Bayo Ade" }]);
   expect(
     await sources.find((source) => source.id === "corrections")!.read(api, 25, 0),
   ).toBeUndefined();
-  listing([{ id: "k1", created_at: date, campaign_name: "  " }]);
+  listing([{ id: "k1", created_at: date, driver_name: "  " }]);
   expect(
     await sources.find((source) => source.id === "corrections")!.read(api, 25, 0),
   ).toBeUndefined();
