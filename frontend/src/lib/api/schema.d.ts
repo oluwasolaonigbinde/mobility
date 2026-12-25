@@ -5249,6 +5249,11 @@ export interface components {
              * Format: uuid
              */
             campaign_id: string;
+            /**
+             * Close Block
+             * @description Why the accepted price keeps the request open: Finance hasn't credited it to zero, or has and still holds money for it
+             */
+            close_block: ("not_credited" | "money_held") | null;
             /** Close Reason */
             close_reason: string | null;
             /** Closed At */

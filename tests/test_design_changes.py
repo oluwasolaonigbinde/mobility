@@ -302,18 +302,26 @@ def _unapplied(world) -> list[dict]:
 
 
 def test_an_accepted_design_closes_only_when_nothing_is_owed_or_held(world) -> None:
-    change = world.accepted()
+    def close_block():
+        return world.admin_view(change["id"])["close_block"]
+
+    change = world.priced()
+    assert close_block() is None
+    world.ok(world.accept(change))
+    change = world.admin_view(change["id"])
+    assert close_block() == "not_credited"
     world.refused(world.act(change, "close"), "DESIGN_CHANGE_STILL_OWED")
     world.transfer(change, "40.00")
     # Finance can lower the price to what was received, never below it.
     world.refused(world.correct(change, "credit_note", "100.00"), "INVOICE_CREDIT_BELOW_FUNDED")
     world.ok(world.reverse_last_payment())
     world.ok(world.correct(change, "credit_note", "100.00"))
-    assert world.admin_view(change["id"])["step"] == "awaiting_payment"
+    assert (world.admin_view(change["id"])["step"], close_block()) == ("awaiting_payment", None)
     world.refused(world.act(change, "start-printing"), "DESIGN_CHANGE_NOT_PAID")
 
     # An online payment that comes after the credit note is held until it goes back.
     world.pay_online(change["commercial_terms_id"], "107.50")
+    assert close_block() == "money_held"
     world.refused(world.act(change, "close"), "DESIGN_CHANGE_MONEY_HELD")
     world.ok(world.reverse_last_payment())
     assert world.ok(world.act(change, "close"))["step"] == "closed"

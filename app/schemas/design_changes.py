@@ -18,6 +18,8 @@ DesignChangeStep = Literal[
     "closed",
 ]
 
+DesignCloseBlock = Literal["not_credited", "money_held"]
+
 
 class DesignChangeCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -72,6 +74,10 @@ class DesignChangeList(BaseModel):
 class AdminDesignChangeRead(DesignChangeRead):
     quote_request_id: UUID | None = Field(description="What Finance prices, once approved")
     commercial_terms_id: UUID | None = Field(description="The accepted price, once accepted")
+    close_block: DesignCloseBlock | None = Field(
+        description="Why the accepted price keeps the request open: Finance hasn't credited "
+        "it to zero, or has and still holds money for it"
+    )
     requested_by_user_id: UUID
     printing_started_by_user_id: UUID | None
     finished_by_user_id: UUID | None

@@ -450,6 +450,33 @@ describe("Money tab: a new design's own money", () => {
     expect(sent).toMatchObject({ commercial_terms_id: "terms-2", balance: "64500.00" });
   });
 
+  it("offers no invoice for a design on a cancelled campaign, and says why", async () => {
+    const accepted = {
+      step: "awaiting_payment",
+      quotation: price,
+      commercial_terms_id: "terms-2",
+    };
+    await show(accepted, { campaignOver: { status: "cancelled" } });
+    const cancelled = section("New design");
+    expect(cancelled.queryByRole("button", { name: "Issue invoice" })).toBeNull();
+    expect(
+      cancelled.getByText("This campaign was cancelled, so no invoice can be issued."),
+    ).toBeVisible();
+    cleanup();
+    await show(accepted, { campaignOver: { status: "finished" } });
+    expect(section("New design").getByRole("button", { name: "Issue invoice" })).toBeVisible();
+  });
+
+  it.each([
+    ["finished", "This campaign has ended. No price can be sent."],
+    ["cancelled", "This campaign was cancelled. No price can be sent."],
+  ])("says no price can be sent once the campaign is %s", async (status, words) => {
+    await show({}, { campaignOver: { status } });
+    const design = section("New design");
+    expect(design.getByText(words)).toBeVisible();
+    expect(design.queryByRole("button")).toBeNull();
+  });
+
   it("offers only a credit note once the request is closed", async () => {
     await show(
       { step: "closed", quotation: price, commercial_terms_id: "terms-2" },

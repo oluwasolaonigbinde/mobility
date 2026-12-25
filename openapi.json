@@ -1132,6 +1132,22 @@
             "title": "Campaign Id",
             "type": "string"
           },
+          "close_block": {
+            "anyOf": [
+              {
+                "enum": [
+                  "not_credited",
+                  "money_held"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why the accepted price keeps the request open: Finance hasn't credited it to zero, or has and still holds money for it",
+            "title": "Close Block"
+          },
           "close_reason": {
             "anyOf": [
               {
@@ -1311,6 +1327,7 @@
           "close_reason",
           "quote_request_id",
           "commercial_terms_id",
+          "close_block",
           "requested_by_user_id",
           "printing_started_by_user_id",
           "finished_by_user_id",

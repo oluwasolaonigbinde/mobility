@@ -44,6 +44,8 @@ export function DesignMoney({
 }) {
   const id = `money-design-${change.id}`;
   const closed = change.step === "closed";
+  const ended = campaignClosed(campaign.status);
+  const cancelled = campaign.status === "cancelled";
   const balance = invoice ? invoiceBalance(invoice) : undefined;
   const { quotation: price, commercial_terms_id: termsId } = change;
   return (
@@ -54,7 +56,7 @@ export function DesignMoney({
         chip={<Chip tone={DESIGN_STEPS[change.step].tone}>{DESIGN_STEPS[change.step].label}</Chip>}
       >
         {(change.step === "to_price" || change.step === "priced") &&
-        !campaignClosed(campaign.status) &&
+        !ended &&
         can("quotes.manage") ? (
           <DesignPriceDialog change={change} campaign={campaign} />
         ) : null}
@@ -68,7 +70,13 @@ export function DesignMoney({
             <InvoiceDocument invoice={invoice} terms={null} campaignName={campaign.name} />
           </InfoDialog>
         ) : null}
-        {price && termsId && !invoice && !closed && issuingAvailable && can("invoices.manage") ? (
+        {price &&
+        termsId &&
+        !invoice &&
+        !closed &&
+        !cancelled &&
+        issuingAvailable &&
+        can("invoices.manage") ? (
           <IssueInvoice
             campaignId={campaign.id}
             termsId={termsId}
@@ -108,14 +116,20 @@ export function DesignMoney({
           ]}
         />
       ) : (
-        <Empty>The design is approved. It has no price yet.</Empty>
+        <Empty>
+          {ended
+            ? `${ended} No price can be sent.`
+            : "The design is approved. It has no price yet."}
+        </Empty>
       )}
       {invoice ? <NotesTable invoice={invoice} /> : null}
       {termsId && !invoice && !closed ? (
         <Empty>
-          {issuingAvailable
-            ? "The advertiser accepted. The invoice isn't issued yet."
-            : "Terrax's invoice details are missing."}
+          {cancelled
+            ? "This campaign was cancelled, so no invoice can be issued."
+            : issuingAvailable
+              ? "The advertiser accepted. The invoice isn't issued yet."
+              : "Terrax's invoice details are missing."}
         </Empty>
       ) : null}
     </section>

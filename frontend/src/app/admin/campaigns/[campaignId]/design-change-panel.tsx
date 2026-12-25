@@ -20,6 +20,22 @@ const WAITS: Record<Change["step"], string | undefined> = {
   closed: undefined,
 };
 
+function waitsFor(change: Change, closed: boolean): string | undefined {
+  const { step, close_block: block } = change;
+  if (step === "changing_cars")
+    return change.jobs_left
+      ? "Contact each driver to fit the new design. Finish once no offer or car is on the old one."
+      : "Every car is changed. Finish the change so the advertiser can ask for another.";
+  if (step === "awaiting_payment" && !block) return "Nothing is owed. Close this request.";
+  if (step === "awaiting_payment" && block === "money_held")
+    return "Nothing is owed, but money was received. Close this request once Finance returns it.";
+  if (closed && isOpenDesignChange(change))
+    return `This campaign has ended, so the new design can't be printed.${
+      block ? " Finance handles the money." : ""
+    }`;
+  return WAITS[step];
+}
+
 /** The newest new design asked for on a running campaign, with Operations' steps. */
 export function DesignChangePanel({
   change,
@@ -39,14 +55,7 @@ export function DesignChangePanel({
   const { step } = change;
   const hidden = { campaign_id: change.campaign_id, change_id: change.id };
   const printing = Boolean(change.printing_started_at);
-  const wait =
-    step === "changing_cars"
-      ? change.jobs_left
-        ? "Contact each driver to fit the new design. Finish once no offer or car is on the old one."
-        : "Every car is changed. Finish the change so the advertiser can ask for another."
-      : closed && isOpenDesignChange(change)
-        ? "This campaign has ended, so the new design can't be printed."
-        : WAITS[step];
+  const wait = waitsFor(change, closed);
   return (
     <Panel
       title="New design"
@@ -82,7 +91,7 @@ export function DesignChangePanel({
       />
       {canOperate && isOpenDesignChange(change) ? (
         <div className="flex flex-wrap justify-end gap-2 px-4 pb-4 sm:px-6">
-          {printing ? null : (
+          {printing || change.close_block ? null : (
             <ActionDialog
               label="Close request"
               variant="secondary"

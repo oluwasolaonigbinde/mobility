@@ -31,7 +31,7 @@ from app.models.campaign_design_change import CampaignDesignChange
 from app.models.installation_evidence import InstallationEvidenceSubmission
 from app.models.notification import NotificationType
 from app.schemas.campaigns import CreativeCreate
-from app.schemas.design_changes import DesignChangeCreate
+from app.schemas.design_changes import DesignChangeCreate, DesignCloseBlock
 from app.services.admin_authorization import require_active_admin
 from app.services.audit import create_audit_event
 from app.services.billing.authority import _fully_funded_at
@@ -379,22 +379,17 @@ async def close_design_change(
         raise _refusal(
             "DESIGN_CHANGE_PRINTING_STARTED", "Printing has started, so this can't be closed"
         )
-    terms = await _change_terms(session, change)
-    if terms is not None:
-        if await effective_invoice_obligation(session, commercial_terms_id=terms.id) != 0:
-            raise _refusal(
-                "DESIGN_CHANGE_STILL_OWED",
-                "The advertiser still owes this price. Finance must credit it to zero first",
-            )
-        if await session.scalar(
-            select(CommercialTerms.id).where(
-                CommercialTerms.id == terms.id, terms_money_held_clause()
-            )
-        ):
-            raise _refusal(
-                "DESIGN_CHANGE_MONEY_HELD",
-                "Money was received for this design. Finance must return it first",
-            )
+    block = await _close_block(session, await _change_terms(session, change))
+    if block == "not_credited":
+        raise _refusal(
+            "DESIGN_CHANGE_STILL_OWED",
+            "The advertiser still owes this price. Finance must credit it to zero first",
+        )
+    if block == "money_held":
+        raise _refusal(
+            "DESIGN_CHANGE_MONEY_HELD",
+            "Money was received for this design. Finance must return it first",
+        )
     await _close(
         session,
         change,
@@ -403,6 +398,19 @@ async def close_design_change(
         action="admin.campaign_design_change.closed",
     )
     return change
+
+
+async def _close_block(
+    session: AsyncSession, terms: CommercialTerms | None
+) -> DesignCloseBlock | None:
+    if terms is None:
+        return None
+    if await effective_invoice_obligation(session, commercial_terms_id=terms.id) != 0:
+        return "not_credited"
+    held = select(CommercialTerms.id).where(
+        CommercialTerms.id == terms.id, terms_money_held_clause()
+    )
+    return "money_held" if await session.scalar(held) else None
 
 
 async def start_design_printing(
@@ -562,5 +570,6 @@ async def design_change_facts(
         "quote_request_id": quote_request_id,
         "quotation": quotation,
         "commercial_terms_id": terms.id if terms is not None else None,
+        "close_block": await _close_block(session, terms),
         "jobs_left": await _jobs_left(session, change),
     }

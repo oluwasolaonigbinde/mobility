@@ -14,6 +14,7 @@ vi.mock("../actions", () => ({
 import { DesignChangePanel } from "./design-change-panel";
 
 type Props = ComponentProps<typeof DesignChangePanel>;
+type Change = Props["change"];
 const show = (change: Partial<Props["change"]>, props: Partial<Props> = {}) =>
   render(
     <DesignChangePanel
@@ -24,6 +25,7 @@ const show = (change: Partial<Props["change"]>, props: Partial<Props> = {}) =>
           created_at: "2026-12-18T09:00:00Z",
           printing_started_at: null,
           jobs_left: 0,
+          close_block: null,
           ...change,
         } as Props["change"]
       }
@@ -35,18 +37,30 @@ const show = (change: Partial<Props["change"]>, props: Partial<Props> = {}) =>
 const buttons = () => screen.queryAllByRole("button").map((button) => button.textContent);
 const printed = { step: "changing_cars", printing_started_at: "2026-12-20T09:00:00Z" } as const;
 
-it.each([
-  ["in_review", "In review", "Compliance checks the new design.", ["Close request"]],
-  ["to_price", "To price", /^Finance sends a price/, ["Close request"]],
-  ["priced", "Priced", /^The advertiser has the price/, ["Close request"]],
-  ["awaiting_payment", "Awaiting payment", /after the full payment/, ["Close request"]],
-  ["paid", "Paid", "Ready to print.", ["Close request", "Start printing"]],
-] as const)("at %s says what it waits for and offers its steps", (step, label, wait, offered) => {
-  show({ step });
-  expect(screen.getByText(label)).toBeVisible();
-  expect(screen.getByText(wait)).toBeVisible();
-  expect(buttons()).toEqual(offered);
-});
+type Case = [Change["step"], Change["close_block"], string, string | RegExp, string[]];
+it.each<Case>([
+  ["in_review", null, "In review", "Compliance checks the new design.", ["Close request"]],
+  ["to_price", null, "To price", /^Finance sends a price/, ["Close request"]],
+  ["priced", null, "Priced", /^The advertiser has the price/, ["Close request"]],
+  ["awaiting_payment", "not_credited", "Awaiting payment", /after the full payment/, []],
+  ["awaiting_payment", "money_held", "Awaiting payment", /^Nothing is owed, but money/, []],
+  [
+    "awaiting_payment",
+    null,
+    "Awaiting payment",
+    "Nothing is owed. Close this request.",
+    ["Close request"],
+  ],
+  ["paid", "not_credited", "Paid", "Ready to print.", ["Start printing"]],
+])(
+  "at %s (%s) says what it waits for and offers its steps",
+  (step, block, label, wait, offered) => {
+    show({ step, close_block: block });
+    expect(screen.getByText(label)).toBeVisible();
+    expect(screen.getByText(wait)).toBeVisible();
+    expect(buttons()).toEqual(offered);
+  },
+);
 
 it("counts the offers and cars left, and offers Finish only when none is", () => {
   const { unmount } = show({ ...printed, jobs_left: 3 });
@@ -67,10 +81,13 @@ it("asks for the reason the advertiser will see before closing", () => {
 });
 
 it("offers no printing once the campaign has ended, and says why", () => {
-  show({ step: "paid" }, { closed: true });
-  expect(
-    screen.getByText("This campaign has ended, so the new design can't be printed."),
-  ).toBeVisible();
+  const ended = "This campaign has ended, so the new design can't be printed.";
+  const { unmount } = show({ step: "paid", close_block: "not_credited" }, { closed: true });
+  expect(screen.getByText(`${ended} Finance handles the money.`)).toBeVisible();
+  expect(buttons()).toEqual([]);
+  unmount();
+  show({ step: "priced" }, { closed: true });
+  expect(screen.getByText(ended)).toBeVisible();
   expect(buttons()).toEqual(["Close request"]);
 });
 
